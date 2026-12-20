@@ -25,7 +25,12 @@
 -- declaration (E320, `l faults`); the table of the entries, a row of its own for each call the
 -- compiler makes (E339) and nothing a row does written by hand (E392, E334); a field written in
 -- place read, stored at its place and the value read let go, with no call of the runtime (E449,
--- `written words`); the axes of each tensor of a loop asked once (E450, `place once`).
+-- `written words`); the axes of each tensor of a loop asked once (E450, `place once`); a group held
+-- as lanes (ASSUMPTIONS A186, E501): a small loop over a group made of operations on lanes (M,
+-- `laned program`), a look-up by the bytes of a group bounded by the 256 its type writes, the lanes
+-- of a group read whole and stored once, a group read back as the lanes it was made of (no tensor
+-- between two operations), an instruction of a processor on lanes with no entry of the runtime, and
+-- an index of a table row checked once and only when it is not known.
 -- Not covered here: the time of the verifier and of the numbers of the slots on long functions
 -- (E370, E391: the cases of layout time them).
 import common.id
@@ -109,7 +114,7 @@ fn :: refuses String String String String => Int
 -- A function of M with one parameter whose place 1 is defined on each path of a choice, then place
 -- 2 after it on the second path.
 fn :: two paths fn => MFn
-      two paths fn =  MFn (OfSym (Sym 1)) [(InLocal 0, WordBool)] WordInt (Switch (Var (InLocal 0)) [MCase (OnBool True) (Let (InLocal 1) WordInt (Use (Num 1)) (Ret (Var (InLocal 1))))] (Some (Let (InLocal 1) WordInt (Use (Num 2)) (Let (InLocal 2) WordInt (Use (Var (InLocal 1))) (Ret (Var (InLocal 2)))))))
+      two paths fn =  MFn (OfSym (Sym 1)) [(InLocal 0, WordBool)] WordInt (Switch (Var (InLocal 0)) [MCase (OnBool True) (Let (InLocal 1) WordInt (Use (Num 1)) (Ret (Var (InLocal 1))))] (Some (Let (InLocal 1) WordInt (Use (Num 2)) (Let (InLocal 2) WordInt (Use (Var (InLocal 1))) (Ret (Var (InLocal 2))))))) False
 
 fn :: slot is (Maybe Int) Int => Bool
       slot is (Some k) n =  k == n
@@ -146,6 +151,20 @@ fn :: small guarded => String
 
 fn :: small folds => String
       small folds =  lines ["fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 3", "        echo (tensor sum (a_i * 2))", "        echo (tensor max (a_i + 1))"]
+
+-- A look-up of 16 bytes in a table of 256 (the byte step of a block cipher), in an operation with a
+-- variant, so it is not opened into `main`.
+fn :: small looked => String
+      small looked =  lines ["arch :: sub bytes Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]", "        sub bytes s box =", "          t_i = box_(s_i)", "          t", "        sub bytes s box on x64 =", "          t_i = box_(s_i)", "          t", "", "fn :: main => ()", "      main =", "        s = Tensor[U8 * 16] with 3", "        box = Tensor[U8 * 256] with 7", "        echo (sub bytes s box)"]
+
+-- Operations on the lanes of groups, a portable definition and a variant of an instruction.
+fn :: small lanes => String
+      small lanes =  lines ["arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]", "        mix a b =", "          r = group pick a [1, 2, 3, 0]", "          x = (r_i xor b_i) rotl 7", "          y = group as u8 x", "          group as u32 y", "        mix a b on x64 =", "          group as u32 (cpu aesenc (group as u64 a) (group as u64 b))", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 3", "        b = Tensor[U32 * 4] with 5", "        echo (mix a b)"]
+
+-- A row of a table of 64 rows of four words read as a group, at an index known and at one that is
+-- not.
+fn :: small rowed => String
+      small rowed =  lines ["fn :: key at Tensor[U32 * 64 * 4] Int => Tensor[U32 * 4]", "      key at k r =", "        a = k_(r,)", "        b = k_(5,)", "        x = a_i xor b_i", "        x", "", "fn :: main => ()", "      main =", "        k = Tensor[U32 * 64 * 4] with 1", "        echo (key at k (str to int \"3\"))"]
 
 fn :: small lent => String
       small lent =  lines ["fn :: main => ()", "      main =", "        n = str to int \"4\"", "        m = n + 1", "        echo (m + n)"]
@@ -191,9 +210,9 @@ fn :: main => ()
         e23 = shows "9" (small fielded) "s3 = call at s5 [s7 7]" "a value is called at the code its block holds"
         e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/for2.0 main/lambda8 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
         e25 = shows "9" (small opened) "s3 = and s3 s1; s1 = and s0 3" "a slot whose span ended gives its number to the next (E391, scan painted)"
-        e26 = shows "9" (small guarded) "s13 = 0; s14 = 0; s6 = s0 == s1; s13 = or s13 s6; if s13 == 1 (s14 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
+        e26 = shows "9" (small guarded) "s14 = 0; s15 = 0; s7 = s0 == s1; s14 = or s14 s7; if s14 == 1 (s15 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
-        e28 = shows "9" (small guarded) "if s17 <u s10 () else (rt index_outside [])" "an index given by a value is checked against the count of its tensor (place offset)"
+        e28 = shows "9" (small guarded) "if s18 <u s11 () else (rt index_outside [])" "an index given by a value is checked against the count of its tensor, read once before the loop (place offset, CountOf)"
         e29 = shows "9" (small guarded) "if s6 == 1 () else (rt shapes_differ [])" "the axes of a tensor are checked against those its place gives it, read in place (place checked, axes count)"
         e30 = shows "9" (small folds) "s0 = -9223372036854775808; s6 = 0; block b55 (repeat b56 (" "the largest starts at the smallest number (fold start)"
         e31 = shows "9" (small folds) "if s2 == 0 (s0 = 0) else ()" "the largest of no element is 0 (out after)"
@@ -215,7 +234,7 @@ fn :: main => ()
         e47 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
         e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
         e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
-        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
+        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty MapEmpty []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= [s0 + 24]; [s0 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
@@ -232,6 +251,19 @@ fn :: main => ()
         e64 = check (word value Quot 7 0 == Nothing and word value Rem 7 (0 - 1) == Nothing and word value Quot (0 - 7) 2 == Some (0 - 3) and word value Rem (0 - 7) 2 == Some (0 - 1)) "a quotient by 0 or -1 has no value; any other is cut toward zero, the remainder of the sign of the dividend"
         e65 = check (word value Mul 4611686018427387904 4 == Some 0 and word value ShiftLeft 1 65 == Some 2) "a product wraps at 64 bits and a shift counts modulo 64, as the machine does"
         e66 = check (worded Add (Imm 2) (Imm 3) == Plain (Imm 5) and worded Add (FromSlot 1) (Imm 3) == Op Add (FromSlot 1) (Imm 3)) "two known words give the value; a word in a slot leaves the operation (`worded`)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66
+        e67 = shows "8" (small looked) "lanes looked [" "a small loop over a group of bytes in an operation is an operation on its lanes (laned program, laned fn)"
+        e68 = shows "9" (small looked) " 256 s" "the look-up is bounded by the 256 elements the type of the table writes, a number (gather made, bound asked)"
+        e69 = lacks "9" (small looked) "rt tensor_count" "the count of the table is not asked of the runtime"
+        e70 = shows "9" (small looked) ":= lanes s" "the lanes of the group made are stored once into its tensor (made words, MadeLanes)"
+        e71 = shows "8" (small lanes) "lanes picked 1 2 3 0 [" "a pick is an operation on lanes holding its positions"
+        e72 = prints times "8" (small lanes) "of lanes" 2 "between two operations on lanes no tensor is made, only where a group is given back, once in each definition (identities, lanes made)"
+        e73 = shows "9" (small lanes) "lanes cpu" "an instruction of a processor is an operation on lanes"
+        e74 = lacks "9" (small lanes) "rt cpu_" "no entry of the runtime is called for an instruction"
+        e75 = clean "9" (small lanes) "groups laid with no fault of M or of L"
+        e76 = clean "9" (small looked) "a look-up laid with no fault of M or of L"
+        e77 = prints times "9" (small rowed) "<u 64 () else (rt index_outside [])" 1 "a row of a table is checked below its 64 rows once, where its index is not known; at 5 the check is known and none is written (row offset)"
+        e78 = shows "9" (small rowed) " 80; " "the row at 5 is 80 bytes after the first element: five rows of four words of four bytes (row offset)"
+        e79 = clean "9" (small rowed) "rows of a table read as groups laid with no fault"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

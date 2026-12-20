@@ -210,12 +210,6 @@ fn :: elem bytes MElem => Int
         | ElemReal => 8
         | ElemCounted => 8
 
-fn :: elem signed MElem => Bool
-      elem signed el =  el ->
-        | ElemWord _ s => s
-        | ElemReal => False
-        | ElemCounted => False
-
 -- The rows of the table of scalar operations the encoder has (common/target: those of Reals), by
 -- SSE2. A comparison is False when either Real is not a number: `==` needs equal and ordered, `!=`
 -- either; `>` and `>=` are "above" and "above or equal", which no unordered pair is, and `<`, `<=`
@@ -374,7 +368,7 @@ fn :: start code LinkName => [X86Ins]
 fn :: native program object Entries Words LinkName => ObjectRead
       native program object t ws m =
         tc = (native target code)
-        fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), assembled (selected fn tc t (scalars expanded (scalar rows ByEncoder) f)) (i => encoded ins i)))) :: [("rg_program_main", assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
+        fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), assembled (selected fn tc t (written for ByEncoder f)) (i => encoded ins i)))) :: [("rg_program_main", assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
         made = fns fold (acc nf => code appended acc nf) (CodeMade [] 0 [] [] [])
         held = (pool data ws) fold (acc d => data appended acc d) (CodeMade [] 0 [] [] [])
         secs = [ObjSection CodeSec (1 shl code line bits) (list concat (cm_chunks made)), ObjSection DataSec 8 (list concat (cm_chunks held))]
@@ -428,7 +422,7 @@ fn :: native text Entries Words => String
       native text t ws =
         tc = (native target code)
         nl = char from code 10
-        str join ((words_fns ws) map (f => (symbol of link (lfn_name f)) + ":" + nl + (str join ((selected fn tc t (scalars expanded (scalar rows ByEncoder) f)) map (it => code item text it)) nl))) (nl + nl)
+        str join ((words_fns ws) map (f => (symbol of link (lfn_name f)) + ":" + nl + (str join ((selected fn tc t (written for ByEncoder f)) map (it => code item text it)) nl))) (nl + nl)
 
 fn :: code item text (CodeItem X86Ins) => String
       code item text it =  it ->

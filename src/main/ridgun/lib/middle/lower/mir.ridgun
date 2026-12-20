@@ -36,8 +36,11 @@ import front.check.matrix
 -- that record on the path), or place p after an `Unpack` gave it a holder of its own (`Unpacked p`:
 -- stage 8; its own name, as p may be a part read on another path), or what the loop at place p asks
 -- of the shapes of the tensors it goes over before it (`ShapeOf p k`: the size of its axis k, or a
--- check of a tensor's sizes after them).
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int
+-- check of a tensor's sizes after them), or step k of the loop at place p made of operations on
+-- lanes (`LanesOf p k`: stage 8), or the count of the elements of the tensor step k of the loop at
+-- place p reads at a place a value gives, or that the loop writes so when k is the number of its
+-- steps, read before it (`CountOf p k`).
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -58,8 +61,10 @@ type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | Va
 type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | InlinedLabel Int Label | CopyEnd Int
 
 -- How a value is held (07, `repr`): a word that is never counted, or a value on the heap, or the
--- block of a value that gave its parts up, or none (`BlockWord`: stage 8, read once by a `Reuse`).
-type MType = WordInt | WordBool | WordUnit | Counted | BlockWord
+-- block of a value that gave its parts up, or none (`BlockWord`: stage 8, read once by a `Reuse`),
+-- or a group held as its lanes, so many of a kind of whole number, a value of no block that the
+-- target holds as its description says (`Lanes`, FR-COMP-034 points 10 and 11, ASSUMPTIONS A186).
+type MType = WordInt | WordBool | WordUnit | Counted | BlockWord | Lanes MElem Int
 
 type MAtom = Var MPlace | Num Int | Fraction String | Text String | Raw String | NoValue
 
@@ -73,6 +78,7 @@ fn :: holds count MType => Bool
         | WordBool => False
         | WordUnit => False
         | BlockWord => False
+        | Lanes _ _ => False
 
 -- What a call reaches: a function of the program, row k of the registry run in the runtime, or a
 -- call of the runtime the compiler makes itself, by its number (ADR-0032 rule 1), or the code of a
@@ -88,8 +94,26 @@ type MElem = ElemWord Int Bool | ElemReal | ElemCounted
 type MAxis = AtIndex MAtom | KeptAxis Bool (Maybe (MAtom, MAtom)) Int
 
 -- How a tensor is made: its elements with its sizes, zeros of the sizes given, or the value given
--- at the sizes given.
-type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList
+-- at the sizes given, or the elements of a list, or the lanes of a group, one axis of as many
+-- elements as it has lanes (`MadeLanes`: where a group is stored, given back or handed to a call).
+type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes
+
+-- An operation on lanes (FR-COMP-034 point 11, ASSUMPTIONS A186); the `Let` that holds it says the
+-- lanes it gives. Its operands, in order:
+-- - `LanesRead`: a tensor, the number of a row, the count of rows: the elements of that row, a row
+--   being as many elements as the lanes, the row checked below the count (a group: row 0 of 1);
+-- - `LanesPicked ps`: one group or two; lane k is the lane at position k of the list, the lanes of
+--   the second after those of the first;
+-- - `LanesAs`: a group, its bytes read as the lanes given;
+-- - `LanesEach o`: the operands of row o of the table of scalar operations, at each lane; a word is
+--   the same in every lane;
+-- - `LanesCut`: a group, each lane cut or widened to the kind given, by its sign (`as U8`);
+-- - `LanesLooked`: a tensor, the count of its elements, a group; lane k is the element of the tensor
+--   at the place lane k gives, checked below the count;
+-- - `LanesGiven`: the words of the lanes, one each;
+-- - `LanesCpu k`: the operands of row k of the registry, an instruction of the processor; a group,
+--   or a word written in the instruction (an immediate).
+type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | LanesCut | LanesLooked | LanesGiven | LanesCpu Int
 
 -- An operation written in place: row k of the registry the back end writes inline, with how the
 -- call takes each operand (16 R3).
@@ -145,7 +169,7 @@ type Holders = Sole | Asked
 -- step in order (`m_(, arg) fold f init`).
 type Back = ResultBack | GivenBack | NewBack MElem Int | FoldBack MAtom
 
-type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMap MElem (Maybe MAtom) Back MAtom MAtom [MAxis] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | Shape ShapeAsk MAtom
+type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMap MElem (Maybe MAtom) Back MAtom MAtom [MAxis] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | Shape ShapeAsk MAtom | OnLanes LaneOp [MAtom]
 
 -- What is asked of the shape of a numeric tensor, read where it lies (14 §4, R14): the size of its
 -- axis k, the count of its elements (each an `Int`), or that it has as many axes as the sizes given
@@ -157,8 +181,10 @@ type ShapeAsk = AxisSize Int | ElementCount | SizesAre [MAtom]
 -- Where a step reads a tensor, or an output writes one: at the indices of some axes of the space,
 -- one for each axis of the tensor in its order (the first or the last axes of the space,
 -- FR-COMP-031 point 2); at the element the loop is at, the tensor having the axes of the space; at
--- the place a value of the loop gives, the tensor taken as one row of its elements (point 10).
-type LoopPlace = AtAxes [Int] | AtElement | AtValue LoopArg
+-- the place a value of the loop gives, the tensor taken as one row of its elements (point 10), with
+-- the count of its elements, which bounds the place: a number where its type writes its sizes, else
+-- read once before the loop (an `Int`).
+type LoopPlace = AtAxes [Int] | AtElement | AtValue LoopArg MAtom
 
 -- A value a step reads: that of an earlier step, by its place in the steps, or a number of the
 -- function, the same for every element.
@@ -205,7 +231,10 @@ type MCase = mcase_test: MTest, mcase_body: MBody
 
 type MBody = Let MPlace MType MRhs MBody | Join Label [(MPlace, MType)] MBody MBody | Jump Label [MAtom] | Switch MAtom [MCase] (Maybe MBody) | Ret MAtom | TailCall MCallee [MAtom] | Stop String
 
-type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mfn_body: MBody
+-- A function of M: its name, its parameters, its result, its body, and whether it is an operation
+-- (`mfn_operation`: the portable definition or a variant of an `arch` function, FR-COMP-034 point 11,
+-- whose code is group code; a lambda inside one is not).
+type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mfn_body: MBody, mfn_operation: Bool
 
 -- ── Sets of places ──
 -- A place is a tree of numbers, so a set of places is a table by a number each place gives,
@@ -230,6 +259,8 @@ fn :: mplace key MPlace => Int
         | UpdatedAt n => hashed [13, n]
         | Unpacked q => hashed [14, mplace key q]
         | ShapeOf q k => hashed [15, mplace key q, k]
+        | LanesOf q k => hashed [16, mplace key q, k]
+        | CountOf q k => hashed [17, mplace key q, k]
         | Unread => 9
         | EndValue => 10
 
@@ -373,7 +404,7 @@ fn :: loop place mapped LoopPlace (MAtom => MAtom) => LoopPlace
       loop place mapped at f =  at ->
         | AtAxes ps => AtAxes ps
         | AtElement => AtElement
-        | AtValue x => AtValue (arg mapped x f)
+        | AtValue x c => AtValue (arg mapped x f) (f c)
 
 fn :: arg mapped LoopArg (MAtom => MAtom) => LoopArg
       arg mapped x f =  x ->
@@ -419,7 +450,7 @@ fn :: loop place atoms LoopPlace => [MAtom]
       loop place atoms at =  at ->
         | AtAxes _ => []
         | AtElement => []
-        | AtValue x => arg atoms x
+        | AtValue x c => (arg atoms x) :: [c]
 
 fn :: arg atoms LoopArg => [MAtom]
       arg atoms x =  x ->
@@ -460,6 +491,7 @@ fn :: rhs mapped MRhs (MAtom => MAtom) => MRhs
         | Reuse h a s xs => Reuse h (f a) s (xs map (x => f x))
         | Unpack h a sh ps ks => Unpack h (f a) sh (ps fold (acc q => acc :: (place mapped f q)) []) ks
         | Shape k t => Shape (ask mapped k f) (f t)
+        | OnLanes o xs => OnLanes o (xs map (a => f a))
 
 fn :: axis mapped MAxis (MAtom => MAtom) => MAxis
       axis mapped (AtIndex a) f =  AtIndex (f a)
@@ -625,6 +657,8 @@ fn :: mplace text MPlace => String
       mplace text (UpdatedAt n) =  "u{n}"
       mplace text (Unpacked q) =  "given({mplace text q})"
       mplace text (ShapeOf q k) =  "shape{k}({mplace text q})"
+      mplace text (LanesOf q k) =  "lanes{k}({mplace text q})"
+      mplace text (CountOf q k) =  "count{k}({mplace text q})"
       mplace text Unread =  "_"
       mplace text EndValue =  "end"
 
@@ -658,6 +692,18 @@ fn :: mtype text MType => String
       mtype text WordUnit =  "unit"
       mtype text Counted =  "counted"
       mtype text BlockWord =  "block"
+      mtype text (Lanes el n) =  "lanes {n} {elem text el}"
+
+fn :: lane op text LaneOp => String
+      lane op text o =  o ->
+        | LanesRead => "read"
+        | LanesPicked ps => "picked {str join (ps map (k => int to str k)) " "}"
+        | LanesAs => "as"
+        | LanesEach r => "each {scalar word r}"
+        | LanesCut => "cut"
+        | LanesLooked => "looked"
+        | LanesGiven => "given"
+        | LanesCpu k => "cpu{k}"
 
 fn :: atom text MAtom => String
       atom text (Var p) =  mplace text p
@@ -699,6 +745,7 @@ fn :: rhs text (Sym => String) MRhs => String
         | Reuse h a s xs => "reuse {holders text h} {atom text a} {name s} [{atoms text xs}]"
         | Unpack h a sh ps ks => "unpack{shape text sh} {holders text h} {atom text a} [{str join (ps map (q => mplace text q)) " "}] parts [{str join (ks map (k => int to str k)) " "}]"
         | Shape k t => "shape {ask text k} {atom text t}"
+        | OnLanes o xs => "lanes {lane op text o} [{atoms text xs}]"
 
 -- What is asked of a shape, each atom given to `f`.
 fn :: ask mapped ShapeAsk (MAtom => MAtom) => ShapeAsk
@@ -732,7 +779,7 @@ fn :: loop place text LoopPlace => String
       loop place text at =  at ->
         | AtAxes ps => "_({str join (ps map (k => int to str k)) ", "})"
         | AtElement => "_here"
-        | AtValue x => "_at {arg text x}"
+        | AtValue x c => "_at {arg text x} below {atom text c}"
 
 fn :: arg text LoopArg => String
       arg text x =  x ->
@@ -788,11 +835,20 @@ fn :: elem text MElem => String
       elem text ElemReal =  "real"
       elem text ElemCounted =  "counted"
 
+-- Whether an element of a kind is read widened by its sign: a whole number of a kind with sign; the
+-- bits of a Real and a counted value are read as they lie.
+fn :: elem signed MElem => Bool
+      elem signed el =  el ->
+        | ElemWord _ s => s
+        | ElemReal => False
+        | ElemCounted => False
+
 fn :: made text MMake => String
       made text (MadeLiteral dims) =  "literal " + (str join (dims map (d => int to str d)) "x")
       made text MadeOfList =  "of list"
       made text MadeZeros =  "zeros"
       made text MadeFilled =  "filled"
+      made text MadeLanes =  "of lanes"
 
 fn :: axes text [MAxis] => String
       axes text axes =  str join (axes map (x => axis text x)) ", "
@@ -909,7 +965,7 @@ fn :: body faults MSeen MBody => [String]
 -- The faults of one form of a body, by what was seen above it.
 fn :: seen faults MSeen MBody => [String]
       seen faults sn b =  b ->
-        | Let p _ r rest => (defined fault sn p) :: (part fault r) :: (last fault p r rest) :: (atoms faults sn (rhs atoms r))
+        | Let p t r rest => (defined fault sn p) :: (part fault r) :: (lanes fault t r) :: (last fault p r rest) :: (atoms faults sn (rhs atoms r))
         | Join _ ps _ _ => bound faults sn (ps map (pt => place of held pt))
         | Jump l xs => (jump fault sn l (list len xs)) :: (atoms faults sn xs)
         | Switch a _ _ => atoms faults sn [a]
@@ -952,6 +1008,7 @@ fn :: rhs atoms MRhs => [MAtom]
         | Reuse _ a _ xs => [a] :: xs
         | Unpack _ a _ ps _ => [a] :: (ps map (q => Var q))
         | Shape k t => [t] :: (ask atoms k)
+        | OnLanes _ xs => xs
 
 fn :: axes atoms [MAxis] => [MAtom]
       axes atoms axes =  axes fold (acc x => acc :: (axis atoms x)) []
@@ -987,6 +1044,24 @@ fn :: part fault MRhs => [String]
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
         | Shape _ _ => []
+        | OnLanes _ _ => []
+
+-- Lanes held by what makes them (A186): an operation on lanes gives lanes of a kind of whole number,
+-- 1 to 64 of them (FR-COMP-034 point 10); lanes are made by an operation on lanes or are the value
+-- of another place; a pick writes its positions, lanes given are one word each, a read of a tensor
+-- has its three operands.
+fn :: lanes fault MType MRhs => [String]
+      lanes fault t r =  (t, r) ->
+        | (Lanes (ElemWord _ _) n, OnLanes (LanesPicked ps) _) and n >= 1 and n <= 64 and (list len ps) == n and list every ps (k => k >= 0) => []
+        | (Lanes (ElemWord _ _) n, OnLanes (LanesPicked _) _) => ["a pick of lanes writes one position, from 0, for each of the {n} lanes it gives"]
+        | (Lanes (ElemWord _ _) n, OnLanes LanesGiven xs) and (list len xs) != n => ["{n} lanes are given {list len xs} words"]
+        | (Lanes (ElemWord _ _) _, OnLanes LanesRead xs) and (list len xs) != 3 => ["a read of lanes has a tensor, a row and a count of rows"]
+        | (Lanes (ElemWord _ _) _, OnLanes LanesLooked xs) and (list len xs) != 3 => ["a look-up of lanes has a tensor, its count and a group"]
+        | (Lanes (ElemWord _ _) n, OnLanes _ _) and n >= 1 and n <= 64 => []
+        | (Lanes (ElemWord _ _) _, Use _) => []
+        | (_, OnLanes _ _) => ["an operation on lanes gives {mtype text t}, which is no group of 1 to 64 whole numbers"]
+        | (Lanes _ _, _) => ["lanes made by what is no operation on lanes"]
+        | otherwise => []
 
 -- A loop that reads what it cannot: a step that reads a step not before it, an output of a step
 -- the loop has not, an axis the space has not; a loop with no output.
@@ -1019,7 +1094,7 @@ fn :: place faults Int Int LoopPlace => [String]
       place faults j rank at =  at ->
         | AtAxes ps => (ps filter (k => k < 0 or k >= rank)) map (k => "a loop of {rank} axes reads its axis {k}")
         | AtElement => []
-        | AtValue x => arg faults j x
+        | AtValue x _ => arg faults j x
 
 fn :: arg faults Int LoopArg => [String]
       arg faults j x =  x ->
@@ -1070,6 +1145,7 @@ fn :: last fault MPlace MRhs MBody => [String]
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
         | Shape _ _ => []
+        | OnLanes _ _ => []
 
 -- Places bound together (the parameters of a function or of a join): each is defined once, against
 -- the path before them and against the others.

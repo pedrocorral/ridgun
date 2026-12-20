@@ -84,6 +84,7 @@ fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected 
         | Set k e => emitted acc ((set code tc e) :: ((tc_take tc) k))
         | Store (LAddr b off) v => emitted acc ((two put tc b v) :: ((tc_store tc) off))
         | StoreElem el (LAddr b off) v => emitted acc ((two put tc b v) :: ((tc_store_elem tc) el off))
+        | StoreLanes _ _ => emitted acc (tc_trap tc)
         | CallRt e xs r => emitted acc ((tc_call tc) fr (CallName (entry symbol (entry name of t e)) CConv) xs r)
         | CallFn l xs r => emitted acc ((tc_call tc) fr (CallName (symbol of link l) (link conv l)) xs r)
         | CallPtr g xs r => emitted acc ((tc_call tc) fr (CallValue g) xs r)
@@ -108,6 +109,7 @@ fn :: set code (TargetCode T) LExpr => [T]
         | LoadElem el (LAddr b off) => ((tc_put tc) 0 b) :: ((tc_load_elem tc) el off)
         | Scalar o el a b => (two put tc a b) :: ((tc_scalar tc) o el)
         | RecordHere => tc_record tc
+        | OnLanes _ _ => tc_trap tc
 
 -- An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a
 -- jump over the second.

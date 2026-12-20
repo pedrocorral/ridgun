@@ -16,9 +16,10 @@
 #                    encoder (--target x86_64-elf) and for wasm32 (tests/wasm/build-case.sh) run it
 #                    too (points 8 and AC-6); arm64 is not built (TASK-0096, set aside by the owner);
 #                    a variant that names
-#                    `cpu aesenc` reaches LLVM as the intrinsic, with the feature `+aes` told to the
-#                    variant and to the definition of the instruction, and the portable definition
-#                    under its own symbol;
+#                    `cpu aesenc` reaches LLVM as the intrinsic called on vectors of its lanes
+#                    (ASSUMPTIONS A186), declared once, no entry of the runtime for it, with the
+#                    feature `+aes` told to the variant, and the portable definition under its own
+#                    symbol;
 #   neighbours:      the `on arm64` and `on x64 by 4` variants never run on x64; a function with no
 #                    variant beside the operation gives its own value;
 #   errors, context: an operand of an instruction of another size does not build (point 9); the
@@ -128,8 +129,8 @@ fi
 
 aes=$repo/tests/cases/tensors/arch_aes_block_matches_fips_197.ridgun
 if RIDGUN_KEEP_IR="$tmp/aes.ll" timeout 300 "$ridgunc" build "$aes" -o aes --quiet > build-aes.txt 2>&1; then
-  if grep -q '@llvm.x86.aesni.aesenc(<2 x i64>' aes.ll && grep -q 'define internal i64 @rg_cpu_aesenc(.*alwaysinline "target-features"="+aes"' aes.ll && grep -q '"target-features"="+aes"' aes.ll && grep -q '\.portable' aes.ll && grep -q '@rg_cpu_word' aes.ll; then
-    ok "cpu aesenc reaches LLVM as its intrinsic, the variant and the instruction told +aes, the portable definition under its own symbol, the choice by the words of features"
+  if grep -q '= call <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64> %' aes.ll && [ "$(grep -c '^declare <2 x i64> @llvm.x86.aesni.aesenc(' aes.ll)" = 1 ] && ! grep -q 'rg_cpu_aes' aes.ll && grep -q '"target-features"="+aes"' aes.ll && grep -q '\.portable' aes.ll && grep -q '@rg_cpu_word' aes.ll; then
+    ok "cpu aesenc reaches LLVM as its intrinsic on vectors, declared once, no entry for it, the variant told +aes, the portable definition under its own symbol, the choice by the words of features"
   else
     bad "the IR of the AES case lacks the intrinsic, the feature, the portable symbol or the choice"
   fi

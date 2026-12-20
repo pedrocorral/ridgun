@@ -73,6 +73,7 @@ fn :: origin of MRhs => Origin
         | TensorRead _ _ _ => NewValue
         | TensorWrite _ _ _ _ => NewValue
         | Shape _ _ => NewValue
+        | OnLanes _ _ => NewValue
         | TensorMap _ _ _ _ _ _ => NewValue
         | Unlowered _ => NewValue
         | TensorMade _ _ _ => NewValue
@@ -139,6 +140,7 @@ fn :: given entries MRhs => [VarEntry]
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
         | Shape _ _ => []
+        | OnLanes _ _ => []
         | TensorMap _ _ _ _ _ _ => []
         | Unlowered _ => []
         | TensorMade _ _ _ => []
@@ -233,6 +235,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | TensorRead _ t axes => read only ([t] :: (axes atoms axes))
         | TensorWrite el t axes v => (read only ([t] :: (axes atoms axes))) :: [(v, stored position el)]
         | Shape k t => read only ([t] :: (ask atoms k))
+        | OnLanes _ xs => read only xs
         | TensorMap _ par wb g t axes => read only ([g, t] :: (maybe atoms par) :: (back atoms wb) :: (axes atoms axes))
         | Unlowered _ => read only []
         | TensorMade el m xs => made positions el m xs
@@ -259,6 +262,7 @@ fn :: made positions MElem MMake [MAtom] => [(MAtom, Position)]
         | MadeZeros => read only xs
         | MadeFilled => ((list take xs 1) map (a => (a, stored position el))) :: (read only (list drop xs 1))
         | MadeOfList => xs map (a => (a, stored position el))
+        | MadeLanes => read only xs
 
 -- A loop reads every tensor and number it is given, also a tensor it writes in place (lent to it,
 -- FR-COMP-031 AC-31), and keeps the tensor whose block it renews (as `Reuse`).
@@ -523,7 +527,7 @@ fn :: counted function MProgram Modes MFn => MFn
       counted function p ms f =
         owned = fn modes p ms (mfn_name f)
         opened = parts given (CountEnv p ms (var facts f) owned MapEmpty (mfn_result f)) MapEmpty (mfn_body f)
-        env = CountEnv p ms (var facts (MFn (mfn_name f) (mfn_params f) (mfn_result f) opened)) owned MapEmpty (mfn_result f)
+        env = CountEnv p ms (var facts (MFn (mfn_name f) (mfn_params f) (mfn_result f) opened (mfn_operation f))) owned MapEmpty (mfn_result f)
         code, alive = counted body env opened
         dead = ((mfn_params f) map (pt => place of held pt)) filter (q => holder kind env q == Owning and not (places has alive q))
         f with mfn_body = decs before dead code
@@ -704,6 +708,7 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | TensorRead _ _ _ => (r, incs)
         | TensorWrite _ _ _ _ => (r, incs)
         | Shape _ _ => (r, incs)
+        | OnLanes _ _ => (r, incs)
         | TensorMap _ _ _ _ _ _ => (r, incs)
         | Unlowered _ => (r, incs)
         | TensorMade _ _ _ => (r, incs)
@@ -1476,6 +1481,7 @@ fn :: sole checked CountEnv HeldState MRhs => HeldState
         | TensorRead _ _ _ => st
         | TensorWrite _ _ _ _ => st
         | Shape _ _ => st
+        | OnLanes _ _ => st
         | TensorMap _ _ _ _ _ _ => st
         | Unlowered _ => st
         | TensorMade _ _ _ => st
@@ -1553,6 +1559,7 @@ fn :: rhs gains MRhs => [MPlace]
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
         | Shape _ _ => []
+        | OnLanes _ _ => []
         | TensorMap _ _ _ _ _ _ => []
         | Unlowered _ => []
         | TensorMade _ _ _ => []

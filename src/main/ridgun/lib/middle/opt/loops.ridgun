@@ -35,10 +35,15 @@ fn :: joined program MProgram => MProgram
 
 -- The size of an axis of a tensor a loop made is the size of that axis of its space: a `Shape` that
 -- reads it is that atom, and a check that it has the sizes of the space is gone, so two loops over
--- one space the build does not know have one space (06: joining is equality of atoms).
+-- one space the build does not know have one space (06: joining is equality of atoms). A value of n
+-- lanes has the space [n], and so has the tensor made of it (ASSUMPTIONS A186).
 fn :: sizes carried (KeyMap Int [(MPlace, [MAtom])]) MBody => MBody
       sizes carried spaces b =  b ->
         | Let q t (Loop lp) rest and made of space lp => Let q t (Loop lp) (sizes carried (put at place spaces q (loop_space lp)) rest)
+        | Let q (Lanes el n) r rest => Let q (Lanes el n) r (sizes carried (put at place spaces q [Num n]) rest)
+        | Let q t (TensorMade el MadeLanes ((Var g):[])) rest => (found at place spaces g) ->
+          | Some zs => Let q t (TensorMade el MadeLanes [Var g]) (sizes carried (put at place spaces q zs) rest)
+          | Nothing => Let q t (TensorMade el MadeLanes [Var g]) (sizes carried spaces rest)
         | Let q t (Shape k (Var g)) rest => (found at place spaces g, k) ->
           | (Some zs, AxisSize j) and j < list len zs => sizes carried spaces (atoms mapped rest (a => size given q (list nth or zs j NoValue) a))
           | (Some zs, SizesAre xs) and xs == zs => sizes carried spaces rest
@@ -206,7 +211,7 @@ fn :: step takes MPlace LoopStep => Bool
 
 fn :: place takes MPlace LoopPlace => Bool
       place takes g place =  place ->
-        | AtValue x => arg takes g x
+        | AtValue x c => arg takes g x or (c == (Var g))
         | AtAxes _ => False
         | AtElement => False
 
@@ -332,13 +337,13 @@ fn :: cut renumbered MElem (Maybe LoopArg) => Maybe LoopStep
 
 fn :: place renumbered [LoopArg] LoopPlace => Maybe LoopPlace
       place renumbered args place =  place ->
-        | AtValue x => value renumbered (arg renumbered args x)
+        | AtValue x c => value renumbered (arg renumbered args x) c
         | AtAxes _ => Some place
         | AtElement => Some place
 
-fn :: value renumbered (Maybe LoopArg) => Maybe LoopPlace
-      value renumbered mx =  mx ->
-        | Some x => Some (AtValue x)
+fn :: value renumbered (Maybe LoopArg) MAtom => Maybe LoopPlace
+      value renumbered mx c =  mx ->
+        | Some x => Some (AtValue x c)
         | Nothing => Nothing
 
 fn :: args renumbered [LoopArg] [LoopArg] => Maybe [LoopArg]
@@ -435,7 +440,7 @@ fn :: step key LoopStep => Int
 
 fn :: place key LoopPlace => Int
       place key place =  place ->
-        | AtValue x => arg key x
+        | AtValue x _ => arg key x
         | AtAxes _ => 0
         | AtElement => 0
 
@@ -443,6 +448,92 @@ fn :: arg key LoopArg => Int
       arg key x =  x ->
         | ArgStep k => k + 1
         | ArgAtom _ => 0
+
+-- ── A loop over a group made of operations on lanes (ASSUMPTIONS A186) ──
+-- A loop over one axis of a size the build knows, 1 to 64 elements, whose steps are of kinds of
+-- whole numbers and whose outputs are new tensors of steps, is the same steps on lanes
+-- (FR-COMP-034 points 10 and 11: the element-wise operators of group code): a read at the element is
+-- the lanes of row 0 of its tensor, which has the size of the space; a read at the place a value
+-- gives is the elements at the places its lanes give; a row of the table of scalar operations and a
+-- cut are each on lanes. Each output is the tensor made of its lanes, the value of the loop that
+-- tensor or the tuple of them; the identities read the lanes in place of a tensor read back as
+-- lanes, and drop a tensor nothing reads. Any other loop stays as it is.
+fn :: laned program MProgram => MProgram
+      laned program p =  ((fns of p) map (f => laned fn f)) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+-- The loops of an operation are group code (FR-COMP-034 point 11), laned; those of any other
+-- function stay loops, whose outputs may take the block of a tensor read for the last time.
+fn :: laned fn MFn => MFn
+      laned fn f =
+        | mfn_operation f => f with mfn_body = laned body (mfn_body f)
+        | otherwise => f
+
+fn :: laned body MBody => MBody
+      laned body b =  b ->
+        | Let q t (Loop lp) rest => (loop lanes q lp) ->
+          | Some (lets, outs) => lanes bound q t lets outs (laned body rest)
+          | Nothing => Let q t (Loop lp) (laned body rest)
+        | otherwise => m map kids b (x => laned body x)
+
+-- The steps of a loop as operations on lanes, each its place, type and right side, and each output
+-- by its kind and the step it takes, when the loop goes so.
+fn :: loop lanes MPlace MLoop => Maybe ([(MPlace, MType, MRhs)], [(MElem, Int)])
+      loop lanes q lp =  (loop_space lp, lanes outs (loop_outs lp)) ->
+        | (((Num n):[]), Some outs) and n >= 1 and n <= 64 and outs != [] and list every (loop_steps lp) (st => step on lanes st) => Some ((with places (loop_steps lp)) map (js => lane step q n js), outs)
+        | otherwise => Nothing
+
+-- The outputs of a loop on lanes: new tensors at the element, each of a kind of whole number and
+-- the value of a step.
+fn :: lanes outs [LoopOut] => Maybe [(MElem, Int)]
+      lanes outs os =  os fold (acc o => lane out acc o) (Some [])
+
+fn :: lane out (Maybe [(MElem, Int)]) LoopOut => Maybe [(MElem, Int)]
+      lane out acc o =  (acc, o) ->
+        | (Some got, LoopOut (Fresh AtElement) (ElemWord b u) (ArgStep k)) => Some (got :: [(ElemWord b u, k)])
+        | (Some got, LoopOut (Fresh (AtAxes (0:[]))) (ElemWord b u) (ArgStep k)) => Some (got :: [(ElemWord b u, k)])
+        | otherwise => Nothing
+
+-- A step of a kind of whole number that reads at the element, at the place a value gives, or is
+-- a row or a cut.
+fn :: step on lanes LoopStep => Bool
+      step on lanes st =  st ->
+        | StepRead _ (ElemWord _ _) AtElement => True
+        | StepRead _ (ElemWord _ _) (AtAxes (0:[])) => True
+        | StepRead _ (ElemWord _ _) (AtValue _ _) => True
+        | StepOp _ (ElemWord _ _) _ => True
+        | StepCut (ElemWord _ _) _ => True
+        | otherwise => False
+
+-- Step j of the loop at q as an operation on n lanes, at its own place; a read at the place a value
+-- gives is bounded by the count of the elements of its tensor, as in the loop.
+fn :: lane step MPlace Int (Int, LoopStep) => MPlace MType MRhs
+      lane step q n (j, st) =  st ->
+        | StepRead x el (AtValue a c) => (LanesOf q j, Lanes el n, OnLanes LanesLooked [x, c, lane arg q a])
+        | StepRead x el _ => (LanesOf q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 1])
+        | StepOp o el xs => (LanesOf q j, Lanes el n, OnLanes (LanesEach o) (xs map (a => lane arg q a)))
+        | StepCut el a => (LanesOf q j, Lanes el n, OnLanes LanesCut [lane arg q a])
+
+-- What a step reads: the lanes of a step before it, or a number of the function, the same in every
+-- lane.
+fn :: lane arg MPlace LoopArg => MAtom
+      lane arg q (ArgStep k) =  Var (LanesOf q k)
+      lane arg _ (ArgAtom a) =  a
+
+-- The steps on lanes, then each output the tensor made of its lanes after them, and the value of
+-- the loop: that tensor, or the tuple of them.
+fn :: lanes bound MPlace MType [(MPlace, MType, MRhs)] [(MElem, Int)] MBody => MBody
+      lanes bound q t lets outs rest =
+        m = list len lets
+        ending = (outs) ->
+          | ((el, k):[]) => Let q t (TensorMade el MadeLanes [Var (LanesOf q k)]) rest
+          | otherwise => (list reverse ((with places outs) map (jo => lanes block q m jo))) fold (inner b => step let b inner) (Let q t (MakeTuple ((with places outs) map (jo => Var (LanesOf q (m + (place index jo)))))) rest)
+        (list reverse lets) fold (inner b => step let b inner) ending
+
+fn :: lanes block MPlace Int (Int, (MElem, Int)) => MPlace MType MRhs
+      lanes block q m (j, (el, k)) =  (LanesOf q (m + j), Counted, TensorMade el MadeLanes [Var (LanesOf q k)])
+
+fn :: step let (MPlace, MType, MRhs) MBody => MBody
+      step let (q, t, r) inner =  Let q t r inner
 
 -- ── Writes in place guarded, and the order of the axes (FR-COMP-031 points 14 and 16; 16 R6, R10, R13) ──
 -- A write at the elements of a tensor (`a_i = e`) gives each element the value the right side had
@@ -479,7 +570,7 @@ fn :: out guarded Int [LoopStep] LoopOut => LoopOut
 -- place. A write by a value is made apart from none.
 fn :: place guards Int [LoopStep] LoopPlace => [MAtom]
       place guards n steps place =  place ->
-        | AtValue _ => []
+        | AtValue _ _ => []
         | AtAxes _ => (steps fold (acc st => acc :: (read guard n place st)) []) fold (acc g => atom kept acc g) []
         | AtElement => (steps fold (acc st => acc :: (read guard n place st)) []) fold (acc g => atom kept acc g) []
 
@@ -498,7 +589,7 @@ fn :: at element of Int LoopPlace => Bool
       at element of n place =  place ->
         | AtElement => True
         | AtAxes ps => ps == int range 0 n []
-        | AtValue _ => False
+        | AtValue _ _ => False
 
 fn :: atom kept [MAtom] MAtom => [MAtom]
       atom kept acc a =
@@ -530,7 +621,7 @@ fn :: keeps order MLoop => Bool
 
 fn :: order kept LoopOut => Bool
       order kept (LoopOut o el _) =  o ->
-        | Into _ (AtValue _) _ => True
+        | Into _ (AtValue _ _) _ => True
         | Into _ _ _ => False
         | Fold _ => el == ElemReal
         | Fresh _ => False
@@ -547,7 +638,7 @@ fn :: place along Int LoopPlace => [Int]
       place along n place =  place ->
         | AtAxes ps => list drop ps ((list len ps) - 1)
         | AtElement => [n - 1]
-        | AtValue _ => []
+        | AtValue _ _ => []
 
 -- An output written at the element steps by one along the last axis of the space.
 fn :: out along Int LoopOut => [Int]
@@ -734,6 +825,7 @@ fn :: word row ScalarOp MType => Bool
         | WordUnit => False
         | Counted => False
         | BlockWord => False
+        | Lanes _ _ => False
 
 fn :: truth row ScalarOp => Bool
       truth row o =  o ->
@@ -762,6 +854,7 @@ fn :: word held MType => Bool
         | WordUnit => False
         | Counted => False
         | BlockWord => False
+        | Lanes _ _ => False
 
 fn :: value bound Scalars MPlace LoopArg MType => Scalars
       value bound sc q x t =  sc with sc_values = put at place (sc_values sc) q (x, t)

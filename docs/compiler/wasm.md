@@ -4,7 +4,7 @@ Stage 11 for wasm32 (FR-COMP-026): the module of the program is the module of th
 
 **Why the reads refuse.** Every read of the module of the runtime is of bytes that are there: a number that runs past the end of its section or past five bytes, a name longer than its section, an import of a kind not known, a constant expression of more than one instruction, give nothing, and the module is refused with the part that could not be read (`runtime short`). Each section is read with the number it starts with (`WasmSection`: the count of a vector, the length of the name of a custom section, the index of the start, the count of the data), so the writer adds to that number and never reads a section twice. Not chosen: a byte past the end read as 0 (a module that is cut short would give a program that runs wrong, law 5), a check of the whole module before reading it (a second reader of the same bytes).
 
-## `lib/back/out/wasm.ridgun` (546 lines)
+## `lib/back/out/wasm.ridgun` (547 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -76,21 +76,21 @@ Stage 11 for wasm32 (FR-COMP-026): the module of the program is the module of th
 | `runtime fn added` | 423 | A function the runtime exports added to the functions by symbol. |
 | `widest arity` | 429 | The most words a function takes or a call through a function value gives. |
 | `ptr call words` | 432 | The words a call through a function value takes. |
-| `wider of` | 451 | The larger of two numbers. |
-| `fn fault` | 456 | The fault of a function written, or none. |
-| `table fault` | 461 | The fault of a table that cannot hold the functions of the program. |
-| `memory fault` | 467 | — |
-| `pages for` | 474 | The pages of 64 KiB the memory starts with: enough for the data of the program. |
-| type `Additions` | 480 | What the program adds: the widest arity of its types, its functions, the words of each, how many it has, the first place of its table, the index of its start, its segments of data, the pages. |
-| `bytes of module` | 487 | The sections of the runtime in their order, each with what the program adds. A section the program adds to and the runtime has none of is made empty first, at its place in the order. |
-| `section encoded` | 492 | A section as bytes: its id, its size, its bytes. |
-| `section rank` | 499 | The order of the sections: type, import, function, table, memory, global, export, start, element, data count, code, data; a section of names (0) stays where it is. |
-| `section ensured` | 506 | The sections with one of an id, made empty at its place in the order when the runtime has none. |
-| `section put` | 511 | A section put before the first of a later rank. |
-| `element segment` | 518 | The places in the table of the functions of the program, after the runtime's. |
-| `vector added` | 522 | A vector of the runtime with items added after its own. |
-| `section added` | 525 | A section of the runtime with what the program adds to it. |
-| `code entry` | 539 | The body of a function as an entry of the code section: its size, then its bytes. |
-| `limits least` | 545 | Limits with their least set: the pages or places a program needs, never fewer than the runtime's. |
+| `wider of` | 452 | The larger of two numbers. |
+| `fn fault` | 457 | The fault of a function written, or none. |
+| `table fault` | 462 | The fault of a table that cannot hold the functions of the program. |
+| `memory fault` | 468 | — |
+| `pages for` | 475 | The pages of 64 KiB the memory starts with: enough for the data of the program. |
+| type `Additions` | 482 | What the program adds: the widest arity of its types, its functions, the words of each, how many it has, the first place of its table, the index of its start, its segments of data, the pages. |
+| `bytes of module` | 488 | The sections of the runtime in their order, each with what the program adds. A section the program adds to and the runtime has none of is made empty first, at its place in the order. |
+| `section encoded` | 493 | A section as bytes: its id, its size, its bytes. |
+| `section rank` | 500 | The order of the sections: type, import, function, table, memory, global, export, start, element, data count, code, data; a section of names (0) stays where it is. |
+| `section ensured` | 507 | The sections with one of an id, made empty at its place in the order when the runtime has none. |
+| `section put` | 512 | A section put before the first of a later rank. |
+| `element segment` | 519 | The places in the table of the functions of the program, after the runtime's. |
+| `vector added` | 523 | A vector of the runtime with items added after its own. |
+| `section added` | 526 | A section of the runtime with what the program adds to it. |
+| `code entry` | 540 | The body of a function as an entry of the code section: its size, then its bytes. |
+| `limits least` | 546 | Limits with their least set: the pages or places a program needs, never fewer than the runtime's. |
 
 When you change a function, change its row.

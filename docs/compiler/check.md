@@ -669,7 +669,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `as kept` | 257 | The value a line of a block drops: the first part of a sequence, unless it is already discarded. |
 | `dropped value` | 293 | The fault when a line that acts gives a value that is not `()` and the program does not say it drops it. |
 
-## `lib/front/check/tensors.ridgun` (614 lines)
+## `lib/front/check/tensors.ridgun` (668 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -717,25 +717,33 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `operand letters` | 458 | An operand of `@`: the letters of its read, or the operands of the `@` it is. |
 | `shared letters` | 464 | The letters two of the lists have. |
 | `call faults` | 468 | The faults of a call to the matrix product or to a group written with its numbers. |
-| `product fault` | 530 | `@` between two tensors that are not read by subscripts is the matrix product: rank 2 each. |
-| `is subscripted` | 536 | Whether an expression is a read of elements by subscripts. |
-| `whole fault` | 481 | An arithmetic or bit operation between two whole tensors, neither read by subscripts, does not build (FR-COMP-030 point 5); `==` and `!=` compare them whole. An operation between a whole tensor and a number does not build, comparisons too (TS-COMP-030). |
-| `number with whole` | 490 | One operand a whole tensor and the other a value of a named type that is no tensor. |
-| `named value` | 493 | Whether a type is a named type (a type still unknown or in error says nothing). |
-| `whole operand` | 505 | An operand that is a tensor as a whole: of a tensor type, with no node that goes over the elements of a tensor at any depth (`a_i * a_i` in `a_i * a_i + b_i` is element-wise before it is wrapped as one). |
-| `written rank` | 541 | The rank a tensor type writes, or 0 when it writes none. |
-| `group fault` | 547 | The faults of a group written with its numbers: 1 to 64 of them, all written in the source. |
-| `is literal` | 553 | Whether an expression is a literal. |
-| `subscript names` | 560 | The walk keeps the locals in scope by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `//` for one another and the result. |
-| `binding subscripts` | 564 | The names a `=` binds that the lexer reads as subscripts, said where they are bound. |
-| `scoped kids` | 573 | The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `\|\|` for one another and the result. |
-| `scoped arm` | 585 | The condition and the result of an arm, each with the scope its patterns bind. |
-| `scope of` | 590 | The scope with the spellings of some locals added, each with its type. |
-| `local number` | 593 | The number of a local. |
-| `pats locals` | 597 | The locals the patterns of a list bind, in the order of the walk. |
-| `bound subscripts` | 601 | A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope. |
-| `bound subscript` | 604 | The fault when a name bound reads as the subscript of a tensor in scope. |
-| `local place` | 611 | Where a local is bound: its place in the function's file. |
+| `lanes faults` | 480 | A row on lanes (ASSUMPTIONS A186) takes and gives groups whose sizes the build knows, 1 to 64 elements on one axis (FR-COMP-034 points 1 and 10): a group is held as its lanes, one for each element. A pick writes its positions in the source, each in the groups it picks from (point 11); an instruction writes its immediates in the source (point 2). |
+| `lanes operand fault` | 485 | — |
+| `group sized` | 496 | A group of one axis whose size the build knows, 1 to 64 elements. |
+| `group size` | 501 | — |
+| `positions fault` | 508 | The positions of a pick: numbers written in the source, each below the lanes of the groups it picks from, those of the second after those of the first. |
+| `lanes known` | 515 | The lanes of the groups a pick picks from, when the size of each is known (else `group sized` says it). |
+| `lanes added` | 518 | — |
+| `position fault` | 522 | — |
+| `product fault` | 584 | `@` between two tensors that are not read by subscripts is the matrix product: rank 2 each. |
+| `is subscripted` | 590 | Whether an expression is a read of elements by subscripts. |
+| `whole fault` | 535 | An arithmetic or bit operation between two whole tensors, neither read by subscripts, does not build (FR-COMP-030 point 5); `==` and `!=` compare them whole. An operation between a whole tensor and a number does not build, comparisons too (TS-COMP-030). |
+| `number with whole` | 544 | One operand a whole tensor and the other a value of a named type that is no tensor. |
+| `named value` | 547 | Whether a type is a named type (a type still unknown or in error says nothing). |
+| `whole operand` | 559 | An operand that is a tensor as a whole: of a tensor type, with no node that goes over the elements of a tensor at any depth (`a_i * a_i` in `a_i * a_i + b_i` is element-wise before it is wrapped as one). |
+| `written rank` | 595 | The rank a tensor type writes, or 0 when it writes none. |
+| `group fault` | 601 | The faults of a group written with its numbers: 1 to 64 of them, all written in the source. |
+| `is literal` | 607 | Whether an expression is a literal. |
+| `subscript names` | 614 | The walk keeps the locals in scope by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `//` for one another and the result. |
+| `binding subscripts` | 618 | The names a `=` binds that the lexer reads as subscripts, said where they are bound. |
+| `scoped kids` | 627 | The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `\|\|` for one another and the result. |
+| `scoped arm` | 639 | The condition and the result of an arm, each with the scope its patterns bind. |
+| `scope of` | 644 | The scope with the spellings of some locals added, each with its type. |
+| `local number` | 647 | The number of a local. |
+| `pats locals` | 651 | The locals the patterns of a list bind, in the order of the walk. |
+| `bound subscripts` | 655 | A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope. |
+| `bound subscript` | 658 | The fault when a name bound reads as the subscript of a tensor in scope. |
+| `local place` | 665 | Where a local is bound: its place in the function's file. |
 
 ## `lib/front/check/texts.ridgun` (144 lines)
 
@@ -840,7 +848,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `any dim meta` | 929 | Whether any dimension of a list is unknown. |
 | `any type` | 936 | Whether any type of a list satisfies a test. |
 
-## `lib/front/check/unify.ridgun` (681 lines)
+## `lib/front/check/unify.ridgun` (682 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -880,59 +888,59 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `resolved` | 243 | A type with every bound unknown in it replaced by its type, all the way down. |
 | `resolved dim` | 251 | A dimension with its bound unknowns replaced by what they are bound to, all the way down. |
 | `occurs` | 261 | Whether an unknown stands inside a type (the occurs check): binding it there would make a type that contains itself. |
-| `joined` | 274 | Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both. Nothing is said here; `unify` says it. |
-| `sizeless joined` | 305 | Two unknowns bound to tensor types that write no sizes are one: the shape said later of either is the shape of both. |
-| `shape given` | 311 | The unknown, if there is one, bound again to the tensor type that says the shape. |
-| `end meta` | 316 | The last unknown a type is bound through: the one whose binding is the type `find` ends at. |
-| `joined all` | 323 | Joins two lists of types pairwise, or nothing when they differ in length or a pair cannot be joined. |
-| `joined written` | 333 | Two applications of one type join on the arguments both write: a built-in type written with its last parameters left out (`Agent In Out`, `types left out`) says nothing of them (FR-COMP-009 point 5), as a tensor type that writes no sizes says nothing of its shape. |
-| `joined dims` | 342 | Dimensions unify like types: two sizes are one when equal, two variables when the same, an unknown size is bound to the other. A tensor type that writes no sizes says nothing of its shape (`Tensor[U8]`, the tensors of the registry): its dimensions join any. |
-| `joined dim` | 349 | — |
-| `dim pair joined` | 354 | Two dimensions resolved: an unknown is bound to the other (one unknown to itself is no binding); a dimension of a tensor that writes no sizes joins any; a size or a variable joins only its equal. |
-| `fixed dim joined` | 371 | A size or a variable d joined with e. |
-| `dim bound` | 380 | A solution with an unknown dimension bound to a dimension. |
-| `bind` | 386 | An unknown bound to a type: not inside it; one of its set when it has one (an unknown bound to another unknown gives it the common part of the two sets); the constraints that waited on it woken. |
-| `bound through` | 399 | What an unknown is bound to: the type found, or, for a tensor type that writes no sizes, the unknown that holds it, so the shape `then shape` gives that unknown later is the shape of both. |
-| `roots joined` | 406 | Two roots joined: the root of the smaller set points to the larger, which keeps the common part of their sets of types and the sum of their sizes; what waited on the one bound is woken. |
-| `root kept` | 413 | Binds the root of the smaller set to the larger, which keeps the common part of their sets and the sum of their sizes. |
-| `size of` | 421 | The size of the set an unknown roots, 1 when it has none recorded. |
-| `common sets or none` | 427 | The common part of two sets, when either unknown has one. |
-| `bound to` | 432 | — |
-| `key or empty` | 437 | The list held, or the empty list when there is none. |
-| `common sets` | 442 | The common part of two sets of types; with no set on the other unknown, the first set. |
-| `same head` | 448 | Whether a type of a set and a type had have the same head: the same type symbol, the same constructor of a type; a set holds the types a literal or an operand may be. |
-| type `TypeHead` | 456 | What the head of a type is, as one value: two types have the same head when these are equal; an unknown and the type of an error have none. |
-| `type head` | 458 | — |
-| `in set` | 470 | The set of types an unknown may still be: joined with the sets it has by their common part; a type that is no unknown is one of the set or is said. |
-| `one of set` | 483 | Whether a type that is no unknown is a type of a set: of its head, and one with it (a tensor of the set's element, of any shape). |
-| `equate` | 489 | Two types made one at node n, or a diagnostic there that prints both and why. The unknowns the two types still hold are then of the error type: what rests on them was said here. Two types of which one holds the error type rest on a fault said before, and nothing more is said. |
-| `sizes met` | 501 | Two values made one (`Eq`: the arms of a choice, the elements of a list, a parameter of a lambda), before they are: on each axis where one writes a number and the other a size the build does not know (a size known at run, or a type that writes no sizes), the size is not known for both, in whichever order they meet (ASSUMPTIONS A187). A side is lowered through the unknown that holds its type, or the unknown of its size; a type written with no unknown is a fact of its own value and stays. Two numbers that differ are left to the join, which refuses them. The parts of a type applied and of a tuple meet the same way. |
-| `sizes least` | 511 | The sizes two tensors give when one loses a number to the other: none when no axis does. |
-| `size lost` | 519 | — |
-| `size least` | 525 | — |
-| `side lowered` | 533 | One side of two values made one, given the sizes they meet at: its type, when an unknown holds it, is the tensor of those sizes where its own are lost; else each unknown of a size it loses is a size known at run. |
-| `lowered dims` | 539 | — |
-| `dim least kept` | 543 | — |
-| `dim lowered` | 549 | An unknown of a size whose number is lost: the last unknown its chain is bound through is a size known at run. |
-| `form note` | 559 | Two function types of which one takes one value and the other several: the note that tells `(a b => ...)` from `((a b) => ...)` (FR-COMP-013 point 2), naming both forms since the types do not say which side the lambda is. |
-| `forms differ` | 564 | One arity 1 and the other more. |
-| `rests on fault` | 568 | Whether a type of these holds the error type: what is made of them rests on a fault said before. |
-| `holds error` | 571 | Whether a type holds the error type at any depth. |
-| `free metas` | 582 | The unknowns a type still holds, after what is bound. |
-| `metas in` | 585 | The unknowns that appear in a type at any depth. |
-| `meta here` | 589 | The unknown a type is. |
-| `errors through` | 600 | The unknowns of a type joined with the error type are of the error type too: the fault was said where the error is, and nothing that rests on it is said again. |
-| `error bound` | 604 | An unknown of the error type: a fault about it was said, nothing more is. |
-| `constraint place` | 608 | The place a constraint stands for. |
+| `joined` | 275 | Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both. Nothing is said here; `unify` says it. |
+| `sizeless joined` | 306 | Two unknowns bound to tensor types that write no sizes are one: the shape said later of either is the shape of both. |
+| `shape given` | 312 | The unknown, if there is one, bound again to the tensor type that says the shape. |
+| `end meta` | 317 | The last unknown a type is bound through: the one whose binding is the type `find` ends at. |
+| `joined all` | 324 | Joins two lists of types pairwise, or nothing when they differ in length or a pair cannot be joined. |
+| `joined written` | 334 | Two applications of one type join on the arguments both write: a built-in type written with its last parameters left out (`Agent In Out`, `types left out`) says nothing of them (FR-COMP-009 point 5), as a tensor type that writes no sizes says nothing of its shape. |
+| `joined dims` | 343 | Dimensions unify like types: two sizes are one when equal, two variables when the same, an unknown size is bound to the other. A tensor type that writes no sizes says nothing of its shape (`Tensor[U8]`, the tensors of the registry): its dimensions join any. |
+| `joined dim` | 350 | — |
+| `dim pair joined` | 355 | Two dimensions resolved: an unknown is bound to the other (one unknown to itself is no binding); a dimension of a tensor that writes no sizes joins any; a size or a variable joins only its equal. |
+| `fixed dim joined` | 372 | A size or a variable d joined with e. |
+| `dim bound` | 381 | A solution with an unknown dimension bound to a dimension. |
+| `bind` | 387 | An unknown bound to a type: not inside it; one of its set when it has one (an unknown bound to another unknown gives it the common part of the two sets); the constraints that waited on it woken. |
+| `bound through` | 400 | What an unknown is bound to: the type found, or, for a tensor type that writes no sizes, the unknown that holds it, so the shape `then shape` gives that unknown later is the shape of both. |
+| `roots joined` | 407 | Two roots joined: the root of the smaller set points to the larger, which keeps the common part of their sets of types and the sum of their sizes; what waited on the one bound is woken. |
+| `root kept` | 414 | Binds the root of the smaller set to the larger, which keeps the common part of their sets and the sum of their sizes. |
+| `size of` | 422 | The size of the set an unknown roots, 1 when it has none recorded. |
+| `common sets or none` | 428 | The common part of two sets, when either unknown has one. |
+| `bound to` | 433 | — |
+| `key or empty` | 438 | The list held, or the empty list when there is none. |
+| `common sets` | 443 | The common part of two sets of types; with no set on the other unknown, the first set. |
+| `same head` | 449 | Whether a type of a set and a type had have the same head: the same type symbol, the same constructor of a type; a set holds the types a literal or an operand may be. |
+| type `TypeHead` | 457 | What the head of a type is, as one value: two types have the same head when these are equal; an unknown and the type of an error have none. |
+| `type head` | 459 | — |
+| `in set` | 471 | The set of types an unknown may still be: joined with the sets it has by their common part; a type that is no unknown is one of the set or is said. |
+| `one of set` | 484 | Whether a type that is no unknown is a type of a set: of its head, and one with it (a tensor of the set's element, of any shape). |
+| `equate` | 490 | Two types made one at node n, or a diagnostic there that prints both and why. The unknowns the two types still hold are then of the error type: what rests on them was said here. Two types of which one holds the error type rest on a fault said before, and nothing more is said. |
+| `sizes met` | 502 | Two values made one (`Eq`: the arms of a choice, the elements of a list, a parameter of a lambda), before they are: on each axis where one writes a number and the other a size the build does not know (a size known at run, or a type that writes no sizes), the size is not known for both, in whichever order they meet (ASSUMPTIONS A187). A side is lowered through the unknown that holds its type, or the unknown of its size; a type written with no unknown is a fact of its own value and stays. Two numbers that differ are left to the join, which refuses them. The parts of a type applied and of a tuple meet the same way. |
+| `sizes least` | 512 | The sizes two tensors give when one loses a number to the other: none when no axis does. |
+| `size lost` | 520 | — |
+| `size least` | 526 | — |
+| `side lowered` | 534 | One side of two values made one, given the sizes they meet at: its type, when an unknown holds it, is the tensor of those sizes where its own are lost; else each unknown of a size it loses is a size known at run. |
+| `lowered dims` | 540 | — |
+| `dim least kept` | 544 | — |
+| `dim lowered` | 550 | An unknown of a size whose number is lost: the last unknown its chain is bound through is a size known at run. |
+| `form note` | 560 | Two function types of which one takes one value and the other several: the note that tells `(a b => ...)` from `((a b) => ...)` (FR-COMP-013 point 2), naming both forms since the types do not say which side the lambda is. |
+| `forms differ` | 565 | One arity 1 and the other more. |
+| `rests on fault` | 569 | Whether a type of these holds the error type: what is made of them rests on a fault said before. |
+| `holds error` | 572 | Whether a type holds the error type at any depth. |
+| `free metas` | 583 | The unknowns a type still holds, after what is bound. |
+| `metas in` | 586 | The unknowns that appear in a type at any depth. |
+| `meta here` | 590 | The unknown a type is. |
+| `errors through` | 601 | The unknowns of a type joined with the error type are of the error type too: the fault was said where the error is, and nothing that rests on it is said again. |
+| `error bound` | 605 | An unknown of the error type: a fault about it was said, nothing more is. |
+| `constraint place` | 609 | The place a constraint stands for. |
 | `letter place` | 155 | The place of letter r among the letters ls, counted from k; past their end when it is not one (stages 5 and 7 read the axes of the algebra of indices by it). |
-| `wait on` | 628 | A constraint waits on an unknown until it is bound. |
-| `take woken` | 632 | The constraints woken since the last round, and the solution without them. |
-| `said at` | 637 | A diagnostic at the span of a place. A diagnostic at a place, said once: a constraint woken again says nothing new. |
-| `place span` | 644 | The span of a place: written for a node and a pattern; a place a node asks for has its node's. |
-| `no span` | 652 | The span that stands for a place with no source. |
-| `why words` | 655 | The words of a diagnostic for the reason two types must be one. |
-| `type text` | 672 | A type as the words of a diagnostic, each symbol by the name of its row. A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be. |
-| `texts of types` | 679 | The texts of a list of types as a diagnostic writes them, joined by commas. |
+| `wait on` | 629 | A constraint waits on an unknown until it is bound. |
+| `take woken` | 633 | The constraints woken since the last round, and the solution without them. |
+| `said at` | 638 | A diagnostic at the span of a place. A diagnostic at a place, said once: a constraint woken again says nothing new. |
+| `place span` | 645 | The span of a place: written for a node and a pattern; a place a node asks for has its node's. |
+| `no span` | 653 | The span that stands for a place with no source. |
+| `why words` | 656 | The words of a diagnostic for the reason two types must be one. |
+| `type text` | 673 | A type as the words of a diagnostic, each symbol by the name of its row. A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be. |
+| `texts of types` | 680 | The texts of a list of types as a diagnostic writes them, joined by commas. |
 
 When you change a function, change its row.
 
@@ -970,6 +978,6 @@ When you change a function, change its row.
 
 **Why stage 5 writes where each read stands (FINDINGS E467).** What a letter of a read is depends on where the read stands: under the algebra of indices (the value of a left side with letters that is a tensor, or an operand of `@`) a letter alone is an index; out of it, a letter that names a local is a name read, and one that names nothing is a name the scope lacks (FR-COMP-010 point 2). Stage 5 typed every letter alone as an index, so a read out of the algebra whose place asks for another type said a type error first (a tensor where an `Int` is asked), and stage 6 then said the fault at the letter, its cause; FR-COMP-010 asks for the second alone. Now one walk of N (`read algebras`) decides where each read stands, stage 5 asks it before the solution (a left side with letters holds the algebra when its value may be a tensor) and gives a read out of the algebra with a letter that names nothing the type of an error, so nothing is said of it there (`names nothing`); after the solution it writes the same walk, asked with the types now known, into each read of T (`TERead`, the field `Algebra`). Stage 6 reads that field and decides nothing of it: the one fault is said at the letter. Not chosen: stage 6 alone with stage 5 unchanged (the type error comes first, the fault seen being the wrong one); stage 4 saying it where the syntax decides (a second home for the rule of where the algebra holds, law 3, and a left side with letters is decided by its type, which stage 4 does not know); a field on each letter (the letters of a read share where it stands, so one field on the read says it once). Where the type decides (a left side with letters whose value is no tensor), the equations take the letter as an index and the solution decides: the read then stands out of the algebra in T.
 
-**Why stage 5 gives every value of group code its size (FR-COMP-034 points 9 and 11; FR-COMP-047; FINDINGS E486).** A tensor type that writes no sizes says nothing of its shape (`joined dims`): the rows of the registry give such types (`group pick` gives `Tensor[A]`). The size of a group was lost when the node of a value was bound first to the type of its row and the size came after: `s0 = group pick two abcd efgh [5, 4, 1, 0]` was typed `Tensor[U32]` though `picked size` says four elements. So the unknown bound to a tensor that writes no sizes takes the tensor that says them when the two are joined (`then shape`, `end meta`), and the type of a value is the most known of it whatever the order its constraints are met in (law 4: no order that decides). Two unknowns bound to such tensors are made one when they are joined (`sizeless joined`), and an unknown bound through others to such a tensor is bound to the unknown that holds it, not to a copy of the type (`bound through`): a copy kept the shape of the moment, and the operand `v` of `cpu aesenc v k`, after `v = group as u64 s`, stayed `Tensor[Int]` when its conversion was given two lanes. A conversion of widths keeps the bytes of the group it takes (`group as u64` of 16 lanes of 8 bits is 2 lanes of 64): its node waits on the size of its argument and is given n * a / b lanes once it is known (`Regroup`, `regrouped`, `regrouped size`; the lanes and their bits in `kn_lanes`, the rows of the conversions in `kn_regroups`). The result of an instruction is its first operand's type (its row), sized as that operand is. Not chosen: the operand check following the value back by the form that makes it (a clause for each form and each name of a built-in, a search of the locals for each operand, and a refusal of a value made by a form not listed: a parameter, the result of a function, a choice); the rows of the instructions with sized types (an instruction takes a group of its bytes at any width of lane, as the SHA and AES cases call it).
+**Why stage 5 gives every value of group code its size (FR-COMP-034 points 9 and 11; FR-COMP-047; FINDINGS E486).** A tensor type that writes no sizes says nothing of its shape (`joined dims`): the rows of the registry give such types (`group pick` gives `Tensor[A]`). The size of a group was lost when the node of a value was bound first to the type of its row and the size came after: `s0 = group pick two abcd efgh [5, 4, 1, 0]` was typed `Tensor[U32]` though `picked size` says four elements. So the unknown bound to a tensor that writes no sizes takes the tensor that says them when the two are joined (`then shape`, `end meta`), and the type of a value is the most known of it whatever the order its constraints are met in (law 4: no order that decides). Two unknowns bound to such tensors are made one when they are joined (`sizeless joined`), and an unknown bound through others to such a tensor is bound to the unknown that holds it, not to a copy of the type (`bound through`): a copy kept the shape of the moment, and the operand `v` of `cpu aesenc v k`, after `v = group as u64 s`, stayed `Tensor[Int]` when its conversion was given two lanes. A conversion of widths keeps the bytes of the group it takes (`group as u64` of 16 lanes of 8 bits is 2 lanes of 64): its node waits on the size of its argument and is given n * a / b lanes once it is known (`Regroup`, `regrouped`, `regrouped size`; the lanes and their bits in `kn_lanes`, the rows of the conversions in `kn_regroups`). The result of an instruction is its operands' type (its row), sized as they are. An unknown is joined to the other side as written and not as found (`joined`), so is a value given where a type is wanted and that type (`hold`), and an operation at letters whose operands do not give each letter a size waits on the unknowns that hold its operands of no sizes and runs again when one is given them (`sizeless held`): joined as found, two types with no unknown met in `then shape` and the unknown that held a tensor of no sizes was not given them (FINDINGS E505: the result of `cpu aesenc` given to `group as u32`, bound first to the tensor of no sizes `group as` takes, stayed with no size though its operands had two lanes). A group whose size the type does not write is refused at its operand or at the call that makes it (`lanes faults`, `group sized`, ASSUMPTIONS A188): a group is held as lanes, whose number the build must know. A group written with its numbers has as many lanes as numbers (`listed groups`, `picked size`), the one fact of its size, which its row cannot write: the node holds it as for the positions of a pick. The tensor a shape pattern names (`Tensor[Int * n] v`) has a shape of its own in its clause (`as type`): the clause is chosen by the rank when the program runs (FR-COMP-020), so the reads of the clause of two axes give two axes to `m` and nothing to the parameter, whose type stays the one written; bound to the unknown of the parameter, they gave it two axes and the clause of one axis read a row (FINDINGS E505, places 4 and 5). Not chosen: binding the local to a copy of the type found (the first place of E505, an order that decides); a rank in the type of the pattern joined with the parameter (two clauses of two ranks are one program FR-COMP-020 allows). Not chosen: the operand check following the value back by the form that makes it (a clause for each form and each name of a built-in, a search of the locals for each operand, and a refusal of a value made by a form not listed: a parameter, the result of a function, a choice); the rows of the instructions with sized types (an instruction takes a group of its bytes at any width of lane, as the SHA and AES cases call it).
 
 **Why every size a type writes holds when the program reads it (FR-COMP-010 point 1, FR-COMP-031 points 2 and 15; ASSUMPTIONS A187; FINDINGS E502, E503).** The lowering takes the space of a loop from the sizes the types write (E502), so stage 5 says a number only where the value has it. A size is known (the type writes a number) or not known at the build (a size known at run, `DimRun`, or a type that writes none). A tensor made with a size written as a number has it (`size made`); one made with the value of a name has a size known at run, never an unknown a later join fixes. An operation on elements at letters (`OnLetters`, `on letters`, `letters sized`) waits for its row and its operands; the sizes written at one letter must be one number, else it does not build (`the operands of this operation on elements give the axis of one letter two sizes`), and its result, when it writes no sizes, has the size of each letter; a write at letters is the same rule with the tensor written as an operand (`write sized`). Two values made one by an equation of arms or elements meet by their sizes first (`met by`, `sizes met`): a number and a size not known give not known on that axis, through the unknown that holds each type or the unknown of the size, in whichever order they meet; a type with no unknown is a fact of its own value and stays. A value given where a type is wanted (`Member`: an operand of a call, the result of a function) whose type lacks a number the wanted type writes is checked there once (`hold`, `sizes gained`, the conversion `Sized`, the node `TESized`, lowered as one `Shape (SizesAre …)`); the value keeps its own sizes, so no use of it before that place is given the wanted size, and a value whose type is not yet known waits for it before it meets the wanted size. An equation that says a fact of one node (`picked size`, `AsSize`) is no join of values and keeps `then shape`. A size variable of a result that no parameter writes (`fn :: g Int => Tensor[U32 * _]`) is decided by the function when it runs: at a call it is a size known at run (`callee sized`, `dim decided`), so the use of the result cannot fix it; before, `g 3` given to a parameter of `Tensor[U32 * 4]` bound it to 4 and the loop of that function read a fourth element. Not chosen: refusing a known and an unknown size joined (FR-COMP-010: a free size is any size, and `| c => Tensor[U32 * 4] with 0 | otherwise => made n` is a program the language allows); keeping the number of whichever side met first (an order that decides, law 4); a check in every loop of sizes the types write (the run would compare what the build can, FR-COMP-047). The sizes of the letters come from the reads at them (`lettered operands`): an operation on elements, a width and the left side of a definition with letters (`dims ordered`, `read dim`) take the size of each letter from the types of the tensors read at it, which are known before any operation on them is solved; taking it from the type of the operation under them made the result of `c_i = a_i + b_i` a size known at run when the left side was solved before the operation (FR-COMP-031 point 2: the axes read at one letter have one size). Not chosen: the left side waiting for the operation under it (a value whose type writes no sizes would make it wait for ever). Only a size the value does not know is checked at run (`size gained`: a size known at run, or a variable of the function); two numbers are joined, so a group of 2 given where a type writes 4 does not build, and the value keeps its own size only at the axes checked (`dims held`). The values made one type (the arms of a choice, the elements of a list or a tensor literal) are one constraint, `Meet`, not one equation per value: the meet holds while a value's type is unknown and every value is a tensor or unknown (`values met`, `sizes at stake`; a literal's set of types is not unknown, since it holds no tensor), and when nothing else acts a held meet is joined (`release held`), then joins each value at its own node, meeting by sizes first (`values joined`), so no value is given the size of another and the result does not hang on which arm is solved first. Why not an equation per value held one by one: each equation sees two types, so the first one solved fixes the common type and gives its size to the next before that value is known. Why only while sizes are at stake: sizes are the only thing the meet decides by more than equality; holding a meet with a value of another type would let a literal take its default before the other arm gives it its type. `is tensor type` moved to front/meaning/types, the home of `Type`, so the solver and the typed tree read one function. The reads at letters of a value are looked for through a name a left side with letters bound before (`lettered kids`, `lettered operands`: its tensor meaning), so `d_i = c_i + 2` after `c_i = b_i + 1` takes the letters of `c`; before, it read no letters and did not build. A write at letters of a value at letters is its own kind of access (`AccessLettered`, `write access`): the read of the write joins the element of the value only (`several of`), since the value's axes are its own letters in their order, which need not be the write's (`a_ij = b_ji + c_ji`), and its sizes are joined by letter (`write sized`); joined by place, a transposed write of known sizes did not build. Why not a value type that writes no sizes given to the write: it joined the element of the write into the value before the value was decided, so a wrong element was said at the value as a call on elements, not at the write as two types.

@@ -270,14 +270,15 @@ fn :: occurs Solve Meta Type => Bool
 
 
 -- Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both.
--- Nothing is said here; `unify` says it.
+-- Nothing is said here; `unify` says it. An unknown is bound to the other side as given, not as
+-- found, so `bound through` sees the unknown that holds a tensor type writing no sizes.
 fn :: joined Solve Type Type => Maybe Solve
       joined s a b =  (find s a, find s b) ->
         | (TError, t) => Some (errors through s t)
         | (t, TError) => Some (errors through s t)
         | (TMeta m, TMeta n) and m == n => Some s
-        | (TMeta m, t) => bind s m t
-        | (t, TMeta m) => bind s m t
+        | (TMeta m, _) => bind s m b
+        | (_, TMeta m) => bind s m a
         | (TCon c xs, TCon d ys) and c == d => joined written s xs ys
         | (TFun ps r, TFun qs q) and (list len ps) == (list len qs) => joined all s ([r] :: ps) ([q] :: qs)
         | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) => joined all s xs ys
@@ -378,7 +379,9 @@ fn :: fixed dim joined Solve Dim Dim => Maybe Solve
         | DimVar _ => Nothing
 
 fn :: dim bound Solve Meta Dim => Solve
-      dim bound s m d =  s with sv_dims = meta put (sv_dims s) m d, sv_bound = (sv_bound s) + 1
+      dim bound s m d =
+        woke = key or empty (meta find (sv_waiting s) m)
+        s with sv_dims = meta put (sv_dims s) m d, sv_waiting = meta put (sv_waiting s) m [], sv_woken = woken put (sv_woken s) woke, sv_bound = (sv_bound s) + 1
 
 -- An unknown bound to a type: not inside it; one of its set when it has one (an unknown bound to
 -- another unknown gives it the common part of the two sets); the constraints that waited on it

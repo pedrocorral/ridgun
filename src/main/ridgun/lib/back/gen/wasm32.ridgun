@@ -140,6 +140,7 @@ fn :: expr code WasmNames LExpr => WasmCode
         | LoadElem el a => elem memory op (address code wn a) (load elem code el)
         | Scalar o el a b => code joined [operand code wn a, code of [0xBF], operand code wn b, code of [0xBF], code of (scalar code o el)]
         | RecordHere => addr code (symbol value wn (sole record)) (sole record) 0
+        | OnLanes _ _ => code of [0x00]
 
 -- An element in memory: the alignment the instruction is told is that of one byte, which every
 -- element has.
@@ -242,6 +243,7 @@ fn :: stmt code WasmNames Entries [Maybe Int] LStmt => WasmCode
         | Set k e => code joined [expr code wn e, code of ([(op local set)] :: (uleb k))]
         | Store a v => store code wn (address code wn a) v
         | StoreElem el a v => elem stored wn (address code wn a) el v
+        | StoreLanes _ _ => code of [0x00]
         | CallRt e xs r => code joined [named call wn (entry symbol (entry name of t e)) xs 0x10, code of (result put r)]
         | CallFn l xs r => code joined [named call wn (symbol of link l) xs 0x10, code of (result put r)]
         | CallPtr g xs r => code joined [pointer call wn g xs 0x11, code of (result put r)]
@@ -267,7 +269,7 @@ fn :: store code WasmNames (WasmCode, Int) LOperand => WasmCode
 -- or a stop).
 fn :: function code WasmNames Entries LFn => WasmFn
       function code wn t given =
-        f = scalars expanded (scalar rows ByWasm) given
+        f = written for ByWasm given
         extra = (lfn_slots f) - (lfn_params f)
         decl = wasm locals extra
         c = stmts code wn t [] (lfn_body f)

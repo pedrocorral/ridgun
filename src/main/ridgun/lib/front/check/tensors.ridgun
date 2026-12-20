@@ -466,11 +466,65 @@ fn :: shared letters [[Int]] => [Int]
 
 -- ── A call ──
 fn :: call faults Kinds TFn (KeyMap Int Bool) String TExpr Sym [TExpr] => [Diag]
-      call faults ks f ov holder e s args =  (row word (kinds_rows ks) s) ->
-        | Some w and w == contraction word => product fault f holder e args
-        | Some w and list contains group literal rows w => group fault holder e args
-        | Some w => whole fault f ov holder e w (scalar of (kinds_rows ks) s) args
+      call faults ks f ov holder e s args =  (row word (kinds_rows ks) s, row of decl (kinds_rows ks) s) ->
+        | (Some w, _) and w == contraction word => product fault f holder e args
+        | (Some w, Some k) and list contains group literal rows w => (group fault holder e args) :: (lanes faults f holder e k args)
+        | (Some w, Some k) => (lanes faults f holder e k args) :: (whole fault f ov holder e w (scalar of (kinds_rows ks) s) args)
+        | (Some w, Nothing) => whole fault f ov holder e w (scalar of (kinds_rows ks) s) args
+        | (Nothing, _) => []
+
+-- A row on lanes (ASSUMPTIONS A186) takes and gives groups whose sizes the build knows, 1 to 64
+-- elements on one axis (FR-COMP-034 points 1 and 10): a group is held as its lanes, one for each
+-- element. A pick writes its positions in the source, each in the groups it picks from (point 11);
+-- an instruction writes its immediates in the source (point 2).
+fn :: lanes faults TFn String TExpr Int [TExpr] => [Diag]
+      lanes faults f holder e k args =  (row lanes k) ->
+        | Some w => (group sized f holder e) :: flat ((with places args) map (ja => lanes operand fault f holder e k w args ja))
         | Nothing => []
+
+fn :: lanes operand fault TFn String TExpr Int LaneRow [TExpr] (Int, TExpr) => [Diag]
+      lanes operand fault f holder e k w args (j, a) =  w ->
+        | RowPicked and j < (list len args) - 1 => group sized f holder a
+        | RowPicked => positions fault holder a (list take args j) f
+        | RowWidth => group sized f holder a
+        | RowGiven => []
+        | RowInstruction and row operand grouped k j => group sized f holder a
+        | RowInstruction and is literal a => []
+        | RowInstruction => [said at holder a "an immediate of an instruction is a number written in the source, as in cpu pclmulqdq a b 17"]
+
+-- A group of one axis whose size the build knows, 1 to 64 elements.
+fn :: group sized TFn String TExpr => [Diag]
+      group sized f holder a =  (group size f a) ->
+        | Some n and n >= 1 and n <= 64 => []
+        | otherwise => [said at holder a "a group has one axis of a size the build knows, 1 to 64 elements, as in Tensor[U32 * 4]"]
+
+fn :: group size TFn TExpr => Maybe Int
+      group size f a =  (type held f a) ->
+        | TTensor _ _ ((DimSize n):[]) => Some n
+        | otherwise => Nothing
+
+-- The positions of a pick: numbers written in the source, each below the lanes of the groups it
+-- picks from, those of the second after those of the first.
+fn :: positions fault String TExpr [TExpr] TFn => [Diag]
+      positions fault holder a gs f =  (tx_is a, lanes known gs f) ->
+        | (TEList xs, Some sum) and list every xs (x => is literal x) => flat (xs map (x => position fault holder x sum))
+        | (TEList xs, Nothing) and list every xs (x => is literal x) => []
+        | otherwise => [said at holder a "the positions of a pick are numbers written in the source, as in group pick g [1, 0]"]
+
+-- The lanes of the groups a pick picks from, when the size of each is known (else `group sized` says it).
+fn :: lanes known [TExpr] TFn => Maybe Int
+      lanes known gs f =  gs fold (acc g => lanes added acc (group size f g)) (Some 0)
+
+fn :: lanes added (Maybe Int) (Maybe Int) => Maybe Int
+      lanes added (Some a) (Some b) =  Some (a + b)
+      lanes added _ _ =  Nothing
+
+fn :: position fault String TExpr Int => [Diag]
+      position fault holder x sum =  (tx_is x) ->
+        | TELit (LitInt k) and k >= 0 and k < sum => []
+        | TELit (LitInt k) => [said at holder x "position {k} of a pick is outside the {sum} lanes it picks from"]
+        | otherwise => []
+
 
 -- An arithmetic or bit operation between two whole tensors, neither read by subscripts, does not
 -- build: the subscripts say which elements meet (FR-COMP-030 point 5); `==` and `!=` compare two

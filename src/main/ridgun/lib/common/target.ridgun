@@ -46,6 +46,17 @@ type RTarget = tg_name: String, tg_triple: String, tg_layout: String, tg_generat
 -- Reals.
 type ScalarOn = OnWords | OnReals
 
+-- How a generator holds the lanes of a group (ASSUMPTIONS A186): LLVM as one value of a vector
+-- type, its instructions on all the lanes at once; the encoder and the WebAssembly writer as one
+-- word for each lane, each operation on lanes written lane by lane (back/lir/expansion).
+type LanesHeld = InVectors | InWordSlots
+
+fn :: lanes held Generator => LanesHeld
+      lanes held g =  g ->
+        | ByLlvm => InVectors
+        | ByEncoder => InWordSlots
+        | ByWasm => InWordSlots
+
 -- A row of the table of scalar operations a generator writes with instructions of its own.
 type ScalarRow = ScalarRow ScalarOp ScalarOn
 

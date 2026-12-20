@@ -49,7 +49,7 @@ fn :: main => ()
         echo (tensor to str b8)
         q2 = group u64 [0x0123456789ABCDEF, 7]
         echo q2_(0) q2_(1)
-        w = group as u64 (tensor from str "ABCDEFGHabcdefgh")
+        w = group as u64 (group u8 [65, 66, 67, 68, 69, 70, 71, 72, 97, 98, 99, 100, 101, 102, 103, 104])
         echo w_(0) w_(1)
         sw = group pick w [1, 0]
         echo sw_(0) sw_(1)

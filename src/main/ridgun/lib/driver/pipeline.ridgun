@@ -361,6 +361,7 @@ fn :: stmt links LStmt => [LinkName]
         | Set _ e => operand links (expr reads e)
         | Store a v => operand links [addr base a, v]
         | StoreElem _ a v => operand links [addr base a, v]
+        | StoreLanes a v => operand links [addr base a, v]
         | CallRt _ xs _ => operand links xs
         | CallFn l xs _ => [l] :: (operand links xs)
         | CallPtr g xs _ => operand links ([g] :: xs)

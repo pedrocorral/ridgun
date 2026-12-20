@@ -11,10 +11,17 @@
 #            R - 1, R chosen from a first run of 200 so that the long run lasts about a second;
 #            against the bytes a second `openssl speed -seconds 1` gives;
 #   targets: LLVM on x86-64 Linux, where the variants run (run-arch-variants.sh builds and runs the
-#            targets that run the portable definition).
-# A time above the bound is the finding that M needs groups held in registers (A184): it is said
-# with its measure, and the bound is not widened.
-# Not covered: other sizes; the variants of several groups (FINDINGS E500).
+#            targets that run the portable definition);
+#   portable (ASSUMPTIONS A186, FINDINGS E501, E502): the same two programs run on their portable
+#            definitions (RIDGUN_CPU=2) take no more time than the same programs built by the
+#            compiler of the branch main (`main:bin/ridgunc`, before the rewrite) take in the same
+#            run, both with the values of OpenSSL; the portable definition of four rounds of SHA
+#            (`sha rounds`, its rounds opened in it) calls the runtime only to make the two groups
+#            it gives back (a tensor of its size, its shape a block made and freed around it) and
+#            the pair that holds them: none in a round (read from its LLVM code, RIDGUN_KEEP_IR).
+# A time above a bound is said with its measure, and the bound is not widened.
+# Not covered: other sizes; the variants of several groups (FINDINGS E500); the calls of a round on
+# the encoder and wasm32 (run-arch-variants.sh runs their values; their code is the same L).
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 RIDGUNC=${RIDGUNC:-$ROOT/bin/ridgunc}
@@ -259,4 +266,58 @@ judge "SHA-256 of 4 000 bytes (AC-2)" "$ours" "$theirs"
 ours=$(per_rep "$W/aes") || exit 1
 theirs=$(openssl_ns "-evp aes-256-ctr" 4096) || exit 1
 judge "AES-256 in counter mode over 4 096 bytes (AC-4)" "$ours" "$theirs"
+
+# ── The portable definitions against the compiler of main (A186, E501, E502) ──
+git -C "$ROOT" show main:bin/ridgunc > "$W/main-ridgunc" 2> "$W/main.err" || { echo "FAIL  portable: the compiler of main could not be read: $(head -c 300 "$W/main.err")"; exit 1; }
+chmod +x "$W/main-ridgunc"
+for p in sha aes; do
+  ( cd "$W" && RIDGUN_NO_CACHE=1 timeout 600 "$W/main-ridgunc" build "$p.ridgun" -o "$p.main" --quiet ) > "$W/$p.main.build" 2>&1 || {
+    echo "FAIL  portable: the program of $p does not build with the compiler of main: $(head -c 600 "$W/$p.main.build")"; exit 1; }
+done
+RIDGUN_CPU=2
+export RIDGUN_CPU
+wrong=0
+for b in sha sha.main; do
+  got=$(timeout 60 "$W/$b" 1 2>&1)
+  [ "$got" = "$want_sha" ] || { echo "FAIL  portable: $b gives the digest '$got', OpenSSL '$want_sha'"; wrong=1; }
+done
+for b in aes aes.main; do
+  got=$(timeout 60 "$W/$b" 1 2>&1)
+  [ "$got" = "$want_aes" ] || { echo "FAIL  portable: $b gives the key stream '$got', OpenSSL '$want_aes'"; wrong=1; }
+done
+[ "$wrong" = 0 ] || exit 1
+echo "ok    portable: the programs of both compilers give the values of OpenSSL on the portable definitions"
+for p in sha aes; do
+  ours=$(per_rep "$W/$p") || exit 1
+  main=$(per_rep "$W/$p.main") || exit 1
+  if [ "$ours" -le "$main" ]; then
+    echo "ok    portable: $p: $ours ns, the compiler of main $main ns"
+  else
+    echo "FAIL  portable: $p: $ours ns, the compiler of main $main ns: slower (FINDINGS E502 says where the time goes)"
+    fail=1
+  fi
+done
+unset RIDGUN_CPU
+
+# The calls of the runtime in the portable definition of four rounds.
+sed -n '/^-- One round of SHA-256/,/^-- The next four words/p' "$CASE" | sed '$d' > "$W/rounds.ridgun"
+cat >> "$W/rounds.ridgun" << 'ROUNDSMAIN'
+fn :: main => ()
+      main =
+        g = Tensor[U32 * 4] with 7
+        a, e = sha rounds g g g
+        echo a_(0) e_(0)
+ROUNDSMAIN
+( cd "$W" && RIDGUN_KEEP_IR="$W/rounds.ll" RIDGUN_NO_CACHE=1 timeout 600 "$RIDGUNC" build rounds.ridgun -o rounds --quiet ) > "$W/rounds.build" 2>&1 || {
+  echo "FAIL  portable: the program of four rounds does not build: $(head -c 600 "$W/rounds.build")"; exit 1; }
+awk '/^define .*\.portable\(/ { on = 1 } on && /call .*@rg_/ && !/@rg_[pv]_/ { n++; sub(/.*@/, ""); sub(/\(.*/, ""); names = names " " $0 } on && /^}/ { on = 0 } END { print n + 0 ":" names }' "$W/rounds.ll" > "$W/rounds.calls"
+names=$(cut -d: -f2 "$W/rounds.calls")
+made=$(echo "$names" | tr ' ' '\n' | grep -c '^rg_tensor_zeros_')
+other=$(echo "$names" | tr ' ' '\n' | grep -v '^$' | grep -cv '^rg_tensor_zeros_\|^rg_block_new$\|^rg_block_free$')
+if [ "$made" -le 2 ] && [ "$other" -eq 0 ]; then
+  echo "ok    portable: four rounds of SHA call the runtime only to make the two groups and the pair they give back, none in a round:$names"
+else
+  echo "FAIL  portable: four rounds of SHA call the runtime for more than the two groups and the pair they give back:$names"
+  fail=1
+fi
 exit $fail

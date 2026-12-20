@@ -33,7 +33,7 @@ import front.check.unify
 -- a tensor (`elements listed`);
 -- the members of each union, by the union; the types some member holds; how each map of the
 -- registry maps (`kn_maps`).
-type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_picks: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping
+type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_sized_by: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping
 
 -- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
 type Want = Returned Type | Wanted Type | Free
@@ -769,11 +769,12 @@ fn :: whole of NExpr => Type
         | NRead t _ => node type t
         | otherwise => node type e
 
--- A group picked by positions written in a list has as many elements as the list: its size is the
--- one fact of the type that the node holds and the row does not. The element is the unknown of
+-- A group made by a list written in the source (the positions of a pick, the numbers of a written
+-- group: `listed groups`) has as many elements as the list: its size is the one fact of the type
+-- that the node holds and the row does not. The element is the unknown of
 -- slot 1 of the call, a slot no candidate of a call takes.
 fn :: picked size Known NExpr Callee [NExpr] => [Constraint]
-      picked size kn n (CallOne f) args =  (kn_picks kn) fold (acc pk => acc :: (picked by kn n f args pk)) []
+      picked size kn n (CallOne f) args =  (kn_sized_by kn) fold (acc pk => acc :: (picked by kn n f args pk)) []
       picked size _ _ (CallAmong _) _ =  []
 
 fn :: picked by Known NExpr Sym [NExpr] (Sym, Int) => [Constraint]
@@ -913,6 +914,15 @@ fn :: tensor equations NExpr TensorForm [NExpr] => [Constraint]
 fn :: node pat equations Known NExpr => [Constraint]
       node pat equations kn n =  (all pats n) fold (acc kp => acc :: (pat equations kn (nx_id n) kp)) []
 
+-- The type the local of an `As` has in its clause: the value matched; for a shape pattern, a tensor
+-- of its kind and its elements of a shape of its own, for the clause is chosen by the rank when the
+-- program runs (FR-COMP-020) and the reads of one clause say nothing of the shape of the value in
+-- another (`then shape` gives a shape to the unknown of the local, never to the parameter's).
+fn :: as type NPat Type => Type
+      as type inner me =  (np_is inner) ->
+        | PTensor s ty _ => TTensor s ty []
+        | otherwise => me
+
 fn :: pat equations Known Int (Int, NPat) => [Constraint]
       pat equations kn n (k, np) =
         p = At n k
@@ -931,7 +941,7 @@ fn :: pat equations Known Int (Int, NPat) => [Constraint]
           | PTuple _ => [Eq p me (TTuple (parts map (x => numbered type n x))) AsPattern]
           | PCons _ _ => cons equations kn p me (parts map (x => numbered type n x))
           | PEmpty => [Eq p me (TCon (kn_list kn) [TMeta (Within n k 0)]) AsPattern]
-          | PAs l _ => [Eq p me (local type l) AsPattern] :: (parts map (x => Eq p me (numbered type n x) AsPattern))
+          | PAs l inner => [Eq p (local type l) (as type inner me) AsPattern] :: (parts map (x => Eq p me (numbered type n x) AsPattern))
           | PTensor s ty _ => [Eq p me (TTensor s ty []) AsPattern] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
           | PError _ => [Eq p me TError AsPattern] :: (parts map (x => Eq p (numbered type n x) TError AsPattern))
 

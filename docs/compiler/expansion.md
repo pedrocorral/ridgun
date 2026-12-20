@@ -29,3 +29,22 @@ The meanings of the rows are written once: an element is a whole number of 2^k b
 | `carryless` | 214 | The product with no carries at the width, one bit of b at a time: each set bit i adds a shifted by i to the low half and the bits that pass the width to the high half. The slots: t the low half, t+1 the high, t+2 and t+3 the bits of a and b, t+4 the bit, t+5 a bit and a shift. |
 | `carry half` | 230 | — |
 | `larger of` | 38 | — |
+| `written for` | 35 | A function of L as generator g reads it: its lanes as g holds them (common/target `lanes held`), then every row of the table of scalar operations g does not write itself as words. |
+| `LaneSlots` | 51 | For a generator that holds lanes as words: each slot of lanes becomes one word slot for each lane, after the slots of the function, and each operation on lanes one statement for each lane: a lane is a word of its kind extended to 64 bits, as an element is (above). A read of a tensor reads the elements of the row one after the other; a look-up checks each place below the count, unless the count is past every place the kind of the places holds; a pick copies the lane at each position; a conversion of widths reads the bits of each lane where they lie among the bytes of the group (the lowest byte first); a row of the table is the `Scalar` of each lane, which `scalars expanded` then writes; a cut cuts each lane; lanes given are the words given, cut. Two slots after the lanes are its own. An instruction of a processor is never met here: the variants are dropped for a generator that writes none (driver/pipeline). |
+| `lanes expanded` | 53 | — |
+| `lanes placed` | 60 | — |
+| `lanes stmts` | 63 | — |
+| `lanes stmt` | 66 | — |
+| `lane home` | 84 | The word slot of lane i of slot k (a slot of lanes keeps its number, which nothing reads after). |
+| `lane at` | 88 | Lane i of an operand: of a slot of lanes its word slot; a word is the same in every lane. |
+| `lane kind` | 93 | — |
+| `lane op words` | 98 | — |
+| `place checked` | 119 | The check of place x of a look-up below count c: none when the count is past every place the kind of the places holds (a kind without sign of w bits holds places below 2^w). |
+| `picked lane` | 126 | The lane at position p of the groups of a pick: of the first while p is below its lanes, else of the second, its lanes after those of the first. |
+| `width read` | 134 | Lane i of w bits of the bytes of group g, whose lanes are of `from` bits, into slot t (t + 1 its own): within one lane of g, its bits shifted down; over several, each taken at its width and put at its place. |
+| `order cond` | 267 | The comparison of words of an order of the table. |
+| `fitted` | 277 | The work, then its result in slot t cut to the width of the kind into d. |
+
+## Lanes written as words (ASSUMPTIONS A186; FINDINGS E501)
+
+**Why.** L carries a group in one form, a slot of lanes and the operations on lanes, on every target; the verifier of L checks that form and not the target (the design session's condition 2 of A186). How a target holds lanes is data of the target (`lanes held`, common/target): LLVM as vectors, the encoder and wasm32 as words. For a generator that holds them as words, `lanes expanded` writes every slot of lanes as one slot of a word for each lane, after the slots of the function (`LaneSlots`, `lane slot`), and every operation on lanes as the statements on those words (`lanes stmt`, `lane op words`): a row read is a narrow load of each element, lanes stored a narrow store of each, a row of the table on lanes the same `Scalar` on each lane (expanded by `scalars expanded` after it, so each lane has the one meaning of the row), a pick a copy of the lane at each position (`picked lane`), a conversion of widths the bits of each lane where they lie, the lowest first (`width read`), a cut the low bits of each, a look-up a load of the element at each lane, checked below the count only when the count is below the largest index the kind of a lane holds (`place checked`). Then the generator writes words, as it always did, and calls nothing of the runtime for a group. `written for` says which writing each generator takes. Not chosen: lanes refused by the verifier of L on a target that holds none (the first wording of A186, widened by the design session: the portable definition runs on every target and holds its groups as lanes); the vector instructions of wasm32 (`v128`), which would need a writer of their own for the same meaning: an option for later, with the same form of L.

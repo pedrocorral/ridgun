@@ -50,12 +50,16 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take]
 -- runtime library over the channel entries); as a truth read from the record of the calling thread,
 -- true when its word at that offset is zero (`NoneInRecord`, one load and no call: 16 R15); as its
 -- one operand copied in its mutable parts by the type the call gives, by the call of the runtime the
--- compiler makes itself (`ByCopy`, `value_copied`, ADR-0041 point 3); as an instruction of the
--- processor that writes its lanes into its first operand, a tensor M makes for it from the first
--- operand given: the block itself when it has one holder, else a copy (`IntoFirst`, ASSUMPTIONS
--- A184; 16 R13). Its definition reads the lanes of the groups at the addresses of their elements
--- and calls nothing of the runtime.
-type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | IntoFirst
+-- compiler makes itself (`ByCopy`, `value_copied`, ADR-0041 point 3); as an operation on the lanes
+-- of groups (`ByLanes`, FR-COMP-034 point 11, ASSUMPTIONS A186): a group is held as lanes, a value
+-- of no block, and the row is one operation on them, with no entry.
+type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow
+
+-- What a row on lanes is (FR-COMP-034 point 11): lanes picked from one group or two at the positions
+-- its list writes (`group pick`); the bytes of a group read as lanes of another width (`group as`);
+-- a group written with its numbers (`group u32 [..]`, point 12); an instruction of the processor
+-- (`cpu aesenc`, points 2 and 11).
+type LaneRow = RowPicked | RowWidth | RowGiven | RowInstruction
 
 -- A call of the runtime library that carries a row: how many operands it takes, what its first
 -- operand is, and the function of the prelude, by the words of its name. With `lc_rest`, the operands from the
@@ -176,7 +180,7 @@ fn :: text fn rows => [Builtin]
 
 -- Tensors, bytes, sorting and hashes.
 fn :: tensor fn rows => [Builtin]
-      tensor fn rows =  [Builtin "tensor_from_list" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] (WTensor (WVar "A") []))] MakesTensor computes, Builtin "sort_by_ints" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WInt] (WList (WVar "A")))] ByEntry computes, Builtin "sort_by_texts" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WString] (WList (WVar "A")))] ByEntry computes, Builtin "tensor_to_list" (NameThen (borrows 1)) [(WFun [WTensor (WVar "A") []] (WList (WVar "B")))] ByEntry computes, Builtin "tensor_sum" (NameThen (borrows 1)) (number reads) (Folds ReduceSum) computes, Builtin "tensor_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] u8 tensor ty), (WFun [WTensor (WNamed "U16" []) []] u8 tensor ty), (WFun [WTensor (WNamed "U32" []) []] u8 tensor ty)] ByEntry computes, Builtin "tensor_put_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U16") []] WUnit)] ByEntry acts, Builtin "tensor_put_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U32") []] WUnit)] ByEntry acts, Builtin "tensor_put_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] ByEntry acts, Builtin "tensor_put_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U16") []] WUnit)] ByEntry acts, Builtin "tensor_put_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U32") []] WUnit)] ByEntry acts, Builtin "tensor_put_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] ByEntry acts, Builtin "tensor_get_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U16") []))] ByEntry computes, Builtin "tensor_get_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U32") []))] ByEntry computes, Builtin "tensor_get_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] ByEntry computes, Builtin "tensor_get_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U16") []))] ByEntry computes, Builtin "tensor_get_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U32") []))] ByEntry computes, Builtin "tensor_get_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] ByEntry computes, Builtin "tensor_u16_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WVar "U16") []))] ByEntry computes, Builtin "tensor_u32_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WVar "U32") []))] ByEntry computes, Builtin "tensor_interleave" (NameThen (borrows 1)) [(WFun [WList (WTensor (WVar "A") [])] (WTensor (WVar "A") []))] ByEntry computes, Builtin "tensor_min" (NameThen (borrows 1)) [(WFun [WTensor (WAny) []] WInt)] (Folds ReduceMin) computes, Builtin "tensor_max" (NameThen (borrows 1)) (number reads) (Folds ReduceMax) computes, Builtin "crc32_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WInt, WInt, WInt] WInt)] ByEntry computes, Builtin "siphash13_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "group_pick" (NameThen (borrows 2)) [(WFun [WTensor (WVar "A") [], WList WInt] (WTensor (WVar "A") []))] ByEntry computes, Builtin "group_pick_two" (NameThen (borrows 3)) [(WFun [WTensor (WVar "A") [], WTensor (WVar "A") [], WList WInt] (WTensor (WVar "A") []))] ByEntry computes, Builtin "siphash13_range_low" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "tensor_from_str" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry computes, Builtin "tensor_u8_from_list" (NameThen (borrows 1)) [(WFun [WList WInt] u8 tensor ty)] ByEntry computes, Builtin "tensor_to_str" (NameThen (borrows 1)) [(WFun [u8 tensor ty] WString)] ByEntry computes] :: (group widths map (wt => group as row wt)) :: (group widths map (wt => group made row wt))
+      tensor fn rows =  [Builtin "tensor_from_list" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] (WTensor (WVar "A") []))] MakesTensor computes, Builtin "sort_by_ints" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WInt] (WList (WVar "A")))] ByEntry computes, Builtin "sort_by_texts" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WString] (WList (WVar "A")))] ByEntry computes, Builtin "tensor_to_list" (NameThen (borrows 1)) [(WFun [WTensor (WVar "A") []] (WList (WVar "B")))] ByEntry computes, Builtin "tensor_sum" (NameThen (borrows 1)) (number reads) (Folds ReduceSum) computes, Builtin "tensor_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] u8 tensor ty), (WFun [WTensor (WNamed "U16" []) []] u8 tensor ty), (WFun [WTensor (WNamed "U32" []) []] u8 tensor ty)] ByEntry computes, Builtin "tensor_put_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U16") []] WUnit)] ByEntry acts, Builtin "tensor_put_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U32") []] WUnit)] ByEntry acts, Builtin "tensor_put_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] ByEntry acts, Builtin "tensor_put_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U16") []] WUnit)] ByEntry acts, Builtin "tensor_put_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U32") []] WUnit)] ByEntry acts, Builtin "tensor_put_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] ByEntry acts, Builtin "tensor_get_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U16") []))] ByEntry computes, Builtin "tensor_get_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U32") []))] ByEntry computes, Builtin "tensor_get_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] ByEntry computes, Builtin "tensor_get_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U16") []))] ByEntry computes, Builtin "tensor_get_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U32") []))] ByEntry computes, Builtin "tensor_get_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] ByEntry computes, Builtin "tensor_u16_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WVar "U16") []))] ByEntry computes, Builtin "tensor_u32_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WVar "U32") []))] ByEntry computes, Builtin "tensor_interleave" (NameThen (borrows 1)) [(WFun [WList (WTensor (WVar "A") [])] (WTensor (WVar "A") []))] ByEntry computes, Builtin "tensor_min" (NameThen (borrows 1)) [(WFun [WTensor (WAny) []] WInt)] (Folds ReduceMin) computes, Builtin "tensor_max" (NameThen (borrows 1)) (number reads) (Folds ReduceMax) computes, Builtin "crc32_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WInt, WInt, WInt] WInt)] ByEntry computes, Builtin "siphash13_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "group_pick" (NameThen (borrows 2)) [(WFun [WTensor (WVar "A") [], WList WInt] (WTensor (WVar "A") []))] (ByLanes RowPicked) computes, Builtin "group_pick_two" (NameThen (borrows 3)) [(WFun [WTensor (WVar "A") [], WTensor (WVar "A") [], WList WInt] (WTensor (WVar "A") []))] (ByLanes RowPicked) computes, Builtin "siphash13_range_low" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "tensor_from_str" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry computes, Builtin "tensor_u8_from_list" (NameThen (borrows 1)) [(WFun [WList WInt] u8 tensor ty)] ByEntry computes, Builtin "tensor_to_str" (NameThen (borrows 1)) [(WFun [u8 tensor ty] WString)] ByEntry computes] :: (group widths map (wt => group as row wt)) :: (group widths map (wt => group made row wt))
 
 -- Files, processes, the clock and the command line.
 fn :: system fn rows => [Builtin]
@@ -294,7 +298,7 @@ fn :: instruction row [Builtin] CpuInstruction => [Builtin]
       instruction row rows c =
         spelling = cpu spelling (instr_name c)
         | list contains (rows map (r => bi_name r)) spelling => rows
-        | otherwise => rows :: [Builtin spelling (NameThen (borrows (instr_operands c))) [WFun ((int seq 0 (instr_operands c)) map (k => operand word c k)) (WVar "A")] IntoFirst computes]
+        | otherwise => rows :: [Builtin spelling (NameThen (borrows (instr_operands c))) [WFun ((int seq 0 (instr_operands c)) map (k => operand word c k)) (WVar "A")] (ByLanes RowInstruction) computes]
 
 -- The type an instruction takes at operand k: a number at an immediate place, else the group.
 fn :: operand word CpuInstruction Int => RowType
@@ -316,6 +320,14 @@ fn :: instruction bytes CpuInstruction => Int
 -- The spelling of the row of an instruction: the word `cpu` and its name.
 fn :: cpu spelling String => String
       cpu spelling name =  "cpu_" + name
+
+-- The instruction of processor c that row k of the registry calls, when it calls one.
+fn :: row instruction Processor Int => Maybe CpuInstruction
+      row instruction c k =  (registry row k) ->
+        | Some b => (instruction spelled (bi_name b)) ->
+          | Some w => instruction on c w
+          | Nothing => Nothing
+        | Nothing => Nothing
 
 -- The instruction a spelling of the registry calls, when it calls one.
 fn :: instruction spelled String => Maybe String
@@ -397,7 +409,7 @@ fn :: carried scalar Carried => Maybe ScalarOp
         | ByLibrary _ => Nothing
         | NoneInRecord _ => Nothing
         | ByCopy => Nothing
-        | IntoFirst => Nothing
+        | ByLanes _ => Nothing
 
 -- The fold registry row k is, when it is one.
 fn :: row reduce Int => Maybe ReduceOp
@@ -415,7 +427,7 @@ fn :: carried reduce Carried => Maybe ReduceOp
         | ByLibrary _ => Nothing
         | NoneInRecord _ => Nothing
         | ByCopy => Nothing
-        | IntoFirst => Nothing
+        | ByLanes _ => Nothing
 
 -- The offset of the word of the record of the calling thread that registry row k reads, when it is
 -- carried so (`NoneInRecord`).
@@ -430,7 +442,7 @@ fn :: row record Int => Maybe Int
           | MakesTensor => Nothing
           | ByLibrary _ => Nothing
           | ByCopy => Nothing
-          | IntoFirst => Nothing
+          | ByLanes _ => Nothing
         | Nothing => Nothing
 
 -- Whether registry row k makes a tensor of the items of the list it takes, of the element kind of
@@ -446,17 +458,26 @@ fn :: row makes tensor Int => Bool
           | ByLibrary _ => False
           | NoneInRecord _ => False
           | ByCopy => False
-          | IntoFirst => False
+          | ByLanes _ => False
         | Nothing => False
 
--- Whether registry row k is an instruction of a processor that writes into its first operand
--- (`IntoFirst`).
-fn :: row into first Int => Bool
-      row into first k =  (registry row k) ->
-        | Some b => (bi_carried b) ->
-          | IntoFirst => True
-          | otherwise => False
-        | Nothing => False
+-- What registry row k is on lanes, when it is carried so (`ByLanes`).
+fn :: row lanes Int => Maybe LaneRow
+      row lanes k =  (registry row k) ->
+        | Some b => carried lanes (bi_carried b)
+        | Nothing => Nothing
+
+fn :: carried lanes Carried => Maybe LaneRow
+      carried lanes c =  c ->
+        | ByLanes w => Some w
+        | ByEntry => Nothing
+        | ByWords _ => Nothing
+        | MapsTensor _ => Nothing
+        | Folds _ => Nothing
+        | MakesTensor => Nothing
+        | ByLibrary _ => Nothing
+        | NoneInRecord _ => Nothing
+        | ByCopy => Nothing
 
 -- Whether operand j of registry row k is a group, read by its elements, and not an immediate (a
 -- number at its place, `operand word`).
@@ -477,7 +498,7 @@ fn :: row copies Int => Bool
       row copies k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | ByCopy => True
-          | IntoFirst => False
+          | ByLanes _ => False
           | ByEntry => False
           | ByWords _ => False
           | MapsTensor _ => False
@@ -499,7 +520,7 @@ fn :: row library calls Int => [LibraryCall]
           | Folds _ => []
           | MakesTensor => []
           | ByCopy => []
-          | IntoFirst => []
+          | ByLanes _ => []
         | Nothing => []
 
 -- Every row of the table.
@@ -672,17 +693,19 @@ fn :: read type (RowType, RowType) => RowType
 fn :: elements listed => String
       elements listed =  "tensor_to_list"
 
--- The built-ins that pick elements of groups, each with the place of its list of positions: the
--- group they give has as many elements as the positions written (FR-COMP-034 point 11).
-fn :: group picks => [(String, Int)]
-      group picks =  [("group_pick", 1), ("group_pick_two", 2)]
+-- The built-ins whose group has as many elements as a list written in the source, each with the
+-- place of that list: a pick, by its positions (FR-COMP-034 point 11), and a group written with its
+-- numbers (point 1, ASSUMPTIONS A188: its size is the count of its numbers, which the type does not
+-- write).
+fn :: listed groups => [(String, Int)]
+      listed groups =  [("group_pick", 1), ("group_pick_two", 2)] :: (group literal rows map (w => (w, 0)))
 
 -- The widths of a group: the word of its rows and the type of its elements.
 fn :: group widths => [(String, RowType)]
       group widths =  [("u8", WNamed "U8" []), ("u16", WNamed "U16" []), ("u32", WNamed "U32" []), ("u64", WInt)]
 
 fn :: group as row (String, RowType) => Builtin
-      group as row (w, t) =  Builtin (group as name w) (NameThen (borrows 1)) [WFun [WTensor (WVar "A") []] (WTensor t [])] ByEntry computes
+      group as row (w, t) =  Builtin (group as name w) (NameThen (borrows 1)) [WFun [WTensor (WVar "A") []] (WTensor t [])] (ByLanes RowWidth) computes
 
 -- The rows that see a group as one of elements of another width (`group as u64`): the bytes of the
 -- group they give are the bytes of the group they take.
@@ -693,7 +716,7 @@ fn :: group as name String => String
       group as name w =  "group_as_" + w
 
 fn :: group made row (String, RowType) => Builtin
-      group made row (w, t) =  Builtin (group literal row w) (NameThen (borrows 1)) [WFun [WList WInt] (WTensor t [])] ByEntry computes
+      group made row (w, t) =  Builtin (group literal row w) (NameThen (borrows 1)) [WFun [WList WInt] (WTensor t [])] (ByLanes RowGiven) computes
 
 fn :: int seq Int Int => [Int]
       int seq a b =

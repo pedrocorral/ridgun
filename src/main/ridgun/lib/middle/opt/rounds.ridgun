@@ -154,7 +154,7 @@ fn :: entry of MFn [(MPlace, MType)] => MFn
 
 -- The round: the parts read once are parameters, and its self calls go to itself.
 fn :: round of MFn [(MPlace, MType)] => MFn
-      round of f once =  MFn (RoundOf (mfn_name f)) ((mfn_params f) :: once) (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) once))
+      round of f once =  MFn (RoundOf (mfn_name f)) ((mfn_params f) :: once) (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) once)) (mfn_operation f)
 
 fn :: without reads MBody [(MPlace, MType)] => MBody
       without reads b once =  b ->
@@ -256,6 +256,7 @@ fn :: self called MName MRhs => Bool
         | TensorRead _ _ _ => False
         | TensorWrite _ _ _ _ => False
         | Shape _ _ => False
+        | OnLanes _ _ => False
         | TensorMap _ _ _ _ _ _ => False
         | TensorMade _ _ _ => False
         | Loop _ => False
@@ -299,6 +300,7 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | TensorRead _ _ _ => [PlacesBlock q]
         | TensorWrite _ _ _ _ => [PlacesBlock q]
         | Shape _ _ => []
+        | OnLanes _ _ => []
         | TensorMap _ _ _ _ _ _ => [PlacesBlock q]
         | AtWidth _ _ => []
         | Unlowered _ => []

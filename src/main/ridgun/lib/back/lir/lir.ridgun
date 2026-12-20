@@ -55,7 +55,14 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 -- when the kind has one), the bits of a `Real`. `Scalar` reads its operands as elements of the kind
 -- and gives one (a comparison 1 or 0); a unary operation reads its first. A generator writes the rows
 -- its table has (common/target, `scalar rows`); back/lir/expansion writes the others as words first.
-type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr | Scalar ScalarOp MElem LOperand LOperand | RecordHere
+-- `OnLanes`: an operation on the lanes of groups (middle/lower/mir `LaneOp`, ASSUMPTIONS A186), into
+-- a slot that holds lanes (`lfn_lanes`), one lane read into a word; a group is a slot that holds
+-- lanes, a word in an operand of a row at each lane is the same in every lane, an element read is
+-- at an address: `LanesRead` the address of the first element, `LanesLooked` the address of the
+-- first element, the count of the elements and the group of places. A generator holds lanes as its
+-- description says (common/target `lanes held`); back/lir/expansion writes them as words for one
+-- that holds none.
+type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr | Scalar ScalarOp MElem LOperand LOperand | RecordHere | OnLanes LaneOp [LOperand]
 
 -- An operation on two words, as every stage that writes L makes it: when both words are known, its
 -- value, computed by the build as the machine computes it (an `Int` of Ridgun is the same word: 64
@@ -103,16 +110,18 @@ type LCond = Cond CondOp LOperand LOperand
 type LLabel = LLabel Int
 
 -- A statement. `StoreElem`: the element given written at the address, in the bytes of its kind.
+-- `StoreLanes`: the lanes of a group written at the address, each in the bytes of its kind.
 -- `Fault`: M that stage 9 cannot lay out, said there; the verifier of L gives it as an
 -- internal error of the stage, so no generator is given one.
-type LStmt = Set Int LExpr | Store LAddr LOperand | StoreElem MElem LAddr LOperand | CallRt Int [LOperand] (Maybe Int) | CallFn LinkName [LOperand] (Maybe Int) | CallPtr LOperand [LOperand] (Maybe Int) | Block LLabel [LStmt] | Repeat LLabel [LStmt] | If LCond [LStmt] [LStmt] | Leave LLabel | Again LLabel | Return LOperand | TailTo LinkName [LOperand] | TailPtr LOperand [LOperand] | Trap Int | Fault String
+type LStmt = Set Int LExpr | Store LAddr LOperand | StoreElem MElem LAddr LOperand | StoreLanes LAddr LOperand | CallRt Int [LOperand] (Maybe Int) | CallFn LinkName [LOperand] (Maybe Int) | CallPtr LOperand [LOperand] (Maybe Int) | Block LLabel [LStmt] | Repeat LLabel [LStmt] | If LCond [LStmt] [LStmt] | Leave LLabel | Again LLabel | Return LOperand | TailTo LinkName [LOperand] | TailPtr LOperand [LOperand] | Trap Int | Fault String
 
 -- A function: its name, how many parameters it takes (in its first slots), how many slots its
 -- frame has, and its statements.
 -- A function of L: its name, its parameters (the first slots), its slots, the slots that always hold
 -- the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them;
--- ASSUMPTIONS A140), its statements.
-type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_body: [LStmt]
+-- ASSUMPTIONS A140), the slots that hold the lanes of a group, each with the kind and the number of
+-- its lanes (ASSUMPTIONS A186), its statements.
+type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt]
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
 -- word (a number block), or a value of a constructor with
@@ -132,6 +141,7 @@ fn :: l kids LStmt => [[LStmt]]
         | Set _ _ => []
         | Store _ _ => []
         | StoreElem _ _ _ => []
+        | StoreLanes _ _ => []
         | CallRt _ _ _ => []
         | CallFn _ _ _ => []
         | CallPtr _ _ _ => []
@@ -153,6 +163,7 @@ fn :: stmt slots LStmt => [Int]
         | Set k e => [k] :: (expr slots e)
         | Store a v => (addr slots a) :: (operand slots v)
         | StoreElem _ a v => (addr slots a) :: (operand slots v)
+        | StoreLanes a v => (addr slots a) :: (operand slots v)
         | CallRt _ xs r => (xs fold (acc x => acc :: (operand slots x)) []) :: (result slots r)
         | CallFn _ xs r => (xs fold (acc x => acc :: (operand slots x)) []) :: (result slots r)
         | CallPtr g xs r => (([g] :: xs) fold (acc x => acc :: (operand slots x)) []) :: (result slots r)
@@ -176,6 +187,7 @@ fn :: expr slots LExpr => [Int]
         | LoadElem _ a => addr slots a
         | Scalar _ _ a b => (operand slots a) :: (operand slots b)
         | RecordHere => []
+        | OnLanes _ xs => xs fold (acc x => acc :: (operand slots x)) []
 
 fn :: addr slots LAddr => [Int]
       addr slots (LAddr a _) =  operand slots a
@@ -198,6 +210,7 @@ fn :: stmt moved (Int => Int) LStmt => LStmt
         | Set k e => Set (by k) (expr moved by e)
         | Store a v => Store (addr moved by a) (operand moved by v)
         | StoreElem el a v => StoreElem el (addr moved by a) (operand moved by v)
+        | StoreLanes a v => StoreLanes (addr moved by a) (operand moved by v)
         | CallRt e xs r => CallRt e (xs map (x => operand moved by x)) (result moved by r)
         | CallFn l xs r => CallFn l (xs map (x => operand moved by x)) (result moved by r)
         | CallPtr g xs r => CallPtr (operand moved by g) (xs map (x => operand moved by x)) (result moved by r)
@@ -221,6 +234,7 @@ fn :: expr moved (Int => Int) LExpr => LExpr
         | LoadElem el a => LoadElem el (addr moved by a)
         | Scalar o el a b => Scalar o el (operand moved by a) (operand moved by b)
         | RecordHere => RecordHere
+        | OnLanes o xs => OnLanes o (xs map (x => operand moved by x))
 
 fn :: addr moved (Int => Int) LAddr => LAddr
       addr moved by (LAddr a off) =  LAddr (operand moved by a) off
@@ -238,7 +252,7 @@ fn :: result moved (Int => Int) (Maybe Int) => Maybe Int
 
 -- ── The printer ──
 fn :: printed l (Sym => String) (Int => String) LFn => String
-      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}) = {stmts text name entry (lfn_body f)}"
+      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}) = {stmts text name entry (lfn_body f)}"
 
 fn :: ptrs text (KeyMap Int Bool) => String
       ptrs text ks =
@@ -247,6 +261,14 @@ fn :: ptrs text (KeyMap Int Bool) => String
 
 fn :: ptr slot (Int, Bool) => Int
       ptr slot (k, _) =  k
+
+fn :: lanes slots text (KeyMap Int (MElem, Int)) => String
+      lanes slots text ks =
+        | key map pairs ks == [] => ""
+        | otherwise => (key map pairs ks) fold (acc kl => acc + " " + (lane slot text kl)) ", lanes"
+
+fn :: lane slot text (Int, (MElem, Int)) => String
+      lane slot text (k, (el, n)) =  "s{k}:{n}x{elem text el}"
 
 -- A function with every link name it holds given by `to`: its own, those it calls and jumps to,
 -- and the addresses its operands take (`names linked`, back/lir/compose).
@@ -258,6 +280,7 @@ fn :: stmt named (LinkName => LinkName) LStmt => LStmt
         | Set n e => Set n (expr named to e)
         | Store a v => Store (addr named to a) (operand named to v)
         | StoreElem el a v => StoreElem el (addr named to a) (operand named to v)
+        | StoreLanes a v => StoreLanes (addr named to a) (operand named to v)
         | CallRt k xs r => CallRt k (xs map (x => operand named to x)) r
         | CallFn l xs r => CallFn (to l) (xs map (x => operand named to x)) r
         | CallPtr g xs r => CallPtr (operand named to g) (xs map (x => operand named to x)) r
@@ -281,6 +304,7 @@ fn :: expr named (LinkName => LinkName) LExpr => LExpr
         | LoadElem el a => LoadElem el (addr named to a)
         | Scalar op el a b => Scalar op el (operand named to a) (operand named to b)
         | RecordHere => RecordHere
+        | OnLanes o xs => OnLanes o (xs map (x => operand named to x))
 
 fn :: cond named (LinkName => LinkName) LCond => LCond
       cond named to (Cond c a b) =  Cond c (operand named to a) (operand named to b)
@@ -310,6 +334,7 @@ fn :: stmt text (Sym => String) (Int => String) LStmt => String
         | Set k e => "s{k} = {expr text name e}"
         | Store a v => "{addr text name a} := {operand text name v}"
         | StoreElem el a v => "{addr text name a} := {elem text el} {operand text name v}"
+        | StoreLanes a v => "{addr text name a} := lanes {operand text name v}"
         | CallRt e xs r => "{result text r}rt {entry e} [{operands text name xs}]"
         | CallFn l xs r => "{result text r}call {link text name l} [{operands text name xs}]"
         | CallPtr g xs r => "{result text r}call at {operand text name g} [{operands text name xs}]"
@@ -354,6 +379,7 @@ fn :: expr text (Sym => String) LExpr => String
         | LoadElem el a => "{elem text el} {addr text name a}"
         | Scalar o el a b => "{scalar op text o} {elem text el} {operand text name a} {operand text name b}"
         | RecordHere => "record here"
+        | OnLanes o xs => "lanes {lane op text o} [{operands text name xs}]"
 
 fn :: cond text (Sym => String) LCond => String
       cond text name (Cond c a b) =  "{operand text name a} {cond op text c} {operand text name b}"
@@ -447,9 +473,10 @@ fn :: stmts seen LScope LSeen [LStmt] => LSeen
 
 fn :: stmt seen LScope LSeen LStmt => LSeen
       stmt seen sc st s =  s ->
-        | Set k e => slot given sc (operands read sc st (expr reads e)) k
+        | Set k e => slot given sc (lanes set sc (operands read sc st (expr reads e)) k e) k
         | Store a v => operands read sc st [addr base a, v]
         | StoreElem _ a v => operands read sc st [addr base a, v]
+        | StoreLanes a v => lanes form read sc (operands read sc st [addr base a, v]) [v]
         | CallRt e xs r => result given sc (rt count sc (operands read sc st xs) e (list len xs)) r
         | CallFn _ xs r => result given sc (operands read sc st xs) r
         | CallPtr g xs r => result given sc (operands read sc st ([g] :: xs)) r
@@ -564,6 +591,35 @@ fn :: expr reads LExpr => [LOperand]
         | LoadElem _ a => [addr base a]
         | Scalar _ _ a b => [a, b]
         | RecordHere => []
+        | OnLanes _ xs => xs
+
+-- The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other
+-- value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the
+-- operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that
+-- holds them.
+fn :: lanes set LScope LSeen Int LExpr => LSeen
+      lanes set sc st k e =
+        lz = lfn_lanes (lc_fn sc)
+        (e, key map find lz k) ->
+          | (OnLanes LanesRead _, Some _) => st
+          | (OnLanes LanesLooked xs, Some _) => lanes form read sc st (list drop xs 2)
+          | (OnLanes LanesGiven _, Some _) => st
+          | (OnLanes (LanesEach _) _, Some _) => st
+          | (OnLanes (LanesCpu _) _, Some _) => st
+          | (OnLanes _ xs, Some _) => lanes form read sc st xs
+          | (OnLanes _ _, Nothing) => st with ls_faults = ["s{k} is set to lanes and holds none"] :: (ls_faults st)
+          | (Plain (FromSlot j), Some l) and (key map find lz j) == Some l => st
+          | (_, Some _) => st with ls_faults = ["s{k} holds lanes and is set to a word"] :: (ls_faults st)
+          | (Plain (FromSlot j), Nothing) and key map has lz j => st with ls_faults = ["s{k} holds no lanes and is set to the lanes of s{j}"] :: (ls_faults st)
+          | otherwise => st
+
+fn :: lanes form read LScope LSeen [LOperand] => LSeen
+      lanes form read sc st xs =  xs fold (acc x => lane operand read sc acc x) st
+
+fn :: lane operand read LScope LSeen LOperand => LSeen
+      lane operand read sc st x =  x ->
+        | FromSlot j and key map has (lfn_lanes (lc_fn sc)) j => st
+        | otherwise => st with ls_faults = ["an operand read as lanes holds none"] :: (ls_faults st)
 
 fn :: cond reads LCond => [LOperand]
       cond reads (Cond _ a b) =  [a, b]
@@ -581,6 +637,7 @@ fn :: stmt renamed LStmt (Int => Int) => LStmt
         | Set k e => Set (to k) (expr renamed e to)
         | Store a v => Store (addr renamed a to) (operand renamed v to)
         | StoreElem el a v => StoreElem el (addr renamed a to) (operand renamed v to)
+        | StoreLanes a v => StoreLanes (addr renamed a to) (operand renamed v to)
         | CallRt e xs d => CallRt e (xs map (x => operand renamed x to)) (result renamed d to)
         | CallFn n xs d => CallFn n (xs map (x => operand renamed x to)) (result renamed d to)
         | CallPtr p xs d => CallPtr (operand renamed p to) (xs map (x => operand renamed x to)) (result renamed d to)
@@ -604,6 +661,7 @@ fn :: expr renamed LExpr (Int => Int) => LExpr
         | LoadElem el a => LoadElem el (addr renamed a to)
         | Scalar o el a b => Scalar o el (operand renamed a to) (operand renamed b to)
         | RecordHere => RecordHere
+        | OnLanes o xs => OnLanes o (xs map (x => operand renamed x to))
 
 fn :: cond renamed LCond (Int => Int) => LCond
       cond renamed (Cond c a b) to =  Cond c (operand renamed a to) (operand renamed b to)

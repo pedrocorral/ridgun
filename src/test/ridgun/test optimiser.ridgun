@@ -80,7 +80,7 @@ fn :: said of (Out String) => [String]
 -- A function that reads part 0 of its owned parameter (local 1), then runs `after`; its count
 -- environment; the read itself as a statement of a run.
 fn :: part read then MBody => MFn
-      part read then after =  MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) Counted (PartOf (InCtor 2 EveryValue) 0 CannotChange (Var (InLocal 0))) after)
+      part read then after =  MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) Counted (PartOf (InCtor 2 EveryValue) 0 CannotChange (Var (InLocal 0))) after) False
 
 fn :: env of MFn => CountEnv
       env of f =  CountEnv (MProgram MapEmpty 0 MapEmpty []) (Modes MapEmpty) (var facts f) [True] MapEmpty Counted
@@ -113,7 +113,7 @@ fn :: refuses String String String String => Int
 -- A function of M written here: f(p) = join l(q) = ret q in jump l(p), its join parameter named
 -- as given.
 fn :: joined fn MPlace MPlace => MFn
-      joined fn p q =  MFn (OfSym (Sym 1)) [(p, Counted)] Counted (Join (BindOf 0) [(q, Counted)] (Ret (Var q)) (Jump (BindOf 0) [Var p]))
+      joined fn p q =  MFn (OfSym (Sym 1)) [(p, Counted)] Counted (Join (BindOf 0) [(q, Counted)] (Ret (Var q)) (Jump (BindOf 0) [Var p])) False
 
 fn :: twice faults MFn => Int
       twice faults f =  list len ((verify m f) filter (t => str contains t "defined twice"))
@@ -217,7 +217,7 @@ fn :: small stored => String
 
 fn :: main => ()
       main =
-        e1 = check ((twice faults (MFn (OfSym (Sym 1)) [(InLocal 0, Counted), (InLocal 0, Counted)] Counted (Ret (Var (InLocal 0))))) == 1) "two parameters of one place"
+        e1 = check ((twice faults (MFn (OfSym (Sym 1)) [(InLocal 0, Counted), (InLocal 0, Counted)] Counted (Ret (Var (InLocal 0))) False)) == 1) "two parameters of one place"
         e2 = check (twice faults (joined fn (InLocal 0) (InLocal 0)) == 1) "a join parameter that is a parameter of the function"
         e3 = check (twice faults (joined fn (InLocal 0) (InLocal 1)) == 0) "a join parameter of its own"
         e4 = check (free site (joined fn (Inlined 3 (InLocal 0)) (InLocal 1)) == 4) "the free site is above the sites of the parameters"
@@ -279,7 +279,7 @@ fn :: main => ()
         e60 = shows "8" (small rounded) "let n11: counted = prim176 takes 0 takes 1 [n12 l1]" "`::` takes both its operands (E362)"
         e61 = shows "8" (case text "perf/a_list_held_in_a_field_grows_in_place_when_the_record_is_read_after") "let block(l2): block = unpack sole l2 [given(i0.i0.n5) given(i0.i0.n10)] parts [0 1]; let n17: counted = read counted l0 [l3]; let i0.i0.n7: counted = list [n17]; let i0.i0.n4: counted = prim176 takes 0 takes 1 [given(i0.i0.n5) i0.i0.n7]" "the parts read first are given up before the list grows, so it grows in place, and the block of the record is kept for the record made next (E395, E448, reads first, parts given, size unpacked)"
         e62 = shows "8" (case text "perf/a_state_whose_number_is_read_before_it_is_handed_on_is_not_copied_at_each_step") "let _: unit = inc l0; let _: unit = unpack asked l0 [given(n3)] parts [0]; let n6: counted = call take one _ [l0]" "a part read before the value is given away is given up just before (E401, outliving point)"
-        e63 = check (m fault place (MFn (LambdaIn (Sym 1) 4) [] Counted (Ret (Num 0))) == 5) "an internal error of the verifier of M is said at the declaration of its function (E320, m faults)"
+        e63 = check (m fault place (MFn (LambdaIn (Sym 1) 4) [] Counted (Ret (Num 0)) False) == 5) "an internal error of the verifier of M is said at the declaration of its function (E320, m faults)"
         e64 = shows "7" (small opened) "fn inc" "the function opened is there before the optimiser, in the spelling e13 looks for"
         e65 = shows "7" (small unused) "make Pair" "the value nobody reads is made before the optimiser, in the spelling e34 looks for"
         pg = InLocal 1

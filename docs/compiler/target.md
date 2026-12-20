@@ -2,30 +2,30 @@
 
 The one description of each target (ADR-0032 rule 4): its name, its LLVM triple and data layout, the generators that can build for it in the order they are tried (`ByLlvm`, `ByEncoder`, `ByWasm`), and what it lacks, with why (`Lack`, ASSUMPTIONS A148). The rows: `x86_64-linux` (LLVM, else the encoder), `x86_64-elf` and `x86_64-linux-pure` (the encoder), `wasm32` (the module writer, without sockets).
 
-## `lib/common/target.ridgun` (143 lines)
+## `lib/common/target.ridgun` (154 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
 | type `Generator` | 20 | What makes the code of a target: LLVM (its tools found on PATH), the x86-64 encoder of the compiler, which needs no tool (FR-COMP-043), or the WebAssembly writer of the compiler, which needs none either (FR-COMP-026). |
 | type `Lack` | 24 | Built-ins the system of a target does not have, refused when the program is built: the names of their entries in the runtime (back/runtime/entries), and why. |
 | type `RTarget` | 43 | A row: its name, the LLVM triple and data layout of its processor, its generators in the order a build tries them, what its system lacks, the versions LLVM writes of a function that goes over the elements of tensors, and the processor whose variants of `arch` functions it runs (none: every operation runs its portable definition). |
-| `linux x86 layout` | 77 | The LLVM data layout text of Linux x86-64. |
-| `linux x86` | 81 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
-| `linux x86 encoder` | 85 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
-| `code line bits` | 142 | Every function starts at a line of 64 bytes (2 to the 6): the same code lies the same way in the lines wherever the function is, so two functions of one code cost the same. Read by `llc` (`-align-all-functions`) and by the x86 encoder (E410). |
-| `wasm wasi` | 90 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
-| `row named` | 115 | The row a name stands for, read from the one table of names. |
-| type `TargetName` | 96 | A target as the command line names it: the name it is shown by, its other names, and its row, or none for a target not completed yet. One table for the rows and the refusals. |
-| `names table` | 98 | The table of the names of targets. |
+| `linux x86 layout` | 88 | The LLVM data layout text of Linux x86-64. |
+| `linux x86` | 92 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
+| `linux x86 encoder` | 96 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
+| `code line bits` | 153 | Every function starts at a line of 64 bytes (2 to the 6): the same code lies the same way in the lines wherever the function is, so two functions of one code cost the same. Read by `llc` (`-align-all-functions`) and by the x86 encoder (E410). |
+| `wasm wasi` | 101 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
+| `row named` | 126 | The row a name stands for, read from the one table of names. |
+| type `TargetName` | 107 | A target as the command line names it: the name it is shown by, its other names, and its row, or none for a target not completed yet. One table for the rows and the refusals. |
+| `names table` | 109 | The table of the names of targets. |
 | `named by`, `answers to`, `name row`, `shown name` | 54 | The targets a name stands for (one, or none), and the parts of a name of the table. |
-| `refusal` | 121 | What the build says of a name no row stands for: a target not completed yet, or no target; the targets built listed from the table. |
-| `built names` | 127 | The names of the targets built, as a refusal lists them, read from the table. |
-| `named by` | 102 | The targets a name stands for: one, or none. |
-| `answers to` | 105 | — |
-| `name row` | 108 | — |
-| `shown name` | 111 | — |
-| `lacks entry` | 131 | Whether a lack names an entry. |
-| `lack reason` | 135 | Why a target lacks what a lack names. |
+| `refusal` | 132 | What the build says of a name no row stands for: a target not completed yet, or no target; the targets built listed from the table. |
+| `built names` | 138 | The names of the targets built, as a refusal lists them, read from the table. |
+| `named by` | 113 | The targets a name stands for: one, or none. |
+| `answers to` | 116 | — |
+| `name row` | 119 | — |
+| `shown name` | 122 | — |
+| `lacks entry` | 142 | Whether a lack names an entry. |
+| `lack reason` | 146 | Why a target lacks what a lack names. |
 
 When you change a function, change its row.
 
@@ -38,11 +38,16 @@ When you change a function, change its row.
 | Function or type | File | Line | What it does |
 |---|---|---|---|
 | `CpuVersion` | target.ridgun | 36 | A version of the code of a function for the processors that have some instructions more: its level, what it needs of the processor (type `FeatureMask`: bits of one word of the features the runtime finds, `cpu word`) and the features LLVM is told it has (FR-COMP-031 point 8). |
-| `FeatureMask` | target.ridgun | 30 | Bits of one of the words of features the runtime finds, once at start (`cpu word`): it holds when every bit is set. Word 0 is the same on every processor: bit 0, the variants of `arch` functions may run; bit k, the code of level k may run. The other words are the processor's (`need feature`). |
+| `FeatureMask` | target.ridgun | 31 | Bits of one of the words of features the runtime finds, once at start (`cpu word`): it holds when every bit is set. Word 0 is the same on every processor: bit 0, the variants of `arch` functions may run; bit k, the code of level k may run. The other words are the processor's (`need feature`). |
 | `ScalarOn` | target.ridgun | 47 | What the operands of a row of the table of scalar operations are: whole numbers of any width, or Reals. |
-| `ScalarRow` | target.ridgun | 50 | A row of the table of scalar operations a generator writes with instructions of its own. |
-| `scalar rows` | target.ridgun | 55 | The rows each generator has (06, loops): LLVM every one, on the types of the machine; the encoder and the WebAssembly writer those of Reals, which have no expansion into words. Every other row is written as word operations first, by the one expansion of back/lir/expansion. |
-| `real rows` | target.ridgun | 61 | — |
-| `x86 versions` | target.ridgun | 66 | The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2), AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has. |
-| `level mask` | target.ridgun | 70 | The bit of word 0 that says the code of level k may run. |
-| `variants mask` | target.ridgun | 74 | The bit of word 0 that says the variants of `arch` functions may run. |
+| `ScalarRow` | target.ridgun | 61 | A row of the table of scalar operations a generator writes with instructions of its own. |
+| `lanes held` | target.ridgun | 54 | — |
+| `scalar rows` | target.ridgun | 66 | The rows each generator has (06, loops): LLVM every one, on the types of the machine; the encoder and the WebAssembly writer those of Reals, which have no expansion into words. Every other row is written as word operations first, by the one expansion of back/lir/expansion. |
+| `real rows` | target.ridgun | 72 | — |
+| `x86 versions` | target.ridgun | 77 | The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2), AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has. |
+| `level mask` | target.ridgun | 81 | The bit of word 0 that says the code of level k may run. |
+| `variants mask` | target.ridgun | 85 | The bit of word 0 that says the variants of `arch` functions may run. |
+
+## How a target holds the lanes of a group (ASSUMPTIONS A186)
+
+**Why.** M and L carry a group in one form; each target says in its description how it holds one (`LanesHeld`, `lanes held`): LLVM in vectors (`InVectors`), the encoder and wasm32 in a word slot for each lane (`InWordSlots`). The generators read this one fact (`written for`, back/lir/expansion), so no generator tests the name of another. Not chosen: a flag of the build, or a test of the generator in each stage that meets lanes (law 7: one path, the difference in data).

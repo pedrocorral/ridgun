@@ -18,14 +18,132 @@
 
 module :: expansion
 
+import common.map
+import common.compose
 import common.repr
 import common.builtins
 import common.target
 import middle.lower.mir
 import back.lir.lir
+import back.runtime.entries
 
 -- What an expansion has taken: the slots after the base it uses at most, and the next label.
 type Taken = tk_slots: Int, tk_label: Int
+
+-- A function of L as generator g reads it: its lanes as g holds them (common/target `lanes held`),
+-- then every row of the table of scalar operations g does not write itself as words.
+fn :: written for Generator LFn => LFn
+      written for g f =  (lanes held g) ->
+        | InVectors => scalars expanded (scalar rows g) f
+        | InWordSlots => scalars expanded (scalar rows g) (lanes expanded f)
+
+-- ── Lanes as words (ASSUMPTIONS A186) ──
+-- For a generator that holds lanes as words: each slot of lanes becomes one word slot for each
+-- lane, after the slots of the function, and each operation on lanes one statement for each lane:
+-- a lane is a word of its kind extended to 64 bits, as an element is (above). A read of a tensor
+-- reads the elements of the row one after the other; a look-up checks each place below the count,
+-- unless the count is past every place the kind of the places holds; a pick copies the lane at each
+-- position; a conversion of widths reads the bits of each lane where they lie among the bytes of
+-- the group (the lowest byte first); a row of the table is the `Scalar` of each lane, which
+-- `scalars expanded` then writes; a cut cuts each lane; lanes given are the words given, cut. Two
+-- slots after the lanes are its own. An instruction of a processor is never met here: the variants
+-- are dropped for a generator that writes none (driver/pipeline).
+type LaneSlots = lw_first: KeyMap Int Int, lw_kinds: KeyMap Int (MElem, Int), lw_temp: Int
+
+fn :: lanes expanded LFn => LFn
+      lanes expanded f =
+        base = lfn_slots f
+        firsts = (key map pairs (lfn_lanes f)) fold (acc kl => lanes placed acc kl) (MapEmpty, base)
+        ws = LaneSlots (first of pair firsts) (lfn_lanes f) (second of pair firsts)
+        ((f with lfn_body = lanes stmts ws (lfn_body f)) with lfn_slots = (second of pair firsts) + (lane temps (lfn_lanes f))) with lfn_lanes = MapEmpty
+
+-- The two slots of its own the writing of lanes takes, when the function has lanes: a function with
+-- none is written as it is.
+fn :: lane temps (KeyMap Int (MElem, Int)) => Int
+      lane temps lz =  (key map pairs lz) ->
+        | [] => 0
+        | (_:_) => 2
+
+fn :: lanes placed (KeyMap Int Int, Int) (Int, (MElem, Int)) => (KeyMap Int Int, Int)
+      lanes placed (acc, next) (k, (_, n)) =  (key map put acc k next, next + n)
+
+fn :: lanes stmts LaneSlots [LStmt] => [LStmt]
+      lanes stmts ws ss =  ss fold (acc s => acc :: (lanes stmt ws s)) []
+
+fn :: lanes stmt LaneSlots LStmt => [LStmt]
+      lanes stmt ws s =  s ->
+        | Set d (OnLanes o xs) => (key map find (lw_kinds ws) d) ->
+          | Some l => lane op words ws d l o xs
+          | Nothing => [Fault "an operation on lanes into a slot that holds none"]
+        | Set d (Plain (FromSlot j)) and key map has (lw_kinds ws) d => (key map find (lw_kinds ws) d) ->
+          | Some (_, n) => (int range 0 n []) map (i => Set (lane home ws d i) (Plain (FromSlot (lane home ws j i))))
+          | Nothing => [s]
+        | StoreLanes (LAddr a off) (FromSlot g) => (key map find (lw_kinds ws) g) ->
+          | Some (el, n) => (int range 0 n []) map (i => StoreElem el (LAddr a (off + i * (kind bits el) / 8)) (FromSlot (lane home ws g i)))
+          | Nothing => [Fault "lanes stored from a slot that holds none"]
+        | StoreLanes _ _ => [Fault "lanes stored from what is no slot"]
+        | Block l ss => [Block l (lanes stmts ws ss)]
+        | Repeat l ss => [Repeat l (lanes stmts ws ss)]
+        | If c yes no => [If c (lanes stmts ws yes) (lanes stmts ws no)]
+        | otherwise => [s]
+
+-- The word slot of lane i of slot k (a slot of lanes keeps its number, which nothing reads after).
+fn :: lane home LaneSlots Int Int => Int
+      lane home ws k i =  (key map get (lw_first ws) k 0) + i
+
+-- Lane i of an operand: of a slot of lanes its word slot; a word is the same in every lane.
+fn :: lane at LaneSlots LOperand Int => LOperand
+      lane at ws x i =  x ->
+        | FromSlot k and key map has (lw_kinds ws) k => FromSlot (lane home ws k i)
+        | otherwise => x
+
+fn :: lane kind LaneSlots LOperand => Maybe (MElem, Int)
+      lane kind ws x =  x ->
+        | FromSlot k => key map find (lw_kinds ws) k
+        | otherwise => Nothing
+
+fn :: lane op words LaneSlots Int (MElem, Int) LaneOp [LOperand] => [LStmt]
+      lane op words ws d (el, n) o xs =
+        t = lw_temp ws
+        bytes = (kind bits el) / 8
+        ks = int range 0 n []
+        (o, xs) ->
+          | (LanesRead, (a:[])) => ks map (i => Set (lane home ws d i) (LoadElem el (LAddr a (i * bytes))))
+          | (LanesLooked, (a:c:g:[])) => flat (ks map (i => (place checked (lane kind ws g) c (lane at ws g i)) :: [Set t (worded Mul (lane at ws g i) (Imm bytes)), Set t (worded Add (FromSlot t) a), Set (lane home ws d i) (LoadElem el (LAddr (FromSlot t) 0))]))
+          | (LanesPicked ps, (g:rest)) => (with places ps) map (ip => Set (lane home ws d (place index ip)) (Plain (picked lane ws g rest (place item ip))))
+          | (LanesAs, (g:[])) => (lane kind ws g) ->
+            | Some (from, _) => flat (ks map (i => (width read ws g (kind bits from) (8 * bytes) i t) :: (cut words el (FromSlot t) (lane home ws d i))))
+            | Nothing => [Fault "a conversion of widths of what holds no lanes"]
+          | (LanesEach r, (a:b:[])) => ks map (i => Set (lane home ws d i) (Scalar r el (lane at ws a i) (lane at ws b i)))
+          | (LanesEach r, (a:[])) => ks map (i => Set (lane home ws d i) (Scalar r el (lane at ws a i) (Imm 0)))
+          | (LanesCut, (a:[])) => flat (ks map (i => cut words el (lane at ws a i) (lane home ws d i)))
+          | (LanesGiven, _) => flat ((with places xs) map (ix => cut words el (place item ix) (lane home ws d (place index ix))))
+          | (LanesCpu _, _) => [Fault "an instruction of a processor for a generator that holds lanes as words"]
+          | otherwise => [Fault "an operation on lanes with operands it does not take"]
+
+-- The check of place x of a look-up below count c: none when the count is past every place the
+-- kind of the places holds (a kind without sign of w bits holds places below 2^w).
+fn :: place checked (Maybe (MElem, Int)) LOperand LOperand => [LStmt]
+      place checked kd c x =  (kd, c) ->
+        | (Some (ElemWord w False, _), Imm k) and w < 8 and k >= word bit (8 * w) => []
+        | otherwise => [If (Cond IsBelow x c) [] [CallRt (entry number IndexOutside) [] Nothing]]
+
+-- The lane at position p of the groups of a pick: of the first while p is below its lanes, else of
+-- the second, its lanes after those of the first.
+fn :: picked lane LaneSlots LOperand [LOperand] Int => LOperand
+      picked lane ws g rest p =  (lane kind ws g, rest) ->
+        | (Some (_, n), (h:_)) and p >= n => lane at ws h (p - n)
+        | otherwise => lane at ws g p
+
+-- Lane i of w bits of the bytes of group g, whose lanes are of `from` bits, into slot t (t + 1 its
+-- own): within one lane of g, its bits shifted down; over several, each taken at its width and put
+-- at its place.
+fn :: width read LaneSlots LOperand Int Int Int Int => [LStmt]
+      width read ws g from w i t =
+        | w <= from => [Set t (worded ShiftRight (lane at ws g ((i * w) / from)) (Imm ((i * w) % from)))]
+        | otherwise =>
+          r = w / from
+          (unsigned bits from (lane at ws g (i * r)) t) :: (flat ((int range 1 r []) map (k => (unsigned bits from (lane at ws g (i * r + k)) (t + 1)) :: [Set (t + 1) (worded ShiftLeft (FromSlot (t + 1)) (Imm (k * from))), Set t (worded BitOr (FromSlot t) (FromSlot (t + 1)))])))
 
 -- A function of L with every `Scalar` the rows do not have written as words.
 fn :: scalars expanded [ScalarRow] LFn => LFn
@@ -57,6 +175,7 @@ fn :: label of LStmt => [Int]
         | Set _ _ => []
         | Store _ _ => []
         | StoreElem _ _ _ => []
+        | StoreLanes _ _ => []
         | CallRt _ _ _ => []
         | CallFn _ _ _ => []
         | CallPtr _ _ _ => []
@@ -91,6 +210,7 @@ fn :: stmt expanded [ScalarRow] Int Taken LStmt => [LStmt] Taken
         | Set _ _ => ([s], tk)
         | Store _ _ => ([s], tk)
         | StoreElem _ _ _ => ([s], tk)
+        | StoreLanes _ _ => ([s], tk)
         | CallRt _ _ _ => ([s], tk)
         | CallFn _ _ _ => ([s], tk)
         | CallPtr _ _ _ => ([s], tk)

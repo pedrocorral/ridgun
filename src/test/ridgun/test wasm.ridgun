@@ -14,7 +14,12 @@
 --               table, with a table too small, with a section that does not start with its
 --               number, with fewer exports than it counts or a global it cannot read, is refused
 --               with the part that could not be read;
---   neighbours: the indexes of the runtime stay; the program's come after them;
+--   neighbours: the indexes of the runtime stay; the program's come after them; the lanes of a
+--               group are words, one slot for each lane after the slots of the function, for a
+--               generator that holds them so (back/lir/expansion, ASSUMPTIONS A186): a row read
+--               element by element, lanes stored element by element, a pick a copy of the lane at
+--               each position, a look-up checked below its count only where the count is not past
+--               every place, a conversion of widths the bits of each lane where they lie;
 -- not covered: running the module (test wasm backend runs programs through wasm2c).
 -- ============================================================
 
@@ -23,6 +28,7 @@ import common.map
 import common.id
 import middle.lower.mir
 import back.lir.lir
+import back.lir.expansion
 import back.gen.symbols
 import back.gen.wasm32
 import back.runtime.entries
@@ -56,7 +62,7 @@ fn :: fault of WasmFn => String
         | WasmFn _ _ => ""
 
 fn :: coded WasmNames Int Int [LStmt] => [Int]
-      coded wn params slots ss =  body of (function code wn (one entry) (LFn (fn named 7) params slots MapEmpty ss))
+      coded wn params slots ss =  body of (function code wn (one entry) (LFn (fn named 7) params slots MapEmpty MapEmpty ss))
 
 fn :: numbers checked => Int
       numbers checked =
@@ -79,7 +85,7 @@ fn :: code checked => Int
         e4 = assert true (loop == [0, 0x02, 0x40, 0x03, 0x40, 0x0C, 1, 0x0B, 0x0B, 0x42, 0, 0x0F, 0x00, 0x0B]) "a block left from a loop inside it is a br of depth 1"
         choice = coded (no names) 1 1 [If (Cond IsLt (FromSlot 0) (Imm 0)) [Return (Imm 1)] [Return (Imm 2)]]
         e5 = assert true (choice == [0, 0x20, 0, 0x42, 0, 0x53, 0x04, 0x40, 0x42, 1, 0x0F, 0x05, 0x42, 2, 0x0F, 0x0B, 0x00, 0x0B]) "a choice is an if of the comparison"
-        lost = function code (no names) (one entry) (LFn (fn named 7) 0 0 MapEmpty [TailTo (fn named 6) []])
+        lost = function code (no names) (one entry) (LFn (fn named 7) 0 0 MapEmpty MapEmpty [TailTo (fn named 6) []])
         e6 = assert true (str contains (fault of lost) (symbol of link (fn named 6))) "a call of a function the module does not have is said with its symbol"
         e1 + e2 + e3 + e4 + e5 + e6
 
@@ -147,11 +153,11 @@ fn :: export named (Maybe (KeyMap String Export)) String => Maybe Export
         | Nothing => Nothing
 
 fn :: said of [Int] => [String]
-      said of rt =  module said (module of program rt (one entry) (Words [LFn (fn named 1) 0 1 MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)]] []) (fn named 1))
+      said of rt =  module said (module of program rt (one entry) (Words [LFn (fn named 1) 0 1 MapEmpty MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)]] []) (fn named 1))
 
 fn :: module checked => Int
       module checked =
-        prog = LFn (fn named 1) 0 1 MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)]
+        prog = LFn (fn named 1) 0 1 MapEmpty MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)]
         made = module bytes (module of program (hand runtime True) (one entry) (Words [prog] []) (fn named 1))
         got = module sections made
         e1 = assert true ((section ids got) == [1, 3, 4, 5, 6, 7, 9, 10, 11]) "the sections in their order, the element and data sections added where the runtime has none"
@@ -170,9 +176,31 @@ fn :: module checked => Int
         e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused, never read past its end (E340)"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
 
+-- A function of slot 0 an address and four slots of lanes: 1 and 2 of four lanes of u32, 3 of
+-- sixteen of u8, 4 of four of u8.
+fn :: as words [LStmt] => String
+      as words body =
+        lz = key map put (key map put (key map put (key map put MapEmpty 1 (ElemWord 4 False, 4)) 2 (ElemWord 4 False, 4)) 3 (ElemWord 1 False, 16)) 4 (ElemWord 1 False, 4)
+        printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 5 MapEmpty lz (body :: [Return (FromSlot 0)])))
+
+fn :: lanes checked => Int
+      lanes checked =
+        read = as words [Set 1 (OnLanes LanesRead [FromSlot 0]), StoreLanes (LAddr (FromSlot 0) 16) (FromSlot 1)]
+        e1 = assert true ((str contains read "s5 = u32 [s0 + 0]; s6 = u32 [s0 + 4]; s7 = u32 [s0 + 8]; s8 = u32 [s0 + 12]") and (str contains read "[s0 + 28] := u32 s8") and (not (str contains read "lanes"))) "a row is read element by element into the words of the lanes, stored element by element, and no operation on lanes is left"
+        e2 = assert true (str contains read "(1 of 35") "the words of the lanes come after the slots of the function, two of its own after them"
+        picked = as words [Set 1 (OnLanes LanesRead [FromSlot 0]), Set 2 (OnLanes (LanesPicked [3, 2, 1, 0]) [FromSlot 1])]
+        e3 = assert true (str contains picked "s9 = s8; s10 = s7; s11 = s6; s12 = s5") "a pick copies the lane at each position"
+        free = as words [Set 3 (OnLanes LanesRead [FromSlot 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 256, FromSlot 3])]
+        e4 = assert true ((not (str contains free "index_outside")) and (str contains free "s33 = mul s13 1")) "a look-up by bytes in a table of 256 is not checked"
+        bound = as words [Set 3 (OnLanes LanesRead [FromSlot 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 100, FromSlot 3])]
+        e5 = assert true (str contains bound "if s13 <u 100 () else (rt e19 [])") "a look-up below a count of 100 checks each place"
+        widths = as words [Set 1 (OnLanes LanesRead [FromSlot 0]), Set 3 (OnLanes LanesAs [FromSlot 1])]
+        e6 = assert true ((str contains widths "s33 = shr s5 8") and (str contains widths "s33 = shr s8 24")) "a conversion of widths reads the bits of each lane where they lie, the lowest byte first"
+        e1 + e2 + e3 + e4 + e5 + e6
+
 fn :: main => ()
       main =
-        n = (numbers checked) + (code checked) + (module checked)
+        n = (numbers checked) + (code checked) + (module checked) + (lanes checked)
         report n
         echo "test wasm: done"
 

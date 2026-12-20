@@ -565,7 +565,8 @@ fn :: regrouped Known Solve Constraint Meta Type Type Type => Solve
 -- a row of the table of scalar operations when that is asked, and its operands are known,
 -- each letter has the size the operands of a size at it write (a choice not yet made is waited on
 -- at the node's place, which the choice wakes); two that differ are said at the node, and a result
--- that writes no sizes has the sizes of its letters when each letter has one. The
+-- that writes no sizes, or whose sizes are all unknowns of the solver, has the sizes of its letters
+-- when each letter has one. The
 -- letters of every operand are letters of the one with the most, else the operands are whole
 -- tensors and nothing is said of the sizes.
 fn :: on letters Known Solve Constraint Meta Bool [([Int], Type)] Type => Solve
@@ -575,7 +576,7 @@ fn :: on letters Known Solve Constraint Meta Bool [([Int], Type)] Type => Solve
         | TTensor _ _ _ and chosen and (meta find (sv_chosen s) p) == Nothing => wait on s p c
         | t and scalar chosen kn s p chosen => (ops fold (acc o => operand waited s acc o) Nothing) ->
           | Some m => wait on s m c
-          | Nothing => letters sized s p ops t res
+          | Nothing => letters sized s c p ops t res
         | otherwise => s
 
 -- The row chosen at the node is one of the table of scalar operations, when that is asked.
@@ -594,8 +595,8 @@ fn :: operand waited Solve (Maybe Meta) ([Int], Type) => Maybe Meta
         | (_, TMeta m) => Some m
         | otherwise => Nothing
 
-fn :: letters sized Solve Meta [([Int], Type)] Type Type => Solve
-      letters sized s p ops found res =
+fn :: letters sized Solve Constraint Meta [([Int], Type)] Type Type => Solve
+      letters sized s c p ops found res =
         space = ops fold (acc o => longest of acc (first of pair o)) []
         stated = ops fold (acc o => sizes stated s acc o) []
         clash = space fold (acc l => acc :: (letter clash l stated)) []
@@ -604,8 +605,21 @@ fn :: letters sized Solve Meta [([Int], Type)] Type Type => Solve
         | clash != [] => errors through (said at s p "the operands of this operation on elements give the axis of one letter two sizes, {str join (list take clash 2) " and "}: the axes read at one letter have one size (FR-COMP-031 point 2)") res
         | list every ds (d => d != DimRun) => (found) ->
           | TTensor ts el [] => equate s p res (TTensor ts el ds) AsSize
+          | TTensor ts el fs and (list len fs) == (list len ds) and list every fs (d => (size meta (resolved dim s d)) != []) => equate s p res (TTensor ts el ds) AsSize
           | otherwise => s
-        | otherwise => s
+        | otherwise => (ops fold (acc o => sizeless held s acc o) []) fold (acc m => wait on acc m c) s
+
+-- The unknowns an operand's sizes wait on: the one that holds a type writing no sizes yet (`then
+-- shape` binds it again when a size is said), and the unknowns of its sizes. A size said of one
+-- runs the operation again, so its result has the sizes of its letters whatever the order its
+-- constraints are met in.
+fn :: sizeless held Solve [Meta] ([Int], Type) => [Meta]
+      sizeless held s acc (ls, t) =  (ls, find s t) ->
+        | ((_:_), TTensor _ _ []) => (end meta s t) ->
+          | Some m => acc :: [m]
+          | Nothing => acc
+        | ((_:_), TTensor _ _ ds) => acc :: (flat (ds map (d => size meta (resolved dim s d))))
+        | otherwise => acc
 
 -- Each letter with a size an operand of it writes.
 fn :: sizes stated Solve [(Int, Int)] ([Int], Type) => [(Int, Int)]
@@ -913,6 +927,8 @@ fn :: with args [Type] Type => Type
         | TError => TError
 
 -- ── A value where a type is wanted (ADR-0039, FR-COMP-014) ──
+-- The value and the wanted type are joined as given, not as found, so that an unknown that holds a
+-- tensor type writing no sizes takes the sizes of the value (05 Shapes, `then shape`).
 fn :: hold Known Solve Constraint Meta Type Type Place Why => Solve
       hold kn s c p had want place why =
         | meta find (sv_converts s) p != Nothing => s
@@ -927,7 +943,7 @@ fn :: hold Known Solve Constraint Meta Type Type Place Why => Solve
           | (TMeta _, w) and rows wanted w => held on s c [had, want]
           | (h, w) and (flat as rows s h w) != Nothing => (flat as rows s h w) -> (x => maybe or x s)
           | (TTensor _ _ hs, TTensor wc we ws) and (hs == [] or (list len hs) == (list len ws)) and sizes gained s hs ws => equate (s with sv_converts = meta put (sv_converts s) p (Sized want)) p had (TTensor wc we (dims held s hs ws)) why
-          | (h, w) => equate s p h w why
+          | otherwise => equate s p had want why
 
 -- A tensor of one dimension where a table of rows of a written size is wanted: the rows of its
 -- elements in their order (FR-COMP-034 point 13; the program stops when it is not whole rows). The
