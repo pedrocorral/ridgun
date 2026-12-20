@@ -1,0 +1,24 @@
+-- @tests TS-COMP-031
+-- aspect: result, memory
+-- case: `a_(p_i) = a_(p_i) + 10` writes a at the places p gives while it reads a there too, so the loop writes into a tensor made apart and copies it back; the elements p does not name keep their values
+-- source: FR-COMP-031 point 14; FINDINGS E510; design 06 (loops: a tensor written and read at other places)
+-- expect-output:
+--   11
+--   12
+--   3
+--   4
+
+fn :: main => ()
+      main =
+        a = Tensor[Int * 4] with 0
+        a_(0) = 1
+        a_(1) = 2
+        a_(2) = 3
+        a_(3) = 4
+        p = Tensor[Int * 2] with 0
+        p_(1) = 1
+        a_(p_i) = a_(p_i) + 10
+        echo a_(0)
+        echo a_(1)
+        echo a_(2)
+        echo a_(3)

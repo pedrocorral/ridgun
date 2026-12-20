@@ -664,3 +664,4 @@ fn :: row body Int Builtin => Body
         | ByLanes _ => BodyRow k
         | CountRead _ => BodyRow k
         | InBytes _ => BodyRow k
+        | OnRegion _ => BodyRow k

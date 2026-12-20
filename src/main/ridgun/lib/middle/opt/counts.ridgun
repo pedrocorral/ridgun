@@ -74,7 +74,7 @@ fn :: origin of MRhs => Origin
         | TensorWrite _ _ _ _ => NewValue
         | Shape _ _ => NewValue
         | OnLanes _ _ => NewValue
-        | TensorMap _ _ _ _ _ _ => NewValue
+        | RegionMade _ _ _ _ _ => NewValue
         | Unlowered _ => NewValue
         | TensorMade _ _ _ => NewValue
         | Loop _ => NewValue
@@ -141,7 +141,7 @@ fn :: given entries MRhs => [VarEntry]
         | TensorWrite _ _ _ _ => []
         | Shape _ _ => []
         | OnLanes _ _ => []
-        | TensorMap _ _ _ _ _ _ => []
+        | RegionMade _ _ _ _ _ => []
         | Unlowered _ => []
         | TensorMade _ _ _ => []
         | Loop _ => []
@@ -237,7 +237,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | TensorWrite el t axes v => (read only ([t] :: (axes atoms axes))) :: [(v, stored position el)]
         | Shape k t => read only ([t] :: (ask atoms k))
         | OnLanes _ xs => read only xs
-        | TensorMap _ par wb g t axes => read only ([g, t] :: (maybe atoms par) :: (back atoms wb) :: (axes atoms axes))
+        | RegionMade _ _ _ t xs => [(t, Kept)] :: (read only xs)
         | Unlowered _ => read only []
         | TensorMade el m xs => made positions el m xs
         | Loop lp => loop positions lp
@@ -264,6 +264,7 @@ fn :: made positions MElem MMake [MAtom] => [(MAtom, Position)]
         | MadeFilled => ((list take xs 1) map (a => (a, stored position el))) :: (read only (list drop xs 1))
         | MadeOfList => xs map (a => (a, stored position el))
         | MadeLanes => read only xs
+        | MadeAlong => read only xs
 
 -- A loop reads every tensor and number it is given, also a tensor it writes in place (lent to it,
 -- FR-COMP-031 AC-31), and keeps the tensor whose block it renews (as `Reuse`).
@@ -711,7 +712,7 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | TensorWrite _ _ _ _ => (r, incs)
         | Shape _ _ => (r, incs)
         | OnLanes _ _ => (r, incs)
-        | TensorMap _ _ _ _ _ _ => (r, incs)
+        | RegionMade _ _ _ _ _ => (r, incs)
         | Unlowered _ => (r, incs)
         | TensorMade _ _ _ => (r, incs)
         | Loop _ => (r, incs)
@@ -898,8 +899,9 @@ fn :: reused (Sym => Int) (KeyMap Int [(MPlace, Int)]) [(MPlace, Int)] MBody => 
           | Nothing => Let q t (Make s xs) (reused arity (put at place sizes q (list len xs)) waiting rest)
         | Let q t (Loop lp) rest =>
           gone, more = dec run rest []
-          (gone filter (x => list any (loop_outs lp) (o => renews (renew kind lp x) o))) ->
-            | (x:_) => Let q t (Loop (lp with loop_outs = renew outs (renew kind lp x) x (loop_outs lp))) (reused arity sizes waiting (decs before (list reverse (gone filter (v => v != x))) more))
+          n = list len (loop_space lp)
+          (gone filter (x => list any (loop_outs lp) (o => renews n (renew kind lp x) o))) ->
+            | (x:_) => Let q t (Loop (lp with loop_outs = renew outs n (renew kind lp x) x (loop_outs lp))) (reused arity sizes waiting (decs before (list reverse (gone filter (v => v != x))) more))
             | [] => Let q t (Loop lp) (reused arity sizes waiting rest)
         | Let q t r rest => Let q t r (reused arity sizes waiting rest)
         | Join l ps code rest => pending let go waiting (Join l ps (reused arity sizes [] code) (reused arity sizes [] rest))
@@ -940,21 +942,24 @@ fn :: renew kind MLoop MPlace => Maybe MElem
 fn :: element read Int MPlace LoopStep => [MElem]
       element read n x st =  st ->
         | StepRead (Var v) el AtElement and v == x => [el]
-        | StepRead (Var v) el (AtAxes ps) and v == x and ps == int range 0 n [] => [el]
+        | StepRead (Var v) el (AtAxes ps) and v == x and at every axis ps n => [el]
         | StepRead _ _ _ => []
         | StepOp _ _ _ => []
         | StepCut _ _ => []
 
 -- The first new tensor of that kind renews the block of x.
-fn :: renew outs (Maybe MElem) MPlace [LoopOut] => [LoopOut]
-      renew outs _ _ [] =  []
-      renew outs kind x (o:rest) =
-        | renews kind o => [renewed out x o] :: rest
-        | otherwise => [o] :: (renew outs kind x rest)
+fn :: renew outs Int (Maybe MElem) MPlace [LoopOut] => [LoopOut]
+      renew outs _ _ _ [] =  []
+      renew outs n kind x (o:rest) =
+        | renews n kind o => [renewed out x o] :: rest
+        | otherwise => [o] :: (renew outs n kind x rest)
 
-fn :: renews (Maybe MElem) LoopOut => Bool
-      renews kind (LoopOut o k _) =  (o, kind) ->
+-- A new tensor of the sizes of the space of n axes, at the element or the whole of each index in
+-- order, of the kind of the reads of x.
+fn :: renews Int (Maybe MElem) LoopOut => Bool
+      renews n kind (LoopOut o k _) =  (o, kind) ->
         | (Fresh AtElement, Some el) => k == el
+        | (Fresh (AtAxes ps), Some el) and at every axis ps n => k == el
         | (Fresh _, _) => False
         | (Renew _ _, _) => False
         | (Into _ _ _, _) => False
@@ -1484,7 +1489,7 @@ fn :: sole checked CountEnv HeldState MRhs => HeldState
         | TensorWrite _ _ _ _ => st
         | Shape _ _ => st
         | OnLanes _ _ => st
-        | TensorMap _ _ _ _ _ _ => st
+        | RegionMade _ _ _ _ _ => st
         | Unlowered _ => st
         | TensorMade _ _ _ => st
         | Loop lp => (sole renewed lp) fold (acc v => sole fault env acc v) st
@@ -1562,7 +1567,7 @@ fn :: rhs gains MRhs => [MPlace]
         | TensorWrite _ _ _ _ => []
         | Shape _ _ => []
         | OnLanes _ _ => []
-        | TensorMap _ _ _ _ _ _ => []
+        | RegionMade _ _ _ _ _ => []
         | Unlowered _ => []
         | TensorMade _ _ _ => []
         | Loop _ => []

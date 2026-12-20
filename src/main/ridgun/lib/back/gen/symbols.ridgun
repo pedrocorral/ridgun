@@ -26,7 +26,7 @@ type LinkData = ld_name: String, ld_words: [LinkWord], ld_bytes: String
 -- second entry of a function value, takes the rule of the program's own calls, where a call in the
 -- last place is a jump with any number of arguments (A143); the start of the program and every entry
 -- of the runtime take the C rule of the system. The runtime calls a function value only through the
--- entries `rg_apply0` to `rg_apply2` of its PAL, which call by the program's rule.
+-- entry `rg_apply0` of its PAL, which calls by the program's rule.
 type LinkConv = TailConv | CConv
 
 -- The symbol of code or data of L. A name of M is written as a code: a letter for its constructor,
@@ -54,6 +54,7 @@ fn :: mname code MName => String
         | VersionOf g fs => "u" + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
         | RowOf g => "t" + (mname code g)
         | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{kind code (second of pair kp)}")) "_") + "." + (mname code g)
+        | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 
 -- The bytes after the start of the data where the value lies: a block of the pool lies after its
 -- count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it);

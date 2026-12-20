@@ -117,9 +117,9 @@ type LStmt = Set Int LExpr | Store LAddr LOperand | StoreElem MElem LAddr LOpera
 
 -- A function: its name, how many parameters it takes (in its first slots), how many slots its
 -- frame has, and its statements.
--- A function of L: its name, its parameters (the first slots), its slots, the slots that always hold
--- the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them;
--- ASSUMPTIONS A140), the slots that hold the lanes of a group, each with the kind and the number of
+-- A function of L: its name, its parameters (the first slots), its slots, the slots of values on the
+-- heap (07 calls them of kind `Ptr`: an address of a block, or a word a tag tells apart; a slot of
+-- that kind shares only with another, `slots shared`), the slots that hold the lanes of a group, each with the kind and the number of
 -- its lanes (ASSUMPTIONS A186), its statements, and the lanes it gives back when it gives back a
 -- group (an operation, ASSUMPTIONS A189: its parameters of lanes are among `lfn_lanes`).
 type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int)

@@ -1,0 +1,26 @@
+-- @tests TS-COMP-031
+-- aspect: result, memory
+-- case: `n_ij = m_(i=0..2, j) * 2` over a tensor of three rows reads rows 0 and 1 in one loop, at a part of its first axis, and gives a tensor of two rows; m is as it was
+-- source: FR-COMP-031 points 5 and 16; design 06 (loops: a place on each axis), 16 R16
+-- expect-output:
+--   2
+--   4
+--   6
+--   8
+--   5
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 3 * 2] with 0
+        m_(0, 0) = 1
+        m_(0, 1) = 2
+        m_(1, 0) = 3
+        m_(1, 1) = 4
+        m_(2, 0) = 5
+        m_(2, 1) = 6
+        n_ij = m_(i=0..2, j) * 2
+        echo n_(0, 0)
+        echo n_(0, 1)
+        echo n_(1, 0)
+        echo n_(1, 1)
+        echo m_(2, 0)

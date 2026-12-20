@@ -19,8 +19,6 @@ declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_llen(i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i1 @rg_bytes_eq(i64, i64, i64)
-declare i64 @rg_apply1(i64, i64)
-declare i64 @rg_apply2(i64, i64, i64)
 declare i64 @rg_clone(i64)
 declare i64 @rg_drop(i64)
 declare void @__rg_pal_exit(i64)
@@ -307,48 +305,6 @@ define i64 @rg_item(i64 %xs, i64 %i) {
   %v = call i64 @rg_ld(i64 %a)
   %c = call i64 @rg_clone(i64 %v)
   ret i64 %c
-}
-
-; map list (xs, f): [f x | x <- xs], for `rg_tensor_map` alone; the rows of lists are carried by the
-; library (`prl map`).
-define i64 @rg_map_list(i64 %xs, i64 %f) {
-entry:
-  %n = call i64 @rg_llen(i64 %xs)
-  %out = call i64 @rg_list_alloc(i64 %n, i64 %n)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %x = call i64 @rg_item(i64 %xs, i64 %i)
-  %y = call i64 @rg_apply1(i64 %f, i64 %x)
-  %oa = call i64 @rg_list_at(i64 %out, i64 %i)
-  call void @rg_st(i64 %oa, i64 %y)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  ret i64 %out
-}
-
-; fold list (xs, f, init taken): acc = f acc x for each x, from init, for `rg_tensor_fold` alone; the
-; rows of lists are carried by the library (`prl fold`).
-define i64 @rg_fold_list(i64 %xs, i64 %f, i64 %init) {
-entry:
-  %n = call i64 @rg_llen(i64 %xs)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %acc = phi i64 [ %init, %entry ], [ %acc1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %x = call i64 @rg_item(i64 %xs, i64 %i)
-  %acc1 = call i64 @rg_apply2(i64 %f, i64 %acc, i64 %x)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  ret i64 %acc
 }
 
 ; ── A builtin a target does not have ─────────────────────────

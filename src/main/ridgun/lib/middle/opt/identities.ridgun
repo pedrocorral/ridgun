@@ -21,6 +21,7 @@ import common.id
 import common.map
 import common.compose
 import common.builtins
+import common.repr
 import middle.lower.mir
 import middle.opt.callgraph
 
@@ -28,15 +29,15 @@ import middle.opt.callgraph
 -- variable, the constructor a choice found a variable to have, the value and position each part
 -- that cannot change was read from, the joins one jump reaches, with their parameters and code, the
 -- number of jumps to each label (counted once for each round, in one walk), how each variable
--- bound so far is held, and the variables a statement of the function may change or share
--- (`changed places`).
-type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places
+-- bound so far is held, the variables a statement of the function may change or share
+-- (`changed places`), and the truth value of each comparison the build knows (`compared`).
+type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_truth: KeyMap Int [(MPlace, Bool)]
 
 fn :: simplified program MProgram (Sym => Int) => MProgram
       simplified program p arity =  (fns of p) fold (q f => with fn q (simplify function p arity f)) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
 
 fn :: simplify function MProgram (Sym => Int) MFn => MFn
-      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
+      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) MapEmpty) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
 
 -- A parameter of a join or a copy bound to the atom given for it.
 fn :: param let MBody ((MPlace, MType), MAtom) => MBody
@@ -110,16 +111,18 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | Closure _ _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
         | PartOf _ _ _ _ => Let q t r (known values p arity iv rest)
         | Call c xs => last call q t c xs (known values p arity iv rest)
-        | Prim (RowOp k _) xs => (folded k xs) ->
-          | Some n => atom placed p arity iv q t (Num n) rest
-          | Nothing => Let q t r (known values p arity iv rest)
+        | Prim (RowOp k _) xs => (folded k xs, region known iv k xs, compared iv k xs) ->
+          | (Some n, _, _) => atom placed p arity iv q t (Num n) rest
+          | (Nothing, Some a, _) => atom placed p arity iv q t a rest
+          | (Nothing, Nothing, Some b) => Let q t r (known values p arity (iv with iv_truth = put at place (iv_truth iv) q b) rest)
+          | (Nothing, Nothing, Nothing) => Let q t r (known values p arity iv rest)
         | Prim (FeaturesHeld _) _ => Let q t r (known values p arity iv rest)
         | MakeList _ => Let q t r (known values p arity iv rest)
         | SetPart _ _ _ => Let q t r (known values p arity iv rest)
         | TensorRead _ _ _ => Let q t r (known values p arity iv rest)
         | TensorWrite _ _ _ _ => Let q t r (known values p arity iv rest)
         | Shape _ _ => Let q t r (known values p arity iv rest)
-        | TensorMap _ _ _ _ _ _ => Let q t r (known values p arity iv rest)
+        | RegionMade _ _ _ _ _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
         | Unlowered _ => Let q t r (known values p arity iv rest)
         | TensorMade _ MadeLanes _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
         | TensorMade _ _ _ => Let q t r (known values p arity iv rest)
@@ -133,6 +136,46 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | Dec _ => Let q t r (known values p arity iv rest)
         | Reuse _ _ _ _ => Let q t r (known values p arity iv rest)
         | Unpack _ _ _ _ _ => Let q t r (known values p arity iv rest)
+
+-- The truth value of row k on xs when the build knows it: a comparison of two whole numbers, or of
+-- one whole number held in a word with itself (a Real is never compared with itself here: a Real
+-- that is no number is not equal to itself). Else none.
+fn :: compared InView Int [MAtom] => Maybe Bool
+      compared iv k xs =  (row scalar k, xs) ->
+        | (Some (SOrder o), ((Num x):(Num y):[])) => Some (order judged o x y)
+        | (Some (SOrder o), (a:b:[])) and a == b and (atom held iv a) == (Some WordInt) => Some (order judged o 0 0)
+        | otherwise => Nothing
+
+fn :: order judged OrderKind Int Int => Bool
+      order judged o x y =  o ->
+        | OrderEq => x == y
+        | OrderNe => x != y
+        | OrderLt => x < y
+        | OrderGt => x > y
+        | OrderLe => x <= y
+        | OrderGe => x >= y
+
+-- A row on a region made in view (16 R16): the tensor it is a region of; the count of its places,
+-- when it is of every axis of its tensor and the count of each axis gone along is a number small
+-- enough that the product is a word (no fold can overflow). Else none.
+fn :: region known InView Int [MAtom] => Maybe MAtom
+      region known iv k xs =  (row region k, xs) ->
+        | (Some RegionTensor, ((Var x):[])) => (found at place (iv_made iv) x) ->
+          | Some (RegionMade _ _ _ t _) => Some t
+          | otherwise => Nothing
+        | (Some RegionPlaces, ((Var x):[])) => (found at place (iv_made iv) x) ->
+          | Some (RegionMade _ ws True _ ys) => places counted ws ys 1
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+fn :: places counted [AxisWay] [MAtom] Int => Maybe MAtom
+      places counted ws ys n =  (ws, ys) ->
+        | ([], _) => Some (Num n)
+        | ((GonePart:rest), (_:(Num c):more)) and c >= 0 and c < 1000000000 and n < 1000000000 => places counted rest more (n * c)
+        | ((GoneWhole:rest), (_:(Num c):more)) and c >= 0 and c < 1000000000 and n < 1000000000 => places counted rest more (n * c)
+        | ((GivenWhole:rest), (_:_:more)) => places counted rest more n
+        | ((FixedOne:rest), (_:more)) => places counted rest more n
+        | otherwise => Nothing
 
 -- Row k given two whole numbers: when its row is carried out by an operation of words, the number
 -- that operation gives, as the program would compute it (16 R6). Only operands small enough that
@@ -151,6 +194,7 @@ fn :: folded Int [MAtom] => Maybe Int
           | ByLanes _ => Nothing
           | CountRead _ => Nothing
           | InBytes _ => Nothing
+          | OnRegion _ => Nothing
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing
 
@@ -236,7 +280,7 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
           | TensorWrite _ _ _ _ => Nothing
           | Shape _ _ => Nothing
           | OnLanes _ _ => Nothing
-          | TensorMap _ _ _ _ _ _ => Nothing
+          | RegionMade _ _ _ _ _ => Nothing
           | Unlowered _ => Nothing
           | TensorMade _ _ _ => Nothing
           | AtWidth _ _ => Nothing
@@ -280,17 +324,35 @@ fn :: all parts of InView MPlace [MAtom] Int => Bool
       all parts of _ _ _ _ =  False
 
 -- A choice on a value whose constructor is known on this path, among cases that each test a
--- constructor, is its arm; a case of another test (a truth value, a number) says nothing a
--- constructor answers, so the choice stays. The cases of M cover every value, so the last case of a
+-- constructor, is its arm; so is a choice on a truth value the build knows among cases that each
+-- test a truth value (`compared`); a case of another test says nothing the known fact answers, so
+-- the choice stays. The cases of M cover every value, so the last case of a
 -- choice with nothing for the rest is that rest: it needs no test, and a choice left with one way
 -- out is that way. Each arm knows the constructor it tests.
 fn :: known switch MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
-      known switch p arity iv a cases fallback =  (ctor in view iv a) ->
-        | Some s and list every cases (c => tests ctor (mcase_test c)) => (case chosen cases fallback s) ->
+      known switch p arity iv a cases fallback =  (ctor in view iv a, truth in view iv a) ->
+        | (Some s, _) and list every cases (c => tests ctor (mcase_test c)) => (case chosen cases fallback s) ->
           | Some code => known values p arity iv code
           | Nothing => ways out p arity iv a cases fallback
-        | Some _ => ways out p arity iv a cases fallback
-        | Nothing => ways out p arity iv a cases fallback
+        | (_, Some b) => (truth chosen cases fallback b) ->
+          | Some code => known values p arity iv code
+          | Nothing => ways out p arity iv a cases fallback
+        | otherwise => ways out p arity iv a cases fallback
+
+fn :: truth in view InView MAtom => Maybe Bool
+      truth in view iv a =  a ->
+        | Var x => found at place (iv_truth iv) x
+        | otherwise => Nothing
+
+-- The arm of a choice on truth value b, when every case tests a truth value: the case of b, else
+-- the rest.
+fn :: truth chosen [MCase] (Maybe MBody) Bool => Maybe MBody
+      truth chosen cases fallback b =  cases ->
+        | [] => fallback
+        | ((MCase (OnBool c) code):rest) => (c == b, truth chosen rest fallback b) ->
+          | (True, _) => Some code
+          | (False, got) => got
+        | otherwise => Nothing
 
 fn :: tests ctor MTest => Bool
       tests ctor t =  t ->
@@ -428,14 +490,14 @@ fn :: cannot act MRhs => Bool
         | PartOf _ _ _ _ => True
         | Closure _ _ => True
         | Call _ _ => False
-        | Prim (RowOp k _) _ => row cannot act k
+        | Prim (RowOp k _) xs => row cannot act k or numbers scalar k xs
         | Prim (FeaturesHeld _) _ => True
         | SetPart _ _ _ => False
         | TensorRead _ _ _ => False
         | TensorWrite _ _ _ _ => False
         | Shape k _ => asks nothing of the run k
         | OnLanes o _ => lanes cannot act o
-        | TensorMap _ _ _ _ _ _ => False
+        | RegionMade _ _ _ _ _ => True
         | Unlowered _ => False
         | TensorMade _ MadeLanes _ => True
         | TensorMade _ _ _ => False
@@ -503,8 +565,22 @@ fn :: asks nothing of the run ShapeAsk => Bool
         | AxisSize _ => True
         | ElementCount => True
         | SizesAre _ => False
+        | AxisIs _ _ => False
+        | RangeWithin _ _ _ => False
 
 -- A row of the registry that neither acts nor may stop the run.
+-- A row of the table of scalar operations on numbers each in a word gives a word and never stops (a
+-- division by zero gives 0, back/lir/expansion), whatever the row does on other operands.
+fn :: numbers scalar Int [MAtom] => Bool
+      numbers scalar k xs =  (row scalar k) ->
+        | Some _ => list every xs (x => number held x)
+        | Nothing => False
+
+fn :: number held MAtom => Bool
+      number held x =  x ->
+        | Num i => i < word bit 62 and i >= 0 - (word bit 62)
+        | otherwise => False
+
 fn :: row cannot act Int => Bool
       row cannot act k =  (registry row k) ->
         | Some b => not (does_acts (bi_does b)) and not (does_stops (bi_does b))

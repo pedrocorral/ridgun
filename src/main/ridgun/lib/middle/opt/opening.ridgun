@@ -164,6 +164,7 @@ fn :: copy place Copy MPlace => MPlace
         | BackLanes _ _ => Inlined (cp_site c) q
         | BackJoined _ _ => Inlined (cp_site c) q
         | BackPart _ _ => Inlined (cp_site c) q
+        | RegionPart _ _ => Inlined (cp_site c) q
         | Returned => Inlined (cp_site c) q
 
 fn :: copy param Copy (MPlace, MType) => MPlace MType

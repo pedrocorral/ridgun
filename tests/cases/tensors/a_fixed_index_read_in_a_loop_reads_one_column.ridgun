@@ -1,0 +1,20 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: `c_i = m_(i, 1) + 10` reads column 1 of a tensor of three rows in one loop, the index the same at every element; column 0 is not read
+-- source: FR-COMP-031 points 5 and 16; design 06 (loops: a place on each axis)
+-- expect-output:
+--   12
+--   14
+--   16
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 3 * 2] with 0
+        m_(0, 1) = 2
+        m_(1, 1) = 4
+        m_(2, 1) = 6
+        m_(1, 0) = 99
+        c_i = m_(i, 1) + 10
+        echo c_(0)
+        echo c_(1)
+        echo c_(2)

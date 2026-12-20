@@ -66,7 +66,8 @@ fn :: is idem Rows TFn => Bool
 -- other element holds counted values, docs/lang/spec.md "Tensors"); the kinds that tell a member of
 -- a union; the default value of an element of a tensor made with none given ("Initial values"); the
 -- declared types that are mutable, that hold numeric tensors, and that hold what the runtime cannot
--- tell from a list (the copies of ADR-0041 and FR-COMP-037). Every other value is counted.
+-- tell from a list (the copies of ADR-0041 and FR-COMP-037); the type of the regions of tensors.
+-- Every other value is counted.
 fn :: words of Rows Signed => WordsHeld
       words of r sd =
         held = [("Int", WordInt), ("Char", WordInt), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
@@ -77,7 +78,7 @@ fn :: words of Rows Signed => WordsHeld
         mutable = mutable types r sd
         tensors = kinds held r sd (k => False) (t => numbers tensor elems t)
         wide = kinds held r sd (k => False) (t => wide part elems t)
-        WordsHeld held elems told defaults mutable tensors wide
+        WordsHeld held elems told defaults mutable tensors wide (row of type r "Region")
 
 fn :: word row Rows [(Type, A)] (String, A) => [(Type, A)]
       word row r acc (w, h) =  (prim of r w) ->

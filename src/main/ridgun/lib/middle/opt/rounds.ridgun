@@ -44,16 +44,6 @@ fn :: role at MFn (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] Int => ParamRole
         | list every calls (xs => counted from made qt (list nth or xs i NoValue)) => Counter
         | otherwise => State
 
-fn :: let made MBody => [(MPlace, MRhs)]
-      let made (Let q _ r _) =  [(q, r)]
-      let made _ =  []
-
-fn :: made place (MPlace, MRhs) => MPlace
-      made place (q, _) =  q
-
-fn :: made rhs (MPlace, MRhs) => MRhs
-      made rhs (_, r) =  r
-
 -- A value of q and constants alone: q, a part of it, or, for a word, an operation whose operands
 -- are such values or constants. An operation on a counted value gives a new value (every result of
 -- the runtime is new): a state.
@@ -452,7 +442,7 @@ fn :: self called MName MRhs => Bool
         | TensorWrite _ _ _ _ => False
         | Shape _ _ => False
         | OnLanes _ _ => False
-        | TensorMap _ _ _ _ _ _ => False
+        | RegionMade _ _ _ _ _ => False
         | TensorMade _ _ _ => False
         | Loop _ => False
         | AtWidth _ _ => False
@@ -472,8 +462,9 @@ fn :: applied value MAtom => [RoundCost]
         | Raw _ => []
         | NoValue => []
 
--- What one statement pays, by its right side. A read, a write or a map of a tensor at places
--- given hands its axes to the runtime in a block of their own, which stage 9 reserves each time.
+-- What one statement pays, by its right side. A read or a write of a tensor at places given hands
+-- its axes to the runtime in a block of their own, which stage 9 reserves each time; a region made
+-- reserves its block.
 fn :: rhs paid MName MPlace MRhs => [RoundCost]
       rhs paid n q r =  r ->
         | Call (Declared m) _ and is self n m => [NotLast]
@@ -496,7 +487,7 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | TensorWrite _ _ _ _ => [PlacesBlock q]
         | Shape _ _ => []
         | OnLanes _ _ => []
-        | TensorMap _ _ _ _ _ _ => [PlacesBlock q]
+        | RegionMade _ _ _ _ _ => [Reserves q]
         | AtWidth _ _ => []
         | Unlowered _ => []
         | Inc _ => []
@@ -540,6 +531,7 @@ fn :: name as written (Sym => String) (Sym => String) MName => String
         | ValueOf _ => mname text named n
         | VersionOf _ _ => mname text named n
         | ForKinds _ _ => mname text named n
+        | ForForms _ _ => mname text named n
         | RowOf _ => mname text named n
 
 fn :: cost text (Sym => String) RoundCost => String

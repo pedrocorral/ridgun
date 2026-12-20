@@ -191,10 +191,10 @@ fn :: main => ()
         stringy = lines ["fn :: main => ()", "      main =", "        a = Tensor[String * 2 * 2] with \"x\"", "        b_ji = a_ij", "        echo b"]
         nogroup = lines ["fn :: main => ()", "      main =", "        g = group u32 []", "        echo g_(0)"]
         foreign = lines ["arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mix a b          =  a_i xor b_i", "        mix a b on arm64 =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))", "", "fn :: main => ()", "      main =  echo (mix (Tensor[U8 * 16] with 3) (Tensor[U8 * 16] with 5))"]
-        e7 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "type HttpConfig in main#444 alias of http.Config" "E325: a local alias of a type of another module is a row of its own"
-        e8 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "ctor HttpConfig in main#444 alias of http.Config" "E325: the constructor of the alias"
+        e7 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "type HttpConfig in main#468 alias of http.Config" "E325: a local alias of a type of another module is a row of its own"
+        e8 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "ctor HttpConfig in main#468 alias of http.Config" "E325: the constructor of the alias"
         e9 = clean "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "E336: an alias of the constructor of a record"
-        e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#449 (lit " "E336: the alias takes the two fields of the record"
+        e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#473 (lit " "E336: the alias takes the two fields of the record"
         e11 = refuses "5" spreadop "two types that must be one: (Int, Int) and Int" "E328: one operand for two parameters"
         e12 = shows "5" spreadok "(call add _ _ (spread (var l0)^7: (Int, Int))^7: (Int, Int))" "E328: a tuple spread over the parameters"
         e13 = shows "5" tolist "(call tensor to list _[U8, Int] (var l0)^9: Tensor[U8 * 2])^8: [Int]" "E343: the elements of a tensor of bytes read as Int; the local read has the type of its value, whose size is the number written (E502)"
@@ -216,7 +216,7 @@ fn :: main => ()
         e29 = shows "5" (case text "tensors/a_name_with_letters_names_a_value_by_its_type") "(let l1: Tensor[Int * 2 * 3] (indexed ji (call made )^24: Tensor[Int * 2 * 3])" "E375: a name with letters whose value is a tensor"
         e30 = shows "4" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l2 (indexed ji (read (var l0)^21@953-954 (kept runs i) (kept runs j))" "E381: a name with letters after a pipe"
         e31 = clean "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "E383: the verifier of N checks each meaning"
-        e32 = shows "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "(let l1 (by type l0 (call own set _#445" "E383: a new value of the word before the underscore is a new local"
+        e32 = shows "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "(let l1 (by type l0 (call own set _#469" "E383: a new value of the word before the underscore is a new local"
         e33 = refuses "5" (case text "agents/send_to_a_value_that_is_no_agent_does_not_build") "no declaration of this name takes Int, Int and gives _" "narrow: no declaration fits"
         e34 = refuses "5" (case text "type-inference/a_function_of_a_letter_to_itself_is_not_one_of_an_int_to_a_text") "no declaration of this name is a value of type (Int => String)" "a name given as a value of no declaration"
         e35 = refuses "5" (case text "tensors/write_every_element_of_a_number_fails") "a value of type Int has no elements" "no elements"

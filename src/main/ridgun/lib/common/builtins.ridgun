@@ -57,11 +57,22 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take]
 -- as words copied between the bytes of a `Tensor[U8]` and a tensor of words of that width, in a byte
 -- order (`InBytes`, FR-COMP-031 point 12): the layout reads and writes the bytes, and the entry is
 -- called only where those words do not decide.
-type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind | InBytes BytesRow
+type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind | InBytes BytesRow | OnRegion RegionRow
 
 -- Words of a width in bytes, read from the bytes or written to them, the first byte the high one
 -- (`BigFirst`) or the low one.
 type BytesRow = BytesRow BytesWay Int ByteOrder
+
+-- What a row does with a region (16 R16; ASSUMPTIONS A191): the count of its places, a product of the
+-- counts of the axes gone along; the value at a place, the element or, when axes are given whole,
+-- the tensor of those axes there (`region_read_at`, `region_part_at`: one read, the type of the row
+-- says which); the value written at a place, the same way; the tensor it is a region of; a new
+-- tensor of the results of a map at each place, each a tensor, stacked after the axes gone along, of
+-- the kind of the value the row gives. A place is the number of a place gone along in their order,
+-- the last axis fastest. The layout writes each as words: an element of a number is read and stored
+-- where it lies; a value, a tensor of the axes given whole, or an element the word of the kind does
+-- not hold takes the entry of the read or the write.
+type RegionRow = RegionPlaces | RegionRead | RegionWritten | RegionTensor | RegionStacked
 
 type BytesWay = BytesRead | BytesWritten
 
@@ -151,7 +162,7 @@ fn :: borrows Int => [Take]
 -- here). The built-in functions, the operators that are calls, the functions that take the rest, the
 -- operators that act on the world, the instructions of the processors, the forms of the grammar.
 fn :: registry rows => [Builtin]
-      registry rows =  builtin fn rows :: ((called operators) map (o => operator row o)) :: rest fn rows :: world op rows :: cpu instruction rows :: ((form rows) map (f => form row f)) :: leaving rows
+      registry rows =  builtin fn rows :: ((called operators) map (o => operator row o)) :: rest fn rows :: world op rows :: cpu instruction rows :: ((form rows) map (f => form row f)) :: region fn rows :: leaving rows
 
 -- ── Where the runtime library says a value leaves an agent (ADR-0041 decision 5) ──
 -- The protocol of agents moves the state, the mail and the reply through the agent's own channels,
@@ -209,6 +220,17 @@ fn :: target fn rows => [Builtin]
 -- The functions of the registry whose last parameter takes the rest (`T...`, one or more operands):
 -- their words, then a hole for each operand before it (docs/lang/spec.md: `fn :: echo String... => ()`;
 -- `ask <ag> <msg...>`, the agent first, FR-COMP-009 point 2).
+-- The rows of a region (16 R16): only the lowering makes one, from a subscript; the functions of
+-- the library that walk it read it by these rows. `region stacked` makes the tensor of the results of
+-- a map whose function gives a tensor: the axes gone along of the region, then those of the results,
+-- each of the sizes of the first (its entry stops at another), once for the map.
+fn :: region fn rows => [Builtin]
+      region fn rows =  [Builtin "region_places" (NameThen (borrows 1)) [(WFun [region ty] WInt)] (OnRegion RegionPlaces) total, Builtin "region_read_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WVar "A"))] (OnRegion RegionRead) computes, Builtin "region_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WVar "A"] WUnit)] (OnRegion RegionWritten) acts, Builtin "region_part_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WTensor (WVar "A") []))] (OnRegion RegionRead) computes, Builtin "region_part_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WTensor (WVar "A") []] WUnit)] (OnRegion RegionWritten) acts, Builtin "region_tensor" (NameThen (borrows 1)) [(WFun [region ty] (WTensor (WVar "A") []))] (OnRegion RegionTensor) total, Builtin "region_stacked" (NameThen (borrows 2)) [(WFun [region ty, WList (WTensor (WVar "B") [])] (WTensor (WVar "B") []))] (OnRegion RegionStacked) computes]
+
+-- The type of a region of a tensor of elements `A`.
+fn :: region ty => RowType
+      region ty =  WNamed "Region" [WVar "A"]
+
 fn :: rest fn rows => [Builtin]
       rest fn rows =  [Builtin "echo" (Pieces [PieceWord "echo", PieceRest]) [(WFun [WRest (WVar "A")] WUnit)] ByEntry acts, Builtin "ask" (Pieces [PieceWord "ask", PieceOperand Borrowed, PieceRest]) [(WFun [agent ty (WVar "M") (WVar "R") (WVar "S"), WRest (WVar "M")] (WVar "R"))] (library row [LibraryCall 2 AnyFirst True ["pra", "ask"]]) waits]
 
@@ -478,6 +500,7 @@ fn :: carried scalar Carried => Maybe ScalarOp
         | ByLanes _ => Nothing
         | CountRead _ => Nothing
         | InBytes _ => Nothing
+        | OnRegion _ => Nothing
 
 -- The fold registry row k is, when it is one.
 fn :: row reduce Int => Maybe ReduceOp
@@ -498,6 +521,7 @@ fn :: carried reduce Carried => Maybe ReduceOp
         | ByLanes _ => Nothing
         | CountRead _ => Nothing
         | InBytes _ => Nothing
+        | OnRegion _ => Nothing
 
 -- The offset of the word of the record of the calling thread that registry row k reads, when it is
 -- carried so (`NoneInRecord`).
@@ -515,6 +539,7 @@ fn :: row record Int => Maybe Int
           | ByLanes _ => Nothing
           | CountRead _ => Nothing
           | InBytes _ => Nothing
+          | OnRegion _ => Nothing
         | Nothing => Nothing
 
 -- The words registry row k copies between bytes and a tensor, when it is carried so (`InBytes`).
@@ -532,6 +557,25 @@ fn :: row bytes Int => Maybe BytesRow
           | ByCopy => Nothing
           | ByLanes _ => Nothing
           | CountRead _ => Nothing
+          | OnRegion _ => Nothing
+        | Nothing => Nothing
+
+-- What registry row k does with a region, when it is carried so (`OnRegion`).
+fn :: row region Int => Maybe RegionRow
+      row region k =  (registry row k) ->
+        | Some b => (bi_carried b) ->
+          | OnRegion r => Some r
+          | ByEntry => Nothing
+          | ByWords _ => Nothing
+          | MapsTensor _ => Nothing
+          | Folds _ => Nothing
+          | MakesTensor => Nothing
+          | ByLibrary _ => Nothing
+          | NoneInRecord _ => Nothing
+          | ByCopy => Nothing
+          | ByLanes _ => Nothing
+          | CountRead _ => Nothing
+          | InBytes _ => Nothing
         | Nothing => Nothing
 
 -- What registry row k counts in place, when it is carried so (`CountRead`).
@@ -540,6 +584,7 @@ fn :: row count Int => Maybe CountKind
         | Some b => (bi_carried b) ->
           | CountRead c => Some c
           | InBytes _ => Nothing
+          | OnRegion _ => Nothing
           | ByEntry => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
@@ -567,6 +612,7 @@ fn :: row makes tensor Int => Bool
           | ByLanes _ => False
           | CountRead _ => False
           | InBytes _ => False
+          | OnRegion _ => False
         | Nothing => False
 
 -- What registry row k is on lanes, when it is carried so (`ByLanes`).
@@ -588,6 +634,7 @@ fn :: carried lanes Carried => Maybe LaneRow
         | ByCopy => Nothing
         | CountRead _ => Nothing
         | InBytes _ => Nothing
+        | OnRegion _ => Nothing
 
 -- Whether operand j of registry row k is a group, read by its elements, and not an immediate (a
 -- number at its place, `operand word`).
@@ -618,6 +665,7 @@ fn :: row copies Int => Bool
           | NoneInRecord _ => False
           | CountRead _ => False
           | InBytes _ => False
+          | OnRegion _ => False
         | Nothing => False
 
 -- The calls of the runtime library that carry registry row k; none for a row its entry carries.
@@ -635,6 +683,7 @@ fn :: row library calls Int => [LibraryCall]
           | ByLanes _ => []
           | CountRead _ => []
           | InBytes _ => []
+          | OnRegion _ => []
         | Nothing => []
 
 -- Every row of the table.
@@ -986,10 +1035,12 @@ fn :: is runtime type String  => Bool
 -- the registry read them (`runtime type set`, `generic runtime types`, `builtin ctor table`).
 -- `Channel` is a declared type without constructors: a channel is a value of its own type, made by
 -- `new channel` (ADR-0029 point 2). `Offered` is the handle `offer` gives and `finish` takes, and
--- `Block` the block of the results of parallel pieces, places written by `place written` (16 R15).
+-- `Block` the block of the results of parallel pieces, places written by `place written` (16 R15);
+-- `Region` a region of a tensor, made by the lowering from a subscript and walked by the functions of
+-- the library that carry the maps of a tensor (16 R16), seen by a program as `Block` is.
 idem :: builtin typedefs => [TypeRow]
         builtin typedefs =
-          [TypeRow "Channel" [] [], TypeRow "Offered" [] [], TypeRow "Block" ["A"] [], TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []], TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []], TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]], TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]], TypeRow "Timeout" [] [CtorRow "Timeout" []], TypeRow "ChanErr" [] [MemberRow "Timeout"], TypeRow "Agent" ["A", "B"] [], TypeRow "SinkAgent" ["A", "B"] []]
+          [TypeRow "Channel" [] [], TypeRow "Offered" [] [], TypeRow "Block" ["A"] [], TypeRow "Region" ["A"] [], TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []], TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []], TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]], TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]], TypeRow "Timeout" [] [CtorRow "Timeout" []], TypeRow "ChanErr" [] [MemberRow "Timeout"], TypeRow "Agent" ["A", "B"] [], TypeRow "SinkAgent" ["A", "B"] []]
 
 -- The word of the row of the type of lists: `[A]` is that type applied to `A` (03 §3). No source
 -- writes it as a name: a list type is written with `[`.
@@ -1056,6 +1107,7 @@ fn :: is thread type String => Bool
       is thread type "Channel" =  True
       is thread type "Offered" =  True
       is thread type "Block" =  True
+      is thread type "Region" =  True
       is thread type _ =  False
 
 -- The built-in constructors: a primitive type used as a conversion (`U8 x`), the truths,

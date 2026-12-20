@@ -1,0 +1,27 @@
+-- @tests TS-COMP-047
+-- aspect: result, speed, neighbours
+-- case: `list contains` over a list of Int, of truth values, of texts and of Reals, the value searched a word in the first two: the loop reads the header of a value, and the headers the equality of two Reals compares, only after its tests say they are blocks, though the value does not change in the loop; a list of the first characters of texts searched for a character is the same
+-- source: FR-COMP-047 point 11; design 16 R14 (what cannot change is read once); FINDINGS E522
+-- expect-output:
+--   True
+--   False
+--   True
+--   True
+--   True
+--   False
+--   True
+--   1
+
+fn :: firsts => [Int]
+      firsts =  ["+", "-", "::", "@"] map (m => str char at m 0)
+
+fn :: main => ()
+      main =
+        echo (list contains [1, 2, 64] 64)
+        echo (list contains [1, 2] 64)
+        echo (list contains [False, True] True)
+        echo (list contains ["a", "b"] "b")
+        echo (list contains [1.5, 2.5] 2.5)
+        echo (list contains [1.5, 2.5] 3.5)
+        echo (list contains firsts 64)
+        echo (list len ((["@", "x", "::"] filter (w => list contains firsts (str char at w 0))) filter (w => (str len w) == 1)))

@@ -1,0 +1,15 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: `n_ij = m_(i=1..4, j) * 2` over a tensor of three rows stops the run with an index outside the tensor before the loop, after what was echoed before it
+-- source: FR-COMP-031; design 16 R16 (a range is checked where the region is made)
+-- expect-output:
+--   1
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 3 * 2] with 1
+        echo m_(0, 0)
+        n_ij = m_(i=1..4, j) * 2
+        echo n_(0, 0)

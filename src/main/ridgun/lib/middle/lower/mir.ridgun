@@ -46,8 +46,9 @@ import front.check.matrix
 -- of what that call gives back (`BackLanes q j`), parts 0 to j of them joined, which is what it gives
 -- back when it gives several groups (`BackJoined q j`), and the tensor part j is made into
 -- (`BackPart q j`); what a function returns is at the place `Returned`, one on each path, as of a
--- call there.
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned
+-- call there. Part j of the region at parameter p of a copy made for its form, a parameter of the copy
+-- (`RegionPart p j`: part 0 the tensor, then the parts of the axes in order, 16 R16).
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -68,8 +69,10 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- goes on in when fewer rows are left than a turn takes; it is written for the set of m. The copy of a
 -- function written for every element type, with the kind each listed variable of its signature
 -- stands for put in its place (`ForKinds m ks`: stage 8, 16 R17), one for each callee and kinds a
--- call fixes.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName
+-- call fixes. The copy of a function given a region made in view, for the form of each such region
+-- by the place of its parameter (`ForForms m fs`: stage 8, 16 R16): in it the parts of the region are
+-- parameters, and the region is made again from them at the start of its body.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName | ForForms MName [(Int, [AxisWay])]
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -84,8 +87,9 @@ type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | I
 -- target holds as its description says (`Lanes`, FR-COMP-034 points 10 and 11, ASSUMPTIONS A186),
 -- or a tensor, with the kind of its elements (`TensorOf`: 03 §7, 16 R17): the one fact of a type M
 -- keeps past the lowering, since the kind decides the code of every read and write, and a call that
--- gives a tensor of a known kind where its callee has a variable calls the copy made for it.
-type MType = WordInt | WordBool | WordUnit | Counted | BlockWord | Lanes MElem Int | TensorOf MElem
+-- gives a tensor of a known kind where its callee has a variable calls the copy made for it; or a
+-- region of a tensor, with the kind of its elements for the same reason (`RegionOf`, 16 R16).
+type MType = WordInt | WordBool | WordUnit | Counted | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem
 
 type MAtom = Var MPlace | Num Int | Fraction String | Text String | Raw String | NoValue
 
@@ -96,6 +100,7 @@ fn :: holds count MType => Bool
       holds count t =  t ->
         | Counted => True
         | TensorOf _ => True
+        | RegionOf _ => True
         | WordInt => True
         | WordBool => False
         | WordUnit => False
@@ -107,6 +112,7 @@ fn :: on heap MType => Bool
       on heap t =  t ->
         | Counted => True
         | TensorOf _ => True
+        | RegionOf _ => True
         | WordInt => False
         | WordBool => False
         | WordUnit => False
@@ -131,8 +137,10 @@ type MAxis = AtIndex MAtom | KeptAxis Bool (Maybe (MAtom, MAtom)) Int
 
 -- How a tensor is made: its elements with its sizes, zeros of the sizes given, or the value given
 -- at the sizes given, or the elements of a list, or the lanes of a group, one axis of as many
--- elements as it has lanes (`MadeLanes`: where a group is stored, given back or handed to a call).
-type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes
+-- elements as it has lanes (`MadeLanes`: where a group is stored, given back or handed to a call),
+-- or zeros of the axes the region given goes along, in their order (`MadeAlong`: the new tensor of
+-- a map, 16 R16).
+type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes | MadeAlong
 
 -- An operation on lanes (FR-COMP-034 point 11, ASSUMPTIONS A186); the `Let` that holds it says the
 -- lanes it gives. Its operands, in order:
@@ -201,30 +209,48 @@ type Holders = Sole | Asked
 -- to a place gives that block, or none, to the `Reuse` that reads the place: the block is written
 -- with the new value, and a new block is taken when there is none. A `Reuse` of a value lets it go
 -- and writes its block when it had the one holder. A `Dec` of a block frees it.
--- Where a map of a tensor writes (FR-COMP-010 point 3): where each element was read, the result of
--- the function, or, for a function that gives unit, the element it was given, which it changes where
--- it lies (a write to a tensor changes the tensor itself, point 2); or a new tensor of the results,
--- of their element kind, its axes those gone along then the axes of each result, their number given
--- (`m_ij map f`); or one value, the function given the value so far, from the atom given, and each
--- step in order (`m_(, arg) fold f init`).
-type Back = ResultBack | GivenBack | NewBack MElem Int | FoldBack MAtom
+-- How a region takes an axis of its tensor (16 R16): gone along, a place of the walk on each of its
+-- places in a range (a part, even one from 0 to the size: no rule makes a part whole) or on each of
+-- them (whole: written only where the axis has no range); given whole to the function at each
+-- place, in a range (`arg`); or fixed at one index. The runtime walks a part and a whole alike.
+type AxisWay = GonePart | GoneWhole | GivenWhole | FixedOne
 
-type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | TensorMap MElem (Maybe MAtom) Back MAtom MAtom [MAxis] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | Shape ShapeAsk MAtom | OnLanes LaneOp [MAtom]
+-- A region made (`RegionMade`, only by the lowering, from a subscript, 16 R16): the kind of the
+-- elements, the way of each axis written, whether they are every axis of the tensor (its rank known:
+-- only then is the form known; the axes after those written come whole in each value read, and with
+-- none written every axis is gone along), the tensor, and
+-- for each axis written its first place and its count (gone along, given whole) or its index (fixed).
+-- The counts are atoms, so the build reads a count it knows (R6). Every range is checked inside its
+-- size where the region is made, once.
+
+type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | RegionMade MElem [AxisWay] Bool MAtom [MAtom] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | Shape ShapeAsk MAtom | OnLanes LaneOp [MAtom]
 
 -- What is asked of the shape of a numeric tensor, read where it lies (14 §4, R14): the size of its
 -- axis k, the count of its elements (each an `Int`), or that it has as many axes as the sizes given
 -- and of those sizes, the run stopping with the message of tensors of other axes when it has not
--- (unit). Stage 5 knows a size the type writes; a shape is asked only of what it does not know.
-type ShapeAsk = AxisSize Int | ElementCount | SizesAre [MAtom]
+-- (unit); or that its axis j has the size given, with the same message (unit: an axis of a read at
+-- letters beside a range or a fixed index); or that the c places of axis j from place a lie inside
+-- its size, the run stopping with the message of an index outside the tensor when they do not (unit:
+-- the check of a region where it is made, and of a range or an index of a read at letters, 16 R16).
+-- Stage 5 knows a size the type writes; a shape is asked only of what it does not know.
+type ShapeAsk = AxisSize Int | ElementCount | SizesAre [MAtom] | AxisIs Int MAtom | RangeWithin Int MAtom MAtom
 
 -- ── Loops over elements (06, loops; FR-COMP-031) ──
--- Where a step reads a tensor, or an output writes one: at the indices of some axes of the space,
--- one for each axis of the tensor in its order (the first or the last axes of the space,
--- FR-COMP-031 point 2); at the element the loop is at, the tensor having the axes of the space; at
--- the place a value of the loop gives, the tensor taken as one row of its elements (point 10), with
--- the count of its elements, which bounds the place: a number where its type writes its sizes, else
--- read once before the loop (an `Int`).
-type LoopPlace = AtAxes [Int] | AtElement | AtValue LoopArg MAtom
+-- Where a step reads a tensor, or an output writes one: at one place on each axis of the tensor, in
+-- its order (`AtAxes`): the whole of an index of the space (`WholeOf k`: the axis has the size of
+-- index k, from 0), a part of one (`PartFrom k first`: the index k plus the atom first, FR-COMP-031
+-- point 2, a range of a region, 16 R16, even one from 0), or one index the same at every element
+-- (`FixedAt`); no axis carries a count, the counts are the space's. Whole is written only where it is
+-- known: by the lowering of a lettered statement for a tensor read at its letters (stage 5 or a
+-- `Shape` proved the sizes) and by a round made a loop for an axis of a region gone along whole. At
+-- the element the loop is at, the tensor having the axes of the space; at the place a value of the loop gives, the tensor taken as one row of its elements (point
+-- 10), with the count of its elements, which bounds the place: a number where its type writes its
+-- sizes, else read once before the loop (an `Int`). The places of `AtAxes` are inside the sizes of the
+-- tensor: the region they come from checked its ranges where it was made, and a lettered statement
+-- reads at the indices of its space, whose sizes are those of the tensor.
+type LoopPlace = AtAxes [PlaceAxis] | AtElement | AtValue LoopArg MAtom
+
+type PlaceAxis = WholeOf Int | PartFrom Int MAtom | FixedAt MAtom
 
 -- A value a step reads: that of an earlier step, by its place in the steps, or a number of the
 -- function, the same for every element.
@@ -306,6 +332,7 @@ fn :: mplace key MPlace => Int
         | BackLanes q j => hashed [20, mplace key q, j]
         | BackJoined q j => hashed [21, mplace key q, j]
         | BackPart q j => hashed [22, mplace key q, j]
+        | RegionPart q j => hashed [24, mplace key q, j]
         | Returned => 23
         | Unread => 9
         | EndValue => 10
@@ -448,9 +475,25 @@ fn :: step mapped LoopStep (MAtom => MAtom) => LoopStep
 
 fn :: loop place mapped LoopPlace (MAtom => MAtom) => LoopPlace
       loop place mapped at f =  at ->
-        | AtAxes ps => AtAxes ps
+        | AtAxes ps => AtAxes (ps map (pa => place axis mapped pa f))
         | AtElement => AtElement
         | AtValue x c => AtValue (arg mapped x f) (f c)
+
+fn :: place axis mapped PlaceAxis (MAtom => MAtom) => PlaceAxis
+      place axis mapped pa f =  pa ->
+        | WholeOf k => WholeOf k
+        | PartFrom k a => PartFrom k (f a)
+        | FixedAt a => FixedAt (f a)
+
+-- The place of each index of a space of n axes, from 0, in order: the place that reads the tensor of
+-- the sizes of the space at each element.
+fn :: axes from zero Int => [PlaceAxis]
+      axes from zero n =  (int range 0 n []) map (k => WholeOf k)
+
+-- Whether a place is every index of a space of n axes whole, in order: the tensor has the sizes of
+-- the space (the one test of it; a part from 0 is not one).
+fn :: at every axis [PlaceAxis] Int => Bool
+      at every axis ps n =  ps == (axes from zero n)
 
 fn :: arg mapped LoopArg (MAtom => MAtom) => LoopArg
       arg mapped x f =  x ->
@@ -481,7 +524,7 @@ fn :: source kept Int (Maybe MAtom) LoopStep => Maybe MAtom
       source kept _ (Some a) _ =  Some a
       source kept n Nothing st =  st ->
         | StepRead t _ AtElement => Some t
-        | StepRead t _ (AtAxes ps) and ps == int range 0 n [] => Some t
+        | StepRead t _ (AtAxes ps) and at every axis ps n => Some t
         | StepRead _ _ _ => Nothing
         | StepOp _ _ _ => Nothing
         | StepCut _ _ => Nothing
@@ -494,9 +537,15 @@ fn :: step atoms LoopStep => [MAtom]
 
 fn :: loop place atoms LoopPlace => [MAtom]
       loop place atoms at =  at ->
-        | AtAxes _ => []
+        | AtAxes ps => flat (ps map (pa => place axis atoms pa))
         | AtElement => []
         | AtValue x c => (arg atoms x) :: [c]
+
+fn :: place axis atoms PlaceAxis => [MAtom]
+      place axis atoms pa =  pa ->
+        | WholeOf _ => []
+        | PartFrom _ a => [a]
+        | FixedAt a => [a]
 
 fn :: arg atoms LoopArg => [MAtom]
       arg atoms x =  x ->
@@ -528,7 +577,7 @@ fn :: rhs mapped MRhs (MAtom => MAtom) => MRhs
         | Closure m xs => Closure m (xs map (a => f a))
         | TensorRead el t axes => TensorRead el (f t) (axes map (x => axis mapped x f))
         | TensorWrite el t axes v => TensorWrite el (f t) (axes map (x => axis mapped x f)) (f v)
-        | TensorMap el par wb g t axes => TensorMap el (maybe atom mapped par f) (back mapped wb f) (f g) (f t) (axes map (x => axis mapped x f))
+        | RegionMade el ws whole t xs => RegionMade el ws whole (f t) (xs map (a => f a))
         | Unlowered t => Unlowered t
         | TensorMade el m xs => TensorMade el m (xs map (a => f a))
         | AtWidth el a => AtWidth el (f a)
@@ -609,6 +658,17 @@ fn :: m size MBody => Int
 fn :: m sites MBody (MBody => [A]) => [A]
       m sites b pick =  gathered [b] (x => m kids x) pick
 
+-- The value each statement of a body makes, with its place.
+fn :: let made MBody => [(MPlace, MRhs)]
+      let made (Let q _ r _) =  [(q, r)]
+      let made _ =  []
+
+fn :: made place (MPlace, MRhs) => MPlace
+      made place (q, _) =  q
+
+fn :: made rhs (MPlace, MRhs) => MRhs
+      made rhs (_, r) =  r
+
 -- The places a body reads, in it and in every body inside it.
 fn :: places read MBody => Places
       places read b =  (m sites b (x => site atoms x)) fold (acc a => atom place added acc a) places none
@@ -652,6 +712,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (VersionOf g fs) =  "{mname text name g}/for {set named fs}"
       mname text name (RowOf g) =  "{mname text name g}/row"
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
+      mname text name (ForForms g fs) =  "{mname text name g}/forms" + (str join (fs map (kf => form fixed text kf)) ",")
 
 -- A set of features in a name: each mask as its word and its bits; the set of none.
 fn :: set named [FeatureMask] => String
@@ -662,6 +723,54 @@ fn :: set named [FeatureMask] => String
 fn :: kind fixed text (Int, MElem) => String
       kind fixed text (k, el) =  " {k}={elem text el}"
 
+fn :: form fixed text (Int, [AxisWay]) => String
+      form fixed text (k, ws) =  " {k}={ways text ws}"
+
+-- The form of a region: a letter for each axis, `a` gone along, `w` given whole, `f` fixed.
+fn :: ways text [AxisWay] => String
+      ways text ws =  str join (ws map (w => way letter w)) ""
+
+fn :: way letter AxisWay => String
+      way letter GonePart =  "a"
+      way letter GoneWhole =  "e"
+      way letter GivenWhole =  "w"
+      way letter FixedOne =  "f"
+
+-- The number of atoms a region of these ways is made of after its tensor: two for an axis with a
+-- range, one for a fixed axis.
+-- The counts of the axes of a region gone along, in their order: the space of a walk over it.
+fn :: gone counts [AxisWay] [MAtom] => [MAtom]
+      gone counts ws xs =  (ws, xs) ->
+        | ((GonePart:rest), (_:c:more)) => [c] :: (gone counts rest more)
+        | ((GoneWhole:rest), (_:c:more)) => [c] :: (gone counts rest more)
+        | ((GivenWhole:rest), (_:_:more)) => gone counts rest more
+        | ((FixedOne:rest), (_:more)) => gone counts rest more
+        | otherwise => []
+
+fn :: way parts [AxisWay] => Int
+      way parts ws =  ws fold (acc w => acc + (parts of way w)) 0
+
+-- A number of its own for each way of an axis: the key of a copy made for forms.
+-- Whether a region goes along an axis taken so, a part of it or the whole.
+fn :: gone way AxisWay => Bool
+      gone way w =  w ->
+        | GonePart => True
+        | GoneWhole => True
+        | GivenWhole => False
+        | FixedOne => False
+
+fn :: way code AxisWay => Int
+      way code GonePart =  0
+      way code GoneWhole =  0
+      way code GivenWhole =  1
+      way code FixedOne =  2
+
+fn :: parts of way AxisWay => Int
+      parts of way FixedOne =  1
+      parts of way GonePart =  2
+      parts of way GoneWhole =  2
+      parts of way GivenWhole =  2
+
 -- The set of features a function is written for (16 R18): that of the version it is or is made
 -- from; none for the rest.
 fn :: set written for MName => Maybe [FeatureMask]
@@ -670,6 +779,7 @@ fn :: set written for MName => Maybe [FeatureMask]
         | RoundOf g => set written for g
         | ForFunction g _ _ _ => set written for g
         | ForKinds g _ => set written for g
+        | ForForms g _ => set written for g
         | RowOf g => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
@@ -678,42 +788,10 @@ fn :: set written for MName => Maybe [FeatureMask]
         | VariantOf _ _ _ _ => Nothing
         | ValueOf _ => Nothing
 
--- What a map is printed to write back.
-fn :: back text Back => String
-      back text ResultBack =  "results"
-      back text GivenBack =  "given"
-      back text (NewBack el k) =  "new {elem text el} {k}"
-      back text (FoldBack a) =  "fold from {atom text a}"
-
-fn :: back mapped Back (MAtom => MAtom) => Back
-      back mapped (FoldBack a) f =  FoldBack (f a)
-      back mapped ResultBack _ =  ResultBack
-      back mapped GivenBack _ =  GivenBack
-      back mapped (NewBack el k) _ =  NewBack el k
-
--- The atom a map reads besides its function, its tensor and its axes: the first value of a fold.
-fn :: back atoms Back => [MAtom]
-      back atoms (FoldBack a) =  [a]
-      back atoms ResultBack =  []
-      back atoms GivenBack =  []
-      back atoms (NewBack _ _) =  []
-
--- The function a map on threads gives the runtime, an atom it reads too.
-fn :: maybe atom mapped (Maybe MAtom) (MAtom => MAtom) => Maybe MAtom
-      maybe atom mapped par f =  par ->
-        | Some a => Some (f a)
-        | Nothing => Nothing
-
-fn :: maybe atoms (Maybe MAtom) => [MAtom]
-      maybe atoms par =  par ->
-        | Some a => [a]
-        | Nothing => []
-
--- A map on threads is printed with the function that maps the list of its values.
-fn :: many text (Maybe MAtom) => String
-      many text par =  par ->
-        | Some a => "||" + (atom text a) + " "
-        | Nothing => ""
+-- A region made of every axis of its tensor is printed with `!`: its form is known.
+fn :: whole text Bool => String
+      whole text True =  "!"
+      whole text False =  ""
 
 fn :: held text (MPlace, MType) => String
       held text (p, t) =  "{mplace text p}: {mtype text t}"
@@ -739,6 +817,7 @@ fn :: mplace text MPlace => String
       mplace text (BackLanes q j) =  "back{j}({mplace text q})"
       mplace text (BackJoined q j) =  "joined{j}({mplace text q})"
       mplace text (BackPart q j) =  "part{j}({mplace text q})"
+      mplace text (RegionPart q j) =  "region{j}({mplace text q})"
       mplace text Returned =  "returned"
       mplace text Unread =  "_"
       mplace text EndValue =  "end"
@@ -775,6 +854,7 @@ fn :: mtype text MType => String
       mtype text BlockWord =  "block"
       mtype text (Lanes el n) =  "lanes {n} {elem text el}"
       mtype text (TensorOf el) =  "tensor {elem text el}"
+      mtype text (RegionOf el) =  "region {elem text el}"
 
 fn :: lane op text LaneOp => String
       lane op text o =  o ->
@@ -820,7 +900,7 @@ fn :: rhs text (Sym => String) MRhs => String
         | Closure m xs => "closure {mname text name m} [{atoms text xs}]"
         | TensorRead el t axes => "read {elem text el} {atom text t} [{axes text axes}]"
         | TensorWrite el t axes v => "write {elem text el} {atom text t} [{axes text axes}] {atom text v}"
-        | TensorMap el par wb g t axes => "map {many text par}{elem text el} {atom text g} {atom text t} [{axes text axes}] {back text wb}"
+        | RegionMade el ws whole t xs => "region {elem text el} {ways text ws}{whole text whole} {atom text t} [{atoms text xs}]"
         | Unlowered t => "unlowered ({t})"
         | TensorMade el m xs => "tensor {elem text el} {made text m} [{atoms text xs}]"
         | AtWidth el a => "width {elem text el} {atom text a}"
@@ -837,18 +917,24 @@ fn :: ask mapped ShapeAsk (MAtom => MAtom) => ShapeAsk
         | AxisSize a => AxisSize a
         | ElementCount => ElementCount
         | SizesAre xs => SizesAre (xs map (x => f x))
+        | AxisIs j c => AxisIs j (f c)
+        | RangeWithin j a c => RangeWithin j (f a) (f c)
 
 fn :: ask atoms ShapeAsk => [MAtom]
       ask atoms k =  k ->
         | AxisSize _ => []
         | ElementCount => []
         | SizesAre xs => xs
+        | AxisIs _ c => [c]
+        | RangeWithin _ a c => [a, c]
 
 fn :: ask text ShapeAsk => String
       ask text k =  k ->
         | AxisSize a => "size {a}"
         | ElementCount => "count"
         | SizesAre xs => "sizes [{atoms text xs}]"
+        | AxisIs j c => "axis {j} {atom text c}"
+        | RangeWithin j a c => "range {j} {atom text a} {atom text c}"
 
 fn :: loop text MLoop => String
       loop text lp =  "loop sizes [{atoms text (loop_space lp)}] order [{str join ((loop_order lp) map (k => int to str k)) " "}] [{str join ((with places (loop_steps lp)) map (js => loop step text js)) "; "}] => [{str join ((loop_outs lp) map (o => loop out text o)) "; "}]"
@@ -861,9 +947,16 @@ fn :: loop step text (Int, LoopStep) => String
 
 fn :: loop place text LoopPlace => String
       loop place text at =  at ->
-        | AtAxes ps => "_({str join (ps map (k => int to str k)) ", "})"
+        | AtAxes ps => "_({str join (ps map (pa => place axis text pa)) ", "})"
         | AtElement => "_here"
         | AtValue x c => "_at {arg text x} below {atom text c}"
+
+-- The whole of an index of the space; a part of one, plus its first place; a fixed index after `@`.
+fn :: place axis text PlaceAxis => String
+      place axis text pa =  pa ->
+        | WholeOf k => int to str k
+        | PartFrom k a => "{k}+{atom text a}"
+        | FixedAt a => "@{atom text a}"
 
 fn :: arg text LoopArg => String
       arg text x =  x ->
@@ -945,6 +1038,7 @@ fn :: lanes bytes MType => Int
         | Counted => 0
         | BlockWord => 0
         | TensorOf _ => 0
+        | RegionOf _ => 0
 
 -- w for 2^w bytes.
 fn :: width rank Int => Int
@@ -984,6 +1078,7 @@ fn :: kinds left MFn => Bool
 fn :: type open MType => Bool
       type open t =  t ->
         | TensorOf el => kind open el
+        | RegionOf el => kind open el
         | Lanes el _ => kind open el
         | otherwise => False
 
@@ -997,7 +1092,7 @@ fn :: rhs open MRhs => Bool
       rhs open r =  r ->
         | TensorRead el _ _ => kind open el
         | TensorWrite el _ _ _ => kind open el
-        | TensorMap el _ _ _ _ _ => kind open el
+        | RegionMade el _ _ _ _ => kind open el
         | TensorMade el _ _ => kind open el
         | AtWidth el _ => kind open el
         | otherwise => False
@@ -1023,6 +1118,7 @@ fn :: made text MMake => String
       made text MadeZeros =  "zeros"
       made text MadeFilled =  "filled"
       made text MadeLanes =  "of lanes"
+      made text MadeAlong =  "along"
 
 fn :: axes text [MAxis] => String
       axes text axes =  str join (axes map (x => axis text x)) ", "
@@ -1173,7 +1269,7 @@ fn :: rhs atoms MRhs => [MAtom]
         | Closure _ xs => xs
         | TensorRead _ t axes => [t] :: (axes atoms axes)
         | TensorWrite _ t axes v => [t] :: (axes atoms axes) :: [v]
-        | TensorMap _ par wb g t axes => [g, t] :: (maybe atoms par) :: (back atoms wb) :: (axes atoms axes)
+        | RegionMade _ _ _ t xs => [t] :: xs
         | Unlowered _ => []
         | TensorMade _ _ xs => xs
         | AtWidth _ a => [a]
@@ -1199,6 +1295,7 @@ fn :: part fault MRhs => [String]
         | SetPart k _ _ and k < 0 => ["a field is written at a place no record type gives"]
         | Unlowered t => [t]
         | Loop lp => loop faults lp
+        | RegionMade _ ws _ _ xs and (list len xs) != (way parts ws) => ["a region of {list len ws} axes is made of {list len xs} atoms, not {way parts ws}"]
         | Use _ => []
         | Call _ _ => []
         | Prim _ _ => []
@@ -1210,7 +1307,7 @@ fn :: part fault MRhs => [String]
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
-        | TensorMap _ _ _ _ _ _ => []
+        | RegionMade _ _ _ _ _ => []
         | TensorMade _ _ _ => []
         | AtWidth _ _ => []
         | Inc _ => []
@@ -1248,16 +1345,20 @@ fn :: loop faults MLoop => [String]
         rank = list len (loop_space lp)
         steps = (with places (loop_steps lp)) fold (acc js => acc :: (step faults (place index js) rank (place item js))) []
         outs = (loop_outs lp) fold (acc o => acc :: (out faults (list len (loop_steps lp)) rank o)) []
-        sourced = (list any (loop_outs lp) (o => out fresh o), shape source lp) ->
-          | (True, Nothing) => ["a loop makes a new tensor and reads no tensor of the sizes of its space"]
+        sourced = (list any (loop_outs lp) (o => out like o), shape source lp) ->
+          | (True, Nothing) => ["a loop makes a new tensor at the element and reads no tensor of the sizes of its space"]
           | otherwise => []
+        measured = (int range 0 rank []) fold (acc k => acc :: (index sized lp k)) []
         | list len (loop_outs lp) == 0 => ["a loop has no output"] :: steps
         | rank == 0 => ["a loop has no axis"] :: steps :: outs
-        | otherwise => steps :: outs :: sourced
+        | otherwise => steps :: outs :: sourced :: measured
 
-fn :: out fresh LoopOut => Bool
-      out fresh (LoopOut o _ _) =  o ->
-        | Fresh _ => True
+-- A new tensor at the element takes the axes of a tensor the loop reads of the sizes of its space;
+-- one at axes takes each size from the space.
+fn :: out like LoopOut => Bool
+      out like (LoopOut o _ _) =  o ->
+        | Fresh AtElement => True
+        | Fresh _ => False
         | Renew _ _ => False
         | Into _ _ _ => False
         | Fold _ => False
@@ -1270,9 +1371,53 @@ fn :: step faults Int Int LoopStep => [String]
 
 fn :: place faults Int Int LoopPlace => [String]
       place faults j rank at =  at ->
-        | AtAxes ps => (ps filter (k => k < 0 or k >= rank)) map (k => "a loop of {rank} axes reads its axis {k}")
+        | AtAxes ps =>
+          ks = ps fold (acc pa => acc :: (index of place pa)) []
+          ((ks filter (k => k < 0 or k >= rank)) map (k => "a loop of {rank} axes reads its axis {k}")) :: (twice read ks)
         | AtElement => []
         | AtValue x _ => arg faults j x
+
+-- Index k of the space has a size: an axis of a place in the loop is its whole (a tensor of that
+-- size), or else the space holds its count (of a region, an atom), never no value.
+fn :: index sized MLoop Int => [String]
+      index sized lp k =
+        visited = (flat ((loop_steps lp) map (st => step place st))) :: (flat ((loop_outs lp) map (o => out place o)))
+        (list any visited (at => place wholly at k), list nth or (loop_space lp) k NoValue) ->
+          | (False, NoValue) => ["index {k} of a loop is the whole of no axis and has no count"]
+          | otherwise => []
+
+fn :: step place LoopStep => [LoopPlace]
+      step place st =  st ->
+        | StepRead _ _ at => [at]
+        | StepOp _ _ _ => []
+        | StepCut _ _ => []
+
+fn :: out place LoopOut => [LoopPlace]
+      out place (LoopOut o _ _) =  o ->
+        | Fresh at => [at]
+        | Into _ at _ => [at]
+        | Renew _ _ => []
+        | Fold _ => []
+
+fn :: place wholly LoopPlace Int => Bool
+      place wholly at k =  at ->
+        | AtAxes ps => list any ps (pa => pa == WholeOf k)
+        | AtElement => True
+        | AtValue _ _ => False
+
+fn :: index of place PlaceAxis => [Int]
+      index of place pa =  pa ->
+        | WholeOf k => [k]
+        | PartFrom k _ => [k]
+        | FixedAt _ => []
+
+-- An index of the space that a place uses for two axes of one tensor: the space says each index is
+-- the place on one axis.
+fn :: twice read [Int] => [String]
+      twice read ks =  ks ->
+        | (k:rest) and list any rest (j => j == k) => ["a loop reads its axis {k} for two axes of one tensor"]
+        | (_:rest) => twice read rest
+        | [] => []
 
 fn :: arg faults Int LoopArg => [String]
       arg faults j x =  x ->
@@ -1314,7 +1459,7 @@ fn :: last fault MPlace MRhs MBody => [String]
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
-        | TensorMap _ _ _ _ _ _ => []
+        | RegionMade _ _ _ _ _ => []
         | Unlowered _ => []
         | TensorMade _ _ _ => []
         | AtWidth _ _ => []
@@ -1381,5 +1526,6 @@ fn :: name sym MName => Sym
         | ValueOf g => name sym g
         | VersionOf g _ => name sym g
         | ForKinds g _ => name sym g
+        | ForForms g _ => name sym g
         | RowOf g => name sym g
 

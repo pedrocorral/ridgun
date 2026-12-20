@@ -1274,17 +1274,3 @@ define i64 @rg_apply0(i64 %f) {
   %r = call i64 %fp(i64 %f)
   ret i64 %r
 }
-
-define i64 @rg_apply1(i64 %f, i64 %x) {
-  %code = call i64 @rg_fn_code(i64 %f)
-  %fp = inttoptr i64 %code to ptr
-  %r = call i64 %fp(i64 %f, i64 %x)
-  ret i64 %r
-}
-
-define i64 @rg_apply2(i64 %f, i64 %x, i64 %y) {
-  %code = call i64 @rg_fn_code(i64 %f)
-  %fp = inttoptr i64 %code to ptr
-  %r = call i64 %fp(i64 %f, i64 %x, i64 %y)
-  ret i64 %r
-}

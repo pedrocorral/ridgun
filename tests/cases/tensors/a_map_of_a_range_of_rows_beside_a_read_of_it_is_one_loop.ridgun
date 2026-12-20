@@ -1,0 +1,22 @@
+-- @tests TS-COMP-031
+-- aspect: result, speed
+-- case: `m_(0..2,) map double` beside `n_ij = m_(i=0..2, j) * 2` over a tensor of three rows: each gives a tensor of two rows, and row 2 of m is as it was (stage 8 makes them one loop, test optimiser)
+-- source: FR-COMP-031 points 5 and 6; design 16 R16 and §5 (a map beside an element-wise statement over the same region is one loop)
+-- expect-output:
+--   8
+--   8
+--   6
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 3 * 2] with 0
+        m_(1, 1) = 4
+        m_(2, 1) = 6
+        r = m_(0..2,) map double
+        n_ij = m_(i=0..2, j) * 2
+        echo r_(1, 1)
+        echo n_(1, 1)
+        echo m_(2, 1)

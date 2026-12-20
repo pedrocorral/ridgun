@@ -1,0 +1,27 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: `m_(, 2) map bump in place` over a tensor of three rows and three columns adds one to column 2 only; the other columns are as they were
+-- source: FR-COMP-011 point 3; design 16 R16 (a map in place over a region at a fixed index)
+-- expect-output:
+--   1
+--   1
+--   8
+--   1
+--   1
+--   8
+
+fn :: bump Int => Int
+      bump x =  x + 1
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 3 * 3] with 1
+        m_(0, 2) = 7
+        m_(2, 2) = 7
+        m_(, 2) map bump in place -> ()
+        echo m_(0, 0)
+        echo m_(0, 1)
+        echo m_(0, 2)
+        echo m_(1, 1)
+        echo m_(2, 0)
+        echo m_(2, 2)

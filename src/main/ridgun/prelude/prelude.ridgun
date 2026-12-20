@@ -512,6 +512,94 @@ fn :: prp lines [(=> A)] => [A]
         pieces 0 (list len ls) (i => place written b i (prp ran (ls[i])))
         block as list b
 
+-- ── Maps of tensors (16 R16) ──
+-- A map of a tensor is a walk over a region of it, which the lowering makes of the axes the
+-- subscript writes: the places it goes along, from 0 to `region places r`, the last axis fastest.
+-- At each place the walk does an action: the places one after the other (`ptm walked`), or as
+-- parallel pieces (`ptm pieced`). The results of a map are written at their places of a region of
+-- a new tensor (`ptm new`), or where its values were read (`ptm in place`); a function that gives
+-- unit is given each value, which it changes where it lies (`ptm given`); a function that gives a
+-- tensor has its results stacked after the axes gone along (`ptm stacked`); a fold takes the values
+-- in order (`ptm fold`). `of parts`: the value at a place is the tensor of the axes the region gives
+-- whole.
+fn :: ptm walk (Region A) (Int => ()) Int => ()
+      ptm walk r act k =
+        | k >= region places r => ()
+        | otherwise =>
+          act k
+          ptm walk r act (k + 1)
+
+fn :: ptm walked (Region A) (Int => ()) => ()
+      ptm walked r act =  ptm walk r act 0
+
+fn :: ptm pieced (Region A) (Int => ()) => ()
+      ptm pieced r act =  pieces 0 (region places r) act
+
+fn :: ptm new (Region A) (A => B) (Region B) ((Region A) (Int => ()) => ()) => Tensor[B]
+      ptm new r f o drive =
+        drive r (k => region written at o k (f (region read at r k)))
+        region tensor o
+
+fn :: ptm new of parts (Region A) (Tensor[A] => B) (Region B) ((Region A) (Int => ()) => ()) => Tensor[B]
+      ptm new of parts r f o drive =
+        drive r (k => region written at o k (f (region part at r k)))
+        region tensor o
+
+fn :: ptm stacked (Region A) (A => Tensor[B]) ((Region A) (Int => ()) => ()) => Tensor[B]
+      ptm stacked r f drive =
+        b = block made (region places r)
+        drive r (k => place written b k (f (region read at r k)))
+        region stacked r (block as list b)
+
+fn :: ptm stacked of parts (Region A) (Tensor[A] => Tensor[B]) ((Region A) (Int => ()) => ()) => Tensor[B]
+      ptm stacked of parts r f drive =
+        b = block made (region places r)
+        drive r (k => place written b k (f (region part at r k)))
+        region stacked r (block as list b)
+
+fn :: ptm in place (Region A) (A => A) ((Region A) (Int => ()) => ()) => Tensor[A]
+      ptm in place r f drive =
+        drive r (k => region written at r k (f (region read at r k)))
+        region tensor r
+
+fn :: ptm in place of parts (Region A) (Tensor[A] => Tensor[A]) ((Region A) (Int => ()) => ()) => Tensor[A]
+      ptm in place of parts r f drive =
+        drive r (k => region part written at r k (f (region part at r k)))
+        region tensor r
+
+fn :: ptm given (Region A) (A => ()) ((Region A) (Int => ()) => ()) => Tensor[A]
+      ptm given r f drive =
+        drive r (k => f (region read at r k))
+        region tensor r
+
+fn :: ptm given of parts (Region A) (Tensor[A] => ()) ((Region A) (Int => ()) => ()) => Tensor[A]
+      ptm given of parts r f drive =
+        drive r (k => ptm part given r f k)
+        region tensor r
+
+-- The tensor at place k given to f, which changes it where it lies, and written back there.
+fn :: ptm part given (Region A) (Tensor[A] => ()) Int => ()
+      ptm part given r f k =
+        y = region part at r k
+        f y
+        region part written at r k y
+
+fn :: ptm fold (Region A) (B A => B) B => B
+      ptm fold r f start =  ptm folded r f start 0
+
+fn :: ptm folded (Region A) (B A => B) B Int => B
+      ptm folded r f acc k =
+        | k >= region places r => acc
+        | otherwise => ptm folded r f (f acc (region read at r k)) (k + 1)
+
+fn :: ptm fold of parts (Region A) (B Tensor[A] => B) B => B
+      ptm fold of parts r f start =  ptm folded parts r f start 0
+
+fn :: ptm folded parts (Region A) (B Tensor[A] => B) B Int => B
+      ptm folded parts r f acc k =
+        | k >= region places r => acc
+        | otherwise => ptm folded parts r f (f acc (region part at r k)) (k + 1)
+
 -- ── Agents (06, FR-COMP-009) ──
 -- The protocol of agents is Ridgun of this library over the entries of channels; the rows of agents
 -- are carried by these functions (`ByLibrary`, common/builtins). An agent: its step, which gives

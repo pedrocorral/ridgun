@@ -252,12 +252,13 @@ fn :: value axes letters TExpr => Maybe [Int]
         | TEIndexed _ _ => Nothing
         | TEError _ => Nothing
 
--- Whether a node goes over elements: an element-wise expression, or a read with letters.
+-- Whether a node goes over elements: an element-wise expression, or a read whose kept axes each have
+-- a letter (`kept read letters`: `a_ij`, `a_(i, 3)`, `a_(i=0..2, j)`; FR-COMP-010 point 2).
 fn :: goes over TExpr => Bool
       goes over e =  (tx_is e) ->
         | TEEach _ _ => True
         | TEIndexed _ _ => False
-        | TERead _ axes _ => (lettered axes axes []) != Nothing
+        | TERead _ axes _ => (kept read letters axes []) != Nothing
         | TELit _ => False
         | TELocal _ => False
         | TERef _ _ => False
@@ -310,11 +311,11 @@ fn :: opened each TExpr => TExpr
 fn :: leaf letters TExpr => [[Int]]
       leaf letters e =  gathered [e] (x => leaf below x) (x => leaf here x)
 
--- The letters a node has itself: a read at its letters, a loop over its letters, a write at its
--- letters.
+-- The letters a node has itself: a read at the letters of the axes it keeps, a loop over its letters,
+-- a write at its letters.
 fn :: leaf here TExpr => [[Int]]
       leaf here e =  (tx_is e) ->
-        | TERead _ axes _ => maybe list (lettered axes axes [])
+        | TERead _ axes _ => maybe list (kept read letters axes [])
         | TEWrite _ axes _ => maybe list (lettered axes axes [])
         | TEEach ls _ => [ls]
         | otherwise => []
@@ -323,7 +324,7 @@ fn :: leaf here TExpr => [[Int]]
 -- places of a read or a write by index, the value written; a read at its letters is a leaf.
 fn :: leaf below TExpr => [TExpr]
       leaf below e =  (tx_is e) ->
-        | TERead _ axes _ => (lettered axes axes []) ->
+        | TERead _ axes _ => (kept read letters axes []) ->
           | Some _ => []
           | Nothing => axis indices axes
         | TEWrite _ axes v => (lettered axes axes []) ->
