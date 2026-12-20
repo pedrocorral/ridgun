@@ -401,7 +401,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `pattern written` | 372 | A pattern as it was written: a local by the name `local` gives it, a constructor with parts in parentheses when it stands inside another pattern, a tensor with `_` for its element and its name after it. |
 | `tensor written` | 388 | A tensor pattern written as source text with its element pattern and type. |
 
-## `lib/front/check/processors.ridgun` (282 lines)
+## `lib/front/check/processors.ridgun` (285 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -425,11 +425,11 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `portable faults` | 123 | The clauses written without `on` are the operation on every processor: an operation whose clauses are all variants has none, and is said at its declaration (FR-COMP-034). |
 | `instruction faults` | 163 | Each call of an instruction: outside every variant it is said; inside one, an instruction the processor of the variant has not is said, and so is each operand that is not an immediate and not a group of as many bytes as the instruction reads (FR-COMP-034 point 9). |
 | `instruction fault` | 166 | A fault when a call is a processor instruction written outside every variant; inside one, the faults of `instruction held`. |
-| `instruction held` | 207 | An instruction written in variant k: one the processor of the variant has, with its operands as it reads them. A variant for a word that names no processor is said by `variant faults`. |
-| `operand fault` | 216 | A fault when operand j of an instruction is not an immediate and not a group of the bytes of its lanes, said at the operand, held by the variant. |
-| `builtin of` | 224 | The built-in a symbol is the row of, if it is one. |
-| `called instruction` | 229 | The processor instruction a symbol's row of the registry spells, if it is one. |
-| `entry spelling` | 279 | The spelling of the entry a call of a row needs, by `written row name` (one home with the table of entries, E407), compared with what the target lacks (A148). |
+| `instruction held` | 209 | An instruction written in variant k: one the processor of the variant has, with its operands as it reads them, and, in a variant `by g`, a form for g groups at once, which the turn of g rows runs (FR-COMP-034 point 6; law 4: no silent limit, so a variant that could never run as written does not build). A variant for a word that names no processor is said by `variant faults`. |
+| `operand fault` | 219 | A fault when operand j of an instruction is not an immediate and not a group of the bytes of its lanes, said at the operand, held by the variant. |
+| `builtin of` | 227 | The built-in a symbol is the row of, if it is one. |
+| `called instruction` | 232 | The processor instruction a symbol's row of the registry spells, if it is one. |
+| `entry spelling` | 282 | The spelling of the entry a call of a row needs, by `written row name` (one home with the table of entries, E407), compared with what the target lacks (A148). |
 
 **Why the operands of an instruction are checked (FR-COMP-034 point 9).** The definition of an instruction reads each operand as its lanes from the first element (back/gen/llvm, `instruction defined`): an operand of fewer bytes would be read past its end. So each operand that is not an immediate is a group of as many bytes as the lanes of the instruction, said at the operand and held by the variant (`operand fault`); the bytes of a group come from the rows of the widths of its elements (`group elements`). An immediate is typed `Int` by the row of the instruction (`operand word`, common/builtins). Not chosen: the size checked when the program runs (a fault that a build can say), the operands of every instruction declared as one type (the row would say what the lanes already say). The bytes of an operand are those its type says (`group bytes`): stage 5 gives each value of group code the size it has (see the size of a group, below, by `unify`). An operand whose type says no size (a group picked by positions held in a name, a tensor of any shape) is refused with its own text (law 5: the instruction would read past a group it cannot measure).
 

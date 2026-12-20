@@ -2,7 +2,7 @@
 
 Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the opening of calls under a bound of size, the copies of a function for the functions it is given, the versions of a round that calls an operation (16 R18), the identities, the rounds that read a part once, and the counts of holders (16 R1 to R14): every holder added and let go is written in M, once. `compose` is the wiring.
 
-## `lib/middle/opt/callgraph.ridgun` (310 lines)
+## `lib/middle/opt/callgraph.ridgun` (328 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -10,56 +10,58 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 | `program of` | 24 | The program of M made of a list of functions, numbered in order, with the names its run starts from. |
 | `with fn` | 27 | The program with one more function, numbered after the last and entered in the table of names. |
 | `mname key` | 32 | The number a function name gives, from its kind and the numbers inside it. |
-| `fns of` | 46 | The functions in their order. |
-| `fn at` | 49 | The function of a number, if the program has it. |
-| `number of` | 53 | The number of the function of a name, if the program has it. |
-| `named as` | 58 | Whether the name in a pair of name and number is the given name. |
-| `callees` | 63 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
-| `named here` | 66 | The names the first form of a body calls or makes a function value of. |
-| `rhs names` | 78 | The name a right side calls or makes a closure of, when it does. |
-| `call edges` | 110 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for processors, since the run may choose any of them in its place; and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
-| `values made` | 120 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
-| `closures here` | 123 | — |
-| `value width` | 134 | — |
-| `applied widths` | 142 | The number of arguments each application of a value of a piece gives. |
-| `processor variants` | 155 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
-| `variants from` | 168 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
-| `variant key` | 175 | The key of the name of every variant of the function of symbol s: one lookup finds them all. |
-| `variant of sym` | 179 | A function of the program, with its place in the order written, when it is a variant of s. |
-| `variant taken` | 186 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m the set holds, else m. |
-| `variant fns` | 192 | The variants of a function, in their order. |
-| `variant needs` | 197 | What a variant needs of the processor (`instruction needs` of the instructions of its processor it names); a function that is no variant gives none. |
-| `lane instruction` | 202 | The instruction of a processor a statement of M names, if it names one. |
-| `body replaced` | 208 | The program with the body of function k replaced. |
-| `call parts` | 214 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
-| `reached program` | 220 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
-| `is reached` | 228 | Whether the function is in the set of numbers kept. |
-| `program key` | 237 | A number that changes when a function the roots reach changes: a round of `open calls` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
-| `body key` | 240 | The number a body gives, mixed from the keys of each of its forms. |
-| `form key` | 243 | The number the first form of a body gives. |
-| `rhs key` | 253 | The number a right side gives; the memory operations are told by their atoms alone. |
-| `shape key` | 287 | The number of a shape of a part, with the number of parts of its block. |
+| `fns of` | 47 | The functions in their order. |
+| `fn at` | 50 | The function of a number, if the program has it. |
+| `number of` | 54 | The number of the function of a name, if the program has it. |
+| `named as` | 59 | Whether the name in a pair of name and number is the given name. |
+| `callees` | 64 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
+| `named here` | 67 | The names the first form of a body calls or makes a function value of. |
+| `rhs names` | 79 | The name a right side calls or makes a closure of, when it does. |
+| `call edges` | 112 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for one group, since the run may choose any of them in its place (a variant of several groups is opened by a turn and reached by nothing: `variants called`); and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
+| `values made` | 122 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
+| `closures here` | 125 | — |
+| `value width` | 136 | — |
+| `applied widths` | 144 | The number of arguments each application of a value of a piece gives. |
+| `processor variants` | 157 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
+| `variants from` | 171 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
+| `variant key` | 178 | The key of the name of every variant of the function of symbol s: one lookup finds them all. |
+| `variant of sym` | 182 | A function of the program, with its place in the order written, when it is a variant of s. |
+| `variant groups` | 188 | The groups a variant takes at once, its `by`; one for any other function. |
+| `variants called` | 196 | The variants a call of m may run, in their order: those for one group, among which the start chooses (FR-COMP-034 point 4). A variant of several groups is opened by a turn of that many rows (`wide turns`), never called. One home for the rule, read by the edges of the graph of calls and by the choice of a version: up to commit 43 the edges took every variant, so the choice at start listed the variant `by 4` among those a plain call may run (FINDINGS E500). |
+| `variant taken` | 201 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m a call may run (`variants called`) that the set holds, else m. |
+| `variant fns` | 207 | The variants of a function, in their order. |
+| `variant needs` | 214 | What a variant needs of the processor: `instruction needs` of the instructions of its processor it names, each as it runs, on as many groups at once as the variant takes (`lane instruction`, `instruction at`: a variant `by g` keeps its body for one group, and the turn of g rows opens it for g, so it needs the form of each instruction for g groups); a function that is no variant gives none. |
+| `lane instruction` | 219 | The instruction of a processor a statement of M names, if it names one. |
+| `body replaced` | 225 | The program with the body of function k replaced. |
+| `call parts` | 231 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
+| `reached program` | 237 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
+| `is reached` | 245 | Whether the function is in the set of numbers kept. |
+| `program key` | 254 | A number that changes when a function the roots reach changes: a round of `open calls` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
+| `body key` | 257 | The number a body gives, mixed from the keys of each of its forms. |
+| `form key` | 260 | The number the first form of a body gives. |
+| `rhs key` | 270 | The number a right side gives; the memory operations are told by their atoms alone. |
+| `shape key` | 305 | The number of a shape of a part, with the number of parts of its block. |
 | `takes key`, `take key` | 175 | The number of how a row takes its operands. |
-| `callee key` | 294 | The number what a call reaches gives. |
-| `atoms key` | 300 | The number a list of atoms gives, in their order. |
-| `atom key` | 303 | The number an atom gives; a text is told by its length. |
+| `callee key` | 312 | The number what a call reaches gives. |
+| `atoms key` | 318 | The number a list of atoms gives, in their order. |
+| `atom key` | 321 | The number an atom gives; a text is told by its length. |
 
-## `lib/middle/opt/compose.ridgun` (113 lines)
+## `lib/middle/opt/compose.ridgun` (118 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `optimise` | 44 | The optimiser of M for a target: the variants the target never runs left out first (`variants run`, 16 R18), so no rewrite reads them; the loops made, joined and laned (`group code laned`), calls opened, identities applied, copies made and the versions of the rounds that call an operation until stable, the loops made, joined and laned again, writes in place guarded, rounds made, the unreached functions dropped, then every value given its holders. |
-| `group code laned` | 51 | The maps of scalar steps made loops (the closure it no longer reads would stand between two loops and keep them apart), the loops of one space joined, those of an operation laned, with the identities after each; before calls are opened and again after. |
-| `open calls` | 62 | Calls opened, the identities applied, copies made for known functions and the versions of the rounds that call an operation (`versions given`, 16 §2: `inline -> simplify -> specialise -> versions`), until a round changes no function the roots reach (16 §2: the calls left counted only the calls of a known function, and a copy that opens one call and asks for another leaves that count as it was). It ends: a call is opened once (the functions opened are in no cycle), a copy is made once for each slot and value of a symbol, a round gets its versions once (it is then their choice, which calls no operation, and each version is named by its set), and the identities make a function smaller. The identities are applied after the copies too: a function value a copy no longer reads is not made, whether or not another round follows. |
-| `owned program` | 67 | Every function with its holders, the modes of the parameters read from the whole program; then the values the build knows to have one holder (16 R13). |
-| `entry roots` | 73 | The names a run of the entry starts from: its `main`, or, for a library, every exported function. |
-| `main of` | 79 | The `main` of the file the build starts at, when it has one. |
-| `file roots` | 86 | Every function the root module of the file declares, as roots: `ridgunc steps` tells each one (E409). |
-| `written in` | 91 | A row of a function of the root module, as a root. |
-| `exported roots` | 96 | The names of the exported functions of a library, the roots of its run. |
-| `export of row` | 99 | The name of a row's function when it is a function marked as exported, else none. |
-| `ctor parts` | 105 | The number of parts of each constructor, as the matrix of patterns knows it. |
-| `optimised faults` | 110 | What the verifiers of M find in the program stage 8 gives: the form of every function, and the holders of every value on every path. |
+| `optimise` | 46 | The optimiser of M for a target: the variants the target never runs left out first (`variants run`, 16 R18), so no rewrite reads them; the loops made, joined and laned (`group code laned`), calls opened, identities applied, copies made and the versions of the rounds that call an operation until stable, the loops made, joined and laned again, writes in place guarded, rounds made, the unreached functions dropped, then every value given its holders. |
+| `group code laned` | 53 | The maps of scalar steps made loops (the closure it no longer reads would stand between two loops and keep them apart), the loops of one space joined, those of an operation laned, with the identities after each; before calls are opened and again after. |
+| `open calls` | 67 | Calls opened, the identities applied, copies made for known functions and the versions of the rounds that call an operation (`versions given`, 16 §2: `inline -> simplify -> specialise -> versions`), each version's round written as a turn of several rows where a variant `by g` within its set fits it (`wide turns`, 16 R18: after the versions and before the calls are opened again, so the turn still sees the calls of the operations it opens), until a round changes no function the roots reach (16 §2: the calls left counted only the calls of a known function, and a copy that opens one call and asks for another leaves that count as it was). It ends: a call is opened once (the functions opened are in no cycle), a copy is made once for each slot and value of a symbol, a round gets its versions once (it is then their choice, which calls no operation, and each version is named by its set), a version's round is written as a turn once (it then has its round of one row), and the identities make a function smaller. The identities are applied after the copies too: a function value a copy no longer reads is not made, whether or not another round follows. |
+| `owned program` | 72 | Every function with its holders, the modes of the parameters read from the whole program; then the values the build knows to have one holder (16 R13). |
+| `entry roots` | 78 | The names a run of the entry starts from: its `main`, or, for a library, every exported function. |
+| `main of` | 84 | The `main` of the file the build starts at, when it has one. |
+| `file roots` | 91 | Every function the root module of the file declares, as roots: `ridgunc steps` tells each one (E409). |
+| `written in` | 96 | A row of a function of the root module, as a root. |
+| `exported roots` | 101 | The names of the exported functions of a library, the roots of its run. |
+| `export of row` | 104 | The name of a row's function when it is a function marked as exported, else none. |
+| `ctor parts` | 110 | The number of parts of each constructor, as the matrix of patterns knows it. |
+| `optimised faults` | 115 | What the verifiers of M find in the program stage 8 gives: the form of every function, and the holders of every value on every path. |
 
 ## `lib/middle/opt/counts.ridgun` (1611 lines)
 
@@ -405,8 +407,8 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `variants run` | 28 | The program with only the variants its target may run: those of its processor that take one group (FR-COMP-034 points 4, 6 and 8). A target with no processor keeps none, so each operation is its portable definition, opened as any function. |
-| `run here` | 31 | Whether the run of the target may take a function: a variant only on its processor and for one group; any other function, yes. |
+| `variants run` | 28 | The program with only the variants its target may run: those of its processor (FR-COMP-034 points 4, 6 and 8). A variant of several groups is called by no function: a turn of that many rows opens it (`wide turns`, 16 R18). A target with no processor keeps none, so each operation is its portable definition, opened as any function. |
+| `run here` | 31 | Whether the run of the target may take a function: a variant only on its processor, of any width; any other function, yes. |
 | `versions given` | 38 | Each function of the program as `versions at` gives it, then each copy of an operation for a set that a version calls and the program has not (`copies wanted`); the copies are added after the rest. |
 | `versions at` | 44 | A version (its name holds its set) sends its calls of operations by its set; a round that calls an operation gets its copies. |
 | `sets reached` | 57 | The sets a round chooses among, in the order its choice tries them: the needs of each variant of each operation it reaches (`operations reached`, in the order reached and of the variants, FR-COMP-034 point 4), then those of each level of the target, widest first, then none; a set kept only when none before it is within it (`sets chosen`). A function that is no round, or reaches no operation with variants, has none. |
@@ -433,7 +435,150 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 
 **Why reaching goes through operations, and a copy is named by its set (16 R18; FINDINGS E516).** R18 says a loop reaches an operation when its call stands in what the loop repeats, "or in an operation so reached", and that an operation called inside one is the variant "from the F of the version it stands in". So the sets of a round are found through every operation it reaches, in its portable definition and in each variant (`operations reached`), and in the version for F a call of an operation that reaches a choice is the copy of its variant for F (`operation for`, `copies wanted`), in which the operations it calls are known in turn. The copy is that of R7 and R17, one for each pair (function, F): two rounds that reach one operation under one set share its copy, so the key of a copy is its set (`VersionOf m fs`), not its place in the choice of one round, which would make two copies for one pair (the never of `versions`). Not chosen: a copy only of the operations `inline` may open (the page of AES reaches `aes round` through two operations too large to open, so its versions chose at each block, measured: 5 044 ns a page); following ordinary functions too (R18 names operations only, and a function that is no operation is the `Call` of 06 through the choice). A set that holds a set before it is never taken, since the choice takes the first set held, so no copy is made for it (law 7, `sets chosen`); where the sets as data do not show it, the copy stays. The choice reads each word in the record of the thread, where the start keeps the three words of features (common/repr `record features offset`): a word that never changes (R9), so the layout writes a `Fixed` load, a mask and a compare that `read once` (R14) may move, and no entry is called (the entry `cpu_holds` is gone).
 
-## `lib/middle/opt/rounds.ridgun` (551 lines)
+## `lib/middle/opt/turns.ridgun` (884 lines)
+
+`wide turns` (16 R18; FR-COMP-034 point 6, AC-12): a round of a version over rows takes g rows a turn while g or more are left, then one row a turn.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `RowValue` | 33 | A value of a turn for its rows: one atom, the same in every row (with the lanes it holds, if any); one word for each row; or one value of lanes holding the lanes of every row side by side, n lanes of the element each (the vector values of M, 06). |
+| `RowStep` | 37 | What a parameter of a round is from one row to the next: the same, or a number an add or a take away moves by one. |
+| `LineKind` | 42 | How a statement is written in a turn: for each row, or once when its operands are the same in every row; as the call of an operation; or not at all, so the round keeps one row a turn. |
+| `TurnLine` | 45 | A statement: its place, type and right side. |
+| `RoundParts` | 49 | A round as a turn reads it: the statements before its test, the test and its cases, the statements of the arm that goes on before its call of the round. |
+| `Widening` | 54 | What a turn is written from (the program, the processor of the target, the set of the version, the rows of a turn) and what it has written (the next free site, the value of each place for the rows, the parts of lanes cut out for one row, the statements). |
+| `wide turns` | 58 | Each round of a version written as a turn of several rows when it is one (`turn of`). |
+| `turn of` | 63 | A function whose name holds a set, that is no round of one row and has none yet, as a turn of g rows (`rows of turn`) when it is one; any other function as it is. |
+| `row round name` | 68 | Whether a name is that of a round of one row (`RowOf`). |
+| `turn kept` | 74 | The round written as a turn in place of the version, and its round of one row added. |
+| `one row round` | 80 | The round of one row a turn: the body of the version as it was, its calls of itself calls of it (`calls sent`). |
+| `rows of turn` | 86 | The rows of a turn of a body written for a set: the largest `by` among the variants within the set of the operations it reaches (`operations reached`); one where none says `by`. |
+| `widest within` | 89 | The largest `by` of the variants of one operation within a set. |
+| `wide variant` | 93 | The variant `by g` of the operation a call runs, within the set, when it has one. |
+| `operation named` | 99 | The operation a call runs one of: the portable definition a variant, or a copy for a set, is of. |
+| `round widened` | 109 | The turn, when g is above one and the body is statements, then a switch of which one arm is statements ending in the call of the round and no other arm calls it. |
+| `lines before` | 121 | The statements a body starts with, in order, and the rest. |
+| `arm going` | 127 | The one arm that calls the round; none when no arm, or more than one, does. |
+| `calls round` | 132 | Whether a body calls the round. |
+| `turn tried` | 138 | The turn when each parameter is the same or a number moved by one (no group goes round, FR-COMP-034 point 6), the rows left are a count (`count left`) and the tensors written are written apart. |
+| `RowsLeft` | 200 | What the rows left are: `left_from` take away `left_less`, g or more left when that is g less `left_slack` or more; the place of the test names the statements of the test of the turn; how the number's row and the comparison take their operands. |
+| `count left` | 202 | The rows left, when the test of the round compares a number that moves by one with a value that stays and the arm that calls round is taken while it holds. |
+| `arm taken when` | 215 | The truth the arm that calls round is taken on: the test of its case, or the other truth when it is the arm no case names. |
+| `case truth` | 221 | — |
+| `truth turned` | 226 | — |
+| `order held` | 232 | The comparison that holds while the arm that calls round is taken: the one tested, or its denial. |
+| `order denied` | 237 | — |
+| `order swapped` | 247 | The comparison with its operands the other way round. |
+| `left of order` | 256 | The rows left of a comparison of a number that moves and a value that stays, on either side. |
+| `number moved` | 264 | Whether an atom is a parameter that moves by one: up when its row adds; how that row takes its operands. |
+| `step of param` | 269 | — |
+| `stays at entry` | 275 | A value the round has when it starts and never changes: a constant, or a parameter that stays. |
+| `left by order` | 282 | n − q for a number going up while below n (one more at or below, as many for `!=`); q − n going down. |
+| `RowKnown` | 297 | What the build knows of a value in a turn, as a value the round has when it starts: an atom, an ask of the shape of such a tensor, or a number of the rows plus a constant (row j has q + o + d j). |
+| `Guard` | 301 | A condition the test of a turn asks: the places of its rows inside a size, a count at or above a number. |
+| `TurnKnown` | 305 | What is known along the statements of a turn: the value and type of each place, the conditions asked, the operations walked through. |
+| `known started` | 307 | What is known when the round starts: each parameter that stays an atom, each number its own count. |
+| `param known` | 310 | — |
+| `step sign` | 318 | — |
+| `fact of` | 323 | What is known of an atom: its place's, or a constant. |
+| `constant known` | 330 | — |
+| `known at start` | 336 | Whether a known value can be had when the round starts: an atom or an ask of a shape. |
+| `index known` | 343 | — |
+| `lines known` | 350 | The statements of a turn in order, each with whether it can stop given what is known; the conditions of the test of the turn gathered. |
+| `line known` | 354 | — |
+| `place learned` | 358 | — |
+| `value learned` | 361 | What a statement gives that is known: an atom used, an ask of a shape, a number moved by a constant. |
+| `shape known` | 368 | — |
+| `moved known` | 374 | — |
+| `stop known` | 384 | Whether a step can stop given what is known: a row that stops, a read or write at places not known, a look up in a table of no known count, a check of sizes, an operation whose body has such a step. A step whose places are known adds its conditions to the test of the turn instead. |
+| `row stops` | 399 | A row stops when the registry says it may, but for an operation of the table of scalars giving a word, which never stops. |
+| `word given` | 405 | — |
+| `axes known` | 411 | A read or write at places: each place at an axis known, asked inside the size of that axis. |
+| `axis known` | 416 | — |
+| `size known` | 423 | — |
+| `table known` | 428 | A look up of a group of whole numbers with no sign: the count of the table asked to hold every value of a lane. |
+| `values held` | 435 | How many values a lane of such a group holds (256 for a byte). |
+| `byte values` | 442 | — |
+| `call known` | 449 | An operation: the body the turn runs for it (its variant `by g`, else its first definition), walked with each parameter known as its argument. |
+| `body known` | 455 | — |
+| `argument known` | 464 | — |
+| `turn written` | 474 | The turn: the statements of the rows, each number moved by g and the round called again, the test of the turn before it. |
+| `turn rows` | 488 | The statements up to the last that can stop row after row, the rest for the g rows at once; none when a statement acts. |
+| `last stop` | 494 | — |
+| `stop index` | 497 | — |
+| `rows kept` | 504 | Statements row after row: row j's in their order, then row j + 1's; then the value of each for the rows. |
+| `row kept` | 509 | — |
+| `rows so far` | 514 | — |
+| `rows valued` | 521 | — |
+| `TurnAsk` | 529 | A test of the turn: the statements it needs and the truth it asks. |
+| `TurnRows` | 533 | The rows of the registry the test is written with (`row carrying`), and how they take their operands. |
+| `turn asked` | 539 | The round: g or more left, then each condition in the order the statements asked them, each leading on when it holds and to the round of one row when it does not. |
+| `count ask` | 548 | — |
+| `guard asks` | 554 | — |
+| `index lines` | 565 | The lowest and the highest place of the rows of the turn: a number's first row and its row g − 1, the lower first. |
+| `least end` | 574 | — |
+| `most end` | 579 | — |
+| `index low` | 584 | — |
+| `index high` | 589 | — |
+| `count lines` | 595 | — |
+| `count atom` | 600 | — |
+| `row step` | 149 | What a parameter is from one row to the next, by what the call of the round gives it: itself, or an add or a take away of it and one. |
+| `word number` | 159 | Whether a type is a word of an `Int`. |
+| `counter step` | 164 | A number moved by one: an add or a take away (`row moves`) of the parameter and one. |
+| `row moves` | 170 | Whether a row adds or takes away (`row scalar`), so that it moves a number by g as it moves it by one. |
+| `writes apart` | 178 | Whether each tensor written in the turn is written by one statement and read by no other but for its shape, so the statements may run row after row each, one after the other. |
+| `tensor of write` | 181 | The tensor a write of an element or of lanes writes. |
+| `reads tensor` | 187 | Whether a statement reads a tensor, its shape aside. |
+| `lines body` | 606 | Statements in order before a body. |
+| `rows started` | 611 | The value of each parameter for the rows: itself when it stays; the number of row j, the parameter moved by j, when it moves. |
+| `counter rows` | 617 | The numbers of one parameter for the rows. |
+| `counters advanced` | 627 | Each number moved by g, after the statements of the rows. |
+| `counter advanced` | 632 | One number moved by g. |
+| `turn arguments` | 639 | The arguments of the call of the round after a turn: a parameter that stays, itself; a number, itself moved by g. |
+| `argument moved` | 642 | One argument of that call. |
+| `line widened` | 649 | A statement written for the rows, while the turn holds. |
+| `line in turn` | 657 | A statement whose operands are the same in every row written once; the call of an operation opened (`call in turn`); any other one statement on the lanes of the rows side by side when it has a form for them (`many rows`), else one for each row. |
+| `line kind` | 666 | How a statement is written in a turn: one that changes nothing, for each row (or once). |
+| `acting kind` | 673 | A statement that may act: the call of an operation; one that may only stop the run (a row that does not act, a read, a check of sizes) or writes a tensor, for each row; any other keeps one row a turn. |
+| `row acts` | 685 | Whether a row of the registry acts. |
+| `in every row` | 690 | Whether a value is one atom for every row. |
+| `value of` | 696 | The value of an atom for the rows: of its place, as the turn wrote it; a constant, the same in every row. |
+| `lanes shape` | 703 | The element and the lanes of a type of lanes. |
+| `line put` | 709 | The turn with a statement written last at a new place, under the next site. |
+| `line at` | 712 | The turn with a statement written last at the place given. |
+| `newest place` | 716 | The place of the statement `line put` wrote last. |
+| `once written` | 720 | A statement once, its operands the same in every row. |
+| `atom at row` | 727 | The atom of a value at row j: the atom of every row, the word of the row, or the lanes of the row cut out (`slice cut`). |
+| `slice cut` | 734 | The lanes of row j of a value of the rows side by side, picked out once (`LanesOf` the value and j). |
+| `each row written` | 741 | A statement for each row, its operands at that row; then the value of the rows (`row value`). |
+| `one row written` | 747 | The statement for row j. |
+| `row value` | 754 | The value of the rows a statement wrote one each: their lanes joined side by side (`rows joined`); for a statement that gives nothing, the first; else their words. |
+| `rows joined` | 764 | Values of lanes joined two by two, each pair one pick of two groups, until one value holds them all; one left over goes on to the next pairs. |
+| `pair joined` | 773 | One pick of two groups. |
+| `pair lanes` | 776 | The lanes of a pair. |
+| `many rows` | 786 | A lane operation with a form for the rows side by side as one operation (`wide written`); a tensor, a counted value or a block for each row: none; anything else for each row. |
+| `wide form` | 794 | Whether a lane operation on the rows side by side is one operation on all their lanes: done at each lane alone (the table of scalars, a cut, a look up in a tensor the same in every row), the bytes of a group read as other lanes, or an instruction with a form for g groups at once (`cpu form`) whose words are the same in every row. A read, a write, a pick and lanes given are done for each row. |
+| `words alike` | 806 | Whether a value is no word of each row. |
+| `cpu form` | 812 | Whether the processor of the target has instruction k for g times the bytes of a row (`instruction at`). |
+| `wide written` | 821 | A lane operation once on the lanes of every row: lanes the same in every row repeated, a word of each row spread over the lanes of its row (`operand widened`). |
+| `operand widened` | 830 | An operand made lanes of the rows: lanes repeated, or words spread. |
+| `operand atom` | 836 | The atom of an operand of the wide operation. |
+| `lanes repeated` | 843 | The lanes of a group, g times. |
+| `atom copies` | 848 | An atom n times. |
+| `call in turn` | 859 | The call of an operation: its variant `by g` opened for the rows (`body opened`) when the set holds one, the round keeping one row when that cannot be; else the operation the call runs opened for the rows, so that the operations it calls are known in turn, or called for each row when its body cannot be. |
+| `rows or opened` | 867 | The operation opened, or the call for each row. |
+| `body opened` | 877 | An operation opened for the rows: its body, its calls sent by the set (`operations sent`), written with each parameter the value of its argument; the place of the call the value it gives. None when the body is not statements that give a value, writes a tensor, or has a statement with no form for the rows. |
+
+**Why a turn is written so, and why not otherwise (16 R18; FR-COMP-034 point 6, AC-12; FINDINGS E500).** The design says what a turn is: g rows a turn while g or more are left, then one row a turn; g the largest `by` among the variants the version takes; only when no group goes round and each number stays or goes up by one; its body by four lines (a group that stays is that group for every row, a number that goes up is the g numbers, a table row read or written at the row is the g rows side by side, an operation with no `by g` variant is its one-row variant once per row). How it is built, each where the design leaves it to the build:
+- **Where.** After `versions` in `open calls`: the version knows its set, and the calls of operations are still calls, so the turn sees which operation each one is. After the calls are opened it could not tell an opened variant from any other code. A round is written once: it then has its round of one row, and `turn of` passes it by.
+- **The test of a turn.** One test before each turn (the design session's ruling, 2026-12-20): g or more rows left, and each condition the build does not know inside the round. The rows left are a count because a turn is made only where the test of the round compares a number that moves by one with a value that stays (`count left`): going up while below n the rows left are n − q, one more when the comparison holds at n, as many for `!=`; going down, q − n. A round whose test is no such comparison keeps one row a turn. The difference is taken away, so a difference past the largest Int gives a negative count and the round takes one row (slower, never wrong). The conditions: a read or a write at places the build knows as values the round has when it starts (a number of the rows plus a constant, a constant, a parameter that stays) asks the lowest and the highest place of the rows of the turn at or above 0 and below the size of its axis (`Shape`, read once before the round by R14); a look up of bytes asks the count of its table to hold every byte (256 for a byte). When a condition fails, the round of one row from the row it is at runs, and stops where one row a turn stops, with the same line. In the turn those steps are known to pass; they stay the checked steps of M (the back end folds a check that holds). Not taken: g tests chained in each turn, the statements before the test written for every row (the count makes both unnecessary); a form of M that asks a condition apart from its step, or does a step without its check (seven places where a wrong order reads past a block with no stop, law 5).
+- **Statement after statement, and row after row.** A step that can stop given what is known (a row that stops; a read or a write at a place the data of the row gives; a look up in a table of no known count; an operation whose body has such a step) is done row after row: every statement up to the last such step runs for row j, in order, then for row j + 1 (`rows kept`), so the run stops at the step and row one row a turn stops at, with what it wrote before. The statements after it cannot stop and run each for all rows at once, then the next (`line widened`). That is what one row a turn would leave when the rows touch nothing in common: a tensor written is written by one statement and read by no other but for its shape (`writes apart`), so a statement of row j done after one of row j + 1 reads and writes what it would have. A word operation never stops (a division by zero gives 0, back/lir/expansion), whatever its row of the registry says for texts and tensors (`row stops`). Not taken: the statements of every row before any stop (a later row's stop reported before an earlier row's, FR-COMP-034 point 7: a program may not report two different faults on two processors).
+- **The values of the rows.** A value the same in every row is one value, written once (a statement whose operands are all such, read or computed, is written once: the group of the key read at row 0 of a table that stays). A number of each row is g words, not one vector value: each use of it (the test, a row read or written, the one-row variant) takes a word, and M has no operation that takes a word out of lanes. Lanes of each row are one value of g times the lanes, the lanes of row j at lanes j·n to (j + 1)·n: the vector values of M (06).
+- **Lane operations.** An operation done at each lane alone (the scalar table, a cut, a look up with a tensor the same in every row) and a read of the bytes of a group as other lanes are one operation on all the lanes: a group the same in every row is repeated, a word of each row spread over the lanes of its row. An instruction is one when the processor has a form for g groups at once (`instruction at`: VAES does four AES blocks in one instruction of 512 bits); else it is done for each row, on the lanes of the row picked out, and the results joined. A read and a write of a row are done for each row: a read of lanes reads a row of as many elements as its lanes, so four rows are four reads, joined two by two by picks.
+- **Operations.** A call of an operation opens its variant `by g` within the set for the rows: the variant keeps the body written for one group (its needs are those of its instructions on g groups), and opening it for g rows is R18's second line. When the set holds no such variant, the operation the call runs is opened for the rows by the same lines, so the operations it calls are known in turn (an AES block calls its rounds, which have the `by 4` variant); when its body cannot be, it is called once for each row, the fourth line.
+- **Not taken.** Four rows where no variant says `by` (the line before R18): g comes from the variants alone. A start and a step for the row (a loop of indices): the row is a parameter of the round, and the numbers are moved by g as they were moved by one.
+
+## `lib/middle/opt/rounds.ridgun` (552 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -479,7 +624,7 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 | `round line` | 519 | One line for a function that calls itself: "one loop", or what each round pays and what to change. |
 | `step line` | 526 | One line of `ridgunc steps`: `name: taken`, or `name: not taken: ` and the first reason, the name as written (FR-COMP-036 point 8, E409). |
 | `name as written` | 531 | The name of a function of M as the program writes it: a row by its words, a round by its function. |
-| `cost text` | 544 | The sentence that says one cost of a round and what to change. |
+| `cost text` | 545 | The sentence that says one cost of a round and what to change. |
 | `applied value` | 466 | A function value applied: the place that holds it. |
 
 ## `lib/middle/opt/specialising.ridgun` (501 lines)

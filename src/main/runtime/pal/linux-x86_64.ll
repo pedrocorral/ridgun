@@ -1182,7 +1182,8 @@ define i64 @__rg_pal_arch_value() {
 ; of the loops over elements may run (FR-COMP-031 point 8), numbered as the levels of x86-64: 2
 ; always, 3 with AVX2, BMI1, BMI2, FMA, PCLMULQDQ, POPCNT and SSE4.2 and the system keeping the
 ; registers of AVX, 4 with AVX-512 (F, DQ, BW, VL) and the system keeping its registers. Word 1:
-; `cpuid` leaf 1 ecx; word 2: leaf 7 ebx (0 on a processor whose highest leaf is below 7).
+; `cpuid` leaf 1 ecx; word 2: leaf 7 ebx, with leaf 7 ecx in its upper 32 bits (VAES is bit 41),
+; 0 on a processor whose highest leaf is below 7.
 ; `RIDGUN_CPU=n` in the environment, n from 2 to 4, keeps the levels at n or below; at 2, no variant
 ; runs and words 1 and 2 are 0 (FR-COMP-034 point 4).
 define internal void @rg_cpu_find() {
@@ -1203,9 +1204,13 @@ define internal void @rg_cpu_find() {
   %c1 = extractvalue { i32, i32, i32, i32 } %r1, 2
   %r7 = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx}"(i32 7, i32 0)
   %b7 = extractvalue { i32, i32, i32, i32 } %r7, 1
+  %c7 = extractvalue { i32, i32, i32, i32 } %r7, 2
   %has7 = icmp uge i32 %most, 7
   %e1 = zext i32 %c1 to i64
-  %e7 = zext i32 %b7 to i64
+  %eb7 = zext i32 %b7 to i64
+  %ec7 = zext i32 %c7 to i64
+  %hc7 = shl i64 %ec7, 32
+  %e7 = or i64 %eb7, %hc7
   %g7 = select i1 %has7, i64 %e7, i64 0
   %w1 = select i1 %on, i64 %e1, i64 0
   %w2 = select i1 %on, i64 %g7, i64 0

@@ -204,19 +204,22 @@ fn :: unit checks => ()
         e63 = assert true ((hand down [(bush, 0)] (b d => (twigs of b) map (k => (k, d + 1))) (b d => [(twig number b, d)])) == [(1, 0), (2, 1), (4, 2), (3, 1)]) "each node with what its parent handed it"
         e64 = assert true ((fold tree bush 0 (b => twigs of b) (s b => s + (twig number b))) == 10 and (fold tree bush [] (b => twigs of b) (s b => [twig number b] :: s)) == [3, 4, 2, 1]) "one state through every node, in the order of the walk"
         e65 = assert true ((list len (gathered [fan of twigs 100000] (b => twigs of b) (b => [twig number b]))) == 100001 and (list len (gathered [nested twigs 2000 (Twig 0 [])] (b => twigs of b) (b => [twig number b]))) == 2001) "a wide tree and a deep one gathered whole"
-        e66 = assert true (list every (cpu instructions) (i => instruction feature fits i)) "every instruction needs a feature found by the runtime of its processor: word 1 or 2 on x64, word 1 on arm64, a bit of 32"
+        e66 = assert true (list every (cpu instructions) (i => instruction feature fits i)) "every need of an instruction and of its forms for several groups is a feature found by the runtime of its processor: on x64 word 1, a bit of 32, or word 2, a bit of 64 (leaf 7 ebx, then ecx); on arm64 word 1"
         e67 = assert true (list every ((cpu instructions) filter (i => (instr_on i) == OnX64)) (i => (instruction bytes i) == 16)) "every instruction of x64 reads groups of 16 bytes"
         e68 = assert true (list every (cpu instructions) (i => list every (instr_imm i) (pm => (first of pair pm) < (instr_operands i) and (second of pair pm) >= 1 and (second of pair pm) <= 255))) "an immediate is an operand of its instruction, of bits of one byte"
-        e69 = assert true ((instruction on OnX64 "pclmulqdq") -> | Some i => (operand word i 2) == WInt and (operand word i 0) == (WVar "A") and (need feature (instr_need i)) == (CpuFeature 1 1 (Some 3) "+pclmul") | Nothing => False) "the immediate of pclmulqdq is an Int, its groups the type of its result, and it needs PCLMULQDQ"
+        e69 = assert true ((instruction on OnX64 "pclmulqdq") -> | Some i => (operand word i 2) == WInt and (operand word i 0) == (WVar "A") and ((instr_needs i) map (n => need feature n)) == [CpuFeature 1 1 (Some 3) "+pclmul"] | Nothing => False) "the immediate of pclmulqdq is an Int, its groups the type of its result, and it needs PCLMULQDQ"
         e70 = assert true ((processor by word "x64") == (Some OnX64) and (processor by word "mips") == Nothing and (variant processors) == ["x64", "arm64"] and (instruction on OnArm64 "aesenc") == Nothing) "the processors by their words, and an instruction of one processor is not one of the other"
         e71 = assert true ((feat_level (need feature NeedPclmul)) == (Some 3) and (feat_level (need feature NeedAes)) == Nothing and (feat_level (need feature NeedSha)) == Nothing and (row lanes 0) == Nothing) "pclmul belongs to level 3, as the versions of the loops of level 3 hold it; AES-NI and SHA to no level; a row that is no operation on groups is carried on no lanes"
         report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
--- Whether the feature an instruction needs is a bit of a word the runtime of its processor gives.
+-- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
+-- processor gives.
 fn :: instruction feature fits CpuInstruction => Bool
-      instruction feature fits i =
-        x = need feature (instr_need i)
-        | (instr_on i) == OnX64 => ((feat_word x) == 1 or (feat_word x) == 2) and (feat_bit x) >= 0 and (feat_bit x) < 32
+      instruction feature fits i =  list every ((instr_needs i) :: (flat ((instr_wide i) map (w => form_needs w)))) (n => feature found (instr_on i) (need feature n))
+
+fn :: feature found Processor CpuFeature => Bool
+      feature found c x =
+        | c == OnX64 => ((feat_word x) == 1 and (feat_bit x) >= 0 and (feat_bit x) < 32) or ((feat_word x) == 2 and (feat_bit x) >= 0 and (feat_bit x) < 64)
         | otherwise => (feat_word x) == 1 and (feat_bit x) >= 0 and (feat_bit x) < 64
 
 -- How the row of each built-in of that name takes its operands, one list for each row.

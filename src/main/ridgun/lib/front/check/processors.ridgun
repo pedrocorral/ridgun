@@ -202,11 +202,14 @@ fn :: instruction fault Rows Groups (Sym => String) TFn [Variant] TExpr => [Diag
         | TEIndexed _ _ => []
         | TEError _ => []
 
--- An instruction written in variant k: one the processor of the variant has, with its operands as
--- it reads them. A variant for a word that names no processor is said by `variant faults`.
+-- An instruction written in variant k: one the processor of the variant has, with a form for the
+-- groups the variant takes at once (FR-COMP-034 point 6: a turn of that many rows runs it on them
+-- side by side, so a form it lacks would leave the variant never run), and with its operands as it
+-- reads them. A variant for a word that names no processor is said by `variant faults`.
 fn :: instruction held Rows Groups (Sym => String) TFn (Int, Variant) String TExpr [TExpr] => [Diag]
       instruction held r gs name f (k, v) i e args =  (processor by word (variant_on v)) ->
         | Some c => (instruction on c i) ->
+          | Some ins and not (form held ins (variant_by v)) => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' has no form for {variant_by v} groups at once, which a variant `by {variant_by v}` runs it on"]
           | Some ins => flat ((with places args) map (ja => operand fault gs name f k ins ja))
           | Nothing => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' is not an instruction the compiler has for {variant_on v} (it has: {str join (processor instructions (variant_on v)) ", "})"]
         | Nothing => []

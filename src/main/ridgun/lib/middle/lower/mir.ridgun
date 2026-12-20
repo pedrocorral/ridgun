@@ -63,11 +63,13 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- or of an operation a version reaches, for one set of features of the target (`VersionOf m fs`:
 -- stage 8, 16 R18), one for each function and set: the set is in the name, as the calls of
 -- operations opened into the copy later are sent by it and the back end writes the copy for the
--- widest level it holds. The copy of a
+-- widest level it holds. The round of one row a turn of a version's round written to take several
+-- rows a turn (`RowOf m`: stage 8, 16 R18, `wide turns`): the body of m as it was, which the turn
+-- goes on in when fewer rows are left than a turn takes; it is written for the set of m. The copy of a
 -- function written for every element type, with the kind each listed variable of its signature
 -- stands for put in its place (`ForKinds m ks`: stage 8, 16 R17), one for each callee and kinds a
 -- call fixes.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)]
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -648,6 +650,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (RoundOf g) =  "{mname text name g}/round"
       mname text name (ValueOf g) =  "{mname text name g}/value"
       mname text name (VersionOf g fs) =  "{mname text name g}/for {set named fs}"
+      mname text name (RowOf g) =  "{mname text name g}/row"
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
 
 -- A set of features in a name: each mask as its word and its bits; the set of none.
@@ -667,6 +670,7 @@ fn :: set written for MName => Maybe [FeatureMask]
         | RoundOf g => set written for g
         | ForFunction g _ _ _ => set written for g
         | ForKinds g _ => set written for g
+        | RowOf g => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
         | PackedIn _ _ => Nothing
@@ -923,6 +927,24 @@ fn :: element number MElem => Int
         | ElemWord n s => 2 * (width rank n) + (sign bit s)
         | ElemReal => 8
         | ElemCounted _ => 9
+
+-- The bytes of an element of a kind: a whole number its own, a `Real` or a counted value a word.
+fn :: element bytes MElem => Int
+      element bytes e =  e ->
+        | ElemWord n _ => n
+        | ElemReal => 8
+        | ElemCounted _ => 8
+
+-- The bytes of a value of lanes: its lanes times the bytes of their kind; none for any other type.
+fn :: lanes bytes MType => Int
+      lanes bytes t =  t ->
+        | Lanes el n => n * (element bytes el)
+        | WordInt => 0
+        | WordBool => 0
+        | WordUnit => 0
+        | Counted => 0
+        | BlockWord => 0
+        | TensorOf _ => 0
 
 -- w for 2^w bytes.
 fn :: width rank Int => Int
@@ -1359,4 +1381,5 @@ fn :: name sym MName => Sym
         | ValueOf g => name sym g
         | VersionOf g _ => name sym g
         | ForKinds g _ => name sym g
+        | RowOf g => name sym g
 

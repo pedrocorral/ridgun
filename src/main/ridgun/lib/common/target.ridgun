@@ -94,7 +94,7 @@ fn :: variants mask => FeatureMask
 -- needs of a variant: the middle reads its instructions in M to choose a version of a round, the
 -- writer of LLVM in L to choose at start.
 fn :: instruction needs [CpuInstruction] => [FeatureMask]
-      instruction needs is =  masks joined ([variants mask] :: (flat (is map (i => feature masks (need feature (instr_need i))))))
+      instruction needs is =  masks joined ([variants mask] :: (flat (flat (is map (i => (instr_needs i) map (n => feature masks (need feature n)))))))
 
 fn :: feature masks CpuFeature => [FeatureMask]
       feature masks x =  [FeatureMask (feat_word x) (1 shl (feat_bit x))] :: (level masks (feat_level x))

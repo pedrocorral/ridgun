@@ -52,6 +52,7 @@ fn :: mname code MName => String
         | RoundOf g => "r" + (mname code g)
         | ValueOf g => "w" + (mname code g)
         | VersionOf g fs => "u" + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
+        | RowOf g => "t" + (mname code g)
         | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{kind code (second of pair kp)}")) "_") + "." + (mname code g)
 
 -- The bytes after the start of the data where the value lies: a block of the pool lies after its

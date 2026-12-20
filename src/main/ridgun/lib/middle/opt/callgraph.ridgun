@@ -40,6 +40,7 @@ fn :: mname key MName => Int
         | RoundOf g => hashed [6, mname key g]
         | ValueOf g => hashed [8, mname key g]
         | VersionOf g fs => hashed ([9, mname key g] :: flat (fs map (m => [mask_word m, mask_bits m])))
+        | RowOf g => hashed [12, mname key g]
         | ForKinds g ks => hashed ([10, mname key g] :: flat (ks map (kp => [first of pair kp, kind code (second of pair kp)])))
 
 -- The functions in their order.
@@ -103,7 +104,8 @@ fn :: rhs names MRhs => [MName]
         | Unpack _ _ _ _ _ => []
 
 -- The numbers each function reaches in one step, for the graph of calls: the functions it calls;
--- its variants for processors, since the run may choose any of them in its place; and, for each
+-- its variants for one group, since the run may choose any of them in its place (a variant of
+-- several groups is opened by a turn and called by nothing, `variants called`); and, for each
 -- application of a value it makes, every function whose value the program makes and that the
 -- application gives all its arguments, since the value applied may be any of them. A recursion
 -- that goes through a value held in data is so a cycle of the graph like any other.
@@ -112,7 +114,7 @@ fn :: call edges MProgram (KeyMap Int [Int]) Int => [Int]
         | Some f =>
           named = (callees (mfn_body f)) fold (acc m => acc :: (maybe list (number of p m))) []
           applied = (m sites (mfn_body f) (b => applied widths b)) fold (acc n => acc :: (key map group made n)) []
-          named :: (processor variants p (mfn_name f)) :: applied
+          named :: (variants called p (mfn_name f)) :: applied
         | Nothing => []
 
 -- The functions whose values the program makes, by the number of arguments an application of the
@@ -164,6 +166,7 @@ fn :: processor variants MProgram MName => [Int]
         | ValueOf _ => []
         | VersionOf _ _ => []
         | ForKinds _ _ => []
+        | RowOf _ => []
 
 fn :: variants from MProgram Sym => [Int]
       variants from p s =
@@ -181,10 +184,22 @@ fn :: variant of sym Sym (MName, Int) => [(Int, Int)]
         | VariantOf t k _ _ and t == s => [(k, j)]
         | otherwise => []
 
+-- The groups a variant takes at once (its `by`); one for any other function.
+fn :: variant groups MName => Int
+      variant groups m =  m ->
+        | VariantOf _ _ _ g => g
+        | otherwise => 1
+
+-- The variants a call of m may run, in their order: those for one group, among which the start
+-- chooses (FR-COMP-034 point 4). A variant of several groups is opened by a turn of that many rows
+-- (`wide turns`), never called.
+fn :: variants called MProgram MName => [Int]
+      variants called p m =  (processor variants p m) filter (j => (maybe list (fn at p j)) fold (acc v => acc or ((variant groups (mfn_name v)) == 1)) False)
+
 -- The function a call of m runs in code written for the set of features fs (FR-COMP-034 point 4,
--- 16 R18): the first variant of m the set holds, else m itself.
+-- 16 R18): the first variant of m it may call that the set holds, else m itself.
 fn :: variant taken MProgram [FeatureMask] MName => MName
-      variant taken p fs m =  ((variant fns p m) filter (v => list any (variant needs v) (ns => needs within ns fs))) ->
+      variant taken p fs m =  ((flat ((variants called p m) map (j => maybe list (fn at p j)))) filter (v => list any (variant needs v) (ns => needs within ns fs))) ->
         | (v:_) => mfn_name v
         | [] => m
 
@@ -192,16 +207,18 @@ fn :: variant taken MProgram [FeatureMask] MName => MName
 fn :: variant fns MProgram MName => [MFn]
       variant fns p m =  flat ((processor variants p m) map (j => maybe list (fn at p j)))
 
--- What a variant needs of the processor: the instructions of its processor it names; a function
--- that is no variant has no needs to give.
+-- What a variant needs of the processor: the instructions of its processor it names, each as it
+-- runs, on as many groups at once as the variant takes (a variant `by g` keeps the body written for
+-- one group, and a turn of g rows opens it for g, FR-COMP-034 point 6); a function that is no
+-- variant has no needs to give.
 fn :: variant needs MFn => [[FeatureMask]]
       variant needs v =  (mfn_name v) ->
-        | VariantOf _ _ c _ => [instruction needs (m sites (mfn_body v) (b => lane instruction c b))]
+        | VariantOf _ _ c g => [instruction needs (m sites (mfn_body v) (b => lane instruction c g b))]
         | otherwise => []
 
-fn :: lane instruction Processor MBody => [CpuInstruction]
-      lane instruction c b =  b ->
-        | Let _ _ (OnLanes (LanesCpu r) _) _ => maybe list (row instruction c r)
+fn :: lane instruction Processor Int MBody => [CpuInstruction]
+      lane instruction c g b =  b ->
+        | Let _ t (OnLanes (LanesCpu r) _) _ => maybe list (instruction at c r (g * (lanes bytes t)))
         | otherwise => []
 
 -- The program with the body of function k replaced.

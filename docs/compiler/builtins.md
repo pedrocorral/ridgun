@@ -47,8 +47,9 @@ Types declared here: `Builtin`, the one row of each built-in, and the types of i
 | `processors` | 221 | The processors a variant may be for (type `Processor`: x64, arm64). | |
 | `processor spelling` | 224 | The word a variant writes after `on` for a processor. | |
 | `processor by word` | 228 | The processor a word after `on` names, if one. | |
-| `need feature` | 243 | What an instruction needs of its processor (type `CpuNeed`): the word of the runtime (`cpu word`) and its bit, the level of the versions of the loops that holds it (`feat_level`, ASSUMPTIONS A185), and the name LLVM has for the feature (type `CpuFeature`). | |
-| `cpu instructions` | 262 | The instructions of the processors a variant may name (`cpu aesenc`, FR-COMP-034 points 2 and 11): name, processor, operands, the name of the code generator, the feature it needs, the lanes it reads a group as and its immediates with the bits it reads of each (type `CpuInstruction`). No algorithm. | 1.1.68.151 |
+| `need feature` | 261 | What an instruction needs of its processor (type `CpuNeed`): the word of the runtime (`cpu word`) and its bit, the level of the versions of the loops that holds it (`feat_level`, ASSUMPTIONS A185), and the name LLVM has for the feature (type `CpuFeature`). VAES is bit 41 of word 2, which holds leaf 7 EBX in its low half and leaf 7 ECX in its high half (`rg_cpu_find`); its form of 256 bits belongs to level 3 (`NeedVaesYmm`), of 512 bits to level 4 (`NeedVaesZmm`). | |
+| type `InstrForm` | 287 | A form of an instruction for g groups at once (FR-COMP-034 point 6): g, the name the code generator has for it, and its needs: every need of the instruction itself and its own, so a version that runs the form runs the instruction on one group too, for the rows a turn of g leaves. | |
+| `cpu instructions` | 289 | The instructions of the processors a variant may name (`cpu aesenc`, FR-COMP-034 points 2 and 11): name, processor, operands, the name of the code generator, the features it needs, the lanes it reads a group as, its immediates with the bits it reads of each, and its forms for several groups at once (type `CpuInstruction`; the four of AES-NI have the forms of VAES for two and four groups). No algorithm. | 1.1.68.151 |
 | `variant processors` | 267 | The words a variant may write after `on`, from `processors`. | — |
 | `variant widths` | 270 | The widths of the elements of a variant, in bytes: 1, 2, 4. | — |
 | `group elements` | 276 | The words of the elements of a group, each with its bits (type `GroupWord`). | |
@@ -60,9 +61,12 @@ Types declared here: `Builtin`, the one row of each built-in, and the types of i
 | `operand word` | 304 | The type an instruction takes at operand k: a number at an immediate place, else the group. | |
 | `immediate at` | 309 | Whether operand k of an instruction is a number written in the instruction (an immediate). | |
 | `imm placed` | 312 | — | |
-| `instruction bytes` | 317 | The bytes of a group an instruction reads and writes. | |
+| `form for` | 345 | The form of an instruction for g groups at once: the instruction itself for one; else its form for g, if it has one. | |
+| `form held` | 353 | Whether an instruction has a form for g groups at once. | |
+| `instruction bytes` | 359 | The bytes of a group an instruction reads and writes. | |
 | `cpu spelling` | 321 | The spelling of the row of an instruction: `cpu_` and its name. | 1.1.68.151 |
-| `row instruction` | 325 | The instruction of processor c that row k of the registry calls, when it calls one. | |
+| `instruction at` | 370 | The instruction row k of the registry calls on processor c for a group of so many bytes: the instruction, or its form for as many of its groups as the bytes hold, with that name, those needs and as many lanes; none when it has no such form (a variant `by g` names one only where it has it: the check of variants says so at its clause). Found by the row and the bytes, never by an order. | |
+| `row instruction` | 379 | The instruction of processor c that row k of the registry calls, when it calls one. | |
 | `instruction spelled` | 333 | The instruction a spelling of the registry calls, when it calls one; A2 writes its call as the form of the instruction. | 1.1.68.151 |
 | `list fn rows` | 344 | `map`, `filter`, `fold` and their parallel forms (9), and since 1.1.54 `list len`, `list nth or`, `list last or` and `list drop`, which read what the run time keeps of a list (built-ins 171 to 174, FR-COMP-024 point 4). |  |
 | `OpWritten` | 358 | Whether an operator is written with a mark or as a word. | 1.1.68.70 |
@@ -240,31 +244,32 @@ The parser gives every word of a type as a name; the module pass reads each name
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `ScalarOp` | builtins.ridgun | 370 | The table of scalar operations (06, loops): one row for each operation an operator does on two numbers, the same on two `Int`s and on element i of tensors (FR-COMP-031 point 9). What it means at an element kind is `scalar meaning` of back/lir/expansion, once: it wraps at the width, a shift or rotation count is taken modulo the width, `shr` is logical, `/` and `%` by zero give 0, and are signed at 64 bits (FR-COMP-031 point 3). On two `Int`s layout writes a sum, a difference or a product with no fault of 63 bits in place, else the entry of the row; a comparison; `and`, `or`, `xor`, `not`; the others take the entry of the row, which is the meaning of the operation on numbers of any size. |
-| `ReduceOp` | builtins.ridgun | 538 | One number from all the elements: their sum, the smallest, the largest (0 when there is none). |
-| `row scalar` | builtins.ridgun | 397 | The row of the table of scalar operations registry row k is carried out by, when it is one. |
-| `left decides` | builtins.ridgun | 376 | The value of a truth on the left that decides an operation on two truths alone (its absorbing value): false for `and`, true for `or`, none for the others; the right is then not evaluated (FR-COMP-013 point 2). On whole numbers and tensors both sides are evaluated. |
-| `carried scalar` | builtins.ridgun | 402 | — |
-| `row reduce` | builtins.ridgun | 415 | The fold registry row k is, when it is one. |
-| `carried reduce` | builtins.ridgun | 420 | — |
-| `row makes tensor` | builtins.ridgun | 450 | Whether registry row k makes a tensor of the items of the list it takes, of the element kind of the type it gives (`MakesTensor`): the build knows the kind, the runtime reads no item for it. |
-| `row lanes` | builtins.ridgun | 465 | What registry row k is on lanes, when it is carried so (`ByLanes`). |
-| `carried lanes` | builtins.ridgun | 470 | — |
-| `row operand grouped` | builtins.ridgun | 484 | Whether operand j of registry row k is a group, read by its elements, and not an immediate (a number at its place, `operand word`). |
-| `grouped word` | builtins.ridgun | 491 | Whether a type a row takes is a group: any but `Int`, the type of an immediate. |
-| `row copies` | builtins.ridgun | 497 | Whether registry row k is its one operand copied by its type (`ByCopy`). |
+| `ScalarOp` | builtins.ridgun | 424 | The table of scalar operations (06, loops): one row for each operation an operator does on two numbers, the same on two `Int`s and on element i of tensors (FR-COMP-031 point 9). What it means at an element kind is `scalar meaning` of back/lir/expansion, once: it wraps at the width, a shift or rotation count is taken modulo the width, `shr` is logical, `/` and `%` by zero give 0, and are signed at 64 bits (FR-COMP-031 point 3). On two `Int`s layout writes a sum, a difference or a product with no fault of 63 bits in place, else the entry of the row; a comparison; `and`, `or`, `xor`, `not`; the others take the entry of the row, which is the meaning of the operation on numbers of any size. |
+| `ReduceOp` | builtins.ridgun | 648 | One number from all the elements: their sum, the smallest, the largest (0 when there is none). |
+| `row carrying` | builtins.ridgun | 453 | The row of the registry of two operands carried out by a scalar operation, the first as the registry is numbered: a stage that writes an operation of its own on words (the test of a turn, 16 R18) names it so, never by its spelling. |
+| `row scalar` | builtins.ridgun | 459 | The row of the table of scalar operations registry row k is carried out by, when it is one. |
+| `left decides` | builtins.ridgun | 430 | The value of a truth on the left that decides an operation on two truths alone (its absorbing value): false for `and`, true for `or`, none for the others; the right is then not evaluated (FR-COMP-013 point 2). On whole numbers and tensors both sides are evaluated. |
+| `carried scalar` | builtins.ridgun | 464 | — |
+| `row reduce` | builtins.ridgun | 479 | The fold registry row k is, when it is one. |
+| `carried reduce` | builtins.ridgun | 484 | — |
+| `row makes tensor` | builtins.ridgun | 552 | Whether registry row k makes a tensor of the items of the list it takes, of the element kind of the type it gives (`MakesTensor`): the build knows the kind, the runtime reads no item for it. |
+| `row lanes` | builtins.ridgun | 569 | What registry row k is on lanes, when it is carried so (`ByLanes`). |
+| `carried lanes` | builtins.ridgun | 574 | — |
+| `row operand grouped` | builtins.ridgun | 590 | Whether operand j of registry row k is a group, read by its elements, and not an immediate (a number at its place, `operand word`). |
+| `grouped word` | builtins.ridgun | 597 | Whether a type a row takes is a group: any but `Int`, the type of an immediate. |
+| `row copies` | builtins.ridgun | 603 | Whether registry row k is its one operand copied by its type (`ByCopy`). |
 | type `BytesRow` | builtins.ridgun | 64 | Words of a width in bytes, read from the bytes or written to them, in a byte order (`InBytes`). |
 | type `BytesWay` | builtins.ridgun | 66 | Read from the bytes or written to them. |
 | type `ByteOrder` | builtins.ridgun | 68 | The first byte the high one (`BigFirst`) or the low one. |
-| `row bytes` | builtins.ridgun | 470 | The words registry row k copies between bytes and a tensor, when it is carried so (`InBytes`). |
-| type `CountKind` | builtins.ridgun | 60 | What a count read in place counts: the bytes of a text, the items of a list. |
-| `row count` | builtins.ridgun | 456 | What registry row k counts in place, when it is carried so (`CountRead`). |
-| `row record` | builtins.ridgun | 434 | The offset of the word of the record of the calling thread that registry row k reads, when it is carried so (`NoneInRecord`). |
-| `row library calls` | builtins.ridgun | 512 | The calls of the runtime library that carry registry row k: its own for a row `ByLibrary`, those of its list form for a row that maps a tensor (`mapping calls`); none for a row its entry carries. |
-| `scalar ops` | builtins.ridgun | 527 | Every row of the table. |
-| `real ops` | builtins.ridgun | 531 | The rows of Reals (FR-COMP-031 point 3): `+ - * /` and the comparisons. |
-| `order kinds` | builtins.ridgun | 534 | — |
-| `scalar carried` | builtins.ridgun | 573 | — |
+| `row bytes` | builtins.ridgun | 517 | The words registry row k copies between bytes and a tensor, when it is carried so (`InBytes`). |
+| type `CountKind` | builtins.ridgun | 71 | What a count read in place counts: the bytes of a text, the items of a list. |
+| `row count` | builtins.ridgun | 534 | What registry row k counts in place, when it is carried so (`CountRead`). |
+| `row record` | builtins.ridgun | 500 | The offset of the word of the record of the calling thread that registry row k reads, when it is carried so (`NoneInRecord`). |
+| `row library calls` | builtins.ridgun | 620 | The calls of the runtime library that carry registry row k: its own for a row `ByLibrary`, those of its list form for a row that maps a tensor (`mapping calls`); none for a row its entry carries. |
+| `scalar ops` | builtins.ridgun | 637 | Every row of the table. |
+| `real ops` | builtins.ridgun | 641 | The rows of Reals (FR-COMP-031 point 3): `+ - * /` and the comparisons. |
+| `order kinds` | builtins.ridgun | 644 | — |
+| `scalar carried` | builtins.ridgun | 683 | — |
 
 **Why `str len` and `list len` are counts read in place (FINDINGS E389).** The length of a text is the word after its header, and the length of a list is the length of its vector less the place it starts (common/repr): the build knows where they lie, so the row says so (`CountRead`) and layout reads them (`count read`), as it reads the word of the record of a thread for `NoneInRecord`. Not chosen: their entries (`str_len`, `list_len`: a call for one or two loads); a scalar operation of the table (`ScalarOp` is an operation on words, not a read of a block); a test in layout of the names of the rows (a condition on a name, against law 4).
 

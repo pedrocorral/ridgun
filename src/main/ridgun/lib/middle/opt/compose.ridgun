@@ -7,8 +7,9 @@
 -- of one space joined, a loop over a group made of operations on lanes and the identities applied
 -- again, so a tensor of lanes nothing but lanes read is not made, ASSUMPTIONS A186); small calls are
 -- opened, the identities of M applied, copies made for known functions and a round that calls an
--- operation copied for each set of features its target chooses among (`inline`, `simplify`,
--- `specialise`, `versions`); the loops made and laned again, for what the calls opened brought; writes in place
+-- operation copied for each set of features its target chooses among, and a round of such a copy
+-- that a variant `by g` fits written to take g rows a turn (`inline`, `simplify`, `specialise`,
+-- `versions`, `wide turns`); the loops made and laned again, for what the calls opened brought; writes in place
 -- guarded, then a function that calls itself last becomes an entry and a round, `entry and round`;
 -- what the roots do not reach is dropped; then every value gets its holders (`own`). Each pass reads
 -- the program and gives a program; none prints.
@@ -38,6 +39,7 @@ import middle.opt.specialising
 import middle.opt.rounds
 import middle.opt.loops
 import middle.opt.chosen
+import middle.opt.turns
 
 -- The program for a target: the variants it never runs left out first, so that no rewrite reads
 -- them (16 R18).
@@ -52,15 +54,18 @@ fn :: group code laned MProgram (Sym => Int) => MProgram
       group code laned p arity =  p -> mapped program -> (q => simplified program q arity) -> joined program -> once program -> laned program -> (q => simplified program q arity)
 
 -- Calls opened, the identities applied, copies made for known functions and versions of the rounds
--- that call an operation, until a round changes no function the roots reach (16 §2: the calls left
+-- that call an operation, each version's round written as a turn of several rows where a variant
+-- `by g` within its set fits it (16 R18; before the calls are opened again, so the turn still sees
+-- the calls of the operations it opens), until a round changes no function the roots reach (16 §2: the calls left
 -- counted only the calls of a known function, and a copy that opens one call and asks for another
 -- leaves that count as it was). It ends: a call is opened once (the functions opened are in no
 -- cycle), a copy is made once for each slot and value of a symbol, a round gets its versions once
--- (it is then their choice, which calls no operation, and each version is named by its set), and
+-- (it is then their choice, which calls no operation, and each version is named by its set), a
+-- version's round is written as a turn once (it then has its round of one row), and
 -- the identities make a function smaller. The identities are applied after the copies too: a
 -- function value a copy no longer reads is not made, whether or not another round follows.
 fn :: open calls MProgram (Sym => Int) RTarget => MProgram
-      open calls p arity tg =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> specialised program -> (x => versions given x tg) -> (x => simplified program x arity)) by (q => program key q)
+      open calls p arity tg =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> specialised program -> (x => versions given x tg) -> (x => wide turns x tg) -> (x => simplified program x arity)) by (q => program key q)
 
 -- Every function with its holders, the modes of the parameters read from the whole program; then
 -- the values the build knows to have one holder (16 R13).

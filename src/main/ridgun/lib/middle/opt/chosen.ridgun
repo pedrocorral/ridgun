@@ -21,16 +21,16 @@ import middle.lower.mir
 import middle.opt.callgraph
 import middle.opt.rounds
 
--- The program with only the variants the target may run: those of its processor that take one
--- group (FR-COMP-034 points 4 and 8; the variants of several groups need the turn of several rows).
--- A target with no processor keeps none, so each operation is its portable definition, opened as
--- any function.
+-- The program with only the variants the target may run: those of its processor (FR-COMP-034
+-- points 4 and 8). A variant of several groups is called by no function: a turn of that many rows
+-- opens it (`wide turns`, 16 R18). A target with no processor keeps none, so each operation is its
+-- portable definition, opened as any function.
 fn :: variants run MProgram RTarget => MProgram
       variants run p tg =  program of ((fns of p) filter (f => run here (tg_processor tg) (mfn_name f))) (mp_roots p)
 
 fn :: run here (Maybe Processor) MName => Bool
       run here c m =  m ->
-        | VariantOf _ _ d n => c == (Some d) and n == 1
+        | VariantOf _ _ d _ => c == (Some d)
         | otherwise => True
 
 -- Each function of the program as `versions at` gives it, then each copy of an operation for a set

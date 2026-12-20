@@ -247,11 +247,14 @@ fn :: processor by word String => Maybe Processor
 
 -- What an instruction needs of its processor (FR-COMP-034 point 2): a feature, which the runtime of
 -- that processor finds as one bit of one of the words it gives (`cpu word`: on x64, word 1 is
--- `cpuid` leaf 1 ecx and word 2 leaf 7 ebx; on arm64, word 1 is the capabilities the system gives,
+-- `cpuid` leaf 1 ecx and word 2 leaf 7 ebx with leaf 7 ecx in its upper half; on arm64, word 1 is
+-- the capabilities the system gives,
 -- AT_HWCAP), the level of the versions of the loops that holds it (`Some k`: a processor run as one
 -- of a lower level, RIDGUN_CPU, does not use it; `Nothing`: no level holds it, and it is used at
 -- every level above 2; FR-COMP-031 point 8, FR-COMP-034 point 4), and the name LLVM has for it.
-type CpuNeed = NeedAes | NeedPclmul | NeedSha | NeedArmAes | NeedArmPmull | NeedArmSha2
+-- `NeedVaesYmm` and `NeedVaesZmm` are VAES on the registers of 256 and of 512 bits: the bit of
+-- VAES, and the level that keeps those registers (3 for AVX, 4 for AVX-512).
+type CpuNeed = NeedAes | NeedPclmul | NeedSha | NeedVaesYmm | NeedVaesZmm | NeedArmAes | NeedArmPmull | NeedArmSha2
 
 type CpuFeature = feat_word: Int, feat_bit: Int, feat_level: Maybe Int, feat_llvm: String
 
@@ -259,23 +262,32 @@ fn :: need feature CpuNeed => CpuFeature
       need feature NeedAes =  CpuFeature 1 25 Nothing "+aes"
       need feature NeedPclmul =  CpuFeature 1 1 (Some 3) "+pclmul"
       need feature NeedSha =  CpuFeature 2 29 Nothing "+sha"
+      need feature NeedVaesYmm =  CpuFeature 2 41 (Some 3) "+vaes"
+      need feature NeedVaesZmm =  CpuFeature 2 41 (Some 4) "+vaes"
       need feature NeedArmAes =  CpuFeature 1 3 Nothing "+aes"
       need feature NeedArmPmull =  CpuFeature 1 4 Nothing "+aes"
       need feature NeedArmSha2 =  CpuFeature 1 6 Nothing "+sha2"
 
 -- The instructions of the processors a variant may name (`cpu aesenc`, FR-COMP-034 points 2 and 11):
 -- the name its maker gives it, its processor, how many operands it takes, the name the code
--- generator has for it, the feature it needs, the lanes it reads a group as (how many, of how many
+-- generator has for it, the features it needs, the lanes it reads a group as (how many, of how many
 -- bits: every operand that is a group, and its result, are as many bytes), and the operands that are
 -- numbers written in the instruction itself (immediates), each by its place and the bits of it the
--- instruction reads. It
+-- instruction reads, and its forms for several groups at once (FR-COMP-034 point 6): a variant
+-- `by g` names the instruction, and a turn of g rows runs it on g groups side by side. It
 -- holds no algorithm: only that the instruction exists. An instruction that is not here is added
 -- here. The variants for arm64 are declared so that a library may write them; no back end writes
 -- them yet.
-type CpuInstruction = instr_name: String, instr_on: Processor, instr_operands: Int, instr_code: String, instr_need: CpuNeed, instr_lanes: Int, instr_bits: Int, instr_imm: [(Int, Int)]
+type CpuInstruction = instr_name: String, instr_on: Processor, instr_operands: Int, instr_code: String, instr_needs: [CpuNeed], instr_lanes: Int, instr_bits: Int, instr_imm: [(Int, Int)], instr_wide: [InstrForm]
+
+-- A form of an instruction for g groups at once: g, the name the code generator has for it, and
+-- what it needs of the processor: every need of the instruction itself, so a version that runs the
+-- form runs the instruction on one group too (the rows a turn of g leaves), and its own. Its
+-- groups are g times as wide as those of the instruction.
+type InstrForm = form_groups: Int, form_code: String, form_needs: [CpuNeed]
 
 fn :: cpu instructions => [CpuInstruction]
-      cpu instructions =  [CpuInstruction "aesenc" OnX64 2 "aesni.aesenc" NeedAes 2 64 [], CpuInstruction "aesenclast" OnX64 2 "aesni.aesenclast" NeedAes 2 64 [], CpuInstruction "aesdec" OnX64 2 "aesni.aesdec" NeedAes 2 64 [], CpuInstruction "aesdeclast" OnX64 2 "aesni.aesdeclast" NeedAes 2 64 [], CpuInstruction "aesimc" OnX64 1 "aesni.aesimc" NeedAes 2 64 [], CpuInstruction "sha256rnds2" OnX64 3 "sha256rnds2" NeedSha 4 32 [], CpuInstruction "sha256msg1" OnX64 2 "sha256msg1" NeedSha 4 32 [], CpuInstruction "sha256msg2" OnX64 2 "sha256msg2" NeedSha 4 32 [], CpuInstruction "pclmulqdq" OnX64 3 "pclmulqdq" NeedPclmul 2 64 [(2, 17)], CpuInstruction "aese" OnArm64 2 "crypto.aese" NeedArmAes 16 8 [], CpuInstruction "aesd" OnArm64 2 "crypto.aesd" NeedArmAes 16 8 [], CpuInstruction "aesmc" OnArm64 1 "crypto.aesmc" NeedArmAes 16 8 [], CpuInstruction "aesimc" OnArm64 1 "crypto.aesimc" NeedArmAes 16 8 [], CpuInstruction "sha256h" OnArm64 3 "crypto.sha256h" NeedArmSha2 4 32 [], CpuInstruction "sha256h2" OnArm64 3 "crypto.sha256h2" NeedArmSha2 4 32 [], CpuInstruction "sha256su0" OnArm64 2 "crypto.sha256su0" NeedArmSha2 4 32 [], CpuInstruction "sha256su1" OnArm64 3 "crypto.sha256su1" NeedArmSha2 4 32 [], CpuInstruction "pmull" OnArm64 2 "neon.pmull64" NeedArmPmull 2 64 []]
+      cpu instructions =  [CpuInstruction "aesenc" OnX64 2 "aesni.aesenc" [NeedAes] 2 64 [] [InstrForm 2 "aesni.aesenc.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.aesenc.512" [NeedAes, NeedVaesZmm]], CpuInstruction "aesenclast" OnX64 2 "aesni.aesenclast" [NeedAes] 2 64 [] [InstrForm 2 "aesni.aesenclast.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.aesenclast.512" [NeedAes, NeedVaesZmm]], CpuInstruction "aesdec" OnX64 2 "aesni.aesdec" [NeedAes] 2 64 [] [InstrForm 2 "aesni.aesdec.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.aesdec.512" [NeedAes, NeedVaesZmm]], CpuInstruction "aesdeclast" OnX64 2 "aesni.aesdeclast" [NeedAes] 2 64 [] [InstrForm 2 "aesni.aesdeclast.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.aesdeclast.512" [NeedAes, NeedVaesZmm]], CpuInstruction "aesimc" OnX64 1 "aesni.aesimc" [NeedAes] 2 64 [] [], CpuInstruction "sha256rnds2" OnX64 3 "sha256rnds2" [NeedSha] 4 32 [] [], CpuInstruction "sha256msg1" OnX64 2 "sha256msg1" [NeedSha] 4 32 [] [], CpuInstruction "sha256msg2" OnX64 2 "sha256msg2" [NeedSha] 4 32 [] [], CpuInstruction "pclmulqdq" OnX64 3 "pclmulqdq" [NeedPclmul] 2 64 [(2, 17)] [], CpuInstruction "aese" OnArm64 2 "crypto.aese" [NeedArmAes] 16 8 [] [], CpuInstruction "aesd" OnArm64 2 "crypto.aesd" [NeedArmAes] 16 8 [] [], CpuInstruction "aesmc" OnArm64 1 "crypto.aesmc" [NeedArmAes] 16 8 [] [], CpuInstruction "aesimc" OnArm64 1 "crypto.aesimc" [NeedArmAes] 16 8 [] [], CpuInstruction "sha256h" OnArm64 3 "crypto.sha256h" [NeedArmSha2] 4 32 [] [], CpuInstruction "sha256h2" OnArm64 3 "crypto.sha256h2" [NeedArmSha2] 4 32 [] [], CpuInstruction "sha256su0" OnArm64 2 "crypto.sha256su0" [NeedArmSha2] 4 32 [] [], CpuInstruction "sha256su1" OnArm64 3 "crypto.sha256su1" [NeedArmSha2] 4 32 [] [], CpuInstruction "pmull" OnArm64 2 "neon.pmull64" [NeedArmPmull] 2 64 [] []]
 
 -- The words a variant writes after `on`, and the numbers of groups it takes at once (FR-COMP-034
 -- points 6 and 9); a group holds 1 to 64 elements of these words.
@@ -328,6 +340,21 @@ fn :: imm placed [(Int, Int)] Int => Bool
       imm placed [] _ =  False
       imm placed ((p, _):rest) k =  p == k or imm placed rest k
 
+-- The form of an instruction for g groups at once: for one group, the instruction itself; for
+-- more, the form it lists for g, when it has one.
+fn :: form for CpuInstruction Int => Maybe InstrForm
+      form for c g =
+        | g == 1 => Some (InstrForm 1 (instr_code c) (instr_needs c))
+        | otherwise => ((instr_wide c) filter (w => form_groups w == g)) ->
+          | (w:_) => Some w
+          | [] => Nothing
+
+-- Whether an instruction has a form for g groups at once.
+fn :: form held CpuInstruction Int => Bool
+      form held c g =  (form for c g) ->
+        | Some _ => True
+        | Nothing => False
+
 -- The bytes of a group an instruction reads and writes.
 fn :: instruction bytes CpuInstruction => Int
       instruction bytes c =  ((instr_lanes c) * (instr_bits c)) / 8
@@ -335,6 +362,18 @@ fn :: instruction bytes CpuInstruction => Int
 -- The spelling of the row of an instruction: the word `cpu` and its name.
 fn :: cpu spelling String => String
       cpu spelling name =  "cpu_" + name
+
+-- The instruction row k of the registry calls on processor c, as it is on groups of `bytes` bytes:
+-- the instruction itself on its own groups; on g times as many bytes, its form for g groups,
+-- read as one instruction of g times its lanes (FR-COMP-034 point 6: a variant `by g`, written
+-- for g rows); none where it has no such form.
+fn :: instruction at Processor Int Int => Maybe CpuInstruction
+      instruction at c k bytes =  (row instruction c k) ->
+        | Some i and bytes > 0 and (bytes % (instruction bytes i)) == 0 => (form for i (bytes / (instruction bytes i))) ->
+          | Some w => Some (i with instr_code = form_code w, instr_needs = form_needs w, instr_lanes = (instr_lanes i) * (form_groups w), instr_wide = [])
+          | Nothing => Nothing
+        | Some _ => Nothing
+        | Nothing => Nothing
 
 -- The instruction of processor c that row k of the registry calls, when it calls one.
 fn :: row instruction Processor Int => Maybe CpuInstruction
@@ -407,6 +446,18 @@ fn :: left decides ScalarOp => Maybe Bool
         | SClMul => Nothing
         | SClMulHi => Nothing
         | SOrder _ => Nothing
+
+-- The row of the registry of two operands carried out by scalar operation o: the first, as the
+-- registry is numbered (`rows numbered`). A stage that writes an operation of its own on words
+-- (16 R18, the test of a turn) names it so, never by its spelling.
+fn :: row carrying ScalarOp => Maybe Int
+      row carrying o =  carrying row at o (registry rows) 0
+
+fn :: carrying row at ScalarOp [Builtin] Int => Maybe Int
+      carrying row at o bs k =  bs ->
+        | (b:_) and (carried scalar (bi_carried b)) == (Some o) and (list len (template takes (bi_template b))) == 2 => Some k
+        | (_:rest) => carrying row at o rest (k + 1)
+        | [] => Nothing
 
 -- The row of the table of scalar operations registry row k is carried out by, when it is one.
 fn :: row scalar Int => Maybe ScalarOp

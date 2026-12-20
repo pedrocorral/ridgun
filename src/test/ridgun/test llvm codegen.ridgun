@@ -158,7 +158,12 @@ fn :: variants checked => Int
         ver = LFn (FnLink (VersionOf (OfSym (Sym 9)) held)) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 8 False, 2)) 2 (ElemWord 8 False, 2)) (on lanes (row spelled "cpu_aesenc") []) Nothing
         vir = module text (ll module (one entry) (linux x86) (Words [ver] []) [ver] [])
         e14 = assert true ((str contains vir "\"target-features\"=\"") and (str contains vir "+aes") and (str contains vir "+avx2") and (not (str contains vir "+avx512f")) and (not (str contains vir ".choose()")) and (str contains vir "@llvm.x86.aesni.aesenc(") and (not (str contains vir ("@llvm.trap()" + (char from code 10) + "  unreachable")))) "a version of a round is written once, told the features of the widest level its set holds (3, not 4) and of the instruction opened in it, which it writes as the instruction of the target's processor, never a trap (16 R18)"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14
+        wide = [FeatureMask 0 17, FeatureMask 1 33554432, FeatureMask 2 2199023255552]
+        zmm = LFn (FnLink (VersionOf (OfSym (Sym 9)) wide)) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 8 False, 8)) 2 (ElemWord 8 False, 8)) (on lanes (row spelled "cpu_aesenc") []) Nothing
+        zir = module text (ll module (one entry) (linux x86) (Words [zmm] []) [zmm] [])
+        e15 = assert true ((str contains zir "@llvm.x86.aesni.aesenc.512(<8 x i64>") and (str contains zir "+vaes") and (str contains zir "+aes") and (str contains zir "+avx512f") and (not (str contains zir "@llvm.x86.aesni.aesenc(<2 x i64>"))) "aesenc on eight lanes of 64 bits, four groups, is the form of VAES of 512 bits, and the version that holds it is told VAES, AES-NI and level 4 (FR-COMP-034 point 6)"
+        e16 = assert true ((instruction at OnX64 (row spelled "cpu_aesenc") 48) == Nothing and (instruction at OnX64 (row spelled "cpu_sha256rnds2") 32) == Nothing and ((instruction at OnX64 (row spelled "cpu_aesenc") 16) -> | Some i => (instr_code i) == "aesni.aesenc" and (instr_lanes i) == 2 | Nothing => False)) "an instruction on its own groups is itself; on three groups, or a form it does not list (sha256rnds2 on two), none"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
 
 -- The text that keeps the address of function s in the slot of a choice.
 fn :: kept address String => String

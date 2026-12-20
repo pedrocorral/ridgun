@@ -464,7 +464,7 @@ fn :: variant option Processor LFn => String [FeatureMask]
 
 -- The features LLVM is told a variant has: those of the instructions it names, each once.
 fn :: variant features Processor LFn => String
-      variant features c v =  features listed ((variant instructions c v) map (i => feat_llvm (need feature (instr_need i))))
+      variant features c v =  features listed (flat ((variant instructions c v) map (i => (instr_needs i) map (n => feat_llvm (need feature n)))))
 
 -- Features for LLVM, each once, in the order of their names.
 fn :: features listed [String] => String
@@ -480,16 +480,19 @@ fn :: level features (Maybe CpuVersion) => [String]
       level features Nothing =  []
 
 fn :: opened features (Maybe Processor) LFn => [String]
-      opened features (Some c) f =  (variant instructions c f) map (i => feat_llvm (need feature (instr_need i)))
+      opened features (Some c) f =  flat ((variant instructions c f) map (i => (instr_needs i) map (n => feat_llvm (need feature n))))
       opened features Nothing _ =  []
 
--- The instructions of processor c a function calls.
+-- The instructions of processor c a function calls, each as it is on the lanes of its slot: on more
+-- groups than one, its form for that many (a variant `by g` opened in a turn of g rows).
 fn :: variant instructions Processor LFn => [CpuInstruction]
-      variant instructions c v =  l sites (lfn_body v) (x => instruction site c x)
+      variant instructions c v =  l sites (lfn_body v) (x => instruction site c (lfn_lanes v) x)
 
-fn :: instruction site Processor LStmt => [CpuInstruction]
-      instruction site c x =  x ->
-        | Set _ (OnLanes (LanesCpu r) _) => maybe list (row instruction c r)
+fn :: instruction site Processor (KeyMap Int (MElem, Int)) LStmt => [CpuInstruction]
+      instruction site c lz x =  x ->
+        | Set k (OnLanes (LanesCpu r) _) => (key map find lz k) ->
+          | Some (el, n) => maybe list (instruction at c r (n * (element bytes el)))
+          | Nothing => []
         | otherwise => []
 
 fn :: ll stmts LlFrom LlMade [LStmt] => LlMade
@@ -554,7 +557,7 @@ fn :: ll set LlFrom LlMade Int LExpr => LlMade
 -- other, its operation.
 fn :: ll lanes LlFrom LlMade Int LaneOp [LOperand] => LlMade
       ll lanes t m k o xs =  (key map find (lx_lanes t) k, o, lx_cpu t) ->
-        | (Some l, LanesCpu r, Some c) => (row instruction c r) ->
+        | (Some l, LanesCpu r, Some c) => (instruction at c r ((second of pair l) * (element bytes (first of pair l)))) ->
           | Some i => ll put m (LlCpu k l i (xs map (x => ll lane t x)))
           | Nothing => ll dead m LlTrap
         | (Some _, LanesCpu _, Nothing) => ll dead m LlTrap
