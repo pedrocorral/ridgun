@@ -25,6 +25,9 @@
 #   errors, context: an operand of an instruction of another size does not build (point 9); the
 #                    message names the operation, the operand, the bytes and lanes, and is held by
 #                    the variant ("variant 1 of the function 'mix'");
+#   result (16 R18): the round `marks` calls the operation, so it has a copy for each set of features
+#                    (`rg_p_u0.…`, its round `rg_p_ru0.…`), chosen before the round (`rg_cpu_holds`), the variant of the set
+#                    in each copy: the lines under each RIDGUN_CPU are those of the variant chosen;
 #   speed, memory:   n calls of the operation: the instructions grow as n (tests/runtime/growth.sh):
 #                    the features are found once and a call reads one word; the IR calls the word of
 #                    features (`rg_cpu_word`) only in the functions of the choices (`.choose`), which
@@ -88,6 +91,11 @@ if RIDGUN_KEEP_IR="$tmp/marks.ll" timeout 300 "$ridgunc" build marks.ridgun -o m
     ok "the word of features is read only by the choices, which the start makes before main: a call of the operation calls nothing of the runtime"
   else
     bad "a function other than a choice reads the word of features, or the start makes no choice: '$outside'"
+  fi
+  if grep -q 'call i64 @rg_cpu_holds(' marks.ll && grep -Eq '^define [a-z]* *i64 @rg_p_r?u0\.' marks.ll; then
+    ok "the round that calls the operation has a copy for each set of features, chosen before the round on the words of features (16 R18)"
+  else
+    bad "the IR of the markers has no copy of the round or no choice of it (rg_cpu_holds)"
   fi
   got=$(timeout 60 ./marks 2>&1)
   want="2000011 2000014

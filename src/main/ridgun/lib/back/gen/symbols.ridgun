@@ -50,6 +50,7 @@ fn :: mname code MName => String
         | ForFunction g j h n => "f{j}.{n}." + (mname code g) + (mname code h)
         | RoundOf g => "r" + (mname code g)
         | ValueOf g => "w" + (mname code g)
+        | VersionOf g j _ => "u{j}." + (mname code g)
 
 -- The bytes after the start of the data where the value lies: a block of the pool lies after its
 -- count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it);

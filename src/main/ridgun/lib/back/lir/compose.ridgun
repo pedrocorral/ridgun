@@ -114,6 +114,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | ForFunction g j h n => ForFunction (mname renamed r keys g) j (mname renamed r keys h) n
         | RoundOf g => RoundOf (mname renamed r keys g)
         | ValueOf g => ValueOf (mname renamed r keys g)
+        | VersionOf g j fs => VersionOf (mname renamed r keys g) j fs
 
 -- The name of a constructor block of the pool points at the entry of its name text.
 fn :: pool renamed (KeyMap Int Int) PoolItem => PoolItem

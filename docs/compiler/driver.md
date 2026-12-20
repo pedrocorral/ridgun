@@ -2,7 +2,7 @@
 
 The commands that build (design 02, 01 S2): only `driver/` reads files, the clock and the environment, and runs outside tools. `pipeline` runs the line of stages (`stages`), refuses what the target lacks, and writes the executable by the generators of the row of the target: LLVM (the IR in parts by the graph of calls, each part compiled by `llc` and kept in the cache, linked with the object of the runtime), the encoder of the compiler (no outside tool), or the module of wasm32. `cache` keeps the built executables, `jobs` finds and runs the outside tools and keeps the objects of the parts, `settings` reads what a build is asked from the environment once, `dumps` prints each stage for `ridgunc dump`, `report` prints the diagnostics, `lints` runs the lints.
 
-## `lib/driver/pipeline.ridgun` (469 lines)
+## `lib/driver/pipeline.ridgun` (466 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -26,42 +26,41 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `main params` | 163 | The number of parameters of the functions that carry the link name of `main`. |
 | `build by first` | 171 | The first generator of the row whose tools are there makes the code. LLVM passed over for a missing tool is said once, naming the tools (FR-COMP-043 AC-2); a program with processor operations is not built without LLVM (AC-3). |
 | `build without tools` | 181 | Handles a build when some LLVM tools are missing: an error if they are required, otherwise a note and a build with the compiler's own encoder. |
-| `has processor ops` | 196 | A program with a variant of a function for a processor (`arch ::`, FR-COMP-034). |
-| `is variant link` | 205 | Whether a link name is the constructor of a variant. |
-| `build by encoder` | 216 | Builds with the x86-64 encoder of the compiler, refusing programs with processor operations. |
-| `encoded and written` | 219 | Encodes and links the image of the program, timing it, and writes the file. |
-| `encoded image` | 228 | The object of the program and the object of the runtime, linked where the script of `ld` loads a program, starting where the runtime starts. |
-| `image written` | 234 | Writes the executable bytes of a linked image and sets them executable, or says the link faults and returns 1. |
-| `build by wasm` | 246 | The module of the program: the runtime of wasm32 with the program put into it (back/out/wasm). |
-| `module written` | 253 | Writes the bytes of a WebAssembly module to a file, or says its faults and returns 1. |
-| `build with tools` | 264 | Writes the LLVM IR parts of the program and builds them with the tools found. |
-| `build parts` | 271 | Keeps the IR texts when asked and builds them in a work folder, or reports an internal error when the walk of the calls failed. |
-| `kept ir` | 281 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. |
-| `build in folder` | 285 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
-| `objects linked` | 301 | Links the objects into the output, or says an error when any part failed to compile. |
-| `linker status` | 308 | The status of the link: sets the output executable when the linker succeeded, otherwise says an error and returns 1. |
-| `chmod said` | 314 | 0 when the change of mode succeeded, otherwise 1. |
-| `part texts` | 323 | The IR of each part: the data of the pool first, then the parts of the functions; the part that holds `main` holds the start the runtime calls. `Nothing` only when the walk of the graph of calls broke its own rule. |
-| `start beside` | 335 | The program start function for a main when the main is among the given functions, otherwise nothing. |
-| `program parts` | 346 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
-| `fn edges` | 354 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
-| `stmt links` | 359 | The code and data a statement names. |
-| `operand links` | 379 | The link names that a list of operands refer to. |
-| `operand link` | 382 | The link name an operand takes the address of, if any. |
-| `packed parts` | 388 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
-| `part step` | 391 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
-| `part cut` | 396 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
-| `ends part` | 401 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
-| `part weight` | 410 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
-| `parts closed` | 413 | The finished parts plus the pending one when it is not empty. |
-| `build shared library` | 423 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
-| `shared source` | 430 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
-| `shared refused` | 439 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
-| `write rglib file` | 447 | Reads a source file and writes its library file. |
-| `rglib text` | 450 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 462 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 468 | The header lines of a library file: format, compiler name and number of functions. |
-| `portable words` | 202 | The words of a program for a generator that writes no variant for a processor: every variant left out, so the table of variants is empty and each operation runs its portable definition, which every target has (FR-COMP-034 point 8; 06, `arch ::`). |
+| `has processor ops` | 197 | A program with processor code: a variant of a function for a processor (`arch ::`, FR-COMP-034), or a version of a round written for a set of features, into which variants are opened (16 R18); asked for x86_64-linux, it needs the tools of LLVM. |
+| `is processor link` | 200 | Whether a link names processor code: a variant, or a function written for a set of features (`set written for`). |
+| `build by encoder` | 213 | Builds with the x86-64 encoder of the compiler, refusing programs with processor operations. |
+| `encoded and written` | 216 | Encodes and links the image of the program, timing it, and writes the file. |
+| `encoded image` | 225 | The object of the program and the object of the runtime, linked where the script of `ld` loads a program, starting where the runtime starts. |
+| `image written` | 231 | Writes the executable bytes of a linked image and sets them executable, or says the link faults and returns 1. |
+| `build by wasm` | 243 | The module of the program: the runtime of wasm32 with the program put into it (back/out/wasm). |
+| `module written` | 250 | Writes the bytes of a WebAssembly module to a file, or says its faults and returns 1. |
+| `build with tools` | 261 | Writes the LLVM IR parts of the program and builds them with the tools found. |
+| `build parts` | 268 | Keeps the IR texts when asked and builds them in a work folder, or reports an internal error when the walk of the calls failed. |
+| `kept ir` | 278 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. |
+| `build in folder` | 282 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
+| `objects linked` | 298 | Links the objects into the output, or says an error when any part failed to compile. |
+| `linker status` | 305 | The status of the link: sets the output executable when the linker succeeded, otherwise says an error and returns 1. |
+| `chmod said` | 311 | 0 when the change of mode succeeded, otherwise 1. |
+| `part texts` | 320 | The IR of each part: the data of the pool first, then the parts of the functions; the part that holds `main` holds the start the runtime calls. `Nothing` only when the walk of the graph of calls broke its own rule. |
+| `start beside` | 332 | The program start function for a main when the main is among the given functions, otherwise nothing. |
+| `program parts` | 343 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
+| `fn edges` | 351 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
+| `stmt links` | 356 | The code and data a statement names. |
+| `operand links` | 376 | The link names that a list of operands refer to. |
+| `operand link` | 379 | The link name an operand takes the address of, if any. |
+| `packed parts` | 385 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
+| `part step` | 388 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
+| `part cut` | 393 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
+| `ends part` | 398 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
+| `part weight` | 407 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
+| `parts closed` | 410 | The finished parts plus the pending one when it is not empty. |
+| `build shared library` | 420 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
+| `shared source` | 427 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
+| `shared refused` | 436 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
+| `write rglib file` | 444 | Reads a source file and writes its library file. |
+| `rglib text` | 447 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 459 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 465 | The header lines of a library file: format, compiler name and number of functions. |
 
 ## `lib/driver/cache.ridgun` (57 lines)
 
@@ -133,7 +132,7 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `caches of` | 42 | The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none. |
 | `kept in` | 48 | The folder `sub` of the caches, or "" when the build keeps nothing. |
 
-## `lib/driver/dumps.ridgun` (224 lines)
+## `lib/driver/dumps.ridgun` (225 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -149,20 +148,20 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `front text` | 119 | The printed text of every function of the front line, one per line. |
 | `types dump` | 124 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
 | `checks dump` | 132 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
-| `optimised dump` | 142 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
-| `optimised out` | 145 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
-| `past front` | 155 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
-| `laid dump` | 165 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
-| `laid out` | 168 | The text of stage 9 of a program the front and stage 6 take. |
-| `table dump` | 177 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
-| `repr dump` | 183 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
-| `lowered dump` | 188 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
-| `lowered out` | 191 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
-| `ir dump` | 198 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
-| `ir out` | 201 | The IR of a program the front and stage 6 take. |
-| `ir text of` | 206 | The LLVM IR text of a program for the Linux x86-64 target. |
-| `encoder dump` | 217 | Stage 10 by the encoder: the instructions of each function. |
-| `encoder out` | 220 | The instructions of a program the front and stage 6 take. |
+| `optimised dump` | 143 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
+| `optimised out` | 146 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
+| `past front` | 156 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
+| `laid dump` | 166 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
+| `laid out` | 169 | The text of stage 9 of a program the front and stage 6 take. |
+| `table dump` | 178 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
+| `repr dump` | 184 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
+| `lowered dump` | 189 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
+| `lowered out` | 192 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
+| `ir dump` | 199 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
+| `ir out` | 202 | The IR of a program the front and stage 6 take. |
+| `ir text of` | 207 | The LLVM IR text of a program for the Linux x86-64 target. |
+| `encoder dump` | 218 | Stage 10 by the encoder: the instructions of each function. |
+| `encoder out` | 221 | The instructions of a program the front and stage 6 take. |
 
 ## `lib/driver/report.ridgun` (44 lines)
 

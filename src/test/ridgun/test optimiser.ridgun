@@ -27,7 +27,14 @@
 -- holders of a block a tensor holds (E363), a value stored where it stays (E390), `::` taking both
 -- operands (E362), the parts read first and given up (E395), the parts outliving a value given away
 -- (E401), and an internal error of the verifier of M said at its declaration (E320).
--- Not covered here: the speed of the rewrites (E395, E402: the cases of perf time them).
+-- `versions` (16 R18, §5): a round that calls an operation of two variants gets one copy for each
+-- set of features (five here: each variant, levels 4 and 3, none), never more, the variant of the
+-- set opened in its copy and the choice before the round on the words of features (`cpu_holds`);
+-- a call of an operation outside any round stays a call through the start's choice, and a program
+-- whose rounds call no operation has no versions; stage 8 keeps only the variants its target runs.
+-- Not covered here: the speed of the rewrites (E395, E402: the cases of perf time them). Of `versions`: the speed
+-- and the results of each copy (tests/runtime/run-arch-variants.sh, run-arch-speed.sh), and two
+-- operations whose sets do not hold one another, which 16 R18 does not give.
 import common.id
 import common.span
 import common.diag
@@ -38,6 +45,9 @@ import common.map
 import middle.lower.mir
 import middle.opt.counts
 import middle.opt.callgraph
+import middle.opt.chosen
+import common.target
+import common.builtins
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -324,6 +334,18 @@ fn :: main => ()
         e87 = prints count "8" (small written) "shape size 0 " 1 "the sizes of a tensor written in place are read once: the loop that writes it at the element proved them for the writes after it (sizes carried, E508)"
         e88 = lacks "8" (small written) "shape size 0 l1" "a tensor checked to have the sizes of a loop is not read again where it is written (sizes learned, E508)"
         e89 = prints count "8" (small written) "shape sizes [" 1 "a check of sizes the body knows is gone: only the first write checks the tensor it reads (sizes carried, E508)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89
+        round = case text "tensors/arch_a_round_that_calls_an_operation_runs_a_copy_for_each_set_of_features"
+        e90 = shows "8" round "rounds _ _ _ _/version0" "a round that calls an operation of two variants gets a copy for the set of its first variant (16 R18, versions)"
+        e91 = shows "8" round "rounds _ _ _ _/version4" "a copy for each set: the variant of AES-NI, the variant of no instruction, levels 4 and 3, none (16 R18)"
+        e92 = lacks "8" round "rounds _ _ _ _/version5" "one copy for each set, never one for each product of sets (16 R18)"
+        e93 = shows "8" round "call entry161 [1 33554432]" "the choice tries the set of the variant of AES-NI on its word (word 1, bit 25) before the round (16 R18, `cpu_holds`)"
+        e94 = lacks "8" round "call aes round _ _ _/variant0 [" "the variant of AES-NI is opened in the copy of its set: no call of it is left (16 R18)"
+        e95 = shows "8" (case text "tensors/arch_portable_definition") "call mix _ _ [" "a call of an operation outside any round stays a call through the choice the start made (16 R18)"
+        e96 = lacks "8" (case text "tensors/arch_portable_definition") "/version" "a program whose operations no round calls has no versions (16 R18)"
+        ops = program of [MFn (OfSym (Sym 1)) [] WordUnit (Ret NoValue) True, MFn (VariantOf (Sym 1) 0 OnArm64 1) [] WordUnit (Ret NoValue) True, MFn (VariantOf (Sym 1) 1 OnX64 4) [] WordUnit (Ret NoValue) True, MFn (VariantOf (Sym 1) 2 OnX64 1) [] WordUnit (Ret NoValue) True] [OfSym (Sym 1)]
+        e97 = check (((fns of (variants run ops (linux x86))) map (f => mfn_name f)) == [OfSym (Sym 1), VariantOf (Sym 1) 2 OnX64 1]) "x86-64 keeps the variant of its processor that takes one group; one for arm64 and one of four groups are left out (16 R18, variants run)"
+        e98 = check (((fns of (variants run ops (wasm wasi))) map (f => mfn_name f)) == [OfSym (Sym 1)]) "a target with no processor keeps no variant: each operation is its portable definition (FR-COMP-034 point 8)"
+        e99 = check (list len (processor variants (variants run ops (linux x86)) (OfSym (Sym 1))) == 1) "the variant the target runs is found after the ones it left out: the variants of a symbol are found by one key, in the order written, whatever places are missing (16 R18)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"

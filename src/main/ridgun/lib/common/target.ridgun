@@ -12,6 +12,8 @@
 
 module :: target
 
+import common.map
+import common.compose
 import common.builtins
 
 -- What makes the code of a target: LLVM (its tools found on PATH), the x86-64 encoder of the
@@ -33,7 +35,7 @@ type FeatureMask = mask_word: Int, mask_bits: Int
 -- A version of the code of a function for the processors that have some instructions more: its
 -- level, what it needs of the processor, and the features LLVM is told they have (FR-COMP-031 point
 -- 8). The runtime runs the highest version the processor has.
-type CpuVersion = ver_level: Int, ver_needs: [FeatureMask], ver_features: String
+type CpuVersion = ver_level: Int, ver_needs: [FeatureMask], ver_features: [String]
 
 -- A row: its name, the LLVM triple and data layout of its processor, its generators in the order a
 -- build tries them (the first whose tools are there makes the code), what its system lacks, the
@@ -77,7 +79,7 @@ fn :: real rows => [ScalarRow]
 -- The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2),
 -- AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has.
 fn :: x86 versions => [CpuVersion]
-      x86 versions =  [CpuVersion 2 [] "", CpuVersion 3 [level mask 3] "+avx,+avx2,+bmi,+bmi2,+fma,+popcnt,+sse4.2,+pclmul", CpuVersion 4 [level mask 4] "+avx,+avx2,+bmi,+bmi2,+fma,+popcnt,+sse4.2,+pclmul,+avx512f,+avx512bw,+avx512dq,+avx512vl"]
+      x86 versions =  [CpuVersion 2 [] [], CpuVersion 3 [level mask 3] ["+avx", "+avx2", "+bmi", "+bmi2", "+fma", "+popcnt", "+sse4.2", "+pclmul"], CpuVersion 4 [level mask 4] ["+avx", "+avx2", "+bmi", "+bmi2", "+fma", "+popcnt", "+sse4.2", "+pclmul", "+avx512f", "+avx512bw", "+avx512dq", "+avx512vl"]]
 
 -- The bit of word 0 that says the code of level k may run.
 fn :: level mask Int => FeatureMask
@@ -86,6 +88,41 @@ fn :: level mask Int => FeatureMask
 -- The bit of word 0 that says the variants of `arch` functions may run.
 fn :: variants mask => FeatureMask
       variants mask =  FeatureMask 0 1
+
+-- What instructions need of the processor (FR-COMP-034 point 4): that variants may run, and the
+-- feature of each with the level that holds it (ASSUMPTIONS A185), the bits of one word joined. The
+-- needs of a variant: the middle reads its instructions in M to choose a version of a round, the
+-- writer of LLVM in L to choose at start.
+fn :: instruction needs [CpuInstruction] => [FeatureMask]
+      instruction needs is =  masks joined ([variants mask] :: (flat (is map (i => feature masks (need feature (instr_need i))))))
+
+fn :: feature masks CpuFeature => [FeatureMask]
+      feature masks x =  [FeatureMask (feat_word x) (1 shl (feat_bit x))] :: (level masks (feat_level x))
+
+fn :: level masks (Maybe Int) => [FeatureMask]
+      level masks (Some k) =  [level mask k]
+      level masks Nothing =  []
+
+fn :: masks joined [FeatureMask] => [FeatureMask]
+      masks joined ms =  (key map pairs (ms fold (acc m => key map put acc (mask_word m) (bits joined (mask_bits m) (key map find acc (mask_word m)))) MapEmpty)) map (kb => FeatureMask (place index kb) (place item kb))
+
+fn :: bits joined Int (Maybe Int) => Int
+      bits joined b (Some a) =  a or b
+      bits joined b Nothing =  b
+
+-- Whether a set of features holds every need: the bits of each in the mask of its word (16 R18).
+fn :: needs within [FeatureMask] [FeatureMask] => Bool
+      needs within ns fs =  list every ns (n => list any fs (f => mask held f n))
+
+fn :: mask held FeatureMask FeatureMask => Bool
+      mask held f n =  (mask_word f) == (mask_word n) and ((mask_bits f) and (mask_bits n)) == (mask_bits n)
+
+-- The widest level a set of features holds (16 R18: the loops of a version are written for it):
+-- the versions are in order, the widest last.
+fn :: level within [CpuVersion] [FeatureMask] => Maybe CpuVersion
+      level within vs fs =  (list reverse (vs filter (v => needs within (ver_needs v) fs))) ->
+        | (v:_) => Some v
+        | [] => Nothing
 
 fn :: linux x86 layout => String
       linux x86 layout =  "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"

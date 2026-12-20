@@ -137,7 +137,7 @@ fn :: build loaded BuildOptions Bool RTarget String (Out [Loaded]) Int => Int
 fn :: build checked BuildOptions RTarget String FrontLine Facts Int => Int
       build checked opts tg out tl facts 0 =
         t0 = timing.now
-        wl = words line tl facts
+        wl = words line tg tl facts
         phase time "stages 7 to 9" t0 timing.now
         build words opts tg out tl wl
       build checked _ _ _ _ _ status =  status
@@ -191,30 +191,27 @@ fn :: build without tools RTarget String WordsLine LinkName [Generator] [String]
           echo ("[ridgunc llvm] Note: not found: " + tools + ". The program is built with the x86-64 encoder of the compiler, without LLVM.")
           build by encoder out wl m
 
--- A program with a variant of a function for a processor (`arch ::`, FR-COMP-034): asked for
--- x86_64-linux, it needs the tools of LLVM (FR-COMP-043 AC-3).
+-- A program with processor code: a variant of a function for a processor (`arch ::`, FR-COMP-034),
+-- or a version of a round written for a set of features, into which variants are opened (16 R18).
+-- Asked for x86_64-linux, it needs the tools of LLVM (FR-COMP-043 AC-3).
 fn :: has processor ops Words => Bool
-      has processor ops ws =  list any (words_fns ws) (f => is variant link (lfn_name f))
+      has processor ops ws =  list any (words_fns ws) (f => is processor link (lfn_name f))
 
--- The words of a program for a generator that writes no variant for a processor: every variant left
--- out, so the table of variants is empty and each operation runs its portable definition, which
--- every target has (FR-COMP-034 point 8; 06, `arch ::`).
-fn :: portable words WordsLine => WordsLine
-      portable words wl =  wl with wl_words = ((wl_words wl) with words_fns = (words_fns (wl_words wl)) filter (f => not (is variant link (lfn_name f))))
-
-fn :: is variant link LinkName => Bool
-      is variant link l =  l ->
+fn :: is processor link LinkName => Bool
+      is processor link l =  l ->
         | FnLink (VariantOf _ _ _ _) => True
-        | FnLink _ => False
+        | FnLink m => (set written for m) ->
+          | Some _ => True
+          | Nothing => False
         | ClosureLink _ => False
-        | LoopIn g _ => is variant link g
+        | LoopIn g _ => is processor link g
         | PoolLink _ => False
         | Unlaid _ => False
 
 -- ── The build by the encoder (FR-COMP-043) ──
 
 fn :: build by encoder String WordsLine LinkName => Int
-      build by encoder out wl m =  encoded and written out (portable words wl) m
+      build by encoder out wl m =  encoded and written out wl m
 
 fn :: encoded and written String WordsLine LinkName => Int
       encoded and written out wl m =
@@ -246,7 +243,7 @@ fn :: image written String Linked => Int
 fn :: build by wasm String WordsLine LinkName => Int
       build by wasm out wl m =
         t0 = timing.now
-        got = module of program (rt module bytes) (wl_entries wl) (wl_words (portable words wl)) m
+        got = module of program (rt module bytes) (wl_entries wl) (wl_words wl) m
         phase time "write the module" t0 timing.now
         module written out got
 

@@ -16,6 +16,7 @@ import common.map
 import common.diag
 import common.compose
 import common.builtins
+import common.target
 import front.check.matrix
 
 -- Where a value lives: the node of T that makes it, a local of the function, part k of the value
@@ -58,8 +59,11 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- step of several parameters is given one message (`PackedIn`), which opens the message: a name of
 -- its own, as the node has the number of the value it packs (FR-COMP-009 point 1). The code of an
 -- operation reached as a function value (`ValueOf m`, 16 R8, ASSUMPTIONS A189): it takes and gives
--- the blocks a function value takes and gives, and calls m with their lanes.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName
+-- the blocks a function value takes and gives, and calls m with their lanes. The copy of a round
+-- for one set of features of the target, arm j of the choice of its copies (`VersionOf m j fs`:
+-- stage 8, 16 R18): the set is in the name, as the calls of operations opened into the copy later
+-- are sent by it and the back end writes the copy for the widest level it holds.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName Int [FeatureMask]
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -619,6 +623,21 @@ fn :: mname text (Sym => String) MName => String
       mname text name (ForFunction g j m n) =  "{mname text name g}/for{j}.{n} {mname text name m}"
       mname text name (RoundOf g) =  "{mname text name g}/round"
       mname text name (ValueOf g) =  "{mname text name g}/value"
+      mname text name (VersionOf g j _) =  "{mname text name g}/version{j}"
+
+-- The set of features a function is written for (16 R18): that of the version it is or is made
+-- from; none for the rest.
+fn :: set written for MName => Maybe [FeatureMask]
+      set written for m =  m ->
+        | VersionOf _ _ fs => Some fs
+        | RoundOf g => set written for g
+        | ForFunction g _ _ _ => set written for g
+        | OfSym _ => Nothing
+        | LambdaIn _ _ => Nothing
+        | PackedIn _ _ => Nothing
+        | IdemCode _ => Nothing
+        | VariantOf _ _ _ _ => Nothing
+        | ValueOf _ => Nothing
 
 -- What a map is printed to write back.
 fn :: back text Back => String
@@ -1229,4 +1248,5 @@ fn :: name sym MName => Sym
         | ForFunction g _ _ _ => name sym g
         | RoundOf g => name sym g
         | ValueOf g => name sym g
+        | VersionOf g _ _ => name sym g
 

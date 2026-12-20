@@ -18,12 +18,13 @@
 --               the slot of the choice and calls it, with no call of the runtime (06); the choice a
 --               word of the module and a function that reads the words of features (`cpu word`),
 --               tests the masks of each variant of x64 of one group in the order written, else keeps
---               the portable definition, and that the start calls before `main`; a variant of arm64 and one of four
---               groups are not written; the variant told the feature of its instruction; the
+--               the portable definition, and that the start calls before `main`; each variant
+--               written once (stage 8 leaves out those the target does not run, 16 R18: test
+--               optimiser); the variant told the feature of its instruction; the
 --               instruction the intrinsic of LLVM that names it, called on the vectors of its lanes
 --               and declared once, with no call of the runtime (ASSUMPTIONS A186); an immediate the
 --               number written in the source as an `i8`; a feature a level holds needs that level
---               (A185); a target with no processor writes no variant and no choice;
+--               (A185); a target with no processor writes no choice;
 --   lanes (ASSUMPTIONS A186, FINDINGS E501): a slot of lanes an `alloca` of its vector type; a row
 --               read whole as one load of the vector; lanes stored as one store; a row of the table
 --               on the vectors (an addition, a rotation by the funnel shift declared once), one LLVM
@@ -129,23 +130,21 @@ fn :: variants checked => Int
       variants checked =
         sym = symbol of link (fn named 7)
         f = LFn (fn named 7) 1 2 MapEmpty MapEmpty [Return (FromSlot 0)] Nothing
-        arm = variant fn 7 0 OnArm64 1 [Return (Imm 3)]
-        wide = variant fn 7 1 OnX64 4 [Return (Imm 4)]
         aes = variant fn 7 2 OnX64 1 (on lanes (row spelled "cpu_aesenc") [])
         bare = variant fn 7 3 OnX64 1 [Return (FromSlot 0)]
         g = LFn (fn named 8) 1 2 MapEmpty MapEmpty [Return (FromSlot 0)] Nothing
         polyprod = variant fn 8 0 OnX64 1 (on lanes (row spelled "cpu_pclmulqdq") [Imm 17])
-        fs = [f, arm, wide, aes, bare, g, polyprod]
+        fs = [f, aes, bare, g, polyprod]
         ir = module text (ll module (one entry) (linux x86) (Words fs []) fs [])
         e1 = assert true ((str contains ir ("define tailcc i64 @" + sym + ".portable(i64 %a0)")) and (str contains ir ("define tailcc i64 @" + sym + "(i64 %a0)"))) "the portable definition has its own symbol and the symbol is the choice"
         e2 = assert true ((str contains ir "@rg_cpu_word(i64 0)") and (str contains ir "@rg_cpu_word(i64 1)") and (str contains ir "33554432")) "the choice reads word 0 (variants may run) and word 1 for the bit of AES-NI (25)"
-        e3 = assert true (((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name arm)) + "(")) == 0) and ((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name wide)) + "(")) == 0)) "a variant of arm64 and one of four groups are not written on x86-64"
+        e3 = assert true (((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")) == 1) and ((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name bare)) + "(")) == 1)) "each variant is written once, under its own symbol (stage 8 left only those the target runs, 16 R18)"
         e4 = assert true ((str contains ir ("@" + (symbol of link (lfn_name aes)) + "(i64 %a0) nounwind \"target-features\"=\"+aes\"")) and (str contains ir ("define tailcc i64 @" + (symbol of link (lfn_name bare)) + "(i64 %a0) nounwind " + (char from code 123)))) "the variant is told the feature of its instruction, one with no instruction none"
         e5 = assert true ((str contains ir "= call <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64> %v") and ((times in ir "declare <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64>, <2 x i64>)") == 1) and (not (str contains ir "rg_cpu_aesenc"))) "the instruction is the intrinsic that names it, on the vectors of its lanes, declared once, and no entry"
         e6 = assert true ((seen first ir (kept address (symbol of link (lfn_name aes)))) < (seen first ir (kept address (symbol of link (lfn_name bare)))) and (seen first ir (kept address (symbol of link (lfn_name bare)))) < (seen first ir (kept address (sym + ".portable")))) "the variants are tried in the order written, the portable definition last"
         e7 = assert true ((str contains ir ", i8 17)") and (not (str contains ir "switch i64")) and (str contains ir "declare <2 x i64> @llvm.x86.pclmulqdq(<2 x i64>, <2 x i64>, i8)")) "an immediate is the number written in the source, as an i8"
-        nowhere = module text (ll module (one entry) (wasm wasi) (Words fs []) fs [])
-        e8 = assert true ((not (str contains nowhere ".portable")) and (not (str contains nowhere "rg_cpu_word")) and ((times in nowhere ("define tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")) == 0) and (str contains nowhere ("define tailcc i64 @" + sym + "(i64 %a0)"))) "a target with no processor writes no variant and no choice"
+        nowhere = module text (ll module (one entry) (wasm wasi) (Words [f, g] []) [f, g] [])
+        e8 = assert true ((not (str contains nowhere ".portable")) and (not (str contains nowhere "rg_cpu_word")) and (str contains nowhere ("define tailcc i64 @" + sym + "(i64 %a0)"))) "a target with no processor gets no variant from stage 8 and writes no choice: the function is its portable definition"
         opened = seen first ir ("define tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")
         defn = str slice ir opened (seen first ir ("define tailcc i64 @" + (symbol of link (lfn_name bare)) + "("))
         e9 = assert true ((not (str contains defn "call i64 @")) and (str contains defn "%l1 = alloca <2 x i64>, align 16") and (str contains defn "load <2 x i64>, ptr %q") and (str contains defn "store <2 x i64> %x")) "the variant reads its group as one vector, stores the lanes of the instruction as one, and calls nothing of the runtime"
@@ -155,7 +154,11 @@ fn :: variants checked => Int
         e12 = assert true ((str contains ir ("@" + sym + ".portable.chosen = internal global i64 0, align 8")) and (str contains ir ("define i64 @" + sym + ".portable.choose()"))) "the choice is a word of the module and a function that fills it"
         started = fn text (tg_part_bits (linux x86)) (program start (fn named 9) [sym + ".portable"])
         e13 = assert true ((seen first started ("call i64 @" + sym + ".portable.choose()")) < (seen first started ("tail call tailcc i64 @" + (symbol of link (fn named 9)) + "()"))) "the start makes the choice before it calls main"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
+        held = [FeatureMask 0 9, FeatureMask 1 33554432]
+        ver = LFn (FnLink (VersionOf (OfSym (Sym 9)) 0 held)) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 8 False, 2)) 2 (ElemWord 8 False, 2)) (on lanes (row spelled "cpu_aesenc") []) Nothing
+        vir = module text (ll module (one entry) (linux x86) (Words [ver] []) [ver] [])
+        e14 = assert true ((str contains vir "\"target-features\"=\"") and (str contains vir "+aes") and (str contains vir "+avx2") and (not (str contains vir "+avx512f")) and (not (str contains vir ".choose()"))) "a version of a round is written once, told the features of the widest level its set holds (3, not 4) and of the instruction opened in it (16 R18)"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14
 
 -- The text that keeps the address of function s in the slot of a choice.
 fn :: kept address String => String

@@ -2,7 +2,9 @@
 -- src/main/ridgun/lib/middle/opt/opening.ridgun
 -- `inline` (06, 13 §4, 16 R6 and OPT-001): over the components of the graph of calls, callees
 -- first, each call of a function that is in no cycle, whose code the run does not choose, and
--- whose body is no larger than one named number, is replaced by a copy of its body. The copy reads
+-- whose body is no larger than one named number, is replaced by a copy of its body. In a version of
+-- a round (16 R18) the code of an operation is not chosen by the run when the set of the version
+-- holds none of its variants: it is the portable definition. The copy reads
 -- the atoms of the call for the parameters, has its places and labels under the number of its
 -- site, and jumps with its result to a join made at the call; at a call in the last place it stays
 -- the last act. A call is opened by its name, so a local is never taken for a function.
@@ -14,6 +16,7 @@ module :: opening
 import common.id
 import common.map
 import common.compose
+import common.target
 import middle.lower.mir
 import middle.opt.callgraph
 
@@ -26,13 +29,13 @@ fn :: open bound => Int
 -- last place), and the type of that result.
 type Copy = cp_site: Int, cp_end: Maybe Label, cp_result: MType
 
--- What the walk of one function reads: the program with the callees opened so far and the
--- functions that are in a cycle.
-type OpenEnv = oe_program: MProgram, oe_cyclic: KeyMap Int Bool
+-- What the walk of one function reads: the program with the callees opened so far, the functions
+-- that are in a cycle, and the set of features the function is written for, if it is a version.
+type OpenEnv = oe_program: MProgram, oe_cyclic: KeyMap Int Bool, oe_set: Maybe [FeatureMask]
 
 fn :: calls opened MProgram => MProgram
       calls opened p =  (call parts p) ->
-        | Some comps => oe_program (comps fold (acc comp => comp fold (e k => opened in e k) acc) (OpenEnv p (cyclic parts p comps)))
+        | Some comps => oe_program (comps fold (acc comp => comp fold (e k => opened in e k) acc) (OpenEnv p (cyclic parts p comps) Nothing))
         | Nothing => p
 
 -- A function is in a cycle when its component has more than one function or it calls itself.
@@ -49,7 +52,7 @@ fn :: cyclic mark MProgram (KeyMap Int [Int]) [Int] (KeyMap Int Bool) Int => Key
 fn :: opened in OpenEnv Int => OpenEnv
       opened in e k =  (fn at (oe_program e) k) ->
         | Some f =>
-          code, _ = copies made e (mfn_body f) (free site f)
+          code, _ = copies made (e with oe_set = set written for (mfn_name f)) (mfn_body f) (free site f)
           e with oe_program = body replaced (oe_program e) k (f with mfn_body = code)
         | Nothing => e
 
@@ -99,10 +102,17 @@ fn :: copies of other OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
 fn :: may open OpenEnv MName => Maybe MFn
       may open e m =  (number of (oe_program e) m) ->
         | Some k => (fn at (oe_program e) k) ->
-          | Some g and not (key map get (oe_cyclic e) k False) and list len (processor variants (oe_program e) m) == 0 and m size (mfn_body g) <= (open bound) => Some g
+          | Some g and not (key map get (oe_cyclic e) k False) and not (run chooses e m) and m size (mfn_body g) <= (open bound) => Some g
           | Some _ => Nothing
           | Nothing => Nothing
         | Nothing => Nothing
+
+-- Whether the run chooses the code of a call of m: m has variants and, in a version, its set holds
+-- one of them (the call then goes to it, `versions`).
+fn :: run chooses OpenEnv MName => Bool
+      run chooses e m =  (oe_set e) ->
+        | Some fs => not ((variant taken (oe_program e) fs m) == m)
+        | Nothing => list len (processor variants (oe_program e) m) > 0
 
 -- The body of a function as a copy at a site, each parameter bound to the atom of the call as the
 -- function holds it (the identities read the atom in its place when the two are held alike).

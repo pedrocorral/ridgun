@@ -1,61 +1,65 @@
 # middle/opt: function reference
 
-Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls under a bound of size, the copies of a function for the functions it is given, the identities, the rounds that read a part once, and the counts of holders (16 R1 to R14): every holder added and let go is written in M, once. `compose` is the wiring.
+Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the opening of calls under a bound of size, the copies of a function for the functions it is given, the versions of a round that calls an operation (16 R18), the identities, the rounds that read a part once, and the counts of holders (16 R1 to R14): every holder added and let go is written in M, once. `compose` is the wiring.
 
-## `lib/middle/opt/callgraph.ridgun` (278 lines)
+## `lib/middle/opt/callgraph.ridgun` (308 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `MProgram` | 21 | The functions in their order, by number; the numbers of each key of a name (`mname key`); the names a run starts from: `main` for a program, the exports for a library. |
-| `program of` | 23 | The program of M made of a list of functions, numbered in order, with the names its run starts from. |
-| `with fn` | 26 | The program with one more function, numbered after the last and entered in the table of names. |
-| `mname key` | 31 | The number a function name gives, from its kind and the numbers inside it. |
-| `fns of` | 42 | The functions in their order. |
-| `fn at` | 45 | The function of a number, if the program has it. |
-| `number of` | 49 | The number of the function of a name, if the program has it. |
-| `named as` | 54 | Whether the name in a pair of name and number is the given name. |
-| `callees` | 59 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
-| `named here` | 62 | The names the first form of a body calls or makes a function value of. |
-| `rhs names` | 74 | The name a right side calls or makes a closure of, when it does. |
-| `call edges` | 106 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for processors, since the run may choose any of them in its place; and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
-| `values made` | 116 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
-| `closures here` | 119 | — |
-| `value width` | 130 | — |
-| `applied widths` | 138 | The number of arguments each application of a value of a piece gives. |
-| `processor variants` | 151 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
-| `variants from` | 161 | The numbers of the variants for processors of a symbol from variant k on, up to the first the program lacks, found by their key and their place, whatever their processor and width. |
-| `variant key` | 167 | The key of the name of variant k of the function of symbol s, whatever its processor and width. |
-| `variant numbered` | 170 | Whether a name is variant k of the function of symbol s. |
-| `body replaced` | 176 | The program with the body of function k replaced. |
-| `call parts` | 182 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
-| `reached program` | 188 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
-| `is reached` | 196 | Whether the function is in the set of numbers kept. |
-| `program key` | 205 | A number that changes when a function the roots reach changes: a round of `open calls` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
-| `body key` | 208 | The number a body gives, mixed from the keys of each of its forms. |
-| `form key` | 211 | The number the first form of a body gives. |
-| `rhs key` | 221 | The number a right side gives; the memory operations are told by their atoms alone. |
-| `shape key` | 255 | The number of a shape of a part, with the number of parts of its block. |
+| type `MProgram` | 22 | The functions in their order, by number; the numbers of each key of a name (`mname key`); the names a run starts from: `main` for a program, the exports for a library. |
+| `program of` | 24 | The program of M made of a list of functions, numbered in order, with the names its run starts from. |
+| `with fn` | 27 | The program with one more function, numbered after the last and entered in the table of names. |
+| `mname key` | 32 | The number a function name gives, from its kind and the numbers inside it. |
+| `fns of` | 45 | The functions in their order. |
+| `fn at` | 48 | The function of a number, if the program has it. |
+| `number of` | 52 | The number of the function of a name, if the program has it. |
+| `named as` | 57 | Whether the name in a pair of name and number is the given name. |
+| `callees` | 62 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
+| `named here` | 65 | The names the first form of a body calls or makes a function value of. |
+| `rhs names` | 77 | The name a right side calls or makes a closure of, when it does. |
+| `call edges` | 109 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for processors, since the run may choose any of them in its place; and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
+| `values made` | 119 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
+| `closures here` | 122 | — |
+| `value width` | 133 | — |
+| `applied widths` | 141 | The number of arguments each application of a value of a piece gives. |
+| `processor variants` | 154 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
+| `variants from` | 166 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
+| `variant key` | 173 | The key of the name of every variant of the function of symbol s: one lookup finds them all. |
+| `variant of sym` | 177 | A function of the program, with its place in the order written, when it is a variant of s. |
+| `variant taken` | 184 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m the set holds, else m. |
+| `variant fns` | 190 | The variants of a function, in their order. |
+| `variant needs` | 195 | What a variant needs of the processor (`instruction needs` of the instructions of its processor it names); a function that is no variant gives none. |
+| `lane instruction` | 200 | The instruction of a processor a statement of M names, if it names one. |
+| `body replaced` | 206 | The program with the body of function k replaced. |
+| `call parts` | 212 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
+| `reached program` | 218 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
+| `is reached` | 226 | Whether the function is in the set of numbers kept. |
+| `program key` | 235 | A number that changes when a function the roots reach changes: a round of `open calls` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
+| `body key` | 238 | The number a body gives, mixed from the keys of each of its forms. |
+| `form key` | 241 | The number the first form of a body gives. |
+| `rhs key` | 251 | The number a right side gives; the memory operations are told by their atoms alone. |
+| `shape key` | 285 | The number of a shape of a part, with the number of parts of its block. |
 | `takes key`, `take key` | 175 | The number of how a row takes its operands. |
-| `callee key` | 262 | The number what a call reaches gives. |
-| `atoms key` | 268 | The number a list of atoms gives, in their order. |
-| `atom key` | 271 | The number an atom gives; a text is told by its length. |
+| `callee key` | 292 | The number what a call reaches gives. |
+| `atoms key` | 298 | The number a list of atoms gives, in their order. |
+| `atom key` | 301 | The number an atom gives; a text is told by its length. |
 
-## `lib/middle/opt/compose.ridgun` (96 lines)
+## `lib/middle/opt/compose.ridgun` (113 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `optimise` | 36 | The optimiser of M: the loops made, joined and laned (`group code laned`), calls opened and identities applied until stable, the loops made, joined and laned again, writes in place guarded, rounds made, the unreached functions dropped, then every value given its holders. |
-| `group code laned` | 43 | The maps of scalar steps made loops (the closure it no longer reads would stand between two loops and keep them apart), the loops of one space joined, those of an operation laned, with the identities after each; before calls are opened and again after. |
-| `open calls` | 45 | Calls opened, the identities applied and copies made for known functions, until a round changes no function the roots reach (16 §2: the calls left counted only the calls of a known function, and a copy that opens one call and asks for another leaves that count as it was). It ends: a call is opened once (the functions opened are in no cycle), a copy is made once for each slot and value of a symbol, and the identities make a function smaller. The identities are applied after the copies too: a function value a copy no longer reads is not made, whether or not another round follows. |
-| `owned program` | 50 | Every function with its holders, the modes of the parameters read from the whole program; then the values the build knows to have one holder (16 R13). |
-| `entry roots` | 56 | The names a run of the entry starts from: its `main`, or, for a library, every exported function. |
-| `main of` | 62 | The `main` of the file the build starts at, when it has one. |
-| `file roots` | 69 | Every function the root module of the file declares, as roots: `ridgunc steps` tells each one (E409). |
-| `written in` | 74 | A row of a function of the root module, as a root. |
-| `exported roots` | 79 | The names of the exported functions of a library, the roots of its run. |
-| `export of row` | 82 | The name of a row's function when it is a function marked as exported, else none. |
-| `ctor parts` | 88 | The number of parts of each constructor, as the matrix of patterns knows it. |
-| `optimised faults` | 93 | What the verifiers of M find in the program stage 8 gives: the form of every function, and the holders of every value on every path. |
+| `optimise` | 44 | The optimiser of M for a target: the variants the target never runs left out first (`variants run`, 16 R18), so no rewrite reads them; the loops made, joined and laned (`group code laned`), calls opened, identities applied, copies made and the versions of the rounds that call an operation until stable, the loops made, joined and laned again, writes in place guarded, rounds made, the unreached functions dropped, then every value given its holders. |
+| `group code laned` | 51 | The maps of scalar steps made loops (the closure it no longer reads would stand between two loops and keep them apart), the loops of one space joined, those of an operation laned, with the identities after each; before calls are opened and again after. |
+| `open calls` | 62 | Calls opened, the identities applied, copies made for known functions and the versions of the rounds that call an operation (`versions given`, 16 §2: `inline -> simplify -> specialise -> versions`), until a round changes no function the roots reach (16 §2: the calls left counted only the calls of a known function, and a copy that opens one call and asks for another leaves that count as it was). It ends: a call is opened once (the functions opened are in no cycle), a copy is made once for each slot and value of a symbol, a round gets its versions once (it is then their choice, which calls no operation, and each version is named by its set), and the identities make a function smaller. The identities are applied after the copies too: a function value a copy no longer reads is not made, whether or not another round follows. |
+| `owned program` | 67 | Every function with its holders, the modes of the parameters read from the whole program; then the values the build knows to have one holder (16 R13). |
+| `entry roots` | 73 | The names a run of the entry starts from: its `main`, or, for a library, every exported function. |
+| `main of` | 79 | The `main` of the file the build starts at, when it has one. |
+| `file roots` | 86 | Every function the root module of the file declares, as roots: `ridgunc steps` tells each one (E409). |
+| `written in` | 91 | A row of a function of the root module, as a root. |
+| `exported roots` | 96 | The names of the exported functions of a library, the roots of its run. |
+| `export of row` | 99 | The name of a row's function when it is a function marked as exported, else none. |
+| `ctor parts` | 105 | The number of parts of each constructor, as the matrix of patterns knows it. |
+| `optimised faults` | 110 | What the verifiers of M find in the program stage 8 gives: the form of every function, and the holders of every value on every path. |
 
 ## `lib/middle/opt/counts.ridgun` (1611 lines)
 
@@ -370,76 +374,100 @@ Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls un
 | `asks nothing of the run` | 467 | A shape read is a value; a check of sizes may stop the run. |
 | `row cannot act` | 474 | A row of the registry that neither acts nor may stop the run. |
 
-## `lib/middle/opt/opening.ridgun` (159 lines)
+## `lib/middle/opt/opening.ridgun` (175 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `open bound` | 22 | The forms a body may have and still be opened at its calls (16 OPT-001: a leaf, a tuple given back, the step of a list): the one number this pass reads. |
-| type `Copy` | 27 | What a copy reads: the number of its site, the join its result goes to (none at a call in the last place), and the type of that result. |
-| `site copied` | 109 | The body of a function as a copy at a site, each parameter bound to the atom of the call as the function holds it (the identities read the atom in its place when the two are held alike). |
-| `copy bound` | 114 | — |
-| type `OpenEnv` | 31 | What the walk of one function reads: the program with the callees opened so far and the functions that are in a cycle. |
-| `calls opened` | 33 | The program with each call of a small function in no cycle replaced by a copy of its body, callees first. |
-| `cyclic parts` | 39 | A function is in a cycle when its component has more than one function or it calls itself. |
-| `cyclic mark` | 44 | — |
-| `opened in` | 49 | The walk of one function: each call that may be opened is replaced by a copy of its callee, and the program takes the new body. |
-| `copies made` | 57 | One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites. |
-| `copies of cases` | 85 | The cases of a choice with the calls opened in each, with the numbering of sites carried through. |
-| `copies of other` | 92 | The default of a choice with the calls opened in it, when there is one, with the numbering of sites carried through. |
-| `may open` | 99 | The function of a name, when a call of it may be opened. |
-| `copied` | 118 | The body of a function as a copy at a site. |
-| `copy place` | 133 | A place of the copy is under its site; a value nobody reads stays so. |
-| `copy param` | 153 | A parameter of a function copied at a site: its place in the copy, with the same type. |
-| `copy atom` | 157 | A variable reads its place in the copy. |
+| `open bound` | 25 | The forms a body may have and still be opened at its calls (16 OPT-001: a leaf, a tuple given back, the step of a list): the one number this pass reads. |
+| type `Copy` | 30 | What a copy reads: the number of its site, the join its result goes to (none at a call in the last place), and the type of that result. |
+| `site copied` | 119 | The body of a function as a copy at a site, each parameter bound to the atom of the call as the function holds it (the identities read the atom in its place when the two are held alike). |
+| `copy bound` | 124 | — |
+| type `OpenEnv` | 34 | What the walk of one function reads: the program with the callees opened so far, the functions that are in a cycle, and the set of features the function is written for when it is a version of a round (16 R18: `run chooses`). |
+| `calls opened` | 36 | The program with each call of a small function in no cycle replaced by a copy of its body, callees first. |
+| `cyclic parts` | 42 | A function is in a cycle when its component has more than one function or it calls itself. |
+| `cyclic mark` | 47 | — |
+| `opened in` | 52 | The walk of one function: each call that may be opened is replaced by a copy of its callee, and the program takes the new body. |
+| `copies made` | 60 | One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites. |
+| `copies of cases` | 88 | The cases of a choice with the calls opened in each, with the numbering of sites carried through. |
+| `copies of other` | 95 | The default of a choice with the calls opened in it, when there is one, with the numbering of sites carried through. |
+| `may open` | 102 | The function of a name, when a call of it may be opened. |
+| `run chooses` | 112 | Whether the run chooses the code of a call: the callee has variants and, in a version of a round, its set holds one of them (the call then goes to it). In a version whose set holds none, the portable definition is the code, and it is opened as any function (16 R18). |
+| `copied` | 128 | The body of a function as a copy at a site. |
+| `copy place` | 143 | A place of the copy is under its site; a value nobody reads stays so. |
+| `copy param` | 169 | A parameter of a function copied at a site: its place in the copy, with the same type. |
+| `copy atom` | 173 | A variable reads its place in the copy. |
 
-## `lib/middle/opt/rounds.ridgun` (353 lines)
+## `lib/middle/opt/chosen.ridgun` (111 lines)
+
+`versions` (16 R18; FR-COMP-034 point 4, FR-COMP-031 point 8): the variants a target runs, and the copies of a round that calls an operation, one for each set of features the target chooses among.
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `ParamRole` | 26 | What each self call gives a parameter: the parameter itself, a value of it and constants alone, or a value the body makes. |
-| `fused program` | 28 | The program with each function that calls itself only in the last place split into an entry and a round when that gains, the others unchanged. |
-| `recursion shape` | 32 | For each parameter, its role in the self calls of the function. |
-| `role at` | 38 | What every self call gives parameter i of a function: itself, a value of it and constants, or a value the body makes. |
-| `let made` | 46 | The variable a let defines with its right side, as a list of zero or one pair. |
-| `made place` | 50 | The place of a pair of place and right side. |
-| `made rhs` | 53 | The right side of a pair of place and right side. |
-| `counted from` | 59 | A value of q and constants alone: q, a part of it, or, for a word, an operation whose operands are such values or constants. An operation on a counted value gives a new value (every result of the runtime is new): a state. |
-| `is constant` | 73 | Whether an atom is a constant of the program, not a variable. |
-| `self calls` | 83 | The arguments of every call a function makes of itself. |
-| `self call at` | 86 | The arguments of a call a form makes of the function itself, in the last place or not. |
-| `only tail` | 99 | Whether every self call is the last act, and no value of the function itself is made in it. |
-| `not last self` | 102 | The mark of a form that calls the function itself not in the last place or makes a function value of it. |
-| `entry and round` | 116 | The function, or its entry and its round when every self call is last and a state is counted or a part can be read once; the round carries as lanes the groups it reads so (`lanes carried`). |
+| `variants run` | 28 | The program with only the variants its target may run: those of its processor that take one group (FR-COMP-034 points 4, 6 and 8). A target with no processor keeps none, so each operation is its portable definition, opened as any function. |
+| `run here` | 31 | Whether the run of the target may take a function: a variant only on its processor and for one group; any other function, yes. |
+| `versions given` | 37 | Each function of the program as `versions at` gives it; the copies are added after the rest. |
+| `versions at` | 41 | A version (its name holds its set) sends its calls of operations by its set; a round that calls an operation gets its copies. |
+| `sets reached` | 52 | The sets a round chooses among, in the order its choice tries them: the needs of each variant of each operation it calls (in the order of its calls and of the variants, FR-COMP-034 point 4), then those of each level of the target, widest first, each set once; then the set of none, taken when no other is held. A function that is no round (no call of itself, or one not in the last place), or calls no operation with variants, has none. |
+| `variant sets` | 58 | The needs of each variant of an operation, in their order. |
+| `names once` | 61 | Names, each once, in the order first met. |
+| `sets once` | 67 | Sets of features, each once, in the order first met. |
+| `round versions` | 75 | A round with its sets: as it is with one set or none; else a copy for each set added to the program, and the round the choice of them. |
+| `version copy` | 82 | The copy of a round for set j: named `VersionOf` the round, j and the set; its calls of itself calls of the copy; each call of an operation a call of the first variant the set holds. |
+| `operations sent` | 88 | Each call of an operation a call of the function the set runs for it (`variant taken`, callgraph). |
+| `sets tried` | 98 | The choice of the copies: set j and those after it, each but the last tried on the words of features, the copy of the first held called with the round's parameters; the last set, of none, taken with no test. A set not held goes on at the label of the next (`ArmOf 0 (j + 1)`: the arms of this choice). |
+| `masks tried` | 104 | Each mask of set j tried in turn by the entry `cpu_holds` (whether the word of the mask has all its bits: the runtime reads the words the start found), the copy called when all hold. |
+| `version called` | 111 | The tail call of the copy of set j with the parameters of the round. |
+
+**Why a round that calls an operation is copied for each set of features, and why so (16 R18; FR-COMP-034 point 4, FR-COMP-031 point 8, FR-COMP-047 point 6).** A call of an operation through the choice the start made is one load and a jump the processor cannot see through: in a round it stays a call each turn, its group goes through memory, and nothing of the variant joins the code around it. The design puts the choice before the round instead, once for each run of it: the round is copied for each set of features its target can run it with, and in each copy every operation is its variant for that set, a direct call that `inline` opens. The sets are those of the variants the round reaches and of the levels, never their product, so the copies grow with the variants, not with their combinations; two operations whose sets do not hold one another are not given (16 R18 says so): the copy for the set of a variant of one runs the other by the first of its variants that set holds, else by its definition. A copy keeps its set in its name (`VersionOf m j fs`), so a call of an operation that an opening brings into it later is sent by the same set (`versions at`), and the back end writes the copy for the widest level the set holds, with the features of the instructions opened in it (llvm `version features`), and no versions of its own. The variants a target never runs are left out at the start of stage 8 (`variants run`): no rewrite reads them, a target with no processor has only portable definitions, and the writer of LLVM no longer chooses them out (law 3: one home for which variants run). The choice reads the words of features the start found through the entry `cpu_holds`, one test for each word of a set; M has no atom for those words, and a call of an entry is the form M has for asking the runtime. The tests of one set go on to the next at a label, so the choice is as long as the sets and their words, never their product. Not chosen: a choice in each turn (the call through the start's choice, which this replaces); one copy for each level times each variant (a product, which 16 R18 refuses); the levels left to the writer of LLVM for these rounds (a version written for a set needs the level its variant needs, which only the set says). A call of an operation whose set holds none of its variants is the portable definition: `run chooses` lets `inline` open it in the copy; when it is larger than the bound of opening it stays a call through the start's choice, which then takes the portable definition, since every set of a variant is tried before (with one operation in the round; with two, see above).
+
+## `lib/middle/opt/rounds.ridgun` (550 lines)
+
+| Function or type | Line | What it does |
+|---|---|---|
+| type `ParamRole` | 27 | What each self call gives a parameter: the parameter itself, a value of it and constants alone, or a value the body makes. |
+| `fused program` | 29 | The program with each function that calls itself only in the last place split into an entry and a round when that gains, the others unchanged. |
+| `recursion shape` | 33 | For each parameter, its role in the self calls of the function. |
+| `role at` | 39 | What every self call gives parameter i of a function: itself, a value of it and constants, or a value the body makes. |
+| `let made` | 47 | The variable a let defines with its right side, as a list of zero or one pair. |
+| `made place` | 51 | The place of a pair of place and right side. |
+| `made rhs` | 54 | The right side of a pair of place and right side. |
+| `counted from` | 60 | A value of q and constants alone: q, a part of it, or, for a word, an operation whose operands are such values or constants. An operation on a counted value gives a new value (every result of the runtime is new): a state. |
+| `is constant` | 74 | Whether an atom is a constant of the program, not a variable. |
+| `self calls` | 84 | The arguments of every call a function makes of itself. |
+| `self call at` | 87 | The arguments of a call a form makes of the function itself, in the last place or not. |
+| `only tail` | 100 | Whether every self call is the last act, and no value of the function itself is made in it. |
+| `not last self` | 103 | The mark of a form that calls the function itself not in the last place or makes a function value of it. |
+| `entry and round` | 117 | The function, or its entry and its round when every self call is last and a state is counted or a part can be read once; the round carries as lanes the groups it reads so (`lanes carried`). |
 | `lanes carried`, `hand env`, `group param`, `carried if`, `group kind`, `whole read kind`, `going read`, `tensor read`, `param laned`, `whole reads laned`, `lanes named`, `tensor where read`, `code reads` | rounds.ridgun | A parameter of a round that the round reads as the whole lanes of one group crosses the round as those lanes (`LanesIn`) when every call of the round hands it a tensor the body made of lanes of that group and shares with nothing else, and no path that goes on to a call of the round reads it as a tensor; its reads of whole lanes are the lanes; a path that leaves the round makes the tensor where it first reads it, before a join whose code reads it. |
 | `handed to round`, `calls handed`, `group let`, `lanes read before`, `group atom`, `lanes at hand`, `made lanes`, `changed besides round`, `statement changed besides`, `unread made dropped` | rounds.ridgun | The calls of the round in the entry and in the round hand each group carried as the lanes its tensor was made of (else read from it, at `Handed Returned j`), when no statement other than a call of the round changes or shares that tensor; a tensor made of lanes that nothing reads then is not made. |
-| `paired roles` | 123 | The roles of the parameters of a function, each with its parameter. |
-| `state counted` | 127 | Whether a parameter is a state each round makes anew and is held as a counted value. |
-| `same places` | 131 | The places of the parameters that every self call gives back unchanged. |
-| `same place` | 134 | The place of a parameter whose role is the same, as a list of zero or one place. |
-| `read once` | 140 | The parts read at the start of the body, before any choice, from parameters that stay the same or from parts read so: each round reads the same word, which cannot change. |
-| `entry of` | 152 | The entry: the body, whose self calls go to the round with the parts read once. |
-| `round of` | 156 | The round: the parts read once are parameters, and its self calls go to itself. |
-| `without reads` | 159 | The body without the lets at its start that read the parts moved to the entry. |
-| `calls sent` | 171 | Every self call of n sent to `to`, with the parts read once after its arguments. |
-| type `RoundCost` | 183 | For a function that calls itself, what a round pays beyond its own work, each with its place: the self call is not the last act; a call of a function that was not opened; an application of a function not known; a block reserved (a value made that took no block); a holder asked at run time. An empty list is "one loop". The driver prints it; no stage does. |
-| `round costs` | 189 | For each function that calls itself, what a round pays beyond its own work. |
-| `told costs` | 196 | What `ridgunc steps` tells: each function of the file that calls itself, with what a round pays in the program of the build when the build reaches it, else in the program of every function of the file (E427). |
-| `built costs` | 201 | The costs of a function in the program of the build, or those given when the build does not reach it. |
-| `first costs` | 204 | The costs of the first line found, or those given. |
-| `costs of a round` | 208 | What a round of a function pays, gathered from every form of its body. |
-| type `RoundPaid` | 187 | What the paths of a body pay: whether one reaches a call of the function itself, and what the statements on such paths pay. |
-| `round paid` | 212 | The walk of a body: a statement pays when its path goes on to a call of the function itself; an arm that ends otherwise is the last round and pays once; a jump reaches the call when the code of its join does (E423). |
-| `join reaching` | 226 | The joins whose code reaches the call, with one more when its code does. |
-| `let paid` | 233 | A statement with the path after it: paid when it is the self call or the path reaches one. |
-| `paid arms` | 238 | The arms of a choice: reached when one of them is, with the costs of those that are. |
-| `is self` | 241 | A name of the function or of its round. |
-| `self called` | 244 | Whether a right side calls the function itself. |
-| `rhs paid` | 282 | What one statement pays, by its right side: a self call not last, a call of another function, an application, a block made, a holder asked. |
-| `round line` | 324 | One line for a function that calls itself: "one loop", or what each round pays and what to change. |
-| `step line` | 331 | One line of `ridgunc steps`: `name: taken`, or `name: not taken: ` and the first reason, the name as written (FR-COMP-036 point 8, E409). |
-| `name as written` | 336 | The name of a function of M as the program writes it: a row by its words, a round by its function. |
-| `cost text` | 346 | The sentence that says one cost of a round and what to change. |
-| `applied value` | 271 | A function value applied: the place that holds it. |
+| `paired roles` | 124 | The roles of the parameters of a function, each with its parameter. |
+| `state counted` | 128 | Whether a parameter is a state each round makes anew and is held as a counted value. |
+| `same places` | 132 | The places of the parameters that every self call gives back unchanged. |
+| `same place` | 135 | The place of a parameter whose role is the same, as a list of zero or one place. |
+| `read once` | 141 | The parts read at the start of the body, before any choice, from parameters that stay the same or from parts read so: each round reads the same word, which cannot change. |
+| `entry of` | 153 | The entry: the body, whose self calls go to the round with the parts read once. |
+| `round of` | 157 | The round: the parts read once are parameters, and its self calls go to itself. |
+| `without reads` | 160 | The body without the lets at its start that read the parts moved to the entry. |
+| `calls sent` | 172 | Every self call of n sent to `to`, with the parts read once after its arguments. |
+| type `RoundCost` | 378 | For a function that calls itself, what a round pays beyond its own work, each with its place: the self call is not the last act; a call of a function that was not opened; an application of a function not known; a block reserved (a value made that took no block); a holder asked at run time. An empty list is "one loop". The driver prints it; no stage does. |
+| `round costs` | 384 | For each function that calls itself, what a round pays beyond its own work. |
+| `told costs` | 391 | What `ridgunc steps` tells: each function of the file that calls itself, with what a round pays in the program of the build when the build reaches it, else in the program of every function of the file (E427). |
+| `built costs` | 396 | The costs of a function in the program of the build, or those given when the build does not reach it. |
+| `first costs` | 399 | The costs of the first line found, or those given. |
+| `costs of a round` | 403 | What a round of a function pays, gathered from every form of its body. |
+| type `RoundPaid` | 382 | What the paths of a body pay: whether one reaches a call of the function itself, and what the statements on such paths pay. |
+| `round paid` | 407 | The walk of a body: a statement pays when its path goes on to a call of the function itself; an arm that ends otherwise is the last round and pays once; a jump reaches the call when the code of its join does (E423). |
+| `join reaching` | 421 | The joins whose code reaches the call, with one more when its code does. |
+| `let paid` | 428 | A statement with the path after it: paid when it is the self call or the path reaches one. |
+| `paid arms` | 433 | The arms of a choice: reached when one of them is, with the costs of those that are. |
+| `is self` | 436 | A name of the function or of its round. |
+| `self called` | 439 | Whether a right side calls the function itself. |
+| `rhs paid` | 477 | What one statement pays, by its right side: a self call not last, a call of another function, an application, a block made, a holder asked. |
+| `round line` | 519 | One line for a function that calls itself: "one loop", or what each round pays and what to change. |
+| `step line` | 526 | One line of `ridgunc steps`: `name: taken`, or `name: not taken: ` and the first reason, the name as written (FR-COMP-036 point 8, E409). |
+| `name as written` | 531 | The name of a function of M as the program writes it: a row by its words, a round by its function. |
+| `cost text` | 543 | The sentence that says one cost of a round and what to change. |
+| `applied value` | 466 | A function value applied: the place that holds it. |
 
 ## `lib/middle/opt/specialising.ridgun` (378 lines)
 
@@ -667,7 +695,7 @@ A step of a loop names the steps before it by their numbers; joined, each is ren
 | `renews` | counts.ridgun | 953 | — |
 | `renewed out` | counts.ridgun | 961 | — |
 | `out marked` | holders.ridgun | 279 | An output the build knows the holders of needs no test (16 R6, R13): a block renewed that has one holder; a write in place of a tensor that has one holder is apart from every other tensor (no other variable can hold its block), so only a read of the tensor itself still makes it apart. |
-| `out cost` | rounds.ridgun | 314 | What an output of a loop pays each round: a new tensor reserves a block, a block renewed when the run says it has one holder asks, a write made apart first reserves one. |
+| `out cost` | rounds.ridgun | 509 | What an output of a loop pays each round: a new tensor reserves a block, a block renewed when the run says it has one holder asks, a write made apart first reserves one. |
 
 ## Why a round carries its groups as lanes, why group code is laned before calls are opened, and why lanes are read back only from a tensor nothing changes (FR-COMP-047 points 5, 14; ASSUMPTIONS A186, A189; FINDINGS E501, E507)
 

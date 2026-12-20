@@ -9,6 +9,8 @@
 --               nothing when the line is not there or holds no number;
 --   result:     the parts hold every function once, a callee before its caller, more than one part
 --               for a large program; a kept IR changes no part (no option of the environment does);
+--   result:     a version of a round (16 R18), and a loop of it, are processor code, which a build
+--               for x86_64-linux gives to LLVM; a round and a declared function are not;
 --   speed, memory: the IR the LLVM writer gives for a program of n functions (`ir` mode), which
 --               tests/runtime/run-driver.sh measures at n, 2n and 4n (tests/runtime/growth.sh).
 import common.compose
@@ -128,7 +130,10 @@ fn :: unit checks => ()
         e21 = assert true (list len few < 3 and list len (flat names few) == 2000) "2 000 functions of one statement, a quarter of the weight of a part, are one or two parts"
         named = l named (l => two to seven l) naming fn
         e22 = assert true ((str contains (printed l (s => "f{sym number s}") (k => "e{k}") named) "f2") == False and (str contains (printed l (s => "f{sym number s}") (k => "e{k}") named) "pool7")) "every name of L a function holds, in its operands, its addresses, its calls and its jumps, is given by the map (l named)"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22)
+        version = FnLink (VersionOf (OfSym (Sym 3)) 0 [FeatureMask 1 33554432])
+        e23 = assert true (is processor link version and is processor link (LoopIn version 0)) "a version of a round, and a loop of it, are processor code: a build for x86_64-linux needs LLVM"
+        e24 = assert true ((is processor link (FnLink (RoundOf (OfSym (Sym 3)))) == False) and (is processor link (FnLink (OfSym (Sym 3))) == False)) "a round and a function that is no version are not processor code"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test driver"

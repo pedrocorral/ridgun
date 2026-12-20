@@ -538,6 +538,7 @@ fn :: name as written (Sym => String) (Sym => String) MName => String
         | VariantOf _ _ _ _ => mname text named n
         | ForFunction _ _ _ _ => mname text named n
         | ValueOf _ => mname text named n
+        | VersionOf _ _ _ => mname text named n
 
 fn :: cost text (Sym => String) RoundCost => String
       cost text named c =  c ->

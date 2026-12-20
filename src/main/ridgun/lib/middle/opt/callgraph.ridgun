@@ -14,6 +14,7 @@ import common.map
 import common.graph
 import common.compose
 import common.builtins
+import common.target
 import middle.lower.mir
 
 -- The functions in their order, by number; the numbers of each key of a name (`mname key`); the
@@ -34,10 +35,11 @@ fn :: mname key MName => Int
         | LambdaIn s n => hashed [2, sym number s, n]
         | PackedIn s n => hashed [7, sym number s, n]
         | IdemCode s => hashed [3, sym number s]
-        | VariantOf s k _ _ => variant key s k
+        | VariantOf s _ _ _ => variant key s
         | ForFunction g j m n => hashed [5, mname key g, j, mname key m, n]
         | RoundOf g => hashed [6, mname key g]
         | ValueOf g => hashed [8, mname key g]
+        | VersionOf g j _ => hashed [9, mname key g, j]
 
 -- The functions in their order.
 fn :: fns of MProgram => [MFn]
@@ -151,7 +153,7 @@ fn :: applied widths MBody => [Int]
 -- The variants for processors of a function: the run chooses among them at start (FR-COMP-034).
 fn :: processor variants MProgram MName => [Int]
       processor variants p m =  m ->
-        | OfSym s => variants from p s 0
+        | OfSym s => variants from p s
         | LambdaIn _ _ => []
         | PackedIn _ _ => []
         | IdemCode _ => []
@@ -159,20 +161,46 @@ fn :: processor variants MProgram MName => [Int]
         | ForFunction _ _ _ _ => []
         | RoundOf _ => []
         | ValueOf _ => []
+        | VersionOf _ _ _ => []
 
-fn :: variants from MProgram Sym Int => [Int]
-      variants from p s k =  ((key map group (mp_names p) (variant key s k)) filter (nk => variant numbered nk s k)) ->
-        | ((_, j):_) => [j] :: (variants from p s (k + 1))
-        | [] => []
+fn :: variants from MProgram Sym => [Int]
+      variants from p s =
+        found = flat ((key map group (mp_names p) (variant key s)) map (nj => variant of sym s nj))
+        (sort by ints found (found map (kj => first of pair kj))) map (kj => second of pair kj)
 
--- The key of the name of variant k of the function of symbol s, whatever its processor and width.
-fn :: variant key Sym Int => Int
-      variant key s k =  hashed [4, sym number s, k]
+-- The key of the name of every variant of the function of symbol s, whatever its place, processor
+-- and width: one lookup finds them all, whichever the target left out (`variants run`, 16 R18).
+fn :: variant key Sym => Int
+      variant key s =  hashed [4, sym number s]
 
-fn :: variant numbered (MName, Int) Sym Int => Bool
-      variant numbered (n, _) s k =  n ->
-        | VariantOf t i _ _ => t == s and i == k
-        | otherwise => False
+-- A function of the program, with its place in the order written, when it is a variant of s.
+fn :: variant of sym Sym (MName, Int) => [(Int, Int)]
+      variant of sym s (n, j) =  n ->
+        | VariantOf t k _ _ and t == s => [(k, j)]
+        | otherwise => []
+
+-- The function a call of m runs in code written for the set of features fs (FR-COMP-034 point 4,
+-- 16 R18): the first variant of m the set holds, else m itself.
+fn :: variant taken MProgram [FeatureMask] MName => MName
+      variant taken p fs m =  ((variant fns p m) filter (v => list any (variant needs v) (ns => needs within ns fs))) ->
+        | (v:_) => mfn_name v
+        | [] => m
+
+-- The variants of m, in their order.
+fn :: variant fns MProgram MName => [MFn]
+      variant fns p m =  flat ((processor variants p m) map (j => maybe list (fn at p j)))
+
+-- What a variant needs of the processor: the instructions of its processor it names; a function
+-- that is no variant has no needs to give.
+fn :: variant needs MFn => [[FeatureMask]]
+      variant needs v =  (mfn_name v) ->
+        | VariantOf _ _ c _ => [instruction needs (m sites (mfn_body v) (b => lane instruction c b))]
+        | otherwise => []
+
+fn :: lane instruction Processor MBody => [CpuInstruction]
+      lane instruction c b =  b ->
+        | Let _ _ (OnLanes (LanesCpu r) _) _ => maybe list (row instruction c r)
+        | otherwise => []
 
 -- The program with the body of function k replaced.
 fn :: body replaced MProgram Int MFn => MProgram

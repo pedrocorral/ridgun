@@ -13,6 +13,7 @@ import common.id
 import common.compose
 import common.span
 import common.diag
+import common.target
 import front.meaning.files
 import front.meaning.prelude
 import front.meaning.declare
@@ -159,8 +160,9 @@ fn :: check said String FrontLine [Diag] Int => ()
 
 -- ── `ridgunc steps` (FR-COMP-036 point 8) ──
 
--- `ridgunc steps <file>`: each function that calls itself, as stage 8 gives it: one loop, or what
--- its round pays, each cost with what to write instead. Exit status 0; it builds nothing.
+-- `ridgunc steps <file>`: each function that calls itself, as stage 8 gives it for the target a
+-- build takes when none is named: one loop, or what its round pays, each cost with what to write
+-- instead. Exit status 0; it builds nothing.
 fn :: run cli steps String => ()
       run cli steps input_path =  run cli steps text input_path (read file input_path)
 
@@ -178,7 +180,7 @@ fn :: steps path text String => String
       steps path text input_path =  input_path
 
 fn :: steps said String FrontLine Facts Int => ()
-      steps said input_path tl facts 0 =  print steps lines input_path ((told costs (optimised line tl facts) (file rooted line tl facts)) map (rc => step line (x => name words (fl_rows tl) x) (x => row name (fl_rows tl) x) rc))
+      steps said input_path tl facts 0 =  print steps lines input_path ((told costs (optimised line (linux x86) tl facts) (file rooted line (linux x86) tl facts)) map (rc => step line (x => name words (fl_rows tl) x) (x => row name (fl_rows tl) x) rc))
       steps said _ _ _ status =  sys exit status
 
 fn :: print steps lines String [String] => ()

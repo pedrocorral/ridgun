@@ -352,7 +352,7 @@ fn :: elem site LStmt => [Bool]
         | Fault _ => []
 
 fn :: version of LlFn CpuVersion => LlFn
-      version of f v =  (f with llf_name = version name (llf_name f) (ver_level v)) with llf_features = ver_features v
+      version of f v =  (f with llf_name = version name (llf_name f) (ver_level v)) with llf_features = str join (ver_features v) ","
 
 fn :: version name String Int => String
       version name s k =  s + ".v{k}"
@@ -414,14 +414,14 @@ fn :: need label Int Int => String
 
 -- ── The variants of `arch` functions (FR-COMP-034) ──
 
--- The variants the target runs, by the symbol of their function and their place in the order
--- written: those for its processor that take one group at a time.
-fn :: variants run RTarget [LFn] => KeyMap Int (KeyMap Int LFn)
-      variants run tg fs =  fs fold (acc f => variant run tg acc f) MapEmpty
+-- The variants, by the symbol of their function and their place in the order written: stage 8
+-- left only those the target runs (`variants run`, 16 R18).
+fn :: variants found [LFn] => KeyMap Int (KeyMap Int LFn)
+      variants found fs =  fs fold (acc f => variant found acc f) MapEmpty
 
-fn :: variant run RTarget (KeyMap Int (KeyMap Int LFn)) LFn => KeyMap Int (KeyMap Int LFn)
-      variant run tg acc f =  (lfn_name f) ->
-        | FnLink (VariantOf s k c n) and (tg_processor tg) == (Some c) and n == 1 => key map put acc (sym number s) (key map put (variants by sym acc s) k f)
+fn :: variant found (KeyMap Int (KeyMap Int LFn)) LFn => KeyMap Int (KeyMap Int LFn)
+      variant found acc f =  (lfn_name f) ->
+        | FnLink (VariantOf s k _ _) => key map put acc (sym number s) (key map put (variants by sym acc s) k f)
         | otherwise => acc
 
 fn :: variants by sym (KeyMap Int (KeyMap Int LFn)) Sym => KeyMap Int LFn
@@ -429,16 +429,18 @@ fn :: variants by sym (KeyMap Int (KeyMap Int LFn)) Sym => KeyMap Int LFn
         | Some m => m
         | Nothing => MapEmpty
 
--- A function as the target writes it: a variant the target runs, told the features of what it
--- names; a variant it does not run, not written (another processor runs it; one that takes several
--- groups at once is for the loop that takes several rows a turn); a function with variants it runs,
--- its portable definition under its own symbol and the choice under the symbol; any other, in its
--- versions.
+-- A function as the target writes it: a variant, told the features of what it names (stage 8 left
+-- only those the target runs, 16 R18); a function with variants, its portable definition under its
+-- own symbol and the choice under the symbol; a version of a round, or what is made of one, once,
+-- told the features of the widest level its set holds and of the instructions opened in it (16
+-- R18: no choice in a round, and no versions of a version); any other, in its versions.
 fn :: fn written Entries RTarget (KeyMap Int (KeyMap Int LFn)) LFn => LlWritten
       fn written t tg alts f =  (lfn_name f) ->
-        | FnLink (VariantOf _ _ c n) and (tg_processor tg) == (Some c) and n == 1 => LlWritten [(ll function t f) with llf_features = variant features c f] []
-        | FnLink (VariantOf _ _ _ _) => LlWritten [] []
+        | FnLink (VariantOf _ _ c _) => LlWritten [(ll function t f) with llf_features = variant features c f] []
         | FnLink (OfSym s) and key map has alts (sym number s) => portable written t tg f (key map pairs (variants by sym alts s))
+        | FnLink m => (set written for m) ->
+          | Some fs => LlWritten [(ll function t f) with llf_features = version features tg fs f] []
+          | Nothing => ll versions t (tg_versions tg) f
         | otherwise => ll versions t (tg_versions tg) f
 
 fn :: portable written Entries RTarget LFn [(Int, LFn)] => LlWritten
@@ -459,30 +461,28 @@ fn :: portable named String LlFn => LlFn
         | otherwise => g
 
 fn :: variant option Processor LFn => String [FeatureMask]
-      variant option c v =  (symbol of link (lfn_name v), variant needs c v)
-
--- What a variant needs: that variants may run, and the feature of each instruction it names with
--- the level that holds it, the bits of one word joined.
-fn :: variant needs Processor LFn => [FeatureMask]
-      variant needs c v =  masks joined ([variants mask] :: (flat ((variant instructions c v) map (i => feature masks (need feature (instr_need i))))))
-
-fn :: feature masks CpuFeature => [FeatureMask]
-      feature masks x =  [FeatureMask (feat_word x) (1 shl (feat_bit x))] :: (level masks (feat_level x))
-
-fn :: level masks (Maybe Int) => [FeatureMask]
-      level masks (Some k) =  [level mask k]
-      level masks Nothing =  []
-
-fn :: masks joined [FeatureMask] => [FeatureMask]
-      masks joined ms =  (key map pairs (ms fold (acc m => key map put acc (mask_word m) (bits joined (mask_bits m) (key map find acc (mask_word m)))) MapEmpty)) map (kb => FeatureMask (place index kb) (place item kb))
-
-fn :: bits joined Int (Maybe Int) => Int
-      bits joined b (Some a) =  a or b
-      bits joined b Nothing =  b
+      variant option c v =  (symbol of link (lfn_name v), instruction needs (variant instructions c v))
 
 -- The features LLVM is told a variant has: those of the instructions it names, each once.
 fn :: variant features Processor LFn => String
-      variant features c v =  str join ((key map pairs ((variant instructions c v) fold (acc i => text map put acc (feat_llvm (need feature (instr_need i))) True) MapEmpty)) map (kb => first of pair kb)) ","
+      variant features c v =  features listed ((variant instructions c v) map (i => feat_llvm (need feature (instr_need i))))
+
+-- Features for LLVM, each once, in the order of their names.
+fn :: features listed [String] => String
+      features listed fs =  str join ((key map pairs (fs fold (acc x => text map put acc x True) MapEmpty)) map (kb => first of pair kb)) ","
+
+-- The features LLVM is told a version of a round has (16 R18): those of the widest level its set
+-- holds, and those of the instructions of the variants opened in it, which its set holds.
+fn :: version features RTarget [FeatureMask] LFn => String
+      version features tg fs f =  features listed ((level features (level within (tg_versions tg) fs)) :: (opened features (tg_processor tg) f))
+
+fn :: level features (Maybe CpuVersion) => [String]
+      level features (Some v) =  ver_features v
+      level features Nothing =  []
+
+fn :: opened features (Maybe Processor) LFn => [String]
+      opened features (Some c) f =  (variant instructions c f) map (i => feat_llvm (need feature (instr_need i)))
+      opened features Nothing _ =  []
 
 -- The instructions of processor c a function calls.
 fn :: variant instructions Processor LFn => [CpuInstruction]
@@ -601,7 +601,7 @@ fn :: start held LlModule LinkName [String] => LlModule
 -- program's functions by their number of parameters.
 fn :: ll module Entries RTarget Words [LFn] [LinkData] => LlModule
       ll module t tg ws fs data =
-        alts = variants run tg (words_fns ws)
+        alts = variants found (words_fns ws)
         wrote = fs fold (acc f => both written acc (fn written t tg alts f)) (LlWritten [] [])
         made = lw_fns wrote
         syms = made fold (acc f => acc :: (fn symbols f)) []

@@ -86,20 +86,21 @@ fn :: strict rules Bool FrontLine Facts => [Diag]
       strict rules True tl facts =  writing checks (fl_rows tl) (fl_texts tl) (fl_files tl) facts (fl_fns tl)
       strict rules False _ _ =  []
 
--- Stages 7 and 8: M of every function the roots of the program reach, as stage 8 gives it.
-fn :: optimised line FrontLine Facts => MProgram
-      optimised line tl facts =  rooted line tl facts (entry roots (fl_rows tl))
+-- Stages 7 and 8: M of every function the roots of the program reach, as stage 8 gives it for the
+-- target.
+fn :: optimised line RTarget FrontLine Facts => MProgram
+      optimised line tg tl facts =  rooted line tg tl facts (entry roots (fl_rows tl))
 
 -- Stages 7 and 8 from every function of the file, as `ridgunc steps` reads them.
-fn :: file rooted line FrontLine Facts => MProgram
-      file rooted line tl facts =  rooted line tl facts (file roots (fl_rows tl))
+fn :: file rooted line RTarget FrontLine Facts => MProgram
+      file rooted line tg tl facts =  rooted line tg tl facts (file roots (fl_rows tl))
 
 -- Stages 7 and 8 from the roots given: those of the entry for a build, every function of the file
 -- for `ridgunc steps`.
-fn :: rooted line FrontLine Facts [MName] => MProgram
-      rooted line tl facts roots =
+fn :: rooted line RTarget FrontLine Facts [MName] => MProgram
+      rooted line tg tl facts roots =
         cat = catalog of (fl_rows tl) (fl_signed tl)
-        optimise (program of (lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl)) roots) (s => ctor parts cat s)
+        optimise (program of (lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl)) roots) (s => ctor parts cat s) tg
 
 -- Stage 9 of the program stage 8 gave.
 fn :: laid line FrontLine MProgram => Words
@@ -110,9 +111,9 @@ fn :: laid line FrontLine MProgram => Words
 -- of M and L find (each an internal error).
 type WordsLine = wl_words: Words, wl_entries: Entries, wl_main: Maybe LinkName, wl_faults: [Diag]
 
-fn :: words line FrontLine Facts => WordsLine
-      words line tl facts =
-        p = optimised line tl facts
+fn :: words line RTarget FrontLine Facts => WordsLine
+      words line tg tl facts =
+        p = optimised line tg tl facts
         named = (x => row name (fl_rows tl) x)
         placed = (x => decl place (fl_rows tl) x)
         ws = laid line tl p
