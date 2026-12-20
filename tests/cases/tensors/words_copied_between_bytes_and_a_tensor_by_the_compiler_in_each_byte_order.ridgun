@@ -1,0 +1,49 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: words copied between bytes and a tensor by the compiler itself: le16 and be16, le64 and be64 with the high bit set, a step of 0 that reads one place n times, a step wider than the word, the last word ending on the last byte, the bytes of a matrix counted as all its elements, no word at all, and a word written then read back in each byte order
+-- source: FR-COMP-031 AC-21; FINDINGS E389
+-- expect-output:
+--   le16: Tensor(shape=[3], data=[25185, 25699, 26213])
+--   be16 every 3: Tensor(shape=[3], data=[24930, 25701, 26472])
+--   step 0: Tensor(shape=[3], data=[1684234849, 1684234849, 1684234849])
+--   last: Tensor(shape=[1], data=[1835954032])
+--   high: Tensor(shape=[1], data=[-2]) Tensor(shape=[1], data=[-72057594037927937])
+--   matrix: Tensor(shape=[2], data=[1684234849, 1751606885])
+--   none: 0
+--   back: abcdefgh ponmlkji
+--   be16 written: 0a1b
+
+fn :: main => ()
+      main =
+        b = tensor from str "abcdefghijklmnop"
+        echo "le16:" (tensor get le16 b 0 2 3)
+        echo "be16 every 3:" (tensor get be16 b 0 3 3)
+        echo "step 0:" (tensor get le32 b 0 0 3)
+        echo "last:" (tensor get be32 b 12 4 1)
+        f = Tensor[U8 * 8] with 255
+        f_(0) = 254
+        echo "high:" (tensor get le64 f 0 8 1) (tensor get be64 f 0 8 1)
+        m = Tensor[U8 * 2 * 4] with 0
+        m_(0, 0) = 97
+        m_(0, 1) = 98
+        m_(0, 2) = 99
+        m_(0, 3) = 100
+        m_(1, 0) = 101
+        m_(1, 1) = 102
+        m_(1, 2) = 103
+        m_(1, 3) = 104
+        echo "matrix:" (tensor get le32 m 0 4 2)
+        n = str len (str concat "" "")
+        echo "none: {list len (tensor to list (tensor get le32 b 0 4 n))}"
+        w = tensor get le64 b 0 8 2
+        o = Tensor[U8 * 16] with 46
+        tensor put le64 o 0 8 w
+        r = tensor get le64 b 8 8 1
+        tensor put be64 o 8 8 r
+        echo "back: {str slice (tensor to str o) 0 8} {str slice (tensor to str o) 8 16}"
+        s = Tensor[U16 * 2]
+        s_(0) = 0x3061
+        s_(1) = 0x3162
+        t = Tensor[U8 * 4] with 46
+        tensor put be16 t 0 2 s
+        echo "be16 written: {tensor to str t}"

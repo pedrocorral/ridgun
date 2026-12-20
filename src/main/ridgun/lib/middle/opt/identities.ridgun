@@ -149,6 +149,7 @@ fn :: folded Int [MAtom] => Maybe Int
           | ByCopy => Nothing
           | ByLanes _ => Nothing
           | CountRead _ => Nothing
+          | InBytes _ => Nothing
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing
 

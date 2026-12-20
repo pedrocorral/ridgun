@@ -1467,12 +1467,89 @@ fn :: out value Nest Int LoopOut => LOperand
 -- its entry otherwise. The holders of the operands it lends are made just before its entry is
 -- called; on the words nothing is taken, and a Real made on its bits lets go of the operands given.
 -- A row read from the record of the calling thread is that word, with no entry; a row that counts
--- the bytes of a text or the items of a list reads them where its operand lies (`count read`).
+-- the bytes of a text or the items of a list reads them where its operand lies (`count read`); a row
+-- that copies words between bytes and a tensor copies them itself (`bytes words`).
 fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt] Int
-      prim words ly fs n k ts xs dst =  (row record k, row count k, xs) ->
-        | (Some off, _, _) => (record words off (target of dst n), n + 1)
-        | (Nothing, Some c, (a:[])) => (count read c (operand of ly fs a) n dst, n + 2)
+      prim words ly fs n k ts xs dst =  (row record k, row count k, row bytes k, xs) ->
+        | (Some off, _, _, _) => (record words off (target of dst n), n + 1)
+        | (Nothing, Some c, _, (a:[])) => (count read c (operand of ly fs a) n dst, n + 2)
+        | (Nothing, Nothing, Some r, (b:o:s:x:[])) => bytes words ly fs n k ts xs r (operand of ly fs b) (operand of ly fs o) (operand of ly fs s) (operand of ly fs x) dst
         | otherwise => row words ly fs n k ts xs dst
+
+-- ── Words copied between bytes and a tensor (FR-COMP-031 point 12) ──
+-- The words of row r between the bytes of `Tensor[U8]` b, from byte o every s bytes, and a tensor
+-- of words of their width: read, `n` of them into a new tensor of zeros made at that count; written,
+-- every element of tensor x. The words are copied when o, s and a count of words read are `Int`s
+-- held in words and every word lies inside the bytes, checked with no product that can wrap: the
+-- bytes left after o and one word, divided by s, bound the steps (`range kept`); a step of 0 reads
+-- one place. Anything else is the entry of the row, which stops a range outside the bytes with its
+-- message, so that message has one home. Slots n to n + 31 are its own, and n + 13, n + 14, n + 20,
+-- n + 21, n + 26 and n + 27 number its labels after those of the joins; the slots of the entry
+-- follow.
+fn :: bytes words LayEnv FnSlots Int Int [CallTake] [MAtom] BytesRow LOperand LOperand LOperand LOperand (Maybe Int) => [LStmt] Int
+      bytes words ly fs n k ts xs r b o s x dst =
+        bounds = (int untagged o n (n + 1)) :: (int untagged s (n + 2) (n + 3)) :: (packed into b (n + 6)) :: (elements counted fs (n + 6) b (n + 13) (n + 7))
+        r ->
+          | BytesRow BytesRead w order =>
+            e = ElemWord w (w == word bytes)
+            t = target of dst (n + 29)
+            made = block words (n + 31) (header word tuple heap tag 1 0) [] (tuple words 1) (j => tuple part offset j) [x] (Some (n + 30))
+            slow = row words ly fs (second of words made) k ts xs dst
+            counted = int untagged x (n + 4) (n + 5)
+            fast = (first byte placed n b) :: (first of words made) :: [CallRt (entry number (ZerosTensor e)) [FromSlot (n + 30)] (Some t), CallRt (entry number FreeBlock) [FromSlot (n + 30)] Nothing] :: (packed into (FromSlot t) (n + 17)) :: (data address (n + 17) (FromSlot t) (n + 23) (n + 18)) :: (words copied fs n w (bytes read e (byte places w order) (n + 18) (n + 19) (n + 25) (n + 24)))
+            (bounds :: counted :: (range kept n w) :: [If (Cond IsNe (FromSlot (n + 8)) (Imm 0)) fast (first of words slow)], second of words slow)
+          | BytesRow BytesWritten w order =>
+            e = ElemWord w (w == word bytes)
+            slow = row words ly fs (n + 32) k ts xs dst
+            counted = (packed into x (n + 17)) :: (elements counted fs (n + 17) x (n + 26) (n + 4)) :: [Set (n + 5) (Plain (Imm 1))]
+            fast = (first byte placed n b) :: (data address (n + 17) x (n + 23) (n + 18)) :: (words copied fs n w (bytes written e (byte places w order) (n + 18) (n + 19) (n + 25) (n + 24))) :: (set to dst (Plain (Imm unit word)))
+            (bounds :: counted :: (range kept n w) :: [If (Cond IsNe (FromSlot (n + 8)) (Imm 0)) fast (first of words slow)], second of words slow)
+
+-- Into slot n + 8, 1 when the c words of w bytes from byte o every s bytes lie inside nb bytes and
+-- o, s and c were `Int`s held in words: o, s and nb from slots n, n + 2 and n + 7, c from n + 4,
+-- their tags from n + 1, n + 3 and n + 5. Slots n + 9 to n + 12 and n + 24 are its own.
+fn :: range kept Int Int => [LStmt]
+      range kept n w =
+        ok = n + 8
+        g = n + 9
+        left = n + 10
+        d = n + 11
+        far = n + 24
+        anded = Set ok (worded BitAnd (FromSlot ok) (FromSlot g))
+        [Set ok (worded BitAnd (FromSlot (n + 1)) (FromSlot (n + 3))), Set g (Plain (FromSlot (n + 5))), anded, Set g (Compared IsGe (FromSlot n) (Imm 0)), anded, Set g (Compared IsGe (FromSlot (n + 2)) (Imm 0)), anded, Set g (Compared IsGe (FromSlot (n + 4)) (Imm 1)), anded, Set left (worded Sub (FromSlot (n + 7)) (FromSlot n)), Set g (Compared IsGe (FromSlot left) (Imm w)), anded, Set left (worded Sub (FromSlot left) (Imm w)), Set g (Compared IsEq (FromSlot (n + 2)) (Imm 0)), Set d (worded Add (FromSlot (n + 2)) (FromSlot g)), Set (n + 12) (worded Quot (FromSlot left) (FromSlot d)), Set far (worded Sub (FromSlot (n + 4)) (Imm 1)), Set far (Compared IsLe (FromSlot far) (FromSlot (n + 12))), Set g (worded BitOr (FromSlot g) (FromSlot far)), anded]
+
+-- One word read: its bytes at the places from the address in slot a, each one below the bytes before
+-- it, into slot v, stored as an element of kind e at the address in slot t. Slot x is its own.
+fn :: bytes read MElem [Int] Int Int Int Int => [LStmt]
+      bytes read e places t a v x =  places ->
+        | (p:ps) => [Set v (LoadElem (ElemWord 1 False) (LAddr (FromSlot a) p))] :: (flat (ps map (q => [Set x (LoadElem (ElemWord 1 False) (LAddr (FromSlot a) q)), Set v (worded ShiftLeft (FromSlot v) (Imm 8)), Set v (worded BitOr (FromSlot v) (FromSlot x))]))) :: [StoreElem e (LAddr (FromSlot t) 0) (FromSlot v)]
+        | [] => [Fault "a word of no bytes is read"]
+
+-- One word written: the element of kind e at the address in slot t into slot v, its bytes stored at
+-- the places from the address in slot a, the high byte at the first. Slot x is its own.
+fn :: bytes written MElem [Int] Int Int Int Int => [LStmt]
+      bytes written e places t a v x =  [Set v (LoadElem e (LAddr (FromSlot t) 0))] :: (flat ((with places places) map (jp => [Set x (worded ShiftRight (FromSlot v) (Imm (8 * ((list len places) - 1 - (place index jp))))), StoreElem (ElemWord 1 False) (LAddr (FromSlot a) (place item jp)) (FromSlot x)])))
+
+-- The places of the bytes of a word of w bytes, the high byte first.
+fn :: byte places Int ByteOrder => [Int]
+      byte places w order =  order ->
+        | BigFirst => int range 0 w []
+        | LittleFirst => list reverse (int range 0 w [])
+
+-- Into slot n + 19, the address of byte o of b, whose form slot n + 6 holds and o slot n: read
+-- before the tensor a read makes is written, which may lie in the slot of b. Slot n + 23 is its own.
+fn :: first byte placed Int LOperand => [LStmt]
+      first byte placed n b =  (data address (n + 6) b (n + 23) (n + 19)) :: [Set (n + 19) (worded Add (FromSlot (n + 19)) (FromSlot n))]
+
+-- The loop over the c words of slot n + 4: the address of the next byte in slot n + 19 stepping by
+-- s, the element in slot n + 18 stepping by w, the index in slot n + 22, the statements of one word
+-- between. Labels n + 20 and n + 21 after the joins.
+fn :: words copied FnSlots Int Int [LStmt] => [LStmt]
+      words copied fs n w one =
+        out = LLabel ((label base fs) + n + 20)
+        round = LLabel ((label base fs) + n + 21)
+        i = n + 22
+        [Set i (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot i) (FromSlot (n + 4))) [Leave out] []] :: one :: [Set (n + 18) (worded Add (FromSlot (n + 18)) (Imm w)), Set (n + 19) (worded Add (FromSlot (n + 19)) (FromSlot (n + 2))), Set i (worded Add (FromSlot i) (Imm 1)), Again round])]]
 
 -- The count of text or list v, as an `Int` into the slot of the value: the length a text holds after
 -- its header, the items of a list from the place its vector starts. Slots n and n + 1 are its own.

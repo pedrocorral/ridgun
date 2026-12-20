@@ -5,7 +5,8 @@
 # prints each function of L, then the pool, then the diagnostics of every stage up to 6 and the
 # faults the verifiers of M and L find (every slot set before it is read on every path, every
 # `Leave` and `Again` inside its label, every entry given the operands of its row):
-#   result:     a value of a constructor is a block of its header (kind, parts, place), the address
+#   result:     a value of a constructor is a block of its header (kind, parts, its number in the
+#               program, ASSUMPTIONS A139), the address
 #               of its name and its parts; a constructor with no part is a block of the pool; the
 #               truth values are words; an Int outside 63 bits is a number of the pool; a choice on
 #               the constructor of a block reads its place once and compares it, the last case with
@@ -91,26 +92,48 @@ fn :: main => ()
       main =
         echo "{total [Box 2 3, Dot, Box 1 4] 0} {scaled 3 (Pair 5 6) 0} {True} {4611686018427387904}"
 PYEND
-# Box is the second constructor of Shape: 4 + (2 << 8) + (1 << 32); Pair the first of its type.
-shows "a value of a constructor is a block of its header, the address of its name and its parts" "$tmp/values.ridgun" \
-  's[0-9]+ = rt block_new \[4\]; \[s[0-9]+ \+ 0\] := 4294967812; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 5; \[s[0-9]+ \+ 24\] := 7;' \
-  '\[s[0-9]+ \+ 0\] := 516; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 11; \[s[0-9]+ \+ 24\] := 13;'
+# The header of a constructor is 4 + (its parts << 8) + (its number in the program << 32) (common/repr,
+# ASSUMPTIONS A139): Box, the second constructor of Shape, is numbered after Dot, which has no part
+# and lies in the pool; Pair is the one constructor of its type. The numbers come from the program
+# (the prelude's constructors come first), so the lines read the headers and check their arithmetic.
+header_of() { sed 's/.*+ 0] := \([0-9]*\);.*/\1/'; }
+vout=$(dumped "$tmp/values.ridgun")
+hdot=$(echo "$vout" | sed -n 's/^pool[0-9]* = block \([0-9]*\) name pool[0-9]*$/\1/p' | head -1)
+hbox=$(echo "$vout" | grep -oE 's[0-9]+ = rt block_new \[4\]; \[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 5; \[s[0-9]+ \+ 24\] := 7;' | head -1 | header_of)
+hpair=$(echo "$vout" | grep -oE '\[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 11; \[s[0-9]+ \+ 24\] := 13;' | head -1 | header_of)
+hdot=${hdot:-0}; hbox=${hbox:-0}; hpair=${hpair:-0}
+dot=$((hdot >> 32)); box=$((hbox >> 32))
+if [ $((hbox & 4294967295)) -eq 516 ] && [ $((hpair & 4294967295)) -eq 516 ] && [ $((hdot & 4294967295)) -eq 4 ] && [ "$dot" -gt 0 ] && [ "$box" -eq $((dot + 1)) ] && [ $((hpair >> 32)) -ne "$box" ] && [ $((hpair >> 32)) -ne "$dot" ]; then
+  ok "a value of a constructor is a block of its header, the address of its name and its parts"
+else
+  bad "a value of a constructor is a block of its header, the address of its name and its parts: headers Dot $hdot, Box $hbox, Pair $hpair"
+fi
 shows "a constructor with no part is a block of the pool, a truth value a word, a big Int a number of the pool" "$tmp/values.ridgun" \
-  '^pool[0-9]+ = block 4 name pool[0-9]+$' 's[0-9]+ = 6; s[0-9]+ = rt text_of_value \[s[0-9]+\]' \
+  '^pool[0-9]+ = block [0-9]+ name pool[0-9]+$' 's[0-9]+ = 6; s[0-9]+ = rt text_of_value \[s[0-9]+\]' \
   '^pool[0-9]+ = number 4611686018427387904$' 'rt text_of_value \[&pool[0-9]+\]'
-shows "a choice on the constructor of a block reads its place once, the last case with no test" "$tmp/values.ridgun" \
-  'block b1 \(s[0-9]+ = fixed \[s2 \+ 0\]; s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == 0 \(rt value_dec \[s0\]; s[0-9]+ = 1; leave b1\) else \(s[0-9]+ = fixed \[s2 \+ 16\]; s[0-9]+ = fixed \[s2 \+ 24\];' \
-  '!if s[0-9]+ == 1 \(s[0-9]+ = fixed \[s2'
+# area is opened into total (design 06: a function in no cycle of the graph of calls), so the
+# choice lies in total and reads the item of the list where it lies.
+shows "a choice on the constructor of a block reads its number once, the last case with no test" "$tmp/values.ridgun" \
+  "block b1 \\(s[0-9]+ = fixed \\[s([0-9]+) \\+ 0\\]; s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $dot \\(rt value_dec \\[s0\\]; s[0-9]+ = 1; leave b1\\) else \\(s[0-9]+ = fixed tested \\[s\\1 \\+ 16\\]; s[0-9]+ = fixed tested \\[s\\1 \\+ 24\\];" \
+  "!if s[0-9]+ == $box \\("
 shows "a sum and a product of two Ints are written in place with their test of 63 bits, else the entry of the row" "$tmp/values.ridgun" \
-  'if s[0-9]+ < 0 \(s[0-9]+ = rt _ \+ _ \[s1 s[0-9]+\]\) else \(s[0-9]+ = s[0-9]+\)\) else \(s[0-9]+ = rt _ \+ _ \[s1 s[0-9]+\]\)' \
-  'add s[0-9]+ 2147483648; if s[0-9]+ <u 4294967296 \(s[0-9]+ = add s[0-9]+ 2147483648; if s[0-9]+ <u 4294967296 \(s[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = mul s[0-9]+ s[0-9]+; s[0-9]+ = add s[0-9]+ 1\)'
+  'if s[0-9]+ < 0 \(s[0-9]+ = rt \+ \[s1 s[0-9]+\]\) else \(s[0-9]+ = s[0-9]+\)' \
+  'add s[0-9]+ 2147483648; s[0-9]+ = shr s[0-9]+ 32; s[0-9]+ = add s[0-9]+ 2147483648; s[0-9]+ = shr s[0-9]+ 32; s[0-9]+ = or s[0-9]+ s[0-9]+;' \
+  'if s[0-9]+ == 0 \(s[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = mul s[0-9]+ s[0-9]+; s[0-9]+ = add s[0-9]+ 1\) else \(s[0-9]+ = rt \* \[s[0-9]+ s[0-9]+\]\)'
 shows "a function that calls itself last sets its parameters and starts again; a join is a block its jumps leave" "$tmp/values.ridgun" \
-  '^fn total _ _ \(2 of [0-9]+, addresses p0 p2 p3\) = repeat b0 \(' 's0 = s[0-9]+; s1 = s[0-9]+; again b0\)' 'leave b1'
-# total has 22 variables and temporaries before its slots are shared.
-shows "the slots are shared by their live ranges, the parameters in their places" "$tmp/values.ridgun" \
-  '^fn total _ _ \(2 of [0-9], addresses p0 [p0-9 ]+\)' '^fn main \(0 of [0-9]+, '
+  '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' 's0 = s[0-9]+; s1 = s[0-9]+; again b0\)' 'leave b1'
+# The frame of total is under half the values it sets, the line the first form of this check drew
+# (22 values and temporaries, under 10 slots): the slots are shared by their live ranges.
+tline=$(echo "$vout" | grep '^fn total _ _ ')
+frame=$(echo "$tline" | sed -n 's/^fn total _ _ (2 of \([0-9]*\), addresses p0 .*/\1/p')
+sets=$(echo "$tline" | grep -oE '(= |; |\()s[0-9]+ = ' | wc -l)
+if [ -n "$frame" ] && [ $((frame * 2)) -lt "$sets" ] && echo "$vout" | grep -qE '^fn main \(0 of [0-9]+, '; then
+  ok "the slots are shared by their live ranges, the parameters in their places"
+else
+  bad "the slots are shared by their live ranges, the parameters in their places: a frame of '$frame' for $sets values set"
+fi
 shows "a row that takes the rest of its operands takes one tuple, freed after the call" "$tmp/values.ridgun" \
-  '\[s[0-9]+ \+ 0\] := 259; \[s[0-9]+ \+ 8\] := s[0-9]+; s[0-9]+ = rt echo _\.\.\. \[s[0-9]+\]; rt block_free \[s[0-9]+\]' \
+  '\[s[0-9]+ \+ 0\] := 259; \[s[0-9]+ \+ 8\] := s[0-9]+; s[0-9]+ = rt echo \[s[0-9]+\]; rt block_free \[s[0-9]+\]' \
   's[0-9]+ = rt text_join \[s[0-9]+\]; rt block_free \[s[0-9]+\]'
 
 cat > "$tmp/through.ridgun" <<'PYEND'
@@ -124,11 +147,13 @@ fn :: main => ()
         fs = [(x => x + k), (x => x * 2)]
         echo (through all fs 1)
 PYEND
-# a function value: kind 6, one value taken, one parameter left: 6 + (1 << 8) + (1 << 32).
+# a function value: kind 6, one value taken, one parameter left: 6 + (1 << 8) + (1 << 32). It is
+# applied where the list holds it; its second entry gives what it took a holder, which the function
+# takes.
 shows "a function value is a block of the address of its second entry and what it took; applying it calls that address" "$tmp/through.ridgun" \
   '\[s0 \+ 0\] := 4294967558; \[s0 \+ 8\] := &main/lambda[0-9]+/value; \[s0 \+ 16\] := 15;' \
-  's[0-9]+ = fixed \[s2 \+ 8\]; s[0-9]+ = call at s[0-9]+ \[s2 s1\]' \
-  '^fn main/lambda[0-9]+/value \(2 of 3, addresses p0\) = s2 = fixed \[s0 \+ 16\]; tail main/lambda[0-9]+ \[s2 s1\]$' \
+  's[0-9]+ = fixed \[s([0-9]+) \+ 8\]; s[0-9]+ = call at s[0-9]+ \[s\1 s1\]' \
+  '^fn main/lambda[0-9]+/value \(2 of 3, addresses p0\) = s2 = fixed \[s0 \+ 16\]; rt value_inc \[s2\]; tail main/lambda[0-9]+ \[s2 s1\]$' \
   '^fn main/lambda[0-9]+/value \(2 of 2, addresses p0\) = tail main/lambda[0-9]+ \[s1\]$'
 
 # context: read once.
@@ -158,8 +183,11 @@ fn :: width Int Shape Int => Int
 fn :: main => ()
       main =  echo "{spun 3 (Pair 5 6) 0} {width 3 (Box 2 1) 0}"
 PYEND
+# Dot is numbered just before Box, whose header main writes (4 + (2 << 8) + (its number << 32)).
+hob=$(dumped "$tmp/once.ridgun" | grep -oE '\[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 5; \[s[0-9]+ \+ 24\] := 3;' | head -1 | header_of)
+odot=$(( (${hob:-0} >> 32) - 1 ))
 shows "a word read before any test of a repeat from a parameter it does not set is read once, one under a test is not" "$tmp/once.ridgun" \
-  '^fn width _ _ _ \(3 of [0-9]+, addresses p1\) = s([0-9]+) = fixed \[s1 \+ 0\]; repeat b0 \(s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == 0 \(return s2\) else \(s[0-9]+ = fixed \[s1 \+ 16\];' \
+  "^fn width _ _ _ \\(3 of [0-9]+, addresses p1\\) = s([0-9]+) = fixed \\[s1 \\+ 0\\]; repeat b0 \\(s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $odot \\(s[0-9]+ = and s0 1; if s[0-9]+ == 0 \\(rt value_dec \\[s0\\]\\) else \\(\\); return s2\\) else \\(s[0-9]+ = fixed tested \\[s1 \\+ 16\\];" \
   's0 = s[0-9]+; s2 = s[0-9]+; again b0' '!s1 = s[0-9]+; s2 = s[0-9]+; again b0'
 
 # errors: a program stage 5 refuses.

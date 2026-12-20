@@ -417,7 +417,9 @@ w8:
 }
 
 ; The n words of 2^lg bytes at off, off + stride, ... fit in nb bytes; stops
-; when they do not.
+; when they do not. No product is made that can wrap: the bytes left after off
+; and one word, divided by the stride, bound the steps; a stride of 0 reads one
+; place.
 define void @rg_words_fit(i64 %nb, i64 %off, i64 %stride, i64 %n, i64 %lg) {
 entry:
   %none = icmp sle i64 %n, 0
@@ -429,13 +431,20 @@ some:
   %neg = or i1 %offneg, %strneg
   br i1 %neg, label %bad, label %range
 range:
+  %left0 = sub i64 %nb, %off
+  %offover = icmp sgt i64 %off, %nb
+  %short = icmp slt i64 %left0, %size
+  %left = sub i64 %left0, %size
+  %still = icmp eq i64 %stride, 0
+  %still1 = zext i1 %still to i64
+  %d = add i64 %stride, %still1
+  %lim = sdiv i64 %left, %d
   %n1 = sub i64 %n, 1
-  %span = mul i64 %n1, %stride
-  %lastw = add i64 %off, %span
-  %endb = add i64 %lastw, %size
-  %over0 = icmp ugt i64 %endb, %nb
-  %wrap = icmp ult i64 %endb, %off
-  %over = or i1 %over0, %wrap
+  %far0 = icmp sgt i64 %n1, %lim
+  %moves = xor i1 %still, true
+  %far = and i1 %far0, %moves
+  %out0 = or i1 %offover, %short
+  %over = or i1 %out0, %far
   br i1 %over, label %bad, label %ok
 ok:
   ret void

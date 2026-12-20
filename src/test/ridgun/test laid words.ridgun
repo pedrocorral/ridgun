@@ -188,6 +188,10 @@ fn :: small widened => String
 fn :: small lengths => String
       small lengths =  lines ["fn :: rest [Int] => Int", "      rest [] =  0", "      rest (_:xs) =  list len xs", "", "fn :: main => ()", "      main =", "        t = str concat \"ab\" (int to str (str to int \"12\"))", "        echo (str len t)", "        echo (rest [1, 2, str to int \"3\"])"]
 
+-- Words read from bytes in one byte order and written back in the other.
+fn :: small bytes => String
+      small bytes =  lines ["fn :: main => ()", "      main =", "        b = tensor from str \"abcdefgh\"", "        w = tensor get be32 b 0 4 2", "        tensor put le32 b 0 4 w", "        echo (tensor to str b)"]
+
 fn :: small element => String
       small element =  lines ["fn :: main => ()", "      main =", "        t = Tensor[U8 * 4 * 4]", "        r = str to int \"2\"", "        t_(r, 1) = 200", "        echo t_(r, 1)"]
 
@@ -319,7 +323,12 @@ fn :: main => ()
         e99 = lacks "9" (small lengths) "rt str_len" "the length of a text is the word after its header, not asked of the runtime (count read)"
         e100 = lacks "9" (small lengths) "rt list_len" "the length of a list is the length of its vector less the place it starts, not asked of the runtime (count read)"
         e101 = clean "9" (small lengths) "the counts of a text and of a list laid with no fault of M or of L"
+        e102 = shows "9" (small bytes) "] := u8 s" "a word written to bytes is stored byte by byte by the layout (bytes written)"
+        e103 = shows "9" (small bytes) "= u8 [s" "a word read from bytes is loaded byte by byte by the layout (bytes read)"
+        e104 = shows "9" (small bytes) "quot s" "the range of the words is checked with no product that can wrap (range kept)"
+        e105 = prints times "9" (small bytes) "rt tensor_get_be32" 1 "the entry of a read of words is called only where the words do not decide"
+        e106 = clean "9" (small bytes) "words copied between bytes and a tensor laid with no fault of M or of L"
         e94 = clean "9" (small counted) "the count of the elements of a packed tensor and of a tensor of words, read in place before a write, after a copy and for a sum, laid with every slot set on each path and its labels apart from those of the loop (elements counted)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

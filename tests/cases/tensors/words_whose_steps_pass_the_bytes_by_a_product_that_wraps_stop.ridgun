@@ -1,0 +1,13 @@
+-- @tests TS-COMP-031
+-- aspect: result, errors, targets
+-- case: nine words of four bytes a step of 2^61 apart: the span of their steps, 8 times 2^61, is 2^64, which a word wraps to 0; the words do not lie inside 16 bytes, and the program stops instead of reading past them
+-- source: FR-COMP-031 point 12; FINDINGS E389
+-- expect-output:
+--   runtime error: byte range out of bounds
+-- expect-exit: 1
+
+fn :: main => ()
+      main =
+        b = tensor from str "abcdefghijklmnop"
+        far = tensor get le32 b 0 2305843009213693952 9
+        echo far
