@@ -334,7 +334,8 @@ here so that it is no silent limit (law 4).
 *A turn of several rows* (FR-COMP-034 point 6; ADR-0017, which decided what it is). A variant
 written `by g` takes `g` groups at once. In a version, a round over rows takes `g` rows a turn
 while `g` or more are left, then one row a turn for the rest. `g` is the largest `by` among the
-variants that version takes; where none says `by`, a turn is one row. A round takes such turns
+variants that version takes; where none says `by`, `g` is the width the target gives for rows
+side by side, a datum of the target beside its levels (x64: 4). A round takes such turns
 only when no group goes round in it and each of its numbers stays or goes up by one each round
 (`recursion shape`: every parameter is `same` or a *counter* by one). `wide turn` writes the body
 of a turn of `g` rows from the body of one row:
@@ -349,10 +350,17 @@ of a turn of `g` rows from the body of one row:
 The `g` numbers and the groups of `g` rows are the vector values of M (06). A body with a step
 that cannot be written for `g` rows keeps that version at one row a turn. The results are those
 of one row a turn, for every number of rows (FR-COMP-034 point 7).
-Not taken from the compiler before: it took four rows a turn where no variant said `by`. A width
-that no variant asks for is a guess (law 4). And a number of the row is `g` numbers, not "a start
-and a step": a start and a step cannot go through `and`, `xor` or a product, which an operation
-may write (ADR-0017).
+Where no variant says `by` the turn is still taken: FR-COMP-034 point 6 ties the turn to the
+round (no group goes round, each number stays or goes up by one), not to a `by`. The rows do not
+depend on one another, and written side by side the processor works on them at once. The width is
+a datum of the target, read by the pass, never a number in the pass (law 4). It costs the body
+written `g` times.
+Corrected on 2026-12-20 by the design session (the owner left the choice to it): the first text
+had one row a turn there. Measured (FINDINGS E500): AES-256 in counter mode over a page, whose
+operations say no `by`, took 1 958 ns against 385 ns of OpenSSL; the compiler before, with four
+rows a turn, 611 ns. So FR-COMP-034 AC-4 and §4 did not hold.
+A number of the row is `g` numbers, not "a start and a step": a start and a step cannot go
+through `and`, `xor` or a product, which an operation may write (ADR-0017).
 
 Why this rule and not another. Decided on 2026-12-20 (FINDINGS E501, E502).
 - A call through the word of the start in every round, as 06 read alone: measured, AES-256 in
@@ -364,6 +372,49 @@ Why this rule and not another. Decided on 2026-12-20 (FINDINGS E501, E502).
   of the start would stand in two places, the operation and its caller (law 3).
 - Every `Switch` on a value that cannot change taken out of every loop: the copies multiply with
   each such `Switch` and nothing bounds them. The choices of the start are bounded by their sets.
+
+**R19. What the count of a round bounds is asked once, before the round.** For a round with a
+counter that goes by one to a stop the round tests, `recursion shape` gives the count of rounds as
+an atom at the entry. A parameter that moves by one each round then has a first and a last value
+at the entry: its start, and its start plus or minus the count. Some steps of the round can stop,
+or leave the word for a big number, only by such a parameter:
+- the test that the parameter, moved by one, is still a word;
+- a place at it on an axis of a tensor that stays;
+- its sum or difference with a `same` word.
+
+The parameter moves by one, so the first and the last value are the extremes. For each such step
+the entry asks its condition at both, once, as truth values and never as a step that stops.
+`bounded round` gives two copies of the round:
+- the *bounded* round, in which those steps are known to pass. It is the one question "can this
+  step stop, given what is known" that the turn of R18 asks, with what the entry asked added to
+  what is known; `simplify` (R6) then takes out their tests and their other paths;
+- the round as it is.
+
+The entry runs the bounded round when every condition holds, and else the round as it is, which
+stops, or goes on with big numbers, at the round where it does today. So the results, the stops
+and their lines are the same for every input (law 5).
+In a bounded round the test of a wide turn (R18) is the count alone.
+What is not this rule:
+- a step whose condition reads the data of the row (a place computed from an element): it stays a
+  step that can stop;
+- a round with no counter to a stop it tests: it has no count, so no bounded round;
+- a round with no such step: no copy is made.
+
+The cost is a second copy of each such round, also of each version of it (R18). It is said here
+so that it is no silent limit (law 4).
+Why this rule and not another. Decided on 2026-12-20 by the design session (the owner left the
+choice to it; FINDINGS E520, E521).
+- The tests in every round, as today: measured, the round of the rows of AES-256 in counter mode
+  made five of them for each row beside the work of the row, and one row a turn took about twice
+  the time of the compiler before for the same work (1 958 ns for a page). §4 did not hold.
+- "A parameter that moves by one toward a stop stays a word", with no test: not true of a
+  parameter that moves by one toward no stop the round tests (the place `at` of a round that
+  counts `k` down). Only the count bounds it, and only a test at the entry knows that its last
+  value is a word.
+- The sizes of the signature kept in the type of M: they would give the places, not the words,
+  and they change 03.
+- The tests moved before the round as steps that stop: a program that stops at row 7 would stop
+  before row 0, with the writes of seven rows not made (law 5).
 
 **What a round pays is a value: `round costs`.** An operation of M, beside `recursion shape`. For
 each function that calls itself, in the M that `optimise` gives, it gives the list of what a round
@@ -381,7 +432,7 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise -> versions -> wide turns -> rounds as loops) by calls left
+      open calls p       =  p until stable (x => x -> inline -> simplify -> specialise -> versions -> bounded rounds -> wide turns -> rounds as loops) by calls left
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
@@ -413,7 +464,8 @@ of `layout function`.
 | `known region sites` (R16) | the program, the recursion shape of each function | every call that gives a region made in view to a `same` parameter | copies; reads the name of a function |
 | `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17), the form of a region (R16), whose parts become parameters | makes a second copy for one pair |
 | `versions` (R18) | a function, its recursion shape, the sets of features of the target | the function; or, when a loop of it reaches an operation, the function with one copy of that loop for each set (the levels, the variants reached), each call of an operation in a copy sent to the variant its set gives, and the `Switch` of the choice before the loop | puts a choice in a round; makes a copy for a set that no level has and no variant reached needs; makes two copies for one set |
-| `wide turn` (R18; `wide turns` is each round of a version through it) | a round of a version, the set of that version, the `by` of the variants within it | the round; or, when no group goes round in it and each number stays or goes up by one, the round that takes `g` rows a turn while `g` are left and then one | takes a width no variant asks for; changes what the round gives for any number of rows; lifts a round where a group goes round |
+| `wide turn` (R18; `wide turns` is each round of a version through it) | a round of a version, the set of that version, the `by` of the variants within it, the width of the target | the round; or, when no group goes round in it and each number stays or goes up by one, the round that takes `g` rows a turn while `g` are left and then one | takes a width that neither a variant nor the target gives; changes what the round gives for any number of rows; lifts a round where a group goes round |
+| `bounded round` (R19; `bounded rounds` is each round through it) | a round, its recursion shape (the count, the parameters that move by one) | the round; or, when a step of it can stop or leave the word only by such a parameter, the entry with its conditions asked once, the bounded round and the round as it is | asks a condition as a step that stops; changes where a program stops; copies a round with no such step |
 | `calls left` | the program | the number of `Apply`s, of such calls, and of calls of an operation through the choice inside a loop | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |
 | `mode step` (changed) | a function, the modes so far | as in 13, and the line of R2 | — |
@@ -515,3 +567,11 @@ copies, each a `Loop` of that many indices, and `m_ij map f` beside `m_ij * 2`, 
 `Loop`. `wide turn`: a round over ten rows with a group that stays and a number that goes up with
 the row, which must take rows 0 to 7 by its `by 4` variant and rows 8 and 9 by the one-row
 variant (FR-COMP-034 AC-12); and a round in which a group goes round, which must stay at one row.
+The width of the target where no variant says `by` (R18) and R19 were added on 2026-12-20 by the
+design session; `bounded round` is not in `form/stage8.ridgun` and nothing of them is run by it.
+Their first tests. The width: a round over ten rows whose operations say no `by`, which must take
+rows 0 to 7 four a turn and rows 8 and 9 one a turn, with the results of one row a turn. R19: a
+round that counts `k` down and writes at `at`, which must have no test of a word and no check of a
+place in its bounded copy; the same round given a tensor of fewer rows than the count, which must
+stop at the row and with the line of today, the rows before it written; and the same round given a
+start whose last value is no word, which must give the result of today.

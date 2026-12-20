@@ -185,7 +185,10 @@ type MLoop = space: [MAtom]                    -- the size of each index
   the variant its set gives, which `inline` opens, and the choice stands once before the loop
   (16, R18; FR-COMP-034 point 5). So a call through the table is a call outside every loop.
   A round over rows takes as many rows a turn as the widest `by` variant of its version asks,
-  then one a turn for the rest (16, R18, a turn of several rows; FR-COMP-034 point 6).
+  then one a turn for the rest; where no variant says `by`, the width the target gives (16, R18,
+  a turn of several rows; FR-COMP-034 point 6). What the count of a round bounds (a counter that
+  stays a word, a place at it) is asked once at the entry, which then runs a copy of the round
+  with no such test (16, R19).
 - `idem ::` (FR-COMP-035): a wrapper `MFn` made here from the attribute: look up the arguments in
   the table of the function; found → return; else call the body and store.
 Both go down through M and L like any code. There is no second lowering that writes LLVM text.
