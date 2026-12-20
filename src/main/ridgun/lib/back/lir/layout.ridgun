@@ -1011,7 +1011,7 @@ fn :: loop words LayEnv FnSlots Int MLoop (Maybe Int) => [LStmt] Int
         nest = (list reverse (loop axes order ns lp)) fold (acc a => axis loop ns a acc) inner
         after = (with places (loop_outs lp)) fold (acc jo => acc :: (out after ly fs ns (place index jo) (place item jo))) []
         given = loop result ns (loop_outs lp) dst (nest next ns)
-        (before :: nest :: after :: (first of words given), max slot (second of words given) (nest next ns + 5))
+        (before :: nest :: after :: (first of words given), max slot (second of words given) ((nest next ns) + (copy slots * (list len (loop_outs lp)))))
 
 fn :: nest planned FnSlots Int MLoop => Nest
       nest planned fs n lp =  Nest n (list len (loop_space lp)) (list len (loop_steps lp)) (list len (loop_outs lp)) (loop atom kinds lp) (label base fs)
@@ -1431,7 +1431,8 @@ fn :: out after LayEnv FnSlots Nest Int LoopOut => [LStmt]
           | Renew _ _ => []
 
 -- The elements of the tensor made apart written into the tensor asked, in order; then it is let go.
--- Their count is read in the slots after the nest (`nest next`), which the loop counts.
+-- Their count is read in five slots after the nest (`nest next`) that are output j's own (`copy
+-- slots`), so the labels its count numbers from them are two no other output of the loop has.
 fn :: copy back FnSlots Nest Int MElem LOperand => [LStmt]
       copy back fs ns j el a =
         c = scratch slot ns 2
@@ -1441,7 +1442,12 @@ fn :: copy back FnSlots Nest Int MElem LOperand => [LStmt]
         out = loop label ns (2 * (ns_axes ns) + 2 * j)
         round = loop label ns (2 * (ns_axes ns) + 2 * j + 1)
         moved = [Set o (worded Mul (FromSlot k) (Imm (bytes of element el))), Set x (worded Add (FromSlot o) (FromSlot (out slot ns j OutWrites))), Set x (LoadElem el (LAddr (FromSlot x) 0)), Set o (worded Add (FromSlot o) (FromSlot (out slot ns j OutAsked))), StoreElem el (LAddr (FromSlot o) 0) (FromSlot x)]
-        (packed into a (nest next ns)) :: (elements counted fs (nest next ns) a (nest next ns + 1) c) :: [Set k (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot k) (FromSlot c)) [Leave out] []] :: moved :: [Set k (worded Add (FromSlot k) (Imm 1)), Again round])], CallRt (entry number DecValue) [FromSlot (out slot ns j OutApart)] Nothing]
+        p = (nest next ns) + (copy slots * j)
+        (packed into a p) :: (elements counted fs p a (p + 1) c) :: [Set k (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot k) (FromSlot c)) [Leave out] []] :: moved :: [Set k (worded Add (FromSlot k) (Imm 1)), Again round])], CallRt (entry number DecValue) [FromSlot (out slot ns j OutApart)] Nothing]
+
+-- The slots of the copy back of one output: the form of the tensor asked and the four of its count.
+fn :: copy slots => Int
+      copy slots =  5
 
 -- The value of the loop: that of its one output (unit for a write), or the tuple of them.
 fn :: loop result Nest [LoopOut] (Maybe Int) Int => [LStmt] Int

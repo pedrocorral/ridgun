@@ -448,21 +448,24 @@ fn :: pool text PoolItem => String
         | PoolCtor h k => "block {h} name pool{k}"
 
 -- ── The verifier of L (07) ──
--- Every `Leave` names a `Block`, and every `Again` a `Repeat`, around it; every slot is below the
+-- Every label is bound by one statement of its function; every `Leave` names a `Block`, and every
+-- `Again` a `Repeat`, around it; every slot is below the
 -- size of the frame and is set before it is read on every path; every call of the runtime has the
 -- operands its row takes. What a path holds is the set of slots set on it; an `If` goes on with the
 -- slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body
 -- sets when it ends. A path that ends (`Return`, `TailTo`, `TailPtr`, `Trap`, `Leave`, `Again`) holds every slot.
 -- `ls_added`: the slots set since the arm of the `If` the walk is in began, so that an `If` compares
--- only what its arms set and costs that, not every slot of the path.
-type LSeen = ls_set: KeyMap Int Bool, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [KeyMap Int Bool], ls_added: KeyMap Int Bool
+-- only what its arms set and costs that, not every slot of the path. Every label is bound by one
+-- statement of its function (`ls_labels`, the labels bound so far on the walk, both arms of each
+-- `If` included): a back end names a block by its label.
+type LSeen = ls_set: KeyMap Int Bool, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [KeyMap Int Bool], ls_added: KeyMap Int Bool, ls_labels: KeyMap Int Bool
 
 type LScope = lc_fn: LFn, lc_operands: (Int => Maybe Int), lc_blocks: [Int], lc_repeats: [Int]
 
 fn :: verify l (Int => Maybe Int) LFn => [String]
       verify l operands f =
         start = (int range 0 (lfn_params f) []) fold (acc k => key map put acc k True) MapEmpty
-        seen = stmts seen (LScope f operands [] []) (LSeen start False [] MapEmpty start) (lfn_body f)
+        seen = stmts seen (LScope f operands [] []) (LSeen start False [] MapEmpty start MapEmpty) (lfn_body f)
         list reverse (ls_faults seen)
 
 -- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
@@ -487,8 +490,8 @@ fn :: stmt seen LScope LSeen LStmt => LSeen
         | CallRt e xs r => result given sc (rt count sc (operands read sc st xs) e (list len xs)) r
         | CallFn _ xs r => result given sc (operands read sc st xs) r
         | CallPtr g xs r => result given sc (operands read sc st ([g] :: xs)) r
-        | Block (LLabel l) ss => block seen sc st l ss
-        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = [l] :: (lc_repeats sc)) st ss
+        | Block (LLabel l) ss => block seen sc (label bound st l) l ss
+        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = [l] :: (lc_repeats sc)) (label bound st l) ss
         | If c yes no =>
           read = operands read sc st (cond reads c)
           first = stmts seen sc (read with ls_added = MapEmpty) yes
@@ -526,6 +529,12 @@ fn :: named in LSeen [Int] Int String => LSeen
 
 fn :: path ended LSeen => LSeen
       path ended st =  st with ls_ends = True
+
+-- Label l bound by a statement: a fault when another statement of the function bound it before.
+fn :: label bound LSeen Int => LSeen
+      label bound st l =
+        | key map has (ls_labels st) l => st with ls_faults = ["b{l} is the label of two statements of the function"] :: (ls_faults st)
+        | otherwise => st with ls_labels = key map put (ls_labels st) l True
 
 -- The slots set before the `If` (`read`) and those both arms added; an arm that ended adds nothing.
 -- The second arm started from what the first found, so it holds the faults and the ways out of both.

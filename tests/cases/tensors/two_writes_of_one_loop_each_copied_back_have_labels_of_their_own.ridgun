@@ -1,0 +1,40 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, targets
+-- case: one loop writes two tensors that each read their destination at other places, so each is made apart and copied back after the loop; the two copies count their elements with blocks of labels of their own, on every back end (with one label for both, LLVM refused the module and the encoder left both tensors as they were); then a tensor written three times by its own elements as places (the reversal composed with itself is the identity)
+-- source: FR-COMP-031 point 16; design 07 (labels)
+-- expect-output:
+--   4 3 2 1 | 40 30 20 10
+--   1 2 3 4 | 10 20 30 40
+--   0 1 2 3
+
+fn :: four Int => Tensor[U32 * 4]
+      four k =
+        t = Tensor[U32 * 4]
+        t_(0) = k
+        t_(1) = 2 * k
+        t_(2) = 3 * k
+        t_(3) = 4 * k
+        t
+
+fn :: show4 Tensor[U32 * 4] => String
+      show4 t =  "{t_(0)} {t_(1)} {t_(2)} {t_(3)}"
+
+fn :: main => ()
+      main =
+        p = Tensor[U32 * 4]
+        p_(0) = 3
+        p_(1) = 2
+        p_(2) = 1
+        p_(3) = 0
+        x = four 1
+        y = four 10
+        x_i = x_(p_i)
+        y_i = y_(p_i)
+        echo ((show4 x) + " | " + (show4 y))
+        x_i = x_(p_i)
+        y_i = y_(p_i)
+        echo ((show4 x) + " | " + (show4 y))
+        p_i = p_(p_i)
+        p_i = p_(p_i)
+        p_i = p_(p_i)
+        echo (show4 p)

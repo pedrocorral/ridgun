@@ -221,6 +221,19 @@ fn :: small tiny => String
 
 
 
+-- A label bound by two statements of one function is a fault of the verifier of L; labels bound
+-- once each are none.
+fn :: labels once => Int
+      labels once =
+        twice = verify l (k => no operands k) (LFn (Unlaid "twice") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 3) [], Return (Imm 1)] Nothing)
+        apart = verify l (k => no operands k) (LFn (Unlaid "apart") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 4) [], Return (Imm 1)] Nothing)
+        armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing)
+        (check (twice == ["b3 is the label of two statements of the function"]) "a label bound by two statements is a fault of L: {str join twice " | "}") + (check (apart == []) "labels bound once each are no fault: {str join apart " | "}") + (check (armed == ["b5 is the label of two statements of the function"]) "a label bound in both arms of an If is bound twice: {str join armed " | "}")
+
+-- No entry of the runtime has operands in the checks of the verifier.
+fn :: no operands Int => Maybe Int
+      no operands _ =  Nothing
+
 fn :: main => ()
       main =
         e1 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: size of Counter => Int", "      size of c =  str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (size of c)"]) "s1 = [s0 + 24]; rt value_inc [s1]" "a mut part read with a holder"
@@ -229,7 +242,7 @@ fn :: main => ()
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
         e5 = shows "9" (small rounded) "fn grow _ _/round (2 of 7, addresses p1 p5 p6) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of)"
         e6 = shows "9" (small rounded) "s0 = s4; s1 = s6; again b0" "the self call sets the parameters it changes straight from values that read no parameter, and starts again (tail words)"
-        e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 3, addresses p0) = s2 = fixed [s0 + 16]; rt value_inc [s2]; tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
+        e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (rt value_inc [s2]) else (); tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
         e9 = shows "9" (small readonce) "(s4 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
         e10 = shows "9" (small rebuilt) "s0 = fixed [s3 + 0]; s2 = shr s0 32; if s2 == 21 (s4 = s3; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
@@ -243,7 +256,7 @@ fn :: main => ()
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
         e19 = shows "9" (small reused) "if s7 == 1 (s6 = s4) else (s7 = fixed tested [s4 + 16]; rt value_inc [s7]; s7 = fixed tested [s4 + 24]; rt value_inc [s7]; rt value_dec [s4]; s6 = 0); s3 = s6; if s3 == 0 (s3 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
         e20 = shows "9" (small fielded) "s6 = [s7 + -8]; if s6 == 1 (rt block_free [s7]) else (s6 = fixed [s7 + 16]; rt value_inc [s6]; rt value_dec [s7])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
-        e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 3, addresses p0) = s2 = fixed [s0 + 16]; rt value_inc [s2]; tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
+        e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (rt value_inc [s2]) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
         e23 = shows "9" (small fielded) "s5 = call at s6 [s8 7]" "a value is called at the code its block holds"
         e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/for2.0 main/lambda8 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
@@ -328,7 +341,8 @@ fn :: main => ()
         e104 = shows "9" (small bytes) "quot s" "the range of the words is checked with no product that can wrap (range kept)"
         e105 = prints times "9" (small bytes) "rt tensor_get_be32" 1 "the entry of a read of words is called only where the words do not decide"
         e106 = clean "9" (small bytes) "words copied between bytes and a tensor laid with no fault of M or of L"
+        e107 = labels once
         e94 = clean "9" (small counted) "the count of the elements of a packed tensor and of a tensor of words, read in place before a write, after a copy and for a sum, laid with every slot set on each path and its labels apart from those of the loop (elements counted)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"
