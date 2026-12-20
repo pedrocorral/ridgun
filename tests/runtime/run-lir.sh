@@ -148,12 +148,12 @@ fn :: main => ()
         echo (through all fs 1)
 PYEND
 # a function value: kind 6, one value taken, one parameter left: 6 + (1 << 8) + (1 << 32). It is
-# applied where the list holds it; its second entry gives what it took a holder, which the function
-# takes.
+# applied where the list holds it; its second entry gives what it took a holder by the rule of every
+# holder added (an `Int` only when it is a block, so a test of its low bit), which the function takes.
 shows "a function value is a block of the address of its second entry and what it took; applying it calls that address" "$tmp/through.ridgun" \
   '\[s0 \+ 0\] := 4294967558; \[s0 \+ 8\] := &main/lambda[0-9]+/value; \[s0 \+ 16\] := 15;' \
   's[0-9]+ = fixed \[s([0-9]+) \+ 8\]; s[0-9]+ = call at s[0-9]+ \[s\1 s1\]' \
-  '^fn main/lambda[0-9]+/value \(2 of 3, addresses p0\) = s2 = fixed \[s0 \+ 16\]; rt value_inc \[s2\]; tail main/lambda[0-9]+ \[s2 s1\]$' \
+  '^fn main/lambda[0-9]+/value \(2 of 4, addresses p0\) = s2 = fixed \[s0 \+ 16\]; s3 = and s2 1; if s3 == 0 \(rt value_inc \[s2\]\) else \(\); tail main/lambda[0-9]+ \[s2 s1\]$' \
   '^fn main/lambda[0-9]+/value \(2 of 2, addresses p0\) = tail main/lambda[0-9]+ \[s1\]$'
 
 # context: read once.

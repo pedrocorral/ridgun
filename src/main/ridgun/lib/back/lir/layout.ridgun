@@ -1993,20 +1993,21 @@ fn :: pool item PoolIndex PoolItem => PoolIndex
 -- ── The second entry of a function reached as a value (16 R8) ──
 -- A function value is called with itself, then the arguments its code still waits for. The second
 -- entry reads what the value took from around it, gives each counted part a holder of its own
--- (every parameter of a function reached as a value is owned, 06 own step 2), and calls the
--- function in the last place with those parts first.
+-- (every parameter of a function reached as a value is owned, 06 own step 2) by the rule of every
+-- holder added (`kind count words`: an `Int` only when it is a block), and calls the function in
+-- the last place with those parts first. Slot base + k is the scratch of that rule.
 fn :: value entry (MFn, Int) => LFn
       value entry (f, k) =
         waits = (list len (mfn_params f)) - k
         base = 1 + waits
-        reads = ((with places (mfn_params f)) filter (jp => place index jp < k)) fold (acc jp => acc :: (part held base jp)) []
+        reads = ((with places (mfn_params f)) filter (jp => place index jp < k)) fold (acc jp => acc :: (part held base (base + k) jp)) []
         given = ((int range 0 k []) map (j => FromSlot (base + j))) :: ((int range 0 waits []) map (i => FromSlot (1 + i)))
-        slots shared (LFn (ClosureLink (mfn_name f)) base (base + k) (key map put MapEmpty 0 True) MapEmpty (reads :: [TailTo (FnLink (mfn_name f)) given]) Nothing)
+        slots shared (LFn (ClosureLink (mfn_name f)) base (base + k + 1) (key map put MapEmpty 0 True) MapEmpty (reads :: [TailTo (FnLink (mfn_name f)) given]) Nothing)
 
-fn :: part held Int (Int, (MPlace, MType)) => [LStmt]
-      part held base (j, pt) =
+fn :: part held Int Int (Int, (MPlace, MType)) => [LStmt]
+      part held base n (j, pt) =
         load = Set (base + j) (Load (Fixed EveryValue) (LAddr (FromSlot 0) (closure part offset j)))
-        | holds count (type of held pt) => [load, CallRt (entry number IncValue) [FromSlot (base + j)] Nothing]
+        | holds count (type of held pt) => [load] :: (first of words (kind count words (type of held pt) n (FromSlot (base + j)) IncValue))
         | otherwise => [load]
 
 -- The functions a function value is made of, each once with the number of values it takes from

@@ -1,0 +1,22 @@
+-- @tests TS-COMP-071
+-- aspect: result, neighbours, targets
+-- case: function values that took an Int held in a word, an Int past 63 bits and a text from around them, each applied 100 001 times: the second entry gives what it took a holder by the rule of every holder added, a test of the low bit for an Int and the entry only for a block; a holder missed would let the big Int and the text go while their function values still hold them
+-- source: FR-COMP-047; design 07 (the second entry of a function value)
+-- expect-output:
+--   3 4 3
+--   7 4
+
+fn :: turns Int (Int => Int) Int => Int
+      turns 0 _ acc =  acc
+      turns n f acc =  turns (n - 1) f (f acc)
+
+fn :: main => ()
+      main =
+        k = 3
+        big = 4611686018427387904
+        t = "abc"
+        small = (x => (x + k) % 1000)
+        large = (x => (x + (big % 7)) % 1000)
+        texts = (x => (x + (str len t)) % 1000)
+        echo (turns 100001 small 0) (turns 100001 large 0) (turns 100001 texts 0)
+        echo (str len (t + "dddd")) (big % 9)
