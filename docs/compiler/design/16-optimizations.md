@@ -333,9 +333,9 @@ costs time, never the result. It is the price of copies that do not multiply, an
 here so that it is no silent limit (law 4).
 *A turn of several rows* (FR-COMP-034 point 6; ADR-0017, which decided what it is). A variant
 written `by g` takes `g` groups at once. In a version, a round over rows takes `g` rows a turn
-while `g` or more are left, then one row a turn for the rest. `g` is the largest `by` among the
-variants that version takes; where none says `by`, `g` is the width the target gives for rows
-side by side, a datum of the target beside its levels (x64: 4). A round takes such turns
+while `g` or more are left, then turns of half that width while that many are left, and so on
+down to one row a turn. `g` is given by `turn width`: the largest `by` among the variants that
+version takes; where none says `by`, the width worked out below. A round takes such turns
 only when no group goes round in it and each of its numbers stays or goes up by one each round
 (`recursion shape`: every parameter is `same` or a *counter* by one). `wide turn` writes the body
 of a turn of `g` rows from the body of one row:
@@ -352,9 +352,28 @@ that cannot be written for `g` rows keeps that version at one row a turn. The re
 of one row a turn, for every number of rows (FR-COMP-034 point 7).
 Where no variant says `by` the turn is still taken: FR-COMP-034 point 6 ties the turn to the
 round (no group goes round, each number stays or goes up by one), not to a `by`. The rows do not
-depend on one another, and written side by side the processor works on them at once. The width is
-a datum of the target, read by the pass, never a number in the pass (law 4). It costs the body
-written `g` times.
+depend on one another, and written side by side the processor works on them at once.
+The width is then not chosen: it comes from two facts of the processor and one of the round, and
+`turn width` reads them (law 4: no number in the pass).
+- *Rows in flight*, a datum of the target beside its levels. Rows that do not depend on one
+  another fill the processor when as many are under way as the cycles an instruction of groups
+  takes, times the number of them the processor runs at once. For x64 that is 8 (4 cycles at
+  most, 2 at once). The row of the target's table holds the number, this reason in one line,
+  and the times measured with 1, 2, 4 and 8, so the number is never a habit.
+- *The vector registers* of the set of the version (x64: 16; 32 where the set has the 512-bit
+  forms).
+- *The groups alive at once* in one row of the round, from `live after`, counted in registers as
+  the set holds them (a register of the widest form of the set holds the rows of a group that
+  form is wide).
+
+`g` is the largest of 1, 2, 4, 8 (the forms the processors have for several groups) that is not
+above the rows in flight and whose rows keep no more groups alive than the registers hold. So a
+round with a large row takes a narrower turn, or none, by the rule and not by a word of the
+programmer; and a target with no datum takes one row.
+The halves for the rest are there so that a short loop loses nothing: with turns of eight and
+then one row, a loop of seven rows would take none, where the compiler before took four (§4).
+It costs the body written about twice `g` times in each version. That is said here so that it is
+no silent limit.
 Decided by the owner on 2026-12-20, against the other choice (several rows a turn only where a
 variant says `by`): that one leaves a loop slow with no word said unless each library writes
 every operation twice, and two texts of one operation can give two results. Here the operation is
@@ -482,7 +501,8 @@ of `layout function`.
 | `known region sites` (R16) | the program, the recursion shape of each function | every call that gives a region made in view to a `same` parameter | copies; reads the name of a function |
 | `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17), the form of a region (R16), whose parts become parameters | makes a second copy for one pair |
 | `versions` (R18) | a function, its recursion shape, the sets of features of the target | the function; or, when a loop of it reaches an operation, the function with one copy of that loop for each set (the levels, the variants reached), each call of an operation in a copy sent to the variant its set gives, and the `Switch` of the choice before the loop | puts a choice in a round; makes a copy for a set that no level has and no variant reached needs; makes two copies for one set |
-| `wide turn` (R18; `wide turns` is each round of a version through it) | a round of a version, the set of that version, the `by` of the variants within it, the width of the target | the round; or, when no group goes round in it and each number stays or goes up by one, the round that takes `g` rows a turn while `g` are left and then one | takes a width that neither a variant nor the target gives; changes what the round gives for any number of rows; lifts a round where a group goes round |
+| `wide turn` (R18; `wide turns` is each round of a version through it) | a round of a version, the set of that version, the width `turn width` gives | the round; or, when no group goes round in it and each number stays or goes up by one, the round that takes `g` rows a turn while `g` are left and then one | takes a width `turn width` did not give; changes what the round gives for any number of rows; lifts a round where a group goes round |
+| `turn width` (R18) | a round of a version, the set of that version, the `by` of the variants within it, the rows in flight of the target, the vector registers of the set, the groups alive at once in a row (`live after`) | `g`: the largest `by`; or, where none says, the largest of 1, 2, 4, 8 within the rows in flight whose rows fit the registers | holds a number of its own; gives a width whose rows do not fit the registers |
 | `bounded round` (R19; `bounded rounds` is each round through it) | a round, its recursion shape (the count, the parameters that move by one) | the round; or, when a step of it can stop or leave the word only by such a parameter, the entry with its conditions asked once, the bounded round and the round as it is | asks a condition as a step that stops; changes where a program stops; copies a round with no such step |
 | `calls left` | the program | the number of `Apply`s, of such calls, and of calls of an operation through the choice inside a loop | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |
@@ -587,8 +607,11 @@ the row, which must take rows 0 to 7 by its `by 4` variant and rows 8 and 9 by t
 variant (FR-COMP-034 AC-12); and a round in which a group goes round, which must stay at one row.
 The width of the target where no variant says `by` (R18) and R19 were added on 2026-12-20 by the
 design session; `bounded round` is not in `form/stage8.ridgun` and nothing of them is run by it.
-Their first tests. The width: a round over ten rows whose operations say no `by`, which must take
-rows 0 to 7 four a turn and rows 8 and 9 one a turn, with the results of one row a turn. R19: a
+Their first tests. The width: a round over ten rows whose operations say no `by`, which on a
+target of four rows in flight must take rows 0 to 7 in two turns of four and rows 8 and 9 in one
+turn of two, and on a target of eight one turn of eight and one of two, with the results of one
+row a turn; a loop of seven rows, which must take a turn of four, one of two and one row; and a
+round whose row keeps more groups alive than half the registers, which must take one row a turn. R19: a
 round that counts `k` down and writes at `at`, which must have no test of a word and no check of a
 place in its bounded copy; the same round given a tensor of fewer rows than the count, which must
 stop at the row and with the line of today, the rows before it written; and the same round given a
