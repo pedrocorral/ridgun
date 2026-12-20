@@ -1,0 +1,79 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, neighbours, targets
+-- case: the count of the elements of a tensor whose type does not write its sizes is read where the tensor lies: of a packed tensor (elements of 1, 2 or 4 bytes) the product of the sizes of its axes, of a tensor of words the length of its data. A tensor written in place while it is read at another place is made apart and copied back by that count; a sum of every element of a tensor of two axes reads that count of elements. Each kind gives its values, on every target
+-- source: FR-COMP-031 point 16; FR-COMP-047; FINDINGS E389
+-- expect-output:
+--   u8: 9 11 13 15 17
+--   u16: 9 11 13 15 17
+--   u64: 9 11 13 15 17
+--   sum u16: 135
+--   sum u64: 135
+
+fn :: once8 Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] => ()
+      once8 a tab p =
+        a_i = (a_i * 3) + tab_(p_i) + 1
+
+fn :: once16 Tensor[U16 * n] Tensor[U16 * n] Tensor[U16 * n] => ()
+      once16 a tab p =
+        a_i = (a_i * 3) + tab_(p_i) + 1
+
+fn :: once64 Tensor[U64 * n] Tensor[U64 * n] Tensor[U64 * n] => ()
+      once64 a tab p =
+        a_i = (a_i * 3) + tab_(p_i) + 1
+
+fn :: total16 Tensor[U16 * n * m] => Int
+      total16 t =  tensor sum t
+
+fn :: total64 Tensor[U64 * n * m] => Int
+      total64 t =  tensor sum t
+
+fn :: main => ()
+      main =
+        a8 = Tensor[U8 * 5] with 0
+        p8 = Tensor[U8 * 5] with 0
+        a16 = Tensor[U16 * 5] with 0
+        p16 = Tensor[U16 * 5] with 0
+        a64 = Tensor[U64 * 5] with 0
+        p64 = Tensor[U64 * 5] with 0
+        a8_(0) = 1
+        a8_(1) = 2
+        a8_(2) = 3
+        a8_(3) = 4
+        a8_(4) = 5
+        p8_(0) = 4
+        p8_(1) = 3
+        p8_(2) = 2
+        p8_(3) = 1
+        p8_(4) = 0
+        a16_(0) = 1
+        a16_(1) = 2
+        a16_(2) = 3
+        a16_(3) = 4
+        a16_(4) = 5
+        p16_(0) = 4
+        p16_(1) = 3
+        p16_(2) = 2
+        p16_(3) = 1
+        p16_(4) = 0
+        a64_(0) = 1
+        a64_(1) = 2
+        a64_(2) = 3
+        a64_(3) = 4
+        a64_(4) = 5
+        p64_(0) = 4
+        p64_(1) = 3
+        p64_(2) = 2
+        p64_(3) = 1
+        p64_(4) = 0
+        once8 a8 a8 p8
+        once16 a16 a16 p16
+        once64 a64 a64 p64
+        echo "u8: {a8_(0)} {a8_(1)} {a8_(2)} {a8_(3)} {a8_(4)}"
+        echo "u16: {a16_(0)} {a16_(1)} {a16_(2)} {a16_(3)} {a16_(4)}"
+        echo "u64: {a64_(0)} {a64_(1)} {a64_(2)} {a64_(3)} {a64_(4)}"
+        s16 = Tensor[U16 * 2 * 3] with 7
+        s16_(1, 2) = 100
+        s64 = Tensor[U64 * 2 * 3] with 7
+        s64_(1, 2) = 100
+        echo "sum u16: {total16 s16}"
+        echo "sum u64: {total64 s64}"

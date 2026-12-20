@@ -3431,13 +3431,6 @@ define i64 @rg_cpu_word(i64 %w) {
   ret i64 %v
 }
 
-; tensor count (t): the number of elements of t.
-define i64 @rg_tensor_count(i64 %t) {
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %r = call i64 @rg_fuse_len(i64 %t, i64 %lg)
-  ret i64 %r
-}
-
 ; tensor like (ek, t): a new numeric tensor of element kind ek, every element 0, with the axes of t.
 define i64 @rg_tensor_like(i64 %ek, i64 %t) {
 entry:

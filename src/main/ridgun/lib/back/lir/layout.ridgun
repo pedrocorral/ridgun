@@ -945,7 +945,7 @@ fn :: loop words LayEnv FnSlots Int MLoop (Maybe Int) => [LStmt] Int
         nest = (list reverse (loop axes order ns lp)) fold (acc a => axis loop ns a acc) inner
         after = (with places (loop_outs lp)) fold (acc jo => acc :: (out after ly fs ns (place index jo) (place item jo))) []
         given = loop result ns (loop_outs lp) dst (nest next ns)
-        (before :: nest :: after :: (first of words given), second of words given)
+        (before :: nest :: after :: (first of words given), max slot (second of words given) (nest next ns + 4))
 
 fn :: nest planned FnSlots Int MLoop => Nest
       nest planned fs n lp =  Nest n (list len (loop_space lp)) (list len (loop_steps lp)) (list len (loop_outs lp)) (loop atom kinds lp) (label base fs)
@@ -1083,7 +1083,7 @@ fn :: size word LayEnv FnSlots Int MAtom => [LStmt]
 fn :: shape words LayEnv FnSlots Int ShapeAsk LOperand (Maybe Int) => [LStmt] Int
       shape words ly fs n k v dst =  k ->
         | AxisSize a => ((axis size v n a (n + 1)) :: (int tagged (n + 1) dst), n + 2)
-        | ElementCount => ([CallRt (entry number TensorCount) [v] (Some (n + 1))] :: (int tagged (n + 1) dst), n + 2)
+        | ElementCount => ((elements counted fs v (n + 2) (n + 1)) :: (int tagged (n + 1) dst), n + 6)
         | SizesAre xs => ((axes count v n (n + 1)) :: (sizes checked ly fs v n xs) :: (set to dst (Plain (Imm unit word))), n + 4)
 
 -- The sizes xs checked on tensor v, whose number of axes is in slot n + 1: as many axes, each of its
@@ -1139,6 +1139,22 @@ fn :: packed cond Int => LCond
 -- The address of the first element of numeric tensor v, into slot d; s is a slot of its own.
 fn :: data address LOperand Int Int => [LStmt]
       data address v s d =  (packed into v s) :: [Set d (Load (Fixed EveryValue) (LAddr v (tensor data offset))), Set d (Load (Fixed EveryValue) (LAddr (FromSlot d) (vector items offset))), If (packed cond s) [Set s (Load (Fixed EveryValue) (LAddr (FromSlot d) 0)), Set s (worded BitAnd (FromSlot s) (Imm (packed rank mask))), Set s (worded Add (FromSlot s) (Imm 1)), Set s (worded Mul (FromSlot s) (Imm (word bytes))), Set d (worded Add (FromSlot d) (FromSlot s))] []]
+
+-- The number of elements of numeric tensor v, into slot c, read in place: of a tensor of words the
+-- length of the vector of its data; of a packed tensor the product of the sizes of its axes, the
+-- words after the first of its data. Slots n to n + 3 are its own, and n and n + 1 number its two
+-- labels after those of the joins.
+fn :: elements counted FnSlots LOperand Int Int => [LStmt]
+      elements counted fs v n c =
+        d = n
+        k = n + 1
+        j = n + 2
+        x = n + 3
+        out = LLabel ((label base fs) + n)
+        round = LLabel ((label base fs) + n + 1)
+        sizes = [Set d (Load (Fixed EveryValue) (LAddr v (tensor data offset))), Set d (Load (Fixed EveryValue) (LAddr (FromSlot d) (vector items offset))), Set k (Load (Fixed EveryValue) (LAddr (FromSlot d) 0)), Set k (worded BitAnd (FromSlot k) (Imm (packed rank mask))), Set c (Plain (Imm 1)), Set j (Plain (Imm 0)), Block out [Repeat round [If (Cond IsGe (FromSlot j) (FromSlot k)) [Leave out] [], Set j (worded Add (FromSlot j) (Imm 1)), Set d (worded Add (FromSlot d) (Imm word bytes)), Set x (Load (Fixed EveryValue) (LAddr (FromSlot d) 0)), Set c (worded Mul (FromSlot c) (FromSlot x)), Again round]]]
+        words = [Set d (Load (Fixed EveryValue) (LAddr v (tensor data offset))), Set c (Load (Fixed EveryValue) (LAddr (FromSlot d) (vector length offset)))]
+        (packed into v x) :: [If (packed cond x) sizes words]
 
 -- The number of axes of numeric tensor v, into slot r; s is a slot of its own.
 fn :: axes count LOperand Int Int => [LStmt]
@@ -1340,7 +1356,7 @@ fn :: out after LayEnv FnSlots Nest Int LoopOut => [LStmt]
         valued = [CallRt (entry number ElementValue) [Imm (element number el), FromSlot r] (Some r)]
         o ->
           | Into _ _ [] => []
-          | Into a _ _ => [If (Cond IsEq (FromSlot (out slot ns j OutCopied)) (Imm 1)) (copy back ns j el (operand of ly fs a)) []]
+          | Into a _ _ => [If (Cond IsEq (FromSlot (out slot ns j OutCopied)) (Imm 1)) (copy back fs ns j el (operand of ly fs a)) []]
           | Fold ReduceSum => valued
           | Fold ReduceMin => [If (Cond IsEq (FromSlot (total slot ns)) (Imm 0)) [Set r (Plain (Imm 0))] []] :: valued
           | Fold ReduceMax => [If (Cond IsEq (FromSlot (total slot ns)) (Imm 0)) [Set r (Plain (Imm 0))] []] :: valued
@@ -1348,8 +1364,9 @@ fn :: out after LayEnv FnSlots Nest Int LoopOut => [LStmt]
           | Renew _ _ => []
 
 -- The elements of the tensor made apart written into the tensor asked, in order; then it is let go.
-fn :: copy back Nest Int MElem LOperand => [LStmt]
-      copy back ns j el a =
+-- Their count is read in the four slots after the nest (`nest next`), which the loop counts.
+fn :: copy back FnSlots Nest Int MElem LOperand => [LStmt]
+      copy back fs ns j el a =
         c = scratch slot ns 2
         k = scratch slot ns 3
         o = scratch slot ns 1
@@ -1357,7 +1374,7 @@ fn :: copy back Nest Int MElem LOperand => [LStmt]
         out = loop label ns (2 * (ns_axes ns) + 2 * j)
         round = loop label ns (2 * (ns_axes ns) + 2 * j + 1)
         moved = [Set o (worded Mul (FromSlot k) (Imm (bytes of element el))), Set x (worded Add (FromSlot o) (FromSlot (out slot ns j OutWrites))), Set x (LoadElem el (LAddr (FromSlot x) 0)), Set o (worded Add (FromSlot o) (FromSlot (out slot ns j OutAsked))), StoreElem el (LAddr (FromSlot o) 0) (FromSlot x)]
-        [CallRt (entry number TensorCount) [a] (Some c), Set k (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot k) (FromSlot c)) [Leave out] []] :: moved :: [Set k (worded Add (FromSlot k) (Imm 1)), Again round])], CallRt (entry number DecValue) [FromSlot (out slot ns j OutApart)] Nothing]
+        (elements counted fs a (nest next ns) c) :: [Set k (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot k) (FromSlot c)) [Leave out] []] :: moved :: [Set k (worded Add (FromSlot k) (Imm 1)), Again round])], CallRt (entry number DecValue) [FromSlot (out slot ns j OutApart)] Nothing]
 
 -- The value of the loop: that of its one output (unit for a write), or the tuple of them.
 fn :: loop result Nest [LoopOut] (Maybe Int) Int => [LStmt] Int

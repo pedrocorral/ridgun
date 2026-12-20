@@ -49,15 +49,14 @@ type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
 -- (one tuple: an index for each axis read at one place, for each axis kept its letter and its
 -- range), a tensor made of its elements, of zeros, of one value, and a value at the width of the
 -- element. For the loops over elements (06, loops), each number a word of the machine: a word of
--- the features of the processor (which versions and variants may run), the number of elements of a
--- tensor, a new tensor of zeros
+-- the features of the processor (which versions and variants may run), a new tensor of zeros
 -- of an element kind with the axes of another, the word of a value as an element and the value of
 -- an element, and the two stops of a loop. A tensor of one axis made of the items of a list, at the
 -- element kind given. A copy of a numeric tensor, which an instruction of a processor writes its
 -- result into (FR-COMP-034).
-type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | MapTensor | FoldTensor | NewList | RestOfList | EqualValues | RankOfTensor | PartOfTensor | StopRun | TensorAxisSet | CpuWord | TensorCount | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | RowsNotWhole | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
+type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | MapTensor | FoldTensor | NewList | RestOfList | EqualValues | RankOfTensor | PartOfTensor | StopRun | TensorAxisSet | CpuWord | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | RowsNotWhole | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
 
--- The number of an entry in the table: the twenty-two of every program first, then six for each
+-- The number of an entry in the table: the twenty-one of every program first, then six for each
 -- kind of element, in the order of the numbers of the kinds.
 fn :: entry number LayoutCall => Int
       entry number c =  c ->
@@ -75,14 +74,13 @@ fn :: entry number LayoutCall => Int
         | StopRun => 11
         | TensorAxisSet => 12
         | CpuWord => 13
-        | TensorCount => 14
-        | TensorLike => 15
-        | ElementWord => 16
-        | ElementValue => 17
-        | ShapesDiffer => 18
-        | IndexOutside => 19
-        | TensorOfList => 20
-        | RowsNotWhole => 21
+        | TensorLike => 14
+        | ElementWord => 15
+        | ElementValue => 16
+        | ShapesDiffer => 17
+        | IndexOutside => 18
+        | TensorOfList => 19
+        | RowsNotWhole => 20
         | GetElem e => elem entry e 0
         | SetElem e => elem entry e 1
         | LiteralTensor e => elem entry e 2
@@ -111,7 +109,6 @@ fn :: entry row LayoutCall => EntryRow
         | StopRun => EntryRow "run_stops" [EntryWord] False Nothing
         | TensorAxisSet => EntryRow "tensor_axis_set" [EntryWord, EntryWord, EntryWord] False Nothing
         | CpuWord => EntryRow "cpu_word" [EntryWord] False (Some EntryWord)
-        | TensorCount => EntryRow "tensor_count" [EntryWord] False (Some EntryWord)
         | TensorLike => EntryRow "tensor_like" [EntryWord, EntryWord] False (Some EntryBlock)
         | ElementWord => EntryRow "element_word" [EntryWord, EntryWord] False (Some EntryWord)
         | ElementValue => EntryRow "element_value" [EntryWord, EntryWord] False (Some EntryWord)
@@ -128,7 +125,7 @@ fn :: entry row LayoutCall => EntryRow
 
 -- The entries of the table that are not one for each kind of element, in the order of their numbers.
 fn :: plain layout calls => [LayoutCall]
-      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, MapTensor, FoldTensor, NewList, RestOfList, EqualValues, RankOfTensor, PartOfTensor, StopRun, TensorAxisSet, CpuWord, TensorCount, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, RowsNotWhole]
+      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, MapTensor, FoldTensor, NewList, RestOfList, EqualValues, RankOfTensor, PartOfTensor, StopRun, TensorAxisSet, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, RowsNotWhole]
 
 -- Every entry layout calls, each kind of element with its six.
 fn :: layout calls => [LayoutCall]
