@@ -355,8 +355,12 @@ round (no group goes round, each number stays or goes up by one), not to a `by`.
 depend on one another, and written side by side the processor works on them at once. The width is
 a datum of the target, read by the pass, never a number in the pass (law 4). It costs the body
 written `g` times.
-Corrected on 2026-12-20 by the design session (the owner left the choice to it): the first text
-had one row a turn there. Measured (FINDINGS E500): AES-256 in counter mode over a page, whose
+Decided by the owner on 2026-12-20, against the other choice (several rows a turn only where a
+variant says `by`): that one leaves a loop slow with no word said unless each library writes
+every operation twice, and two texts of one operation can give two results. Here the operation is
+written once and the turn is made from that text. No word is added to the language for it: a
+word can be added later without breaking a program, never taken away. The first text of this
+rule had one row a turn there. Measured (FINDINGS E500): AES-256 in counter mode over a page, whose
 operations say no `by`, took 1 958 ns against 385 ns of OpenSSL; the compiler before, with four
 rows a turn, 611 ns. So FR-COMP-034 AC-4 and §4 did not hold.
 A number of the row is `g` numbers, not "a start and a step": a start and a step cannot go
@@ -385,15 +389,23 @@ or leave the word for a big number, only by such a parameter:
 The parameter moves by one, so the first and the last value are the extremes. For each such step
 the entry asks its condition at both, once, as truth values and never as a step that stops.
 `bounded round` gives two copies of the round:
-- the *bounded* round, in which those steps are known to pass. It is the one question "can this
-  step stop, given what is known" that the turn of R18 asks, with what the entry asked added to
-  what is known; `simplify` (R6) then takes out their tests and their other paths;
+- the *bounded* round, in which those steps are known to pass. What the entry asked is a field
+  of the bounded round, `known` (03): for each condition, its kind and the parameters it is of.
+  It is the one home of the fact. No step of M changes its form, and M has no step without its
+  check: the layout and the back end, where they write the test of a step and its other path
+  (the check of a place, the test that a number is a word, the path to a big number, the test of
+  a holder of such a number), ask the one question "can this step stop, given what is known"
+  that the turn of R18 asks, with `known`, and write neither where the answer is no;
 - the round as it is.
 
 The entry runs the bounded round when every condition holds, and else the round as it is, which
 stops, or goes on with big numbers, at the round where it does today. So the results, the stops
 and their lines are the same for every input (law 5).
 In a bounded round the test of a wide turn (R18) is the count alone.
+The verifier of M: a function with a `known` that is not empty is called only by itself and by
+the entry that `bounded round` wrote, in the arm where every condition of `known` holds; and each
+of its self calls moves each parameter of `known` by one, as `recursion shape` says. So a step is
+written without its test only where the test was asked before the round.
 What is not this rule:
 - a step whose condition reads the data of the row (a place computed from an element): it stays a
   step that can stop;
@@ -413,6 +425,12 @@ choice to it; FINDINGS E520, E521).
   value is a word.
 - The sizes of the signature kept in the type of M: they would give the places, not the words,
   and they change 03.
+- A second form of each step that makes no check, or a mark on the step: seven forms, or one
+  mark on each of many steps, each a place where a wrong pass leaves a read with no check and
+  nothing to verify it against. One field on the function is verified at its callers.
+- The tests taken out by `simplify` (R6), as the first text of this rule said: the tests are not
+  steps of M, the layout and the back end write them, so there was nothing for it to take out
+  (corrected on 2026-12-20).
 - The tests moved before the round as steps that stop: a program that stops at row 7 would stop
   before row 0, with the writes of seven rows not made (law 5).
 

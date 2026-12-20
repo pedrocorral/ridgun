@@ -131,7 +131,11 @@ The shape of N with `ty: Type` on every node and pattern, and these differences:
 
 ## 7. M — functions in normal form (`middle/lower/mir`)
 ```
-type MFn   = sym: Sym, params: [MVar], result: MType, body: MBody, vars: Table MVarInfo
+type MFn   = sym: Sym, params: [MVar], result: MType, body: MBody, vars: Table MVarInfo, known: [Known]
+type Known = StaysWord MVar | PlaceInside MVar MVar Int | SumStaysWord MVar MVar
+             -- what a test before the function asked of its parameters that move by one (16, R19):
+             -- the parameter is a word in every round; it is a place inside that axis of that
+             -- tensor; its sum or difference with that `same` word is a word. Empty but in a bounded round.
 type MBody = Let MVar MRhs MBody
            | Join Label [MVar] MBody MBody          -- `join l(params) = first in second`
            | Jump Label [MAtom]
