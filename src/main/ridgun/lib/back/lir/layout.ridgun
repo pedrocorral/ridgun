@@ -541,8 +541,8 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | SetPart k a v => written words ly fs n k (operand of ly fs a) v dst
         | Closure m xs => block words n (header word closure heap tag (list len xs) ((arity of (ly_program ly) m) - (list len xs))) [(closure code offset, AddrOf (ClosureLink m))] (closure words (list len xs)) (k => closure part offset k) (words of atoms ly fs xs) dst
         | Call (Through g) xs => ([Set n (Load (Fixed EveryValue) (LAddr (operand of ly fs g) (closure code offset))), CallPtr (FromSlot n) ([operand of ly fs g] :: (xs map (a => operand of ly fs a))) dst], n + 1)
-        | TensorRead e t axes => axes words ly fs n axes (an => ([CallRt (entry number (GetElem e)) [operand of ly fs t, FromSlot an] dst], an + 1))
-        | TensorWrite e t axes v => axes words ly fs n axes (an => ([CallRt (entry number (SetElem e)) [operand of ly fs t, FromSlot an, operand of ly fs v] dst], an + 1))
+        | TensorRead e t axes => element read words ly fs n e (operand of ly fs t) axes dst
+        | TensorWrite e t axes v => element written words ly fs n e (operand of ly fs t) axes v dst
         | TensorMap e par wb g t axes => axes words ly fs n axes (an => ([map call e (threads operand ly fs par) (back operands ly fs wb) (operand of ly fs g) (operand of ly fs t) (FromSlot an) dst], an + 1))
         | Unlowered t => ([Fault t], n)
         | TensorMade e m xs => made words ly fs n e m xs dst
@@ -647,6 +647,90 @@ fn :: axes words LayEnv FnSlots Int [MAxis] (Int => ([LStmt], Int)) => [LStmt] I
         called = rest n
         freed = ([n] :: (kept of axes made)) map (k => CallRt (entry number FreeBlock) [FromSlot k] Nothing)
         ((first of axes made) :: (first of words packed) :: (first of words called) :: freed, max slot (second of words packed) (second of words called))
+
+-- ── An element of a numeric tensor, read and written where it lies (R14; FR-COMP-047) ──
+-- An element read at one index on each axis: when the tensor has as many axes as indices, each
+-- index checked below the size of its axis, the place the sum of each index times the sizes after
+-- it, the element loaded at its kind (widened by its sign) and made a value; a tensor of other axes
+-- takes the entry, which gives a part of it or stops. A kept axis and a tensor of values
+-- (`ElemCounted`, a list of lists) take the entry.
+fn :: element read words LayEnv FnSlots Int MElem LOperand [MAxis] (Maybe Int) => [LStmt] Int
+      element read words ly fs n e t axes dst =
+        slow = read by entry ly fs n e t axes dst
+        (e, index atoms axes) ->
+          | (ElemCounted, _) => slow
+          | (_, Some xs) => element read at ly fs n e t xs slow dst
+          | (_, Nothing) => slow
+
+fn :: element read at LayEnv FnSlots Int MElem LOperand [MAtom] ([LStmt], Int) (Maybe Int) => [LStmt] Int
+      element read at ly fs n e t xs slow dst =
+        fast = (element at ly fs t n xs e) :: [Set (n + 6) (LoadElem e (LAddr (FromSlot (n + 3)) 0))] :: (element valued e (n + 6) (n + 7) (n + 8) dst)
+        ((axes count t (n + 1) (n + 2)) :: [If (Cond IsEq (FromSlot (n + 2)) (Imm (list len xs))) fast (first of pair slow)], max slot (n + 9) (second of pair slow))
+
+-- An element written at one index on each axis, in place: when the tensor has as many axes as
+-- indices and the value is an `Int` held in a word that the kind holds (its word cut to the width
+-- of the kind is the same word), that word is stored at the place the read finds. Any other value
+-- (an `Int` outside a word or outside the range of the kind, a Real, a tensor) takes the entry,
+-- which writes it or stops with the range of the kind: the text of each range has one home, the
+-- runtime. The three tests (an `Int` in a word, held by the kind, as many axes as indices) are one
+-- word made with no branch, so the only choice is the store or the entry.
+fn :: element written words LayEnv FnSlots Int MElem LOperand [MAxis] MAtom (Maybe Int) => [LStmt] Int
+      element written words ly fs n e t axes v dst =
+        slow = write by entry ly fs n e t axes (operand of ly fs v) dst
+        (e, index atoms axes, atom held fs v) ->
+          | (ElemWord _ _, Some xs, WordInt) => element written at ly fs n e t xs (operand of ly fs v) slow dst
+          | otherwise => slow
+
+fn :: element written at LayEnv FnSlots Int MElem LOperand [MAtom] LOperand ([LStmt], Int) (Maybe Int) => [LStmt] Int
+      element written at ly fs n e t xs v slow dst =
+        w = n + 6
+        c = n + 7
+        f = n + 8
+        g = n + 9
+        held = [Set w (Plain v), Set f (worded BitAnd (FromSlot w) (Imm int tag mask)), Set w (worded ShiftRightSigned (FromSlot w) (Imm (int tag shift)))] :: (width cut c e (FromSlot w)) :: [Set g (Compared IsEq (FromSlot c) (FromSlot w)), Set f (worded BitAnd (FromSlot f) (FromSlot g)), Set g (Compared IsEq (FromSlot (n + 2)) (Imm (list len xs))), Set f (worded BitAnd (FromSlot f) (FromSlot g))]
+        fast = (element at ly fs t n xs e) :: [StoreElem e (LAddr (FromSlot (n + 3)) 0) (FromSlot c)] :: (set to dst (Plain (Imm unit word)))
+        ((axes count t (n + 1) (n + 2)) :: held :: [If (Cond IsNe (FromSlot f) (Imm 0)) fast (first of pair slow)], max slot (n + 10) (second of pair slow))
+
+-- The address of the element at indices xs of numeric tensor t, into slot n + 3: the first element,
+-- then each index checked below the size of its axis and added to the place times that size, the
+-- place times the bytes of an element. Slots n to n + 5 are its own.
+fn :: element at LayEnv FnSlots LOperand Int [MAtom] MElem => [LStmt]
+      element at ly fs t n xs e =
+        placed = xs fold (acc a => axis placed ly fs t n acc a) ([], 0)
+        (data address t (n + 1) n) :: [Set (n + 3) (Plain (Imm 0))] :: (first of pair placed) :: [Set (n + 3) (worded Mul (FromSlot (n + 3)) (Imm (bytes of element e))), Set (n + 3) (worded Add (FromSlot (n + 3)) (FromSlot n))]
+
+fn :: axis placed LayEnv FnSlots LOperand Int ([LStmt], Int) MAtom => [LStmt] Int
+      axis placed ly fs t n (ss, k) a =
+        i = index word ly fs (n + 4) a
+        (ss :: (axis size t (n + 1) k (n + 2)) :: (first of pair i) :: [If (Cond IsBelow (second of pair i) (FromSlot (n + 2))) [] [CallRt (entry number IndexOutside) [] Nothing], Set (n + 3) (worded Mul (FromSlot (n + 3)) (FromSlot (n + 2))), Set (n + 3) (worded Add (FromSlot (n + 3)) (second of pair i))], k + 1)
+
+-- The indices of axes each read at one index, in their order; none when an axis is kept.
+fn :: index atoms [MAxis] => Maybe [MAtom]
+      index atoms axes =  (axes fold (acc x => index added acc x) (Some [])) ->
+        | Some xs => Some (list reverse xs)
+        | Nothing => Nothing
+
+fn :: index added (Maybe [MAtom]) MAxis => Maybe [MAtom]
+      index added (Some xs) (AtIndex a) =  Some ([a] :: xs)
+      index added _ (AtIndex _) =  Nothing
+      index added _ (KeptAxis _ _ _) =  Nothing
+
+-- The word of an element of kind e in slot w as a value into dst: a whole number of fewer bytes than
+-- a word tagged; one of a word tagged when it fits in 63 bits, else a number block; a Real a block.
+fn :: element valued MElem Int Int Int (Maybe Int) => [LStmt]
+      element valued e w t u dst =  (e, dst) ->
+        | (_, Nothing) => []
+        | (ElemWord b _, Some d) and b < word bytes => int tagged w (Some d)
+        | (ElemWord _ _, Some d) => word boxed w t u d
+        | (ElemReal, Some d) => [CallRt (entry number ElementValue) [Imm (element number ElemReal), FromSlot w] (Some d)]
+        | (ElemCounted, Some _) => [Fault "a tensor of values is read at the kind of a number"]
+
+-- A read and a write by the entry of the kind: the axes made one tuple (`axes words`).
+fn :: read by entry LayEnv FnSlots Int MElem LOperand [MAxis] (Maybe Int) => [LStmt] Int
+      read by entry ly fs n e t axes dst =  axes words ly fs n axes (an => ([CallRt (entry number (GetElem e)) [t, FromSlot an] dst], an + 1))
+
+fn :: write by entry LayEnv FnSlots Int MElem LOperand [MAxis] LOperand (Maybe Int) => [LStmt] Int
+      write by entry ly fs n e t axes v dst =  axes words ly fs n axes (an => ([CallRt (entry number (SetElem e)) [t, FromSlot an, v] dst], an + 1))
 
 fn :: max slot Int Int => Int
       max slot a b =

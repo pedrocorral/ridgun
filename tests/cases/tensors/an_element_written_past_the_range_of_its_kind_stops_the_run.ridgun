@@ -1,0 +1,17 @@
+-- @tests TS-COMP-022
+-- aspect: errors
+-- case: an element of a U8 written with 256 at an index known only at run stops the run with the range of the kind, after the element written before it
+-- source: FR-COMP-022 point 2; FINDINGS E389
+-- expect-output:
+--   255
+--   runtime error: U8 element out of 0..255
+-- expect-exit: 1
+
+fn :: main => ()
+      main =
+        r = str to int "1"
+        t = Tensor[U8 * 3]
+        t_(r) = 255
+        echo t_(r)
+        t_(r + 1) = 256
+        echo "unreachable"
