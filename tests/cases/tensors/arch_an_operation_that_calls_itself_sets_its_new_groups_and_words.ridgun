@@ -1,0 +1,30 @@
+-- @tests TS-COMP-034
+-- aspect: result, neighbours
+-- case: an operation that calls itself last is a loop whose parameters the call sets: two groups swapped, the new one made of both, go through a slot of lanes each (each reads a parameter set before); two words swapped through slots of words; a group given back unchanged is left as it is; a group made new is set straight
+-- source: FR-COMP-034 points 9, 10; FR-COMP-047 point 14; ASSUMPTIONS A189
+-- expect-output:
+--   13 13
+--   3 3
+--   10 10
+
+arch :: spin Tensor[U32 * 4] Tensor[U32 * 4] Int => Tensor[U32 * 4]
+        spin a b n =
+          | n <= 0 => a
+          | otherwise => spin b (a_i + b_i) (n - 1)
+
+arch :: walk Tensor[U32 * 4] Tensor[U32 * 4] Int Int Int => Tensor[U32 * 4]
+        walk g k x y n =
+          | n <= 0 and x > y => g
+          | n <= 0 => k
+          | otherwise => walk (g_i + k_i) k y x (n - 1)
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 4] with 1
+        b = Tensor[U32 * 4] with 2
+        c = spin a b 5
+        echo c_(0) c_(3)
+        d = walk a (Tensor[U32 * 4] with 3) 7 9 4
+        echo d_(0) d_(3)
+        e = walk a (Tensor[U32 * 4] with 3) 7 9 3
+        echo e_(0) e_(3)

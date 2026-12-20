@@ -8,7 +8,7 @@ The one description of each target (ADR-0032 rule 4): its name, its LLVM triple 
 |---|---|---|
 | type `Generator` | 20 | What makes the code of a target: LLVM (its tools found on PATH), the x86-64 encoder of the compiler, which needs no tool (FR-COMP-043), or the WebAssembly writer of the compiler, which needs none either (FR-COMP-026). |
 | type `Lack` | 24 | Built-ins the system of a target does not have, refused when the program is built: the names of their entries in the runtime (back/runtime/entries), and why. |
-| type `RTarget` | 43 | A row: its name, the LLVM triple and data layout of its processor, its generators in the order a build tries them, what its system lacks, the versions LLVM writes of a function that goes over the elements of tensors, and the processor whose variants of `arch` functions it runs (none: every operation runs its portable definition). |
+| type `RTarget` | 43 | A row: its name, the LLVM triple and data layout of its processor, its generators in the order a build tries them, what its system lacks, the versions LLVM writes of a function that goes over the elements of tensors, and the processor whose variants of `arch` functions it runs (none: every operation runs its portable definition), and the widest vector every level of its processor passes the same way in one register (`tg_part_bits`, 128 bits), which the lanes of a group cross a call in (A189; llvm.md says why). |
 | `linux x86 layout` | 88 | The LLVM data layout text of Linux x86-64. |
 | `linux x86` | 92 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
 | `linux x86 encoder` | 96 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |

@@ -36,7 +36,7 @@ fn :: lower program Rows Signed Facts [TFn] => [MFn]
 -- the function values its nodes make. `waits`: for each node that makes an agent, whether its step
 -- may wait (stage 6).
 fn :: lowered fn Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn => [MFn]
-      lowered fn r sd cat records ws waits f =  ((units of f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws waits f u)) :: (idem wrappers ws f (is idem r f)) :: (t sites (tfn_body f) (e => partial unit ws f e)) :: (t sites (tfn_body f) (e => reference unit r sd cat records ws waits f e)) :: (t sites (tfn_body f) (e => pack unit r sd cat records ws waits f e))
+      lowered fn r sd cat records ws waits f =  ((units of f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws waits f u)) :: (idem wrappers ws f (is idem r f)) :: (value units r sd ws f) :: (t sites (tfn_body f) (e => partial unit ws f e)) :: (t sites (tfn_body f) (e => reference unit r sd cat records ws waits f e)) :: (t sites (tfn_body f) (e => pack unit r sd cat records ws waits f e))
 
 -- An `idem` function has its wrapper beside its code (FR-COMP-035).
 fn :: idem wrappers WordsHeld TFn Bool => [MFn]

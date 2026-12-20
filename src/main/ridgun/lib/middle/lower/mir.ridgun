@@ -39,8 +39,14 @@ import front.check.matrix
 -- check of a tensor's sizes after them), or step k of the loop at place p made of operations on
 -- lanes (`LanesOf p k`: stage 8), or the count of the elements of the tensor step k of the loop at
 -- place p reads at a place a value gives, or that the loop writes so when k is the number of its
--- steps, read before it (`CountOf p k`).
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int
+-- steps, read before it (`CountOf p k`). A group crossing a call of an operation (ASSUMPTIONS A189)
+-- has places of its own: the lanes parameter p of an operation is given as (`LanesIn p`), the lanes
+-- argument j of the call whose value is at place q is handed as (`Handed q j`), the lanes of part j
+-- of what that call gives back (`BackLanes q j`), parts 0 to j of them joined, which is what it gives
+-- back when it gives several groups (`BackJoined q j`), and the tensor part j is made into
+-- (`BackPart q j`); what a function returns is at the place `Returned`, one on each path, as of a
+-- call there.
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -50,8 +56,10 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- value took from around it (`ForFunction`: stage 8, 16 R7), and the round of a function that calls
 -- itself last (`RoundOf`: stage 8, 16 R12). The function value node n of function s makes where a
 -- step of several parameters is given one message (`PackedIn`), which opens the message: a name of
--- its own, as the node has the number of the value it packs (FR-COMP-009 point 1).
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName
+-- its own, as the node has the number of the value it packs (FR-COMP-009 point 1). The code of an
+-- operation reached as a function value (`ValueOf m`, 16 R8, ASSUMPTIONS A189): it takes and gives
+-- the blocks a function value takes and gives, and calls m with their lanes.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -261,6 +269,12 @@ fn :: mplace key MPlace => Int
         | ShapeOf q k => hashed [15, mplace key q, k]
         | LanesOf q k => hashed [16, mplace key q, k]
         | CountOf q k => hashed [17, mplace key q, k]
+        | LanesIn q => hashed [18, mplace key q]
+        | Handed q j => hashed [19, mplace key q, j]
+        | BackLanes q j => hashed [20, mplace key q, j]
+        | BackJoined q j => hashed [21, mplace key q, j]
+        | BackPart q j => hashed [22, mplace key q, j]
+        | Returned => 23
         | Unread => 9
         | EndValue => 10
 
@@ -602,6 +616,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (VariantOf s k _ _) =  "{name s}/variant{k}"
       mname text name (ForFunction g j m n) =  "{mname text name g}/for{j}.{n} {mname text name m}"
       mname text name (RoundOf g) =  "{mname text name g}/round"
+      mname text name (ValueOf g) =  "{mname text name g}/value"
 
 -- What a map is printed to write back.
 fn :: back text Back => String
@@ -659,6 +674,12 @@ fn :: mplace text MPlace => String
       mplace text (ShapeOf q k) =  "shape{k}({mplace text q})"
       mplace text (LanesOf q k) =  "lanes{k}({mplace text q})"
       mplace text (CountOf q k) =  "count{k}({mplace text q})"
+      mplace text (LanesIn q) =  "in({mplace text q})"
+      mplace text (Handed q j) =  "handed{j}({mplace text q})"
+      mplace text (BackLanes q j) =  "back{j}({mplace text q})"
+      mplace text (BackJoined q j) =  "joined{j}({mplace text q})"
+      mplace text (BackPart q j) =  "part{j}({mplace text q})"
+      mplace text Returned =  "returned"
       mplace text Unread =  "_"
       mplace text EndValue =  "end"
 
@@ -1047,20 +1068,22 @@ fn :: part fault MRhs => [String]
         | OnLanes _ _ => []
 
 -- Lanes held by what makes them (A186): an operation on lanes gives lanes of a kind of whole number,
--- 1 to 64 of them (FR-COMP-034 point 10); lanes are made by an operation on lanes or are the value
--- of another place; a pick writes its positions, lanes given are one word each, a read of a tensor
--- has its three operands.
+-- one or more (a group has 1 to 64, FR-COMP-034 point 10, which stage 5 says; the groups an
+-- operation gives back joined are more, A189); lanes are made by an operation on lanes, given back
+-- by a call (of an operation, A189), or are the value of another place; a pick writes its
+-- positions, lanes given are one word each, a read of a tensor has its three operands.
 fn :: lanes fault MType MRhs => [String]
       lanes fault t r =  (t, r) ->
-        | (Lanes (ElemWord _ _) n, OnLanes (LanesPicked ps) _) and n >= 1 and n <= 64 and (list len ps) == n and list every ps (k => k >= 0) => []
+        | (Lanes (ElemWord _ _) n, OnLanes (LanesPicked ps) _) and n >= 1 and (list len ps) == n and list every ps (k => k >= 0) => []
         | (Lanes (ElemWord _ _) n, OnLanes (LanesPicked _) _) => ["a pick of lanes writes one position, from 0, for each of the {n} lanes it gives"]
         | (Lanes (ElemWord _ _) n, OnLanes LanesGiven xs) and (list len xs) != n => ["{n} lanes are given {list len xs} words"]
         | (Lanes (ElemWord _ _) _, OnLanes LanesRead xs) and (list len xs) != 3 => ["a read of lanes has a tensor, a row and a count of rows"]
         | (Lanes (ElemWord _ _) _, OnLanes LanesLooked xs) and (list len xs) != 3 => ["a look-up of lanes has a tensor, its count and a group"]
-        | (Lanes (ElemWord _ _) n, OnLanes _ _) and n >= 1 and n <= 64 => []
+        | (Lanes (ElemWord _ _) n, OnLanes _ _) and n >= 1 => []
+        | (Lanes (ElemWord _ _) n, Call _ _) and n >= 1 => []
         | (Lanes (ElemWord _ _) _, Use _) => []
-        | (_, OnLanes _ _) => ["an operation on lanes gives {mtype text t}, which is no group of 1 to 64 whole numbers"]
-        | (Lanes _ _, _) => ["lanes made by what is no operation on lanes"]
+        | (_, OnLanes _ _) => ["an operation on lanes gives {mtype text t}, which is no lanes of whole numbers"]
+        | (Lanes _ _, _) => ["lanes made by what is no operation on lanes nor a call"]
         | otherwise => []
 
 -- A loop that reads what it cannot: a step that reads a step not before it, an output of a step
@@ -1200,4 +1223,5 @@ fn :: name sym MName => Sym
         | VariantOf s _ _ _ => s
         | ForFunction g _ _ _ => name sym g
         | RoundOf g => name sym g
+        | ValueOf g => name sym g
 

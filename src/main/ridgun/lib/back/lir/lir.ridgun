@@ -120,8 +120,9 @@ type LStmt = Set Int LExpr | Store LAddr LOperand | StoreElem MElem LAddr LOpera
 -- A function of L: its name, its parameters (the first slots), its slots, the slots that always hold
 -- the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them;
 -- ASSUMPTIONS A140), the slots that hold the lanes of a group, each with the kind and the number of
--- its lanes (ASSUMPTIONS A186), its statements.
-type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt]
+-- its lanes (ASSUMPTIONS A186), its statements, and the lanes it gives back when it gives back a
+-- group (an operation, ASSUMPTIONS A189: its parameters of lanes are among `lfn_lanes`).
+type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int)
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
 -- word (a number block), or a value of a constructor with
@@ -252,7 +253,7 @@ fn :: result moved (Int => Int) (Maybe Int) => Maybe Int
 
 -- ── The printer ──
 fn :: printed l (Sym => String) (Int => String) LFn => String
-      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}) = {stmts text name entry (lfn_body f)}"
+      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}) = {stmts text name entry (lfn_body f)}"
 
 fn :: ptrs text (KeyMap Int Bool) => String
       ptrs text ks =
@@ -269,6 +270,12 @@ fn :: lanes slots text (KeyMap Int (MElem, Int)) => String
 
 fn :: lane slot text (Int, (MElem, Int)) => String
       lane slot text (k, (el, n)) =  "s{k}:{n}x{elem text el}"
+
+-- The lanes a function gives back, when it gives back a group (A189).
+fn :: gives text (Maybe (MElem, Int)) => String
+      gives text g =  g ->
+        | Some (el, n) => ", gives {n}x{elem text el}"
+        | Nothing => ""
 
 -- A function with every link name it holds given by `to`: its own, those it calls and jumps to,
 -- and the addresses its operands take (`names linked`, back/lir/compose).
@@ -488,7 +495,7 @@ fn :: stmt seen LScope LSeen LStmt => LSeen
           arms met read first (stmts seen sc (((first with ls_set = ls_set read) with ls_ends = ls_ends read) with ls_added = MapEmpty) no)
         | Leave (LLabel l) => path ended (leave noted sc st l)
         | Again (LLabel l) => path ended (named in st (lc_repeats sc) l "again")
-        | Return v => path ended (operands read sc st [v])
+        | Return v => path ended (return checked sc (operands read sc st [v]) v)
         | TailTo _ xs => path ended (operands read sc st xs)
         | TailPtr g xs => path ended (operands read sc st ([g] :: xs))
         | Trap _ => path ended st
@@ -612,6 +619,15 @@ fn :: lanes set LScope LSeen Int LExpr => LSeen
           | (_, Some _) => st with ls_faults = ["s{k} holds lanes and is set to a word"] :: (ls_faults st)
           | (Plain (FromSlot j), Nothing) and key map has lz j => st with ls_faults = ["s{k} holds no lanes and is set to the lanes of s{j}"] :: (ls_faults st)
           | otherwise => st
+
+-- What a function gives back (A189): the lanes it says, from a slot of those lanes; a word when
+-- it says none.
+fn :: return checked LScope LSeen LOperand => LSeen
+      return checked sc st v =  (lfn_gives (lc_fn sc), v) ->
+        | (Some l, FromSlot k) and (key map find (lfn_lanes (lc_fn sc)) k) == Some l => st
+        | (Some _, _) => st with ls_faults = ["the function gives back lanes and returns what is not a slot of them"] :: (ls_faults st)
+        | (Nothing, FromSlot k) and key map has (lfn_lanes (lc_fn sc)) k => st with ls_faults = ["the function gives back a word and returns the lanes of s{k}"] :: (ls_faults st)
+        | (Nothing, _) => st
 
 fn :: lanes form read LScope LSeen [LOperand] => LSeen
       lanes form read sc st xs =  xs fold (acc x => lane operand read sc acc x) st

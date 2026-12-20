@@ -33,10 +33,10 @@ fn :: assert true Bool String => Int
 
 -- A function of L that gives 42, and one that calls another in the last place.
 fn :: leaf fn Int => LFn
-      leaf fn k =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty [Return (Imm 85)]
+      leaf fn k =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty [Return (Imm 85)] Nothing
 
 fn :: calling fn Int Int => LFn
-      calling fn k callee =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty [TailTo (FnLink (OfSym (Sym callee))) []]
+      calling fn k callee =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty [TailTo (FnLink (OfSym (Sym callee))) []] Nothing
 
 -- Functions 1 to n, each after the first calling the one before it.
 fn :: chained fns Int => [LFn]
@@ -48,7 +48,7 @@ fn :: chain link Int => LFn
 
 -- Function k of n statements that give 42.
 fn :: heavy fn Int Int => LFn
-      heavy fn k n =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty (((int range 0 n []) map (j => Set 0 (Plain (Imm 85)))) :: [Return (FromSlot 0)])
+      heavy fn k n =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty (((int range 0 n []) map (j => Set 0 (Plain (Imm 85)))) :: [Return (FromSlot 0)]) Nothing
 
 -- Functions from k to m of n statements each, calling nothing.
 fn :: heavy fns Int Int Int => [LFn]
@@ -56,7 +56,7 @@ fn :: heavy fns Int Int Int => [LFn]
 
 -- A function that names function 2 in each place a name of L can take.
 fn :: naming fn => LFn
-      naming fn =  LFn (FnLink (OfSym (Sym 1))) 0 2 MapEmpty MapEmpty [Set 0 (Plain (AddrOf (FnLink (OfSym (Sym 2))))), Store (LAddr (AddrOf (PoolLink 2)) 8) (AddrOf (ClosureLink (OfSym (Sym 2)))), CallFn (FnLink (OfSym (Sym 2))) [AddrOf (FnLink (OfSym (Sym 2)))] (Some 1), If (Cond IsEq (FromSlot 1) (AddrOf (PoolLink 2))) [TailTo (FnLink (OfSym (Sym 2))) []] [Return (Imm 1)]]
+      naming fn =  LFn (FnLink (OfSym (Sym 1))) 0 2 MapEmpty MapEmpty [Set 0 (Plain (AddrOf (FnLink (OfSym (Sym 2))))), Store (LAddr (AddrOf (PoolLink 2)) 8) (AddrOf (ClosureLink (OfSym (Sym 2)))), CallFn (FnLink (OfSym (Sym 2))) [AddrOf (FnLink (OfSym (Sym 2)))] (Some 1), If (Cond IsEq (FromSlot 1) (AddrOf (PoolLink 2))) [TailTo (FnLink (OfSym (Sym 2))) []] [Return (Imm 1)]] Nothing
 
 -- Each name that holds 2 given the number 7.
 fn :: two to seven LinkName => LinkName

@@ -1,0 +1,42 @@
+-- @tests TS-COMP-034
+-- aspect: result, context
+-- case: an operation takes and gives its groups as lanes; given as a function value (to `map`, to a local, partly applied) it is reached by a code that takes and gives them as blocks, reads their lanes and calls the operation; the values are those of a direct call
+-- source: FR-COMP-034 points 9, 10; 16 R8; ASSUMPTIONS A189
+-- expect-output:
+--   12 24
+--   2 8
+--   7 13
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a =  a_i + a_i
+
+arch :: plus Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        plus a b =  a_i + b_i
+
+fn :: main => ()
+      main =
+        g = filled 1
+        h = filled 5
+        hs = [g, h] map twice
+        firsts = hs map (x => x_(0))
+        lasts = hs map (x => x_(3))
+        echo (sum of firsts) (sum of lasts)
+        f = twice
+        d = f g
+        echo d_(0) d_(3)
+        add5 = plus h
+        e = add5 (filled 2)
+        echo e_(0) e_(3)
+
+-- The group of k, k + 1, k + 2 and k + 3.
+fn :: filled Int => Tensor[U32 * 4]
+      filled k =
+        t = Tensor[U32 * 4]
+        t_(0) = k
+        t_(1) = k + 1
+        t_(2) = k + 2
+        t_(3) = k + 3
+        t
+
+fn :: sum of [Int] => Int
+      sum of xs =  xs fold (acc x => acc + x) 0

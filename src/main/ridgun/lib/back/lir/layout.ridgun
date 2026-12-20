@@ -40,8 +40,10 @@ type PoolIndex = pi_items: [PoolItem], pi_count: Int, pi_texts: KeyMap String In
 type LayEnv = ly_ctor: (Sym => CtorFact), ly_entries: Entries, ly_program: MProgram, ly_pool: PoolIndex
 
 -- What the words of one function read: its name, the slot of each variable, the label and the
--- parameter slots of each join, the slots of its parameters, the type of each variable.
-type FnSlots = fs_name: MName, fs_slots: KeyMap Int [(MPlace, Int)], fs_joins: KeyMap Int [(Label, (Int, [Int]))], fs_params: [Int], fs_types: KeyMap Int [(MPlace, MType)]
+-- parameter slots of each join, the slots of its parameters, the type of each variable, and for each
+-- parameter held as lanes the slot of the same lanes a call of the function itself puts its new
+-- lanes in while the others are read (`tail words`).
+type FnSlots = fs_name: MName, fs_slots: KeyMap Int [(MPlace, Int)], fs_joins: KeyMap Int [(Label, (Int, [Int]))], fs_params: [Int], fs_types: KeyMap Int [(MPlace, MType)], fs_carried: KeyMap Int Int
 
 -- ── The combiner (14 §5) ──
 fn :: to words MProgram (Sym => CtorFact) Entries => Words
@@ -54,13 +56,19 @@ fn :: to words MProgram (Sym => CtorFact) Entries => Words
 fn :: laid function LayEnv MFn => LFn
       laid function ly f =
         fs = slots of f
-        start = (list len (mfn_params f)) + (slots count fs)
+        start = (list len (mfn_params f)) + (slots count fs) + (list len (key map pairs (fs_carried fs)))
         made = node words ly fs start (mfn_body f)
         body = again wrapped f (first of words made)
         typed = (key map pairs (fs_types fs)) fold (acc kr => acc :: (slot row of kr)) []
         ptrs = typed fold (acc qt => counted slot fs acc qt) MapEmpty
-        lz = typed fold (acc qt => lanes slot fs acc qt) MapEmpty
-        slots shared (read once (LFn (FnLink (mfn_name f)) (list len (mfn_params f)) (second of words made) ptrs lz body))
+        lz = (with places (mfn_params f)) fold (acc jp => kind of carry slot fs acc jp) (typed fold (acc qt => lanes slot fs acc qt) MapEmpty)
+        slots shared (read once (LFn (FnLink (mfn_name f)) (list len (mfn_params f)) (second of words made) ptrs lz body (lanes given back (mfn_result f))))
+
+-- The lanes a function gives back: those of a result held as lanes (A189), else none.
+fn :: lanes given back MType => Maybe (MElem, Int)
+      lanes given back t =  t ->
+        | Lanes el n => Some (el, n)
+        | otherwise => Nothing
 
 fn :: slot row of (Int, [(MPlace, MType)]) => [(MPlace, MType)]
       slot row of (_, r) =  r
@@ -69,6 +77,12 @@ fn :: slot row of (Int, [(MPlace, MType)]) => [(MPlace, MType)]
 fn :: lanes slot FnSlots (KeyMap Int (MElem, Int)) (MPlace, MType) => KeyMap Int (MElem, Int)
       lanes slot fs acc (q, t) =  (t, slot at (fs_slots fs) q) ->
         | (Lanes el n, Some k) => key map put acc k (el, n)
+        | otherwise => acc
+
+-- The slot a call of the function itself puts the new lanes of parameter j in holds its lanes.
+fn :: kind of carry slot FnSlots (KeyMap Int (MElem, Int)) (Int, (MPlace, MType)) => KeyMap Int (MElem, Int)
+      kind of carry slot fs acc (j, (_, t)) =  (t, key map find (fs_carried fs) j) ->
+        | (Lanes el n, Some c) => key map put acc c (el, n)
         | otherwise => acc
 
 -- A variable of a counted type always holds the address of a block (`common/repr`: a counted value
@@ -224,7 +238,13 @@ fn :: slots of MFn => FnSlots
       slots of f =
         params = (with places (mfn_params f)) fold (acc ip => put at place acc (place of held (place item ip)) (place index ip)) MapEmpty
         nb = (m sites (mfn_body f) (b => [b])) fold (acc b => site numbered acc b) (Numbering params (list len (mfn_params f)) MapEmpty 1)
-        FnSlots (mfn_name f) (nb_slots nb) (nb_joins nb) ((int range 0 (list len (mfn_params f)) []) map (i => i)) (variable types f)
+        laned = (with places (mfn_params f)) filter (jp => lanes param jp)
+        carried = (with places laned) fold (acc kj => key map put acc (place index (place item kj)) ((nb_next nb) + (place index kj))) MapEmpty
+        FnSlots (mfn_name f) (nb_slots nb) (nb_joins nb) ((int range 0 (list len (mfn_params f)) []) map (i => i)) (variable types f) carried
+
+fn :: lanes param (Int, (MPlace, MType)) => Bool
+      lanes param (_, (_, Lanes _ _)) =  True
+      lanes param _ =  False
 
 -- The slots given so far, the next, the joins numbered by their labels with the slots of their
 -- parameters, and the number of the next join.
@@ -327,6 +347,12 @@ fn :: target slot FnSlots MPlace => Maybe Int
         | ShapeOf _ _ => slot at (fs_slots fs) q
         | LanesOf _ _ => slot at (fs_slots fs) q
         | CountOf _ _ => slot at (fs_slots fs) q
+        | LanesIn _ => slot at (fs_slots fs) q
+        | Handed _ _ => slot at (fs_slots fs) q
+        | BackLanes _ _ => slot at (fs_slots fs) q
+        | BackJoined _ _ => slot at (fs_slots fs) q
+        | BackPart _ _ => slot at (fs_slots fs) q
+        | Returned => slot at (fs_slots fs) q
 
 fn :: jump words LayEnv FnSlots Label [MAtom] => [LStmt]
       jump words ly fs l xs =  (join of fs l) ->
@@ -334,23 +360,40 @@ fn :: jump words LayEnv FnSlots Label [MAtom] => [LStmt]
         | Some jl => ((zipped (second of join jl) xs) map (sa => Set (place index sa) (Plain (operand of ly fs (place item sa))))) :: [Leave (LLabel (first of join jl))]
         | Nothing => [Fault "a jump to a join that is not in scope"]
 
--- The last act: a call of the function itself sets the parameters it changes through slots of their
--- own (an argument may read a parameter set before it) and starts again; an argument that is the
+-- The last act: a call of the function itself sets the parameters it changes and starts again. An
+-- argument that reads a parameter is first put in a slot of its own, of the kind of the parameter (a
+-- word in a new slot, lanes in the slot of the same lanes `slots of` keeps for it), as a parameter
+-- set before may be the one it reads; an argument that reads none is set straight; one that is the
 -- parameter of its place is left as it is. Another call is the last.
 fn :: tail words LayEnv FnSlots Int MCallee [MAtom] => [LStmt] Int
       tail words ly fs n c xs =  c ->
         | Declared m and m == fs_name fs and list len (fs_params fs) != list len xs => ([Fault "a call of the function itself gives {list len xs} arguments to {list len (fs_params fs)} parameters"], n)
         | Declared m and m == fs_name fs =>
-          moved = (zipped (fs_params fs) xs) filter (pa => operand of ly fs (place item pa) != FromSlot (place index pa))
-          k = list len moved
-          held = (with places moved) map (jm => Set (n + (place index jm)) (Plain (operand of ly fs (place item (place item jm)))))
-          given = (with places moved) map (jm => Set (place index (place item jm)) (Plain (FromSlot (n + (place index jm)))))
-          (held :: given :: [Again (LLabel 0)], n + k)
+          moved = ((zipped (fs_params fs) xs) map (pa => (place index pa, operand of ly fs (place item pa)))) filter (po => place item po != FromSlot (place index po))
+          through = (with places (moved filter (po => reads param fs (place item po)))) map (kpo => kept apart fs n kpo)
+          straight = moved filter (po => not (reads param fs (place item po)))
+          held = through map (h => Set (hd_slot h) (Plain (hd_value h)))
+          given = (through map (h => Set (hd_param h) (Plain (FromSlot (hd_slot h))))) :: (straight map (po => Set (place index po) (Plain (place item po))))
+          (held :: given :: [Again (LLabel 0)], n + list len through)
         | Declared m => ([TailTo (FnLink m) ((xs) map (a => operand of ly fs a))], n)
         | Through g => ([Set n (Load (Fixed EveryValue) (LAddr (operand of ly fs g) (closure code offset))), TailPtr (FromSlot n) ([operand of ly fs g] :: (xs map (a => operand of ly fs a)))], n + 1)
         | Entry k =>
           called = entry words ly fs n (own base + k) xs (Some n)
           ((first of words called) :: [Return (FromSlot n)], (second of words called) + 1)
+
+-- An argument of a call of the function itself kept apart before the parameters are set: the
+-- parameter, the slot that holds it meanwhile, the value.
+type HeldApart = hd_param: Int, hd_slot: Int, hd_value: LOperand
+
+-- The k-th argument that reads a parameter, for parameter j: in the slot of lanes kept for j, or
+-- in the new word slot n + k.
+fn :: kept apart FnSlots Int (Int, (Int, LOperand)) => HeldApart
+      kept apart fs n (k, (j, v)) =  (key map find (fs_carried fs) j) ->
+        | Some c => HeldApart j c v
+        | Nothing => HeldApart j (n + k) v
+
+fn :: reads param FnSlots LOperand => Bool
+      reads param fs v =  list any (fs_params fs) (j => FromSlot j == v)
 
 -- ── A choice ──
 -- The cases tested in order, each an `If`; when none holds, the case for the rest, or a trap (M says
@@ -1701,7 +1744,7 @@ fn :: value entry (MFn, Int) => LFn
         base = 1 + waits
         reads = ((with places (mfn_params f)) filter (jp => place index jp < k)) fold (acc jp => acc :: (part held base jp)) []
         given = ((int range 0 k []) map (j => FromSlot (base + j))) :: ((int range 0 waits []) map (i => FromSlot (1 + i)))
-        slots shared (LFn (ClosureLink (mfn_name f)) base (base + k) (key map put MapEmpty 0 True) MapEmpty (reads :: [TailTo (FnLink (mfn_name f)) given]))
+        slots shared (LFn (ClosureLink (mfn_name f)) base (base + k) (key map put MapEmpty 0 True) MapEmpty (reads :: [TailTo (FnLink (mfn_name f)) given]) Nothing)
 
 fn :: part held Int (Int, (MPlace, MType)) => [LStmt]
       part held base (j, pt) =
@@ -1793,7 +1836,7 @@ fn :: slots shared LFn => LFn
         size = (key map pairs (pa_kind paint)) fold (acc kb => slot count of acc kb) 0
         ptrs = (key map pairs (lfn_ptrs f)) fold (acc kb => ptr painted paint acc kb) MapEmpty
         lz = (key map pairs (lfn_lanes f)) fold (acc kl => lanes painted paint acc kl) MapEmpty
-        LFn (lfn_name f) (lfn_params f) size ptrs lz (self moves dropped (slots renamed (lfn_body f) (k => painted slot paint (aliased slot (jn_alias knit) k))))
+        LFn (lfn_name f) (lfn_params f) size ptrs lz (self moves dropped (slots renamed (lfn_body f) (k => painted slot paint (aliased slot (jn_alias knit) k)))) (lfn_gives f)
 
 -- The slot a slot is joined to by the moves (`move joined`); a slot no move joined holds its own life.
 fn :: aliased slot (KeyMap Int Int) Int => Int

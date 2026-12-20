@@ -43,7 +43,7 @@ type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], word
 -- (the catalog cover reads), the constructor and the fields in order of each record type, how
 -- values are held, the function, the name of the unit being lowered, the atom that holds each
 -- local where the code stands, and the path of the decision tree the code is on (`pathed`).
-type LEnv = le_rows: Rows, le_signed: Signed, le_catalog: Catalog, le_records: KeyMap Int (Sym, [Sym]), le_words: WordsHeld, le_waits: KeyMap Int Bool, le_fn: TFn, le_unit: MName, le_held: KeyMap Int MAtom, le_path: [Int]
+type LEnv = le_rows: Rows, le_signed: Signed, le_catalog: Catalog, le_records: KeyMap Int (Sym, [Sym]), le_words: WordsHeld, le_waits: KeyMap Int Bool, le_fn: TFn, le_unit: MName, le_held: KeyMap Int MAtom, le_path: [Int], le_back: Crossing
 
 -- Where the value of a node goes: returned, given to a join with the `mut` locals it carries, or
 -- handed to the code that follows, with the locals as they stand there.
@@ -183,6 +183,12 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ (ShapeOf _ _) =  WordInt
       local held _ _ (LanesOf _ _) =  Counted
       local held _ _ (CountOf _ _) =  WordInt
+      local held ws f (LanesIn q) =  group held ws (taken type f q)
+      local held _ _ (Handed _ _) =  Counted
+      local held _ _ (BackLanes _ _) =  Counted
+      local held _ _ (BackJoined _ _) =  Counted
+      local held _ _ (BackPart _ _) =  Counted
+      local held _ _ Returned =  Counted
 
 fn :: line unit TFn TExpr => CodeUnit
       line unit f v =  CodeUnit (LambdaIn (tfn_sym f) (tx_id v)) (tx_id v) (taken from around v) [] v (tx_ty v)
@@ -351,11 +357,16 @@ fn :: mut bound TExpr => [Int]
 -- ── One unit ──
 fn :: lower unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn CodeUnit => MFn
       lower unit r sd cat records ws waits f u =
-        env = LEnv r sd cat records ws waits f (piece_name u) (held params (piece_params u)) []
+        op = unit operation r f (piece_name u)
+        g = operation sig r sd (tfn_sym f)
+        back = unit back ws op g
+        env = LEnv r sd cat records ws waits f (piece_name u) (held params (piece_params u)) [] back
         code =
           | list any (piece_pats u) (p => not (binds no code p)) => lambda parts u (piece_pats u) env
           | otherwise => lower node (piece_code u) KRet env
-        MFn (piece_name u) ((piece_params u) map (p => (p, place held as env p))) (held as ws (piece_result u)) (tails written code) (unit operation r f (piece_name u))
+        taken = with places (piece_params u)
+        params = taken map (jp => unit param env op g jp)
+        MFn (piece_name u) params (back held ws back (piece_result u)) (tails written (lanes taken ws op g taken (returns as lanes env back code))) op
 
 -- Whether a unit is an operation: the portable definition or a variant of an `arch` function
 -- (FR-COMP-034 point 11). A lambda, a step or a copy made of one is not.
@@ -367,11 +378,228 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (IdemCode _) =  False
       unit operation _ _ (ForFunction _ _ _ _) =  False
       unit operation _ _ (RoundOf _) =  False
+      unit operation _ _ (ValueOf _) =  False
 
 fn :: is arch Rows TFn => Bool
       is arch r f =  (decl at r (tfn_sym f)) ->
         | Some d => attr_arch (decl_attrs d)
         | Nothing => False
+
+-- ── A group crossing a call of an operation (ASSUMPTIONS A189) ──
+-- How a value crosses a call of an operation (the portable definition and every variant of an
+-- `arch` function, one calling rule for one symbol): a group as its lanes; the groups an operation
+-- gives back, two or more of one kind of lane, as one group of their lanes joined in order; any
+-- other value as it is held (a tensor that is no group, a tuple, a record: a block). Read from the
+-- signature of the function, so its operations and every call of it read one fact.
+type Crossing = AsLanes MElem Int | AsJoined MElem [Int] | AsHeld
+
+-- How a parameter of type t crosses: a group as its lanes, any other as it is held.
+fn :: taken as WordsHeld Type => Crossing
+      taken as ws t =  (group held ws t) ->
+        | Lanes el n => AsLanes el n
+        | otherwise => AsHeld
+
+-- How a result of type t crosses: a group as its lanes, a tuple of groups of one kind joined.
+fn :: given as WordsHeld Type => Crossing
+      given as ws t =  (taken as ws t, t) ->
+        | (AsLanes el n, _) => AsLanes el n
+        | (_, TTuple ts) => parts crossing (ts map (x => taken as ws x))
+        | otherwise => AsHeld
+
+fn :: parts crossing [Crossing] => Crossing
+      parts crossing cs =  cs ->
+        | ((AsLanes el _):(_:_)) and list every cs (c => lanes of kind el c) => AsJoined el (cs fold (acc c => acc :: (lanes counted c)) [])
+        | otherwise => AsHeld
+
+fn :: lanes of kind MElem Crossing => Bool
+      lanes of kind el c =  c ->
+        | AsLanes e _ => e == el
+        | AsJoined _ _ => False
+        | AsHeld => False
+
+fn :: lanes counted Crossing => [Int]
+      lanes counted c =  c ->
+        | AsLanes _ n => [n]
+        | AsJoined _ ns => ns
+        | AsHeld => []
+
+fn :: lanes sum [Int] => Int
+      lanes sum ns =  ns fold (acc n => acc + n) 0
+
+-- The signature of an `arch` function written in the source, which its operations and the calls of
+-- it cross by.
+fn :: operation sig Rows Signed Sym => Maybe Sig
+      operation sig r sd s =  (decl at r s, key map find (signed_rows sd) (sym number s)) ->
+        | (Some d, Some g) and attr_arch (decl_attrs d) and source function r s => Some (sign_sig g)
+        | otherwise => Nothing
+
+-- What a unit gives back: an operation by the result of its signature, any other as it is held.
+fn :: unit back WordsHeld Bool (Maybe Sig) => Crossing
+      unit back ws op g =  (op, g) ->
+        | (True, Some sg) => given as ws (sig_result sg)
+        | otherwise => AsHeld
+
+-- The type of what a unit gives back: lanes, joined lanes, or the value as it is held.
+fn :: back held WordsHeld Crossing Type => MType
+      back held ws c t =  c ->
+        | AsLanes el n => Lanes el n
+        | AsJoined el ns => Lanes el (lanes sum ns)
+        | AsHeld => held as ws t
+
+-- How parameter j of a unit crosses: of an operation by its signature, of any other as it is held.
+fn :: param taken WordsHeld Bool (Maybe Sig) Int => Crossing
+      param taken ws op g j =  (op, g) ->
+        | (True, Some sg) => (list drop (sig_params sg) j) ->
+          | (t:_) => taken as ws t
+          | [] => AsHeld
+        | otherwise => AsHeld
+
+-- Parameter j of a unit: a group an operation takes is given as its lanes (`LanesIn`).
+fn :: unit param LEnv Bool (Maybe Sig) (Int, MPlace) => (MPlace, MType)
+      unit param env op g (j, p) =  (param taken (le_words env) op g j) ->
+        | AsLanes el n => (LanesIn p, Lanes el n)
+        | otherwise => (p, place held as env p)
+
+-- The body of an operation with each group it is given made a tensor of its lanes first, at the
+-- place the body reads; the optimiser reads the lanes in place of the tensor read back as lanes and
+-- drops a tensor nothing reads, so a group stays a tensor only where it is stored, written or
+-- handed to a function that is no operation.
+fn :: lanes taken WordsHeld Bool (Maybe Sig) [(Int, MPlace)] MBody => MBody
+      lanes taken ws op g taken body =  (list reverse taken) fold (inner jp => param tensor ws op g jp inner) body
+
+fn :: param tensor WordsHeld Bool (Maybe Sig) (Int, MPlace) MBody => MBody
+      param tensor ws op g (j, p) inner =  (param taken ws op g j) ->
+        | AsLanes el _ => Let p Counted (TensorMade el MadeLanes [Var (LanesIn p)]) inner
+        | otherwise => inner
+
+-- The returns of a unit that gives back groups: what it returns read as lanes, the parts of a tuple
+-- joined; a call in the last place stays one when its callee gives back the same, else its value is
+-- returned so.
+fn :: returns as lanes LEnv Crossing MBody => MBody
+      returns as lanes env back b =  (back, b) ->
+        | (AsHeld, _) => b
+        | (_, Ret a) => returned lanes back a
+        | (_, TailCall c _) and (callee back env c) == back => b
+        | (_, TailCall c xs) => Let Returned Counted (Call c xs) (returned lanes back (Var Returned))
+        | otherwise => m map kids b (x => returns as lanes env back x)
+
+-- What a callee gives back: an operation by the result of its signature, any other as it is held.
+fn :: callee back LEnv MCallee => Crossing
+      callee back env c =  c ->
+        | Declared (OfSym s) => (operation sig (le_rows env) (le_signed env) s) ->
+          | Some g => given as (le_words env) (sig_result g)
+          | Nothing => AsHeld
+        | otherwise => AsHeld
+
+fn :: returned lanes Crossing MAtom => MBody
+      returned lanes back a =  back ->
+        | AsLanes el n => Let (BackLanes Returned 0) (Lanes el n) (OnLanes LanesRead [a, Num 0, Num 1]) (Ret (Var (BackLanes Returned 0)))
+        | AsJoined el ns => tuple lanes read el (list len ns) a 0 ns (lanes joined Returned el ns (Ret (Var (all parts place Returned ns))))
+        | AsHeld => Ret a
+
+-- Part j and those after it of the tuple a of k parts, each read as its lanes.
+fn :: tuple lanes read MElem Int MAtom Int [Int] MBody => MBody
+      tuple lanes read _ _ _ _ [] body =  body
+      tuple lanes read el k a j (n:rest) body =  Let (BackPart Returned j) Counted (PartOf (InTuple k) j CannotChange a) (Let (BackLanes Returned j) (Lanes el n) (OnLanes LanesRead [Var (BackPart Returned j), Num 0, Num 1]) (tuple lanes read el k a (j + 1) rest body))
+
+-- The lanes of the parts at place q joined into one group, those of each part after those before.
+fn :: lanes joined MPlace MElem [Int] MBody => MBody
+      lanes joined q el ns body =  ns ->
+        | (n:rest) => joins of q el (BackLanes q 0) n 1 rest body
+        | [] => body
+
+fn :: joins of MPlace MElem MPlace Int Int [Int] MBody => MBody
+      joins of _ _ _ _ _ [] body =  body
+      joins of q el before had j (n:rest) body =  Let (BackJoined q j) (Lanes el (had + n)) (OnLanes (LanesPicked (int range 0 (had + n) [])) [Var before, Var (BackLanes q j)]) (joins of q el (BackJoined q j) (had + n) (j + 1) rest body)
+
+-- The place of the lanes of all the parts joined.
+fn :: all parts place MPlace [Int] => MPlace
+      all parts place q ns =  BackJoined q ((list len ns) - 1)
+
+-- The signature of the operation s called with every parameter it takes.
+fn :: operation of LEnv Sym Int => Maybe Sig
+      operation of env s n =  (operation sig (le_rows env) (le_signed env) s) ->
+        | Some g and (list len (sig_params g)) == n => Some g
+        | otherwise => Nothing
+
+-- A call of an operation: in the last place, one that gives back as its caller does is a tail call
+-- with its groups handed as lanes; any other is called so and what it gives back is the value of
+-- the node.
+fn :: operation delivered Goes TExpr Sym Sig [MAtom] LEnv => MBody
+      operation delivered k e s g xs env =
+        ws = le_words env
+        q = node place e
+        back = given as ws (sig_result g)
+        (k) ->
+          | KRet and back == (le_back env) and back != AsHeld => handed before ws q g xs (hs => TailCall (Declared (OfSym s)) hs)
+          | otherwise => fitted call ws q (Declared (OfSym s)) g xs (r => deliver k r e env)
+
+-- A call of an operation of signature g whose value is at place q: each group it takes handed as its
+-- lanes; `rest` given the right side of the value: what the call gives back, its groups each made a
+-- tensor of its lanes, those of several picked from the lanes joined.
+fn :: fitted call WordsHeld MPlace MCallee Sig [MAtom] (MRhs => MBody) => MBody
+      fitted call ws q c g xs rest =  handed before ws q g xs (hs => back made ws q c g hs rest)
+
+fn :: back made WordsHeld MPlace MCallee Sig [MAtom] (MRhs => MBody) => MBody
+      back made ws q c g hs rest =  (given as ws (sig_result g)) ->
+        | AsHeld => rest (Call c hs)
+        | AsLanes el n => Let (BackLanes q 0) (Lanes el n) (Call c hs) (rest (TensorMade el MadeLanes [Var (BackLanes q 0)]))
+        | AsJoined el ns => Let (all parts place q ns) (Lanes el (lanes sum ns)) (Call c hs) (parts picked q el (all parts place q ns) 0 0 ns (rest (MakeTuple ((with places ns) map (jn => Var (BackPart q (place index jn)))))))
+
+-- The groups a call of signature g takes, each read as its lanes at place `Handed q j` before the
+-- call; `call` is given the atoms the call hands.
+fn :: handed before WordsHeld MPlace Sig [MAtom] ([MAtom] => MBody) => MBody
+      handed before ws q g xs call =
+        ins = with places (zipped (sig_params g) xs)
+        lets = ins fold (acc jtx => acc :: (handed let ws q jtx)) []
+        (list reverse lets) fold (inner qtr => asked before qtr inner) (call (ins map (jtx => handed atom ws q jtx)))
+
+fn :: handed let WordsHeld MPlace (Int, (Type, MAtom)) => [(MPlace, MType, MRhs)]
+      handed let ws q (j, (t, x)) =  (taken as ws t) ->
+        | AsLanes el n => [(Handed q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 1])]
+        | otherwise => []
+
+fn :: handed atom WordsHeld MPlace (Int, (Type, MAtom)) => MAtom
+      handed atom ws q (j, (t, x)) =  (taken as ws t) ->
+        | AsLanes _ _ => Var (Handed q j)
+        | otherwise => x
+
+-- Part j and those after it of the lanes joined at w, from lane `off`: its lanes picked, then the
+-- tensor made of them.
+fn :: parts picked MPlace MElem MPlace Int Int [Int] MBody => MBody
+      parts picked _ _ _ _ _ [] body =  body
+      parts picked q el w j off (n:rest) body =  Let (BackLanes q j) (Lanes el n) (OnLanes (LanesPicked (int range off (off + n) [])) [Var w]) (Let (BackPart q j) Counted (TensorMade el MadeLanes [Var (BackLanes q j)]) (parts picked q el w (j + 1) (off + n) rest body))
+
+-- The name a function value of s calls: of an operation that crosses a call as lanes, its code for
+-- a function value (`ValueOf`, 16 R8), which takes and gives blocks; else the function.
+fn :: valued name LEnv Sym => MName
+      valued name env s =  (operation sig (le_rows env) (le_signed env) s) ->
+        | Some g and crosses lanes (le_words env) g => ValueOf (OfSym s)
+        | otherwise => OfSym s
+
+fn :: crosses lanes WordsHeld Sig => Bool
+      crosses lanes ws g =  (list any (sig_params g) (t => (taken as ws t) != AsHeld)) or ((given as ws (sig_result g)) != AsHeld)
+
+-- The code of an operation reached as a function value (16 R8): its parameters and its result held
+-- as a function value holds them, blocks, and the call of the operation with their lanes, whose
+-- value it gives back.
+fn :: value units Rows Signed WordsHeld TFn => [MFn]
+      value units r sd ws f =  (operation sig r sd (tfn_sym f)) ->
+        | Some g and crosses lanes ws g =>
+          params = (tfn_params f) map (l => local as place l)
+          typed = (zipped params (sig_params g)) map (pt => value param ws pt)
+          res = held as ws (sig_result g)
+          [MFn (ValueOf (OfSym (tfn_sym f))) typed res (tails written (fitted call ws Returned (Declared (OfSym (tfn_sym f))) g (params map (p => Var p)) (rhs => Let Returned res rhs (Ret (Var Returned))))) False]
+        | otherwise => []
+
+fn :: value param WordsHeld (MPlace, Type) => (MPlace, MType)
+      value param ws (p, t) =  (p, held as ws t)
+
+-- The type of the value at a place a unit takes: of a local its type; of any other none known.
+fn :: taken type TFn MPlace => Type
+      taken type f p =  p ->
+        | InLocal l => key map get (tfn_local_types f) l TError
+        | otherwise => TError
 
 fn :: held params [MPlace] => KeyMap Int MAtom
       held params ps =  ps fold (acc p => held param acc p) MapEmpty
@@ -394,6 +622,12 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
       held param acc (ShapeOf _ _) =  acc
       held param acc (LanesOf _ _) =  acc
       held param acc (CountOf _ _) =  acc
+      held param acc (LanesIn _) =  acc
+      held param acc (Handed _ _) =  acc
+      held param acc (BackLanes _ _) =  acc
+      held param acc (BackJoined _ _) =  acc
+      held param acc (BackPart _ _) =  acc
+      held param acc Returned =  acc
 
 -- A pattern that is a name, or takes anything: the parameter of a lambda it stands for is the local
 -- it names already, so nothing is taken apart.
@@ -877,7 +1111,7 @@ fn :: decl named LEnv Int String => Bool
 -- call is a tail call.
 fn :: deliver Goes MRhs TExpr LEnv => MBody
       deliver k rhs e env =  (k, rhs) ->
-        | (KRet, Call c xs) => TailCall c xs
+        | (KRet, Call c xs) and (le_back env) == AsHeld => TailCall c xs
         | (KRet, Use a) => Ret a
         | (KRet, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (Ret (Var (node place e)))
         | (KJump l muts, Use a) => Jump l ([a] :: (muts map (m => held atom env (Local m))))
@@ -893,10 +1127,11 @@ fn :: deliver Goes MRhs TExpr LEnv => MBody
 fn :: delivered Goes TExpr [MAtom] LEnv => MBody
       delivered k e xs env =  (tx_is e, xs) ->
         | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
-        | (TECall _ _ _, _) and map on threads env e => Let (OfStep (tx_id e) 1) Counted (library made env parallel list map (f => Closure (OfSym f) [])) (made delivered k (rhs of env e xs) e env)
-        | (TECall s _ args, _) => (row on lanes env s) ->
-          | Some (r, w) => lanes delivered k e r w args xs env
-          | Nothing => made delivered k (rhs of env e xs) e env
+        | (TECall _ _ _, _) and map on threads env e => Let (OfStep (tx_id e) 1) Counted (library made env parallel list map (f => Closure (valued name env f) [])) (made delivered k (rhs of env e xs) e env)
+        | (TECall s _ args, _) => (operation of env s (list len xs), row on lanes env s) ->
+          | (Some g, _) => operation delivered k e s g xs env
+          | (Nothing, Some (r, w)) => lanes delivered k e r w args xs env
+          | (Nothing, Nothing) => made delivered k (rhs of env e xs) e env
         | otherwise => made delivered k (rhs of env e xs) e env
 
 -- What a node makes: what is asked of the shapes of its tensors before it, each a place, its type
@@ -984,8 +1219,15 @@ fn :: word cut MElem Int => Int
 -- The lanes a group of type t is held as: as many as its elements, of the kind of its elements
 -- (stage 5 refused a group whose size the build does not know; the verifier of M says one met here).
 fn :: group lanes LEnv Type => MType
-      group lanes env t =  (element of type env t, written sizes t) ->
-        | (ElemWord b s, Some (n:[])) => Lanes (ElemWord b s) n
+      group lanes env t =  group held (le_words env) t
+
+-- The lanes a group is held as, a tensor of one axis of 1 to `group most` whole numbers (FR-COMP-034
+-- point 10); any other type, a value on the heap.
+fn :: group held WordsHeld Type => MType
+      group held ws t =  (t, written sizes t) ->
+        | (TTensor _ el _, Some (n:[])) and n >= 1 and n <= group most => (element held ws el) ->
+          | ElemWord b s => Lanes (ElemWord b s) n
+          | otherwise => Counted
         | otherwise => Counted
 
 -- A row of a table read as a group (the row of a table as a place, A186): of a table of two axes
@@ -1107,7 +1349,7 @@ fn :: pack unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap 
       pack unit r sd cat records ws waits f e =  (tx_is e) ->
         | TEPack lead twice x => (fun parts (tx_ty x)) ->
           | (ps, res) and list len ps > lead =>
-            env = LEnv r sd cat records ws waits f (PackedIn (tfn_sym f) (tx_id e)) MapEmpty []
+            env = LEnv r sd cat records ws waits f (PackedIn (tfn_sym f) (tx_id e)) MapEmpty [] AsHeld
             n = tx_id e
             ins = [(OfStep n 0, Counted)] :: ((with places (message params lead ps)) map (jt => step param ws n jt))
             [MFn (PackedIn (tfn_sym f) n) ins (held as ws (result twice twice res)) (message opened env n lead ps (xs => step called ws n twice res xs)) False]
@@ -1168,7 +1410,7 @@ fn :: step called WordsHeld Int Bool Type [MAtom] => MBody
 -- gives it fewer operands than it takes (a function of the source is its own function value).
 fn :: reference unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn TExpr => [MFn]
       reference unit r sd cat records ws waits f e =
-        env = LEnv r sd cat records ws waits f (LambdaIn (tfn_sym f) (tx_id e)) MapEmpty []
+        env = LEnv r sd cat records ws waits f (LambdaIn (tfn_sym f) (tx_id e)) MapEmpty [] AsHeld
         (tx_is e) ->
           | TERef s _ and not (source function r s) => [named unit env e s []]
           | TECall s _ xs and not (source function r s) and gives fewer env s (list len (given types xs)) => [named unit env e s (given types xs)]
@@ -1415,7 +1657,7 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
           | (Nothing, Nothing) => (contraction of (le_rows env) s xs) ->
             | Some groups => bare (Call (Entry (own number Contraction)) (((letters code groups []) map (k => Num k)) :: atoms))
             | Nothing => bare (call rhs env (xs map (x => tx_ty x)) (tx_ty e) s atoms)
-        | TERef s _ and source function (le_rows env) s => bare (Closure (OfSym s) [])
+        | TERef s _ and source function (le_rows env) s => bare (Closure (valued name env s) [])
         | TERef _ _ => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) [])
         | TEApply _ _ => (atoms) ->
           | (f:xs) => bare (Call (Through f) xs)
@@ -2114,7 +2356,7 @@ fn :: call rhs LEnv [Type] Type Sym [MAtom] => MRhs
           | (_, BodyRow k) and row copies k => copied rhs env res atoms
           | (_, BodyRow k) => row carried env ts k (decl_written d) atoms
           | (_, BodyMap k _) => row carried env ts k (decl_written d) atoms
-          | (_, BodySource) and gives fewer env s (list len atoms) => Closure (OfSym s) atoms
+          | (_, BodySource) and gives fewer env s (list len atoms) => Closure (valued name env s) atoms
           | (_, BodySource) => Call (Declared (OfSym s)) atoms
         | Nothing => Call (Declared (OfSym s)) atoms
 

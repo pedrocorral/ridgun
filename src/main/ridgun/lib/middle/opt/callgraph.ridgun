@@ -37,6 +37,7 @@ fn :: mname key MName => Int
         | VariantOf s k _ _ => variant key s k
         | ForFunction g j m n => hashed [5, mname key g, j, mname key m, n]
         | RoundOf g => hashed [6, mname key g]
+        | ValueOf g => hashed [8, mname key g]
 
 -- The functions in their order.
 fn :: fns of MProgram => [MFn]
@@ -157,6 +158,7 @@ fn :: processor variants MProgram MName => [Int]
         | VariantOf _ _ _ _ => []
         | ForFunction _ _ _ _ => []
         | RoundOf _ => []
+        | ValueOf _ => []
 
 fn :: variants from MProgram Sym Int => [Int]
       variants from p s k =  ((key map group (mp_names p) (variant key s k)) filter (nk => variant numbered nk s k)) ->

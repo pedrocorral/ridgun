@@ -1,0 +1,33 @@
+-- @tests TS-COMP-034
+-- aspect: result, memory, neighbours
+-- case: an operation takes and gives its groups as lanes; one that gives back its own parameter gives the lanes it was given, and its caller makes a tensor of them: the caller writes one place of what it got, and the group it handed keeps its elements; a tensor written in a loop of the caller and handed again reads the new elements
+-- source: FR-COMP-034 points 9, 10; FR-COMP-011 point 3; ASSUMPTIONS A189
+-- expect-output:
+--   10 11 99 13
+--   10 11 12 13
+--   10 12 14 16
+
+arch :: same Tensor[U32 * 4] => Tensor[U32 * 4]
+        same a =  a
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 4]
+        a_(0) = 10
+        a_(1) = 11
+        a_(2) = 12
+        a_(3) = 13
+        b = same a
+        b_(2) = 99
+        echo b_(0) b_(1) b_(2) b_(3)
+        echo a_(0) a_(1) a_(2) a_(3)
+        c = grown (same a) 1
+        echo c_(0) c_(1) c_(2) c_(3)
+
+-- The element at each place i from 1 on plus i, written one place a turn.
+fn :: grown Tensor[U32 * 4] Int => Tensor[U32 * 4]
+      grown t i =
+        | i >= 4 => same t
+        | otherwise =>
+          t_(i) = t_(i) + i
+          grown t (i + 1)

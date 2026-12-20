@@ -162,6 +162,9 @@ fn :: main => ()
         e27 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/lambda12 (l0: int l3: int l4: int) int" "E365: the lambda of node 12 keeps its name"
         e28 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "lanes 16 u8 = lanes read [l6 l8 shape0(s16.0)]" "E372, A186: a row of a table given to an operation is its lanes read at the row, below the rows the tensor has"
         e29 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "lanes 2 i64 = lanes read [l5 l6 shape0(s13.0)]" "E372, A186: a row of two of a flat tensor read as two lanes"
+        e75 = shows "7" (case text "tensors/arch_an_operation_that_gives_back_its_parameter_leaves_the_tensor_of_its_caller") "fn same _ (in(l0): lanes 4 u32) lanes 4 u32" "A189: an operation takes its group as lanes and gives its group back as lanes"
+        e76 = shows "7" (case text "tensors/arch_an_operation_given_to_map_as_a_value_reads_and_gives_blocks") "fn twice _/value (l0: counted) counted" "A189, 16 R8: an operation given as a function value has a code that takes and gives blocks"
+        e77 = shows "7" (case text "tensors/arch_a_group_an_operation_gives_back_kept_in_a_record_is_read_again") "fn split _ (in(l0): lanes 4 u32) lanes 8 u32" "A189: two groups of one kind given back are their lanes joined"
         e30 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "loop sizes [2 3] order [0 1] [e0 = i64 n11_here] => [new_(1, 0) i64 e0]" "E373: a new order of the letters is one loop that writes the transpose"
         e31 = shows "7" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "map i64 n14 n2 [kept along of 2, kept whole of 3] fold from 0" "E376: a fold along the rows is a map whose result is one value"
         e32 = shows "7" (case text "tensors/map_in_place_writes_each_element") "= map i64 n34 n2 [kept along of 2, kept along of 2] results" "E330: a map in place writes its results where it read"
@@ -174,7 +177,7 @@ fn :: main => ()
         e39 = clean "7" updated "E396: two records made again from one record in one function"
         e40 = shows "7" updated "make Pt [5 u7.c449.1 u7.c449.2]" "E396: the parts the first update keeps are its own places"
         e41 = shows "7" updated "make Pt [u11.c449.0 6 u11.c449.2]" "E396: the parts the second update keeps are its own places"
-        e42 = shows "7" mixed "fn mix _ _/variant0 (l0: counted l1: counted) counted" "units of: a variant for a processor is a unit of its own"
+        e42 = shows "7" mixed "fn mix _ _/variant0 (in(l0): lanes 16 u8 in(l1): lanes 16 u8) lanes 16 u8" "units of: a variant for a processor is a unit of its own, which takes and gives its groups as lanes (A189)"
         e43 = shows "7" cached "fn sq _/code (l0: int) int" "idem wrapper: the code of an idem function under its own name"
         e44 = shows "7" cached "let s0.2: int = call sq _/code [l0]" "idem wrapper: the wrapper runs the code when no result is kept"
         e45 = shows "7" paired "let s1.0: counted = list [n2 n5]; let s1.1: counted = call prp lines _ [s1.0]; let s1.2: counted = call entry183 [s1.1]; let s1.2.0: int = part 0 tuple s1.2" "run together: the lines of a group are closures given as a list to `prp lines` of the runtime library (16 R15), and the list of their results the tuple their patterns take"
@@ -207,6 +210,6 @@ fn :: main => ()
         e72 = shows "7" runsized "= shape size 0 " "loop closed: the size of a letter no type writes is read once from the tensor before the loop (E502, R14)"
         e73 = shows "7" fixedsized "loop sizes [4] order [0]" "loop closed: the size a type writes is the number of the loop's space (E502)"
         e74 = lacks "7" fixedsized "shape " "loop closed: a read whose type writes the loop's number is not checked, and no size is read (E502)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

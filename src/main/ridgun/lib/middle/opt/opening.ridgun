@@ -149,6 +149,12 @@ fn :: copy place Copy MPlace => MPlace
         | ShapeOf _ _ => Inlined (cp_site c) q
         | LanesOf _ _ => Inlined (cp_site c) q
         | CountOf _ _ => Inlined (cp_site c) q
+        | LanesIn _ => Inlined (cp_site c) q
+        | Handed _ _ => Inlined (cp_site c) q
+        | BackLanes _ _ => Inlined (cp_site c) q
+        | BackJoined _ _ => Inlined (cp_site c) q
+        | BackPart _ _ => Inlined (cp_site c) q
+        | Returned => Inlined (cp_site c) q
 
 fn :: copy param Copy (MPlace, MType) => MPlace MType
       copy param c (q, t) =  (copy place c q, t)

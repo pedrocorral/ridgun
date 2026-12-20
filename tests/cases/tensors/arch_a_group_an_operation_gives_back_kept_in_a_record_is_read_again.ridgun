@@ -1,0 +1,32 @@
+-- @tests TS-COMP-034
+-- aspect: result, memory, neighbours
+-- case: an operation gives its group back as lanes; its caller keeps it in a record (a block where a group is stored in another value) and reads it again; two groups given back as a tuple are lanes joined and taken apart; the values are those of the portable definition on every path
+-- source: FR-COMP-034 points 9, 10; ASSUMPTIONS A189
+-- expect-output:
+--   6 12 3
+--   36 36
+--   4 5 2 3
+
+type Kept = kept_group: Tensor[U32 * 4], kept_count: Int
+
+arch :: tripled Tensor[U32 * 4] => Tensor[U32 * 4]
+        tripled a =  a_i * 3
+
+arch :: split Tensor[U32 * 4] => Tensor[U32 * 4] Tensor[U32 * 4]
+        split a =  (group pick a [3, 2, 1, 0], a_i xor 1)
+
+fn :: main => ()
+      main =
+        g = Tensor[U32 * 4]
+        g_(0) = 2
+        g_(1) = 4
+        g_(2) = 6
+        g_(3) = 4
+        k = Kept (tripled g) 3
+        x = kept_group k
+        echo x_(0) x_(3) (kept_count k)
+        m = Kept (tripled x) 1
+        y = kept_group m
+        echo y_(1) y_(3)
+        p, q = split g
+        echo p_(2) q_(1) (q_(0) - p_(3) + 1) (list len [p, q] + 1)

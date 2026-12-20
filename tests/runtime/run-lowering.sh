@@ -144,9 +144,9 @@ shows "a function value given fewer arguments than its type has is a function va
 shows "a function value given more arguments than its type has is applied to its own, its result to the rest" "$applied" \
   'let s[0-9]+\.1: counted = call value n[0-9]+ \[3\]; let n[0-9]+: int = call value s[0-9]+\.1 \[4\]' \
   'let n[0-9]+: int = call value n[0-9]+ \[\]' '!call value n[0-9]+ \[3 4\]'
-shows "an idem function has its wrapper, an arch function a unit for its variant" tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun \
+shows "an idem function has its wrapper, an arch function a unit for its variant, which takes and gives its group as lanes (A189)" tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun \
   '^fn squares \(\) counted = let s[0-9]+\.0: bool = call entry158 \[[0-9]+\]; switch s[0-9]+\.0 \(true => \(tail entry160 \[\]\)' \
-  'call squares/code \[\]; tail entry159 \[s[0-9]+\.2 [0-9]+\]' '^fn squares/code \(\) counted = ' '^fn twice _/variant0 \(l0: counted\) counted = '
+  'call squares/code \[\]; tail entry159 \[s[0-9]+\.2 [0-9]+\]' '^fn squares/code \(\) counted = ' '^fn twice _/variant0 \(in\(l0\): lanes 4 u32\) lanes 4 u32 = '
 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"
