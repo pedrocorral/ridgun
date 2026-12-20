@@ -33,22 +33,75 @@ import middle.opt.callgraph
 fn :: joined program MProgram => MProgram
       joined program p =  ((fns of p) map (f => f with mfn_body = joined body (sizes carried MapEmpty (mfn_body f)))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
 
--- The size of an axis of a tensor a loop made is the size of that axis of its space: a `Shape` that
--- reads it is that atom, and a check that it has the sizes of the space is gone, so two loops over
--- one space the build does not know have one space (06: joining is equality of atoms). A value of n
+-- The sizes of a tensor are a fact of it that no write changes, so what the body learns of them
+-- holds in the rest of it: after a loop, every tensor the loop made, read or wrote, at the element or
+-- at axes of its space, has the sizes it proves (`placed sizes`; `MLoop`: stage 5 proved them, or a
+-- `Shape` checked them before the loop); after
+-- a check that a tensor has some sizes, it has them. A `Shape` that reads the size of an axis of a
+-- tensor whose sizes are known is that atom, and a check that it has the sizes it is known to have is
+-- gone, so two loops over one space the build does not know have one space (06: joining is equality
+-- of atoms). What is learned first stays: an atom bound earlier holds in all the rest. A value of n
 -- lanes has the space [n], and so has the tensor made of it (ASSUMPTIONS A186).
 fn :: sizes carried (KeyMap Int [(MPlace, [MAtom])]) MBody => MBody
       sizes carried spaces b =  b ->
-        | Let q t (Loop lp) rest and made of space lp => Let q t (Loop lp) (sizes carried (put at place spaces q (loop_space lp)) rest)
-        | Let q (Lanes el n) r rest => Let q (Lanes el n) r (sizes carried (put at place spaces q [Num n]) rest)
+        | Let q t (Loop lp) rest => Let q t (Loop lp) (sizes carried (lanes sized ((sized by space q lp) fold (acc gz => pair learned acc gz) spaces) q t) rest)
+        | Let q (Lanes el n) r rest => Let q (Lanes el n) r (sizes carried (lanes sized spaces q (Lanes el n)) rest)
         | Let q t (TensorMade el MadeLanes ((Var g):[])) rest => (found at place spaces g) ->
           | Some zs => Let q t (TensorMade el MadeLanes [Var g]) (sizes carried (put at place spaces q zs) rest)
           | Nothing => Let q t (TensorMade el MadeLanes [Var g]) (sizes carried spaces rest)
         | Let q t (Shape k (Var g)) rest => (found at place spaces g, k) ->
           | (Some zs, AxisSize j) and j < list len zs => sizes carried spaces (atoms mapped rest (a => size given q (list nth or zs j NoValue) a))
           | (Some zs, SizesAre xs) and xs == zs => sizes carried spaces rest
+          | (_, SizesAre xs) => Let q t (Shape k (Var g)) (sizes carried (sizes learned spaces g xs) rest)
           | otherwise => Let q t (Shape k (Var g)) (sizes carried spaces rest)
         | otherwise => m map kids b (x => sizes carried spaces x)
+
+-- The sizes of a tensor learned, unless the body knew them already.
+fn :: pair learned (KeyMap Int [(MPlace, [MAtom])]) (MPlace, [MAtom]) => KeyMap Int [(MPlace, [MAtom])]
+      pair learned spaces (g, zs) =  sizes learned spaces g zs
+
+-- The sizes of tensor g learned, unless the body knew them already.
+fn :: sizes learned (KeyMap Int [(MPlace, [MAtom])]) MPlace [MAtom] => KeyMap Int [(MPlace, [MAtom])]
+      sizes learned spaces g zs =  (found at place spaces g) ->
+        | Some _ => spaces
+        | Nothing => put at place spaces g zs
+
+-- A value of n lanes has the space [n] (ASSUMPTIONS A186), unless the body knew its sizes.
+fn :: lanes sized (KeyMap Int [(MPlace, [MAtom])]) MPlace MType => KeyMap Int [(MPlace, [MAtom])]
+      lanes sized spaces q t =  t ->
+        | Lanes _ n => sizes learned spaces q [Num n]
+        | otherwise => spaces
+
+-- The tensors whose sizes loop lp, the value of `Let q`, proves once it has run, each with them:
+-- the one new tensor it makes, each tensor a step reads, each tensor an output writes, at the element
+-- or at axes of the space (`placed sizes`).
+fn :: sized by space MPlace MLoop => [(MPlace, [MAtom])]
+      sized by space q lp =
+        z = loop_space lp
+        made = (made of space lp) ->
+          | True => [(q, z)]
+          | False => []
+        read = (loop_steps lp) fold (acc st => acc :: (step sized z st)) []
+        made :: read :: ((loop_outs lp) fold (acc o => acc :: (out sized z o)) [])
+
+fn :: step sized [MAtom] LoopStep => [(MPlace, [MAtom])]
+      step sized z st =  st ->
+        | StepRead (Var g) _ p => placed sizes g z p
+        | otherwise => []
+
+fn :: out sized [MAtom] LoopOut => [(MPlace, [MAtom])]
+      out sized z (LoopOut o _ _) =  o ->
+        | Into (Var g) p _ => placed sizes g z p
+        | otherwise => []
+
+-- The sizes tensor g has when a loop of space z reads or writes it at place p: at the element, those
+-- of the space; at axes ks of the space, its axis j has the size of axis ks_j of the space, as the
+-- layout steps through it (`horner words`); at a value, none.
+fn :: placed sizes MPlace [MAtom] LoopPlace => [(MPlace, [MAtom])]
+      placed sizes g z p =  p ->
+        | AtElement => [(g, z)]
+        | AtAxes ks and list every ks (k => k >= 0 and k < list len z) => [(g, ks map (k => list nth or z k NoValue))]
+        | otherwise => []
 
 -- A loop whose value is one new tensor of the axes of its space.
 fn :: made of space MLoop => Bool

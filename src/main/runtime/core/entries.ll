@@ -218,8 +218,18 @@ define internal i1 @rg_is_tensor(i64 %v) {
   ret i1 %r
 }
 
-; The list that shares the vector of list xs from its item k on (0 <= k <= its length).
+; The list that shares the vector of list xs from its item k on (0 <= k <= its length). A list of
+; no items holds no vector: from the end on, it is a new empty list, so a tail kept after every item
+; was read does not keep the items (FR-COMP-024 point 4: the drop takes a constant time either way).
 define internal i64 @rg_list_from_item(i64 %xs, i64 %k) {
+entry:
+  %n = call i64 @rg_llen(i64 %xs)
+  %none = icmp sge i64 %k, %n
+  br i1 %none, label %empty, label %shared
+empty:
+  %e = call i64 @rg_list_alloc(i64 0, i64 0)
+  ret i64 %e
+shared:
   %h = call i64 @rg_w1(i64 %xs)
   %s = call i64 @rg_w2(i64 %xs)
   call void @rg_vretain(i64 %h)

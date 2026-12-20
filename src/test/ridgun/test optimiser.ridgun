@@ -106,6 +106,19 @@ fn :: shows String String String String => Int
 fn :: lacks String String String String => Int
       lacks k src piece what =  check (not (str contains (value (stage of k src)) piece)) "{what}: stage {k} prints '{piece}'"
 
+-- Stage k of src prints piece n times.
+fn :: prints count String String String Int String => Int
+      prints count k src piece n what =
+        m = places of (value (stage of k src)) piece 0 0
+        check (m == n) "{what}: stage {k} prints '{piece}' {m} times, not {n}"
+
+-- The number of places text t holds piece p at, from byte i on.
+fn :: places of String String Int Int => Int
+      places of t p i n =
+        | i + (str len p) > (str len t) => n
+        | (str slice t i (i + (str len p))) == p => places of t p (i + 1) (n + 1)
+        | otherwise => places of t p (i + 1) n
+
 -- Stage k of src says a grave diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
@@ -177,6 +190,9 @@ fn :: small folded => String
 -- A loop over a tensor that reads the total another loop of the same sizes makes.
 fn :: small totalled => String
       small totalled =  lines ["fn :: main => ()", "      main =", "        a = Tensor[U32 * 5] with 3", "        b = Tensor[U32 * 5] with 2", "        c = a_i + (tensor sum b)", "        echo c_(0)"]
+
+fn :: small written => String
+      small written =  lines ["fn :: g Int => Tensor[U32 * _]", "      g n =  Tensor[U32 * n] with 1", "", "fn :: twice Tensor[U32 * n] Tensor[U32 * n] => ()", "      twice a b =", "        a_i = a_i + b_i", "        b_i = b_i xor a_i", "        a_i = a_i + b_i", "", "fn :: main => ()", "      main =", "        a = g (str to int \"3\")", "        b = g 5", "        twice a b", "        echo a_(0)"]
 
 fn :: small carried => String
       small carried =  lines ["fn :: g Int => Tensor[U32 * _]", "      g n =  Tensor[U32 * n] with 1", "", "fn :: main => ()", "      main =", "        b = g 3", "        c_i = b_i + 1", "        d_i = c_i * 2", "        echo d_(0)"]
@@ -305,6 +321,9 @@ fn :: main => ()
         e86 = lacks "8" (small carried) "shape size 0 n" "the shape of the tensor a loop made is not read again (sizes carried, E502)"
         e85 = lacks "8" (small totalled) "let loops(" "a loop that reads the total of a loop of the same sizes is not joined to it: the total is a value only when its loop ends (totals at)"
         e82 = lacks "8" (case text "perf/a_record_whose_fields_are_read_before_and_after_it_is_taken_apart_keeps_its_list_of_one_holder") "prim176 takes 0 lends 1" "a record read before the value it lies in is taken apart, and one read after, give their list up alike (E483)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86
+        e87 = prints count "8" (small written) "shape size 0 " 1 "the sizes of a tensor written in place are read once: the loop that writes it at the element proved them for the writes after it (sizes carried, E508)"
+        e88 = lacks "8" (small written) "shape size 0 l1" "a tensor checked to have the sizes of a loop is not read again where it is written (sizes learned, E508)"
+        e89 = prints count "8" (small written) "shape sizes [" 1 "a check of sizes the body knows is gone: only the first write checks the tensor it reads (sizes carried, E508)"
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"

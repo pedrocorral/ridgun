@@ -1,0 +1,18 @@
+-- @tests TS-COMP-024
+-- aspect: result, neighbours
+-- case: `list drop` of every item, and past the end, gives an empty list of its own, which grows without touching the list it came from; a drop that leaves one item still shares the vector and grows as a list of its own too; the list dropped from is unchanged after each
+-- source: FR-COMP-024 point 4; FINDINGS A157, E511
+-- expect-output:
+--   0 0 1
+--   [9] [8] [3, 7]
+--   [1, 2, 3]
+
+fn :: main => ()
+      main =
+        xs = [1, 2, 3]
+        none = list drop xs 3
+        past = list drop xs 5
+        one = list drop xs 2
+        echo (list len none) (list len past) (list len one)
+        echo (none :: [9]) (past :: [8]) (one :: [7])
+        echo xs

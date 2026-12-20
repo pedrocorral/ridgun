@@ -1,0 +1,30 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: five writes in place into three tensors whose size is known only at run, each write reading the others at the element, in a function and again after it; the sizes of each tensor are read once, at its first write or check, and every value is that of the writes in order (with the size read again before every write, the values were the same and the round slower)
+-- source: FR-COMP-031 points 6 and 16; FINDINGS E508
+-- expect-output:
+--   6 24 6 | 9 10 9 | 22 42 22
+--   28 66 28
+
+fn :: g Int Int => Tensor[U32 * _]
+      g n v =  Tensor[U32 * n] with v
+
+fn :: mix Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      mix a b c =
+        a_i = a_i + b_i
+        c_i = c_i xor a_i
+        b_i = b_i + c_i
+        a_i = a_i * 2
+        c_i = c_i + a_i + b_i
+
+fn :: main => ()
+      main =
+        n = str to int "3"
+        a = g n 1
+        b = g n 2
+        c = g n 4
+        a_(1) = 10
+        mix a b c
+        echo "{a_(0)} {a_(1)} {a_(2)} | {b_(0)} {b_(1)} {b_(2)} | {c_(0)} {c_(1)} {c_(2)}"
+        a_i = a_i + c_i
+        echo "{a_(0)} {a_(1)} {a_(2)}"

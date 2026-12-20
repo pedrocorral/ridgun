@@ -537,8 +537,8 @@ fn :: value equations NExpr Want => [Constraint]
         | (_, Returned t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
 
 -- ── Kind equations (the table of 05) ──
-fn :: kind equations Known (KeyMap Int Algebra) NExpr => [Constraint]
-      kind equations kn al n =
+fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NExpr => [Constraint]
+      kind equations kn al lr n =
         p = At (nx_id n) 0
         me = node type n
         tops = top pats n
@@ -546,7 +546,7 @@ fn :: kind equations Known (KeyMap Int Algebra) NExpr => [Constraint]
           | NLit l => literal equations kn p me l
           | NVar l => [Eq p me (local type l) AsBound]
           | NRef c => [ChooseRef p (candidates kn (nx_id n) 0 0 c) me]
-          | NCall c args => call equations kn n c args
+          | NCall c args => call equations kn lr n c args
           | NApply f args => [Apply p (node type f) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) me]
           | NLambda _ b => [Eq p me (TFun (tops map (x => numbered type (nx_id n) x)) (node type b)) AsApplied]
           | NLet _ v _ => (tops map (x => Eq p (numbered type (nx_id n) x) (node type v) AsBound))
@@ -563,12 +563,12 @@ fn :: kind equations Known (KeyMap Int Algebra) NExpr => [Constraint]
           | NFieldSet r fr v => [HasField p (field syms fr) (node type r) (node type v), Eq p me (kn_unit kn) AsResult]
           | NRead _ axes and names nothing al n axes => [Eq p me TError AsResult]
           | NRead t axes => read equations kn n t axes me
-          | NWrite t axes v => (write equations kn n t axes (node type v) (write access axes v)) :: [Eq p me (kn_unit kn) AsResult] :: (write sized n t axes v)
+          | NWrite t axes v => (write equations kn n t axes (node type v) (write access lr axes v)) :: [Eq p me (kn_unit kn) AsResult] :: (write sized lr n t axes v)
           | NTensor form parts => tensor equations n form parts
           | NDiscard _ => [Eq p me (kn_unit kn) AsResult]
           | NScope sk _ b => scope equations kn n sk b
-          | NWidth e ty => [Widen p (node type e) ty me] :: (lettered sizes n False [e])
-          | NIndexed ls v => [OnTensor p (node type v) (ForkLetters (Letters ls (value letters v) (node type v) me (lettered operands v)))]
+          | NWidth e ty => [Widen p (node type e) ty me] :: (lettered sizes lr n False [e])
+          | NIndexed ls v => [OnTensor p (node type v) (ForkLetters (Letters ls (value letters v) (node type v) me (operand reads lr v)))]
           | NByType _ _ _ => []
           | NError => [Eq p me TError AsResult]
 
@@ -610,8 +610,8 @@ fn :: characters String Int Int => Int
         | (str char at r i) >= 128 and (str char at r i) < 192 => characters r (i + 1) n
         | otherwise => characters r (i + 1) (n + 1)
 
-fn :: call equations Known NExpr Callee [NExpr] => [Constraint]
-      call equations kn n c args =  (maker of kn c) ->
+fn :: call equations Known (KeyMap Int [([Int], Type)]) NExpr Callee [NExpr] => [Constraint]
+      call equations kn lr n c args =  (maker of kn c) ->
         | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
         | Nothing =>
           cands = candidates kn (nx_id n) 0 (list len args) c
@@ -620,7 +620,7 @@ fn :: call equations Known NExpr Callee [NExpr] => [Constraint]
           types = args map (a => node type a)
           (map of kn c) ->
             | Some (s, mp) => [OnTensor p (list nth or types (mapping_over mp) TError) (ForkMap (MapForm s cands argps types (node type n) (mapping_gives mp) (mapping_over mp) (mapping_fn mp) (marks of (list nth or args (mapping_over mp) n)) (whole of (list nth or args (mapping_over mp) n)) (TMeta (Within (nx_id n) 2 0))))]
-            | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (lettered sizes n True args)
+            | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (lettered sizes lr n True args)
 
 -- The map of the registry a callee is, with its `Mapping`, if it is one.
 fn :: map of Known Callee => Maybe (Sym, Mapping)
@@ -716,39 +716,58 @@ fn :: kept letters [NAxis] [Int] => Maybe [Int]
 
 -- An operation whose operands are read at letters, or are operations of them, has the sizes of its
 -- letters (`OnLetters`): with True, when its row is one of the table of scalar operations.
-fn :: lettered sizes NExpr Bool [NExpr] => [Constraint]
-      lettered sizes n chosen args =
-        ops = flat (args map (a => lettered operands a))
+fn :: lettered sizes (KeyMap Int [([Int], Type)]) NExpr Bool [NExpr] => [Constraint]
+      lettered sizes lr n chosen args =
+        ops = flat (args map (a => operand reads lr a))
         | list len ops > 0 => [OnLetters (At (nx_id n) 0) chosen ops (node type n)]
         | otherwise => []
 
 -- The reads at letters a value makes, each with its letters and its type, through the operations on
 -- elements it is made of: the axes read at one letter have one size (FR-COMP-031 point 2), and a
 -- read has the type of its tensor before any operation on it is solved, so the sizes of its letters
--- do not wait for the order the constraints are solved in.
-fn :: lettered operands NExpr => [([Int], Type)]
-      lettered operands v =  (nx_is v) ->
+-- do not wait for the order the constraints are solved in. Those of every node of a function are
+-- found once, from the leaves up (`letter reads`): a node's are those of its operands, so a call
+-- nested n deep costs n, not n times n.
+fn :: letter reads NExpr => KeyMap Int [([Int], Type)]
+      letter reads e =  reads under MapEmpty e
+
+-- The reads at letters of every node of e, put into the table after those of the nodes under it; a
+-- node that makes none has no row.
+fn :: reads under (KeyMap Int [([Int], Type)]) NExpr => KeyMap Int [([Int], Type)]
+      reads under acc e =
+        below = (n kids e) fold (m x => reads under m x) acc
+        (reads made below e) ->
+          | [] => below
+          | own => key map put below (nx_id e) own
+
+-- The reads at letters node v makes, from those of the nodes under it.
+fn :: reads made (KeyMap Int [([Int], Type)]) NExpr => [([Int], Type)]
+      reads made lr v =  (nx_is v) ->
         | NRead _ axes => (letters of axes axes []) ->
           | Some ls => [(ls, node type v)]
           | Nothing => []
-        | NCall _ args => flat (args map (a => lettered operands a))
-        | NWidth x _ => lettered operands x
-        | NByType _ x _ => lettered operands (mg_node x)
+        | NCall _ args => flat (args map (a => operand reads lr a))
+        | NWidth x _ => operand reads lr x
+        | NByType _ x _ => operand reads lr (mg_node x)
         | otherwise => []
+
+-- The reads at letters of node v, found by `letter reads`.
+fn :: operand reads (KeyMap Int [([Int], Type)]) NExpr => [([Int], Type)]
+      operand reads lr v =  key map group lr (nx_id v)
 
 -- How a write takes its value. A value at letters written at letters is a tensor whose axes are its
 -- own letters, in their order, which need not be those of the write (`a_ij = b_ji`): the write joins
 -- its element only, and its sizes are joined by letter (`write sized`). Any other value is joined
 -- whole.
-fn :: write access [NAxis] NExpr => Access
-      write access axes v =  (letters of axes axes [], lettered operands v) ->
+fn :: write access (KeyMap Int [([Int], Type)]) [NAxis] NExpr => Access
+      write access lr axes v =  (letters of axes axes [], operand reads lr v) ->
         | (Some _, (_:_)) => AccessLettered
         | otherwise => AccessWrite
 
 -- A write at letters of a value at letters: the tensor written and the value have the sizes of their
 -- letters as the operands of one operation; the write gives unit, so no type is given sizes.
-fn :: write sized NExpr NExpr [NAxis] NExpr => [Constraint]
-      write sized n t axes v =  (letters of axes axes [], lettered operands v) ->
+fn :: write sized (KeyMap Int [([Int], Type)]) NExpr NExpr [NAxis] NExpr => [Constraint]
+      write sized lr n t axes v =  (letters of axes axes [], operand reads lr v) ->
         | (Some ls, (o:rest)) => [OnLetters (At (nx_id n) 0) False ([(ls, node type t)] :: (o:rest)) (TTuple [])]
         | otherwise => []
 
