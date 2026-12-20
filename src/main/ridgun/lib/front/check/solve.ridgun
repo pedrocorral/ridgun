@@ -494,12 +494,12 @@ fn :: index dims Known Solve (Maybe [Dim]) Index => Maybe [Dim]
         | TMeta _ => Nothing
 
 -- Several elements: their tensor; written, their tensor or one number for all, read as an element
--- is; written by a value at letters, the element of their tensor, the sizes joined by letter. A
--- value written still unknown waits.
+-- is; written by a value at letters, the kind and the element of their tensor on the value's own
+-- sizes, which are joined by letter. A value written still unknown waits.
 fn :: several of Known Solve Constraint Meta Access Type Type Type => Solve
       several of kn s c p AccessRead t _ res =  equate s p res t AsLettered
       several of kn s c p AccessLettered t el res =  (find s res, t) ->
-        | (TTensor _ _ _, TTensor ts _ _) => equate s p res (TTensor ts el []) AsIndex
+        | (TTensor _ _ rds, TTensor ts _ _) => equate s p res (TTensor ts el rds) AsIndex
         | otherwise => several of kn s c p AccessWrite t el res
       several of kn s c p AccessWrite t el res =  (find s res) ->
         | TTensor _ _ _ => equate s p res t AsIndex
@@ -542,14 +542,12 @@ fn :: widened Known Solve Constraint Meta Type Type Type => Solve
 
 -- ── A group seen at another width (FR-COMP-034 point 11) ──
 -- A conversion of widths keeps the bytes of the group it takes: of n lanes of a bits, n * a / b lanes
--- of b bits. A group whose size is not known yet waits, also one whose type is a tensor that writes
--- no sizes (`then shape` binds it again when a size is said); one that ends so keeps the type its row
--- gives.
+-- of b bits. A group whose size is not known yet waits on its unknown size; a value of a tensor of no
+-- rank written yet waits on the unknown that holds it (`then shape` binds it when a shape is said); one
+-- that ends so keeps the type its row gives.
 fn :: regrouped Known Solve Constraint Meta Type Type Type => Solve
       regrouped kn s c p g w res =  (find s g) ->
-        | TTensor ts el ((DimSize n):[]) => (lane of kn s el, lane of kn s w) ->
-          | (Some a, Some b) => equate s p res (TTensor ts w [DimSize ((n * a) / b)]) AsSize
-          | otherwise => s
+        | TTensor ts el (d:[]) => group regrouped kn s c p ts el (resolved dim s d) w res
         | TTensor _ _ [] => (end meta s g) ->
           | Some m => wait on s m c
           | Nothing => s
@@ -560,6 +558,16 @@ fn :: regrouped Known Solve Constraint Meta Type Type Type => Solve
         | TFun _ _ => s
         | TTuple _ => s
         | TVar _ => s
+
+-- The group of one axis of size d at another width: of n lanes of a bits, n * a / b lanes of b bits.
+fn :: group regrouped Known Solve Constraint Meta Sym Type Dim Type Type => Solve
+      group regrouped kn s c p ts el d w res =  d ->
+        | DimSize n => (lane of kn s el, lane of kn s w) ->
+          | (Some a, Some b) => equate s p res (TTensor ts w [DimSize ((n * a) / b)]) AsSize
+          | otherwise => s
+        | DimMeta m => wait on s m c
+        | DimVar _ => s
+        | DimRun => s
 
 -- An operation on elements at letters (`OnLetters`, FR-COMP-031 point 2): once its result is known, of
 -- a row of the table of scalar operations when that is asked, and its operands are known,
@@ -621,10 +629,10 @@ fn :: sizeless held Solve [Meta] ([Int], Type) => [Meta]
         | ((_:_), TTensor _ _ ds) => acc :: (flat (ds map (d => size meta (resolved dim s d))))
         | otherwise => acc
 
--- Each letter with a size an operand of it writes.
+-- Each letter with a size an operand of it writes, an unknown the solver decided read as its size.
 fn :: sizes stated Solve [(Int, Int)] ([Int], Type) => [(Int, Int)]
       sizes stated s acc (ls, t) =  (find s t) ->
-        | TTensor _ _ ds and list len ds == list len ls => (zipped ls ds) fold (lacc ld => lacc :: (size stated ld)) acc
+        | TTensor _ _ ds and list len ds == list len ls => (zipped ls (ds map (d => resolved dim s d))) fold (lacc ld => lacc :: (size stated ld)) acc
         | otherwise => acc
 
 fn :: size stated (Int, Dim) => [(Int, Int)]
@@ -676,7 +684,7 @@ fn :: sizes at stake Solve Type => Bool
 -- when the program reads it and no use of the value before that place is given the size. A value
 -- whose type is not yet known waits for it, so that the wanted type is not taken for its own.
 fn :: sizes gained Solve [Dim] [Dim] => Bool
-      sizes gained _ [] ws =  list any ws (d => dim sized d)
+      sizes gained s [] ws =  list any ws (d => dim sized (resolved dim s d))
       sizes gained s hs ws =  list any (zipped hs ws) (hw => size gained s hw)
 
 -- The sizes the value is joined with: its own where the wanted size is gained, else the wanted one,

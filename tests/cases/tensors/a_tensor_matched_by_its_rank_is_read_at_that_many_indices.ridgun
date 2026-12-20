@@ -1,0 +1,15 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours
+-- case: the local a shape pattern binds has the rank of the pattern, one unknown size for each size it writes (05 Shapes), so a read of it at more indices than that rank stops the build at the read; before, the local was a tensor of no rank written and the read built (FINDINGS E505)
+-- source: FR-COMP-020 point 10; FR-COMP-010; design 05 Shapes
+-- expect-build-error: 3 indices read a tensor of 2 dimensions
+
+fn :: corner Tensor[Int] => Int
+      corner (Tensor[Int * r * c] m) =  m_(0, 0, 0)
+      corner (Tensor[Int * n] v) =  v_(0)
+      corner _ =  0
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 2 * 2]
+        echo (corner m)

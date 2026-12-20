@@ -1,0 +1,42 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours, targets
+-- case: the local a shape pattern binds has one unknown size for each size the pattern writes, so an operation at letters over it and over a tensor of sizes written gives a tensor of those sizes, whatever the order its reads are met in; each clause has sizes of its own; the same lines on LLVM, the encoder and wasm32, on the processor and on the portable path (FINDINGS E505)
+-- source: FR-COMP-020 point 10; FR-COMP-031 point 2; design 05 Shapes
+-- expect-output:
+--   11 22 33
+--   100 200 | 300 400
+--   0
+
+fn :: added Tensor[Int] Tensor[Int * 3] => Tensor[Int * 3]
+      added (Tensor[Int * n] v) w =
+        x = v_i + w_i
+        x
+      added _ w =  w
+
+fn :: doubled Tensor[Int] => Tensor[Int]
+      doubled (Tensor[Int * r * c] m) =
+        d = m_ij * 100
+        d
+      doubled t =  t
+
+fn :: main => ()
+      main =
+        v = Tensor[Int * 3]
+        w = Tensor[Int * 3]
+        v_(0) = 1
+        v_(1) = 2
+        v_(2) = 3
+        w_(0) = 10
+        w_(1) = 20
+        w_(2) = 30
+        x = added v w
+        echo x_(0) x_(1) x_(2)
+        m = Tensor[Int * 2 * 2]
+        m_(0, 0) = 1
+        m_(0, 1) = 2
+        m_(1, 0) = 3
+        m_(1, 1) = 4
+        d = doubled m
+        echo d_(0, 0) d_(0, 1) "|" d_(1, 0) d_(1, 1)
+        z = Tensor[Int * 1]
+        echo z_(0)

@@ -184,7 +184,19 @@ fn :: candidates Known Int Int Int Callee => [Candidate]
       candidates kn n k argc c =  (callee syms of c) fold (acc s => acc :: (sym sigs kn s)) [] -> made candidates n k argc 0 []
 
 fn :: sym sigs Known Sym => [(Sym, Sig)]
-      sym sigs kn s =  (row sigs (kn_signed kn) s) map (g => (s, g))
+      sym sigs kn s =  (row sigs (kn_signed kn) s) map (g => (s, result decided kn s g))
+
+-- A size variable of a result that no parameter writes is decided by the function when it runs: at
+-- a call it is a size known at run (FR-COMP-010 point 1, ASSUMPTIONS A187). A row whose result size
+-- stage 5 states from the call (the groups a list makes and those seen at another width: `picked
+-- size`, `Regroup`; A188, the build knows the size of every group) keeps it an unknown the call fixes.
+fn :: result decided Known Sym Sig => Sig
+      result decided kn s g =
+        | result stated kn s => g
+        | otherwise => g with sig_result = callee sized g (sig_result g)
+
+fn :: result stated Known Sym => Bool
+      result stated kn s =  (list any (kn_sized_by kn) (pk => (first of pair pk) == s)) or (list any (kn_regroups kn) (sw => (first of pair sw) == s))
 
 fn :: made candidates [(Sym, Sig)] Int Int Int Int [Candidate] => [Candidate]
       made candidates [] _ _ _ _ acc =  list reverse acc
@@ -214,13 +226,11 @@ fn :: candidate at Int Int Int Int Sym Sig => Candidate
           | Some (TVar j) =>
             m = Within n k (base + j)
             pk = packed rest rests
-            Candidate s (ps map (t => meta replaced t m pk)) rest rests (meta replaced (put vars n k base (callee sized g (sig_result g))) m pk) (inst map (i => inst replaced i m pk)) sets
-          | Some _ => Candidate s ps rest rests (put vars n k base (callee sized g (sig_result g))) inst sets
-          | Nothing => Candidate s ps rest rests (put vars n k base (callee sized g (sig_result g))) inst sets
+            Candidate s (ps map (t => meta replaced t m pk)) rest rests (meta replaced (put vars n k base (sig_result g)) m pk) (inst map (i => inst replaced i m pk)) sets
+          | Some _ => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
+          | Nothing => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
 
--- A size variable of a result that no parameter writes is decided by the function when it runs: at
--- a call it is a size known at run, never an unknown the use of the result fixes (FR-COMP-010 point
--- 1, ASSUMPTIONS A187).
+-- The result of a signature with each size variable no parameter writes a size known at run.
 fn :: callee sized Sig Type => Type
       callee sized g t =  t ->
         | TTensor c e ds => TTensor c (callee sized g e) (ds map (d => dim decided g d))
@@ -933,14 +943,20 @@ fn :: tensor equations NExpr TensorForm [NExpr] => [Constraint]
 fn :: node pat equations Known NExpr => [Constraint]
       node pat equations kn n =  (all pats n) fold (acc kp => acc :: (pat equations kn (nx_id n) kp)) []
 
--- The type the local of an `As` has in its clause: the value matched; for a shape pattern, a tensor
--- of its kind and its elements of a shape of its own, for the clause is chosen by the rank when the
--- program runs (FR-COMP-020) and the reads of one clause say nothing of the shape of the value in
--- another (`then shape` gives a shape to the unknown of the local, never to the parameter's).
-fn :: as type NPat Type => Type
-      as type inner me =  (np_is inner) ->
-        | PTensor s ty _ => TTensor s ty []
+-- The type the local of an `As` at place k has in its clause: the value matched; for a shape pattern
+-- (at place k + 1), a tensor of its kind and its elements of a shape of its own, for the clause is
+-- chosen by the rank when the program runs (FR-COMP-020) and the reads of one clause say nothing of
+-- the shape of the value in another. Its rank is the number of sizes the pattern writes, each an
+-- unknown size of the pattern (05 Shapes), so its reads and writes join them in any order.
+fn :: as type Int Int NPat Type => Type
+      as type n k inner me =  (np_is inner) ->
+        | PTensor s ty ps => TTensor s ty (rank sizes n (k + 1) 0 ps)
         | otherwise => me
+
+-- One unknown size for each size a shape pattern at place k writes, the j-th within that place.
+fn :: rank sizes Int Int Int [NPat] => [Dim]
+      rank sizes _ _ _ [] =  []
+      rank sizes n k j (_:ps) =  [DimMeta (Within n k j)] :: (rank sizes n k (j + 1) ps)
 
 fn :: pat equations Known Int (Int, NPat) => [Constraint]
       pat equations kn n (k, np) =
@@ -960,7 +976,7 @@ fn :: pat equations Known Int (Int, NPat) => [Constraint]
           | PTuple _ => [Eq p me (TTuple (parts map (x => numbered type n x))) AsPattern]
           | PCons _ _ => cons equations kn p me (parts map (x => numbered type n x))
           | PEmpty => [Eq p me (TCon (kn_list kn) [TMeta (Within n k 0)]) AsPattern]
-          | PAs l inner => [Eq p (local type l) (as type inner me) AsPattern] :: (parts map (x => Eq p me (numbered type n x) AsPattern))
+          | PAs l inner => [Eq p (local type l) (as type n k inner me) AsPattern] :: (parts map (x => Eq p me (numbered type n x) AsPattern))
           | PTensor s ty _ => [Eq p me (TTensor s ty []) AsPattern] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
           | PError _ => [Eq p me TError AsPattern] :: (parts map (x => Eq p (numbered type n x) TError AsPattern))
 

@@ -89,7 +89,7 @@ Types declared here: `Builtin`, the one row of each built-in, and the types of i
 | `group widths` | 702 | The widths of a group: the word of its rows and the type of its elements. | — |
 | `group conversions` | 710 | The rows that see a group as one of elements of another width (`group as u64`): the bytes of the group they give are the bytes of the group they take. | |
 | `group as name` | 713 | The name of the row that sees a group as one of elements of width w. | |
-| `group as row`, `group made row` | 587 | The row that reads a tensor as a group of one width, and the row of a group written with its numbers, one of each for each width. | — |
+| `group as row`, `group made row` | 774 | The row that reads a tensor as a group of one width, and the row of a group written with its numbers, one of each for each width. Each takes and gives a tensor of one axis of a free size (`_`, FR-COMP-034 point 1), as `group pick` and `group pick two` do: every use has an unknown size of its own (design 05 Shapes). | — |
 | `number reads`, `read type` | 566 | The types of `tensor sum` and `tensor max`: a tensor of numbers to the number its elements are read as. | — |
 | `int seq` | 719 | The numbers from a up to b, b not included. | — |
 | `WordFast`, `OrderKind`, `op_fast` | 147 | What layout writes for an operator whose operands are words: a sum, a difference, a product with the test of 63 bits, a comparison, `and`, `or`, `xor`, `not`; `NoFast` calls the entry of the row. | A field of each row (2026-12-18, ASSUMPTIONS A142), not a test of the spelling. |
