@@ -359,7 +359,10 @@ The width is then not chosen: it comes from two facts of the processor and one o
   another fill the processor when as many are under way as the cycles an instruction of groups
   takes, times the number of them the processor runs at once. For x64 that is 8 (4 cycles at
   most, 2 at once). The row of the target's table holds the number, this reason in one line,
-  and the times measured with 1, 2, 4 and 8, so the number is never a habit.
+  and the times measured with 1, 2, 4 and 8, so the number is never a habit. Where two widths
+  tie in the measure (their times differ by less than the measure differs from one run to the
+  next), the datum is the lower one: less code, and nothing lost on a processor that keeps fewer
+  rows in flight (the owner, 2026-12-20).
 - *The vector registers* of the set of the version (x64: 16; 32 where the set has the 512-bit
   forms).
 - *The groups alive at once* in one row of the round, from `live after`, counted in registers as
