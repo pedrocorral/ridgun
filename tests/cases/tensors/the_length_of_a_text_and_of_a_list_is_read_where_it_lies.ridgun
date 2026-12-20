@@ -1,0 +1,20 @@
+-- @tests TS-COMP-047
+-- aspect: result, neighbours, targets
+-- case: the length of a text and of a list is read where the value lies: a text its bytes (an empty text, letters of several bytes, a text made at run), a list its items from the place its vector starts, so a list that is the rest of another, which shares its vector, counts only its own; an empty list counts 0; on every target
+-- source: FR-COMP-047; FINDINGS E389
+-- expect-output:
+--   texts: 0 3 6 7
+--   lists: 0 4 3 2 1 0
+--   joined: 9
+
+fn :: rests [Int] => String
+      rests [] =  "0"
+      rests (x:xs) =  (int to str (list len (x:xs))) + " " + (rests xs)
+
+fn :: main => ()
+      main =
+        made = str concat "abc" (int to str (str to int "1234"))
+        echo "texts: {str len ""} {str len "abc"} {str len "ñáé"} {str len made}"
+        xs = [1, 2, str to int "3", 4]
+        echo ("lists: " + (int to str (list len [])) + " " + (rests xs))
+        echo "joined: {list len (xs :: [5, 6, 7, 8, 9])}"

@@ -52,8 +52,12 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take]
 -- one operand copied in its mutable parts by the type the call gives, by the call of the runtime the
 -- compiler makes itself (`ByCopy`, `value_copied`, ADR-0041 point 3); as an operation on the lanes
 -- of groups (`ByLanes`, FR-COMP-034 point 11, ASSUMPTIONS A186): a group is held as lanes, a value
--- of no block, and the row is one operation on them, with no entry.
-type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow
+-- of no block, and the row is one operation on them, with no entry; as the count of its one operand,
+-- a text or a list, read where the operand lies (`CountRead`, a load or two and no call, FR-COMP-047).
+type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind
+
+-- What a count read in place counts: the bytes of a text, the items of a list.
+type CountKind = TextBytes | ListItems
 
 -- What a row on lanes is (FR-COMP-034 point 11): lanes picked from one group or two at the positions
 -- its list writes (`group pick`); the bytes of a group read as lanes of another width (`group as`);
@@ -176,7 +180,7 @@ fn :: builtin fn rows => [Builtin]
 
 -- Texts and numbers.
 fn :: text fn rows => [Builtin]
-      text fn rows =  [Builtin "str_len" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry total, Builtin "str_char_at" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry total, Builtin "str_slice" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WString)] ByEntry computes, Builtin "str_contains" (NameThen (borrows 2)) [(WFun [WString, WString] WBool)] ByEntry total, Builtin "str_starts_with" (NameThen (borrows 2)) [(WFun [WString, WString] WBool)] ByEntry total, Builtin "str_concat" (NameThen [Reused, Borrowed]) [(WFun [WString, WString] WString)] ByEntry acts, Builtin "int_to_str" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry total, Builtin "str_to_int" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry computes, Builtin "int_to_real" (NameThen (borrows 1)) [(WFun [WInt] WReal)] ByEntry total, Builtin "real_to_bits" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry total, Builtin "real_from_bits" (NameThen (borrows 1)) [(WFun [WInt] WReal)] ByEntry total, Builtin "real_to_int" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry computes, Builtin "real_round" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry computes, Builtin "real_floor" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry computes, Builtin "real_ceil" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry computes, Builtin "char_from_code" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry computes]
+      text fn rows =  [Builtin "str_len" (NameThen (borrows 1)) [(WFun [WString] WInt)] (CountRead TextBytes) total, Builtin "str_char_at" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry total, Builtin "str_slice" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WString)] ByEntry computes, Builtin "str_contains" (NameThen (borrows 2)) [(WFun [WString, WString] WBool)] ByEntry total, Builtin "str_starts_with" (NameThen (borrows 2)) [(WFun [WString, WString] WBool)] ByEntry total, Builtin "str_concat" (NameThen [Reused, Borrowed]) [(WFun [WString, WString] WString)] ByEntry acts, Builtin "int_to_str" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry total, Builtin "str_to_int" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry computes, Builtin "int_to_real" (NameThen (borrows 1)) [(WFun [WInt] WReal)] ByEntry total, Builtin "real_to_bits" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry total, Builtin "real_from_bits" (NameThen (borrows 1)) [(WFun [WInt] WReal)] ByEntry total, Builtin "real_to_int" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry computes, Builtin "real_round" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry computes, Builtin "real_floor" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry computes, Builtin "real_ceil" (NameThen (borrows 1)) [(WFun [WReal] WInt)] ByEntry computes, Builtin "char_from_code" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry computes]
 
 -- Tensors, bytes, sorting and hashes.
 fn :: tensor fn rows => [Builtin]
@@ -342,7 +346,7 @@ fn :: instruction spelled String => Maybe String
 -- `list len`, `list nth or`, `list last or` and `list drop` read what the run time keeps of a list, in a constant time
 -- (FR-COMP-024 point 4).
 fn :: list fn rows => [Builtin]
-      list fn rows =  [Builtin "seq_map" (Pieces [PieceOperand Borrowed, PieceWord "seq", PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B")))] (library row [serial list map]) acts, Builtin "par_map" (Pieces [PieceOperand Borrowed, PieceWord "par", PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B")))] (library row [parallel list map]) (RowDoes True True False True SentNone), Builtin "seq_filter" (Pieces [PieceOperand Borrowed, PieceWord "seq", PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [serial list filter]) acts, Builtin "par_filter" (Pieces [PieceOperand Borrowed, PieceWord "par", PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [parallel list filter]) (RowDoes True True False True SentNone), Builtin "map" (Pieces [PieceOperand Borrowed, PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B"))), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "B")] (WTensor (WVar "B") []))] (MapsTensor (Mapping False IntoNew 1 0)) computes, Builtin "||map" (Pieces [PieceOperand Borrowed, PieceWord "||map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B"))), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "B")] (WTensor (WVar "B") []))] (MapsTensor (Mapping True IntoNew 1 0)) (RowDoes False True False True SentNone), Builtin "filter" (Pieces [PieceOperand Borrowed, PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [serial list filter]) computes, Builtin "||filter" (Pieces [PieceOperand Borrowed, PieceWord "||filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [parallel list filter]) (RowDoes False True False True SentNone), Builtin "fold" (Pieces [PieceOperand Borrowed, PieceWord "fold", PieceOperand Borrowed, PieceOperand Reused]) [(WFun [WList (WVar "A"), WFun [WVar "B", WVar "A"] (WVar "B"), WVar "B"] (WVar "B")), (WFun [WTensor (WVar "A") [], WFun [WVar "B", WVar "A"] (WVar "B"), WVar "B"] (WVar "B"))] (MapsTensor (Mapping False (FoldedFrom 2) 1 0)) computes, Builtin "map_in_place" (Pieces [PieceOperand Borrowed, PieceWord "map", PieceOperand Borrowed, PieceWord "in", PieceWord "place"]) [(WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "A")] (WTensor (WVar "A") [])), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] WUnit] (WTensor (WVar "A") []))] (MapsTensor (Mapping False WhereRead 1 0)) acts, Builtin "||map_in_place" (Pieces [PieceOperand Borrowed, PieceWord "||map", PieceOperand Borrowed, PieceWord "in", PieceWord "place"]) [(WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "A")] (WTensor (WVar "A") [])), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] WUnit] (WTensor (WVar "A") []))] (MapsTensor (Mapping True WhereRead 1 0)) (RowDoes True True False True SentNone), Builtin "list_len" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] WInt)] ByEntry total, Builtin "list_nth_or" (NameThen (borrows 3)) [(WFun [WList (WVar "A"), WInt, WVar "A"] (WVar "A"))] ByEntry total, Builtin "list_last_or" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WVar "A"] (WVar "A"))] ByEntry total, Builtin "list_drop" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WInt] (WList (WVar "A")))] ByEntry computes]
+      list fn rows =  [Builtin "seq_map" (Pieces [PieceOperand Borrowed, PieceWord "seq", PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B")))] (library row [serial list map]) acts, Builtin "par_map" (Pieces [PieceOperand Borrowed, PieceWord "par", PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B")))] (library row [parallel list map]) (RowDoes True True False True SentNone), Builtin "seq_filter" (Pieces [PieceOperand Borrowed, PieceWord "seq", PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [serial list filter]) acts, Builtin "par_filter" (Pieces [PieceOperand Borrowed, PieceWord "par", PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [parallel list filter]) (RowDoes True True False True SentNone), Builtin "map" (Pieces [PieceOperand Borrowed, PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B"))), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "B")] (WTensor (WVar "B") []))] (MapsTensor (Mapping False IntoNew 1 0)) computes, Builtin "||map" (Pieces [PieceOperand Borrowed, PieceWord "||map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B"))), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "B")] (WTensor (WVar "B") []))] (MapsTensor (Mapping True IntoNew 1 0)) (RowDoes False True False True SentNone), Builtin "filter" (Pieces [PieceOperand Borrowed, PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [serial list filter]) computes, Builtin "||filter" (Pieces [PieceOperand Borrowed, PieceWord "||filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [parallel list filter]) (RowDoes False True False True SentNone), Builtin "fold" (Pieces [PieceOperand Borrowed, PieceWord "fold", PieceOperand Borrowed, PieceOperand Reused]) [(WFun [WList (WVar "A"), WFun [WVar "B", WVar "A"] (WVar "B"), WVar "B"] (WVar "B")), (WFun [WTensor (WVar "A") [], WFun [WVar "B", WVar "A"] (WVar "B"), WVar "B"] (WVar "B"))] (MapsTensor (Mapping False (FoldedFrom 2) 1 0)) computes, Builtin "map_in_place" (Pieces [PieceOperand Borrowed, PieceWord "map", PieceOperand Borrowed, PieceWord "in", PieceWord "place"]) [(WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "A")] (WTensor (WVar "A") [])), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] WUnit] (WTensor (WVar "A") []))] (MapsTensor (Mapping False WhereRead 1 0)) acts, Builtin "||map_in_place" (Pieces [PieceOperand Borrowed, PieceWord "||map", PieceOperand Borrowed, PieceWord "in", PieceWord "place"]) [(WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "A")] (WTensor (WVar "A") [])), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] WUnit] (WTensor (WVar "A") []))] (MapsTensor (Mapping True WhereRead 1 0)) (RowDoes True True False True SentNone), Builtin "list_len" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] WInt)] (CountRead ListItems) total, Builtin "list_nth_or" (NameThen (borrows 3)) [(WFun [WList (WVar "A"), WInt, WVar "A"] (WVar "A"))] ByEntry total, Builtin "list_last_or" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WVar "A"] (WVar "A"))] ByEntry total, Builtin "list_drop" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WInt] (WList (WVar "A")))] ByEntry computes]
 
 -- ── The table of operators (04 stages 1a and 4) ──
 -- An operator of the language: its spelling, whether it is written with a mark or as a word, its
@@ -410,6 +414,7 @@ fn :: carried scalar Carried => Maybe ScalarOp
         | NoneInRecord _ => Nothing
         | ByCopy => Nothing
         | ByLanes _ => Nothing
+        | CountRead _ => Nothing
 
 -- The fold registry row k is, when it is one.
 fn :: row reduce Int => Maybe ReduceOp
@@ -428,6 +433,7 @@ fn :: carried reduce Carried => Maybe ReduceOp
         | NoneInRecord _ => Nothing
         | ByCopy => Nothing
         | ByLanes _ => Nothing
+        | CountRead _ => Nothing
 
 -- The offset of the word of the record of the calling thread that registry row k reads, when it is
 -- carried so (`NoneInRecord`).
@@ -441,6 +447,23 @@ fn :: row record Int => Maybe Int
           | Folds _ => Nothing
           | MakesTensor => Nothing
           | ByLibrary _ => Nothing
+          | ByCopy => Nothing
+          | ByLanes _ => Nothing
+          | CountRead _ => Nothing
+        | Nothing => Nothing
+
+-- What registry row k counts in place, when it is carried so (`CountRead`).
+fn :: row count Int => Maybe CountKind
+      row count k =  (registry row k) ->
+        | Some b => (bi_carried b) ->
+          | CountRead c => Some c
+          | ByEntry => Nothing
+          | ByWords _ => Nothing
+          | MapsTensor _ => Nothing
+          | Folds _ => Nothing
+          | MakesTensor => Nothing
+          | ByLibrary _ => Nothing
+          | NoneInRecord _ => Nothing
           | ByCopy => Nothing
           | ByLanes _ => Nothing
         | Nothing => Nothing
@@ -459,6 +482,7 @@ fn :: row makes tensor Int => Bool
           | NoneInRecord _ => False
           | ByCopy => False
           | ByLanes _ => False
+          | CountRead _ => False
         | Nothing => False
 
 -- What registry row k is on lanes, when it is carried so (`ByLanes`).
@@ -478,6 +502,7 @@ fn :: carried lanes Carried => Maybe LaneRow
         | ByLibrary _ => Nothing
         | NoneInRecord _ => Nothing
         | ByCopy => Nothing
+        | CountRead _ => Nothing
 
 -- Whether operand j of registry row k is a group, read by its elements, and not an immediate (a
 -- number at its place, `operand word`).
@@ -506,6 +531,7 @@ fn :: row copies Int => Bool
           | MakesTensor => False
           | ByLibrary _ => False
           | NoneInRecord _ => False
+          | CountRead _ => False
         | Nothing => False
 
 -- The calls of the runtime library that carry registry row k; none for a row its entry carries.
@@ -521,6 +547,7 @@ fn :: row library calls Int => [LibraryCall]
           | MakesTensor => []
           | ByCopy => []
           | ByLanes _ => []
+          | CountRead _ => []
         | Nothing => []
 
 -- Every row of the table.

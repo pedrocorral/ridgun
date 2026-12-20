@@ -1466,11 +1466,20 @@ fn :: out value Nest Int LoopOut => LOperand
 -- A row call: on the words when the row has a scalar form and its operands are words of one kind,
 -- its entry otherwise. The holders of the operands it lends are made just before its entry is
 -- called; on the words nothing is taken, and a Real made on its bits lets go of the operands given.
--- A row read from the record of the calling thread is that word, with no entry.
+-- A row read from the record of the calling thread is that word, with no entry; a row that counts
+-- the bytes of a text or the items of a list reads them where its operand lies (`count read`).
 fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt] Int
-      prim words ly fs n k ts xs dst =  (row record k) ->
-        | Some off => (record words off (target of dst n), n + 1)
-        | Nothing => row words ly fs n k ts xs dst
+      prim words ly fs n k ts xs dst =  (row record k, row count k, xs) ->
+        | (Some off, _, _) => (record words off (target of dst n), n + 1)
+        | (Nothing, Some c, (a:[])) => (count read c (operand of ly fs a) n dst, n + 2)
+        | otherwise => row words ly fs n k ts xs dst
+
+-- The count of text or list v, as an `Int` into the slot of the value: the length a text holds after
+-- its header, the items of a list from the place its vector starts. Slots n and n + 1 are its own.
+fn :: count read CountKind LOperand Int (Maybe Int) => [LStmt]
+      count read c v n dst =  c ->
+        | TextBytes => [Set n (Load (Fixed EveryValue) (LAddr v (text length offset)))] :: (int tagged n dst)
+        | ListItems => (list length v n) :: (int tagged n dst)
 
 -- ── An operation on lanes (ASSUMPTIONS A186) ──
 -- Into the slot of the value, which holds the lanes of type t. A read of a tensor is at the address of the first

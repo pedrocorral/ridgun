@@ -63,6 +63,7 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `ctors told` | layout.ridgun | 438 | A constructor held as a word is that word; one of a block is a block of a constructor of that number. |
 | `numbers told` | layout.ridgun | 445 | — |
 | `kinds told` | layout.ridgun | 449 | Of any of the kinds: each told in turn until one holds. |
+| `count read` | layout.ridgun | 1478 | The count of text or list v, as an `Int`: the length a text holds after its header, the items of a list from the place its vector starts. |
 | `width words` | layout.ridgun | 778 | An `Int` at the width of element kind e, in place: an `Int` held in a word cut to the width of the kind and made an `Int` again; a boxed `Int`, and a value at the width of a Real or of a value, take the entry of the kind. |
 | `int untagged` | layout.ridgun | 789 | The number of `Int` v into slot w, and into slot f its tag: not 0 when v is held in a word, 0 when it is boxed. |
 | `tag told` | layout.ridgun | 497 | Whether v is a block whose header holds heap tag g, into slot t (true or false). |

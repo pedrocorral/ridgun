@@ -662,3 +662,4 @@ fn :: row body Int Builtin => Body
         | NoneInRecord _ => BodyRow k
         | ByCopy => BodyRow k
         | ByLanes _ => BodyRow k
+        | CountRead _ => BodyRow k
