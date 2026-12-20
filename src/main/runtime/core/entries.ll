@@ -3521,25 +3521,6 @@ define i64 @rg_cpu_word(i64 %w) {
   ret i64 %v
 }
 
-; tensor axes (t): the number of axes of numeric tensor t.
-define i64 @rg_tensor_axes(i64 %t) {
-  %r = call i64 @rg_tn_rank(i64 %t)
-  ret i64 %r
-}
-
-; tensor size (t, k): the size of axis k of t.
-define i64 @rg_tensor_size(i64 %t, i64 %k) {
-  %r = call i64 @rg_tn_dim(i64 %t, i64 %k)
-  ret i64 %r
-}
-
-; tensor data (t): the address of the first element of t.
-define i64 @rg_tensor_data(i64 %t) {
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %r = call i64 @rg_fuse_data(i64 %t, i64 %lg)
-  ret i64 %r
-}
-
 ; tensor count (t): the number of elements of t.
 define i64 @rg_tensor_count(i64 %t) {
   %lg = call i64 @rg_tn_lg(i64 %t)

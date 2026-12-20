@@ -927,9 +927,29 @@ fn :: space words LayEnv FnSlots Nest LoopSpace => [LStmt]
       space words ly fs ns sp =  sp ->
         | AxesOf t k =>
           v = operand of ly fs t
-          sizes = (int range 0 k []) map (a => CallRt (entry number TensorSize) [v, Imm a] (Some (size slot ns a)))
-          [CallRt (entry number TensorAxes) [v] (Some (scratch slot ns 0))] :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm k))) :: sizes :: [Set (total slot ns) (Plain (Imm 1))] :: ((int range 0 k []) map (a => Set (total slot ns) (worded Mul (FromSlot (total slot ns)) (FromSlot (size slot ns a)))))
+          sizes = flat ((int range 0 k []) map (a => axis size v (scratch slot ns 1) a (size slot ns a)))
+          (axes count v (scratch slot ns 1) (scratch slot ns 0)) :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm k))) :: sizes :: [Set (total slot ns) (Plain (Imm 1))] :: ((int range 0 k []) map (a => Set (total slot ns) (worded Mul (FromSlot (total slot ns)) (FromSlot (size slot ns a)))))
         | ElementsOf t => [CallRt (entry number TensorCount) [operand of ly fs t] (Some (size slot ns 0)), Set (total slot ns) (Plain (FromSlot (size slot ns 0)))]
+
+-- ── The shape of a numeric tensor, read in place (common/repr) ──
+-- Whether numeric tensor v packs its elements, into slot s: 1 or 0, by the kind in its header.
+fn :: packed into LOperand Int => [LStmt]
+      packed into v s =  [Set s (Load (Fixed EveryValue) (LAddr v 0)), Set s (worded ShiftRight (FromSlot s) (Imm (alternative shift))), Set s (worded Sub (FromSlot s) (Imm (packed kind first))), Set s (Compared IsBelow (FromSlot s) (Imm (packed kinds)))]
+
+fn :: packed cond Int => LCond
+      packed cond s =  Cond IsNe (FromSlot s) (Imm 0)
+
+-- The address of the first element of numeric tensor v, into slot d; s is a slot of its own.
+fn :: data address LOperand Int Int => [LStmt]
+      data address v s d =  (packed into v s) :: [Set d (Load (Fixed EveryValue) (LAddr v (tensor data offset))), Set d (Load (Fixed EveryValue) (LAddr (FromSlot d) (vector items offset))), If (packed cond s) [Set s (Load (Fixed EveryValue) (LAddr (FromSlot d) 0)), Set s (worded BitAnd (FromSlot s) (Imm (packed rank mask))), Set s (worded Add (FromSlot s) (Imm 1)), Set s (worded Mul (FromSlot s) (Imm (word bytes))), Set d (worded Add (FromSlot d) (FromSlot s))] []]
+
+-- The number of axes of numeric tensor v, into slot r; s is a slot of its own.
+fn :: axes count LOperand Int Int => [LStmt]
+      axes count v s r =  (packed into v s) :: [If (packed cond s) [Set r (Load (Fixed EveryValue) (LAddr v (tensor data offset))), Set r (Load (Fixed EveryValue) (LAddr (FromSlot r) (vector items offset))), Set r (Load (Fixed EveryValue) (LAddr (FromSlot r) 0)), Set r (worded BitAnd (FromSlot r) (Imm (packed rank mask)))] [Set r (Load (Fixed EveryValue) (LAddr v (tensor axes offset))), Set r (Load (Fixed EveryValue) (LAddr (FromSlot r) (vector length offset)))]]
+
+-- The size of axis a of numeric tensor v, into slot z; s is a slot of its own.
+fn :: axis size LOperand Int Int Int => [LStmt]
+      axis size v s a z =  (packed into v s) :: [If (packed cond s) [Set z (Load (Fixed EveryValue) (LAddr v (tensor data offset))), Set z (Load (Fixed EveryValue) (LAddr (FromSlot z) (vector items offset))), Set z (Load (Fixed EveryValue) (LAddr (FromSlot z) (word bytes * (a + 1))))] [Set z (Load (Fixed EveryValue) (LAddr v (tensor axes offset))), Set z (Load (Fixed EveryValue) (LAddr (FromSlot z) (vector items offset))), Set z (Load (Fixed EveryValue) (LAddr (FromSlot z) (word bytes * a)))]]
 
 -- The run stops with the message of tensors of other axes when the condition does not hold.
 fn :: differ unless LCond => [LStmt]
@@ -940,7 +960,7 @@ fn :: steps before LayEnv FnSlots Nest LoopSpace [LoopStep] => [LStmt]
 
 fn :: step before LayEnv FnSlots Nest LoopSpace [(MAtom, LoopPlace)] Int LoopStep => [LStmt]
       step before ly fs ns sp prior k st =  st ->
-        | StepRead s _ place => [CallRt (entry number TensorData) [operand of ly fs s] (Some (data slot ns k))] :: (place once ly fs ns sp prior s place (count slot ns k))
+        | StepRead s _ place => (data address (operand of ly fs s) (scratch slot ns 0) (data slot ns k)) :: (place once ly fs ns sp prior s place (count slot ns k))
         | StepOp _ _ _ => []
         | StepCut _ _ => []
 
@@ -989,12 +1009,12 @@ fn :: out checked LoopOut => [(MAtom, LoopPlace)]
 -- and its count of elements, into slot c, bounds the value.
 fn :: place checked LayEnv FnSlots Nest LoopSpace LOperand LoopPlace Int => [LStmt]
       place checked ly fs ns sp v place c =  place ->
-        | AtAxes ps => [CallRt (entry number TensorAxes) [v] (Some (scratch slot ns 0))] :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm (list len ps)))) :: ((with places ps) fold (acc jp => acc :: (size checked ns v jp)) [])
+        | AtAxes ps => (axes count v (scratch slot ns 1) (scratch slot ns 0)) :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm (list len ps)))) :: ((with places ps) fold (acc jp => acc :: (size checked ns v jp)) [])
         | AtElement => [CallRt (entry number TensorsAlike) [operand of ly fs (space atom sp), v] (Some (scratch slot ns 0))] :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (Imm 1)))
         | AtValue _ => [CallRt (entry number TensorCount) [v] (Some c)]
 
 fn :: size checked Nest LOperand (Int, Int) => [LStmt]
-      size checked ns v (j, p) =  [CallRt (entry number TensorSize) [v, Imm j] (Some (scratch slot ns 0))] :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (FromSlot (size slot ns p))))
+      size checked ns v (j, p) =  (axis size v (scratch slot ns 1) j (scratch slot ns 0)) :: (differ unless (Cond IsEq (FromSlot (scratch slot ns 0)) (FromSlot (size slot ns p))))
 
 -- The word of each number at the kind it is read at, asked of the runtime once.
 fn :: atoms before LayEnv FnSlots Nest => [LStmt]
@@ -1015,12 +1035,12 @@ fn :: out before LayEnv FnSlots Nest LoopSpace [(MAtom, LoopPlace)] Int LoopOut 
           | Fresh (AtAxes ps) =>
             t = operand of ly fs (space atom sp)
             sized = (with places ps) fold (acc kp => acc :: [CallRt (entry number PartOfTensor) [t, Imm (int word (place item kp))] (Some w), CallRt (entry number TensorAxisSet) [FromSlot r, Imm (int word (place index kp)), FromSlot w] Nothing]) []
-            [CallRt (entry number TensorLike) [Imm (element number el), t] (Some r)] :: sized :: [CallRt (entry number TensorData) [FromSlot r] (Some w)]
-          | Fresh _ => [CallRt (entry number TensorLike) [Imm (element number el), operand of ly fs (space atom sp)] (Some r), CallRt (entry number TensorData) [FromSlot r] (Some w)]
-          | Renew Sole x => [Set r (Plain (operand of ly fs x)), CallRt (entry number TensorData) [FromSlot r] (Some w)]
+            [CallRt (entry number TensorLike) [Imm (element number el), t] (Some r)] :: sized :: (data address (FromSlot r) (scratch slot ns 0) w)
+          | Fresh _ => [CallRt (entry number TensorLike) [Imm (element number el), operand of ly fs (space atom sp)] (Some r)] :: (data address (FromSlot r) (scratch slot ns 0) w)
+          | Renew Sole x => [Set r (Plain (operand of ly fs x))] :: (data address (FromSlot r) (scratch slot ns 0) w)
           | Renew Asked x =>
             v = operand of ly fs x
-            [Set r (Load Changing (LAddr v count offset)), If (Cond IsEq (FromSlot r) (Imm 1)) [Set r (Plain v)] [CallRt (entry number TensorLike) [Imm (element number el), v] (Some r), CallRt (entry number DecValue) [v] Nothing], CallRt (entry number TensorData) [FromSlot r] (Some w)]
+            [Set r (Load Changing (LAddr v count offset)), If (Cond IsEq (FromSlot r) (Imm 1)) [Set r (Plain v)] [CallRt (entry number TensorLike) [Imm (element number el), v] (Some r), CallRt (entry number DecValue) [v] Nothing]] :: (data address (FromSlot r) (scratch slot ns 0) w)
           | Into a place guards => into before ly fs ns sp prior j el a place guards
           | Fold op => [Set r (Plain (Imm (fold start op el)))]
 
@@ -1033,8 +1053,8 @@ fn :: into before LayEnv FnSlots Nest LoopSpace [(MAtom, LoopPlace)] Int MElem M
         v = operand of ly fs a
         w = out slot ns j OutWrites
         f = out slot ns j OutCopied
-        apart = [CallRt (entry number TensorLike) [Imm (element number el), v] (Some (out slot ns j OutApart)), CallRt (entry number TensorData) [FromSlot (out slot ns j OutApart)] (Some w)]
-        mine = (place once ly fs ns sp prior a place (out slot ns j OutPlace)) :: [CallRt (entry number TensorData) [v] (Some (out slot ns j OutAsked)), Set w (Plain (FromSlot (out slot ns j OutAsked)))]
+        apart = [CallRt (entry number TensorLike) [Imm (element number el), v] (Some (out slot ns j OutApart))] :: (data address (FromSlot (out slot ns j OutApart)) (scratch slot ns 0) w)
+        mine = (place once ly fs ns sp prior a place (out slot ns j OutPlace)) :: (data address v (scratch slot ns 0) (out slot ns j OutAsked)) :: [Set w (Plain (FromSlot (out slot ns j OutAsked)))]
         | list len guards == 0 => mine
         | list contains guards a => mine :: [Set f (Plain (Imm 1))] :: apart
         | otherwise => mine :: [Set f (Plain (Imm 0)), Set (out slot ns j OutApart) (Plain (Imm unit word))] :: (guards fold (acc g => acc :: [Set (scratch slot ns 0) (Compared IsEq v (operand of ly fs g)), Set f (worded BitOr (FromSlot f) (FromSlot (scratch slot ns 0)))]) []) :: [If (Cond IsEq (FromSlot f) (Imm 1)) apart []]
@@ -1210,16 +1230,18 @@ fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt
         | Nothing => row words ly fs n k ts xs dst
 
 -- An instruction of a processor (`IntoFirst`): the address of the first element of each group,
--- operand j into slot n + j, then its entry called with those addresses and the immediates as they
+-- read in place, operand j into slot n + j, then its entry called with those addresses and the immediates as they
 -- are. The first group is the tensor M made for the instruction to write (ASSUMPTIONS A184).
 fn :: instruction words LayEnv FnSlots Int Int [MAtom] (Maybe Int) => [LStmt] Int
       instruction words ly fs n k xs dst =
         placed = with places xs
-        (flat (placed map (jx => lane address ly fs n k jx)) :: [CallRt (registry base + k) (placed map (jx => lane operand ly fs n k jx)) dst], n + (list len xs))
+        (flat (placed map (jx => lane address ly fs n k (list len xs) jx)) :: [CallRt (registry base + k) (placed map (jx => lane operand ly fs n k jx)) dst], n + (list len xs) + 1)
 
-fn :: lane address LayEnv FnSlots Int Int (Int, MAtom) => [LStmt]
-      lane address ly fs n k jx =
-        | row operand grouped k (place index jx) => [CallRt (entry number TensorData) [operand of ly fs (place item jx)] (Some (n + (place index jx)))]
+-- The address of the first element of operand j into slot n + j when it is a group, slot n + m its
+-- own; nothing for an immediate.
+fn :: lane address LayEnv FnSlots Int Int Int (Int, MAtom) => [LStmt]
+      lane address ly fs n k m jx =
+        | row operand grouped k (place index jx) => data address (operand of ly fs (place item jx)) (n + m) (n + (place index jx))
         | otherwise => []
 
 fn :: lane operand LayEnv FnSlots Int Int (Int, MAtom) => LOperand

@@ -55,9 +55,9 @@ type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
 -- an element, and the two stops of a loop. A tensor of one axis made of the items of a list, at the
 -- element kind given. A copy of a numeric tensor, which an instruction of a processor writes its
 -- result into (FR-COMP-034).
-type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | MapTensor | FoldTensor | NewList | RestOfList | EqualValues | RankOfTensor | PartOfTensor | StopRun | TensorAxisSet | CpuWord | TensorAxes | TensorSize | TensorData | TensorCount | TensorsAlike | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
+type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | MapTensor | FoldTensor | NewList | RestOfList | EqualValues | RankOfTensor | PartOfTensor | StopRun | TensorAxisSet | CpuWord | TensorCount | TensorsAlike | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
 
--- The number of an entry in the table: the twenty-five of every program first, then six for each
+-- The number of an entry in the table: the twenty-two of every program first, then six for each
 -- kind of element, in the order of the numbers of the kinds.
 fn :: entry number LayoutCall => Int
       entry number c =  c ->
@@ -75,17 +75,14 @@ fn :: entry number LayoutCall => Int
         | StopRun => 11
         | TensorAxisSet => 12
         | CpuWord => 13
-        | TensorAxes => 14
-        | TensorSize => 15
-        | TensorData => 16
-        | TensorCount => 17
-        | TensorsAlike => 18
-        | TensorLike => 19
-        | ElementWord => 20
-        | ElementValue => 21
-        | ShapesDiffer => 22
-        | IndexOutside => 23
-        | TensorOfList => 24
+        | TensorCount => 14
+        | TensorsAlike => 15
+        | TensorLike => 16
+        | ElementWord => 17
+        | ElementValue => 18
+        | ShapesDiffer => 19
+        | IndexOutside => 20
+        | TensorOfList => 21
         | GetElem e => elem entry e 0
         | SetElem e => elem entry e 1
         | LiteralTensor e => elem entry e 2
@@ -114,9 +111,6 @@ fn :: entry row LayoutCall => EntryRow
         | StopRun => EntryRow "run_stops" [EntryWord] False Nothing
         | TensorAxisSet => EntryRow "tensor_axis_set" [EntryWord, EntryWord, EntryWord] False Nothing
         | CpuWord => EntryRow "cpu_word" [EntryWord] False (Some EntryWord)
-        | TensorAxes => EntryRow "tensor_axes" [EntryWord] False (Some EntryWord)
-        | TensorSize => EntryRow "tensor_size" [EntryWord, EntryWord] False (Some EntryWord)
-        | TensorData => EntryRow "tensor_data" [EntryWord] False (Some EntryWord)
         | TensorCount => EntryRow "tensor_count" [EntryWord] False (Some EntryWord)
         | TensorsAlike => EntryRow "tensors_alike" [EntryWord, EntryWord] False (Some EntryWord)
         | TensorLike => EntryRow "tensor_like" [EntryWord, EntryWord] False (Some EntryBlock)
@@ -134,7 +128,7 @@ fn :: entry row LayoutCall => EntryRow
 
 -- The entries of the table that are not one for each kind of element, in the order of their numbers.
 fn :: plain layout calls => [LayoutCall]
-      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, MapTensor, FoldTensor, NewList, RestOfList, EqualValues, RankOfTensor, PartOfTensor, StopRun, TensorAxisSet, CpuWord, TensorAxes, TensorSize, TensorData, TensorCount, TensorsAlike, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList]
+      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, MapTensor, FoldTensor, NewList, RestOfList, EqualValues, RankOfTensor, PartOfTensor, StopRun, TensorAxisSet, CpuWord, TensorCount, TensorsAlike, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList]
 
 -- Every entry layout calls, each kind of element with its six.
 fn :: layout calls => [LayoutCall]

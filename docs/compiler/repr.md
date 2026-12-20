@@ -84,7 +84,16 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 |---|---|---|---|
 | `int tag shift` | repr.ridgun | 31 | The places the value of an Int is moved up by in its word: the word shifted down by them, with its sign, is the value. |
 | `number bits offset` | repr.ridgun | 186 | — |
+| `tensor axes offset` | repr.ridgun | 204 | A numeric tensor (core/tensor.ll): the address of the vector of its axes at `tensor axes offset`, of the vector of its data at `tensor data offset`; the kind of its elements in the bits of its header from `alternative shift`. The `packed kinds` kinds from `packed kind first` pack their elements (1, 2 or 4 bytes): the first word of the data holds the number of axes in its low bits (`packed rank mask`), the size of each axis follows a word each, then the elements. Any other kind holds a word for each element, and the sizes of its axes in their own vector. |
+| `tensor data offset` | repr.ridgun | 207 | The offset of the address of the vector of the data of a numeric tensor. |
+| `packed kind first` | repr.ridgun | 210 | The first kind of tensor that packs its elements (1 byte). |
+| `packed kinds` | repr.ridgun | 213 | How many kinds pack their elements: 1, 2 and 4 bytes. |
+| `packed rank mask` | repr.ridgun | 216 | The bits of the first word of packed data that hold the number of axes. |
 
 ## The place of the value of an Int in its word
 
 **Why.** An Int n is the word 2n + 1: its value is the word shifted down by `int tag shift`, with its sign. `int word` writes the word by it and the definition of an instruction reads the value of an immediate by it (back/gen/llvm, `key line`), so the two agree from one home. Not chosen: the shift written as a number where it is read (a fact of the words in a second home).
+
+## The layout of a numeric tensor (FINDINGS E389)
+
+**Why.** Layout reads the axes and the first element of a tensor in place (back/lir/layout, `axes count`, `axis size`, `data address`); the offsets of the vectors of a tensor, the kinds that pack their elements and the mask of the number of axes in the first word of packed data have one home here, beside those of the blocks, and the runtime (core/tensor.ll) lays tensors by the same numbers.
