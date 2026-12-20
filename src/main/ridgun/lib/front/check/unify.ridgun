@@ -124,7 +124,9 @@ type Place = AtResult | AtOperand
 -- `Read`: node n reads a tensor of the type symbol and element given along its axes, giving the value
 -- (FR-COMP-010, FR-COMP-031 point 4).
 -- `OnTensor`: node n is one of two by whether a type, which it waits on, is a tensor (`Fork`).
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta Type Fork
+-- `Regroup`: node n sees the group given at the lane type given, keeping its bytes (FR-COMP-034
+-- point 11), giving the group of that lane.
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta Type Fork | Regroup Meta Type Type Type
 
 -- What a node that waits on whether a type is a tensor is in each case, one rule with this as its
 -- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the
@@ -271,13 +273,44 @@ fn :: joined Solve Type Type => Maybe Solve
         | (TCon c xs, TCon d ys) and c == d => joined written s xs ys
         | (TFun ps r, TFun qs q) and (list len ps) == (list len qs) => joined all s ([r] :: ps) ([q] :: qs)
         | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) => joined all s xs ys
-        | (TTensor c e ds, TTensor d f es) and c == d and ((list len ds) == (list len es) or ds == [] or es == []) => (joined s e f) then dims (ds, es)
+        | (TTensor c e ds, TTensor d f es) and c == d and ((list len ds) == (list len es) or ds == [] or es == []) => ((joined s e f) then dims (ds, es)) then shape (a, b)
         | (TVar k, TVar j) and k == j => Some s
         | otherwise => Nothing
 
 op :: (Maybe Solve) then dims ([Dim], [Dim]) => Maybe Solve
       Nothing then dims _ =  Nothing
       (Some s) then dims (ds, es) =  joined dims s ds es
+
+-- A tensor type that writes no sizes says nothing of its shape: the unknown bound to it takes the
+-- tensor type that says the shape, and two such unknowns become one, so the type of a value is the
+-- most known of it in whatever order its constraints are met.
+op :: (Maybe Solve) then shape (Type, Type) => Maybe Solve
+      Nothing then shape _ =  Nothing
+      (Some s) then shape (a, b) =  (find s a, find s b) ->
+        | (TTensor _ _ [], TTensor _ _ (_:_)) => Some (shape given s (end meta s a) (find s b))
+        | (TTensor _ _ (_:_), TTensor _ _ []) => Some (shape given s (end meta s b) (find s a))
+        | (TTensor _ _ [], TTensor _ _ []) => Some (sizeless joined s (end meta s a) (end meta s b))
+        | otherwise => Some s
+
+-- Two unknowns bound to tensor types that write no sizes are one: the shape said later of either is
+-- the shape of both.
+fn :: sizeless joined Solve (Maybe Meta) (Maybe Meta) => Solve
+      sizeless joined s (Some m) (Some n) =
+        | m == n => s
+        | otherwise => bound to s m (TMeta n)
+      sizeless joined s _ _ =  s
+
+fn :: shape given Solve (Maybe Meta) Type => Solve
+      shape given s (Some m) t =  bound to s m t
+      shape given s Nothing _ =  s
+
+-- The last unknown a type is bound through: the one whose binding is the type `find` ends at.
+fn :: end meta Solve Type => Maybe Meta
+      end meta s (TMeta m) =  (meta find (sv_binds s) m) ->
+        | Some (TMeta n) => end meta s (TMeta n)
+        | Some _ => Some m
+        | Nothing => Nothing
+      end meta _ _ =  Nothing
 
 fn :: joined all Solve [Type] [Type] => Maybe Solve
       joined all s [] [] =  Some s
@@ -348,10 +381,17 @@ fn :: bind Solve Meta Type => Maybe Solve
         | other =>
           | occurs s m other => Nothing
           | otherwise => (meta find (sv_sets s) m) ->
-            | Nothing => Some (bound to s m other)
+            | Nothing => Some (bound to s m (bound through s t other))
             | Some set =>
-              | list any set (x => same head s x other) => Some (bound to s m other)
+              | list any set (x => same head s x other) => Some (bound to s m (bound through s t other))
               | otherwise => Nothing
+
+-- What an unknown is bound to: the type found, or, for a tensor type that writes no sizes, the
+-- unknown that holds it, so the shape `then shape` gives that unknown later is the shape of both.
+fn :: bound through Solve Type Type => Type
+      bound through s t other =  (other, end meta s t) ->
+        | (TTensor _ _ [], Some e) => TMeta e
+        | otherwise => other
 
 -- Two roots joined: the root of the smaller set points to the larger, which keeps the common part
 -- of their sets of types and the sum of their sizes; what waited on the one bound is woken.
@@ -510,6 +550,7 @@ fn :: constraint place Constraint => Meta
         | Answers p _ _ _ _ => p
         | Apply p _ _ _ _ => p
         | Widen p _ _ _ => p
+        | Regroup p _ _ _ => p
         | OnTensor p _ _ => p
 
 -- A constraint waits on an unknown until it is bound.

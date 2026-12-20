@@ -344,10 +344,10 @@ EOF
 runs "Tensor(shape=[4], data=[42, 42, 42, 42])
 making the table
 4 4"
-if RIDGUN_KEEP_IR="$PWD/prog.ll" "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1 && grep -q '@rg_cpu_level' prog.ll; then
+if RIDGUN_KEEP_IR="$PWD/prog.ll" "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1 && grep -q '@rg_cpu_word' prog.ll; then
   echo "ok    $name: the choice of the processor variant is in the IR"
 else
-  echo "FAIL  $name: no choice of the processor variant (@rg_cpu_level) in the IR of a program whose arch function comes from a bundle"
+  echo "FAIL  $name: no choice of the processor variant (@rg_cpu_word) in the IR of a program whose arch function comes from a bundle"
   failed=1
 fi
 

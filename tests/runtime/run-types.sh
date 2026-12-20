@@ -124,7 +124,7 @@ fn :: bytes => [Int]
 
 fn :: main => ()
       main =  echo texts (bytes)
-' 'fn texts () = (match [] (arm  => (call list len _[String] (call tensor to list _[String, String] (tensor (lit "a")^4: String (lit 2)^5: Int)^3: Tensor[String])^2: [String])^1: Int))^0: Int' 'fn bytes () = (match [] (arm  => (call tensor to list _[U8, Int] (tensor (lit 2)^3: Int)^2: Tensor[U8])^1: [Int]))^0: [Int]'
+' 'fn texts () = (match [] (arm  => (call list len _[String] (call tensor to list _[String, String] (tensor (lit "a")^4: String (lit 2)^5: Int)^3: Tensor[String * _])^2: [String])^1: Int))^0: Int' 'fn bytes () = (match [] (arm  => (call tensor to list _[U8, Int] (tensor (lit 2)^3: Int)^2: Tensor[U8 * _])^1: [Int]))^0: [Int]'
 
 refused "an operator with no declaration for its operands, said once" 'fn :: main => ()
       main =  echo (1 + "a")

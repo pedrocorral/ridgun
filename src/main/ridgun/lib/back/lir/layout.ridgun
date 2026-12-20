@@ -1206,7 +1206,26 @@ fn :: out value Nest Int LoopOut => LOperand
 fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt] Int
       prim words ly fs n k ts xs dst =  (row record k) ->
         | Some off => (record words off (target of dst n), n + 1)
+        | Nothing and row into first k => instruction words ly fs n k xs dst
         | Nothing => row words ly fs n k ts xs dst
+
+-- An instruction of a processor (`IntoFirst`): the address of the first element of each group,
+-- operand j into slot n + j, then its entry called with those addresses and the immediates as they
+-- are. The first group is the tensor M made for the instruction to write (ASSUMPTIONS A184).
+fn :: instruction words LayEnv FnSlots Int Int [MAtom] (Maybe Int) => [LStmt] Int
+      instruction words ly fs n k xs dst =
+        placed = with places xs
+        (flat (placed map (jx => lane address ly fs n k jx)) :: [CallRt (registry base + k) (placed map (jx => lane operand ly fs n k jx)) dst], n + (list len xs))
+
+fn :: lane address LayEnv FnSlots Int Int (Int, MAtom) => [LStmt]
+      lane address ly fs n k jx =
+        | row operand grouped k (place index jx) => [CallRt (entry number TensorData) [operand of ly fs (place item jx)] (Some (n + (place index jx)))]
+        | otherwise => []
+
+fn :: lane operand LayEnv FnSlots Int Int (Int, MAtom) => LOperand
+      lane operand ly fs n k jx =
+        | row operand grouped k (place index jx) => FromSlot (n + (place index jx))
+        | otherwise => operand of ly fs (place item jx)
 
 -- The truth that the word at `off` of the record of the calling thread is zero, into d: the
 -- address of the record (`RecordHere`, one instruction), the word, its test, the truth word.

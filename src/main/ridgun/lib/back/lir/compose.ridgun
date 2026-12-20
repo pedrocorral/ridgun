@@ -110,7 +110,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | LambdaIn s n => LambdaIn (link sym r keys s) n
         | PackedIn s n => PackedIn (link sym r keys s) n
         | IdemCode s => IdemCode (link sym r keys s)
-        | VariantOf s k => VariantOf (link sym r keys s) k
+        | VariantOf s k c n => VariantOf (link sym r keys s) k c n
         | ForFunction g j h n => ForFunction (mname renamed r keys g) j (mname renamed r keys h) n
         | RoundOf g => RoundOf (mname renamed r keys g)
 

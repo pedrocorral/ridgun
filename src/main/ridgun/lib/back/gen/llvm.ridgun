@@ -15,8 +15,14 @@
 -- cannot change is read once by `read once` (16 R14), the same on every target.
 -- A function that reads or writes the elements of tensors is written once for each version of the
 -- target row (`tg_versions`: plain x86-64, AVX2, AVX-512), each told the features of its processors,
--- and its symbol is a function that runs the highest version `rg_cpu_level` gives (FR-COMP-031
--- point 8). The rows of the table of scalar operations are written on the types of the machine.
+-- and its symbol is a function that runs the highest version the processor has (FR-COMP-031 point
+-- 8). An `arch` function with variants for the processor of the target is written as its portable
+-- definition under a symbol of its own, and its symbol is a function that runs the first variant,
+-- in the order written, whose needs the processor has, else the portable definition (FR-COMP-034
+-- point 4): one shape of choice for both, by the words of features of the runtime (`cpu word`). A
+-- variant is told the features of the instructions it names, and each instruction it calls is
+-- written from its row of the registry. The rows of the table of scalar operations are written on
+-- the types of the machine.
 -- @implements FR-COMP-047, FR-COMP-031
 -- ============================================================
 
@@ -61,7 +67,7 @@ type LlFn = llf_name: String, llf_conv: LinkConv, llf_params: Int, llf_slots: In
 -- parameters, or data.
 type LlDeclare = DeclaredFn String LinkConv Int | DeclaredData String
 
-type LlModule = llm_triple: String, llm_layout: String, llm_declares: [LlDeclare], llm_data: [LinkData], llm_fns: [LlFn]
+type LlModule = llm_triple: String, llm_layout: String, llm_declares: [LlDeclare], llm_data: [LinkData], llm_fns: [LlFn], llm_instrs: [CpuInstruction]
 
 -- ── From L ──
 
@@ -91,8 +97,16 @@ fn :: ll versions Entries [CpuVersion] LFn => [LlFn]
 fn :: versions made Entries [CpuVersion] Int LFn => [LlFn]
       versions made t vs n f =
         one = (ll function t f) with llf_frame = n
-        | holds loop (lfn_body f) => (vs map (v => version of one v)) :: [chooser of one vs]
+        | holds loop (lfn_body f) => (vs map (v => version of one v)) :: (versions chooser one vs)
         | otherwise => [one]
+
+-- The choice of the versions: the highest the processor has first, the plain one last.
+fn :: versions chooser LlFn [CpuVersion] => [LlFn]
+      versions chooser f (p:higher) =  [chooser of f ((list reverse higher) map (v => version option f v)) (version name (llf_name f) (ver_level p))]
+      versions chooser _ [] =  []
+
+fn :: version option LlFn CpuVersion => String [FeatureMask]
+      version option f v =  (version name (llf_name f) (ver_level v), ver_needs v)
 
 -- Whether statements hold a loop over the elements of tensors.
 fn :: holds loop [LStmt] => Bool
@@ -292,31 +306,130 @@ fn :: elem site LStmt => [Bool]
         | Fault _ => []
 
 fn :: version of LlFn CpuVersion => LlFn
-      version of f (CpuVersion k feats) =  (f with llf_name = version name (llf_name f) k) with llf_features = feats
+      version of f v =  (f with llf_name = version name (llf_name f) (ver_level v)) with llf_features = ver_features v
 
 fn :: version name String Int => String
       version name s k =  s + ".v{k}"
 
--- The function under the symbol: the level of the processor, then the highest version it reaches,
--- given every parameter, in the last place.
-fn :: chooser of LlFn [CpuVersion] => LlFn
-      chooser of f vs =
+-- The function under the symbol: the first option whose needs the processor has, else the last
+-- choice, given every parameter, in the last place. A need is a mask of one word of the features
+-- the runtime finds (`cpu word`); an option with no need is taken.
+fn :: chooser of LlFn [(String, [FeatureMask])] String => LlFn
+      chooser of f os z =
         args = (int range 0 (llf_params f) []) map (k => LlSlot k)
-        level = llf_params f
-        ordered = list reverse vs
-        LlFn (llf_name f) (llf_conv f) (llf_params f) (level + 1) 0 "" ([LlBlock "start" [LlCall (Some level) CConv (ByName (entry symbol (level entry name))) []] (LlGo "c0")] :: (chosen blocks f args level ordered 0))
+        w = llf_params f
+        LlFn (llf_name f) (llf_conv f) (llf_params f) (w + 2) 0 "" ([LlBlock "start" [] (LlGo "c0")] :: (chosen blocks f args w os z 0))
 
--- The entry that gives the level of the processor, by its row.
-fn :: level entry name => String
-      level entry name =  entry_name (entry row CpuLevel)
+-- Option j: its needs tested from block `c{j}`, its call in block `v{j}`; past the options, the last
+-- choice.
+fn :: chosen blocks LlFn [LlVal] Int [(String, [FeatureMask])] String Int => [LlBlock]
+      chosen blocks f args w os z j =  os ->
+        | [] => [LlBlock "c{j}" [] (LlTail (llf_conv f) (ByName z) args)]
+        | ((g, ns):rest) => (need blocks w ns j 0) :: [LlBlock "v{j}" [] (LlTail (llf_conv f) (ByName g) args)] :: (chosen blocks f args w rest z (j + 1))
 
--- Block j tests version j (the highest first): its level reached, its call; else the next block.
--- The last version (plain) is always reached.
-fn :: chosen blocks LlFn [LlVal] Int [CpuVersion] Int => [LlBlock]
-      chosen blocks f args level vs j =  vs ->
-        | [] => []
-        | ((CpuVersion k _):[]) => [LlBlock "c{j}" [] (LlTail (llf_conv f) (ByName (version name (llf_name f) k)) args)]
-        | ((CpuVersion k _):rest) => [LlBlock "c{j}" [] (LlEither IsGe (LlSlot level) (LlKnown (WordIs k)) "v{j}" "c{j + 1}"), LlBlock "v{j}" [] (LlTail (llf_conv f) (ByName (version name (llf_name f) k)) args)] :: (chosen blocks f args level rest (j + 1))
+-- Need i of option j: its word read into slot w, its bits kept in slot w + 1; all of them set goes
+-- to the next need, else to the next option; past the last need, the call of the option.
+fn :: need blocks Int [FeatureMask] Int Int => [LlBlock]
+      need blocks w ns j i =  ns ->
+        | [] => [LlBlock (need label j i) [] (LlGo "v{j}")]
+        | (m:rest) => [LlBlock (need label j i) [LlCall (Some w) CConv (ByName (entry symbol (entry_name (entry row CpuWord)))) [LlKnown (WordIs (mask_word m))], LlArith (w + 1) BitAnd (LlSlot w) (LlKnown (WordIs (mask_bits m)))] (LlEither IsEq (LlSlot (w + 1)) (LlKnown (WordIs (mask_bits m))) (need label j (i + 1)) "c{j + 1}")] :: (need blocks w rest j (i + 1))
+
+fn :: need label Int Int => String
+      need label j 0 =  "c{j}"
+      need label j i =  "c{j}n{i}"
+
+-- ── The variants of `arch` functions (FR-COMP-034) ──
+
+-- The variants the target runs, by the symbol of their function and their place in the order
+-- written: those for its processor that take one group at a time.
+fn :: variants run RTarget [LFn] => KeyMap Int (KeyMap Int LFn)
+      variants run tg fs =  fs fold (acc f => variant run tg acc f) MapEmpty
+
+fn :: variant run RTarget (KeyMap Int (KeyMap Int LFn)) LFn => KeyMap Int (KeyMap Int LFn)
+      variant run tg acc f =  (lfn_name f) ->
+        | FnLink (VariantOf s k c n) and (tg_processor tg) == (Some c) and n == 1 => key map put acc (sym number s) (key map put (variants by sym acc s) k f)
+        | otherwise => acc
+
+fn :: variants by sym (KeyMap Int (KeyMap Int LFn)) Sym => KeyMap Int LFn
+      variants by sym acc s =  (key map find acc (sym number s)) ->
+        | Some m => m
+        | Nothing => MapEmpty
+
+-- A function as the target writes it: a variant the target runs, told the features of what it
+-- names; a variant it does not run, not written (another processor runs it; one that takes several
+-- groups at once is for the loop that takes several rows a turn); a function with variants it runs,
+-- its portable definition under its own symbol and the choice under the symbol; any other, in its
+-- versions.
+fn :: fn written Entries RTarget (KeyMap Int (KeyMap Int LFn)) LFn => [LlFn]
+      fn written t tg alts f =  (lfn_name f) ->
+        | FnLink (VariantOf _ _ c n) and (tg_processor tg) == (Some c) and n == 1 => [(ll function t f) with llf_features = variant features t c f]
+        | FnLink (VariantOf _ _ _ _) => []
+        | FnLink (OfSym s) and key map has alts (sym number s) => portable written t tg f (key map pairs (variants by sym alts s))
+        | otherwise => ll versions t (tg_versions tg) f
+
+fn :: portable written Entries RTarget LFn [(Int, LFn)] => [LlFn]
+      portable written t tg f vs =  (tg_processor tg) ->
+        | Some c =>
+          s = symbol of link (lfn_name f)
+          top = LlFn s (link conv (lfn_name f)) (lfn_params f) 0 0 "" []
+          ((ll versions t (tg_versions tg) f) map (g => portable named s g)) :: [chooser of top (vs map (kv => variant option t c (place item kv))) (portable symbol s)]
+        | Nothing => ll versions t (tg_versions tg) f
+
+fn :: portable symbol String => String
+      portable symbol s =  s + ".portable"
+
+fn :: portable named String LlFn => LlFn
+      portable named s g =
+        | (llf_name g) == s => g with llf_name = portable symbol s
+        | otherwise => g
+
+fn :: variant option Entries Processor LFn => String [FeatureMask]
+      variant option t c v =  (symbol of link (lfn_name v), variant needs t c v)
+
+-- What a variant needs: that variants may run, and the feature of each instruction it names with
+-- the level that holds it, the bits of one word joined.
+fn :: variant needs Entries Processor LFn => [FeatureMask]
+      variant needs t c v =  masks joined ([variants mask] :: (flat ((variant instructions t c v) map (i => feature masks (need feature (instr_need i))))))
+
+fn :: feature masks CpuFeature => [FeatureMask]
+      feature masks x =  [FeatureMask (feat_word x) (1 shl (feat_bit x))] :: (level masks (feat_level x))
+
+fn :: level masks (Maybe Int) => [FeatureMask]
+      level masks (Some k) =  [level mask k]
+      level masks Nothing =  []
+
+fn :: masks joined [FeatureMask] => [FeatureMask]
+      masks joined ms =  (key map pairs (ms fold (acc m => key map put acc (mask_word m) (bits joined (mask_bits m) (key map find acc (mask_word m)))) MapEmpty)) map (kb => FeatureMask (place index kb) (place item kb))
+
+fn :: bits joined Int (Maybe Int) => Int
+      bits joined b (Some a) =  a or b
+      bits joined b Nothing =  b
+
+-- The features LLVM is told a variant has: those of the instructions it names, each once.
+fn :: variant features Entries Processor LFn => String
+      variant features t c v =  str join ((key map pairs ((variant instructions t c v) fold (acc i => text map put acc (feat_llvm (need feature (instr_need i))) True) MapEmpty)) map (kb => first of pair kb)) ","
+
+-- The instructions of processor c a function calls.
+fn :: variant instructions Entries Processor LFn => [CpuInstruction]
+      variant instructions t c v =  l sites (lfn_body v) (x => instruction site t c x)
+
+fn :: instruction site Entries Processor LStmt => [CpuInstruction]
+      instruction site t c x =  x ->
+        | CallRt e _ _ => (instruction spelled (entry name of t e)) ->
+          | Some i => maybe list (instruction on c i)
+          | Nothing => []
+        | otherwise => []
+
+-- The instructions of the processor of the target whose entries some functions call.
+fn :: instructions called RTarget [String] => [CpuInstruction]
+      instructions called tg syms =  (tg_processor tg) ->
+        | Some c =>
+          got = syms fold (acc u => text map put acc u True) MapEmpty
+          (cpu instructions) filter (i => (instr_on i) == c and text map has got (instruction symbol i))
+        | Nothing => []
+
+fn :: instruction symbol CpuInstruction => String
+      instruction symbol i =  entry symbol (cpu spelling (instr_name i))
 
 fn :: ll stmts Entries LlMade [LStmt] => LlMade
       ll stmts t m ss =  ss fold (acc s => ll stmt t acc s) m
@@ -386,12 +499,14 @@ fn :: program start LinkName => LlFn
 -- program's functions by their number of parameters.
 fn :: ll module Entries RTarget Words [LFn] [LinkData] [LlFn] => LlModule
       ll module t tg ws fs data extra =
-        made = (fs fold (acc f => acc :: (ll versions t (tg_versions tg) f)) []) :: extra
-        defined = made fold (acc f => text map put acc (llf_name f) True) MapEmpty
+        alts = variants run tg (words_fns ws)
+        made = (fs fold (acc f => acc :: (fn written t tg alts f)) []) :: extra
+        syms = made fold (acc f => acc :: (fn symbols f)) []
+        instrs = instructions called tg syms
+        defined = (instrs map (i => instruction symbol i)) fold (acc u => text map put acc u True) (made fold (acc f => text map put acc (llf_name f) True) MapEmpty)
         held = data fold (acc d => text map put acc (ld_name d) True) defined
         table = known symbols t ws
-        used = made fold (acc f => acc :: (fn symbols f)) []
-        LlModule (tg_triple tg) (tg_layout tg) (declared once used held table) data made
+        LlModule (tg_triple tg) (tg_layout tg) (declared once syms held table) data made instrs
 
 -- Every symbol the program may use, with how it is declared.
 fn :: known symbols Entries Words => KeyMap String LlDeclare
@@ -462,7 +577,88 @@ fn :: module text LlModule => String
         nl = char from code 10
         q = char from code 34
         head = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q, "declare void @llvm.trap() cold noreturn nounwind"] :: (row declares (llm_triple md))
-        join str tree ((head :: ((llm_declares md) map (d => declare text d)) :: ((llm_data md) map (d => data text d)) :: ((llm_fns md) map (f => fn text f))) map (x => x + nl))
+        join str tree ((head :: ((llm_declares md) map (d => declare text d)) :: ((llm_data md) map (d => data text d)) :: ((llm_fns md) map (f => fn text f)) :: ((llm_instrs md) map (i => instruction defined i))) map (x => x + nl))
+
+-- ── The instructions of the processors (FR-COMP-034 point 2) ──
+-- The definition of an instruction, from its row. Each group is given as the address of its first
+-- element, the first the tensor M made for the instruction to write (ASSUMPTIONS A184); each is
+-- read as the lanes of the instruction, the intrinsic of LLVM that names the instruction is called,
+-- and its lanes are stored at the first address. An immediate is an Int word: its value (`int tag
+-- shift`) is read by the bits the instruction reads of it, with one call for each value those bits
+-- may hold, so that one known where the instruction is written is a constant once the definition
+-- is laid in its caller (it is `alwaysinline`, and the variant has its feature). It calls nothing
+-- of the runtime.
+fn :: instruction defined CpuInstruction => String
+      instruction defined i =
+        nl = char from code 10
+        vt = lanes type i
+        n = instr_operands i
+        params = str join ((int range 0 n []) map (j => "i64 %a{j}")) ", "
+        opening = "define internal i64 @{instruction symbol i}(" + params + ") nounwind alwaysinline " + (features text (feat_llvm (need feature (instr_need i)))) + (char from code 123) + nl + "entry:" + nl
+        reads = ((int range 0 n []) filter (j => not (immediate at i j))) map (j => "  %p{j} = inttoptr i64 %a{j} to ptr" + nl + "  %v{j} = load {vt}, ptr %p{j}, align 1" + nl)
+        cases = immediate cases (instr_imm i)
+        keys = (with places (instr_imm i)) map (kp => key line kp nl)
+        choice = "  switch i64 {key value (instr_imm i)}, label %w0 [" + (str join ((list drop (with places cases) 1) map (jc => " i64 {case key (place item jc)}, label %w{place index jc}")) "") + " ]" + nl
+        calls = (with places cases) map (jc => case written i vt jc nl)
+        intro = "declare {vt} @{intrinsic name i}(" + (str join ((int range 0 n []) map (j => operand type i vt j)) ", ") + ")"
+        join str tree ([opening] :: reads :: keys :: [choice] :: calls :: [(char from code 125) + nl + intro])
+
+fn :: lanes type CpuInstruction => String
+      lanes type i =  "<{instr_lanes i} x i{instr_bits i}>"
+
+fn :: intrinsic name CpuInstruction => String
+      intrinsic name i =  (intrinsic prefix (instr_on i)) + (instr_code i)
+
+fn :: intrinsic prefix Processor => String
+      intrinsic prefix OnX64 =  "llvm.x86."
+      intrinsic prefix OnArm64 =  "llvm.aarch64."
+
+fn :: operand type CpuInstruction String Int => String
+      operand type i vt j =
+        | immediate at i j => "i8"
+        | otherwise => vt
+
+-- The values the immediates may hold, each a list of a value for each, in their order: every value
+-- of the bits each reads.
+fn :: immediate cases [(Int, Int)] => [[(Int, Int)]]
+      immediate cases [] =  [[]]
+      immediate cases ((p, m):rest) =
+        later = immediate cases rest
+        flat ((mask values m 0 [0]) map (v => later map (c => [(p, v)] :: c)))
+
+-- Every value made of some of the bits of a mask, from bit b.
+fn :: mask values Int Int [Int] => [Int]
+      mask values 0 _ vs =  vs
+      mask values m b vs =
+        | m % 2 == 1 => mask values (m / 2) (b + 1) (vs :: (vs map (v => v + (1 shl b))))
+        | otherwise => mask values (m / 2) (b + 1) vs
+
+-- Immediate k at place p, its value read from its word, its bits kept and moved to byte k of the
+-- key the call is chosen by.
+fn :: key line (Int, (Int, Int)) String => String
+      key line (k, (p, m)) nl =  "  %u{k} = ashr i64 %a{p}, {int tag shift}" + nl + "  %k{k} = and i64 %u{k}, {m}" + nl + "  %s{k} = shl i64 %k{k}, {8 * k}" + nl + "  %q{k} = or i64 {key before k}, %s{k}" + nl
+
+fn :: key before Int => String
+      key before 0 =  "0"
+      key before k =  "%q{k - 1}"
+
+fn :: key value [(Int, Int)] => String
+      key value ps =  key before (list len ps)
+
+fn :: case key [(Int, Int)] => Int
+      case key c =  (with places c) fold (acc kv => acc + ((second of pair (place item kv)) shl (8 * (place index kv)))) 0
+
+-- Case j: the call of the intrinsic with the values of the immediates of the case, its lanes
+-- stored at the address of the first group; the value is unit.
+fn :: case written CpuInstruction String (Int, [(Int, Int)]) String => String
+      case written i vt (j, c) nl =
+        ops = (int range 0 (instr_operands i) []) map (p => case operand i vt c p)
+        "w{j}:" + nl + "  %x{j} = call {vt} @{intrinsic name i}(" + (str join ops ", ") + ")" + nl + "  store {vt} %x{j}, ptr %p0, align 1" + nl + "  ret i64 {unit word}" + nl
+
+fn :: case operand CpuInstruction String [(Int, Int)] Int => String
+      case operand i vt c p =
+        | immediate at i p => "i8 " + (str join ((c filter (pv => (first of pair pv) == p)) map (pv => int to str (second of pair pv))) "")
+        | otherwise => "{vt} %v{p}"
 
 -- What the rows of the table of scalar operations call: the rotations of each width, the bit by bit
 -- product with no carries of the runtime, and on x86-64 the instruction of that product.

@@ -50,8 +50,12 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take]
 -- runtime library over the channel entries); as a truth read from the record of the calling thread,
 -- true when its word at that offset is zero (`NoneInRecord`, one load and no call: 16 R15); as its
 -- one operand copied in its mutable parts by the type the call gives, by the call of the runtime the
--- compiler makes itself (`ByCopy`, `value_copied`, ADR-0041 point 3).
-type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy
+-- compiler makes itself (`ByCopy`, `value_copied`, ADR-0041 point 3); as an instruction of the
+-- processor that writes its lanes into its first operand, a tensor M makes for it from the first
+-- operand given: the block itself when it has one holder, else a copy (`IntoFirst`, ASSUMPTIONS
+-- A184; 16 R13). Its definition reads the lanes of the groups at the addresses of their elements
+-- and calls nothing of the runtime.
+type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | IntoFirst
 
 -- A call of the runtime library that carries a row: how many operands it takes, what its first
 -- operand is, and the function of the prelude, by the words of its name. With `lc_rest`, the operands from the
@@ -206,33 +210,80 @@ fn :: net fn rows => [Builtin]
 fn :: agent fn rows => [Builtin]
       agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] WUnit), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 AnyFirst False ["pra", "send"]]) (RowDoes True True True True (SentAt 0)), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 AnyFirst False ["pra", "ask", "to"]]) (RowDoes True True True True (SentAt 0)), Builtin "send_through" (Pieces [PieceWord "send", PieceOperand Borrowed, PieceWord "through", PieceOperand Borrowed]) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "B")), (WFun [WNamed "Channel" []] (WVar "A"))] (library row [LibraryCall 1 (FirstNamed "Agent") False ["pra", "receive"]]) (RowDoes True True True False SentNone), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [any agent ty] (make option type (WVar "B"))), (WFun [WNamed "Channel" []] (make option type (WVar "A")))] (library row [LibraryCall 1 (FirstNamed "Agent") False ["pra", "try", "receive"]]) (RowDoes True True True False SentNone), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WInt] (WNamed "Result" [WVar "A", WNamed "ChanErr" []]))] ByEntry (RowDoes True True True False SentNone), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 AnyFirst False ["pra", "stop"]]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 AnyFirst False ["pra", "alive"]]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 AnyFirst False ["pra", "dropped"]]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 AnyFirst False ["pra", "settle"]]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 AnyFirst False ["pra", "state"]]) (RowDoes True True False False SentNone), Builtin "new_mailbox" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "new_channel" (NameThen (borrows 0)) [(WFun [] (WNamed "Channel" []))] ByEntry acts, Builtin "new_bounded_channel" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Channel" []))] ByEntry acts, Builtin "chan_send" (NameThen (borrows 2)) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "chan_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (WVar "A"))] ByEntry waits, Builtin "chan_try_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (make option type (WVar "A")))] ByEntry waits, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen (borrows 3)) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WString] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
+-- The processors a variant of an `arch` function is for (FR-COMP-034 points 1 and 9), by the word
+-- a variant writes after `on`.
+type Processor = OnX64 | OnArm64
+
+fn :: processors => [Processor]
+      processors =  [OnX64, OnArm64]
+
+fn :: processor spelling Processor => String
+      processor spelling OnX64 =  "x64"
+      processor spelling OnArm64 =  "arm64"
+
+fn :: processor by word String => Maybe Processor
+      processor by word w =  (processors filter (c => (processor spelling c) == w)) ->
+        | (c:_) => Some c
+        | [] => Nothing
+
+-- What an instruction needs of its processor (FR-COMP-034 point 2): a feature, which the runtime of
+-- that processor finds as one bit of one of the words it gives (`cpu word`: on x64, word 1 is
+-- `cpuid` leaf 1 ecx and word 2 leaf 7 ebx; on arm64, word 1 is the capabilities the system gives,
+-- AT_HWCAP), the level of the versions of the loops that holds it (`Some k`: a processor run as one
+-- of a lower level, RIDGUN_CPU, does not use it; `Nothing`: no level holds it, and it is used at
+-- every level above 2; FR-COMP-031 point 8, FR-COMP-034 point 4), and the name LLVM has for it.
+type CpuNeed = NeedAes | NeedPclmul | NeedSha | NeedArmAes | NeedArmPmull | NeedArmSha2
+
+type CpuFeature = feat_word: Int, feat_bit: Int, feat_level: Maybe Int, feat_llvm: String
+
+fn :: need feature CpuNeed => CpuFeature
+      need feature NeedAes =  CpuFeature 1 25 Nothing "+aes"
+      need feature NeedPclmul =  CpuFeature 1 1 (Some 3) "+pclmul"
+      need feature NeedSha =  CpuFeature 2 29 Nothing "+sha"
+      need feature NeedArmAes =  CpuFeature 1 3 Nothing "+aes"
+      need feature NeedArmPmull =  CpuFeature 1 4 Nothing "+aes"
+      need feature NeedArmSha2 =  CpuFeature 1 6 Nothing "+sha2"
+
 -- The instructions of the processors a variant may name (`cpu aesenc`, FR-COMP-034 points 2 and 11):
--- the name its maker gives it, its architecture, how many operands it takes, and the name the code
--- generator has for it. It holds no algorithm: only that the instruction exists. An instruction that
--- is not here is added here. The variants for arm64 are declared so that a library may write them;
--- the back ends do not run them yet.
-type CpuInstruction = instr_name: String, instr_arch: String, instr_operands: Int, instr_code: String
+-- the name its maker gives it, its processor, how many operands it takes, the name the code
+-- generator has for it, the feature it needs, the lanes it reads a group as (how many, of how many
+-- bits: every operand that is a group, and its result, are as many bytes), and the operands that are
+-- numbers written in the instruction itself (immediates), each by its place and the bits of it the
+-- instruction reads. It
+-- holds no algorithm: only that the instruction exists. An instruction that is not here is added
+-- here. The variants for arm64 are declared so that a library may write them; no back end writes
+-- them yet.
+type CpuInstruction = instr_name: String, instr_on: Processor, instr_operands: Int, instr_code: String, instr_need: CpuNeed, instr_lanes: Int, instr_bits: Int, instr_imm: [(Int, Int)]
 
 fn :: cpu instructions => [CpuInstruction]
-      cpu instructions =  [CpuInstruction "aesenc" "x64" 2 "aesni.aesenc", CpuInstruction "aesenclast" "x64" 2 "aesni.aesenclast", CpuInstruction "aesdec" "x64" 2 "aesni.aesdec", CpuInstruction "aesdeclast" "x64" 2 "aesni.aesdeclast", CpuInstruction "aesimc" "x64" 1 "aesni.aesimc", CpuInstruction "sha256rnds2" "x64" 3 "sha256rnds2", CpuInstruction "sha256msg1" "x64" 2 "sha256msg1", CpuInstruction "sha256msg2" "x64" 2 "sha256msg2", CpuInstruction "pclmulqdq" "x64" 3 "pclmulqdq", CpuInstruction "aese" "arm64" 2 "crypto.aese", CpuInstruction "aesd" "arm64" 2 "crypto.aesd", CpuInstruction "aesmc" "arm64" 1 "crypto.aesmc", CpuInstruction "aesimc" "arm64" 1 "crypto.aesimc", CpuInstruction "sha256h" "arm64" 3 "crypto.sha256h", CpuInstruction "sha256h2" "arm64" 3 "crypto.sha256h2", CpuInstruction "sha256su0" "arm64" 2 "crypto.sha256su0", CpuInstruction "sha256su1" "arm64" 3 "crypto.sha256su1", CpuInstruction "pmull" "arm64" 2 "neon.pmull64"]
+      cpu instructions =  [CpuInstruction "aesenc" OnX64 2 "aesni.aesenc" NeedAes 2 64 [], CpuInstruction "aesenclast" OnX64 2 "aesni.aesenclast" NeedAes 2 64 [], CpuInstruction "aesdec" OnX64 2 "aesni.aesdec" NeedAes 2 64 [], CpuInstruction "aesdeclast" OnX64 2 "aesni.aesdeclast" NeedAes 2 64 [], CpuInstruction "aesimc" OnX64 1 "aesni.aesimc" NeedAes 2 64 [], CpuInstruction "sha256rnds2" OnX64 3 "sha256rnds2" NeedSha 4 32 [], CpuInstruction "sha256msg1" OnX64 2 "sha256msg1" NeedSha 4 32 [], CpuInstruction "sha256msg2" OnX64 2 "sha256msg2" NeedSha 4 32 [], CpuInstruction "pclmulqdq" OnX64 3 "pclmulqdq" NeedPclmul 2 64 [(2, 17)], CpuInstruction "aese" OnArm64 2 "crypto.aese" NeedArmAes 16 8 [], CpuInstruction "aesd" OnArm64 2 "crypto.aesd" NeedArmAes 16 8 [], CpuInstruction "aesmc" OnArm64 1 "crypto.aesmc" NeedArmAes 16 8 [], CpuInstruction "aesimc" OnArm64 1 "crypto.aesimc" NeedArmAes 16 8 [], CpuInstruction "sha256h" OnArm64 3 "crypto.sha256h" NeedArmSha2 4 32 [], CpuInstruction "sha256h2" OnArm64 3 "crypto.sha256h2" NeedArmSha2 4 32 [], CpuInstruction "sha256su0" OnArm64 2 "crypto.sha256su0" NeedArmSha2 4 32 [], CpuInstruction "sha256su1" OnArm64 3 "crypto.sha256su1" NeedArmSha2 4 32 [], CpuInstruction "pmull" OnArm64 2 "neon.pmull64" NeedArmPmull 2 64 []]
 
--- The processors a variant of an `arch` function is for, and the numbers of groups it takes at
--- once (FR-COMP-034 points 6 and 9); a group holds 1 to 64 elements of these words.
+-- The words a variant writes after `on`, and the numbers of groups it takes at once (FR-COMP-034
+-- points 6 and 9); a group holds 1 to 64 elements of these words.
 fn :: variant processors => [String]
-      variant processors =  ["x64", "arm64"]
+      variant processors =  processors map (c => processor spelling c)
 
 fn :: variant widths => [Int]
       variant widths =  [1, 2, 4]
 
-fn :: group element words => [String]
-      group element words =  ["U8", "U16", "U32", "U64", "Int"]
+-- The words of the elements of a group, each with its number of bits.
+type GroupWord = gw_word: String, gw_bits: Int
+
+fn :: group elements => [GroupWord]
+      group elements =  [GroupWord "U8" 8, GroupWord "U16" 16, GroupWord "U32" 32, GroupWord "U64" 64, GroupWord "Int" 64]
 
 fn :: group most => Int
       group most =  64
 
--- The instructions the compiler has for a processor.
+-- The instructions the compiler has for a processor, by the word a variant writes.
 fn :: processor instructions String => [String]
-      processor instructions arch =  (cpu instructions filter (c => (instr_arch c) == arch)) map (c => instr_name c)
+      processor instructions arch =  (cpu instructions filter (c => (processor spelling (instr_on c)) == arch)) map (c => instr_name c)
+
+-- The instruction of a processor by its name.
+fn :: instruction on Processor String => Maybe CpuInstruction
+      instruction on c w =  (cpu instructions filter (i => (instr_on i) == c and (instr_name i) == w)) ->
+        | (i:_) => Some i
+        | [] => Nothing
 
 -- The rows of the registry an instruction is called by: `cpu`, its name, then a hole for each
 -- operand. A name two architectures share is one row.
@@ -243,7 +294,24 @@ fn :: instruction row [Builtin] CpuInstruction => [Builtin]
       instruction row rows c =
         spelling = cpu spelling (instr_name c)
         | list contains (rows map (r => bi_name r)) spelling => rows
-        | otherwise => rows :: [Builtin spelling (NameThen (borrows (instr_operands c))) [WFun ((int seq 0 (instr_operands c)) map (_ => WVar "A")) (WVar "A")] ByEntry computes]
+        | otherwise => rows :: [Builtin spelling (NameThen (borrows (instr_operands c))) [WFun ((int seq 0 (instr_operands c)) map (k => operand word c k)) (WVar "A")] IntoFirst computes]
+
+-- The type an instruction takes at operand k: a number at an immediate place, else the group.
+fn :: operand word CpuInstruction Int => RowType
+      operand word c k =
+        | immediate at c k => WInt
+        | otherwise => WVar "A"
+
+fn :: immediate at CpuInstruction Int => Bool
+      immediate at c k =  imm placed (instr_imm c) k
+
+fn :: imm placed [(Int, Int)] Int => Bool
+      imm placed [] _ =  False
+      imm placed ((p, _):rest) k =  p == k or imm placed rest k
+
+-- The bytes of a group an instruction reads and writes.
+fn :: instruction bytes CpuInstruction => Int
+      instruction bytes c =  ((instr_lanes c) * (instr_bits c)) / 8
 
 -- The spelling of the row of an instruction: the word `cpu` and its name.
 fn :: cpu spelling String => String
@@ -329,6 +397,7 @@ fn :: carried scalar Carried => Maybe ScalarOp
         | ByLibrary _ => Nothing
         | NoneInRecord _ => Nothing
         | ByCopy => Nothing
+        | IntoFirst => Nothing
 
 -- The fold registry row k is, when it is one.
 fn :: row reduce Int => Maybe ReduceOp
@@ -346,6 +415,7 @@ fn :: carried reduce Carried => Maybe ReduceOp
         | ByLibrary _ => Nothing
         | NoneInRecord _ => Nothing
         | ByCopy => Nothing
+        | IntoFirst => Nothing
 
 -- The offset of the word of the record of the calling thread that registry row k reads, when it is
 -- carried so (`NoneInRecord`).
@@ -360,6 +430,7 @@ fn :: row record Int => Maybe Int
           | MakesTensor => Nothing
           | ByLibrary _ => Nothing
           | ByCopy => Nothing
+          | IntoFirst => Nothing
         | Nothing => Nothing
 
 -- Whether registry row k makes a tensor of the items of the list it takes, of the element kind of
@@ -375,13 +446,38 @@ fn :: row makes tensor Int => Bool
           | ByLibrary _ => False
           | NoneInRecord _ => False
           | ByCopy => False
+          | IntoFirst => False
         | Nothing => False
+
+-- Whether registry row k is an instruction of a processor that writes into its first operand
+-- (`IntoFirst`).
+fn :: row into first Int => Bool
+      row into first k =  (registry row k) ->
+        | Some b => (bi_carried b) ->
+          | IntoFirst => True
+          | otherwise => False
+        | Nothing => False
+
+-- Whether operand j of registry row k is a group, read by its elements, and not an immediate (a
+-- number at its place, `operand word`).
+fn :: row operand grouped Int Int => Bool
+      row operand grouped k j =  (registry row k) ->
+        | Some b => (bi_types b) ->
+          | ((WFun ps _):_) => grouped word (list nth or ps j WInt)
+          | otherwise => False
+        | Nothing => False
+
+fn :: grouped word RowType => Bool
+      grouped word t =  t ->
+        | WInt => False
+        | otherwise => True
 
 -- Whether registry row k is its one operand copied by its type (`ByCopy`).
 fn :: row copies Int => Bool
       row copies k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | ByCopy => True
+          | IntoFirst => False
           | ByEntry => False
           | ByWords _ => False
           | MapsTensor _ => False
@@ -403,6 +499,7 @@ fn :: row library calls Int => [LibraryCall]
           | Folds _ => []
           | MakesTensor => []
           | ByCopy => []
+          | IntoFirst => []
         | Nothing => []
 
 -- Every row of the table.
@@ -585,7 +682,15 @@ fn :: group widths => [(String, RowType)]
       group widths =  [("u8", WNamed "U8" []), ("u16", WNamed "U16" []), ("u32", WNamed "U32" []), ("u64", WInt)]
 
 fn :: group as row (String, RowType) => Builtin
-      group as row (w, t) =  Builtin ("group_as_" + w) (NameThen (borrows 1)) [WFun [WTensor (WVar "A") []] (WTensor t [])] ByEntry computes
+      group as row (w, t) =  Builtin (group as name w) (NameThen (borrows 1)) [WFun [WTensor (WVar "A") []] (WTensor t [])] ByEntry computes
+
+-- The rows that see a group as one of elements of another width (`group as u64`): the bytes of the
+-- group they give are the bytes of the group they take.
+fn :: group conversions => [String]
+      group conversions =  group widths map (wt => group as name (pair word wt))
+
+fn :: group as name String => String
+      group as name w =  "group_as_" + w
 
 fn :: group made row (String, RowType) => Builtin
       group made row (w, t) =  Builtin (group literal row w) (NameThen (borrows 1)) [WFun [WList WInt] (WTensor t [])] ByEntry computes

@@ -204,7 +204,7 @@ fn :: portable words WordsLine => WordsLine
 
 fn :: is variant link LinkName => Bool
       is variant link l =  l ->
-        | FnLink (VariantOf _ _) => True
+        | FnLink (VariantOf _ _ _ _) => True
         | FnLink _ => False
         | ClosureLink _ => False
         | LoopIn g _ => is variant link g

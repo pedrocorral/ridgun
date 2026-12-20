@@ -139,6 +139,7 @@ fn :: folded Int [MAtom] => Maybe Int
           | ByLibrary _ => Nothing
           | NoneInRecord _ => Nothing
           | ByCopy => Nothing
+          | IntoFirst => Nothing
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing
 

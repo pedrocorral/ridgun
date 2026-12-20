@@ -2,7 +2,7 @@
 
 Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls under a bound of size, the copies of a function for the functions it is given, the identities, the rounds that read a part once, and the counts of holders (16 R1 to R14): every holder added and let go is written in M, once. `compose` is the wiring.
 
-## `lib/middle/opt/callgraph.ridgun` (265 lines)
+## `lib/middle/opt/callgraph.ridgun` (274 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -23,20 +23,22 @@ Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls un
 | `value width` | 128 | — |
 | `applied widths` | 136 | The number of arguments each application of a value of a piece gives. |
 | `processor variants` | 149 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
-| `variants from` | 159 | The numbers of the variants for processors of a symbol from variant k on, up to the first the program lacks. |
-| `body replaced` | 165 | The program with the body of function k replaced. |
-| `call parts` | 171 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
-| `reached program` | 177 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
-| `is reached` | 185 | Whether the function is in the set of numbers kept. |
-| `program key` | 194 | A number that changes when a function the roots reach changes: a round of `open calls` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
-| `body key` | 197 | The number a body gives, mixed from the keys of each of its forms. |
-| `form key` | 200 | The number the first form of a body gives. |
-| `rhs key` | 210 | The number a right side gives; the memory operations are told by their atoms alone. |
-| `shape key` | 242 | The number of a shape of a part, with the number of parts of its block. |
+| `variants from` | 159 | The numbers of the variants for processors of a symbol from variant k on, up to the first the program lacks, found by their key and their place, whatever their processor and width. |
+| `variant key` | 165 | The key of the name of variant k of the function of symbol s, whatever its processor and width. |
+| `variant numbered` | 168 | Whether a name is variant k of the function of symbol s. |
+| `body replaced` | 174 | The program with the body of function k replaced. |
+| `call parts` | 180 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
+| `reached program` | 186 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
+| `is reached` | 194 | Whether the function is in the set of numbers kept. |
+| `program key` | 203 | A number that changes when a function the roots reach changes: a round of `open calls` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
+| `body key` | 206 | The number a body gives, mixed from the keys of each of its forms. |
+| `form key` | 209 | The number the first form of a body gives. |
+| `rhs key` | 219 | The number a right side gives; the memory operations are told by their atoms alone. |
+| `shape key` | 251 | The number of a shape of a part, with the number of parts of its block. |
 | `takes key`, `take key` | 175 | The number of how a row takes its operands. |
-| `callee key` | 249 | The number what a call reaches gives. |
-| `atoms key` | 255 | The number a list of atoms gives, in their order. |
-| `atom key` | 258 | The number an atom gives; a text is told by its length. |
+| `callee key` | 258 | The number what a call reaches gives. |
+| `atoms key` | 264 | The number a list of atoms gives, in their order. |
+| `atom key` | 267 | The number an atom gives; a text is told by its length. |
 
 ## `lib/middle/opt/compose.ridgun` (94 lines)
 
@@ -306,7 +308,7 @@ Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls un
 | `sole call fact` | 312 | The fact of one call position: its function, parameter and whether the atom given has one holder, when the function keeps that parameter. |
 | `sole atom` | 320 | Whether an atom is a variable of one holder. |
 
-## `lib/middle/opt/identities.ridgun` (435 lines)
+## `lib/middle/opt/identities.ridgun` (436 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -321,47 +323,47 @@ Stage 8 (design 06, 13, 16): M to M. The graph of calls, the opening of calls un
 | `atom known` | 68 | The atom read in place of an atom on this path. |
 | `known values` | 75 | One walk from the start of each path: every identity that holds on the path is applied. |
 | `known let` | 94 | — |
-| `atoms given` | 186 | Each place read as the atom given for it from here on. |
-| `part in view` | 200 | Part k of a value built in view by a constructor or as a tuple: the atom it was built with. |
-| `part noted` | 192 | A part of a constructor read is in view by the value and the number it was read from. |
-| `closure called` | 237 | A function value built in view and given every argument its function takes: a call of it, with what it took from around it first. |
-| `takes all` | 243 | Whether the function of a name has exactly the given number of parameters. |
-| `rebuilt from` | 253 | A value built by constructor s from parts 0 to n - 1 of one value, in order, all of them, that is known on this path to be built by s: that value. A part that can change was read with a holder of its own, so it is not a part in view and the value is a new one (FR-COMP-037). |
-| `all parts of` | 261 | Whether the atoms are the parts 0, 1 and on of one value, in order. |
-| `known switch` | 273 | A choice on a value whose constructor is known on this path, among cases that each test a constructor, is its arm; a case of another test (a truth value, a number) says nothing a constructor answers, so the choice stays. The cases of M cover every value, so the last case of a choice with nothing for the rest is that rest: it needs no test, and a choice left with one way out is that way. Each arm knows the constructor it tests. |
-| `tests ctor` | 281 | — |
-| `ways out` | 293 | A choice whose cases cover every value reduced: its last case is the rest when no default is given, and a choice with one way out is that way. |
-| `ctor in view` | 300 | The constructor a variable is known to have on this path, if the atom is a variable with one. |
-| `case chosen` | 304 | The body of the case that tests a given constructor, else the default. |
-| `known case` | 311 | A case with its body simplified, knowing that the value tested has the constructor the case tests. |
-| `opened code` | 316 | — |
-| `once label` | 321 | — |
-| `jump counts` | 325 | The number of jumps to each label of a body, in one walk. |
-| `jump at` | 328 | The label a form jumps to, when it is a jump. |
-| `jump counted` | 332 | The table of jump counts with one more jump to a label. |
-| `jumps to` | 339 | How many jumps there are to a label. |
-| `label of count` | 342 | The label of a pair of label and count. |
-| `count of label` | 345 | The count of a pair of label and count. |
-| `unused values` | 351 | One walk from the end of each path: a `Let` whose variable is read nowhere after it, and whose operation cannot act, is not made. |
-| `reads below` | 356 | The body with each value nobody reads, made by an operation that cannot act, removed, and the places read from its start. |
-| `read case` | 375 | A case with the values nobody reads removed, and the places it reads. |
-| `other read` | 380 | The default of a choice with the values nobody reads removed, and the places it reads, when there is one. |
-| `case of read` | 386 | The case of a pair of case and places. |
-| `case reads` | 389 | The places of a pair of case and places. |
-| `other of read` | 392 | The body of the first of the default results, if there is one. |
-| `body reads` | 396 | The places of a pair of body and places. |
-| `atoms read` | 399 | The places with the variables among the atoms added. |
-| `atom read` | 402 | The places with the variable of an atom added, if it is one. |
+| `atoms given` | 187 | Each place read as the atom given for it from here on. |
+| `part in view` | 201 | Part k of a value built in view by a constructor or as a tuple: the atom it was built with. |
+| `part noted` | 193 | A part of a constructor read is in view by the value and the number it was read from. |
+| `closure called` | 238 | A function value built in view and given every argument its function takes: a call of it, with what it took from around it first. |
+| `takes all` | 244 | Whether the function of a name has exactly the given number of parameters. |
+| `rebuilt from` | 254 | A value built by constructor s from parts 0 to n - 1 of one value, in order, all of them, that is known on this path to be built by s: that value. A part that can change was read with a holder of its own, so it is not a part in view and the value is a new one (FR-COMP-037). |
+| `all parts of` | 262 | Whether the atoms are the parts 0, 1 and on of one value, in order. |
+| `known switch` | 274 | A choice on a value whose constructor is known on this path, among cases that each test a constructor, is its arm; a case of another test (a truth value, a number) says nothing a constructor answers, so the choice stays. The cases of M cover every value, so the last case of a choice with nothing for the rest is that rest: it needs no test, and a choice left with one way out is that way. Each arm knows the constructor it tests. |
+| `tests ctor` | 282 | — |
+| `ways out` | 294 | A choice whose cases cover every value reduced: its last case is the rest when no default is given, and a choice with one way out is that way. |
+| `ctor in view` | 301 | The constructor a variable is known to have on this path, if the atom is a variable with one. |
+| `case chosen` | 305 | The body of the case that tests a given constructor, else the default. |
+| `known case` | 312 | A case with its body simplified, knowing that the value tested has the constructor the case tests. |
+| `opened code` | 317 | — |
+| `once label` | 322 | — |
+| `jump counts` | 326 | The number of jumps to each label of a body, in one walk. |
+| `jump at` | 329 | The label a form jumps to, when it is a jump. |
+| `jump counted` | 333 | The table of jump counts with one more jump to a label. |
+| `jumps to` | 340 | How many jumps there are to a label. |
+| `label of count` | 343 | The label of a pair of label and count. |
+| `count of label` | 346 | The count of a pair of label and count. |
+| `unused values` | 352 | One walk from the end of each path: a `Let` whose variable is read nowhere after it, and whose operation cannot act, is not made. |
+| `reads below` | 357 | The body with each value nobody reads, made by an operation that cannot act, removed, and the places read from its start. |
+| `read case` | 376 | A case with the values nobody reads removed, and the places it reads. |
+| `other read` | 381 | The default of a choice with the values nobody reads removed, and the places it reads, when there is one. |
+| `case of read` | 387 | The case of a pair of case and places. |
+| `case reads` | 390 | The places of a pair of case and places. |
+| `other of read` | 393 | The body of the first of the default results, if there is one. |
+| `body reads` | 397 | The places of a pair of body and places. |
+| `atoms read` | 400 | The places with the variables among the atoms added. |
+| `atom read` | 403 | The places with the variable of an atom added, if it is one. |
 | `cannot act`, `row cannot act` | 256 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
 | `folded` | 131 | Row k given two whole numbers: when its row is carried out by an operation of words, the number that operation gives, as the program would compute it (16 R6). Only operands small enough that the result is a word, whatever they are, are folded: no fold can overflow, here or there. |
-| `word folded` | 145 | — |
-| `summable` | 169 | Two numbers whose sum and difference are words: each of at most 61 bits and a sign. |
-| `multipliable` | 173 | Two numbers whose product is a word: each of at most 31 bits and a sign. |
-| `within` | 176 | — |
-| `half word` | 179 | — |
-| `half product` | 182 | — |
-| `cannot act` | 408 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
-| `row cannot act` | 432 | A row of the registry that neither acts nor may stop the run. |
+| `word folded` | 146 | — |
+| `summable` | 170 | Two numbers whose sum and difference are words: each of at most 61 bits and a sign. |
+| `multipliable` | 174 | Two numbers whose product is a word: each of at most 31 bits and a sign. |
+| `within` | 177 | — |
+| `half word` | 180 | — |
+| `half product` | 183 | — |
+| `cannot act` | 409 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
+| `row cannot act` | 433 | A row of the registry that neither acts nor may stop the run. |
 
 ## `lib/middle/opt/opening.ridgun` (156 lines)
 

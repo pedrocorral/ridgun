@@ -46,7 +46,7 @@ fn :: mname code MName => String
         | LambdaIn s n => "l{sym number s}.{n}."
         | PackedIn s n => "p{sym number s}.{n}."
         | IdemCode s => "c{sym number s}."
-        | VariantOf s k => "v{sym number s}.{k}."
+        | VariantOf s k _ _ => "v{sym number s}.{k}."
         | ForFunction g j h n => "f{j}.{n}." + (mname code g) + (mname code h)
         | RoundOf g => "r" + (mname code g)
 

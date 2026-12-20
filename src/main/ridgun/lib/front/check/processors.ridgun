@@ -25,13 +25,18 @@ import front.check.typed
 import front.meaning.dump
 import common.target
 
--- The words of the elements of a group, as the symbols of their types.
-type Groups = groups_elements: [Sym], groups_int: Maybe Sym
+-- The words of the elements of a group, as the symbols of their types, each with its bits.
+type Groups = groups_elements: [(Sym, Int)], groups_int: Maybe Sym
 
 fn :: arch faults Rows Signed (Sym => String) [TFn] => [Diag]
       arch faults r sd name fs =
-        gs = Groups (group element words fold (acc w => acc :: (maybe list (type of word r w))) []) (int type of r)
+        gs = Groups (flat ((group elements) map (w => group typed r w))) (int type of r)
         fs fold (acc f => acc :: (arch rule r sd name gs f)) []
+
+fn :: group typed Rows GroupWord => [(Sym, Int)]
+      group typed r w =  (type of word r (gw_word w)) ->
+        | Some s => [(s, gw_bits w)]
+        | Nothing => []
 
 -- The type of whole numbers, by the word the registry has for it.
 fn :: int type of Rows => Maybe Sym
@@ -41,7 +46,7 @@ fn :: int type of Rows => Maybe Sym
 
 fn :: arch rule Rows Signed (Sym => String) Groups TFn => [Diag]
       arch rule r sd name gs f =  (decl at r (tfn_sym f)) ->
-        | Some d and attr_arch (decl_attrs d) => (signature faults sd name gs f d) :: (portable faults name f d (attr_variants (decl_attrs d))) :: (flat ((with places (attr_variants (decl_attrs d))) map (iv => variant faults name f iv))) :: (instruction faults r name f (attr_variants (decl_attrs d)))
+        | Some d and attr_arch (decl_attrs d) => (signature faults sd name gs f d) :: (portable faults name f d (attr_variants (decl_attrs d))) :: (flat ((with places (attr_variants (decl_attrs d))) map (iv => variant faults name f iv))) :: (instruction faults r gs name f (attr_variants (decl_attrs d)))
         | Some _ => []
         | Nothing => []
 
@@ -73,8 +78,22 @@ fn :: is result Groups Type => Bool
       is result gs (TTuple ts) =  ts != [] and list every ts (t => is result gs t)
       is result _ _ =  False
 
+-- The bytes of a group: a tensor of one axis of a word of groups.
+fn :: group bytes Groups Type => Maybe Int
+      group bytes gs (TTensor c e ((DimSize n):[])) =  (lane bits gs (TTensor c e [])) ->
+        | Some b => Some ((b * n) / 8)
+        | Nothing => Nothing
+      group bytes _ _ =  Nothing
+
+-- The bits of a lane of a tensor of a group element.
+fn :: lane bits Groups Type => Maybe Int
+      lane bits gs (TTensor _ (TCon s []) _) =  ((groups_elements gs) filter (sb => (first of pair sb) == s)) ->
+        | ((_, b):_) => Some b
+        | [] => Nothing
+      lane bits _ _ =  Nothing
+
 fn :: is group element Groups Type => Bool
-      is group element gs (TCon s []) =  list contains (groups_elements gs) s
+      is group element gs (TCon s []) =  list any (groups_elements gs) (sb => (first of pair sb) == s)
       is group element _ _ =  False
 
 -- ── A variant ──
@@ -138,16 +157,16 @@ fn :: portable faults (Sym => String) TFn Decl [Variant] => [Diag]
 
 -- ── The instructions ──
 -- Each call of an instruction: outside every variant it is said; inside one, an instruction the
--- processor of the variant has not is said.
-fn :: instruction faults Rows (Sym => String) TFn [Variant] => [Diag]
-      instruction faults r name f vs =  t sites (tfn_body f) (e => instruction fault r name f vs e)
+-- processor of the variant has not is said, and so is each operand that is not a number written in
+-- the instruction and not a group of as many bytes as the instruction reads (FR-COMP-034 point 9).
+fn :: instruction faults Rows Groups (Sym => String) TFn [Variant] => [Diag]
+      instruction faults r gs name f vs =  t sites (tfn_body f) (e => instruction fault r gs name f vs e)
 
-fn :: instruction fault Rows (Sym => String) TFn [Variant] TExpr => [Diag]
-      instruction fault r name f vs e =  (tx_is e) ->
-        | TECall s _ _ => (called instruction r s) ->
+fn :: instruction fault Rows Groups (Sym => String) TFn [Variant] TExpr => [Diag]
+      instruction fault r gs name f vs e =  (tx_is e) ->
+        | TECall s _ args => (called instruction r s) ->
           | Some i => ((with places vs) filter (kv => lies inside (tx_at e) (variant_at (placed variant kv)))) ->
-            | ((k, v):_) and not (list contains (processor instructions (variant_on v)) i) and list contains variant processors (variant_on v) => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' is not an instruction the compiler has for {variant_on v} (it has: {str join (processor instructions (variant_on v)) ", "})"]
-            | (_:_) => []
+            | ((k, v):_) => instruction held r gs name f (k, v) i e args
             | [] => [error at ErrType (tx_at e) "" "{operation said name f}: a processor instruction ('cpu <name>') is written in a variant ('on x64'), not in the portable definition"]
           | Nothing => []
         | TELit _ => []
@@ -181,11 +200,33 @@ fn :: instruction fault Rows (Sym => String) TFn [Variant] TExpr => [Diag]
         | TEIndexed _ _ => []
         | TEError => []
 
+-- An instruction written in variant k: one the processor of the variant has, with its operands as
+-- it reads them. A variant for a word that names no processor is said by `variant faults`.
+fn :: instruction held Rows Groups (Sym => String) TFn (Int, Variant) String TExpr [TExpr] => [Diag]
+      instruction held r gs name f (k, v) i e args =  (processor by word (variant_on v)) ->
+        | Some c => (instruction on c i) ->
+          | Some ins => flat ((with places args) map (ja => operand fault gs name f k ins ja))
+          | Nothing => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' is not an instruction the compiler has for {variant_on v} (it has: {str join (processor instructions (variant_on v)) ", "})"]
+        | Nothing => []
+
+-- The bytes of an operand are those its type says: stage 5 gives each value of group code the size
+-- it has (a picked group, a conversion of widths, the result of an instruction).
+fn :: operand fault Groups (Sym => String) TFn Int CpuInstruction (Int, TExpr) => [Diag]
+      operand fault gs name f k ins (j, a) =
+        | immediate at ins j => []
+        | otherwise => (group bytes gs (tx_ty a)) ->
+          | Some b and b == instruction bytes ins => []
+          | Some _ => [error at ErrType (tx_at a) (variant held name f k) "{operation said name f}: operand {j + 1} of '{instr_name ins}' is a group of {instruction bytes ins} bytes ({instr_lanes ins} lanes of {instr_bits ins} bits), as its result"]
+          | Nothing => [error at ErrType (tx_at a) (variant held name f k) "{operation said name f}: operand {j + 1} of '{instr_name ins}' is a group of {instruction bytes ins} bytes ({instr_lanes ins} lanes of {instr_bits ins} bits); the size of this one is not known where it is written"]
+
+fn :: builtin of Rows Sym => Maybe Builtin
+      builtin of r s =  (decl at r s) ->
+        | Some d => written builtin (decl_written d)
+        | Nothing => Nothing
+
 fn :: called instruction Rows Sym => Maybe String
-      called instruction r s =  (decl at r s) ->
-        | Some d => (written builtin (decl_written d)) ->
-          | Some b => instruction spelled (bi_name b)
-          | Nothing => Nothing
+      called instruction r s =  (builtin of r s) ->
+        | Some b => instruction spelled (bi_name b)
         | Nothing => Nothing
 
 -- ── What a target lacks (ASSUMPTIONS A148) ──

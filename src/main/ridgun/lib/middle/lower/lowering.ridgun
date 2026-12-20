@@ -60,17 +60,20 @@ type CodeUnit = piece_name: MName, piece_node: Int, piece_params: [MPlace], piec
 -- A function, each variant of it for a processor, each lambda inside it, and each `||` line that
 -- runs with others. The clauses of a variant are those written inside its clause's place; the
 -- portable function is the clauses inside none (FR-COMP-034).
-fn :: units of TFn Bool [Span] => [CodeUnit]
+fn :: units of TFn Bool [(Span, Processor, Int)] => [CodeUnit]
       units of f cached variants =
         params = (tfn_params f) map (l => local as place l)
         body = tfn_body f
-        plain = clauses kept body (a => not (list any variants (v => lies inside (arm span a) v)))
+        plain = clauses kept body (a => not (list any variants (v => lies inside (arm span a) (variant span v))))
         everywhere = CodeUnit (function name (tfn_sym f) cached) (tx_id body) params [] plain (tx_ty body)
-        processors = (with places variants) map (kv => variant unit f params kv)
-        [everywhere] :: processors :: (t sites (tfn_body f) (e => as lambda f e))
+        alts = (with places variants) map (kv => variant unit f params kv)
+        [everywhere] :: alts :: (t sites (tfn_body f) (e => as lambda f e))
 
-fn :: variant unit TFn [MPlace] (Int, Span) => CodeUnit
-      variant unit f params (k, at) =  CodeUnit (VariantOf (tfn_sym f) k) (tx_id (tfn_body f)) params [] (clauses kept (tfn_body f) (a => lies inside (arm span a) at)) (tx_ty (tfn_body f))
+fn :: variant span (Span, Processor, Int) => Span
+      variant span (at, _, _) =  at
+
+fn :: variant unit TFn [MPlace] (Int, (Span, Processor, Int)) => CodeUnit
+      variant unit f params (k, (at, c, n)) =  CodeUnit (VariantOf (tfn_sym f) k c n) (tx_id (tfn_body f)) params [] (clauses kept (tfn_body f) (a => lies inside (arm span a) at)) (tx_ty (tfn_body f))
 
 -- The body of a function with only the clauses kept; a body that is no choice of clauses is itself.
 fn :: clauses kept TExpr (TArm => Bool) => TExpr
@@ -863,7 +866,32 @@ fn :: delivered Goes TExpr [MAtom] LEnv => MBody
       delivered k e xs env =  (tx_is e, xs) ->
         | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
         | (TECall _ _ _, _) and map on threads env e => Let (OfStep (tx_id e) 1) Counted (library made env parallel list map (f => Closure (OfSym f) [])) (deliver k (rhs of env e xs) e env)
+        | (TECall s _ (a:_), (x:rest)) => (row writing env s) ->
+          | Some (r, w) => into first k e r w (tx_ty a) x rest env
+          | Nothing => deliver k (rhs of env e xs) e env
         | otherwise => deliver k (rhs of env e xs) e env
+
+-- An instruction of a processor (`IntoFirst`, ASSUMPTIONS A184): the tensor it writes is made at
+-- step 1 of the node from its first operand, by a loop that copies its elements into a new tensor;
+-- the optimiser renews the block of the operand instead where the operand is given up there (counts,
+-- `renew outs`; 16 R13), never one a holder outside still reads; the instruction,
+-- at step 2, reads its groups and writes its lanes into that tensor, which is the value of the
+-- node. Every block is made in M, where stage 8 sees it.
+fn :: into first Goes TExpr Int Written Type MAtom [MAtom] LEnv => MBody
+      into first k e r w t x rest env =
+        el = element of type env t
+        dest = OfStep (tx_id e) 1
+        renewal = Loop (MLoop (ElementsOf x) [] [StepRead x el AtElement] [LoopOut (Fresh AtElement) el (ArgStep 0)])
+        Let dest (held as (le_words env) t) renewal (Let (OfStep (tx_id e) 2) WordUnit (row rhs r w ([Var dest] :: rest)) (deliver k (Use (Var dest)) e env))
+
+-- The row of the registry a call names and its written form, when the row is an instruction that
+-- writes into its first operand.
+fn :: row writing LEnv Sym => Maybe (Int, Written)
+      row writing env s =  (decl at (le_rows env) s) ->
+        | Some d => (decl_body d) ->
+          | BodyRow r and row into first r => Some (r, decl_written d)
+          | otherwise => Nothing
+        | Nothing => Nothing
 
 fn :: applied in parts Goes TExpr Type MAtom [MAtom] Int LEnv => MBody
       applied in parts k e t g args j env =  (fun parts t) ->

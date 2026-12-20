@@ -26,7 +26,7 @@ declare double @llvm.trunc.f64(double)
 
 ; The helpers of the other files (and of the PAL) the entries call.
 declare i64 @__rg_pal_arch_value()
-declare i64 @__rg_pal_cpu_level()
+declare i64 @__rg_pal_cpu_word(i64)
 declare i64 @__rg_pal_chdir(i64, i64)
 declare i64 @__rg_pal_clock_ns(i64)
 declare i64 @__rg_pal_close(i64)
@@ -3513,10 +3513,12 @@ done:
 ; Their operands and results that are numbers are words of the machine, not Ints: the loop reads
 ; them as they are. A kind of element is its number (0 u8 .. 9 value).
 
-; cpu level (): the version of the code of the loops the processor runs (FR-COMP-031 point 8).
-define i64 @rg_cpu_level() {
-  %l = call i64 @__rg_pal_cpu_level()
-  ret i64 %l
+; cpu word (w): word w of the features of the processor (common/target, `FeatureMask`): which
+; versions of the loops (FR-COMP-031 point 8) and which variants of `arch` functions (FR-COMP-034
+; point 4) may run.
+define i64 @rg_cpu_word(i64 %w) {
+  %v = call i64 @__rg_pal_cpu_word(i64 %w)
+  ret i64 %v
 }
 
 ; tensor axes (t): the number of axes of numeric tensor t.

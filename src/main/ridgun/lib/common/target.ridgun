@@ -23,15 +23,24 @@ type Generator = ByLlvm | ByEncoder | ByWasm
 -- their entries in the runtime (back/runtime/entries), and why.
 type Lack = Lack [String] String
 
--- A version of the code of a function for the processors that have some instructions more, and
--- the features LLVM is told they have (FR-COMP-031 point 8): the runtime runs the highest version
--- the processor has (`rg_cpu_level`), or the one `RIDGUN_CPU` keeps it at.
-type CpuVersion = CpuVersion Int String
+-- Bits of one of the words of features the runtime finds (`cpu word`, found once at start): the
+-- mask holds when every one of its bits is set in that word. Word 0 is the same on every processor:
+-- bit 0, the variants of `arch` functions may run (not under `RIDGUN_CPU=2`, FR-COMP-034 point 4);
+-- bit k, the code of level k may run (FR-COMP-031 point 8: the levels of x86-64, 2 to 4, at most the
+-- one `RIDGUN_CPU` keeps it at). The other words are those of the processor (`need feature`).
+type FeatureMask = mask_word: Int, mask_bits: Int
+
+-- A version of the code of a function for the processors that have some instructions more: its
+-- level, what it needs of the processor, and the features LLVM is told they have (FR-COMP-031 point
+-- 8). The runtime runs the highest version the processor has.
+type CpuVersion = ver_level: Int, ver_needs: [FeatureMask], ver_features: String
 
 -- A row: its name, the LLVM triple and data layout of its processor, its generators in the order a
--- build tries them (the first whose tools are there makes the code), what its system lacks, and the
--- versions LLVM writes of a function that goes over the elements of tensors (none: one version).
-type RTarget = tg_name: String, tg_triple: String, tg_layout: String, tg_generators: [Generator], tg_lacks: [Lack], tg_versions: [CpuVersion]
+-- build tries them (the first whose tools are there makes the code), what its system lacks, the
+-- versions LLVM writes of a function that goes over the elements of tensors (none: one version),
+-- and the processor whose variants of `arch` functions it runs (none: every operation runs its
+-- portable definition, FR-COMP-034 point 8).
+type RTarget = tg_name: String, tg_triple: String, tg_layout: String, tg_generators: [Generator], tg_lacks: [Lack], tg_versions: [CpuVersion], tg_processor: Maybe Processor
 
 -- What the operands of a row of the table of scalar operations are: whole numbers of any width, or
 -- Reals.
@@ -55,23 +64,31 @@ fn :: real rows => [ScalarRow]
 -- The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2),
 -- AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has.
 fn :: x86 versions => [CpuVersion]
-      x86 versions =  [CpuVersion 2 "", CpuVersion 3 "+avx,+avx2,+bmi,+bmi2,+fma,+popcnt,+sse4.2,+pclmul", CpuVersion 4 "+avx,+avx2,+bmi,+bmi2,+fma,+popcnt,+sse4.2,+pclmul,+avx512f,+avx512bw,+avx512dq,+avx512vl"]
+      x86 versions =  [CpuVersion 2 [] "", CpuVersion 3 [level mask 3] "+avx,+avx2,+bmi,+bmi2,+fma,+popcnt,+sse4.2,+pclmul", CpuVersion 4 [level mask 4] "+avx,+avx2,+bmi,+bmi2,+fma,+popcnt,+sse4.2,+pclmul,+avx512f,+avx512bw,+avx512dq,+avx512vl"]
+
+-- The bit of word 0 that says the code of level k may run.
+fn :: level mask Int => FeatureMask
+      level mask k =  FeatureMask 0 (1 shl k)
+
+-- The bit of word 0 that says the variants of `arch` functions may run.
+fn :: variants mask => FeatureMask
+      variants mask =  FeatureMask 0 1
 
 fn :: linux x86 layout => String
       linux x86 layout =  "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 
 -- Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there.
 fn :: linux x86 => RTarget
-      linux x86 =  RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByLlvm, ByEncoder] [] (x86 versions)
+      linux x86 =  RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByLlvm, ByEncoder] [] (x86 versions) (Some OnX64)
 
 -- Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4).
 fn :: linux x86 encoder => RTarget
-      linux x86 encoder =  RTarget "x86_64-elf" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByEncoder] [] []
+      linux x86 encoder =  RTarget "x86_64-elf" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByEncoder] [] [] Nothing
 
 -- WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused
 -- (point 7, AC5); what else it lacks stops the program when it is called, in the runtime.
 fn :: wasm wasi => RTarget
-      wasm wasi =  RTarget "wasm32" "wasm32-unknown-unknown" "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" [ByWasm] [Lack ["net_connect", "net_listen", "net_accept", "net_send", "net_recv_into", "net_recv", "net_shutdown", "net_option", "net_local_port", "net_peer_ip", "net_resolve"] "WASI preview 1 has no sockets"] []
+      wasm wasi =  RTarget "wasm32" "wasm32-unknown-unknown" "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" [ByWasm] [Lack ["net_connect", "net_listen", "net_accept", "net_send", "net_recv_into", "net_recv", "net_shutdown", "net_option", "net_local_port", "net_peer_ip", "net_resolve"] "WASI preview 1 has no sockets"] [] Nothing
 
 -- A target as the command line names it: the name it is shown by, its other names, and its row, or
 -- none for a target not completed yet ("not supported yet"). One table: the rows a name stands for

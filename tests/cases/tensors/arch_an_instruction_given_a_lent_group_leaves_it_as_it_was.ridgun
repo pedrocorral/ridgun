@@ -1,0 +1,31 @@
+-- @tests TS-COMP-034
+-- aspect: result, memory, neighbours
+-- case: an instruction whose first operand is a parameter writes its lanes into a tensor of its own: the group the caller lent, read again after the call, keeps its elements; the variant gives the values of the portable definition (FINDINGS E486: the loop that made the tensor of the instruction renewed the operand whatever held it, and the caller read the lanes written)
+-- source: FR-COMP-034 point 9; ASSUMPTIONS A184
+-- expect-output:
+--   1633837952 0 805699587 2296595518
+--   1633837952 24 16909060
+
+-- The first step of the schedule of SHA-256: each word plus the small sigma 0 of the next.
+arch :: next words Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        next words a b =
+          x = group pick two a b [1, 2, 3, 4]
+          a_i + (((x_i rotr 7) xor (x_i rotr 18)) xor (x_i shr 3))
+        next words a b on x64 =  cpu sha256msg1 a b
+
+fn :: main => ()
+      main =
+        a = group4 0x61626380 0x00000000 0x00000000 0x00000018
+        b = group4 0x01020304 0x05060708 0x090a0b0c 0x0d0e0f10
+        r = next words a b
+        echo r_(0) r_(1) r_(2) r_(3)
+        echo a_(0) a_(3) b_(0)
+
+fn :: group4 Int Int Int Int => Tensor[U32 * 4]
+      group4 a b c d =
+        g = Tensor[U32 * 4]
+        g_(0) = a
+        g_(1) = b
+        g_(2) = c
+        g_(3) = d
+        g

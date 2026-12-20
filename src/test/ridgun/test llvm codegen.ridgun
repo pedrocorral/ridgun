@@ -4,7 +4,7 @@
 -- src/test/ridgun/test llvm codegen.ridgun
 -- The LLVM writer (back/gen/llvm): functions of L written by hand, and the text of LLVM IR each
 -- statement gives (07 stage 10).
--- aspect: result, neighbours, targets
+-- aspect: result, neighbours, targets, context
 --   result:     each statement of L gives its instruction: an operation, a shift that takes the low
 --               six bits of its count, a comparison as 1 or 0, a word read that cannot change (a
 --               plain load, ASSUMPTIONS A157), a word written, a call of the runtime, a call in the
@@ -13,6 +13,17 @@
 --               (A143), the start the runtime calls is C; a module declares an entry it calls twice once, and
 --               declares nothing it defines;
 --   targets:    the module names the triple and the data layout of its row;
+--   the variants of an `arch` function (FR-COMP-034 points 2, 4 and 8, FINDINGS E486): the portable
+--               definition under `.portable`, the symbol a choice that reads the words of features
+--               (`cpu word`) and tests the masks of each variant of x64 of one group in the order
+--               written, else calls the portable definition; a variant of arm64 and one of four
+--               groups are not written; the variant told the feature of its instruction; the
+--               instruction defined from its row (the intrinsic, its lanes, `alwaysinline`, its
+--               feature) and not declared, reading its groups at the addresses it is given and
+--               storing at the first, with no call of the runtime (ASSUMPTIONS A184); an immediate
+--               read from its Int word and chosen by a switch over the values of its bits; a
+--               feature a level holds needs that level (A185); a target with no processor writes no
+--               variant and no choice;
 -- not covered: what `opt` and `llc` make of the text (the suite of cases runs the programs).
 -- ============================================================
 
@@ -20,6 +31,7 @@ import common.compose
 import common.map
 import common.id
 import common.target
+import common.builtins
 import middle.lower.mir
 import back.lir.lir
 import back.gen.symbols
@@ -93,9 +105,49 @@ fn :: module checked => Int
         e5 = assert true ((str contains begin "define i64 @rg_program_main() nounwind") and (str contains begin ("tail call tailcc i64 @" + (symbol of link (fn named 7)) + "()"))) "the start the runtime calls is C and calls main"
         e1 + e2 + e3 + e4 + e5
 
+-- A table of entries with the rows of two instructions: entry 5 `cpu_aesenc`, entry 6 `cpu_pclmulqdq`.
+fn :: cpu entries => Entries
+      cpu entries =  Entries (key map put (key map put MapEmpty 5 (EntryRow "cpu_aesenc" [EntryWord, EntryWord] False (Some EntryWord))) 6 (EntryRow "cpu_pclmulqdq" [EntryWord, EntryWord, EntryWord] False (Some EntryWord))) 0
+
+fn :: variant fn Int Int Processor Int [LStmt] => LFn
+      variant fn s k c n body =  LFn (FnLink (VariantOf (Sym s) k c n)) 1 2 MapEmpty body
+
+fn :: variants checked => Int
+      variants checked =
+        sym = symbol of link (fn named 7)
+        f = LFn (fn named 7) 1 2 MapEmpty [Return (FromSlot 0)]
+        arm = variant fn 7 0 OnArm64 1 [Return (Imm 3)]
+        wide = variant fn 7 1 OnX64 4 [Return (Imm 4)]
+        aes = variant fn 7 2 OnX64 1 [CallRt 5 [FromSlot 0, FromSlot 0] (Some 1), Return (FromSlot 1)]
+        bare = variant fn 7 3 OnX64 1 [Return (FromSlot 0)]
+        g = LFn (fn named 8) 1 2 MapEmpty [Return (FromSlot 0)]
+        polyprod = variant fn 8 0 OnX64 1 [CallRt 6 [FromSlot 0, FromSlot 0, Imm 17] (Some 1), Return (FromSlot 1)]
+        fs = [f, arm, wide, aes, bare, g, polyprod]
+        ir = module text (ll module (cpu entries) (linux x86) (Words fs []) fs [] [])
+        e1 = assert true ((str contains ir ("define tailcc i64 @" + sym + ".portable(i64 %a0)")) and (str contains ir ("define tailcc i64 @" + sym + "(i64 %a0)"))) "the portable definition has its own symbol and the symbol is the choice"
+        e2 = assert true ((str contains ir "@rg_cpu_word(i64 0)") and (str contains ir "@rg_cpu_word(i64 1)") and (str contains ir "33554432")) "the choice reads word 0 (variants may run) and word 1 for the bit of AES-NI (25)"
+        e3 = assert true (((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name arm)) + "(")) == 0) and ((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name wide)) + "(")) == 0)) "a variant of arm64 and one of four groups are not written on x86-64"
+        e4 = assert true ((str contains ir ("@" + (symbol of link (lfn_name aes)) + "(i64 %a0) nounwind \"target-features\"=\"+aes\"")) and (str contains ir ("define tailcc i64 @" + (symbol of link (lfn_name bare)) + "(i64 %a0) nounwind " + (char from code 123)))) "the variant is told the feature of its instruction, one with no instruction none"
+        e5 = assert true ((str contains ir "define internal i64 @rg_cpu_aesenc(i64 %a0, i64 %a1) nounwind alwaysinline \"target-features\"=\"+aes\"") and (str contains ir "call <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64> %v0, <2 x i64> %v1)") and (str contains ir "declare <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64>, <2 x i64>)") and ((times in ir "declare i64 @rg_cpu_aesenc(") == 0)) "the instruction is defined from its row, laid in its caller, and not declared"
+        e6 = assert true ((seen first ir ("tail call tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")) < (seen first ir ("tail call tailcc i64 @" + (symbol of link (lfn_name bare)) + "(")) and (seen first ir ("tail call tailcc i64 @" + (symbol of link (lfn_name bare)) + "(")) < (seen first ir ("tail call tailcc i64 @" + sym + ".portable("))) "the variants are tried in the order written, the portable definition last"
+        e7 = assert true ((str contains ir "switch i64 %q0, label %w0 [ i64 1, label %w1 i64 16, label %w2 i64 17, label %w3 ]") and (str contains ir "<2 x i64> %v1, i8 17)") and (str contains ir "declare <2 x i64> @llvm.x86.pclmulqdq(<2 x i64>, <2 x i64>, i8)")) "an immediate is chosen by a switch over the values of the bits it reads"
+        nowhere = module text (ll module (cpu entries) (wasm wasi) (Words fs []) fs [] [])
+        e8 = assert true ((not (str contains nowhere ".portable")) and (not (str contains nowhere "rg_cpu_word")) and ((times in nowhere ("define tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")) == 0) and (str contains nowhere ("define tailcc i64 @" + sym + "(i64 %a0)"))) "a target with no processor writes no variant and no choice"
+        opened = seen first ir "define internal i64 @rg_cpu_aesenc("
+        defn = str slice ir opened (seen first ir "declare <2 x i64> @llvm.x86.aesni.aesenc(")
+        e9 = assert true ((not (str contains defn "call i64 @")) and (str contains defn "%p0 = inttoptr i64 %a0 to ptr") and (str contains defn "store <2 x i64> %x0, ptr %p0, align 1") and (str contains defn "ret i64 0")) "the instruction reads its groups at the addresses it is given, stores at the first, calls nothing of the runtime, and gives unit"
+        e10 = assert true ((str contains ir "%u0 = ashr i64 %a2, 1") and (str contains ir "%k0 = and i64 %u0, 17") and (str contains ir (", 9" + (char from code 10)))) "an immediate is read from its Int word; a variant of an instruction whose feature a level holds needs that level (pclmul, level 3)"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+
+-- Where a text first holds another; the length of the text when it does not.
+fn :: seen first String String => Int
+      seen first s p =  ((int range 0 ((str len s) - (str len p) + 1) []) filter (i => (seen at s p i) == 1)) ->
+        | (i:_) => i
+        | [] => str len s
+
 fn :: main => ()
       main =
-        n = (statements checked) + (module checked)
+        n = (statements checked) + (module checked) + (variants checked)
         report n
 
 fn :: report Int => ()

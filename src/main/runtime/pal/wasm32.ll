@@ -1248,14 +1248,17 @@ define i64 @__rg_pal_arch_value() {
   ret i64 %v
 }
 
-; The version of the code of the loops over elements: wasm has one, the plain (level 2).
 ; processors (): wasm32 runs on one thread.
 define i64 @__rg_pal_processors() {
   ret i64 1
 }
 
-define i64 @__rg_pal_cpu_level() {
-  ret i64 2
+; cpu word (w): the features (common/target, `FeatureMask`): wasm has one version of the code of
+; the loops over elements, the plain (word 0, bit 2), and no variant of an `arch` function.
+define i64 @__rg_pal_cpu_word(i64 %w) {
+  %zero = icmp eq i64 %w, 0
+  %v = select i1 %zero, i64 4, i64 0
+  ret i64 %v
 }
 
 ; ── Calls of function values ─────────────────────────────────

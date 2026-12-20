@@ -12,6 +12,7 @@ import common.id
 import common.span
 import common.compose
 import common.map
+import common.builtins
 import front.meaning.types
 import front.meaning.symbols
 import front.meaning.declare
@@ -42,10 +43,17 @@ fn :: idem wrappers WordsHeld TFn Bool => [MFn]
       idem wrappers ws f True =  [idem wrapper ws f]
       idem wrappers _ _ False =  []
 
--- The places of the clauses of the variants of an `arch` function, in the order written.
-fn :: variant places Rows TFn => [Span]
+-- The variants of an `arch` function, in the order written: the place of its clauses, its processor
+-- and the number of groups it takes at once. A variant whose word names no processor is refused by
+-- the check (front/check/processors), and no program the check refuses is lowered.
+fn :: variant places Rows TFn => [(Span, Processor, Int)]
       variant places r f =  (decl at r (tfn_sym f)) ->
-        | Some d => (attr_variants (decl_attrs d)) map (v => variant_at v)
+        | Some d => flat ((attr_variants (decl_attrs d)) map (v => variant placed v))
+        | Nothing => []
+
+fn :: variant placed Variant => [(Span, Processor, Int)]
+      variant placed v =  (processor by word (variant_on v)) ->
+        | Some c => [(variant_at v, c, variant_by v)]
         | Nothing => []
 
 fn :: is idem Rows TFn => Bool

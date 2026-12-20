@@ -227,12 +227,39 @@ fn :: round Solve Known => Solve
 -- ── What the stage reads of the symbols ──
 fn :: known of Rows Signed => Out Known
       known of r sd =  (list type of r, row of type r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
-        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (picks of r) (mappings of r))
-        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] MapEmpty)
+        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (picks of r) (lanes of r) (regroups of r i) (mappings of r))
+        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] MapEmpty)
 
 -- The rows of `group picks`, each with the place of its list of positions.
 fn :: picks of Rows => [(Sym, Int)]
       picks of r =  (group picks) fold (acc wi => acc :: (pick rows r wi)) []
+
+-- The type of each lane of a group, with its bits (`group elements`).
+fn :: lanes of Rows => [(Type, Int)]
+      lanes of r =  (group elements) fold (acc w => acc :: (lane row r w)) []
+
+fn :: lane row Rows GroupWord => [(Type, Int)]
+      lane row r w =  (type of word r (gw_word w)) ->
+        | Some s => [(TCon s [], gw_bits w)]
+        | Nothing => []
+
+-- The rows of `group conversions`, each with the type of the lanes of the group it gives; i is the
+-- type of whole numbers, the lane of `u64`.
+fn :: regroups of Rows Type => [(Sym, Type)]
+      regroups of r i =  (group widths) fold (acc wt => acc :: (regroup rows r i wt)) []
+
+fn :: regroup rows Rows Type (String, RowType) => [(Sym, Type)]
+      regroup rows r i (w, t) =  (width lane r i t) ->
+        | Some l => (rows written r (group as name w)) map (s => (s, l))
+        | Nothing => []
+
+fn :: width lane Rows Type RowType => Maybe Type
+      width lane r i t =  t ->
+        | WInt => Some i
+        | WNamed n [] => (type of word r n) ->
+          | Some s => Some (TCon s [])
+          | Nothing => Nothing
+        | otherwise => Nothing
 
 fn :: pick rows Rows (String, Int) => [(Sym, Int)]
       pick rows r (w, i) =  (rows written r w) map (s => (s, i))

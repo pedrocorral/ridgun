@@ -46,7 +46,7 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- itself last (`RoundOf`: stage 8, 16 R12). The function value node n of function s makes where a
 -- step of several parameters is given one message (`PackedIn`), which opens the message: a name of
 -- its own, as the node has the number of the value it packs (FR-COMP-009 point 1).
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int | ForFunction MName Int MName Int | RoundOf MName
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -555,7 +555,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (LambdaIn s n) =  "{name s}/lambda{n}"
       mname text name (PackedIn s n) =  "{name s}/pack{n}"
       mname text name (IdemCode s) =  "{name s}/code"
-      mname text name (VariantOf s k) =  "{name s}/variant{k}"
+      mname text name (VariantOf s k _ _) =  "{name s}/variant{k}"
       mname text name (ForFunction g j m n) =  "{mname text name g}/for{j}.{n} {mname text name m}"
       mname text name (RoundOf g) =  "{mname text name g}/round"
 
@@ -1085,7 +1085,7 @@ fn :: name sym MName => Sym
         | LambdaIn s _ => s
         | PackedIn s _ => s
         | IdemCode s => s
-        | VariantOf s _ => s
+        | VariantOf s _ _ _ => s
         | ForFunction g _ _ _ => name sym g
         | RoundOf g => name sym g
 

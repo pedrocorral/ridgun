@@ -37,6 +37,7 @@ fn :: step Known Solve Constraint => Solve
         | Apply p f ps ts res => applied kn s c p f ps ts res
         | Widen p v w res => widened kn s c p v w res
         | OnTensor p t f => forked kn s c p t f
+        | Regroup p g w res => regrouped kn s c p g w res
 
 -- ── A node that waits on whether a type is a tensor ──
 -- One rule, once the type is known: a tensor, or no tensor, each with what the fork holds; a type
@@ -520,6 +521,33 @@ fn :: widened Known Solve Constraint Meta Type Type Type => Solve
         | TTuple _ => no width s p v
         | TVar _ => no width s p v
 
+-- ── A group seen at another width (FR-COMP-034 point 11) ──
+-- A conversion of widths keeps the bytes of the group it takes: of n lanes of a bits, n * a / b lanes
+-- of b bits. A group whose size is not known yet waits, also one whose type is a tensor that writes
+-- no sizes (`then shape` binds it again when a size is said); one that ends so keeps the type its row
+-- gives.
+fn :: regrouped Known Solve Constraint Meta Type Type Type => Solve
+      regrouped kn s c p g w res =  (find s g) ->
+        | TTensor ts el ((DimSize n):[]) => (lane of kn s el, lane of kn s w) ->
+          | (Some a, Some b) => equate s p res (TTensor ts w [DimSize ((n * a) / b)]) AsSize
+          | otherwise => s
+        | TTensor _ _ [] => (end meta s g) ->
+          | Some m => wait on s m c
+          | Nothing => s
+        | TMeta m => wait on s m c
+        | TError => s
+        | TTensor _ _ _ => s
+        | TCon _ _ => s
+        | TFun _ _ => s
+        | TTuple _ => s
+        | TVar _ => s
+
+-- The bits of a lane of a group of elements of type t (`kn_lanes`).
+fn :: lane of Known Solve Type => Maybe Int
+      lane of kn s t =  ((kn_lanes kn) filter (tb => (first of pair tb) == (find s t))) ->
+        | ((_, b):_) => Some b
+        | [] => Nothing
+
 -- A whole number type: one a tensor's element of it is read as `Int` (`kn_reads`).
 fn :: is whole Known Solve Type => Bool
       is whole kn s t =  list any (kn_reads kn) (en => read of type en == (find s t))
@@ -953,6 +981,7 @@ fn :: released Solve Constraint => Bool
         | Apply _ _ _ _ _ => False
         | Widen _ _ _ _ => False
         | OnTensor _ _ _ => False
+        | Regroup _ _ _ _ => False
 
 fn :: had one Solve (Constraint, Bool) => Solve
       had one s (c, open) =  (c, open) ->
@@ -1023,6 +1052,7 @@ fn :: still waits Known Solve Constraint => Solve
         | Apply p f _ ts res => apply left s p f ts res
         | Widen p a b res => undecided s p res [a, b]
         | OnTensor p t f => fork left kn s p t f
+        | Regroup _ _ _ _ => s
         | Elements p t res => undecided s p res [t]
         | Eq _ _ _ _ => s
         | In _ _ _ => s
@@ -1131,3 +1161,4 @@ fn :: held left Solve Constraint => Solve
         | Answers _ _ _ _ _ => s
         | Widen _ _ _ _ => s
         | OnTensor _ _ _ => s
+        | Regroup _ _ _ _ => s

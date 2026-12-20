@@ -33,64 +33,64 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `file module of` | 219 | The module a file is without a module line, by its number in the graph: 0 the prelude (`prelude module`), 1 the root, else the module of its stem (`free stem`, A45), or of its first module line. |  |
 | `free stem` | 241 | The first module of a stem no file has taken: the k-th file of a stem is `ModStem n k`, keyed `m n__k` from the second on (A45, E412). |  |
 | `lined start` | 229 | The words of the module line before the first declaration of a file; none when a declaration comes first. |  |
-| `enter module` | 220 | A `module ::` line: the walk goes on in its module; a line that names no module by words is said. |  |
-| `start module` | 225 | The module a file starts in, at the start of the file. |  |
-| `module at` | 230 | The module of a line: its row when the walk met it before, else a new row. |  |
+| `enter module` | 246 | A `module ::` line: the walk goes on in its module; a line that names no module by words is said. |  |
+| `start module` | 251 | The module a file starts in, at the start of the file. |  |
+| `module at` | 256 | The module of a line: its row when the walk met it before, else a new row. |  |
 | `module key` | 263 | The key of a module, by its name (the root has the empty name). |  |
 | `module words` | 272 | The words of a module: those written on its line, else its name (the stem of its file, A45); the root is `main`. |  |
-| `slots of words` | 250 | Each word a `Word` slot. |  |
-| `signature` | 258 | A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005 point 3; whether the clauses may be joined is told where their patterns are read, stage 4). |; 1.1.68.150: a template of a sign and words declares nothing (ASSUMPTIONS A116) |
-| `written words` | 267 | The marks of a template and all its words, marks counted. | 1.1.68.150 |
-| `marks among` | 273 | Whether a mark stands in a template beside other words. | 1.1.68.150 |
-| `signature row` | 276 | A new row for a signature, or the row of its template in the module, which it joins. |  |
-| `join signature` | 281 | A second signature of one template in one module: its item joins the row, and its processors the variants. |  |
-| `join clause` | 287 | A clause at the level of the file joins the signature before it. |  |
-| `written with` | 295 | What is written of a function with one more item, put first (the last written first). |  |
-| `slots template` | 302 | The template of a signature: its words, a number of the name as a word, a mark by its spelling, a hole for each type, of kind `Rest` for a type written `T...`; nothing when a mark is not in the table. | 1.1.68.79: `Rest` (the key and the template of 3d agree) |
-| `kind attrs` | 313 | The facts of a signature by its kind: `idem`; `arch` with the processors its clauses name. |  |
-| `arch variants` | 320 | The clauses written for one processor: `twice a on x64 = …` is the variant `x64`. |; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
-| `processor of` | 327 | The processor a variant of `arch` names, read by `variant split`. | 1.1.68.81: `by n` too, one rule with stage 4; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
-| `row parts` | 332 | The items of a clause's row, side by side. | 1.1.68.81 |
-| `items of decl` | 338 | The items of a clause's row that the template of its symbol reads: all of them, but the head of the variant at the end of a clause of `arch`. | 1.1.68.81 |
-| `without variant` | 343 | The items of a row without the head of a variant at its end. | 1.1.68.81 |
-| `variant split` | 349 | The items of a row without the head of a variant at its end (`on x64`, `on x64 by 2`), and the processor it names (ASSUMPTIONS A96). | 1.1.68.81; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
-| `variant at end` | 352 | The head of a variant read from the end of the row: the number of groups, then the processor. | 1.1.68.81; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
-| `processor named` | 360 | The processor and the word before it, at the end of a row read from its end. | 1.1.68.81; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
-| `type declared` | 370 | A type: `expand type` declares its parts for the type it names; a name of one capital letter is said (`word class` of the lexer: a variable letter) and makes no row; else `new type`. |  |
-| `letter named` | 402 | The diagnostic of a type or constructor named with one capital letter. |   |
-| `new type` | 405 | A type that is not `expand`: a diagnostic when its module has one of its name (ADR-0031 rule 6), else its row and those of its parts. |  |
-| `record ctor` | 421 | The constructor of a record: one row of kind constructor with the word of its type, writing the rows of its fields (`WrittenRecord`), which the declaration made just before it; none for a type of variants. |  |
-| `syms from` | 426 | The rows from k to n - 1: the fields a type declaration made. |   |
-| `second type` | 432 | ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first. |  |
-| `is expand` | 437 | Whether the words before `type` hold `expand`. |  |
-| `is opaque` | 442 | Whether the words before `type` hold `opaque`. |  |
-| `PartKind` | 448 | One declaration writes variants or fields; its first part says which. |  |
-| `part kind of` | 450 | Variants or fields, as the first part says. |  |
-| `parts of owner` | 456 | The parts of a type: a constructor or a field each, with the owner; a part of the other kind than the first is said, and makes no row. |  |
-| `part of owner` | 459 | A part of a type: a variant, a constructor row; a field, a field row with `mut` when written; a field spelled with a word that names nothing is said (`unbindable`); a part of the other kind than the first is said and makes no row. | 1.1.68.116: keyword fields said |
-| `mixed parts` | 469 | The diagnostic of a part of the other kind than the first. |  |
-| `part row` | 473 | A variant that could not be read has no name: the parser said it. |  |
-| `writes mut` | 477 | Whether the words before a field hold `mut`. |  |
-| `builtin rows` | 488 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, the built-in functions, each a row of the registry (common/builtins), then the operators of the grammar that act on the world (`world op rows`), and last the rows of the forms of the grammar (`forms of rows`). | 1.1.68.79: the functions whose last parameter takes the rest, after the operators; 1.1.68.105: the rows of a text with code, last; 1.1.68.147: `out`, after the rests; 1.1.68.151: then the instructions of the processors (`cpu instruction rows`) |
+| `slots of words` | 279 | Each word a `Word` slot. |  |
+| `signature` | 287 | A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005 point 3; whether the clauses may be joined is told where their patterns are read, stage 4). |; 1.1.68.150: a template of a sign and words declares nothing (ASSUMPTIONS A116) |
+| `written words` | 296 | The marks of a template and all its words, marks counted. | 1.1.68.150 |
+| `marks among` | 302 | Whether a mark stands in a template beside other words. | 1.1.68.150 |
+| `signature row` | 305 | A new row for a signature, or the row of its template in the module, which it joins. |  |
+| `join signature` | 310 | A second signature of one template in one module: its item joins the row, and its processors the variants. |  |
+| `join clause` | 316 | A clause at the level of the file joins the signature before it. |  |
+| `written with` | 324 | What is written of a function with one more item, put first (the last written first). |  |
+| `slots template` | 331 | The template of a signature: its words, a number of the name as a word, a mark by its spelling, a hole for each type, of kind `Rest` for a type written `T...`; nothing when a mark is not in the table. | 1.1.68.79: `Rest` (the key and the template of 3d agree) |
+| `kind attrs` | 342 | The facts of a signature by its kind: `idem`; `arch` with the processors its clauses name. |  |
+| `arch variants` | 349 | The clauses written for one processor: `twice a on x64 = …` is the variant `x64`. |; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
+| `processor of` | 356 | The processor a variant of `arch` names, read by `variant split`. | 1.1.68.81: `by n` too, one rule with stage 4; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
+| `row parts` | 361 | The items of a clause's row, side by side. | 1.1.68.81 |
+| `items of decl` | 367 | The items of a clause's row that the template of its symbol reads: all of them, but the head of the variant at the end of a clause of `arch`. | 1.1.68.81 |
+| `without variant` | 372 | The items of a row without the head of a variant at its end. | 1.1.68.81 |
+| `variant split` | 378 | The items of a row without the head of a variant at its end (`on x64`, `on x64 by 2`), and the processor it names (ASSUMPTIONS A96). | 1.1.68.81; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
+| `variant at end` | 381 | The head of a variant read from the end of the row: the number of groups, then the processor. | 1.1.68.81; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
+| `processor named` | 389 | The processor and the word before it, at the end of a row read from its end. | 1.1.68.81; 1.1.68.150: with the number of elements a step takes (`by n`, 1 when not written) |
+| `type declared` | 399 | A type: `expand type` declares its parts for the type it names; a name of one capital letter is said (`word class` of the lexer: a variable letter) and makes no row; else `new type`. |  |
+| `letter named` | 431 | The diagnostic of a type or constructor named with one capital letter. |   |
+| `new type` | 434 | A type that is not `expand`: a diagnostic when its module has one of its name (ADR-0031 rule 6), else its row and those of its parts. |  |
+| `record ctor` | 450 | The constructor of a record: one row of kind constructor with the word of its type, writing the rows of its fields (`WrittenRecord`), which the declaration made just before it; none for a type of variants. |  |
+| `syms from` | 455 | The rows from k to n - 1: the fields a type declaration made. |   |
+| `second type` | 461 | ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first. |  |
+| `is expand` | 466 | Whether the words before `type` hold `expand`. |  |
+| `is opaque` | 471 | Whether the words before `type` hold `opaque`. |  |
+| `PartKind` | 477 | One declaration writes variants or fields; its first part says which. |  |
+| `part kind of` | 479 | Variants or fields, as the first part says. |  |
+| `parts of owner` | 485 | The parts of a type: a constructor or a field each, with the owner; a part of the other kind than the first is said, and makes no row. |  |
+| `part of owner` | 488 | A part of a type: a variant, a constructor row; a field, a field row with `mut` when written; a field spelled with a word that names nothing is said (`unbindable`); a part of the other kind than the first is said and makes no row. | 1.1.68.116: keyword fields said |
+| `mixed parts` | 498 | The diagnostic of a part of the other kind than the first. |  |
+| `part row` | 502 | A variant that could not be read has no name: the parser said it. |  |
+| `writes mut` | 506 | Whether the words before a field hold `mut`. |  |
+| `builtin rows` | 517 | Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists (`list type word`, 1.1.68.68, A67), the constructors of `Bool`, the built-in functions, each a row of the registry (common/builtins), then the operators of the grammar that act on the world (`world op rows`), and last the rows of the forms of the grammar (`forms of rows`). | 1.1.68.79: the functions whose last parameter takes the rest, after the operators; 1.1.68.105: the rows of a text with code, last; 1.1.68.147: `out`, after the rests; 1.1.68.151: then the instructions of the processors (`cpu instruction rows`) |
 | `written builtin`, `written name` | 31 | The row of the registry a declaration is written by (`WrittenRow`), and its name, when it is one; every constructor of `Written` named. | The one place a stage asks whether a declaration is a row. |
 | `registry decls`, `registry decl` | 430 | Each row of the registry (common/builtins, `registry rows`), numbered in its order: a name by its template, the words of its name then a hole for each operand, or a slot for each piece; a form of the grammar has no words, so no template enters the trie and no name reaches it, and stage 4 finds it by its key (`form key`). |
-| `form row key` | 513 | The key of such a row: of the kind `r`, which no declaration of a source has, so no program name meets it. | 1.1.68.105; renamed 1.1.68.142 |
-| `TypeForm` | 521 | Whether a type is written with a shape (`Tensor[U8 * 4]`, FR-COMP-010): `FormShaped` or `FormPlain`, a fact of the row of the type (`WrittenType`), the one home that 3d and stage 4 read. | 1.1.68.102 |
-| `registry form` | 526 | The form of a type of the registry, read once where its row is made from the meaning the registry gives its word: a tensor is shaped, any other type plain. A type of a source is plain whatever its name (ASSUMPTIONS A106). | 1.1.68.102 |
-| `nowhere` | 545 | The place of a row of the registry: no file holds it. |  |
-| `builtin type row` | 549 | A type of the registry: its parameters as the registry writes them (`TypeRow`), read there once, and the spelling of its row and its form (`WrittenType params (Some name) (registry form name)`); a primitive type, a type the registry declares with no definition and the type of lists write none. |  |
-| `builtin typedef` | 552 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |
-| `builtin variant` | 559 | A constructor of a declared built-in type (`CtorRow`), or a member (`MemberRow`), which makes a constructor of its word owned by the union, as a source writes a member (FR-COMP-005 point 4). |  |
-| `undeclared ctor` | 564 | The constructors of an undeclared built-in type (`undeclared ctors`), owned by its row: `Tensor _` of the type `Tensor`. | 1.1.68.102, ASSUMPTIONS A106 |
-| `builtin prim ctor` | 570 | `True` and `False`: constructors of the primitive type `Bool`. |  |
-| `operator slots` | 577 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. The pipe and `as` are forms and have none (1.1.68.128). | 1.1.68.71 |
-| `is operator template` | 586 | Whether a template is an operator's: one word, the spelling of an operator, placed as that operator's template places it (the built-in `_ + _`, an overload `op :: Vec + Vec`); `mask xor _ _` is a name. | 1.1.68.71 |
-| `operator placed` | 591 | Whether a template is the one of an operator found by its word. | 1.1.68.71 |
-| `slot words` | 595 | The words of a template, in order. | 1.1.68.71 |
-| `operand holes` | 602 | n holes. |  |
-| `piece slot` | 608 | The slot of a piece of a template: a word; a hole for an operand; a `Pack` for the hole that takes several operands; the hole of kind `Rest`. |
-| `registry fn row` | 617 | A built-in function is row k of the registry, its declaration keeping how it takes each operand (`WrittenRow`). A template the registry gives twice is a fault of the registry. |  |
-| `row body` | 625 | The body of row k: the operation of its row (`BodyRow`), or a map of a tensor (`BodyMap`, with where it writes and whether on several threads), as its row says how it is carried out. |  |
+| `form row key` | 542 | The key of such a row: of the kind `r`, which no declaration of a source has, so no program name meets it. | 1.1.68.105; renamed 1.1.68.142 |
+| `TypeForm` | 550 | Whether a type is written with a shape (`Tensor[U8 * 4]`, FR-COMP-010): `FormShaped` or `FormPlain`, a fact of the row of the type (`WrittenType`), the one home that 3d and stage 4 read. | 1.1.68.102 |
+| `registry form` | 555 | The form of a type of the registry, read once where its row is made from the meaning the registry gives its word: a tensor is shaped, any other type plain. A type of a source is plain whatever its name (ASSUMPTIONS A106). | 1.1.68.102 |
+| `nowhere` | 574 | The place of a row of the registry: no file holds it. |  |
+| `builtin type row` | 578 | A type of the registry: its parameters as the registry writes them (`TypeRow`), read there once, and the spelling of its row and its form (`WrittenType params (Some name) (registry form name)`); a primitive type, a type the registry declares with no definition and the type of lists write none. |  |
+| `builtin typedef` | 581 | A declared built-in type (`builtin typedefs`): its row, then one for each constructor, owned by it. |  |
+| `builtin variant` | 588 | A constructor of a declared built-in type (`CtorRow`), or a member (`MemberRow`), which makes a constructor of its word owned by the union, as a source writes a member (FR-COMP-005 point 4). |  |
+| `undeclared ctor` | 593 | The constructors of an undeclared built-in type (`undeclared ctors`), owned by its row: `Tensor _` of the type `Tensor`. | 1.1.68.102, ASSUMPTIONS A106 |
+| `builtin prim ctor` | 599 | `True` and `False`: constructors of the primitive type `Bool`. |  |
+| `operator slots` | 606 | The template of an operator: its word between two holes, or before its one hole when it stands before its operand (`not _`); none for the pipe, a form of the language. The pipe and `as` are forms and have none (1.1.68.128). | 1.1.68.71 |
+| `is operator template` | 615 | Whether a template is an operator's: one word, the spelling of an operator, placed as that operator's template places it (the built-in `_ + _`, an overload `op :: Vec + Vec`); `mask xor _ _` is a name. | 1.1.68.71 |
+| `operator placed` | 620 | Whether a template is the one of an operator found by its word. | 1.1.68.71 |
+| `slot words` | 624 | The words of a template, in order. | 1.1.68.71 |
+| `operand holes` | 631 | n holes. |  |
+| `piece slot` | 637 | The slot of a piece of a template: a word; a hole for an operand; a `Pack` for the hole that takes several operands; the hole of kind `Rest`. |
+| `registry fn row` | 646 | A built-in function is row k of the registry, its declaration keeping how it takes each operand (`WrittenRow`). A template the registry gives twice is a fault of the registry. |  |
+| `row body` | 654 | The body of row k: the operation of its row (`BodyRow`), or a map of a tensor (`BodyMap`, with where it writes and whether on several threads), as its row says how it is carried out. |  |
 
 ## The row a symbol is carried out by
 

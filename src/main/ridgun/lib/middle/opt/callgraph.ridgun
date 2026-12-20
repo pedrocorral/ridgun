@@ -34,7 +34,7 @@ fn :: mname key MName => Int
         | LambdaIn s n => hashed [2, sym number s, n]
         | PackedIn s n => hashed [7, sym number s, n]
         | IdemCode s => hashed [3, sym number s]
-        | VariantOf s k => hashed [4, sym number s, k]
+        | VariantOf s k _ _ => variant key s k
         | ForFunction g j m n => hashed [5, mname key g, j, mname key m, n]
         | RoundOf g => hashed [6, mname key g]
 
@@ -152,14 +152,23 @@ fn :: processor variants MProgram MName => [Int]
         | LambdaIn _ _ => []
         | PackedIn _ _ => []
         | IdemCode _ => []
-        | VariantOf _ _ => []
+        | VariantOf _ _ _ _ => []
         | ForFunction _ _ _ _ => []
         | RoundOf _ => []
 
 fn :: variants from MProgram Sym Int => [Int]
-      variants from p s k =  (number of p (VariantOf s k)) ->
-        | Some j => [j] :: (variants from p s (k + 1))
-        | Nothing => []
+      variants from p s k =  ((key map group (mp_names p) (variant key s k)) filter (nk => variant numbered nk s k)) ->
+        | ((_, j):_) => [j] :: (variants from p s (k + 1))
+        | [] => []
+
+-- The key of the name of variant k of the function of symbol s, whatever its processor and width.
+fn :: variant key Sym Int => Int
+      variant key s k =  hashed [4, sym number s, k]
+
+fn :: variant numbered (MName, Int) Sym Int => Bool
+      variant numbered (n, _) s k =  n ->
+        | VariantOf t i _ _ => t == s and i == k
+        | otherwise => False
 
 -- The program with the body of function k replaced.
 fn :: body replaced MProgram Int MFn => MProgram

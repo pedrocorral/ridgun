@@ -1170,28 +1170,64 @@ define i64 @__rg_pal_arch_value() {
 }
 
 ; ── The processor ────────────────────────────────────────────
-@rg_cpu_cached = internal global i64 0
+@rg_cpu_words = internal global [3 x i64] zeroinitializer
+@rg_cpu_known = internal global i64 0
 @rg_cpu_key = private constant [11 x i8] c"RIDGUN_CPU="
 
-; The version of the code of the loops over elements the processor runs (FR-COMP-031 point 8),
-; numbered as the levels of x86-64: 4 with AVX-512 (F, DQ, BW, VL) and the system keeping its
-; registers, 3 with AVX2, BMI1, BMI2, FMA, PCLMULQDQ, POPCNT and SSE4.2 and the system keeping the
-; registers of AVX, else 2, the plain version. `RIDGUN_CPU=n` in the environment, n from 2 to 4,
-; keeps it at n or below. Found once.
-define i64 @__rg_pal_cpu_level() {
+; cpu word (w): word w of the features of the processor, found once (common/target, `FeatureMask`).
+; Word 0: bit 0 when the variants of `arch` functions may run, and bit k for each level k the code
+; of the loops over elements may run (FR-COMP-031 point 8), numbered as the levels of x86-64: 2
+; always, 3 with AVX2, BMI1, BMI2, FMA, PCLMULQDQ, POPCNT and SSE4.2 and the system keeping the
+; registers of AVX, 4 with AVX-512 (F, DQ, BW, VL) and the system keeping its registers. Word 1:
+; `cpuid` leaf 1 ecx; word 2: leaf 7 ebx (0 on a processor whose highest leaf is below 7).
+; `RIDGUN_CPU=n` in the environment, n from 2 to 4, keeps the levels at n or below; at 2, no variant
+; runs and words 1 and 2 are 0 (FR-COMP-034 point 4). A word past 2 is 0.
+define i64 @__rg_pal_cpu_word(i64 %w) {
 entry:
-  %c = load i64, ptr @rg_cpu_cached, align 8
-  %known = icmp ne i64 %c, 0
-  br i1 %known, label %done, label %find
-done:
-  ret i64 %c
+  %k = load i64, ptr @rg_cpu_known, align 8
+  %known = icmp ne i64 %k, 0
+  br i1 %known, label %read, label %find
 find:
   %hw = call i64 @rg_cpu_found()
   %cap = call i64 @rg_cpu_env_cap()
   %lt = icmp slt i64 %cap, %hw
   %l = select i1 %lt, i64 %cap, i64 %hw
-  store i64 %l, ptr @rg_cpu_cached, align 8
-  ret i64 %l
+  %l1 = add i64 %l, 1
+  %top = shl i64 1, %l1
+  %below = sub i64 %top, 1
+  %levels = and i64 %below, -4
+  %on = icmp sge i64 %cap, 3
+  %vbit = zext i1 %on to i64
+  %w0 = or i64 %levels, %vbit
+  %r0 = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx}"(i32 0, i32 0)
+  %most = extractvalue { i32, i32, i32, i32 } %r0, 0
+  %r1 = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx}"(i32 1, i32 0)
+  %c1 = extractvalue { i32, i32, i32, i32 } %r1, 2
+  %r7 = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx}"(i32 7, i32 0)
+  %b7 = extractvalue { i32, i32, i32, i32 } %r7, 1
+  %has7 = icmp uge i32 %most, 7
+  %e1 = zext i32 %c1 to i64
+  %e7 = zext i32 %b7 to i64
+  %g7 = select i1 %has7, i64 %e7, i64 0
+  %w1 = select i1 %on, i64 %e1, i64 0
+  %w2 = select i1 %on, i64 %g7, i64 0
+  %p0 = getelementptr inbounds [3 x i64], ptr @rg_cpu_words, i64 0, i64 0
+  %p1 = getelementptr inbounds [3 x i64], ptr @rg_cpu_words, i64 0, i64 1
+  %p2 = getelementptr inbounds [3 x i64], ptr @rg_cpu_words, i64 0, i64 2
+  store i64 %w0, ptr %p0, align 8
+  store i64 %w1, ptr %p1, align 8
+  store i64 %w2, ptr %p2, align 8
+  store i64 1, ptr @rg_cpu_known, align 8
+  br label %read
+read:
+  %in = icmp ult i64 %w, 3
+  br i1 %in, label %get, label %none
+get:
+  %p = getelementptr inbounds [3 x i64], ptr @rg_cpu_words, i64 0, i64 %w
+  %v = load i64, ptr %p, align 8
+  ret i64 %v
+none:
+  ret i64 0
 }
 
 ; processors (): how many processors the process may use, read from the system: the processors of

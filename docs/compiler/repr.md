@@ -82,4 +82,9 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `number bits offset` | repr.ridgun | 181 | — |
+| `int tag shift` | repr.ridgun | 31 | The places the value of an Int is moved up by in its word: the word shifted down by them, with its sign, is the value. |
+| `number bits offset` | repr.ridgun | 186 | — |
+
+## The place of the value of an Int in its word
+
+**Why.** An Int n is the word 2n + 1: its value is the word shifted down by `int tag shift`, with its sign. `int word` writes the word by it and the definition of an instruction reads the value of an immediate by it (back/gen/llvm, `key line`), so the two agree from one home. Not chosen: the shift written as a number where it is read (a fact of the words in a second home).

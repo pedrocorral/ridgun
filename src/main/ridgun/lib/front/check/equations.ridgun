@@ -33,7 +33,7 @@ import front.check.unify
 -- a tensor (`elements listed`);
 -- the members of each union, by the union; the types some member holds; how each map of the
 -- registry maps (`kn_maps`).
-type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_picks: [(Sym, Int)], kn_maps: KeyMap Int Mapping
+type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_picks: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_maps: KeyMap Int Mapping
 
 -- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
 type Want = Returned Type | Wanted Type | Free
@@ -594,7 +594,7 @@ fn :: call equations Known NExpr Callee [NExpr] => [Constraint]
           types = args map (a => node type a)
           (map of kn c) ->
             | Some (s, mp) => [OnTensor p (list nth or types (mapping_over mp) TError) (ForkMap (MapForm s cands argps types (node type n) (mapping_gives mp) (mapping_over mp) (mapping_fn mp) (marks of (list nth or args (mapping_over mp) n)) (whole of (list nth or args (mapping_over mp) n)) (TMeta (Within (nx_id n) 2 0))))]
-            | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args)
+            | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args) :: (regrouped size kn n c args)
 
 -- The map of the registry a callee is, with its `Mapping`, if it is one.
 fn :: map of Known Callee => Maybe (Sym, Mapping)
@@ -707,6 +707,12 @@ fn :: picked by Known NExpr Sym [NExpr] (Sym, Int) => [Constraint]
 fn :: picked from [NKind] Known NExpr => [Constraint]
       picked from ((NList (e:es)):_) kn n =  [Eq (At (nx_id n) 0) (node type n) (TTensor (kn_tensor kn) (TMeta (Within (nx_id n) 1 0)) [DimSize (list len (e:es))]) AsSize]
       picked from _ _ _ =  []
+
+-- A group seen at another width (`group conversions`) keeps the bytes of the group it takes: the
+-- size of the group it gives is said once that of its argument is known (`Regroup`).
+fn :: regrouped size Known NExpr Callee [NExpr] => [Constraint]
+      regrouped size kn n (CallOne f) (x:[]) =  ((kn_regroups kn) filter (sw => (first of pair sw) == f)) map (sw => Regroup (At (nx_id n) 0) (node type x) (second of pair sw) (node type n))
+      regrouped size _ _ _ _ =  []
 
 -- The agent form a callee is, if it is one.
 fn :: maker of Known Callee => Maybe Maker

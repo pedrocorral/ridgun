@@ -24,7 +24,12 @@ fn :: int tag mask => Int
       int tag mask =  word bit int tag bit
 
 fn :: int word Int => Int
-      int word n =  (n * 2) + int tag mask
+      int word n =  (n shl int tag shift) + int tag mask
+
+-- The places the value of an Int is moved up by in its word: the word shifted down by them, with its
+-- sign, is the value.
+fn :: int tag shift => Int
+      int tag shift =  1
 
 -- Every bit but the tag: the complement of an Int keeps its tag (`not` of an Int).
 fn :: int not mask => Int
