@@ -155,10 +155,28 @@ type MLoop = space: [MAtom]                    -- the size of each index
   becomes a `Loop` in the copy made for the kind (16, R17), not before.
 - **One table of scalar operations** (`ScalarOp`: what it takes, what it gives for each element kind).
   The verifier, the kind rules, the printer and each back end fold over it. Nobody restates it.
+- **An index the result lacks is folded.** The place of `out` names the indices of the space it
+  uses. An index of the space that the place lacks is folded by a `ReduceOp`: the element of
+  `out` starts at the value that leaves the operation as it is (0 for a sum), and each place of
+  that index adds to it, in the order of that index. `Fold op` is the case where the place has
+  no index: one number from all. So a product at letters (FR-COMP-010 point 2: a letter of an
+  operand that the result lacks is summed) is a `Loop`, made by the lowering like any `Each`: the
+  space is the letters, each operand is a read at its letters, the body is their product, `out`
+  is at the letters of the result with the sum. It is so for any number of operands and of
+  letters, and there is no routine of the runtime for a product. The sum of an element is in the
+  order of the folded index whatever the order of the others (16, R10), so every target gives the
+  same bits, for a `Real` too. Decided on 2026-12-20 by the design session (FINDINGS E529): the
+  product was a call of a routine that read each element through its letters at run time,
+  20 to 33 times the time of the compiler before for two matrices of 400 and of 800, so 16 §4
+  did not hold. Not taken: a form of M for a product, read by its own pass (a second kind of
+  loop: no version by level, no joining, nothing R10 orders); a quick path for two axes beside
+  the routine, as the compiler before had (law 4).
 - **Joining.** Two `Loop`s in a row over the same space, where the second reads what the first makes
   at the same indices, become one: the bodies are put end to end and the read becomes a variable.
   This keeps the invariant that exists today: element `i` of every input is read before element `i`
-  of any result is written.
+  of any result is written. Two loops are in a row also when what stands between them can wait:
+  a statement that cannot act, or a count, goes after the loops when the loop past it reads
+  nothing it makes and writes in place nothing it reads (FINDINGS E527).
 - **Writing in place.** A loop whose `out` is `Into t` and that reads `t` at other indices, or reads
   another tensor that may be the same memory, is legal only if they are apart. That is asked at run
   time once (`Prim Apart`), with the loops as written on the other branch: a `Switch` in M. On that

@@ -88,7 +88,9 @@ generator writes `!invariant.load` and `noalias` from those two facts and from n
 
 **R10. The order of the indices of a loop.** In an `MLoop` with more than one index, the innermost is
 the index that the most reads step by one. The operation of a loop is chosen outside it: the body
-holds no choice of operation (06, the table of `ScalarOp`).
+holds no choice of operation (06, the table of `ScalarOp`). The place of `out` counts as a read
+here. An index that `out` folds (06) keeps its own order in the sum of each element wherever it
+stands among the others, so the order of the indices changes the time, never the result.
 
 **R11. No rule.** The catalog's `OPT-006` was a hash built into the compiler that was given the
 pieces of a concatenation. SHA-256 is code of the crypto library since 1.0.56 (FR-COMP-022,
@@ -532,7 +534,7 @@ of `layout function`.
 | OPT-009 the frame in registers; direct calls in tensor maps | R8; R7 | R8, R7 |
 | OPT-010 loads hoisted; fresh memory | R9 | R9 |
 | OPT-011 rows and columns copied by the machine | each form is one `Prim` or one entry; the selector of the target | 06, 14 |
-| OPT-012 vector loops; matrix product in cache order | `MLoop` with the table of `ScalarOp`; R10 | 06 loops, R10 |
+| OPT-012 vector loops; matrix product in cache order | `MLoop` with the table of `ScalarOp`; a product at letters is a `Loop` whose `out` folds the indices its place lacks (06); R10 gives the order | 06 loops, R10 |
 | OPT-013 arguments in registers | R8 | R8 |
 | OPT-014 `map`, `filter`, `fold` with a known function | R7 | R7 |
 | OPT-015 a tail-call loop in registers | R1 and R8: a self tail call is `Again` with the parameters set | 07, R8 |
