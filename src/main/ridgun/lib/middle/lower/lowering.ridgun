@@ -385,6 +385,7 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (VersionOf _ _) =  False
       unit operation _ _ (ForKinds _ _) =  False
       unit operation _ _ (RowOf _) =  False
+      unit operation _ _ (RowsOf _ _ _) =  False
       unit operation _ _ (ForForms _ _) =  False
 
 fn :: is arch Rows TFn => Bool

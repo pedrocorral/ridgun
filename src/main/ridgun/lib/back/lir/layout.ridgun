@@ -628,6 +628,8 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Prim (RowOp k _) xs and (row region k) != Nothing => region row words ly fs n t k xs dst
         | Prim (RowOp k ts) xs => prim words ly fs n k ts xs dst
         | Prim (FeaturesHeld m) _ => (feature words m (slot or next dst n), n + 1)
+        | Prim Apart (a:b:[]) => (apart words (operand of ly fs a) (operand of ly fs b) (slot or next dst n), n + 1)
+        | Prim Apart _ => ([Fault "a test of two tensors apart is not given two"], n)
         | Loop lp => loop words ly fs n lp dst
         | Make s xs => make words ly fs n s xs dst
         | MakeTuple xs => block words n (header word tuple heap tag (list len xs) 0) [] (tuple words (list len xs)) (k => tuple part offset k) (words of atoms ly fs xs) dst
@@ -1853,6 +1855,11 @@ fn :: lane word LayEnv FnSlots MElem Int MAtom => [LStmt] LOperand
 -- its bits of the mask, their test, the truth word.
 fn :: feature words FeatureMask Int => [LStmt]
       feature words m d =  [Set d RecordHere, Set d (Load (Fixed EveryValue) (LAddr (FromSlot d) (record features offset + (word bytes * (mask_word m))))), Set d (worded BitAnd (FromSlot d) (Imm (mask_bits m))), Set d (Compared IsEq (FromSlot d) (Imm (mask_bits m))), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
+
+-- Whether the values a and b are two blocks, into d as a truth word (06 Joining: one compare before
+-- the loop).
+fn :: apart words LOperand LOperand Int => [LStmt]
+      apart words a b d =  [Set d (Compared IsNe a b), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
 
 fn :: record words Int Int => [LStmt]
       record words off d =  [Set d RecordHere, Set d (Load Changing (LAddr (FromSlot d) off)), Set d (Compared IsEq (FromSlot d) (Imm 0)), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]

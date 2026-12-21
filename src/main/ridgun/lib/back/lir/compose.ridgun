@@ -117,6 +117,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | VersionOf g fs => VersionOf (mname renamed r keys g) fs
         | ForKinds g ks => ForKinds (mname renamed r keys g) ks
         | RowOf g => RowOf (mname renamed r keys g)
+        | RowsOf g fs n => RowsOf (mname renamed r keys g) fs n
         | ForForms g fs => ForForms (mname renamed r keys g) fs
 
 -- The name of a constructor block of the pool points at the entry of its name text.

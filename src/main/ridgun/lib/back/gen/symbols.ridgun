@@ -53,6 +53,7 @@ fn :: mname code MName => String
         | ValueOf g => "w" + (mname code g)
         | VersionOf g fs => "u" + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
         | RowOf g => "t" + (mname code g)
+        | RowsOf g fs n => "g{n}." + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
         | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{kind code (second of pair kp)}")) "_") + "." + (mname code g)
         | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 

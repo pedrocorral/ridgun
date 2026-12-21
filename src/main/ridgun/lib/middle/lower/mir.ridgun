@@ -66,13 +66,16 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- operations opened into the copy later are sent by it and the back end writes the copy for the
 -- widest level it holds. The round of one row a turn of a version's round written to take several
 -- rows a turn (`RowOf m`: stage 8, 16 R18, `wide turns`): the body of m as it was, which the turn
--- goes on in when fewer rows are left than a turn takes; it is written for the set of m. The copy of a
+-- goes on in when fewer rows are left than a turn takes; it is written for the set of m. The copy of
+-- an operation for g rows (`RowsOf m fs g`: stage 8, 16 R18, `wide turns`): the code a version for
+-- set fs runs for a call of m, written for the g rows of a turn side by side, one for each operation,
+-- set and g; a turn of g rows calls it once. The copy of a
 -- function written for every element type, with the kind each listed variable of its signature
 -- stands for put in its place (`ForKinds m ks`: stage 8, 16 R17), one for each callee and kinds a
 -- call fixes. The copy of a function given a region made in view, for the form of each such region
 -- by the place of its parameter (`ForForms m fs`: stage 8, 16 R16): in it the parts of the region are
 -- parameters, and the region is made again from them at the start of its body.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName | ForForms MName [(Int, [AxisWay])]
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])]
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -164,8 +167,10 @@ type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | Lan
 -- An operation written in place: row k of the registry the back end writes inline, with how the
 -- call takes each operand (16 R3); or whether the processor has every feature of a mask, read from
 -- the words the start found, which never change (`FeaturesHeld`: one load, a mask and a compare,
--- the choice of a version, 16 R18 and R9).
-type PrimOp = RowOp Int [CallTake] | FeaturesHeld FeatureMask
+-- the choice of a version, 16 R18 and R9); or whether two tensors are apart, not one block (`Apart`:
+-- the two values compared once, before a loop joined from loops that read and write them, 06
+-- Joining; known at build time of a block the body made, 16 R13).
+type PrimOp = RowOp Int [CallTake] | FeaturesHeld FeatureMask | Apart
 
 -- How a call of a row takes an operand: it reads it (`OperandRead`), its entry takes the holder the
 -- code gives it (`OperandGiven`), or its entry takes a holder made where the entry is called while
@@ -711,6 +716,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (ValueOf g) =  "{mname text name g}/value"
       mname text name (VersionOf g fs) =  "{mname text name g}/for {set named fs}"
       mname text name (RowOf g) =  "{mname text name g}/row"
+      mname text name (RowsOf g _ n) =  "{mname text name g}/rows {n}"
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
       mname text name (ForForms g fs) =  "{mname text name g}/forms" + (str join (fs map (kf => form fixed text kf)) ",")
 
@@ -781,6 +787,7 @@ fn :: set written for MName => Maybe [FeatureMask]
         | ForKinds g _ => set written for g
         | ForForms g _ => set written for g
         | RowOf g => set written for g
+        | RowsOf _ fs _ => Some fs
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
         | PackedIn _ _ => Nothing
@@ -890,6 +897,7 @@ fn :: rhs text (Sym => String) MRhs => String
         | Call c xs => "call {mcallee text name c} [{atoms text xs}]"
         | Prim (RowOp k ts) xs => "prim{k}{reused text ts 0} [{atoms text xs}]"
         | Prim (FeaturesHeld m) _ => "features held {mask_word m} {mask_bits m}"
+        | Prim Apart xs => "apart [{atoms text xs}]"
         | Loop lp => loop text lp
         | Make s xs => "make {name s} [{atoms text xs}]"
         | MakeTuple xs => "tuple [{atoms text xs}]"
@@ -1528,4 +1536,5 @@ fn :: name sym MName => Sym
         | ForKinds g _ => name sym g
         | ForForms g _ => name sym g
         | RowOf g => name sym g
+        | RowsOf g _ _ => name sym g
 

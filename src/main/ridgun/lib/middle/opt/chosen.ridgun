@@ -92,12 +92,8 @@ fn :: variant sets MProgram MName => [[FeatureMask]]
 fn :: sets chosen [[FeatureMask]] [[FeatureMask]] => [[FeatureMask]]
       sets chosen [] kept =  kept
       sets chosen (fs:rest) kept =
-        | list any kept (ks => masks within ks fs) => sets chosen rest kept
+        | list any kept (ks => needs within ks fs) => sets chosen rest kept
         | otherwise => sets chosen rest (kept :: [fs])
-
--- Whether every mask of set ks is held by set fs.
-fn :: masks within [FeatureMask] [FeatureMask] => Bool
-      masks within ks fs =  list every ks (k => needs within [k] fs)
 
 -- A round with its sets: as it is with one set or none; else a copy for each set, added to the
 -- program, and the round the choice of them.

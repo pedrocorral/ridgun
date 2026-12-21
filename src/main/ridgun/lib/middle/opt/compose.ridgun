@@ -71,7 +71,7 @@ fn :: group code laned MProgram (Sym => Int) => MProgram
 -- the identities make a function smaller. The identities are applied after the copies too: a
 -- function value a copy no longer reads is not made, whether or not another round follows.
 fn :: open calls MProgram (Sym => Int) RTarget => MProgram
-      open calls p arity tg =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => versions given x tg) -> (x => wide turns x tg) -> (x => simplified program x arity)) by (q => program key q)
+      open calls p arity tg =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => versions given x tg) -> (x => wide turns x tg arity) -> (x => simplified program x arity)) by (q => program key q)
 
 -- Every function with its holders, the modes of the parameters read from the whole program; then
 -- the values the build knows to have one holder (16 R13).

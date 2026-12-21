@@ -1,0 +1,31 @@
+-- @tests TS-COMP-031
+-- aspect: result, speed, neighbours
+-- case: a round over the rows of a tensor whose operation has no variant `by` takes as many rows a turn as the target keeps in flight and the rest by halves; ten rows and seven rows give what one row a turn gives, and the rows past the count stay unwritten
+-- source: FR-COMP-034 point 6; design 16 R18 (turn width, the rest by halves)
+-- expect-output:
+--   1110
+--   1401
+--   1207
+--   0
+
+arch :: bump Tensor[U32 * 4] Tensor[U32 * 4] Int => Tensor[U32 * 4]
+        bump a k n =  (a_i + k_i) + n
+        bump a k n on x64 =  ((a_i + k_i) + n) + 1000
+
+fn :: bump rows Tensor[U32 * n * 4] Tensor[U32 * 10 * 4] Tensor[U32 * 4] Int Int => Tensor[U32 * n * 4]
+      bump rows out src k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = bump src_(at,) k at
+          bump rows out src k (at + 1) (left - 1)
+
+fn :: main => ()
+      main =
+        src = Tensor[U32 * 10 * 4] with 1
+        k = group u32 [100, 200, 300, 400]
+        out = bump rows (Tensor[U32 * 10 * 4]) src k 0 10
+        echo out_(9, 0)
+        echo out_(0, 3)
+        o7 = bump rows (Tensor[U32 * 10 * 4]) src k 0 7
+        echo o7_(6, 1)
+        echo o7_(7, 1)

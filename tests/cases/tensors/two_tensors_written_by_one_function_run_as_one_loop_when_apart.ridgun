@@ -1,0 +1,27 @@
+-- @tests TS-COMP-031
+-- aspect: result, speed, neighbours, memory
+-- case: a function given two tensors writes one and then the other from both; the two statements are one loop, asked once before it whether the two are one block, and run one after the other when they are: two tensors apart at 4 and at 1 000 elements, and one tensor given twice, each give the values of the statements one after the other
+-- source: FR-COMP-031 points 6 and 16, FR-COMP-047 point 14; design 06 (Joining, `Prim Apart`), 16 R13
+-- expect-output:
+--   [11, 11, 11, 11] [21, 21, 21, 21]
+--   11000 21000
+--   [12, 12, 12, 12]
+
+fn :: both Tensor[U32 * n] Tensor[U32 * n] => ()
+      both a b =
+        a_i = a_i + b_i
+        b_i = b_i + a_i
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 4] with 1
+        b = Tensor[U32 * 4] with 10
+        both a b
+        echo (tensor to list a) (tensor to list b)
+        c = Tensor[U32 * 1000] with 1
+        d = Tensor[U32 * 1000] with 10
+        both c d
+        echo (tensor sum c) (tensor sum d)
+        e = Tensor[U32 * 4] with 3
+        both e e
+        echo (tensor to list e)

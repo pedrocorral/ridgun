@@ -6,7 +6,8 @@
 -- built with; a choice on a value built in view is its arm; a function value built in view and
 -- given all its arguments is a call; a value built from all the parts of a value, in order, by the
 -- constructor it is known to have, is that value; a row carried out by an operation of words, given
--- whole numbers, is the number it gives when that number is a word; the lanes of a group read back
+-- whole numbers, is the number it gives when that number is a word; two tensors asked whether they
+-- are apart (`Apart`) that are one atom are not; the lanes of a group read back
 -- from the tensor made of them are those lanes; a value nobody reads, made by an operation that
 -- cannot act, is not made; a call whose value is given back at once is the last act.
 -- An atom is read in place of a variable only when the two are held alike, both with holders or
@@ -30,7 +31,8 @@ import middle.opt.callgraph
 -- that cannot change was read from, the joins one jump reaches, with their parameters and code, the
 -- number of jumps to each label (counted once for each round, in one walk), how each variable
 -- bound so far is held, the variables a statement of the function may change or share
--- (`changed places`), and the truth value of each comparison the build knows (`compared`).
+-- (`changed places`), and the truth value of each comparison the build knows (`compared`, and an
+-- `Apart` of one atom twice).
 type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_truth: KeyMap Int [(MPlace, Bool)]
 
 fn :: simplified program MProgram (Sym => Int) => MProgram
@@ -117,6 +119,8 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
           | (Nothing, Nothing, Some b) => Let q t r (known values p arity (iv with iv_truth = put at place (iv_truth iv) q b) rest)
           | (Nothing, Nothing, Nothing) => Let q t r (known values p arity iv rest)
         | Prim (FeaturesHeld _) _ => Let q t r (known values p arity iv rest)
+        | Prim Apart (a:b:[]) and (a == b) => Let q t r (known values p arity (iv with iv_truth = put at place (iv_truth iv) q False) rest)
+        | Prim Apart _ => Let q t r (known values p arity iv rest)
         | MakeList _ => Let q t r (known values p arity iv rest)
         | SetPart _ _ _ => Let q t r (known values p arity iv rest)
         | TensorRead _ _ _ => Let q t r (known values p arity iv rest)
@@ -492,6 +496,7 @@ fn :: cannot act MRhs => Bool
         | Call _ _ => False
         | Prim (RowOp k _) xs => row cannot act k or numbers scalar k xs
         | Prim (FeaturesHeld _) _ => True
+        | Prim Apart _ => True
         | SetPart _ _ _ => False
         | TensorRead _ _ _ => False
         | TensorWrite _ _ _ _ => False

@@ -227,6 +227,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Call (Through g) xs => [(g, OnlyRead)] :: (kept all xs)
         | Prim (RowOp _ ts) xs => row positions xs ts
         | Prim (FeaturesHeld _) _ => []
+        | Prim Apart _ => []
         | Make _ xs => kept all xs
         | MakeTuple xs => kept all xs
         | MakeList xs => kept all xs
@@ -700,6 +701,7 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
           takes, owed = lent takes xs ts incs []
           (Prim (RowOp k takes) xs, owed)
         | Prim (FeaturesHeld _) _ => (r, incs)
+        | Prim Apart _ => (r, incs)
         | Use _ => (r, incs)
         | Call _ _ => (r, incs)
         | Make _ _ => (r, incs)
