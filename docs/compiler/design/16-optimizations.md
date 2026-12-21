@@ -312,7 +312,19 @@ A *loop* here is a `Loop` of M or a round (R12). It *reaches* an operation when 
 operation stands in what the loop repeats, or in an operation so reached. A loop that reaches an
 operation has *versions*, each a copy of the loop made for one set of features `F`:
 - *The sets.* The features of each level the target has, and the features of each variant
-  reached. So the copies are at most the levels and the variants reached: never a product.
+  reached. Where a round that reaches a variant can take a turn of several rows (below), there
+  is one more set for each wider form the target has of an instruction that variant names: the
+  features of the variant with the needs of that form (the form of `aesenc` for four groups
+  needs the 512-bit level and its own feature). The forms are rows of the table of instructions
+  of the target, so these sets are data the build reads. In such a version a step of the turn
+  is one instruction for several rows, and the version is written for the level that form
+  needs, with its registers. So the copies are at most the levels, the variants reached and the
+  wider forms of their instructions: never a product of variants and levels. In the order of the
+  choice the set of a wider form stands before the set of the variant it widens, the widest
+  form first. Added on 2026-12-20 by the design session (FINDINGS E500): without it the turn of
+  a variant of one group ran one instruction for each row on a processor that has the form for
+  four, and a version for the features of a variant alone was written for the base level and
+  its sixteen registers.
 - *In the version for `F`.* Every operation reached is the first of its variants whose features
   are within `F`; the portable definition needs none, so there is always one. This is known at the
   build: the call is a call of that variant itself (a part of the symbol, 03), and `inline` opens
