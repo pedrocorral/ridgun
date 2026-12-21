@@ -296,6 +296,23 @@ fn :: registers checked => Int
         e7 = assert true ((str contains joined "\"target-features\"=\"+aes\"") and (str contains four "\"target-features\"=\"+aes\"")) "a version is told every feature its set holds, also one that names no instruction, so the versions of one set are told the same and LLVM may open one in another"
         e1 + e2 + e3 + e4 + e5 + e6 + e7
 
+-- What stage 10 has no form for is a fault of the module, never code (law 5): lanes stored from a
+-- slot that holds none, an instruction in a function with no processor, a row read with one operand;
+-- a module with none of them has no fault.
+fn :: forms checked => Int
+      forms checked =
+        l = (ElemWord 1 False, 16)
+        held = key map put (key map put MapEmpty 1 l) 2 l
+        read = Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0])
+        said = (ss =>
+          fs = [LFn (fn named 7) 1 4 MapEmpty held (ss :: [Return (Imm 0)]) Nothing]
+          str join (module faults (ll module (one entry) (linux x86) (Words fs []) (call widths (linux x86) fs) fs [])) "; ")
+        e1 = assert true ((said [read, StoreLanes (LAddr (FromSlot 0) 0) (FromSlot 1)]) == "") "lanes read and stored have a form: no fault"
+        e2 = assert true (str contains (said [StoreLanes (LAddr (FromSlot 0) 0) (FromSlot 3)]) "the lanes of s3 are stored, and it holds none") "lanes stored from a slot of words are a fault with the slot"
+        e3 = assert true (str contains (said [read, Set 2 (OnLanes (LanesCpu 0) [FromSlot 1, FromSlot 1])]) "s2 is set to") "an instruction where no processor is known is a fault, not a stop of the program"
+        e4 = assert true (str contains (said [Set 1 (OnLanes LanesRead [FromSlot 0])]) "s1 is set to") "a row read without its place is a fault"
+        e1 + e2 + e3 + e4
+
 -- The widths lanes cross a call in (A189, 16 R18): copies of 32 lanes of u32 for a set that holds
 -- the registers of 64 bytes (callee 7, caller 8), a function of no set (9).
 fn :: widths checked => Int
@@ -333,7 +350,7 @@ fn :: widths checked => Int
 
 fn :: main => ()
       main =
-        n = (statements checked) + (module checked) + (variants checked) + (lanes checked) + (crossing checked) + (registers checked) + (widths checked)
+        n = (statements checked) + (module checked) + (variants checked) + (lanes checked) + (crossing checked) + (registers checked) + (widths checked) + (forms checked)
         report n
 
 fn :: report Int => ()

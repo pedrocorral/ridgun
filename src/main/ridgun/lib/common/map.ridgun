@@ -86,6 +86,15 @@ fn :: ordered with (K K => Bool) (KeyMap K V) K V => KeyMap K V
         | before k nk => key map level nk nv (ordered with before l k v) r
         | otherwise => key map level nk nv l (ordered with before r k v)
 
+-- `without` takes a key out, so a map that keys enter and leave is as large as what it holds, and a
+-- walk of it costs no more; a key it has not leaves it as it was.
+fn :: ordered without (K K => Bool) (KeyMap K V) K => KeyMap K V
+      ordered without _ MapEmpty _ =  MapEmpty
+      ordered without before (MapNode _ nk nv l r) k =
+        | k == nk => key map sides l r
+        | before k nk => key map level nk nv (ordered without before l k) r
+        | otherwise => key map level nk nv l (ordered without before r k)
+
 -- `first` keeps the value a key already has. Such a key costs a search and nothing else: the map
 -- is given back as it is, with no new node. (The set of the words of a function gets the same
 -- word many times.)
@@ -125,6 +134,15 @@ fn :: key map has (KeyMap Int V) Int => Bool
 
 fn :: key map put (KeyMap Int V) Int V => KeyMap Int V
       key map put m k v =  ordered with (number before) m k v
+
+fn :: key map without (KeyMap Int V) Int => KeyMap Int V
+      key map without t k =  ordered without (number before) t k
+
+-- The row of a key: a row that holds nothing is no entry.
+fn :: key map row put (KeyMap Int [V]) Int [V] => KeyMap Int [V]
+      key map row put t k row =  row ->
+        | [] => key map without t k
+        | (_:_) => key map put t k row
 
 fn :: key map put first (KeyMap Int V) Int V => KeyMap Int V
       key map put first m k v =  ordered first (number before) m k v
@@ -220,6 +238,21 @@ fn :: key map level by Int K V (KeyMap K V) (KeyMap K V) => KeyMap K V
 -- the node turns towards the lower side.
 fn :: key map level K V (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map level k v l r =  key map level by ((key map height l) - (key map height r)) k v l r
+
+-- The two sides of a node taken out, as one tree: the first pair of the right side is the node over
+-- the left side and the rest of the right one.
+fn :: key map sides (KeyMap K V) (KeyMap K V) => KeyMap K V
+      key map sides l MapEmpty =  l
+      key map sides l (MapNode _ k v rl rr) =
+        nk, nv, rest = key map least k v rl rr
+        key map level nk nv l rest
+
+-- The first pair of a node, and the node without it.
+fn :: key map least K V (KeyMap K V) (KeyMap K V) => K V (KeyMap K V)
+      key map least k v MapEmpty r =  (k, v, r)
+      key map least k v (MapNode _ lk lv ll lr) r =
+        nk, nv, rest = key map least lk lv ll lr
+        (nk, nv, key map level k v rest r)
 
 -- ── Writing ─────────────────────────────────────────────────────────
 

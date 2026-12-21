@@ -67,14 +67,15 @@ type LlPart = LlPart Int (MElem, Int) PartOp [LlLane]
 -- the lanes of a group an operation takes, and the lanes it gives back, when it gives back a group
 -- (A189: what the slot of its value holds tells it); `LlLanes`: an operation on lanes into a
 -- slot, in its parts, each the lanes of one register (`ll lanes`); `LlStoreLanes`: lanes of a slot
--- written at an address and an offset; `LlFrame` k n: the address of a block of n words of the frame
+-- (from its lane, of the kind and number given) written at an address and an offset; `LlFrame` k n: the address of a block of n words of the frame
 -- into slot k (L's `FrameBlock`).
-type LlIns = LlSet Int LlVal | LlArith Int WordOp LlVal LlVal | LlTest Int CondOp LlVal LlVal | LlLoad Int LlVal Int | LlStore LlVal Int LlVal | LlCall (Maybe Int) LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlLoadElem Int MElem LlVal Int LlVal Reach | LlStoreElem MElem LlVal Int LlVal LlVal Reach | LlScalar Int ScalarOp MElem LlVal LlVal | LlRecord Int | LlFrame Int Int | LlLanes Int [LlPart] | LlStoreLanes LlVal Int LlLane
+type LlIns = LlSet Int LlVal | LlArith Int WordOp LlVal LlVal | LlTest Int CondOp LlVal LlVal | LlLoad Int LlVal Int | LlStore LlVal Int LlVal | LlCall (Maybe Int) LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlLoadElem Int MElem LlVal Int LlVal Reach | LlStoreElem MElem LlVal Int LlVal LlVal Reach | LlScalar Int ScalarOp MElem LlVal LlVal | LlRecord Int | LlFrame Int Int | LlLanes Int [LlPart] | LlStoreLanes LlVal Int Int Int (MElem, Int)
 
 -- How a block ends: a jump, a choice by a comparison, a value given back (a word, or lanes), a call
 -- in the last place (with the lanes the function gives back, when it gives back a group), a stop of
--- the program, or no way on (a block no path reaches).
-type LlEnd = LlGo String | LlEither CondOp LlVal LlVal String String | LlGive LlLane | LlTail LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlTrap | LlStop
+-- the program, no way on (a block no path reaches), or a statement of L this stage has no form for,
+-- with what it lacks: a fault of the module (`module faults`), never code.
+type LlEnd = LlGo String | LlEither CondOp LlVal LlVal String String | LlGive LlLane | LlTail LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlTrap | LlStop | LlUnwritten String
 
 type LlBlock = llb_label: String, llb_body: [LlIns], llb_end: LlEnd
 
@@ -359,9 +360,9 @@ fn :: ll stmt LlFrom LlMade LStmt => LlMade
         | Store (LAddr b off) v => ll put m (LlStore (ll val b) off (ll val v))
         | StoreElem el (LAddr b off) i v r => ll put m (LlStoreElem el (ll val b) off (ll val i) (ll val v) r)
         | StoreLanes (LAddr b off) (FromSlot v) => (key map find (lx_lanes t) v) ->
-          | Some (el, n) => (lane parts (lx_held t) (el, n)) fold (acc fc => ll put acc (LlStoreLanes (ll val b) (off + ((first of pair fc) * (elem align el))) (LaneAt v (first of pair fc) (el, second of pair fc)))) m
-          | Nothing => ll dead m LlTrap
-        | StoreLanes _ _ => ll dead m LlTrap
+          | Some (el, n) => (lane parts (lx_held t) (el, n)) fold (acc fc => ll put acc (LlStoreLanes (ll val b) (off + ((first of pair fc) * (elem align el))) v (first of pair fc) (el, second of pair fc))) m
+          | Nothing => ll dead m (LlUnwritten "the lanes of s{v} are stored, and it holds none")
+        | StoreLanes _ _ => ll dead m (LlUnwritten "lanes are stored from what is no slot")
         | CallRt e xs r => ll put m (LlCall r CConv (ByName (entry symbol (entry name of lx_entries t e))) (xs map (x => LaneWord (ll val x))) Nothing)
         | CallFn l xs r => ll put m (LlCall r (link conv l) (ByName (symbol of link l)) (xs map (x => ll lane t x)) (result lanes t r))
         | CallPtr g xs r => ll put m (LlCall r (value conv) (ByValue (ll val g)) (xs map (x => ll lane t x)) (result lanes t r))
@@ -409,17 +410,41 @@ fn :: ll set LlFrom LlMade Int LExpr => LlMade
 
 -- An operation on lanes into slot k, which holds lanes (the verifier of L says so of every one), as
 -- its parts, one for each register of the function the lanes take (`lane parts`, 16 R18): each part
--- reads the lanes of its operands it gives (`lanes part`). A part with nothing to read it from, or an
--- instruction with no form for the bytes of a part, stops the run there.
+-- reads the lanes of its operands it gives (`lanes part`). A part with nothing to read it from, one
+-- whose operands have no form its operation is written from (`lanes formed`), or an instruction with no
+-- form for the bytes of a part or no processor known, is not written (`LlUnwritten`).
 fn :: ll lanes LlFrom LlMade Int LaneOp [LOperand] => LlMade
       ll lanes t m k o xs =  (key map find (lx_lanes t) k) ->
         | Some l =>
           ys = xs map (x => ll lane t x)
           tried = (lane parts (lx_held t) l) map (fc => lanes part t l o ys fc)
-          made = flat (tried map (q => maybe list q))
+          made = (flat (tried map (q => maybe list q))) filter (q => part formed q)
           | list len made == list len tried => ll put m (LlLanes k made)
-          | otherwise => ll dead m LlTrap
-        | Nothing => ll dead m LlTrap
+          | otherwise => ll dead m (LlUnwritten "s{k} is set to '{lane op text o}', which has no form on its lanes for the features of the function")
+        | Nothing => ll dead m (LlUnwritten "s{k} is set to lanes and holds none")
+
+-- Whether a part has the operands its operation is written from (`lanes text`); an instruction has
+-- them by its row.
+fn :: part formed LlPart => Bool
+      part formed (LlPart _ _ o xs) =  o ->
+        | PartLanes u => lanes formed u xs
+        | PartCpu _ => True
+
+fn :: lanes formed LaneOp [LlLane] => Bool
+      lanes formed o xs =  (o, xs) ->
+        | (LanesRead, ((LaneWord _):(LaneWord _):[])) => True
+        | (LanesRead, _) => False
+        | (LanesLooked, (_:_:(LaneAt _ _ _):[])) => True
+        | (LanesLooked, _) => False
+        | (LanesAs, ((LaneAt _ _ _):[])) => True
+        | (LanesAs, _) => False
+        | (LanesCut, (_:[])) => True
+        | (LanesCut, _) => False
+        | (LanesPicked ps, _) => list every ps (q => (lane holder xs q 0) != Nothing)
+        | (LanesEach _, _) => True
+        | (LanesGiven, _) => True
+        | (LanesCpu _, _) => False
+        | (LanesWritten, _) => False
 
 -- Part (f, c) of an operation giving lanes l from the operands ys: an instruction of a processor by
 -- its row of the registry, in its form for the bytes of the part, on the processor of the variant,
@@ -605,7 +630,7 @@ fn :: ins symbols LlIns => [String]
         | LlRecord _ => []
         | LlFrame _ _ => []
         | LlLanes _ ps => flat (ps map (q => part symbols q))
-        | LlStoreLanes a _ _ => val symbols [a]
+        | LlStoreLanes a _ _ _ _ => val symbols [a]
 
 fn :: part symbols LlPart => [String]
       part symbols (LlPart _ _ (PartLanes LanesLooked) xs) =  [index outside symbol] :: (lane symbols xs)
@@ -661,6 +686,7 @@ fn :: end symbols LlEnd => [String]
         | LlTail _ (ByValue g) xs _ => (val symbols [g]) :: (lane symbols xs)
         | LlTrap => []
         | LlStop => []
+        | LlUnwritten _ => []
 
 fn :: val symbols [LlVal] => [String]
       val symbols vs =  vs fold (acc v => acc :: (val symbol v)) []
@@ -818,7 +844,7 @@ fn :: ins dest LlIns => Maybe Int
         | LlStore _ _ _ => Nothing
         | LlStoreElem _ _ _ _ _ _ => Nothing
         | LlLanes _ _ => Nothing
-        | LlStoreLanes _ _ _ => Nothing
+        | LlStoreLanes _ _ _ _ _ => Nothing
 
 -- After instruction p: the pointer of the slot it set, when an element is read from that slot.
 fn :: address kept (KeyMap Int Bool) String LlIns => String
@@ -906,6 +932,21 @@ fn :: param given Int (KeyMap Int (MElem, Int)) Int => String
         | Nothing => "  store i64 %a{k}, ptr %s{k}, align 8" + (char from code 10)
 
 -- ── Lanes that cross a call (A189) ──
+-- What stage 10 has no form for in the functions of a module, each with the symbol of its function:
+-- the build stops there with an internal error (law 5), before any text is written.
+fn :: module faults LlModule => [String]
+      module faults md =  flat ((llm_fns md) map (f => flat ((llf_blocks f) map (b => end unwritten f (llb_end b)))))
+
+fn :: end unwritten LlFn LlEnd => [String]
+      end unwritten f e =  e ->
+        | LlUnwritten why => ["the LLVM form of '{llf_name f}': {why}"]
+        | otherwise => []
+
+-- The text of what has no form: a comment that sets nothing and ends no block, which LLVM refuses.
+-- The build says the fault before (`module faults`), so it is written by no build.
+fn :: unwritten text String => String
+      unwritten text why =  "  ; no form: " + why + (char from code 10)
+
 -- The widths lanes cross the calls of the program in (16 R18): a function written for a set of
 -- features (`link set`) crosses in the register that set holds (`register held`); LLVM then passes
 -- the lanes the same way on both sides, as each side has the features of the set. Three things keep
@@ -1143,8 +1184,7 @@ fn :: ins text Bool CallWidths (Reach => String) String LlIns => String
           | LlRecord k => "  %q{p} = inttoptr i64 {record self offset} to ptr addrspace(257)" + nl + "  %r{p} = load i64, ptr addrspace(257) %q{p}, align 8" + nl + (slot stored "%r{p}" k)
           | LlFrame k _ => "  %fw{p} = ptrtoint ptr %fb{k} to i64" + nl + (slot stored "%fw{p}" k)
           | LlLanes k ps => (join str tree ((with places ps) map (qp => part written wide "{p}.{place index qp}" (place item qp)))) + (join str tree ((with places ps) map (qp => part stored "{p}.{place index qp}" k (place item qp))))
-          | LlStoreLanes a off (LaneAt k f g) => (loads of p [a]) + (address text p (val text p 0 a) off) + (lanes loaded "%x{p}" k f g) + "  store {vector type g} %x{p}, ptr %g{p}, align {elem align (first of pair g)}" + nl
-          | LlStoreLanes _ _ (LaneWord _) => "  call void @llvm.trap()" + nl
+          | LlStoreLanes a off k f g => (loads of p [a]) + (address text p (val text p 0 a) off) + (lanes loaded "%x{p}" k f g) + "  store {vector type g} %x{p}, ptr %g{p}, align {elem align (first of pair g)}" + nl
 
 -- ── Operations on lanes (ASSUMPTIONS A186) ──
 -- Each part of an operation (`%r` p for part p): each operand that is lanes loaded from its place in
@@ -1208,7 +1248,7 @@ fn :: lanes text Bool String Int (MElem, Int) LaneOp [LlLane] => String
           | (LanesEach r, _) => each text wide p l r xs
           | (LanesCut, (x:[])) => cut text p l x
           | (LanesGiven, _) => given text p l xs
-          | otherwise => "  call void @llvm.trap()" + nl + "  %r{p} = add {vt} zeroinitializer, zeroinitializer" + nl
+          | otherwise => unwritten text (lane op text o)
 
 -- A look-up: the places, lanes of kind g, as words; unless the count is past every place their kind
 -- holds, the run stops when one is not below it; then each element read at its place from the first
@@ -1261,7 +1301,7 @@ fn :: picked text String (MElem, Int) [Int] [LlLane] => String
 fn :: pick lane String [LlLane] (Int, Int) => String
       pick lane p xs (i, q) =  (lane holder xs q 0) ->
         | Some (j, (g, r)) => "  %k{p}.{i} = extractelement {vector type g} %v{p}.{j}, i32 {r}" + (char from code 10)
-        | Nothing => "  call void @llvm.trap()" + (char from code 10)
+        | Nothing => unwritten text "a pick of position {q}"
 
 fn :: pick name String [LlLane] (Int, Int) => String
       pick name p xs (i, q) =  (lane holder xs q 0) ->
@@ -1735,6 +1775,7 @@ fn :: end text CallWidths Int String LlEnd => String
           | LlTail c callee xs g => last call text (width of call cw callee) own p c callee xs g
           | LlTrap => "  call void @llvm.trap()" + nl + "  unreachable" + nl
           | LlStop => "  unreachable" + nl
+          | LlUnwritten why => unwritten text why
 
 fn :: last call text Int Int String LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) => String
       last call text bits own p c callee xs g =

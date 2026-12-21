@@ -2,7 +2,7 @@
 
 The commands that build (design 02, 01 S2): only `driver/` reads files, the clock and the environment, and runs outside tools. `pipeline` runs the line of stages (`stages`), refuses what the target lacks, and writes the executable by the generators of the row of the target: LLVM (the IR in parts by the graph of calls, each part compiled by `llc` and kept in the cache, linked with the object of the runtime), the encoder of the compiler (no outside tool), or the module of wasm32. `cache` keeps the built executables, `jobs` finds and runs the outside tools and keeps the objects of the parts, `settings` reads what a build is asked from the environment once, `dumps` prints each stage for `ridgunc dump`, `report` prints the diagnostics, `lints` runs the lints.
 
-## `lib/driver/pipeline.ridgun` (469 lines)
+## `lib/driver/pipeline.ridgun` (475 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -35,32 +35,33 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `build by wasm` | 245 | The module of the program: the runtime of wasm32 with the program put into it (back/out/wasm). |
 | `module written` | 252 | Writes the bytes of a WebAssembly module to a file, or says its faults and returns 1. |
 | `build with tools` | 263 | Writes the LLVM IR parts of the program and builds them with the tools found. |
-| `build parts` | 270 | Keeps the IR texts when asked and builds them in a work folder, or reports an internal error when the walk of the calls failed. |
-| `kept ir` | 280 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. |
-| `build in folder` | 284 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
-| `objects linked` | 300 | Links the objects into the output, or says an error when any part failed to compile. |
-| `linker status` | 307 | The status of the link: sets the output executable when the linker succeeded, otherwise says an error and returns 1. |
-| `chmod said` | 313 | 0 when the change of mode succeeded, otherwise 1. |
-| `part texts` | 322 | The IR of each part: the data of the pool first, then the parts of the functions; the part that holds `main` holds the start the runtime calls. `Nothing` only when the walk of the graph of calls broke its own rule. |
-| `start beside` | 335 | The program start function for a main when the main is among the given functions, otherwise nothing. |
-| `program parts` | 346 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
-| `fn edges` | 354 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
-| `stmt links` | 359 | The code and data a statement names. |
-| `operand links` | 379 | The link names that a list of operands refer to. |
-| `operand link` | 382 | The link name an operand takes the address of, if any. |
-| `packed parts` | 388 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
-| `part step` | 391 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
-| `part cut` | 396 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
-| `ends part` | 401 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
-| `part weight` | 410 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
-| `parts closed` | 413 | The finished parts plus the pending one when it is not empty. |
-| `build shared library` | 423 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
-| `shared source` | 430 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
-| `shared refused` | 439 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
-| `write rglib file` | 447 | Reads a source file and writes its library file. |
-| `rglib text` | 450 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 462 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 468 | The header lines of a library file: format, compiler name and number of functions. |
+| type `PartsMade` | 271 | The IR of the parts of a program, or what stage 10 could not write of it. |
+| `build parts` | 273 | Keeps the IR texts when asked and builds them in a work folder, or says each fault of stage 10 as an internal error (70). |
+| `kept ir` | 283 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. |
+| `build in folder` | 287 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
+| `objects linked` | 303 | Links the objects into the output, or says an error when any part failed to compile. |
+| `linker status` | 310 | The status of the link: sets the output executable when the linker succeeded, otherwise says an error and returns 1. |
+| `chmod said` | 316 | 0 when the change of mode succeeded, otherwise 1. |
+| `part texts` | 326 | The IR of each part: the data of the pool first, then the parts of the functions; the part that holds `main` holds the start the runtime calls. The faults, and no text, when a function has a statement with no form (`module faults`) or the walk of the graph of calls broke its own rule. |
+| `start beside` | 341 | The program start function for a main when the main is among the given functions, otherwise nothing. |
+| `program parts` | 352 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
+| `fn edges` | 360 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
+| `stmt links` | 365 | The code and data a statement names. |
+| `operand links` | 385 | The link names that a list of operands refer to. |
+| `operand link` | 388 | The link name an operand takes the address of, if any. |
+| `packed parts` | 394 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
+| `part step` | 397 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
+| `part cut` | 402 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
+| `ends part` | 407 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
+| `part weight` | 416 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
+| `parts closed` | 419 | The finished parts plus the pending one when it is not empty. |
+| `build shared library` | 429 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
+| `shared source` | 436 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
+| `shared refused` | 445 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
+| `write rglib file` | 453 | Reads a source file and writes its library file. |
+| `rglib text` | 456 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 468 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 474 | The header lines of a library file: format, compiler name and number of functions. |
 
 ## `lib/driver/cache.ridgun` (57 lines)
 
@@ -132,7 +133,7 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `caches of` | 42 | The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none. |
 | `kept in` | 48 | The folder `sub` of the caches, or "" when the build keeps nothing. |
 
-## `lib/driver/dumps.ridgun` (225 lines)
+## `lib/driver/dumps.ridgun` (226 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -158,10 +159,10 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `lowered dump` | 189 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
 | `lowered out` | 192 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
 | `ir dump` | 199 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
-| `ir out` | 202 | The IR of a program the front and stage 6 take. |
-| `ir text of` | 207 | The LLVM IR text of a program for the Linux x86-64 target. |
-| `encoder dump` | 218 | Stage 10 by the encoder: the instructions of each function. |
-| `encoder out` | 221 | The instructions of a program the front and stage 6 take. |
+| `ir out` | 202 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
+| `ir module` | 208 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
+| `encoder dump` | 219 | Stage 10 by the encoder: the instructions of each function. |
+| `encoder out` | 222 | The instructions of a program the front and stage 6 take. |
 
 ## `lib/driver/report.ridgun` (44 lines)
 

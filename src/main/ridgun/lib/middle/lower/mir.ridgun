@@ -77,8 +77,10 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- parameters, and the region is made again from them at the start of its body. The two copies of a
 -- round whose count bounds steps of it (16 R19, `bounded round`): the one with those steps known to
 -- pass (`BoundedOf m`, whose `known` says what its entry asked), and the round as it is, every step
--- checked (`CheckedOf m`); m is the entry, which asks once and calls one of them.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName
+-- checked (`CheckedOf m`); m is the entry, which asks once and calls one of them. The round of m
+-- whose tensors written where they lie its entry found apart from those it reads (`ApartOf m`:
+-- stage 8, 16 R12), beside `RoundOf m`, which makes them apart itself.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -413,11 +415,11 @@ fn :: places add Places MPlace => Places
 fn :: places added Places [MPlace] => Places
       places added s ps =  ps fold (acc p => places add acc p) s
 
--- The set without a place: its row keeps the others (a row left empty holds no place).
+-- The set without a place: its row keeps the others, and a row that holds none is gone.
 fn :: places removed Places MPlace => Places
       places removed (Places m) p =
         k = mplace key p
-        Places (key map put m k ((key map group m k) filter (q => q != p)))
+        Places (key map row put m k ((key map group m k) filter (q => q != p)))
 
 fn :: places members Places => [MPlace]
       places members (Places m) =  (key map pairs m) fold (acc kr => acc :: (row of key kr)) []
@@ -816,6 +818,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (RowsOf g _ n) =  "{mname text name g}/rows {n}"
       mname text name (BoundedOf g) =  "{mname text name g}/bounded"
       mname text name (CheckedOf g) =  "{mname text name g}/checked"
+      mname text name (ApartOf g) =  "{mname text name g}/apart"
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
       mname text name (ForForms g fs) =  "{mname text name g}/forms" + (str join (fs map (kf => form fixed text kf)) ",")
 
@@ -888,6 +891,7 @@ fn :: set written for MName => Maybe [FeatureMask]
         | RowsOf _ fs _ => Some fs
         | BoundedOf g => set written for g
         | CheckedOf g => set written for g
+        | ApartOf g => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
         | PackedIn _ _ => Nothing
@@ -1327,7 +1331,34 @@ fn :: typed faults MFn => [String]
       typed faults f =
         defs = ((mfn_params f) :: (m sites (mfn_body f) (b => defined held b))) filter (pt => place of held pt != Unread)
         firsts = defs fold (acc pt => first type kept acc pt) MapEmpty
-        (defs filter (pt => found at place firsts (place of held pt) != Some (second of pair pt))) map (pt => "{mplace text (place of held pt)} is defined as {mtype text (second of pair pt)} and as another type")
+        (m sites (mfn_body f) (b => tensors as numbers firsts b)) :: ((defs filter (pt => found at place firsts (place of held pt) != Some (second of pair pt))) map (pt => "{mplace text (place of held pt)} is defined as {mtype text (second of pair pt)} and as another type"))
+
+-- A tensor where a number is read: an operand of a step of a loop, a place a value gives, a place of
+-- an axis. Its word is the address of its block, which no operation on numbers may take.
+fn :: tensors as numbers (KeyMap Int [(MPlace, MType)]) MBody => [String]
+      tensors as numbers types b =  b ->
+        | Let _ _ (Loop lp) _ => (flat ((loop_steps lp) map (st => step numbers st))) fold (acc a => acc :: (tensor as number types a)) []
+        | Let _ _ (TensorRead _ _ axes) _ => (axes atoms axes) fold (acc a => acc :: (tensor as number types a)) []
+        | Let _ _ (TensorWrite _ _ axes _) _ => (axes atoms axes) fold (acc a => acc :: (tensor as number types a)) []
+        | otherwise => []
+
+fn :: step numbers LoopStep => [MAtom]
+      step numbers st =  st ->
+        | StepRead _ _ (AtValue x _) => arg number x
+        | StepRead _ _ _ => []
+        | StepOp _ _ xs => flat (xs map (x => arg number x))
+        | StepCut _ x => arg number x
+
+fn :: arg number LoopArg => [MAtom]
+      arg number (ArgAtom a) =  [a]
+      arg number (ArgStep _) =  []
+
+fn :: tensor as number (KeyMap Int [(MPlace, MType)]) MAtom => [String]
+      tensor as number types (Var q) =  (found at place types q) ->
+        | Some (TensorOf _) => ["{mplace text q} is a tensor, and it is read as a number"]
+        | Some _ => []
+        | Nothing => []
+      tensor as number _ _ =  []
 
 fn :: defined held MBody => [(MPlace, MType)]
       defined held b =  b ->
@@ -1672,4 +1703,5 @@ fn :: name sym MName => Sym
         | RowsOf g _ _ => name sym g
         | BoundedOf g => name sym g
         | CheckedOf g => name sym g
+        | ApartOf g => name sym g
 

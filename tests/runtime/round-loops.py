@@ -1,6 +1,6 @@
 # Prints the number of functions as written whose round is taken: a loop of an LLVM IR file that
 # runs a loop each time round and reserves no block on the way round (FR-COMP-036 AC-11, FR-COMP-047
-# point 14). The copies stage 8 makes of a function (a round, a bounded and a checked copy, a version,
+# point 14). The copies stage 8 makes of a function (a round, that whose tensors are apart, a bounded and a checked copy, a version,
 # a copy for kinds) are that function, as `ridgunc steps` tells it (FR-COMP-036 point 8): a symbol
 # is `rg_p_` or `rg_v_` and the code of its name (`mname code`, back/gen/symbols), whose letters of a
 # copy lead to the symbol number of the function written (`name sym`, middle/lower/mir).
@@ -78,7 +78,7 @@ def written(name):
                 c = code[i]
                 if c in "olpcv":
                     return code[i + 1:code.index(".", i + 1)]
-                if c in "rwtby":
+                if c in "rwtbya":
                     i += 1
                 elif c in "ukq":
                     i = code.index(".", i + 1) + 1

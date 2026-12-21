@@ -389,6 +389,7 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (ForForms _ _) =  False
       unit operation _ _ (BoundedOf _) =  False
       unit operation _ _ (CheckedOf _) =  False
+      unit operation _ _ (ApartOf _) =  False
 
 fn :: is arch Rows TFn => Bool
       is arch r f =  (decl at r (tfn_sym f)) ->
@@ -1790,7 +1791,7 @@ fn :: loop leaves TExpr => [TExpr]
       loop leaves e =  gathered [e] (x => parts in loop x) (x => leaf in loop x)
 
 -- The axes of a read at letters: some axis at a letter, each at a letter, a letter over a range, or
--- an index that is a leaf; and, when one is not at a single letter, as many as the type of the tensor
+-- an index that is a leaf, written alone or with its letter (`k=e`); and, when one is not at a single letter, as many as the type of the tensor
 -- writes axes (the place is then on each, 06 loops). Else none, and the read is no read at letters.
 fn :: read axes Type [TAxis] => Maybe [ReadAxis]
       read axes t axes =
@@ -1808,6 +1809,7 @@ fn :: axis read TAxis => Maybe ReadAxis
         | TAxisKept _ _ => Nothing
         | TAxisAt i and leaf form i => Some (ReadOne i)
         | TAxisAt _ => Nothing
+        | TAxisNamed _ i and leaf form i => Some (ReadOne i)
         | TAxisNamed _ _ => Nothing
 
 fn :: letter read Int (Maybe TRange) => Maybe ReadAxis

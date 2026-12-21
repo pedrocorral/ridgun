@@ -52,44 +52,49 @@ compiler was not faster than with the text alone, for any number, also one numbe
 | `ordered at most` | 62 | `Some` the entry with the greatest key not above the one given, or `Nothing`. | |
 | `key map below or` | 70 | The entry found on the right side, or the node itself when none was found. | |
 | `ordered has` | 74 | True when the map has the key. | One search. |
-| `key map find` | 114 | `ordered find` of a map by `Int`. | |
-| `key map get` | 117 | `ordered get` of a map by `Int`. | |
-| `key map at most` | 120 | `ordered at most` of a map by `Int`. | |
-| `key map has` | 123 | `ordered has` of a map by `Int`. | |
-| `text map find` | 152 | `ordered find` of a map by `String`. | |
-| `text map get` | 155 | `ordered get` of a map by `String`. | |
-| `text map at most` | 158 | `ordered at most` of a map by `String`. | |
-| `text map has` | 161 | `ordered has` of a map by `String`. | |
-| `key map size` | 176 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
+| `key map find` | 123 | `ordered find` of a map by `Int`. | |
+| `key map get` | 126 | `ordered get` of a map by `Int`. | |
+| `key map at most` | 129 | `ordered at most` of a map by `Int`. | |
+| `key map has` | 132 | `ordered has` of a map by `Int`. | |
+| `text map find` | 170 | `ordered find` of a map by `String`. | |
+| `text map get` | 173 | `ordered get` of a map by `String`. | |
+| `text map at most` | 176 | `ordered at most` of a map by `String`. | |
+| `text map has` | 179 | `ordered has` of a map by `String`. | |
+| `key map size` | 194 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
 
 ## Writing
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `ordered with` | 82 | Gives the map with the key set to the value, in the order given. A key already there gets the new value, in a node with the same height. | Copies the path to the key. |
-| `ordered first` | 92 | Gives the map as it is when it has the key; else `ordered with`. | |
-| `ordered grouped` | 99 | Puts a value first in the group (a list) of its key; a key with no group starts one. | |
-| `key map put` | 126 | `ordered with` of a map by `Int`. | |
-| `key map put first` | 129 | `ordered first` of a map by `Int`. | |
-| `key map grouped` | 132 | `ordered grouped` of a map by `Int`. | |
-| `key map count` | 141 | The count of a key in a table of counts: the times it was counted, none when it never was. A table of counts holds 0 for every key it has no entry of, so a key with no entry is no made-up value (01 §9). | |
-| `key map counted` | 147 | The table of counts with key k counted once more. | |
-| `text map put` | 164 | `ordered with` of a map by `String`. | |
-| `text map put first` | 167 | `ordered first` of a map by `String`. | |
-| `text map grouped` | 170 | `ordered grouped` of a map by `String`. | |
-| `key map of places` | 227 | The items of a list by their place from 0: a run read by its places reads each in log n. | 1.1.68.102 |
-| `places put` | 230 | Each item put at its place, counting from a given place. | 1.1.68.102 |
+| `ordered first` | 101 | Gives the map as it is when it has the key; else `ordered with`. | |
+| `ordered without` | 91 | Gives the map without the key, in the order given; as it was when it has not the key. A map that keys enter and leave is as large as what it holds. | Copies the path to the key. |
+| `ordered grouped` | 108 | Puts a value first in the group (a list) of its key; a key with no group starts one. | |
+| `key map put` | 135 | `ordered with` of a map by `Int`. | |
+| `key map put first` | 147 | `ordered first` of a map by `Int`. | |
+| `key map without` | 138 | `ordered without` of a map by `Int`. | |
+| `key map row put` | 142 | Puts the row of a key; a row that holds nothing is no entry, so the key leaves the map. | |
+| `key map grouped` | 150 | `ordered grouped` of a map by `Int`. | |
+| `key map count` | 159 | The count of a key in a table of counts: the times it was counted, none when it never was. A table of counts holds 0 for every key it has no entry of, so a key with no entry is no made-up value (01 §9). | |
+| `key map counted` | 165 | The table of counts with key k counted once more. | |
+| `text map put` | 182 | `ordered with` of a map by `String`. | |
+| `text map put first` | 185 | `ordered first` of a map by `String`. | |
+| `text map grouped` | 188 | `ordered grouped` of a map by `String`. | |
+| `key map of places` | 260 | The items of a list by their place from 0: a run read by its places reads each in log n. | 1.1.68.102 |
+| `places put` | 263 | Each item put at its place, counting from a given place. | 1.1.68.102 |
 
 ## Keeping the tree level
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `key map height` | 184 | Gives the height kept in a node; 0 for the empty map. | Reads one field. |
-| `key map node` | 194 | Builds a node over two sides: its height is 1 + the height of the higher side. | Does not turn anything: the caller gives two sides that are level with each other. |
-| `key map taller` | 188 | Gives the larger of two numbers. | |
-| `key map level` | 221 | Builds a node over two sides of which one grew by one: takes the height of the left side minus the height of the right side and goes on with `key map level by`. | |
-| `key map level by` | 213 | With a difference above 1: `key map turn right`. Below -1: `key map turn left`. Else `key map node`. | |
-| `key map turn right` | 199 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `key map node`. | Builds two or three nodes. |
-| `key map turn left` | 206 | The mirror of `key map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `key map node`. | Builds two or three nodes. |
-| `key map pairs` | 235 | The pairs of a map, by their keys in order: each node once. | 1.1.68.67: the dump of stage 3c prints the scopes and their tiers by it. |
-| `key map pairs onto` | 238 | The pairs of a map put before a list: the left side, the node, the right side. | |
+| `key map height` | 202 | Gives the height kept in a node; 0 for the empty map. | Reads one field. |
+| `key map node` | 212 | Builds a node over two sides: its height is 1 + the height of the higher side. | Does not turn anything: the caller gives two sides that are level with each other. |
+| `key map taller` | 206 | Gives the larger of two numbers. | |
+| `key map level` | 239 | Builds a node over two sides of which one grew by one: takes the height of the left side minus the height of the right side and goes on with `key map level by`. | |
+| `key map level by` | 231 | With a difference above 1: `key map turn right`. Below -1: `key map turn left`. Else `key map node`. | |
+| `key map turn right` | 217 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `key map node`. | Builds two or three nodes. |
+| `key map turn left` | 224 | The mirror of `key map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `key map node`. | Builds two or three nodes. |
+| `key map sides` | 244 | The two sides of a node taken out, as one tree: the first pair of the right side is the node over the left side and the rest of the right one. | Copies the path to that pair. |
+| `key map least` | 251 | The first pair of a node, and the node without it, level again. | |
+| `key map pairs` | 268 | The pairs of a map, by their keys in order: each node once. | 1.1.68.67: the dump of stage 3c prints the scopes and their tiers by it. |
+| `key map pairs onto` | 271 | The pairs of a map put before a list: the left side, the node, the right side. | |

@@ -202,12 +202,13 @@ fn :: ir dump RgWorld String String => Dumped
 fn :: ir out FrontLine Facts [Diag] => Out String
       ir out tl facts prior =
         wl = words line (linux x86) tl facts
-        faults (prior :: (wl_faults wl)) (ir text of wl)
+        md = ir module wl
+        faults (prior :: (wl_faults wl) :: ((module faults md) map (f => ice "llvm" (Span (File 0) 0 0) f))) (module text md)
 
-fn :: ir text of WordsLine => String
-      ir text of wl =
+fn :: ir module WordsLine => LlModule
+      ir module wl =
         ws = wl_words wl
-        module text (main held (ll module (wl_entries wl) (linux x86) ws (call widths (linux x86) (words_fns ws)) (words_fns ws) (pool data ws)) (wl_main wl))
+        main held (ll module (wl_entries wl) (linux x86) ws (call widths (linux x86) (words_fns ws)) (words_fns ws) (pool data ws)) (wl_main wl)
 
 -- The one module of the dump, with the start when the program has a `main` (a library has none).
 fn :: main held LlModule (Maybe LinkName) => LlModule

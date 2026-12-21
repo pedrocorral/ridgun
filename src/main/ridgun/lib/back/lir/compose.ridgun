@@ -131,6 +131,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | ForForms g fs => ForForms (mname renamed r keys g) fs
         | BoundedOf g => BoundedOf (mname renamed r keys g)
         | CheckedOf g => CheckedOf (mname renamed r keys g)
+        | ApartOf g => ApartOf (mname renamed r keys g)
 
 -- The name of a constructor block of the pool points at the entry of its name text.
 fn :: pool renamed (KeyMap Int Int) PoolItem => PoolItem

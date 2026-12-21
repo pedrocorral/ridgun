@@ -86,13 +86,16 @@ fn :: not last self MName MBody => [Int]
         | TailCall _ _ => []
         | Stop _ => []
 
--- The function, or its entry and its round when every self call is last and a state is counted or a
--- part can be read once; the round carries as lanes the groups it reads so (`lanes carried`).
+-- The function, or its entry and its round when every self call is last and a state is counted, a
+-- part can be read once, or whether two tensors are apart can be asked once (`guards kept`); the
+-- round carries as lanes the groups it reads so (`lanes carried`), and has a copy with no guard
+-- where the entry can ask (`apart entered`).
 fn :: entry and round MFn [ParamRole] => [MFn]
       entry and round f roles =
         once = read once (mfn_body f) (same places f roles) []
-        gain = list any (paired roles roles (mfn_params f)) (rp => state counted rp) or list len once > 0
-        | list len (self calls f) > 0 and only tail f and gain => lanes carried (entry of f once) (round of f once)
+        pairs = guards kept f (same places f roles)
+        gain = list any (paired roles roles (mfn_params f)) (rp => state counted rp) or list len once > 0 or list len pairs > 0
+        | list len (self calls f) > 0 and only tail f and gain => apart entered (ApartOf (mfn_name f)) pairs (lanes carried (entry of f once) (round of f once))
         | otherwise => [f]
 
 fn :: paired roles [ParamRole] [(MPlace, MType)] => [(ParamRole, (MPlace, MType))]
@@ -151,6 +154,82 @@ fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
       calls sent n to once b =  b ->
         | TailCall (Declared m) xs and m == n => TailCall (Declared to) (xs :: (once map (qt => Var (place of held qt))))
         | otherwise => m map kids b (x => calls sent n to once x)
+
+-- ── A round whose writes ask nothing (16 R12, FR-COMP-036 AC-20) ──
+-- A loop that writes a tensor where it lies and reads at another place one that may be its block
+-- makes the first apart before it writes (`Into a gs`). When every self call gives both back the
+-- same, whether they are one block cannot change: the entry asks it once (`Apart`) and calls the
+-- copy of the round with no guard between them, or the round as it is when they are one.
+
+-- The pairs a round is guarded for and gives back the same, each once: the places among the
+-- parameters of the tensor written and of the one it must be apart from.
+fn :: guards kept MFn [MPlace] => [(Int, Int)]
+      guards kept f same =
+        at = (with places (mfn_params f)) filter (jp => list any same (q => q == place of held (place item jp)))
+        (m sites (mfn_body f) (b => guards let at b)) fold (acc x => pair once acc x) []
+
+fn :: guards let [(Int, (MPlace, MType))] MBody => [(Int, Int)]
+      guards let at b =  b ->
+        | Let _ _ (Loop lp) _ => flat ((loop_outs lp) map (o => guards out at o))
+        | otherwise => []
+
+fn :: guards out [(Int, (MPlace, MType))] LoopOut => [(Int, Int)]
+      guards out at (LoopOut o _ _) =  o ->
+        | MOut (Into a gs) _ _ => flat ((param holding at a) map (i => ((flat (gs map (g => param holding at g))) filter (j => j != i)) map (j => (i, j))))
+        | otherwise => []
+
+-- The place among the parameters of the one an atom is.
+fn :: param holding [(Int, (MPlace, MType))] MAtom => [Int]
+      param holding at a =  (at filter (jp => Var (place of held (place item jp)) == a)) map (jp => place index jp)
+
+fn :: pair once [(Int, Int)] (Int, Int) => [(Int, Int)]
+      pair once acc x =
+        | list any acc (y => y == x) => acc
+        | otherwise => acc :: [x]
+
+-- An entry and its round, with the copy of the round, named `to`, that has no guard for the pairs:
+-- the entry asks each pair at its start, where they are its parameters, and each of its calls of the
+-- round goes to the copy when every pair is apart. The copy stands before the round: it is the one
+-- a program runs that gives two tensors for two.
+fn :: apart entered MName [(Int, Int)] [MFn] => [MFn]
+      apart entered _ [] fs =  fs
+      apart entered to pairs fs =  fs ->
+        | (e:r:[]) =>
+          s = free site e
+          asked = (with places pairs) map (jx => Inlined s (OfValues (place index jx)))
+          sent = e with mfn_body = (list reverse (zipped asked pairs)) fold (inner cx => pair asked (mfn_params e) cx inner) (calls parted (mfn_name r) to asked (mfn_body e))
+          copy = (r with mfn_name = to) with mfn_body = calls sent (mfn_name r) to [] (guards left (guards named (mfn_params r) pairs) (mfn_body r))
+          [sent, copy, r]
+        | otherwise => fs
+
+fn :: pair asked [(MPlace, MType)] (MPlace, (Int, Int)) MBody => MBody
+      pair asked ps (c, (i, j)) inner =  Let c WordBool (Prim Apart [param atom ps i, param atom ps j]) inner
+
+fn :: param atom [(MPlace, MType)] Int => MAtom
+      param atom ps i =  (list drop ps i) ->
+        | (qt:_) => Var (place of held qt)
+        | [] => NoValue
+
+-- Every call of r in a body sent to `to` when each of the answers asked is yes.
+fn :: calls parted MName MName [MPlace] MBody => MBody
+      calls parted r to asked b =  b ->
+        | TailCall (Declared m) xs and m == r => (list reverse asked) fold (inner c => Switch (Var c) [MCase (OnBool True) inner] (Some b)) (TailCall (Declared to) xs)
+        | otherwise => m map kids b (x => calls parted r to asked x)
+
+-- The tensors of each pair, as the round names them.
+fn :: guards named [(MPlace, MType)] [(Int, Int)] => [(MAtom, MAtom)]
+      guards named ps pairs =  pairs map (ij => (param atom ps (first of pair ij), param atom ps (second of pair ij)))
+
+-- A body whose loops make no tensor apart from one its pair says it is apart from.
+fn :: guards left [(MAtom, MAtom)] MBody => MBody
+      guards left known b =  b ->
+        | Let q t (Loop lp) rest => Let q t (Loop (lp with loop_outs = (loop_outs lp) map (o => out parted known o))) (guards left known rest)
+        | otherwise => m map kids b (x => guards left known x)
+
+fn :: out parted [(MAtom, MAtom)] LoopOut => LoopOut
+      out parted known (LoopOut o el x) =  o ->
+        | MOut (Into a gs) place r => LoopOut (MOut (Into a (gs filter (g => not (list any known (p => p == (a, g)))))) place r) el x
+        | otherwise => LoopOut o el x
 
 -- ── Groups a round carries as lanes (FR-COMP-047 points 5 and 14, ASSUMPTIONS A186) ──
 -- A parameter of a round that the round reads as the whole lanes of one group crosses the round as
@@ -433,7 +512,7 @@ fn :: paid arms [RoundPaid] => RoundPaid
       paid arms xs =  RoundPaid (list any xs (x => rp_reaches x)) (xs fold (acc x => acc :: (rp_costs x)) [])
 
 fn :: is self MName MName => Bool
-      is self n m =  m == n or m == RoundOf n
+      is self n m =  m == n or m == RoundOf n or m == ApartOf n
 
 fn :: self called MName MRhs => Bool
       self called n r =  r ->
@@ -545,6 +624,7 @@ fn :: name as written (Sym => String) (Sym => String) MName => String
         | RowsOf _ _ _ => mname text named n
         | BoundedOf g => name as written spelled named g
         | CheckedOf g => name as written spelled named g
+        | ApartOf g => name as written spelled named g
 
 fn :: cost text (Sym => String) RoundCost => String
       cost text named c =  c ->

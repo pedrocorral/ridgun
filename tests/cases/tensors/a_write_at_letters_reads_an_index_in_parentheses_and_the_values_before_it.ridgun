@@ -12,7 +12,7 @@ fn :: columned Tensor[Int * r * c] Int Int => Tensor[Int * r * c]
       columned t k n =
         | n <= 0 => t
         | otherwise =>
-          t_ij = t_ij + t_(i, 1)
+          t_ij = t_ij + t_(i, k=k)
           columned t k (n - 1)
 
 fn :: main => ()
@@ -25,7 +25,7 @@ fn :: main => ()
         c_ij = c_ij + c_(i, 0)
         echo c
         s = Tensor [[1, 2], [3, 4]]
-        s_ij = s_ji
+        s_ij = s_(j, i)
         echo s
         d = Tensor [[1, 2, 3], [4, 5, 6]]
         echo (columned d 1 3)

@@ -320,10 +320,21 @@ fn :: sub named SExpr SExpr Bool Env => SExpr
         | otherwise => p
       sub named _ p _ _ =  p
 
--- Whether a node reads elements: a subscript of letters the scope does not read as a name.
+-- Whether a node reads elements: a subscript of letters the scope does not read as a name, or one
+-- with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`).
 fn :: reads elements SExpr Env => Bool
       reads elements (SExpr _ (SSub t (SubLetters ls))) env =  (sub as name t (SubLetters ls) env) == Nothing
+      reads elements (SExpr _ (SSub _ (SubPlaces ps))) env =  list any ps (q => is index place q env)
+      reads elements (SExpr _ (SIndex _ ps)) env =  list any ps (q => is index place q env)
       reads elements _ _ =  False
+
+-- A place that is an index of the algebra (`place axis`): a letter alone that is no name of the
+-- scope, or a letter that runs over a range.
+fn :: is index place SExpr Env => Bool
+      is index place (SExpr _ (SBind _ (SExpr _ (SRange _ _ _)))) _ =  True
+      is index place q env =  (letter alone q) ->
+        | Some k => not (in scope (char from code k) env)
+        | Nothing => False
 
 -- The axes of a subscript: a letter keeps the axis of its place, running with that letter; a place
 -- in parentheses is read by `place axis`. `t_` writes no axis.

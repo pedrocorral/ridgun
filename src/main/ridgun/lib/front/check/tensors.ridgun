@@ -75,7 +75,7 @@ fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr =>
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
-        | TEWrite _ _ _ => []
+        | TEWrite _ axes _ => read faults ks holder axes
         | TEDiscard _ => []
         | TEScope _ _ _ => []
         | TEWidth _ => []
@@ -233,7 +233,22 @@ fn :: said at String TExpr String => Diag
 
 -- ── An element read ──
 fn :: read faults Kinds String [TAxis] => [Diag]
-      read faults ks holder axes =  flat (axes map (a => index fault ks holder a))
+      read faults ks holder axes =  (flat (axes map (a => index fault ks holder a))) :: (tensor place faults holder axes)
+
+-- The elements of a tensor give places to a read or a write of one axis (FR-COMP-031 point 14); a
+-- place among several is one whole number.
+fn :: tensor place faults String [TAxis] => [Diag]
+      tensor place faults holder axes =
+        | list len axes > 1 => axes fold (acc a => acc :: (tensor place fault holder a)) []
+        | otherwise => []
+
+fn :: tensor place fault String TAxis => [Diag]
+      tensor place fault holder a =  a ->
+        | TAxisAt i and is tensor type (tx_ty i) => [said at holder i "a place among several is one whole number, and this one is a tensor: the elements of a tensor give the places of a tensor of one axis only (FR-COMP-031 point 14)"]
+        | TAxisNamed _ i and is tensor type (tx_ty i) => tensor place fault holder (TAxisAt i)
+        | TAxisAt _ => []
+        | TAxisNamed _ _ => []
+        | TAxisKept _ _ => []
 
 -- An axis taken at a tensor of indices takes them whole numbers.
 fn :: index fault Kinds String TAxis => [Diag]

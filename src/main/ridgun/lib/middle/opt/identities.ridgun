@@ -427,7 +427,8 @@ fn :: count of label (Label, Int) => Int
 
 -- ── Values nobody reads ──
 -- One walk from the end of each path: a `Let` whose variable is read nowhere after it, and whose
--- operation cannot act, is not made.
+-- operation cannot act, is not made. The places carried are those read below and bound above: a
+-- place leaves them where it is bound, so what is carried up is as large as what is alive there.
 fn :: unused values MBody => MBody
       unused values b =
         code, _ = reads below b
@@ -438,11 +439,11 @@ fn :: reads below MBody => MBody Places
         | Let q t r rest =>
           after, later = reads below rest
           | not (places has later q) and cannot act r => (after, later)
-          | otherwise => (Let q t r after, atoms read later (rhs atoms r))
+          | otherwise => (Let q t r after, atoms read (places removed later q) (rhs atoms r))
         | Join l ps code rest =>
           inside, entering = reads below code
           after, later = reads below rest
-          (Join l ps inside after, places joined later entering)
+          (Join l ps inside after, places joined later (ps fold (acc pt => places removed acc (place of held pt)) entering))
         | Switch a cases fallback =>
           arms = cases map (c => read case c)
           rests = other read fallback

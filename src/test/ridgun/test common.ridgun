@@ -192,6 +192,12 @@ fn :: unit checks => ()
         e49 = assert true ((key map get bunch 1 []) == ["y", "x"] and (key map get bunch 2 []) == ["z"] and (text map get (text map grouped MapEmpty "k" 5) "k" []) == [5]) "grouped puts a value first in the group of its key, and a key with no group starts one"
         spots = key map of places ["p", "q"]
         e50 = assert true ((key map pairs spots) == [(0, "p"), (1, "q")]) "the items of a list by their place from 0"
+        -- a key taken out
+        odds = (int range 0 2048 []) fold (acc k => key map without acc (2 * k)) big
+        e72 = assert true ((key map size odds 0) == 2048 and (key map height odds) <= 13 and not (key map has odds 0) and not (key map has odds 2048) and (key map get odds 2049 "") == "v2049") "half the keys taken out leave the other half, in a level tree"
+        e73 = assert true ((list len ((key map pairs odds) filter (kv => ((first of pair kv) % 2) == 0))) == 0 and (first of pair (list nth or (key map pairs odds) 0 (0, ""))) == 1) "the walk of a map gives no key taken out"
+        e74 = assert true ((key map pairs (key map without spots 5)) == (key map pairs spots) and (key map size (key map without (key map without spots 0) 1) 0) == 0 and (key map size (key map without MapEmpty 1) 0) == 0) "a key a map has not leaves it as it was; the last key taken out leaves none"
+        e75 = assert true ((key map pairs (key map row put bunch 1 [])) == [(2, ["z"])] and (key map group (key map row put bunch 1 ["w"]) 1) == ["w"]) "a row that holds nothing is no entry"
         -- how a row takes each operand (FINDINGS E335, E397)
         e51 = assert true ((template takes (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed])) == [Borrowed, Borrowed] and (template takes (NameThen [Reused, Borrowed])) == [Reused, Borrowed] and (template takes (Pieces [PieceOperand Reused, PieceRest])) == [Reused]) "E335: a packed hole is one operand read; the words and the rest take none"
         e52 = assert true ((named takes "send_to") == [[Borrowed, Borrowed]] and (spelled takes "+") == [Reused, Borrowed]) "E335: the row of `send _ to _` and the operator `+` say how they take each operand"
@@ -210,7 +216,7 @@ fn :: unit checks => ()
         e69 = assert true ((instruction on OnX64 "pclmulqdq") -> | Some i => (operand word i 2) == WInt and (operand word i 0) == (WVar "A") and ((instr_needs i) map (n => need feature n)) == [CpuFeature 1 1 (Some 3) "+pclmul"] | Nothing => False) "the immediate of pclmulqdq is an Int, its groups the type of its result, and it needs PCLMULQDQ"
         e70 = assert true ((processor by word "x64") == (Some OnX64) and (processor by word "mips") == Nothing and (variant processors) == ["x64", "arm64"] and (instruction on OnArm64 "aesenc") == Nothing) "the processors by their words, and an instruction of one processor is not one of the other"
         e71 = assert true ((feat_level (need feature NeedPclmul)) == (Some 3) and (feat_level (need feature NeedAes)) == Nothing and (feat_level (need feature NeedSha)) == Nothing and (row lanes 0) == Nothing) "pclmul belongs to level 3, as the versions of the loops of level 3 hold it; AES-NI and SHA to no level; a row that is no operation on groups is carried on no lanes"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
+        report (e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
 -- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
 -- processor gives.

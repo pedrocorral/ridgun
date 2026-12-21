@@ -556,7 +556,7 @@ type CountEnv = ce_program: MProgram, ce_modes: Modes, ce_facts: VarFacts, ce_ow
 fn :: counted function MProgram Modes MFn => MFn
       counted function p ms f =
         owned = fn modes p ms (mfn_name f)
-        opened = parts given (CountEnv p ms (var facts f) owned MapEmpty (mfn_result f)) MapEmpty (mfn_body f)
+        opened = gb_code (parts given (CountEnv p ms (var facts f) owned MapEmpty (mfn_result f)) MapEmpty (mfn_body f))
         env = CountEnv p ms (var facts (MFn (mfn_name f) (mfn_params f) (mfn_result f) opened (mfn_operation f) [])) owned MapEmpty (mfn_result f)
         code, alive = counted body env opened
         dead = ((mfn_params f) map (pt => place of held pt)) filter (q => holder kind env q == Owning and not (places has alive q))
@@ -1134,7 +1134,7 @@ fn :: own function MProgram Modes (Sym => Int) MFn => MFn
 -- place. Not given up: a value read after the run, one whose holding value is read after the run. A list in a field of a value
 -- of one holder then has one holder when it grows. One walk finds the last reads, one walk writes
 -- the run. What the code after the run reads is what its end reads and what the joins it jumps to
--- read (`places reached`): a join it never jumps to reads nothing after it. The places given up
+-- read (`gb_reads`): a join it never jumps to reads nothing after it. The places given up
 -- take the same names on every path, since the facts of a place hold on every path.
 type Giving = gv_lets: [RunLet], gv_names: KeyMap Int [(MPlace, MPlace)]
 
@@ -1149,19 +1149,33 @@ type GivenAt = ga_points: KeyMap Int [(MPlace, [Int])], ga_parts: KeyMap Int [(M
 -- The last read of a place in the run: its statement, and whether that read gives the value away.
 type LastRead = lr_at: Int, lr_gives: Bool
 
-fn :: parts given CountEnv (KeyMap Int Places) MBody => MBody
+-- A body with its parts given up, the places it reads that are bound above it, those of the joins it
+-- jumps to among them, and those it reads past its first step, where a value may have been given
+-- away. The walk gives the three at once, from the end of each path: no body is read again for each
+-- body around it, so a run of n joins, each in the code of the one before, costs n.
+type GivenBody = gb_code: MBody, gb_reads: Places, gb_past: Places
+
+fn :: parts given CountEnv (KeyMap Int Places) MBody => GivenBody
       parts given env joins b =
         run, ending = let run b []
         tail = given kids env joins ending
-        after = places reached joins ending
-        past = reads past joins ending
-        lets = run map (l => held apart env past l)
+        after = gb_reads tail
+        lets = run map (l => held apart env (gb_past tail) l)
         table = read table (ce_facts env) (with places lets)
         owners = lets fold (acc l => holders noted env table acc l) MapEmpty
         lasts = (with places lets) fold (acc il => last noted env acc il) MapEmpty
         ga = (value order table lets) fold (acc xr => value point env owners lasts after acc xr) (GivenAt MapEmpty MapEmpty)
         done = (with places lets) fold (acc il => given let table ga acc il) (Giving [] MapEmpty)
-        (gv_lets done) fold (acc l => Let (rl_place l) (rl_type l) (rl_rhs l) acc) (named body (gv_names done) tail)
+        code = (gv_lets done) fold (acc l => Let (rl_place l) (rl_type l) (rl_rhs l) acc) (named body (gv_names done) (gb_code tail))
+        (run) ->
+          | [] => GivenBody code after (gb_past tail)
+          | (l:rest) =>
+            past = (list reverse rest) fold (acc x => reads above acc x) after
+            GivenBody code (reads above past l) past
+
+-- The places read from a statement on, by those read after it.
+fn :: reads above Places RunLet => Places
+      reads above after l =  (rhs atoms (rl_rhs l)) fold (acc a => atom place added acc a) (places removed after (rl_place l))
 
 -- A counted part of a value with a holder of its own, read into a place, where the code after the
 -- run reads both the value and the place past its first step: the place takes a holder of its own
@@ -1180,46 +1194,40 @@ fn :: held apart CountEnv Places RunLet => RunLet
 fn :: outlived CountEnv Places MPlace MPlace => Bool
       outlived env past x q =  is counted (ce_facts env) q and holder kind env x == Owning and places has past x and places has past q
 
--- What the code after a run reads past its first step, where a value may have been given away: for
--- a statement, what the code after it reaches; for a join, what its body reads past its first step
--- and what the code of the join reaches, which runs after a jump; for a choice, what each case reads
--- past its first step (the atom chosen on is read first); for a jump, what the join reaches; nothing
--- for a return, a call in the last place or a stop, which read their places at once.
-fn :: reads past (KeyMap Int Places) MBody => Places
-      reads past joins b =  b ->
-        | Let _ _ _ rest => places reached joins rest
-        | Join _ _ code rest => places joined (reads past joins rest) (places reached joins code)
-        | Switch _ _ _ => (m kids b) fold (acc k => places joined acc (reads past joins k)) (places none)
-        | Jump l _ => join reads joins l
-        | Ret _ => places none
-        | TailCall _ _ => places none
-        | Stop _ => places none
-
-fn :: given kids CountEnv (KeyMap Int Places) MBody => MBody
+-- The end of a run with the bodies inside it. Past its first step a join reads what its body reads
+-- past its first step and what the code of the join reads, which runs after a jump; a choice, what
+-- each case reads past its first step (the atom chosen on is read first); a jump, what the join
+-- reads; a return, a call in the last place and a stop read their places at once, so nothing.
+fn :: given kids CountEnv (KeyMap Int Places) MBody => GivenBody
       given kids env joins b =  b ->
-        | Join l ps code rest => Join l ps (parts given env joins code) (parts given env (key map put joins (label key l) (places reached joins code)) rest)
-        | Switch _ _ _ => m map kids b (x => parts given env joins x)
-        | Let _ _ _ _ => m map kids b (x => parts given env joins x)
-        | Jump _ _ => b
-        | Ret _ => b
-        | TailCall _ _ => b
-        | Stop _ => b
+        | Join l ps code rest =>
+          inside = parts given env joins code
+          entering = ps fold (acc pt => places removed acc (place of held pt)) (gb_reads inside)
+          after = parts given env (key map put joins (label key l) entering) rest
+          GivenBody (Join l ps (gb_code inside) (gb_code after)) (places joined (gb_reads after) entering) (places joined (gb_past after) entering)
+        | Switch a cases fallback =>
+          arms = cases map (c => parts given env joins (mcase_body c))
+          rests = (maybe list fallback) map (x => parts given env joins x)
+          reads = (arms :: rests) fold (acc g => places joined acc (gb_reads g)) (atom place added (places none) a)
+          past = (arms :: rests) fold (acc g => places joined acc (gb_past g)) (places none)
+          GivenBody (Switch a (given cases cases arms) (given other rests)) reads past
+        | Let _ _ _ _ => parts given env joins b
+        | Jump l _ => GivenBody b (atoms above (join reads joins l) b) (join reads joins l)
+        | Ret _ => GivenBody b (atoms above (places none) b) (places none)
+        | TailCall _ _ => GivenBody b (atoms above (places none) b) (places none)
+        | Stop _ => GivenBody b (places none) (places none)
 
--- What the code after a point reads: the places its statements read, in it and in the bodies inside
--- it, and those of each join outside it that it jumps to (`joins`: what the code of each join reads
--- and reaches, by its label). A join inside it is read with it.
-fn :: places reached (KeyMap Int Places) MBody => Places
-      places reached joins b =  (m sites b (x => label jumped x)) fold (acc l => places joined acc (join reads joins l)) (places read b)
+fn :: atoms above Places MBody => Places
+      atoms above after b =  (site atoms b) fold (acc a => atom place added acc a) after
 
-fn :: label jumped MBody => [Label]
-      label jumped b =  b ->
-        | Jump l _ => [l]
-        | Let _ _ _ _ => []
-        | Join _ _ _ _ => []
-        | Switch _ _ _ => []
-        | Ret _ => []
-        | TailCall _ _ => []
-        | Stop _ => []
+fn :: given cases [MCase] [GivenBody] => [MCase]
+      given cases ((MCase t _):cs) (g:gs) =  [MCase t (gb_code g)] :: (given cases cs gs)
+      given cases [] _ =  []
+      given cases _ [] =  []
+
+fn :: given other [GivenBody] => Maybe MBody
+      given other (g:_) =  Some (gb_code g)
+      given other [] =  Nothing
 
 -- What a join outside reads and reaches; a label of a join inside the code read has no entry, its
 -- code being read with that code.
@@ -1455,7 +1463,9 @@ fn :: block read RunLet => [(MPlace, PartShape)]
 -- it. What a path holds is a number of holders for each variable; a jump gives its join the
 -- holders it has, and every jump to one join must give the same. A value marked `Sole` is no part
 -- of another value, no borrowed one, and got no holder on any path to it (16 R13): the variables
--- given one more holder are kept for each path, and a join starts with those of all its jumps.
+-- given one more holder are kept for each path, and a join starts with those of all its jumps. A
+-- value whose last holder went is in neither table: two jumps are compared by what is alive there,
+-- not by all the function held before.
 type HeldState = held_counts: KeyMap Int [(MPlace, Int)], held_faults: [String], held_joins: KeyMap Int [(Label, KeyMap Int [(MPlace, Int)])], held_upped: Places, held_joined: KeyMap Int [(Label, Places)]
 
 fn :: owned faults MProgram Modes MFn => [String]
@@ -1486,7 +1496,9 @@ fn :: held count (KeyMap Int [(MPlace, Int)]) MPlace => Int
 fn :: holders set (KeyMap Int [(MPlace, Int)]) MPlace Int => KeyMap Int [(MPlace, Int)]
       holders set counts q n =
         k = mplace key q
-        key map put counts k ([(q, n)] :: ((key map group counts k) filter (qn => place of pair qn != q)))
+        others = (key map group counts k) filter (qn => place of pair qn != q)
+        | n == 0 => key map row put counts k others
+        | otherwise => key map put counts k ([(q, n)] :: others)
 
 fn :: held walk CountEnv HeldState MBody => HeldState
       held walk env st b =  b ->
@@ -1571,11 +1583,19 @@ fn :: held given CountEnv HeldState [(MAtom, Position)] [MPlace] => HeldState
 fn :: held spot CountEnv HeldState (MAtom, Position) => HeldState
       held spot env st (Var v, pos) =
         | holder kind env v == Uncounted => st
-        | keeps value env pos and (held count (held_counts st) v) > 0 => st with held_counts = holders set (held_counts st) v ((held count (held_counts st) v) - 1)
+        | keeps value env pos and (held count (held_counts st) v) > 0 => holder gone st v
         | keeps value env pos => st with held_faults = ["{mplace text v} is given away with no holder of its own"] :: (held_faults st)
         | is alive env (held_counts st) v => st
         | otherwise => st with held_faults = ["{mplace text v} is read after it was let go"] :: (held_faults st)
       held spot _ st _ =  st
+
+-- One holder of a value given away or let go; with the last one, the value is of no table.
+fn :: holder gone HeldState MPlace => HeldState
+      holder gone st v =
+        left = (held count (held_counts st) v) - 1
+        fewer = st with held_counts = holders set (held_counts st) v left
+        | left == 0 => fewer with held_upped = places removed (held_upped st) v
+        | otherwise => fewer
 
 -- A value is alive when a holder of it is held, when the caller holds it (a borrowed parameter),
 -- or when the value it is read from is alive; a value read from a place that holds no count is a
@@ -1619,15 +1639,10 @@ fn :: held ended HeldState => HeldState
       held ended st =  st with held_faults = ((held kept (held_counts st)) map (v => "{mplace text v} is still held at the end of a path")) :: (held_faults st)
 
 fn :: held kept (KeyMap Int [(MPlace, Int)]) => [MPlace]
-      held kept counts =  (key map pairs counts) fold (acc kr => acc :: ((row of counts kr) fold (inner qn => inner :: (kept pair qn)) [])) []
+      held kept counts =  (key map pairs counts) fold (acc kr => acc :: ((row of counts kr) map (qn => place of pair qn))) []
 
 fn :: row of counts (Int, [(MPlace, Int)]) => [(MPlace, Int)]
       row of counts (_, qs) =  qs
-
-fn :: kept pair (MPlace, Int) => [MPlace]
-      kept pair (q, n) =
-        | n != 0 => [q]
-        | otherwise => []
 
 -- A jump: the first jump to a join tells what its code starts with; another must give the same.
 fn :: held jumped HeldState Label => HeldState

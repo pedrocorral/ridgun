@@ -11,7 +11,7 @@
 --               (E363) are right: the verifier of holders says nothing;
 --   speed:      the steps of the loop are three, not five;
 --   neighbours: a copy for a function value whose callee is opened into it later (E384); what
---               the code after a run reads past its first step (`reads past`): nothing for a call
+--               the code after a run reads past its first step (`given kids`): nothing for a call
 --               in the last place, the rest after a statement, nothing for a case that is one call.
 --               By value, a part read holds itself when a call given its value comes before the
 --               value and the part are read together, and borrows when it is called in the last
@@ -107,9 +107,16 @@ fn :: env of MFn => CountEnv
 fn :: part read let => RunLet
       part read let =  RunLet (InLocal 1) Counted (PartOf (InCtor 2 EveryValue) 0 CannotChange (Var (InLocal 0)))
 
+-- What a body reads past its first step, and all it reads that is bound above it.
+fn :: given of MBody => GivenBody
+      given of b =  parts given (env of (part read then b)) MapEmpty b
+
+fn :: past of MBody => Places
+      past of b =  gb_past (given of b)
+
 -- The change a part read gets when the code after it is `after`.
 fn :: held change MBody => Change
-      held change after =  (rl_rhs (held apart (env of (part read then after)) (reads past MapEmpty after) part read let)) ->
+      held change after =  (rl_rhs (held apart (env of (part read then after)) (past of after) part read let)) ->
         | PartOf _ _ ch _ => ch
         | otherwise => CannotChange
 
@@ -355,9 +362,9 @@ fn :: main => ()
         e65 = shows "7" (small unused) "make Pair" "the value nobody reads is made before the optimiser, in the spelling e34 looks for"
         pg = InLocal 1
         px = InLocal 2
-        e66 = check (places members (reads past MapEmpty (TailCall (Through (Var pg)) [Var px])) == []) "a call in the last place reads its callee and its operands at once: nothing past its first step (reads past)"
-        e67 = check (places has (reads past MapEmpty (Let (InLocal 3) Counted (Call (Declared (OfSym (Sym 2))) [Var px]) (Ret (Var pg)))) pg) "a place read after a statement that may give a value away is read past the first step (reads past)"
-        e68 = check (not (places has (reads past MapEmpty (Switch (Var pg) [] (Some (TailCall (Through (Var pg)) [Var px])))) pg)) "a choice reads its atom first, and a case that is one call in the last place reads nothing past it (reads past)"
+        e66 = check (places members (past of (TailCall (Through (Var pg)) [Var px])) == []) "a call in the last place reads its callee and its operands at once: nothing past its first step (given kids)"
+        e67 = check (places has (past of (Let (InLocal 3) Counted (Call (Declared (OfSym (Sym 2))) [Var px]) (Ret (Var pg)))) pg) "a place read after a statement that may give a value away is read past the first step (given kids)"
+        e68 = check (not (places has (past of (Switch (Var pg) [] (Some (TailCall (Through (Var pg)) [Var px])))) pg)) "a choice reads its atom first, and a case that is one call in the last place reads nothing past it (given kids)"
         e69 = check (held change (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 0)]) (TailCall (Declared (OfSym (Sym 3))) [Var (InLocal 0), Var (InLocal 1)])) == MayChange) "by value: a part read, a call given its value, then the value and the part read together: the part holds itself (held apart, outlived)"
         e72 = check (held change (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) == CannotChange) "by value: a part read past a call when the value is read no more borrows, its value kept by the borrow (held apart, outlived)"
         e70 = check (held change (TailCall (Through (Var (InLocal 1))) [Var (InLocal 0)]) == CannotChange) "by value: a part read then called in the last place with its value is read at once: no holder of its own, so the call stays a tail call; the first, wider form held it and took 62 MB of 64 (held apart, outlived)"
@@ -485,7 +492,15 @@ fn :: main => ()
         e188 = check (not (str contains (fn line "9" (small renamed) "step new _ _ _/checked/round") "rt block_free") and not (str contains (fn line "9" (small renamed) "step new _ _ _/checked/round") "rt tensor_like")) "a round that gives new names to the two tensors it computes makes no block on its way round: no tuple of the values of its loop, no new tensor where a block is renewed; the tuple it gives at its end is its result (FR-COMP-047 points 5 and 14)"
         e162 = shows "8" (case text "tensors/a_round_that_carries_a_sum_beside_its_counter_asks_its_bounds_once") " known [word " "a round that carries a state beside its counter has a bounded copy all the same (16 R19; 06 `recursion shape`, `bounds found`)"
         e189 = check ((((verify m (MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) WordInt (Prim (RowOp 1000000 []) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) False [])) filter (t => str contains t "prim1000000 names no row of the registry")) != []) and (((verify m (MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) WordInt (Prim (FeaturesHeld (FeatureMask 0 1)) []) (Ret (Var (InLocal 1)))) False [])) filter (t => str contains t "names no row")) == [])) "a row operation of a number the registry lacks is an internal error of the verifier of M, and an operation that is no row is not"
-        fails = e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        intable = case text "tensors/step_in_place_reads_a_table_by_index"
+        e190 = check ((str contains (value (stage of "8" intable)) "fn h1 _ _ _ _/bounded/apart ") and (str contains (fn line "8" intable "h1 _ _ _ _/bounded") "= apart [") and not (str contains (fn line "8" intable "h1 _ _ _ _/bounded/apart") "= apart [")) "the tensors of a round are asked apart once, by the entry, and the round it then runs asks nothing (`apart entered`, `guards left`)"
+        e191 = check ((places members (gb_reads (given of (Let (InLocal 3) Counted (Use (Var px)) (Ret (Var (InLocal 3))))))) == [px]) "what a body reads is what is bound above it: a place it binds itself is not among them (`reads above`)"
+        e192 = check ((places members (gb_reads (given of (Join (ArmOf 1 0) [(InLocal 3, Counted)] (Ret (Var (InLocal 3))) (Jump (ArmOf 1 0) [Var px]))))) == [px]) "a parameter of a join is no place its code reads from above (`given kids`)"
+        e193 = check ((key map pairs (holders set (holders set MapEmpty px 1) px 0)) == []) "a value whose last holder went is in no table of the verifier (`holders set`)"
+        astensor = (TensorOf (ElemWord 8 True))
+        summed = (t => MFn (OfSym (Sym 1)) [(InLocal 0, t), (InLocal 2, astensor)] astensor (Let (InLocal 1) astensor (Loop (MLoop [Num 3] [0] [StepRead (Var (InLocal 2)) (ElemWord 8 True) (AtAxes [WholeOf 0]), StepOp SAdd (ElemWord 8 True) [ArgStep 0, ArgAtom (Var (InLocal 0))]] [LoopOut (MOut Fresh (AtAxes [WholeOf 0]) Nothing) (ElemWord 8 True) (ArgStep 1)])) (Ret (Var (InLocal 1)))) False [])
+        e194 = check (((verify m (summed astensor)) filter (t => str contains t "read as a number")) != [] and (verify m (summed WordInt)) == []) "a tensor given to a step of a loop as a number is an internal error of the verifier of M, and a number is not (`tensors as numbers`)"
+        fails = e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 

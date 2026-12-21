@@ -1,0 +1,34 @@
+-- @tests TS-COMP-010
+-- aspect: result, neighbours, targets
+-- case: a value given at a letter (`k=k`, `k=e`) beside an index is the place of its axis, the same as the value written alone: in a new tensor, in a write in place, in a product, with the letter first or last. The expected output is worked out apart from the compiler
+-- source: FR-COMP-010 point 2
+-- expect-output:
+--   Tensor(shape=[2, 3], data=[3, 4, 5, 9, 10, 11])
+--   Tensor(shape=[2, 3], data=[6, 7, 8, 15, 16, 17])
+--   Tensor(shape=[2, 3], data=[2, 4, 6, 5, 7, 9])
+--   Tensor(shape=[2], data=[5, 11])
+
+fn :: beside Tensor[Int * r * c] Int => Tensor[Int * r * c]
+      beside t k =
+        u_ij = t_ij + t_(i, k=k)
+        u
+
+fn :: twice in place Tensor[Int * r * c] Int => Tensor[Int * r * c]
+      twice in place t k =
+        t_ij = t_ij + t_(i, k=k + 1) + t_(i, k=k)
+        t
+
+fn :: first given Tensor[Int * r * c] Int => Tensor[Int * r * c]
+      first given t k =
+        u_ij = t_ij + t_(k=k, j)
+        u
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        echo (beside a 1)
+        echo (twice in place (Tensor [[1, 2, 3], [4, 5, 6]]) 1)
+        echo (first given a 0)
+        k = 2
+        w_i = a_(i, k=k) + a_(i, k=k - 1) + (0 * a_(i, 0))
+        echo w
