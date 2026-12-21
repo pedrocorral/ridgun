@@ -16,93 +16,93 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `Hold` | lir.ridgun | 41 | Whether a word read cannot change while the value it lies in lives (16 R9: a header, a length, a part that is not `mut`), and where it lies (`Lying`: in every value the address can hold, or only where a test chose its constructor), or may change. `read once` reads where it lies (A140). |
 | `WordOp` | lir.ridgun | 47 | The operations on words: 64 bits, two's complement, wrapping; a shift takes the low six bits of its count. `Quot` and `Rem`: the quotient and the remainder of a division cut toward zero, of a divisor that is neither 0 nor -1 (the expansion of `/` and `%`, back/lir/expansion, tests both first, so no generator meets them). |
 | `CondOp` | lir.ridgun | 50 | The comparisons of two words: signed, and `IsBelow` unsigned. |
-| `Reach` | lir.ridgun | 70 | Which blocks an element read or written may be (16 R9): any block; the block loop k of the function makes, which nobody else holds (`fresh`); or any block but that one. The LLVM generator says it as scopes (`fn scopes`); the other generators read nothing of it. Not chosen: `noalias` on a parameter of the function of a loop (the function takes a block of words, not the tensors); a guess from the names of the tensors (law 5: from a fact of `repr` or of the entries and from nothing else). |
-| `LExpr` | lir.ridgun | 72 | What a `Set` gives its slot: an operand, an operation, a word read, a comparison (1 or 0), an element of a tensor read (`LoadElem`: its kind, the address of the data, the index of the element past it in elements, and which blocks it may be, `Reach`), an operation of the table of scalar operations, the record, an operation on lanes. `FrameBlock` n: the address of a block of n words of the frame of the function, set once at its start. |
-| `worded` | lir.ridgun | 79 | An operation on two words, as every stage that writes L makes it (layout, expansion): its value when both words are known, else the operation. Why here and not in each generator: the rule is one, and a generator then never meets two known words (the native one wrote `sub 3 1`, two instructions for a constant). Why not a pass over L: the operation would be made and then found again; made once, it is right when made. |
-| `word value` | lir.ridgun | 85 | The value of an operation on two known words, as the machine computes it: an `Int` of Ridgun is the same word (64 bits that wrap, `/` and `%` cut toward zero, `shl` and `shr` count modulo 64). A quotient or a remainder by 0 or -1 has none (no generator meets one): `Nothing`. |
-| `signed shift` | lir.ridgun | 101 | A shift to the right that copies the sign: of a negative word, the complement of the shift of its complement, `0 - (((0 - a) - 1) shr k + 1)`. |
-| `divided` | lir.ridgun | 107 | The quotient or the remainder of a divisor that is neither 0 nor -1; the division is made only after that test. |
-| `LCond` | lir.ridgun | 114 | What an `If` tests: a comparison of two words. |
-| `LLabel` | lir.ridgun | 117 | A label: a number, unique in its function. |
-| `LStmt` | lir.ridgun | 123 | A statement. `StoreElem`: the element given written at the index of elements past the address, in the bytes of its kind, with the blocks it may be (`Reach`). `Fault`: M that stage 9 cannot lay out, said there; the verifier refuses it. |
-| `LFn` | lir.ridgun | 132 | A function: its name, how many parameters it takes (in its first slots), how many slots its frame has, and its statements. A function of L: its name, its parameters (the first slots), its slots, the slots that always hold the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them; ASSUMPTIONS A140), its statements. |
-| `PoolItem` | lir.ridgun | 137 | An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a word (a number block), or a value of a constructor with no part, which is a block never let go (its header and the entry of the text of its name). |
-| `Words` | lir.ridgun | 140 | What stage 9 gives (14 §2): the functions and the pool. |
-| `l kids` | lir.ridgun | 144 | ── The walk of L ── The lists of statements directly inside a statement. |
-| `l sites` | lir.ridgun | 165 | What `pick` gives for every statement of a list and of the lists inside it. |
-| `stmt slots` | lir.ridgun | 169 | The slots a statement reads or sets itself (not those of the statements inside it). |
-| `expr slots` | lir.ridgun | 189 | — |
-| `addr slots` | lir.ridgun | 201 | — |
-| `operand slots` | lir.ridgun | 204 | — |
-| `result slots` | lir.ridgun | 210 | — |
-| `stmt moved` | lir.ridgun | 217 | A statement with every slot it reads or sets, and those of the statements inside it, moved by `by`. |
-| `expr moved` | lir.ridgun | 237 | — |
-| `addr moved` | lir.ridgun | 249 | — |
-| `operand moved` | lir.ridgun | 252 | — |
-| `result moved` | lir.ridgun | 258 | — |
-| `printed l` | lir.ridgun | 264 | ── The printer ── |
-| `ptrs text` | lir.ridgun | 267 | — |
-| `ptr slot` | lir.ridgun | 272 | — |
-| `lanes slots text` | lir.ridgun | 275 | — |
-| `lane slot text` | lir.ridgun | 280 | — |
-| `l named` | lir.ridgun | 291 | A function with every link name it holds given by a map: its own, those it calls and jumps to, and the addresses its operands take. |
-| `stmt named` | lir.ridgun | 294 | A statement with its link names given by the map. |
-| `expr named` | lir.ridgun | 314 | An expression with its link names given by the map. |
-| `cond named` | lir.ridgun | 326 | A condition with its link names given by the map. |
-| `addr named` | lir.ridgun | 329 | An address with its link names given by the map. |
-| `operand named` | lir.ridgun | 332 | An operand with its link name given by the map. |
-| `link text` | lir.ridgun | 338 | — |
-| `stmts text` | lir.ridgun | 346 | — |
-| `stmt text` | lir.ridgun | 349 | — |
-| `result text` | lir.ridgun | 369 | — |
-| `label word` | lir.ridgun | 373 | — |
-| `operands text` | lir.ridgun | 376 | — |
-| `operand text` | lir.ridgun | 379 | — |
-| `addr text` | lir.ridgun | 385 | — |
-| `elem addr text` | lir.ridgun | 398 | The place of an element: its address, then the index of the element past it when one is given. |
-| `reach text` | lir.ridgun | 391 | The blocks an element read or written may be, after it: the block loop k makes (`made k`), any but that one (`beside k`), nothing for any block. |
-| `expr text` | lir.ridgun | 403 | — |
-| `cond text` | lir.ridgun | 417 | — |
-| `word op text` | lir.ridgun | 420 | — |
-| `cond op text` | lir.ridgun | 459 | — |
-| `pool text` | lir.ridgun | 469 | — |
-| `LSeen` | lir.ridgun | 490 | ── The verifier of L (07) ── Every label bound by one statement (`ls_labels`); every `Leave` names a `Block`, every `Again` a `Repeat`, around it; every slot below the frame and set before it is read on every path; every call of the runtime has the operands its row takes. `ls_unset`: the slots read on a path that has not set them; `ls_before`: the slots set before each statement met, by its number in the order of the walk (`ls_count` the next), the order `loops apart` meets them in. |
-| `LScope` | lir.ridgun | 492 | — |
-| `verify l` | lir.ridgun | 494 | — |
-| `params set` | lir.ridgun | 500 | The slots a function holds at its start: its parameters. |
-| `seen from` | lir.ridgun | 504 | A walk that starts with the slots of `start` set. |
-| `stmts seen` | lir.ridgun | 517 | — |
-| `stmt seen` | lir.ridgun | 521 | A statement met: the slots set before it noted under its number (`ls_before`), then the statement walked. |
-| `stmt walked` | lir.ridgun | 524 | — |
-| `block seen` | lir.ridgun | 547 | — |
-| `falls out` | lir.ridgun | 555 | A path that reaches the end of a block goes on after it. |
-| `leave noted` | lir.ridgun | 560 | — |
-| `named in` | lir.ridgun | 565 | — |
-| `path ended` | lir.ridgun | 570 | — |
-| `label bound` | lir.ridgun | 574 | Label l bound by a statement: a fault when another statement of the function bound it before. |
-| `arms met` | lir.ridgun | 581 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
-| `sets met` | lir.ridgun | 597 | — |
-| `both set` | lir.ridgun | 601 | — |
-| `set key` | lir.ridgun | 604 | — |
-| `operands read` | lir.ridgun | 607 | — |
-| `operand read` | lir.ridgun | 610 | — |
-| `slot given` | lir.ridgun | 620 | — |
-| `result given` | lir.ridgun | 626 | — |
-| `rt count` | lir.ridgun | 630 | — |
-| `entry miscalled` | lir.ridgun | 636 | The fault of a call of an entry with operands its row does not take, or of an entry the table lacks (`lc_operands` gives `Nothing`). |
-| `expr reads` | lir.ridgun | 641 | — |
-| `lanes set` | lir.ridgun | 657 | The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that holds them. |
-| `lanes form read` | lir.ridgun | 682 | — |
-| `lane operand read` | lir.ridgun | 685 | — |
-| `cond reads` | lir.ridgun | 690 | — |
-| `addr base` | lir.ridgun | 693 | — |
-| `slots renamed` | lir.ridgun | 698 | ── Slots renamed ── The statements with every slot sent through `to`: those they set and those they read. |
-| `stmt renamed` | lir.ridgun | 701 | — |
-| `expr renamed` | lir.ridgun | 721 | — |
-| `cond renamed` | lir.ridgun | 733 | — |
-| `addr renamed` | lir.ridgun | 736 | — |
-| `operand renamed` | lir.ridgun | 739 | — |
-| `result renamed` | lir.ridgun | 745 | — |
+| `Reach` | lir.ridgun | 71 | Which blocks an element read or written may be (16 R9): any block; the block loop k of the function makes, which nobody else holds (`fresh`); or any block but that one. The LLVM generator says it as scopes (`fn scopes`); the other generators read nothing of it. Not chosen: `noalias` on a parameter of the function of a loop (the function takes a block of words, not the tensors); a guess from the names of the tensors (law 5: from a fact of `repr` or of the entries and from nothing else). |
+| `LExpr` | lir.ridgun | 73 | What a `Set` gives its slot: an operand, an operation, a word read, a comparison (1 or 0), an element of a tensor read (`LoadElem`: its kind, the address of the data, the index of the element past it in elements, and which blocks it may be, `Reach`), an operation of the table of scalar operations, the record, an operation on lanes (a row read, `LanesRead`: the address of the data and the number of its first element, so a row is a step of elements from one pointer as an element is, 16 R14). `FrameBlock` n: the address of a block of n words of the frame of the function, set once at its start. |
+| `worded` | lir.ridgun | 80 | An operation on two words, as every stage that writes L makes it (layout, expansion): its value when both words are known, else the operation. Why here and not in each generator: the rule is one, and a generator then never meets two known words (the native one wrote `sub 3 1`, two instructions for a constant). Why not a pass over L: the operation would be made and then found again; made once, it is right when made. |
+| `word value` | lir.ridgun | 86 | The value of an operation on two known words, as the machine computes it: an `Int` of Ridgun is the same word (64 bits that wrap, `/` and `%` cut toward zero, `shl` and `shr` count modulo 64). A quotient or a remainder by 0 or -1 has none (no generator meets one): `Nothing`. |
+| `signed shift` | lir.ridgun | 102 | A shift to the right that copies the sign: of a negative word, the complement of the shift of its complement, `0 - (((0 - a) - 1) shr k + 1)`. |
+| `divided` | lir.ridgun | 108 | The quotient or the remainder of a divisor that is neither 0 nor -1; the division is made only after that test. |
+| `LCond` | lir.ridgun | 115 | What an `If` tests: a comparison of two words. |
+| `LLabel` | lir.ridgun | 118 | A label: a number, unique in its function. |
+| `LStmt` | lir.ridgun | 124 | A statement. `StoreElem`: the element given written at the index of elements past the address, in the bytes of its kind, with the blocks it may be (`Reach`). `Fault`: M that stage 9 cannot lay out, said there; the verifier refuses it. |
+| `LFn` | lir.ridgun | 133 | A function: its name, how many parameters it takes (in its first slots), how many slots its frame has, and its statements. A function of L: its name, its parameters (the first slots), its slots, the slots that always hold the address of a block (07 calls them of kind `Ptr`: `read once` moves only loads from them; ASSUMPTIONS A140), its statements. |
+| `PoolItem` | lir.ridgun | 138 | An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a word (a number block), or a value of a constructor with no part, which is a block never let go (its header and the entry of the text of its name). |
+| `Words` | lir.ridgun | 141 | What stage 9 gives (14 §2): the functions and the pool. |
+| `l kids` | lir.ridgun | 145 | ── The walk of L ── The lists of statements directly inside a statement. |
+| `l sites` | lir.ridgun | 166 | What `pick` gives for every statement of a list and of the lists inside it. |
+| `stmt slots` | lir.ridgun | 170 | The slots a statement reads or sets itself (not those of the statements inside it). |
+| `expr slots` | lir.ridgun | 190 | — |
+| `addr slots` | lir.ridgun | 202 | — |
+| `operand slots` | lir.ridgun | 205 | — |
+| `result slots` | lir.ridgun | 211 | — |
+| `stmt moved` | lir.ridgun | 218 | A statement with every slot it reads or sets, and those of the statements inside it, moved by `by`. |
+| `expr moved` | lir.ridgun | 238 | — |
+| `addr moved` | lir.ridgun | 250 | — |
+| `operand moved` | lir.ridgun | 253 | — |
+| `result moved` | lir.ridgun | 259 | — |
+| `printed l` | lir.ridgun | 265 | ── The printer ── |
+| `ptrs text` | lir.ridgun | 268 | — |
+| `ptr slot` | lir.ridgun | 273 | — |
+| `lanes slots text` | lir.ridgun | 276 | — |
+| `lane slot text` | lir.ridgun | 281 | — |
+| `l named` | lir.ridgun | 292 | A function with every link name it holds given by a map: its own, those it calls and jumps to, and the addresses its operands take. |
+| `stmt named` | lir.ridgun | 295 | A statement with its link names given by the map. |
+| `expr named` | lir.ridgun | 315 | An expression with its link names given by the map. |
+| `cond named` | lir.ridgun | 327 | A condition with its link names given by the map. |
+| `addr named` | lir.ridgun | 330 | An address with its link names given by the map. |
+| `operand named` | lir.ridgun | 333 | An operand with its link name given by the map. |
+| `link text` | lir.ridgun | 339 | — |
+| `stmts text` | lir.ridgun | 347 | — |
+| `stmt text` | lir.ridgun | 350 | — |
+| `result text` | lir.ridgun | 370 | — |
+| `label word` | lir.ridgun | 374 | — |
+| `operands text` | lir.ridgun | 377 | — |
+| `operand text` | lir.ridgun | 380 | — |
+| `addr text` | lir.ridgun | 386 | — |
+| `elem addr text` | lir.ridgun | 399 | The place of an element: its address, then the index of the element past it when one is given. |
+| `reach text` | lir.ridgun | 392 | The blocks an element read or written may be, after it: the block loop k makes (`made k`), any but that one (`beside k`), nothing for any block. |
+| `expr text` | lir.ridgun | 404 | — |
+| `cond text` | lir.ridgun | 418 | — |
+| `word op text` | lir.ridgun | 421 | — |
+| `cond op text` | lir.ridgun | 460 | — |
+| `pool text` | lir.ridgun | 470 | — |
+| `LSeen` | lir.ridgun | 491 | ── The verifier of L (07) ── Every label bound by one statement (`ls_labels`); every `Leave` names a `Block`, every `Again` a `Repeat`, around it; every slot below the frame and set before it is read on every path; every call of the runtime has the operands its row takes. `ls_unset`: the slots read on a path that has not set them; `ls_before`: the slots set before each statement met, by its number in the order of the walk (`ls_count` the next), the order `loops apart` meets them in. |
+| `LScope` | lir.ridgun | 493 | — |
+| `verify l` | lir.ridgun | 495 | — |
+| `params set` | lir.ridgun | 501 | The slots a function holds at its start: its parameters. |
+| `seen from` | lir.ridgun | 505 | A walk that starts with the slots of `start` set. |
+| `stmts seen` | lir.ridgun | 518 | — |
+| `stmt seen` | lir.ridgun | 522 | A statement met: the slots set before it noted under its number (`ls_before`), then the statement walked. |
+| `stmt walked` | lir.ridgun | 525 | — |
+| `block seen` | lir.ridgun | 548 | — |
+| `falls out` | lir.ridgun | 556 | A path that reaches the end of a block goes on after it. |
+| `leave noted` | lir.ridgun | 561 | — |
+| `named in` | lir.ridgun | 566 | — |
+| `path ended` | lir.ridgun | 571 | — |
+| `label bound` | lir.ridgun | 575 | Label l bound by a statement: a fault when another statement of the function bound it before. |
+| `arms met` | lir.ridgun | 582 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
+| `sets met` | lir.ridgun | 598 | — |
+| `both set` | lir.ridgun | 602 | — |
+| `set key` | lir.ridgun | 605 | — |
+| `operands read` | lir.ridgun | 608 | — |
+| `operand read` | lir.ridgun | 611 | — |
+| `slot given` | lir.ridgun | 621 | — |
+| `result given` | lir.ridgun | 627 | — |
+| `rt count` | lir.ridgun | 631 | — |
+| `entry miscalled` | lir.ridgun | 637 | The fault of a call of an entry with operands its row does not take, or of an entry the table lacks (`lc_operands` gives `Nothing`). |
+| `expr reads` | lir.ridgun | 642 | — |
+| `lanes set` | lir.ridgun | 658 | The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that holds them. |
+| `lanes form read` | lir.ridgun | 683 | — |
+| `lane operand read` | lir.ridgun | 686 | — |
+| `cond reads` | lir.ridgun | 691 | — |
+| `addr base` | lir.ridgun | 694 | — |
+| `slots renamed` | lir.ridgun | 699 | ── Slots renamed ── The statements with every slot sent through `to`: those they set and those they read. |
+| `stmt renamed` | lir.ridgun | 702 | — |
+| `expr renamed` | lir.ridgun | 722 | — |
+| `cond renamed` | lir.ridgun | 734 | — |
+| `addr renamed` | lir.ridgun | 737 | — |
+| `operand renamed` | lir.ridgun | 740 | — |
+| `result renamed` | lir.ridgun | 746 | — |
 | `laid out` | compose.ridgun | 29 | The words of the program: L for each function and the pool. |
 | `ctor facts` | compose.ridgun | 39 | What layout reads of each constructor: the text of its name, its number in the program, its parts, the word of a constructor of a primitive type, and whether its type is mutable. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are declared: a value of a constructor is told from the values of every other type (a value of a member of a union is the value itself, ADR-0039), the constructors of one type keep their order, and the types every program has, numbered first, number theirs alike in every program, as the runtime reads them (`values ir`). |
 | `ctors numbered` | compose.ridgun | 45 | — |
@@ -136,31 +136,35 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `number line` | compose.ridgun | 256 | One number as a constant of the IR. |
 | `ctor lines` | compose.ridgun | 260 | A constructor of a primitive type is a word, and has no block. |
 | `alone lines` | compose.ridgun | 288 | A constructor with no part is one block of the pool, the same for every value of it. |
-| `l faults` | lir.ridgun | 509 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
-| `holds loop` | lir.ridgun | 750 | Whether statements hold a loop over the elements of tensors. |
-| `loop site` | lir.ridgun | 753 | — |
-| type `LoopsTaken` | lir.ridgun | 784 | A function of L with each statement that holds a loop over elements and can run alone taken out (the smallest such statement around each loop), and the functions of those statements: the caller sets a block of words at its start (`FrameBlock`), hands in the slots a statement reads before it sets them and those set before it that it sets, and reads back those it sets on every way out. |
-| type `Taking` | lir.ridgun | 791 | The walk that takes loops out: the statements made, the functions of the loops, the words of the widest call, the number of the next statement met (as the verifier numbers them) and the slots set before each (`ls_before`). |
-| `loops apart` | lir.ridgun | 793 | — |
-| `frame set` | lir.ridgun | 801 | The block of words the calls of the loops taken out hand their slots through, in the slot after those of the function, set at its start (`FrameBlock`): one block for every call, as wide as the widest. |
-| `statement settled` | lir.ridgun | 847 | A statement whose insides are done: when the statement made with its insides still holds a loop and the statement as written can run alone, the statement as written is taken out whole, the loops inside it with it (their function has a version for each level already), with the most words one call hands over. |
-| `wider` | lir.ridgun | 855 | The larger of two numbers. |
-| `loop call` | lir.ridgun | 966 | In the caller: the slots handed in written into the block of words (its address in the slot after the others, `FrameBlock`), the call of the loop, the slots handed out read back. |
-| `stmts apart` | lir.ridgun | 806 | — |
-| `stmt apart` | lir.ridgun | 809 | — |
-| `kept stmt` | lir.ridgun | 838 | — |
-| `stands alone` | lir.ridgun | 863 | Whether a statement can run as a function of its own: it returns from nothing, and every label it leaves or goes back to is one of its own. |
-| `label made` | lir.ridgun | 869 | — |
-| `label gone` | lir.ridgun | 889 | — |
-| `return site` | lir.ridgun | 909 | — |
-| `touched slots` | lir.ridgun | 930 | The slots a statement and the statements inside it read or set, each once. |
-| type `LoopWays` | lir.ridgun | 940 | What the call of a loop hands over: the slots handed in, the slots handed back, in order. |
-| `slots handed` | lir.ridgun | 942 | Given the slots set before the statement. In: the slots it reads on a path that has not set them (walked from nothing set, `ls_unset`), and those set before it that it sets, which keep their value on a way that does not set them. Out: of the slots it sets, those set on every way out when it starts with the slots in. A slot set on some ways only and nothing set before it, nothing after reads. |
-| `stmt sets` | lir.ridgun | 952 | The slots a statement sets itself (not those of the statements inside it). |
-| `block places` | lir.ridgun | 961 | The places of the block of words of a call of a loop: every slot handed in or out, in order. |
-| `loop fn` | lir.ridgun | 974 | The function of loop k: the block in its slot 0, each slot of the caller one higher; it reads the slots handed in and writes back those handed out. |
-| `holds elements` | lir.ridgun | 981 | — |
-| `elem site` | lir.ridgun | 984 | — |
+| `l faults` | lir.ridgun | 510 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
+| `holds loop` | lir.ridgun | 751 | Whether statements hold a loop over the elements of tensors. |
+| `loop site` | lir.ridgun | 754 | — |
+| type `LoopsTaken` | lir.ridgun | 785 | A function of L with each statement that holds a loop over elements and can run alone taken out (the smallest such statement around each loop), and the functions of those statements: the caller sets a block of words at its start (`FrameBlock`), hands in the slots a statement reads before it sets them and those set before it that it sets, and reads back those it sets on every way out. |
+| type `LoopFacts` | lir.ridgun | 794 | What the walk that takes loops out knows of the statements of a list once it has met them: as made, whether they write or read an element and hold a loop that does; as written, the least depth of a statement that binds a label one of them leaves or goes back to, whether one returns, whether one touches a slot of lanes. A statement asks nothing again of the statements inside it, so each is met once (FR-COMP-047 point 11). |
+| type `Taking` | lir.ridgun | 801 | The walk that takes loops out: the functions of the loops, the words of the widest call, the number of the next statement met (as the verifier numbers them), the slots set before each (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label around it, and what it knows of the statements met so far in that list (`LoopFacts`). The statements made go beside it, not in it. |
+| `loops apart` | lir.ridgun | 803 | A function of L with each statement that holds a loop over elements and can run alone taken out (the smallest such statement around each loop), and the functions of those statements. One walk of the verifier gives the slots set before each statement (`ls_before`), and one walk of the statements takes the loops out. |
+| `frame set` | lir.ridgun | 811 | The block of words the calls of the loops taken out hand their slots through, in the slot after those of the function, set at its start (`FrameBlock`): one block for every call, as wide as the widest. |
+| `statement settled` | lir.ridgun | 848 | A statement whose insides are done: when the statement made with its insides still holds a loop (`lf_loop`) and the statement as written can run alone (`loop stands alone`), the statement as written is taken out whole, the loops inside it with it, and is a call that writes no element. Both tests read what the walk knows of the statement, gathered as its insides were met. Why not a walk of its insides at each statement (as before): a statement inside k others was walked k + 1 times, n squared for a function of n statements that nest. A statement with no number of the verifier is a fault of stage 9. |
+| `wider` | lir.ridgun | 859 | The larger of two numbers. |
+| `loop stands alone` | lir.ridgun | 867 | Whether a statement of depth d can run as a function of its own, by what the walk knows of it: it returns from nothing, every label it leaves or goes back to is bound by it or by a statement inside it (the least depth of such a binder is d or more), and it touches no slot of lanes. |
+| `loop reach within` | lir.ridgun | 870 | Whether the least depth of a binder of the labels a statement leaves is d or more; true for a statement that leaves none. |
+| `loop facts none` | lir.ridgun | 874 | What the walk knows of no statement. |
+| `loop facts of` | lir.ridgun | 880 | What one statement is by itself, not the statements inside it: whether it writes or reads an element, the depth of the statement that binds the label it leaves or goes back to (-1 for none around it, which the verifier refuses), whether it returns, and whether a slot it reads or sets holds lanes. |
+| `loop label reach` | lir.ridgun | 883 | The depth of the statement that binds the label a `Leave` or an `Again` names. |
+| `loop facts joined` | lir.ridgun | 890 | What the walk knows of two lists met one after the other, or of the two arms of an `If`. |
+| `loop reach least` | lir.ridgun | 893 | The lesser of two depths of binders, either of them none. |
+| `loop facts repeated` | lir.ridgun | 901 | A loop: what its body is, and a loop over elements when its body writes or reads one. |
+| `loop call` | lir.ridgun | 957 | In the caller: the slots handed in written into the block of words (its address in the slot after the others, `FrameBlock`), the call of the loop, the slots handed out read back. |
+| `stmts apart` | lir.ridgun | 818 | The statements of a list with the loops taken out of them, in their order, and the walk after them, which knows of this list alone (`tk_facts`). |
+| `stmt apart` | lir.ridgun | 823 | A statement met: one that holds no statements is put after those made, with what it is (`loop facts of`); one that holds them has its insides walked one level deeper, then is settled. The statements made go beside the walk, never in its record, so each is put after those before it in place: a list held in the record and given to the walk of the insides is held twice, and every statement after it copied the whole list. |
+| `return site` | lir.ridgun | 904 | — |
+| type `LoopWays` | lir.ridgun | 931 | What the call of a loop hands over: the slots handed in, the slots handed back, in order. |
+| `slots handed` | lir.ridgun | 933 | Given the slots set before the statement. In: the slots it reads on a path that has not set them (walked from nothing set, `ls_unset`), and those set before it that it sets, which keep their value on a way that does not set them. Out: of the slots it sets, those set on every way out when it starts with the slots in. A slot set on some ways only and nothing set before it, nothing after reads. |
+| `stmt sets` | lir.ridgun | 943 | The slots a statement sets itself (not those of the statements inside it). |
+| `block places` | lir.ridgun | 952 | The places of the block of words of a call of a loop: every slot handed in or out, in order. |
+| `loop fn` | lir.ridgun | 965 | The function of loop k: the block in its slot 0, each slot of the caller one higher; it reads the slots handed in and writes back those handed out. |
+| `holds elements` | lir.ridgun | 972 | — |
+| `elem site` | lir.ridgun | 975 | — |
 
 ## Elements and scalar operations in L (06, loops)
 
@@ -168,7 +172,7 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `scalar op text` | lir.ridgun | 434 | — |
+| `scalar op text` | lir.ridgun | 435 | — |
 
 ## Lanes in L (ASSUMPTIONS A186; FINDINGS E501)
 

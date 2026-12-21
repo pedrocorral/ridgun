@@ -240,12 +240,15 @@ fn :: branch taken Safety TFn String TBind => [Diag]
 -- ── The lines of a `||` in a cycle ──
 -- A line waits for the lines whose names its value uses; lines that wait for each other in a cycle
 -- never start (12 §6, `par conflicts`): said once for each cycle, with the names its lines bind.
+-- The lines each line waits for and the names each binds are groups by the number of the line: a
+-- number that is no line has none.
 fn :: par cycles Safety TFn String TExpr [TBind] => [Diag]
       par cycles sf f holder e binds =
-        places = key map of places binds
-        waits = (k => waited lines binds (key map get places k (TBind (TPat nowhere TError TPWild) (TExpr nowhere 0 TError (TEError [])))))
+        waiting = key map of places (binds map (b => waited lines binds b))
+        binders = key map of places (binds map (b => pat binds (tbind_pat b)))
+        waits = (k => key map group waiting k)
         (components (list len binds) waits) ->
-          | Some parts => (parts filter (p => in cycle waits p)) map (p => cycle said sf f holder e places p)
+          | Some parts => (parts filter (p => in cycle waits p)) map (p => cycle said sf f holder e binders p)
           | Nothing => [ice "safety" (tx_at e) "the components of the lines of a `||` broke their own rule"]
 
 -- The lines whose names the value of a line reads.
@@ -259,9 +262,9 @@ fn :: in cycle (Int => [Int]) [Int] => Bool
       in cycle _ (_:(_:_)) =  True
       in cycle _ [] =  False
 
-fn :: cycle said Safety TFn String TExpr (KeyMap Int TBind) [Int] => Diag
-      cycle said sf f holder e places part =
-        names = (list reverse part) fold (acc k => acc :: ((pat binds (tbind_pat (key map get places k (TBind (TPat nowhere TError TPWild) (TExpr nowhere 0 TError (TEError [])))))) map (l => local name sf f l))) []
+fn :: cycle said Safety TFn String TExpr (KeyMap Int [Int]) [Int] => Diag
+      cycle said sf f holder e binders part =
+        names = (list reverse part) fold (acc k => acc :: ((key map group binders k) map (l => local name sf f l))) []
         error at ErrType (tx_at e) holder "the lines of this `||` that bind {str join (names map (x => "'" + x + "'")) ", "} wait for each other: a line uses the names of other lines only when they do not use its own"
 
 -- ── `idem ::` ──

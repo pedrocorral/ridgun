@@ -3,7 +3,7 @@
 -- needs-threads
 -- case: in a program with an agent, `mut replies = []` gets one type from all its uses after it: the agent answers Ints and a later use adds a text, so the build stops. The walk does not know what `receive from` gives (it has two signatures, one for agents and one for channels, until the registry of built-ins, TASK-0118), so `replies` takes `String` from its last use and the checker stops where the Int reply is added (1.1.26 stopped one line later, where the text is added)
 -- source: ADR-0029 point 3 (TASK-0116 step 5, part 4): `learned type` for `mut` as for `=`
--- expect-build-error: main.ridgun:16:31 in function 'main': no declaration of this name takes Agent Int Int () and gives String
+-- expect-build-error: main.ridgun:16:31 in function 'main': the elements of a list: two types that must be one: String and Int
 
 fn :: double Int => Int
       double n =  n * 2

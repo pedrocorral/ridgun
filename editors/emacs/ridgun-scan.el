@@ -25,6 +25,7 @@
 (defconst ridgun-scan--builtins
   (split-string
    (concat
+    "block_as_list block_made finish group_pick group_pick_two map_in_place nothing_on_offer offer place_written pra_close pra_fault tensor_from_list tensor_to_list thread_here "
     "cli_args new_mailbox new_channel stop agent_alive agent_dropped agent_flush "
     "agent_state send_to ask_to new_bounded_channel send_through chan_send receive_from chan_recv "
     "try_receive_from chan_try_recv receive_from_timeout str_len list_len list_nth_or list_last_or list_drop sort_by_ints sort_by_texts "
@@ -58,6 +59,39 @@
 (defsubst ridgun-scan--sid (tk) (aref tk 5))
 
 ;; ---- lexer ---------------------------------------------------------------
+;; The column of the `}' that ends the code a `{' at K opens in a text of RAW, as the compiler
+;; reads it: braces inside it nest, and a text inside it (with code of its own) or a text in single
+;; quotes is passed whole; nil when the line ends first.
+(defun ridgun-scan--code-end (raw k)
+  (let ((n (length raw)) (depth 0))
+    (catch 'found
+      (while (< k n)
+        (let ((c (aref raw k)))
+          (cond
+           ((eq c ?{) (cl-incf depth))
+           ((eq c ?}) (cl-decf depth) (when (= depth 0) (throw 'found k)))
+           ((eq c ?\") (setq k (ridgun-scan--text-end raw (1+ k))) (unless k (throw 'found nil)))
+           ((eq c ?') (setq k (cl-position ?' raw :start (1+ k))) (unless k (throw 'found nil)))))
+        (cl-incf k))
+      nil)))
+
+;; The column of the `"' that closes a text of RAW whose body starts at K; nil when the line ends
+;; first.
+(defun ridgun-scan--text-end (raw k)
+  (let ((n (length raw)))
+    (catch 'found
+      (while (< k n)
+        (let ((c (aref raw k)))
+          (cond
+           ((eq c ?\\) (setq k (+ k 2)))
+           ((and (< (1+ k) n) (memq c '(?{ ?})) (eq (aref raw (1+ k)) c)) (setq k (+ k 2)))
+           ((eq c ?{) (let ((e (ridgun-scan--code-end raw k)))
+                        (unless e (throw 'found nil))
+                        (setq k (1+ e))))
+           ((eq c ?\") (throw 'found k))
+           (t (cl-incf k)))))
+      nil)))
+
 (defun ridgun-scan--lex (text)
   "Tokens of TEXT: a list with one list of tokens for each line."
   (let ((in-str nil) (sid 0) (out nil))
@@ -81,7 +115,7 @@
                                     (string-prefix-p "}}" (substring raw i (min n (+ i 2))))))
                            (flush) (push-tok i 2 'str 'escape sid) (setq i (+ i 2) start i))
                           ((and (eq q ?\") (eq c ?{)
-                                (let ((j (cl-position ?} raw :start i)))
+                                (let ((j (ridgun-scan--code-end raw i)))
                                   (when (and j (> j 0))
                                     (flush) (push-tok i (1+ (- j i)) 'str 'interp sid)
                                     (setq i (1+ j) start i) t))))

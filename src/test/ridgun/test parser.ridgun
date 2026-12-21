@@ -159,11 +159,11 @@ fn :: clause body SItemKind [SExpr] => [SExpr]
         | SItemError _ => acc
 
 fn :: count nodes String => Int
-      count nodes src =  (bodies of src) fold (n b => fold tree b n (m y => m + 1)) 0
+      count nodes src =  (bodies of src) fold (n b => fold tree b n (y => kids y) (m y => m + 1)) 0
 
 -- The leaves of the bodies, a node with no child, in the order the walk meets them.
 fn :: leaves String => String
-      leaves src =  (bodies of src) fold (acc b => fold tree b acc (t y => leaf text y t)) ""
+      leaves src =  (bodies of src) fold (acc b => fold tree b acc (y => kids y) (t y => leaf text y t)) ""
 
 fn :: leaf text SExpr String => String
       leaf text y acc =

@@ -208,6 +208,7 @@ fn :: takes holder SoleEnv (MAtom, Position) => Bool
         | Kept => True
         | EntryTakes => True
         | ByMode m j => param owned (se_program env) (se_modes env) m j
+        | RuntimeKeeps => True
         | OnlyRead => False
 
 -- The atoms an operation gives one holder more: that of an `Inc`, and those given to an entry of the
@@ -240,7 +241,9 @@ fn :: added holders MRhs => [MAtom]
         | Unpack _ _ _ _ _ => []
 
 -- A variable bound to a value made here, or to the new result of a function, has one holder; so
--- has the block a value of one holder gave up.
+-- has the block a value of one holder gave up, and each place the values of a loop of one holder
+-- hand their parts to: every value a loop gives is new, a tensor it made or renewed or a fold
+-- (FR-COMP-047 point 14: a round that joins loops of several outputs asks no holder).
 fn :: sole born SoleEnv Places MPlace MRhs => Places
       sole born env s q r =  r ->
         | Make _ _ => places add s q
@@ -251,6 +254,7 @@ fn :: sole born SoleEnv Places MPlace MRhs => Places
         | TensorMade _ _ _ => places add s q
         | Loop _ => places add s q
         | Call (Declared m) _ and fresh name env m => places add s q
+        | Unpack Sole (Var x) _ ps _ and loop values place x => ps fold (acc taker => places add acc taker) (places add s q)
         | Unpack Sole _ _ _ _ => places add s q
         | Call _ _ => s
         | Use _ => s
@@ -267,6 +271,14 @@ fn :: sole born SoleEnv Places MPlace MRhs => Places
         | Inc _ => s
         | Dec _ => s
         | Unpack Asked _ _ _ _ => s
+
+-- A place that holds the values of a loop that gives several (`loop bound`), in its own function or
+-- opened into another.
+fn :: loop values place MPlace => Bool
+      loop values place q =  q ->
+        | LoopsOf _ => True
+        | Inlined _ enclosed => loop values place enclosed
+        | otherwise => False
 
 fn :: fresh name SoleEnv MName => Bool
       fresh name env m =  (number of (se_program env) m) ->
@@ -320,6 +332,7 @@ fn :: sole call fact SoleEnv Places (MAtom, Position) => [(MName, Int, Bool)]
         | Kept => []
         | EntryTakes => []
         | ByMode _ _ => []
+        | RuntimeKeeps => []
         | OnlyRead => []
 
 fn :: sole atom Places MAtom => Bool

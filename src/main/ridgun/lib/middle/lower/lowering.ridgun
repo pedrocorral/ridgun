@@ -445,9 +445,8 @@ fn :: operation sig Rows Signed Sym => Maybe Sig
 
 -- What a unit gives back: an operation by the result of its signature, any other as it is held.
 fn :: unit back WordsHeld Bool (Maybe Sig) => Crossing
-      unit back ws op g =  (op, g) ->
-        | (True, Some sg) => given as ws (sig_result sg)
-        | otherwise => AsHeld
+      unit back ws True (Some sg) =  given as ws (sig_result sg)
+      unit back _ _ _ =  AsHeld
 
 -- The type of what a unit gives back: lanes, joined lanes, or the value as it is held.
 fn :: back held WordsHeld Crossing Type => MType
@@ -458,14 +457,13 @@ fn :: back held WordsHeld Crossing Type => MType
 
 -- How parameter j of a unit crosses: of an operation by its signature, of any other as it is held.
 fn :: param taken WordsHeld Bool (Maybe Sig) Int => Crossing
-      param taken ws op g j =  (op, g) ->
-        | (True, Some sg) => (list drop (sig_params sg) j) ->
-          | (t:_) => taken as ws t
-          | [] => AsHeld
-        | otherwise => AsHeld
+      param taken ws True (Some sg) j =  (list drop (sig_params sg) j) ->
+        | (t:_) => taken as ws t
+        | [] => AsHeld
+      param taken _ _ _ _ =  AsHeld
 
 -- Parameter j of a unit: a group an operation takes is given as its lanes (`LanesIn`).
-fn :: unit param LEnv Bool (Maybe Sig) (Int, MPlace) => (MPlace, MType)
+fn :: unit param LEnv Bool (Maybe Sig) (Int, MPlace) => MPlace MType
       unit param env op g (j, p) =  (param taken (le_words env) op g j) ->
         | AsLanes el n => (LanesIn p, Lanes el n)
         | otherwise => (p, place held as env p)
@@ -602,13 +600,16 @@ fn :: value units Rows Signed WordsHeld TFn => [MFn]
           [MFn (ValueOf (OfSym (tfn_sym f))) typed res (tails written (fitted call ws Returned (Declared (OfSym (tfn_sym f))) g (params map (p => Var p)) (rhs => Let Returned res rhs (Ret (Var Returned))))) False []]
         | otherwise => []
 
-fn :: value param WordsHeld (MPlace, Type) => (MPlace, MType)
+fn :: value param WordsHeld (MPlace, Type) => MPlace MType
       value param ws (p, t) =  (p, held as ws t)
 
--- The type of the value at a place a unit takes: of a local its type; of any other none known.
+-- The type of the value at a place a unit takes: of a local its type; of a local stage 5 gave no
+-- type, and of any other place, none known.
 fn :: taken type TFn MPlace => Type
       taken type f p =  p ->
-        | InLocal l => key map get (tfn_local_types f) l TError
+        | InLocal l => (key map find (tfn_local_types f) l) ->
+          | Some t => t
+          | Nothing => TError
         | otherwise => TError
 
 fn :: held params [MPlace] => KeyMap Int MAtom
@@ -2043,9 +2044,8 @@ fn :: letters alone [ReadAt] => Maybe [Int]
       letters alone ats =  ats fold (acc x => alone kept acc x) (Some [])
 
 fn :: alone kept (Maybe [Int]) ReadAt => Maybe [Int]
-      alone kept acc x =  (acc, x) ->
-        | (Some got, OnLetter l) => Some (got :: [l])
-        | otherwise => Nothing
+      alone kept (Some got) (OnLetter l) =  Some (got :: [l])
+      alone kept _ _ =  Nothing
 
 -- The checks of read j of r, at place n + j of the loop's asks, and n + j + r (1 + k) for axis k. A read at letters alone: none
 -- when its type writes as many axes as its letters and each axis holds by the build (its type writes

@@ -317,7 +317,7 @@ fn :: apart chosen Int [(MPlace, MType, MLoop)] [(MPlace, MPlace)] MBody => MBod
         Join back (kept map (qtl => joined param qtl)) after (Join fallback [] stepwise tried)
 
 -- One loop of a run with its place, and every place of the run it reads, under site s.
-fn :: run renamed Int [(MPlace, MType, MLoop)] (MPlace, MType, MLoop) => (MPlace, MType, MLoop)
+fn :: run renamed Int [(MPlace, MType, MLoop)] (MPlace, MType, MLoop) => MPlace MType MLoop
       run renamed s run (q, t, lp) =  (Inlined s q, t, loop mapped lp (a => atom of run s run a))
 
 fn :: atom of run Int [(MPlace, MType, MLoop)] MAtom => MAtom
@@ -325,7 +325,7 @@ fn :: atom of run Int [(MPlace, MType, MLoop)] MAtom => MAtom
         | Var x and list any run (qtl => (first of run qtl) == x) => Var (Inlined s x)
         | otherwise => a
 
-fn :: joined param (MPlace, MType, MLoop) => (MPlace, MType)
+fn :: joined param (MPlace, MType, MLoop) => MPlace MType
       joined param (q, t, _) =  (q, t)
 
 fn :: loop let (MPlace, MType, MLoop) MBody => MBody
@@ -391,7 +391,7 @@ fn :: step tensor read LoopStep => [(MPlace, MElem, LoopPlace)]
 fn :: block apart Places (MPlace, MElem, LoopPlace) (MPlace, MElem, LoopPlace) => Bool
       block apart newly (g, eg, _) (t, et, _) =  g == t or eg != et or places has newly g or places has newly t
 
-fn :: pair of places (MPlace, MElem, LoopPlace) (MPlace, MElem, LoopPlace) => (MPlace, MPlace)
+fn :: pair of places (MPlace, MElem, LoopPlace) (MPlace, MElem, LoopPlace) => MPlace MPlace
       pair of places (g, _, _) (t, _, _) =  (g, t)
 
 fn :: both at element Int (MPlace, MElem, LoopPlace) (MPlace, MElem, LoopPlace) => Bool
@@ -519,19 +519,27 @@ fn :: run made MPlace MLoop [(MPlace, MType, MLoop)] MBody => MBody
           | otherwise => list drop (jn_outs whole) ((list len (jn_outs whole)) - 1)
         lp = MLoop (loop_space lead) (loop_order lead) (jn_steps whole) (outs map (qto => third of out qto))
         | list len (jn_lost whole) > 0 => (list reverse run) fold (inner qtl => run lost (jn_lost whole) qtl inner) after
-        | otherwise => (outs) ->
-          | ((q, t, _):[]) => Let q t (Loop lp) after
-          | otherwise => Let (LoopsOf first) Counted (Loop lp) ((with places outs) fold (inner jq => part bound first (list len outs) jq inner) after)
+        | otherwise => loop bound first lp read outs after
 
 fn :: run lost [String] (MPlace, MType, MLoop) MBody => MBody
       run lost texts (q, t, _) inner =  Let q t (Unlowered (str join texts "; ")) inner
 
--- An output that writes a tensor that was there before the loop: its writes are the effect of the
--- loop, kept whether or not the code after reads its value.
-fn :: out lasts LoopOut => Bool
-      out lasts (LoopOut o _ _) =  o ->
-        | MOut (Into _ _) _ _ => True
-        | otherwise => False
+-- The loop joined, bound to its value: the value of the one output that gives one, or the tuple of
+-- the outputs that give one, each output bound to its part. A write gives none (`out lasts`): its
+-- place, when the code after reads it, is bound to unit. With no output that gives a value the loop
+-- is bound at the place of its first write, whose value, unit, is the value of the loop.
+fn :: loop bound MPlace MLoop Places [(MPlace, MType, LoopOut)] MBody => MBody
+      loop bound first lp read outs after =
+        giving = outs filter (qto => not (out lasts (third of out qto)))
+        lasting = outs filter (qto => out lasts (third of out qto))
+        (giving, lasting) ->
+          | ([], ((q, t, _):more)) => Let q t (Loop lp) (writes bound read more after)
+          | (((q, t, _):[]), _) => Let q t (Loop lp) (writes bound read lasting after)
+          | otherwise => Let (LoopsOf first) Counted (Loop lp) ((with places giving) fold (inner jq => part bound first (list len giving) jq inner) (writes bound read lasting after))
+
+-- The places of writes the code after reads, each bound to unit.
+fn :: writes bound Places [(MPlace, MType, LoopOut)] MBody => MBody
+      writes bound read ws after =  (ws filter (qto => places has read (first of out qto))) fold (inner qto => Let (first of out qto) WordUnit (Use NoValue) inner) after
 
 fn :: first of out (MPlace, MType, LoopOut) => MPlace
       first of out (q, _, _) =  q
@@ -983,10 +991,9 @@ fn :: shape walked MFn MBody [(MPlace, MType, MRhs)] (KeyMap Int [(MPlace, Regio
 
 -- The two ends of the test of a round: the value of the last round, and the other rounds.
 fn :: ends of round [MCase] (Maybe MBody) => Maybe (MAtom, MBody)
-      ends of round cases dflt =  (cases, dflt) ->
-        | (((MCase (OnBool True) (Ret a)):[]), Some more) => Some (a, more)
-        | (((MCase (OnBool False) more):[]), Some (Ret a)) => Some (a, more)
-        | otherwise => Nothing
+      ends of round ((MCase (OnBool True) (Ret a)):[]) (Some more) =  Some (a, more)
+      ends of round ((MCase (OnBool False) more):[]) (Some (Ret a)) =  Some (a, more)
+      ends of round _ _ =  Nothing
 
 -- Whether n is a parameter of f that holds an `Int`.
 fn :: counter param MFn MPlace => Bool
@@ -1260,18 +1267,17 @@ fn :: region place RegionSeen => Maybe [PlaceAxis]
       region place rs =  ways placed (rs_ways rs) (rs_parts rs) 0
 
 fn :: ways placed [AxisWay] [MAtom] Int => Maybe [PlaceAxis]
-      ways placed ws xs j =  (ws, xs) ->
-        | ([], _) => Some []
-        | ((GonePart:rest), (a:_:more)) => (ways placed rest more (j + 1)) ->
-          | Some ps => Some ([PartFrom j a] :: ps)
-          | Nothing => Nothing
-        | ((GoneWhole:rest), (_:_:more)) => (ways placed rest more (j + 1)) ->
-          | Some ps => Some ([WholeOf j] :: ps)
-          | Nothing => Nothing
-        | ((FixedOne:rest), (a:more)) => (ways placed rest more j) ->
-          | Some ps => Some ([FixedAt a] :: ps)
-          | Nothing => Nothing
-        | otherwise => Nothing
+      ways placed [] _ _ =  Some []
+      ways placed (GonePart:rest) (a:_:more) j =  (ways placed rest more (j + 1)) ->
+        | Some ps => Some ([PartFrom j a] :: ps)
+        | Nothing => Nothing
+      ways placed (GoneWhole:rest) (_:_:more) j =  (ways placed rest more (j + 1)) ->
+        | Some ps => Some ([WholeOf j] :: ps)
+        | Nothing => Nothing
+      ways placed (FixedOne:rest) (a:more) j =  (ways placed rest more j) ->
+        | Some ps => Some ([FixedAt a] :: ps)
+        | Nothing => Nothing
+      ways placed _ _ _ =  Nothing
 
 
 fn :: scalar arg Scalars MAtom => Maybe (LoopArg, MType)

@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: alternatives whose results are a text and a number stop the build: every alternative gives the type of the first (up to 1.1.20 they built, and the value had no type)
 -- source: FR-COMP-038 "Alternatives as a function" 5
--- expect-build-error: main.ridgun:11:22 in function 'name': a value of type String where one of these types is asked: Int
+-- expect-build-error: main.ridgun:11:22 in function 'name': the arms of a choice: two types that must be one: String and Int
 
 fn :: name Bool => String
       name p =

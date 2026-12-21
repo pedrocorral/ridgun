@@ -34,6 +34,8 @@ import back.gen.wasm32
 import back.runtime.entries
 import back.gen.object
 import back.out.wasm
+import back.runtime.wasmrt
+import common.builtins
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -191,7 +193,7 @@ fn :: crossing checked => Int
         l = (ElemWord 4 False, 4)
         given = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 1 MapEmpty (key map put MapEmpty 0 l) [Return (FromSlot 0)] (Some l)))
         e1 = assert true ((str contains given "s1 = [s0 + 0]; s2 = [s0 + 8]; s3 = [s0 + 16]; s4 = [s0 + 24]; rt e3 [s0]") and (str contains given "s7 = rt e0 [4]; [s7 + 0] := s1; [s7 + 8] := s2") and (str contains given "return s7") and (str contains given "(1 of 8)")) "a parameter of lanes is read from its block, which is freed; lanes given back are written into a new block in a slot of their own"
-        caller = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 l) 2 l) [Set 1 (OnLanes LanesRead [FromSlot 0]), CallFn (fn named 7) [FromSlot 1, Imm 5] (Some 2), Return (Imm 0)] Nothing))
+        caller = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 l) 2 l) [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), CallFn (fn named 7) [FromSlot 1, Imm 5] (Some 2), Return (Imm 0)] Nothing))
         e2 = assert true ((str contains caller "s13 = rt e0 [4]; [s13 + 0] := s3; [s13 + 8] := s4") and (str contains caller " [s13 5]; s7 = [s2 + 0]; s8 = [s2 + 8]") and (str contains caller "rt e3 [s2]") and (str contains caller "(1 of 15)")) "an operand of lanes is handed in a new block in the slot of its place; what the call gives back is read from its block, which is freed"
         plain = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 9) 1 2 MapEmpty MapEmpty [CallFn (fn named 7) [FromSlot 0] (Some 1), Return (FromSlot 1)] Nothing))
         e3 = assert true ((not (str contains plain "rt e0")) and (str contains plain "(1 of 2)")) "a function with no lanes is written as it is"
@@ -199,22 +201,40 @@ fn :: crossing checked => Int
 
 fn :: lanes checked => Int
       lanes checked =
-        read = as words [Set 1 (OnLanes LanesRead [FromSlot 0]), StoreLanes (LAddr (FromSlot 0) 16) (FromSlot 1)]
+        read = as words [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), StoreLanes (LAddr (FromSlot 0) 16) (FromSlot 1)]
         e1 = assert true ((str contains read "s5 = u32 [s0 + 0]; s6 = u32 [s0 + 4]; s7 = u32 [s0 + 8]; s8 = u32 [s0 + 12]") and (str contains read "[s0 + 28] := u32 s8") and (not (str contains read "lanes"))) "a row is read element by element into the words of the lanes, stored element by element, and no operation on lanes is left"
         e2 = assert true (str contains read "(1 of 35") "the words of the lanes come after the slots of the function, two of its own after them"
-        picked = as words [Set 1 (OnLanes LanesRead [FromSlot 0]), Set 2 (OnLanes (LanesPicked [3, 2, 1, 0]) [FromSlot 1])]
+        picked = as words [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 2 (OnLanes (LanesPicked [3, 2, 1, 0]) [FromSlot 1])]
         e3 = assert true (str contains picked "s9 = s8; s10 = s7; s11 = s6; s12 = s5") "a pick copies the lane at each position"
-        free = as words [Set 3 (OnLanes LanesRead [FromSlot 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 256, FromSlot 3])]
+        free = as words [Set 3 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 256, FromSlot 3])]
         e4 = assert true ((not (str contains free "index_outside")) and (str contains free "s33 = mul s13 1")) "a look-up by bytes in a table of 256 is not checked"
-        bound = as words [Set 3 (OnLanes LanesRead [FromSlot 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 100, FromSlot 3])]
+        bound = as words [Set 3 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 100, FromSlot 3])]
         e5 = assert true (str contains bound "if s13 <u 100 () else (rt e{entry number IndexOutside} [])") "a look-up below a count of 100 checks each place"
-        widths = as words [Set 1 (OnLanes LanesRead [FromSlot 0]), Set 3 (OnLanes LanesAs [FromSlot 1])]
+        widths = as words [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesAs [FromSlot 1])]
         e6 = assert true ((str contains widths "s33 = shr s5 8") and (str contains widths "s33 = shr s8 24")) "a conversion of widths reads the bits of each lane where they lie, the lowest byte first"
-        e1 + e2 + e3 + e4 + e5 + e6
+        stepped = as words [Set 1 (OnLanes LanesRead [FromSlot 0, FromSlot 3])]
+        e7 = assert true ((str contains stepped "s5 = u32 [s0 + 0][s3]; s6 = u32 [s0 + 4][s3]; s7 = u32 [s0 + 8][s3]; s8 = u32 [s0 + 12][s3]") and (not (str contains stepped "lanes"))) "a row read at an element number steps each lane by that number of elements from the address of the data"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7
+
+-- Every entry the layout calls and every row of the registry run by an entry is a function the
+-- module of the runtime of wasm32 exports. The module is generated from the runtime
+-- (src/main/runtime/build-wasm32.sh), so an entry the runtime gained and the module did not is
+-- found here, not by the first program that reaches it.
+fn :: runtime exported => Int
+      runtime exported =  (module sections rt module bytes) ->
+        | SectionsGot ss => (runtime of ss) ->
+          | RuntimeGot wr => entries absent wr (((plain layout calls) map (c => entry_name (entry row c))) :: (((registry rows) filter (b => bi_carried b == ByEntry)) map (b => bi_name b)))
+          | RuntimeFault why => assert true False "the runtime of wasm32 is read: {why}"
+        | SectionsFault why => assert true False "the module of the runtime of wasm32 is read: {why}"
+
+fn :: entries absent WasmRuntime [String] => Int
+      entries absent wr sought =
+        lacking = sought filter (n => (exported fn wr (entry symbol n)) == Nothing)
+        assert true (lacking == []) "every entry of the layout and every row run by an entry is exported by the runtime of wasm32; not: {str join lacking ", "}"
 
 fn :: main => ()
       main =
-        n = (numbers checked) + (code checked) + (module checked) + (lanes checked) + (crossing checked)
+        n = (numbers checked) + (code checked) + (module checked) + (lanes checked) + (crossing checked) + runtime exported
         report n
         echo "test wasm: done"
 

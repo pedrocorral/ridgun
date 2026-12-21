@@ -34,7 +34,7 @@ fn :: main => ()
       main =  probe (list nth or (cli args) 1 "")
 
 fn :: leaving Int => LFn
-      leaving k =  LFn (FnLink (OfSym (Sym 5))) 0 0 MapEmpty [Block (LLabel 1) [Leave (LLabel k)], Return (Imm 1)]
+      leaving k =  LFn (FnLink (OfSym (Sym 5))) 0 0 MapEmpty MapEmpty [Block (LLabel 1) [Leave (LLabel k)], Return (Imm 1)] Nothing
 
 fn :: faults of Int => [Diag]
       faults of k =  l faults (s => "ghost fn") (s => Span (File 0) 0 0) (leaving k) (verify l (e => Nothing) (leaving k))

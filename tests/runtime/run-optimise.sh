@@ -116,14 +116,18 @@ gone "a small call opened is gone, and so is a function nothing calls any more" 
 shows "a part kept gets one more holder, a value is let go after its last use" "$tmp/open.ridgun" \
   'let l0\.0: counted = part 0 list l0; let l0\.1: counted = part 1 list l0; let _: unit = inc l0\.0; let n[0-9]+: counted = list \[l0\.0\]' \
   'let n[0-9]+: int = prim[0-9]+ \[n2\]; let _: unit = dec n2;'
+# The entry asks once whether its count stays inside its bounds and calls the bounded or the checked
+# copy (16 R19); each copy is an entry and a round of its own.
 shows "a function that calls itself last and makes a counted state anew is an entry and a round" "$tmp/open.ridgun" \
-  '^fn grown _ _ \(l0: counted l1: int\) counted = .*tail grown _ _/round \[n[0-9]+ n[0-9]+\]\)\)$' \
-  '^fn grown _ _/round \(l0: counted l1: int\) counted = .*tail grown _ _/round \[n[0-9]+ n[0-9]+\]\)\)$'
+  '^fn grown _ _ \(l0: counted l1: int\) counted = join i0\.exit0\(\) = \(tail grown _ _/checked \[l0 l1\]\) in .*tail grown _ _/bounded \[l0 l1\]' \
+  '^fn grown _ _/bounded \(l0: counted l1: int\) counted known \[word l1\] = .*tail grown _ _/bounded/round \[n[0-9]+ n[0-9]+\]\)\)$' \
+  '^fn grown _ _/bounded/round \(l0: counted l1: int\) counted known \[word l1\] = .*tail grown _ _/bounded/round \[n[0-9]+ n[0-9]+\]\)\)$' \
+  '^fn grown _ _/checked/round \(l0: counted l1: int\) counted = .*tail grown _ _/checked/round \[n[0-9]+ n[0-9]+\]\)\)$'
 shows "context: a function of words alone gets no round" "$tmp/open.ridgun" \
   '^fn count down _ _ \(l0: int l1: int\) int = .*tail count down _ _ \[n[0-9]+ n[0-9]+\]' '!count down _ _/round'
 shows "every function that calls itself has a line of what a round pays" "$tmp/open.ridgun" \
   '^round count down _ _: one loop$' '^round firsts _: .*its call of itself is not its last act' \
-  '^round grown _ _/round: it makes n[0-9]+ in a new block each round$' '!^round grown _ _:' '!^round area'
+  '^round grown _ _/bounded/round: it makes n[0-9]+ in a new block each round$' '^round grown _ _/checked/round: it makes n[0-9]+ in a new block each round$' '!^round grown _ _:' '!^round area'
 
 cat > "$tmp/copy.ridgun" <<'PYEND'
 fn :: each add [Int] (Int => Int) => [Int]
@@ -196,12 +200,13 @@ fn :: main => ()
         y = settle x 3
         zs = [x, y]
         echo (list len zs)
-        q = ordered (Pair 5 1)
+        k = sys time ns
+        q = ordered (Pair k 1)
         echo (list len [q])
 PYEND
 shows "a value at its last use gives its parts and its block to the value of its size made next" "$tmp/blocks.ridgun" \
   'let block\(l0\): block = unpack sole l0 \[given\(l2\.c[0-9]+\.0\) given\(l2\.c[0-9]+\.1\)\] parts \[0 1\]; let n[0-9]+: counted = reuse sole block\(l0\) Two \[given\(l2\.c[0-9]+\.1\) given\(l2\.c[0-9]+\.0\)\]' \
-  'reuse sole n[0-9]+ Pair \[1 5\]'
+  'reuse sole n[0-9]+ Pair \[1 n[0-9]+\]'
 shows "context: a value kept after a call gets a holder before it; the entry asks, the round knows" "$tmp/blocks.ridgun" \
   'let _: unit = inc n[0-9]+; let n[0-9]+: counted = call settle _ _ \[n[0-9]+ 3\]' \
   '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked block\(l0\) Pair' \

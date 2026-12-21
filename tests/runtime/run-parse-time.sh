@@ -169,16 +169,17 @@ gen_middle() {
   }' > "$2"
 }
 
-# gen_modules <n> <dir>: modules m1 .. mn of 20 functions each, and a main.ridgun that imports
-# them all and prints (m1 f1 1) + (mn f20 1) = 2 + 21.
+# gen_modules <n> <dir>: modules m1 .. mn of 20 functions each (`f1` .. `f20`: inside a module its
+# names do not start with its word, ADR-0028 rule 2), and a main.ridgun that imports them all and
+# prints (m1 f1 1) + (mn f20 1) = 2 + 21.
 gen_modules() {
   mkdir -p "$2"
   awk -v n="$1" -v d="$2" 'BEGIN {
     for (i = 1; i <= n; i++) {
       f = d "/m" i ".ridgun"
       for (j = 1; j <= 20; j++) {
-        print "fn :: m" i " f" j " Int => Int" > f
-        print "      m" i " f" j " x =  x + " j > f
+        print "fn :: f" j " Int => Int" > f
+        print "      f" j " x =  x + " j > f
         print "" > f
       }
       close(f)
@@ -193,7 +194,7 @@ gen_modules() {
 
 # gen_types <n> <dir>: 20 modules with n types in all, and a main.ridgun that imports them.
 # Of every four types, two have three constructors, one is a record of two fields and one is
-# another name for Int. The program prints (size of a value of the last module) + a field = 7.
+# another name for Int. Each module has `size`, called `t20 size` from outside (ADR-0028 rule 2). The program prints (size of a value of the last module) + a field = 7.
 gen_types() {
   mkdir -p "$2"
   awk -v n="$1" -v d="$2" 'BEGIN {
@@ -213,10 +214,10 @@ gen_types() {
         print "type Count" k " = Int" > f
         print "" > f
       }
-      print "fn :: t" i " size Shape" i "x1 => Int" > f
-      print "      t" i " size (Round" i "x1 r) =  r" > f
-      print "      t" i " size (Flat" i "x1 a b) =  a + b" > f
-      print "      t" i " size Blank" i "x1 =  0" > f
+      print "fn :: size Shape" i "x1 => Int" > f
+      print "      size (Round" i "x1 r) =  r" > f
+      print "      size (Flat" i "x1 a b) =  a + b" > f
+      print "      size Blank" i "x1 =  0" > f
       close(f)
     }
     f = d "/main.ridgun"

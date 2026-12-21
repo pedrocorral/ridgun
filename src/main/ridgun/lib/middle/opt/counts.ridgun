@@ -215,9 +215,11 @@ fn :: atom uses VarFacts Places MAtom => Places
 -- ── What each place of an operation does with its value ──
 -- It keeps the value (`Kept`: a value made of it, a function value, a join, the result), an entry
 -- of the runtime takes it and may change it in place (`EntryTakes`), it gives it to parameter j of a
--- function of the program, which keeps it or reads it as its mode says (`ByMode`), or it only reads
--- it (a row of the registry, a part read, a test).
-type Position = Kept | EntryTakes | ByMode MName Int | OnlyRead
+-- function of the program, which keeps it or reads it as its mode says (`ByMode`), the runtime
+-- keeps a holder of its own while the code keeps the one it has (`RuntimeKeeps`: an operand a row
+-- hands to another thread, `handed by`; the channel holds it until the other side takes it), or it
+-- only reads it (a row of the registry, a part read, a test).
+type Position = Kept | EntryTakes | ByMode MName Int | RuntimeKeeps | OnlyRead
 
 fn :: rhs positions MRhs => [(MAtom, Position)]
       rhs positions r =  r ->
@@ -225,7 +227,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Call (Declared m) xs => numbered positions xs m 0
         | Call (Entry _) xs => read only xs
         | Call (Through g) xs => [(g, OnlyRead)] :: (kept all xs)
-        | Prim (RowOp _ ts) xs => row positions xs ts
+        | Prim (RowOp k ts) xs => row positions (row handed k (list len xs)) xs ts 0
         | Prim (FeaturesHeld _) _ => []
         | Prim Apart _ => []
         | Make _ xs => kept all xs
@@ -307,12 +309,25 @@ fn :: numbered positions [MAtom] MName Int => [(MAtom, Position)]
 -- An operand a row reuses is taken by its entry; the others, and the operands of the rest after
 -- its parameters, are read (16 R3). A lent operand is read by the code: the call makes the holder
 -- its entry takes.
-fn :: row positions [MAtom] [CallTake] => [(MAtom, Position)]
-      row positions [] _ =  []
-      row positions (x:xs) (OperandGiven:ts) =  [(x, EntryTakes)] :: (row positions xs ts)
-      row positions (x:xs) (OperandRead:ts) =  [(x, OnlyRead)] :: (row positions xs ts)
-      row positions (x:xs) (OperandLent:ts) =  [(x, OnlyRead)] :: (row positions xs ts)
-      row positions (x:xs) [] =  [(x, OnlyRead)] :: (row positions xs [])
+-- The operands of a call of a row, with the places of those it hands to another thread.
+fn :: row positions [Int] [MAtom] [CallTake] Int => [(MAtom, Position)]
+      row positions _ [] _ _ =  []
+      row positions hs (x:xs) (t:ts) j =  [(x, operand position hs j t)] :: (row positions hs xs ts (j + 1))
+      row positions hs (x:xs) [] j =  [(x, operand position hs j OperandRead)] :: (row positions hs xs [] (j + 1))
+
+-- An operand the entry takes; else one the row hands to another thread, of which the runtime keeps
+-- a holder of its own (16 R13: the build knows it has more than one holder after the call); else
+-- one the row reads.
+fn :: operand position [Int] Int CallTake => Position
+      operand position hs j t =
+        | t == OperandGiven => EntryTakes
+        | list contains hs j => RuntimeKeeps
+        | otherwise => OnlyRead
+
+fn :: row handed Int Int => [Int]
+      row handed k n =  (registry row k) ->
+        | Some b => handed by (bi_does b) n
+        | Nothing => []
 
 fn :: read only [MAtom] => [(MAtom, Position)]
       read only xs =  xs map (a => (a, OnlyRead))
@@ -410,13 +425,14 @@ fn :: given flow MProgram (KeyMap Int Int) VarFacts Int ModeFlow (MAtom, Positio
       given flow p firsts vf base fl (a, pos) =  (direct param vf a, pos) ->
         | (Some i, Kept) => fl with flow_seeds = [base + i] :: (flow_seeds fl)
         | (Some i, EntryTakes) => fl with flow_seeds = [base + i] :: (flow_seeds fl)
+        | (Some i, RuntimeKeeps) => fl with flow_seeds = [base + i] :: (flow_seeds fl)
         | (Some i, ByMode m j) => (param node p firsts m j) ->
           | Some n => edge added fl n (base + i)
           | Nothing => fl
         | otherwise => fl
 
 -- A counted part of a parameter that the body keeps (a value made of it, a function value, a join,
--- the result) seeds the parameter (FR-COMP-047 point 7: a parameter the callee keeps a part of is
+-- the result, a value the runtime keeps a holder of) seeds the parameter (FR-COMP-047 point 7: a parameter the callee keeps a part of is
 -- not borrowed). Owned, the parameter gives its parts up (`Unpack`, 16 R4) and the part moves with
 -- its one holder, so a list in a field of a value rebuilt from it still has one holder when it grows
 -- (FR-COMP-047 points 2 and 3); lent, the part would get one more holder and the next change of it
@@ -424,10 +440,20 @@ fn :: given flow MProgram (KeyMap Int Int) VarFacts Int ModeFlow (MAtom, Positio
 -- through a value becomes a call and a return, both keep), so the verifier, which reads the modes
 -- again from the program stage 8 gives, finds the same modes.
 fn :: part flow VarFacts Int ModeFlow (MAtom, Position) => ModeFlow
-      part flow vf base fl (Var q, Kept) =  (direct param vf (Var q), is counted vf q, found at place (vf_params vf) (root place vf q)) ->
-        | (Nothing, True, Some i) => fl with flow_seeds = [base + i] :: (flow_seeds fl)
+      part flow vf base fl (Var q, pos) =  (holder kept pos, direct param vf (Var q), is counted vf q, found at place (vf_params vf) (root place vf q)) ->
+        | (True, Nothing, True, Some i) => fl with flow_seeds = [base + i] :: (flow_seeds fl)
         | otherwise => fl
       part flow _ _ fl _ =  fl
+
+-- Whether a place keeps a holder of the value apart from the code's: a value made of it, or a
+-- holder the runtime keeps.
+fn :: holder kept Position => Bool
+      holder kept pos =  pos ->
+        | Kept => True
+        | RuntimeKeeps => True
+        | EntryTakes => False
+        | ByMode _ _ => False
+        | OnlyRead => False
 
 -- A call in the last place: its callee's parameter is owned when it is given a value the caller
 -- owns (R2), so an edge from the caller's parameter it is read from; and, given the parameter
@@ -507,6 +533,7 @@ fn :: mode of place (MAtom, Position) => [(MName, Int)]
       mode of place (_, ByMode m j) =  [(m, j)]
       mode of place (_, Kept) =  []
       mode of place (_, EntryTakes) =  []
+      mode of place (_, RuntimeKeeps) =  []
       mode of place (_, OnlyRead) =  []
 
 fn :: fn modes MProgram Modes MName => [Bool]
@@ -540,6 +567,7 @@ fn :: keeps value CountEnv Position => Bool
         | Kept => True
         | EntryTakes => True
         | ByMode m j => param owned (ce_program env) (ce_modes env) m j
+        | RuntimeKeeps => False
         | OnlyRead => False
 
 -- Whether a place may let its value go or change it while the operation runs: an entry that takes
@@ -550,6 +578,7 @@ fn :: consumes CountEnv Position => Bool
         | EntryTakes => True
         | ByMode m j => param owned (ce_program env) (ce_modes env) m j
         | Kept => False
+        | RuntimeKeeps => False
         | OnlyRead => False
 
 fn :: counted body CountEnv MBody => MBody Places
@@ -898,10 +927,10 @@ fn :: reused (Sym => Int) (KeyMap Int [(MPlace, Int)]) [(MPlace, Int)] MBody => 
           | Nothing => Let q t (Make s xs) (reused arity (put at place sizes q (list len xs)) waiting rest)
         | Let q t (Loop lp) rest =>
           gone, more = dec run rest []
-          n = list len (loop_space lp)
-          (gone filter (x => list any (loop_outs lp) (o => renews n (renew kind lp x) o))) ->
-            | (x:_) => Let q t (Loop (lp with loop_outs = renew outs n (renew kind lp x) x (loop_outs lp))) (reused arity sizes waiting (decs before (list reverse (gone filter (v => v != x))) more))
+          outs, spent = blocks renewed lp gone
+          (spent) ->
             | [] => Let q t (Loop lp) (reused arity sizes waiting rest)
+            | (_:_) => Let q t (Loop (lp with loop_outs = outs)) (reused arity sizes waiting (decs before (list reverse (gone filter (v => not (list contains spent v)))) more))
         | Let q t r rest => Let q t r (reused arity sizes waiting rest)
         | Join l ps code rest => pending let go waiting (Join l ps (reused arity sizes [] code) (reused arity sizes [] rest))
         | Switch a cases fallback => pending let go waiting (Switch a (cases map (c => MCase (mcase_test c) (reused arity (case known arity sizes a (mcase_test c)) [] (mcase_body c)))) (other kid (x => reused arity sizes [] x) fallback))
@@ -945,6 +974,18 @@ fn :: element read Int MPlace LoopStep => [MElem]
         | StepRead _ _ _ => []
         | StepOp _ _ _ => []
         | StepCut _ _ => []
+
+-- The blocks a loop renews: each tensor let go just after it gives its block to the first new
+-- output of the kind it is read at that no tensor gave one yet, so a loop of several new outputs
+-- renews a block for each it can; the tensors that gave one.
+fn :: blocks renewed MLoop [MPlace] => [LoopOut] [MPlace]
+      blocks renewed lp gone =  gone fold (acc x => block renewed lp acc x) (loop_outs lp, [])
+
+fn :: block renewed MLoop ([LoopOut], [MPlace]) MPlace => [LoopOut] [MPlace]
+      block renewed lp (outs, spent) x =
+        n = list len (loop_space lp)
+        | list any outs (o => renews n (renew kind lp x) o) => (renew outs n (renew kind lp x) x outs, spent :: [x])
+        | otherwise => (outs, spent)
 
 -- The first new tensor of that kind renews the block of x.
 fn :: renew outs Int (Maybe MElem) MPlace [LoopOut] => [LoopOut]

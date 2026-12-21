@@ -238,7 +238,7 @@ fn :: tensor read CarriedGroup MRhs => Bool
         | OnLanes LanesRead ((Var x):(Num 0):(Num 1):[]) and x == cr_place c => False
         | otherwise => list any (rhs atoms r) (x => x == Var (cr_place c))
 
-fn :: param laned [CarriedGroup] (MPlace, MType) => (MPlace, MType)
+fn :: param laned [CarriedGroup] (MPlace, MType) => MPlace MType
       param laned kept (q, t) =  (kept filter (c => cr_place c == q)) ->
         | (c:_) => (LanesIn q, Lanes (cr_elem c) (cr_lanes c))
         | [] => (q, t)
@@ -363,13 +363,34 @@ fn :: round costs MProgram => [(MName, [RoundCost])]
       round costs p =  ((fns of p) filter (f => list len (self calls f) > 0)) map (f => (mfn_name f, costs of a round f))
 
 -- What `ridgunc steps` tells (FR-COMP-036 point 8): each function of the file that calls itself,
--- with what a round pays in the program of the build (`built`) when the build reaches it, else in
--- the program of every function of the file (`written`), where it is a root of its own: a line says
+-- with what a round pays in the program of the build (`compiled`) when the build reaches it, else in
+-- the program of every function of the file (`authored`), where it is a root of its own: a line says
 -- what the build does.
 fn :: told costs MProgram MProgram => [(MName, [RoundCost])]
-      told costs built written =
-        reached = (round costs built) fold (acc nc => key map grouped acc (mname key (first of pair nc)) nc) MapEmpty
-        (round costs written) map (nc => (first of pair nc, built costs reached nc))
+      told costs compiled authored =
+        reached = (round costs compiled) fold (acc nc => key map grouped acc (mname key (first of pair nc)) nc) MapEmpty
+        (one line each (round costs authored)) map (nc => (first of pair nc, built costs reached nc))
+
+-- One line for each function of the file: the names stage 8 makes of one function (a copy for each
+-- kind of elements, a version for a set of features) are that function. Of those that call
+-- themselves, the function as written when it is one of them, else the first in the program: the
+-- copies differ in the kinds and the sets they run on, not in the calls they make.
+fn :: one line each [(MName, [RoundCost])] => [(MName, [RoundCost])]
+      one line each ncs =
+        mine = (ncs filter (nc => is own name (first of pair nc))) fold (acc nc => key map put acc (sym number (name sym (first of pair nc))) True) MapEmpty
+        first told ncs mine MapEmpty []
+
+fn :: first told [(MName, [RoundCost])] (KeyMap Int Bool) (KeyMap Int Bool) [(MName, [RoundCost])] => [(MName, [RoundCost])]
+      first told [] _ _ acc =  list reverse acc
+      first told ((n, cs):rest) mine done acc =
+        k = sym number (name sym n)
+        | key map has done k => first told rest mine done acc
+        | key map has mine k and not (is own name n) => first told rest mine done acc
+        | otherwise => first told rest mine (key map put done k True) ([(n, cs)] :: acc)
+
+-- Whether a name is the function as it is written, not a copy stage 8 made of it.
+fn :: is own name MName => Bool
+      is own name n =  n == OfSym (name sym n)
 
 fn :: built costs (KeyMap Int [(MName, [RoundCost])]) (MName, [RoundCost]) => [RoundCost]
       built costs reached (n, cs) =  first costs ((key map group reached (mname key n)) filter (mc => first of pair mc == n)) cs

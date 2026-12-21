@@ -21,9 +21,9 @@
   const PRIMS = new Set(['Int', 'Real', 'Bool', 'String', 'Char', 'Unit', 'Tensor', 'Channel',
     'Agent', 'Seq', 'U8', 'U16', 'U32', 'U64', 'I8', 'I16', 'I32', 'I64', 'USize', 'Maybe',
     'SysOs', 'SysArch']);
-  // The names the compiler gives without a signature in a file (`builtin fn types` of
-  // typecheck.ridgun, `_` is a space) and the words the parser reads as syntax.
-  const BUILTINS = ('cli_args new_mailbox new_channel stop agent_alive agent_dropped agent_flush ' +
+  // The names the compiler gives without a signature in a file (the rows of `builtin fn rows` in
+  // src/main/ridgun/lib/common/builtins.ridgun, `_` is a space) and the words the parser reads as syntax.
+  const BUILTINS = ('block_as_list block_made finish group_pick group_pick_two map_in_place nothing_on_offer offer place_written pra_close pra_fault tensor_from_list tensor_to_list thread_here cli_args new_mailbox new_channel stop agent_alive agent_dropped agent_flush ' +
     'agent_state send_to ask_to new_bounded_channel send_through chan_send receive_from chan_recv ' +
     'try_receive_from chan_try_recv receive_from_timeout str_len list_len list_nth_or list_last_or list_drop sort_by_ints sort_by_texts ' +
     'str_char_at str_slice char_from_code str_concat int_to_str str_to_int int_to_real real_to_bits ' +
@@ -67,6 +67,33 @@
         toks.push(t);
         return t;
       };
+      // The `}` that ends the code a `{` at k opens in a text, as the compiler reads it: braces inside
+      // it nest, and a text inside it (with code of its own) or a text in single quotes is passed
+      // whole; -1 when the line ends first.
+      const codeEnd = (k) => {
+        let depth = 0;
+        while (k < n) {
+          const c = raw[k];
+          if (c === '{') depth++;
+          else if (c === '}') { depth--; if (depth === 0) return k; }
+          else if (c === '"') { k = textEnd(k + 1); if (k < 0) return -1; }
+          else if (c === "'") { k = raw.indexOf("'", k + 1); if (k < 0) return -1; }
+          k++;
+        }
+        return -1;
+      };
+      // The `"` that closes a text whose body starts at k; -1 when the line ends first.
+      const textEnd = (k) => {
+        while (k < n) {
+          const c = raw[k];
+          if (c === '\\') { k += 2; continue; }
+          if (raw.startsWith('{{', k) || raw.startsWith('}}', k)) { k += 2; continue; }
+          if (c === '{') { const e = codeEnd(k); if (e < 0) return -1; k = e + 1; continue; }
+          if (c === '"') return k;
+          k++;
+        }
+        return -1;
+      };
       const strBody = (q) => {
         // from i, inside a string of quote q; stops after the closing quote or at the line end
         let start = i;
@@ -76,7 +103,7 @@
           if (q === '"' && c === '\\' && i + 1 < n) { flush(); push(i, 2, 'str', { cls: 'escape', sid }); i += 2; start = i; continue; }
           if (q === '"' && (raw.startsWith('{{', i) || raw.startsWith('}}', i))) { flush(); push(i, 2, 'str', { cls: 'escape', sid }); i += 2; start = i; continue; }
           if (q === '"' && c === '{') {
-            const j = raw.indexOf('}', i);
+            const j = codeEnd(i);
             if (j > 0) { flush(); push(i, j - i + 1, 'str', { cls: 'interp', sid }); i = j + 1; start = i; continue; }
           }
           if (c === q) { i++; flush(); inStr = null; return; }

@@ -32,8 +32,10 @@ if need gjs scanner; then
   done
 
   # the names of the compiler: one list in the compiler, copied in both scanners
-  sed -n '/^      builtin fn types =/,+1p' src/main/ridgun/lib/common/builtins.ridgun |
-    grep -o 'TypeBind "[a-z_0-9]*"' | cut -d'"' -f2 > "$t/compiler.lst"
+  # the rows of the built-in functions: the families `builtin fn rows` joins
+  fams=$(sed -n 's/^      builtin fn rows =  //p' src/main/ridgun/lib/common/builtins.ridgun | sed 's/ :: /|/g')
+  [ -n "$fams" ] && grep -E "^      ($fams) =" src/main/ridgun/lib/common/builtins.ridgun |
+    grep -o 'Builtin "[a-z_0-9]*"' | cut -d'"' -f2 | sort -u > "$t/compiler.lst"
   [ "$(wc -l < "$t/compiler.lst")" -gt 100 ] || fail "builtins: the list of the compiler was not found"
   for f in editors/vscode/ridgun-scan.js editors/emacs/ridgun-scan.el; do
     missing=$(while read -r b; do grep -Eq "(^|[ '\"])$b([ '\"]|$)" "$f" || printf '%s ' "$b"; done < "$t/compiler.lst")

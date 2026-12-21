@@ -392,6 +392,14 @@ fn :: label key Label => Int
 fn :: places none => Places
       places none =  Places MapEmpty
 
+-- An output that writes a tensor that was there before the loop: its writes are the effect of the
+-- loop, kept whether or not the code after reads its value, and its value is unit, so the value of
+-- the loop holds the other outputs only.
+fn :: out lasts LoopOut => Bool
+      out lasts (LoopOut o _ _) =  o ->
+        | MOut (Into _ _) _ _ => True
+        | otherwise => False
+
 fn :: places has Places MPlace => Bool
       places has (Places m) p =  list contains (key map group m (mplace key p)) p
 
@@ -837,12 +845,11 @@ fn :: way letter AxisWay => String
 -- range, one for a fixed axis.
 -- The counts of the axes of a region gone along, in their order: the space of a walk over it.
 fn :: gone counts [AxisWay] [MAtom] => [MAtom]
-      gone counts ws xs =  (ws, xs) ->
-        | ((GonePart:rest), (_:c:more)) => [c] :: (gone counts rest more)
-        | ((GoneWhole:rest), (_:c:more)) => [c] :: (gone counts rest more)
-        | ((GivenWhole:rest), (_:_:more)) => gone counts rest more
-        | ((FixedOne:rest), (_:more)) => gone counts rest more
-        | otherwise => []
+      gone counts (GonePart:rest) (_:c:more) =  [c] :: (gone counts rest more)
+      gone counts (GoneWhole:rest) (_:c:more) =  [c] :: (gone counts rest more)
+      gone counts (GivenWhole:rest) (_:_:more) =  gone counts rest more
+      gone counts (FixedOne:rest) (_:more) =  gone counts rest more
+      gone counts _ _ =  []
 
 fn :: way parts [AxisWay] => Int
       way parts ws =  ws fold (acc w => acc + (parts of way w)) 0
@@ -1073,9 +1080,8 @@ fn :: loop out text LoopOut => String
 
 -- One number of all the elements is spelled by its fold; any other place of it as a place.
 fn :: number text LoopPlace (Maybe ReduceOp) => String
-      number text at r =  (at, r) ->
-        | (AtAxes [], Some op) => fold word op
-        | otherwise => "number{loop place text at}{folded text r}"
+      number text (AtAxes []) (Some op) =  fold word op
+      number text at r =  "number{loop place text at}{folded text r}"
 
 fn :: folded text (Maybe ReduceOp) => String
       folded text r =  r ->

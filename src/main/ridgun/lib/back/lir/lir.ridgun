@@ -59,10 +59,11 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 -- `OnLanes`: an operation on the lanes of groups (middle/lower/mir `LaneOp`, ASSUMPTIONS A186), into
 -- a slot that holds lanes (`lfn_lanes`), one lane read into a word; a group is a slot that holds
 -- lanes, a word in an operand of a row at each lane is the same in every lane, an element read is
--- at an address: `LanesRead` the address of the first element, `LanesLooked` the address of the
--- first element, the count of the elements and the group of places. A generator holds lanes as its
--- description says (common/target `lanes held`); back/lir/expansion writes them as words for one
--- that holds none. `FrameBlock` n: the address of a block of n words in the frame of the function,
+-- at an address: `LanesRead` the address of the data and the number of the first element of the
+-- row, read as a step of elements from it (16 R14); `LanesLooked` the address of the first element,
+-- the count of the elements and the group of places. A generator holds lanes as its description
+-- says (common/target `lanes held`); back/lir/expansion writes them as words for one that holds
+-- none. `FrameBlock` n: the address of a block of n words in the frame of the function,
 -- which lives until it returns; set once, at the start of the function (a function of loops taken
 -- out hands its slots through it, `loops apart`).
 -- Which blocks an element read or written may be (16 R9): any block; the block loop k of the
@@ -783,18 +784,27 @@ fn :: loop site LStmt => [Bool]
 -- round (16 R12) that calls a loop each time.
 type LoopsTaken = ap_fn: LFn, ap_loops: [LFn]
 
--- The statements made so far, the functions of the loops taken out so far and the most words one of
--- their calls hands over.
--- The walk that takes loops out: the statements made, the functions of the loops, the words of the
--- widest call, the number of the next statement met (as the verifier numbers them) and the slots set
--- before each (`ls_before`).
-type Taking = tk_stmts: [LStmt], tk_loops: [LFn], tk_words: Int, tk_count: Int, tk_before: KeyMap Int (KeyMap Int Bool)
+-- What the walk knows of the statements of a list once it has met them, so that a statement asks
+-- nothing again of the statements inside it and each statement is met once (FR-COMP-047 point 11):
+-- as made, whether they write an element (`lf_elems`) and hold a loop that writes elements
+-- (`lf_loop`); as written, the least depth of a statement that binds a label one of them leaves or
+-- goes back to (`lf_reach`, `Nothing` for none, -1 for a label bound by no statement around it,
+-- which the verifier of L refuses), whether one returns (`lf_returns`) and whether one touches a
+-- slot of lanes (`lf_lanes`).
+type LoopFacts = lf_elems: Bool, lf_loop: Bool, lf_reach: Maybe Int, lf_returns: Bool, lf_lanes: Bool
+
+-- The walk that takes loops out: the functions of the loops, the words of the widest call, the
+-- number of the next statement met (as the verifier numbers them), the slots set before each
+-- (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label
+-- around it, and what it knows of the statements met so far in that list. The statements made are
+-- not in it: they go with it, apart, so that each is put after those before it in place.
+type Taking = tk_loops: [LFn], tk_words: Int, tk_count: Int, tk_before: KeyMap Int (KeyMap Int Bool), tk_depth: Int, tk_labels: KeyMap Int Int, tk_facts: LoopFacts
 
 fn :: loops apart LFn => LoopsTaken
       loops apart f =
         seen = stmts seen (LScope f (e => Nothing) [] []) (seen from (params set f)) (lfn_body f)
-        done = stmts apart f (Taking [] [] 0 0 (ls_before seen)) (lfn_body f)
-        LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: (tk_stmts done)) (lfn_gives f)) (tk_loops done)
+        body, done = stmts apart f (Taking [] 0 0 (ls_before seen) 0 MapEmpty (loop facts none)) (lfn_body f)
+        LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: body) (lfn_gives f)) (tk_loops done)
 
 -- The block of words the calls of the loops taken out hand their slots through, in the slot after
 -- those of the function, set at its start: one block for every call, as wide as the widest.
@@ -803,108 +813,93 @@ fn :: frame set LFn Taking => [LStmt]
         | list len (tk_loops done) == 0 => []
         | otherwise => [Set (lfn_slots f) (FrameBlock (tk_words done))]
 
-fn :: stmts apart LFn Taking [LStmt] => Taking
-      stmts apart f from ss =  ss fold (acc s => stmt apart f acc s) (from with tk_stmts = [])
+-- The statements of a list with the loops taken out of them, in their order, and the walk after
+-- them, which knows of this list alone.
+fn :: stmts apart LFn Taking [LStmt] => [LStmt] Taking
+      stmts apart f from ss =  ss fold (acc s => stmt apart f acc s) ([], from with tk_facts = (loop facts none))
 
-fn :: stmt apart LFn Taking LStmt => Taking
-      stmt apart f acc s =
-        met = acc with tk_count = (tk_count acc) + 1
+-- A statement met: one that holds no statements is put after those made, with what it is; one that
+-- holds them has its insides walked one level deeper, then is settled (`statement settled`).
+fn :: stmt apart LFn ([LStmt], Taking) LStmt => [LStmt] Taking
+      stmt apart f (done, tk) s =
+        met = (tk with tk_count = (tk_count tk) + 1) with tk_depth = (tk_depth tk) + 1
         s ->
-          | Block l ss =>
-            inner = stmts apart f met ss
-            statement settled f acc inner s (Block l (tk_stmts inner))
-          | Repeat l ss =>
-            inner = stmts apart f met ss
-            statement settled f acc inner s (Repeat l (tk_stmts inner))
+          | Block (LLabel l) ss =>
+            inner, after = stmts apart f (met with tk_labels = key map put (tk_labels tk) l (tk_depth tk)) ss
+            statement settled f done tk after s (Block (LLabel l) inner) (tk_facts after)
+          | Repeat (LLabel l) ss =>
+            inner, after = stmts apart f (met with tk_labels = key map put (tk_labels tk) l (tk_depth tk)) ss
+            statement settled f done tk after s (Repeat (LLabel l) inner) (loop facts repeated (tk_facts after))
           | If c yes no =>
-            first = stmts apart f met yes
-            other = stmts apart f first no
-            statement settled f acc other s (If c (tk_stmts first) (tk_stmts other))
-          | Set _ _ => kept stmt met s
-          | Store _ _ => kept stmt met s
-          | StoreElem _ _ _ _ _ => kept stmt met s
-          | StoreLanes _ _ => kept stmt met s
-          | CallRt _ _ _ => kept stmt met s
-          | CallFn _ _ _ => kept stmt met s
-          | CallPtr _ _ _ => kept stmt met s
-          | Leave _ => kept stmt met s
-          | Again _ => kept stmt met s
-          | Return _ => kept stmt met s
-          | TailTo _ _ => kept stmt met s
-          | TailPtr _ _ => kept stmt met s
-          | Trap _ => kept stmt met s
-          | Fault _ => kept stmt met s
+            first, mid = stmts apart f met yes
+            other, after = stmts apart f mid no
+            statement settled f done tk after s (If c first other) (loop facts joined (loop facts joined (tk_facts mid) (tk_facts after)) (loop facts of (lfn_lanes f) tk s))
+          | otherwise => (done :: [s], (tk with tk_count = (tk_count tk) + 1) with tk_facts = loop facts joined (tk_facts tk) (loop facts of (lfn_lanes f) tk s))
 
-fn :: kept stmt Taking LStmt => Taking
-      kept stmt acc s =  acc with tk_stmts = (tk_stmts acc) :: [s]
-
--- A statement whose insides are done (`acc` the walk before it, numbered as it, `inner` after the
--- statements inside it, with the loops taken out of them, `made` the statement with them): when `made` still holds a loop and the statement as written can run alone,
--- the statement as written is taken out whole, the loops inside it with it. The function of a loop
--- has a version for each level, so a loop inside it has them too: taken out again it would be a
--- call at each turn, and a call it holds would hand over the block of words of the caller, a slot
--- the function of the loop does not have.
-fn :: statement settled LFn Taking Taking LStmt LStmt => Taking
-      statement settled f acc inner whole made =
-        | holds loop [made] and stands alone (lfn_lanes f) whole =>
-          k = list len (tk_loops acc)
-          ways = slots handed f whole (key map get (tk_before acc) (tk_count acc) MapEmpty)
-          (Taking ((tk_stmts acc) :: (loop call f k ways)) ((tk_loops acc) :: [loop fn f k ways whole]) (wider (tk_words acc) (list len (block places ways))) (tk_count inner) (tk_before acc))
-        | otherwise => (Taking ((tk_stmts acc) :: [made]) (tk_loops inner) (tk_words inner) (tk_count inner) (tk_before acc))
+-- A statement whose insides are done (`tk` the walk before it, `after` the walk after its insides,
+-- with the loops taken out of them, `made` the statement with them, `own` what the walk knows of
+-- it): when `made` still holds a loop and the statement as written can run alone (`loop stands
+-- alone`), the statement as written is taken out whole, the loops inside it with it, and is a call
+-- that writes no element. The function of a loop has a version for each level, so a loop inside it
+-- has them too: taken out again it would be a call at each turn, and a call it holds would hand
+-- over the block of words of the caller, a slot the function of the loop does not have. Both walks
+-- number the statements in one order, so one with no number of the verifier is a fault of stage 9,
+-- said by the verifier of L.
+fn :: statement settled LFn [LStmt] Taking Taking LStmt LStmt LoopFacts => [LStmt] Taking
+      statement settled f done tk after whole made own =
+        onward = Taking (tk_loops after) (tk_words after) (tk_count after) (tk_before tk) (tk_depth tk) (tk_labels tk) (loop facts joined (tk_facts tk) own)
+        (lf_loop own and loop stands alone (tk_depth tk) own, key map find (tk_before tk) (tk_count tk)) ->
+          | (True, Some before) =>
+            k = list len (tk_loops tk)
+            ways = slots handed f whole before
+            (done :: (loop call f k ways), Taking ((tk_loops tk) :: [loop fn f k ways whole]) (wider (tk_words tk) (list len (block places ways))) (tk_count after) (tk_before tk) (tk_depth tk) (tk_labels tk) (loop facts joined (tk_facts tk) ((own with lf_elems = False) with lf_loop = False)))
+          | (True, Nothing) => (done :: [Fault "a statement that holds a loop has no number of the walk of the verifier"], onward)
+          | otherwise => (done :: [made], onward)
 
 fn :: wider Int Int => Int
       wider a b =
         | a > b => a
         | otherwise => b
 
--- Whether a statement can run as a function of its own: it returns from nothing, every label it
--- leaves or goes back to is one of its own, and it touches no slot of lanes (the block it is handed
--- holds words).
-fn :: stands alone (KeyMap Int (MElem, Int)) LStmt => Bool
-      stands alone lz s =
-        own = l sites [s] (x => label made x)
-        gone = l sites [s] (x => label gone x)
-        list every gone (g => list contains own g) and list len (l sites [s] (x => return site x)) == 0 and list every (touched slots s) (k => not (key map has lz k))
+-- Whether a statement of depth d can run as a function of its own, by what the walk knows of it: it
+-- returns from nothing, every label it leaves or goes back to is bound by it or by a statement
+-- inside it, and it touches no slot of lanes (the block it is handed holds words).
+fn :: loop stands alone Int LoopFacts => Bool
+      loop stands alone d own =  not (lf_returns own) and not (lf_lanes own) and loop reach within d (lf_reach own)
 
-fn :: label made LStmt => [Int]
-      label made s =  s ->
-        | Block (LLabel l) _ => [l]
-        | Repeat (LLabel l) _ => [l]
-        | Set _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
+fn :: loop reach within Int (Maybe Int) => Bool
+      loop reach within _ Nothing =  True
+      loop reach within d (Some r) =  r >= d
 
-fn :: label gone LStmt => [Int]
-      label gone s =  s ->
-        | Leave (LLabel l) => [l]
-        | Again (LLabel l) => [l]
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | Set _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | If _ _ _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
+fn :: loop facts none => LoopFacts
+      loop facts none =  LoopFacts False False Nothing False False
+
+-- What one statement is by itself, not the statements inside it: whether it writes an element, the
+-- depth of the statement that binds the label it leaves or goes back to, whether it returns, and
+-- whether a slot it reads or sets holds lanes.
+fn :: loop facts of (KeyMap Int (MElem, Int)) Taking LStmt => LoopFacts
+      loop facts of lz tk s =  LoopFacts (list len (elem site s) > 0) False (loop label reach tk s) (list len (return site s) > 0) (list any (stmt slots s) (k => key map has lz k))
+
+fn :: loop label reach Taking LStmt => Maybe Int
+      loop label reach tk s =  s ->
+        | Leave (LLabel l) => Some (key map get (tk_labels tk) l (0 - 1))
+        | Again (LLabel l) => Some (key map get (tk_labels tk) l (0 - 1))
+        | otherwise => Nothing
+
+-- What the walk knows of two lists met one after the other, or of the two arms of an `If`.
+fn :: loop facts joined LoopFacts LoopFacts => LoopFacts
+      loop facts joined a b =  LoopFacts (lf_elems a or lf_elems b) (lf_loop a or lf_loop b) (loop reach least (lf_reach a) (lf_reach b)) (lf_returns a or lf_returns b) (lf_lanes a or lf_lanes b)
+
+fn :: loop reach least (Maybe Int) (Maybe Int) => Maybe Int
+      loop reach least Nothing b =  b
+      loop reach least (Some a) Nothing =  Some a
+      loop reach least (Some a) (Some c) =
+        | c < a => Some c
+        | otherwise => Some a
+
+-- A loop: what its body is, and a loop that writes elements when its body writes one.
+fn :: loop facts repeated LoopFacts => LoopFacts
+      loop facts repeated a =  a with lf_loop = (lf_loop a) or (lf_elems a)
 
 fn :: return site LStmt => [Bool]
       return site s =  s ->
@@ -925,10 +920,6 @@ fn :: return site LStmt => [Bool]
         | Again _ => []
         | Trap _ => []
         | Fault _ => []
-
--- The slots a statement and the statements inside it read or set, each once.
-fn :: touched slots LStmt => [Int]
-      touched slots s =  (key map pairs ((l sites [s] (x => stmt slots x)) fold (acc k => key map put acc k True) MapEmpty)) map (kb => set key kb)
 
 -- What the call of a loop hands over (`slots handed`), given the slots set before the statement:
 -- in, the slots it reads on a path that has not set them (walked from nothing set by the rules of

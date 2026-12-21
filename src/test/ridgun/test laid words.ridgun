@@ -262,7 +262,7 @@ fn :: loops apart checked => Int
         some = Block (LLabel 5) [Repeat (LLabel 6) [If (Cond IsEq (FromSlot 1) (Imm 0)) [Leave (LLabel 5)] [], Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) AnyBlock), Leave (LLabel 5)]]
         kept = slots handed nest some (key map put (key map put zero 1 True) 2 True)
         unset = slots handed nest some (key map put zero 1 True)
-        a = (check (found == []) "the functions of a nest taken out as written are no fault of L: {str join found " | "}") + (check (list len (ap_loops parts) == 1) "a nest taken out as written is one function of a loop") + (check (list any old (t => str contains t "s4 is")) "a function of a loop that hands over a slot past its frame is a fault of L: {str join old " | "}")
+        a = (check (found == []) "the functions of a nest taken out as written are no fault of L: {str join found " | "}") + (check (list len (ap_loops parts) == 1) "a nest taken out as written is one function of a loop") + (check (list any old (t => str contains t "s4 is read and the frame has 4 slots")) "a function of a loop that holds the call of another, past its frame, is refused by the rule of the size of the frame: {str join old " | "}")
         b = (check (handed == [0]) "the call of the nest hands in only the slot it reads before it sets it: {str join (handed map (k => int to str k)) " "}") + (check (list contains (tk sets (ap_fn parts)) 3) "the caller sets the slot of its block of words at its start (frame block)")
         c = (check (key map has (hd_in kept) 2 and hd_out kept == [2]) "a slot set before a loop that sets it on one way only is handed in and back") + (check (not (key map has (hd_in unset) 2) and hd_out unset == []) "a slot nothing set before a loop that sets it on one way only is handed neither in nor back")
         a + b + c
@@ -396,7 +396,7 @@ fn :: main => ()
         e75 = clean "9" (small lanes) "groups laid with no fault of M or of L"
         e76 = clean "9" (small looked) "a look-up laid with no fault of M or of L"
         e77 = prints times "9" (small rowed) "<u 64 () else (rt index_outside [])" 1 "a row of a table is checked below its 64 rows once, where its index is not known; at 5 the check is known and none is written (row offset)"
-        e78 = shows "9" (small rowed) " 80; " "the row at 5 is 80 bytes after the first element: five rows of four words of four bytes (row offset)"
+        e78 = shows "9" (small rowed) "lanes read [s2 20]" "the row at 5 is 20 elements after the first: five rows of four words, a read stepping by elements from the address of the data (row stride, 16 R14)"
         e79 = clean "9" (small rowed) "rows of a table read as groups laid with no fault"
         e80 = shows "8" (small round of groups) "/round (in(l0): lanes 4 u32 in(l1): lanes 4 u32 " "a round carries the two groups an operation gives back as lanes (lanes carried)"
         e81 = shows "8" (small round of groups) "round churn _ _ _/bounded/round: one loop" "the round makes no tensor to hand to itself (FR-COMP-047 point 14), its bounded copy (16 R19) neither"

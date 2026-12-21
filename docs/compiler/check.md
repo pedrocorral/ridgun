@@ -434,7 +434,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 
 **Why the operands of an instruction are checked (FR-COMP-034 point 9).** The definition of an instruction reads each operand as its lanes from the first element (back/gen/llvm, `instruction defined`): an operand of fewer bytes would be read past its end. So each operand that is not an immediate is a group of as many bytes as the lanes of the instruction, said at the operand and held by the variant (`operand fault`); the bytes of a group come from the rows of the widths of its elements (`group elements`). An immediate is typed `Int` by the row of the instruction (`operand word`, common/builtins). Not chosen: the size checked when the program runs (a fault that a build can say), the operands of every instruction declared as one type (the row would say what the lanes already say). The bytes of an operand are those its type says (`group bytes`): stage 5 gives each value of group code the size it has (see the size of a group, below, by `unify`). An operand whose type says no size (a group picked by positions held in a name, a tensor of any shape) is refused with its own text (law 5: the instruction would read past a group it cannot measure).
 
-## `lib/front/check/safety.ridgun` (271 lines)
+## `lib/front/check/safety.ridgun` (274 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -460,11 +460,11 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `lambda bound` | 194 | The lambda a node binds to a given local with a `let`, as a list of one or none. |
 | `local name` | 231 | The name of a local of a function, as the program writes it. |
 | `branch taken` | 235 | The fault when the value of a line of parallel block reads a local of a mutable type from outside. |
-| `par cycles` | 243 | A line waits for the lines whose names its value uses; lines that wait for each other in a cycle never start (12 §6, `par conflicts`): said once for each cycle, with the names its lines bind. |
-| `waited lines` | 252 | The lines whose names the value of a line reads. |
-| `in cycle` | 257 | Whether a group of lines that wait for each other is a cycle: several lines, or one that waits for itself. |
-| `cycle said` | 262 | The diagnostic of one cycle of lines of a parallel block, naming the names those lines bind. |
-| `idem rule` | 268 | The fault when an `idem ::` function takes or gives a value of a mutable type. |
+| `par cycles` | 245 | A line waits for the lines whose names its value uses; lines that wait for each other in a cycle never start (12 §6, `par conflicts`): said once for each cycle, with the names its lines bind. The lines each line waits for and the names each binds are groups by the number of the line: a number that is no line has none. |
+| `waited lines` | 255 | The lines whose names the value of a line reads. |
+| `in cycle` | 260 | Whether a group of lines that wait for each other is a cycle: several lines, or one that waits for itself. |
+| `cycle said` | 265 | The diagnostic of one cycle of lines of a parallel block, naming the names those lines bind. |
+| `idem rule` | 271 | The fault when an `idem ::` function takes or gives a value of a mutable type. |
 
 ## `lib/front/check/solve.ridgun` (1347 lines)
 

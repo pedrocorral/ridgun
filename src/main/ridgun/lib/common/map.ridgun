@@ -135,6 +135,18 @@ fn :: key map grouped (KeyMap Int [V]) Int V => KeyMap Int [V]
 fn :: key map group (KeyMap Int [V]) Int => [V]
       key map group m k =  ordered group (number before) m k
 
+-- The count of a key in a table of counts: the times it was counted, none when it never was. A
+-- table of counts holds 0 for every key it has no entry of, so a key with no entry is no made-up
+-- value (01 §9) and the reader names no value for it.
+fn :: key map count (KeyMap Int Int) Int => Int
+      key map count m k =  (key map find m k) ->
+        | Some n => n
+        | Nothing => 0
+
+-- The table of counts with key k counted once more.
+fn :: key map counted (KeyMap Int Int) Int => KeyMap Int Int
+      key map counted m k =  key map put m k ((key map count m k) + 1)
+
 -- ── A table by text ─────────────────────────────────────────────────
 
 fn :: text map find (KeyMap String V) String => Maybe V

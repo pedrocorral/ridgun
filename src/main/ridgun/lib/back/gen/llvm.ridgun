@@ -783,6 +783,13 @@ fn :: ins base LlIns => [Int]
       ins base i =  i ->
         | LlLoadElem _ _ (LlSlot k) _ _ _ => [k]
         | LlStoreElem _ (LlSlot k) _ _ _ _ => [k]
+        | LlLanes _ ps => flat (ps map (q => part base q))
+        | otherwise => []
+
+-- The slot a row of lanes is read from: its address is a pointer as an element's is.
+fn :: part base LlPart => [Int]
+      part base q =  q ->
+        | LlPart _ _ (PartLanes LanesRead) ((LaneWord (LlSlot k)):_) => [k]
         | otherwise => []
 
 -- The slot an instruction sets, if it sets a word.
@@ -907,7 +914,7 @@ fn :: part width Int MElem => Int
         | otherwise => 1
 
 -- Part q of parts of w lanes of n: its first lane and its number of lanes, the last the rest.
-fn :: lanes of part Int Int Int => (Int, Int)
+fn :: lanes of part Int Int Int => Int Int
       lanes of part w n q =
         | n - (q * w) < w => (q * w, n - (q * w))
         | otherwise => (q * w, w)
@@ -1114,7 +1121,7 @@ fn :: lanes text Bool String Int (MElem, Int) LaneOp [LlLane] => String
         nl = char from code 10
         vt = vector type l
         (o, xs) ->
-          | (LanesRead, (x:[])) => "  %q{p} = inttoptr i64 {lane text p 0 x} to ptr" + nl + "  %qa{p} = getelementptr i8, ptr %q{p}, i64 {f * (elem align (first of pair l))}" + nl + "  %r{p} = load {vt}, ptr %qa{p}, align {elem align (first of pair l)}" + nl
+          | (LanesRead, ((LaneWord a):(LaneWord i):[])) => (base text p a (f * (elem align (first of pair l)))) + (element text p (first of pair l) i (val text p 1 i)) + "  %r{p} = load {vt}, ptr %h{p}, align {elem align (first of pair l)}" + nl
           | (LanesLooked, (a:c:(LaneAt _ _ g):[])) => looked text p l (lane text p 0 a) c g
           | (LanesPicked ps, _) => picked text p l ps xs
           | (LanesAs, ((LaneAt _ _ g):[])) => "  %r{p} = bitcast {vector type g} %v{p}.0 to {vt}" + nl
