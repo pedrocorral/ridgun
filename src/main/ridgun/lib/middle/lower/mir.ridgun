@@ -74,8 +74,11 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- stands for put in its place (`ForKinds m ks`: stage 8, 16 R17), one for each callee and kinds a
 -- call fixes. The copy of a function given a region made in view, for the form of each such region
 -- by the place of its parameter (`ForForms m fs`: stage 8, 16 R16): in it the parts of the region are
--- parameters, and the region is made again from them at the start of its body.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])]
+-- parameters, and the region is made again from them at the start of its body. The two copies of a
+-- round whose count bounds steps of it (16 R19, `bounded round`): the one with those steps known to
+-- pass (`BoundedOf m`, whose `known` says what its entry asked), and the round as it is, every step
+-- checked (`CheckedOf m`); m is the entry, which asks once and calls one of them.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MElem)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -266,13 +269,20 @@ type LoopArg = ArgStep Int | ArgAtom MAtom
 -- (`as U8`, point 13).
 type LoopStep = StepRead MAtom MElem LoopPlace | StepOp ScalarOp MElem [LoopArg] | StepCut MElem LoopArg
 
--- What an output is (06): a new tensor, with the axes of the space (`AtElement`), or with some of
--- them in another order (`AtAxes`: the value of a left side with letters, FR-COMP-010 point 2); the block of a tensor read for
--- the last time, which the results are written into when it had one holder (`Renew`, stage 8,
+-- What an output is (06): where its result goes, the indices of the space its place uses, and the
+-- operation that folds the indices of the space the place lacks, there exactly when it lacks one: the
+-- element starts at the value that leaves the operation as it is, and each place of a lacked index
+-- adds to it, in the order of that index.
+type MOut = MOut OutTo LoopPlace (Maybe ReduceOp)
+
+-- Where the result of an output goes: a new tensor with the axes of its place (at the element those
+-- of the space; at axes some of them in another order: the value of a left side with letters, or the
+-- letters of the result of a product, FR-COMP-010 point 2); the block of a tensor read for the last
+-- time, which the results are written into at the element when it had one holder (`Renew`, stage 8,
 -- FR-COMP-031 point 7); the elements of a tensor written where they lie, made apart first when the
--- tensor may be one of the tensors named (`Into`: the guard of stage 8, points 14 and 16); one
--- number from all the elements (point 11).
-type MOut = Fresh LoopPlace | Renew Holders MAtom | Into MAtom LoopPlace [MAtom] | Fold ReduceOp
+-- tensor may be one of the tensors named (`Into`: the guard of stage 8, points 14 and 16); one number
+-- from all the elements (`Number`, point 11), its place of no index.
+type OutTo = Fresh | Renew Holders MAtom | Into MAtom [MAtom] | Number
 
 -- An output: what it is, the kind of its elements, the value it takes at each element.
 type LoopOut = LoopOut MOut MElem LoopArg
@@ -304,8 +314,14 @@ type MBody = Let MPlace MType MRhs MBody | Join Label [(MPlace, MType)] MBody MB
 
 -- A function of M: its name, its parameters, its result, its body, and whether it is an operation
 -- (`mfn_operation`: the portable definition or a variant of an `arch` function, FR-COMP-034 point 11,
--- whose code is group code; a lambda inside one is not).
-type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mfn_body: MBody, mfn_operation: Bool
+-- whose code is group code; a lambda inside one is not), and what its entry asked of its parameters
+-- that move by one (`mfn_known`, 16 R19: empty but in the bounded copy of a round).
+type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mfn_body: MBody, mfn_operation: Bool, mfn_known: [Known]
+
+-- What the entry of a bounded round asked of a parameter that moves by one, true in every round of
+-- it (16 R19; 03 §7): the parameter is a word, and so is its value moved by one; it is a place inside
+-- axis j of the tensor that stays; its sum or its difference with the word that stays is a word.
+type Known = StaysWord MPlace | PlaceInside MPlace MPlace Int | SumStaysWord MPlace MPlace
 
 -- ── Sets of places ──
 -- A place is a tree of numbers, so a set of places is a table by a number each place gives,
@@ -509,11 +525,13 @@ fn :: out mapped LoopOut (MAtom => MAtom) => LoopOut
       out mapped (LoopOut o el x) f =  LoopOut (mout mapped o f) el (arg mapped x f)
 
 fn :: mout mapped MOut (MAtom => MAtom) => MOut
-      mout mapped o f =  o ->
-        | Fresh at => Fresh (loop place mapped at f)
+      mout mapped (MOut w at r) f =  MOut (out to mapped w f) (loop place mapped at f) r
+
+fn :: out to mapped OutTo (MAtom => MAtom) => OutTo
+      out to mapped w f =  w ->
         | Renew h t => Renew h (f t)
-        | Into t at alias => Into (f t) (loop place mapped at f) (alias map (a => f a))
-        | Fold r => Fold r
+        | Into t alias => Into (f t) (alias map (a => f a))
+        | otherwise => w
 
 -- The atoms a loop reads: the sizes of its space, the tensors its steps read, the numbers they
 -- read, the tensors its outputs write or renew, those a guard compares.
@@ -561,11 +579,10 @@ fn :: out atoms LoopOut => [MAtom]
       out atoms (LoopOut o _ x) =  (arg atoms x) :: (mout atoms o)
 
 fn :: mout atoms MOut => [MAtom]
-      mout atoms o =  o ->
-        | Fresh at => loop place atoms at
-        | Renew _ t => [t]
-        | Into t at alias => [t] :: (loop place atoms at) :: alias
-        | Fold _ => []
+      mout atoms (MOut w at _) =  w ->
+        | Into t alias => [t] :: (loop place atoms at) :: alias
+        | Renew _ t => [t] :: (loop place atoms at)
+        | otherwise => loop place atoms at
 
 -- The right side with each atom given to `f`; a place an `Unpack` gives up is an atom too.
 fn :: rhs mapped MRhs (MAtom => MAtom) => MRhs
@@ -663,17 +680,6 @@ fn :: m size MBody => Int
 fn :: m sites MBody (MBody => [A]) => [A]
       m sites b pick =  gathered [b] (x => m kids x) pick
 
--- The value each statement of a body makes, with its place.
-fn :: let made MBody => [(MPlace, MRhs)]
-      let made (Let q _ r _) =  [(q, r)]
-      let made _ =  []
-
-fn :: made place (MPlace, MRhs) => MPlace
-      made place (q, _) =  q
-
-fn :: made rhs (MPlace, MRhs) => MRhs
-      made rhs (_, r) =  r
-
 -- The places a body reads, in it and in every body inside it.
 fn :: places read MBody => Places
       places read b =  (m sites b (x => site atoms x)) fold (acc a => atom place added acc a) places none
@@ -703,7 +709,90 @@ fn :: atom place added Places MAtom => Places
 fn :: printed m (Sym => String) MFn => String
       printed m name f =
         ps = str join ((mfn_params f) map (pt => held text pt)) " "
-        "fn {mname text name (mfn_name f)} ({ps}) {mtype text (mfn_result f)} = {body text name (mfn_body f)}"
+        "fn {mname text name (mfn_name f)} ({ps}) {mtype text (mfn_result f)}{known text (mfn_known f)} = {body text name (mfn_body f)}"
+
+-- The value each statement of a body makes, with its place.
+fn :: let made MBody => [(MPlace, MRhs)]
+      let made (Let q _ r _) =  [(q, r)]
+      let made _ =  []
+
+fn :: made place (MPlace, MRhs) => MPlace
+      made place (q, _) =  q
+
+fn :: made rhs (MPlace, MRhs) => MRhs
+      made rhs (_, r) =  r
+
+-- The arguments of every call a function makes of itself.
+fn :: self calls MFn => [[MAtom]]
+      self calls f =  m sites (mfn_body f) (b => self call at (mfn_name f) b)
+
+fn :: self call at MName MBody => [[MAtom]]
+      self call at n b =  b ->
+        | Let _ _ (Call (Declared m) xs) _ and m == n => [xs]
+        | TailCall (Declared m) xs and m == n => [xs]
+        | Let _ _ _ _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
+
+-- The parameter a fact a bounded round knows is of (16 R19).
+fn :: known place Known => MPlace
+      known place k =  k ->
+        | StaysWord q => q
+        | PlaceInside q _ _ => q
+        | SumStaysWord q _ => q
+
+-- Every place a fact names: the parameter it is of, and the tensor or the word it is read beside.
+fn :: known places Known => [MPlace]
+      known places k =  k ->
+        | StaysWord q => [q]
+        | PlaceInside q t _ => [q, t]
+        | SumStaysWord q r => [q, r]
+
+-- The facts that stay true of a copy whose parameters are ps: those whose places are all parameters
+-- of it; a fact of a parameter the copy took apart or replaced says nothing of the copy (16 R19).
+fn :: known kept [Known] [(MPlace, MType)] => [Known]
+      known kept ks ps =
+        named = ps map (pt => first of pair pt)
+        ks filter (k => not (list any (known places k) (q => not (list contains named q))))
+
+-- A function that knows what its entry asked (16 R19) calls itself only with each parameter it knows
+-- itself, or moved by a number from itself: what the entry asked at the first and the last value of
+-- the parameter then holds in every round (a turn moves it by its rows). Who calls it is a fact of
+-- the program, read from its calls (`known callers`).
+fn :: known faults MFn => [String]
+      known faults f =
+        lets = m sites (mfn_body f) (b => let made b)
+        asked = (mfn_known f) map (k => known place k)
+        flat ((self calls f) map (xs => flat ((with places (mfn_params f)) map (ip => moved fault asked lets xs ip))))
+
+fn :: moved fault [MPlace] [(MPlace, MRhs)] [MAtom] (Int, (MPlace, MType)) => [String]
+      moved fault asked lets xs (i, (q, _)) =
+        | not (list contains asked q) => []
+        | otherwise => (list nth or xs i NoValue) ->
+          | Var r and r == q => []
+          | Var r and moved by number lets q r => []
+          | otherwise => ["{mplace text q}, which the function knows (16 R19), is not moved by a number in a call of itself"]
+
+fn :: moved by number [(MPlace, MRhs)] MPlace MPlace => Bool
+      moved by number lets q r =  ((lets filter (qr => (made place qr) == r)) map (qr => made rhs qr)) ->
+        | ((Prim (RowOp _ _) ((Var a):(Num _):[])):_) => a == q
+        | otherwise => False
+
+-- What a bounded round knows, as its printer writes it after its result; nothing when it knows nothing.
+fn :: known text [Known] => String
+      known text ks =  (ks) ->
+        | [] => ""
+        | otherwise => " known [" + (str join (ks map (k => known fact text k)) ", ") + "]"
+
+fn :: known fact text Known => String
+      known fact text k =  k ->
+        | StaysWord q => "word {mplace text q}"
+        | PlaceInside q t j => "{mplace text q} inside {mplace text t} axis {j}"
+        | SumStaysWord q s => "word {mplace text q} and {mplace text s}"
 
 fn :: mname text (Sym => String) MName => String
       mname text name (OfSym s) =  name s
@@ -717,6 +806,8 @@ fn :: mname text (Sym => String) MName => String
       mname text name (VersionOf g fs) =  "{mname text name g}/for {set named fs}"
       mname text name (RowOf g) =  "{mname text name g}/row"
       mname text name (RowsOf g _ n) =  "{mname text name g}/rows {n}"
+      mname text name (BoundedOf g) =  "{mname text name g}/bounded"
+      mname text name (CheckedOf g) =  "{mname text name g}/checked"
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
       mname text name (ForForms g fs) =  "{mname text name g}/forms" + (str join (fs map (kf => form fixed text kf)) ",")
 
@@ -788,6 +879,8 @@ fn :: set written for MName => Maybe [FeatureMask]
         | ForForms g _ => set written for g
         | RowOf g => set written for g
         | RowsOf _ fs _ => Some fs
+        | BoundedOf g => set written for g
+        | CheckedOf g => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
         | PackedIn _ _ => Nothing
@@ -972,11 +1065,22 @@ fn :: arg text LoopArg => String
         | ArgAtom a => atom text a
 
 fn :: loop out text LoopOut => String
-      loop out text (LoopOut o el x) =  o ->
-        | Fresh at => "new{loop place text at} {elem text el} {arg text x}"
-        | Renew h t => "renew {holders text h} {atom text t} {elem text el} {arg text x}"
-        | Into t at alias => "into {atom text t}{loop place text at} apart from [{atoms text alias}] {elem text el} {arg text x}"
-        | Fold r => "{fold word r} {elem text el} {arg text x}"
+      loop out text (LoopOut (MOut w at r) el x) =  w ->
+        | Fresh => "new{loop place text at}{folded text r} {elem text el} {arg text x}"
+        | Renew h t => "renew {holders text h} {atom text t}{folded text r} {elem text el} {arg text x}"
+        | Into t alias => "into {atom text t}{loop place text at}{folded text r} apart from [{atoms text alias}] {elem text el} {arg text x}"
+        | Number => "{number text at r} {elem text el} {arg text x}"
+
+-- One number of all the elements is spelled by its fold; any other place of it as a place.
+fn :: number text LoopPlace (Maybe ReduceOp) => String
+      number text at r =  (at, r) ->
+        | (AtAxes [], Some op) => fold word op
+        | otherwise => "number{loop place text at}{folded text r}"
+
+fn :: folded text (Maybe ReduceOp) => String
+      folded text r =  r ->
+        | Some op => " folding {fold word op}"
+        | Nothing => ""
 
 fn :: fold word ReduceOp => String
       fold word r =  r ->
@@ -1192,7 +1296,7 @@ fn :: other text (Sym => String) (Maybe MBody) => String
 type MSeen = seen_places: Places, seen_joins: KeyMap Int [(Label, Int)]
 
 fn :: verify m MFn => [String]
-      verify m f =  (bound faults (MSeen places none MapEmpty) ((mfn_params f) map (pt => place of held pt))) :: (body faults (MSeen (places added places none ((mfn_params f) map (pt => place of held pt))) MapEmpty) (mfn_body f)) :: (typed faults f) :: (labels twice (m sites (mfn_body f) (b => join defined b)) MapEmpty [])
+      verify m f =  (bound faults (MSeen places none MapEmpty) ((mfn_params f) map (pt => place of held pt))) :: (body faults (MSeen (places added places none ((mfn_params f) map (pt => place of held pt))) MapEmpty) (mfn_body f)) :: (typed faults f) :: (labels twice (m sites (mfn_body f) (b => join defined b)) MapEmpty []) :: (known faults f)
 
 -- A label is defined once in its function: the passes after the lowering find a join by its label.
 fn :: labels twice [Label] (KeyMap Int [Label]) [String] => [String]
@@ -1365,11 +1469,8 @@ fn :: loop faults MLoop => [String]
 -- one at axes takes each size from the space.
 fn :: out like LoopOut => Bool
       out like (LoopOut o _ _) =  o ->
-        | Fresh AtElement => True
-        | Fresh _ => False
-        | Renew _ _ => False
-        | Into _ _ _ => False
-        | Fold _ => False
+        | MOut Fresh AtElement Nothing => True
+        | otherwise => False
 
 fn :: step faults Int Int LoopStep => [String]
       step faults j rank st =  st ->
@@ -1402,10 +1503,9 @@ fn :: step place LoopStep => [LoopPlace]
 
 fn :: out place LoopOut => [LoopPlace]
       out place (LoopOut o _ _) =  o ->
-        | Fresh at => [at]
-        | Into _ at _ => [at]
-        | Renew _ _ => []
-        | Fold _ => []
+        | MOut Fresh at _ => [at]
+        | MOut (Into _ _) at _ => [at]
+        | otherwise => []
 
 fn :: place wholly LoopPlace Int => Bool
       place wholly at k =  at ->
@@ -1438,10 +1538,27 @@ fn :: out faults Int Int LoopOut => [String]
 
 fn :: mout faults Int Int MOut => [String]
       mout faults n rank o =  o ->
-        | Into _ at _ => place faults n rank at
-        | Fresh at => place faults n rank at
-        | Renew _ _ => []
-        | Fold _ => []
+        | MOut (Into _ _) at _ => (place faults n rank at) :: (fold faults rank o)
+        | MOut Fresh at _ => (place faults n rank at) :: (fold faults rank o)
+        | otherwise => fold faults rank o
+
+-- An output folds exactly when its place lacks an index of the space (06), and one number has the
+-- place of no index.
+fn :: fold faults Int MOut => [String]
+      fold faults rank (MOut w at r) =  (w, (list len (indices lacked rank at)) > 0, r) ->
+        | (Number, _, _) and at != (AtAxes []) => ["one number of a loop has a place of indices"]
+        | (_, True, Nothing) => ["an output of a loop lacks an index of its space and folds nothing"]
+        | (_, False, Some _) => ["an output of a loop folds and lacks no index of its space"]
+        | otherwise => []
+
+-- The indices of a space of `rank` indices that a place does not use: those an output folds (06).
+fn :: indices lacked Int LoopPlace => [Int]
+      indices lacked rank at =  at ->
+        | AtAxes ps =>
+          ks = ps fold (acc pa => acc :: (index of place pa)) []
+          (int range 0 rank []) filter (k => not (list contains ks k))
+        | AtElement => []
+        | AtValue _ _ => []
 
 -- A call whose value is given back at once is the last act, a tail call (16 R1): nothing may be
 -- written after it.
@@ -1537,4 +1654,6 @@ fn :: name sym MName => Sym
         | ForForms g _ => name sym g
         | RowOf g => name sym g
         | RowsOf g _ _ => name sym g
+        | BoundedOf g => name sym g
+        | CheckedOf g => name sym g
 

@@ -1,0 +1,20 @@
+-- @tests TS-COMP-047
+-- aspect: result, speed
+-- case: a round that adds the elements at `at` into a sum it carries, while k counts down, gives the sum of one checked round; the sum goes round as a state beside the counter, and the count still bounds the word of `at` and the place of the read, asked once before the round
+-- source: FR-COMP-047 points 1 and 2; design 16 R19 (`bounded round`), 06 (`recursion shape`: counter, state, same)
+-- expect-output:
+--   12
+--   0
+--   20
+
+fn :: total Tensor[Int * n] Int Int Int => Int
+      total t s at k =
+        | k <= 0 => s
+        | otherwise => total t (s + t_(at)) (at + 1) (k - 1)
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 6] with 4
+        echo (total t 0 1 3)
+        echo (total t 0 1 0)
+        echo (total t 0 1 5)

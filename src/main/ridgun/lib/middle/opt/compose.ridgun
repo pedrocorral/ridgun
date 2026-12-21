@@ -42,6 +42,7 @@ import middle.opt.rounds
 import middle.opt.loops
 import middle.opt.chosen
 import middle.opt.turns
+import middle.opt.bounding
 
 -- The program for a target: the variants it never runs left out first, so that no rewrite reads
 -- them (16 R18).
@@ -55,23 +56,31 @@ fn :: optimise MProgram (Sym => Int) RTarget => MProgram
 fn :: group code laned MProgram (Sym => Int) => MProgram
       group code laned p arity =  p -> (q => simplified program q arity) -> made fresh -> joined program -> once program -> laned program -> (q => simplified program q arity)
 
--- Calls opened, the identities applied, copies made for known functions and for the forms of the
--- regions a call gives, the round of a copy for forms made a loop when it is a counted round on one
--- place (before the calls are opened again, so the loop is opened into its caller and joins its
--- loops; a round made a loop no longer calls itself), versions of the rounds
--- that call an operation, each version's round written as a turn of several rows where a variant
--- `by g` within its set fits it (16 R18; before the calls are opened again, so the turn still sees
--- the calls of the operations it opens), until a round changes no function the roots reach (16 §2: the calls left
--- counted only the calls of a known function, and a copy that opens one call and asks for another
--- leaves that count as it was). It ends: a call is opened once (the functions opened are in no
--- cycle), a copy is made once for each slot and value of a symbol and for each set of forms, a
--- round is made a loop once (it is then no round), a round gets its versions once
--- (it is then their choice, which calls no operation, and each version is named by its set), a
--- version's round is written as a turn once (it then has its round of one row), and
--- the identities make a function smaller. The identities are applied after the copies too: a
--- function value a copy no longer reads is not made, whether or not another round follows.
+-- All calls opened (`open all`), then the versions of the rounds that call an operation, a round
+-- whose count bounds steps of it written as its entry, which asks their conditions once, its bounded
+-- copy and its checked copy (16 R19), and each version's round written as a turn of several rows
+-- (16 R18), each once; then all calls opened again (16 §2). The first `open all` makes every `Loop` it
+-- can, and the calls of operations stay, as the run chooses their code; so no round is bounded that a
+-- later pass would make a `Loop`, and a turn reads the calls of its operations before anything opens
+-- them. The second opens the definitions and variants that the versions and the turns left as calls,
+-- with the copies and the loops that brings. Two limits: a round that the second makes is not
+-- bounded and takes no turn (it keeps its tests); a round that could be a `Loop` only once its
+-- operations are opened is never one: its versions stay rounds, bounded and turned where they can be.
 fn :: open calls MProgram (Sym => Int) RTarget => MProgram
-      open calls p arity tg =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => versions given x tg) -> (x => wide turns x tg arity) -> (x => simplified program x arity)) by (q => program key q)
+      open calls p arity tg =  p -> (q => open all q arity) -> (q => versions given q tg) -> bounded rounds -> (q => wide turns q tg arity) -> (q => open all q arity)
+
+-- Calls opened, the identities applied, copies made for known functions and for the forms of the
+-- regions a call gives, and the round of a copy for forms made a loop when it is a counted round on
+-- one place (before the calls are opened again, so the loop is opened into its caller and joins its
+-- loops; a round made a loop no longer calls itself), until a round changes no function the roots
+-- reach (16 §2: the calls left counted only the calls of a known function, and a copy that opens one
+-- call and asks for another leaves that count as it was). It ends: a call is opened once (the
+-- functions opened are in no cycle), a copy is made once for each slot and value of a symbol and for
+-- each set of forms, a round is made a loop once (it is then no round), and the identities make a
+-- function smaller. The identities are applied after the copies too: a function value a copy no
+-- longer reads is not made, whether or not another round follows.
+fn :: open all MProgram (Sym => Int) => MProgram
+      open all p arity =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => simplified program x arity)) by (q => program key q)
 
 -- Every function with its holders, the modes of the parameters read from the whole program; then
 -- the values the build knows to have one holder (16 R13).
@@ -116,9 +125,9 @@ fn :: export of row (Int, Decl) => [MName]
 fn :: ctor parts Catalog Sym => Int
       ctor parts cat s =  key map get (cat_arity cat) (sym number s) 0
 
--- What the verifiers of M find in the program stage 8 gives: the form of every function, and the
--- holders of every value on every path.
+-- What the verifiers of M find in the program stage 8 gives: the form of every function, who calls
+-- a function that knows what its entry asked, and the holders of every value on every path.
 fn :: optimised faults MProgram (Sym => String) (Sym => Span) => [Diag]
       optimised faults p name place =
         ms = modes of p
-        (fns of p) fold (acc f => acc :: (m faults "mir" name place f (verify m f)) :: (m faults "own" name place f ((owned faults p ms f) :: (mode faults p ms f)))) []
+        (fns of p) fold (acc f => acc :: (m faults "mir" name place f ((verify m f) :: (known callers p f))) :: (m faults "own" name place f ((owned faults p ms f) :: (mode faults p ms f)))) []

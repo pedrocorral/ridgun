@@ -136,10 +136,9 @@ fn :: linux x86 => RTarget
 
 -- The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the
 -- processor when as many are under way as the cycles an instruction of groups takes (4 at most) times
--- how many it runs at once (2). Measured on AES-256 in counter mode over 4 096 bytes, the rows in
--- flight at 1, 2, 4 and 8, the mean of three runs: 1 806, 1 989, 1 956 and 1 941 ns (OpenSSL 367). Eight is
--- not the fastest there: the rows of a turn are calls of the block of AES, which is opened nowhere,
--- so they run one after another (FINDINGS E500); the number stays until a turn holds its rows.
+-- how many it runs at once (2). AES-256 in counter mode, rows in flight 1, 2, 4 and 8, three runs
+-- each: 4 096 bytes 2 039-2 124, 1 747-1 906, 1 381-1 395 and 1 271-1 306 ns (OpenSSL 383); 65 536
+-- bytes 33 282-34 088, 28 548-29 093, 21 700-22 326 and 20 184-21 107 ns (OpenSSL 5 911).
 fn :: x86 rows in flight => Int
       x86 rows in flight =  8
 

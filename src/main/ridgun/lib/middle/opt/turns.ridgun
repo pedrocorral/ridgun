@@ -85,7 +85,8 @@ fn :: turn kept MProgram Int MFn (Maybe MFn) => MProgram
         | Some x => with fn (body replaced p k x) (one row round f)
         | Nothing => p
 
--- The round of one row a turn: the body of f as it was, its calls of itself calls of it.
+-- The round of one row a turn: the body of f as it was, its calls of itself calls of it; it runs
+-- the rounds of f the turns leave, so what the entry of a bounded round asked holds in it too (16 R19).
 fn :: one row round MFn => MFn
       one row round f =  (f with mfn_name = RowOf (mfn_name f)) with mfn_body = calls sent (mfn_name f) (RowOf (mfn_name f)) [] (mfn_body f)
 
@@ -217,7 +218,7 @@ fn :: turn tried Widening MFn RoundParts [MAtom] => Maybe MFn
       turn tried w f rp xs =
         ls = (rp_before rp) :: (rp_made rp)
         (all given ((zipped (mfn_params f) xs) map (qx => row step ls qx))) ->
-          | Some steps and writes apart ls => (count left f rp steps, turn width w ls steps f) ->
+          | Some steps and writes apart ls => (count left f rp (zipped (mfn_params f) steps), turn width w ls steps f) ->
             | (Some left, g) and g > 1 => turn written (w with wd_rows = g) f ls steps left
             | otherwise => Nothing
           | otherwise => Nothing
@@ -277,12 +278,12 @@ fn :: reads tensor MAtom MRhs => Bool
 -- own row takes its operands, `left_order` how the comparison takes them.
 type RowsLeft = left_from: MAtom, left_less: MAtom, left_slack: Int, left_place: MPlace, left_takes: [CallTake], left_order: [CallTake]
 
-fn :: count left MFn RoundParts [RowStep] => Maybe RowsLeft
-      count left f rp steps =  (rp_test rp, arm taken when (mfn_name f) (rp_cases rp)) ->
+fn :: count left MFn RoundParts [((MPlace, MType), RowStep)] => Maybe RowsLeft
+      count left f rp ps =  (rp_test rp, arm taken when (mfn_name f) (rp_cases rp)) ->
         | (Var t, Some on) => ((rp_before rp) filter (l => (line_place l) == t)) ->
           | (l:_) => (line_rhs l) ->
             | Prim (RowOp k cs) (a:b:[]) => (row scalar k) ->
-              | Some (SOrder o) => left of order (zipped (mfn_params f) steps) (order held on o) a b t cs
+              | Some (SOrder o) => left of order ps (order held on o) a b t cs
               | otherwise => Nothing
             | otherwise => Nothing
           | [] => Nothing
@@ -379,11 +380,12 @@ type RowKnown = KnownAtom MAtom | KnownShape ShapeAsk MAtom | KnownCount MPlace 
 type Guard = InSize RowKnown RowKnown | AtLeast RowKnown Int
 
 -- What is known along the statements of a turn: the value and the type of each place, the conditions
--- asked so far (the last first), and the operations walked through, so that a walk ends.
-type TurnKnown = tk_values: KeyMap Int [(MPlace, RowKnown)], tk_types: KeyMap Int [(MPlace, MType)], tk_guards: [Guard], tk_seen: [MName]
+-- asked so far (the last first), the operations walked through, so that a walk ends, and what the
+-- entry of a bounded round asked (16 R19: a place it knows inside is no condition of the turn).
+type TurnKnown = tk_values: KeyMap Int [(MPlace, RowKnown)], tk_types: KeyMap Int [(MPlace, MType)], tk_guards: [Guard], tk_seen: [MName], tk_known: [Known]
 
 fn :: known started MFn [RowStep] => TurnKnown
-      known started f steps =  (zipped (mfn_params f) steps) fold (acc ps => param known acc ps) (TurnKnown MapEmpty MapEmpty [] [mfn_name f])
+      known started f steps =  (zipped (mfn_params f) steps) fold (acc ps => param known acc ps) (TurnKnown MapEmpty MapEmpty [] [mfn_name f] (mfn_known f))
 
 fn :: param known TurnKnown ((MPlace, MType), RowStep) => TurnKnown
       param known k ps =
@@ -464,6 +466,8 @@ fn :: stop known Widening TurnKnown MRhs MType => (TurnKnown, Bool)
         | Prim (RowOp m _) _ => (k, row stops m gt)
         | TensorRead _ t axes => axes known k (fact of k t) axes
         | TensorWrite _ t axes _ => axes known k (fact of k t) axes
+        | OnLanes LanesRead (t:row:_) and place asked k row t 0 => (k, False)
+        | OnLanes LanesWritten (t:row:_) and place asked k row t 0 => (k, False)
         | OnLanes LanesRead (_:row:count:_) => size known k (fact of k row) (fact of k count)
         | OnLanes LanesWritten (_:row:count:_) => size known k (fact of k row) (fact of k count)
         | OnLanes LanesLooked (_:count:g:_) => table known k (fact of k count) g
@@ -493,10 +497,18 @@ fn :: axes known TurnKnown RowKnown [MAxis] => (TurnKnown, Bool)
 
 fn :: axis known MAtom (TurnKnown, Bool) (Int, MAxis) => (TurnKnown, Bool)
       axis known a ks ix =  (second of pair ix) ->
+        | AtIndex x and place asked (first of pair ks) x a (first of pair ix) => ks
         | AtIndex x => (size known (first of pair ks) (fact of (first of pair ks) x) (KnownShape (AxisSize (first of pair ix)) a)) ->
           | (z, s) => (z, s or (second of pair ks))
         | KeptAxis _ Nothing _ => ks
         | KeptAxis _ (Some _) _ => (first of pair ks, True)
+
+-- Whether the entry of a bounded round asked place x on axis j of tensor t inside it (16 R19): the
+-- turn then asks nothing of it.
+fn :: place asked TurnKnown MAtom MAtom Int => Bool
+      place asked k x t j =  (x, t) ->
+        | (Var q, Var g) => list contains (tk_known k) (PlaceInside q g j)
+        | otherwise => False
 
 fn :: size known TurnKnown RowKnown RowKnown => (TurnKnown, Bool)
       size known k idx count =
@@ -533,7 +545,7 @@ fn :: call known Widening TurnKnown MName [MAtom] => (TurnKnown, Bool)
 
 fn :: body known Widening TurnKnown MFn [MAtom] => (TurnKnown, Bool)
       body known w k v xs =
-        start = TurnKnown MapEmpty MapEmpty (tk_guards k) ([mfn_name v] :: (tk_seen k))
+        start = TurnKnown MapEmpty MapEmpty (tk_guards k) ([mfn_name v] :: (tk_seen k)) []
         inner = (zipped (mfn_params v) xs) fold (acc px => argument known k acc px) start
         (list contains (tk_seen k) (mfn_name v), lines given back v (operations sent (wd_program w) (wd_set w) (mfn_body (simplify function (wd_program w) (wd_arity w) v)))) ->
           | (False, (ls, Ret _)) => (lines known w inner ls) ->
@@ -550,12 +562,38 @@ fn :: argument known TurnKnown TurnKnown ((MPlace, MType), MAtom) => TurnKnown
 -- The round of turns: a turn of g rows while g are left, then of half that while that many are left,
 -- down to two (`widths halved`); where none is left, or a condition of each does not hold, the round
 -- of one row. Each turn is written for its rows (`turn of rows`) from the next site the wider left.
+-- In a round that knows what its entry asked (16 R19) the round of turns knows it too of the number
+-- of each row of a turn (`rows known`).
 fn :: turn written Widening MFn [TurnLine] [RowStep] RowsLeft => Maybe MFn
       turn written w f ls steps left =
         one = TailCall (Declared (RowOf (mfn_name f))) ((mfn_params f) map (qt => Var (place of held qt)))
-        (list reverse (widths halved (wd_rows w))) fold (acc h => turn of rows (w with wd_rows = h) f ls steps left acc) (one, wd_site w, False) ->
-          | (b, _, True) => Some (f with mfn_body = b)
+        (list reverse (widths halved (wd_rows w))) fold (acc h => turn of rows (w with wd_rows = h) f ls steps left acc) (one, wd_site w, False, []) ->
+          | (b, _, True, ks) => Some ((f with mfn_body = b) with mfn_known = (mfn_known f) :: ks)
           | otherwise => Nothing
+
+-- What the entry of a bounded round asked of a number that moves by one, said of the number of each
+-- row of a turn after the first (16 R19 with R18): the number of row j is the number moved by j, and
+-- the turn runs only when its rows are left, so it is a value the number takes in a round, and so is
+-- that value moved by one. The places of the rows are made in the turn alone, so the facts hold
+-- wherever they are read.
+fn :: rows known [Known] Widening MFn [RowStep] => [Known]
+      rows known ks z f steps =  flat ((zipped (mfn_params f) steps) map (ps => row facts ks z ps))
+
+fn :: row facts [Known] Widening ((MPlace, MType), RowStep) => [Known]
+      row facts ks z ps =
+        q = place of held (first of pair ps)
+        (second of pair ps, found at place (wd_values z) q) ->
+          | (MovesByOne _ _, Some (WordPerRow (_:rows))) => flat (rows map (y => flat (ks map (k => fact at row q y k))))
+          | otherwise => []
+
+-- The fact k of parameter q said of the number y of a row, a place; nothing when k is of another
+-- parameter.
+fn :: fact at row MPlace MAtom Known => [Known]
+      fact at row q y k =  (k, y) ->
+        | (StaysWord a, Var x) and a == q => [StaysWord x]
+        | (PlaceInside a t j, Var x) and a == q => [PlaceInside x t j]
+        | (SumStaysWord a w, Var x) and a == q => [SumStaysWord x w]
+        | otherwise => []
 
 -- The widths of the turns of a round of turns of g rows: g, then each half down to two.
 fn :: widths halved Int => [Int]
@@ -567,9 +605,10 @@ fn :: widths halved Int => [Int]
 -- rows`), each number moved by h and the round called again; before it the test of the turn (`turn
 -- asked`), which leads to the narrower turns when the count or a condition does not hold: they are
 -- the code of a join of their own (its label under the site the turn starts at), so each test jumps
--- to one copy of them. As it was, when the statements have no form for h rows.
-fn :: turn of rows Widening MFn [TurnLine] [RowStep] RowsLeft (MBody, Int, Bool) => MBody Int Bool
-      turn of rows w f ls steps left (below, s, made) =  (lines known w (known started f steps) ls) ->
+-- to one copy of them; and the facts of its rows (`rows known`). As it was, when the statements have
+-- no form for h rows.
+fn :: turn of rows Widening MFn [TurnLine] [RowStep] RowsLeft (MBody, Int, Bool, [Known]) => MBody Int Bool [Known]
+      turn of rows w f ls steps left (below, s, made, had) =  (lines known w (known started f steps) ls) ->
         | (k, flags) => (turn rows (rows started (w with wd_site = s) f steps) ls flags) ->
           | Some z =>
             moved = counters advanced z f steps
@@ -577,9 +616,9 @@ fn :: turn of rows Widening MFn [TurnLine] [RowStep] RowsLeft (MBody, Int, Bool)
             guards = list reverse (tk_guards k)
             out = InlinedLabel s (ExitOf (wd_rows w))
             (turn asked (wd_rows w) (wd_site moved) left guards again (Jump out [])) ->
-              | Some b => (Join out [] below b, (wd_site moved) + 2 + (5 * (list len guards)), True)
-              | Nothing => (below, s, made)
-          | Nothing => (below, s, made)
+              | Some b => (Join out [] below b, (wd_site moved) + 2 + (5 * (list len guards)), True, had :: (rows known (mfn_known f) z f steps))
+              | Nothing => (below, s, made, had)
+          | Nothing => (below, s, made, had)
 
 -- The statements of the rows: up to the last that can stop, row after row (`rows kept`), so the run
 -- stops where one row a turn stops, with the same line and nothing written that one row a turn has
@@ -1008,12 +1047,14 @@ fn :: rows param Widening (Int, (MPlace, MType)) => Maybe RowsParam
           Some (RowsParam (ws map (y1 => (y1, t))) q (WordPerRow (ws map (y1 => Var y1))))
         | otherwise => Nothing
 
+-- The copy for g rows of an operation: its lines widened. It keeps no fact (16 R19): an operation
+-- is no bounded round, and each word parameter is one for each row, no parameter of what it copies.
 fn :: rows body Widening MName [RowsParam] [TurnLine] MAtom MElem Int => Maybe MFn
       rows body w name ps ls a el n =
         start = w with wd_values = ps fold (acc x => put at place acc (rq_place x) (rq_value x)) MapEmpty
         (ls fold (acc x => line widened acc x) (Some start)) ->
           | Some z => (rows value z a el n) ->
-            | Some (z1, r) => Some (MFn name (flat (ps map (x => rq_params x))) (Lanes el ((wd_rows w) * n)) (lines body (list reverse (wd_lines z1)) (Ret r)) True)
+            | Some (z1, r) => Some (MFn name (flat (ps map (x => rq_params x))) (Lanes el ((wd_rows w) * n)) (lines body (list reverse (wd_lines z1)) (Ret r)) True [])
             | Nothing => Nothing
           | Nothing => Nothing
 

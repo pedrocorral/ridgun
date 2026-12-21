@@ -70,22 +70,6 @@ fn :: is constant MAtom => Bool
         | NoValue => True
         | Var _ => False
 
--- The arguments of every call a function makes of itself.
-fn :: self calls MFn => [[MAtom]]
-      self calls f =  m sites (mfn_body f) (b => self call at (mfn_name f) b)
-
-fn :: self call at MName MBody => [[MAtom]]
-      self call at n b =  b ->
-        | Let _ _ (Call (Declared m) xs) _ and m == n => [xs]
-        | TailCall (Declared m) xs and m == n => [xs]
-        | Let _ _ _ _ => []
-        | Join _ _ _ _ => []
-        | Jump _ _ => []
-        | Switch _ _ _ => []
-        | Ret _ => []
-        | TailCall _ _ => []
-        | Stop _ => []
-
 -- Whether every self call is the last act, and no value of the function itself is made in it.
 fn :: only tail MFn => Bool
       only tail f =  list len (m sites (mfn_body f) (b => not last self (mfn_name f) b)) == 0
@@ -143,9 +127,13 @@ fn :: read once MBody [MPlace] [(MPlace, MType)] => [(MPlace, MType)]
 fn :: entry of MFn [(MPlace, MType)] => MFn
       entry of f once =  f with mfn_body = calls sent (mfn_name f) (RoundOf (mfn_name f)) once (mfn_body f)
 
--- The round: the parts read once are parameters, and its self calls go to itself.
+-- The round: the parts read once are parameters, and its self calls go to itself. It keeps what f
+-- knows (16 R19): it runs the self calls of f, which move the parameters as f's do, and it is
+-- called by f, which knows the same, and by itself.
 fn :: round of MFn [(MPlace, MType)] => MFn
-      round of f once =  MFn (RoundOf (mfn_name f)) ((mfn_params f) :: once) (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) once)) (mfn_operation f)
+      round of f once =
+        ps = (mfn_params f) :: once
+        MFn (RoundOf (mfn_name f)) ps (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) once)) (mfn_operation f) (known kept (mfn_known f) ps)
 
 fn :: without reads MBody [(MPlace, MType)] => MBody
       without reads b once =  b ->
@@ -499,12 +487,12 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
 -- run says it has one holder asks, a write made apart first reserves one.
 fn :: out cost MPlace LoopOut => [RoundCost]
       out cost q (LoopOut o _ _) =  o ->
-        | Fresh _ => [Reserves q]
-        | Renew Asked _ => [Asks q]
-        | Renew Sole _ => []
-        | Into _ _ [] => []
-        | Into _ _ _ => [Reserves q]
-        | Fold _ => []
+        | MOut Fresh _ _ => [Reserves q]
+        | MOut (Renew Asked _) _ _ => [Asks q]
+        | MOut (Renew Sole _) _ _ => []
+        | MOut (Into _ []) _ _ => []
+        | MOut (Into _ _) _ _ => [Reserves q]
+        | MOut Number _ _ => []
 
 -- One line for a function that calls itself: "one loop", or what each round pays and what to change.
 fn :: round line (Sym => String) (MName, [RoundCost]) => String
@@ -534,6 +522,8 @@ fn :: name as written (Sym => String) (Sym => String) MName => String
         | ForForms _ _ => mname text named n
         | RowOf _ => mname text named n
         | RowsOf _ _ _ => mname text named n
+        | BoundedOf g => name as written spelled named g
+        | CheckedOf g => name as written spelled named g
 
 fn :: cost text (Sym => String) RoundCost => String
       cost text named c =  c ->

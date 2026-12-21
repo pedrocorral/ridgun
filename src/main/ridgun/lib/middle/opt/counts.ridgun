@@ -284,11 +284,8 @@ fn :: sole renewed MLoop => [MPlace]
 
 fn :: renewed place (Holders => Bool) LoopOut => [MPlace]
       renewed place counted (LoopOut o _ _) =  o ->
-        | Renew h (Var v) and counted h => [v]
-        | Renew _ _ => []
-        | Fresh _ => []
-        | Into _ _ _ => []
-        | Fold _ => []
+        | MOut (Renew h (Var v)) _ _ and counted h => [v]
+        | otherwise => []
 
 -- What the last operation of a path does with each atom it is given.
 fn :: end positions MBody => [(MAtom, Position)]
@@ -530,7 +527,7 @@ fn :: counted function MProgram Modes MFn => MFn
       counted function p ms f =
         owned = fn modes p ms (mfn_name f)
         opened = parts given (CountEnv p ms (var facts f) owned MapEmpty (mfn_result f)) MapEmpty (mfn_body f)
-        env = CountEnv p ms (var facts (MFn (mfn_name f) (mfn_params f) (mfn_result f) opened (mfn_operation f))) owned MapEmpty (mfn_result f)
+        env = CountEnv p ms (var facts (MFn (mfn_name f) (mfn_params f) (mfn_result f) opened (mfn_operation f) [])) owned MapEmpty (mfn_result f)
         code, alive = counted body env opened
         dead = ((mfn_params f) map (pt => place of held pt)) filter (q => holder kind env q == Owning and not (places has alive q))
         f with mfn_body = decs before dead code
@@ -960,15 +957,12 @@ fn :: renew outs Int (Maybe MElem) MPlace [LoopOut] => [LoopOut]
 -- order, of the kind of the reads of x.
 fn :: renews Int (Maybe MElem) LoopOut => Bool
       renews n kind (LoopOut o k _) =  (o, kind) ->
-        | (Fresh AtElement, Some el) => k == el
-        | (Fresh (AtAxes ps), Some el) and at every axis ps n => k == el
-        | (Fresh _, _) => False
-        | (Renew _ _, _) => False
-        | (Into _ _ _, _) => False
-        | (Fold _, _) => False
+        | (MOut Fresh AtElement Nothing, Some el) => k == el
+        | (MOut Fresh (AtAxes ps) Nothing, Some el) and at every axis ps n => k == el
+        | otherwise => False
 
 fn :: renewed out MPlace LoopOut => LoopOut
-      renewed out x (LoopOut _ k v) =  LoopOut (Renew Asked (Var x)) k v
+      renewed out x (LoopOut _ k v) =  LoopOut (MOut (Renew Asked (Var x)) AtElement Nothing) k v
 
 -- The constructors of n parts the operations make up to the next choice, join or end.
 fn :: makes ahead MBody Int => Int

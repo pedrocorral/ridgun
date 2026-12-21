@@ -6,8 +6,9 @@
 -- target, widest first, then none, each set once. In the copy for a set, each call of an operation
 -- is a call of the first variant the set holds, which `inline` opens; the round itself becomes the
 -- choice of its copy, made once before the round on the words of features the start found. A
--- copy keeps its set in its name: an operation an opening brings into it later is sent by the same
--- set, and the back end writes it for the widest level the set holds. Outside a round a call of an
+-- copy keeps its set in its name, and the back end writes it for the widest level the set holds. A
+-- function a copy calls that reaches an operation is itself a copy for the set, its calls sent when
+-- it is made, so what an opening brings into a copy is already sent. Outside a round a call of an
 -- operation stays a call through the choice the start made.
 -- @implements FR-COMP-047
 -- ============================================================
@@ -40,15 +41,14 @@ fn :: versions given MProgram RTarget => MProgram
         sent = (int range 0 (mp_count p) []) fold (acc k => versions at p acc tg k) p
         copies wanted sent (flat ((fns of sent) map (f => wanted in sent (mfn_body f))))
 
--- A copy sends its calls of operations by its set; a round that calls an operation gets its copies.
--- The sets of a round are read from the program before this pass (`given`), never from one whose
--- rounds before it got their versions: there an operation it reaches through another is behind the
--- choice of that one, and what a round gets would hang on the order of the functions (law 4).
+-- A round that calls an operation gets its copies. The pass runs once (16 §2), on a program with no
+-- copy for a set: each copy sends its calls of operations by its set when it is made. The sets of a
+-- round are read from the program before this pass (`given`), never from one whose rounds before it
+-- got their versions: there an operation it reaches through another is behind the choice of that
+-- one, and what a round gets would hang on the order of the functions (law 4).
 fn :: versions at MProgram MProgram RTarget Int => MProgram
       versions at given p tg k =  (fn at p k) ->
-        | Some f => (set written for (mfn_name f)) ->
-          | Some fs => body replaced p k (f with mfn_body = operations sent p fs (mfn_body f))
-          | Nothing => round versions p k f (sets reached given tg f)
+        | Some f => round versions p k f (sets reached given tg f)
         | Nothing => p
 
 -- The sets a round chooses among, in the order the choice tries them (FR-COMP-034 point 4): the

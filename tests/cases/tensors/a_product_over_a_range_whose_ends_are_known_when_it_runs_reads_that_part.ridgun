@@ -1,0 +1,17 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: a product at letters over a range whose last end is read when the program runs (`k=0..m`) sums over that part alone, as one over the same range written (`k=0..2`) does; the part read from a tensor of three columns is two columns wide
+-- source: FR-COMP-010 point 2; design 06 (the product at letters, A192)
+-- expect-output:
+--   Tensor(shape=[2, 2], data=[7, 10, 19, 28])
+--   Tensor(shape=[2, 2], data=[7, 10, 19, 28])
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        g = Tensor [[1, 2], [3, 4], [9, 9]]
+        m = str to int "2"
+        a_(i, k=0..m) @ g_(k=0..m, l) -> c_il
+        echo c
+        a_(i, k=0..2) @ g_(k=0..2, l) -> d_il
+        echo d

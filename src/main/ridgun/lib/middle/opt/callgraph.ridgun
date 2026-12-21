@@ -42,6 +42,8 @@ fn :: mname key MName => Int
         | VersionOf g fs => hashed ([9, mname key g] :: flat (fs map (m => [mask_word m, mask_bits m])))
         | RowOf g => hashed [12, mname key g]
         | RowsOf g fs n => hashed ([18, mname key g, n] :: flat (fs map (m => [mask_word m, mask_bits m])))
+        | BoundedOf g => hashed [16, mname key g]
+        | CheckedOf g => hashed [17, mname key g]
         | ForKinds g ks => hashed ([10, mname key g] :: flat (ks map (kp => [first of pair kp, kind code (second of pair kp)])))
         | ForForms g fs => hashed ([13, mname key g] :: flat (fs map (kf => [first of pair kf] :: ((second of pair kf) map (w => way code w)))))
 
@@ -171,6 +173,8 @@ fn :: processor variants MProgram MName => [Int]
         | ForForms _ _ => []
         | RowOf _ => []
         | RowsOf _ _ _ => []
+        | BoundedOf _ => []
+        | CheckedOf _ => []
 
 fn :: variants from MProgram Sym => [Int]
       variants from p s =
@@ -331,3 +335,32 @@ fn :: atom key MAtom => Int
         | Text t => hashed [4, str len t]
         | Raw t => hashed [5, str len t]
         | NoValue => 6
+
+-- A function that knows what its entry asked (16 R19) is called only by functions that know the
+-- same (itself, its one-row copy) and by one other, its entry: a fact of the program, read from its
+-- calls, so that a pass calling a bounded round from a place that asked nothing is refused.
+fn :: known callers MProgram MFn => [String]
+      known callers p f =  (mfn_known f) ->
+        | [] => []
+        | otherwise => callers asked otherwise ((fns of p) filter (g => knows otherwise f g))
+
+-- Whether g calls f and knows something other than f knows.
+fn :: knows otherwise MFn MFn => Bool
+      knows otherwise f g =  (not ((mfn_known g) == (mfn_known f))) and (list contains (callees (mfn_body g)) (mfn_name f))
+
+fn :: callers asked otherwise [MFn] => [String]
+      callers asked otherwise gs =
+        | (list len gs) <= 1 => []
+        | otherwise => ["it knows what its entry asked (16 R19), and {list len gs} functions that know otherwise call it, where only its entry may"]
+
+-- Whether g calls a function that knows what its entry asked: g is then that entry, and stays the
+-- one function past the asks (`inline` does not open it at its calls, 16 R19).
+fn :: calls known MProgram MFn => Bool
+      calls known p g =  list any (callees (mfn_body g)) (m => named knows p m)
+
+fn :: named knows MProgram MName => Bool
+      named knows p m =  (number of p m) ->
+        | Some k => (fn at p k) ->
+          | Some f => not ((mfn_known f) == [])
+          | Nothing => False
+        | Nothing => False

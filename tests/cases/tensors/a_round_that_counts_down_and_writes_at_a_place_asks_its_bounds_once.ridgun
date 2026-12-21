@@ -1,0 +1,19 @@
+-- @tests TS-COMP-047
+-- aspect: result, speed
+-- case: a round that counts k down and writes at `at` gives the values of one checked round; its count bounds the word of `at` and `k` and the place of the write, asked once before the round (its bounded copy writes no test of them)
+-- source: FR-COMP-047 points 1 and 2; design 16 R19 (`bounded round`)
+-- expect-output:
+--   [0, 3, 6, 9, 12, 0]
+--   [0, 0, 0, 0, 0, 0]
+
+fn :: fill Tensor[Int * n] Int Int => Tensor[Int * n]
+      fill t at k =
+        | k <= 0 => t
+        | otherwise =>
+          t_(at) = at * 3
+          fill t (at + 1) (k - 1)
+
+fn :: main => ()
+      main =
+        echo (tensor to list (fill (Tensor[Int * 6] with 0) 1 4))
+        echo (tensor to list (fill (Tensor[Int * 6] with 0) 1 0))

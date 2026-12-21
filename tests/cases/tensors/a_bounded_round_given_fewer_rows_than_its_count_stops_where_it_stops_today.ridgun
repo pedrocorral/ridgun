@@ -1,0 +1,20 @@
+-- @tests TS-COMP-047
+-- aspect: errors, result
+-- case: the round of `fill` given a tensor of three rows and a count of four runs as it is (its entry asked the last place and found it outside): it stops at the row past the tensor with the message of today, after what was echoed before it
+-- source: FR-COMP-047; design 16 R19 (the round as it is, `CheckedOf`)
+-- expect-output:
+--   start
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: fill Tensor[Int * n] Int Int => Tensor[Int * n]
+      fill t at k =
+        | k <= 0 => t
+        | otherwise =>
+          t_(at) = at * 3
+          fill t (at + 1) (k - 1)
+
+fn :: main => ()
+      main =
+        echo "start"
+        echo (tensor to list (fill (Tensor[Int * 3] with 0) 1 4))

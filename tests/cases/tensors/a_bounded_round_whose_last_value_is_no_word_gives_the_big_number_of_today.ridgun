@@ -1,0 +1,17 @@
+-- @tests TS-COMP-047
+-- aspect: result, errors
+-- case: a round whose counter starts two below the largest word and goes two rounds: its last value is past the word, so its entry runs the round as it is, which goes on with big numbers (64 bits, 04 Front) and gives the sum of today
+-- source: FR-COMP-047; design 16 R19 (`StaysWord` asked at the last value)
+-- expect-output:
+--   9223372036854775805
+--   15
+
+fn :: sums Int Int Int => Int
+      sums acc at k =
+        | k <= 0 => acc
+        | otherwise => sums (acc + at) (at + 1) (k - 1)
+
+fn :: main => ()
+      main =
+        echo (sums 0 4611686018427387902 2)
+        echo (sums 0 4 3)

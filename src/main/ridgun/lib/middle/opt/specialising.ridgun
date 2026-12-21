@@ -485,7 +485,7 @@ fn :: forms copy MName [(Int, [AxisWay])] MFn => MFn
         numbered = zipped (int range 0 (list len (mfn_params g)) []) (mfn_params g)
         params = numbered fold (acc jp => acc :: (form params fs jp)) []
         body = (list reverse numbered) fold (inner jp => region remade fs jp inner) (mfn_body g)
-        MFn name params (mfn_result g) body (mfn_operation g)
+        MFn name params (mfn_result g) body (mfn_operation g) (known kept (mfn_known g) params)
 
 -- The form a copy fixes for parameter j, if any.
 fn :: form at [(Int, [AxisWay])] Int => Maybe [AxisWay]
@@ -512,7 +512,7 @@ fn :: value copy MName Int MName Int MFn MFn => MFn
         taken = (list take (mfn_params f) n) map (pt => (Inlined z (place of held pt), type of held pt))
         slot = list nth or (mfn_params g) j (Unread, WordUnit)
         params = (list take (mfn_params g) j) :: taken :: (list drop (mfn_params g) (j + 1))
-        MFn name params (mfn_result g) (Let (place of held slot) (type of held slot) (Closure v (taken map (pt => Var (place of held pt)))) (mfn_body g)) (mfn_operation g)
+        MFn name params (mfn_result g) (Let (place of held slot) (type of held slot) (Closure v (taken map (pt => Var (place of held pt)))) (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
 
 -- The copy of a function with each variable of ks the kind ks gives it, on the type of every
 -- parameter, place and tensor and on every element read, written or made (16 R17).

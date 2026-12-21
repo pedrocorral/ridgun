@@ -177,7 +177,7 @@ type Access = AccessRead | AccessWrite | AccessLettered
 -- An axis of a tensor read or written: taken at an index, of a type still to be known (a number, or
 -- a tensor of numbers that gathers), or kept with its size. Which kept axes a map goes along is the
 -- map's (`OnTensor`, `ForkMap`); a read gives the tensor of every axis kept.
-type Index = IndexAt Type | IndexKept Dim
+type Index = IndexAt Type | IndexKept (Maybe Dim)
 
 -- What a node became beside its type: the value of a member made a value of its union, a value
 -- dropped where `()` is wanted, a tuple given where its parts are the parameters, a function of

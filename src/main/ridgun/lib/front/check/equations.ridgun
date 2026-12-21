@@ -775,7 +775,8 @@ fn :: write access (KeyMap Int [([Int], Type)]) [NAxis] NExpr => Access
         | otherwise => AccessWrite
 
 -- A write at letters of a value at letters: the tensor written and the value have the sizes of their
--- letters as the operands of one operation; the write gives unit, so no type is given sizes.
+-- letters as the operands of one operation; the write gives unit, so no type is given sizes. The
+-- tensor is the part written: a written subscript keeps no range (`place fault` refuses one).
 fn :: write sized (KeyMap Int [([Int], Type)]) NExpr NExpr [NAxis] NExpr => [Constraint]
       write sized lr n t axes v =  (letters of axes axes [], operand reads lr v) ->
         | (Some ls, (o:rest)) => [OnLetters (At (nx_id n) 0) False ([(ls, node type t)] :: (o:rest)) (TTuple [])]
@@ -911,8 +912,17 @@ fn :: size made NExpr => Dim
 fn :: indices of Int [NAxis] Int [Index] => [Index]
       indices of _ [] _ acc =  list reverse acc
       indices of n ((AxisAt e):axes) j acc =  indices of n axes (j + 1) ([IndexAt (node type e)] :: acc)
-      indices of n ((AxisKept _ _):axes) j acc =  indices of n axes (j + 1) ([IndexKept (DimMeta (Within n 0 j))] :: acc)
+      indices of n ((AxisKept _ (Some r)):axes) j acc =  indices of n axes (j + 1) ([IndexKept (Some (range size r))] :: acc)
+      indices of n ((AxisKept _ Nothing):axes) j acc =  indices of n axes (j + 1) ([IndexKept Nothing] :: acc)
       indices of n ((AxisNamed _ e):axes) j acc =  indices of n axes (j + 1) ([IndexAt (node type e)] :: acc)
+
+-- The size of the axis a range keeps (FR-COMP-010 point 2: `a..b` is that axis from a to b, b not
+-- read): b - a when both ends are numbers written, else a size known when the program runs. Never
+-- the size of the axis it reads: the part a range gives has its own.
+fn :: range size NRange => Dim
+      range size r =  (nx_is (range_from r), nx_is (range_to r)) ->
+        | (NLit (LitInt a), NLit (LitInt b)) and b >= a => DimSize (b - a)
+        | otherwise => DimRun
 
 -- The ends of a range are numbers.
 fn :: range equations Known [NAxis] => [Constraint]

@@ -30,8 +30,8 @@
 -- join written on two paths of a decision tree.
 -- Held by their cases, the runtime part: the rank of a tensor of lists (E371,
 -- tensors/tensors_of_each_kind_are_read_and_matched_by_their_kind), a flat tensor laid over rows
--- (E372, tensors/arch_loop_over_a_flat_tensor_by_rows), the product of Real tensors (E360,
--- tensors/real_tensor_contraction).
+-- (E372, tensors/arch_loop_over_a_flat_tensor_by_rows), the product of Real tensors as a loop that
+-- folds the letters its result lacks (tensors/real_tensor_contraction).
 import common.id
 import common.span
 import common.diag
@@ -110,7 +110,7 @@ fn :: main => ()
       main =
         e1 = shows "7" (lines ["fn :: main => ()", "      main =", "        xs = [\"a\", \"b\"]", "        ns = [1, 2, 3]", "        echo (tensor from list xs) (tensor from list ns)"]) "tensor counted of list [" "a tensor of texts made of a list"
         e2 = shows "7" (lines ["fn :: main => ()", "      main =", "        xs = [\"a\", \"b\"]", "        ns = [1, 2, 3]", "        echo (tensor from list xs) (tensor from list ns)"]) "tensor i64 of list [" "a tensor of Ints made of a list"
-        e3 = shows "7" (lines ["fn :: main => ()", "      main =", "        a = Tensor [[1, 2], [3, 4]]", "        echo (a_ij @ a_kj)"]) "[3 2 2 0 1 2 2 1 2 0 2 " "the letters of a product as numbers"
+        e3 = shows "7" (lines ["fn :: main => ()", "      main =", "        a = Tensor [[1, 2], [3, 4]]", "        echo (a_ij @ a_kj)"]) "n2_(0, 1); e1 = i64 n2_(2, 1); e2 = mul i64 e0 e1] => [new_(0, 2) folding sum i64 e2]" "the letters of a product are the axes of one loop: each operand read at its letters, the letter the result lacks folded by a sum (06, 16 R10)"
         e4 = clean "7" (lines ["fn :: main => ()", "      main =", "        a = Tensor [[1, 2], [3, 4]]", "        echo (a_ij @ a_kj)"]) "a product at letters"
         e5 = clean "7" (case text "functions/a_copy_for_a_function_value_keeps_what_the_value_took") "a function given function values"
         walker = lines ["fn :: walk Int Int => Int", "      walk n acc =  (n, acc) ->", "        | (0, a) => a", "        | (m, a) => walk (m - 1) (a + m)", "", "fn :: main => ()", "      main =", "        t = (1, 2)", "        echo (walk 3 0) t"]
@@ -156,8 +156,12 @@ fn :: main => ()
         e21 = shows "7" defaults "let s2.0: bool = make False []; let n2: tensor counted = tensor counted filled [s2.0 2]" "E351: a tensor of truth values made with no value holds False"
         e22 = shows "7" defaults "let s5.0: counted = \"\"; let n5: tensor counted = tensor counted filled [s5.0 2]" "E351: a tensor of texts made with no value holds the empty text"
         e23 = shows "7" (case text "agents/agent_of_a_function_of_four_parameters") "fn main/pack3 (s3.0: counted s3.1: counted) int = let s3.1.0: int = part 0 tuple s3.1;" "E359: the step of three parameters opens the message"
-        e24 = shows "7" (case text "tensors/real_tensor_contraction") "tail entry184 [3 2 2 0 1 2 1 2 2 0 2 l2 l3]" "E360: a product at letters is one call with the letters"
-        e25 = shows "7" (case text "tensors/real_tensor_contraction") "call entry184 [3 3 2 0 1 2 0 1 3 0 1 2 1 2 l8 l8 l10]" "E360: a chain of three products at letters is one call"
+        e24 = shows "7" (case text "tensors/real_tensor_contraction") " folding sum real" "a product at letters is a loop whose new tensor is at the letters of the result and folds by a sum the letter it lacks (06, an index the result lacks is folded)"
+        e25 = lacks "7" (case text "tensors/real_tensor_contraction") "entry184" "a product at letters calls no routine of the runtime (06)"
+        known = lines ["fn :: mul Tensor[Int * 2 * 3] Tensor[Int * 3 * 2] => Tensor[Int * 2 * 2]", "      mul a b =  a @ b", "", "fn :: main => ()", "      main =  echo (mul (Tensor[Int * 2 * 3] with 1) (Tensor[Int * 3 * 2] with 2))"]
+        e80 = shows "7" known " folding sum i64" "a product without letters of two tensors whose types write their ranks is the product at letters, the last axis of the first with the first of the second: the same loop (06, ASSUMPTIONS A192)"
+        e81 = lacks "7" known "prim181 [" "a product without letters whose ranks the types write calls no operator of the runtime"
+        e82 = shows "7" (case text "tensors/a_product_without_indices_is_the_matrix_product") "prim181 [" "a product with an operand whose type writes no rank (the value of an `@`) keeps the operator of the runtime, which reads the ranks (A192)"
         e26 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/pack12 (s12.0: counted s12.1: counted) int" "E365: the packing of node 12 has a name of its own"
         e27 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/lambda12 (l0: int l3: int l4: int) int" "E365: the lambda of node 12 keeps its name"
         e28 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "lanes 16 u8 = lanes read [l6 l8 shape0(s16.0)]" "E372, A186: a row of a table given to an operation is its lanes read at the row, below the rows the tensor has"
@@ -195,7 +199,7 @@ fn :: main => ()
         e55 = shows "7" bumped "let n7: tensor i64 = call ptm given of parts _ _ _ [s7.1 n10 s7.2]" "written back: a function that gives unit has the elements given back"
         e56 = shows "7" bumped "tensor i64 zeros [2 2]" "made of form: a tensor made of zeros"
         e57 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "tensor i64 literal 2x3 [1 2 3 4 5 6]" "made of form: a tensor made of a literal"
-        e58 = shows "7" lettered "call entry184 [3 2 2 0 1 2 1 2 2 2 0 n2 n8]" "indexed parts: a product whose result is written with letters is one product with those letters"
+        e58 = shows "7" lettered "n8_(1, 2); e2 = mul i64 e0 e1] => [new_(2, 0) folding sum i64 e2]" "indexed parts: a product whose result is written with letters is one loop that writes the result at those letters"
         e59 = shows "7" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "let s47.1: region i64 = region i64 ee! n2 [0 2 0 3]; let n47: int = call ptm fold _ _ _ [s47.1 n49 0]" "whole axes: a collection with no subscript goes along every axis its type gives"
         e60 = shows "7" asked "let n5: int = call pra ask to _ _ [n6 n2]" "library chosen: a row the runtime library carries is a call of its function"
         e61 = shows "7" opened "let n2.0: int = part 0 tuple n2; let n2.1: int = part 1 tuple n2; let n6: int = call add _ _ [n2.0 n2.1]" "opened: a tuple given for several parameters gives its parts"
@@ -212,6 +216,6 @@ fn :: main => ()
         e72 = shows "7" runsized "= shape size 0 " "loop closed: the size of a letter no type writes is read once from the tensor before the loop (E502, R14)"
         e73 = shows "7" fixedsized "loop sizes [4] order [0]" "loop closed: the size a type writes is the number of the loop's space (E502)"
         e74 = lacks "7" fixedsized "shape " "loop closed: a read whose type writes the loop's number is not checked, and no size is read (E502)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

@@ -278,12 +278,9 @@ fn :: fresh name SoleEnv MName => Bool
 -- other variable can hold its block), so only a read of the tensor itself still makes it apart.
 fn :: out marked Places LoopOut => LoopOut
       out marked s (LoopOut o el x) =  o ->
-        | Renew Asked (Var v) and places has s v => LoopOut (Renew Sole (Var v)) el x
-        | Renew _ _ => LoopOut o el x
-        | Into (Var v) place gs and places has s v => LoopOut (Into (Var v) place (gs filter (g => g == Var v))) el x
-        | Into _ _ _ => LoopOut o el x
-        | Fresh _ => LoopOut o el x
-        | Fold _ => LoopOut o el x
+        | MOut (Renew Asked (Var v)) at r and places has s v => LoopOut (MOut (Renew Sole (Var v)) at r) el x
+        | MOut (Into (Var v) gs) at r and places has s v => LoopOut (MOut (Into (Var v) (gs filter (g => g == Var v))) at r) el x
+        | otherwise => LoopOut o el x
 
 fn :: sole marked Places MRhs => MRhs
       sole marked s r =  r ->

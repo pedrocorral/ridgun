@@ -2,10 +2,11 @@
 -- src/main/ridgun/lib/middle/opt/opening.ridgun
 -- `inline` (06, 13 §4, 16 R6 and OPT-001): over the components of the graph of calls, callees
 -- first, each call of a function that is in no cycle, whose code the run does not choose, and
--- whose body is no larger than one named number, is replaced by a copy of its body. In a version of
--- a round (16 R18) the code of an operation is not chosen by the run when the set of the version
--- holds none of its variants: it is the portable definition. The copy reads
--- the atoms of the call for the parameters, has its places and labels under the number of its
+-- whose body is no larger than one named number, is replaced by a copy of its body; the entry of a
+-- bounded round (it calls a function that knows what the entry asked, 16 R19) stays one function.
+-- In a version of a round (16 R18) the code of an operation is not chosen by the run when the set
+-- of the version holds none of its variants: it is the portable definition. The copy reads the
+-- atoms of the call for the parameters, has its places and labels under the number of its
 -- site, and jumps with its result to a join made at the call; at a call in the last place it stays
 -- the last act. A call is opened by its name, so a local is never taken for a function.
 -- @implements FR-COMP-047
@@ -102,7 +103,7 @@ fn :: copies of other OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
 fn :: may open OpenEnv MName => Maybe MFn
       may open e m =  (number of (oe_program e) m) ->
         | Some k => (fn at (oe_program e) k) ->
-          | Some g and not (key map get (oe_cyclic e) k False) and not (run chooses e m) and m size (mfn_body g) <= (open bound) and not (kinds left g) => Some g
+          | Some g and not (key map get (oe_cyclic e) k False) and not (run chooses e m) and m size (mfn_body g) <= (open bound) and not (kinds left g) and not (calls known (oe_program e) g) => Some g
           | Some _ => Nothing
           | Nothing => Nothing
         | Nothing => Nothing

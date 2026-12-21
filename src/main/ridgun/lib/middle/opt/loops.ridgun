@@ -114,7 +114,7 @@ fn :: step sized [MAtom] LoopStep => [(MPlace, [MAtom])]
 
 fn :: out sized [MAtom] LoopOut => [(MPlace, [MAtom])]
       out sized z (LoopOut o _ _) =  o ->
-        | Into (Var g) p _ => placed sizes g z p
+        | MOut (Into (Var g) _) p _ => placed sizes g z p
         | otherwise => []
 
 -- The sizes tensor g has when a loop of space z reads or writes it at place p: at the element, those
@@ -154,7 +154,7 @@ fn :: news made [(MPlace, MRhs)] MBody => MBody
 fn :: made new [(MPlace, MRhs)] MPlace MType MElem MPlace MBody => Maybe MBody
       made new lets t ty el r b =  b ->
         | Let u ut (Loop lp) rest => (whole filled lets t el r lp) ->
-          | Some x => Some (Let t ty (Loop (lp with loop_outs = [LoopOut (Fresh AtElement) el x])) (Let u ut (Use NoValue) rest))
+          | Some x => Some (Let t ty (Loop (lp with loop_outs = [LoopOut (MOut Fresh AtElement Nothing) el x])) (Let u ut (Use NoValue) rest))
           | Nothing => (list contains (loop atoms lp) (Var t)) ->
             | True => Nothing
             | False => (made new lets t ty el r rest) ->
@@ -170,7 +170,7 @@ fn :: made new [(MPlace, MRhs)] MPlace MType MElem MPlace MBody => Maybe MBody
 -- is the counts of the axes region r goes along.
 fn :: whole filled [(MPlace, MRhs)] MPlace MElem MPlace MLoop => Maybe LoopArg
       whole filled lets t el r lp =  (loop_outs lp, region counts lets r) ->
-        | (((LoopOut (Into (Var g) (AtAxes ws) others) e x):[]), Some cs) and g == t and e == el and (list len others) == 0 and ws == ((int range 0 (list len (loop_space lp)) []) map (k => WholeOf k)) and cs == (loop_space lp) and not (list any (loop_steps lp) (st => step reads st t)) => Some x
+        | (((LoopOut (MOut (Into (Var g) others) (AtAxes ws) Nothing) e x):[]), Some cs) and g == t and e == el and (list len others) == 0 and ws == ((int range 0 (list len (loop_space lp)) []) map (k => WholeOf k)) and cs == (loop_space lp) and not (list any (loop_steps lp) (st => step reads st t)) => Some x
         | otherwise => Nothing
 
 fn :: step reads LoopStep MPlace => Bool
@@ -187,7 +187,7 @@ fn :: region counts [(MPlace, MRhs)] MPlace => Maybe [MAtom]
 -- A loop whose value is one new tensor of the axes of its space.
 fn :: made of space MLoop => Bool
       made of space lp =  (loop_outs lp) ->
-        | ((LoopOut (Fresh at) _ _):[]) => at element of (list len (loop_space lp)) at
+        | ((LoopOut (MOut Fresh at Nothing) _ _):[]) => at element of (list len (loop_space lp)) at
         | otherwise => False
 
 fn :: size given MPlace MAtom MAtom => MAtom
@@ -270,8 +270,8 @@ fn :: written in place MLoop => [MPlace]
 
 fn :: out in place LoopOut => [MPlace]
       out in place (LoopOut o _ _) =  o ->
-        | Into (Var g) _ _ => [g]
-        | Renew _ (Var g) => [g]
+        | MOut (Into (Var g) _) _ _ => [g]
+        | MOut (Renew _ (Var g)) _ _ => [g]
         | otherwise => []
 
 fn :: kept place (MPlace, MType, MRhs) => MPlace
@@ -370,11 +370,8 @@ fn :: in place writes MLoop => [(MPlace, MElem, LoopPlace)]
 
 fn :: in place write LoopOut => [(MPlace, MElem, LoopPlace)]
       in place write (LoopOut o el _) =  o ->
-        | Into (Var g) place _ => [(g, el, place)]
-        | Into _ _ _ => []
-        | Fresh _ => []
-        | Renew _ _ => []
-        | Fold _ => []
+        | MOut (Into (Var g) _) place _ => [(g, el, place)]
+        | otherwise => []
 
 -- The tensors a loop reads, each with the kind of its elements and the place read.
 fn :: tensor reads MLoop => [(MPlace, MElem, LoopPlace)]
@@ -408,10 +405,8 @@ fn :: totals at (MPlace, MType, MLoop) => [MPlace]
 
 fn :: out folds LoopOut => Bool
       out folds (LoopOut o _ _) =  o ->
-        | Fold _ => True
-        | Fresh _ => False
-        | Renew _ _ => False
-        | Into _ _ _ => False
+        | MOut _ _ (Some _) => True
+        | otherwise => False
 
 fn :: third of run (MPlace, MType, MLoop) => MLoop
       third of run (_, _, lp) =  lp
@@ -423,20 +418,16 @@ fn :: written here (MPlace, MType, MLoop) => [MPlace]
 
 fn :: out here Int MPlace LoopOut => [MPlace]
       out here n q (LoopOut o el x) =  o ->
-        | Fresh at and at element of n at => [q]
-        | Fresh _ => []
-        | Renew _ _ => [q]
-        | Into _ _ _ => into here n (LoopOut o el x)
-        | Fold _ => []
+        | MOut Fresh at Nothing and at element of n at => [q]
+        | MOut (Renew _ _) _ _ => [q]
+        | MOut (Into _ _) _ _ => into here n (LoopOut o el x)
+        | otherwise => []
 
 -- The tensor an output writes at the element the loop is at, where it lies.
 fn :: into here Int LoopOut => [MPlace]
       into here n (LoopOut o _ _) =  o ->
-        | Into (Var g) place _ and at element of n place => [g]
-        | Into _ _ _ => []
-        | Fresh _ => []
-        | Renew _ _ => []
-        | Fold _ => []
+        | MOut (Into (Var g) _) place Nothing and at element of n place => [g]
+        | otherwise => []
 
 -- A new tensor a loop writes in another order of its axes than the space's (the value of a left side
 -- with letters, FR-COMP-010 point 2): written away from the element, so no loop that reads it joins.
@@ -445,11 +436,8 @@ fn :: fresh away (MPlace, MType, MLoop) => [MPlace]
 
 fn :: fresh place away Int MPlace LoopOut => [MPlace]
       fresh place away n q (LoopOut o _ _) =  o ->
-        | Fresh at and not (at element of n at) => [q]
-        | Fresh _ => []
-        | Into _ _ _ => []
-        | Renew _ _ => []
-        | Fold _ => []
+        | MOut Fresh at _ and not (at element of n at) => [q]
+        | otherwise => []
 
 -- The tensors a loop writes at other places than the element it is at, or at the place a value gives.
 fn :: written away Int MLoop => [MPlace]
@@ -457,11 +445,8 @@ fn :: written away Int MLoop => [MPlace]
 
 fn :: out away Int LoopOut => [MPlace]
       out away n (LoopOut o _ _) =  o ->
-        | Into (Var g) place _ and not (at element of n place) => [g]
-        | Into _ _ _ => []
-        | Fresh _ => []
-        | Renew _ _ => []
-        | Fold _ => []
+        | MOut (Into (Var g) _) place _ and not (at element of n place) => [g]
+        | otherwise => []
 
 -- A loop touches a tensor only at the element it is at, and never takes it whole.
 fn :: touches fit Int MLoop MPlace => Bool
@@ -483,11 +468,8 @@ fn :: step touch MPlace LoopStep => [LoopPlace]
 
 fn :: out touch MPlace LoopOut => [LoopPlace]
       out touch g (LoopOut o _ _) =  o ->
-        | Into a place _ and a == Var g => [place]
-        | Into _ _ _ => []
-        | Renew _ _ => []
-        | Fresh _ => []
-        | Fold _ => []
+        | MOut (Into a _) place _ and a == Var g => [place]
+        | otherwise => []
 
 -- Whether a loop takes a tensor whole as a number: an operand of a step, the value of a place, or
 -- the value an output writes.
@@ -516,10 +498,8 @@ fn :: out takes MPlace LoopOut => Bool
 
 fn :: into takes MPlace MOut => Bool
       into takes g o =  o ->
-        | Into _ place _ => place takes g place
-        | Renew _ _ => False
-        | Fresh _ => False
-        | Fold _ => False
+        | MOut (Into _ _) place _ => place takes g place
+        | otherwise => False
 
 -- The steps of the loop joined so far, the value each place the run made has at an element, and the
 -- outputs, each with its place and type.
@@ -550,10 +530,8 @@ fn :: run lost [String] (MPlace, MType, MLoop) MBody => MBody
 -- loop, kept whether or not the code after reads its value.
 fn :: out lasts LoopOut => Bool
       out lasts (LoopOut o _ _) =  o ->
-        | Into _ _ _ => True
-        | Renew _ _ => False
-        | Fresh _ => False
-        | Fold _ => False
+        | MOut (Into _ _) _ _ => True
+        | otherwise => False
 
 fn :: first of out (MPlace, MType, LoopOut) => MPlace
       first of out (q, _, _) =  q
@@ -664,11 +642,10 @@ fn :: out renumbered [LoopArg] LoopOut => Maybe LoopOut
 -- value last written there.
 fn :: made value Int (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopOut => KeyMap Int [(MPlace, LoopArg)]
       made value n acc q (LoopOut o el x) =  o ->
-        | Fresh at and at element of n at => value put acc q x
-        | Fresh _ => acc
-        | Renew _ _ => value put acc q x
-        | Into _ _ _ => (into here n (LoopOut o el x)) fold (inner g => value put inner g x) acc
-        | Fold _ => acc
+        | MOut Fresh at Nothing and at element of n at => value put acc q x
+        | MOut (Renew _ _) _ _ => value put acc q x
+        | MOut (Into _ _) _ _ => (into here n (LoopOut o el x)) fold (inner g => value put inner g x) acc
+        | otherwise => acc
 
 fn :: value put (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopArg => KeyMap Int [(MPlace, LoopArg)]
       value put acc p x =  key map put acc (mplace key p) ([(p, x)] :: ((key map group acc (mplace key p)) filter (pv => place of pair pv != p)))
@@ -780,8 +757,8 @@ fn :: lanes outs [LoopOut] => Maybe [(MElem, Int)]
 
 fn :: lane out (Maybe [(MElem, Int)]) LoopOut => Maybe [(MElem, Int)]
       lane out acc o =  (acc, o) ->
-        | (Some got, LoopOut (Fresh AtElement) (ElemWord b u) (ArgStep k)) => Some (got :: [(ElemWord b u, k)])
-        | (Some got, LoopOut (Fresh (AtAxes ps)) (ElemWord b u) (ArgStep k)) and at every axis ps 1 => Some (got :: [(ElemWord b u, k)])
+        | (Some got, LoopOut (MOut Fresh AtElement Nothing) (ElemWord b u) (ArgStep k)) => Some (got :: [(ElemWord b u, k)])
+        | (Some got, LoopOut (MOut Fresh (AtAxes ps) Nothing) (ElemWord b u) (ArgStep k)) and at every axis ps 1 => Some (got :: [(ElemWord b u, k)])
         | otherwise => Nothing
 
 -- A step of a kind of whole number that reads at the element, at the place a value gives, or is
@@ -852,10 +829,8 @@ fn :: space axes [MAtom] => Int
 
 fn :: out guarded Int [LoopStep] LoopOut => LoopOut
       out guarded n steps (LoopOut o el x) =  o ->
-        | Into a place gs => LoopOut (Into a place (gs :: (place guards n steps place))) el x
-        | Fresh _ => LoopOut o el x
-        | Renew _ _ => LoopOut o el x
-        | Fold _ => LoopOut o el x
+        | MOut (Into a gs) place r => LoopOut (MOut (Into a (gs :: (place guards n steps place))) place r) el x
+        | otherwise => LoopOut o el x
 
 -- The tensors a write at a place must be made apart from: every tensor the loop reads at another
 -- place. A write by a value is made apart from none.
@@ -906,17 +881,17 @@ fn :: most along [Int] Int Int => Int
 fn :: times along [Int] Int => Int
       times along along k =  list len (along filter (x => x == k))
 
--- A loop whose order is that of its meaning: it writes by a value (point 14), or folds Reals.
+-- A loop whose order is that of its meaning: it writes by a value (point 14), or folds Reals over two
+-- or more indices, whose order is the order of the sum; one index folded keeps its own order wherever
+-- it stands among the others (16 R10).
 fn :: keeps order MLoop => Bool
-      keeps order lp =  list any (loop_outs lp) (o => order kept o)
+      keeps order lp =  list any (loop_outs lp) (o => order kept (list len (loop_space lp)) o)
 
-fn :: order kept LoopOut => Bool
-      order kept (LoopOut o el _) =  o ->
-        | Into _ (AtValue _ _) _ => True
-        | Into _ _ _ => False
-        | Fold _ => el == ElemReal
-        | Fresh _ => False
-        | Renew _ _ => False
+fn :: order kept Int LoopOut => Bool
+      order kept n (LoopOut o el _) =  o ->
+        | MOut (Into _ _) (AtValue _ _) _ => True
+        | MOut _ at (Some _) => (el == ElemReal) and ((list len (indices lacked n at)) > 1)
+        | otherwise => False
 
 -- The axis a read steps by one along: the last it takes; at the element, the last of the space.
 fn :: step along Int LoopStep => [Int]
@@ -941,10 +916,10 @@ fn :: last index [PlaceAxis] => [Int]
 -- An output written at the element steps by one along the last axis of the space.
 fn :: out along Int LoopOut => [Int]
       out along n (LoopOut o _ _) =  o ->
-        | Fresh at => place along n at
-        | Renew _ _ => [n - 1]
-        | Into _ place _ => place along n place
-        | Fold _ => []
+        | MOut Fresh at _ => place along n at
+        | MOut (Renew _ _) _ _ => [n - 1]
+        | MOut (Into _ _) place _ => place along n place
+        | MOut Number _ _ => []
 
 -- ── A counted round on one place of tensors (16 R16) ──
 -- A copy made for the forms of its regions whose body is such a round becomes the `Loop` of the
@@ -1067,7 +1042,7 @@ fn :: counts asked [MAtom] RegionSeen => [(MAtom, MAtom)]
 fn :: out of round (KeyMap Int [(MPlace, RegionSeen)]) Int [LoopStep] (Maybe [LoopOut]) (MPlace, LoopArg) => Maybe [LoopOut]
       out of round regions n steps acc (r, x) =  (acc, found at place regions r) ->
         | (Some got, Some rs) => (region place rs) ->
-          | Some at => Some (got :: [LoopOut (Into (rs_tensor rs) (AtAxes at) (place guards n steps (AtAxes at))) (rs_kind rs) x])
+          | Some at => Some (got :: [LoopOut (MOut (Into (rs_tensor rs) (place guards n steps (AtAxes at))) (AtAxes at) Nothing) (rs_kind rs) x])
           | Nothing => Nothing
         | otherwise => Nothing
 
@@ -1180,11 +1155,11 @@ fn :: fresh write MPlace MType [MAtom] MBody => Maybe MBody
 -- xs, no step reads z, and a step reads a tensor of the sizes of the space.
 fn :: writes made MPlace [MAtom] MLoop => Bool
       writes made z xs lp =  (loop_outs lp, shape source lp) ->
-        | (((LoopOut (Into (Var w) (AtAxes ps) _) _ _):[]), Some _) => w == z and at every axis ps (list len (loop_space lp)) and (loop_space lp) == xs and list every (loop_steps lp) (st => not (list any (step atoms st) (a => a == (Var z))))
+        | (((LoopOut (MOut (Into (Var w) _) (AtAxes ps) Nothing) _ _):[]), Some _) => w == z and at every axis ps (list len (loop_space lp)) and (loop_space lp) == xs and list every (loop_steps lp) (st => not (list any (step atoms st) (a => a == (Var z))))
         | otherwise => False
 
 fn :: out made new LoopOut => LoopOut
-      out made new (LoopOut _ el x) =  LoopOut (Fresh AtElement) el x
+      out made new (LoopOut _ el x) =  LoopOut (MOut Fresh AtElement Nothing) el x
 
 -- The kind every scalar step of a body is written at: a whole number of 64 bits. An `Int` is one
 -- outside a loop too (FR-COMP-031 point 3: the same rows, the same wrapping, `/` and `%` by 0 give

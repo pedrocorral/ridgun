@@ -459,12 +459,15 @@ fn :: index axes [Index] [Dim] => [(Index, Dim)]
       index axes (i:is) (d:ds) =  [(i, d)] :: (index axes is ds)
       index axes _ _ =  []
 
--- The dimensions the indices leave, each with the axis it reads: a kept axis is that axis.
+-- The dimensions the indices leave, each with the axis it reads: an axis kept whole is that axis,
+-- an axis kept by a range is the size of its range (FR-COMP-010 point 2), a tensor of numbers
+-- leaves its own.
 fn :: axes left Known Solve [(Index, Dim)] (Maybe [Dim]) => Maybe [Dim]
       axes left _ _ _ Nothing =  Nothing
       axes left _ _ [] acc =  acc
-      axes left kn s ((IndexKept _, d):rest) (Some acc) =  axes left kn s rest (Some (acc :: [d]))
-      axes left kn s ((i, _):rest) acc =  axes left kn s rest (index dims kn s acc i)
+      axes left kn s ((IndexKept (Some k), _):rest) (Some acc) =  axes left kn s rest (Some (acc :: [k]))
+      axes left kn s ((IndexKept Nothing, d):rest) (Some acc) =  axes left kn s rest (Some (acc :: [d]))
+      axes left kn s ((IndexAt t, _):rest) acc =  axes left kn s rest (index dims kn s acc t)
 
 fn :: index unknowns Solve Index => [Meta]
       index unknowns s (IndexAt t) =
@@ -479,11 +482,10 @@ fn :: index type Index => [Type]
       index type (IndexAt t) =  [t]
       index type (IndexKept _) =  []
 
--- The dimensions an axis leaves: none for a number, those of a tensor of numbers, its own kept.
-fn :: index dims Known Solve (Maybe [Dim]) Index => Maybe [Dim]
+-- The dimensions an index of type t leaves: none for a number, those of a tensor of numbers.
+fn :: index dims Known Solve (Maybe [Dim]) Type => Maybe [Dim]
       index dims _ _ Nothing _ =  Nothing
-      index dims _ _ (Some acc) (IndexKept d) =  Some (acc :: [d])
-      index dims kn s (Some acc) (IndexAt t) =  (find s t) ->
+      index dims kn s (Some acc) t =  (find s t) ->
         | TCon _ _ and (find s t) == (kn_int kn) => Some acc
         | TTensor _ _ ds => Some (acc :: ds)
         | TError => Some acc
