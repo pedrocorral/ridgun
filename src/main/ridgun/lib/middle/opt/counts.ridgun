@@ -324,10 +324,13 @@ fn :: operand position [Int] Int CallTake => Position
         | list contains hs j => RuntimeKeeps
         | otherwise => OnlyRead
 
+-- The operands row k hands to another thread. A row the registry lacks is refused by the verifier of
+-- M after this stage (`row unknown`), so no code is made of it; until then each operand is taken as
+-- handed, the reading that lets no holder go.
 fn :: row handed Int Int => [Int]
       row handed k n =  (registry row k) ->
         | Some b => handed by (bi_does b) n
-        | Nothing => []
+        | Nothing => int seq 0 n
 
 fn :: read only [MAtom] => [(MAtom, Position)]
       read only xs =  xs map (a => (a, OnlyRead))

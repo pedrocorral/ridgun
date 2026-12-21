@@ -88,7 +88,7 @@ fn :: flat names [[String]] => [String]
 fn :: ir size Int => Int
       ir size n =
         fs = lone fns n
-        str len (module text (ll module (Entries MapEmpty 0) (linux x86) (Words fs []) fs []))
+        str len (module text (ll module (Entries MapEmpty 0) (linux x86) (Words fs []) (call widths (linux x86) fs) fs []))
 
 fn :: main => ()
       main =  (cli args) ->

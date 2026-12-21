@@ -651,6 +651,23 @@ fn :: expr reads LExpr => [LOperand]
         | FrameBlock _ => []
         | OnLanes _ xs => xs
 
+-- The operands a statement reads itself (not those of the statements inside it); an address is its
+-- operand.
+fn :: stmt operands LStmt => [LOperand]
+      stmt operands s =  s ->
+        | Set _ e => expr reads e
+        | Store a v => [addr base a, v]
+        | StoreElem _ a i v _ => [addr base a, i, v]
+        | StoreLanes a v => [addr base a, v]
+        | CallRt _ xs _ => xs
+        | CallFn _ xs _ => xs
+        | CallPtr g xs _ => [g] :: xs
+        | If (Cond _ a b) _ _ => [a, b]
+        | Return v => [v]
+        | TailTo _ xs => xs
+        | TailPtr g xs => [g] :: xs
+        | otherwise => []
+
 -- The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other
 -- value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the
 -- operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that
@@ -875,16 +892,25 @@ fn :: loop facts none => LoopFacts
       loop facts none =  LoopFacts False False Nothing False False
 
 -- What one statement is by itself, not the statements inside it: whether it writes an element, the
--- depth of the statement that binds the label it leaves or goes back to, whether it returns, and
--- whether a slot it reads or sets holds lanes.
+-- depth of the statement that binds the label it leaves or goes back to, whether it leaves the
+-- function (a return, or a label no statement around it binds, which leaves every statement as a
+-- return does), and whether a slot it reads or sets holds lanes.
 fn :: loop facts of (KeyMap Int (MElem, Int)) Taking LStmt => LoopFacts
-      loop facts of lz tk s =  LoopFacts (list len (elem site s) > 0) False (loop label reach tk s) (list len (return site s) > 0) (list any (stmt slots s) (k => key map has lz k))
+      loop facts of lz tk s =  LoopFacts (list len (elem site s) > 0) False (loop label reach tk s) ((list len (return site s) > 0) or (loop label unbound tk s)) (list any (stmt slots s) (k => key map has lz k))
 
+-- The depth of the statement that binds the label a statement leaves or goes back to; none for any
+-- other statement and for a label nothing binds.
 fn :: loop label reach Taking LStmt => Maybe Int
       loop label reach tk s =  s ->
-        | Leave (LLabel l) => Some (key map get (tk_labels tk) l (0 - 1))
-        | Again (LLabel l) => Some (key map get (tk_labels tk) l (0 - 1))
+        | Leave (LLabel l) => key map find (tk_labels tk) l
+        | Again (LLabel l) => key map find (tk_labels tk) l
         | otherwise => Nothing
+
+fn :: loop label unbound Taking LStmt => Bool
+      loop label unbound tk s =  s ->
+        | Leave (LLabel l) => not (key map has (tk_labels tk) l)
+        | Again (LLabel l) => not (key map has (tk_labels tk) l)
+        | otherwise => False
 
 -- What the walk knows of two lists met one after the other, or of the two arms of an `If`.
 fn :: loop facts joined LoopFacts LoopFacts => LoopFacts

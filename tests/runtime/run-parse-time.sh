@@ -480,7 +480,7 @@ EOF
 # test, and its folder), and N modules that each import `kit` and `kit/server/srv`; `main` imports them.
 gen_pkg() {
   mkdir -p "$2/kitsrc/src/main/ridgun/lib/kit/base" "$2/kitsrc/src/main/ridgun/lib/kit/server" "$2/.stable/deps"
-  printf 'module :: kit\n\nimport kit/base/words\nimport kit/server/srv\n\nexport kit/base/words\nexport kit/server/srv\n\nfn :: kit greet String => String\n      kit greet s =  "hello " + (shout s)\n' > "$2/kitsrc/src/main/ridgun/lib/kit.ridgun"
+  printf 'module :: kit\n\nimport kit/base/words\nimport kit/server/srv\n\nexport kit/base/words\nexport kit/server/srv\n\nfn :: greet String => String\n      greet s =  "hello " + (shout s)\n' > "$2/kitsrc/src/main/ridgun/lib/kit.ridgun"
   printf 'module :: kit\n\nfn :: shout String => String\n      shout s =  s + "!"\n' > "$2/kitsrc/src/main/ridgun/lib/kit/base/words.ridgun"
   printf 'module :: kit\n\nimport kit/base/words\n\nfn :: serve name String => String\n      serve name s =  "serving " + (shout s)\n' > "$2/kitsrc/src/main/ridgun/lib/kit/server/srv.ridgun"
   printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["kit"]\n' > "$2/build.ridgun"

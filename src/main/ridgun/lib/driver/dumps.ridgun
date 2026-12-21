@@ -207,7 +207,7 @@ fn :: ir out FrontLine Facts [Diag] => Out String
 fn :: ir text of WordsLine => String
       ir text of wl =
         ws = wl_words wl
-        module text (main held (ll module (wl_entries wl) (linux x86) ws (words_fns ws) (pool data ws)) (wl_main wl))
+        module text (main held (ll module (wl_entries wl) (linux x86) ws (call widths (linux x86) (words_fns ws)) (words_fns ws) (pool data ws)) (wl_main wl))
 
 -- The one module of the dump, with the start when the program has a `main` (a library has none).
 fn :: main held LlModule (Maybe LinkName) => LlModule

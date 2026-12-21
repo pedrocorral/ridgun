@@ -1406,6 +1406,15 @@ fn :: axis atoms MAxis => [MAtom]
       axis atoms (KeptAxis _ Nothing _) =  []
       axis atoms (KeptAxis _ (Some (a, b)) _) =  [a, b]
 
+-- A row operation whose number names no row of the registry: every stage after the lowering reads
+-- the row (how it takes and hands its operands, whether it acts, what it stops), so none of them can
+-- be right; stage 5 makes none such (`carried row`), so one is an internal error of the stage that
+-- made it, said at its place.
+fn :: row unknown Int => [String]
+      row unknown k =  (registry row k) ->
+        | Some _ => []
+        | Nothing => ["prim{k} names no row of the registry"]
+
 -- A part of a record read or written at a place no type gives.
 fn :: part fault MRhs => [String]
       part fault r =  r ->
@@ -1416,6 +1425,7 @@ fn :: part fault MRhs => [String]
         | RegionMade _ ws _ _ xs and (list len xs) != (way parts ws) => ["a region of {list len ws} axes is made of {list len xs} atoms, not {way parts ws}"]
         | Use _ => []
         | Call _ _ => []
+        | Prim (RowOp k _) _ => row unknown k
         | Prim _ _ => []
         | Make _ _ => []
         | MakeTuple _ => []

@@ -586,6 +586,9 @@ fn :: number held MAtom => Bool
         | Num i => i < word bit 62 and i >= 0 - (word bit 62)
         | otherwise => False
 
+-- Whether row k neither acts nor stops. A row the registry lacks is refused by the verifier of M
+-- after this stage (`row unknown`); until then it is taken as one that may act, the reading that
+-- folds nothing.
 fn :: row cannot act Int => Bool
       row cannot act k =  (registry row k) ->
         | Some b => not (does_acts (bi_does b)) and not (does_stops (bi_does b))

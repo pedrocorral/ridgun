@@ -864,6 +864,8 @@ fn :: acting kind MProgram MRhs => LineKind
         | OnLanes LanesWritten _ => ForEachRow
         | otherwise => KeepsOneRow
 
+-- Whether row k acts on the world. A row the registry lacks is refused by the verifier of M after
+-- this stage (`row unknown`); until then it is taken as acting, the reading that makes no turn.
 fn :: row acts Int => Bool
       row acts k =  (registry row k) ->
         | Some b => does_acts (bi_does b)

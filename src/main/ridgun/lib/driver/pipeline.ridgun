@@ -115,9 +115,11 @@ fn :: build source BuildOptions Bool RTarget String String String => Int
       build source opts strict tg path out src =
         t0 = timing.now
         got = load sources (disk world) (embedded text) path src
+        phase time "load source and imports" t0 timing.now
+        t1 = timing.now
         cached = exe cache path opts (loaded key (value got)) (tg_name tg)
         | exe cache copy cached out => 0
-        | otherwise => exe cache keep cached out (build loaded opts strict tg out got t0)
+        | otherwise => exe cache keep cached out (build loaded opts strict tg out got t1)
 
 -- The file of the cache for this build (driver/cache), or "" when the build keeps none.
 fn :: exe cache path BuildOptions String String => String
@@ -321,10 +323,11 @@ fn :: part texts RTarget WordsLine LinkName => Maybe [String]
       part texts tg wl m =
         ws = wl_words wl
         t = wl_entries wl
-        pooled = module text (ll module t tg ws [] (pool data ws))
+        cw = call widths tg (words_fns ws)
+        pooled = module text (ll module t tg ws cw [] (pool data ws))
         (program parts (words_fns ws)) ->
           | Some groups =>
-            mods = groups map (g => ll module t tg ws g [])
+            mods = groups map (g => ll module t tg ws cw g [])
             cs = flat (mods map (md => llm_chosen md))
             Some ([pooled] :: ((zipped groups mods) map (gm => module text (start beside gm m cs))))
           | Nothing => Nothing
