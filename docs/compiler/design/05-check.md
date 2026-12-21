@@ -90,9 +90,22 @@ whose type had is still unknown takes the type wanted.
 Functions are typed one at a time, in any order: every top-level function has a `Sig` from stage 3,
 so no function needs another's body. The solution is thrown away after step 4; T keeps the answer.
 
-**Shapes.** `Shape = [Dim]`, `Dim = Fixed Int | DimVar Int | DimMeta Meta`. Dimensions unify like
-types. An unknown size at build time is a `DimVar` of the signature, checked at run time where the
-requirement says so.
+**Shapes.** `Shape = Ranked [Dim] | AnyRank`, `Dim = Fixed Int | DimVar Int | DimMeta Meta`.
+Dimensions unify like types. An unknown size at build time is a `DimVar` of the signature, checked
+at run time where the requirement says so.
+A tensor type that writes no sizes (`Tensor[U8]`) has a rank the build does not know: `AnyRank`.
+It is its own form, never the list of no sizes, which would be a rank of 0 and one value with two
+meanings (01, D5). The rule is that of the sizes (ASSUMPTIONS A187):
+- two written ranks that differ do not build;
+- `AnyRank` joined with a written rank gives `AnyRank`: what is not known of one of them is not
+  known of both. It does not succeed and forget;
+- a value of `AnyRank` given where a rank is written is one check at that place (`Sized`), which
+  stops the program with the line of FR-COMP-031 point 15 where the rank or a size differs.
+
+So a rank the type writes is true of the value, and M may carry it from the type (16, OPT-005).
+Decided on 2026-12-21 by the design session (FINDINGS E513, E514): the list of no sizes joined
+any written rank and asked nothing, so a function typed `Tensor[U8] => Tensor[U8 * 4 * 4]` that
+gives back its parameter built, and a value of one rank was typed as another.
 
 **Cost:** near linear in the size of the function (union-find), plus the tries of `Choose`, each
 bounded by its candidates.
