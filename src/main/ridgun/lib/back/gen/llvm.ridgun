@@ -31,6 +31,7 @@ module :: llvm
 
 import common.id
 import common.map
+import common.graph
 import common.names
 import common.compose
 import common.repr
@@ -906,16 +907,20 @@ fn :: param given Int (KeyMap Int (MElem, Int)) Int => String
 
 -- ── Lanes that cross a call (A189) ──
 -- The widths lanes cross the calls of the program in (16 R18): a function written for a set of
--- features (`link set`) crosses in the register that set holds (`register held`) when every call of
--- it is made by a function written for the same set and nothing takes its address; LLVM then passes
--- the lanes the same way on both sides, as each side has the features of the set. Every other
--- function crosses in parts of `tg_part_bits`: a function with no set is called from versions of
--- every level, and a copy for a set the choice of a round calls is called by the round, which has
--- none.
+-- features (`link set`) crosses in the register that set holds (`register held`); LLVM then passes
+-- the lanes the same way on both sides, as each side has the features of the set. Three things keep
+-- a function in parts of `tg_part_bits`: it has no set (versions of every level call it); it is met
+-- from another set (`links met`); or a last call that gives lanes joins it to one kept in parts
+-- (`tails joined`), since what the callee gives is given back as it comes. The functions kept in
+-- parts are thus what those met from another set reach over the last calls, followed both ways, and
+-- no last call has work after it.
 fn :: call widths RTarget [LFn] => CallWidths
       call widths tg fs =
-        crossed = fs fold (acc f => (l sites (lfn_body f) (s => links met (link set (lfn_name f)) s)) fold (inner x => crossed by inner x) acc) MapEmpty
-        CallWidths (tg_part_bits tg) (fs fold (acc f => set width tg crossed acc f) MapEmpty)
+        part = tg_part_bits tg
+        met = flat (fs map (f => l sites (lfn_body f) (s => links met part f s)))
+        joined = fs fold (acc f => (l sites (lfn_body f) (s => last called part f s)) fold (inner l => tails joined inner (symbol of link (lfn_name f)) l) acc) MapEmpty
+        parted = (closure from met (l => l) (text before) (i l => l) (l => text map group joined l)) fold (acc l => text map put acc l True) MapEmpty
+        CallWidths part (fs fold (acc f => set width tg parted acc f) MapEmpty)
 
 -- The set of features a function of a link name is written for; none for any other link.
 fn :: link set LinkName => Maybe [FeatureMask]
@@ -923,31 +928,43 @@ fn :: link set LinkName => Maybe [FeatureMask]
         | FnLink m => set written for m
         | otherwise => Nothing
 
--- The functions a statement reaches, each with whether it is called from a function of the set
--- `own`: a call of it, or its address, which code of any set may call.
-fn :: links met (Maybe [FeatureMask]) LStmt => [(String, Bool)]
-      links met own s =
-        taken = (stmt operands s) fold (acc x => acc :: (address named x)) []
+-- The functions a statement of f shows to code that may have other features: one called that is
+-- written for another set, one whose address is taken, and f itself when it gives back, in parts,
+-- the lanes a function reached through a value gives.
+fn :: links met Int LFn LStmt => [String]
+      links met part f s =
+        taken = flat ((stmt operands s) map (x => address named x))
         s ->
-          | CallFn l _ _ => [(symbol of link l, (link set l) == own)] :: taken
-          | TailTo l _ => [(symbol of link l, (link set l) == own)] :: taken
+          | CallFn l _ _ and (link set l) != (link set (lfn_name f)) => [symbol of link l] :: taken
+          | TailTo l _ and (link set l) != (link set (lfn_name f)) => [symbol of link l] :: taken
+          | TailPtr _ _ and gives in parts part f => [symbol of link (lfn_name f)] :: taken
           | otherwise => taken
 
-fn :: address named LOperand => [(String, Bool)]
+fn :: address named LOperand => [String]
       address named x =  x ->
-        | AddrOf l => [(symbol of link l, False)]
+        | AddrOf l => [symbol of link l]
         | otherwise => []
 
--- The symbols reached from another set, with the one met.
-fn :: crossed by (KeyMap String Bool) (String, Bool) => KeyMap String Bool
-      crossed by acc (s, same) =
-        | same => acc
-        | otherwise => text map put acc s True
+-- Whether what f gives back is lanes of more than one part of `part` bits.
+fn :: gives in parts Int LFn => Bool
+      gives in parts part f =  (lfn_gives f) ->
+        | Some l => (list len (lane parts part l)) > 1
+        | Nothing => False
 
--- The width a function crosses in, kept when it is written for a set and no other set reaches it.
+-- The function a statement of f ends it with, when f gives back the lanes in parts that one gives.
+fn :: last called Int LFn LStmt => [String]
+      last called part f s =  s ->
+        | TailTo l _ and gives in parts part f => [symbol of link l]
+        | otherwise => []
+
+-- Two functions a last call joins, each put among those joined to the other.
+fn :: tails joined (KeyMap String [String]) String String => KeyMap String [String]
+      tails joined acc f l =  text map grouped (text map grouped acc f l) l f
+
+-- The width a function crosses in, kept when it is written for a set and not kept in parts.
 fn :: set width RTarget (KeyMap String Bool) (KeyMap String Int) LFn => KeyMap String Int
-      set width tg crossed acc f =  (link set (lfn_name f)) ->
-        | Some fs and not (text map has crossed (symbol of link (lfn_name f))) => text map put acc (symbol of link (lfn_name f)) (register held tg fs [])
+      set width tg parted acc f =  (link set (lfn_name f)) ->
+        | Some fs and not (text map has parted (symbol of link (lfn_name f))) => text map put acc (symbol of link (lfn_name f)) (register held tg fs [])
         | otherwise => acc
 
 -- The width the lanes of a call cross in: the callee's, by its symbol; a call through an address in
@@ -1705,8 +1722,9 @@ fn :: result stored Int String (Maybe Int) (Maybe (MElem, Int)) => String
 fn :: parts out Int (MElem, Int) String => String
       parts out bits l p =  join str tree ((with places (lane parts bits l)) map (qp => "  %r{p}.{place index qp} = extractvalue {lanes crossing type bits l} %r{p}, {place index qp}" + (char from code 10)))
 
--- The end of a block: lanes given back in the function's width (`own`); a call that ends it in the
--- callee's.
+-- The end of a block: lanes given back in the function's width (`own`); a last call with its operands
+-- in the callee's, what it gives given back as it comes (`call widths` gives both one width when
+-- that is lanes in parts).
 fn :: end text CallWidths Int String LlEnd => String
       end text cw own p e =
         nl = char from code 10
@@ -1718,81 +1736,8 @@ fn :: end text CallWidths Int String LlEnd => String
           | LlTrap => "  call void @llvm.trap()" + nl + "  unreachable" + nl
           | LlStop => "  unreachable" + nl
 
--- A call that ends a function, its operands crossing in the callee's width (`bits`): a tail call
--- whose value is given back as it comes when the callee gives its lanes in the parts the function
--- gives them in (`own`); else a call, its lanes put into those parts (`lanes regiven`), given back.
 fn :: last call text Int Int String LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) => String
       last call text bits own p c callee xs g =
         nl = char from code 10
         made = (crossing loads bits p (xs :: (callee lanes callee))) + (code text p callee (list len xs))
-        called = "{conv word c}{crossing type bits g} {reached text p callee}(" + (args text bits p xs) + ")"
-        g ->
-          | Some l and (crossing type bits g) != (crossing type own g) =>
-            put, v = lanes regiven p bits own l
-            made + "  %r{p} = call " + called + nl + put + "  ret {crossing type own g} {v}" + nl
-          | otherwise => made + "  %r{p} = tail call " + called + nl + "  ret {crossing type own g} %r{p}" + nl
-
--- The lanes l a call gave back as `%r` p in its parts of `from` bits, put into parts of `to` bits:
--- the instructions and the name of the value made. Each part given is taken out and widened to every
--- lane, the widened joined into the vector of all (`parts joined`), and each part wanted picked from
--- it (`lanes split`).
-fn :: lanes regiven String Int Int (MElem, Int) => String String
-      lanes regiven p from to l =
-        joined, whole = parts joined p from l
-        split, v = lanes split p to l whole
-        (joined + split, v)
-
--- The vector of the lanes (el, n) a call gave back as `%r` p in parts of `bits` bits: the value
--- itself when it is one part; else each part q taken out (`%r` p `.` q), widened to n lanes (`%rw`),
--- and put over the lanes before it (`%rj`).
-fn :: parts joined String Int (MElem, Int) => String String
-      parts joined p bits (el, n) =
-        ps = lane parts bits (el, n)
-        | list len ps == 1 => ("", "%r{p}")
-        | otherwise =>
-          nl = char from code 10
-          widened = (with places ps) map (qp => "  %rw{p}.{place index qp} = shufflevector {vector type (el, second of pair (place item qp))} %r{p}.{place index qp}, {vector type (el, second of pair (place item qp))} poison, " + (shuffle mask ((int range 0 n []) map (i => lane widened i (second of pair (place item qp))))) + nl)
-          over = ((with places ps) filter (qp => place index qp > 0)) map (qp => "  %rj{p}.{place index qp} = shufflevector {vector type (el, n)} {lanes before p (place index qp)}, {vector type (el, n)} %rw{p}.{place index qp}, " + (shuffle mask ((int range 0 n []) map (i => lane over i n (place item qp)))) + nl)
-          ((parts out bits (el, n) p) + (join str tree widened) + (join str tree over), "%rj{p}.{(list len ps) - 1}")
-
--- Lane i of a part of c lanes widened: the lane itself, or past the part the first lane of the
--- vector beside it, which is none.
-fn :: lane widened Int Int => Int
-      lane widened i c =
-        | i < c => i
-        | otherwise => c
-
--- Lane i of the lanes before a part (f, c) and the part widened beside them (lanes n on): the
--- part's where it lies, else the lane before.
-fn :: lane over Int Int (Int, Int) => Int
-      lane over i n (f, c) =
-        | i >= f and i < f + c => n + i - f
-        | otherwise => i
-
--- The parts joined before part q: the first part widened, or the join of those before it.
-fn :: lanes before String Int => String
-      lanes before p 1 =  "%rw{p}.0"
-      lanes before p q =  "%rj{p}.{q - 1}"
-
--- The lanes (el, n) of the vector `whole` as the value of their parts of `bits` bits: the vector
--- itself when it is one part; else each part picked (`%rs` p `.` r) and put into the structure
--- (`%rg` p `.` r).
-fn :: lanes split String Int (MElem, Int) String => String String
-      lanes split p bits (el, n) whole =
-        ps = lane parts bits (el, n)
-        | list len ps == 1 => ("", whole)
-        | otherwise =>
-          nl = char from code 10
-          t = lanes crossing type bits (el, n)
-          picked = (with places ps) map (qp => "  %rs{p}.{place index qp} = shufflevector {vector type (el, n)} {whole}, {vector type (el, n)} poison, " + (shuffle mask (int range (first of pair (place item qp)) ((first of pair (place item qp)) + (second of pair (place item qp))) [])) + nl)
-          put = (with places ps) map (qp => "  %rg{p}.{place index qp} = insertvalue {t} {split before p (place index qp)}, {vector type (el, second of pair (place item qp))} %rs{p}.{place index qp}, {place index qp}" + nl)
-          ((join str tree picked) + (join str tree put), "%rg{p}.{(list len ps) - 1}")
-
--- The structure part r is put into: none yet for the first, else the one with the parts before.
-fn :: split before String Int => String
-      split before _ 0 =  "poison"
-      split before p r =  "%rg{p}.{r - 1}"
-
--- The mask of a shuffle: the lanes picked, in order.
-fn :: shuffle mask [Int] => String
-      shuffle mask is =  "<{list len is} x i32> <" + (str join (is map (i => "i32 {i}")) ", ") + ">"
+        made + "  %r{p} = tail call {conv word c}{crossing type bits g} {reached text p callee}(" + (args text bits p xs) + ")" + nl + "  ret {crossing type own g} %r{p}" + nl

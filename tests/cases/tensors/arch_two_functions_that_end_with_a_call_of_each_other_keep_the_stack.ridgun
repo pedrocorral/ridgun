@@ -1,0 +1,39 @@
+-- @tests TS-COMP-034
+-- aspect: result, memory, targets
+-- case: two functions that end with a call of each other, each calling an operation of two variants for x64 on a group of 32 bytes, run 4 000 000 turns: the calls stay last calls in every version, so the stack does not grow, whatever registers the group crosses in; one of them is also called from `main`, which has no version
+-- source: FR-COMP-047 point 1; design 16 R18
+-- expect-output:
+--   3 3 67 35
+--   0 1 31 15
+--   1 3 67 35
+
+arch :: turned Tensor[U8 * 32] Tensor[U8 * 32] => Tensor[U8 * 32]
+        turned s k =  (s_i xor k_i) + 1
+        turned s k on x64 =  (s_i xor k_i) + 1
+
+fn :: there Tensor[U8 * 32] Tensor[U8 * 32] Int => Tensor[U8 * 32]
+      there s k n =
+        | n <= 0 => s
+        | otherwise => back (turned s k) k (n - 1)
+
+fn :: back Tensor[U8 * 32] Tensor[U8 * 32] Int => Tensor[U8 * 32]
+      back s k n =
+        | n <= 0 => s
+        | otherwise => there (turned s k) k (n - 1)
+
+fn :: filled Tensor[U8 * 32] Int Int => Tensor[U8 * 32]
+      filled t i by =
+        | i >= 32 => t
+        | otherwise =>
+          t_(i) = i * by
+          filled t (i + 1) by
+
+fn :: shown Tensor[U8 * 32] => ()
+      shown t =  echo t_(0) t_(1) t_(31) t_(15)
+
+fn :: main => ()
+      main =
+        k = filled (Tensor[U8 * 32]) 0 3
+        shown (there (filled (Tensor[U8 * 32]) 0 1) k 3)
+        shown (there (filled (Tensor[U8 * 32]) 0 1) k 4000000)
+        shown (back (filled (Tensor[U8 * 32]) 0 1) k 4000001)

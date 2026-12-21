@@ -318,9 +318,18 @@ fn :: widths checked => Int
         e2 = assert true ((str contains taken (two + " @{sym}(<16 x i32> %a0.0, <16 x i32> %a0.1)")) and (not (str contains taken "<4 x i32>")) and (str contains called (two + " @{sym}(<16 x i32> %v")) and (str contains called "getelementptr i8, ptr %l1, i64 64") and (not (str contains called "<4 x i32>"))) "lanes cross a call between two functions of the set in its registers: two parts of 16 lanes, each loaded from its place"
         ir = module text (ll module (one entry) (linux x86) (Words [g, c] []) cw [c] [])
         e3 = assert true (str contains ir (two + " @{sym}(<16 x i32>, <16 x i32>) nounwind")) "a copy of another module is declared in the width its calls cross in"
-        tailed = fn text cw 0 (ll function (one entry) Nothing 128 plain)
-        e4 = assert true ((str contains tailed ("= call tailcc " + two + " @{sym}(")) and (not (str contains tailed "tail call")) and ((times in tailed ("extractvalue " + two)) == 2) and ((times in tailed "= shufflevector <16 x i32> %r") == 2) and (str contains tailed "<32 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 16,") and (str contains tailed "i32 15, i32 32, i32 33,") and ((times in tailed "= shufflevector <32 x i32> %rj") == 8) and ((times in tailed "= insertvalue ") == 8) and (str contains tailed "<4 x i32> <i32 28, i32 29, i32 30, i32 31>") and (str contains tailed ("ret " + eight + " %rg"))) "a call in the last place to a function that gives its lanes in other parts is a call, its two parts widened and joined, then given back in the eight parts of the caller"
-        e1 + e2 + e3 + e4
+        tailed = fn text (call widths (linux x86) [g, c, plain]) 0 (ll function (one entry) Nothing 128 plain)
+        e4 = assert true ((str contains tailed ("= tail call tailcc " + eight + " @{sym}(")) and (str contains tailed ("ret " + eight + " %r")) and (not (str contains tailed "shufflevector"))) "a function of no set that ends with a call of the copy takes what it gives in parts and gives it back as it comes"
+        turn = LFn (FnLink (VersionOf (OfSym (Sym 11)) set)) 1 1 MapEmpty (key map put MapEmpty 0 w) [TailTo (FnLink (VersionOf (OfSym (Sym 12)) set)) [FromSlot 0]] (Some w)
+        back = LFn (FnLink (VersionOf (OfSym (Sym 12)) set)) 1 1 MapEmpty (key map put MapEmpty 0 w) [TailTo (FnLink (VersionOf (OfSym (Sym 11)) set)) [FromSlot 0]] (Some w)
+        chosen = LFn (fn named 13) 1 2 MapEmpty (key map put MapEmpty 1 w) [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), CallFn (FnLink (VersionOf (OfSym (Sym 11)) set)) [FromSlot 1] (Some 1), Return (Imm 0)] Nothing
+        thrown = LFn (FnLink (VersionOf (OfSym (Sym 12)) set)) 2 2 MapEmpty (key map put MapEmpty 0 w) [If (Cond IsLt (FromSlot 1) (Imm 0)) [TailPtr (FromSlot 1) [FromSlot 0]] [TailTo (FnLink (VersionOf (OfSym (Sym 11)) set)) [FromSlot 0]]] (Some w)
+        crosses = (fs f => text map get (cw_wide (call widths (linux x86) fs)) (symbol of link (lfn_name f)) 0)
+        e5 = assert true (((crosses [turn, back] turn) == 512) and ((crosses [turn, back] back) == 512) and ((crosses [turn, back, chosen] turn) == 0) and ((crosses [turn, back, chosen] back) == 0)) "two copies that end with a call of each other cross in one width: the registers of the set, or parts when a function of no set calls one of them"
+        e6 = assert true (((crosses [turn, thrown] turn) == 0) and ((crosses [turn, thrown] thrown) == 0) and ((crosses [g, turn, thrown] g) == 512)) "a copy that ends with a call through a value keeps itself and those joined to it in parts, and no other"
+        both = call widths (linux x86) [turn, back, chosen]
+        e7 = assert true ((str contains (fn text both 0 (ll function (one entry) Nothing 512 back)) ("= tail call tailcc " + eight)) and (str contains (fn text (call widths (linux x86) [turn, back]) 0 (ll function (one entry) Nothing 512 back)) ("= tail call tailcc " + two))) "a last call of a copy is a tail call in either width"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7
 
 fn :: main => ()
       main =

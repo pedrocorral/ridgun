@@ -45,9 +45,9 @@ type Want = Returned Type | Wanted Type | Free
 -- out of it. One walk of N decides it, and stage 5 writes it once into each read of T (`TERead`):
 -- its equations ask it before the solution, where a left side with letters holds the algebra when
 -- its value may be a tensor, and T asks it after, when its value is one (`meant`); stage 6 reads
--- the read and decides nothing of it. The algebra goes down through what makes the value (calls,
--- widths, the value written); the tensor read, the values inside a place, and every other node are
--- out of it.
+-- the read and decides nothing of it. The value of a write at letters stands under those letters
+-- (`written algebra`). The algebra goes down through what makes the value (calls, widths, the value
+-- written at places); the tensor read, the values inside a place, and every other node are out of it.
 type Algebra = Outside | Indexing (Maybe [Int])
 
 fn :: read algebras (Callee => Bool) (Int => Maybe Bool) NExpr => KeyMap Int Algebra
@@ -59,10 +59,17 @@ fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algeb
         | NCall c args and contracts c => args fold (inner a => algebra put contracts meant (operand algebra u) inner a) acc
         | NCall _ args => args fold (inner a => algebra put contracts meant u inner a) acc
         | NWidth x _ => algebra put contracts meant u acc x
-        | NWrite _ _ v => algebra put contracts meant u ((n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc) v
+        | NWrite _ axes v => algebra put contracts meant (written algebra axes u) ((n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc) v
         | NRead _ _ => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) (key map put acc (nx_id e) u)
         | NByType _ x y => algebra put contracts meant u (algebra put contracts meant u acc (mg_node x)) (mg_node y)
         | otherwise => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc
+
+-- The value of a write at letters (`a_ij = …`) stands under the algebra with those letters, as that
+-- of a tensor made with them; the value of any other write, under that of the write.
+fn :: written algebra [NAxis] Algebra => Algebra
+      written algebra axes u =  (letters of axes axes []) ->
+        | Some ls => Indexing (Some ls)
+        | Nothing => u
 
 -- An operand of `@` stands under the algebra: under that of its product when it has one, else with
 -- no letters of a result.

@@ -1,0 +1,31 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: in a write of a tensor at its letters a letter alone in parentheses on the right side is an index, as in a tensor made with letters: a column of another tensor, a column of the tensor written (its values before the write), the transpose of the tensor written, and a column at a value of the program, in a function called three times
+-- source: FR-COMP-010 point 2; FR-COMP-031 point 16; design 16 R14
+-- expect-output:
+--   Tensor(shape=[2, 3], data=[11, 12, 13, 44, 45, 46])
+--   Tensor(shape=[2, 3], data=[2, 3, 4, 8, 9, 10])
+--   Tensor(shape=[2, 2], data=[1, 3, 2, 4])
+--   Tensor(shape=[2, 3], data=[15, 16, 17, 39, 40, 41])
+
+fn :: columned Tensor[Int * r * c] Int Int => Tensor[Int * r * c]
+      columned t k n =
+        | n <= 0 => t
+        | otherwise =>
+          t_ij = t_ij + t_(i, 1)
+          columned t k (n - 1)
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6]]
+        b = Tensor [[10, 20, 30], [40, 50, 60]]
+        a_ij = a_ij + b_(i, 0)
+        echo a
+        c = Tensor [[1, 2, 3], [4, 5, 6]]
+        c_ij = c_ij + c_(i, 0)
+        echo c
+        s = Tensor [[1, 2], [3, 4]]
+        s_ij = s_ji
+        echo s
+        d = Tensor [[1, 2, 3], [4, 5, 6]]
+        echo (columned d 1 3)
