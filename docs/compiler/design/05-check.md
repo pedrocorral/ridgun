@@ -90,22 +90,33 @@ whose type had is still unknown takes the type wanted.
 Functions are typed one at a time, in any order: every top-level function has a `Sig` from stage 3,
 so no function needs another's body. The solution is thrown away after step 4; T keeps the answer.
 
-**Shapes.** `Shape = Ranked [Dim] | AnyRank`, `Dim = Fixed Int | DimVar Int | DimMeta Meta`.
+**Shapes.** `Shape = Ranked [Dim] | AnyRank | RankMeta Meta`, `Dim = Fixed Int | DimVar Int | DimMeta Meta`.
 Dimensions unify like types. An unknown size at build time is a `DimVar` of the signature, checked
 at run time where the requirement says so.
 A tensor type that writes no sizes (`Tensor[U8]`) has a rank the build does not know: `AnyRank`.
 It is its own form, never the list of no sizes, which would be a rank of 0 and one value with two
-meanings (01, D5). The rule is that of the sizes (ASSUMPTIONS A187):
+meanings (01, D5). Only a written type makes an `AnyRank`.
+A rank the solver has not found yet is a third thing, `RankMeta`: the result of an operation at
+letters before its sizes are known, a tensor pattern, a read whose index shape is not known yet.
+It is solved like a type: met with a `Ranked` or an `AnyRank` it becomes that, two of them become
+one, and one left unbound at the end is as many axes as it is read with, else `AnyRank`. So no
+unknown of a type is bound "through" another to carry a shape (`then shape`, `bound through`,
+`sizeless joined` go).
+The rule of a rank is that of the sizes (ASSUMPTIONS A187), by the same function where a rank is
+the number of sizes:
 - two written ranks that differ do not build;
 - `AnyRank` joined with a written rank gives `AnyRank`: what is not known of one of them is not
   known of both. It does not succeed and forget;
 - a value of `AnyRank` given where a rank is written is one check at that place (`Sized`), which
-  stops the program with the line of FR-COMP-031 point 15 where the rank or a size differs.
+  stops the program with the line of FR-COMP-031 point 15 where the rank or a size differs; a
+  value of a written rank given where none is written forgets its rank.
 
 So a rank the type writes is true of the value, and M may carry it from the type (16, OPT-005).
 Decided on 2026-12-21 by the design session (FINDINGS E513, E514): the list of no sizes joined
 any written rank and asked nothing, so a function typed `Tensor[U8] => Tensor[U8 * 4 * 4]` that
-gives back its parameter built, and a value of one rank was typed as another.
+gives back its parameter built, and a value of one rank was typed as another. `RankMeta` added
+the same day: the list of no sizes also stood for a rank not found yet, which must be solved, where
+a rank not written must stay not known; one form for both is how E514 built.
 
 **Cost:** near linear in the size of the function (union-find), plus the tries of `Choose`, each
 bounded by its candidates.
