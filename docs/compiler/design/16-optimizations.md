@@ -146,6 +146,17 @@ reserves one block for each such tensor, once for the whole run: the caller stil
 does not set, stands before the `Repeat`. It is one pass of L, the same for every target; LLVM is
 told the same fact (R9). With R12, a tensor that a round does not replace is such a slot: its
 address, its size and its rank are read before the first round.
+The same holds for what a `Repeat` does not move. The address of a row or of an element whose
+place uses no index of the `Repeat` is computed before it; a read of such an element stands before
+it too, where no write of the `Repeat` can reach the block read (`out` is `Fresh`, or the two are
+known not to be one block). A place that moves with the index of the `Repeat` is that address plus
+the index times the step of its axis. The step of the last axis is the number 1 for every tensor,
+a constant; the other steps are sizes, read once as above. The LLVM generator writes the address
+of the data once, as an address, and each element as a step from it, never a number turned into
+an address at each read: what LLVM cannot follow it cannot join, move out of a loop or write for
+several lanes. Added on 2026-12-21 by the design session (FINDINGS E502, E529): the place of each
+row of a table that stays was computed from its header at each read, and the step of the last
+axis was a word carried in memory, so a product of matrices ran one element at a time.
 
 **R15. Parallel pieces are offered, never guessed.** `||` lines, `||map` and `||filter` are one
 thing: the pieces `lo` to `hi` of a range, each done once, each result in the place of its index.
