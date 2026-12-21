@@ -311,7 +311,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `step waits` | 57 | For each node of f that makes an agent, whether its step may wait: the marks of the nodes of the step joined, by the rule of `node marks` (a function it names or calls, a row it calls). |
 | `agent kinds` | 62 | — |
 | `maker sym` | 65 | — |
-| `made step` | 70 | — |
+| `steps waiting` | 70 | — |
 | `node waits put` | 75 | — |
 | `value marks` | 79 | What a value does where it runs: the marks of its nodes joined. |
 | `places of symbols` | 83 | The place of each function by its symbol. |
@@ -471,7 +471,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `step` | 26 | One constraint, by its kind (shared by the first fold and each round). |
+| `constraint met` | 26 | One constraint, by its kind (shared by the first fold and each round). |
 | `map tensor` | 128 | A map of the registry (FR-COMP-010 point 3). The step is the tensor of the axes kept that are not gone along, or its element when every axis is; the function takes the step; a new tensor has the axes gone along, then those of what the function gives; a map in place gives the whole tensor it wrote, and its function gives the step or unit. A collection with no subscript is gone along at every axis; a subscript that leaves no axis to go along does not build: the step is then the whole tensor, which a function takes with no map (`f m_(3,)`). A fold is the same going along: its function takes the value so far, of the type of the first, and the step, and gives the next. |
 | `gone along` | 148 | Which axes of n are gone along: every one with no subscript; else those marked, and none after. |
 | `gone flag` | 152 | Whether an axis of a pair (gone along, size) is gone along. |
@@ -776,7 +776,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `textless grown` | 134 | The declared types with a part that has no text, grown until no type joins; each round is linear in the declared types. |
 | `part without text` | 140 | Adds a declared type to the set of types without text when one of its parts has no text. |
 
-## `lib/front/check/typed.ridgun` (943 lines)
+## `lib/front/check/typed.ridgun` (951 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -842,23 +842,24 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `pat bound` | 765 | The local a pattern binds itself. |
 | `arm span` | 772 | The place of an arm: its first pattern, else its condition, else its result. |
 | `read in error` | 782 | No unknown in any type of a node or a pattern; the type of what could not be read only in a function that said a diagnostic, from where it spread by its uses (05, step 5): said here, or by stage 4 where it left a node or a pattern of an error. |
-| `error places` | 785 | The places in a node where an error stands: the node itself when it is an error, or its patterns that hold one. |
-| `axis alone` | 792 | An axis kept at a letter alone, with no range: an index only under the algebra of indices. A read out of the algebra with one is of the type of an error, and stage 6 says its one fault at the letter (FR-COMP-010 point 2), so `error places` holds it: without it the verifier of T found the type of an error in a function where nothing was said yet (FINDINGS E478). |
-| `has error pat` | 798 | Whether a pattern is an error or has a part that is. |
-| `verify t` | 803 | The faults the verifier finds in a typed function, given the places where a diagnostic was said. |
-| `node faults` | 807 | The faults of the type of a node and of what the variables of its symbol took. |
-| `inst types` | 811 | The types the variables of the symbol a node names took; a size is read by `size faults`. |
-| `inst type` | 814 | The type an instantiation holds, none for a size. |
-| `size faults` | 819 | No unknown size in what the variables took. |
-| `size fault` | 822 | The internal fault when an instantiation holds an unknown size. |
-| `insts of` | 828 | The instantiations of the symbol a node names, none for any other node. |
-| `inst of` | 864 | The types the variables of the symbol a node names took. |
-| `pat faults` | 900 | The faults of the type of a pattern and of what the variables of its constructor took. |
-| `pat inst` | 903 | The types the variables of the constructor a pattern names took, none for any other pattern. |
-| `type faults` | 916 | The internal fault when a type holds an unknown, or holds an error in a function that said nothing. |
-| `has meta` | 922 | Whether a type holds an unknown at any depth. |
-| `any dim meta` | 932 | Whether any dimension of a list is unknown. |
-| `any type` | 939 | Whether any type of a list satisfies a test. |
+| `error places` | 785 | The places in a node where an error stands: the node itself when it is an error, one that writes a type in error (`3 as Foo`, `Tensor[Foo * 3]`, said by stage 4 at the type; FINDINGS E583), or its patterns that hold one. |
+| `form in error` | 794 | A tensor made with a type written in error. |
+| `axis alone` | 800 | An axis kept at a letter alone, with no range: an index only under the algebra of indices. A read out of the algebra with one is of the type of an error, and stage 6 says its one fault at the letter (FR-COMP-010 point 2), so `error places` holds it: without it the verifier of T found the type of an error in a function where nothing was said yet (FINDINGS E478). |
+| `has error pat` | 806 | Whether a pattern is an error or has a part that is. |
+| `verify t` | 811 | The faults the verifier finds in a typed function, given the places where a diagnostic was said. |
+| `node faults` | 815 | The faults of the type of a node and of what the variables of its symbol took. |
+| `inst types` | 819 | The types the variables of the symbol a node names took; a size is read by `size faults`. |
+| `inst type` | 822 | The type an instantiation holds, none for a size. |
+| `size faults` | 827 | No unknown size in what the variables took. |
+| `size fault` | 830 | The internal fault when an instantiation holds an unknown size. |
+| `insts of` | 836 | The instantiations of the symbol a node names, none for any other node. |
+| `inst of` | 872 | The types the variables of the symbol a node names took. |
+| `pat faults` | 908 | The faults of the type of a pattern and of what the variables of its constructor took. |
+| `pat inst` | 911 | The types the variables of the constructor a pattern names took, none for any other pattern. |
+| `type faults` | 924 | The internal fault when a type holds an unknown, or holds an error in a function that said nothing. |
+| `has meta` | 930 | Whether a type holds an unknown at any depth. |
+| `any dim meta` | 940 | Whether any dimension of a list is unknown. |
+| `any type` | 947 | Whether any type of a list satisfies a test. |
 
 ## `lib/front/check/unify.ridgun` (684 lines)
 

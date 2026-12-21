@@ -20,7 +20,7 @@ Stage 11 for wasm32 (FR-COMP-026): the module of the program is the module of th
 | `leb skipped` | 72 | The place after a LEB128 number of at most `left` bytes whose value is not needed. |
 | `end of leb` | 80 | The place after a number, when it was read. |
 | `ended at` | 86 | The place after the `end` of a constant expression, when the byte at a place is `end`. |
-| `ended after` | 92 | — |
+| `ended past` | 92 | — |
 | `end inside` | 98 | A place, when the bytes reach up to it. |
 | type `SectionsRead` | 106 | The sections of a module, or why they cannot be read: a module whose first bytes are not those of WebAssembly 1, that ends before the bytes a section names, or whose section does not start with its number, is said; every later read is inside the bytes of one section. |
 | `module sections` | 108 | The sections of a module, or none when its first bytes are not those of WebAssembly 1. |
@@ -58,7 +58,7 @@ Stage 11 for wasm32 (FR-COMP-026): the module of the program is the module of th
 | `runtime short` | 309 | — |
 | `exported global` | 320 | The value of a global the runtime exports by a name: the address of its datum. |
 | `data places` | 329 | The data of the program from an address: each entry at a multiple of 8, by its symbol. |
-| `data place step` | 332 | The address of one more entry of the pool. |
+| `data placed from` | 332 | The address of one more entry of the pool. |
 | `data size` | 338 | The bytes of an entry of the pool. |
 | `data bytes` | 342 | The bytes of the data from an address, each word given its value. |
 | `word value` | 351 | The value of a word of the pool: a number, or the value of a symbol and a number added. |

@@ -145,9 +145,9 @@ fn :: text literal [STextPart] String => Maybe FileLiteral
       text literal ((SCode _):_) _ =  Nothing
 
 fn :: list literal [SExpr] [FileLiteral] => Maybe FileLiteral
-      list literal [] acc =  Some (LitList acc)
+      list literal [] acc =  Some (LitList (list reverse acc))
       list literal (x:rest) acc =  (file literal of x) ->
-        | Some l => list literal rest (acc :: [l])
+        | Some l => list literal rest ([l] :: acc)
         | Nothing => Nothing
 
 -- A literal as the lexer reads it back: a backslash, a double quote, a newline, a tab and a carriage

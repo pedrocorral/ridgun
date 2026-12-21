@@ -17,8 +17,8 @@ fn :: rt hex value Int => Int
 
 fn :: rt hex chunk String Int Int [Int] => [Int]
       rt hex chunk s pos end acc =
-        | pos >= end => acc
-        | otherwise => rt hex chunk s (pos + 2) end (acc :: [((rt hex value (str char at s pos)) * 16) + (rt hex value (str char at s (pos + 1)))])
+        | pos >= end => list reverse acc
+        | otherwise => rt hex chunk s (pos + 2) end ([((rt hex value (str char at s pos)) * 16) + (rt hex value (str char at s (pos + 1)))] :: acc)
 
 fn :: rt hex range String Int Int => [Int]
       rt hex range s start end =

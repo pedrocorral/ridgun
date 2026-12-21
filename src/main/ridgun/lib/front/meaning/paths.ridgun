@@ -92,11 +92,11 @@ fn :: module unread [String] Span String => Diag
 
 -- The path of a name written with the words of its module, at the first of the parts; none for a
 -- part with no dot and for a constructor after its type.
-fn :: module path after [Part] Env => Maybe Path
-      module path after (p:_) env =  (part pieces p) ->
+fn :: module path of parts [Part] Env => Maybe Path
+      module path of parts (p:_) env =  (part pieces p) ->
         | Some pcs => module path (path of pcs env)
         | Nothing => Nothing
-      module path after [] _ =  Nothing
+      module path of parts [] _ =  Nothing
 
 fn :: module path (Maybe Path) => Maybe Path
       module path (Some (Path (Lookup t AnyOwner) q (w:ws))) =  Some (Path (Lookup t AnyOwner) q (w:ws))

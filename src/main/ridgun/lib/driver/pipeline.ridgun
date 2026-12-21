@@ -392,10 +392,10 @@ fn :: operand link LOperand => [LinkName]
         | Imm _ => []
 
 fn :: packed parts (KeyMap Int LFn) [[Int]] => [[LFn]]
-      packed parts table cs =  parts closed (cs fold (acc c => part step table acc c) ([], []))
+      packed parts table cs =  parts closed (cs fold (acc c => component packed table acc c) ([], []))
 
-fn :: part step (KeyMap Int LFn) ([[LFn]], [LFn]) [Int] => [[LFn]] [LFn]
-      part step table (done, pending) c =
+fn :: component packed (KeyMap Int LFn) ([[LFn]], [LFn]) [Int] => [[LFn]] [LFn]
+      component packed table (done, pending) c =
         fs = c fold (acc k => acc :: (maybe list (key map find table k))) []
         part cut (done, pending :: fs) fs
 
@@ -426,8 +426,8 @@ fn :: parts closed ([[LFn]], [LFn]) => [[LFn]]
 -- the ELF file had no dynamic section and exported nothing a program could call. The source is read
 -- and checked as for a program first, with what the target lacks: a fault of the source is said at
 -- its place, and the refusal of the library comes only for a source with none.
-fn :: build shared library String String String => Int
-      build shared library path _ name =  (row named name) ->
+fn :: build shared library String String => Int
+      build shared library path name =  (row named name) ->
         | Some tg => shared source tg path (read file path)
         | Nothing =>
           echo (target.refusal name)

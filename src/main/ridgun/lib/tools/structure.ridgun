@@ -166,14 +166,14 @@ fn :: struct waiting (Maybe Int) Int => Maybe Int
 -- A comment inside an item is the item's. A comment after it, at a column past the first, belongs
 -- to the block above (by layout, an indented line goes on the item above it), and so do the
 -- comments that wait above it; a comment at the first column waits for the next item.
-fn :: struct note after StructNote StructUnit (Maybe Int) [StructRange] Int => StructCut
-      struct note after (StructNote from first last column) (StructUnit k ofrom oto top olast) wait ranges wait_last =
+fn :: struct note placed StructNote StructUnit (Maybe Int) [StructRange] Int => StructCut
+      struct note placed (StructNote from first last column) (StructUnit k ofrom oto top olast) wait ranges wait_last =
         | from < oto => StructCut (Some (StructUnit k ofrom oto top olast)) wait ranges wait_last
         | column > 1 => StructCut (Some (StructUnit k ofrom oto top last)) Nothing ranges 0
         | otherwise => StructCut (Some (StructUnit k ofrom oto top olast)) (struct waiting wait first) ranges last
 
 fn :: struct take note StructNote StructCut => StructCut
-      struct take note c (StructCut (Some o) wait ranges wait_last) =  struct note after c o wait ranges wait_last
+      struct take note c (StructCut (Some o) wait ranges wait_last) =  struct note placed c o wait ranges wait_last
       struct take note (StructNote _ first last _) (StructCut Nothing wait ranges _) =  StructCut Nothing (struct waiting wait first) ranges last
 
 fn :: struct note from StructNote => Int

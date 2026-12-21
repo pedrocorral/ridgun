@@ -278,8 +278,8 @@ fn :: call pad LinkConv Int => Int
 
 -- A call: the padding of the callee's rule (`call pad`), the stack arguments from the last, the
 -- others into their registers, the call; then the stack back where it was, the result into its slot.
-fn :: call code Frame Callee [LOperand] (Maybe Int) => [X86Ins]
-      call code _ c xs r =
+fn :: call code Callee [LOperand] (Maybe Int) => [X86Ins]
+      call code c xs r =
         n = list len xs
         m = stack args n
         pad = call pad (callee conv c) m
@@ -320,9 +320,9 @@ fn :: return code Frame LOperand => [X86Ins]
 fn :: tail code Frame Callee [LOperand] => [X86Ins]
       tail code fr c xs =  (fr_conv fr, callee conv c) ->
         | (TailConv, TailConv) => jump code fr (aim of c) (reach of c) xs
-        | (TailConv, CConv) => (call code fr c xs Nothing) :: [Leave, Ret (taken back (fr_conv fr) (fr_params fr))]
-        | (CConv, TailConv) => (call code fr c xs Nothing) :: [Leave, Ret (taken back (fr_conv fr) (fr_params fr))]
-        | (CConv, CConv) => (call code fr c xs Nothing) :: [Leave, Ret (taken back (fr_conv fr) (fr_params fr))]
+        | (TailConv, CConv) => (call code c xs Nothing) :: [Leave, Ret (taken back (fr_conv fr) (fr_params fr))]
+        | (CConv, TailConv) => (call code c xs Nothing) :: [Leave, Ret (taken back (fr_conv fr) (fr_params fr))]
+        | (CConv, CConv) => (call code c xs Nothing) :: [Leave, Ret (taken back (fr_conv fr) (fr_params fr))]
 
 -- The jump that ends a tail call, and what puts the code it reaches where it reads it: the code of
 -- a function value goes into a register no argument is passed in, read before any argument is moved
@@ -355,7 +355,7 @@ fn :: jump code Frame X86Ins [X86Ins] [LOperand] => [X86Ins]
         reach :: [LeaRsp low] :: kept :: saved :: moved :: back :: regs :: [LoadFrom (r11) (rbp) (low + 8 * n + 8), LeaRsp dest, MovReg (rbp) (r11), aim]
 
 fn :: native target code => TargetCode X86Ins
-      native target code =  TargetCode (r x => operand into (scratch reg r) x) (k => [StoreTo (rbp) (frame place k) (rax)]) (o => word code o) (c => [Cmp (rax) (rcx), SetCond (cond code c) (rax)]) (off => [LoadFrom (rax) (rax) off]) (off => [StoreTo (rax) off (rcx)]) (el off => [LoadPart (rax) (rax) off (elem bytes el) (elem signed el)]) (el off => [StorePart (rax) off (rcx) (elem bytes el)]) (o el => scalar code o el) (l => [JumpTo l]) (c l => [Cmp (rax) (rcx), JumpCond ((cond code c) xor 1) l]) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap] [LoadRecord (rax)]
+      native target code =  TargetCode (r x => operand into (scratch reg r) x) (k => [StoreTo (rbp) (frame place k) (rax)]) (o => word code o) (c => [Cmp (rax) (rcx), SetCond (cond code c) (rax)]) (off => [LoadFrom (rax) (rax) off]) (off => [StoreTo (rax) off (rcx)]) (el off => [LoadPart (rax) (rax) off (elem bytes el) (elem signed el)]) (el off => [StorePart (rax) off (rcx) (elem bytes el)]) (o el => scalar code o el) (l => [JumpTo l]) (c l => [Cmp (rax) (rcx), JumpCond ((cond code c) xor 1) l]) (fr => entered fr) (_ c xs r => call code c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap] [LoadRecord (rax)]
 
 -- ── The object of a program ──
 

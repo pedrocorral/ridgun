@@ -1,0 +1,10 @@
+-- @tests TS-COMP-067
+-- aspect: errors
+-- case: a type written wrong inside an expression (`3 as Foo`) is said at the type, and no internal error of the compiler comes before it for the name bound to it or its use
+-- source: FINDINGS E583; docs/compiler/design/STONE.md law 5
+-- expect-build-error: main.ridgun:9:18 in type 'Foo': no type 'Foo' in the scope of this file
+
+fn :: main => ()
+      main =
+        t = 3 as Foo
+        echo t

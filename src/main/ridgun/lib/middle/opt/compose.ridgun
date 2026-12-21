@@ -35,6 +35,7 @@ import middle.lower.mir
 import middle.opt.callgraph
 import middle.opt.counts
 import middle.opt.identities
+import middle.opt.parted
 import middle.opt.holders
 import middle.opt.opening
 import middle.opt.specialising
@@ -72,7 +73,8 @@ fn :: open calls MProgram (Sym => Int) RTarget => MProgram
 -- Calls opened, the identities applied, copies made for known functions and for the forms of the
 -- regions a call gives, and the round of a copy for forms made a loop when it is a counted round on
 -- one place (before the calls are opened again, so the loop is opened into its caller and joins its
--- loops; a round made a loop no longer calls itself), until a round changes no function the roots
+-- loops; a round made a loop no longer calls itself), and each join that takes apart a value a way
+-- to it builds written as its ways (`joins parted`: the calls opened bring them), until a round changes no function the roots
 -- reach (16 §2: the calls left counted only the calls of a known function, and a copy that opens one
 -- call and asks for another leaves that count as it was). It ends: a call is opened once (the
 -- functions opened are in no cycle), a copy is made once for each slot and value of a symbol and for
@@ -80,7 +82,7 @@ fn :: open calls MProgram (Sym => Int) RTarget => MProgram
 -- function smaller. The identities are applied after the copies too: a function value a copy no
 -- longer reads is not made, whether or not another round follows.
 fn :: open all MProgram (Sym => Int) => MProgram
-      open all p arity =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => simplified program x arity)) by (q => program key q)
+      open all p arity =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> joins parted -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => simplified program x arity)) by (q => program key q)
 
 -- Every function with its holders, the modes of the parameters read from the whole program; then
 -- the values the build knows to have one holder (16 R13).

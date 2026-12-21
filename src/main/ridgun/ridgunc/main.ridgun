@@ -401,7 +401,7 @@ fn :: say build status String String Int => ()
 -- no suffix of a library).
 fn :: run cli build lib Bool String String String => ()
       run cli build lib strict input_path output_out target =
-        | is shared lib suffix output_out => build shared library input_path output_out target -> say so status input_path output_out _
+        | is shared lib suffix output_out => build shared library input_path target -> say so status input_path output_out _
         | is library spec output_out => write rglib file strict input_path output_out -> say rglib status input_path output_out _
         | otherwise =>
           rglib_out = output_out + ".ridgunlib"
@@ -409,7 +409,7 @@ fn :: run cli build lib Bool String String String => ()
 
 fn :: run cli build so String String String => ()
       run cli build so input_path output_so target =
-        status = build shared library input_path output_so target
+        status = build shared library input_path target
         say so status input_path output_so status
 
 -- Without --target, a program is built for the system ridgunc runs on, the one target of the table.

@@ -189,6 +189,7 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ (BackLanes _ _) =  Counted
       local held _ _ (BackJoined _ _) =  Counted
       local held _ _ (BackPart _ _) =  Counted
+      local held _ _ (TakenBy _ _) =  Counted
       local held _ _ (RegionPart _ 0) =  Counted
       local held _ _ (RegionPart _ _) =  WordInt
       local held _ _ Returned =  Counted
@@ -234,12 +235,12 @@ fn :: depth of (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Int) Int => KeyM
         | otherwise =>
           deps = key map group wants j
           inner = deps fold (m i => deeper of wants (key map put path j True) m i) memo
-          key map put inner j (deps fold (d i => higher d (depth after inner i)) 0)
+          key map put inner j (deps fold (d i => higher d (depth under inner i)) 0)
 
 -- One more than the depth of line i; a line still on the path, whose depth is being found, adds
 -- nothing.
-fn :: depth after (KeyMap Int Int) Int => Int
-      depth after memo i =  (key map find memo i) ->
+fn :: depth under (KeyMap Int Int) Int => Int
+      depth under memo i =  (key map find memo i) ->
         | Some k => k + 1
         | Nothing => 0
 
@@ -639,6 +640,7 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
       held param acc (BackLanes _ _) =  acc
       held param acc (BackJoined _ _) =  acc
       held param acc (BackPart _ _) =  acc
+      held param acc (TakenBy _ _) =  acc
       held param acc (RegionPart _ _) =  acc
       held param acc Returned =  acc
 
@@ -835,10 +837,10 @@ fn :: crossed TExpr [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
 
 -- Each operand that crosses, copied by its type before the call; the others as they are.
 fn :: copied in Int Sent [(Int, (TExpr, MAtom))] [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
-      copied in _ _ [] done env rest =  rest done env
+      copied in _ _ [] done env rest =  rest (list reverse done) env
       copied in n sent ((j, (x, a)):more) done env rest =  (crossing way env (tx_ty x)) ->
-        | w and w > 0 and sent at sent j => Let (OfStep n (j + 1)) Counted (Call (Entry (own number ValueCopied)) [a, Num w]) (copied in n sent more (done :: [Var (OfStep n (j + 1))]) env rest)
-        | otherwise => copied in n sent more (done :: [a]) env rest
+        | w and w > 0 and sent at sent j => Let (OfStep n (j + 1)) Counted (Call (Entry (own number ValueCopied)) [a, Num w]) (copied in n sent more ([Var (OfStep n (j + 1))] :: done) env rest)
+        | otherwise => copied in n sent more ([a] :: done) env rest
 
 -- What the copy of a value that crosses copies, by its type (ADR-0041 point 3): its tensors and every
 -- list when it holds a tensor of other elements, a parameter or a function; its numeric tensors when
@@ -2452,7 +2454,7 @@ fn :: product looped LEnv TExpr [[Int]] [Int] [Type] [MAtom] => NodeMade
         m = list len atoms
         reads = (int range 0 m []) map (k => StepRead (list nth or atoms k NoValue) el (AtAxes (letters placed ls (list nth or groups k []))))
         noted = (int range 0 m []) map (k => (list nth or atoms k NoValue, (list nth or groups k []) map (l => OnLetter l), list nth or ts k TError))
-        steps = reads :: ((int range 0 (m - 1) []) map (j => product step el m j))
+        steps = reads :: ((int range 0 (m - 1) []) map (j => product so far el m j))
         made = LoopMade steps [] noted [] (node place e) []
         out = LoopOut (MOut Fresh (AtAxes (letters placed ls kept)) (folding ls kept)) el (ArgStep ((list len steps) - 1))
         (el, kept) ->
@@ -2465,8 +2467,8 @@ fn :: product types Rows Sym [TExpr] => [Type]
       product types r s args =  (contracted r s args) map (x => tx_ty (read tensor x))
 
 -- Step m + j of the body of a product of m operands: the product so far by operand j + 1.
-fn :: product step MElem Int Int => LoopStep
-      product step el m j =
+fn :: product so far MElem Int Int => LoopStep
+      product so far el m j =
         | j == 0 => StepOp SMul el [ArgStep 0, ArgStep 1]
         | otherwise => StepOp SMul el [ArgStep (m + j - 1), ArgStep (j + 1)]
 
@@ -2579,44 +2581,44 @@ fn :: dims of type Type => [Dim]
 fn :: map axes LEnv TExpr TExpr [MAxis] => [MAxis]
       map axes env c x axes =  (tx_is c) ->
         | TERead _ _ _ => axes padded env x axes
-        | TELit _ => whole axes env c
-        | TELocal _ => whole axes env c
-        | TERef _ _ => whole axes env c
-        | TECall _ _ _ => whole axes env c
-        | TEApply _ _ => whole axes env c
-        | TELambda _ _ => whole axes env c
-        | TELet _ _ _ => whole axes env c
-        | TELetMut _ _ _ => whole axes env c
-        | TESet _ _ => whole axes env c
-        | TEThen _ _ => whole axes env c
-        | TEMatch _ _ => whole axes env c
-        | TEPar _ _ => whole axes env c
-        | TETuple _ => whole axes env c
-        | TEList _ => whole axes env c
-        | TERecord _ _ => whole axes env c
-        | TEUpdate _ _ => whole axes env c
-        | TEFieldOf _ _ => whole axes env c
-        | TEFieldSet _ _ _ => whole axes env c
-        | TEWrite _ _ _ => whole axes env c
-        | TETensor _ _ => whole axes env c
-        | TEDiscard _ => whole axes env c
-        | TEScope _ _ _ => whole axes env c
-        | TEWidth _ => whole axes env c
-        | TEInject _ _ => whole axes env c
-        | TESized _ => whole axes env c
-        | TESpread _ => whole axes env c
-        | TEPack _ _ _ => whole axes env c
-        | TEDrop _ => whole axes env c
-        | TEEach _ _ => whole axes env c
-        | TEIndexed _ _ => whole axes env c
-        | TEError _ => whole axes env c
+        | TELit _ => whole axes c
+        | TELocal _ => whole axes c
+        | TERef _ _ => whole axes c
+        | TECall _ _ _ => whole axes c
+        | TEApply _ _ => whole axes c
+        | TELambda _ _ => whole axes c
+        | TELet _ _ _ => whole axes c
+        | TELetMut _ _ _ => whole axes c
+        | TESet _ _ => whole axes c
+        | TEThen _ _ => whole axes c
+        | TEMatch _ _ => whole axes c
+        | TEPar _ _ => whole axes c
+        | TETuple _ => whole axes c
+        | TEList _ => whole axes c
+        | TERecord _ _ => whole axes c
+        | TEUpdate _ _ => whole axes c
+        | TEFieldOf _ _ => whole axes c
+        | TEFieldSet _ _ _ => whole axes c
+        | TEWrite _ _ _ => whole axes c
+        | TETensor _ _ => whole axes c
+        | TEDiscard _ => whole axes c
+        | TEScope _ _ _ => whole axes c
+        | TEWidth _ => whole axes c
+        | TEInject _ _ => whole axes c
+        | TESized _ => whole axes c
+        | TESpread _ => whole axes c
+        | TEPack _ _ _ => whole axes c
+        | TEDrop _ => whole axes c
+        | TEEach _ _ => whole axes c
+        | TEIndexed _ _ => whole axes c
+        | TEError _ => whole axes c
 
 -- The axes of a collection with no subscript, each gone along whole with the size its type declares
 -- (`axis sized`), when its type gives their number (stage 8 makes a map over them a loop when its
 -- function is scalar steps); none when the type gives no dimensions (`Tensor[Int]`), and the
 -- runtime goes along every axis.
-fn :: whole axes LEnv TExpr => [MAxis]
-      whole axes env c =
+fn :: whole axes TExpr => [MAxis]
+      whole axes c =
         ds = dims of type (tx_ty c)
         (with places (ds map (d => KeptAxis True Nothing 0))) map (ja => axis sized ds ja)
 

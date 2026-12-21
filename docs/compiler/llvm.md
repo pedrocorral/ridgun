@@ -56,7 +56,7 @@ Stage 10 by LLVM (07): L to the IR as data (`LlModule`), one printer. Each funct
 | `entry declared` | 596 | Adds the external declaration of an entry of the runtime to a table by its symbol. |
 | `declared once` | 603 | The symbols used and not held, each declared once, in the order first used. A symbol nothing declares is left to the link, which names it. |
 | `declares made` | 606 | The declarations collected so far, without the seen set. |
-| `declare step` | 609 | Adds the declaration of a symbol once, skipping symbols already seen. |
+| `declared if new` | 609 | Adds the declaration of a symbol once, skipping symbols already seen. |
 | `fn symbols` | 615 | The symbols a function names: what it calls and the addresses it takes. |
 | `ins symbols` | 618 | The symbols that an instruction refers to. |
 | `lane symbols` | 639 | — |

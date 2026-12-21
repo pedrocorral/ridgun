@@ -1,0 +1,103 @@
+-- @tests TS-COMP-070
+-- aspect: result, speed, memory, neighbours
+-- case: a value a function called in place builds on some of its ways out, and its caller only takes apart, is not made: a `Maybe`, a record, a type of three constructors, each taken apart after the ways join. Neighbours, where the result must stay right: a way that gives a value already there beside one that builds it (`pick`), a value one arm keeps whole (`tag of`), and a record with a `mut` field, whose write is of the value itself (`tally of`)
+-- source: FR-COMP-047 point 5; docs/compiler/FINDINGS.md E60
+-- expect-output:
+--   125750
+--   625250
+--   500500
+--   376750
+--   625000
+--   397
+--   252000
+-- max-ms: 3000
+-- max-rss-mb: 100
+
+type Cut = cut_at: Int, cut_by: Int
+
+type Shape = Dot | Line Int | Box Int Int
+
+type Tag = Named String | Bare
+
+type Tally = mut tally_n: Int, tally_step: Int
+
+fn :: half Int => Maybe Int
+      half n =
+        | n % 2 == 0 => Some (n / 2)
+        | otherwise => Nothing
+
+fn :: halves Int Int => Int
+      halves 0 acc =  acc
+      halves n acc =  (half n) ->
+        | Some h => halves (n - 1) (acc + h)
+        | Nothing => halves (n - 1) (acc + 1)
+
+fn :: cut Int => Cut
+      cut n =
+        | n % 2 == 0 => Cut (n / 2) 1
+        | otherwise => Cut n 2
+
+fn :: cuts Int Int => Int
+      cuts 0 acc =  acc
+      cuts n acc =
+        c = cut n
+        cuts (n - 1) (acc + (cut_at c) * (cut_by c))
+
+fn :: shape of Int => Shape
+      shape of n =  (n % 3) ->
+        | 0 => Dot
+        | 1 => Line n
+        | otherwise => Box n 2
+
+fn :: shapes Int Int => Int
+      shapes 0 acc =  acc
+      shapes n acc =  (shape of n) ->
+        | Dot => shapes (n - 1) (acc + 1)
+        | Line k => shapes (n - 1) (acc + k)
+        | Box w h => shapes (n - 1) (acc + w * h)
+
+fn :: pick Int (Maybe Int) => Maybe Int
+      pick n kept =
+        | n % 4 == 0 => kept
+        | otherwise => Some n
+
+fn :: picks Int (Maybe Int) Int => Int
+      picks 0 _ acc =  acc
+      picks n kept acc =  (pick n kept) ->
+        | Some k => picks (n - 1) kept (acc + k)
+        | Nothing => picks (n - 1) kept (acc + 1000)
+
+fn :: tag of Int => Tag
+      tag of n =
+        | n % 2 == 0 => Named "even {n}"
+        | otherwise => Bare
+
+fn :: tags Int [Tag] Int => Int
+      tags 0 kept acc =  acc + (list len kept)
+      tags n kept acc =
+        t = tag of n
+        t ->
+          | Named s => tags (n - 1) ([t] :: kept) (acc + (str len s))
+          | Bare => tags (n - 1) kept acc
+
+fn :: tally of Int => Tally
+      tally of n =
+        | n % 2 == 0 => Tally n 1
+        | otherwise => Tally 0 2
+
+fn :: tallies Int Int => Int
+      tallies 0 acc =  acc
+      tallies n acc =
+        t = tally of n
+        t.tally_n = (tally_n t) + (tally_step t)
+        tallies (n - 1) (acc + (tally_n t))
+
+fn :: main => ()
+      main =
+        echo (halves 1000 0)
+        echo (cuts 1000 0)
+        echo (shapes 1000 0)
+        echo (picks 1000 (Some 7) 0)
+        echo (picks 1000 Nothing 0)
+        echo (tags 100 [] 0)
+        echo (tallies 1000 0)

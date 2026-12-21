@@ -601,13 +601,13 @@ fn :: entry declared (KeyMap String LlDeclare) EntryRow => KeyMap String LlDecla
 -- The symbols used and not held, each declared once, in the order first used. A symbol nothing
 -- declares is left to the link, which names it.
 fn :: declared once [String] (KeyMap String Bool) (KeyMap String LlDeclare) => [LlDeclare]
-      declared once used held table =  declares made (used fold (acc u => declare step acc table u) ([], held))
+      declared once used held table =  declares made (used fold (acc u => declared if new acc table u) ([], held))
 
 fn :: declares made ([A], KeyMap String Bool) => [A]
       declares made (out, _) =  out
 
-fn :: declare step ([LlDeclare], KeyMap String Bool) (KeyMap String LlDeclare) String => [LlDeclare] (KeyMap String Bool)
-      declare step (out, seen) table u =
+fn :: declared if new ([LlDeclare], KeyMap String Bool) (KeyMap String LlDeclare) String => [LlDeclare] (KeyMap String Bool)
+      declared if new (out, seen) table u =
         | text map has seen u => (out, seen)
         | otherwise => (out :: (maybe list (text map find table u)), text map put seen u True)
 
@@ -1178,8 +1178,8 @@ fn :: ins text Bool CallWidths (Reach => String) String LlIns => String
           | LlLoad k a off => (loads of p [a]) + (address text p (val text p 0 a) off) + "  %r{p} = load i64, ptr %g{p}, align 8" + nl + (slot stored "%r{p}" k)
           | LlStore a off v => (loads of p [a, v]) + (address text p (val text p 0 a) off) + "  store i64 {val text p 1 v}, ptr %g{p}, align 8" + nl
           | LlCall res c callee xs g => call text (width of call cw callee) p res c callee xs g
-          | LlLoadElem k el a off i r => (loads of p [i]) + (base text p a off) + (element text p el i (val text p 0 i)) + "  %e{p} = load {elem type el}, ptr %h{p}, align {elem align el}" + (meta r) + nl + (widened text p el "%e{p}" "%r{p}") + (slot stored "%r{p}" k)
-          | LlStoreElem el a off i v r => (loads of p [i, v]) + (base text p a off) + (element text p el i (val text p 0 i)) + (narrowed text p el (val text p 1 v) "%n{p}") + "  store {elem type el} %n{p}, ptr %h{p}, align {elem align el}" + (meta r) + nl
+          | LlLoadElem k el a off i r => (loads of p [i]) + (base text p a off) + (element text p el i (val text p 0 i)) + "  %e{p} = load {elem type el}, ptr %h{p}, align {elem align el}" + (meta r) + nl + (widened text el "%e{p}" "%r{p}") + (slot stored "%r{p}" k)
+          | LlStoreElem el a off i v r => (loads of p [i, v]) + (base text p a off) + (element text p el i (val text p 0 i)) + (narrowed text el (val text p 1 v) "%n{p}") + "  store {elem type el} %n{p}, ptr %h{p}, align {elem align el}" + (meta r) + nl
           | LlScalar k o el a b => (loads of p [a, b]) + (row text wide p o el (val text p 0 a) (val text p 1 b)) + (slot stored "%r{p}" k)
           | LlRecord k => "  %q{p} = inttoptr i64 {record self offset} to ptr addrspace(257)" + nl + "  %r{p} = load i64, ptr addrspace(257) %q{p}, align 8" + nl + (slot stored "%r{p}" k)
           | LlFrame k _ => "  %fw{p} = ptrtoint ptr %fb{k} to i64" + nl + (slot stored "%fw{p}" k)
@@ -1324,7 +1324,7 @@ fn :: each operand String (MElem, Int) (Int, LlLane) => String String
         et = elem type (first of pair l)
         x ->
           | LaneAt _ _ _ => ("", "%v{p}.{j}")
-          | LaneWord v => ((narrowed text p (first of pair l) (val text p j v) "%t{p}.{j}") + "  %si{p}.{j} = insertelement {vt} poison, {et} %t{p}.{j}, i32 0" + nl + "  %sp{p}.{j} = shufflevector {vt} %si{p}.{j}, {vt} poison, <{second of pair l} x i32> zeroinitializer" + nl, "%sp{p}.{j}")
+          | LaneWord v => ((narrowed text (first of pair l) (val text p j v) "%t{p}.{j}") + "  %si{p}.{j} = insertelement {vt} poison, {et} %t{p}.{j}, i32 0" + nl + "  %sp{p}.{j} = shufflevector {vt} %si{p}.{j}, {vt} poison, <{second of pair l} x i32> zeroinitializer" + nl, "%sp{p}.{j}")
 
 -- A row of the table of scalar operations at each lane: on the vectors where LLVM has the operation
 -- on them (a shift and a rotation count modulo the width, as `row text` does); else lane by lane,
@@ -1374,7 +1374,7 @@ fn :: lane row text Bool String (MElem, Int) ScalarOp String String Int => Strin
         el = first of pair l
         vt = vector type l
         q = "{p}x{i}"
-        "  %ea{q} = extractelement {vt} {a}, i32 {i}" + nl + (widened text q el "%ea{q}" "%wa{q}") + "  %eb{q} = extractelement {vt} {b}, i32 {i}" + nl + (widened text q el "%eb{q}" "%wb{q}") + (row text wide q r el "%wa{q}" "%wb{q}") + (narrowed text q el "%r{q}" "%n{q}")
+        "  %ea{q} = extractelement {vt} {a}, i32 {i}" + nl + (widened text el "%ea{q}" "%wa{q}") + "  %eb{q} = extractelement {vt} {b}, i32 {i}" + nl + (widened text el "%eb{q}" "%wb{q}") + (row text wide q r el "%wa{q}" "%wb{q}") + (narrowed text el "%r{q}" "%n{q}")
 
 -- The same number in every lane, as a constant of the vector type.
 fn :: lanes constant (MElem, Int) Int => String
@@ -1388,7 +1388,7 @@ fn :: cut text String (MElem, Int) LlLane => String
         vt = vector type l
         x ->
           | LaneAt _ _ g => "  %r{p} = {width cast (first of pair g) (first of pair l)} {vector type g} %v{p}.0 to {vt}" + nl
-          | LaneWord v => (narrowed text p (first of pair l) (val text p 0 v) "%t{p}.0") + "  %si{p}.0 = insertelement {vt} poison, {elem type (first of pair l)} %t{p}.0, i32 0" + nl + "  %r{p} = shufflevector {vt} %si{p}.0, {vt} poison, <{second of pair l} x i32> zeroinitializer" + nl
+          | LaneWord v => (narrowed text (first of pair l) (val text p 0 v) "%t{p}.0") + "  %si{p}.0 = insertelement {vt} poison, {elem type (first of pair l)} %t{p}.0, i32 0" + nl + "  %r{p} = shufflevector {vt} %si{p}.0, {vt} poison, <{second of pair l} x i32> zeroinitializer" + nl
 
 fn :: width cast MElem MElem => String
       width cast from to =
@@ -1405,7 +1405,7 @@ fn :: given text String (MElem, Int) [LlLane] => String
         keys = (with places xs) map (ix => lane key p ix)
         seen = given words keys
         named = (with places xs) fold (acc ix => text map put first acc (lane key p ix) (lane text p (place index ix) (place item ix))) MapEmpty
-        cuts = (with places (gw_words seen)) map (jw => narrowed text p el (text map get named (place item jw) "poison") "%t{p}.{place index jw}")
+        cuts = (with places (gw_words seen)) map (jw => narrowed text el (text map get named (place item jw) "poison") "%t{p}.{place index jw}")
         (join str tree cuts) + (lanes built p l (keys map (k => "%t{p}.{text map get (gw_at seen) k 0}")))
 
 -- What a lane given holds, as a text equal for equal words: a slot by its number, a number by its
@@ -1530,8 +1530,8 @@ fn :: elem narrow MElem => Bool
         | ElemCounted _ => False
 
 -- x, of the type of the kind, as the word of an element: extended with its sign or with zeros.
-fn :: widened text String MElem String String => String
-      widened text p el x out =
+fn :: widened text MElem String String => String
+      widened text el x out =
         nl = char from code 10
         el ->
           | ElemWord n True and n < 8 => "  {out} = sext i{8 * n} {x} to i64" + nl
@@ -1541,8 +1541,8 @@ fn :: widened text String MElem String String => String
           | ElemCounted _ => "  {out} = add i64 {x}, 0" + nl
 
 -- The word x of an element as the type of its kind.
-fn :: narrowed text String MElem String String => String
-      narrowed text p el x out =
+fn :: narrowed text MElem String String => String
+      narrowed text el x out =
         nl = char from code 10
         | elem narrow el => "  {out} = trunc i64 {x} to {elem type el}" + nl
         | otherwise => "  {out} = add i64 {x}, 0" + nl
@@ -1557,25 +1557,25 @@ fn :: row text Bool String ScalarOp MElem String String => String
         nl = char from code 10
         ty = elem type el
         w = kind width el
-        ins = (narrowed text p el a "%a{p}") + (narrowed text p el b "%b{p}")
+        ins = (narrowed text el a "%a{p}") + (narrowed text el b "%b{p}")
         el ->
           | ElemReal => real row text p o a b
           | ElemCounted _ => "  %r{p} = add i64 0, 0" + nl
           | ElemWord _ _ => o ->
-            | SAdd => ins + "  %w{p} = add {ty} %a{p}, %b{p}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SSub => ins + "  %w{p} = sub {ty} %a{p}, %b{p}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SMul => ins + "  %w{p} = mul {ty} %a{p}, %b{p}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SAnd => ins + "  %w{p} = and {ty} %a{p}, %b{p}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SOr => ins + "  %w{p} = or {ty} %a{p}, %b{p}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SXor => ins + "  %w{p} = xor {ty} %a{p}, %b{p}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SNot => ins + "  %w{p} = xor {ty} %a{p}, -1" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SShl => ins + "  %m{p} = and {ty} %b{p}, {w - 1}" + nl + "  %w{p} = shl {ty} %a{p}, %m{p}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SShr => ins + "  %m{p} = and {ty} %b{p}, {w - 1}" + nl + "  %w{p} = lshr {ty} %a{p}, %m{p}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SRotl => ins + "  %w{p} = call {ty} @llvm.fshl.{ty}({ty} %a{p}, {ty} %a{p}, {ty} %b{p})" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SRotr => ins + "  %w{p} = call {ty} @llvm.fshr.{ty}({ty} %a{p}, {ty} %a{p}, {ty} %b{p})" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SMulHi => ins + "  %x{p} = zext {ty} %a{p} to i{2 * w}" + nl + "  %y{p} = zext {ty} %b{p} to i{2 * w}" + nl + "  %z{p} = mul i{2 * w} %x{p}, %y{p}" + nl + "  %h{p} = lshr i{2 * w} %z{p}, {w}" + nl + "  %w{p} = trunc i{2 * w} %h{p} to {ty}" + nl + (widened text p el "%w{p}" "%r{p}")
-            | SClMul => ins + (carryless text wide p el False) + (widened text p el "%w{p}" "%r{p}")
-            | SClMulHi => ins + (carryless text wide p el True) + (widened text p el "%w{p}" "%r{p}")
+            | SAdd => ins + "  %w{p} = add {ty} %a{p}, %b{p}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SSub => ins + "  %w{p} = sub {ty} %a{p}, %b{p}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SMul => ins + "  %w{p} = mul {ty} %a{p}, %b{p}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SAnd => ins + "  %w{p} = and {ty} %a{p}, %b{p}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SOr => ins + "  %w{p} = or {ty} %a{p}, %b{p}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SXor => ins + "  %w{p} = xor {ty} %a{p}, %b{p}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SNot => ins + "  %w{p} = xor {ty} %a{p}, -1" + nl + (widened text el "%w{p}" "%r{p}")
+            | SShl => ins + "  %m{p} = and {ty} %b{p}, {w - 1}" + nl + "  %w{p} = shl {ty} %a{p}, %m{p}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SShr => ins + "  %m{p} = and {ty} %b{p}, {w - 1}" + nl + "  %w{p} = lshr {ty} %a{p}, %m{p}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SRotl => ins + "  %w{p} = call {ty} @llvm.fshl.{ty}({ty} %a{p}, {ty} %a{p}, {ty} %b{p})" + nl + (widened text el "%w{p}" "%r{p}")
+            | SRotr => ins + "  %w{p} = call {ty} @llvm.fshr.{ty}({ty} %a{p}, {ty} %a{p}, {ty} %b{p})" + nl + (widened text el "%w{p}" "%r{p}")
+            | SMulHi => ins + "  %x{p} = zext {ty} %a{p} to i{2 * w}" + nl + "  %y{p} = zext {ty} %b{p} to i{2 * w}" + nl + "  %z{p} = mul i{2 * w} %x{p}, %y{p}" + nl + "  %h{p} = lshr i{2 * w} %z{p}, {w}" + nl + "  %w{p} = trunc i{2 * w} %h{p} to {ty}" + nl + (widened text el "%w{p}" "%r{p}")
+            | SClMul => ins + (carryless text wide p el False) + (widened text el "%w{p}" "%r{p}")
+            | SClMulHi => ins + (carryless text wide p el True) + (widened text el "%w{p}" "%r{p}")
             | SDiv => (divided text p a b "sdiv" True) + (fit text p el)
             | SRem => (divided text p a b "srem" False) + (fit text p el)
             | SOrder k => "  %c{p} = icmp {order word k} i64 {a}, {b}" + nl + "  %r{p} = zext i1 %c{p} to i64" + nl
@@ -1612,7 +1612,7 @@ fn :: minus text String Bool => String
 fn :: fit text String MElem => String
       fit text p el =
         nl = char from code 10
-        | elem narrow el => "  %t{p} = trunc i64 %w{p} to {elem type el}" + nl + (widened text p el "%t{p}" "%r{p}")
+        | elem narrow el => "  %t{p} = trunc i64 %w{p} to {elem type el}" + nl + (widened text el "%t{p}" "%r{p}")
         | otherwise => "  %r{p} = add i64 %w{p}, 0" + nl
 
 -- The product with no carries of `%a` and `%b` into `%w`, of the type of the kind: by the instruction

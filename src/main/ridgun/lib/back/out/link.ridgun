@@ -71,10 +71,10 @@ fn :: ranked places Int Object Int => [(Int, (Int, ObjSection))]
       ranked places o ob r =  ((with places (obj_sections ob)) filter (ks => kind rank (os_kind (place item ks)) == r)) map (ks => (o, ks))
 
 fn :: sections laid [(Int, (Int, ObjSection))] Int [Placed] => [Placed]
-      sections laid [] _ acc =  acc
+      sections laid [] _ acc =  list reverse acc
       sections laid ((o, (k, s)):rest) next acc =
         here = aligned up next (os_align s)
-        sections laid rest (here + (section size s)) (acc :: [Placed o k s here])
+        sections laid rest (here + (section size s)) ([Placed o k s here] :: acc)
 
 -- The address of every name the objects define, how many objects define each, and each name put
 -- in a section its object does not have, said.
@@ -189,11 +189,11 @@ fn :: target address Int (KeyMap String Int) (KeyMap String Int) RelTarget => Ma
 
 -- The bytes from `next` on: zeros up to each section, then its bytes with the addresses written.
 fn :: image bytes [Placed] Int (KeyMap Int Int) [[Int]] => [Int]
-      image bytes [] _ _ acc =  list concat acc
+      image bytes [] _ _ acc =  list concat (list reverse acc)
       image bytes (p:rest) next ws acc =
         gap = zero bytes ((pl_at p) - next)
         own = (with places (os_bytes (pl_sec p))) map (ib => key map get ws ((pl_at p) + (place index ib)) (place item ib))
-        image bytes rest ((pl_at p) + (list len own)) ws (acc :: [gap, own])
+        image bytes rest ((pl_at p) + (list len own)) ws ([own, gap] :: acc)
 
 fn :: zero bytes Int => [Int]
       zero bytes n =  (int range 0 n []) map (_ => 0)

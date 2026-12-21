@@ -111,7 +111,7 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `par lines of` | 659 | The lines of an item of `||` lines. | 1.1.68.83 |
 | `split par` | 665 | The items before the `||` lines a row ends with, and those lines; the row and none when it ends with none (spec: `|| expr -> var` after the value that reads them). | 1.1.68.83 |
 | `par last` | 670 | The same, from the last item of the row. | 1.1.68.83 |
-| `Assign` | 668 | How a value is given its place: new locals, `mut x`, the new value of a local bound with `mut`, a local bound without it (said), the field of a record in a local. | 1.1.68.83 |
+| `Assign` | 680 | How a value is given its place: new locals, `mut x`, the new value of a local bound with `mut`, a local bound without it (said), the field of a record in a local. | 1.1.68.83 |
 | `assign form` | 682 | The place the left side of `=`, or the word after the last pipe of a line, gives (spec: immutable by default; FR-COMP-031, mutable fields). | 1.1.68.83 |
 | `mutable sub` | 693 | `mut a_i` where `a_i` is a subscript: the subscript, which `assign form` says (`MutableSubscript`). | 1.1.68.98, FR-COMP-031 point 16 |
 | `is mutable word` | 699 | Whether a node is the word `mut`. |   |
@@ -132,14 +132,14 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `row of items` | 793 | Items as one row, from the start of the first to the end of the last; at the place of the statement when there is none. | 1.1.68.74 |
 | `apply` | 801 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. | 1.1.68.74 |
 | `called value` | 805 | The value of a head alone. | 1.1.68.74 |
-| `Binding` | 801 | The words a group of patterns binds (of a clause, an alternative, a lambda), the locals the group sees, those around it and its own, and the place the group stands (`BindPlace`). | 1.1.68.81; 1.1.68.116: `binding_place` |
-| `BindPlace` | 805 | Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters of a lambda, the left of `=`, the names of the lines of `||`; what is said of a keyword bound there names it. | 1.1.68.116 |
+| `Binding` | 813 | The words a group of patterns binds (of a clause, an alternative, a lambda), the locals the group sees, those around it and its own, and the place the group stands (`BindPlace`). | 1.1.68.81; 1.1.68.116: `binding_place` |
+| `BindPlace` | 817 | Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters of a lambda, the left of `=`, the names of the lines of `||`; what is said of a keyword bound there names it. | 1.1.68.116 |
 | `place words` | 820 | The place of a group as what is said of a word bound there says it. | 1.1.68.116 |
 | `keyword bound` | 827 | What is said of a word that names nothing, bound at a place (`nothing named`). | 1.1.68.116 |
 | `mutable checked` | 831 | The word `mut` binds: said when it names nothing (`mut otherwise = 1`); true when it names a local. | 1.1.68.116 |
 | `binding at` | 837 | The words bound nowhere yet, for a group at a place: every reading of a group of patterns starts here. | 1.1.68.116 |
-| `Bound` | 829 | A pattern read, and the words bound once it is read. | 1.1.68.81 |
-| `Bounds` | 832 | The patterns of a group read so far, the last first, and the words bound by them. | 1.1.68.81 |
+| `Bound` | 841 | A pattern read, and the words bound once it is read. | 1.1.68.81 |
+| `Bounds` | 844 | The patterns of a group read so far, the last first, and the words bound by them. | 1.1.68.81 |
 | `bounds read` | 850 | Items read one after another into patterns, each with the binding those before it left; every item read, the diagnostics in their order. The one combiner of a group of patterns (a clause, a tuple, a list, the holes of a constructor, the sizes of a shape, the left of `=`, the parameters of a lambda). | E469: the patterns grow at the end of a list held once, in the order written; before, each pattern was put in front of the list kept in the record, which copied it whole at each item, and `bounds pats` turned it round at the end |
 | `bounds grown` | 853 | The walk of `bounds read`: the patterns so far, the binding and the diagnostics, each its own accumulator. | E469 |
 | `bound joined` | 857 | One pattern read put at the end of the patterns, its binding and its diagnostics passed on. | E469 |

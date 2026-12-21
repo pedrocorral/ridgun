@@ -263,7 +263,7 @@ fn :: calls round MName MBody => Bool
 fn :: turn tried Widening MFn RoundParts [MAtom] => Maybe MFn
       turn tried w f rp xs =
         ls = (rp_before rp) :: (rp_made rp)
-        (all given ((zipped (mfn_params f) xs) map (qx => row step ls qx))) ->
+        (all given ((zipped (mfn_params f) xs) map (qx => param by row ls qx))) ->
           | Some steps and writes apart ls => (count left f rp (zipped (mfn_params f) steps), turn width w ls steps f) ->
             | (Some left, g) and g > 1 => turn written (w with wd_rows = g) f ls steps left
             | otherwise => Nothing
@@ -271,13 +271,13 @@ fn :: turn tried Widening MFn RoundParts [MAtom] => Maybe MFn
 
 -- What a parameter is from one row to the next, by what the call of the round gives it: itself, or
 -- an add or a take away of it and one.
-fn :: row step [TurnLine] ((MPlace, MType), MAtom) => Maybe RowStep
-      row step made qx =
+fn :: param by row [TurnLine] ((MPlace, MType), MAtom) => Maybe RowStep
+      param by row made qx =
         q = place of held (first of pair qx)
         (second of pair qx) ->
           | Var y and y == q => Some StaysSame
           | Var y and word number (second of pair (first of pair qx)) => (made filter (l => (line_place l) == y)) ->
-            | (l:_) => counter step q (line_rhs l)
+            | (l:_) => counter moves q (line_rhs l)
             | [] => Nothing
           | otherwise => Nothing
 
@@ -286,8 +286,8 @@ fn :: word number MType => Bool
         | WordInt => True
         | otherwise => False
 
-fn :: counter step MPlace MRhs => Maybe RowStep
-      counter step q r =  r ->
+fn :: counter moves MPlace MRhs => Maybe RowStep
+      counter moves q r =  r ->
         | Prim (RowOp k cs) ((Var z):(Num one):[]) and z == q and one == 1 and row moves k => Some (MovesByOne k cs)
         | otherwise => Nothing
 

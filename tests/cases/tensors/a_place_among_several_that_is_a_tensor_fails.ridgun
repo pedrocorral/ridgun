@@ -1,4 +1,5 @@
 -- @tests TS-COMP-031
+-- aspect: errors
 -- case: a tensor given as one place of a tensor of two axes is a compile error: its elements give places to a tensor of one axis only
 -- source: FR-COMP-031 point 14
 -- expect-build-error: a place among several is one whole number, and this one is a tensor

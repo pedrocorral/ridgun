@@ -69,10 +69,10 @@ fn :: sets reached MProgram RTarget ([FeatureMask] => Bool) MFn => [[FeatureMask
 -- operation so reached, in its portable definition or in any of its variants; each once, in the
 -- order they are reached.
 fn :: operations reached MProgram [MName] [MName] => [MName]
-      operations reached _ [] seen =  seen
+      operations reached _ [] seen =  list reverse seen
       operations reached p (m:rest) seen =
         | list contains seen m or not (is operation p m) => operations reached p rest seen
-        | otherwise => operations reached p (rest :: (flat (((named fn p m) :: (variant fns p m)) map (g => callees (mfn_body g))))) (seen :: [m])
+        | otherwise => operations reached p (rest :: (flat (((named fn p m) :: (variant fns p m)) map (g => callees (mfn_body g))))) ([m] :: seen)
 
 -- Whether a name is an operation: the portable definition or a variant of an `arch` function.
 fn :: is operation MProgram MName => Bool
@@ -94,10 +94,10 @@ fn :: variant sets MProgram ([FeatureMask] => Bool) MName => [[FeatureMask]]
       variant sets p turns m =  flat ((variant fns p m) map (v => ((forms widened v) filter turns) :: (variant needs v)))
 
 fn :: sets chosen [[FeatureMask]] [[FeatureMask]] => [[FeatureMask]]
-      sets chosen [] kept =  kept
+      sets chosen [] kept =  list reverse kept
       sets chosen (fs:rest) kept =
         | list any kept (ks => needs within ks fs) => sets chosen rest kept
-        | otherwise => sets chosen rest (kept :: [fs])
+        | otherwise => sets chosen rest ([fs] :: kept)
 
 -- A round with its sets: as it is with one set or none; else a copy for each set, added to the
 -- program, and the round the choice of them.

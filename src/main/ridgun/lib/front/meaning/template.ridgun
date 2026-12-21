@@ -575,15 +575,18 @@ fn :: along word Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
 -- later word it would read the same call again.
 fn :: along hole Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
       along hole t n it rest i words fills acc =  (node_hole (node of (trie_templates t) n)) ->
-        | Some h => packed operands t h ([it] :: rest) i 0 words fills (along operand t h it rest i words fills acc)
+        | Some h and plain operand it => packed operands t h rest i 1 words fills (along operand t h it rest i words fills acc)
+        | Some h => along operand t h it rest i words fills acc
         | Nothing => acc
 
 -- A hole that takes several operands: from item i, k of them so far, each a value or a local, up to
 -- a word that ends the hole at node h (`node_packs`); one is read as the operand of any hole.
+-- `items`: those after the k. The item in hand is never put back in front of them: a list with a
+-- new first element is a copy, and a row of n names would make n of them.
 fn :: packed operands Trie Int [Item] Int Int Int [Fill] [Reading] => [Reading]
-      packed operands t h items i k words fills acc =  (list drop items k) ->
-        | ((Bare w False):_) and k > 1 and text map has (node_packs (node of (trie_templates t) h)) w => walk t h (list drop items k) (i + k) words ([FillPack i k] :: fills) acc
-        | (it:_) and plain operand it => packed operands t h items i (k + 1) words fills acc
+      packed operands t h items i k words fills acc =  (items) ->
+        | ((Bare w False):_) and k > 1 and text map has (node_packs (node of (trie_templates t) h)) w => walk t h items (i + k) words ([FillPack i k] :: fills) acc
+        | (it:rest) and plain operand it => packed operands t h rest i (k + 1) words fills acc
         | otherwise => acc
 
 fn :: plain operand Item => Bool
@@ -599,7 +602,7 @@ fn :: along operand Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
           | True => fill made t h (FillItem i) rest (i + 1) words fills acc
           | False => acc
         | i == 0 => one
-        | otherwise => (spelled fills t ([Bare w local] :: rest) i) fold (rs sp => along spelled t h sp words fills rs) one
+        | otherwise => (spelled fills t w local rest i) fold (rs sp => along spelled t h sp words fills rs) one
 
 -- A hole filled, its fill ending before item j, at node h after the hole: where no symbol ends at h,
 -- the call is not whole, so a name written next that takes a value written before it takes the
@@ -647,26 +650,29 @@ type Spelled = spelled_fill: Fill, spelled_rest: [Item], spelled_next: Int
 fn :: along spelled Trie Int Spelled Int [Fill] [Reading] => [Reading]
       along spelled t h (Spelled f rest j) words fills acc =  fill made t h f rest j words fills acc
 
--- The fills of a name written whole from item `from`: for each run of its words that has a word not
+-- The fills of a name written whole from item `from`, the word `w` (`local`: one of the locals),
+-- with the items after it: for each run of its words that has a word not
 -- a local (ADR-0031 rules 1 and 3, as `own word`), when the item after them can be an operand, the
 -- calls of that name with its operands (FR-COMP-014 point 1: a name at the head of its call takes
 -- the operands after it, `plus double 3 4` is `plus (double 3) 4`); else, or when it takes none,
 -- the name as a value, of no operand or with its operands open (design 10 §1, `xs map to upper`;
 -- ASSUMPTIONS A87).
-fn :: spelled fills Trie [Item] Int => [Spelled]
-      spelled fills t items from =  (spelled paths t names root items from from False []) fold (acc p => spelled path fills t p from acc) []
+fn :: spelled fills Trie String Bool [Item] Int => [Spelled]
+      spelled fills t w local rest from =  (text map find (node_words (node of (trie_templates t) names root)) w) ->
+        | Some child => (spelled paths t child rest (from + 1) (not local) []) fold (acc p => spelled path fills t p from acc) []
+        | Nothing => []
 
 -- A run of words of a name: the node after them, the items after them and the item they end before.
 type WordPath = path_node: Int, path_items: [Item], path_next: Int
 
-fn :: spelled paths Trie Int [Item] Int Int Bool [WordPath] => [WordPath]
-      spelled paths t n items from j own acc =
-        here = (own and j > from) ->
+fn :: spelled paths Trie Int [Item] Int Bool [WordPath] => [WordPath]
+      spelled paths t n items j own acc =
+        here = (own) ->
           | True => [WordPath n items j] :: acc
           | False => acc
         (items) ->
           | ((Bare w local):rest) => (text map find (node_words (node of (trie_templates t) n)) w) ->
-            | Some child => spelled paths t child rest from (j + 1) (own or (not local)) here
+            | Some child => spelled paths t child rest (j + 1) (own or (not local)) here
             | Nothing => here
           | otherwise => here
 

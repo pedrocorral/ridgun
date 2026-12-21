@@ -755,10 +755,10 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
 
 fn :: lent takes [MAtom] [CallTake] [MPlace] [CallTake] => [CallTake] [MPlace]
       lent takes xs ts incs acc =  (xs, ts) ->
-        | ((Var v:rest), (OperandGiven:more)) and list contains incs v => lent takes rest more (without once incs v) (acc :: [OperandLent])
-        | ((_:rest), (t:more)) => lent takes rest more incs (acc :: [t])
-        | (_, []) => (acc, incs)
-        | ([], (_:_)) => (acc :: ts, incs)
+        | ((Var v:rest), (OperandGiven:more)) and list contains incs v => lent takes rest more (without once incs v) ([OperandLent] :: acc)
+        | ((_:rest), (t:more)) => lent takes rest more incs ([t] :: acc)
+        | (_, []) => (list reverse acc, incs)
+        | ([], (_:_)) => ((list reverse acc) :: ts, incs)
 
 fn :: holders added [MPlace] Places => [MPlace]
       holders added ks movers =  first of pair (ks fold (acc v => holder once acc v) ([], movers))

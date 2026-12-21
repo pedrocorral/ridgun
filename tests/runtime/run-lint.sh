@@ -62,11 +62,11 @@ held() {  # held <name> <highest allowed> <pattern>
   elif [ "$c" -lt "$2" ]; then ok "$1: $c (its line is $2: lower the line to $c)"
   else ok "$1: $c"; fi
 }
-held "cycles of modules (S1, FINDINGS E69)" 3 'import each other \(S1: a cycle\)$'
-held "names that say no thing (F5)" 179 '^breaks rule F5 '
-held "values no clause reads (F6)" 17 '^breaks rule F6 '
-held "lists made longer at their end (A3)" 268 '^breaks rule A3 '
-held "texts of a program outside a table (D8)" 53 '^breaks rule D8 '
+held "cycles of modules (S1, FINDINGS E69)" 0 'import each other \(S1: a cycle\)$'
+held "names that say no thing (F5)" 0 '^breaks rule F5 '
+held "values no clause reads (F6)" 0 '^breaks rule F6 '
+held "lists made longer at their end (A3)" 1 '^breaks rule A3 '
+held "texts of a program outside a table (D8)" 3 '^breaks rule D8 '
 held "parts of level 1 that import the language (F3, FINDINGS E76)" 1 '^breaks rule F3 '
 
 # errors

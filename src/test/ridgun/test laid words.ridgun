@@ -17,7 +17,7 @@
 -- when no value is made); a call through a value and a map (`map call`); slots that share a number
 -- (E391, `scan painted`); the slot of the copy of a tensor set before its test (E358, `into
 -- before`); the checks of a loop (`value place checked`, `level place`); the start and the end of a
--- fold (`fold start`, `out after`); a sum tested once on its result and a value lent (E398, `int
+-- fold (`fold start`, `out closed`); a sum tested once on its result and a value lent (E398, `int
 -- pair`, `lent incs`); a product (`halves out`) and a division (`untagged words`); two Reals found
 -- blocks before their headers are read (E352) and let go once read (E399); a member of a union
 -- told by its kind (E348); a place defined on two paths has one slot (E344, `place numbered`); a
@@ -303,11 +303,11 @@ fn :: last text place String String Int Int => Int
 -- The steps of a place and the blocks a write misses (16 R14), by value.
 fn :: steps checked => Int
       steps checked =
-        a = check (unit step [WholeOf 0, WholeOf 1] 1) "the last axis gone along whole moves its place by one element"
-        b = check (not (unit step [WholeOf 0, WholeOf 1] 0)) "an axis before the last moves its place by the size of the last"
-        c = check (not (unit step [WholeOf 1, WholeOf 1] 1)) "an index two axes go along moves its place by more than one element"
-        d = check (not (unit step [WholeOf 0, FixedAt (Num 2)] 0)) "a fixed last place leaves no axis that moves by one element"
-        e = check (unit step [FixedAt (Num 1), PartFrom 0 (Num 2)] 0) "a part of the last axis moves its place by one element"
+        a = check (goes by one [WholeOf 0, WholeOf 1] 1) "the last axis gone along whole moves its place by one element"
+        b = check (not (goes by one [WholeOf 0, WholeOf 1] 0)) "an axis before the last moves its place by the size of the last"
+        c = check (not (goes by one [WholeOf 1, WholeOf 1] 1)) "an index two axes go along moves its place by more than one element"
+        d = check (not (goes by one [WholeOf 0, FixedAt (Num 2)] 0)) "a fixed last place leaves no axis that moves by one element"
+        e = check (goes by one [FixedAt (Num 1), PartFrom 0 (Num 2)] 0) "a part of the last axis moves its place by one element"
         f = check (write misses Fresh (Num 1) and write misses Number (Num 1)) "a new tensor and one number are no block a read is"
         g = check (write misses (Into (Num 1) [Num 2]) (Num 2) and not (write misses (Into (Num 1) []) (Num 2))) "a tensor written where it lies misses a read only of a tensor it was made apart from"
         h = check (write misses (Renew Sole (Num 1)) (Num 2) and not (write misses (Renew Sole (Num 1)) (Num 1))) "the block taken at its last use is no other tensor's, but is its own"
@@ -349,7 +349,7 @@ fn :: main => ()
         e28 = shows "9" (small guarded) " <u s24 () else (rt index_outside [])" "an index given by a value is checked against the count of its tensor, read once before the loop (value place checked, CountOf)"
         e29 = shows "9" (small guarded) "if s12 == 1 () else (rt shapes_differ [])" "the axes of a tensor are checked against those its place gives it, read in place (place checked, axes count)"
         e30 = shows "9" (small folds) "s0 = -9223372036854775808; s8 = 0; block b93 (repeat b94 (" "the largest starts at the smallest number (fold start)"
-        e31 = shows "9" (small folds) "if s4 == 0 (s0 = 0) else ()" "the largest of no element is 0 (out after)"
+        e31 = shows "9" (small folds) "if s4 == 0 (s0 = 0) else ()" "the largest of no element is 0 (out closed)"
         e32 = shows "9" (small lent) "if s3 < 0 (s3 = and s0 1; if s3 == 0 (rt value_inc [s0]) else (); s3 = rt + [s0 3]) else (s3 = s2)" "a sum tests once on its result; a value read again is lent to the entry, its holder made on that path (E398, int pair, lent incs)"
         e33 = shows "9" (small opened) "s2 = add s0 s1; s3 = xor s0 s2; s1 = xor s1 s2; s3 = and s3 s1;" "a sum is made on the words first, then one test (int pair)"
         e34 = shows "9" (small fielded) "s4 = add s2 2147483648; s4 = shr s4 32" "a product tests that both halves fit 31 bits (halves out)"

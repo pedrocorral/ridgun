@@ -281,7 +281,7 @@ fn :: size patterns SSizes Binding => Out Bounds
 fn :: wild patterns Span Int [NPat] => [NPat]
       wild patterns at n acc =
         | n == 0 => acc
-        | otherwise => wild patterns at (n - 1) (acc :: [NPat at PWild])
+        | otherwise => wild patterns at (n - 1) ([NPat at PWild] :: acc)
 
 -- The pattern of the tensor itself: none, or one word after the shape form.
 fn :: tensor itself NPat [SExpr] Binding Env => Out Bound
@@ -953,13 +953,34 @@ fn :: not imported Part Item [Part] [Item] Env => Out Segment
         t = program trie (trie_templates (env_trie env)) (env_rows env)
         (readings from t i is) ->
           | [] => lead in scope [] p i ps is env
-          | rs => faults (arrives not (with words rs (most words rs 0)) t (part span p) env) (Segment (NExpr (part span p) 0 NError) [] [])
+          | rs => faults (arrives not (with words rs (most words rs 0)) t p ps env) (Segment (NExpr (part span p) 0 NError) [] [])
 
-fn :: arrives not [Reading] Trie Span Env => [Diag]
-      arrives not (r:_) t at env =  (seen ends t (end r)) ->
-        | (x:_) => [error at ErrVisibility at "" "'{placed words (env_rows env) x}' is in a module this one does not import: import that module, or the module you import must offer it with 'export'"]
-        | [] => [ice "reader" at "a reading of the program ends on no declaration"]
-      arrives not [] _ at _ =  [ice "reader" at "words read by the program have no reading"]
+fn :: arrives not [Reading] Trie Part [Part] Env => [Diag]
+      arrives not (r:_) t p ps env =  (names read r) filter (n => not (sees end (env_trie env) (named_end n))) ->
+        | (n:_) => names unseen (seen ends t (named_end n)) (part span (nth part p ps (named_at n))) env
+        | [] => [ice "reader" (part span p) "a reading the scope does not have reads only names it sees"]
+      arrives not [] _ p _ _ =  [ice "reader" (part span p) "words read by the program have no reading"]
+
+fn :: names unseen [Placed] Span Env => [Diag]
+      names unseen (x:_) at env =  [error at ErrVisibility at "" "'{placed words (env_rows env) x}' is in a module this one does not import: import that module, or the module you import must offer it with 'export'"]
+      names unseen [] at _ =  [ice "reader" at "a reading of the program ends on no declaration"]
+
+-- A name a reading reads: the place of its first part, from 0, and where its words end.
+type NameRead = named_at: Int, named_end: TrieEnd
+
+-- The names a reading reads, in the order they are written: its own, then those in its holes.
+fn :: names read Reading => [NameRead]
+      names read r =  [NameRead 0 (end r)] :: (names filling (fills r))
+
+fn :: names filling [Fill] => [NameRead]
+      names filling fs =  fs fold (acc f => acc :: (name filling f)) []
+
+fn :: name filling Fill => [NameRead]
+      name filling (FillItem _) =  []
+      name filling (FillName i _ e _) =  [NameRead i e]
+      name filling (FillPack _ _) =  []
+      name filling (FillRest _) =  []
+      name filling (FillCall i _ e fs) =  [NameRead i e] :: (names filling fs)
 
 -- After the words of a module, the reading from the part that follows them, in the trie of that
 -- module: a name of the module from its first word (rule 4), or the operator of the module after
@@ -991,7 +1012,7 @@ fn :: read lead Lead Lookup Part [Part] [Item] Env => Out Segment
 -- read in the trie of that module from its last piece, as at the head of a segment (ADR-0028
 -- rule 4; FR-COMP-014 point 2: the value is the first operand of the name).
 fn :: chained Segment Env => Out Segment
-      chained (Segment v parts items) env =  (module path after parts env, items) ->
+      chained (Segment v parts items) env =  (module path of parts parts env, items) ->
         | (Some h, (_:later)) => subject in module h (readings from (lookup_trie (path_in h)) Value ([Bare (path_last h) False] :: later)) (Segment v parts items) env
         | otherwise => subject in scope (Segment v parts items) env
 

@@ -50,7 +50,7 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `operand links` | 385 | The link names that a list of operands refer to. |
 | `operand link` | 388 | The link name an operand takes the address of, if any. |
 | `packed parts` | 394 | Groups the strongly connected components of the call graph into parts of the program, cutting at pseudo-random function names. |
-| `part step` | 397 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
+| `component packed` | 397 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
 | `part cut` | 402 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
 | `ends part` | 407 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
 | `part weight` | 416 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |

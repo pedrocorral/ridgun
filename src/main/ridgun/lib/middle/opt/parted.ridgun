@@ -1,0 +1,246 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/parted.ridgun
+-- Stage 8 (16 R6, FR-COMP-047 point 5): a value made before a join and only taken apart after it is
+-- not made. A join several jumps reach, whose code begins with a choice on a parameter, or only
+-- reads the parts of one, is written as its ways: one join for each arm of the choice (one, with no
+-- choice), given the parts it reads in place of the value. A jump that gives a value built in view
+-- goes to the way of its constructor with the atoms the value was built with; a jump that gives any
+-- other value goes to the join, whose code is then the choice alone, each arm reading the parts and
+-- going to its way. So no code is written twice and nothing is asked that the build knows. The
+-- value itself, read by nobody then, leaves with the values nobody reads (`unused values`).
+-- What it does not reach: a choice after other statements of the join, since each jump would need
+-- those statements before the arm it goes to; the value is made there.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: parted
+
+import common.id
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.opt.callgraph
+import middle.opt.identities
+
+-- A value built in view: its constructor (none for a tuple) and the atoms it was built with.
+type BuiltValue = BuiltValue (Maybe Sym) [MAtom]
+
+-- A part a way is given: the place and the type it is read at, its shape and its number.
+type PartGiven = pg_place: MPlace, pg_type: MType, pg_shape: PartShape, pg_number: Int
+
+-- A way of a join: the constructor its arm tests (none for the arm of every other value, and for
+-- the code of a join with no choice), the label its code is at, the atoms a jump there gives, over
+-- the parameters of the join and the parts, and those parts.
+type WayTaken = wt_test: Maybe Sym, wt_label: Label, wt_atoms: [MAtom], wt_parts: [PartGiven]
+
+-- A join made for a way: its label, its parameters, its code.
+type WayJoin = WayJoin Label [(MPlace, MType)] MBody
+
+-- A join written as its ways: the number of the parameter taken apart, the parameters, the ways.
+type PartedJoin = pj_number: Int, pj_params: [MPlace], pj_ways: [WayTaken]
+
+-- What is known in a function: the atoms each jump gives its label, the places a value is built at,
+-- the type of each place (one in the whole function, as the verifier of M holds); and on the path:
+-- the values built, the joins written as their ways.
+type PartedView = pv_jumps: KeyMap Int [(Label, [MAtom])], pv_builds: Places, pv_types: KeyMap Int [(MPlace, MType)], pv_built: KeyMap Int [(MPlace, BuiltValue)], pv_joins: KeyMap Int [(Label, PartedJoin)]
+
+fn :: joins parted MProgram => MProgram
+      joins parted p =  (fns of p) fold (q f => with fn q (f with mfn_body = body parted (jumps in view f) (mfn_body f))) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+fn :: jumps in view MFn => PartedView
+      jumps in view f =
+        b = mfn_body f
+        jumps = (m sites b (x => jump given x)) fold (acc lx => key map grouped acc (label key (first of pair lx)) lx) MapEmpty
+        builds = places added (places none) (((m sites b (x => let made x)) filter (qr => built value (made rhs qr) != Nothing)) map (qr => made place qr))
+        PartedView jumps builds (((mfn_params f) :: (m sites b (x => defined held x))) fold (acc pt => put at place acc (place of held pt) (type of held pt)) MapEmpty) MapEmpty MapEmpty
+
+fn :: jump given MBody => [(Label, [MAtom])]
+      jump given (Jump l xs) =  [(l, xs)]
+      jump given _ =  []
+
+fn :: built value MRhs => Maybe BuiltValue
+      built value (Make s xs) =  Some (BuiltValue (Some s) xs)
+      built value (MakeTuple xs) =  Some (BuiltValue Nothing xs)
+      built value _ =  Nothing
+
+-- One walk from the start of each path.
+fn :: body parted PartedView MBody => MBody
+      body parted v b =  b ->
+        | Let q t r rest => Let q t r (body parted (value noted v q r) rest)
+        | Join l ps code rest => (join parted v l ps code 0) ->
+          | Some (pj, joins, choice) => joins fold (after wj => way joined v wj after) (Join l ps choice (body parted (v with pv_joins = key map grouped (pv_joins v) (label key l) (l, pj)) rest))
+          | Nothing => Join l ps (body parted v code) (body parted v rest)
+        | Jump l xs => jump sent v l xs
+        | otherwise => m map kids b (x => body parted v x)
+
+fn :: value noted PartedView MPlace MRhs => PartedView
+      value noted v q r =  (built value r) ->
+        | Some bv => v with pv_built = put at place (pv_built v) q bv
+        | Nothing => v
+
+fn :: way joined PartedView WayJoin MBody => MBody
+      way joined v (WayJoin l ps code) rest =  Join l ps (body parted v code) rest
+
+-- The join at l written as its ways, by its first parameter from number j on that a jump gives
+-- built and that its code takes apart: what a jump to it reads, the joins of the ways, and the code
+-- the join keeps for the values not built in view.
+fn :: join parted PartedView Label [(MPlace, MType)] MBody Int => Maybe (PartedJoin, [WayJoin], MBody)
+      join parted v l ps code j =
+        | j >= list len ps => Nothing
+        | given built v l j => (ways of code l ps (place of held (list nth or ps j (Unread, WordUnit))) code) ->
+          | Some (ways, joins, choice) => Some (PartedJoin j (ps map (pt => place of held pt)) ways, joins, choice)
+          | Nothing => join parted v l ps code (j + 1)
+        | otherwise => join parted v l ps code (j + 1)
+
+-- Whether a jump to l gives, as its atom j, a place a value is built at.
+fn :: given built PartedView Label Int => Bool
+      given built v l j =  list any (key map group (pv_jumps v) (label key l)) (lx => (first of pair lx) == l and built at (pv_builds v) (list nth or (second of pair lx) j NoValue))
+
+fn :: built at Places MAtom => Bool
+      built at s (Var q) =  places has s q
+      built at _ _ =  False
+
+-- The ways of a code that takes parameter p apart: the arms of its choice on p, or the whole code
+-- when it reads parts of p and p itself nowhere. None for any other code.
+fn :: ways of code Label [(MPlace, MType)] MPlace MBody => Maybe ([WayTaken], [WayJoin], MBody)
+      ways of code l ps p code =  code ->
+        | Switch (Var x) cases fallback and x == p and list every cases (c => tests ctor (mcase_test c)) => (ways built l ps p ((cases map (c => (ctor tested (mcase_test c), mcase_body c))) :: ((maybe list fallback) map (b => (Nothing, b)))) 0 [] []) ->
+          | Some (ways, joins) => Some (ways, joins, choice left p cases fallback ways)
+          | Nothing => Nothing
+        | otherwise => (way built l ps p 0 Nothing code) ->
+          | Some (w, joins) and (wt_parts w) != [] and not (list contains (wt_atoms w) (Var p)) => Some ([w], joins, way gone p w)
+          | otherwise => Nothing
+
+fn :: ctor tested MTest => Maybe Sym
+      ctor tested (OnCtor s) =  Some s
+      ctor tested _ =  Nothing
+
+fn :: ways built Label [(MPlace, MType)] MPlace [(Maybe Sym, MBody)] Int [WayTaken] [WayJoin] => Maybe ([WayTaken], [WayJoin])
+      ways built _ _ _ [] _ ways joins =  Some (list reverse ways, joins)
+      ways built l ps p ((test, b):arms) i ways joins =  (way built l ps p i test b) ->
+        | Some (w, js) => ways built l ps p arms (i + 1) ([w] :: ways) (js :: joins)
+        | Nothing => Nothing
+
+-- Way i of the join at l: arm b with the parts of p it reads as parameters. An arm that only goes
+-- on to a join with them is that jump, and makes no join; any other becomes a join, given the
+-- parameters it reads and the parts. None when a part's place is bound twice in the arm.
+fn :: way built Label [(MPlace, MType)] MPlace Int (Maybe Sym) MBody => Maybe (WayTaken, [WayJoin])
+      way built l ps p i test b =
+        parts = parts read of p b
+        code = parts taken out p parts b
+        _, reads = reads below code
+        bound = places added (places none) ((m sites code (x => defined held x)) map (pt => place of held pt))
+        given = ps filter (pt => places has reads (place of held pt))
+        (list any parts (w => places has bound (pg_place w)) or bound twice parts, code) ->
+          | (True, _) => Nothing
+          | (False, Jump to xs) => Some (WayTaken test to xs parts, [])
+          | (False, _) => Some (WayTaken test (WayOf l i) ((given map (pt => Var (place of held pt))) :: (parts map (w => Var (pg_place w)))) parts, [way made (WayOf l i) i (given :: (parts map (w => (pg_place w, pg_type w)))) code])
+
+-- The join of way i: each parameter at a place of the way (`TakenBy`), given in its code to the
+-- place the code reads. The holders are counted by place, and the join reads the same places from
+-- the value: as one place, a parameter would be taken for a part that lives in the value.
+fn :: way made Label Int [(MPlace, MType)] MBody => WayJoin
+      way made l i ps code =
+        taken = ps map (pt => (TakenBy (place of held pt) i, type of held pt))
+        WayJoin l taken ((zipped ps (taken map (pt => Var (place of held pt)))) fold (b pa => param let b pa) code)
+
+fn :: bound twice [PartGiven] => Bool
+      bound twice [] =  False
+      bound twice (w:ws) =  (list any ws (o => (pg_place o) == (pg_place w))) or bound twice ws
+
+-- The parts of p an arm reads, each number once, in the order met; none where the arm chooses on p
+-- again, as each of its parts is then of the constructor that choice finds.
+fn :: parts read of MPlace MBody => [PartGiven]
+      parts read of p b =
+        | list any (m sites b (x => choice atoms x)) (a => a == Var p) => []
+        | otherwise => (m sites b (x => part read of p x)) fold (acc w => part once acc w) []
+
+fn :: choice atoms MBody => [MAtom]
+      choice atoms (Switch a _ _) =  [a]
+      choice atoms _ =  []
+
+fn :: part read of MPlace MBody => [PartGiven]
+      part read of p b =  b ->
+        | Let q t (PartOf sh k CannotChange (Var x)) _ and x == p and taken by jump sh => [PartGiven q t sh k]
+        | otherwise => []
+
+-- The shapes a value built in view has: the parts of a constructor, of a tuple.
+fn :: taken by jump PartShape => Bool
+      taken by jump (InCtor _ _) =  True
+      taken by jump (InTuple _) =  True
+      taken by jump InList =  False
+      taken by jump InTensor =  False
+
+fn :: part once [PartGiven] PartGiven => [PartGiven]
+      part once acc w =
+        | list any acc (o => (pg_number o) == (pg_number w)) => acc
+        | otherwise => acc :: [w]
+
+-- An arm with the reads of the given parts taken out: a part read at its own place is the
+-- parameter, and any other read of it is that parameter.
+fn :: parts taken out MPlace [PartGiven] MBody => MBody
+      parts taken out p parts b =  b ->
+        | Let q t (PartOf _ k CannotChange (Var x)) rest and x == p => (parts filter (w => (pg_number w) == k)) ->
+          | (w:_) and (pg_place w) == q => parts taken out p parts rest
+          | (w:_) => Let q t (Use (Var (pg_place w))) (parts taken out p parts rest)
+          | [] => m map kids b (x => parts taken out p parts x)
+        | otherwise => m map kids b (x => parts taken out p parts x)
+
+-- The choice a join keeps: each arm reads its parts of p and goes to its way.
+fn :: choice left MPlace [MCase] (Maybe MBody) [WayTaken] => MBody
+      choice left p cases fallback ways =
+        arms = (zipped cases ways) map (cw => MCase (mcase_test (first of pair cw)) (way gone p (second of pair cw)))
+        rest = list drop ways (list len cases)
+        Switch (Var p) arms (way for rest p rest fallback)
+
+fn :: way for rest MPlace [WayTaken] (Maybe MBody) => Maybe MBody
+      way for rest p (w:_) (Some _) =  Some (way gone p w)
+      way for rest _ _ _ =  Nothing
+
+fn :: way gone MPlace WayTaken => MBody
+      way gone p w =  (list reverse (wt_parts w)) fold (b g => Let (pg_place g) (pg_type g) (PartOf (pg_shape g) (pg_number g) CannotChange (Var p)) b) (Jump (wt_label w) (wt_atoms w))
+
+-- A jump, sent to the way of the value it gives when that value is built in view; the way may be
+-- a join written as its ways too.
+fn :: jump sent PartedView Label [MAtom] => MBody
+      jump sent v l xs =  (joins at v l) ->
+        | (pj:_) => (way of value v pj xs) ->
+          | Some (to, ys) => jump sent v to ys
+          | Nothing => Jump l xs
+        | [] => Jump l xs
+
+fn :: joins at PartedView Label => [PartedJoin]
+      joins at v l =  ((key map group (pv_joins v) (label key l)) filter (lj => (first of pair lj) == l)) map (lj => second of pair lj)
+
+-- Where a jump with atoms xs goes, and with what: the way whose arm tests the constructor of the
+-- value built, else the way of every other value. None when the value is not built in view, or a
+-- part is held otherwise than it was built (`holds count`, as `atom placed`).
+fn :: way of value PartedView PartedJoin [MAtom] => Maybe (Label, [MAtom])
+      way of value v pj xs =  (value built at v (list nth or xs (pj_number pj) NoValue)) ->
+        | Some (BuiltValue s atoms) => (way tested (pj_ways pj) s) ->
+          | (w:_) and list every (wt_parts w) (g => part alike v g atoms) =>
+            given = ((zipped (pj_params pj) xs) :: ((wt_parts w) map (g => (pg_place g, list nth or atoms (pg_number g) NoValue)))) fold (acc qa => put at place acc (first of pair qa) (second of pair qa)) MapEmpty
+            Some (wt_label w, (wt_atoms w) map (a => atom sent given a))
+          | otherwise => Nothing
+        | Nothing => Nothing
+
+fn :: value built at PartedView MAtom => Maybe BuiltValue
+      value built at v (Var q) =  found at place (pv_built v) q
+      value built at _ _ =  Nothing
+
+fn :: way tested [WayTaken] (Maybe Sym) => [WayTaken]
+      way tested ways s =  (ways filter (w => (wt_test w) == s and s != Nothing)) :: (ways filter (w => (wt_test w) == Nothing))
+
+fn :: part alike PartedView PartGiven [MAtom] => Bool
+      part alike v g atoms =
+        | pg_number g >= list len atoms => False
+        | otherwise => (atom held (pv_types v) (list nth or atoms (pg_number g) NoValue)) ->
+          | Some t => (holds count t) == (holds count (pg_type g))
+          | Nothing => False
+
+fn :: atom sent (KeyMap Int [(MPlace, MAtom)]) MAtom => MAtom
+      atom sent given a =  a ->
+        | Var q => (found at place given q) ->
+          | Some x => x
+          | Nothing => a
+        | otherwise => a

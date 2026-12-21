@@ -52,11 +52,11 @@ fn :: held given InView [(MPlace, MType)] => InView
 fn :: type of held (MPlace, MType) => MType
       type of held (_, t) =  t
 
--- How an atom is held: a variable as it was bound; a number a word; unit; any other constant a
+-- How an atom is held, by how each variable is: a variable as it was bound; a number a word; unit; any other constant a
 -- counted value.
-fn :: atom held InView MAtom => Maybe MType
-      atom held iv a =  a ->
-        | Var q => found at place (iv_held iv) q
+fn :: atom held (KeyMap Int [(MPlace, MType)]) MAtom => Maybe MType
+      atom held types a =  a ->
+        | Var q => found at place types q
         | Num _ => Some WordInt
         | NoValue => Some WordUnit
         | Fraction _ => Some Counted
@@ -65,7 +65,7 @@ fn :: atom held InView MAtom => Maybe MType
 
 -- The rest with atom a read in place of q when the two are held alike; else q bound to it.
 fn :: atom placed MProgram (Sym => Int) InView MPlace MType MAtom MBody => MBody
-      atom placed p arity iv q t a rest =  (atom held iv a) ->
+      atom placed p arity iv q t a rest =  (atom held (iv_held iv) a) ->
         | Some u and holds count u == holds count t => known values p arity (atoms given iv [q] [a]) rest
         | otherwise => Let q t (Use a) (known values p arity iv rest)
 
@@ -147,7 +147,7 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
 fn :: compared InView Int [MAtom] => Maybe Bool
       compared iv k xs =  (row scalar k, xs) ->
         | (Some (SOrder o), ((Num x):(Num y):[])) => Some (order judged o x y)
-        | (Some (SOrder o), (a:b:[])) and a == b and (atom held iv a) == (Some WordInt) => Some (order judged o 0 0)
+        | (Some (SOrder o), (a:b:[])) and a == b and (atom held (iv_held iv) a) == (Some WordInt) => Some (order judged o 0 0)
         | otherwise => Nothing
 
 fn :: order judged OrderKind Int Int => Bool
@@ -537,7 +537,7 @@ fn :: lanes made InView MAtom MType => Maybe MAtom
       lanes made iv x t =  x ->
         | Var y and places has (iv_changed iv) y => Nothing
         | Var y => (found at place (iv_made iv) y) ->
-          | Some (TensorMade _ MadeLanes (v:[])) and (atom held iv v) == Some t => Some v
+          | Some (TensorMade _ MadeLanes (v:[])) and (atom held (iv_held iv) v) == Some t => Some v
           | otherwise => Nothing
         | otherwise => Nothing
 

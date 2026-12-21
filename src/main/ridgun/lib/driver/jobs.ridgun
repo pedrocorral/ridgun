@@ -54,8 +54,8 @@ fn :: path folders String => [String]
 
 fn :: cut at colons String Int Int [String] => [String]
       cut at colons p from here acc =
-        | here >= str len p => acc :: [str slice p from here]
-        | str char at p here == 58 => cut at colons p (here + 1) (here + 1) (acc :: [str slice p from here])
+        | here >= str len p => list reverse ([str slice p from here] :: acc)
+        | str char at p here == 58 => cut at colons p (here + 1) (here + 1) ([str slice p from here] :: acc)
         | otherwise => cut at colons p from (here + 1) acc
 
 -- What a file is at the end of its links: its size and the time it was written, or nothing when

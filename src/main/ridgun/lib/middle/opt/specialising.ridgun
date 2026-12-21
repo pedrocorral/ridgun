@@ -428,7 +428,7 @@ fn :: kinds once [(Int, MElem)] [(Int, MElem)] => [(Int, MElem)]
       kinds once [] seen =  sort by ints seen (seen map (vk => first of pair vk))
       kinds once (vk:rest) seen =
         | list any seen (x => (first of pair x) == (first of pair vk)) => kinds once rest seen
-        | otherwise => kinds once rest (seen :: [vk])
+        | otherwise => kinds once rest ([vk] :: seen)
 
 -- The first argument that gives a slot of m a function value built in view: the copy asked for, and
 -- the arguments of the copy (what the value took from around it, in the place of the value). A

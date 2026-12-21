@@ -473,13 +473,24 @@ fn :: left decides ScalarOp => Maybe Bool
 -- registry is numbered (`rows numbered`). A stage that writes an operation of its own on words
 -- (16 R18, the test of a turn) names it so, never by its spelling.
 fn :: row carrying ScalarOp => Maybe Int
-      row carrying o =  carrying row at o (registry rows) 0
+      row carrying o =  row of scalar o rows of scalars
 
-fn :: carrying row at ScalarOp [Builtin] Int => Maybe Int
-      carrying row at o bs k =  bs ->
-        | (b:_) and (carried scalar (bi_carried b)) == (Some o) and (list len (template takes (bi_template b))) == 2 => Some k
-        | (_:rest) => carrying row at o rest (k + 1)
-        | [] => Nothing
+fn :: row of scalar ScalarOp [(ScalarOp, Int)] => Maybe Int
+      row of scalar _ [] =  Nothing
+      row of scalar o ((x, k):rest) =
+        | x == o => Some k
+        | otherwise => row of scalar o rest
+
+-- Each scalar operation that carries out a row of two operands, with the number of that row: worked
+-- out once, for the optimiser asks it at every loop.
+idem :: rows of scalars => [(ScalarOp, Int)]
+        rows of scalars =  scalars numbered (registry rows) 0 []
+
+fn :: scalars numbered [Builtin] Int [(ScalarOp, Int)] => [(ScalarOp, Int)]
+      scalars numbered [] _ acc =  list reverse acc
+      scalars numbered (b:rest) k acc =  (carried scalar (bi_carried b), list len (template takes (bi_template b))) ->
+        | (Some o, 2) => scalars numbered rest (k + 1) ([(o, k)] :: acc)
+        | otherwise => scalars numbered rest (k + 1) acc
 
 -- The row of the table of scalar operations registry row k is carried out by, when it is one.
 fn :: row scalar Int => Maybe ScalarOp
@@ -901,9 +912,9 @@ fn :: operator spelled String => Maybe Operator
 -- The spellings written with marks: those of the grammar, then those of the operators. The lexer
 -- takes the longest spelling that starts at a byte, so `->` is one mark and `- >` two. An operator
 -- of `list fn rows` whose word starts with a mark (`||map`) is a mark too, so it has one row,
--- there.
-fn :: mark spellings => [String]
-      mark spellings =  symbol marks :: (spelled with marks (list fn rows))
+-- there. Worked out once: every file is read with them.
+idem :: mark spellings => [String]
+        mark spellings =  symbol marks :: (spelled with marks (list fn rows))
 
 fn :: symbol marks => [String]
       symbol marks =  grammar marks :: ((operators filter (o => (op_written o) == ByMark)) map (o => op_spelling o))
@@ -948,7 +959,7 @@ fn :: argument word => String
 -- What both readers say of a parameter of a lambda that is no name, `_` or tuple of them (ADR-0040
 -- point 1): the grammar of a lambda, said in one place.
 fn :: lambda parameter text => String
-      lambda parameter text =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | _ => ...)'; a function type '(A => B)' is written in a signature"
+      lambda parameter text =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; a function type '(A => B)' is written in a signature"
 
 -- The words the grammar reads wherever they stand: the operators written with a word, the option
 -- no condition guards and the word before a local that changes. Such a word names nothing: no
@@ -988,7 +999,13 @@ fn :: grammar marks => [String]
       grammar marks =  ["=>", "||.", "||", "|.", "|", "...", "..", "=", "^", ","]
 
 fn :: spelled with marks [Builtin] => [String]
-      spelled with marks rows =  (rows fold (acc b => acc :: (template words (bi_template b))) []) filter (w => starts with a mark w)
+      spelled with marks rows =
+        firsts = symbol marks map (m => leading byte m)
+        (rows fold (acc b => acc :: (template words (bi_template b))) []) filter (w => (str len w) > 0 and list contains firsts (leading byte w))
+
+-- The first byte of a text that has one.
+fn :: leading byte String => Int
+      leading byte w =  str char at w 0
 
 -- The words a template writes: those of its pieces; a name's words are joined in its name.
 fn :: template words Template => [String]
@@ -1003,9 +1020,6 @@ fn :: piece word Piece => [String]
         | PieceOperand _ => []
         | PiecePacked => []
         | PieceRest => []
-
-fn :: starts with a mark String => Bool
-      starts with a mark w =  (str len w) > 0 and list contains (symbol marks map (m => str char at m 0)) (str char at w 0)
 
 -- What starts a comment, up to the end of its line. It starts with a mark byte, so the lexer asks
 -- for it before it reads a mark.

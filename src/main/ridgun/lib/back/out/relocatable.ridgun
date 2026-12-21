@@ -20,8 +20,8 @@ fn :: name at [Int] Int => Maybe String
 fn :: text to zero [Int] [String] => Maybe String
       text to zero [] _ =  Nothing
       text to zero (b:rest) acc =
-        | b == 0 => Some (str join acc "")
-        | otherwise => text to zero rest (acc :: [char from code b])
+        | b == 0 => Some (str join (list reverse acc) "")
+        | otherwise => text to zero rest ([char from code b] :: acc)
 
 -- ── The ELF64 relocatable file ──
 -- A header of a section of the file: its name, type, flags, place and size in the file, the

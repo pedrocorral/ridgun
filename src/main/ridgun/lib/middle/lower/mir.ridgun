@@ -47,8 +47,10 @@ import front.check.matrix
 -- back when it gives several groups (`BackJoined q j`), and the tensor part j is made into
 -- (`BackPart q j`); what a function returns is at the place `Returned`, one on each path, as of a
 -- call there. Part j of the region at parameter p of a copy made for its form, a parameter of the copy
--- (`RegionPart p j`: part 0 the tensor, then the parts of the axes in order, 16 R16).
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int
+-- (`RegionPart p j`: part 0 the tensor, then the parts of the axes in order, 16 R16). What way i of a
+-- join written as its ways takes for the place q its code reads (`TakenBy q i`: stage 8,
+-- `joins parted`): a place of its own, since the join reads q beside it.
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | TakenBy MPlace Int
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -86,8 +88,9 @@ type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | Va
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
 -- one of these in code the decision tree writes on its path p (`PathLabel p l`), the label l of a
 -- function copied into another at its copy k, or the end of copy k, where its value goes
--- (`InlinedLabel k l`, `CopyEnd k`: stage 8).
-type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | InlinedLabel Int Label | CopyEnd Int
+-- (`InlinedLabel k l`, `CopyEnd k`: stage 8), or way i of the join at l, written as its ways
+-- (`WayOf l i`: stage 8, `joins parted`).
+type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | InlinedLabel Int Label | CopyEnd Int | WayOf Label Int
 
 -- How a value is held (07, `repr`): a word that is never counted, or a value on the heap, or the
 -- block of a value that gave its parts up, or none (`BlockWord`: stage 8, read once by a `Reuse`),
@@ -355,6 +358,7 @@ fn :: mplace key MPlace => Int
         | BackLanes q j => hashed [20, mplace key q, j]
         | BackJoined q j => hashed [21, mplace key q, j]
         | BackPart q j => hashed [22, mplace key q, j]
+        | TakenBy q i => hashed [29, mplace key q, i]
         | RegionPart q j => hashed [24, mplace key q, j]
         | Returned => 23
         | Unread => 9
@@ -390,6 +394,7 @@ fn :: label key Label => Int
         | PathLabel p q => hashed ([6] :: p :: [label key q])
         | InlinedLabel k q => hashed [4, k, label key q]
         | CopyEnd k => hashed [5, k]
+        | WayOf q i => hashed [7, i, label key q]
 
 fn :: places none => Places
       places none =  Places MapEmpty
@@ -681,6 +686,7 @@ fn :: place site MPlace => [Int]
 fn :: label site Label => [Int]
       label site (InlinedLabel k _) =  [k]
       label site (CopyEnd k) =  [k]
+      label site (WayOf q _) =  label site q
       label site _ =  []
 
 -- The number of forms of a body: what `simplify` makes smaller each round.
@@ -928,6 +934,7 @@ fn :: mplace text MPlace => String
       mplace text (BackLanes q j) =  "back{j}({mplace text q})"
       mplace text (BackJoined q j) =  "joined{j}({mplace text q})"
       mplace text (BackPart q j) =  "part{j}({mplace text q})"
+      mplace text (TakenBy q i) =  "way{i}({mplace text q})"
       mplace text (RegionPart q j) =  "region{j}({mplace text q})"
       mplace text Returned =  "returned"
       mplace text Unread =  "_"
@@ -940,6 +947,7 @@ fn :: label text Label => String
       label text (PathLabel p q) =  "p{str join (p map (k => int to str k)) "."}.{label text q}"
       label text (InlinedLabel k q) =  "i{k}.{label text q}"
       label text (CopyEnd k) =  "end{k}"
+      label text (WayOf q i) =  "way{i}({label text q})"
 
 -- The operands a row reuses, by their places.
 fn :: reused text [CallTake] Int => String
@@ -1310,9 +1318,9 @@ fn :: verify m MFn => [String]
 
 -- A label is defined once in its function: the passes after the lowering find a join by its label.
 fn :: labels twice [Label] (KeyMap Int [Label]) [String] => [String]
-      labels twice [] _ acc =  acc
+      labels twice [] _ acc =  list reverse acc
       labels twice (l:ls) seen acc =
-        | list contains (key map group seen (label key l)) l => labels twice ls seen (acc :: ["{label text l} is defined twice in the function"])
+        | list contains (key map group seen (label key l)) l => labels twice ls seen (["{label text l} is defined twice in the function"] :: acc)
         | otherwise => labels twice ls (key map grouped seen (label key l) l) acc
 
 fn :: join defined MBody => [Label]

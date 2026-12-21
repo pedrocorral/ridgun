@@ -71,7 +71,7 @@ fn :: bounds found MFn => Maybe Bounds
         | (before, Switch t cases other) => (arm going (mfn_name f) cases other) ->
           | Some go => (lines before go []) ->
             | (made, TailCall (Declared m) xs) and m == (mfn_name f) =>
-              ps = steps given ((zipped (mfn_params f) xs) map (qx => (first of pair qx, row step (before :: made) qx)))
+              ps = steps given ((zipped (mfn_params f) xs) map (qx => (first of pair qx, param by row (before :: made) qx)))
               (count left f (RoundParts before t cases made) ps) ->
                 | Some left => (facts of f ps made) ->
                   | [] => Nothing

@@ -31,7 +31,7 @@ Up to 1.1.68.58 the file had a scanner of lines of its own (`struct split lines`
 | `struct after open` | 153 | An item after an open block: a clause joins the block of its signature; any other item closes the block and opens its own. |  |
 | `struct take unit` | 158 | The next item, to the walk. |  |
 | `struct waiting` | 162 | The first line of the comments that wait for the next item. |  |
-| `struct note after` | 169 | A comment after an open block: inside its item it is the item's; at a column past the first it goes on the block above (layout: an indented line is part of the item above it), with the comments that wait; at the first column it waits for the next item. |  |
+| `struct note placed` | 169 | A comment after an open block: inside its item it is the item's; at a column past the first it goes on the block above (layout: an indented line is part of the item above it), with the comments that wait; at the first column it waits for the next item. |  |
 | `struct take note` | 175 | The next comment, to the walk. |  |
 | `struct note from` | 179 | The first byte of a comment. |  |
 | `struct unit from` | 182 | The first byte of an item. |  |

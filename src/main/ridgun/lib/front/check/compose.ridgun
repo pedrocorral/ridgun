@@ -202,7 +202,7 @@ fn :: fn spans Known NFn => MetaMap Span
 
 -- ── Solving (11 §5) ──
 fn :: solved Known [Constraint] Solve => Solve
-      solved kn cs s0 =  cs fold (s c => step kn s c) s0 -> settle kn -> leftover kn
+      solved kn cs s0 =  cs fold (s c => constraint met kn s c) s0 -> settle kn -> leftover kn
 
 fn :: settle Solve Known => Solve
       settle s kn =  s until stable (x => x -> defaulted kn -> release held) by progress
@@ -223,7 +223,7 @@ fn :: run Solve Known => Solve
 fn :: round Solve Known => Solve
       round s kn =  (take woken s) ->
         | ([], s1) => s1
-        | (cs, s1) => round (cs fold (acc c => step kn (held off acc c) c) s1) kn
+        | (cs, s1) => round (cs fold (acc c => constraint met kn (held off acc c) c) s1) kn
 
 -- ── What the stage reads of the symbols ──
 fn :: known of Rows Signed => Out Known

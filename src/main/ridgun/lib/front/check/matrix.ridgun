@@ -185,10 +185,10 @@ fn :: literal within Literal Literal => Bool
 -- Two lists of rows with their places, each in the order of its places, as one in that order.
 fn :: rows by place [(Int, Row)] [(Int, Row)] [Row] => [Row]
       rows by place xs ys acc =  (xs, ys) ->
-        | (((i, r):xr), ((j, _):_)) and i < j => rows by place xr ys (acc :: [r])
-        | (_, ((_, q):yr)) => rows by place xs yr (acc :: [q])
-        | (((_, r):xr), []) => rows by place xr [] (acc :: [r])
-        | ([], []) => acc
+        | (((i, r):xr), ((j, _):_)) and i < j => rows by place xr ys ([r] :: acc)
+        | (_, ((_, q):yr)) => rows by place xs yr ([q] :: acc)
+        | (((_, r):xr), []) => rows by place xr [] ([r] :: acc)
+        | ([], []) => list reverse acc
 
 fn :: row of place (Int, Row) => Row
       row of place (_, r) =  r

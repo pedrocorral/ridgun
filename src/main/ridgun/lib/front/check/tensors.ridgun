@@ -494,11 +494,11 @@ fn :: call faults Kinds TFn (KeyMap Int Bool) String TExpr Sym [TExpr] => [Diag]
 -- an instruction writes its immediates in the source (point 2).
 fn :: lanes faults TFn String TExpr Int [TExpr] => [Diag]
       lanes faults f holder e k args =  (row lanes k) ->
-        | Some w => (group sized f holder e) :: flat ((with places args) map (ja => lanes operand fault f holder e k w args ja))
+        | Some w => (group sized f holder e) :: flat ((with places args) map (ja => lanes operand fault f holder k w args ja))
         | Nothing => []
 
-fn :: lanes operand fault TFn String TExpr Int LaneRow [TExpr] (Int, TExpr) => [Diag]
-      lanes operand fault f holder e k w args (j, a) =  w ->
+fn :: lanes operand fault TFn String Int LaneRow [TExpr] (Int, TExpr) => [Diag]
+      lanes operand fault f holder k w args (j, a) =  w ->
         | RowPicked and j < (list len args) - 1 => group sized f holder a
         | RowPicked => positions fault holder a (list take args j) f
         | RowWidth => group sized f holder a

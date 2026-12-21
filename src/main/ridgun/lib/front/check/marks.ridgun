@@ -57,7 +57,7 @@ fn :: program graph Rows [TFn] => CallGraph
 fn :: step waits CallGraph Facts TFn => KeyMap Int Bool
       step waits g t f =
         makers = (agent kinds) fold (acc k => acc :: (maker sym (cg_rows g) k)) []
-        (t sites (tfn_body f) (e => made step g t makers e)) fold (acc p => node waits put acc p) MapEmpty
+        (t sites (tfn_body f) (e => steps waiting g t makers e)) fold (acc p => node waits put acc p) MapEmpty
 
 fn :: agent kinds => [AgentKind]
       agent kinds =  [AgentOfStep, AgentOfSink]
@@ -67,8 +67,8 @@ fn :: maker sym Rows AgentKind => [Int]
         | Some s => [sym number s]
         | Nothing => []
 
-fn :: made step CallGraph Facts [Int] TExpr => [(Int, Bool)]
-      made step g t makers e =  (tx_is e) ->
+fn :: steps waiting CallGraph Facts [Int] TExpr => [(Int, Bool)]
+      steps waiting g t makers e =  (tx_is e) ->
         | TECall s _ (x:_) and list contains makers (sym number s) => [(tx_id e, mark_waits (value marks g t x))]
         | otherwise => []
 

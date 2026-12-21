@@ -233,17 +233,17 @@ fn :: run gathered Places [(MPlace, MType, MLoop)] [(MPlace, MType, MRhs)] [(MPl
 
 -- The statements at the head of b before the next loop: the shapes asked of tensors the run does not
 -- make and no statement left makes (asked before the run), and the statements the run can leave until
--- after it (`left after`), each in order; and what follows them.
+-- after it (`can wait`), each in order; and what follows them.
 fn :: lines ahead [(MPlace, MType, MLoop)] MBody [(MPlace, MType, MRhs)] [(MPlace, MType, MRhs)] => [(MPlace, MType, MRhs)] [(MPlace, MType, MRhs)] MBody
       lines ahead run b got waiting =  b ->
-        | Let q t (Shape k a) rest and not (list any run (qtl => a == Var (first of run qtl))) and not (list any waiting (qtr => a == Var (kept place qtr))) => lines ahead run rest (got :: [(q, t, Shape k a)]) waiting
-        | Let q t r rest and left after r => lines ahead run rest got (waiting :: [(q, t, r)])
-        | otherwise => (got, waiting, b)
+        | Let q t (Shape k a) rest and not (list any run (qtl => a == Var (first of run qtl))) and not (list any waiting (qtr => a == Var (kept place qtr))) => lines ahead run rest ([(q, t, Shape k a)] :: got) waiting
+        | Let q t r rest and can wait r => lines ahead run rest got ([(q, t, r)] :: waiting)
+        | otherwise => (list reverse got, list reverse waiting, b)
 
 -- A statement the loops of a run can leave until after them: one that cannot act, or a count, which
 -- only moves when a holder lets go.
-fn :: left after MRhs => Bool
-      left after r =  r ->
+fn :: can wait MRhs => Bool
+      can wait r =  r ->
         | Inc _ => True
         | Dec _ => True
         | otherwise => cannot act r
@@ -755,7 +755,7 @@ fn :: laned body MBody => MBody
 -- by its kind and the step it takes, when the loop goes so.
 fn :: loop lanes MPlace MLoop => Maybe ([(MPlace, MType, MRhs)], [(MElem, Int)])
       loop lanes q lp =  (loop_space lp, lanes outs (loop_outs lp)) ->
-        | (((Num n):[]), Some outs) and n >= 1 and n <= 64 and outs != [] and list every (loop_steps lp) (st => step on lanes st) => Some ((with places (loop_steps lp)) map (js => lane step q n js), outs)
+        | (((Num n):[]), Some outs) and n >= 1 and n <= 64 and outs != [] and list every (loop_steps lp) (st => step on lanes st) => Some ((with places (loop_steps lp)) map (js => wide statement q n js), outs)
         | otherwise => Nothing
 
 -- The outputs of a loop on lanes: new tensors at the element, each of a kind of whole number and
@@ -782,8 +782,8 @@ fn :: step on lanes LoopStep => Bool
 
 -- Step j of the loop at q as an operation on n lanes, at its own place; a read at the place a value
 -- gives is bounded by the count of the elements of its tensor, as in the loop.
-fn :: lane step MPlace Int (Int, LoopStep) => MPlace MType MRhs
-      lane step q n (j, st) =  st ->
+fn :: wide statement MPlace Int (Int, LoopStep) => MPlace MType MRhs
+      wide statement q n (j, st) =  st ->
         | StepRead x el (AtValue a c) => (LanesOf q j, Lanes el n, OnLanes LanesLooked [x, c, lane arg q a])
         | StepRead x el _ => (LanesOf q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 1])
         | StepOp o el xs => (LanesOf q j, Lanes el n, OnLanes (LanesEach o) (xs map (a => lane arg q a)))
@@ -979,12 +979,12 @@ fn :: round shape MFn => Maybe RoundShape
 
 fn :: shape walked MFn MBody [(MPlace, MType, MRhs)] (KeyMap Int [(MPlace, RegionSeen)]) (KeyMap Int [(MPlace, MPlace)]) => Maybe RoundShape
       shape walked f b lets regions counts =  b ->
-        | Let q t (RegionMade el ws True tt xs) rest => shape walked f rest (lets :: [(q, t, RegionMade el ws True tt xs)]) (put at place regions q (RegionSeen el ws tt xs)) counts
-        | Let q t (Prim (RowOp k ts) ((Var r):[])) rest and (row region k) == (Some RegionPlaces) => shape walked f rest (lets :: [(q, t, Prim (RowOp k ts) [Var r])]) regions (put at place counts q r)
-        | Let q t (Closure m xs) rest => shape walked f rest (lets :: [(q, t, Closure m xs)]) regions counts
+        | Let q t (RegionMade el ws True tt xs) rest => shape walked f rest ([(q, t, RegionMade el ws True tt xs)] :: lets) (put at place regions q (RegionSeen el ws tt xs)) counts
+        | Let q t (Prim (RowOp k ts) ((Var r):[])) rest and (row region k) == (Some RegionPlaces) => shape walked f rest ([(q, t, Prim (RowOp k ts) [Var r])] :: lets) regions (put at place counts q r)
+        | Let q t (Closure m xs) rest => shape walked f rest ([(q, t, Closure m xs)] :: lets) regions counts
         | Let c _ (Prim (RowOp k ts) ((Var n):(Var m):[])) (Switch (Var d) cases dflt) and c == d and (row scalar k) == (Some (SOrder OrderGe)) and counter param f n => (found at place counts m, ends of round cases dflt) ->
           | (Some r, Some (a, more)) => (found at place regions r) ->
-            | Some rs => Some (RoundShape lets regions n rs c m ts a more)
+            | Some rs => Some (RoundShape (list reverse lets) regions n rs c m ts a more)
             | Nothing => Nothing
           | otherwise => Nothing
         | otherwise => Nothing

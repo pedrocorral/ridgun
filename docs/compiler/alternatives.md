@@ -32,7 +32,7 @@ Types declared here:
 | `slot names` | The names a slot binds, added to a list. | — |
 | `slots names` | The names every slot binds. | — |
 | `all alternative picks`, `alternative picks`, `param pick`, `slot pick` | Condition 3: a parameter used by an alternative (outside the names its pattern binds) keeps its name where it was: the pattern there is the same name, or `_` (then `PickParam`); else the alternative's pattern goes there (`PickAlternative j`); a parameter out of the tuple is `PickParam`. | |
-| `checked picks`, `checked step` | Condition 4: no name is bound twice in one clause. `checked picks` takes the names each pick binds: none for `_` as a parameter, the parameter's name, or the names of the alternative's slot; the names bound so far are a set (1.1.50). `checked step` asks the set with `any name in` of names.ridgun. | Up to 1.1.50 the file had its own copy, `names meet` (ADR-0018 note of 1.1.51). |
+| `checked picks`, `picks checked` | Condition 4: no name is bound twice in one clause. `checked picks` takes the names each pick binds: none for `_` as a parameter, the parameter's name, or the names of the alternative's slot; the names bound so far are a set (1.1.50). `picks checked` asks the set with `any name in` of names.ridgun. | Up to 1.1.50 the file had its own copy, `names meet` (ADR-0018 note of 1.1.51). |
 | `slot pick` | What the clause takes at a place: the alternative's own value or none. | — |
 | `param pick` | What the clause takes for a parameter: the parameter itself, or the value of the alternative found at its place (`Some`). | — |
 | `alternative picks` | What the clause of an alternative takes for each parameter, or none when one cannot be taken. | — |
@@ -40,5 +40,5 @@ Types declared here:
 | `union picks`, `join picks` | The alternatives of one clause may differ where a `_` is: the clause writes the parameter's name when any of them uses it. | |
 | `group of run` | The group of clauses of a run of alternatives, or none. | — |
 | `slot at`, `slots names`, `slot names` | Small helpers. `alternative picks` takes the set of names (`name set of`) and the first place of each name of a list (`name places`) from names.ridgun; up to 1.1.49 `name index` walked the list for each parameter (ADR-0018 note of 1.1.50, FINDINGS A144). | Up to 1.1.50 the file had its own copies, `name set of` and `name places of` (ADR-0018 note of 1.1.51). |
-| `checked step` | One more pick checked: none when it binds a name already fresh. | — |
+| `picks checked` | One more pick checked: none when it binds a name already fresh. | — |
 | `wild slots` | One of the functions of the row `tuple alternatives` of `parser.md` (Guards with `=>` and pattern alternatives). | moved from desugar.ridgun in 1.1.68.110, the half of the rule that reads the old tree |

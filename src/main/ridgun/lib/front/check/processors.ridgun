@@ -167,7 +167,7 @@ fn :: instruction fault Rows Groups (Sym => String) TFn [Variant] TExpr => [Diag
       instruction fault r gs name f vs e =  (tx_is e) ->
         | TECall s _ args => (called instruction r s) ->
           | Some i => ((with places vs) filter (kv => lies inside (tx_at e) (variant_at (placed variant kv)))) ->
-            | ((k, v):_) => instruction held r gs name f (k, v) i e args
+            | ((k, v):_) => instruction held gs name f (k, v) i e args
             | [] => [error at ErrType (tx_at e) "" "{operation said name f}: a processor instruction ('cpu <name>') is written in a variant ('on x64'), not in the portable definition"]
           | Nothing => []
         | TELit _ => []
@@ -206,8 +206,8 @@ fn :: instruction fault Rows Groups (Sym => String) TFn [Variant] TExpr => [Diag
 -- groups the variant takes at once (FR-COMP-034 point 6: a turn of that many rows runs it on them
 -- side by side, so a form it lacks would leave the variant never run), and with its operands as it
 -- reads them. A variant for a word that names no processor is said by `variant faults`.
-fn :: instruction held Rows Groups (Sym => String) TFn (Int, Variant) String TExpr [TExpr] => [Diag]
-      instruction held r gs name f (k, v) i e args =  (processor by word (variant_on v)) ->
+fn :: instruction held Groups (Sym => String) TFn (Int, Variant) String TExpr [TExpr] => [Diag]
+      instruction held gs name f (k, v) i e args =  (processor by word (variant_on v)) ->
         | Some c => (instruction on c i) ->
           | Some ins and not (form held ins (variant_by v)) => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' has no form for {variant_by v} groups at once, which a variant `by {variant_by v}` runs it on"]
           | Some ins => flat ((with places args) map (ja => operand fault gs name f k ins ja))

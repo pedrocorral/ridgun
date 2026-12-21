@@ -89,8 +89,8 @@ fn :: ended at [Int] Int => Maybe Int
         | Some _ => Nothing
         | Nothing => Nothing
 
-fn :: ended after [Int] (Maybe Int) => Maybe Int
-      ended after bs mp =  mp ->
+fn :: ended past [Int] (Maybe Int) => Maybe Int
+      ended past bs mp =  mp ->
         | Some p => ended at bs p
         | Nothing => Nothing
 
@@ -268,7 +268,7 @@ fn :: const end [Int] Int Int => Maybe Int
         | op == 0x43 => ended at bs (pos + 5)
         | op == 0x44 => ended at bs (pos + 9)
         | op == 0xD0 => ended at bs (pos + 2)
-        | op == 0x42 or op == 0x23 or op == 0xD2 => ended after bs (leb skipped bs (pos + 1) 10)
+        | op == 0x42 or op == 0x23 or op == 0xD2 => ended past bs (leb skipped bs (pos + 1) 10)
         | otherwise => Nothing
 
 -- ── What the runtime offers ──
@@ -327,26 +327,26 @@ fn :: exported global WasmRuntime String => Maybe Int
 
 -- The data of the program from an address: each entry at a multiple of 8, by its symbol.
 fn :: data places [LinkData] Int => KeyMap String Int
-      data places ds from =  data place step ds from MapEmpty
+      data places ds from =  data placed from ds from MapEmpty
 
-fn :: data place step [LinkData] Int (KeyMap String Int) => KeyMap String Int
-      data place step [] _ acc =  acc
-      data place step (d:rest) at acc =
+fn :: data placed from [LinkData] Int (KeyMap String Int) => KeyMap String Int
+      data placed from [] _ acc =  acc
+      data placed from (d:rest) at acc =
         here = aligned up at 8
-        data place step rest (here + (data size d)) (text map put acc (ld_name d) here)
+        data placed from rest (here + (data size d)) (text map put acc (ld_name d) here)
 
 fn :: data size LinkData => Int
       data size d =  8 * (list len (ld_words d)) + (str len (ld_bytes d))
 
 -- The bytes of the data from an address, each word given its value.
 fn :: data bytes [LinkData] Int WasmNames [[Int]] => [Int]
-      data bytes [] _ _ acc =  list concat acc
+      data bytes [] _ _ acc =  list concat (list reverse acc)
       data bytes (d:rest) pos wn acc =
         here = aligned up pos 8
         gap = (int range pos here []) map (_ => 0)
         words = (ld_words d) fold (inner w => inner :: (little bytes (word value wn w) 8)) []
         chars = (int range 0 (str len (ld_bytes d)) []) map (i => str char at (ld_bytes d) i)
-        data bytes rest (here + (data size d)) wn (acc :: [gap, words, chars])
+        data bytes rest (here + (data size d)) wn ([chars, words, gap] :: acc)
 
 fn :: word value WasmNames LinkWord => Int
       word value wn w =  w ->
@@ -510,10 +510,10 @@ fn :: section ensured [WasmSection] Int => [WasmSection]
         | otherwise => section put ss (WasmSection want 0 []) []
 
 fn :: section put [WasmSection] WasmSection [WasmSection] => [WasmSection]
-      section put [] e acc =  acc :: [e]
+      section put [] e acc =  list reverse ([e] :: acc)
       section put (s:rest) e acc =
-        | (wsec_id s) != 0 and (section rank (wsec_id s)) > (section rank (wsec_id e)) => acc :: [e, s] :: rest
-        | otherwise => section put rest e (acc :: [s])
+        | (wsec_id s) != 0 and (section rank (wsec_id s)) > (section rank (wsec_id e)) => (list reverse ([s, e] :: acc)) :: rest
+        | otherwise => section put rest e ([s] :: acc)
 
 -- The places in the table of the functions of the program, after the runtime's.
 fn :: element segment Additions => [Int]
