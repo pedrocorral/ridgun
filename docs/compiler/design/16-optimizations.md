@@ -407,7 +407,12 @@ The width is then not chosen: it comes from two facts of the processor and one o
   forms).
 - *The groups alive at once* in one row of the round, from `live after`, counted in registers as
   the set holds them (a register of the widest form of the set holds the rows of a group that
-  form is wide).
+  form is wide). The count is of the code the turn runs, the same whether that code stands in
+  the round or behind a call: a copy for `g` rows that the turn calls counts with its own most,
+  added to what the round keeps across the call. A group that is a row of a tensor that stays
+  (the keys of a cipher) is not counted: it is in memory and is read where it is used, so it
+  needs no register between its uses. Corrected on 2026-12-21 (FINDINGS E542): the count read
+  only the body of the round, so the same work took eight rows behind a call and one row opened.
 
 `g` is the largest of 1, 2, 4, 8 (the forms the processors have for several groups) that is not
 above the rows in flight and whose rows keep no more groups alive than the registers hold. So a
@@ -471,6 +476,10 @@ The verifier of M: a function with a `known` that is not empty is called only by
 the entry that `bounded round` wrote, in the arm where every condition of `known` holds; and each
 of its self calls moves each parameter of `known` by one, as `recursion shape` says. So a step is
 written without its test only where the test was asked before the round.
+A pass that writes a function from one that has a `known` keeps it, for the parameters that are
+still parameters of what it writes: the entry and the round of R12, a copy for `g` rows, a copy
+of `specialise`. The round of R12 is where the time goes, and the facts hold there: it is called
+by a function that knows the same and by itself, which is what the verifier asks (FINDINGS E541).
 What is not this rule:
 - a step whose condition reads the data of the row (a place computed from an element): it stays a
   step that can stop;
