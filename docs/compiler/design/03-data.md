@@ -170,6 +170,13 @@ type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand
 - Control is structured (`Block`, `Repeat`, `If`, `Leave`, `Again`): WebAssembly takes it as it is;
   x86-64, ARM64 and LLVM make labels from it. No back end rebuilds structure from jumps.
 - One statement is one operation (ADR-0032 rule 3). The runtime is called by symbol (rule 2).
+- Two facts of a loop are said in L and nowhere after it (since 2026-12-21, FINDINGS E546 and 16
+  R9, R14). A read or a write of an element says which blocks it may be (`Reach`): any block, the
+  block a loop of the function makes and nobody else holds, or any block but that one. It is the
+  one fact from which a generator tells its tool that two blocks are apart. And the block of words
+  through which a function of loops hands its slots to the functions of its levels lies in the
+  frame of the caller and is set once in L (`FrameBlock`), never by a writer outside L; the
+  verifier of L refuses a call that hands a slot its caller has not set.
 - L knows no type, constructor or built-in name: `back/lir/layout` turned `Make`, `Part`, `Switch` on
   a tag and `Prim` into loads, stores and calls with the one description of values, `common/repr`
   (the tag bits of an Int, the two Bools, the header of a block, the offsets: ADR-0032, FINDINGS E13).
