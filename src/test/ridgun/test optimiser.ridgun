@@ -137,6 +137,27 @@ fn :: places of String String Int Int => Int
         | (str slice t i (i + (str len p))) == p => places of t p (i + 1) (n + 1)
         | otherwise => places of t p (i + 1) n
 
+-- The first byte from i on at which text t holds piece p; the length of t when it holds none.
+fn :: place in text String String Int => Int
+      place in text t p i =
+        | i + (str len p) > (str len t) => str len t
+        | (str slice t i (i + (str len p))) == p => i
+        | otherwise => place in text t p (i + 1)
+
+-- The line of stage k of src that writes function name; empty when it writes none.
+fn :: fn line String String String => String
+      fn line k src name =
+        t = value (stage of k src)
+        a = place in text t "fn {name} (" 0
+        str slice t a (place in text t "\n" a)
+
+-- In the line of function name at stage k of src, each piece of ps comes before the next.
+fn :: comes before String String String [String] String => Int
+      comes before k src name ps what =
+        l = fn line k src name
+        at = ps map (x => place in text l x 0)
+        check ((str len l) > 0 and list every (int range 1 (list len at) []) (j => (list nth or at (j - 1) 0) < (list nth or at j 0) and (list nth or at j 0) < (str len l))) "{what}: stage {k} does not write {str join ps " then "} in that order in '{name}'"
+
 -- Stage k of src says a grave diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
@@ -432,8 +453,11 @@ fn :: main => ()
         e150 = prints count "8" rowsmade "call blk _ _ _/variant0/for 0:1+1:33554432 [" 2 "a turn of g rows calls no operation once for each row: it calls the copy for g rows of the code its version runs; the one call of the operation itself is in the round of one row, which takes the rows a turn leaves, one in the bounded round and one in the round as it is (16 R19) (16 R18, `rows copy`)"
         e151 = shows "8" rowsmade "/rows 8" "the copy for 8 rows of an operation two calls below the round is made, the operations it calls their copies in turn (16 R18, `rows copies wanted`)"
         e152 = shows "8" rowsmade "/rows 2" "the turns of the halves call their own copies, for 4 and for 2 rows (16 R18)"
-        e154 = lacks "8" rowsmade "lanes 8 i64 = lanes cpu" "an instruction is one on the lanes of g rows only where the set of the version holds the needs of its form for g groups: a version for AES alone does `aesenc` for each row, never the VAES forms (16 R18, `cpu form`)"
-        e156 = lacks "8" rowsmade "lanes 4 i64 = lanes cpu" "a version for AES alone has no form of `aesenc` for two groups either (VAES on 256 bits, 16 R18, `cpu form`)"
+        e154 = check (str contains (fn line "8" rowsmade "blk _ _ _/variant0/for 0:1+1:33554432/rows 8") "lanes 16 i64 = lanes cpu") "in a version for AES alone the step of 8 rows is one instruction on their lanes: the form for the groups one register of the base level holds, one, which the set holds; the writer writes it once for each sixteen bytes (16 R18, `cpu form`, ASSUMPTIONS A193)"
+        e156 = shows "8" rowsmade "fn rows _ _ _ _ _/for 0:17+1:33554432+2:2199023255552 (" "a round that reaches a variant naming `aesenc`, and takes a turn, has a version for the form of `aesenc` for four groups: the needs of the variant with VAES on 512 bits and its level (16 R18, the sets of the wider forms, `forms widened`)"
+        e166 = shows "8" rowsmade "fn rows _ _ _ _ _/for 0:9+1:33554432+2:2199023255552 (" "and one for the form for two groups: VAES on 256 bits and level 3 (16 R18, the sets of the wider forms)"
+        e167 = comes before "8" rowsmade "rows _ _ _ _ _" ["/for 0:1+1:33554432 [", "/for 0:9+1:33554432+2:2199023255552 [", "/for 0:17+1:33554432+2:2199023255552 ["] "the choice tries the set of a wider form before the set of the variant it widens, the widest first (16 R18, the sets); a choice is written as joins, the arm a test jumps to before the test, so the set tried first is written last"
+        e168 = lacks "8" rowsnone "+2:2199023255552" "a round that takes no turn has no version for a wider form (16 R18: where a round can take a turn, `turn possible`)"
         e155 = shows "8" rowsmade "lanes 2 i64 = lanes cpu" "the instruction of each row stays on the lanes of its row (16 R18)"
         e153 = lacks "8" rowsnone "/row" "an operation whose body writes a tensor has no copy for g rows, so the round takes no turn (16 R18: a step that cannot be written for g rows)"
         e157 = check ((known kept [StaysWord (InLocal 0), PlaceInside (InLocal 0) (InLocal 1) 0, SumStaysWord (InLocal 0) (InLocal 2)] [(InLocal 0, Counted), (InLocal 2, Counted)]) == [StaysWord (InLocal 0), SumStaysWord (InLocal 0) (InLocal 2)]) "a copy keeps the facts whose places are all its parameters, and drops a fact of a tensor it no longer takes (16 R19, `known kept`)"
@@ -443,9 +467,9 @@ fn :: main => ()
         e161 = shows "8" rowsmade ", word i7.l3" "the round of turns of a bounded round knows the number of each row a word (16 R19 with R18, `rows known`)"
         e164 = shows "8" (small rounded) "fn grow _ _/bounded/round (l0: int l1: counted) counted known [word l0]" "the round of a bounded copy keeps what the copy knows: it runs its self calls and is called by it and by itself (16 R19, `round of`)"
         e165 = lacks "8" (small rounded) "fn grow _ _/checked/round (l0: int l1: counted) counted known" "the round of the round as it is knows nothing (16 R19)"
-        e163 = lacks "8" rowsopen "/for 0:1+1:33554432/bounded/row" "an operation of one body is opened by the first `open all` (16 §2), so the keys of the rounds are groups the round keeps: fifteen of them and a row are more than the sixteen registers of the base level, so a version for AES alone takes one row a turn (16 R18, width fitted)"
+        e163 = shows "8" rowsopen "/for 0:1+1:33554432/bounded/row" "the groups alive are counted of the code the turn runs, and a row of a tensor that stays (the keys) is in memory, not a register: the round with its operation of one body opened takes a turn as the one that calls it (16 R18, `groups alive`, `row in memory`)"
         e162 = shows "8" (case text "tensors/a_round_that_carries_a_sum_beside_its_counter_asks_its_bounds_once") " known [word " "a round that carries a state beside its counter has a bounded copy all the same (16 R19; 06 `recursion shape`, `bounds found`)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165
+        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 

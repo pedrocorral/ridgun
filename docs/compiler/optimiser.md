@@ -2,7 +2,7 @@
 
 Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the opening of calls under a bound of size, the copies of a function for the functions it is given, the versions of a round that calls an operation (16 R18), the identities, the rounds that read a part once, and the counts of holders (16 R1 to R14): every holder added and let go is written in M, once. `compose` is the wiring.
 
-## `lib/middle/opt/callgraph.ridgun` (364 lines)
+## `lib/middle/opt/callgraph.ridgun` (392 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -10,46 +10,49 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 | `program of` | 24 | The program of M made of a list of functions, numbered in order, with the names its run starts from. |
 | `with fn` | 27 | The program with one more function, numbered after the last and entered in the table of names. |
 | `mname key` | 32 | The number a function name gives, from its kind and the numbers inside it. |
-| `fns of` | 50 | The functions in their order. |
-| `fn at` | 53 | The function of a number, if the program has it. |
-| `number of` | 57 | The number of the function of a name, if the program has it. |
-| `named as` | 62 | Whether the name in a pair of name and number is the given name. |
-| `callees` | 67 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
-| `named here` | 70 | The names the first form of a body calls or makes a function value of. |
-| `rhs names` | 82 | The name a right side calls or makes a closure of, when it does. |
-| `call edges` | 115 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for one group, since the run may choose any of them in its place (a variant of several groups is opened by a turn and reached by nothing: `variants called`); and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
-| `values made` | 125 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
-| `closures here` | 128 | — |
-| `value width` | 139 | — |
-| `applied widths` | 147 | The number of arguments each application of a value of a piece gives. |
-| `processor variants` | 160 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
-| `variants from` | 177 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
-| `variant key` | 184 | The key of the name of every variant of the function of symbol s: one lookup finds them all. |
-| `variant of sym` | 188 | A function of the program, with its place in the order written, when it is a variant of s. |
-| `variant groups` | 194 | The groups a variant takes at once, its `by`; one for any other function. |
-| `variants called` | 202 | The variants a call of m may run, in their order: those for one group, among which the start chooses (FR-COMP-034 point 4). A variant of several groups is opened by a turn of that many rows (`wide turns`), never called. One home for the rule, read by the edges of the graph of calls and by the choice of a version: up to commit 43 the edges took every variant, so the choice at start listed the variant `by 4` among those a plain call may run (FINDINGS E500). |
-| `variant taken` | 207 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m a call may run (`variants called`) that the set holds, else m. |
-| `variant fns` | 213 | The variants of a function, in their order. |
-| `variant needs` | 220 | What a variant needs of the processor: `instruction needs` of the instructions of its processor it names, each as it runs, on as many groups at once as the variant takes (`lane instruction`, `instruction at`: a variant `by g` keeps its body for one group, and the turn of g rows opens it for g, so it needs the form of each instruction for g groups); a function that is no variant gives none. |
-| `lane instruction` | 225 | The instruction of a processor a statement of M names, if it names one. |
-| `body replaced` | 231 | The program with the body of function k replaced. |
-| `call parts` | 237 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
-| `reached program` | 243 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
-| `is reached` | 251 | Whether the function is in the set of numbers kept. |
-| `program key` | 260 | A number that changes when a function the roots reach changes: a round of `open all` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
-| `body key` | 263 | The number a body gives, mixed from the keys of each of its forms. |
-| `form key` | 266 | The number the first form of a body gives. |
-| `rhs key` | 276 | The number a right side gives; the memory operations are told by their atoms alone. |
-| `shape key` | 312 | The number of a shape of a part, with the number of parts of its block. |
+| `fns of` | 51 | The functions in their order. |
+| `fn at` | 54 | The function of a number, if the program has it. |
+| `number of` | 58 | The number of the function of a name, if the program has it. |
+| `named as` | 63 | Whether the name in a pair of name and number is the given name. |
+| `callees` | 68 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
+| `named here` | 71 | The names the first form of a body calls or makes a function value of. |
+| `rhs names` | 83 | The name a right side calls or makes a closure of, when it does. |
+| `call edges` | 116 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for one group, since the run may choose any of them in its place (a variant of several groups is opened by a turn and reached by nothing: `variants called`); and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
+| `values made` | 126 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
+| `closures here` | 129 | — |
+| `value width` | 140 | — |
+| `applied widths` | 148 | The number of arguments each application of a value of a piece gives. |
+| `processor variants` | 161 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
+| `variants from` | 179 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
+| `variant key` | 186 | The key of the name of every variant of the function of symbol s: one lookup finds them all. |
+| `variant of sym` | 190 | A function of the program, with its place in the order written, when it is a variant of s. |
+| `variant groups` | 196 | The groups a variant takes at once, its `by`; one for any other function. |
+| `variants called` | 204 | The variants a call of m may run, in their order: those for one group, among which the start chooses (FR-COMP-034 point 4). A variant of several groups is opened by a turn of that many rows (`wide turns`), never called. One home for the rule, read by the edges of the graph of calls and by the choice of a version: up to commit 43 the edges took every variant, so the choice at start listed the variant `by 4` among those a plain call may run (FINDINGS E500). |
+| `variant taken` | 209 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m a call may run (`variants called`) that the set holds, else m. |
+| `variant fns` | 215 | The variants of a function, in their order. |
+| `variant needs` | 222 | What a variant needs of the processor: `instruction needs` of the instructions of its processor it names, each as it runs, on as many groups at once as the variant takes (`lane instruction`, `instruction at`: a variant `by g` keeps its body for one group, and the turn of g rows opens it for g, so it needs the form of each instruction for g groups); a function that is no variant gives none. |
+| `lane instruction` | 253 | The instruction of a processor a statement of M names, if it names one. |
+| `forms widened` | 231 | The sets of the wider forms of the instructions a variant of one group names: for each number of groups a form has, widest first, the needs of the variant with each instruction in that form where it has one (16 R18, the sets; FINDINGS E500). |
+| `variant row` | 242 | The row of the registry, with its forms, of an instruction a statement of a variant names. |
+| `form taken` | 248 | An instruction with the needs of its form for k groups, when it has one. |
+| `body replaced` | 259 | The program with the body of function k replaced. |
+| `call parts` | 265 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
+| `reached program` | 271 | The program with only the functions its roots reach (06, `reach`): the order of the rest is kept. |
+| `is reached` | 279 | Whether the function is in the set of numbers kept. |
+| `program key` | 288 | A number that changes when a function the roots reach changes: a round of `open all` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
+| `body key` | 291 | The number a body gives, mixed from the keys of each of its forms. |
+| `form key` | 294 | The number the first form of a body gives. |
+| `rhs key` | 304 | The number a right side gives; the memory operations are told by their atoms alone. |
+| `shape key` | 340 | The number of a shape of a part, with the number of parts of its block. |
 | `takes key`, `take key` | 175 | The number of how a row takes its operands. |
-| `callee key` | 319 | The number what a call reaches gives. |
-| `atoms key` | 325 | The number a list of atoms gives, in their order. |
-| `atom key` | 328 | The number an atom gives; a text is told by its length. |
-| `known callers` | 340 | A function that knows what its entry asked (16 R19) is called only by functions that know the same (itself, its one-row copy) and by one other, its entry: a fact of the program, read from its calls, so that a pass calling a bounded round from a place that asked nothing is refused. Run beside the verifier of M on the program stage 8 gives (`optimised faults`). |
-| `knows otherwise` | 346 | Whether a function calls another and knows something other than it knows. |
-| `callers asked otherwise` | 349 | The fault when more than one function that knows otherwise calls it. |
-| `calls known` | 356 | Whether a function calls one that knows what its entry asked: it is then that entry, and `inline` does not open it at its calls. |
-| `named knows` | 359 | Whether the function of a name knows something. |
+| `callee key` | 347 | The number what a call reaches gives. |
+| `atoms key` | 353 | The number a list of atoms gives, in their order. |
+| `atom key` | 356 | The number an atom gives; a text is told by its length. |
+| `known callers` | 368 | A function that knows what its entry asked (16 R19) is called only by functions that know the same (itself, its one-row copy) and by one other, its entry: a fact of the program, read from its calls, so that a pass calling a bounded round from a place that asked nothing is refused. Run beside the verifier of M on the program stage 8 gives (`optimised faults`). |
+| `knows otherwise` | 374 | Whether a function calls another and knows something other than it knows. |
+| `callers asked otherwise` | 377 | The fault when more than one function that knows otherwise calls it. |
+| `calls known` | 384 | Whether a function calls one that knows what its entry asked: it is then that entry, and `inline` does not open it at its calls. |
+| `named knows` | 387 | Whether the function of a name knows something. |
 
 ## `lib/middle/opt/compose.ridgun` (133 lines)
 
@@ -409,7 +412,7 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 
 **Why a function for every element type gets a copy for each kind, and why so (16 R17; 03 §7; 06).** The kind of the elements of a tensor decides the code of every read and write, and 06 says no kind is tested at run time; but in a function written for every element type (`Tensor[V * n]`) the lowering knew no kind, and each read, write and tensor made took the entry of the runtime that reads the element by what the tensor is (`ElemCounted`, a tensor of such a function made as a list of lists). R17 keeps the one fact of a type M needs for this: the type of a tensor in M holds its kind (`TensorOf`), and a kind not known keeps the variable of the signature that stands for it (`ElemCounted (Some k)`). A call that gives a tensor of a known kind where the callee has a variable, or takes one back where the callee gives one, fixes that variable; it goes to the copy for (callee, kinds), made by the same `copy for` as the copies for function values (one for each pair, shared by every call), in which the kind is put on every type and element the variable stood for. The kinds are a table of fixed rows, so the copies are finite; a call inside the copy that handed the variable on now gives a known kind and is sent when the copy is walked, and `open calls` goes on until none is left. A function that still holds a variable is not opened (`kinds left`): the function it would be opened into may number its own variables alike, and a copy of that function for its kinds would then put a kind on a tensor that is not its own; its copies, which hold none, are opened. A function whose kind is still a variable at the end (reached only through a function value, or exported) keeps the forms for a kind not known, which are right. Not chosen: the kind as a number given beside the type (one fact in two homes, law 3; a copy for each constant has no bound of its own); a field of a function with the kind it gives (an element reads as an `Int`, so the function given to a map says nothing of the kind); the kind read from the tensor at run time in a loop (against 06 and FR-COMP-047 point 14). A value of type `V` alone stays a counted value in the copy, as 03 says nothing else of a type variable is kept: the runtime leaves a word that is no block alone when it counts holders.
 
-## `lib/middle/opt/chosen.ridgun` (183 lines)
+## `lib/middle/opt/chosen.ridgun` (187 lines)
 
 `versions` (16 R18; FR-COMP-034 point 4, FR-COMP-031 point 8): the variants a target runs, and the copies of a round that calls an operation, one for each set of features the target chooses among.
 
@@ -417,27 +420,27 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 |---|---|---|
 | `variants run` | 29 | The program with only the variants its target may run: those of its processor (FR-COMP-034 points 4, 6 and 8). A variant of several groups is called by no function: a turn of that many rows opens it (`wide turns`, 16 R18). A target with no processor keeps none, so each operation is its portable definition, opened as any function. |
 | `run here` | 32 | Whether the run of the target may take a function: a variant only on its processor, of any width; any other function, yes. |
-| `versions given` | 39 | Each function of the program as `versions at` gives it, then each copy of an operation for a set that a version calls and the program has not (`copies wanted`); the copies are added after the rest. |
-| `versions at` | 49 | A round that calls an operation gets its copies, its sets read from the program before the pass, so no order of the functions decides what a round gets (law 4; FINDINGS E523). The pass runs once (16 §2), on a program with no copy for a set, so no copy is visited to send its calls again: each sends them when it is made. |
-| `sets reached` | 60 | The sets a round chooses among, in the order its choice tries them: the needs of each variant of each operation it reaches (`operations reached`, in the order reached and of the variants, FR-COMP-034 point 4), then those of each level of the target, widest first, then none; a set kept only when none before it is within it (`sets chosen`). A function that is no round, or reaches no operation with variants, has none. |
-| `operations reached` | 69 | The operations a loop reaches (16 R18): each operation it calls, and each operation called in an operation so reached, in its portable definition or in any variant; each once, in the order reached. Through operations only: a function that is no operation is not looked into, as R18 says. |
-| `is operation` | 76 | Whether a name is the portable definition or a variant of an `arch` function (`mfn_operation`). |
-| `named fn` | 80 | The function of a name, when the program has it. |
-| `reaches choice` | 86 | Whether an operation reaches one the run chooses among variants. |
-| `variant sets` | 89 | The needs of each variant of an operation, in their order. |
-| `sets chosen` | 92 | Each set kept once, and only when no set kept before it is within it: the choice takes the first set held, so a set that holds an earlier one is never taken and no copy is made for it (law 7). |
-| `round versions` | 100 | A round with its sets: as it is with one set or none; else a copy for each set added to the program, and the round the choice of them. |
-| `version copy` | 107 | The copy of a round for set fs: named `VersionOf` the round and the set; its calls of itself calls of the copy; each call of an operation sent by the set (`operation for`). |
-| `operations sent` | 113 | Each call of an operation a call of what the set runs for it (`operation for`). |
-| `operation for` | 127 | What a set runs for a call of an operation: a call of a copy for a set, that copy (one copy for each pair of operation and set: a copy whose set holds no variant of an operation it calls still reaches that operation's choice, and was copied again each round of `open calls`, FINDINGS E516); else its first variant the set holds; and when that operation reaches one the run chooses among, the copy of it for the set, in which those are known in turn (16 R18). |
-| `run may choose` | 136 | Whether the start chooses for operation m reached from p: a variant of it is called there, or a choice of the start reaches it (a portable definition in a version is the copy for the set of that version, `VersionOf`). |
-| `copy for set` | 139 | Whether a name is that of a copy for a set (`VersionOf`). |
-| `copies wanted` | 146 | The copies of operations for a set the program calls and does not have, each made with its calls sent by its set; a copy may call others, made in turn. One copy for each pair (operation, set), so a copy is named by its set, never by its place in one round's choice. |
-| `wanted in` | 157 | The copies a body calls that the program does not have. |
-| `version missing` | 160 | — |
-| `sets tried` | 169 | The choice of the copies: set j and those after it, each but the last tried on the words of features, the copy of the first held called with the round's parameters; the last set, of none, taken with no test. A set not held goes on at the label of the next (`ArmOf 0 (j + 1)`: the arms of this choice). |
-| `masks tried` | 175 | Each mask of set j tried in turn by `FeaturesHeld` (whether the word of the mask the start found has all its bits, read in the record of the thread: one load, a mask, a compare, no call; R9: a word that never changes), the copy called when all hold, the next set tried when one does not. |
-| `version called` | 182 | The tail call of the copy of a set with the parameters of the round. |
+| `versions given` | 40 | Each function of the program as `versions at` gives it, then each copy of an operation for a set that a version calls and the program has not (`copies wanted`); the copies are added after the rest. `turns`, given by the composition (`turn possible`), says whether a round takes a turn with a set. |
+| `versions at` | 50 | A round that calls an operation gets its copies, its sets read from the program before the pass, so no order of the functions decides what a round gets (law 4; FINDINGS E523). The pass runs once (16 §2), on a program with no copy for a set, so no copy is visited to send its calls again: each sends them when it is made. |
+| `sets reached` | 62 | The sets a round chooses among, in the order its choice tries them: the needs of each variant of each operation it reaches (`operations reached`, in the order reached and of the variants, FR-COMP-034 point 4), each after the sets of its wider forms a turn of the round takes (`variant sets`, `turns`), then those of each level of the target, widest first, then none; a set kept only when none before it is within it (`sets chosen`). A function that is no round, or reaches no operation with variants, has none. |
+| `operations reached` | 71 | The operations a loop reaches (16 R18): each operation it calls, and each operation called in an operation so reached, in its portable definition or in any variant; each once, in the order reached. Through operations only: a function that is no operation is not looked into, as R18 says. |
+| `is operation` | 78 | Whether a name is the portable definition or a variant of an `arch` function (`mfn_operation`). |
+| `named fn` | 82 | The function of a name, when the program has it. |
+| `reaches choice` | 88 | Whether an operation reaches one the run chooses among variants. |
+| `variant sets` | 93 | The sets of the variants of an operation, in their order: of each, the sets of its wider forms a turn of the round takes (`forms widened`, `turns`), widest first, then its own needs (16 R18, the sets; FINDINGS E500). |
+| `sets chosen` | 96 | Each set kept once, and only when no set kept before it is within it: the choice takes the first set held, so a set that holds an earlier one is never taken and no copy is made for it (law 7). |
+| `round versions` | 104 | A round with its sets: as it is with one set or none; else a copy for each set added to the program, and the round the choice of them. |
+| `version copy` | 111 | The copy of a round for set fs: named `VersionOf` the round and the set; its calls of itself calls of the copy; each call of an operation sent by the set (`operation for`). |
+| `operations sent` | 117 | Each call of an operation a call of what the set runs for it (`operation for`). |
+| `operation for` | 131 | What a set runs for a call of an operation: a call of a copy for a set, that copy (one copy for each pair of operation and set: a copy whose set holds no variant of an operation it calls still reaches that operation's choice, and was copied again each round of `open calls`, FINDINGS E516); else its first variant the set holds; and when that operation reaches one the run chooses among, the copy of it for the set, in which those are known in turn (16 R18). |
+| `run may choose` | 140 | Whether the start chooses for operation m reached from p: a variant of it is called there, or a choice of the start reaches it (a portable definition in a version is the copy for the set of that version, `VersionOf`). |
+| `copy for set` | 143 | Whether a name is that of a copy for a set (`VersionOf`). |
+| `copies wanted` | 150 | The copies of operations for a set the program calls and does not have, each made with its calls sent by its set; a copy may call others, made in turn. One copy for each pair (operation, set), so a copy is named by its set, never by its place in one round's choice. |
+| `wanted in` | 161 | The copies a body calls that the program does not have. |
+| `version missing` | 164 | — |
+| `sets tried` | 173 | The choice of the copies: set j and those after it, each but the last tried on the words of features, the copy of the first held called with the round's parameters; the last set, of none, taken with no test. A set not held goes on at the label of the next (`ArmOf 0 (j + 1)`: the arms of this choice). |
+| `masks tried` | 179 | Each mask of set j tried in turn by `FeaturesHeld` (whether the word of the mask the start found has all its bits, read in the record of the thread: one load, a mask, a compare, no call; R9: a word that never changes), the copy called when all hold, the next set tried when one does not. |
+| `version called` | 186 | The tail call of the copy of a set with the parameters of the round. |
 
 **Why `open calls` opens all, then makes versions, bounded rounds and turns once, then opens all again (16 §2).** Run inside one loop until nothing changed, `bounded rounds` could bound a copy for the forms of a region in the pass where its callee was not yet opened, so `round as loop` could not yet make it a `Loop`; in the next pass the callee was opened, but the function was then an entry that calls itself no more and its bounded copy no copy for forms, so the round stayed two rounds where it could be one loop. With every call opened first, a round that can be a `Loop` is one before anything is bounded. `wide turns` stays right after `bounded rounds` (the turn of a bounded copy asks the count alone) and before the calls are opened again, as a turn reads the calls of the operations it opens; `versions` before both. The second `open all` opens what the versions and turns left as calls. Why not `rounds as loops` before `bounded rounds` alone: they were already in that order inside one pass; the loss came from the pass after. Two limits, declared: a round the second `open all` makes is not bounded and takes no turn; a round that could be a `Loop` only once its operations are opened is never one, its versions stay rounds. Why `versions at` no longer sends the calls of a copy: the pass runs once, on a program with no copy for a set, and each copy sends its calls when it is made (FINDINGS E516's repetition has no pass to repeat in; law 7).
 
@@ -447,7 +450,7 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 
 **Why reaching goes through operations, and a copy is named by its set (16 R18; FINDINGS E516).** R18 says a loop reaches an operation when its call stands in what the loop repeats, "or in an operation so reached", and that an operation called inside one is the variant "from the F of the version it stands in". So the sets of a round are found through every operation it reaches, in its portable definition and in each variant (`operations reached`), and in the version for F a call of an operation that reaches a choice is the copy of its variant for F (`operation for`, `copies wanted`), in which the operations it calls are known in turn. The copy is that of R7 and R17, one for each pair (function, F): two rounds that reach one operation under one set share its copy, so the key of a copy is its set (`VersionOf m fs`), not its place in the choice of one round, which would make two copies for one pair (the never of `versions`). Not chosen: a copy only of the operations `inline` may open (the page of AES reaches `aes round` through two operations too large to open, so its versions chose at each block, measured: 5 044 ns a page); following ordinary functions too (R18 names operations only, and a function that is no operation is the `Call` of 06 through the choice). A set that holds a set before it is never taken, since the choice takes the first set held, so no copy is made for it (law 7, `sets chosen`); where the sets as data do not show it, the copy stays. The choice reads each word in the record of the thread, where the start keeps the three words of features (common/repr `record features offset`): a word that never changes (R9), so the layout writes a `Fixed` load, a mask and a compare that `read once` (R14) may move, and no entry is called (the entry `cpu_holds` is gone).
 
-## `lib/middle/opt/turns.ridgun` (1134 lines)
+## `lib/middle/opt/turns.ridgun` (1196 lines)
 
 `wide turns` (16 R18; FR-COMP-034 point 6, AC-12): a round of a version over rows takes g rows a turn while g or more are left, then one row a turn.
 
@@ -464,149 +467,157 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 | `row round name` | 77 | Whether a name is that of a round of one row (`RowOf`). |
 | `turn kept` | 83 | The round written as a turn in place of the version, and its round of one row added. |
 | `one row round` | 90 | The round of one row a turn: the body of the version as it was, its calls of itself calls of it (`calls sent`). |
-| `widest within` | 170 | The largest `by` of the variants of one operation within a set. |
+| `widest within` | 216 | The largest `by` of the variants of one operation within a set. |
 | `widest by` | 95 | The largest `by` among the variants within a set of the operations a body reaches (`operations reached`); one where none says `by`. |
 | `turn width` | 101 | The rows of a turn (16 R18): the largest `by`; where none says `by`, `width fitted` for the rows the target keeps in flight (`tg_turn_rows`) and the widest level of the set; one with no such level. |
 | `width fitted` | 109 | The widest form for several groups (8, 4, 2) not above n rows in flight whose rows keep no more vector registers of a level than it has (`registers asked`); one row at least. |
 | `group forms` | 115 | The forms the processors have for several groups, widest first: 8, 4, 2, 1 (16 R18). |
 | `registers asked` | 120 | The registers h rows keep: the groups the same in every row once, those of a row h times, side by side in registers of the level's width. |
-| `groups alive` | 129 | The bytes of groups alive at once in a row: of those the same in every row, and the most of those of a row alive at once along the statements (`live after` on their straight line). |
-| `line varies` | 140 | The places that change from row to row, with the place of a statement that reads one. |
-| `atom varies` | 145 | Whether an atom is a place that changes from row to row. |
-| `alive before` | 152 | Walking back over a statement: the groups of a row alive before it, and the most bytes alive at once so far. |
-| `place read` | 157 | The groups alive with a place of a row a statement reads. |
-| `bytes summed` | 162 | The bytes of groups of the places given. |
-| `size at place` | 165 | The bytes of the group a place holds; none for a word. |
-| `wide variant` | 174 | The variant `by g` of the operation a call runs, within the set, when it has one. |
-| `operation named` | 180 | The operation a call runs one of: the portable definition a variant, or a copy for a set, is of. |
-| `round widened` | 190 | The turn, when the body is statements, then a switch of which one arm is statements ending in the call of the round and no other arm calls it. |
-| `lines before` | 200 | The statements a body starts with, in order, and the rest. |
-| `arm going` | 206 | The one arm that calls the round; none when no arm, or more than one, does. |
-| `calls round` | 211 | Whether a body calls the round. |
-| `turn tried` | 217 | The turn when each parameter is the same or a number moved by one (no group goes round, FR-COMP-034 point 6), the rows left are a count (`count left`), the tensors written are written apart, and `turn width` gives more than one row. |
-| `RowsLeft` | 279 | What the rows left are: `left_from` take away `left_less`, g or more left when that is g less `left_slack` or more; the place of the test names the statements of the test of the turn; how the number's row and the comparison take their operands. |
-| `count left` | 281 | The rows left, when the test of the round compares a number that moves by one with a value that stays and the arm that calls round is taken while it holds. |
-| `arm taken when` | 294 | The truth the arm that calls round is taken on: the test of its case, or the other truth when it is the arm no case names. |
-| `case truth` | 300 | — |
-| `truth turned` | 305 | — |
-| `order held` | 311 | The comparison that holds while the arm that calls round is taken: the one tested, or its denial. |
-| `order denied` | 316 | — |
-| `order swapped` | 326 | The comparison with its operands the other way round. |
-| `left of order` | 335 | The rows left of a comparison of a number that moves and a value that stays, on either side. |
-| `number moved` | 343 | Whether an atom is a parameter that moves by one: up when its row adds; how that row takes its operands. |
-| `step of param` | 348 | — |
-| `stays at entry` | 354 | A value the round has when it starts and never changes: a constant, or a parameter that stays. |
-| `left by order` | 361 | n − q for a number going up while below n (one more at or below, as many for `!=`); q − n going down. |
-| `RowKnown` | 376 | What the build knows of a value in a turn, as a value the round has when it starts: an atom, an ask of the shape of such a tensor, or a number of the rows plus a constant (row j has q + o + d j). |
-| `Guard` | 380 | A condition the test of a turn asks: the places of its rows inside a size, a count at or above a number. |
-| `TurnKnown` | 385 | What is known along the statements of a turn: the value and type of each place, the conditions asked, the operations walked through. |
-| `known started` | 387 | What is known when the round starts: each parameter that stays an atom, each number its own count. |
-| `param known` | 390 | — |
-| `step sign` | 398 | — |
-| `fact of` | 403 | What is known of an atom: its place's, or a constant. |
-| `constant known` | 410 | — |
-| `known at start` | 416 | Whether a known value can be had when the round starts: an atom or an ask of a shape. |
-| `index known` | 423 | — |
-| `lines known` | 430 | The statements of a turn in order, each with whether it can stop given what is known; the conditions of the test of the turn gathered. |
-| `line known` | 434 | — |
-| `place learned` | 438 | — |
-| `value learned` | 441 | What a statement gives that is known: an atom used, an ask of a shape, a number moved by a constant. |
-| `shape known` | 448 | — |
-| `moved known` | 454 | — |
-| `stop known` | 464 | Whether a step can stop given what is known: a row that stops, a read or write at places not known, a look up in a table of no known count, a check of sizes, an operation whose body has such a step. A step whose places are known adds its conditions to the test of the turn instead. |
-| `row stops` | 481 | A row stops when the registry says it may, but for an operation of the table of scalars giving a word, which never stops. |
-| `word given` | 487 | — |
-| `axes known` | 493 | A read or write at places: each place at an axis known, asked inside the size of that axis. |
-| `axis known` | 498 | — |
-| `size known` | 513 | — |
-| `table known` | 518 | A look up of a group of whole numbers with no sign: the count of the table asked to hold every value of a lane. |
-| `values held` | 525 | How many values a lane of such a group holds (256 for a byte). |
-| `byte values` | 532 | — |
-| `call known` | 540 | An operation: the body the turn runs for it (its variant `by g`, else its first definition), walked with each parameter known as its argument. |
-| `body known` | 546 | — The body is read after the identities (`simplify function`) and with a call in the last place given back (`lines given back`), the code its copy for g rows is written from: a step that can stop is judged on the code that runs, not on what the identities take away (FINDINGS E531). |
-| `argument known` | 555 | — |
-| `turn written` | 567 | The round of turns: a turn of g rows while g are left, then of half that, down to two; else the round of one row; each written by `turn of rows` from the site the wider left. In a round that knows what its entry asked, the round of turns knows it too of the number of each row (`rows known`). |
-| `rows known` | 579 | What the entry of a bounded round asked of a number that moves by one, said of the number of each row of a turn after the first (16 R19 with R18): row j has the number moved by j, and the turn runs only when its rows are left, so it is a value the number takes in a round, and so is that value moved by one; the places of the rows are made in the turn alone, so the facts hold wherever they are read. |
-| `row facts` | 582 | The facts of one parameter that moves by one, said of the numbers of the rows of a turn. |
-| `fact at row` | 591 | A fact of parameter q said of the number of a row, a place; nothing when the fact is of another parameter. |
-| `widths halved` | 599 | The widths of the turns of a round of turns of g rows: g, then each half down to two. |
-| `turn of rows` | 610 | A turn of h rows before the narrower turns: the statements of the rows, each number moved by h, the round called again, the test before it leading to the narrower turns, which are the code of a join of their own so each test jumps to one copy. |
-| `turn rows` | 626 | The statements up to the last that can stop row after row, the rest for the g rows at once; none when a statement acts. |
-| `last stop` | 632 | — |
-| `stop index` | 635 | — |
-| `rows kept` | 642 | Statements row after row: row j's in their order, then row j + 1's; then the value of each for the rows. |
-| `row kept` | 647 | — |
-| `rows so far` | 652 | — |
-| `rows valued` | 659 | — |
-| `TurnAsk` | 667 | A test of the turn: the statements it needs and the truth it asks. |
-| `TurnRows` | 671 | The rows of the registry the test is written with (`row carrying`), and how they take their operands. |
-| `turn asked` | 678 | The turn: g or more left, then each condition in the order the statements asked them, each leading on when it holds and to the narrower turns (at last the round of one row) when it does not. |
-| `count ask` | 686 | — |
-| `guard asks` | 692 | — |
-| `index lines` | 703 | The lowest and the highest place of the rows of the turn: a number's first row and its row g − 1, the lower first. |
-| `least end` | 712 | — |
-| `most end` | 717 | — |
-| `index low` | 722 | — |
-| `index high` | 727 | — |
-| `count lines` | 733 | — |
-| `count atom` | 738 | — |
-| `row step` | 228 | What a parameter is from one row to the next, by what the call of the round gives it: itself, or an add or a take away of it and one. |
-| `word number` | 238 | Whether a type is a word of an `Int`. |
-| `counter step` | 243 | A number moved by one: an add or a take away (`row moves`) of the parameter and one. |
-| `row moves` | 249 | Whether a row adds or takes away (`row scalar`), so that it moves a number by g as it moves it by one. |
-| `writes apart` | 257 | Whether each tensor written in the turn is written by one statement and read by no other but for its shape, so the statements may run row after row each, one after the other. |
-| `tensor of write` | 260 | The tensor a write of an element or of lanes writes. |
-| `reads tensor` | 266 | Whether a statement reads a tensor, its shape aside. |
-| `lines body` | 744 | Statements in order before a body. |
-| `rows started` | 749 | The value of each parameter for the rows: itself when it stays; the number of row j, the parameter moved by j, when it moves. |
-| `counter rows` | 755 | The numbers of one parameter for the rows. |
-| `counters advanced` | 765 | Each number moved by g, after the statements of the rows. |
-| `counter advanced` | 770 | One number moved by g. |
-| `turn arguments` | 777 | The arguments of the call of the round after a turn: a parameter that stays, itself; a number, itself moved by g. |
-| `argument moved` | 780 | One argument of that call. |
-| `line widened` | 787 | A statement written for the rows, while the turn holds. |
-| `line in turn` | 795 | A statement whose operands are the same in every row written once; the call of an operation opened (`call in turn`); any other one statement on the lanes of the rows side by side when it has a form for them (`many rows`), else one for each row. |
-| `line kind` | 804 | How a statement is written in a turn: one that changes nothing, for each row (or once). |
-| `acting kind` | 811 | A statement that may act: the call of an operation; one that may only stop the run (a row that does not act, a read, a check of sizes) or writes a tensor, for each row; any other keeps one row a turn. |
-| `row acts` | 823 | Whether a row of the registry acts. |
-| `in every row` | 828 | Whether a value is one atom for every row. |
-| `value of` | 834 | The value of an atom for the rows: of its place, as the turn wrote it; a constant, the same in every row. |
-| `lanes shape` | 841 | The element and the lanes of a type of lanes. |
-| `line put` | 847 | The turn with a statement written last at a new place, under the next site. |
-| `line at` | 850 | The turn with a statement written last at the place given. |
-| `newest place` | 854 | The place of the statement `line put` wrote last. |
-| `once written` | 858 | A statement once, its operands the same in every row. |
-| `atom at row` | 865 | The atom of a value at row j: the atom of every row, the word of the row, or the lanes of the row cut out (`slice cut`). |
-| `slice cut` | 872 | The lanes of row j of a value of the rows side by side, picked out once (`LanesOf` the value and j). |
-| `each row written` | 879 | A statement for each row, its operands at that row; then the value of the rows (`row value`). |
-| `one row written` | 885 | The statement for row j. |
-| `row value` | 892 | The value of the rows a statement wrote one each: their lanes joined side by side (`rows joined`); for a statement that gives nothing, the first; else their words. |
-| `rows joined` | 902 | Values of lanes joined two by two, each pair one pick of two groups, until one value holds them all; one left over goes on to the next pairs. |
-| `pair joined` | 911 | One pick of two groups. |
-| `pair lanes` | 914 | The lanes of a pair. |
-| `many rows` | 924 | A lane operation with a form for the rows side by side as one operation (`wide written`); a tensor, a counted value or a block for each row: none; anything else for each row. |
-| `wide form` | 932 | Whether a lane operation on the rows side by side is one operation on all their lanes: done at each lane alone (the table of scalars, a cut, a look up in a tensor the same in every row), the bytes of a group read as other lanes, or an instruction with a form for g groups at once (`cpu form`) whose words are the same in every row. A read, a write, a pick and lanes given are done for each row. |
-| `words alike` | 944 | Whether a value is no word of each row. |
-| `cpu form` | 953 | Whether an instruction is one on the lanes of the g rows: the processor has its form for g groups (`instruction at`) and the set of the version holds every need of that form (`needs within`), the processor of a version being its set (16 R18); else it is done for each row. |
-| `wide written` | 962 | A lane operation once on the lanes of every row: lanes the same in every row repeated, a word of each row spread over the lanes of its row (`operand widened`). |
-| `operand widened` | 971 | An operand made lanes of the rows: lanes repeated, or words spread. |
-| `operand atom` | 977 | The atom of an operand of the wide operation. |
-| `lanes repeated` | 984 | The lanes of a group, g times. |
-| `atom copies` | 989 | An atom n times. |
-| `call in turn` | 999 | The call of an operation: its variant `by g` opened for the rows (`body opened`) when the set holds one; else one call of the copy for g rows of the code the call runs (`rows copy called`); none when that code has no copy, so the turn is not made at g (16 R18). |
-| `rows copy` | 1015 | The copy for g rows of the code a version for set fs runs for a call of m: m's body after the identities, written for the g rows by the four lines from parameters that hold the rows side by side, its value the lanes of the rows; one for each (operation, set, g), named `RowsOf m fs g`. None when m is no operation, or a parameter, its value or a statement has no form for the rows. |
-| `lines given back` | 1022 | The statements of an operation's body and what it ends with: a call in the last place is a statement whose value is given back (the same code), at a place above the sites of the operation; so the judgement of a call and its copy for g rows read a body that ends in a value. |
+| `groups alive` | 135 | The bytes of groups alive at once in a row of the code the turn runs: of those the same in every row (with the most of those of an operation called), and the most of those of a row alive at once along the statements. A call of an operation counts with the operation's own most added to what is alive across it (`called alive`), the same whether the code stands in the round or behind a call; a row of a tensor that stays is in memory, no register (`row in memory`) (16 R18; FINDINGS E542). |
+| `places moving` | 147 | The parameters of a round that change from row to row. |
+| `row in memory` | 152 | With the statements that are a row of a tensor the same in every row, a statement that reads one at a place the same in every row, or reads such a row as other lanes. |
+| `called alive` | 161 | The two counts of the operation a statement calls, as its copy for g rows runs its body; none for another statement or an operation being counted. |
+| `operation alive` | 168 | The two counts of an operation's body: its lanes and words one for each row, its tensors the same in every row. |
+| `tensor typed` | 171 | Whether a type is a tensor. |
+| `line varies` | 177 | The places that change from row to row, with the place of a statement that reads one. |
+| `atom varies` | 182 | Whether an atom is a place that changes from row to row. |
+| `alive before` | 190 | Walking back over a statement: the groups of a row alive before it, and the most bytes alive at once so far, a call counting those alive across it with the most of a row of the operation it calls (`call most`). |
+| `call most` | 198 | The most of a row of the operation the statement at a place calls; none when it calls none. |
+| `place read` | 203 | The groups alive with a place of a row a statement reads. |
+| `bytes summed` | 208 | The bytes of groups of the places given. |
+| `size at place` | 211 | The bytes of the group a place holds; none for a word. |
+| `wide variant` | 220 | The variant `by g` of the operation a call runs, within the set, when it has one. |
+| `operation named` | 226 | The operation a call runs one of: the portable definition a variant, or a copy for a set, is of. |
+| `round widened` | 236 | The turn, when the body is statements, then a switch of which one arm is statements ending in the call of the round and no other arm calls it. |
+| `lines before` | 246 | The statements a body starts with, in order, and the rest. |
+| `arm going` | 252 | The one arm that calls the round; none when no arm, or more than one, does. |
+| `calls round` | 257 | Whether a body calls the round. |
+| `turn tried` | 263 | The turn when each parameter is the same or a number moved by one (no group goes round, FR-COMP-034 point 6), the rows left are a count (`count left`), the tensors written are written apart, and `turn width` gives more than one row. |
+| `RowsLeft` | 325 | What the rows left are: `left_from` take away `left_less`, g or more left when that is g less `left_slack` or more; the place of the test names the statements of the test of the turn; how the number's row and the comparison take their operands. |
+| `count left` | 327 | The rows left, when the test of the round compares a number that moves by one with a value that stays and the arm that calls round is taken while it holds. |
+| `arm taken when` | 340 | The truth the arm that calls round is taken on: the test of its case, or the other truth when it is the arm no case names. |
+| `case truth` | 346 | — |
+| `truth turned` | 351 | — |
+| `order held` | 357 | The comparison that holds while the arm that calls round is taken: the one tested, or its denial. |
+| `order denied` | 362 | — |
+| `order swapped` | 372 | The comparison with its operands the other way round. |
+| `left of order` | 381 | The rows left of a comparison of a number that moves and a value that stays, on either side. |
+| `number moved` | 389 | Whether an atom is a parameter that moves by one: up when its row adds; how that row takes its operands. |
+| `step of param` | 394 | — |
+| `stays at entry` | 400 | A value the round has when it starts and never changes: a constant, or a parameter that stays. |
+| `left by order` | 407 | n − q for a number going up while below n (one more at or below, as many for `!=`); q − n going down. |
+| `RowKnown` | 422 | What the build knows of a value in a turn, as a value the round has when it starts: an atom, an ask of the shape of such a tensor, or a number of the rows plus a constant (row j has q + o + d j). |
+| `Guard` | 426 | A condition the test of a turn asks: the places of its rows inside a size, a count at or above a number. |
+| `TurnKnown` | 431 | What is known along the statements of a turn: the value and type of each place, the conditions asked, the operations walked through. |
+| `known started` | 433 | What is known when the round starts: each parameter that stays an atom, each number its own count. |
+| `param known` | 436 | — |
+| `step sign` | 444 | — |
+| `fact of` | 449 | What is known of an atom: its place's, or a constant. |
+| `constant known` | 456 | — |
+| `known at start` | 462 | Whether a known value can be had when the round starts: an atom or an ask of a shape. |
+| `index known` | 469 | — |
+| `lines known` | 476 | The statements of a turn in order, each with whether it can stop given what is known; the conditions of the test of the turn gathered. |
+| `line known` | 480 | — |
+| `place learned` | 484 | — |
+| `value learned` | 487 | What a statement gives that is known: an atom used, an ask of a shape, a number moved by a constant. |
+| `shape known` | 494 | — |
+| `moved known` | 500 | — |
+| `stop known` | 510 | Whether a step can stop given what is known: a row that stops, a read or write at places not known, a look up in a table of no known count, a check of sizes, an operation whose body has such a step. A step whose places are known adds its conditions to the test of the turn instead. |
+| `row stops` | 527 | A row stops when the registry says it may, but for an operation of the table of scalars giving a word, which never stops. |
+| `word given` | 533 | — |
+| `axes known` | 539 | A read or write at places: each place at an axis known, asked inside the size of that axis. |
+| `axis known` | 544 | — |
+| `size known` | 559 | — |
+| `table known` | 564 | A look up of a group of whole numbers with no sign: the count of the table asked to hold every value of a lane. |
+| `values held` | 571 | How many values a lane of such a group holds (256 for a byte). |
+| `byte values` | 578 | — |
+| `call known` | 586 | An operation: the body the turn runs for it (its variant `by g`, else its first definition), walked with each parameter known as its argument. |
+| `body known` | 592 | — The body is read after the identities (`simplify function`) and with a call in the last place given back (`lines given back`), the code its copy for g rows is written from: a step that can stop is judged on the code that runs, not on what the identities take away (FINDINGS E531). |
+| `argument known` | 601 | — |
+| `turn written` | 613 | The round of turns: a turn of g rows while g are left, then of half that, down to two; else the round of one row; each written by `turn of rows` from the site the wider left. In a round that knows what its entry asked, the round of turns knows it too of the number of each row (`rows known`). |
+| `rows known` | 625 | What the entry of a bounded round asked of a number that moves by one, said of the number of each row of a turn after the first (16 R19 with R18): row j has the number moved by j, and the turn runs only when its rows are left, so it is a value the number takes in a round, and so is that value moved by one; the places of the rows are made in the turn alone, so the facts hold wherever they are read. |
+| `row facts` | 628 | The facts of one parameter that moves by one, said of the numbers of the rows of a turn. |
+| `fact at row` | 637 | A fact of parameter q said of the number of a row, a place; nothing when the fact is of another parameter. |
+| `widths halved` | 645 | The widths of the turns of a round of turns of g rows: g, then each half down to two. |
+| `turn of rows` | 656 | A turn of h rows before the narrower turns: the statements of the rows, each number moved by h, the round called again, the test before it leading to the narrower turns, which are the code of a join of their own so each test jumps to one copy. |
+| `turn rows` | 672 | The statements up to the last that can stop row after row, the rest for the g rows at once; none when a statement acts. |
+| `last stop` | 678 | — |
+| `stop index` | 681 | — |
+| `rows kept` | 688 | Statements row after row: row j's in their order, then row j + 1's; then the value of each for the rows. |
+| `row kept` | 693 | — |
+| `rows so far` | 698 | — |
+| `rows valued` | 705 | — |
+| `TurnAsk` | 713 | A test of the turn: the statements it needs and the truth it asks. |
+| `TurnRows` | 717 | The rows of the registry the test is written with (`row carrying`), and how they take their operands. |
+| `turn asked` | 724 | The turn: g or more left, then each condition in the order the statements asked them, each leading on when it holds and to the narrower turns (at last the round of one row) when it does not. |
+| `count ask` | 732 | — |
+| `guard asks` | 738 | — |
+| `index lines` | 749 | The lowest and the highest place of the rows of the turn: a number's first row and its row g − 1, the lower first. |
+| `least end` | 758 | — |
+| `most end` | 763 | — |
+| `index low` | 768 | — |
+| `index high` | 773 | — |
+| `count lines` | 779 | — |
+| `count atom` | 784 | — |
+| `row step` | 274 | What a parameter is from one row to the next, by what the call of the round gives it: itself, or an add or a take away of it and one. |
+| `word number` | 284 | Whether a type is a word of an `Int`. |
+| `counter step` | 289 | A number moved by one: an add or a take away (`row moves`) of the parameter and one. |
+| `row moves` | 295 | Whether a row adds or takes away (`row scalar`), so that it moves a number by g as it moves it by one. |
+| `writes apart` | 303 | Whether each tensor written in the turn is written by one statement and read by no other but for its shape, so the statements may run row after row each, one after the other. |
+| `tensor of write` | 306 | The tensor a write of an element or of lanes writes. |
+| `reads tensor` | 312 | Whether a statement reads a tensor, its shape aside. |
+| `lines body` | 790 | Statements in order before a body. |
+| `rows started` | 795 | The value of each parameter for the rows: itself when it stays; the number of row j, the parameter moved by j, when it moves. |
+| `counter rows` | 801 | The numbers of one parameter for the rows. |
+| `counters advanced` | 811 | Each number moved by g, after the statements of the rows. |
+| `counter advanced` | 816 | One number moved by g. |
+| `turn arguments` | 823 | The arguments of the call of the round after a turn: a parameter that stays, itself; a number, itself moved by g. |
+| `argument moved` | 826 | One argument of that call. |
+| `line widened` | 833 | A statement written for the rows, while the turn holds. |
+| `line in turn` | 841 | A statement whose operands are the same in every row written once; the call of an operation opened (`call in turn`); any other one statement on the lanes of the rows side by side when it has a form for them (`many rows`), else one for each row. |
+| `line kind` | 850 | How a statement is written in a turn: one that changes nothing, for each row (or once). |
+| `acting kind` | 857 | A statement that may act: the call of an operation; one that may only stop the run (a row that does not act, a read, a check of sizes) or writes a tensor, for each row; any other keeps one row a turn. |
+| `row acts` | 869 | Whether a row of the registry acts. |
+| `in every row` | 874 | Whether a value is one atom for every row. |
+| `value of` | 880 | The value of an atom for the rows: of its place, as the turn wrote it; a constant, the same in every row. |
+| `lanes shape` | 887 | The element and the lanes of a type of lanes. |
+| `line put` | 893 | The turn with a statement written last at a new place, under the next site. |
+| `line at` | 896 | The turn with a statement written last at the place given. |
+| `newest place` | 900 | The place of the statement `line put` wrote last. |
+| `once written` | 904 | A statement once, its operands the same in every row. |
+| `atom at row` | 911 | The atom of a value at row j: the atom of every row, the word of the row, or the lanes of the row cut out (`slice cut`). |
+| `slice cut` | 918 | The lanes of row j of a value of the rows side by side, picked out once (`LanesOf` the value and j). |
+| `each row written` | 925 | A statement for each row, its operands at that row; then the value of the rows (`row value`). |
+| `one row written` | 931 | The statement for row j. |
+| `row value` | 938 | The value of the rows a statement wrote one each: their lanes joined side by side (`rows joined`); for a statement that gives nothing, the first; else their words. |
+| `rows joined` | 948 | Values of lanes joined two by two, each pair one pick of two groups, until one value holds them all; one left over goes on to the next pairs. |
+| `pair joined` | 957 | One pick of two groups. |
+| `pair lanes` | 960 | The lanes of a pair. |
+| `many rows` | 970 | A lane operation with a form for the rows side by side as one operation (`wide written`); a tensor, a counted value or a block for each row: none; anything else for each row. |
+| `wide form` | 978 | Whether a lane operation on the rows side by side is one operation on all their lanes: done at each lane alone (the table of scalars, a cut, a look up in a tensor the same in every row), the bytes of a group read as other lanes, or an instruction with a form for g groups at once (`cpu form`) whose words are the same in every row. A read, a write, a pick and lanes given are done for each row. |
+| `words alike` | 990 | Whether a value is no word of each row. |
+| `cpu form` | 1001 | Whether an instruction is one on the lanes of the g rows: the processor has its form for the groups one register of the version's level holds of them (`bytes held`) and the set of the version holds every need of that form; the writer holds the lanes as those registers and writes the form once for each (16 R18; ASSUMPTIONS A193). |
+| `bytes held` | 1009 | Of n bytes of lanes, those one register of the level of the version holds; all of them in a version with no level. |
+| `turn possible` | 1017 | Whether a round takes a turn of several rows with a set, as `turn of` writes it for a version of that set (16 R18, the sets of the wider forms). |
+| `wide written` | 1024 | A lane operation once on the lanes of every row: lanes the same in every row repeated, a word of each row spread over the lanes of its row (`operand widened`). |
+| `operand widened` | 1033 | An operand made lanes of the rows: lanes repeated, or words spread. |
+| `operand atom` | 1039 | The atom of an operand of the wide operation. |
+| `lanes repeated` | 1046 | The lanes of a group, g times. |
+| `atom copies` | 1051 | An atom n times. |
+| `call in turn` | 1061 | The call of an operation: its variant `by g` opened for the rows (`body opened`) when the set holds one; else one call of the copy for g rows of the code the call runs (`rows copy called`); none when that code has no copy, so the turn is not made at g (16 R18). |
+| `rows copy` | 1077 | The copy for g rows of the code a version for set fs runs for a call of m: m's body after the identities, written for the g rows by the four lines from parameters that hold the rows side by side, its value the lanes of the rows; one for each (operation, set, g), named `RowsOf m fs g`. None when m is no operation, or a parameter, its value or a statement has no form for the rows. |
+| `lines given back` | 1084 | The statements of an operation's body and what it ends with: a call in the last place is a statement whose value is given back (the same code), at a place above the sites of the operation; so the judgement of a call and its copy for g rows read a body that ends in a value. |
 | type `RowsParam` | 1003 | A parameter of a copy for g rows: its parameters, the place the body reads, and its value there. |
-| `rows copy of` | 1032 | The copy, when every parameter has a form for the rows, its value is lanes, and its body is statements that give a value and write no tensor. |
-| `rows param` | 1041 | Parameter i held for g rows: lanes as the lanes of the rows side by side, a word as g words (at the sites below the first site of the body), a tensor as itself, the same in every row. |
-| `rows body` | 1052 | The statements of the operation written for the rows, and its value. |
-| `rows value` | 1063 | The value of the copy: the lanes of its rows side by side; lanes the same in every row, repeated for each row. |
-| `rows copy called` | 1074 | The one call of the copy in a turn, the place of the call the lanes of the rows side by side; none when an argument has no form for it (a tensor not the same in every row). |
-| `argument rows` | 1091 | An argument of the copy: lanes of the rows side by side; lanes the same in every row, repeated; a tensor the same in every row; a word of each row, or the same word g times. |
-| `rows wanted in` | 1105 | The copies for g rows a body calls that the program does not have. |
-| `rows missing` | 1108 | Whether a name is a copy for g rows the program does not have. |
-| `rows copies wanted` | 1114 | The program with each copy for g rows that is called and missing, and those its copies call. |
-| `body opened` | 1127 | An operation opened for the rows: its body, its calls sent by the set (`operations sent`), written with each parameter the value of its argument; the place of the call the value it gives. None when the body is not statements that give a value, writes a tensor, or has a statement with no form for the rows. |
+| `rows copy of` | 1094 | The copy, when every parameter has a form for the rows, its value is lanes, and its body is statements that give a value and write no tensor. |
+| `rows param` | 1103 | Parameter i held for g rows: lanes as the lanes of the rows side by side, a word as g words (at the sites below the first site of the body), a tensor as itself, the same in every row. |
+| `rows body` | 1114 | The statements of the operation written for the rows, and its value. |
+| `rows value` | 1125 | The value of the copy: the lanes of its rows side by side; lanes the same in every row, repeated for each row. |
+| `rows copy called` | 1136 | The one call of the copy in a turn, the place of the call the lanes of the rows side by side; none when an argument has no form for it (a tensor not the same in every row). |
+| `argument rows` | 1153 | An argument of the copy: lanes of the rows side by side; lanes the same in every row, repeated; a tensor the same in every row; a word of each row, or the same word g times. |
+| `rows wanted in` | 1167 | The copies for g rows a body calls that the program does not have. |
+| `rows missing` | 1170 | Whether a name is a copy for g rows the program does not have. |
+| `rows copies wanted` | 1176 | The program with each copy for g rows that is called and missing, and those its copies call. |
+| `body opened` | 1189 | An operation opened for the rows: its body, its calls sent by the set (`operations sent`), written with each parameter the value of its argument; the place of the call the value it gives. None when the body is not statements that give a value, writes a tensor, or has a statement with no form for the rows. |
 
 **Why a turn is written so, and why not otherwise (16 R18; FR-COMP-034 point 6, AC-12; FINDINGS E500).** The design says what a turn is: g rows a turn while g or more are left, then one row a turn; g the largest `by` among the variants the version takes; only when no group goes round and each number stays or goes up by one; its body by four lines (a group that stays is that group for every row, a number that goes up is the g numbers, a table row read or written at the row is the g rows side by side, an operation with no `by g` variant is one call of its copy for g rows, commit 11fc1a16 of the design). How it is built, each where the design leaves it to the build:
 - **Where.** After `versions` in `open calls`: the version knows its set, and the calls of operations are still calls, so the turn sees which operation each one is. After the calls are opened it could not tell an opened variant from any other code. A round is written once: it then has its round of one row, and `turn of` passes it by.

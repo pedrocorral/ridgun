@@ -67,7 +67,7 @@ fn :: group code laned MProgram (Sym => Int) => MProgram
 -- bounded and takes no turn (it keeps its tests); a round that could be a `Loop` only once its
 -- operations are opened is never one: its versions stay rounds, bounded and turned where they can be.
 fn :: open calls MProgram (Sym => Int) RTarget => MProgram
-      open calls p arity tg =  p -> (q => open all q arity) -> (q => versions given q tg) -> bounded rounds -> (q => wide turns q tg arity) -> (q => open all q arity)
+      open calls p arity tg =  p -> (q => open all q arity) -> (q => versions given q tg (f fs => turn possible q arity tg f fs)) -> bounded rounds -> (q => wide turns q tg arity) -> (q => open all q arity)
 
 -- Calls opened, the identities applied, copies made for known functions and for the forms of the
 -- regions a call gives, and the round of a copy for forms made a loop when it is a counted round on

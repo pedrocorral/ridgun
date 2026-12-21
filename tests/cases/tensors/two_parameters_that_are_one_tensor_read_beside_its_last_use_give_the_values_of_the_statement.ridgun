@@ -1,0 +1,27 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: `grow x x`, where `grow a b` writes `c_ij = a_ij * 2 + b_(i, 0)`: the two parameters are one tensor, so `a` has two holders and its block is not taken for `c`; every element of the result is twice its own plus the first of its row as it was, and `x` keeps its values
+-- source: design 16 R14 and R13 (the block of a tensor taken only when it has one holder); R9 (a wrong `noalias` is a wrong result with no message)
+-- expect-output:
+--   3 5 7
+--   12 14 16
+--   1 2 3
+
+fn :: grow Tensor[Int * 2 * 3] Tensor[Int * 2 * 3] => Tensor[Int * 2 * 3]
+      grow a b =
+        c_ij = a_ij * 2 + b_(i, 0)
+        c
+
+fn :: main => ()
+      main =
+        x = Tensor[Int * 2 * 3] with 0
+        x_(0, 0) = 1
+        x_(0, 1) = 2
+        x_(0, 2) = 3
+        x_(1, 0) = 4
+        x_(1, 1) = 5
+        x_(1, 2) = 6
+        z = grow x x
+        echo z_(0, 0) z_(0, 1) z_(0, 2)
+        echo z_(1, 0) z_(1, 1) z_(1, 2)
+        echo x_(0, 0) x_(0, 1) x_(0, 2)

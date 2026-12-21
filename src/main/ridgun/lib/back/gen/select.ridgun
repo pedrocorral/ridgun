@@ -75,6 +75,13 @@ fn :: emitted (Selected T) [T] => Selected T
 fn :: placed label (Selected T) Int => Selected T
       placed label acc l =  acc with sel_items = (sel_items acc) :: [PlaceLabel l]
 
+-- The address of the element at index i past address b, into scratch 0: b itself at index 0, else
+-- the index times the bytes of an element, added to b.
+fn :: element placed (TargetCode T) MElem LOperand LOperand => [T]
+      element placed tc el b i =
+        | i == (Imm 0) => (tc_put tc) 0 b
+        | otherwise => (two put tc i (Imm (element bytes el))) :: ((tc_word tc) Mul) :: ((tc_put tc) 1 b) :: ((tc_word tc) Add)
+
 -- Two operands into scratch 0 and 1.
 fn :: two put (TargetCode T) LOperand LOperand => [T]
       two put tc a b =  ((tc_put tc) 0 a) :: ((tc_put tc) 1 b)
@@ -83,7 +90,7 @@ fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected 
       stmt selected tc t fr acc s =  s ->
         | Set k e => emitted acc ((set code tc e) :: ((tc_take tc) k))
         | Store (LAddr b off) v => emitted acc ((two put tc b v) :: ((tc_store tc) off))
-        | StoreElem el (LAddr b off) v => emitted acc ((two put tc b v) :: ((tc_store_elem tc) el off))
+        | StoreElem el (LAddr b off) i v _ => emitted acc ((element placed tc el b i) :: ((tc_put tc) 1 v) :: ((tc_store_elem tc) el off))
         | StoreLanes _ _ => emitted acc (tc_trap tc)
         | CallRt e xs r => emitted acc ((tc_call tc) fr (CallName (entry symbol (entry name of t e)) CConv) xs r)
         | CallFn l xs r => emitted acc ((tc_call tc) fr (CallName (symbol of link l) (link conv l)) xs r)
@@ -106,9 +113,10 @@ fn :: set code (TargetCode T) LExpr => [T]
         | Op o a b => (two put tc a b) :: ((tc_word tc) o)
         | Load _ (LAddr b off) => ((tc_put tc) 0 b) :: ((tc_load tc) off)
         | Compared c a b => (two put tc a b) :: ((tc_compare tc) c)
-        | LoadElem el (LAddr b off) => ((tc_put tc) 0 b) :: ((tc_load_elem tc) el off)
+        | LoadElem el (LAddr b off) i _ => (element placed tc el b i) :: ((tc_load_elem tc) el off)
         | Scalar o el a b => (two put tc a b) :: ((tc_scalar tc) o el)
         | RecordHere => tc_record tc
+        | FrameBlock _ => tc_trap tc
         | OnLanes _ _ => tc_trap tc
 
 -- An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a

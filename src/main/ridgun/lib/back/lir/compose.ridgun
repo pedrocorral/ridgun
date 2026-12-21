@@ -73,7 +73,17 @@ fn :: truth word Written => Maybe Int
 fn :: laid faults Rows Signed Words (Sym => String) (Sym => Span) => [Diag]
       laid faults r sd ws name place =
         t = runtime entries r sd
-        (words_fns ws) fold (acc f => acc :: (l faults name place f (verify l (e => operands of t e) f))) []
+        (words_fns ws) fold (acc f => acc :: (flat ((laid parts f) map (g => l faults name place g (verify l (e => operands of t e) g))))) []
+
+-- A function of L and, when it holds a loop over elements, the functions a back end makes of it by
+-- taking its loops apart (`loops apart`): the verifier reads each, so a function of a loop that
+-- reads or sets a slot it does not have is refused here, whatever the back end.
+fn :: laid parts LFn => [LFn]
+      laid parts f =
+        | holds loop (lfn_body f) =>
+          apart = loops apart f
+          [f, ap_fn apart] :: (ap_loops apart)
+        | otherwise => [f]
 
 -- The text of L: every function, then the pool, an entry a line.
 fn :: laid text Rows Signed Words (Sym => String) => String

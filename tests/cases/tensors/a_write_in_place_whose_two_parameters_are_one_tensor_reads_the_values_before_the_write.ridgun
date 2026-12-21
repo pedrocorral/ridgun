@@ -1,0 +1,27 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: `add into x x`, where `add into a b` writes `a_ij = a_ij + b_ij` where `a` lies: the two parameters are one tensor; the right side is its value before any element changes, so every element is twice what it was, and `x`, read after the call, has the new elements (FR-COMP-031 point 16: every holder of the tensor sees them, the caller too)
+-- source: design 16 R14 (no write of a loop reaches a block it reads: a tensor written where it lies is made apart from the tensors it may be); R9 (a wrong `noalias` is a wrong result with no message). A letter inside a subscript of an in-place write is refused by the checker today (FINDINGS E544), so no such loop reads its own tensor at a place the inner index does not move
+-- expect-output:
+--   2 4 6
+--   8 10 12
+--   2 4 6
+
+fn :: add into Tensor[Int * 2 * 3] Tensor[Int * 2 * 3] => Tensor[Int * 2 * 3]
+      add into a b =
+        a_ij = a_ij + b_ij
+        a
+
+fn :: main => ()
+      main =
+        x = Tensor[Int * 2 * 3] with 0
+        x_(0, 0) = 1
+        x_(0, 1) = 2
+        x_(0, 2) = 3
+        x_(1, 0) = 4
+        x_(1, 1) = 5
+        x_(1, 2) = 6
+        z = add into x x
+        echo z_(0, 0) z_(0, 1) z_(0, 2)
+        echo z_(1, 0) z_(1, 1) z_(1, 2)
+        echo x_(0, 0) x_(0, 1) x_(0, 2)

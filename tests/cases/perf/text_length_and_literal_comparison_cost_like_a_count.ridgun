@@ -1,29 +1,30 @@
 -- @tests TS-COMP-011
 -- aspect: speed, memory
--- case: a loop that asks the length of a text, and one that compares a text with a literal, take about the time of a loop that only counts (each is allowed 3 times that time plus 30 ms), and keep the memory of one turn. Up to 1.0.71 the length cloned the text and dropped it (4 times a count), and the comparison made a new text from the literal at each turn (9 times)
+-- case: a loop that asks the length of a text, and one that compares a text with a literal, take about the time of a loop that only counts (each is allowed 3 times that time plus 30 ms), and keep the memory of one turn. Up to 1.0.71 the length cloned the text and dropped it (4 times a count), and the comparison made a new text from the literal at each turn (9 times). Each loop takes two texts made when the program runs and hands them to the next turn the other way round, so each turn reads the length of, or compares, a text the turn before did not
 -- source: Vonkeep, /tmp/ridgunc-requests.md item 14 (2026-11-24)
+-- yardstick: every loop timed, the one measured against too, reads values given when the program runs (the count of its arguments), changes them at each turn (it hands the next turn its values in another order, so no turn reads what the turn before read in the same place), mixes the number of its turn into its sum, and prints it: the build can neither remove a loop nor take its work out of it (design 16 §4)
 -- expect-output:
---   4000000 0 4000000
+--   4659968 4000000 4000000
 --   the length of a text: ok
 --   a text and a literal: ok
 -- max-rss-mb: 64
 
-fn :: count String Int Int => Int
-      count t n acc =
+fn :: count String String Int Int => Int
+      count t u n acc =
         | n <= 0 => acc
-        | otherwise => count t (n - 1) (acc + 1)
+        | otherwise => count u t (n - 1) ((acc xor n) + 1)
 
-fn :: empties String Int Int => Int
-      empties t n acc =
+fn :: empties String String Int Int => Int
+      empties t u n acc =
         | n <= 0 => acc
-        | (str len t) == 0 => empties t (n - 1) (acc + 1)
-        | otherwise => empties t (n - 1) acc
+        | (str len t) == 7 => empties u t (n - 1) ((acc xor n) + 1)
+        | otherwise => empties u t (n - 1) (acc xor n)
 
-fn :: integers String Int Int => Int
-      integers t n acc =
+fn :: integers String String Int Int => Int
+      integers t u n acc =
         | n <= 0 => acc
-        | t == "INTEGER" => integers t (n - 1) (acc + 1)
-        | otherwise => integers t (n - 1) acc
+        | t == "INTEGER" => integers u t (n - 1) ((acc xor n) + 1)
+        | otherwise => integers u t (n - 1) (acc xor n)
 
 fn :: verdict String Int Int => ()
       verdict name base took =
@@ -33,13 +34,15 @@ fn :: verdict String Int Int => ()
 fn :: main => ()
       main =
         n = 4000000
-        u = "INTE" + "GER"
+        w = list len (cli args)
+        u = str slice "INTEGERS" 0 (6 + w)
+        v = str slice "INTEGRAL" 0 (7 + w)
         t0 = sys time ns
-        a = count u n 0
+        a = count u v n 0
         t1 = sys time ns
-        b = empties u n 0
+        b = empties u v n 0
         t2 = sys time ns
-        c = integers u n 0
+        c = integers u v n 0
         t3 = sys time ns
         echo a b c
         verdict "the length of a text" (t1 - t0) (t2 - t1)

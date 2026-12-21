@@ -1,0 +1,18 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: `a_i = a_i + a_(p_i)` over three elements with `p` = 2 0 1 adds to each element the element `p` names as it was before the statement (FR-COMP-031 point 16: the value is made, then written); the read at a place a value gives stays at the innermost level of its loop
+-- source: design 16 R14 (a read stands before a loop only where no write of the loop can reach the block read); R9 (a wrong `noalias` is a wrong result with no message)
+-- expect-output:
+--   4 3 5
+
+fn :: main => ()
+      main =
+        a = Tensor[Int * 3] with 0
+        p = Tensor[Int * 3] with 0
+        a_(0) = 1
+        a_(1) = 2
+        a_(2) = 3
+        p_(0) = 2
+        p_(2) = 1
+        a_i = a_i + a_(p_i)
+        echo a_(0) a_(1) a_(2)

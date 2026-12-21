@@ -101,7 +101,7 @@ fn :: widest by MProgram [FeatureMask] MBody => Int
 fn :: turn width Widening [TurnLine] [RowStep] MFn => Int
       turn width w ls steps f =  (wd_rows w, level within (tg_versions (wd_target w)) (wd_set w)) ->
         | (g, _) and g > 1 => g
-        | (_, Some v) => width fitted (tg_turn_rows (wd_target w)) v (groups alive ls steps f)
+        | (_, Some v) => width fitted (tg_turn_rows (wd_target w)) v (groups alive w ls (mfn_params f) (places moving f steps) [mfn_name f])
         | (_, Nothing) => 1
 
 -- The widest form for several groups not above n rows in flight whose rows keep no more registers of
@@ -122,19 +122,56 @@ fn :: registers asked CpuVersion (Int, Int) Int => Int
         b = ver_register_bytes v
         (((first of pair alive) + b - 1) / b) + (((h * (second of pair alive)) + b - 1) / b)
 
--- The bytes of groups alive at once in a row of the round, as two numbers: of the groups the same in
--- every row (a parameter that stays, and a statement whose operands are such values alone), and the
--- most of the groups of a row alive at once along the statements (`live after` on their straight
--- line: a group is alive from where it is made to its last read).
-fn :: groups alive [TurnLine] [RowStep] MFn => (Int, Int)
-      groups alive ls steps f =
-        ps = zipped (mfn_params f) steps
-        moving = (ps filter (qs => (second of pair qs) != StaysSame)) map (qs => place of held (first of pair qs))
+-- The bytes of groups alive at once in a row of the code the turn runs, as two numbers: of the
+-- groups the same in every row (a parameter that stays, a statement whose operands are such values
+-- alone, and the most of those of an operation called), and the most of the groups of a row alive at
+-- once along the statements (`live after` on their straight line: a group is alive from where it is
+-- made to its last read). The code the turn runs is counted, the same whether it stands in the round
+-- or behind a call (16 R18): a call of an operation, which the turn makes a call of its copy for g
+-- rows, counts with that operation's own most of a row, added to what is alive across the call
+-- (`called alive`). A row of a tensor the same in every row, as it is or read as other lanes, is no
+-- register (`row in memory`): it is in memory and read where it is used. ps are the parameters,
+-- moving those that change from row to row, seen the operations being counted.
+fn :: groups alive Widening [TurnLine] [(MPlace, MType)] [MPlace] [MName] => (Int, Int)
+      groups alive w ls ps moving seen =
         varying = ls fold (acc l => line varies acc l) moving
-        shared = (ps filter (qs => (second of pair qs) == StaysSame)) fold (acc qs => acc + (lanes bytes (second of pair (first of pair qs)))) 0
-        made = (ls filter (l => not (list contains varying (line_place l)))) fold (acc l => acc + (lanes bytes (line_type l))) 0
-        sizes = (ls map (l => (line_place l, lanes bytes (line_type l)))) :: (ps map (qs => (place of held (first of pair qs), lanes bytes (second of pair (first of pair qs)))))
-        (shared + made, second of pair ((list reverse ls) fold (acc l => alive before acc varying sizes l) ([], 0)))
+        held = ls filter (l => not (list contains (ls fold (acc x => row in memory acc varying x) []) (line_place l)))
+        calls = held map (l => (line_place l, called alive w l seen))
+        shared = (ps filter (qt => not (list contains moving (place of held qt)))) fold (acc qt => acc + (lanes bytes (second of pair qt))) 0
+        made = (held filter (l => not (list contains varying (line_place l)))) fold (acc l => acc + (lanes bytes (line_type l))) 0
+        below = calls fold (acc c => higher of acc (first of pair (second of pair c))) 0
+        sizes = (held map (l => (line_place l, lanes bytes (line_type l)))) :: (ps map (qt => (place of held qt, lanes bytes (second of pair qt))))
+        (shared + made + below, second of pair ((list reverse held) fold (acc l => alive before acc varying sizes calls l) ([], 0)))
+
+-- The parameters of a round that change from row to row.
+fn :: places moving MFn [RowStep] => [MPlace]
+      places moving f steps =  ((zipped (mfn_params f) steps) filter (qs => (second of pair qs) != StaysSame)) map (qs => place of held (first of pair qs))
+
+-- With the places of the statements that are a row of a tensor the same in every row, statement l
+-- when it reads one (at a place the same in every row) or reads such a row as other lanes.
+fn :: row in memory [MPlace] [MPlace] TurnLine => [MPlace]
+      row in memory acc varying l =  (line_rhs l) ->
+        | OnLanes LanesRead ((Var t):_) and not (list contains varying (line_place l)) and not (list contains varying t) => [line_place l] :: acc
+        | OnLanes LanesAs ((Var x):[]) and list contains acc x => [line_place l] :: acc
+        | otherwise => acc
+
+-- The two counts of the operation statement l calls, as its copy for g rows runs its body: its lanes
+-- and words one for each row, its tensors the same in every row (`rows param`); none for any other
+-- statement, and for an operation already being counted.
+fn :: called alive Widening TurnLine [MName] => (Int, Int)
+      called alive w l seen =  (line_rhs l) ->
+        | Call (Declared m) _ and not (list contains seen m) => (named fn (wd_program w) m) ->
+          | (v:_) and mfn_operation v => operation alive w (simplify function (wd_program w) (wd_arity w) v) (seen :: [m])
+          | otherwise => (0, 0)
+        | otherwise => (0, 0)
+
+fn :: operation alive Widening MFn [MName] => (Int, Int)
+      operation alive w v seen =  groups alive w (first of pair (lines given back v (mfn_body v))) (mfn_params v) (((mfn_params v) filter (qt => not (tensor typed (second of pair qt)))) map (qt => place of held qt)) seen
+
+fn :: tensor typed MType => Bool
+      tensor typed t =  t ->
+        | TensorOf _ => True
+        | otherwise => False
 
 -- The places that change from row to row, with the place of a statement that reads one of them.
 fn :: line varies [MPlace] TurnLine => [MPlace]
@@ -148,11 +185,20 @@ fn :: atom varies [MPlace] MAtom => Bool
         | otherwise => False
 
 -- Walking back over statement l: the groups of a row alive before it are those alive after it but
--- its own, and those it reads; with the most bytes alive at once so far.
-fn :: alive before ([MPlace], Int) [MPlace] [(MPlace, Int)] TurnLine => [MPlace] Int
-      alive before (live, most) varying sizes l =
-        prior = (rhs atoms (line_rhs l)) fold (acc x => place read acc varying x) (live filter (q => q != (line_place l)))
-        (prior, higher of most (higher of (bytes summed sizes live) (bytes summed sizes prior)))
+-- its own, and those it reads; with the most bytes alive at once so far, a call counting those alive
+-- across it with the most of a row of the operation it calls.
+fn :: alive before ([MPlace], Int) [MPlace] [(MPlace, Int)] [(MPlace, (Int, Int))] TurnLine => [MPlace] Int
+      alive before (live, most) varying sizes calls l =
+        across = live filter (q => q != (line_place l))
+        prior = (rhs atoms (line_rhs l)) fold (acc x => place read acc varying x) across
+        inside = (bytes summed sizes across) + (call most calls (line_place l))
+        (prior, higher of most (higher of inside (higher of (bytes summed sizes live) (bytes summed sizes prior))))
+
+-- The most of a row of the operation the statement at q calls; none when it calls none.
+fn :: call most [(MPlace, (Int, Int))] MPlace => Int
+      call most cs q =  (cs filter (c => (first of pair c) == q)) ->
+        | (c:_) => second of pair (second of pair c)
+        | [] => 0
 
 fn :: place read [MPlace] [MPlace] MAtom => [MPlace]
       place read live varying x =  x ->
@@ -947,14 +993,30 @@ fn :: words alike RowValue => Bool
         | InEveryRow _ _ => True
         | RowsSideBySide _ _ _ => True
 
--- An instruction is one on the lanes of the g rows when the processor has its form for g groups and
--- the set of the version holds every need of that form: the processor of a version is its set
--- (16 R18); else it is done for each row (`each row written`).
+-- An instruction is one on the lanes of the g rows when the processor has its form for the groups
+-- one register of the level of the version holds of them, and the set of the version holds every
+-- need of that form: the processor of a version is its set (16 R18), and the writer holds the
+-- lanes as the registers of that level and writes the form once for each; else it is done for
+-- each row (`each row written`). A version with no level holds the g rows as one.
 fn :: cpu form Widening Int MType => Bool
       cpu form w r t =  (tg_processor (wd_target w)) ->
-        | Some c => (instruction at c r ((wd_rows w) * (lanes bytes t))) ->
+        | Some c => (instruction at c r (bytes held w ((wd_rows w) * (lanes bytes t)))) ->
           | Some i => needs within (instruction needs [i]) (wd_set w)
           | Nothing => False
+        | Nothing => False
+
+-- Of n bytes of lanes, those one register of the level of the version holds.
+fn :: bytes held Widening Int => Int
+      bytes held w n =  (level within (tg_versions (wd_target w)) (wd_set w)) ->
+        | Some v and n > (ver_register_bytes v) => ver_register_bytes v
+        | Some _ => n
+        | Nothing => n
+
+-- Whether round f takes a turn of several rows with set fs, as `turn of` writes it for a version of
+-- that set (16 R18, the sets of the wider forms).
+fn :: turn possible MProgram (Sym => Int) RTarget MFn [FeatureMask] => Bool
+      turn possible p arity tg f fs =  (round widened (Widening p arity tg fs (widest by p fs (mfn_body f)) (free site f) MapEmpty MapEmpty []) f) ->
+        | Some _ => True
         | Nothing => False
 
 -- The operation once on the lanes of every row: lanes the same in every row repeated for each row, a

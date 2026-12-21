@@ -142,7 +142,7 @@ fn :: lanes stmt LaneSlots LStmt => [LStmt]
           | Some (_, n) => (int range 0 n []) map (i => Set (lane home ws d i) (Plain (FromSlot (lane home ws j i))))
           | Nothing => [s]
         | StoreLanes (LAddr a off) (FromSlot g) => (key map find (lw_kinds ws) g) ->
-          | Some (el, n) => (int range 0 n []) map (i => StoreElem el (LAddr a (off + i * (kind bits el) / 8)) (FromSlot (lane home ws g i)))
+          | Some (el, n) => (int range 0 n []) map (i => StoreElem el (LAddr a (off + i * (kind bits el) / 8)) (Imm 0) (FromSlot (lane home ws g i)) AnyBlock)
           | Nothing => [Fault "lanes stored from a slot that holds none"]
         | StoreLanes _ _ => [Fault "lanes stored from what is no slot"]
         | Return (FromSlot k) and key map has (lw_kinds ws) k => (lanes into block ws k (lw_hand ws)) :: [Return (FromSlot (lw_hand ws))]
@@ -176,8 +176,8 @@ fn :: lane op words LaneSlots Int (MElem, Int) LaneOp [LOperand] => [LStmt]
         bytes = (kind bits el) / 8
         ks = int range 0 n []
         (o, xs) ->
-          | (LanesRead, (a:[])) => ks map (i => Set (lane home ws d i) (LoadElem el (LAddr a (i * bytes))))
-          | (LanesLooked, (a:c:g:[])) => flat (ks map (i => (place checked (lane kind ws g) c (lane at ws g i)) :: [Set t (worded Mul (lane at ws g i) (Imm bytes)), Set t (worded Add (FromSlot t) a), Set (lane home ws d i) (LoadElem el (LAddr (FromSlot t) 0))]))
+          | (LanesRead, (a:[])) => ks map (i => Set (lane home ws d i) (LoadElem el (LAddr a (i * bytes)) (Imm 0) AnyBlock))
+          | (LanesLooked, (a:c:g:[])) => flat (ks map (i => (place checked (lane kind ws g) c (lane at ws g i)) :: [Set t (worded Mul (lane at ws g i) (Imm bytes)), Set t (worded Add (FromSlot t) a), Set (lane home ws d i) (LoadElem el (LAddr (FromSlot t) 0) (Imm 0) AnyBlock)]))
           | (LanesPicked ps, (g:rest)) => (with places ps) map (ip => Set (lane home ws d (place index ip)) (Plain (picked lane ws g rest (place item ip))))
           | (LanesAs, (g:[])) => (lane kind ws g) ->
             | Some (from, _) => flat (ks map (i => (width read ws g (kind bits from) (8 * bytes) i t) :: (cut words el (FromSlot t) (lane home ws d i))))
@@ -242,7 +242,7 @@ fn :: label of LStmt => [Int]
         | Repeat (LLabel l) _ => [l]
         | Set _ _ => []
         | Store _ _ => []
-        | StoreElem _ _ _ => []
+        | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
         | CallRt _ _ _ => []
         | CallFn _ _ _ => []
@@ -277,7 +277,7 @@ fn :: stmt expanded [ScalarRow] Int Taken LStmt => [LStmt] Taken
           ([If c (walked body first) (walked body second)], walked taken second)
         | Set _ _ => ([s], tk)
         | Store _ _ => ([s], tk)
-        | StoreElem _ _ _ => ([s], tk)
+        | StoreElem _ _ _ _ _ => ([s], tk)
         | StoreLanes _ _ => ([s], tk)
         | CallRt _ _ _ => ([s], tk)
         | CallFn _ _ _ => ([s], tk)

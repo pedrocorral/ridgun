@@ -1,9 +1,10 @@
 -- @tests TS-COMP-011
 -- aspect: speed, memory
--- case: a loop that compares two texts, one that asks the length of a text field of a record, and one that compares that field with a literal take about the time of a loop that only counts (the first two are allowed 5 times that time plus 30 ms, the third 8 times), and keep the memory of one turn. Up to 1.0.72 the two texts were cloned and dropped (7 times a count), the field was cloned and dropped (7 times), and the literal was made again at each turn
+-- case: a loop that compares two texts, one that asks the length of a text field of a record, and one that compares that field with a literal take about the time of a loop that only counts (the first two are allowed 5 times that time plus 30 ms, the third 8 times), and keep the memory of one turn. Up to 1.0.72 the two texts were cloned and dropped (7 times a count), the field was cloned and dropped (7 times), and the literal was made again at each turn. Each loop takes two texts, or two records, made when the program runs and hands them to the next turn the other way round, so each turn compares, or reads the length of, a text the turn before did not
 -- source: Vonkeep, /tmp/ridgunc-requests.md item 14 (2026-11-24)
+-- yardstick: every loop timed, the one measured against too, reads values given when the program runs (the count of its arguments), changes them at each turn (it hands the next turn its values in another order, so no turn reads what the turn before read in the same place), mixes the number of its turn into its sum, and prints it: the build can neither remove a loop nor take its work out of it (design 16 §4)
 -- expect-output:
---   4000000 4000000 28000000 4000000
+--   4659968 4000000 156568576 4000000
 --   two texts: ok
 --   the length of a text field: ok
 --   a text field and a literal: ok
@@ -14,24 +15,24 @@ type Col = c_kind: String, c_size: Int
 fn :: count String String Int Int => Int
       count t u n acc =
         | n <= 0 => acc
-        | otherwise => count t u (n - 1) (acc + 1)
+        | otherwise => count u t (n - 1) ((acc xor n) + 1)
 
 fn :: equals String String Int Int => Int
       equals t u n acc =
         | n <= 0 => acc
-        | t == u => equals t u (n - 1) (acc + 1)
-        | otherwise => equals t u (n - 1) acc
+        | t == u => equals u t (n - 1) ((acc xor n) + 1)
+        | otherwise => equals u t (n - 1) (acc xor n)
 
-fn :: lengths Col Int Int => Int
-      lengths c n acc =
+fn :: lengths Col Col Int Int => Int
+      lengths c d n acc =
         | n <= 0 => acc
-        | otherwise => lengths c (n - 1) (acc + (str len (c_kind c)))
+        | otherwise => lengths d c (n - 1) ((acc xor n) + (str len (c_kind c)))
 
-fn :: integers Col Int Int => Int
-      integers c n acc =
+fn :: integers Col Col Int Int => Int
+      integers c d n acc =
         | n <= 0 => acc
-        | (c_kind c) == "INTEGER" => integers c (n - 1) (acc + 1)
-        | otherwise => integers c (n - 1) acc
+        | (c_kind c) == "INTEGER" => integers d c (n - 1) ((acc xor n) + 1)
+        | otherwise => integers d c (n - 1) (acc xor n)
 
 fn :: verdict String Int Int Int => ()
       verdict name times base took =
@@ -41,17 +42,19 @@ fn :: verdict String Int Int Int => ()
 fn :: main => ()
       main =
         n = 4000000
-        u = "INTE" + "GER"
-        v = "INTEGE" + "R"
+        w = list len (cli args)
+        u = str slice "INTEGERS" 0 (6 + w)
+        v = str slice "INTEGRAL" 0 (7 + w)
         c = Col u 3
+        g = Col v 4
         t0 = sys time ns
         a = count u v n 0
         t1 = sys time ns
         b = equals u v n 0
         t2 = sys time ns
-        d = lengths c n 0
+        d = lengths c g n 0
         t3 = sys time ns
-        e = integers c n 0
+        e = integers c g n 0
         t4 = sys time ns
         echo a b d e
         verdict "two texts" 5 (t1 - t0) (t2 - t1)

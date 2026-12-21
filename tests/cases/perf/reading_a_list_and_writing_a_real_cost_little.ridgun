@@ -1,9 +1,10 @@
 -- @tests TS-COMP-011
 -- aspect: speed, memory
--- case: a loop that takes the first element of a local list through a function costs at most 5 times a loop that only counts, plus 40 ms (it cost more than 4 times before the function borrowed its list and the questions of the pattern were answered without a call of the runtime; the bound holds the gain on every back end); 20 000 Reals written as text and read back give the same Reals inside the time and the memory
+-- case: a loop that takes the first element of a local list through a function costs at most 5 times a loop that only counts, plus 40 ms (it cost more than 4 times before the function borrowed its list and the questions of the pattern were answered without a call of the runtime; the bound holds the gain on every back end); 20 000 Reals written as text and read back give the same Reals inside the time and the memory. The two loops take two lists made when the program runs and hand them to the next turn the other way round, so each turn reads the first of a list the turn before did not; each Real written is another
 -- source: Vonkeep, /tmp/ridgunc-requests.md items 14 and 7
+-- yardstick: every loop timed, the one measured against too, reads values given when the program runs (the count of its arguments), changes them at each turn (it hands the next turn its values in another order, so no turn reads what the turn before read in the same place), mixes the number of its turn into its sum, and prints it: the build can neither remove a loop nor take its work out of it (design 16 §4)
 -- expect-output:
---   4000000 4000000
+--   4659968 13184256
 --   the first of a list: ok
 --   20000
 -- max-ms: 8000
@@ -13,15 +14,15 @@ fn :: first of [Int] => Int
       first of [] =  0
       first of (x:_) =  x
 
-fn :: count [Int] Int Int => Int
-      count xs n acc =
+fn :: count [Int] [Int] Int Int => Int
+      count xs ys n acc =
         | n <= 0 => acc
-        | otherwise => count xs (n - 1) (acc + 1)
+        | otherwise => count ys xs (n - 1) ((acc xor n) + 1)
 
-fn :: firsts [Int] Int Int => Int
-      firsts xs n acc =
+fn :: firsts [Int] [Int] Int Int => Int
+      firsts xs ys n acc =
         | n <= 0 => acc
-        | otherwise => firsts xs (n - 1) (acc + (first of xs))
+        | otherwise => firsts ys xs (n - 1) ((acc xor n) + (first of xs))
 
 fn :: round trips Int Real Int => Int
       round trips n x same =
@@ -36,11 +37,13 @@ fn :: verdict Int Int => ()
 
 fn :: main => ()
       main =
-        xs = [1, 2, 3]
+        w = list len (cli args)
+        xs = [w, 2, 3]
+        ys = [w + 4, 5]
         t0 = sys time ns
-        a = count xs 4000000 0
+        a = count xs ys 4000000 0
         t1 = sys time ns
-        b = firsts xs 4000000 0
+        b = firsts xs ys 4000000 0
         t2 = sys time ns
         echo a b
         verdict (t1 - t0) (t2 - t1)

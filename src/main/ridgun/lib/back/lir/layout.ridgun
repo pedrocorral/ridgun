@@ -43,8 +43,9 @@ type LayEnv = ly_ctor: (Sym => CtorFact), ly_entries: Entries, ly_program: MProg
 -- What the words of one function read: its name, the slot of each variable, the label and the
 -- parameter slots of each join, the slots of its parameters, the type of each variable, and for each
 -- parameter held as lanes the slot of the same lanes a call of the function itself puts its new
--- lanes in while the others are read (`tail words`).
-type FnSlots = fs_name: MName, fs_slots: KeyMap Int [(MPlace, Int)], fs_joins: KeyMap Int [(Label, (Int, [Int]))], fs_params: [Int], fs_types: KeyMap Int [(MPlace, MType)], fs_carried: KeyMap Int Int, fs_known: [Known], fs_words: Places
+-- lanes in while the others are read (`tail words`); and for each tensor read by rows the slot of
+-- the address of its data, laid once where it is given (16 R14, `tensors by rows`).
+type FnSlots = fs_name: MName, fs_slots: KeyMap Int [(MPlace, Int)], fs_joins: KeyMap Int [(Label, (Int, [Int]))], fs_params: [Int], fs_types: KeyMap Int [(MPlace, MType)], fs_carried: KeyMap Int Int, fs_known: [Known], fs_words: Places, fs_rows: KeyMap Int [(MPlace, Int)]
 
 -- ── The combiner (14 §5) ──
 fn :: to words MProgram (Sym => CtorFact) Entries => Words
@@ -57,13 +58,14 @@ fn :: to words MProgram (Sym => CtorFact) Entries => Words
 fn :: laid function LayEnv MFn => LFn
       laid function ly f =
         fs = slots of f
-        start = (list len (mfn_params f)) + (slots count fs) + (list len (key map pairs (fs_carried fs)))
+        start = (list len (mfn_params f)) + (slots count fs) + (list len (key map pairs (fs_carried fs))) + (list len (tensors by rows f))
         made = node words ly fs start (mfn_body f)
-        body = again wrapped f (first of words made)
+        given = (with places (mfn_params f)) fold (acc jp => acc :: (data given fs start (FromSlot (place index jp)) (place of held (place item jp)))) []
+        body = again wrapped f (given :: (first of words made))
         typed = (key map pairs (fs_types fs)) fold (acc kr => acc :: (slot row of kr)) []
         ptrs = typed fold (acc qt => counted slot fs acc qt) MapEmpty
         lz = (with places (mfn_params f)) fold (acc jp => kind of carry slot fs acc jp) (typed fold (acc qt => lanes slot fs acc qt) MapEmpty)
-        slots shared (read once (LFn (FnLink (mfn_name f)) (list len (mfn_params f)) (second of words made) ptrs lz body (lanes given back (mfn_result f))))
+        slots shared (read once (LFn (FnLink (mfn_name f)) (list len (mfn_params f)) (max slot (second of words made) (start + 2)) ptrs lz body (lanes given back (mfn_result f))))
 
 -- The lanes a function gives back: those of a result held as lanes (A189), else none.
 fn :: lanes given back MType => Maybe (MElem, Int)
@@ -158,7 +160,7 @@ fn :: loads moved Bool Lift [LStmt] [LStmt] => Lift [LStmt]
           | (False, Nothing) => loads moved straight (same dropped lift [k]) rest ([st] :: out)
         | Set k _ => loads moved straight (same dropped lift [k]) rest ([st] :: out)
         | Store _ _ => loads moved straight lift rest ([st] :: out)
-        | StoreElem _ _ _ => loads moved straight lift rest ([st] :: out)
+        | StoreElem _ _ _ _ _ => loads moved straight lift rest ([st] :: out)
         | StoreLanes _ _ => loads moved straight lift rest ([st] :: out)
         | CallRt _ _ _ => loads moved straight (same dropped lift (slot set at st)) rest ([st] :: out)
         | CallFn _ _ _ => loads moved straight (same dropped lift (slot set at st)) rest ([st] :: out)
@@ -236,7 +238,7 @@ fn :: slot set at LStmt => [Int]
         | CallFn _ _ (Some k) => [k]
         | CallPtr _ _ (Some k) => [k]
         | Store _ _ => []
-        | StoreElem _ _ _ => []
+        | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
         | CallRt _ _ _ => []
         | CallFn _ _ _ => []
@@ -284,7 +286,53 @@ fn :: slots of MFn => FnSlots
         nb = (m sites (mfn_body f) (b => [b])) fold (acc b => site numbered acc b) (Numbering params (list len (mfn_params f)) MapEmpty 1)
         laned = (with places (mfn_params f)) filter (jp => lanes param jp)
         carried = (with places laned) fold (acc kj => key map put acc (place index (place item kj)) ((nb_next nb) + (place index kj))) MapEmpty
-        FnSlots (mfn_name f) (nb_slots nb) (nb_joins nb) ((int range 0 (list len (mfn_params f)) []) map (i => i)) (variable types f) carried (mfn_known f) (words known f)
+        rows = (with places (tensors by rows f)) fold (acc jq => put at place acc (place item jq) ((nb_next nb) + (list len laned) + (place index jq))) MapEmpty
+        FnSlots (mfn_name f) (nb_slots nb) (nb_joins nb) ((int range 0 (list len (mfn_params f)) []) map (i => i)) (variable types f) carried (mfn_known f) (words known f) rows
+
+-- The tensors a function reads or writes by rows, or looks up (A186), that are its parameters or the
+-- values of its `Let`s: each holds one value for all the function sees of it, so the address of its
+-- data is laid once, where it is given, and every row is a step from it (16 R14). A parameter of a
+-- join takes a value on each way in, and is laid at each read.
+fn :: tensors by rows MFn => [MPlace]
+      tensors by rows f =
+        given = ((mfn_params f) map (qt => place of held qt)) :: (m sites (mfn_body f) (b => let place b))
+        (m sites (mfn_body f) (b => row tensor b)) fold (acc q => place once acc given q) []
+
+fn :: let place MBody => [MPlace]
+      let place b =  b ->
+        | Let q _ _ _ => [q]
+        | otherwise => []
+
+fn :: row tensor MBody => [MPlace]
+      row tensor b =  b ->
+        | Let _ _ (OnLanes LanesRead ((Var q):_)) _ => [q]
+        | Let _ _ (OnLanes LanesWritten ((Var q):_)) _ => [q]
+        | Let _ _ (OnLanes LanesLooked ((Var q):_)) _ => [q]
+        | otherwise => []
+
+fn :: place once [MPlace] [MPlace] MPlace => [MPlace]
+      place once acc given q =
+        | list contains acc q or not (list contains given q) => acc
+        | otherwise => acc :: [q]
+
+-- The address of the data of tensor v, at place q, into the slot `tensors by rows` gave q, from slot n on
+-- as its own; nothing for a place read by no row.
+fn :: data given FnSlots Int LOperand MPlace => [LStmt]
+      data given fs n v q =  (found at place (fs_rows fs) q) ->
+        | Some d => (packed into v n) :: (data address n v (n + 1) d)
+        | Nothing => []
+
+-- The address of the data of tensor x into slot n: a copy of the slot it was laid in once
+-- (`data given`), else laid here, slots n + 1 and n + 2 its own.
+fn :: data of LayEnv FnSlots MAtom Int => [LStmt]
+      data of ly fs x n =  (rows slot fs x) ->
+        | Some d => [Set n (Plain (FromSlot d))]
+        | Nothing => (packed into (operand of ly fs x) (n + 1)) :: (data address (n + 1) (operand of ly fs x) (n + 2) n)
+
+fn :: rows slot FnSlots MAtom => Maybe Int
+      rows slot fs x =  x ->
+        | Var q => found at place (fs_rows fs) q
+        | otherwise => Nothing
 
 -- The places a bounded round knows are words (16 R19): each parameter its entry asked a word, and
 -- each value of a step the facts say cannot leave the word (the number moved by one, its sum or its
@@ -400,8 +448,11 @@ fn :: node words LayEnv FnSlots Int MBody => [LStmt] Int
       node words ly fs n b =  b ->
         | Let q t r rest =>
           here = rhs words ly fs (slot aimed fs q) t r n
-          after = node words ly fs (second of words here) rest
-          ((first of words here) :: (first of words after), second of words after)
+          laid = (slot aimed fs q) ->
+            | Some k => data given fs (second of words here) (FromSlot k) q
+            | Nothing => []
+          after = node words ly fs ((second of words here) + 2) rest
+          ((first of words here) :: laid :: (first of words after), second of words after)
         | Join l ps code rest =>
           inside = node words ly fs n rest
           then = node words ly fs (second of words inside) code
@@ -811,7 +862,7 @@ fn :: element read words LayEnv FnSlots Int MElem MAtom [MAxis] (Maybe Int) => [
 fn :: element read at LayEnv FnSlots Int MElem MAtom [MAtom] ([LStmt], Int) (Maybe Int) => [LStmt] Int
       element read at ly fs n e t xs slow dst =
         o = operand of ly fs t
-        fast = (element at ly fs t n xs e) :: [Set (n + 6) (LoadElem e (LAddr (FromSlot (n + 3)) 0))] :: (element valued e (n + 6) (n + 7) (n + 8) dst)
+        fast = (element at ly fs t n xs e) :: [Set (n + 6) (LoadElem e (LAddr (FromSlot (n + 3)) 0) (Imm 0) AnyBlock)] :: (element valued e (n + 6) (n + 7) (n + 8) dst)
         ((packed into o (n + 1)) :: (axes count (n + 1) o (n + 2)) :: [If (Cond IsEq (FromSlot (n + 2)) (Imm (list len xs))) fast (first of pair slow)], max slot (n + 9) (second of pair slow))
 
 -- An element written at one index on each axis, in place: when the tensor has as many axes as
@@ -836,7 +887,7 @@ fn :: element written at LayEnv FnSlots Int MElem MAtom [MAtom] LOperand ([LStmt
         f = n + 8
         g = n + 9
         held = (int untagged v w f) :: (width cut c e (FromSlot w)) :: [Set g (Compared IsEq (FromSlot c) (FromSlot w)), Set f (worded BitAnd (FromSlot f) (FromSlot g)), Set g (Compared IsEq (FromSlot (n + 2)) (Imm (list len xs))), Set f (worded BitAnd (FromSlot f) (FromSlot g))]
-        fast = (element at ly fs t n xs e) :: [StoreElem e (LAddr (FromSlot (n + 3)) 0) (FromSlot c)] :: (set to dst (Plain (Imm unit word)))
+        fast = (element at ly fs t n xs e) :: [StoreElem e (LAddr (FromSlot (n + 3)) 0) (Imm 0) (FromSlot c) AnyBlock] :: (set to dst (Plain (Imm unit word)))
         ((packed into o (n + 1)) :: (axes count (n + 1) o (n + 2)) :: held :: [If (Cond IsNe (FromSlot f) (Imm 0)) fast (first of pair slow)], max slot (n + 10) (second of pair slow))
 
 -- The address of the element at indices xs of numeric tensor t, into slot n + 3: the first element,
@@ -1133,7 +1184,7 @@ fn :: kind written MType => MElem
 fn :: region read words FnSlots Int MElem LOperand LOperand (Maybe Int) => [LStmt] Int
       region read words fs n el r c dst =  el ->
         | ElemCounted _ => ([CallRt (entry number RegionRead) [r, c] dst], n)
-        | otherwise => ((region address fs n el r c) :: [Set (n + 9) (LoadElem el (LAddr (FromSlot (n + 8)) 0))] :: (element valued el (n + 9) (n + 10) (n + 11) dst), n + 12)
+        | otherwise => ((region address fs n el r c) :: [Set (n + 9) (LoadElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) AnyBlock)] :: (element valued el (n + 9) (n + 10) (n + 11) dst), n + 12)
 
 -- The element at place c of region r written where it lies, as an element written by index: an
 -- `Int` held in a word that the kind holds (its word cut to the width of the kind is the same word)
@@ -1149,7 +1200,7 @@ fn :: region written words LayEnv FnSlots Int MElem LOperand LOperand MAtom LOpe
         (el, atom held fs a) ->
           | (ElemWord _ _, WordInt) =>
             held = (int untagged v w f) :: (width cut k el (FromSlot w)) :: [Set g (Compared IsEq (FromSlot k) (FromSlot w)), Set f (worded BitAnd (FromSlot f) (FromSlot g))]
-            fast = (region address fs n el r c) :: [StoreElem el (LAddr (FromSlot (n + 8)) 0) (FromSlot k)] :: (set to dst (Plain (Imm unit word)))
+            fast = (region address fs n el r c) :: [StoreElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) (FromSlot k) AnyBlock] :: (set to dst (Plain (Imm unit word)))
             (held :: [If (Cond IsNe (FromSlot f) (Imm 0)) fast slow], n + 13)
           | otherwise => (slow, n)
 
@@ -1189,26 +1240,30 @@ fn :: region address FnSlots Int MElem LOperand LOperand => [LStmt]
 -- six for each output (its value, where it writes, the count of the tensor written, the tensor made
 -- apart, the first element of the tensor written, whether it is made apart), one for the word of
 -- each number, for each step and each output the place of its tensor (`place slot`), and the slots
--- its labels are numbered by, after the labels of the joins.
-type Nest = ns_base: Int, ns_axes: Int, ns_steps: Int, ns_outs: Int, ns_atoms: [(MAtom, MElem)], ns_labels: Int
+-- its labels are numbered by, after the labels of the joins; then the order its axes are gone over
+-- in from the outermost, and its outputs (`level words`, `read reach`).
+type Nest = ns_base: Int, ns_axes: Int, ns_steps: Int, ns_outs: Int, ns_atoms: [(MAtom, MElem)], ns_labels: Int, ns_order: [Int], ns_out_to: [OutTo]
 
 fn :: loop words LayEnv FnSlots Int MLoop (Maybe Int) => [LStmt] Int
       loop words ly fs n lp dst =
         ns = nest planned fs n lp
         before = (space words ly fs ns (loop_space lp)) :: (steps before ly fs ns (loop_steps lp)) :: (atoms before ly fs ns) :: (outs before ly fs ns (shape source lp) (loop_outs lp))
-        inner = (flat words ns) :: (steps within ns (loop_steps lp)) :: (outs within ns (loop_outs lp))
-        nest = (list reverse (loop axes order ns lp)) fold (acc a => axis loop ns a acc) inner
+        inner = (flat words ns) :: (steps at level ns (loop_steps lp) (list len (ns_order ns) - 1)) :: (outs within ns (loop_outs lp))
+        nest = (list reverse (with places (ns_order ns))) fold (acc pa => axis loop ns (place item pa) ((level words ns lp (place index pa)) :: acc)) inner
         after = (with places (loop_outs lp)) fold (acc jo => acc :: (out after ly fs ns (place index jo) (place item jo))) []
         given = loop result ns (loop_outs lp) dst (nest next ns)
         (before :: nest :: after :: (first of words given), max slot (second of words given) ((nest next ns) + (copy slots * 2 * (list len (loop_outs lp)))))
 
 fn :: nest planned FnSlots Int MLoop => Nest
-      nest planned fs n lp =  Nest n (list len (loop_space lp)) (list len (loop_steps lp)) (list len (loop_outs lp)) (loop atom kinds lp) (label base fs)
+      nest planned fs n lp =  Nest n (list len (loop_space lp)) (list len (loop_steps lp)) (list len (loop_outs lp)) (loop atom kinds lp) (label base fs) (loop axes order lp) ((loop_outs lp) map (o => out to of o))
 
-fn :: loop axes order Nest MLoop => [Int]
-      loop axes order ns lp =  (loop_order lp) ->
-        | [] => int range 0 (ns_axes ns) []
+fn :: loop axes order MLoop => [Int]
+      loop axes order lp =  (loop_order lp) ->
+        | [] => int range 0 (list len (loop_space lp)) []
         | order => order
+
+fn :: out to of LoopOut => OutTo
+      out to of (LoopOut (MOut t _ _) _ _) =  t
 
 fn :: size slot Nest Int => Int
       size slot ns a =  ns_base ns + a
@@ -1263,8 +1318,13 @@ fn :: atom slot Nest Int => Int
 fn :: place slot Nest Int Int => Int
       place slot ns u e =  atom slot ns (list len (ns_atoms ns)) + (1 + ns_axes ns) * u + e
 
+-- The place of the tensor of user u at level p of the nest (16 R14): the place before the nest plus,
+-- for each level up to p whose index the place goes along, that index times its step.
+fn :: level slot Nest Int Int => Int
+      level slot ns u p =  place slot ns (ns_steps ns + ns_outs ns) 0 + (ns_axes ns) * u + p
+
 fn :: labels start Nest => Int
-      labels start ns =  place slot ns (ns_steps ns + ns_outs ns) 0
+      labels start ns =  level slot ns (ns_steps ns + ns_outs ns) 0
 
 fn :: loop label Nest Int => LLabel
       loop label ns j =  LLabel (ns_labels ns + labels start ns + j)
@@ -1596,14 +1656,119 @@ fn :: axis loop Nest Int [LStmt] => [LStmt]
         round = loop label ns (2 * a + 1)
         [Set i (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot i) (FromSlot (size slot ns a))) [Leave out] []] :: inner :: [Set i (worded Add (FromSlot i) (Imm 1)), Again round])]]
 
-fn :: steps within Nest [LoopStep] => [LStmt]
-      steps within ns steps =  (with places steps) fold (acc ks => acc :: (step within ns (place index ks) (place item ks))) []
+-- The steps that stand at level p of the nest: a read at the level of the deepest index its place goes
+-- along, where no write of the loop can reach its block (`read level`); every other step innermost.
+fn :: steps at level Nest [LoopStep] Int => [LStmt]
+      steps at level ns sts p =  (with places sts) fold (acc ks => acc :: (step at level ns p (place index ks) (place item ks))) []
+
+fn :: step at level Nest Int Int LoopStep => [LStmt]
+      step at level ns p k st =
+        | read level ns st == p => step within ns k st
+        | otherwise => []
+
+-- The level a step stands at: the deepest level whose index the place of a read goes along (the
+-- outermost when none does), when every output writes a block the read is known not to be
+-- (`write misses`); the innermost for every other step.
+fn :: read level Nest LoopStep => Int
+      read level ns st =
+        last = list len (ns_order ns) - 1
+        st ->
+          | StepRead s _ (AtAxes ps) and last >= 0 and list every (ns_out_to ns) (t => write misses t s) => max slot 0 (deepest level ns (indices taken ps))
+          | otherwise => last
+
+-- Whether no write of an output reaches the block of tensor s (16 R14): a new tensor (nobody else
+-- holds it), one number (no block), the block of another tensor taken at its last use (it has one
+-- holder or a new block is made), or a tensor written where it lies and made apart from s first.
+fn :: write misses OutTo MAtom => Bool
+      write misses t s =  t ->
+        | Fresh => True
+        | Number => True
+        | Renew _ x => x != s
+        | Into _ named => list contains named s
+
+-- The deepest level of the nest whose index is one of ks; -1 when none is.
+fn :: deepest level Nest [Int] => Int
+      deepest level ns ks =  (with places (ns_order ns)) fold (acc pa => level deeper acc ks pa) (0 - 1)
+
+fn :: level deeper Int [Int] (Int, Int) => Int
+      level deeper acc ks (p, a) =
+        | list contains ks a => p
+        | otherwise => acc
+
+-- The words at the start of level p of the nest, each time its index moves: the place of every
+-- tensor at axes that goes along the index of p (`level slot`), then the reads that stand there.
+fn :: level words Nest MLoop Int => [LStmt]
+      level words ns lp p =
+        places = flat ((place users ns lp) map (up => level place ns p up))
+        reads = (with places (loop_steps lp)) fold (acc ks => acc :: (step before inner ns p (place index ks) (place item ks))) []
+        places :: reads
+
+fn :: step before inner Nest Int Int LoopStep => [LStmt]
+      step before inner ns p k st =
+        | p < list len (ns_order ns) - 1 => step at level ns p k st
+        | otherwise => []
+
+-- Each user of a place at axes: the steps that read at axes, by number, and the new tensors and the
+-- tensors written where they lie, from `ns_steps` (a block taken at its last use is written at the
+-- element).
+fn :: place users Nest MLoop => [(Int, [PlaceAxis])]
+      place users ns lp =
+        reads = flat ((with places (loop_steps lp)) map (ks => step axes (place index ks) (place item ks)))
+        outs = flat ((with places (loop_outs lp)) map (jo => out axes ((ns_steps ns) + place index jo) (place item jo)))
+        reads :: outs
+
+fn :: step axes Int LoopStep => [(Int, [PlaceAxis])]
+      step axes k st =  st ->
+        | StepRead _ _ (AtAxes ps) => [(k, ps)]
+        | otherwise => []
+
+fn :: out axes Int LoopOut => [(Int, [PlaceAxis])]
+      out axes u (LoopOut (MOut t at _) _ _) =  (t, at) ->
+        | (Fresh, AtAxes ps) => [(u, ps)]
+        | (Into _ _, AtAxes ps) => [(u, ps)]
+        | otherwise => []
+
+-- The place of user u at level p, when the place goes along the index of p: the place at the level
+-- before that it goes along (the first element when none), plus the index, times its step unless the
+-- step is the number 1 (`unit step`).
+fn :: level place Nest Int (Int, [PlaceAxis]) => [LStmt]
+      level place ns p (u, ps) =
+        a = list nth or (ns_order ns) p 0
+        ks = indices taken ps
+        q = level slot ns u p
+        from = level from ns u ks p
+        i = FromSlot (index slot ns a)
+        | not (list contains ks a) => []
+        | unit step ps a => [Set q (worded Add from i)]
+        | otherwise => [Set q (worded Mul i (FromSlot (place slot ns u (1 + a)))), Set q (worded Add (FromSlot q) from)]
+
+-- The place of user u as the levels before p leave it.
+fn :: level from Nest Int [Int] Int => LOperand
+      level from ns u ks p =
+        before = deepest level ns ((with places (ns_order ns)) fold (acc pa => index before acc ks p pa) [])
+        | before < 0 => FromSlot (place slot ns u 0)
+        | otherwise => FromSlot (level slot ns u before)
+
+fn :: index before [Int] [Int] Int (Int, Int) => [Int]
+      index before acc ks p (q, a) =
+        | q < p and list contains ks a => acc :: [a]
+        | otherwise => acc
+
+-- Whether index a moves a place by one element: the last axis of the tensor is the whole or a part
+-- of a, and no other axis goes along a (16 R14: the step of the last axis is the number 1).
+fn :: unit step [PlaceAxis] Int => Bool
+      unit step ps a =
+        along = (ps map (pa => list contains (index of place pa) a)) filter (b => b)
+        (list nth or ps (list len ps - 1) (FixedAt NoValue)) ->
+          | WholeOf k => k == a and list len along == 1
+          | PartFrom k _ => k == a and list len along == 1
+          | FixedAt _ => False
 
 -- A step at one element: an element read where its place says, a row of the table at its kind, a
 -- width taken.
 fn :: step within Nest Int LoopStep => [LStmt]
       step within ns k st =  st ->
-        | StepRead _ el place => (place offset ns k place (count slot ns k)) :: (elem address ns (data slot ns k) el) :: [Set (value slot ns k) (LoadElem el (LAddr (FromSlot (scratch slot ns 1)) 0))]
+        | StepRead _ el place => (value place checked ns place (count slot ns k)) :: [Set (value slot ns k) (LoadElem el (LAddr (FromSlot (data slot ns k)) 0) (element place ns k place) (read reach ns))]
         | StepOp o el xs => (xs map (x => arg operand ns x el)) ->
           | (a:b:_) => [Set (value slot ns k) (Scalar o el a b)]
           | (a:[]) => [Set (value slot ns k) (Scalar o el a (Imm 0))]
@@ -1625,20 +1790,42 @@ fn :: kind place [(MAtom, MElem)] (MAtom, MElem) Int => Int
         | p == q => k
         | otherwise => kind place rest q (k + 1)
 
--- The place of an element in the tensor of user u, into the second word between operations: at axes
--- its first element and each index of the space it goes along times the elements between two of
--- its places (`place laid`, from the sizes of the tensor itself, so a part, a fixed index and a
--- tensor larger than the space are each where they lie); at the element the index in the space, the
--- tensor having its sizes; or the value given, which the count of the tensor in slot c bounds
--- (point 10).
-fn :: place offset Nest Int LoopPlace Int => [LStmt]
-      place offset ns u place c =
-        o = scratch slot ns 1
-        t = scratch slot ns 3
-        place ->
-          | AtAxes ps => [Set o (Plain (FromSlot (place slot ns u 0)))] :: ((indices taken ps) fold (acc k => acc :: [Set t (worded Mul (FromSlot (index slot ns k)) (FromSlot (place slot ns u (1 + k)))), Set o (worded Add (FromSlot o) (FromSlot t))]) [])
-          | AtElement => [Set o (Plain (FromSlot (flat slot ns)))]
-          | AtValue x _ => [Set o (Plain (step operand ns x)), If (Cond IsBelow (FromSlot o) (FromSlot c)) [] [CallRt (entry number IndexOutside) [] Nothing]]
+-- The place of an element in the tensor of user u, in elements from the first of its data: at axes
+-- the place at the deepest level whose index it goes along (`level place`: its first element and
+-- each index times the elements between two of its places, from the sizes of the tensor itself, so
+-- a part, a fixed index and a tensor larger than the space are each where they lie), its first
+-- element when it goes along none; at the element the index in the space, the tensor having its
+-- sizes; or the value given (`value place checked`).
+fn :: element place Nest Int LoopPlace => LOperand
+      element place ns u place =  place ->
+        | AtAxes ps => (deepest level ns (indices taken ps)) -> (p => level operand ns u p)
+        | AtElement => FromSlot (flat slot ns)
+        | AtValue x _ => step operand ns x
+
+fn :: level operand Nest Int Int => LOperand
+      level operand ns u p =
+        | p < 0 => FromSlot (place slot ns u 0)
+        | otherwise => FromSlot (level slot ns u p)
+
+-- A place a value gives is below the count of the tensor in slot c (point 10); every other place is
+-- inside the sizes of its tensor.
+fn :: value place checked Nest LoopPlace Int => [LStmt]
+      value place checked ns place c =  place ->
+        | AtValue x _ => [If (Cond IsBelow (step operand ns x) (FromSlot c)) [] [CallRt (entry number IndexOutside) [] Nothing]]
+        | AtAxes _ => []
+        | AtElement => []
+
+-- The blocks the reads of a loop may be (R9): none of the blocks the loop makes, when it makes one.
+fn :: read reach Nest => Reach
+      read reach ns =
+        | list any (ns_out_to ns) (t => t == Fresh) => BesideMade (ns_base ns)
+        | otherwise => AnyBlock
+
+-- The block output j writes: the one the loop makes, which nobody else holds, for a new tensor.
+fn :: out reach Nest Int => Reach
+      out reach ns j =
+        | list nth or (ns_out_to ns) j Number == Fresh => MadeBy (ns_base ns)
+        | otherwise => AnyBlock
 
 -- The indices of the space a place goes along, each once.
 fn :: indices taken [PlaceAxis] => [Int]
@@ -1648,13 +1835,6 @@ fn :: index kept [Int] Int => [Int]
       index kept acc k =
         | list contains acc k => acc
         | otherwise => acc :: [k]
-
--- The address of the element at the place in the second word between operations, from the first
--- element of its tensor in slot b.
-fn :: elem address Nest Int MElem => [LStmt]
-      elem address ns b el =
-        o = scratch slot ns 1
-        [Set o (worded Mul (FromSlot o) (Imm (bytes of element el))), Set o (worded Add (FromSlot o) (FromSlot b))]
 
 -- A word cut to the width of a kind of integer, and widened again by its sign (point 13).
 fn :: width cut Int MElem LOperand => [LStmt]
@@ -1682,15 +1862,16 @@ fn :: out within Nest Int LoopOut => [LStmt]
           | MOut Number _ Nothing => [Fault "one number of a loop folds nothing"]
 
 fn :: out stored Nest Int MElem LoopPlace LOperand => [LStmt]
-      out stored ns j el place v =  (place offset ns (ns_steps ns + j) place (out slot ns j OutPlace)) :: (elem address ns (out slot ns j OutWrites) el) :: [StoreElem el (LAddr (FromSlot (scratch slot ns 1)) 0) v]
+      out stored ns j el place v =  (value place checked ns place (out slot ns j OutPlace)) :: [StoreElem el (LAddr (FromSlot (out slot ns j OutWrites)) 0) (element place ns (ns_steps ns + j) place) v (out reach ns j)]
 
 -- The element of output j at its place, read, folded with the value, and written back (scratch 3
--- holds it: `out stored` keeps the address in scratch 1, `fold words` compares in scratch 2).
+-- holds it, `fold words` compares in scratch 2).
 fn :: out folded Nest Int MElem LoopPlace ReduceOp LOperand => [LStmt]
       out folded ns j el at op v =
         t = scratch slot ns 3
-        a = LAddr (FromSlot (scratch slot ns 1)) 0
-        (place offset ns (ns_steps ns + j) at (out slot ns j OutPlace)) :: (elem address ns (out slot ns j OutWrites) el) :: [Set t (LoadElem el a)] :: (fold words ns t op el v) :: [StoreElem el a (FromSlot t)]
+        a = LAddr (FromSlot (out slot ns j OutWrites)) 0
+        i = element place ns (ns_steps ns + j) at
+        (value place checked ns at (out slot ns j OutPlace)) :: [Set t (LoadElem el a i (out reach ns j))] :: (fold words ns t op el v) :: [StoreElem el a i (FromSlot t) (out reach ns j)]
 
 -- A sum at the kind of the fold; the smallest and the largest compared at it, signed (point 11).
 fn :: fold words Nest Int ReduceOp MElem LOperand => [LStmt]
@@ -1736,7 +1917,7 @@ fn :: elements moved FnSlots Nest MElem LOperand Int Int Int => [LStmt]
         x = scratch slot ns 0
         out = loop label ns (2 * (ns_axes ns) + 2 * m)
         round = loop label ns (2 * (ns_axes ns) + 2 * m + 1)
-        moved = [Set o (worded Mul (FromSlot k) (Imm (bytes of element el))), Set x (worded Add (FromSlot o) (FromSlot from)), Set x (LoadElem el (LAddr (FromSlot x) 0)), Set o (worded Add (FromSlot o) (FromSlot to)), StoreElem el (LAddr (FromSlot o) 0) (FromSlot x)]
+        moved = [Set o (worded Mul (FromSlot k) (Imm (bytes of element el))), Set x (worded Add (FromSlot o) (FromSlot from)), Set x (LoadElem el (LAddr (FromSlot x) 0) (Imm 0) AnyBlock), Set o (worded Add (FromSlot o) (FromSlot to)), StoreElem el (LAddr (FromSlot o) 0) (Imm 0) (FromSlot x) AnyBlock]
         p = (nest next ns) + (copy slots * m)
         (packed into a p) :: (elements counted fs p a (p + 1) c) :: [Set k (Plain (Imm 0)), Block out [Repeat round ([If (Cond IsGe (FromSlot k) (FromSlot c)) [Leave out] []] :: moved :: [Set k (worded Add (FromSlot k) (Imm 1)), Again round])]]
 
@@ -1821,13 +2002,13 @@ fn :: range kept Int Int => [LStmt]
 -- it, into slot v, stored as an element of kind e at the address in slot t. Slot x is its own.
 fn :: bytes read MElem [Int] Int Int Int Int => [LStmt]
       bytes read e places t a v x =  places ->
-        | (p:ps) => [Set v (LoadElem (ElemWord 1 False) (LAddr (FromSlot a) p))] :: (flat (ps map (q => [Set x (LoadElem (ElemWord 1 False) (LAddr (FromSlot a) q)), Set v (worded ShiftLeft (FromSlot v) (Imm 8)), Set v (worded BitOr (FromSlot v) (FromSlot x))]))) :: [StoreElem e (LAddr (FromSlot t) 0) (FromSlot v)]
+        | (p:ps) => [Set v (LoadElem (ElemWord 1 False) (LAddr (FromSlot a) p) (Imm 0) AnyBlock)] :: (flat (ps map (q => [Set x (LoadElem (ElemWord 1 False) (LAddr (FromSlot a) q) (Imm 0) AnyBlock), Set v (worded ShiftLeft (FromSlot v) (Imm 8)), Set v (worded BitOr (FromSlot v) (FromSlot x))]))) :: [StoreElem e (LAddr (FromSlot t) 0) (Imm 0) (FromSlot v) AnyBlock]
         | [] => [Fault "a word of no bytes is read"]
 
 -- One word written: the element of kind e at the address in slot t into slot v, its bytes stored at
 -- the places from the address in slot a, the high byte at the first. Slot x is its own.
 fn :: bytes written MElem [Int] Int Int Int Int => [LStmt]
-      bytes written e places t a v x =  [Set v (LoadElem e (LAddr (FromSlot t) 0))] :: (flat ((with places places) map (jp => [Set x (worded ShiftRight (FromSlot v) (Imm (8 * ((list len places) - 1 - (place index jp))))), StoreElem (ElemWord 1 False) (LAddr (FromSlot a) (place item jp)) (FromSlot x)])))
+      bytes written e places t a v x =  [Set v (LoadElem e (LAddr (FromSlot t) 0) (Imm 0) AnyBlock)] :: (flat ((with places places) map (jp => [Set x (worded ShiftRight (FromSlot v) (Imm (8 * ((list len places) - 1 - (place index jp))))), StoreElem (ElemWord 1 False) (LAddr (FromSlot a) (place item jp)) (Imm 0) (FromSlot x) AnyBlock])))
 
 -- The places of the bytes of a word of w bytes, the high byte first.
 fn :: byte places Int ByteOrder => [Int]
@@ -1866,13 +2047,13 @@ fn :: count read CountKind LOperand Int (Maybe Int) => [LStmt]
 fn :: lanes words LayEnv FnSlots Int MType LaneOp [MAtom] (Maybe Int) => [LStmt] Int
       lanes words ly fs n t o xs dst =  (o, xs, t) ->
         | (LanesRead, (x:r:c:[]), Lanes (ElemWord w _) k) =>
-          ((packed into (operand of ly fs x) (n + 1)) :: (data address (n + 1) (operand of ly fs x) (n + 2) n) :: (row offset ly fs x n (n + 1) (n + 2) r c (k * w)) :: (set to dst (OnLanes LanesRead [FromSlot n])), n + 4)
+          ((data of ly fs x n) :: (row offset ly fs x n (n + 1) (n + 2) r c (k * w)) :: (set to dst (OnLanes LanesRead [FromSlot n])), n + 4)
         | (LanesWritten, (x:r:c:(Var g):[]), WordUnit) => (found at place (fs_types fs) g) ->
-          | Some (Lanes (ElemWord w _) k) => ((packed into (operand of ly fs x) (n + 1)) :: (data address (n + 1) (operand of ly fs x) (n + 2) n) :: (row offset ly fs x n (n + 1) (n + 2) r c (k * w)) :: [StoreLanes (LAddr (FromSlot n) 0) (operand of ly fs (Var g))] :: (set to dst (Plain (Imm unit word))), n + 3)
+          | Some (Lanes (ElemWord w _) k) => ((data of ly fs x n) :: (row offset ly fs x n (n + 1) (n + 2) r c (k * w)) :: [StoreLanes (LAddr (FromSlot n) 0) (operand of ly fs (Var g))] :: (set to dst (Plain (Imm unit word))), n + 3)
           | otherwise => ([Fault "a write of lanes stores what holds no lanes"], n)
         | (LanesLooked, (x:c:g:[]), Lanes _ _) =>
           counted = count word ly fs (n + 2) c
-          ((packed into (operand of ly fs x) (n + 1)) :: (data address (n + 1) (operand of ly fs x) (n + 2) n) :: (first of pair counted) :: (set to dst (OnLanes LanesLooked [FromSlot n, second of pair counted, operand of ly fs g])), n + 3)
+          ((data of ly fs x n) :: (first of pair counted) :: (set to dst (OnLanes LanesLooked [FromSlot n, second of pair counted, operand of ly fs g])), n + 3)
         | (_, _, Lanes el _) =>
           made = (with places xs) map (jx => lane word ly fs el (n + 2 * (place index jx)) (place item jx))
           ((flat (made map (sv => first of pair sv))) :: (set to dst (OnLanes o (made map (sv => second of pair sv)))), n + 2 * (list len xs))
@@ -1917,12 +2098,14 @@ fn :: count word LayEnv FnSlots Int MAtom => [LStmt] LOperand
 
 -- An operand of an operation on lanes of kind el: a slot that holds lanes, itself; a number, its
 -- word (stage 5 cut a number written in a group to the kind, and the generator keeps the bits of
--- the kind); an `Int` in slot s untagged, or past 63 bits the word of its kind the runtime gives.
+-- the kind); an `Int` in slot s untagged, or past 63 bits the word its number block holds (`number
+-- bits offset`), read after the test that told it a block: a call there would empty every register
+-- of lanes the function holds around it.
 fn :: lane word LayEnv FnSlots MElem Int MAtom => [LStmt] LOperand
       lane word ly fs el s a =  (a, atom held fs a) ->
         | (Num v, _) => ([], Imm v)
         | (_, Lanes _ _) => ([], operand of ly fs a)
-        | (_, WordInt) => ([Set s (Plain (operand of ly fs a)), Set (s + 1) (worded BitAnd (FromSlot s) (Imm int tag mask)), If (Cond IsEq (FromSlot (s + 1)) (Imm 0)) [CallRt (entry number ElementWord) [Imm (element number el), operand of ly fs a] (Some s)] [Set s (worded ShiftRightSigned (FromSlot s) (Imm int tag shift))]], FromSlot s)
+        | (_, WordInt) => ([Set s (Plain (operand of ly fs a)), Set (s + 1) (worded BitAnd (FromSlot s) (Imm int tag mask)), If (Cond IsEq (FromSlot (s + 1)) (Imm 0)) [Set s (Load (Fixed AfterTest) (LAddr (FromSlot s) number bits offset))] [Set s (worded ShiftRightSigned (FromSlot s) (Imm int tag shift))]], FromSlot s)
         | (_, t) and on heap t => ([CallRt (entry number ElementWord) [Imm (element number el), operand of ly fs a] (Some s)], FromSlot s)
         | otherwise => ([Fault "an operand of an operation on lanes that is no group and no number"], Imm 0)
 
@@ -2571,7 +2754,7 @@ fn :: stmt met LStmt Spans => Spans
         | Set k (Plain (FromSlot j)) => move noted (slot met (slots read sn [FromSlot j]) k False) k j
         | Set k e => slot met (slots read sn (expr reads e)) k False
         | Store a v => slots read sn [addr base a, v]
-        | StoreElem _ a v => slots read sn [addr base a, v]
+        | StoreElem _ a i v _ => slots read sn [addr base a, i, v]
         | StoreLanes a v => slots read sn [addr base a, v]
         | CallRt _ xs d => result met sn d xs
         | CallFn _ xs d => result met sn d xs

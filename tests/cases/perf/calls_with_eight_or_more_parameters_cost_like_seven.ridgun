@@ -1,49 +1,132 @@
 -- @tests TS-COMP-011
 -- aspect: speed, result
--- case: a function that calls itself at its end, and two that call each other, take about the same time for a turn with 8, 12 and 16 parameters as with 7 (each is allowed 4 times the time of 7 plus 30 ms; with 8 it took 12 to 19 times up to 1.0.71: a frame of more than 24 slots was kept in memory, and a function of 8 parameters has 25)
+-- case: a function that calls itself at its end, and two that call each other, take about the same time for a turn with 8, 12 and 16 parameters as with 7 (each is allowed 4 times the time of 7 plus 30 ms; with 8 it took 12 to 19 times up to 1.0.71: a frame of more than 24 slots was kept in memory, and a function of 8 parameters has 25). Each call goes through a function value chosen when the program runs, so it stays a call with all its parameters, and every parameter is read: each turn hands them on in another order
 -- source: Vonkeep, /tmp/ridgunc-requests.md item 13 (2026-11-24)
+-- yardstick: every loop timed, the one measured against too, reads values given when the program runs (the count of its arguments), changes them at each turn (it hands the next turn its values in another order, so no turn reads what the turn before read in the same place), mixes the number of its turn into its sum, and prints it: the build can neither remove a loop nor take its work out of it (design 16 §4). Each turn hands every parameter on, so what stays level is the time for each parameter (R19: 1.6, 1.5, 1.7 and 1.9 ms for 3 000 000 turns at 7, 8, 12 and 16), and the bound, 4 times the time of 7 plus 30 ms, is wide; main cannot build this case (a function value names no function), so it has no comparison with the compiler before
 -- expect-output:
---   3000000 3000000 3000000 3000000 3000000 3000000
+--   47903232 6711232 23217729 17732357 47431680 47903232
 --   8 parameters: ok
 --   12 parameters: ok
 --   16 parameters: ok
 --   two of 8 parameters: ok
 
-fn :: l7 Int Int Int Int Int Int Int => Int
-      l7 a b c d e n acc =
+type Go7 = Go7 (Go7 Int Int Int Int Int Int => Int)
+
+type Go8 = Go8 (Go8 Int Int Int Int Int Int Int => Int)
+
+type Go12 = Go12 (Go12 Int Int Int Int Int Int Int Int Int Int Int => Int)
+
+type Go16 = Go16 (Go16 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int)
+
+type Two7 = Two7 (Two7 Two7 Int Int Int Int Int => Int)
+
+type Two8 = Two8 (Two8 Two8 Int Int Int Int Int Int => Int)
+
+fn :: go7 of Go7 => (Go7 Int Int Int Int Int Int => Int)
+      go7 of (Go7 k) =  k
+
+fn :: go8 of Go8 => (Go8 Int Int Int Int Int Int Int => Int)
+      go8 of (Go8 k) =  k
+
+fn :: go12 of Go12 => (Go12 Int Int Int Int Int Int Int Int Int Int Int => Int)
+      go12 of (Go12 k) =  k
+
+fn :: go16 of Go16 => (Go16 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int)
+      go16 of (Go16 k) =  k
+
+fn :: two7 of Two7 => (Two7 Two7 Int Int Int Int Int => Int)
+      two7 of (Two7 k) =  k
+
+fn :: two8 of Two8 => (Two8 Two8 Int Int Int Int Int Int => Int)
+      two8 of (Two8 k) =  k
+
+fn :: l7 Go7 Int Int Int Int Int Int => Int
+      l7 g b c d e n acc =
         | n <= 0 => acc
-        | otherwise => l7 a b c d e (n - 1) (acc + 1)
+        | otherwise => (go7 of g) g c d e b (n - 1) ((acc xor n) + b)
 
-fn :: l8 Int Int Int Int Int Int Int Int => Int
-      l8 a b c d e f n acc =
+fn :: l8 Go8 Int Int Int Int Int Int Int => Int
+      l8 g b c d e f n acc =
         | n <= 0 => acc
-        | otherwise => l8 a b c d e f (n - 1) (acc + 1)
+        | otherwise => (go8 of g) g c d e f b (n - 1) ((acc xor n) + b)
 
-fn :: l12 Int Int Int Int Int Int Int Int Int Int Int Int => Int
-      l12 a b c d e f g h i j n acc =
+fn :: l12 Go12 Int Int Int Int Int Int Int Int Int Int Int => Int
+      l12 g b c d e f h i j k n acc =
         | n <= 0 => acc
-        | otherwise => l12 a b c d e f g h i j (n - 1) (acc + 1)
+        | otherwise => (go12 of g) g c d e f h i j k b (n - 1) ((acc xor n) + b)
 
-fn :: l16 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
-      l16 a b c d e f g h i j k l m o n acc =
+fn :: l16 Go16 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      l16 g b c d e f h i j k l m o p n acc =
         | n <= 0 => acc
-        | otherwise => l16 a b c d e f g h i j k l m o (n - 1) (acc + 1)
+        | otherwise => (go16 of g) g c d e f h i j k l m o p b (n - 1) ((acc xor n) + b)
 
-fn :: m7 Int Int Int Int Int Int Int => Int
-      m7 a b c d e n acc =
+fn :: m7 Two7 Two7 Int Int Int Int Int => Int
+      m7 me other d e f n acc =
         | n <= 0 => acc
-        | otherwise => w7 a b c d e (n - 1) (acc + 1)
+        | otherwise => (two7 of other) other me e f d (n - 1) ((acc xor n) + d)
 
-fn :: w7 Int Int Int Int Int Int Int => Int
-      w7 a b c d e n acc =  m7 a b c d e n acc
-
-fn :: m8 Int Int Int Int Int Int Int Int => Int
-      m8 a b c d e f n acc =
+fn :: w7 Two7 Two7 Int Int Int Int Int => Int
+      w7 me other d e f n acc =
         | n <= 0 => acc
-        | otherwise => w8 a b c d e f (n - 1) (acc + 1)
+        | otherwise => (two7 of other) other me e f d (n - 1) ((acc xor n) + d)
 
-fn :: w8 Int Int Int Int Int Int Int Int => Int
-      w8 a b c d e f n acc =  m8 a b c d e f n acc
+fn :: m8 Two8 Two8 Int Int Int Int Int Int => Int
+      m8 me other d e f h n acc =
+        | n <= 0 => acc
+        | otherwise => (two8 of other) other me e f h d (n - 1) ((acc xor n) + d)
+
+fn :: w8 Two8 Two8 Int Int Int Int Int Int => Int
+      w8 me other d e f h n acc =
+        | n <= 0 => acc
+        | otherwise => (two8 of other) other me e f h d (n - 1) ((acc xor n) + d)
+
+fn :: stop7 Go7 Int Int Int Int Int Int => Int
+      stop7 g b c d e n acc =  acc
+
+fn :: stop8 Go8 Int Int Int Int Int Int Int => Int
+      stop8 g b c d e f n acc =  acc
+
+fn :: stop12 Go12 Int Int Int Int Int Int Int Int Int Int Int => Int
+      stop12 g b c d e f h i j k n acc =  acc
+
+fn :: stop16 Go16 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      stop16 g b c d e f h i j k l m o p n acc =  acc
+
+fn :: rest7 Two7 Two7 Int Int Int Int Int => Int
+      rest7 me other d e f n acc =  acc
+
+fn :: rest8 Two8 Two8 Int Int Int Int Int Int => Int
+      rest8 me other d e f h n acc =  acc
+
+fn :: pick7 Int => Go7
+      pick7 w =
+        | w > 1000000 => Go7 stop7
+        | otherwise => Go7 l7
+
+fn :: pick8 Int => Go8
+      pick8 w =
+        | w > 1000000 => Go8 stop8
+        | otherwise => Go8 l8
+
+fn :: pick12 Int => Go12
+      pick12 w =
+        | w > 1000000 => Go12 stop12
+        | otherwise => Go12 l12
+
+fn :: pick16 Int => Go16
+      pick16 w =
+        | w > 1000000 => Go16 stop16
+        | otherwise => Go16 l16
+
+fn :: other7 Int => Two7
+      other7 w =
+        | w > 1000000 => Two7 rest7
+        | otherwise => Two7 w7
+
+fn :: other8 Int => Two8
+      other8 w =
+        | w > 1000000 => Two8 rest8
+        | otherwise => Two8 w8
 
 fn :: verdict String Int Int => ()
       verdict name base took =
@@ -53,18 +136,19 @@ fn :: verdict String Int Int => ()
 fn :: main => ()
       main =
         n = 3000000
+        w = list len (cli args)
         t0 = sys time ns
-        r7 = l7 1 2 3 4 5 n 0
+        r7 = l7 (pick7 w) w 2 3 4 n 0
         t1 = sys time ns
-        r8 = l8 1 2 3 4 5 6 n 0
+        r8 = l8 (pick8 w) w 2 3 4 5 n 0
         t2 = sys time ns
-        r12 = l12 1 2 3 4 5 6 7 8 9 10 n 0
+        r12 = l12 (pick12 w) w 2 3 4 5 6 7 8 9 n 0
         t3 = sys time ns
-        r16 = l16 1 2 3 4 5 6 7 8 9 10 11 12 13 14 n 0
+        r16 = l16 (pick16 w) w 2 3 4 5 6 7 8 9 10 11 12 13 n 0
         t4 = sys time ns
-        p7 = m7 1 2 3 4 5 n 0
+        p7 = m7 (Two7 m7) (other7 w) w 2 3 n 0
         t5 = sys time ns
-        p8 = m8 1 2 3 4 5 6 n 0
+        p8 = m8 (Two8 m8) (other8 w) w 2 3 4 n 0
         t6 = sys time ns
         echo r7 r8 r12 r16 p7 p8
         verdict "8 parameters" (t1 - t0) (t2 - t1)

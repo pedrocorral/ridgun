@@ -17,7 +17,8 @@
 --               in LLVM and a jump through r10 with arguments on the stack in x86-64 (E341); a
 --               word that cannot change is a load with no note, none says it never changes (E353);
 --               the loop alone has the versions of the processor, the function around it is one
---               (E400, `loops apart`);
+--               (E400, `loops apart`); a nest whose middle loop holds a read put before the
+--               innermost loop (16 R14) is one function of a loop, the inner loop inside it;
 --   errors:     an object cut short is refused, and a name whose table ends before its zero byte is
 --               none, never a byte read past the end (E342);
 --   neighbours: a field read as a function and applied builds (E326); the relocations that read an
@@ -104,6 +105,10 @@ fn :: small mutable => String
 fn :: small squares => String
       small squares =  lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]
 
+-- A product of two tensors: its loop of k holds the read of `a`, which does not move with j.
+fn :: small product => String
+      small product =  lines ["fn :: main => ()", "      main =", "        n = 4", "        a = Tensor[Int * n * n] with 3", "        b = Tensor[Int * n * n] with 2", "        c = a_ik @ b_kj", "        echo c_(1, 2)"]
+
 -- A program that asks whether its thread has nothing on offer: one word of its record.
 fn :: small offered => String
       small offered =  lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]
@@ -122,7 +127,9 @@ fn :: stages checked => Int
         e10 = shows "10" (small offered) "= load i64, ptr addrspace(257) %q" "LLVM reads the record of the calling thread through fs, with no call (16 R15)"
         e11 = lacks "10" (small offered) "rg_nothing_on_offer" "no entry of the runtime is called for `nothing on offer`"
         e12 = shows "10e" (small offered) "mov rax, fs:[336]" "the encoder reads the record of the calling thread through fs (16 R15)"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12
+        e13 = shows "10" (small product) ".w0..v4(i64 %a0) nounwind" "the nest of a product is taken out with the versions of the processor (loops apart)"
+        e14 = lacks "10" (small product) ".w1..v" "the nest is one function of a loop: the inner loop goes with the loop that holds it"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14
 
 -- Whether the kind of a relocation read is an address read through a word the link makes.
 fn :: got kind (Maybe RelKind) => Bool

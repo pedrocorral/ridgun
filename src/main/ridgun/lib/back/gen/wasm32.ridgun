@@ -125,6 +125,19 @@ fn :: address code WasmNames LAddr => WasmCode Int
         | off >= 0 => (code joined [operand code wn b, code of [(op wrap)]], off)
         | otherwise => (code joined [operand code wn b, code of ([(op i64 const)] :: (sleb off)), code of [0x7C, (op wrap)]], 0)
 
+-- The address of the element at index i past address a: a itself at index 0, else the index times
+-- the bytes of an element added to the base of a first (`element at code`).
+fn :: element code WasmNames MElem LAddr LOperand => WasmCode Int
+      element code wn el a i =
+        | i == (Imm 0) => address code wn a
+        | otherwise => element at code wn el a i
+
+fn :: element at code WasmNames MElem LAddr LOperand => WasmCode Int
+      element at code wn el (LAddr b off) i =
+        sum = code joined [operand code wn b, operand code wn i, code of ([(op i64 const)] :: (sleb (element bytes el))), code of [word op code Mul, word op code Add]]
+        | off >= 0 => (code joined [sum, code of [(op wrap)]], off)
+        | otherwise => (code joined [sum, code of ([(op i64 const)] :: (sleb off)), code of [0x7C, (op wrap)]], 0)
+
 fn :: load code WasmNames LAddr => WasmCode
       load code wn a =  memory op (address code wn a) 0x29
 
@@ -137,9 +150,10 @@ fn :: expr code WasmNames LExpr => WasmCode
         | Op o a b => code joined [operand code wn a, operand code wn b, code of [word op code o]]
         | Load _ a => load code wn a
         | Compared c a b => code joined [operand code wn a, operand code wn b, code of [cond op code c, (op extend unsigned)]]
-        | LoadElem el a => elem memory op (address code wn a) (load elem code el)
+        | LoadElem el a i _ => elem memory op (element code wn el a i) (load elem code el)
         | Scalar o el a b => code joined [operand code wn a, code of [0xBF], operand code wn b, code of [0xBF], code of (scalar code o el)]
         | RecordHere => addr code (symbol value wn (sole record)) (sole record) 0
+        | FrameBlock _ => code of [0x00]
         | OnLanes _ _ => code of [0x00]
 
 -- An element in memory: the alignment the instruction is told is that of one byte, which every
@@ -242,7 +256,7 @@ fn :: stmt code WasmNames Entries [Maybe Int] LStmt => WasmCode
       stmt code wn t open s =  s ->
         | Set k e => code joined [expr code wn e, code of ([(op local set)] :: (uleb k))]
         | Store a v => store code wn (address code wn a) v
-        | StoreElem el a v => elem stored wn (address code wn a) el v
+        | StoreElem el a i v _ => elem stored wn (element code wn el a i) el v
         | StoreLanes _ _ => code of [0x00]
         | CallRt e xs r => code joined [named call wn (entry symbol (entry name of t e)) xs 0x10, code of (result put r)]
         | CallFn l xs r => code joined [named call wn (symbol of link l) xs 0x10, code of (result put r)]

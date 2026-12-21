@@ -1,0 +1,28 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: `c_ij = a_ij * 2 + b_(i, 0)` where `a` is read for the last time (its block is taken for `c`, 16 R13) and `b` is another tensor: the read of `b_(i, 0)`, which does not move with j, stands before the loop of j, and the values are those of the statement
+-- source: design 16 R14 (a read stands before a loop where the output is the block of another tensor taken at its last use); R13 (`Renew`)
+-- expect-output:
+--   12 14 16
+--   48 50 52
+
+fn :: grow Tensor[Int * 2 * 3] Tensor[Int * 2 * 3] => Tensor[Int * 2 * 3]
+      grow a b =
+        c_ij = a_ij * 2 + b_(i, 0)
+        c
+
+fn :: main => ()
+      main =
+        x = Tensor[Int * 2 * 3] with 0
+        y = Tensor[Int * 2 * 3] with 0
+        x_(0, 0) = 1
+        x_(0, 1) = 2
+        x_(0, 2) = 3
+        x_(1, 0) = 4
+        x_(1, 1) = 5
+        x_(1, 2) = 6
+        y_(0, 0) = 10
+        y_(1, 0) = 40
+        z = grow x y
+        echo z_(0, 0) z_(0, 1) z_(0, 2)
+        echo z_(1, 0) z_(1, 1) z_(1, 2)

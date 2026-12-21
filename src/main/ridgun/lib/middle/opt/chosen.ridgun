@@ -35,10 +35,11 @@ fn :: run here (Maybe Processor) MName => Bool
         | otherwise => True
 
 -- Each function of the program as `versions at` gives it, then each copy of an operation for a set
--- that a version calls and the program has not; the copies are added after the rest.
-fn :: versions given MProgram RTarget => MProgram
-      versions given p tg =
-        sent = (int range 0 (mp_count p) []) fold (acc k => versions at p acc tg k) p
+-- that a version calls and the program has not; the copies are added after the rest. turns says
+-- whether a round takes a turn of several rows with a set (16 R18, the sets of the wider forms).
+fn :: versions given MProgram RTarget (MFn [FeatureMask] => Bool) => MProgram
+      versions given p tg turns =
+        sent = (int range 0 (mp_count p) []) fold (acc k => versions at p acc tg turns k) p
         copies wanted sent (flat ((fns of sent) map (f => wanted in sent (mfn_body f))))
 
 -- A round that calls an operation gets its copies. The pass runs once (16 §2), on a program with no
@@ -46,22 +47,23 @@ fn :: versions given MProgram RTarget => MProgram
 -- round are read from the program before this pass (`given`), never from one whose rounds before it
 -- got their versions: there an operation it reaches through another is behind the choice of that
 -- one, and what a round gets would hang on the order of the functions (law 4).
-fn :: versions at MProgram MProgram RTarget Int => MProgram
-      versions at given p tg k =  (fn at p k) ->
-        | Some f => round versions p k f (sets reached given tg f)
+fn :: versions at MProgram MProgram RTarget (MFn [FeatureMask] => Bool) Int => MProgram
+      versions at given p tg turns k =  (fn at p k) ->
+        | Some f => round versions p k f (sets reached given tg (fs => turns f fs) f)
         | Nothing => p
 
 -- The sets a round chooses among, in the order the choice tries them (FR-COMP-034 point 4): the
 -- needs of each variant of each operation it reaches, in the order they are reached and of the
--- variants, then those of each level of the target, widest first; then the set of none, taken when
--- no other is held. A set is kept once, and only when no set before it is within it: the choice
--- takes the first set held, so a set that holds one before it is never taken (law 7). A function
--- that is no round, or reaches no operation with variants, has none.
-fn :: sets reached MProgram RTarget MFn => [[FeatureMask]]
-      sets reached p tg f =
+-- variants, each after the sets of the wider forms of its instructions that a turn of the round
+-- takes (`turns`; 16 R18, the sets); then those of each level of the target, widest first; then the
+-- set of none, taken when no other is held. A set is kept once, and only when no set before it is
+-- within it: the choice takes the first set held, so a set that holds one before it is never taken
+-- (law 7). A function that is no round, or reaches no operation with variants, has none.
+fn :: sets reached MProgram RTarget ([FeatureMask] => Bool) MFn => [[FeatureMask]]
+      sets reached p tg turns f =
         ops = (operations reached p (callees (mfn_body f)) []) filter (m => list len (processor variants p m) > 0)
         | list len ops == 0 or list len (self calls f) == 0 or not (only tail f) => []
-        | otherwise => sets chosen ((((flat (ops map (m => variant sets p m))) :: ((list reverse (tg_versions tg)) map (v => ver_needs v))) filter (fs => list len fs > 0)) :: [[]]) []
+        | otherwise => sets chosen ((((flat (ops map (m => variant sets p turns m))) :: ((list reverse (tg_versions tg)) map (v => ver_needs v))) filter (fs => list len fs > 0)) :: [[]]) []
 
 -- The operations a loop reaches (16 R18): each operation it calls, and each operation called in an
 -- operation so reached, in its portable definition or in any of its variants; each once, in the
@@ -86,8 +88,10 @@ fn :: named fn MProgram MName => [MFn]
 fn :: reaches choice MProgram MName => Bool
       reaches choice p m =  list any (operations reached p (flat ((named fn p m) map (g => callees (mfn_body g)))) []) (o => list len (processor variants p o) > 0)
 
-fn :: variant sets MProgram MName => [[FeatureMask]]
-      variant sets p m =  flat ((variant fns p m) map (v => variant needs v))
+-- The sets of the variants of m: of each, the sets of the wider forms a turn takes, widest first,
+-- then its own.
+fn :: variant sets MProgram ([FeatureMask] => Bool) MName => [[FeatureMask]]
+      variant sets p turns m =  flat ((variant fns p m) map (v => ((forms widened v) filter turns) :: (variant needs v)))
 
 fn :: sets chosen [[FeatureMask]] [[FeatureMask]] => [[FeatureMask]]
       sets chosen [] kept =  kept

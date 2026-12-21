@@ -224,6 +224,32 @@ fn :: variant needs MFn => [[FeatureMask]]
         | VariantOf _ _ c g => [instruction needs (m sites (mfn_body v) (b => lane instruction c g b))]
         | otherwise => []
 
+-- The sets of the wider forms of the instructions a variant of one group names (16 R18, the sets):
+-- for each number of groups a form of one of them has, widest first, the needs of the variant with
+-- each instruction in its form for that many groups where it has one, as it is where it has none
+-- (that one is done for each row). A variant `by g` names its form already: none.
+fn :: forms widened MFn => [[FeatureMask]]
+      forms widened v =  (mfn_name v) ->
+        | VariantOf _ _ c 1 =>
+          is = m sites (mfn_body v) (b => variant row c b)
+          gs = (flat (is map (i => (instr_wide i) map (w => form_groups w)))) fold (acc k => put once acc k) []
+          ks = list reverse (sort by ints gs gs)
+          ks map (k => instruction needs (is map (i => form taken i k)))
+        | otherwise => []
+
+-- The row of the registry an instruction of processor c in a statement of a variant is, with its
+-- forms; none for any other statement.
+fn :: variant row Processor MBody => [CpuInstruction]
+      variant row c b =  b ->
+        | Let _ _ (OnLanes (LanesCpu r) _) _ => maybe list (row instruction c r)
+        | otherwise => []
+
+-- Instruction i with the needs of its form for k groups, when it has one.
+fn :: form taken CpuInstruction Int => CpuInstruction
+      form taken i k =  ((instr_wide i) filter (w => form_groups w == k)) ->
+        | (w:_) => i with instr_needs = form_needs w
+        | [] => i
+
 fn :: lane instruction Processor Int MBody => [CpuInstruction]
       lane instruction c g b =  b ->
         | Let _ t (OnLanes (LanesCpu r) _) _ => maybe list (instruction at c r (g * (lanes bytes t)))

@@ -1,0 +1,25 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: `c_ij = a_ij + a_(0, j)` where `a` is read for the last time: the loop reads `a` at another place than it writes, so its block is not taken for `c` (16, the leaf table, `reuse`), and the second row adds the old first row, written already in `c`
+-- source: design 16 R13 and R14; R9 (a wrong `noalias` is a wrong result with no message)
+-- expect-output:
+--   2 4 6
+--   5 7 9
+
+fn :: grow Tensor[Int * 2 * 3] => Tensor[Int * 2 * 3]
+      grow a =
+        c_ij = a_ij + a_(0, j)
+        c
+
+fn :: main => ()
+      main =
+        x = Tensor[Int * 2 * 3] with 0
+        x_(0, 0) = 1
+        x_(0, 1) = 2
+        x_(0, 2) = 3
+        x_(1, 0) = 4
+        x_(1, 1) = 5
+        x_(1, 2) = 6
+        z = grow x
+        echo z_(0, 0) z_(0, 1) z_(0, 2)
+        echo z_(1, 0) z_(1, 1) z_(1, 2)
