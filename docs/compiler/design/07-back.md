@@ -44,6 +44,11 @@ and the build fails when an entry the compiler names is not exported.
 The last step of layout is `read once`: a `Fixed` load inside a `Repeat`, from a slot of kind `Ptr`
 that the `Repeat` does not set, stands before the `Repeat` (16, R14). It is the same for every
 target.
+The places of a loop are laid by the same rule (16, R14): the address of a place is computed at
+the level of the deepest index it uses and stepped from there, the index of the last axis is added
+with no multiply, and a read stands at that level where no output of the loop can be its block.
+The LLVM generator makes the address of the data once where its slot is set, and writes each
+element as a step from it.
 The verifier of L: every `Leave`/`Again` names an enclosing label; every slot is set before it is
 read on every path; every `CallRt` has the operands of its row.
 

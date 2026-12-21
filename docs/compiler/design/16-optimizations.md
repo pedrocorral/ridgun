@@ -327,9 +327,12 @@ operation has *versions*, each a copy of the loop made for one set of features `
   is one more set for each wider form the target has of an instruction that variant names: the
   features of the variant with the needs of that form (the form of `aesenc` for four groups
   needs the 512-bit level and its own feature). The forms are rows of the table of instructions
-  of the target, so these sets are data the build reads. In such a version a step of the turn
-  is one instruction for several rows, and the version is written for the level that form
-  needs, with its registers. So the copies are at most the levels, the variants reached and the
+  of the target, so these sets are data the build reads. Such a version is written for the
+  level that form needs, with its registers, and a step of a turn of `g` rows is one
+  instruction for each register of that level, each of the form for the groups one register
+  holds: for eight rows, two of the form for four groups on 512 bits, four of the form for two
+  on 256, and one a row on registers of 16 bytes. It is the rule the registers already have,
+  not a form "for `g` groups" (corrected on 2026-12-21, ASSUMPTIONS A193). So the copies are at most the levels, the variants reached and the
   wider forms of their instructions: never a product of variants and levels. In the order of the
   choice the set of a wider form stands before the set of the variant it widens, the widest
   form first. Added on 2026-12-20 by the design session (FINDINGS E500): without it the turn of
@@ -595,6 +598,7 @@ of `layout function`.
 | `unasked` | a function, the two tables | each `Reuse`, `Unpack` and `Renew` of a variable with one owner on every path marked `Sole`; `Apart` of such a variable and another as true | marks one that an `Inc` precedes |
 | `costs of a round` | a function that calls itself, after `optimise` | its `RoundCost`s, each with its node | prints; changes the function |
 | `read once` (stage 9) | a function of L | each `Fixed` load in a `Repeat`, from a `Ptr` slot the `Repeat` does not set, before the `Repeat` (R14) | moves a load whose slot is set inside |
+| the places of a loop (stage 9, in `node words`) | an `MLoop`, its space | the address of each place laid at the level of the deepest index it uses, from the one the level before leaves; the last-axis index added with no multiply; a read at that level where no output of the loop can be its block (R14) | computes inside a `Repeat` an address it does not move; moves a read a write of the loop may reach |
 
 ## 3. Every entry of the catalog and its home
 | Catalog | Is the result of | Home |
@@ -655,6 +659,12 @@ Two more, of other requirements:
   point 11).
 - FR-COMP-047 AC-11 to AC-13 are the tests of R12 to R15 and of R5: six ways of writing one round,
   parallel pieces that cost and that do not, a write with one, two and three indexes.
+- A case that bounds one time by another measures two loops the build cannot remove: each reads
+  data given at run time and its result is printed. A loop that only counts is no measure: a
+  counted round with nothing in it is run with no loop (R19), so the bound falls to its constant
+  and the case passes or fails by the noise of the machine. A case whose measured loop the build
+  removes is not a pass: it measures nothing, and says so. Added on 2026-12-21 by the design
+  session (FINDINGS E543).
 - The catalog's last rule stays a rule of work: every run has a limit of memory and of time.
 
 ## 5. What is not shown yet
