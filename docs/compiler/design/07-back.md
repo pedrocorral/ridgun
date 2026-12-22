@@ -129,10 +129,52 @@ and jumps for x86-64 and ARM64 and stay structured for wasm. A new statement of 
 and nothing in a target, unless it needs a new `WordOp`.
 A target is then about fifteen small functions and its encoder. `wasm instr` of today is already
 close to this shape.
-**No register allocation in the first version**: values live in slots, as today; the scratch
-registers hold a value only inside one statement. A linear-scan allocator can later be one pass
-`L => L` that turns slots into registers; nothing else changes. (Said plainly so that nobody adds
-"a small cache of the accumulator" inside an encoder.)
+### The home of a slot (`back/lir/homes`): slots live in registers
+Until 2026-12-22 this text said "no register allocation in the first version: values live in
+slots". Measured on 1.1.68.171, the pure generator then takes 38 instructions for a turn of a sum
+of reals where the LLVM one takes 4, and 127 for a character read and compared where FR-COMP-002
+AC6 allows 20 and names no target: each statement loads its operands from the frame and stores its
+result there. The pure path is the one that needs no tool (FR-COMP-043), so it is the compiler a
+user has when nothing else is installed. Decided on 2026-12-22 by the design session, by the
+owner's rule of that day that a defect a master of the craft finds is work of 1.2.0 (17 §1): the
+pass is part of 1.2.0, and the requirement keeps one bound for every target.
+- **The data.** Every slot of an `LFn` has a home, and `LFn` holds them (03 §8):
+  `Home = InReg RegKind Int | InFrame Int`, with `RegKind = ForWord | ForReal`. Selection reads
+  the home of an operand and of a result: a value whose home is a register is used where it
+  lies, with no load and no store. Nothing else in L changes, and no statement is added.
+- **The pass** `homes : LFn, TargetRegs => LFn` is the last step of stage 9, after `read once`.
+  It is one walk for what is alive and one for the choice:
+  1. `alive` gives, for each slot, the statements between which it holds a value that is read
+     later. L is structured, so it is one walk from the end; a `Repeat` is walked until stable
+     (01 A4), and a slot alive at its start or its end is alive in all of it.
+  2. Slots take registers in the order in which they begin to be alive. When none of its kind
+     is free, the frame takes the slot, of those alive there, that is read least, each read
+     counted by the depth of the `Repeat` it stands in; equal ones by the number of the slot.
+     So what a loop works on stays in registers, and the same input gives the same bytes.
+  3. A slot alive across a call takes a register the call keeps, or the frame.
+- **What a target gives** is data of its row (`common/target`), and no name of a target is read:
+  for each kind, the registers it offers, which of them a call keeps, and the two that selection
+  keeps for itself as scratch. A function saves on entry the kept registers it uses (`enter
+  frame`). A target that offers none (wasm32, whose locals are its registers, and the LLVM
+  generator, whose passes do this work) gets every slot in the frame by the same pass: there is
+  no second path, the list is empty.
+- **Moves in order.** The arguments of a call, of a `TailTo` and the parameters set before an
+  `Again` are moved by one function, which orders the moves so that none writes a register
+  another still reads, and breaks a ring with a scratch register.
+- **The rule it rests on** is already one (16, R8): no call receives the address of a slot. A
+  slot whose address is taken could have no register.
+- **The verifier of L** gains: no two slots alive at one statement have one register; a slot
+  alive across a call has a home the call keeps; a home names a register of the row.
+- **How it is known to hold.** FR-COMP-002 AC6 (20 instructions) on every target that has
+  registers; and each case of `run-instruction-counts.sh` takes, with the pure generator, at
+  most twice the instructions of the LLVM generator for that case. The factor of two is the
+  design session's: what is left to LLVM is the work of its own passes on the code, not where
+  values lie.
+Not chosen: AC6 naming its target (a guarantee that holds with one generator only, and the pure
+path seven times slower on characters); a value kept in a register inside one encoder ("a small
+cache of the accumulator": a second home for one fact, in each target); colouring a graph of
+slots alive together (a little better code for much more work at each build, where one walk over
+structured code is enough); after 1.2.0 (the owner's rule).
 The calling rule (no call receives the address of a slot; arguments by value; every target jumps on
 a tail call) and what is said to LLVM about words that cannot change are in `16-optimizations.md`
 (R1, R8, R9). They are what keeps today's speed.

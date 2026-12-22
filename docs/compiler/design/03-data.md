@@ -228,7 +228,9 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
 
 ## 8. L — machine words (`back/lir/lir`)
 ```
-type LFn   = name: LinkName, params: Int, slots: Int, body: [LStmt]
+type LFn   = name: LinkName, params: Int, slots: Int, homes: [Home], body: [LStmt]
+type Home  = InReg RegKind Int | InFrame Int               -- one for each slot (07, the home of a slot)
+type RegKind = ForWord | ForReal
 type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand] (Maybe Slot)
            | CallFn LinkName [LOperand] (Maybe Slot) | CallPtr LOperand [LOperand] (Maybe Slot)
            | Block Label [LStmt] | Repeat Label [LStmt] | If LCond [LStmt] [LStmt]
