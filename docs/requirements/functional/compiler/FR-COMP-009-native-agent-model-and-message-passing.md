@@ -4,7 +4,7 @@ title: Native Agent Model (`agent`, `send ... to`, `receive from`, `try receive 
 status: implemented
 priority: must
 created: 2026-10-22
-updated: 2026-12-13
+updated: 2026-12-22
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
@@ -31,10 +31,10 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
        `fn :: S M => S R` and a first state `init_state :: S`, `agent fn init_state` makes an agent
        with a state of its own, which no one else holds. The state starts as `init_state`.
        - With `fn :: S M => S`, each message gives the new state `s' = fn s msg`. The agent frees
-         the old state `s` at once (`RMM1`/`RMM2`) and puts `s'` in its queue of replies.
+         the old state `s` at once (`RMM1`/`RMM2`), and `s'` is the reply to the message.
        - With `fn :: S M => S R` (a result of two values, the first of type `S` and the second of
          type `R`), each message gives the new state `s'`. The agent frees the old state `s` at once
-         (`RMM1`/`RMM2`) and puts the reply `r :: R` in its queue of replies.
+         (`RMM1`/`RMM2`), and `r :: R` is the reply to the message.
        - The form comes from the type of the step, never from the shape of a value at run time. A
          state that is a list of two elements or a tuple of two does not change how the result is
          read. This holds for every step: a named function, a lambda, a function passed as a value,
@@ -44,23 +44,54 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
          step whose type gives neither form does not build. The error says what the agent keeps and
          what the step gives ("it keeps [Int] and gives Int"). No rule reads the form at run time.
 
-2. **Sending (`send ... to`) and asking (`ask`).**
+2. **Sending (`send ... to`): every message has its own place for its reply.** (The owner,
+   2026-12-22. Before, an agent had one queue of replies, and a reply was matched to its
+   message only by the order in which replies were taken.)
    - `send <msg> to <agent>` gives the message to `<agent>` and returns at once: the caller does
      not wait for the step. `send <arg1> <arg2> ... to <agent>` packs its arguments into one tuple
-     message. A send is a line of its own (`send x to ag`) or is bound (`_ = send x to ag`).
-   - `ask <agent> <msg...>` (the agent first, as in Akka) and `ask <msg...> to <agent>` (the Ridgun
-     form with `to`) send the message, wait for its reply and give it, with its type `R`.
+     message.
+   - It gives a value: the place where the reply to this message, and to no other, will be. Its
+     type is `Reply R`, `R` the type of the replies of the agent. (The name `Reply` is the
+     requirements session's; the owner may change it.) The value can be bound, given to a
+     function, kept in a list and sent to another agent, like any value.
+   - A reply reaches the place of its message and nothing else. No rule matches a reply to a
+     message by order, by time or by who asks. So two parts of a program that send to one agent
+     can never take each other's reply, and a reply that nobody waits for any more never reaches
+     a later question.
+   - A `send` whose value is not used (a line of its own, or `_ = send x to ag`) makes no place:
+     the reply is freed when the step ends, and such a send costs no more than the message. So
+     replies that nobody takes do not pile up.
+   - When the last holder of a place lets it go before the reply has come, the reply is freed
+     when it comes. The step is not cancelled: the agent finishes it, and the next message waits
+     behind it as before.
 
-3. **Taking replies (`receive from`, `try receive from`).**
-   - `receive from <agent>` waits until the oldest step in work has ended. It gives the next reply
-     `R` of `<agent>`, in the order of the messages (the first sent is the first answered).
-   - `try receive from <agent>` does not wait. It gives `Some r` (`Maybe R`) when a reply is ready,
-     and `Nothing` when the step still runs or no reply waits.
+3. **Taking a reply (`receive from`, `try receive from`), and asking (`ask`).**
+   - `receive from <reply>` waits until the reply is in its place and gives it, with its type `R`.
+   - `try receive from <reply>` does not wait. It gives `Some r` (`Maybe R`) when the reply is in
+     its place, and `Nothing` when it is not.
+   - A reply stays in its place: taking it twice gives the same value twice.
+   - `ask <msg...> to <agent>` and `ask <agent> <msg...>` (the agent first, as in Akka) are
+     `receive from (send <msg...> to <agent>)`, and nothing else: one way for a reply to reach
+     who asked, not two. It costs no more than it did when it had a box of its own.
+   - `receive from <agent>` and `try receive from <agent>` do not build. The message says how it
+     is written now: `r = send m to ag` and `receive from r`, or `ask m to ag`. A program written
+     for the old rule never builds and does something else.
+   - Several replies in the order of their messages: keep the places in a list and take each
+     (`sent = ms map (m => send m to ag)`, then `sent map (r => receive from r)`).
+   - A limit of time needs nothing more: whoever stops waiting lets the place go, and the late
+     reply is freed (point 2). With what the language has today the wait is written with
+     `try receive from` and a pause. **Not decided by the owner:** a `receive` that waits no
+     longer than the deadline of a `with timeout` block (FR-COMP-007) and says that no reply
+     came; and what a program is given, in place of the run-time error of today, when the agent
+     is stopped before it replies.
+   - A value passed through a `Channel` is another thing and does not change: a channel is a
+     pipe, what goes in comes out in order, and whoever takes from it takes the next value.
 
 4. **The end of an agent (`stop`, `agent alive`).**
-   - `stop <agent>` (a line of its own, or an expression) ends `<agent>` and closes its queues. It
-     frees the state the agent holds and the values that wait in its queues, at once
-     (`RMM1`/`RMM2`).
+   - `stop <agent>` (a line of its own, or an expression) ends `<agent>` and closes its queue of messages. It
+     frees the state the agent holds and the messages that wait, at once (`RMM1`/`RMM2`). A reply
+     already in its place stays there for its holders. The place of a message that was not
+     handled never gets a reply: `try receive from` on it gives `Nothing`.
    - `agent alive <agent>` gives `True` (`Bool`) while the agent is active, and `False` after
      `stop <agent>`.
 
@@ -82,10 +113,10 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
      start the step in the background as soon as `send ... to ag` is called. The send returns in
      about 0 ms and does not block the sender, even when the step sleeps (`sys sleep ms`) or does
      heavy work on the processor.
-   - `try receive from ag` looks at the step in work and does not block: it gives `Nothing` while
-     the step runs and `Some r` when it has ended. For an agent with state, the state goes from
+   - `try receive from r`, `r` the reply of a message, does not block: it gives `Nothing` while
+     the step of that message waits or runs and `Some r` when it has ended. For an agent with state, the state goes from
      `S` to `S'` when the step ends (points 1 and 7), not when the reply is taken.
-     `receive from ag` waits until the step ends; the thread that waits sleeps.
+     `receive from r` waits until that step ends; the thread that waits sleeps.
    - For `||` blocks (a wave of two or more heavy lines that do not depend on each other) and for
      `||map` / `||filter`, the build sorts each function into one of four strategies and chooses
      by it: the work runs in line, one part after another, or on several threads of the system,
@@ -98,15 +129,14 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
      agent: the sender sends and forgets, and gets no reply. The agent handles its messages in
      the order they were sent. Its step is `step_fn :: M => ()` for a sink without state, or
      `step_fn :: S M => S` for a sink with state. It frees each old state at once
-     (`RMM1`/`RMM2`) and keeps no queue of replies.
+     (`RMM1`/`RMM2`) and gives no replies: a `send` to it gives `()`.
    - **The one sink agent of a program (FR-COMP-035)**: an `idem ::` function without arguments
      whose body is `agent sink ...` gives the same agent to every caller. The agent is made at the
      first call. Its messages are handled when `main` ends, the last one declared first.
      `agent :: <name> = sink ...` is not in the language; the error says to write the `idem ::`
      function.
    - **One way, checked at build time**: `receive from`, `try receive from` and `ask ... to` on a
-     sink agent (`SinkAgent`) do not build. The type error says why: a sink agent has no queue of
-     replies.
+     sink agent (`SinkAgent`) do not build. The type error says why: a sink agent gives no replies.
    - **Bounded mailboxes, and what a program reads of an agent**:
      - `mailbox N drop` holds at most `N` messages that wait. It drops a message beyond them and
        does not block the sender. Each drop adds one to the count that `agent dropped <ag> => Int`
@@ -138,15 +168,15 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
 
 ## Acceptance Criteria
 1. **AC-1 (agents without state, messages of several arguments)**: a program makes
-   `ag = agent fn`, sends messages of one or of several arguments with `send ... to ag`, and takes
-   the results with `receive from ag`. The results are the exact values computed, in the order of
-   the messages.
+   `ag = agent fn`, sends messages of one or of several arguments with `send ... to ag`, keeps
+   the place each send gives, and takes each result with `receive from`. Each result is the
+   exact value computed for the message of its place.
 2. **AC-2 (agents with state, `S M => S` and `S M => S R`)**: `ag = agent fn init_state` keeps a
    state of its own and updates it across several messages, with no lock and no leak of memory.
    Both forms work: `S M => S` (a counter) and `S M => S R` (a persistent HTTP or session handler
    that gives a new state and a reply).
-3. **AC-3 (`try receive from` without waiting; `stop` and `agent alive`)**: `try receive from ag`
-   gives `Nothing` when no reply waits and `Some r` when one is ready. `stop ag` takes
+3. **AC-3 (`try receive from` without waiting; `stop` and `agent alive`)**: `try receive from r`
+   gives `Nothing` while the reply of its message has not come and `Some r` when it has. `stop ag` takes
    `agent alive ag` from `True` to `False` and frees the state of the agent.
 4. **AC-4 (no `spawn`/`join`)**: `spawn` and `join` are in no part of the compiler, of the
    harnesses, or of the 8 editions of the book (`docs/book/`).
@@ -168,15 +198,39 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
      recursive step asked 50 000 times runs on one thread and peaks at 5.4 MB.
 6. **AC-6 (sink agents, the agent of an `idem ::` function, and shared `Channel`/`Agent`
    values)**: a local `agent sink` and the agent of an `idem ::` function handle messages that
-   get no reply, and keep no queue of replies. They hold to `mailbox N drop` (read with
+   get no reply. They hold to `mailbox N drop` (read with
    `agent dropped`) and answer `agent flush` and `agent state`. `receive from`,
    `try receive from` and `ask` on them do not build. A `Channel` or an `Agent` can be shared by
    several worker agents, and the build gives no false `UseAfterChannelSendError`. `agent ::` and
    `with agent` are not in the language.
+7. **AC-7 (a late reply answers no other question)**: given an agent whose step takes
+   `n * 100` ms and gives `n`, when a program sends 3, waits 50 ms for its reply with
+   `try receive from`, gives up, then asks 1 and waits, then it is given 1. Done 3 000 times in a
+   row, no question is given the reply of another.
+8. **AC-8 (two senders, one agent)**: given two `||` lines that each send 1 000 different
+   messages to one agent and take the reply of each, then every reply taken is that of its own
+   message.
+9. **AC-9 (replies nobody takes cost nothing)**: given a million `send` lines of their own to an
+   agent that gives replies, when the run ends, then no block is alive that the program did not
+   keep, and the memory in use never grew with the number of sends.
+10. **AC-10 (a place let go)**: given a `send` whose place is let go before its step ends, when
+    the step ends and the run ends, then no block is alive that the program did not keep.
+11. **AC-11 (the old form does not build)**: `receive from ag` and `try receive from ag` with `ag`
+    an agent do not build, and the message shows `r = send m to ag`, `receive from r` and
+    `ask m to ag`.
+12. **AC-12 (`ask` is the two together)**: for every agent of the cases of this requirement,
+    `ask m to ag` gives what `receive from (send m to ag)` gives; and the cases of
+    `tests/cases/perf` that ask an agent take at most 1.05 times their time before this rule.
+13. **AC-13 (taken twice)**: `receive from r` twice, and `try receive from r` after it, give the
+    same value.
 
 ## Deviations of the installed compiler
 Checked on 1.1.68, 2026-12-13. The text above is the rule; these are the places where the
 compiler does not follow it.
+- Points 2 and 3 as written on 2026-12-22 are not built: an agent has one queue of replies,
+  `receive from` takes an agent, `ask` has a box of its own, and a reply that nobody took is
+  given to whoever takes next (the report of 2026-12-22 on `ask int with timeout`: asked 1, given
+  3).
 - Point 6 and AC-5, parallel lines: two `||` lines do not run at the same time. On a machine
   with 16 processors, `fib 36` takes 183 ms and two `||` lines of it take 365 ms. A `||map` over
   4 elements takes the time of `map` (729 and 726 ms); over 64 elements it is about 8 times
@@ -212,3 +266,12 @@ compiler does not follow it.
   given away; ADR-0041 copies what is mutable and the sender keeps its own. Point 6 said the
   state changes when the reply is taken; it changes when the step ends (`agent state` after two
   sends gives the state after both; checked on 1.1.68).
+- 2026-12-22 (the owner): every message has its own place for its reply. `send` gives that
+  place, `receive from` and `try receive from` take from it, and `ask` is the two together. The
+  queue of replies of an agent is gone from the rule, and `receive from <agent>` no longer
+  builds. Why: a reply was matched to its message by order alone, so a reply that came after its
+  asker stopped waiting was given to the next question, with no message. Not chosen: a time limit
+  on `ask` alone (it leaves two ways for a reply to reach who asked, and leaves the queue as it
+  is); the runtime numbering the questions with no change of the text (who "the asker" is cannot
+  be said for parallel lines); a limit inside the agent only (an agent that hangs then hangs
+  whoever asks).
