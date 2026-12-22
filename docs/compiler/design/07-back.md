@@ -27,9 +27,14 @@ same data, made once where the value is given, with no element copied; after the
 has the shape its type writes, and every read and write of it follows from that.
 - A size is one load from the tensor, the same for every kind. No read tests which form a tensor
   has, because there is one.
-- A write in place asks two things: the tensor has one holder, and its data has one holder. The
-  second is one load more; it is made once, before the loop (16, R14). Data with two holders is
-  copied before the write, as any value with two holders is.
+- A write that the program writes (`a_i = e`, `t_(i) = v`) goes to the data, and every holder
+  of that data sees it: the caller that gave the tensor, and a tensor of other axes on the same
+  data (FR-COMP-031 point 16). No copy is made for it and nothing is asked.
+- A write in place that the build chooses (a block used again for a new value, 16 R13) must not
+  be seen by anyone. It asks two things: the tensor has one holder, and its data has one holder.
+  The second is one load more; it is made once, before the loop (16, R14). Where either has
+  two, new data is made. (Corrected on 2026-12-22: this text said that every write to data
+  with two holders copies it first, against FR-COMP-031 point 16.)
 - The blocks that two reads or writes are said to be apart of (`Reach`, 03 §8) are data blocks.
 - Why not the form before: the kinds of 1, 2 and 4 bytes held their axes in front of their
   elements, and the other kinds held them in a vector of their own. That is two forms for one
@@ -39,7 +44,9 @@ has the shape its type writes, and every read and write of it follows from that.
 
 **A block says which of its parts are reals** (2026-12-22, with 03 section 7). The parts of a
 constructor value, of a record and of a function value that are reals lie after its other parts,
-each the 64 bits of its number, and the header holds how many they are. Every function of the
+each the 64 bits of its number, and the header holds how many they are. The header gives
+that number 12 bits and the number of the constructor 20: a block of more than 4 095 reals, or
+a program of more than 1 048 576 constructors, does not build, with a message that says so. Every function of the
 runtime that walks the parts of a block whose type it does not know (letting a value go, the
 copy, the comparison, the text of a value, the hand-over to another thread) reads that number:
 it counts and follows the parts before, and takes the reals as numbers, compared and written as

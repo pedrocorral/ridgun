@@ -285,9 +285,16 @@ tested at run time. A function may be written for every element type (`Tensor[V 
 a tensor in the runtime library are). In such a function the kind is a variable of the function.
 - M keeps it: the type of a tensor in M holds its element kind, or the variable of the function
   that stands for it (03 §7). Nothing else of a type variable is kept.
-- A call fixes a kind when the tensor it gives, or the tensor it takes back, has a known kind where
-  the callee has a variable. Such a call becomes a call of a copy of the callee made for those
-  kinds. In the copy each of those variables is the kind, on the type of every tensor it stood on.
+- A call says what the type variables of its function stand for, where the kind of a tensor
+  depends on them: stage 7 writes on each call and on each function value the kinds that stage 5
+  found for those variables. They are a field of the callee, a list of kinds, never part of the
+  text of a name (03 §10). (Since 2026-12-22, FINDINGS E625. Before, a kind was fixed only by a
+  tensor given or taken back bare, read from the types of M. Those say nothing of a tensor
+  inside a list or a record, so a function of any element type that made a tensor and gave it
+  back in a list made it in the wrong form.)
+- A call fixes a kind when that field holds a known kind where the callee has a variable. Such a
+  call becomes a call of a copy of the callee made for those kinds, by the first pass of stage
+  8. In the copy each of those variables is the kind, on the type of every tensor it stood on.
 - The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
   fixes), shared by every call. What a call fixes is the known functions (R7), the known kinds,
   the form of a region made in view (R16), and the width of a turn for an operation (R18).
