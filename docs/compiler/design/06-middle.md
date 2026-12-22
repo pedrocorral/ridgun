@@ -98,7 +98,11 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
    caller keeps it). A fixed point over the components of the call graph: start with every parameter
    borrowed; a parameter becomes owned when the body returns it, stores it in a value, captures it,
    passes it to an owned parameter, writes it in place, or when a tail call gives it a variable the
-   caller owns (16, R2). A tensor write does not make it owned (16, R5). Functions that can be called through a
+   caller owns (16, R2), or when the body takes it apart and, after its last use, makes a value
+   that its block could hold (step 5): borrowed, the block is made new at every call while the
+   caller lets the old one go, so a function that builds a tree from a tree (`mirror`) would use
+   no block again. It is the rule of the method this pass follows ("Counting Immutable Beans");
+   this text left it out until 2026-12-22 (FINDINGS E306). A tensor write does not make it owned (16, R5). Functions that can be called through a
    closure, and exported ones, take everything owned (one calling rule for unknown callers).
    An owned parameter that every call gives a variable with one owner is `sole` (16, R13).
 3. **Liveness.** One backward fold over the body gives, for each point, the variables used later.

@@ -177,6 +177,11 @@ type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand
   through which a function of loops hands its slots to the functions of its levels lies in the
   frame of the caller and is set once in L (`FrameBlock`), never by a writer outside L; the
   verifier of L refuses a call that hands a slot its caller has not set.
+  The same block of the frame holds the words handed to one entry of the runtime that reads them
+  and keeps nothing (the places of an element read by index, the sizes of a tensor made, the
+  rest of the operands of an entry given as one tuple): the row of the entry says it keeps
+  nothing, and then no block of the heap is made and freed for the call (FINDINGS E428). An
+  entry whose row does not say so gets a block of the heap as before.
 - L knows no type, constructor or built-in name: `back/lir/layout` turned `Make`, `Part`, `Switch` on
   a tag and `Prim` into loads, stores and calls with the one description of values, `common/repr`
   (the tag bits of an Int, the two Bools, the header of a block, the offsets: ADR-0032, FINDINGS E13).
