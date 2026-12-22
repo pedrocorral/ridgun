@@ -1,0 +1,20 @@
+-- @tests TS-COMP-070
+-- aspect: speed, result
+-- case: a loop that asks the runtime for a row of a table at an index given when the program runs, 1 000 000 times, gives the sum of the rows it read and stays in the memory of one turn; the words of the place lie in the frame of the function
+-- source: design 03 §8 (the block of the frame holds the words handed to an entry that keeps nothing); FR-COMP-047 (general rules of speed); FINDINGS E428
+-- expect-output:
+--   26000000
+-- max-rss-mb: 32
+-- max-ms: 20000
+
+fn :: rows summed Tensor[Int * n * 4] Int Int => Int
+      rows summed t k total =
+        | k <= 0 => total
+        | otherwise =>
+          row = t_(k % 4)
+          rows summed t (k - 1) (total + (row_(0)) + (row_(3)))
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 4 * 4] with 13
+        echo (rows summed t 1000000 0)

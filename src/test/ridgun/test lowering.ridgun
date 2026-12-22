@@ -135,6 +135,7 @@ fn :: main => ()
         asked = lines ["fn :: pair Int Int => Int", "      pair a b =  a * 10 + b", "", "fn :: main => ()", "      main =", "        a = agent pair", "        echo (ask (1, 2) to a)"]
         scoped = lines ["type Result = Ok Int | QuotaExceeded", "", "fn :: little => Result", "      little =  with region 4096 do (1 + 2)", "", "fn :: main => ()", "      main =  echo 1"]
         sizedcall = lines ["fn :: f Tensor[U32 * 4] => U32", "      f a =  tensor sum (a_i + a_i)", "", "fn :: g Int => Tensor[U32 * _]", "      g n =  Tensor[U32 * n] with 1", "", "fn :: main => ()", "      main =", "        k = 3", "        echo (f (g k))"]
+        flatrows = lines ["fn :: f Tensor[U8 * n * 4] => Tensor[U8 * n * 4]", "      f t =  t_ij + 1", "", "fn :: g Tensor[U8 * n * 4] Int => Tensor[U8 * 4]", "      g t at =  t_(at,)", "", "fn :: main => ()", "      main =", "        t = tensor from str \"ABCDEFGH\"", "        echo (tensor to list (g t 1))", "        r = f t", "        echo (tensor to list r_(1,))"]
         runsized = lines ["fn :: f Tensor[U32 * 4] => U32", "      f a =  tensor sum (a_i + a_i)", "", "fn :: g Int => Tensor[U32 * _]", "      g n =  Tensor[U32 * n] with 1", "", "fn :: main => ()", "      main =", "        b = g 3", "        c_i = b_i + 1", "        echo c_(0)"]
         fixedsized = lines ["fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        c_i = a_i + 1", "        echo c_(0)"]
         opened = lines ["fn :: add Int Int => Int", "      add a b =  a + b", "", "fn :: main => ()", "      main =", "        p = (1, 2)", "        echo (add p)"]
@@ -170,7 +171,7 @@ fn :: main => ()
         e76 = shows "7" (case text "tensors/arch_an_operation_given_to_map_as_a_value_reads_and_gives_blocks") "fn twice _/value (l0: tensor u32) tensor u32" "A189, 16 R8: an operation given as a function value has a code that takes and gives blocks"
         e77 = shows "7" (case text "tensors/arch_a_group_an_operation_gives_back_kept_in_a_record_is_read_again") "fn split _ (in(l0): lanes 4 u32) lanes 8 u32" "A189: two groups of one kind given back are their lanes joined"
         e78 = shows "7" (case text "tensors/arch_a_row_written_with_a_group_stores_its_lanes_at_the_row") "lanes written [" "A186: a row of a table written with a group stores its lanes at the row (group row write)"
-        e79 = shows "7" (case text "tensors/arch_a_row_written_with_a_group_stores_its_lanes_at_the_row") "= shape size 0 " "the count of the rows of a table whose rows are known at run is read once for the write"
+        e79 = shows "7" (case text "tensors/arch_a_row_written_with_a_group_stores_its_lanes_at_the_row") "= shape rows of 4 " "the count of the rows of a table whose rows are known at run is read once for the write"
         e30 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "loop sizes [2 3] order [0 1] [e0 = i64 n11_here] => [new_(1, 0) i64 e0]" "E373: a new order of the letters is one loop that writes the transpose"
         e31 = shows "7" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "let s11.1: region i64 = region i64 ew! n2 [0 2 0 3]; let n11: int = call ptm fold of parts _ _ _ [s11.1 n14 0]" "E376: a fold along the rows is a walk of a region of rows from 0, whose result is one value (16 R16)"
         e32 = shows "7" (case text "tensors/map_in_place_writes_each_element") "let s31.1: region i64 = region i64 ee! n2 [0 2 0 2]; let s31.2: counted = closure ptm walked _ _ []; let n31: tensor i64 = call ptm in place _ _ _ [s31.1 n34 s31.2]" "E330: a map in place writes its results where it read (16 R16)"
@@ -212,10 +213,15 @@ fn :: main => ()
         e68 = check (pathed [1, 0] (ExitOf 3) == PathLabel [1, 0] (ExitOf 3)) "a join on a path of a decision tree takes the path in its label"
         e69 = check (list len (labels twice [ExitOf 1, ArmOf 2 0, ExitOf 1] MapEmpty []) == 1) "the verifier of M says a label defined twice in a function (labels twice)"
         e70 = check (list len (labels twice [PathLabel [0] (ExitOf 1), PathLabel [1] (ExitOf 1), ExitOf 1] MapEmpty []) == 0) "one join written on two paths of a tree is two labels"
-        e71 = shows "7" sizedcall ": unit = shape sizes [4] " "sized rhs: a tensor of a size known at run given where a type writes 4 is checked there once (E503)"
+        e71 = shows "7" sizedcall ": unit = shape sizes u32 [4] " "sized rhs: a tensor of a size known at run given where a type writes 4 is checked there once (E503)"
         e72 = shows "7" runsized "= shape size 0 " "loop closed: the size of a letter no type writes is read once from the tensor before the loop (E502, R14)"
         e73 = shows "7" fixedsized "loop sizes [4] order [0]" "loop closed: the size a type writes is the number of the loop's space (E502)"
+        e175 = shows "7" flatrows "= shape rows of 4 " "axis size asked: the first axis of a tensor whose type writes the others is its count of rows, for a loop over its letters and for a row read (E624)"
+        e176 = lacks "7" flatrows "shape size 0 " "axis size asked: the first axis of such a tensor is never asked where it lies (E624)"
+        anykind = case text "tensors/a_tensor_made_for_any_type_holds_its_elements_as_the_type_given_does"
+        e177 = shows "7" anykind "call held _ _/kinds 0=u16 " "name for types: a call says the kind its types give each variable of the function, wherever the type stands (16 R17)"
+        e178 = shows "7" anykind "call held _ _ [" "name for types: a type whose values are counted says no kind, and the call names the function itself"
         e74 = lacks "7" fixedsized "shape " "loop closed: a read whose type writes the loop's number is not checked, and no size is read (E502)"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
+        fails = e177 + e178 + e175 + e176 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

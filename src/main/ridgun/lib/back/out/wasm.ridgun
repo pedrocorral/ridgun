@@ -317,6 +317,14 @@ fn :: exported fn WasmRuntime String => Maybe Int
         | Some _ => Nothing
         | Nothing => Nothing
 
+-- The index of a global the runtime exports.
+fn :: exported global index WasmRuntime String => Maybe Int
+      exported global index wr name =  (text map find (wr_exports wr) name) ->
+        | Some x and (ex_kind x) == 3 => Some (ex_index x)
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+-- The value a global the runtime exports starts with.
 fn :: exported global WasmRuntime String => Maybe Int
       exported global wr name =  (text map find (wr_exports wr) name) ->
         | Some x and (ex_kind x) == 3 => key map find (wr_globals wr) (ex_index x)
@@ -386,19 +394,15 @@ fn :: module read [WasmSection] RuntimeRead Entries Words LinkName => WasmModule
         | RuntimeFault fault => WasmFaults [fault]
 
 fn :: module made [WasmSection] WasmRuntime Entries Words LinkName => WasmModule
-      module made ss wr t ws m =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code", exported fn wr "rg_wasm_run", exported global wr (sole record)) ->
-        | (Some heap, Some from, Some code, Some run, Some record) => module laid ss wr t ws m heap from code run record
-        | (Nothing, _, _, _, _) => unexported
-        | (_, Nothing, _, _, _) => unexported
-        | (_, _, Nothing, _, _) => unexported
-        | (_, _, _, Nothing, _) => unexported
-        | (_, _, _, _, Nothing) => unexported
+      module made ss wr t ws m =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code", exported fn wr "rg_wasm_run", exported global wr (sole record), exported global index wr "__stack_pointer") ->
+        | (Some heap, Some from, Some code, Some run, Some record, Some stack) => module laid ss wr t ws m heap from code run record stack
+        | otherwise => unexported
 
 fn :: unexported => WasmModule
-      unexported =  WasmFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code, rg_wasm_run and " + (sole record)]
+      unexported =  WasmFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code, rg_wasm_run, __stack_pointer and " + (sole record)]
 
-fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int Int Int => WasmModule
-      module laid ss wr t ws m heap from code run record =
+fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int Int Int Int => WasmModule
+      module laid ss wr t ws m heap from code run record stack =
         fs = words_fns ws
         n = (list len fs) + 1
         syms = (fs map (f => symbol of link (lfn_name f))) :: ["rg_program_main"]
@@ -411,7 +415,7 @@ fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int I
         addrs = text map put (data places pooled base) (sole record) record
         most = fs fold (acc f => widest arity acc f) 0
         types = (int range 0 (most + 1) []) fold (acc a => key map put acc a ((wr_types wr) + a)) MapEmpty
-        wn = WasmNames offered slots addrs types
+        wn = WasmNames offered slots addrs types stack
         made = (fs map (f => function code wn t f)) :: [start function wn m]
         held = data bytes pooled base wn []
         top = aligned up (base + (list len held)) 16

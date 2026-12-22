@@ -975,11 +975,17 @@ fn :: link set LinkName => Maybe [FeatureMask]
 fn :: links met Int LFn LStmt => [String]
       links met part f s =
         taken = flat ((stmt operands s) map (x => address named x))
-        s ->
-          | CallFn l _ _ and (link set l) != (link set (lfn_name f)) => [symbol of link l] :: taken
-          | TailTo l _ and (link set l) != (link set (lfn_name f)) => [symbol of link l] :: taken
-          | TailPtr _ _ and gives in parts part f => [symbol of link (lfn_name f)] :: taken
+        (link called s, s) ->
+          | (Some l, _) and (link set l) != (link set (lfn_name f)) => [symbol of link l] :: taken
+          | (_, TailPtr _ _) and gives in parts part f => [symbol of link (lfn_name f)] :: taken
           | otherwise => taken
+
+-- The function a statement calls by its name.
+fn :: link called LStmt => Maybe LinkName
+      link called s =  s ->
+        | CallFn l _ _ => Some l
+        | TailTo l _ => Some l
+        | otherwise => Nothing
 
 fn :: address named LOperand => [String]
       address named x =  x ->

@@ -249,7 +249,7 @@ fn :: result diags [SType] String => [Diag]
 -- after it: strict mode asks the program to say that it drops the value. A line that does not act
 -- is the error of point 2 (`idle lines`), which `-> ()` would not mend.
 fn :: dropped values Rows Facts (Type => String) String TFn => [Diag]
-      dropped values r t said holder f =  (t sites (tfn_body f) (e => as kept e)) fold (acc l => acc :: (dropped value r t said holder (module held r f) l)) []
+      dropped values r t said holder f =  (t sites (tfn_body f) (e => as kept e)) fold (acc l => acc :: (dropped value r t said holder (module of sym r (tfn_sym f)) l)) []
 
 fn :: as kept TExpr => [TExpr]
       as kept e =  (tx_is e) ->
@@ -287,7 +287,7 @@ fn :: as kept TExpr => [TExpr]
         | TEIndexed _ _ => []
         | TEError _ => []
 
-fn :: dropped value Rows Facts (Type => String) String Sym TExpr => [Diag]
+fn :: dropped value Rows Facts (Type => String) String (Maybe Sym) TExpr => [Diag]
       dropped value r t said holder k l =
         | (tx_ty l) == TError => []
         | (tx_ty l) == TTuple [] => []

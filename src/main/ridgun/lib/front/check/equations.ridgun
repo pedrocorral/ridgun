@@ -751,8 +751,8 @@ fn :: lettered here NExpr => [[Int]]
 -- kept when its value is a tensor, the only case its letters are read in); a read is a leaf.
 fn :: lettered kids NExpr => [NExpr]
       lettered kids v =  (nx_is v) ->
-        | NCall _ args => args
-        | NWidth x _ => [x]
+        | NCall _ _ => n kids v
+        | NWidth _ _ => n kids v
         | NByType _ x _ => [mg_node x]
         | otherwise => []
 
@@ -795,10 +795,7 @@ fn :: reads made (KeyMap Int [([Int], Type)]) NExpr => [([Int], Type)]
         | NRead _ axes => (letters of axes axes []) ->
           | Some ls => [(ls, node type v)]
           | Nothing => []
-        | NCall _ args => flat (args map (a => operand reads lr a))
-        | NWidth x _ => operand reads lr x
-        | NByType _ x _ => operand reads lr (mg_node x)
-        | otherwise => []
+        | otherwise => flat ((lettered kids v) map (x => operand reads lr x))
 
 -- The reads at letters of node v, found by `letter reads`.
 fn :: operand reads (KeyMap Int [([Int], Type)]) NExpr => [([Int], Type)]

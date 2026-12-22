@@ -586,9 +586,7 @@ fn :: chosen Rows [Placed] Span => Out Callee
 
 -- The words of the name a declaration has, as a program writes them.
 fn :: placed words Rows Placed => String
-      placed words r p =  (decl at r (placed_sym p)) ->
-        | Some d => str join (slot words (decl_words d) []) " "
-        | Nothing => "?"
+      placed words r p =  str join (slot words (words of sym r (placed_sym p)) []) " "
 
 -- Constructors and fields may share a name; functions and types may not.
 fn :: shared kind [Placed] => Bool

@@ -48,18 +48,19 @@ fn :: exe cache name String String String String Bool => String
 fn :: exe cache copy String String => Bool
       exe cache copy "" _ =  False
       exe cache copy cached output_bin =  (file size cached) ->
-        | 0 => False
-        | size =>
+        | Nothing => False
+        | Some 0 => False
+        | Some size =>
           remove file output_bin -> ()
           write bytes output_bin (read bytes cached) -> ()
           file touched cached
-          (sys chmod output_bin 493) == 0 and (file size output_bin) == size
+          (sys chmod output_bin 493) == 0 and (file size output_bin) == (Some size)
 
--- The bytes of a file; 0 when there is none.
-fn :: file size String => Int
+-- The bytes of a file, when there is one.
+fn :: file size String => Maybe Int
       file size path =  (end facts path 0) ->
-        | Some (size, _) => size
-        | Nothing => 0
+        | Some (size, _) => Some size
+        | Nothing => Nothing
 
 -- After a build that gave 0: the executable is kept as `cached`, and the old files of the folder go.
 -- The status is given back.

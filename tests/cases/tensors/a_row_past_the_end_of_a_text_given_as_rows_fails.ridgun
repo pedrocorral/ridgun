@@ -1,0 +1,17 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a tensor of one axis of 8 elements given where the type writes rows of 4 has 2 rows: row 5 read stops the program, and gives no value of the memory after the tensor
+-- source: tests/cases/tensors
+-- expect-exit: 1
+-- expect-output:
+--   [69, 70, 71, 72]
+--   runtime error: tensor index out of range
+
+fn :: row Tensor[U8 * n * 4] Int => Tensor[U8 * 4]
+      row t at =  t_(at,)
+
+fn :: main => ()
+      main =
+        t = tensor from str "ABCDEFGH"
+        echo "{tensor to list (row t 1)}"
+        echo "{tensor to list (row t 5)}"

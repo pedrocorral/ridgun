@@ -38,8 +38,8 @@ import back.gen.object
 -- for the operations of one opcode (add, or, and, sub, xor). `IMul d s`: d := d * s. `Shift k d`: d
 -- shifted by cl (4 left, 5 right, 7 right with its sign). `Cmp a b`: the flags of a - b. `SetCond c
 -- r`: r := 1 when condition c holds, else 0. `JumpTo l`, `JumpCond c l`: to a label. `CallSym s`,
--- `CallReg r`, `JumpName s`, `JumpReg r`: to code. `PushReg r`. `AddRsp n`: rsp := rsp + n. `LeaRsp o`: rsp := rbp
--- + o. `AndRsp16`: rsp down to a multiple of 16. `Enter`: push rbp, rbp := rsp. `Leave`: rsp := rbp,
+-- `CallReg r`, `JumpName s`, `JumpReg r`: to code. `PushReg r`. `AddRsp n`: rsp := rsp + n. `LeaFrom d b o`: d :=
+-- b + o. `AndRsp16`: rsp down to a multiple of 16. `Enter`: push rbp, rbp := rsp. `Leave`: rsp := rbp,
 -- pop rbp. `Ret n`: return, taking n bytes of arguments back. `Trap`: ud2. `SignWiden`: rdx := the
 -- sign of rax (cqo). `IDiv r`: rax := rdx:rax / r, rdx := the remainder. `LoadPart d b o n s`: d :=
 -- the n bytes at b + o, extended with the sign when s, else with zeros. `StorePart b o s n`: the n
@@ -47,13 +47,16 @@ import back.gen.object
 -- k is the opcode of addsd, subsd, mulsd, divsd). `RealCompare w`: the flags of the Reals rax and
 -- rcx compared (ucomisd), the other way round when w. `LoadRecord d`: d := the address of the record
 -- of the calling thread, the word at `record self offset` from the base of fs.
-type X86Ins = MovImm Int Int | LeaName Int String Int | LoadFrom Int Int Int | StoreTo Int Int Int | MovReg Int Int | Alu Int Int Int | IMul Int Int | Shift Int Int | Cmp Int Int | SetCond Int Int | JumpTo Int | JumpCond Int Int | CallSym String | CallReg Int | JumpName String | JumpReg Int | PushReg Int | AddRsp Int | LeaRsp Int | AndRsp16 | Enter | Leave | Ret Int | Trap | SignWiden | IDiv Int | LoadPart Int Int Int Int Bool | StorePart Int Int Int Int | RealOp Int | RealCompare Bool | LoadRecord Int
+type X86Ins = MovImm Int Int | LeaName Int String Int | LoadFrom Int Int Int | StoreTo Int Int Int | MovReg Int Int | Alu Int Int Int | IMul Int Int | Shift Int Int | Cmp Int Int | SetCond Int Int | JumpTo Int | JumpCond Int Int | CallSym String | CallReg Int | JumpName String | JumpReg Int | PushReg Int | AddRsp Int | LeaFrom Int Int Int | AndRsp16 | Enter | Leave | Ret Int | Trap | SignWiden | IDiv Int | LoadPart Int Int Int Int Bool | StorePart Int Int Int Int | RealOp Int | RealCompare Bool | LoadRecord Int
 
 fn :: rax => Int
       rax =  0
 
 fn :: rcx => Int
       rcx =  1
+
+fn :: rsp => Int
+      rsp =  4
 
 fn :: rbp => Int
       rbp =  5
@@ -132,7 +135,7 @@ fn :: encoded ins X86Ins => Encoded
         | JumpName s => reaching [0xE9] (RefName s)
         | PushReg r => plain bytes [rex 0 0 r, 0x50 + (r and 7)]
         | AddRsp n => plain bytes ([0x48, 0x81, 0xC4] :: (little bytes n 4))
-        | LeaRsp o => plain bytes ([0x48, 0x8D, 0xA5] :: (little bytes o 4))
+        | LeaFrom d b o => plain bytes ([rex 1 d b, 0x8D] :: (at base d b o))
         | AndRsp16 => plain bytes [0x48, 0x83, 0xE4, 0xF0]
         | Enter => plain bytes [0x55, 0x48, 0x89, 0xE5]
         | Leave => plain bytes [0xC9]
@@ -175,7 +178,11 @@ fn :: frame place Int => Int
 
 -- The bytes of the slots, a multiple of 16.
 fn :: frame bytes Frame => Int
-      frame bytes fr =  ((8 * (fr_slots fr) + 15) / 16) * 16
+      frame bytes fr =  ((8 * ((fr_slots fr) + (fr_words fr)) + 15) / 16) * 16
+
+-- The address of the block of the frame, below the slots: its words go up from it.
+fn :: frame block at Frame => Int
+      frame block at fr =  0 - 8 * ((fr_slots fr) + (fr_words fr))
 
 -- The stack arguments of n arguments.
 fn :: stack args Int => Int
@@ -352,10 +359,10 @@ fn :: jump code Frame X86Ins [X86Ins] [LOperand] => [X86Ins]
         moved = (int range 0 m []) fold (acc j => acc :: [LoadFrom (rax) (rbp) (low + 8 * (6 + j)), StoreTo (rbp) (dest + 8 + 8 * j) (rax)]) []
         back = [LoadFrom (rax) (rbp) (low + 8 * n), StoreTo (rbp) dest (rax)]
         regs = (zipped (arg regs) (int range 0 n [])) map (ri => LoadFrom (place index ri) (rbp) (low + 8 * (place item ri)))
-        reach :: [LeaRsp low] :: kept :: saved :: moved :: back :: regs :: [LoadFrom (r11) (rbp) (low + 8 * n + 8), LeaRsp dest, MovReg (rbp) (r11), aim]
+        reach :: [LeaFrom (rsp) (rbp) low] :: kept :: saved :: moved :: back :: regs :: [LoadFrom (r11) (rbp) (low + 8 * n + 8), LeaFrom (rsp) (rbp) dest, MovReg (rbp) (r11), aim]
 
 fn :: native target code => TargetCode X86Ins
-      native target code =  TargetCode (r x => operand into (scratch reg r) x) (k => [StoreTo (rbp) (frame place k) (rax)]) (o => word code o) (c => [Cmp (rax) (rcx), SetCond (cond code c) (rax)]) (off => [LoadFrom (rax) (rax) off]) (off => [StoreTo (rax) off (rcx)]) (el off => [LoadPart (rax) (rax) off (elem bytes el) (elem signed el)]) (el off => [StorePart (rax) off (rcx) (elem bytes el)]) (o el => scalar code o el) (l => [JumpTo l]) (c l => [Cmp (rax) (rcx), JumpCond ((cond code c) xor 1) l]) (fr => entered fr) (_ c xs r => call code c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap] [LoadRecord (rax)]
+      native target code =  TargetCode (r x => operand into (scratch reg r) x) (k => [StoreTo (rbp) (frame place k) (rax)]) (o => word code o) (c => [Cmp (rax) (rcx), SetCond (cond code c) (rax)]) (off => [LoadFrom (rax) (rax) off]) (off => [StoreTo (rax) off (rcx)]) (el off => [LoadPart (rax) (rax) off (elem bytes el) (elem signed el)]) (el off => [StorePart (rax) off (rcx) (elem bytes el)]) (o el => scalar code o el) (l => [JumpTo l]) (c l => [Cmp (rax) (rcx), JumpCond ((cond code c) xor 1) l]) (fr => entered fr) (_ c xs r => call code c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap] [LoadRecord (rax)] (fr => [LeaFrom (rax) (rbp) (frame block at fr)])
 
 -- ── The object of a program ──
 
@@ -455,7 +462,7 @@ fn :: instruction text X86Ins => String
         | JumpName s => "jmp {s}"
         | PushReg r => "push {register name r}"
         | AddRsp n => "add rsp, {n}"
-        | LeaRsp o => "lea rsp, [rbp + {o}]"
+        | LeaFrom d b o => "lea {register name d}, [{register name b} + {o}]"
         | AndRsp16 => "and rsp, -16"
         | Enter => "push rbp; mov rbp, rsp"
         | Leave => "leave"

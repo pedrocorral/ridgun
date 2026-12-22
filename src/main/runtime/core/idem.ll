@@ -4,9 +4,12 @@
 ;
 ; An `idem` function runs its body once for each different arguments; the
 ; other times it gives the result it had. The compiler writes, for a call:
-;     idem_get (args.., id)   -> 0: not there, run the body; else there
+;     idem_get (args.., f)    -> 0: not there, run the body; else there
 ;     idem_take ()            -> the result that was there
-;     idem_put (result, id)   -> the result, now kept
+;     idem_put (result)       -> the result, now kept
+; where f is the function value of the body: the results of a function are
+; kept under the address of its code, so two copies of one function of the
+; source, for two kinds of elements, keep theirs apart (16 R17).
 ;
 ; One table holds the results of every idem function of the program: a
 ; node for each (function, arguments). A node is made by the first call,

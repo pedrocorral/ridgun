@@ -1,0 +1,38 @@
+-- @tests TS-COMP-070
+-- aspect: memory, result
+-- case: two functions that call each other in the last place 1 000 000 times each, and each hands the runtime a number of words the call says (a text of several parts, the sizes of a tensor made): the block of the frame that holds those words is given back at the call in the last place, so the stack stays as it was; a third is called 1 000 000 times and gives its value back after such a call
+-- source: design 03 §8 (the block of the frame holds the words handed to an entry that keeps nothing); FR-COMP-047; FINDINGS E428
+-- expect-output:
+--   7888896
+--   3000000
+-- max-rss-mb: 32
+-- max-ms: 20000
+
+fn :: named Int Int => Int
+      named n total =
+        | n <= 0 => total
+        | otherwise => sized n (total + (str len "a{n}b"))
+
+fn :: sized Int Int => Int
+      sized n total =
+        t = Tensor[U8 * (1 + (n % 3))] with 0
+        named (n - 1) (total + 0 * (len of t))
+
+fn :: len of Tensor[U8] => Int
+      len of t =  int of (t_(0))
+
+fn :: int of U8 => Int
+      int of x =  x
+
+fn :: text of Int => Int
+      text of n =  str len "{n % 10}, {n % 10}"
+
+fn :: asked Int Int => Int
+      asked n total =
+        | n <= 0 => total
+        | otherwise => asked (n - 1) (total + (text of n) - 1)
+
+fn :: main => ()
+      main =
+        echo (named 1000000 0)
+        echo (asked 1000000 0)

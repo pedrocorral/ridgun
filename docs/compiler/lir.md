@@ -29,6 +29,11 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `PoolItem` | lir.ridgun | 138 | An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a word (a number block), or a value of a constructor with no part, which is a block never let go (its header and the entry of the text of its name). |
 | `Words` | lir.ridgun | 141 | What stage 9 gives (14 §2): the functions and the pool. |
 | `l kids` | lir.ridgun | 145 | ── The walk of L ── The lists of statements directly inside a statement. |
+| `l map kids` | 167 | The statement with each statement directly inside it given to `f`. |  |
+| `frame shared` | 177 | One block of the frame for every call of the function that hands words to an entry of the runtime, as large as the largest asks, set once at its start (03 §8): the words of a call are read before the next is laid, so no two calls hold it at once. |  |
+| `frame words` | 185 | The words of the widest block of the frame a function sets; 0 for none. |  |
+| `frame asked` | 188 | — |  |
+| `frame named` | 194 | A statement, and those inside it, with the block of the frame read from slot b. |  |
 | `l sites` | lir.ridgun | 166 | What `pick` gives for every statement of a list and of the lists inside it. |
 | `stmt slots` | lir.ridgun | 170 | The slots a statement reads or sets itself (not those of the statements inside it). |
 | `expr slots` | lir.ridgun | 190 | — |
@@ -45,6 +50,7 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `ptr slot` | lir.ridgun | 273 | — |
 | `lanes slots text` | lir.ridgun | 276 | — |
 | `lane slot text` | lir.ridgun | 281 | — |
+| `gives text` | 319 | The lanes a function gives back, when it gives back a group (A189). |  |
 | `l named` | lir.ridgun | 292 | A function with every link name it holds given by a map: its own, those it calls and jumps to, and the addresses its operands take. |
 | `stmt named` | lir.ridgun | 295 | A statement with its link names given by the map. |
 | `expr named` | lir.ridgun | 315 | An expression with its link names given by the map. |
@@ -81,6 +87,8 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `path ended` | lir.ridgun | 571 | — |
 | `label bound` | lir.ridgun | 575 | Label l bound by a statement: a fault when another statement of the function bound it before. |
 | `arms met` | lir.ridgun | 582 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
+| `added onto` | 625 | The slots of one set put into another. |  |
+| `set past` | 629 | The slots of a set that another does not hold. |  |
 | `sets met` | lir.ridgun | 598 | — |
 | `both set` | lir.ridgun | 602 | — |
 | `set key` | lir.ridgun | 605 | — |
@@ -93,6 +101,7 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `expr reads` | lir.ridgun | 642 | — |
 | `stmt operands` | lir.ridgun | 656 | The operands a statement reads itself (not those of the statements inside it); an address is its operand. |
 | `lanes set` | lir.ridgun | 675 | The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that holds them. |
+| `return checked` | 727 | What a function gives back (A189): the lanes it says, from a slot of those lanes; a word when it says none. |  |
 | `lanes form read` | lir.ridgun | 700 | — |
 | `lane operand read` | lir.ridgun | 703 | — |
 | `cond reads` | lir.ridgun | 708 | — |

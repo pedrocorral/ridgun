@@ -38,6 +38,7 @@ import middle.opt.identities
 import middle.opt.parted
 import middle.opt.holders
 import middle.opt.opening
+import middle.opt.instancing
 import middle.opt.specialising
 import middle.opt.rounds
 import middle.opt.loops
@@ -45,10 +46,14 @@ import middle.opt.chosen
 import middle.opt.turns
 import middle.opt.bounding
 
--- The program for a target: the variants it never runs left out first, so that no rewrite reads
--- them (16 R18).
+-- The program for a target: first each function its roots reach, once for each set of kinds it is
+-- called with (`kinds written`, 16 R17), and nothing they do not reach, so that no pass spends its time
+-- on it (a program of one line is lowered with the 186 functions of the prelude that make the rows of
+-- the operators, and calls one), then the variants the target never runs, so that no rewrite
+-- reads them (16 R18). No pass makes a call of a function the program did not reach: a copy is made
+-- of one it calls, and the variants of an operation are reached with it.
 fn :: optimise MProgram (Sym => Int) RTarget => MProgram
-      optimise p arity tg =  p -> (q => variants run q tg) -> (q => group code laned q arity) -> (q => open calls q arity tg) -> forms sent back -> (q => group code laned q arity) -> guarded program -> fused program -> reached program -> (q => owned program q arity)
+      optimise p arity tg =  p -> kinds written -> (q => variants run q tg) -> (q => group code laned q arity) -> (q => open calls q arity tg) -> forms sent back -> (q => group code laned q arity) -> guarded program -> fused program -> (q => reached program q ByRun) -> (q => owned program q arity)
 
 -- The tensors made for a loop made by it, the loops of one space joined, those of an operation
 -- laned, with the identities after each. Before calls are opened, as an operation opened into a
@@ -80,9 +85,11 @@ fn :: open calls MProgram (Sym => Int) RTarget => MProgram
 -- functions opened are in no cycle), a copy is made once for each slot and value of a symbol and for
 -- each set of forms, a round is made a loop once (it is then no round), and the identities make a
 -- function smaller. The identities are applied after the copies too: a function value a copy no
--- longer reads is not made, whether or not another round follows.
+-- longer reads is not made, whether or not another round follows. Each round ends with the functions
+-- the run or a later pass still reads (`ReadBy`), so the next opens nothing in one whose last reader
+-- is gone.
 fn :: open all MProgram (Sym => Int) => MProgram
-      open all p arity =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> joins parted -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => simplified program x arity)) by (q => program key q)
+      open all p arity =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> joins parted -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => simplified program x arity) -> (x => reached program x ByPasses)) by (q => program key q)
 
 -- Every function with its holders, the modes of the parameters read from the whole program; then
 -- the values the build knows to have one holder (16 R13).

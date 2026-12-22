@@ -84,7 +84,18 @@ fn :: operands handed (KeyMap Int (MElem, Int)) LStmt => [Int]
         | TailTo _ xs => lanes handed lz xs
         | TailPtr _ xs => lanes handed lz xs
         | Return x => lanes handed lz [x]
-        | otherwise => []
+        | Set _ _ => []
+        | Store _ _ => []
+        | StoreElem _ _ _ _ _ => []
+        | StoreLanes _ _ => []
+        | CallRt _ _ _ => []
+        | Block _ _ => []
+        | Repeat _ _ => []
+        | If _ _ _ => []
+        | Leave _ => []
+        | Again _ => []
+        | Trap _ => []
+        | Fault _ => []
 
 fn :: lanes handed (KeyMap Int (MElem, Int)) [LOperand] => [Int]
       lanes handed lz xs =
@@ -154,10 +165,7 @@ fn :: lanes stmt LaneSlots LStmt => [LStmt]
         | CallPtr g xs r => (handed blocks ws xs) :: [CallPtr g (handed operands ws xs) r] :: (result taken ws r)
         | TailTo l xs => (handed blocks ws xs) :: [TailTo l (handed operands ws xs)]
         | TailPtr g xs => (handed blocks ws xs) :: [TailPtr g (handed operands ws xs)]
-        | Block l ss => [Block l (lanes stmts ws ss)]
-        | Repeat l ss => [Repeat l (lanes stmts ws ss)]
-        | If c yes no => [If c (lanes stmts ws yes) (lanes stmts ws no)]
-        | otherwise => [s]
+        | otherwise => [l map lists s (ss => lanes stmts ws ss)]
 
 -- The word slot of lane i of a run of lanes (a slot of lanes keeps its number, which nothing reads
 -- after).

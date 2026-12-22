@@ -59,10 +59,11 @@ type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
 -- element at a place of a region of values read, with a holder of its own, and one written, where
 -- the elements are values or the value given is not held in a word of the kind. The rest of a list
 -- at its last use, told whether its first item was given a holder (16 R4). An item put before a list or after it,
--- both given (16 R6).
-type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | NewList | RestOfList | EqualValues | StopRun | TensorSized | CpuWord | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | RowsNotWhole | RegionNew | RegionLike | RegionStacked | RegionRead | RegionWrite | RestTaken | ItemBefore | ItemAfter | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
+-- both given (16 R6). A tensor of values, or of a kind its reader does not know, checked to have the
+-- sizes of a tuple (`ValuesSized`).
+type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | NewList | RestOfList | EqualValues | StopRun | TensorSized | CpuWord | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | RowsNotWhole | RegionNew | RegionLike | RegionStacked | RegionRead | RegionWrite | RestTaken | ItemBefore | ItemAfter | ValuesSized | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
 
--- The number of an entry in the table: the twenty-five of every program first, then six for each
+-- The number of an entry in the table: the twenty-six of every program first, then six for each
 -- kind of element, in the order of the numbers of the kinds.
 fn :: entry number LayoutCall => Int
       entry number c =  c ->
@@ -91,6 +92,7 @@ fn :: entry number LayoutCall => Int
         | RestTaken => 22
         | ItemBefore => 23
         | ItemAfter => 24
+        | ValuesSized => 25
         | GetElem e => elem entry e 0
         | SetElem e => elem entry e 1
         | LiteralTensor e => elem entry e 2
@@ -130,6 +132,7 @@ fn :: entry row LayoutCall => EntryRow
         | RestTaken => EntryRow "list_rest_taken" [EntryWord, EntryWord] False (Some EntryWord)
         | ItemBefore => EntryRow "list_item_before" [EntryWord, EntryWord] False (Some EntryWord)
         | ItemAfter => EntryRow "list_item_after" [EntryWord, EntryWord] False (Some EntryWord)
+        | ValuesSized => EntryRow "values_sized" [EntryWord, EntryWord] False Nothing
         | GetElem e => EntryRow "tensor_get_{element word e}" [EntryWord, EntryWord] False (Some EntryWord)
         | SetElem e => EntryRow "tensor_set_{element word e}" [EntryWord, EntryWord, EntryWord] False (Some EntryWord)
         | LiteralTensor e => EntryRow "tensor_literal_{element word e}" [EntryWord, EntryWord] False (Some EntryBlock)
@@ -139,7 +142,7 @@ fn :: entry row LayoutCall => EntryRow
 
 -- The entries of the table that are not one for each kind of element, in the order of their numbers.
 fn :: plain layout calls => [LayoutCall]
-      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, EqualValues, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, RowsNotWhole, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter]
+      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, EqualValues, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, RowsNotWhole, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter, ValuesSized]
 
 -- Every entry layout calls, each kind of element with its six.
 fn :: layout calls => [LayoutCall]

@@ -422,9 +422,9 @@ fn :: read places TExpr => [(Int, Span)]
 -- over letters; a read makes its value itself.
 fn :: value makers TExpr => [TExpr]
       value makers x =  (tx_is x) ->
-        | TECall _ _ args => args
-        | TEWidth y => [y]
-        | TEEach _ y => [y]
+        | TECall _ _ _ => t kids x
+        | TEWidth _ => t kids x
+        | TEEach _ _ => t kids x
         | otherwise => []
 
 fn :: axis index Span TAxis => [(Int, Span)]

@@ -684,7 +684,8 @@ fn :: asks nothing of the run ShapeAsk => Bool
       asks nothing of the run k =  k ->
         | AxisSize _ => True
         | ElementCount => True
-        | SizesAre _ => False
+        | RowCount _ => True
+        | SizesAre _ _ => False
         | AxisIs _ _ => False
         | RangeWithin _ _ _ => False
 

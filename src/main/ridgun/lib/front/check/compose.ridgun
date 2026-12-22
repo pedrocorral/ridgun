@@ -119,6 +119,8 @@ fn :: word from String Int Int => String
 fn :: catalog of Rows Signed => Catalog
       catalog of r sd =  Catalog (variants by type r sd) (arities of sd) (held by member sd) (maybe sym (list type of r))
 
+-- The type of lists, for the catalog; a table without it is refused as an internal error by
+-- `known of`, before any program is read with it.
 fn :: maybe sym (Maybe Sym) => Sym
       maybe sym (Some s) =  s
       maybe sym Nothing =  Sym 0
@@ -415,11 +417,7 @@ fn :: row if written String [Sym] (Int, Decl) => [Sym]
 
 -- A symbol by the words of its row, for the diagnostics and the dump.
 fn :: name words Rows Sym => String
-      name words r s =  (decl at r s) ->
-        | Some d => str join (slot words (decl_words d) []) " "
-        | Nothing => "?"
+      name words r s =  str join (slot words (words of sym r s) []) " "
 
 fn :: row name Rows Sym => String
-      row name r s =  (decl at r s) ->
-        | Some d => slots as text (decl_words d)
-        | Nothing => "?"
+      row name r s =  slots as text (words of sym r s)

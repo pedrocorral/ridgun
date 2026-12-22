@@ -636,7 +636,7 @@ fn :: place at [SExpr] Int => Maybe SExpr
 
 -- The trees of the compiler and the names of their walk, joined as names are joined (03 §9).
 fn :: tree walks => [(String, [String])]
-      tree walks =  [("SKind", ["kids", "map_kids", "fold_tree"])]
+      tree walks =  [("SKind", ["kids", "map_kids", "fold_tree"]), ("NKind", ["n_kids", "n_map_kids"]), ("TKind", ["t_kids"]), ("TPKind", ["p_kids"]), ("MBody", ["m_kids", "m_map_kids", "m_sites"]), ("LStmt", ["l_kids"])]
 
 -- A function that matches three or more kinds of a tree and not all of them treats the cases it
 -- writes and leaves the rest to the walk, so it calls a walk of the tree (01 F7, `walkers of`); one

@@ -145,6 +145,18 @@ fn :: add decl Rows Decl => Rows
 fn :: decl at Rows Sym => Maybe Decl
       decl at r (Sym n) =  key map find (rows_decls r) n
 
+-- The words of a symbol, for a text: those of its row, or that it has none.
+fn :: words of sym Rows Sym => [Slot]
+      words of sym r (Sym n) =  (decl at r (Sym n)) ->
+        | Some d => decl_words d
+        | Nothing => [Word "(symbol {n}, which has no row)"]
+
+-- The module a symbol is declared in; none for one with no row, which is in the module of no other.
+fn :: module of sym Rows Sym => Maybe Sym
+      module of sym r s =  (decl at r s) ->
+        | Some d => Some (decl_module d)
+        | Nothing => Nothing
+
 -- The row of the table of scalar operations a symbol is carried out by, and the fold it is, when it
 -- is one (06, loops).
 fn :: scalar of Rows Sym => Maybe ScalarOp

@@ -144,9 +144,7 @@ fn :: end named TrieEnd Trie Env => String
       end named e t env =  str join ((seen ends t e) map (p => sym template (env_rows env) (placed_sym p))) " / "
 
 fn :: sym template Rows Sym => String
-      sym template r s =  (decl at r s) ->
-        | Some d => slots as text (decl_words d)
-        | Nothing => "?"
+      sym template r s =  slots as text (words of sym r s)
 
 -- A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus
 -- makes it the smallest (`signed numbers`).

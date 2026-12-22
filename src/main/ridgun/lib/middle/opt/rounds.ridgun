@@ -428,11 +428,11 @@ fn :: unread made dropped Places MBody => MBody
 -- ── What a round pays (16, `round costs`) ──
 -- For a function that calls itself, what a round pays beyond its own work, each with its place:
 -- the self call is not the last act; a call of a function that was not opened; an application of a
--- function not known; a block reserved (a value made that took no block, or the places a tensor is
--- read or written at); a holder asked at run time. Only the paths that reach a call of the function itself pay each round: an arm that ends
+-- function not known; a block reserved (a value made that took no block); a holder asked at run
+-- time. Only the paths that reach a call of the function itself pay each round: an arm that ends
 -- otherwise (`Ret`, `Stop`, a call of another function last) is the last round and pays once. An
 -- empty list is "one loop". The driver prints it; no stage does.
-type RoundCost = NotLast | CallsOther MName | Applies MPlace | Reserves MPlace | PlacesBlock MPlace | Asks MPlace
+type RoundCost = NotLast | CallsOther MName | Applies MPlace | Reserves MPlace | Asks MPlace
 
 -- What the paths of a body pay: whether one of them reaches a call of the function itself, and
 -- what the statements on such paths pay.
@@ -551,7 +551,7 @@ fn :: applied value MAtom => [RoundCost]
         | NoValue => []
 
 -- What one statement pays, by its right side. A read or a write of a tensor at places given hands
--- its axes to the runtime in a block of their own, which stage 9 reserves each time; a region made
+-- its axes to the runtime in the frame of the function, which reserves nothing; a region made
 -- reserves its block.
 fn :: rhs paid MName MPlace MRhs => [RoundCost]
       rhs paid n q r =  r ->
@@ -571,8 +571,8 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | Prim _ _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ => []
-        | TensorRead _ _ _ => [PlacesBlock q]
-        | TensorWrite _ _ _ _ => [PlacesBlock q]
+        | TensorRead _ _ _ => []
+        | TensorWrite _ _ _ _ => []
         | Shape _ _ => []
         | OnLanes _ _ => []
         | RegionMade _ _ _ _ _ => [Reserves q]
@@ -632,5 +632,4 @@ fn :: cost text (Sym => String) RoundCost => String
         | CallsOther m => "it calls {mname text named m}, which is not opened: a function in a cycle or too large"
         | Applies q => "it applies {mplace text q}, a function the build does not know: give the function where it is known"
         | Reserves q => "it makes {mplace text q} in a new block each round"
-        | PlacesBlock q => "it gives the places of {mplace text q} to the runtime in a new block each round (a tensor read or written at places given)"
         | Asks q => "it asks at run time whether {mplace text q} has one holder"

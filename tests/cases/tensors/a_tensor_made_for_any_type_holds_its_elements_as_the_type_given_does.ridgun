@@ -1,0 +1,54 @@
+-- @tests TS-COMP-070
+-- aspect: result
+-- case: a function of any element type makes a tensor and gives it back inside a list; who takes it out reads it, goes over it and asks its size as a tensor of the type it was called with (elements of 1, 2, 4 and 8 bytes, Real, and texts, which a tensor holds as values)
+-- source: tests/cases/tensors
+-- expect-output:
+--   [6, 6, 6]
+--   [301, 301, 301]
+--   [70001, 70001, 70001]
+--   [-4, -4, -4]
+--   [2.5, 2.5, 2.5]
+--   3 ab
+--   3 5
+
+fn :: held V Int => [Tensor[V]]
+      held v n =  [Tensor[V * n] with v]
+
+fn :: first of [Tensor[V]] Tensor[V] => Tensor[V]
+      first of ts none =  ts ->
+        | (t:_) => t
+        | [] => none
+
+fn :: one of Tensor[V] => V
+      one of t =  t_(0)
+
+fn :: up bytes Tensor[U8 * n] => Tensor[U8 * n]
+      up bytes t =  t_i + 1
+
+fn :: up halves Tensor[U16 * n] => Tensor[U16 * n]
+      up halves t =  t_i + 1
+
+fn :: up words Tensor[U32 * n] => Tensor[U32 * n]
+      up words t =  t_i + 1
+
+fn :: up ints Tensor[Int * n] => Tensor[Int * n]
+      up ints t =  t_i + 1
+
+fn :: up reals Tensor[Real * n] => Tensor[Real * n]
+      up reals t =  t_i + 1.0
+
+fn :: size of Tensor[V * n] => Int
+      size of t =  list len (tensor to list t)
+
+fn :: main => ()
+      main =
+        n = str len "abc"
+        echo "{tensor to list (up bytes (first of (held (one of (Tensor[U8 * 1] with 5)) n) (Tensor[U8 * 1])))}"
+        echo "{tensor to list (up halves (first of (held (one of (Tensor[U16 * 1] with 300)) n) (Tensor[U16 * 1])))}"
+        echo "{tensor to list (up words (first of (held (one of (Tensor[U32 * 1] with 70000)) n) (Tensor[U32 * 1])))}"
+        echo "{tensor to list (up ints (first of (held (0 - 5) n) (Tensor[Int * 1])))}"
+        echo "{tensor to list (up reals (first of (held 1.5 n) (Tensor[Real * 1])))}"
+        texts = first of (held "ab" n) (Tensor[String * 1] with "")
+        echo "{size of texts} {texts_(2)}"
+        bytes = first of (held (one of (Tensor[U8 * 1] with 5)) n) (Tensor[U8 * 1])
+        echo "{size of bytes} {bytes_(2)}"

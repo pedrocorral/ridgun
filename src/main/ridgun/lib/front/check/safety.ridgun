@@ -89,7 +89,7 @@ fn :: node safety Safety FlowEnv String TExpr => [Diag]
 fn :: field written Safety FlowEnv String TExpr Sym => [Diag]
       field written sf env holder e fl =  (decl at (sf_rows sf) fl) ->
         | Some d and not (attr_mut (decl_attrs d)) => [error at ErrType (tx_at e) holder "field '{(sf_name sf) fl}' of '{owner said sf fl}' is not mut: it cannot be written (FR-COMP-037)"]
-        | Some d and (decl_module d) != (module of sf (tfn_sym (fe_fn env))) => [error at ErrVisibility (tx_at e) "" "field '{(sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{(sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
+        | Some d and (module of sym (sf_rows sf) (tfn_sym (fe_fn env))) != (Some (decl_module d)) => [error at ErrVisibility (tx_at e) "" "field '{(sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{(sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
         | Some _ => []
         | Nothing => []
 
@@ -97,11 +97,6 @@ fn :: owner said Safety Sym => String
       owner said sf (Sym k) =  (key map find (signed_owners (sf_signed sf)) k) ->
         | Some t => (sf_name sf) (Sym t)
         | Nothing => "?"
-
-fn :: module of Safety Sym => Sym
-      module of sf s =  (decl at (sf_rows sf) s) ->
-        | Some d => decl_module d
-        | Nothing => Sym 0
 
 -- ── What a call hands to another thread ──
 -- A row that crosses hands every argument, one that sends its message; a function of the program,
@@ -158,8 +153,7 @@ fn :: captured said Safety FlowEnv TExpr => String
 fn :: call said Safety Sym => String
       call said sf s =  (decl at (sf_rows sf) s) ->
         | Some (Decl _ [] _ _ _ _ _ (WrittenRow b) _) => bi_name b
-        | Some d => str join (slot words (decl_words d) []) " "
-        | Nothing => "?"
+        | otherwise => str join (slot words (words of sym (sf_rows sf) s) []) " "
 
 fn :: local name Safety FlowEnv Int => String
       local name sf env l =  (sf_local sf) (fe_fn env) (Local l)

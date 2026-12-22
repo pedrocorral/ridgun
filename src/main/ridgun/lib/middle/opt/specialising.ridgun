@@ -31,6 +31,7 @@ import common.map
 import common.compose
 import middle.lower.mir
 import middle.opt.callgraph
+import middle.opt.instancing
 
 -- How a variable is read: as the function of an application, as the argument of a slot (a
 -- parameter of a function, called or built as a value), or otherwise.
@@ -513,55 +514,6 @@ fn :: value copy MName Int MName Int MFn MFn => MFn
         slot = list nth or (mfn_params g) j (Unread, WordUnit)
         params = (list take (mfn_params g) j) :: taken :: (list drop (mfn_params g) (j + 1))
         MFn name params (mfn_result g) (Let (place of held slot) (type of held slot) (Closure v (taken map (pt => Var (place of held pt)))) (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
-
--- The copy of a function with each variable of ks the kind ks gives it, on the type of every
--- parameter, place and tensor and on every element read, written or made (16 R17).
-fn :: kinds put [(Int, MElem)] MFn => MFn
-      kinds put ks f =  ((f with mfn_params = (mfn_params f) map (pt => (first of pair pt, type put ks (second of pair pt)))) with mfn_result = type put ks (mfn_result f)) with mfn_body = body put ks (mfn_body f)
-
-fn :: kind put [(Int, MElem)] MElem => MElem
-      kind put ks el =  el ->
-        | ElemCounted (Some v) => (ks filter (vk => (first of pair vk) == v)) ->
-          | ((_, k):_) => k
-          | [] => el
-        | otherwise => el
-
-fn :: type put [(Int, MElem)] MType => MType
-      type put ks t =  t ->
-        | TensorOf el => TensorOf (kind put ks el)
-        | RegionOf el => RegionOf (kind put ks el)
-        | Lanes el n => Lanes (kind put ks el) n
-        | otherwise => t
-
-fn :: body put [(Int, MElem)] MBody => MBody
-      body put ks b =  b ->
-        | Let q t r rest => Let q (type put ks t) (rhs put ks r) (body put ks rest)
-        | Join l ps code rest => Join l (ps map (pt => (first of pair pt, type put ks (second of pair pt)))) (body put ks code) (body put ks rest)
-        | Switch a cases fallback => Switch a (cases map (c => MCase (mcase_test c) (body put ks (mcase_body c)))) (fallback put ks fallback)
-        | otherwise => b
-
-fn :: fallback put [(Int, MElem)] (Maybe MBody) => Maybe MBody
-      fallback put ks (Some x) =  Some (body put ks x)
-      fallback put _ Nothing =  Nothing
-
-fn :: rhs put [(Int, MElem)] MRhs => MRhs
-      rhs put ks r =  r ->
-        | TensorRead el t axes => TensorRead (kind put ks el) t axes
-        | TensorWrite el t axes v => TensorWrite (kind put ks el) t axes v
-        | RegionMade el ws whole t xs => RegionMade (kind put ks el) ws whole t xs
-        | TensorMade el how xs => TensorMade (kind put ks el) how xs
-        | AtWidth el a => AtWidth (kind put ks el) a
-        | Loop lp => Loop ((lp with loop_steps = (loop_steps lp) map (st => step put ks st)) with loop_outs = (loop_outs lp) map (o => out put ks o))
-        | otherwise => r
-
-fn :: step put [(Int, MElem)] LoopStep => LoopStep
-      step put ks st =  st ->
-        | StepRead a el at => StepRead a (kind put ks el) at
-        | StepOp op el args => StepOp op (kind put ks el) args
-        | StepCut el a => StepCut (kind put ks el) a
-
-fn :: out put [(Int, MElem)] LoopOut => LoopOut
-      out put ks (LoopOut how el a) =  LoopOut how (kind put ks el) a
 
 fn :: type of held (MPlace, MType) => MType
       type of held (_, t) =  t

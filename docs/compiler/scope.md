@@ -96,6 +96,6 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `tier of` | 575 | The tier of a module in a scope. |  |
 | `chosen` | 580 | One declaration; several of kinds that share a name (`Among`); else two declarations of one name in one tier (ADR-0031 rule 4), said in the words of FR-COMP-032 point 4 with the name (`placed words`, E411). |  |
 | `placed words` | 588 | The words of the name a declaration has, as a program writes them. |  |
-| `program trie` | 599 | Every module of the program seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5, E411). Not `scope_reach`, which holds only the modules that offer. |  |
-| `module seen` | 604 | A row of a module put in the set of `program trie`. |  |
-| `shared kind` | 594 | Constructors and fields may share a name; functions and types may not. |  |
+| `program trie` | 597 | Every module of the program seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5, E411). Not `scope_reach`, which holds only the modules that offer. |  |
+| `module seen` | 602 | A row of a module put in the set of `program trie`. |  |
+| `shared kind` | 592 | Constructors and fields may share a name; functions and types may not. |  |

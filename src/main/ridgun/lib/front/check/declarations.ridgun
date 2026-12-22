@@ -227,17 +227,12 @@ fn :: opaque module Rows Sym => Maybe Sym
         | Some _ => Nothing
         | Nothing => Nothing
 
-fn :: module of fn Unions TFn => Sym
-      module of fn u f =  (decl at (un_rows u) (tfn_sym f)) ->
-        | Some d => decl_module d
-        | Nothing => Sym 0
-
 -- The opaque type that owns a constructor or a field, with its module, when the function is in
 -- another module.
 fn :: private owner Unions TFn Sym => Maybe (Sym, Sym)
       private owner u f (Sym k) =  (key map find (signed_owners (un_signed u)) k) ->
         | Some t => (opaque module (un_rows u) (Sym t)) ->
-          | Some m and m != (module of fn u f) => Some (Sym t, m)
+          | Some m and (module of sym (un_rows u) (tfn_sym f)) != (Some m) => Some (Sym t, m)
           | Some _ => Nothing
           | Nothing => Nothing
         | Nothing => Nothing

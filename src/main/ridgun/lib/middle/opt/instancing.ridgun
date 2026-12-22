@@ -1,0 +1,185 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/instancing.ridgun
+-- The kind of the elements of a tensor follows its type at every call (16 R17). A function written
+-- for every element type has a variable for that kind; the types a call writes for the variables of
+-- its function (05: the instance of its signature) say what each stands for, wherever the type
+-- stands: a tensor given, one given back, one inside a list, a record or a function value. Stage 7
+-- writes it in the name a call or a function value holds (`ForKinds m ks`); the first pass of stage 8
+-- (`kinds written`) makes one copy of a function for each set of kinds the program calls it with, and
+-- keeps what the roots reach. So a tensor has one form, that of its type, whoever makes or reads it.
+-- What has no kind on its type at stage 7 (the walks of a tensor in the runtime library, which are
+-- called with regions and drivers) is fixed by `specialising`, from the types of M.
+-- @implements FR-COMP-047 FR-COMP-010
+-- ============================================================
+
+module :: instancing
+
+import common.id
+import common.map
+import common.graph
+import common.compose
+import middle.lower.mir
+import middle.opt.callgraph
+
+-- How a function is named by another: with the kinds written for its variables; or as a unit of the
+-- same function of the source (a lambda, a message packed, the code of an `idem` function), whose
+-- variables are those of the function that names it.
+type NamedBy = ByKinds Int [(Int, MElem)] | ByUnit Int
+
+-- The variables of an element kind each function reads, by its number: on its own types and
+-- elements, or handed on to a function that reads them. No other variable makes a copy.
+type KindReads = KindReads (KeyMap Int [Int])
+
+-- The program with a copy of each function for each set of kinds it is called with, and nothing its
+-- roots do not reach: the functions in the order they were written, then the copies as they are met.
+-- It ends: the kinds are a table of fixed rows and the variables of a function are finite.
+fn :: kinds written MProgram => MProgram
+      kinds written p =
+        q = kinds walked p (kind reads p) (mp_roots p) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+        kept = (fns of p) fold (acc f => acc :: (maybe list (fn named q (mfn_name f)))) []
+        copies = (fns of q) filter (f => (number of p (mfn_name f)) == Nothing)
+        program of (kept :: copies) (mp_roots p)
+
+fn :: kinds walked MProgram KindReads [MName] MProgram => MProgram
+      kinds walked _ _ [] q =  q
+      kinds walked p rs (m:rest) q =
+        | (number of q m) != Nothing => kinds walked p rs rest q
+        | otherwise => (code for kinds p rs m) ->
+          | Some f => kinds walked p rs ((callees (mfn_body f)) :: (variant names p m) :: rest) (with fn q f)
+          | Nothing => kinds walked p rs rest q
+
+fn :: variant names MProgram MName => [MName]
+      variant names p m =  (variant fns p m) map (f => mfn_name f)
+
+-- The code of the function a name says: that of the program, or its copy for the kinds of the name;
+-- each function it names then named for the kinds this copy fixes.
+fn :: code for kinds MProgram KindReads MName => Maybe MFn
+      code for kinds p rs m =  m ->
+        | ForKinds g ks => (fn named p g) ->
+          | Some f => Some (names for kinds p rs ks (kinds put ks (f with mfn_name = m)))
+          | Nothing => Nothing
+        | otherwise => (fn named p m) ->
+          | Some f => Some (names for kinds p rs [] f)
+          | Nothing => Nothing
+
+fn :: names for kinds MProgram KindReads [(Int, MElem)] MFn => MFn
+      names for kinds p rs ks f =  f with mfn_body = names given (mfn_body f) (m => name for kinds p rs (name sym (mfn_name f)) ks m)
+
+-- A name in a function of symbol s written for the kinds ks: a function called with kinds, those
+-- kinds, each variable of s as ks says; a unit of s, for ks themselves; any other name as it is.
+fn :: name for kinds MProgram KindReads Sym [(Int, MElem)] MName => MName
+      name for kinds p rs s ks m =  (m, unit of sym m) ->
+        | (ForKinds g js, _) => kinds of name p rs g (js map (vk => (first of pair vk, kind put ks (second of pair vk))))
+        | (_, Some u) and u == s => kinds of name p rs m ks
+        | otherwise => m
+
+-- A name with the kinds that are known and that its function reads; the plain name when none is.
+fn :: kinds of name MProgram KindReads MName [(Int, MElem)] => MName
+      kinds of name p (KindReads rs) m ks =
+        read = (maybe list (number of p m)) fold (acc k => acc :: (key map group rs k)) []
+        (ks filter (vk => not (kind open (second of pair vk)) and (list contains read (first of pair vk)))) ->
+          | [] => m
+          | (k:rest) => ForKinds m (k:rest)
+
+-- The function of the source a name is a unit of.
+fn :: unit of sym MName => Maybe Sym
+      unit of sym m =  m ->
+        | LambdaIn s _ => Some s
+        | PackedIn s _ => Some s
+        | IdemCode s => Some s
+        | otherwise => Nothing
+
+-- ── The variables a function reads ──
+-- The least set that holds the variables on the types and the elements of each function, and each
+-- variable a function hands on to one in the set: one walk of the names backwards, each variable of a
+-- function once.
+fn :: kind reads MProgram => KindReads
+      kind reads p =
+        numbered = with places (fns of p)
+        named = numbered fold (acc kf => (namings p kf) fold (t cb => key map grouped t (first of pair cb) (second of pair cb)) acc) MapEmpty
+        own = numbered fold (acc kf => acc :: ((kind variables (place item kf)) map (v => (place index kf, v)))) []
+        all = closure from own (kv => kv) (number pair before) (_ kv => kv) (kv => (key map group named (first of pair kv)) fold (acc by => acc :: (hands variable (second of pair kv) by)) [])
+        KindReads (all fold (acc kv => key map grouped acc (first of pair kv) (second of pair kv)) MapEmpty)
+
+fn :: number pair before (Int, Int) (Int, Int) => Bool
+      number pair before (a, b) (c, d) =  a < c or (a == c and b < d)
+
+-- The functions function k names, each by its number, with how.
+fn :: namings MProgram (Int, MFn) => [(Int, NamedBy)]
+      namings p (k, f) =  (callees (mfn_body f)) fold (acc m => acc :: (naming p k (name sym (mfn_name f)) m)) []
+
+fn :: naming MProgram Int Sym MName => [(Int, NamedBy)]
+      naming p k s m =  (m, unit of sym m) ->
+        | (ForKinds g js, _) => (maybe list (number of p g)) map (j => (j, ByKinds k js))
+        | (_, Some u) and u == s => (maybe list (number of p m)) map (j => (j, ByUnit k))
+        | otherwise => []
+
+-- The variable of the function that names another which stands for variable v of the other, if any.
+fn :: hands variable Int NamedBy => [(Int, Int)]
+      hands variable v (ByUnit k) =  [(k, v)]
+      hands variable v (ByKinds k js) =  js fold (acc jk => acc :: (variable handed v k jk)) []
+
+fn :: variable handed Int Int (Int, MElem) => [(Int, Int)]
+      variable handed v k (j, el) =  el ->
+        | ElemCounted (Some w) and j == v => [(k, w)]
+        | otherwise => []
+
+-- The variables on the types of a function and on the elements it reads, writes and makes.
+fn :: kind variables MFn => [Int]
+      kind variables f =  ((kinds of fn f) fold (acc el => acc :: (kind variable el)) []) fold (acc v => put once acc v) []
+
+fn :: kind variable MElem => [Int]
+      kind variable el =  el ->
+        | ElemCounted (Some v) => [v]
+        | otherwise => []
+
+-- ── A function with its variables known ──
+-- The copy of a function with each variable of ks the kind ks gives it, on the type of every
+-- parameter, place and tensor and on every element read, written or made (16 R17).
+fn :: kinds put [(Int, MElem)] MFn => MFn
+      kinds put ks f =  ((f with mfn_params = (mfn_params f) map (pt => (first of pair pt, type put ks (second of pair pt)))) with mfn_result = type put ks (mfn_result f)) with mfn_body = body put ks (mfn_body f)
+
+fn :: kind put [(Int, MElem)] MElem => MElem
+      kind put ks el =  el ->
+        | ElemCounted (Some v) => (ks filter (vk => (first of pair vk) == v)) ->
+          | ((_, k):_) => k
+          | [] => el
+        | otherwise => el
+
+fn :: type put [(Int, MElem)] MType => MType
+      type put ks t =  t ->
+        | TensorOf el => TensorOf (kind put ks el)
+        | RegionOf el => RegionOf (kind put ks el)
+        | Lanes el n => Lanes (kind put ks el) n
+        | otherwise => t
+
+fn :: body put [(Int, MElem)] MBody => MBody
+      body put ks b =  b ->
+        | Let q t r rest => Let q (type put ks t) (rhs put ks r) (body put ks rest)
+        | Join l ps code rest => Join l (ps map (pt => (first of pair pt, type put ks (second of pair pt)))) (body put ks code) (body put ks rest)
+        | Switch a cases fallback => Switch a (cases map (c => MCase (mcase_test c) (body put ks (mcase_body c)))) (fallback put ks fallback)
+        | otherwise => b
+
+fn :: fallback put [(Int, MElem)] (Maybe MBody) => Maybe MBody
+      fallback put ks (Some x) =  Some (body put ks x)
+      fallback put _ Nothing =  Nothing
+
+fn :: rhs put [(Int, MElem)] MRhs => MRhs
+      rhs put ks r =  r ->
+        | TensorRead el t axes => TensorRead (kind put ks el) t axes
+        | TensorWrite el t axes v => TensorWrite (kind put ks el) t axes v
+        | RegionMade el ws whole t xs => RegionMade (kind put ks el) ws whole t xs
+        | TensorMade el how xs => TensorMade (kind put ks el) how xs
+        | AtWidth el a => AtWidth (kind put ks el) a
+        | Shape (SizesAre el xs) a => Shape (SizesAre (kind put ks el) xs) a
+        | Loop lp => Loop ((lp with loop_steps = (loop_steps lp) map (st => step put ks st)) with loop_outs = (loop_outs lp) map (o => out put ks o))
+        | otherwise => r
+
+fn :: step put [(Int, MElem)] LoopStep => LoopStep
+      step put ks st =  st ->
+        | StepRead a el at => StepRead a (kind put ks el) at
+        | StepOp op el args => StepOp op (kind put ks el) args
+        | StepCut el a => StepCut (kind put ks el) a
+
+fn :: out put [(Int, MElem)] LoopOut => LoopOut
+      out put ks (LoopOut how el a) =  LoopOut how (kind put ks el) a

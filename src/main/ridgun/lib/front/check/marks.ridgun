@@ -217,7 +217,7 @@ fn :: taken marks CallGraph Facts Sym => Marks
 -- A line of a block before its last one, with `-> ()` or without, that gives a value (not `()`):
 -- when nothing in it acts, it does nothing at all.
 fn :: idle lines Rows Facts TFn String => [Diag]
-      idle lines r t f holder =  (t sites (tfn_body f) (e => as dropped e)) fold (acc l => acc :: (idle line r t holder (module held r f) l)) []
+      idle lines r t f holder =  (t sites (tfn_body f) (e => as dropped e)) fold (acc l => acc :: (idle line r t holder (module of sym r (tfn_sym f)) l)) []
 
 fn :: as dropped TExpr => [TExpr]
       as dropped e =  (tx_is e) ->
@@ -255,7 +255,7 @@ fn :: as dropped TExpr => [TExpr]
         | TEIndexed _ _ => []
         | TEError _ => []
 
-fn :: idle line Rows Facts String Sym TExpr => [Diag]
+fn :: idle line Rows Facts String (Maybe Sym) TExpr => [Diag]
       idle line r t holder k l =
         | list any (t sites l (e => acts here r t e)) (b => b) => []
         | (tx_ty l) == TError => []
@@ -265,7 +265,7 @@ fn :: idle line Rows Facts String Sym TExpr => [Diag]
 -- The line as a diagnostic names it: by the name it calls as the program writes it in module k,
 -- with its module in front when it is of another (`tools.ping`).
 -- The line said by what it calls: the call it is, or the call of each element it is.
-fn :: line said Rows Sym TExpr => String
+fn :: line said Rows (Maybe Sym) TExpr => String
       line said r k l =  (tx_is l) ->
         | TECall s _ _ => (decl at r s) ->
           | Some d => "the line that calls `{callee written r k d}`"
@@ -273,10 +273,10 @@ fn :: line said Rows Sym TExpr => String
         | TEEach _ x => line said r k x
         | otherwise => "a line"
 
-fn :: callee written Rows Sym Decl => String
+fn :: callee written Rows (Maybe Sym) Decl => String
       callee written r k d =
         name = str join (slot words (decl_words d) []) " "
-        | decl_module d == k => name
+        | k == (Some (decl_module d)) => name
         | otherwise => (decl at r (decl_module d)) ->
           | Some m => module dotted (str join (slot words (decl_words m) []) " ") name
           | Nothing => name
@@ -285,12 +285,6 @@ fn :: callee written Rows Sym Decl => String
 fn :: module dotted String String => String
       module dotted "" name =  name
       module dotted m name =  m + "." + name
-
--- The module of a function.
-fn :: module held Rows TFn => Sym
-      module held r f =  (decl at r (tfn_sym f)) ->
-        | Some d => decl_module d
-        | Nothing => Sym 0
 
 -- Whether one node acts by itself: a call of what acts, a function that acts given as a value, a
 -- function held by a local, a call of a value, a write.

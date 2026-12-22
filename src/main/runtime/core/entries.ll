@@ -106,6 +106,7 @@ declare i1 @rg_is_heap(i64)
 declare i1 @rg_is_int(i64)
 declare i1 @rg_is_tuple(i64)
 declare i64 @rg_item(i64, i64)
+declare i64 @rg_repr_closure_code_offset()
 declare i64 @rg_ld(i64)
 declare i64 @rg_ldb(i64)
 declare i64 @rg_list_alloc(i64, i64)
@@ -3456,13 +3457,16 @@ define i64 @rg_region_exit(i64 %qv) {
   ret i64 %r
 }
 
-; idem get (args..., key): True when the result of the call is kept (`idem take` gives it); False
-; when the body must run, after which `idem put` keeps its result.
+; idem get (args..., f): True when the result of the call is kept (`idem take` gives it); False
+; when the body must run, after which `idem put` keeps its result. f is the function value of the
+; body: the results of a function are kept under the address of its code.
 define i64 @rg_idem_get(i64 %t) {
   %n = call i64 @rg_parts_n(i64 %t)
   %k = sub i64 %n, 1
-  %keyv = call i64 @rg_part(i64 %t, i64 %k)
-  %key = call i64 @rg_int_of(i64 %keyv)
+  %f = call i64 @rg_part(i64 %t, i64 %k)
+  %co = call i64 @rg_repr_closure_code_offset()
+  %ca = add i64 %f, %co
+  %key = call i64 @rg_ld(i64 %ca)
   %slots = call i64 @rg_parts_at(i64 %t)
   %hit = call i64 @rg_idem_lookup(i64 %slots, i64 %k, i64 %key)
   %h = icmp ne i64 %hit, 0
@@ -3470,9 +3474,8 @@ define i64 @rg_idem_get(i64 %t) {
   ret i64 %r
 }
 
-; idem put (result, key): the result kept; gives it.
-define i64 @rg_idem_put(i64 %t) {
-  %v = call i64 @rg_part(i64 %t, i64 0)
+; idem put (result): the result kept; gives it.
+define i64 @rg_idem_put(i64 %v) {
   %k = call i64 @rg_idem_keep(i64 %v)
   %c = call i64 @rg_clone(i64 %v)
   ret i64 %c
@@ -4156,4 +4159,119 @@ define weak i64 @rg_cpu_sha256su1(i64 %op0, i64 %op1, i64 %op2) {
 define weak i64 @rg_cpu_pmull(i64 %op0, i64 %op1) {
   call void @rg_no_builtin(i64 457)
   unreachable
+}
+
+; values sized (v, sizes): stops the program when v, a tensor whose elements are values or of a kind
+; its reader does not know, has not the axes of the tuple sizes: as many, each of its size, unit where
+; none is asked. A tensor of values is a List of its rows, Lists in Lists as deep as it has axes; a
+; numeric tensor holds its axes, and one axis that is whole rows of the sizes after the first is
+; those rows (FR-COMP-034 point 13).
+define i64 @rg_values_sized(i64 %v, i64 %sizes) {
+entry:
+  %n = call i64 @rg_parts_n(i64 %sizes)
+  %num = call i1 @rg_has_tag(i64 %v, i64 5)
+  br i1 %num, label %tensor, label %list
+list:
+  %ok = call i1 @rg_list_sized(i64 %v, i64 %sizes, i64 0, i64 %n)
+  br i1 %ok, label %good, label %differ
+tensor:
+  %r = call i64 @rg_tn_rank(i64 %v)
+  %same = icmp eq i64 %r, %n
+  br i1 %same, label %axis, label %flat
+axis:
+  %i = phi i64 [ 0, %tensor ], [ %i1, %next ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %held, label %good
+held:
+  %d = call i64 @rg_tn_dim(i64 %v, i64 %i)
+  %w = call i1 @rg_size_asked(i64 %sizes, i64 %i, i64 %d)
+  br i1 %w, label %next, label %differ
+next:
+  %i1 = add i64 %i, 1
+  br label %axis
+flat:
+  %one = icmp eq i64 %r, 1
+  %deep = icmp ugt i64 %n, 1
+  %rows = and i1 %one, %deep
+  br i1 %rows, label %row, label %differ
+row:
+  %j = phi i64 [ 1, %flat ], [ %j1, %sized ]
+  %p = phi i64 [ 1, %flat ], [ %p1, %sized ]
+  %rm = icmp ult i64 %j, %n
+  br i1 %rm, label %known, label %whole
+known:
+  %zv = call i64 @rg_part(i64 %sizes, i64 %j)
+  %unit = call i64 @rg_repr_unit()
+  %none = icmp eq i64 %zv, %unit
+  br i1 %none, label %differ, label %sized
+sized:
+  %z = call i64 @rg_int_of(i64 %zv)
+  %p1 = mul i64 %p, %z
+  %j1 = add i64 %j, 1
+  br label %row
+whole:
+  %len = call i64 @rg_tn_dim(i64 %v, i64 0)
+  %pos = icmp sgt i64 %p, 0
+  br i1 %pos, label %left, label %differ
+left:
+  %rest = urem i64 %len, %p
+  %q = udiv i64 %len, %p
+  %w0 = icmp eq i64 %rest, 0
+  %f0 = call i1 @rg_size_asked(i64 %sizes, i64 0, i64 %q)
+  %fit = and i1 %w0, %f0
+  br i1 %fit, label %good, label %uneven
+uneven:
+  %nw = call i64 @rg_rows_not_whole()
+  ret i64 0
+good:
+  ret i64 0
+differ:
+  %sd = call i64 @rg_shapes_differ()
+  ret i64 0
+}
+
+; Whether size d is the one asked of axis i of the tuple sizes: any, where none is asked.
+define internal i1 @rg_size_asked(i64 %sizes, i64 %i, i64 %d) {
+entry:
+  %zv = call i64 @rg_part(i64 %sizes, i64 %i)
+  %unit = call i64 @rg_repr_unit()
+  %none = icmp eq i64 %zv, %unit
+  br i1 %none, label %yes, label %asked
+asked:
+  %z = call i64 @rg_int_of(i64 %zv)
+  %eq = icmp eq i64 %z, %d
+  ret i1 %eq
+yes:
+  ret i1 true
+}
+
+; Whether v is a List of the size asked of axis i, each item one of the axes after it, to the last of
+; the n axes.
+define internal i1 @rg_list_sized(i64 %v, i64 %sizes, i64 %i, i64 %n) {
+entry:
+  %isl = call i1 @rg_has_tag(i64 %v, i64 2)
+  br i1 %isl, label %list, label %no
+list:
+  %len = call i64 @rg_llen(i64 %v)
+  %fit = call i1 @rg_size_asked(i64 %sizes, i64 %i, i64 %len)
+  br i1 %fit, label %deeper, label %no
+deeper:
+  %i1 = add i64 %i, 1
+  %last = icmp eq i64 %i1, %n
+  br i1 %last, label %yes, label %loop
+loop:
+  %k = phi i64 [ 0, %deeper ], [ %k1, %held ]
+  %more = icmp ult i64 %k, %len
+  br i1 %more, label %item, label %yes
+item:
+  %x = call i64 @rg_item(i64 %v, i64 %k)
+  %ok = call i1 @rg_list_sized(i64 %x, i64 %sizes, i64 %i1, i64 %n)
+  br i1 %ok, label %held, label %no
+held:
+  %k1 = add i64 %k, 1
+  br label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
 }

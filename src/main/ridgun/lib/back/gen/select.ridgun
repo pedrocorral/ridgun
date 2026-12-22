@@ -20,8 +20,9 @@ import back.gen.symbols
 import back.gen.asm
 import back.runtime.entries
 
--- The frame of a function: its parameters, its slots, the rule it is called by.
-type Frame = fr_params: Int, fr_slots: Int, fr_conv: LinkConv
+-- The frame of a function: its parameters, its slots, the words of its block (`FrameBlock` of L), the
+-- rule it is called by.
+type Frame = fr_params: Int, fr_slots: Int, fr_words: Int, fr_conv: LinkConv
 
 -- What a call reaches: a function by its symbol and its rule, or the code at the address a word
 -- holds (the second entry of a function value, by `value conv`).
@@ -35,8 +36,8 @@ type Callee = CallName String LinkConv | CallValue LOperand
 -- the elements of tensors: scratch 0 given the element of a kind at scratch 0 and a number of bytes;
 -- that element given scratch 1; scratch 0 given scratch 0 and 1 by a row of the table of scalar
 -- operations the target has (common/target, `scalar rows`: back/lir/expansion wrote every other row as
--- words before).
-type TargetCode T = tc_put: (Int LOperand => [T]), tc_take: (Int => [T]), tc_word: (WordOp => [T]), tc_compare: (CondOp => [T]), tc_load: (Int => [T]), tc_store: (Int => [T]), tc_load_elem: (MElem Int => [T]), tc_store_elem: (MElem Int => [T]), tc_scalar: (ScalarOp MElem => [T]), tc_jump: (Int => [T]), tc_unless: (CondOp Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T], tc_record: [T]
+-- words before). Scratch 0 given the address of the block of the frame.
+type TargetCode T = tc_put: (Int LOperand => [T]), tc_take: (Int => [T]), tc_word: (WordOp => [T]), tc_compare: (CondOp => [T]), tc_load: (Int => [T]), tc_store: (Int => [T]), tc_load_elem: (MElem Int => [T]), tc_store_elem: (MElem Int => [T]), tc_scalar: (ScalarOp MElem => [T]), tc_jump: (Int => [T]), tc_unless: (CondOp Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T], tc_record: [T], tc_frame: (Frame => [T])
 
 -- The items made so far and the number of the next `If`.
 type Selected T = sel_items: [CodeItem T], sel_ifs: Int
@@ -57,7 +58,7 @@ fn :: if end label Int => Int
 
 -- The frame of a function of L.
 fn :: frame of LFn => Frame
-      frame of f =  Frame (lfn_params f) (lfn_slots f) (link conv (lfn_name f))
+      frame of f =  Frame (lfn_params f) (lfn_slots f) (frame words f) (link conv (lfn_name f))
 
 -- The instructions of a function: its start, then its statements.
 fn :: selected fn (TargetCode T) Entries LFn => [CodeItem T]
@@ -88,7 +89,7 @@ fn :: two put (TargetCode T) LOperand LOperand => [T]
 
 fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected T
       stmt selected tc t fr acc s =  s ->
-        | Set k e => emitted acc ((set code tc e) :: ((tc_take tc) k))
+        | Set k e => emitted acc ((set code tc fr e) :: ((tc_take tc) k))
         | Store (LAddr b off) v => emitted acc ((two put tc b v) :: ((tc_store tc) off))
         | StoreElem el (LAddr b off) i v _ => emitted acc ((element placed tc el b i) :: ((tc_put tc) 1 v) :: ((tc_store_elem tc) el off))
         | StoreLanes _ _ => emitted acc (tc_trap tc)
@@ -107,8 +108,8 @@ fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected 
         | Fault _ => emitted acc (tc_trap tc)
 
 -- The word a `Set` gives, into scratch 0.
-fn :: set code (TargetCode T) LExpr => [T]
-      set code tc e =  e ->
+fn :: set code (TargetCode T) Frame LExpr => [T]
+      set code tc fr e =  e ->
         | Plain x => (tc_put tc) 0 x
         | Op o a b => (two put tc a b) :: ((tc_word tc) o)
         | Load _ (LAddr b off) => ((tc_put tc) 0 b) :: ((tc_load tc) off)
@@ -116,7 +117,7 @@ fn :: set code (TargetCode T) LExpr => [T]
         | LoadElem el (LAddr b off) i _ => (element placed tc el b i) :: ((tc_load_elem tc) el off)
         | Scalar o el a b => (two put tc a b) :: ((tc_scalar tc) o el)
         | RecordHere => tc_record tc
-        | FrameBlock _ => tc_trap tc
+        | FrameBlock _ => (tc_frame tc) fr
         | OnLanes _ _ => tc_trap tc
 
 -- An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a

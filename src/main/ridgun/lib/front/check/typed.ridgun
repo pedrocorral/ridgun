@@ -315,10 +315,15 @@ fn :: leaf letters TExpr => [[Int]]
 -- a write at its letters.
 fn :: leaf here TExpr => [[Int]]
       leaf here e =  (tx_is e) ->
-        | TERead _ axes _ => maybe list (kept read letters axes [])
-        | TEWrite _ axes _ => maybe list (lettered axes axes [])
         | TEEach ls _ => [ls]
-        | otherwise => []
+        | otherwise => maybe list (letters of access e)
+
+-- The letters a read keeps or a write is made at, when each of its axes has one.
+fn :: letters of access TExpr => Maybe [Int]
+      letters of access e =  (tx_is e) ->
+        | TERead _ axes _ => kept read letters axes []
+        | TEWrite _ axes _ => lettered axes axes []
+        | otherwise => Nothing
 
 -- The nodes under a node where letters are looked for: the operands of an operation, a width, the
 -- places of a read or a write by index, the value written; a read at its letters is a leaf.
@@ -330,8 +335,8 @@ fn :: leaf below TExpr => [TExpr]
         | TEWrite _ axes v => (lettered axes axes []) ->
           | Some _ => [v]
           | Nothing => (axis indices axes) :: [v]
-        | TECall _ _ args => args
-        | TEWidth x => [x]
+        | TECall _ _ _ => t kids e
+        | TEWidth _ => t kids e
         | otherwise => []
 
 -- The values that place a read or a write by index, an axis at a time.
@@ -431,7 +436,8 @@ fn :: injected TExpr (Sym, Type) => TExpr
       injected e (m, union) =  TExpr (tx_at e) (tx_id e) union (TEInject m e)
 
 -- The field a name given in a record built names: one, or the first of those it may be, chosen
--- again by `field of` where it is read.
+-- again by `field of` where it is read. A choice among none is a name stage 4 refused with its
+-- message; the tree of a program refused is read by no later stage, so what stands there is no field.
 fn :: field named FieldRef => Sym
       field named (FieldOne f) =  f
       field named (FieldAmong (f:_)) =  f

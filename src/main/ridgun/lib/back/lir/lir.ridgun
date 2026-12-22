@@ -64,8 +64,9 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 -- the count of the elements and the group of places. A generator holds lanes as its description
 -- says (common/target `lanes held`); back/lir/expansion writes them as words for one that holds
 -- none. `FrameBlock` n: the address of a block of n words in the frame of the function,
--- which lives until it returns; set once, at the start of the function (a function of loops taken
--- out hands its slots through it, `loops apart`).
+-- which lives until it returns; set at the start of the function, once for the words handed to the
+-- entries of the runtime (`frame shared`) and once for the slots handed to its loops taken out
+-- (`loops apart`).
 -- Which blocks an element read or written may be (16 R9): any block; the block loop k of the
 -- function makes, which nobody else holds (`fresh`); or any block but that one.
 type Reach = AnyBlock | MadeBy Int | BesideMade Int
@@ -161,6 +162,53 @@ fn :: l kids LStmt => [[LStmt]]
         | TailPtr _ _ => []
         | Trap _ => []
         | Fault _ => []
+
+-- The statement with each list of statements directly inside it given to `f`: what a pass that
+-- rewrites some forms ends with.
+fn :: l map lists LStmt ([LStmt] => [LStmt]) => LStmt
+      l map lists s f =  s ->
+        | Block l ss => Block l (f ss)
+        | Repeat l ss => Repeat l (f ss)
+        | If c yes no => If c (f yes) (f no)
+        | Set _ _ => s
+        | Store _ _ => s
+        | StoreElem _ _ _ _ _ => s
+        | StoreLanes _ _ => s
+        | CallRt _ _ _ => s
+        | CallFn _ _ _ => s
+        | CallPtr _ _ _ => s
+        | Leave _ => s
+        | Again _ => s
+        | Return _ => s
+        | TailTo _ _ => s
+        | TailPtr _ _ => s
+        | Trap _ => s
+        | Fault _ => s
+
+-- One block of the frame for every call of the function that hands words to an entry of the runtime,
+-- as large as the largest asks, set once at its start (03 §8): the words of a call are read before
+-- the next is laid, so no two calls hold it at once.
+fn :: frame shared LFn => LFn
+      frame shared f =  (frame words f) ->
+        | 0 => f
+        | most =>
+          b = lfn_slots f
+          (f with lfn_body = [Set b (FrameBlock most)] :: ((lfn_body f) map (s => frame named b s))) with lfn_slots = b + 1
+
+-- The words of the widest block of the frame a function sets; 0 for none.
+fn :: frame words LFn => Int
+      frame words f =  (l sites (lfn_body f) (s => frame asked s)) fold (acc n => higher of acc n) 0
+
+fn :: frame asked LStmt => [Int]
+      frame asked s =  s ->
+        | Set _ (FrameBlock n) => [n]
+        | otherwise => []
+
+-- A statement, and those inside it, with the block of the frame read from slot b.
+fn :: frame named Int LStmt => LStmt
+      frame named b s =  s ->
+        | Set k (FrameBlock _) => Set k (Plain (FromSlot b))
+        | otherwise => l map lists s (ss => ss map (x => frame named b x))
 
 -- What `pick` gives for every statement of a list and of the lists inside it.
 fn :: l sites [LStmt] (LStmt => [A]) => [A]
@@ -666,7 +714,12 @@ fn :: stmt operands LStmt => [LOperand]
         | Return v => [v]
         | TailTo _ xs => xs
         | TailPtr g xs => [g] :: xs
-        | otherwise => []
+        | Block _ _ => []
+        | Repeat _ _ => []
+        | Leave _ => []
+        | Again _ => []
+        | Trap _ => []
+        | Fault _ => []
 
 -- The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other
 -- value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the
@@ -972,7 +1025,19 @@ fn :: stmt sets LStmt => [Int]
         | CallRt _ _ r => result slots r
         | CallFn _ _ r => result slots r
         | CallPtr _ _ r => result slots r
-        | otherwise => []
+        | Store _ _ => []
+        | StoreElem _ _ _ _ _ => []
+        | StoreLanes _ _ => []
+        | Block _ _ => []
+        | Repeat _ _ => []
+        | If _ _ _ => []
+        | Leave _ => []
+        | Again _ => []
+        | Return _ => []
+        | TailTo _ _ => []
+        | TailPtr _ _ => []
+        | Trap _ => []
+        | Fault _ => []
 
 -- The places of the block of words of a call of a loop: every slot handed in or out, in order.
 fn :: block places LoopWays => [(Int, Int)]

@@ -314,11 +314,8 @@ fn :: tagged by Int MPlace MBody => Maybe TaggedJoin
 fn :: takings of MPlace CtorsHere MBody => [Taking]
       takings of p c b =  b ->
         | Let q t (PartOf sh k CannotChange (Var x)) rest and x == p and taken by jump sh => [TakesPart (PartTaken c (PartGiven q t sh k))] :: (takings of p c rest)
-        | Let _ _ _ rest => takings of p c rest
-        | Join _ _ code rest => (takings of p c code) :: (takings of p c rest)
         | Switch (Var x) cases fallback and x == p and list every cases (k => tests ctor (mcase_test k)) => [TakesChoice (flat (cases map (k => maybe list (ctor tested (mcase_test k))))) (fallback != Nothing)] :: (flat (cases map (k => takings of p (reached by c (ctor tested (mcase_test k))) (mcase_body k)))) :: (flat ((maybe list fallback) map (x => takings of p (reached besides c (flat (cases map (k => maybe list (ctor tested (mcase_test k)))))) x)))
-        | Switch _ cases fallback => (flat (cases map (k => takings of p c (mcase_body k)))) :: (flat ((maybe list fallback) map (x => takings of p c x)))
-        | otherwise => []
+        | otherwise => flat ((m kids b) map (x => takings of p c x))
 
 -- What reaches the arm of a constructor, and the arm of every constructor but those of a choice.
 fn :: reached by CtorsHere (Maybe Sym) => CtorsHere

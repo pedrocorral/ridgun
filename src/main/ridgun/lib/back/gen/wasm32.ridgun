@@ -13,6 +13,7 @@ module :: wasm32
 
 import common.map
 import common.builtins
+import common.repr
 import common.target
 import middle.lower.mir
 import back.lir.lir
@@ -23,8 +24,9 @@ import back.gen.object
 
 -- What the code of a function reads from the module it goes into: the index of each function by
 -- its symbol, the place in the table of each function by its symbol, the address of each datum by
--- its symbol, the index of the type of a function of n words.
-type WasmNames = wn_fns: KeyMap String Int, wn_table: KeyMap String Int, wn_data: KeyMap String Int, wn_types: KeyMap Int Int
+-- its symbol, the index of the type of a function of n words, the index of the global that holds the
+-- end of the stack in memory, which the runtime and the program share.
+type WasmNames = wn_fns: KeyMap String Int, wn_table: KeyMap String Int, wn_data: KeyMap String Int, wn_types: KeyMap Int Int, wn_stack: Int
 
 -- A function written: its symbol, its body, or the names it reaches that the module does not have.
 type WasmFn = WasmFn String [Int] | WasmFault String
@@ -56,6 +58,12 @@ fn :: op local set => Int
 
 fn :: op i64 const => Int
       op i64 const =  0x42
+
+fn :: op global get => Int
+      op global get =  0x23
+
+fn :: op global set => Int
+      op global set =  0x24
 
 fn :: op wrap => Int
       op wrap =  0xA7
@@ -153,7 +161,7 @@ fn :: expr code WasmNames LExpr => WasmCode
         | LoadElem el a i _ => elem memory op (element code wn el a i) (load elem code el)
         | Scalar o el a b => code joined [operand code wn a, code of [0xBF], operand code wn b, code of [0xBF], code of (scalar code o el)]
         | RecordHere => addr code (symbol value wn (sole record)) (sole record) 0
-        | FrameBlock _ => code of [0x00]
+        | FrameBlock n => code joined [stack moved wn (0 - (frame room n)), code of ([(op global get)] :: (uleb (wn_stack wn)) :: [(op extend unsigned)])]
         | OnLanes _ _ => code of [0x00]
 
 -- An element in memory: the alignment the instruction is told is that of one byte, which every
@@ -248,12 +256,30 @@ fn :: label depth [Maybe Int] Int Int => Int
         | l == Some want => d
         | otherwise => label depth rest want (d + 1)
 
-fn :: stmts code WasmNames Entries [Maybe Int] [LStmt] => WasmCode
-      stmts code wn t open ss =  code joined (ss map (s => stmt code wn t open s))
+-- The bytes the block of a frame of n words takes of the stack in memory, whose end stays a multiple
+-- of 16.
+fn :: frame room Int => Int
+      frame room n =  ((n * word bytes + 15) / 16) * 16
+
+-- The end of the stack in memory moved by a number of bytes.
+fn :: stack moved WasmNames Int => WasmCode
+      stack moved wn by =
+        k = uleb (wn_stack wn)
+        code of ([(op global get)] :: k :: [0x41] :: (sleb by) :: [0x6A, (op global set)] :: k)
+
+-- The room of the frame given back, at each way out of a function; no word for one that took none.
+fn :: frame left WasmNames Int => WasmCode
+      frame left wn room =
+        | room == 0 => code of []
+        | otherwise => stack moved wn room
+
+-- `room`: the bytes the function took of the stack in memory.
+fn :: stmts code WasmNames Entries Int [Maybe Int] [LStmt] => WasmCode
+      stmts code wn t room open ss =  code joined (ss map (s => stmt code wn t room open s))
 
 -- The labels of L are numbers from 0; an arm of an `If` is -1, which no label is.
-fn :: stmt code WasmNames Entries [Maybe Int] LStmt => WasmCode
-      stmt code wn t open s =  s ->
+fn :: stmt code WasmNames Entries Int [Maybe Int] LStmt => WasmCode
+      stmt code wn t room open s =  s ->
         | Set k e => code joined [expr code wn e, code of ([(op local set)] :: (uleb k))]
         | Store a v => store code wn (address code wn a) v
         | StoreElem el a i v _ => elem stored wn (element code wn el a i) el v
@@ -261,14 +287,14 @@ fn :: stmt code WasmNames Entries [Maybe Int] LStmt => WasmCode
         | CallRt e xs r => code joined [named call wn (entry symbol (entry name of t e)) xs 0x10, code of (result put r)]
         | CallFn l xs r => code joined [named call wn (symbol of link l) xs 0x10, code of (result put r)]
         | CallPtr g xs r => code joined [pointer call wn g xs 0x11, code of (result put r)]
-        | Block (LLabel l) ss => code joined [code of [0x02, 0x40], stmts code wn t ([Some l] :: open) ss, code of [0x0B]]
-        | Repeat (LLabel l) ss => code joined [code of [0x03, 0x40], stmts code wn t ([Some l] :: open) ss, code of [0x0B]]
-        | If (Cond c a b) yes no => code joined [operand code wn a, operand code wn b, code of [cond op code c, 0x04, 0x40], stmts code wn t ([Nothing] :: open) yes, code of [0x05], stmts code wn t ([Nothing] :: open) no, code of [0x0B]]
+        | Block (LLabel l) ss => code joined [code of [0x02, 0x40], stmts code wn t room ([Some l] :: open) ss, code of [0x0B]]
+        | Repeat (LLabel l) ss => code joined [code of [0x03, 0x40], stmts code wn t room ([Some l] :: open) ss, code of [0x0B]]
+        | If (Cond c a b) yes no => code joined [operand code wn a, operand code wn b, code of [cond op code c, 0x04, 0x40], stmts code wn t room ([Nothing] :: open) yes, code of [0x05], stmts code wn t room ([Nothing] :: open) no, code of [0x0B]]
         | Leave (LLabel l) => code of ([0x0C] :: (uleb (label depth open l 0)))
         | Again (LLabel l) => code of ([0x0C] :: (uleb (label depth open l 0)))
-        | Return v => code joined [operand code wn v, code of [0x0F]]
-        | TailTo l xs => named call wn (symbol of link l) xs 0x12
-        | TailPtr g xs => pointer call wn g xs 0x13
+        | Return v => code joined [frame left wn room, operand code wn v, code of [0x0F]]
+        | TailTo l xs => code joined [frame left wn room, named call wn (symbol of link l) xs 0x12]
+        | TailPtr g xs => code joined [frame left wn room, pointer call wn g xs 0x13]
         | Trap _ => code of [0x00]
         | Fault _ => code of [0x00]
 
@@ -286,7 +312,7 @@ fn :: function code WasmNames Entries LFn => WasmFn
         f = written for ByWasm given
         extra = (lfn_slots f) - (lfn_params f)
         decl = wasm locals extra
-        c = stmts code wn t [] (lfn_body f)
+        c = stmts code wn t (frame room (frame words f)) [] (lfn_body f)
         | list len (wc_missing c) > 0 => WasmFault ((symbol of link (lfn_name f)) + " reaches what the module does not have: " + (str join (wc_missing c) ", "))
         | otherwise => WasmFn (symbol of link (lfn_name f)) (decl :: (wc_bytes c) :: [0x00, 0x0B])
 

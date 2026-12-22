@@ -494,6 +494,7 @@ fn :: shape known ShapeAsk RowKnown => RowKnown
       shape known a t =  (a, t) ->
         | (AxisSize _, KnownAtom x) => KnownShape a x
         | (ElementCount, KnownAtom x) => KnownShape a x
+        | (RowCount _, KnownAtom x) => KnownShape a x
         | otherwise => Unknown
 
 fn :: moved known (Maybe ScalarOp) RowKnown Int => RowKnown

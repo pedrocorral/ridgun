@@ -76,19 +76,30 @@ fn :: sizes carried (KeyMap Int [(MPlace, [Maybe MAtom])]) MBody => MBody
         | Let q t (Shape (AxisSize j) (Var g)) rest => (axis learned spaces g j) ->
           | Some z => sizes carried spaces (atoms mapped rest (a => size given q z a))
           | Nothing => Let q t (Shape (AxisSize j) (Var g)) (sizes carried spaces rest)
-        | Let _ _ (Shape (SizesAre xs) (Var g)) rest and sizes held spaces g xs => sizes carried spaces rest
-        | Let q t (Shape (SizesAre xs) (Var g)) rest => Let q t (Shape (SizesAre xs) (Var g)) (sizes carried (sizes learned spaces g xs) rest)
+        | Let q t (Shape (RowCount p) (Var g)) rest => (rows learned spaces g p) ->
+          | Some z => sizes carried spaces (atoms mapped rest (a => size given q z a))
+          | Nothing => Let q t (Shape (RowCount p) (Var g)) (sizes carried spaces rest)
+        | Let _ _ (Shape (SizesAre _ xs) (Var g)) rest and sizes held spaces g xs => sizes carried spaces rest
+        | Let q t (Shape (SizesAre el xs) (Var g)) rest => Let q t (Shape (SizesAre el xs) (Var g)) (sizes carried (sizes learned spaces g xs) rest)
         | otherwise => m map kids b (x => sizes carried spaces x)
 
 -- The sizes of a tensor learned, unless the body knew them already.
 fn :: pair learned (KeyMap Int [(MPlace, [Maybe MAtom])]) (MPlace, [MAtom]) => KeyMap Int [(MPlace, [Maybe MAtom])]
       pair learned spaces (g, zs) =  sizes learned spaces g (zs map (z => Some z))
 
--- What the body knows of the size of axis j of tensor g.
+-- What the body knows of the size of axis j of tensor g. A tensor known as rows of p elements may lie
+-- on one axis (`ShapeAsk`): the size known of its first axis is its count of rows (`rows learned`),
+-- and is not given for the axis where it lies.
 fn :: axis learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace Int => Maybe MAtom
       axis learned spaces g j =  (found at place spaces g) ->
-        | Some zs => list nth or zs j Nothing
-        | Nothing => Nothing
+        | Some zs and (j > 0 or (row elements zs) == Nothing) => list nth or zs j Nothing
+        | otherwise => Nothing
+
+-- What the body knows of the count of the rows of p elements of tensor g.
+fn :: rows learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace Int => Maybe MAtom
+      rows learned spaces g p =  (found at place spaces g) ->
+        | Some zs and (row elements zs) == (Some p) => list nth or zs 0 Nothing
+        | otherwise => Nothing
 
 -- Whether the body knows that tensor g has as many axes as xs, each of the size asked of it.
 fn :: sizes held (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace [Maybe MAtom] => Bool
@@ -980,12 +991,6 @@ fn :: forms made from MName => Maybe MName
         | ForForms g _ => Some g
         | ForKinds g _ => forms made from g
         | otherwise => Nothing
-
--- The function of a name, if the program has it.
-fn :: fn named MProgram MName => Maybe MFn
-      fn named p m =  (number of p m) ->
-        | Some k => fn at p k
-        | Nothing => Nothing
 
 -- The start of a round: the statements before its stop (regions made, counts of places, function
 -- values), the regions made, the counter, the region whose places stop it, the place of the test,

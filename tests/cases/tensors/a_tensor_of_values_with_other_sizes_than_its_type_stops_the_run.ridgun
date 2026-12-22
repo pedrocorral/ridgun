@@ -1,0 +1,22 @@
+-- @tests TS-COMP-070
+-- aspect: errors
+-- case: a tensor of 3 texts, taken out of a list, given where the type writes 4: the run stops and says that the shapes differ
+-- source: tests/cases/tensors
+-- expect-exit: 1
+-- expect-output:
+--   3 x
+--   runtime error: element-wise expression: the shapes differ
+
+fn :: held V Int => [Tensor[V]]
+      held v n =  [Tensor[V * n] with v]
+
+fn :: last of Tensor[String * 4] => String
+      last of t =  t_(3)
+
+fn :: main => ()
+      main =
+        (held "x" (str len "abc")) ->
+          | (t:_) =>
+            echo "{list len (tensor to list t)} {t_(2)}"
+            echo (last of t)
+          | [] => echo "none"

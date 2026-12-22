@@ -61,6 +61,12 @@ fn :: number of MProgram MName => Maybe Int
         | ((_, k):_) => Some k
         | [] => Nothing
 
+-- The function of a name, if the program has it.
+fn :: fn named MProgram MName => Maybe MFn
+      fn named p m =  (number of p m) ->
+        | Some k => fn at p k
+        | Nothing => Nothing
+
 fn :: named as (MName, Int) MName => Bool
       named as (n, _) m =  n == m
 
@@ -107,6 +113,19 @@ fn :: rhs names MRhs => [MName]
         | Dec _ => []
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
+
+-- A body with `f` on each name `callees` finds in it.
+fn :: names given MBody (MName => MName) => MBody
+      names given b f =  b ->
+        | Let q t r rest => Let q t (rhs named r f) (names given rest f)
+        | TailCall (Declared m) xs => TailCall (Declared (f m)) xs
+        | otherwise => m map kids b (x => names given x f)
+
+fn :: rhs named MRhs (MName => MName) => MRhs
+      rhs named r f =  r ->
+        | Call (Declared m) xs => Call (Declared (f m)) xs
+        | Closure m xs => Closure (f m) xs
+        | otherwise => r
 
 -- The numbers each function reaches in one step, for the graph of calls: the functions it calls;
 -- its variants for one group, since the run may choose any of them in its place (a variant of
@@ -269,14 +288,49 @@ fn :: call parts MProgram => Maybe [[Int]]
         made = values made p
         components (mp_count p) (k => call edges p made k)
 
--- The program with only the functions its roots reach (06, `reach`): the order of the rest is kept.
-fn :: reached program MProgram => MProgram
-      reached program p =
+-- Who reads the functions kept: the run, which goes where a call goes; or the passes still to come,
+-- which also read by name every variant of an operation (a turn of several rows opens the one for so
+-- many, 16 R18) and the function a copy was made from (the copy for forms whose round stays a round is
+-- sent back to it, 16 R16).
+type ReadBy = ByRun | ByPasses
+
+-- The program with only the functions its roots reach (06, `reach`), for who reads it: the order of
+-- the rest is kept.
+fn :: reached program MProgram ReadBy => MProgram
+      reached program p by =
         roots = (mp_roots p) fold (acc m => acc :: (maybe list (number of p m))) []
         made = values made p
-        seen = closure from roots (k => k) (number before) (i k => k) (k => call edges p made k)
+        seen = closure from roots (k => k) (number before) (i k => k) (k => (call edges p made k) :: (pass edges p by k))
         kept = seen fold (acc k => key map put acc k True) MapEmpty
         ((fns of p) filter (f => is reached p kept f)) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+
+fn :: pass edges MProgram ReadBy Int => [Int]
+      pass edges p by k =  (by, fn at p k) ->
+        | (ByPasses, Some f) => (processor variants p (mfn_name f)) :: ((copied from (mfn_name f)) fold (acc m => acc :: (maybe list (number of p m))) [])
+        | otherwise => []
+
+-- The functions a copy was made from: its name with each one of its layers taken off.
+fn :: copied from MName => [MName]
+      copied from m =  m ->
+        | OfSym _ => []
+        | LambdaIn _ _ => []
+        | PackedIn _ _ => []
+        | IdemCode _ => []
+        | VariantOf _ _ _ _ => []
+        | ForFunction g j v n => layers off g (h => ForFunction h j v n)
+        | RoundOf g => layers off g (h => RoundOf h)
+        | ValueOf g => layers off g (h => ValueOf h)
+        | VersionOf g fs => layers off g (h => VersionOf h fs)
+        | ForKinds g ks => layers off g (h => ForKinds h ks)
+        | ForForms g fs => layers off g (h => ForForms h fs)
+        | RowOf g => layers off g (h => RowOf h)
+        | RowsOf g fs n => layers off g (h => RowsOf h fs n)
+        | BoundedOf g => layers off g (h => BoundedOf h)
+        | CheckedOf g => layers off g (h => CheckedOf h)
+        | ApartOf g => layers off g (h => ApartOf h)
+
+fn :: layers off MName (MName => MName) => [MName]
+      layers off g layer =  [g] :: ((copied from g) map (h => layer h))
 
 fn :: is reached MProgram (KeyMap Int Bool) MFn => Bool
       is reached p kept f =  (number of p (mfn_name f)) ->
@@ -288,7 +342,7 @@ fn :: is reached MProgram (KeyMap Int Bool) MFn => Bool
 -- leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a
 -- wrong match is a round not made, never a program that runs wrong.
 fn :: program key MProgram => Int
-      program key p =  (fns of (reached program p)) fold (acc f => hashed [acc, mname key (mfn_name f), list len (mfn_params f), body key (mfn_body f)]) 17
+      program key p =  (fns of (reached program p ByRun)) fold (acc f => hashed [acc, mname key (mfn_name f), list len (mfn_params f), body key (mfn_body f)]) 17
 
 fn :: body key MBody => Int
       body key b =  (m sites b (x => [form key x])) fold (acc k => hashed [acc, k]) 19

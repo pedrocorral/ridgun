@@ -1,0 +1,46 @@
+-- @tests TS-COMP-070
+-- aspect: result
+-- case: the kind of the elements goes with a name that is not called where it stands: a function of any type given as a value, one given fewer values than it takes, a lambda written in a function of any type, and an `idem` function called with two types, whose kept results are not mixed
+-- source: tests/cases/functions
+-- expect-output:
+--   [8, 8]
+--   [2.5, 2.5]
+--   [8, 8]
+--   [8, 8]
+--   [8, 8] [2.5, 2.5] [8, 8]
+
+fn :: held Int V => [Tensor[V]]
+      held n v =  [Tensor[V * n] with v]
+
+fn :: pair of V => [Tensor[V]]
+      pair of v =  [Tensor[V * 2] with v]
+
+idem :: kept Int V => [Tensor[V]]
+        kept n v =  [Tensor[V * n] with v]
+
+fn :: all held Int [V] => [[Tensor[V]]]
+      all held n vs =  vs map (v => [Tensor[V * n] with v])
+
+fn :: up ints Tensor[Int * n] => Tensor[Int * n]
+      up ints t =  t_i + 1
+
+fn :: up reals Tensor[Real * n] => Tensor[Real * n]
+      up reals t =  t_i + 1.0
+
+fn :: ints shown [Tensor[Int]] => String
+      ints shown ts =  ts ->
+        | (t:_) => "{tensor to list (up ints t)}"
+        | [] => "none"
+
+fn :: reals shown [Tensor[Real]] => String
+      reals shown ts =  ts ->
+        | (t:_) => "{tensor to list (up reals t)}"
+        | [] => "none"
+
+fn :: main => ()
+      main =
+        echo (str join ([7] map (v => ints shown (pair of v))) "")
+        echo (str join (([1.5] map (pair of)) map (ts => reals shown ts)) "")
+        echo (str join (([7] map (held 2)) map (ts => ints shown ts)) "")
+        echo (str join ((all held 2 [7]) map (ts => ints shown ts)) "")
+        echo "{ints shown (kept 2 7)} {reals shown (kept 2 1.5)} {ints shown (kept 2 7)}"

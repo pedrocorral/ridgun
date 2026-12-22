@@ -1,0 +1,54 @@
+-- @tests TS-COMP-070
+-- aspect: neighbours
+-- case: a table written for any type keeps its values in tensors, in the fields of a record: made, written, grown into a new one by a function that calls another of any type, and read back, for numbers and for texts in the same program
+-- source: tests/cases/tensors
+-- expect-output:
+--   10 11 12
+--   a b c
+--   [11, 12, 13, 13]
+
+type Shelf V = shelf_used: Int, shelf_vals: [Tensor[V]]
+
+fn :: shelf new V Int => Shelf V
+      shelf new v n =  Shelf 0 [Tensor[V * n] with v]
+
+fn :: shelf add (Shelf V) V => Shelf V
+      shelf add s v =  (shelf_vals s) ->
+        | (t:rest) =>
+          made = room for t v (shelf_used s)
+          made_(shelf_used s) = v
+          Shelf (shelf_used s + 1) ([made] :: rest)
+        | [] => s
+
+fn :: room for Tensor[V * n] V Int => Tensor[V]
+      room for t v used =
+        | used < list len (tensor to list t) => t
+        | otherwise => moved t (grown v (used * 2)) 0 used
+
+fn :: grown V Int => Tensor[V]
+      grown v n =  Tensor[V * n] with v
+
+fn :: moved Tensor[V * n] Tensor[V] Int Int => Tensor[V]
+      moved from to k n =
+        | k >= n => to
+        | otherwise =>
+          to_(k) = from_(k)
+          moved from to (k + 1) n
+
+fn :: shelf at (Shelf V) Int V => V
+      shelf at s k none =  (shelf_vals s) ->
+        | (t:_) => t_(k)
+        | [] => none
+
+fn :: up ints Tensor[Int * n] => Tensor[Int * n]
+      up ints t =  t_i + 1
+
+fn :: main => ()
+      main =
+        nums = shelf add (shelf add (shelf add (shelf new 0 2) 10) 11) 12
+        echo "{shelf at nums 0 0} {shelf at nums 1 0} {shelf at nums 2 0}"
+        words = shelf add (shelf add (shelf add (shelf new "" 2) "a") "b") "c"
+        echo "{shelf at words 0 ""} {shelf at words 1 ""} {shelf at words 2 ""}"
+        (shelf_vals nums) ->
+          | (t:_) => echo "{tensor to list (up ints t)}"
+          | [] => echo "none"

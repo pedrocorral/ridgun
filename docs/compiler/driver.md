@@ -63,7 +63,7 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `rglib checked` | 468 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
 | `rglib header` | 474 | The header lines of a library file: format, compiler name and number of functions. |
 
-## `lib/driver/cache.ridgun` (73 lines)
+## `lib/driver/cache.ridgun` (74 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -71,9 +71,9 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `exe cache join` | 28 | A mark of 0 is what the hash gives for a key or a range it does not take: no cache then, or every program would have the same name. |
 | `exe cache mark` | 34 | 64 bits of the text under a key of 16 bytes. |
 | `exe cache name` | 39 | The file of a build in the folder `dir`: "" without a folder, without the bytes of the compiler or without a source. |
-| `exe cache copy` | 48 | True when the file `cached` of the cache is there: it is copied to `output_bin` and marked as used now. |
-| `file size` | 59 | The bytes of a file; 0 when there is none. |
-| `exe cache keep` | 66 | After a build that gave 0: the executable is kept as `cached`, written to a name of this process and renamed, and the old files of the folder are removed. The status is given back. |
+| `exe cache copy` | 48 | True when the file `cached` of the cache is there and is not empty: it is copied to `output_bin`, marked as used now, and the copy has its size. |
+| `file size` | 60 | The bytes of a file, when there is one: 0 is an empty file. |
+| `exe cache keep` | 67 | After a build that gave 0: the executable is kept as `cached`, written to a name of this process and renamed, and the old files of the folder are removed. The status is given back. |
 
 ## `lib/driver/jobs.ridgun` (297 lines)
 

@@ -247,14 +247,16 @@ type AxisWay = GonePart | GoneWhole | GivenWhole | FixedOne
 type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom [MAxis] | TensorWrite MElem MAtom [MAxis] MAtom | RegionMade MElem [AxisWay] Bool MAtom [MAtom] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | Shape ShapeAsk MAtom | OnLanes LaneOp [MAtom]
 
 -- What is asked of the shape of a numeric tensor, read where it lies (14 §4, R14): the size of its
--- axis k, the count of its elements (each an `Int`), or that it has as many axes as the sizes given
+-- axis k, the count of its elements, the count of its rows of p elements (each an `Int`; a tensor
+-- whose type writes the size of every axis but the first may lie on one axis, whole rows one after
+-- another, FR-COMP-034 point 13, so the size of its first axis is asked as its rows), or that it has as many axes as the sizes given
 -- and of those sizes, but where none is given, which is asked of no axis, the run stopping with the message of tensors of other axes when it has not
 -- (unit); or that its axis j has the size given, with the same message (unit: an axis of a read at
 -- letters beside a range or a fixed index); or that the c places of axis j from place a lie inside
 -- its size, the run stopping with the message of an index outside the tensor when they do not (unit:
 -- the check of a region where it is made, and of a range or an index of a read at letters, 16 R16).
 -- Stage 5 knows a size the type writes; a shape is asked only of what it does not know.
-type ShapeAsk = AxisSize Int | ElementCount | SizesAre [Maybe MAtom] | AxisIs Int MAtom | RangeWithin Int MAtom MAtom
+type ShapeAsk = AxisSize Int | ElementCount | RowCount Int | SizesAre MElem [Maybe MAtom] | AxisIs Int MAtom | RangeWithin Int MAtom MAtom
 
 -- ── Loops over elements (06, loops; FR-COMP-031) ──
 -- Where a step reads a tensor, or an output writes one: at one place on each axis of the tensor, in
@@ -482,7 +484,10 @@ fn :: m map kids MBody (MBody => MBody) => MBody
         | Let p t r rest => Let p t r (f rest)
         | Join l ps code rest => Join l ps (f code) (f rest)
         | Switch a cases other => Switch a (cases map (c => MCase (mcase_test c) (f (mcase_body c)))) (other kid f other)
-        | otherwise => b
+        | Jump _ _ => b
+        | Ret _ => b
+        | TailCall _ _ => b
+        | Stop _ => b
 
 fn :: other kid (MBody => MBody) (Maybe MBody) => Maybe MBody
       other kid f (Some x) =  Some (f x)
@@ -1049,12 +1054,26 @@ fn :: rhs text (Sym => String) MRhs => String
         | Shape k t => "shape {ask text k} {atom text t}"
         | OnLanes o xs => "lanes {lane op text o} [{atoms text xs}]"
 
+-- The elements of a row of a tensor of sizes xs: the product of those after the first, when each is a
+-- number and there is one. None for a row of no elements, which counts no rows.
+fn :: row elements [Maybe MAtom] => Maybe Int
+      row elements xs =
+        | list len xs < 2 => Nothing
+        | otherwise => ((list drop xs 1) fold (acc x => row size acc x) (Some 1)) ->
+          | Some 0 => Nothing
+          | known => known
+
+fn :: row size (Maybe Int) (Maybe MAtom) => Maybe Int
+      row size (Some p) (Some (Num k)) =  Some (p * k)
+      row size _ _ =  Nothing
+
 -- What is asked of a shape, each atom given to `f`.
 fn :: ask mapped ShapeAsk (MAtom => MAtom) => ShapeAsk
       ask mapped k f =  k ->
         | AxisSize a => AxisSize a
         | ElementCount => ElementCount
-        | SizesAre xs => SizesAre (xs map (x => size mapped x f))
+        | RowCount p => RowCount p
+        | SizesAre el xs => SizesAre el (xs map (x => size mapped x f))
         | AxisIs j c => AxisIs j (f c)
         | RangeWithin j a c => RangeWithin j (f a) (f c)
 
@@ -1071,7 +1090,8 @@ fn :: ask atoms ShapeAsk => [MAtom]
       ask atoms k =  k ->
         | AxisSize _ => []
         | ElementCount => []
-        | SizesAre xs => xs fold (acc x => acc :: (maybe list x)) []
+        | RowCount _ => []
+        | SizesAre _ xs => xs fold (acc x => acc :: (maybe list x)) []
         | AxisIs _ c => [c]
         | RangeWithin _ a c => [a, c]
 
@@ -1079,7 +1099,8 @@ fn :: ask text ShapeAsk => String
       ask text k =  k ->
         | AxisSize a => "size {a}"
         | ElementCount => "count"
-        | SizesAre xs => "sizes [{str join (xs map (x => asked size text x)) " "}]"
+        | RowCount p => "rows of {p}"
+        | SizesAre el xs => "sizes {elem text el} [{str join (xs map (x => asked size text x)) " "}]"
         | AxisIs j c => "axis {j} {atom text c}"
         | RangeWithin j a c => "range {j} {atom text a} {atom text c}"
 
@@ -1230,29 +1251,44 @@ fn :: kind open MElem => Bool
 -- writes or makes: it is not opened into another function, whose own variables may have the same
 -- numbers; the copies made for its kinds are (16 R17).
 fn :: kinds left MFn => Bool
-      kinds left f =  (list any (((mfn_params f) map (pt => second of pair pt)) :: [mfn_result f]) (t => type open t)) or (list len (m sites (mfn_body f) (b => kind sites b)) > 0)
+      kinds left f =  list any (kinds of fn f) (el => kind open el)
 
-fn :: type open MType => Bool
-      type open t =  t ->
-        | TensorOf el => kind open el
-        | RegionOf el => kind open el
-        | Lanes el _ => kind open el
-        | otherwise => False
-
-fn :: kind sites MBody => [Bool]
-      kind sites b =  b ->
-        | Let _ t r _ and (type open t or rhs open r) => [True]
-        | Join _ ps _ _ and list any ps (pt => type open (second of pair pt)) => [True]
+-- The kinds of the elements an operation reads, writes, makes or is asked the shape of.
+fn :: rhs kinds MRhs => [MElem]
+      rhs kinds r =  r ->
+        | TensorRead el _ _ => [el]
+        | TensorWrite el _ _ _ => [el]
+        | RegionMade el _ _ _ _ => [el]
+        | TensorMade el _ _ => [el]
+        | AtWidth el _ => [el]
+        | Shape (SizesAre el _) _ => [el]
+        | Loop lp => ((loop_steps lp) map (st => step kind st)) :: ((loop_outs lp) map (o => out kind o))
         | otherwise => []
 
-fn :: rhs open MRhs => Bool
-      rhs open r =  r ->
-        | TensorRead el _ _ => kind open el
-        | TensorWrite el _ _ _ => kind open el
-        | RegionMade el _ _ _ _ => kind open el
-        | TensorMade el _ _ => kind open el
-        | AtWidth el _ => kind open el
-        | otherwise => False
+fn :: step kind LoopStep => MElem
+      step kind (StepRead _ el _) =  el
+      step kind (StepOp _ el _) =  el
+      step kind (StepCut el _) =  el
+
+fn :: out kind LoopOut => MElem
+      out kind (LoopOut _ el _) =  el
+
+-- The kinds on the types of a function and on the elements it works on.
+fn :: kinds of fn MFn => [MElem]
+      kinds of fn f =  (([mfn_result f] :: ((mfn_params f) map (pt => second of pair pt))) fold (acc t => acc :: (type kinds t)) []) :: (flat (m sites (mfn_body f) (b => [body kinds b])))
+
+fn :: body kinds MBody => [MElem]
+      body kinds b =  b ->
+        | Let _ t r _ => (type kinds t) :: (rhs kinds r)
+        | Join _ ps _ _ => ps fold (acc pt => acc :: (type kinds (second of pair pt))) []
+        | otherwise => []
+
+fn :: type kinds MType => [MElem]
+      type kinds t =  t ->
+        | TensorOf el => [el]
+        | RegionOf el => [el]
+        | Lanes el _ => [el]
+        | otherwise => []
 
 -- Whether an element is held as a counted value: one of a counted kind, or of a kind not known.
 fn :: elem counted MElem => Bool

@@ -1,0 +1,23 @@
+-- @tests TS-COMP-070
+-- aspect: result
+-- case: a tensor of texts, which is held as its rows, given where a type writes its sizes: one axis and two, the size written and the size left to the run
+-- source: tests/cases/tensors
+-- expect-output:
+--   x x
+--   y y
+
+fn :: held V Int => [Tensor[V]]
+      held v n =  [Tensor[V * n] with v]
+
+fn :: ends Tensor[String * 3] => String
+      ends t =  "{t_(0)} {t_(2)}"
+
+fn :: corner Tensor[String * n * 2] => String
+      corner t =  "{t_(0, 0)} {t_(2, 1)}"
+
+fn :: main => ()
+      main =
+        (held "x" (str len "abc")) ->
+          | (t:_) => echo (ends t)
+          | [] => echo "none"
+        echo (corner (Tensor[String * 3 * 2] with "y"))
