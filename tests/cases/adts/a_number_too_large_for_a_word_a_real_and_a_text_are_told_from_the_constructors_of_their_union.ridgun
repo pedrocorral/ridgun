@@ -1,0 +1,35 @@
+-- @tests TS-COMP-070
+-- aspect: neighbours
+-- case: the values of a union that lie in blocks of other kinds (a number of 64 bits, a real, a text, a value of another type) are told from the constructors of the union, and a type with no member beside it is told as before
+-- source: tests/cases/adts
+-- expect-output:
+--   empty other other other other other
+--   3 0 7 0
+--   1 2 1
+
+type Size = Small | Large Int
+
+type Cell = Empty | Pair Int Int | Int | Real | String | Size
+
+fn :: shown Cell => String
+      shown c =  c ->
+        | Empty => "empty"
+        | otherwise => "other"
+
+fn :: summed Cell => Int
+      summed c =  c ->
+        | Pair a b => a + b
+        | Empty => 0 - 1
+        | otherwise => 0
+
+fn :: ranked Size => Int
+      ranked s =  s ->
+        | Small => 1
+        | otherwise => 2
+
+fn :: main => ()
+      main =
+        big = 4611686018427387904
+        echo "{shown Empty} {shown big} {shown 1.5} {shown "text"} {shown (Large 4)} {shown (Pair 1 2)}"
+        echo "{summed (Pair 1 2)} {summed big} {summed (Pair 3 4)} {summed Small}"
+        echo "{ranked Small} {ranked (Large 9)} {ranked Small}"

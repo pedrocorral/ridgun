@@ -1,0 +1,36 @@
+-- @tests TS-COMP-070
+-- aspect: result
+-- case: a function that gives back its record as it is on one way and a new record on the other is called on its own result, two, three and four times, and the parts of the last are read
+-- source: tests/cases/records
+-- expect-output:
+--   2 1
+--   2 2
+--   2 3 1
+
+type Plan = items: [Int], joins: [String]
+
+type Query = plan: Plan, extra: [String]
+
+fn :: found [String] String => Maybe String
+      found [] _ =  Nothing
+      found (x:rest) name =
+        | x == name => Some x
+        | otherwise => found rest name
+
+fn :: added Query String => Query
+      added q name =
+        found (extra q) name ->
+          | Nothing => q
+          | Some x => Query (Plan (items (plan q)) ((joins (plan q)) :: [x])) (extra q)
+
+fn :: start => Query
+      start =  Query (Plan [1, 2] []) ["a", "b"]
+
+fn :: main => ()
+      main =
+        q = added (added start "a") "none"
+        echo "{list len (items (plan q))} {list len (joins (plan q))}"
+        r = added (added (added start "a") "none") "b"
+        echo "{list len (items (plan r))} {list len (joins (plan r))}"
+        s = added (added (added (added start "b") "a") "none") "b"
+        echo "{list len (items (plan s))} {list len (joins (plan s))} {list len ((joins (plan s)) filter (x => x == "a"))}"

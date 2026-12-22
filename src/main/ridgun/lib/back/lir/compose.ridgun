@@ -30,9 +30,9 @@ fn :: laid out Rows Signed Catalog MProgram => Words
       laid out r sd cat p =  to words p (ctor facts r sd cat) (runtime entries r sd)
 
 -- What layout reads of each constructor: the text of its name, its number in the program, its
--- parts, the word of a constructor of a primitive type, and whether its type is mutable; nothing for a
--- symbol that is no constructor of a type of the program. The constructors are numbered in the
--- order of their types, by the number of each type, and in each type in the order they are
+-- parts, the word of a constructor of a primitive type, whether its type is mutable, and whether its
+-- type is a union with members; nothing for a symbol that is no constructor of a type of the
+-- program. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are
 -- declared: a value of a constructor is told from the values of every other type (a value of a
 -- member of a union is the value itself, ADR-0039), the constructors of one type keep their order,
 -- and the types every program has, numbered first, number theirs alike in every program, as the
@@ -41,7 +41,21 @@ fn :: ctor facts Rows Signed Catalog => (Sym => Maybe CtorFact)
       ctor facts r sd cat =
         places = numbers of ((key map pairs (cat_variants cat)) fold (acc tv => ctors numbered acc tv) (MapEmpty, 0))
         mutable = mutable types r sd
-        (s => ctor fact r cat places (key map has mutable (key map get (signed_owners sd) (sym number s) 0)) s)
+        unions = (key map pairs (signed_members sd)) fold (acc mb => union noted sd acc mb) MapEmpty
+        (s => ctor fact r cat places (owned in sd mutable s) (owned in sd unions s) s)
+
+-- The types with a member, from one constructor and whether it is one.
+fn :: union noted Signed (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
+      union noted sd acc (m, True) =  (key map find (signed_owners sd) m) ->
+        | Some u => key map put acc u True
+        | Nothing => acc
+      union noted _ acc (_, False) =  acc
+
+-- Whether the type a constructor is of is in the table; False for a symbol of no type.
+fn :: owned in Signed (KeyMap Int A) Sym => Bool
+      owned in sd types s =  (key map find (signed_owners sd) (sym number s)) ->
+        | Some t => key map has types t
+        | Nothing => False
 
 fn :: ctors numbered (KeyMap Int Int, Int) (Int, [Int]) => (KeyMap Int Int) Int
       ctors numbered given (_, vs) =  (list reverse vs) fold (acc c => ctor numbered acc c) given
@@ -52,9 +66,9 @@ fn :: ctor numbered (KeyMap Int Int, Int) Int => (KeyMap Int Int) Int
 fn :: numbers of (KeyMap Int Int, Int) => KeyMap Int Int
       numbers of (m, _) =  m
 
-fn :: ctor fact Rows Catalog (KeyMap Int Int) Bool Sym => Maybe CtorFact
-      ctor fact r cat places changes s =  (decl at r s, key map find places (sym number s), key map find (cat_arity cat) (sym number s)) ->
-        | (Some d, Some k, Some parts) => Some (CtorFact (slots as text (decl_words d)) k parts (truth word (decl_written d)) changes)
+fn :: ctor fact Rows Catalog (KeyMap Int Int) Bool Bool Sym => Maybe CtorFact
+      ctor fact r cat places changes bare s =  (decl at r s, key map find places (sym number s), key map find (cat_arity cat) (sym number s)) ->
+        | (Some d, Some k, Some parts) => Some (CtorFact (slots as text (decl_words d)) k parts (truth word (decl_written d)) changes bare)
         | otherwise => Nothing
 
 fn :: truth word Written => Maybe Int

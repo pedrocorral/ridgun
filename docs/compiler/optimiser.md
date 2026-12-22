@@ -486,7 +486,7 @@ lists in view are one list. `[x] :: rest`, with x and rest the parts of one list
   another, or be a part given back, and be read many times. The one read of the list is then no
   join, so the list is left; when the other names are gone, the next round reads it as it is.
 
-## `lib/middle/opt/parted.ridgun` (456 lines)
+## `lib/middle/opt/parted.ridgun` (457 lines)
 
 FR-COMP-047 point 5 asks that a value only taken apart is never made, also across a call that was
 inlined. An inlined call has one join for its ways out, and the identities (16 R6) see a value built
@@ -510,9 +510,14 @@ two or more the value was made in each way and taken apart after the join (FINDI
   were read at the start of the join or at a jump that only hands it on, where there may be none, and
   the program stopped. Why not a value made up for the absent part: it would be a value no program
   wrote, and each reader would have to know it (law 5).
-- **A place of its own for what a way takes** (`TakenBy q i`). The holders are counted by place
-  (`own`), and the join reads the same parts from the value beside the way: under one place the
-  parameter was taken for a part that lives in the value, and the verifiers refused the program.
+- **A place of its own for what a way takes** (`WayPlace l q`: what way l takes for place q). The
+  holders are counted by place (`own`), and the join reads the same parts from the value beside the
+  way: under one place the parameter was taken for a part that lives in the value, and the verifiers
+  refused the program. The way is named by its label, which no other way of the function has. Why not
+  by its number in its join (as it was, FINDINGS E627): the code of a way is the code of the join, so
+  a join inside it that reads the same part gets ways of its own with the same numbers, and one place
+  was defined twice on one path. Why not number the inner ways on from the outer ones: a number that
+  is right only when every stage before has counted is a fact kept in two places (law 3).
 - **Measured** (2026-12-21, a million rounds): a `Maybe` 113.0 M instructions before and 44.0 M after,
   a record of two numbers 179.5 M and 65.5 M, a type of three constructors 137.5 M and 46.8 M.
 - **A join whose code does something first** (FINDINGS E590). The ways need the choice at the start; one
@@ -552,63 +557,63 @@ two or more the value was made in each way and taken apart after the join (FINDI
 | `given built` | 100 | Whether a jump to l gives, as its atom j, a place a value is built at. |
 | `built at` | 103 | — |
 | `may be absent` | 110 | Whether a place may hold no value: a slot only some constructors fill (`SlotOf`), and what is made of one. |
-| `given absent` | 116 | Whether an atom is read from such a place. |
-| `ways of code` | 122 | The ways of a code that takes parameter p apart: the arms of its choice on p, or the whole code when it reads parts of p and p itself nowhere. None for any other code. |
-| `ctor tested` | 131 | — |
-| `ways built` | 135 | — |
-| `way built` | 144 | Way i of the join at l: arm b with the parts of p it reads as parameters. An arm that only goes on to a join with them is that jump, and makes no join; any other becomes a join, given the parameters it reads and the parts. None when a part's place is bound twice in the arm. |
-| `way made` | 159 | The join of way i: each parameter at a place of the way (`TakenBy`), given in its code to the place the code reads. |
-| `bound twice` | 164 | — |
-| `parts read of` | 170 | The parts of p an arm reads, each number once, in the order met; none where the arm chooses on p again, as each of its parts is then of the constructor that choice finds. |
-| `choice atoms` | 175 | — |
-| `part read of` | 179 | — |
-| `taken by jump` | 185 | The shapes a value built in view has: the parts of a constructor, of a tuple. |
-| `part once` | 191 | — |
-| `parts taken out` | 198 | An arm with the reads of the given parts taken out: a part read at its own place is the parameter, and any other read of it is that parameter. |
-| `choice left` | 207 | The choice a join keeps: each arm reads its parts of p and goes to its way. |
-| `way for rest` | 213 | — |
-| `way gone` | 217 | — |
-| `jump sent` | 222 | A jump, sent to the way of the value it gives when that value is built in view; the way may be a join written as its ways too. |
-| `joins at` | 231 | — |
-| `way of value` | 237 | Where a jump with atoms xs goes, and with what: the way whose arm tests the constructor of the value built, else the way of every other value. None when the value is not built in view, or a part is held otherwise than it was built (`holds count`, as `atom placed`). |
-| `value built at` | 246 | — |
-| `way tested` | 250 | — |
-| `part alike` | 253 | — |
-| `atom sent` | 260 | — |
-| type `TaggedJoin` | 274 | A join given a value taken apart: the number and the place of the parameter, the constructors its choices test, whether one has an arm for every other, the join, and the parts that stand for the value. |
-| type `CtorsHere` | 279 | The constructors the value may have at a place: any, the one of the arm around it, or any but those tested. |
-| type `PartTaken` | 282 | A part read, with the constructors that reach it. |
-| type `Taking` | 286 | What a code does with the parameter: a choice on its constructor, or a part read. |
-| `join tagged` | 291 | The join given its value taken apart, by its first parameter that a jump gives built and its code only takes apart. |
-| `hands slot` | 299 | Whether a jump to l hands on, as its atom j, a slot that may hold no value. |
-| `tagged by` | 304 | None when the parameter is read in any other way, or a part is read where any constructor may be while some are tested. |
-| `takings of` | 314 | Every taking of the parameter in a code. |
-| `reached by` | 321 | What reaches the arm of a constructor. |
-| `reached besides` | 325 | What reaches the arm of every constructor but those of a choice. |
-| `reaches` | 331 | Whether a value of a constructor reaches a place. |
-| `part taking` | 337 | A read of a part, as one. |
-| `choice taking` | 341 | A choice on the parameter, as those of its cases. |
-| `takes others` | 345 | Whether a choice has an arm for every other constructor. |
-| `part owned` | 349 | A part read put among those met, once for the constructors that reach it. |
-| `same slot` | 354 | Whether two parts have one number and one type. |
-| `ctor listed` | 357 | A constructor put among those tested, once. |
-| `slot listed` | 362 | A part put among the slots: one slot for a number and a type. |
-| `tagged params` | 369 | The parameters of the join: those it had but this one; the number of the constructor, when one is tested; one for each slot, each a place of the value's own (`TakenBy p 0`, `slot named`). |
-| `slot named` | 373 | Slot k of the join: a place every value fills (`TakenBy`) when no constructor is tested, else one only some may (`SlotOf`). |
-| `tag given` | 379 | What stands for the constructor; nothing where none is tested. |
-| `taken tagged` | 385 | The code of the join: a part is the parameter of its slot, a choice on the value one on the number. |
-| `test tagged` | 391 | A case of a constructor as the case of its number. |
-| `order in` | 398 | The place of an item in a list; past its end when it is not there: the number of every constructor no choice tests. |
-| `jump tagged` | 408 | A jump to it: of a value built in view its number and atoms; of any other, the value taken apart there. |
-| `when others` | 419 | The arm for the constructors no choice tests, where a choice of the join has one. |
-| `taken at jump` | 426 | The value taken apart at a jump: each part read into a place of its own. |
-| `read at jump` | 433 | One of those reads. |
-| `parts under` | 437 | The parts the code reads of a value of a constructor, one for each slot. |
-| `slot taken` | 440 | A part put among them, once. |
-| `atoms tagged` | 447 | The atoms that stand for the value: its number, and for each slot its part, or no value where its constructor has none. |
-| `slot atom` | 453 | The atom of one slot. |
+| `given absent` | 117 | Whether an atom is read from such a place. |
+| `ways of code` | 123 | The ways of a code that takes parameter p apart: the arms of its choice on p, or the whole code when it reads parts of p and p itself nowhere. None for any other code. |
+| `ctor tested` | 132 | — |
+| `ways built` | 136 | — |
+| `way built` | 145 | Way i of the join at l: arm b with the parts of p it reads as parameters. An arm that only goes on to a join with them is that jump, and makes no join; any other becomes a join, given the parameters it reads and the parts. None when a part's place is bound twice in the arm. |
+| `way made` | 160 | The join of way i: each parameter at a place of the way (`WayPlace`), given in its code to the place the code reads. |
+| `bound twice` | 165 | — |
+| `parts read of` | 171 | The parts of p an arm reads, each number once, in the order met; none where the arm chooses on p again, as each of its parts is then of the constructor that choice finds. |
+| `choice atoms` | 176 | — |
+| `part read of` | 180 | — |
+| `taken by jump` | 186 | The shapes a value built in view has: the parts of a constructor, of a tuple. |
+| `part once` | 192 | — |
+| `parts taken out` | 199 | An arm with the reads of the given parts taken out: a part read at its own place is the parameter, and any other read of it is that parameter. |
+| `choice left` | 208 | The choice a join keeps: each arm reads its parts of p and goes to its way. |
+| `way for rest` | 214 | — |
+| `way gone` | 218 | — |
+| `jump sent` | 223 | A jump, sent to the way of the value it gives when that value is built in view; the way may be a join written as its ways too. |
+| `joins at` | 232 | — |
+| `way of value` | 238 | Where a jump with atoms xs goes, and with what: the way whose arm tests the constructor of the value built, else the way of every other value. None when the value is not built in view, or a part is held otherwise than it was built (`holds count`, as `atom placed`). |
+| `value built at` | 247 | — |
+| `way tested` | 251 | — |
+| `part alike` | 254 | — |
+| `atom sent` | 261 | — |
+| type `TaggedJoin` | 275 | A join given a value taken apart: the number and the place of the parameter, the constructors its choices test, whether one has an arm for every other, the join, and the parts that stand for the value. |
+| type `CtorsHere` | 280 | The constructors the value may have at a place: any, the one of the arm around it, or any but those tested. |
+| type `PartTaken` | 283 | A part read, with the constructors that reach it. |
+| type `Taking` | 287 | What a code does with the parameter: a choice on its constructor, or a part read. |
+| `join tagged` | 292 | The join given its value taken apart, by its first parameter that a jump gives built and its code only takes apart. |
+| `hands slot` | 300 | Whether a jump to l hands on, as its atom j, a slot that may hold no value. |
+| `tagged by` | 305 | None when the parameter is read in any other way, or a part is read where any constructor may be while some are tested. |
+| `takings of` | 315 | Every taking of the parameter in a code. |
+| `reached by` | 322 | What reaches the arm of a constructor. |
+| `reached besides` | 326 | What reaches the arm of every constructor but those of a choice. |
+| `reaches` | 332 | Whether a value of a constructor reaches a place. |
+| `part taking` | 338 | A read of a part, as one. |
+| `choice taking` | 342 | A choice on the parameter, as those of its cases. |
+| `takes others` | 346 | Whether a choice has an arm for every other constructor. |
+| `part owned` | 350 | A part read put among those met, once for the constructors that reach it. |
+| `same slot` | 355 | Whether two parts have one number and one type. |
+| `ctor listed` | 358 | A constructor put among those tested, once. |
+| `slot listed` | 363 | A part put among the slots: one slot for a number and a type. |
+| `tagged params` | 370 | The parameters of the join: those it had but this one; the number of the constructor, when one is tested; one for each slot, each a place of the value's own (`TakenBy p 0`, `slot named`). |
+| `slot named` | 374 | Slot k of the join: a place every value fills (`TakenBy`) when no constructor is tested, else one only some may (`SlotOf`). |
+| `tag given` | 380 | What stands for the constructor; nothing where none is tested. |
+| `taken tagged` | 386 | The code of the join: a part is the parameter of its slot, a choice on the value one on the number. |
+| `test tagged` | 392 | A case of a constructor as the case of its number. |
+| `order in` | 399 | The place of an item in a list; past its end when it is not there: the number of every constructor no choice tests. |
+| `jump tagged` | 409 | A jump to it: of a value built in view its number and atoms; of any other, the value taken apart there. |
+| `when others` | 420 | The arm for the constructors no choice tests, where a choice of the join has one. |
+| `taken at jump` | 427 | The value taken apart at a jump: each part read into a place of its own. |
+| `read at jump` | 434 | One of those reads. |
+| `parts under` | 438 | The parts the code reads of a value of a constructor, one for each slot. |
+| `slot taken` | 441 | A part put among them, once. |
+| `atoms tagged` | 448 | The atoms that stand for the value: its number, and for each slot its part, or no value where its constructor has none. |
+| `slot atom` | 454 | The atom of one slot. |
 
-## `lib/middle/opt/opening.ridgun` (180 lines)
+## `lib/middle/opt/opening.ridgun` (181 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -628,8 +633,8 @@ two or more the value was made in each way and taken apart after the join (FINDI
 | `copy bound` | 125 | — |
 | `copied` | 129 | The body of a function as a copy at a site. |
 | `copy place` | 144 | A place of the copy is under its site; a value nobody reads stays so. |
-| `copy param` | 174 | A parameter of a function copied at a site: its place in the copy, with the same type. |
-| `copy atom` | 178 | A variable reads its place in the copy. |
+| `copy param` | 175 | A parameter of a function copied at a site: its place in the copy, with the same type. |
+| `copy atom` | 179 | A variable reads its place in the copy. |
 
 **Why a function for every element type gets a copy for each kind, and why so (16 R17; 03 §7; 06).** The kind of the elements of a tensor decides the code of every read and write, and 06 says no kind is tested at run time; but in a function written for every element type (`Tensor[V * n]`) the lowering knew no kind, and each read, write and tensor made took the entry of the runtime that reads the element by what the tensor is (`ElemCounted`, a tensor of such a function made as a list of lists). R17 keeps the one fact of a type M needs for this: the type of a tensor in M holds its kind (`TensorOf`), and a kind not known keeps the variable of the signature that stands for it (`ElemCounted (Some k)`). What a variable stands for is said by the call: stage 5 gave each call the types it puts for the variables of its function (05, `Inst`), so stage 7 writes the kinds of those types in the name the call or the function value holds (`ForKinds m ks`; a variable of the caller stays that variable), and the first pass of stage 8 (`kinds written`, instancing) goes from the roots over the names, makes the copy of each function for each set of kinds it is named with, and names in it what it calls for the kinds the copy fixes. A lambda, a packed message and the code of an `idem` function have the variables of the function they are written in, so they take its kinds. A variable no type, element or call of the function reads makes no copy (`kind reads`). The kinds are a table of fixed rows, so the copies are finite. A function that still holds a variable is not opened (`kinds left`): the function it would be opened into may number its own variables alike, and a copy of that function for its kinds would then put a kind on a tensor that is not its own; its copies, which hold none, are opened. A variable whose type is held as a counted value has no kind to put: the function for every type is the code for it, and a tensor of such values is its rows. The walks of a tensor in the runtime library are called with regions and drivers, which carry no type of the program: their kinds are fixed in the rounds of `open calls` from the types of M (`known kinds`). Until 1.1.68.159 that was the rule for every call, and a kind was fixed only by a tensor given or taken back bare: a tensor made for any type inside a list or a record was made as rows of values and read as numbers (FINDINGS E625). Not chosen: reading the type inside the list or the record at the call in M (a field of a record, a parameter of a function value, a message of an agent would each want its clause, and the type of M says none of them); a reader that asks the tensor what it is (06: no kind is tested at run). Not chosen: the kind as a number given beside the type (one fact in two homes, law 3; a copy for each constant has no bound of its own); a field of a function with the kind it gives (an element reads as an `Int`, so the function given to a map says nothing of the kind); the kind read from the tensor at run time in a loop (against 06 and FR-COMP-047 point 14). A value of type `V` alone stays a counted value in the copy, as 03 says nothing else of a type variable is kept: the runtime leaves a word that is no block alone when it counts holders.
 

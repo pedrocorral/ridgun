@@ -109,6 +109,7 @@ fn :: built at Places MAtom => Bool
 -- before that test: neither to the start of its join nor to a jump.
 fn :: may be absent MPlace => Bool
       may be absent (SlotOf _ _) =  True
+      may be absent (WayPlace _ q) =  may be absent q
       may be absent (TakenBy q _) =  may be absent q
       may be absent (Inlined _ q) =  may be absent q
       may be absent _ =  False
@@ -151,14 +152,14 @@ fn :: way built Label [(MPlace, MType)] MPlace Int (Maybe Sym) MBody => Maybe (W
         (list any parts (w => places has bound (pg_place w)) or bound twice parts, code) ->
           | (True, _) => Nothing
           | (False, Jump to xs) => Some (WayTaken test to xs parts, [])
-          | (False, _) => Some (WayTaken test (WayOf l i) ((given map (pt => Var (place of held pt))) :: (parts map (w => Var (pg_place w)))) parts, [way made (WayOf l i) i (given :: (parts map (w => (pg_place w, pg_type w)))) code])
+          | (False, _) => Some (WayTaken test (WayOf l i) ((given map (pt => Var (place of held pt))) :: (parts map (w => Var (pg_place w)))) parts, [way made (WayOf l i) (given :: (parts map (w => (pg_place w, pg_type w)))) code])
 
--- The join of way i: each parameter at a place of the way (`TakenBy`), given in its code to the
+-- The join of a way, at label l: each parameter at a place of the way (`WayPlace`), given in its code to the
 -- place the code reads. The holders are counted by place, and the join reads the same places from
 -- the value: as one place, a parameter would be taken for a part that lives in the value.
-fn :: way made Label Int [(MPlace, MType)] MBody => WayJoin
-      way made l i ps code =
-        taken = ps map (pt => (TakenBy (place of held pt) i, type of held pt))
+fn :: way made Label [(MPlace, MType)] MBody => WayJoin
+      way made l ps code =
+        taken = ps map (pt => (WayPlace l (place of held pt), type of held pt))
         WayJoin l taken ((zipped ps (taken map (pt => Var (place of held pt)))) fold (b pa => param let b pa) code)
 
 fn :: bound twice [PartGiven] => Bool

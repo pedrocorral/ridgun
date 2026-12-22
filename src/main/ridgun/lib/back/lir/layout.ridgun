@@ -25,9 +25,10 @@ import back.lir.lir
 import back.runtime.entries
 
 -- What layout reads of a constructor: the text of its name, its number in the program (`ctor
--- facts`), its number of parts, and the word it is when its type is held as a word (`True`, `False`), and whether its type is
--- mutable (FR-COMP-037: its header says so, `ctor header word`).
-type CtorFact = cf_name: String, cf_place: Int, cf_parts: Int, cf_word: Maybe Int, cf_mutable: Bool
+-- facts`), its number of parts, the word it is when its type is held as a word (`True`, `False`), whether its type is
+-- mutable (FR-COMP-037: its header says so, `ctor header word`), and whether its type is a union with
+-- members, whose values lie as they are (ADR-0039): a value of such a type may be a word.
+type CtorFact = cf_name: String, cf_place: Int, cf_parts: Int, cf_word: Maybe Int, cf_mutable: Bool, cf_bare: Bool
 
 -- What the pool needs: a text, a real, an `Int` outside a word, the block of a constructor with no
 -- part, the name of a constructor.
@@ -530,6 +531,7 @@ fn :: slot aimed FnSlots MPlace => Maybe Int
         | BackLanes _ _ => slot at (fs_slots fs) q
         | BackJoined _ _ => slot at (fs_slots fs) q
         | BackPart _ _ => slot at (fs_slots fs) q
+        | WayPlace _ _ => slot at (fs_slots fs) q
         | TakenBy _ _ => slot at (fs_slots fs) q
         | SlotOf _ _ => slot at (fs_slots fs) q
         | TakenAt _ _ => slot at (fs_slots fs) q
@@ -580,8 +582,9 @@ fn :: reads param FnSlots LOperand => Bool
 -- ── A choice ──
 -- The cases tested in order, each an `If`; when none holds, the case for the rest, or a trap (M says
 -- the cases cover every value). A choice on the constructor of a block reads its header once, first,
--- into a slot of its own, so `read once` can move that read. A choice on the member of a union reads
--- no header first: a value of a union may be a word, so each case tells it by its kind.
+-- into a slot of its own, so `read once` can move that read. A value of a union with members may be
+-- a word, and a constructor of its own says so (`cf_bare`): no header is read first, and each case
+-- tells the value by its kind.
 fn :: switch words LayEnv FnSlots Int MAtom [MCase] (Maybe MBody) => [LStmt] Int
       switch words ly fs n a cases other =
         v = operand of ly fs a
@@ -590,25 +593,13 @@ fn :: switch words LayEnv FnSlots Int MAtom [MCase] (Maybe MBody) => [LStmt] Int
           ([Set n (Load (Fixed EveryValue) (LAddr v 0)), Set (n + 1) (worded ShiftRight (FromSlot n) (Imm (alternative shift)))] :: (first of words tried), second of words tried)
         | otherwise => cased v Nothing n ly fs cases other
 
--- Whether a case tests the constructor of a block: a constructor of a type not held as a word.
+-- Whether a case tests the constructor of a value that is a block whatever it is.
 fn :: reads place LayEnv [MCase] => Bool
-      reads place ly cases =  list any cases (c => block test ly (mcase_test c)) and not (list any cases (c => member test (mcase_test c)))
-
-fn :: member test MTest => Bool
-      member test t =  t ->
-        | OnMember _ => True
-        | OnCtor _ => False
-        | OnInt _ => False
-        | OnReal _ => False
-        | OnText _ => False
-        | OnRaw _ => False
-        | OnBool _ => False
-        | OnEmpty _ => False
-        | OnRank _ _ => False
+      reads place ly cases =  list any cases (c => block test ly (mcase_test c))
 
 fn :: block test LayEnv MTest => Bool
       block test ly t =  t ->
-        | OnCtor s => single word ((ly_ctor ly) s) == Nothing
+        | OnCtor s => single word ((ly_ctor ly) s) == Nothing and not (ctor bare ((ly_ctor ly) s))
         | OnInt _ => False
         | OnReal _ => False
         | OnText _ => False
@@ -623,23 +614,23 @@ fn :: cased LOperand (Maybe Int) Int LayEnv FnSlots [MCase] (Maybe MBody) => [LS
         | Some b => node words ly fs n b
         | Nothing => ([Trap 1], n)
       cased v place n ly fs (c:rest) other =
-        tried = case test ly fs place n v c
+        tried = case test ly fs n v c
         arm = node words ly fs (second of words tried) (mcase_body c)
         others = cased v place (second of words arm) ly fs rest other
         ((first of words tried) :: [If (case cond ly fs v place (mcase_test c) n) (first of words arm) (first of words others)], second of words others)
 
 -- The words a test needs before its `If`: a text or a real asked of the runtime, the rank of a tensor
--- read in place, the length of a list read, the kind of a member told; a constructor of a block where no header was read
--- first is told as a member is.
-fn :: case test LayEnv FnSlots (Maybe Int) Int LOperand MCase => [LStmt] Int
-      case test ly fs place n v c =  (mcase_test c) ->
+-- read in place, the length of a list read, the kind of a member told; a constructor of a union with
+-- members is told as a member is.
+fn :: case test LayEnv FnSlots Int LOperand MCase => [LStmt] Int
+      case test ly fs n v c =  (mcase_test c) ->
         | OnText t => ([CallRt (entry number EqualValues) [v, operand of ly fs (Text t)] (Some n)], n + 1)
         | OnRaw t => ([CallRt (entry number EqualValues) [v, operand of ly fs (Raw t)] (Some n)], n + 1)
         | OnReal r => ([CallRt (entry number EqualValues) [v, operand of ly fs (Fraction r)] (Some n)], n + 1)
         | OnRank _ e => (rank found fs v e n, n + 7)
         | OnEmpty _ => (list length EveryValue v n, n + 2)
         | OnMember k => (told words ly v k n (n + 1), n + 2)
-        | OnCtor s and place == Nothing and single word ((ly_ctor ly) s) == Nothing => (told words ly v (KindCtors [s]) n (n + 1), n + 2)
+        | OnCtor s and ctor bare ((ly_ctor ly) s) => (told words ly v (KindCtors [s]) n (n + 1), n + 2)
         | OnCtor _ => ([], n)
         | OnInt _ => ([], n)
         | OnBool _ => ([], n)
@@ -853,6 +844,12 @@ fn :: make words LayEnv FnSlots Int Sym [MAtom] (Maybe Int) => [LStmt] Int
         | (Some w, _) => (set to dst (Plain (Imm w)), n)
         | (Nothing, []) => (set to dst (Plain (AddrOf (ctor entry ly s))), n)
         | (Nothing, _) => block words n (ctor header ly s) [(ctor name offset, AddrOf (name entry ly s))] (ctor words (list len xs)) (k => ctor part offset k) (words of atoms ly fs xs) dst
+
+-- Whether a constructor is of a union with members, whose values may be words.
+fn :: ctor bare (Maybe CtorFact) => Bool
+      ctor bare known =  known ->
+        | Some f => cf_bare f
+        | Nothing => False
 
 -- The word of a constructor held as a word; none for one of a block.
 fn :: single word (Maybe CtorFact) => Maybe Int

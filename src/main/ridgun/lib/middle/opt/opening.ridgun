@@ -165,6 +165,7 @@ fn :: copy place Copy MPlace => MPlace
         | BackLanes _ _ => Inlined (cp_site c) q
         | BackJoined _ _ => Inlined (cp_site c) q
         | BackPart _ _ => Inlined (cp_site c) q
+        | WayPlace _ _ => Inlined (cp_site c) q
         | TakenBy _ _ => Inlined (cp_site c) q
         | SlotOf _ _ => Inlined (cp_site c) q
         | TakenAt _ _ => Inlined (cp_site c) q

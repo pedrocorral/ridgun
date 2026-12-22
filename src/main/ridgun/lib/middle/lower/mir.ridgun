@@ -47,14 +47,15 @@ import front.check.matrix
 -- back when it gives several groups (`BackJoined q j`), and the tensor part j is made into
 -- (`BackPart q j`); what a function returns is at the place `Returned`, one on each path, as of a
 -- call there. Part j of the region at parameter p of a copy made for its form, a parameter of the copy
--- (`RegionPart p j`: part 0 the tensor, then the parts of the axes in order, 16 R16). What way i of a
--- join written as its ways takes for the place q its code reads (`TakenBy q i`: stage 8,
--- `joins parted`): a place of its own, since the join reads q beside it. A join given the value at p
+-- (`RegionPart p j`: part 0 the tensor, then the parts of the axes in order, 16 R16). What the way
+-- at label l of a join written as its ways takes for the place q its code reads (`WayPlace l q`: stage 8,
+-- `joins parted`): a place of its own, since the join reads q beside it, and of that way alone, since
+-- a way may stand inside a way of another join that takes the same q. A join given the value at p
 -- taken apart (stage 8, `join tagged`) takes the number of its constructor at `TakenBy p 0`, and its
 -- parts at `TakenBy p k` when every value has them, else at `SlotOf p k`: a slot only some
 -- constructors fill, whose value is read where the number says it is there. Part k read at a jump to
 -- that join, before it, is at `TakenAt p k`.
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | TakenBy MPlace Int | SlotOf MPlace Int | TakenAt MPlace Int
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | WayPlace Label MPlace | TakenBy MPlace Int | SlotOf MPlace Int | TakenAt MPlace Int
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -368,6 +369,7 @@ fn :: mplace key MPlace => Int
         | BackLanes q j => hashed [20, mplace key q, j]
         | BackJoined q j => hashed [21, mplace key q, j]
         | BackPart q j => hashed [22, mplace key q, j]
+        | WayPlace l q => hashed [32, label key l, mplace key q]
         | TakenBy q i => hashed [29, mplace key q, i]
         | SlotOf q k => hashed [30, mplace key q, k]
         | TakenAt q k => hashed [31, mplace key q, k]
@@ -953,6 +955,7 @@ fn :: mplace text MPlace => String
       mplace text (BackLanes q j) =  "back{j}({mplace text q})"
       mplace text (BackJoined q j) =  "joined{j}({mplace text q})"
       mplace text (BackPart q j) =  "part{j}({mplace text q})"
+      mplace text (WayPlace l q) =  "{label text l}.{mplace text q}"
       mplace text (TakenBy q i) =  "way{i}({mplace text q})"
       mplace text (SlotOf q k) =  "slot{k}({mplace text q})"
       mplace text (TakenAt q k) =  "taken{k}({mplace text q})"

@@ -1,0 +1,26 @@
+-- @tests TS-COMP-070
+-- aspect: memory
+-- case: a record that several calls in a row hand back whole or make anew is let go at each turn of a loop of three million
+-- source: tests/cases/records
+-- max-rss-mb: 60
+-- expect-output:
+--   4500000 4491018
+
+type Pos = pos_x: Int, pos_y: Int
+
+fn :: moved Pos Int => Pos
+      moved p k =
+        | k % 2 == 0 => p
+        | otherwise => Pos ((pos_x p) + 1) ((pos_y p) + k % 2)
+
+fn :: walked Int Pos Int => (Int, Int)
+      walked 0 p t =  (t + (pos_x p), pos_y p)
+      walked k p t =
+        q = moved (moved (moved p k) (k + 1)) (k + 1)
+        | (pos_x q) > 1000 => walked (k - 1) (Pos 0 (pos_y p)) (t + (pos_x q))
+        | otherwise => walked (k - 1) q t
+
+fn :: main => ()
+      main =
+        a, b = walked 3000000 (Pos 0 0) 0
+        echo "{a} {b}"

@@ -1,0 +1,42 @@
+-- @tests TS-COMP-070
+-- aspect: result
+-- case: a function over a union whose clauses name a constructor of its own, or one member, and then all the rest, takes a value of every member as it lies: a small Int, an Int past 63 bits, a truth value, a text and a Real
+-- source: tests/cases/adts
+-- expect-output:
+--   0 1 1 1 1 1 1
+--   9 9 9 9 7 9 9
+--   1 0 2 2 2 2 2
+--   0 1 1 2
+
+type Val = Nil | Int | Bool | String | Real | Pair Int Int
+
+fn :: size Val => Int
+      size Nil =  0
+      size _ =  1
+
+fn :: texts Val => Int
+      texts (String _) =  7
+      texts _ =  9
+
+fn :: paired Val Val => Int
+      paired Nil Nil =  1
+      paired Nil _ =  0
+      paired _ _ =  2
+
+fn :: parts Val => Int
+      parts Nil =  0
+      parts (Pair _ _) =  2
+      parts _ =  1
+
+fn :: all => [Val]
+      all =  [Nil, Int 7, Int 9223372036854775807, Bool True, String "a", Real 2.5, Pair 1 2]
+
+fn :: line [Int] => String
+      line xs =  str join (xs map (x => int to str x)) " "
+
+fn :: main => ()
+      main =
+        echo (line (all map (v => size v)))
+        echo (line (all map (v => texts v)))
+        echo (line ([(paired Nil Nil), (paired Nil (Int 1))] :: ((list drop all 2) map (v => paired v Nil))))
+        echo (line [parts Nil, parts (Int 7), parts (Bool False), parts (Pair 3 4)])

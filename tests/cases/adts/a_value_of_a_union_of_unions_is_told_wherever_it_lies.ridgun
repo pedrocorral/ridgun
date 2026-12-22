@@ -1,0 +1,41 @@
+-- @tests TS-COMP-070
+-- aspect: context
+-- case: a value of a member of a union is told from the constructors of the union when it is an element of a list, a part of a record, an argument of a function value, the value of a union inside another union, and in the step of an agent
+-- source: tests/cases/adts
+-- expect-output:
+--   1 0 1
+--   1
+--   3 2 1 1
+--   1 0
+
+type Val = Nil | Int | Text String
+
+type Cell = Gone | Val
+
+type Row = row_name: String, row_val: Val
+
+fn :: size Val => Int
+      size Nil =  0
+      size _ =  1
+
+fn :: held Cell => Int
+      held Gone =  3
+      held (Val Nil) =  2
+      held _ =  1
+
+fn :: over (Val => Int) Val => Int
+      over f v =  f v
+
+fn :: line [Int] => String
+      line xs =  str join (xs map (x => int to str x)) " "
+
+fn :: main => ()
+      main =
+        echo (line ([Int 5, Nil, Text "a"] map (v => size v)))
+        r = Row "a" (Int 5)
+        echo (over (size) (row_val r))
+        echo (line [held Gone, held (Val Nil), held (Val (Int 8)), held (Val (Text "b"))])
+        ag = agent size
+        a = ask (Int 3) to ag
+        b = ask Nil to ag
+        echo (line [a, b])
