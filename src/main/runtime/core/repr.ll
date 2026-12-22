@@ -18,7 +18,10 @@ define i64 @rg_repr_parts_shift() alwaysinline { ret i64 8 }
 define i64 @rg_repr_alternative_shift() alwaysinline { ret i64 32 }
 define i64 @rg_repr_mutable_shift() alwaysinline { ret i64 31 }
 define i64 @rg_repr_immortal_bit() alwaysinline { ret i64 4611686018427387904 }
-define i64 @rg_repr_ctor_name_offset() alwaysinline { ret i64 8 }
+define i64 @rg_repr_ctor_form_offset() alwaysinline { ret i64 8 }
+define i64 @rg_repr_form_name_offset() alwaysinline { ret i64 0 }
+define i64 @rg_repr_form_count_offset() alwaysinline { ret i64 8 }
+define i64 @rg_repr_form_marks_offset() alwaysinline { ret i64 16 }
 define i64 @rg_repr_ctor_parts_offset() alwaysinline { ret i64 16 }
 define i64 @rg_repr_tuple_parts_offset() alwaysinline { ret i64 8 }
 define i64 @rg_repr_closure_code_offset() alwaysinline { ret i64 8 }
@@ -33,72 +36,118 @@ define i64 @rg_repr_record_self_offset() alwaysinline { ret i64 336 }
 define i64 @rg_repr_record_features_offset() alwaysinline { ret i64 352 }
 
 @rg_name_Linux = constant <{ i64, i64, i64, [5 x i8] }> <{ i64 4611686018427387904, i64 1, i64 5, [5 x i8] c"Linux" }>, align 8
+@rg_form_Linux = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Linux() alwaysinline { ret i64 8589934596 }
-define i64 @rg_ctor_name_Linux() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Linux, i64 8) to i64) }
+define i64 @rg_ctor_form_Linux() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Linux to i64) }
 @rg_alone_Linux = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 8589934596, i64 0 }>, align 8
 define i64 @rg_ctor_alone_Linux() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Linux, i64 8) to i64) }
 @rg_name_MacOS = constant <{ i64, i64, i64, [5 x i8] }> <{ i64 4611686018427387904, i64 1, i64 5, [5 x i8] c"MacOS" }>, align 8
+@rg_form_MacOS = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_MacOS() alwaysinline { ret i64 12884901892 }
-define i64 @rg_ctor_name_MacOS() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_MacOS, i64 8) to i64) }
+define i64 @rg_ctor_form_MacOS() alwaysinline { ret i64 ptrtoint (ptr @rg_form_MacOS to i64) }
 @rg_alone_MacOS = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 12884901892, i64 0 }>, align 8
 define i64 @rg_ctor_alone_MacOS() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_MacOS, i64 8) to i64) }
 @rg_name_Windows = constant <{ i64, i64, i64, [7 x i8] }> <{ i64 4611686018427387904, i64 1, i64 7, [7 x i8] c"Windows" }>, align 8
+@rg_form_Windows = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Windows() alwaysinline { ret i64 17179869188 }
-define i64 @rg_ctor_name_Windows() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Windows, i64 8) to i64) }
+define i64 @rg_ctor_form_Windows() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Windows to i64) }
 @rg_alone_Windows = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 17179869188, i64 0 }>, align 8
 define i64 @rg_ctor_alone_Windows() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Windows, i64 8) to i64) }
 @rg_name_Wasi = constant <{ i64, i64, i64, [4 x i8] }> <{ i64 4611686018427387904, i64 1, i64 4, [4 x i8] c"Wasi" }>, align 8
+@rg_form_Wasi = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Wasi() alwaysinline { ret i64 21474836484 }
-define i64 @rg_ctor_name_Wasi() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Wasi, i64 8) to i64) }
+define i64 @rg_ctor_form_Wasi() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Wasi to i64) }
 @rg_alone_Wasi = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 21474836484, i64 0 }>, align 8
 define i64 @rg_ctor_alone_Wasi() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Wasi, i64 8) to i64) }
 @rg_name_X86_64 = constant <{ i64, i64, i64, [6 x i8] }> <{ i64 4611686018427387904, i64 1, i64 6, [6 x i8] c"X86_64" }>, align 8
+@rg_form_X86_64 = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_X86_64() alwaysinline { ret i64 25769803780 }
-define i64 @rg_ctor_name_X86_64() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_X86_64, i64 8) to i64) }
+define i64 @rg_ctor_form_X86_64() alwaysinline { ret i64 ptrtoint (ptr @rg_form_X86_64 to i64) }
 @rg_alone_X86_64 = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 25769803780, i64 0 }>, align 8
 define i64 @rg_ctor_alone_X86_64() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_X86_64, i64 8) to i64) }
 @rg_name_Arm64 = constant <{ i64, i64, i64, [5 x i8] }> <{ i64 4611686018427387904, i64 1, i64 5, [5 x i8] c"Arm64" }>, align 8
+@rg_form_Arm64 = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Arm64() alwaysinline { ret i64 30064771076 }
-define i64 @rg_ctor_name_Arm64() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Arm64, i64 8) to i64) }
+define i64 @rg_ctor_form_Arm64() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Arm64 to i64) }
 @rg_alone_Arm64 = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 30064771076, i64 0 }>, align 8
 define i64 @rg_ctor_alone_Arm64() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Arm64, i64 8) to i64) }
 @rg_name_Wasm32 = constant <{ i64, i64, i64, [6 x i8] }> <{ i64 4611686018427387904, i64 1, i64 6, [6 x i8] c"Wasm32" }>, align 8
+@rg_form_Wasm32 = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Wasm32() alwaysinline { ret i64 34359738372 }
-define i64 @rg_ctor_name_Wasm32() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Wasm32, i64 8) to i64) }
+define i64 @rg_ctor_form_Wasm32() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Wasm32 to i64) }
 @rg_alone_Wasm32 = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 34359738372, i64 0 }>, align 8
 define i64 @rg_ctor_alone_Wasm32() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Wasm32, i64 8) to i64) }
 @rg_name_Nothing = constant <{ i64, i64, i64, [7 x i8] }> <{ i64 4611686018427387904, i64 1, i64 7, [7 x i8] c"Nothing" }>, align 8
+@rg_form_Nothing = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Nothing() alwaysinline { ret i64 38654705668 }
-define i64 @rg_ctor_name_Nothing() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Nothing, i64 8) to i64) }
+define i64 @rg_ctor_form_Nothing() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Nothing to i64) }
 @rg_alone_Nothing = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 38654705668, i64 0 }>, align 8
 define i64 @rg_ctor_alone_Nothing() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Nothing, i64 8) to i64) }
 @rg_name_Some = constant <{ i64, i64, i64, [4 x i8] }> <{ i64 4611686018427387904, i64 1, i64 4, [4 x i8] c"Some" }>, align 8
+@rg_form_Some = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Some() alwaysinline { ret i64 42949673220 }
-define i64 @rg_ctor_name_Some() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Some, i64 8) to i64) }
+define i64 @rg_ctor_form_Some() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Some to i64) }
 @rg_name_Ok = constant <{ i64, i64, i64, [2 x i8] }> <{ i64 4611686018427387904, i64 1, i64 2, [2 x i8] c"Ok" }>, align 8
+@rg_form_Ok = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Ok() alwaysinline { ret i64 47244640516 }
-define i64 @rg_ctor_name_Ok() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Ok, i64 8) to i64) }
+define i64 @rg_ctor_form_Ok() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Ok to i64) }
 @rg_name_Err = constant <{ i64, i64, i64, [3 x i8] }> <{ i64 4611686018427387904, i64 1, i64 3, [3 x i8] c"Err" }>, align 8
+@rg_form_Err = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Err() alwaysinline { ret i64 51539607812 }
-define i64 @rg_ctor_name_Err() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Err, i64 8) to i64) }
+define i64 @rg_ctor_form_Err() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Err to i64) }
 @rg_name_Timeout = constant <{ i64, i64, i64, [7 x i8] }> <{ i64 4611686018427387904, i64 1, i64 7, [7 x i8] c"Timeout" }>, align 8
+@rg_form_Timeout = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Timeout() alwaysinline { ret i64 55834574852 }
-define i64 @rg_ctor_name_Timeout() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Timeout, i64 8) to i64) }
+define i64 @rg_ctor_form_Timeout() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Timeout to i64) }
 @rg_alone_Timeout = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 55834574852, i64 0 }>, align 8
 define i64 @rg_ctor_alone_Timeout() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Timeout, i64 8) to i64) }
 @rg_name_Tensor = constant <{ i64, i64, i64, [6 x i8] }> <{ i64 4611686018427387904, i64 1, i64 6, [6 x i8] c"Tensor" }>, align 8
+@rg_form_Tensor = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
 define i64 @rg_ctor_Tensor() alwaysinline { ret i64 64424509700 }
-define i64 @rg_ctor_name_Tensor() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Tensor, i64 8) to i64) }
+define i64 @rg_ctor_form_Tensor() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Tensor to i64) }
+@rg_name_PraAgent = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraAgent" }>, align 8
+@rg_form_PraAgent = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
+define i64 @rg_ctor_PraAgent() alwaysinline { ret i64 68719479044 }
+define i64 @rg_ctor_form_PraAgent() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraAgent to i64) }
+@rg_name_PraCount = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraCount" }>, align 8
+@rg_form_PraCount = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
+define i64 @rg_ctor_PraCount() alwaysinline { ret i64 73014445572 }
+define i64 @rg_ctor_form_PraCount() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraCount to i64) }
+@rg_name_PraSent = constant <{ i64, i64, i64, [7 x i8] }> <{ i64 4611686018427387904, i64 1, i64 7, [7 x i8] c"PraSent" }>, align 8
+@rg_form_PraSent = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
+define i64 @rg_ctor_PraSent() alwaysinline { ret i64 77309411588 }
+define i64 @rg_ctor_form_PraSent() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraSent to i64) }
+@rg_name_PraAsked = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraAsked" }>, align 8
+@rg_form_PraAsked = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
+define i64 @rg_ctor_PraAsked() alwaysinline { ret i64 81604379140 }
+define i64 @rg_ctor_form_PraAsked() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraAsked to i64) }
 
 define void @rg_repr_init() {
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Linux, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_Linux, i64 16), align 8
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_MacOS, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_MacOS, i64 16), align 8
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Windows, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_Windows, i64 16), align 8
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Wasi, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_Wasi, i64 16), align 8
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_X86_64, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_X86_64, i64 16), align 8
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Arm64, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_Arm64, i64 16), align 8
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Wasm32, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_Wasm32, i64 16), align 8
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Nothing, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_Nothing, i64 16), align 8
-  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Timeout, i64 8) to i64), ptr getelementptr (i8, ptr @rg_alone_Timeout, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Linux, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Linux, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_Linux to i64), ptr getelementptr (i8, ptr @rg_alone_Linux, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_MacOS, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_MacOS, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_MacOS to i64), ptr getelementptr (i8, ptr @rg_alone_MacOS, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Windows, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Windows, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_Windows to i64), ptr getelementptr (i8, ptr @rg_alone_Windows, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Wasi, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Wasi, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_Wasi to i64), ptr getelementptr (i8, ptr @rg_alone_Wasi, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_X86_64, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_X86_64, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_X86_64 to i64), ptr getelementptr (i8, ptr @rg_alone_X86_64, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Arm64, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Arm64, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_Arm64 to i64), ptr getelementptr (i8, ptr @rg_alone_Arm64, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Wasm32, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Wasm32, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_Wasm32 to i64), ptr getelementptr (i8, ptr @rg_alone_Wasm32, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Nothing, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Nothing, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_Nothing to i64), ptr getelementptr (i8, ptr @rg_alone_Nothing, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Some, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Some, i64 0), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Ok, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Ok, i64 0), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Err, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Err, i64 0), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Timeout, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Timeout, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_Timeout to i64), ptr getelementptr (i8, ptr @rg_alone_Timeout, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Tensor, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Tensor, i64 0), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_PraAgent, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_PraAgent, i64 0), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_PraCount, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_PraCount, i64 0), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_PraSent, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_PraSent, i64 0), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_PraAsked, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_PraAsked, i64 0), align 8
   ret void
 }

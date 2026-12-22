@@ -8,90 +8,92 @@ Stage 11 for wasm32 (FR-COMP-026): the module of the program is the module of th
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `WasmSection` | 26 | A section of a module: its id, the number every section starts with (the count of a vector, the length of the name of a custom section, the index of the start, the count of the data), and the bytes after that number. |
-| type `WasmModule` | 29 | What the writer gives: the bytes of the module, or every fault that stops it. |
-| type `Leb` | 37 | A number read: its value and the place after it. |
-| type `NameAt` | 40 | A name read: its text and the place after it. |
-| `byte at` | 43 | The byte at a place, when the bytes reach it. |
-| `read uleb` | 49 | An unsigned LEB128 number of 32 bits at a place: at most five bytes. |
-| `uleb from` | 52 | The bytes of an unsigned number from a place, seven bits each. |
-| `read sleb` | 60 | A signed LEB128 number of 32 bits at a place: at most five bytes. |
-| `sleb from` | 63 | The bytes of a signed number from a place, the sign from bit 6 of the last. |
-| `leb skipped` | 72 | The place after a LEB128 number of at most `left` bytes whose value is not needed. |
-| `end of leb` | 80 | The place after a number, when it was read. |
-| `ended at` | 86 | The place after the `end` of a constant expression, when the byte at a place is `end`. |
-| `ended past` | 92 | — |
-| `end inside` | 98 | A place, when the bytes reach up to it. |
-| type `SectionsRead` | 106 | The sections of a module, or why they cannot be read: a module whose first bytes are not those of WebAssembly 1, that ends before the bytes a section names, or whose section does not start with its number, is said; every later read is inside the bytes of one section. |
-| `module sections` | 108 | The sections of a module, or none when its first bytes are not those of WebAssembly 1. |
-| `sections read from` | 114 | Every section of a module from a place, in order. Linear in the bytes. |
-| `section sized` | 120 | — |
-| `section headed` | 126 | — |
-| `section of id` | 131 | The section of an id, or none. |
-| `vector count` | 138 | The count of a section that is a vector, and its items as bytes; a module without the section has none of its items. |
-| `vector items` | 143 | The items of a section that is a vector, after its count. |
-| `read name` | 149 | A name: its length, then its bytes. |
-| type `Limits` | 156 | Limits: their flag, the least, the most when bit 0 of the flag is set, and the place after them. |
-| `limits at` | 158 | — |
-| `limits topped` | 165 | — |
-| `limits ended` | 170 | — |
-| `limits bytes` | 176 | The bytes of limits. |
-| `imported of` | 183 | How many imports of a kind (0 function, 1 table, 2 memory, 3 global) a module has: these come first in the indexes of that kind. |
-| `same kind` | 190 | 1 when two kinds are the same, else 0. |
-| `import read` | 197 | An import: the name of its module, its own name, its kind, its description; its kind and the place after it. |
-| `field read` | 202 | — |
-| `kind read` | 207 | — |
-| `paired with` | 212 | — |
-| `import end` | 219 | The place after the description of an import: a function (its type), a table (its kind and limits), a memory (limits), a global (its type and whether it changes), a tag (a flag and type). |
-| type `Export` | 229 | The exports: each name, with its kind and its index. |
-| `exports of` | 231 | The exports of a module, each name with its kind and index. |
-| `export read` | 238 | — |
-| `globals of` | 246 | The value of each global the module defines whose start is `i32.const` and `end`, by its index after the imported globals; every other global is passed over by its constant expression. |
-| `global read` | 254 | — |
-| `global passed` | 259 | — |
-| `const end` | 266 | The place after a constant expression of one instruction and `end`: `f32.const`, `f64.const`, `ref.null`, and `i64.const`, `global.get`, `ref.func` with their number. Any other is not read. |
-| type `WasmRuntime` | 279 | What the module of the runtime offers: how many types and functions it has, the kind and the limits of its table (its least is the places it has), the limits of its memory, its exports, and the value of each global that starts as `i32.const`. |
-| type `RuntimeRead` | 283 | What the module of the runtime offers, or why it cannot take a program: it must define one table of functions and one memory, and every part read must be there. |
-| `runtime of` | 285 | What the module of the runtime offers: how many types, functions and places of the table it has, its memory, its exports and the values of its globals. |
-| `runtime limited` | 294 | — |
-| `runtime listed` | 303 | — |
-| `runtime short` | 309 | — |
-| `exported fn` | 314 | The index of a function the runtime exports, by its name: the runtime gives `rg_wasm_run`, which sets it up, runs the program and waits for the work offered; the module exports it as `ridgun_main`. |
-| `exported global index` | 321 | The index of a global the runtime exports. |
-| `exported global` | 321 | The value of a global the runtime exports by a name: the address of its datum. |
-| `data places` | 337 | The data of the program from an address: each entry at a multiple of 8, by its symbol. |
-| `data placed from` | 340 | The address of one more entry of the pool. |
-| `data size` | 346 | The bytes of an entry of the pool. |
-| `data bytes` | 350 | The bytes of the data from an address, each word given its value. |
-| `word value` | 359 | The value of a word of the pool: a number, or the value of a symbol and a number added. |
-| `data missing` | 365 | Every symbol a word of the data names that the module does not have. |
-| `word missing` | 368 | The fault of a word of the pool that names a symbol the module does not have. |
-| `fn type` | 375 | The type of a function of n words: n i64, one i64. |
-| `data segment` | 379 | An active segment of data at an address. |
-| `export entry` | 382 | One export of a function. |
-| `module of program` | 386 | The module of the program: the runtime, its functions, the start, the data, and the two words. |
-| `module read` | 391 | — |
-| `module made` | 396 | The module of the program when the runtime exports the three words it needs, else the fault. |
-| `unexported` | 401 | — |
-| `module laid` | 404 | The module of the program: the functions after the runtime's, the types, the places of the table, the data at the start of the heap and the two words; every fault said. Linear in the program and the runtime. |
-| `runtime fn added` | 427 | A function the runtime exports added to the functions by symbol. |
-| `widest arity` | 433 | The most words a function takes or a call through a function value gives. |
-| `ptr call words` | 436 | The words a call through a function value takes. |
-| `wider of` | 456 | The larger of two numbers. |
-| `fn fault` | 461 | The fault of a function written, or none. |
-| `table fault` | 466 | The fault of a table that cannot hold the functions of the program. |
-| `memory fault` | 472 | — |
-| `pages for` | 479 | The pages of 64 KiB the memory starts with: enough for the data of the program. |
-| type `Additions` | 486 | What the program adds: the widest arity of its types, its functions, the words of each, how many it has, the first place of its table, the index of its start, its segments of data, the pages. |
-| `bytes of module` | 492 | The sections of the runtime in their order, each with what the program adds. A section the program adds to and the runtime has none of is made empty first, at its place in the order. |
-| `section encoded` | 497 | A section as bytes: its id, its size, its bytes. |
-| `section rank` | 504 | The order of the sections: type, import, function, table, memory, global, export, start, element, data count, code, data; a section of names (0) stays where it is. |
-| `section ensured` | 511 | The sections with one of an id, made empty at its place in the order when the runtime has none. |
-| `section put` | 516 | A section put before the first of a later rank. |
-| `element segment` | 523 | The places in the table of the functions of the program, after the runtime's. |
-| `vector added` | 527 | A vector of the runtime with items added after its own. |
-| `section added` | 530 | A section of the runtime with what the program adds to it. |
-| `code entry` | 544 | The body of a function as an entry of the code section: its size, then its bytes. |
-| `limits least` | 550 | Limits with their least set: the pages or places a program needs, never fewer than the runtime's. |
+| type `WasmSection` | 27 | A section of a module: its id, the number every section starts with (the count of a vector, the length of the name of a custom section, the index of the start, the count of the data), and the bytes after that number. |
+| type `WasmModule` | 30 | What the writer gives: the bytes of the module, or every fault that stops it. |
+| type `Leb` | 38 | A number read: its value and the place after it. |
+| type `NameAt` | 41 | A name read: its text and the place after it. |
+| `byte at` | 44 | The byte at a place, when the bytes reach it. |
+| `read uleb` | 50 | An unsigned LEB128 number of 32 bits at a place: at most five bytes. |
+| `uleb from` | 53 | The bytes of an unsigned number from a place, seven bits each. |
+| `read sleb` | 61 | A signed LEB128 number of 32 bits at a place: at most five bytes. |
+| `sleb from` | 64 | The bytes of a signed number from a place, the sign from bit 6 of the last. |
+| `leb skipped` | 73 | The place after a LEB128 number of at most `left` bytes whose value is not needed. |
+| `end of leb` | 81 | The place after a number, when it was read. |
+| `ended at` | 87 | The place after the `end` of a constant expression, when the byte at a place is `end`. |
+| `ended past` | 93 | — |
+| `end inside` | 99 | A place, when the bytes reach up to it. |
+| type `SectionsRead` | 107 | The sections of a module, or why they cannot be read: a module whose first bytes are not those of WebAssembly 1, that ends before the bytes a section names, or whose section does not start with its number, is said; every later read is inside the bytes of one section. |
+| `module sections` | 109 | The sections of a module, or none when its first bytes are not those of WebAssembly 1. |
+| `sections read from` | 115 | Every section of a module from a place, in order. Linear in the bytes. |
+| `section sized` | 121 | — |
+| `section headed` | 127 | — |
+| `section of id` | 132 | The section of an id, or none. |
+| `vector count` | 139 | The count of a section that is a vector, and its items as bytes; a module without the section has none of its items. |
+| `vector items` | 144 | The items of a section that is a vector, after its count. |
+| `read name` | 150 | A name: its length, then its bytes. |
+| type `Limits` | 157 | Limits: their flag, the least, the most when bit 0 of the flag is set, and the place after them. |
+| `limits at` | 159 | — |
+| `limits topped` | 166 | — |
+| `limits ended` | 171 | — |
+| `limits bytes` | 177 | The bytes of limits. |
+| `imported of` | 184 | How many imports of a kind (0 function, 1 table, 2 memory, 3 global) a module has: these come first in the indexes of that kind. |
+| `same kind` | 191 | 1 when two kinds are the same, else 0. |
+| `import read` | 198 | An import: the name of its module, its own name, its kind, its description; its kind and the place after it. |
+| `field read` | 203 | — |
+| `kind read` | 208 | — |
+| `paired with` | 213 | — |
+| `import end` | 220 | The place after the description of an import: a function (its type), a table (its kind and limits), a memory (limits), a global (its type and whether it changes), a tag (a flag and type). |
+| type `Export` | 230 | The exports: each name, with its kind and its index. |
+| `exports of` | 232 | The exports of a module, each name with its kind and index. |
+| `export read` | 239 | — |
+| `globals of` | 247 | The value of each global the module defines whose start is `i32.const` and `end`, by its index after the imported globals; every other global is passed over by its constant expression. |
+| `global read` | 255 | — |
+| `global passed` | 260 | — |
+| `const end` | 267 | The place after a constant expression of one instruction and `end`: `f32.const`, `f64.const`, `ref.null`, and `i64.const`, `global.get`, `ref.func` with their number. Any other is not read. |
+| type `WasmRuntime` | 280 | What the module of the runtime offers: how many types and functions it has, the kind and the limits of its table (its least is the places it has), the limits of its memory, its exports, and the value of each global that starts as `i32.const`. |
+| type `RuntimeRead` | 284 | What the module of the runtime offers, or why it cannot take a program: it must define one table of functions and one memory, and every part read must be there. |
+| `runtime of` | 286 | What the module of the runtime offers: how many types, functions and places of the table it has, its memory, its exports and the values of its globals. |
+| `runtime limited` | 295 | — |
+| `runtime listed` | 304 | — |
+| `runtime short` | 310 | — |
+| `exported fn` | 315 | The index of a function the runtime exports, by its name: the runtime gives `rg_wasm_run`, which sets it up, runs the program and waits for the work offered; the module exports it as `ridgun_main`. |
+| `exported global index` | 322 | The index of a global the runtime exports. |
+| `exported global` | 329 | The value of a global the runtime exports by a name: the address of its datum. |
+| `data places` | 338 | The data of the program from an address: each entry at a multiple of 8, by its symbol. |
+| `data placed from` | 341 | The address of one more entry of the pool. |
+| `data size` | 347 | The bytes of an entry of the pool. |
+| `data bytes` | 351 | The bytes of the data from an address, each word given its value. |
+| `word value` | 360 | The value of a word of the pool: a number, or the value of a symbol and a number added. |
+| `data missing` | 366 | Every symbol a word of the data names that the module does not have. |
+| `word missing` | 369 | The fault of a word of the pool that names a symbol the module does not have. |
+| `fn type` | 376 | The type of a function of n words: n i64, one i64. |
+| `data segment` | 380 | An active segment of data at an address. |
+| `export entry` | 383 | One export of a function. |
+| `module of program` | 387 | The module of the program: the runtime, its functions, the start, the data, and the two words. |
+| `module read` | 392 | — |
+| `module made` | 397 | The module of the program when the runtime exports the three words it needs, else the fault. |
+| `unexported` | 402 | — |
+| `module laid` | 405 | The module of the program: the functions after the runtime's, the types, the places of the table, the data at the start of the heap and the two words; every fault said. Linear in the program and the runtime. |
+| `marks rows` | 431 | The words of marks of the functions of the program, a row for each in the order of their places in the table, each of as many words as the longest (common/repr, `kinds row word`). |
+| `marks name` | 434 | — |
+| `runtime fn added` | 437 | A function the runtime exports added to the functions by symbol. |
+| `widest arity` | 443 | The most words a function takes or a call through a function value gives. |
+| `ptr call words` | 446 | The words a call through a function value takes. |
+| `wider of` | 466 | The larger of two numbers. |
+| `fn fault` | 471 | The fault of a function written, or none. |
+| `table fault` | 476 | The fault of a table that cannot hold the functions of the program. |
+| `memory fault` | 482 | — |
+| `pages for` | 489 | The pages of 64 KiB the memory starts with: enough for the data of the program. |
+| type `Additions` | 496 | What the program adds: the widest arity of its types, its functions, the words of each, how many it has, the first place of its table, the index of its start, its segments of data, the pages. |
+| `bytes of module` | 502 | The sections of the runtime in their order, each with what the program adds. A section the program adds to and the runtime has none of is made empty first, at its place in the order. |
+| `section encoded` | 507 | A section as bytes: its id, its size, its bytes. |
+| `section rank` | 514 | The order of the sections: type, import, function, table, memory, global, export, start, element, data count, code, data; a section of names (0) stays where it is. |
+| `section ensured` | 521 | The sections with one of an id, made empty at its place in the order when the runtime has none. |
+| `section put` | 526 | A section put before the first of a later rank. |
+| `element segment` | 533 | The places in the table of the functions of the program, after the runtime's. |
+| `vector added` | 537 | A vector of the runtime with items added after its own. |
+| `section added` | 540 | A section of the runtime with what the program adds to it. |
+| `code entry` | 554 | The body of a function as an entry of the code section: its size, then its bytes. |
+| `limits least` | 560 | Limits with their least set: the pages or places a program needs, never fewer than the runtime's. |
 
 When you change a function, change its row.

@@ -589,57 +589,6 @@ done:
   ret i64 %t
 }
 
-; real_from_bits (v): the Real with the bits of an Int (borrowed); any other
-; value passes, with a holder of its own.
-define i64 @rg_real_of_bits(i64 %v) {
-entry:
-  %low = and i64 %v, 1
-  %t = icmp eq i64 %low, 1
-  br i1 %t, label %tagged, label %z
-tagged:
-  %n = ashr i64 %v, 1
-  br label %box
-z:
-  %zero = icmp eq i64 %v, 0
-  br i1 %zero, label %box, label %h
-h:
-  %num = call i1 @rg_has_tag(i64 %v, i64 0)
-  br i1 %num, label %w, label %pass
-w:
-  %word = call i64 @rg_ld(i64 %v)
-  %isint = icmp eq i64 %word, -9223372036854775808
-  br i1 %isint, label %boxed, label %pass
-boxed:
-  %p = call i64 @rg_w1(i64 %v)
-  br label %box
-box:
-  %bits = phi i64 [ %n, %tagged ], [ 0, %z ], [ %p, %boxed ]
-  %r = call i64 @rg_obj(i64 0, i64 %bits, i64 0)
-  ret i64 %r
-pass:
-  %pc = call i64 @rg_clone(i64 %v)
-  ret i64 %pc
-}
-
-; real_to_bits (v): the Int with the bits of a Real (borrowed); any other
-; value passes, with a holder of its own.
-define i64 @rg_bits_of_real(i64 %v) {
-entry:
-  %num = call i1 @rg_has_tag(i64 %v, i64 0)
-  br i1 %num, label %w, label %pass
-w:
-  %word = call i64 @rg_ld(i64 %v)
-  %isreal = icmp eq i64 %word, 0
-  br i1 %isreal, label %conv, label %pass
-conv:
-  %p = call i64 @rg_w1(i64 %v)
-  %r = call i64 @rg_box_int(i64 %p)
-  ret i64 %r
-pass:
-  %pc = call i64 @rg_clone(i64 %v)
-  ret i64 %pc
-}
-
 ; ── Regions ──────────────────────────────────────────────────
 
 ; `with region q do` body (FR-COMP-002): enter notes how many bytes this

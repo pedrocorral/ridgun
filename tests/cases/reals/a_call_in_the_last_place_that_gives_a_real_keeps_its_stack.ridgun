@@ -1,0 +1,39 @@
+-- @tests TS-COMP-011
+-- aspect: memory, result, targets
+-- case: ten million turns that give a Real, through a function value, through a function for any type and through two functions that call each other, each run in one frame: no call in the last place has anything to do after it
+-- source: docs/compiler/design/03-data.md §7 ("a call never has a crossing"); 16 R17
+-- expect-output:
+--   10000000.0
+--   10000000.5
+--   7.5 seven
+--   10000000.0
+-- max-rss-mb: 16
+-- max-ms: 4000
+
+fn :: through a value (Real => Real) Int Real => Real
+      through a value f 0 x =  f x
+      through a value f n x =  through a value f (n - 1) (f x)
+
+fn :: last value Int (Int => A) => A
+      last value 0 f =  f 0
+      last value n f =  last value (n - 1) f
+
+fn :: ping Int Real => Real
+      ping 0 x =  x
+      ping n x =  pong (n - 1) (x + 1.0)
+
+fn :: pong Int Real => Real
+      pong 0 x =  x
+      pong n x =  ping (n - 1) (x + 1.0)
+
+fn :: counted down (Int Real => Real) Int Real => Real
+      counted down _ 0 x =  x
+      counted down f n x =  counted down f (n - 1) (f n x)
+
+fn :: main => ()
+      main =
+        n = 10000000
+        echo (through a value (x => x + 1.0) (n - 1) 0.0)
+        echo (counted down (_ x => x + 1.0) n 0.5)
+        echo (last value n (_ => 7.5)) (last value n (_ => "seven"))
+        echo (ping n 0.0)

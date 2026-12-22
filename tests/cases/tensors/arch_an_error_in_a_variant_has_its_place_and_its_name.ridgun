@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: an error in a variant of an `arch ::` function has the place of its expression and names the variant of the function as written; up to 1.1.47 it had no place and named the function the compiler writes ("in function 'mix_cpuvariant_v1'")
 -- source: FINDINGS A142, A145; ADR-0034; FR-COMP-034
--- expect-build-error: main.ridgun:9:27 in function 'mix': no declaration of this name takes Tensor[U32 * 4], String and gives _
+-- expect-build-error: main.ridgun:9:27 in function 'mix': no declaration of this name takes Tensor[U32 * 4], String
 
 arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
         mix a b =  a

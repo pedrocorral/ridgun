@@ -22,6 +22,7 @@ import common.compose
 import common.builtins
 import common.repr
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.chosen
 import middle.opt.rounds

@@ -10,12 +10,6 @@
 -- (function, value): in the copy the slot is the function value built again from what it took from
 -- around it, which are parameters, so the identities of M make its uses direct calls. One copy for
 -- each pair, shared by every call; the slots of one symbol are finite, so the copies are.
--- A call that gives a tensor of a known element kind where its callee has a variable for the kind,
--- or takes one back where the callee gives one (16 R17), goes the same way to the copy for the pair
--- (function, kinds): in the copy each such variable is the kind, on the type of every tensor and
--- every element it stood for. The kinds are a table of fixed rows, so these copies are finite too.
--- A call that hands a variable on fixes nothing; in the copy it gives a known kind, and is sent
--- when the copy is walked.
 -- A call that gives a region made in view (16 R16) goes to the copy for the pair (function, forms):
 -- the argument becomes the tensor and the parts of the region, parameters of the copy, which makes
 -- the region again from them at the start of its body, as the copy for a function value builds the
@@ -30,8 +24,8 @@ import common.id
 import common.map
 import common.compose
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
-import middle.opt.instancing
 
 -- How a variable is read: as the function of an application, as the argument of a slot (a
 -- parameter of a function, called or built as a value), or otherwise.
@@ -44,9 +38,8 @@ type Slots = Slots (KeyMap Int [Bool])
 type CopyAsk = ask_callee: MName, ask_fixed: CopyFixes
 
 -- What a call fixes of its callee: the function value a slot is given, with how many values it took
--- (16 R7); the kind each variable of an element kind stands for (16 R17); the form of each region
--- made in view it gives, by the place of its parameter (16 R16).
-type CopyFixes = FixedValue Int MName Int | FixedKinds [(Int, MElem)] | FixedForms [(Int, [AxisWay])]
+-- (16 R7); the form of each region made in view it gives, by the place of its parameter (16 R16).
+type CopyFixes = FixedValue Int MName Int | FixedForms [(Int, [AxisWay])]
 
 -- What the walk of a function finds: its body with each known site sent to its copy, and the
 -- copies those sites ask for.
@@ -235,13 +228,13 @@ fn :: form uses MBody => [(MPlace, ParamUse)]
         | Switch a _ _ => read else [a]
         | Ret a => read else [a]
         | TailCall (Declared m) xs => handed uses m xs 0
-        | TailCall (Through (Var g)) xs => [(g, AppliedHere)] :: (read else xs)
+        | TailCall (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
         | TailCall c xs => read else ((callee atoms c) :: xs)
         | Stop _ => []
 
 fn :: rhs uses MRhs => [(MPlace, ParamUse)]
       rhs uses r =  r ->
-        | Call (Through (Var g)) xs => [(g, AppliedHere)] :: (read else xs)
+        | Call (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
         | Call (Declared m) xs => handed uses m xs 0
         | Closure m xs => handed uses m xs 0
         | Use _ => read else (rhs atoms r)
@@ -251,7 +244,7 @@ fn :: rhs uses MRhs => [(MPlace, ParamUse)]
         | MakeTuple _ => read else (rhs atoms r)
         | MakeList _ => read else (rhs atoms r)
         | PartOf _ _ _ _ => read else (rhs atoms r)
-        | SetPart _ _ _ => read else (rhs atoms r)
+        | SetPart _ _ _ _ => read else (rhs atoms r)
         | TensorRead _ _ _ => read else (rhs atoms r)
         | TensorWrite _ _ _ _ => read else (rhs atoms r)
         | Shape _ _ => read else (rhs atoms r)
@@ -282,31 +275,27 @@ fn :: read place MAtom => [(MPlace, ParamUse)]
 -- One walk of a function with the function values built in view: a call or a value built that gives
 -- a slot one of them goes to its copy.
 fn :: sites sent MProgram Slots MFn => Sent
-      sites sent p s f =  sent walk p s (SiteView MapEmpty (typed places MapEmpty (mfn_params f)) (mfn_result f) MapEmpty) (mfn_body f)
+      sites sent p s f =  sent walk p s (SiteView MapEmpty MapEmpty) (mfn_body f)
 
--- What a walk has in view: the function values built, the types of the places bound, the type of
--- what the function gives (what a call in the last place takes back), and the regions made of every
--- axis of their tensor, with their forms and atoms (the tensor, then the parts).
-type SiteView = sw_built: KeyMap Int [(MPlace, (MName, [MAtom]))], sw_types: KeyMap Int [(MPlace, MType)], sw_result: MType, sw_regions: KeyMap Int [(MPlace, ([AxisWay], [MAtom]))]
-
-fn :: typed places (KeyMap Int [(MPlace, MType)]) [(MPlace, MType)] => KeyMap Int [(MPlace, MType)]
-      typed places m pts =  pts fold (acc pt => put at place acc (first of pair pt) (second of pair pt)) m
+-- What a walk has in view: the function values built, and the regions made of every axis of their
+-- tensor, with their forms and atoms (the tensor, then the parts).
+type SiteView = sw_built: KeyMap Int [(MPlace, (MName, [MAtom]))], sw_regions: KeyMap Int [(MPlace, ([AxisWay], [MAtom]))]
 
 fn :: sent walk MProgram Slots SiteView MBody => Sent
       sent walk p s sv b =  b ->
         | Let q t r rest =>
-          site = rhs sent p s sv t r
-          after = sent walk p s (sv with sw_built = closure seen (sw_built sv) q (sent_rhs site), sw_types = put at place (sw_types sv) q t, sw_regions = region seen (sw_regions sv) q r) rest
+          site = rhs sent p s sv r
+          after = sent walk p s (sv with sw_built = closure seen (sw_built sv) q (sent_rhs site), sw_regions = region seen (sw_regions sv) q r) rest
           Sent (Let q t (sent_rhs site) (sent_body after)) ((sent_rasks site) :: (sent_asks after))
         | Join l ps code rest =>
-          inside = sent walk p s (sv with sw_types = typed places (sw_types sv) ps) code
+          inside = sent walk p s sv code
           after = sent walk p s sv rest
           Sent (Join l ps (sent_body inside) (sent_body after)) ((sent_asks inside) :: (sent_asks after))
         | Switch a cases fallback =>
           arms = cases map (c => sent walk p s sv (mcase_body c))
           rests = (maybe list fallback) map (x => sent walk p s sv x)
           Sent (Switch a (sent cases cases arms) (sent other rests)) ((arms :: rests) fold (acc x => acc :: (sent_asks x)) [])
-        | TailCall (Declared m) xs => (call sent p s sv (sw_result sv) m xs) ->
+        | TailCall (Declared m) xs => (call sent p s sv m xs) ->
           | Some (ask, ys) => Sent (TailCall (Declared (asked name ask)) ys) [ask]
           | Nothing => Sent b []
         | TailCall _ _ => Sent b []
@@ -316,9 +305,9 @@ fn :: sent walk MProgram Slots SiteView MBody => Sent
 
 type SentRhs = sent_rhs: MRhs, sent_rasks: [CopyAsk]
 
-fn :: rhs sent MProgram Slots SiteView MType MRhs => SentRhs
-      rhs sent p s sv t r =  r ->
-        | Call (Declared m) xs => (call sent p s sv t m xs) ->
+fn :: rhs sent MProgram Slots SiteView MRhs => SentRhs
+      rhs sent p s sv r =  r ->
+        | Call (Declared m) xs => (call sent p s sv m xs) ->
           | Some (ask, ys) => SentRhs (Call (Declared (asked name ask)) ys) [ask]
           | Nothing => SentRhs r []
         | Closure m xs => (known slot p s (sw_built sv) m xs 0) ->
@@ -331,7 +320,7 @@ fn :: rhs sent MProgram Slots SiteView MType MRhs => SentRhs
         | MakeTuple _ => SentRhs r []
         | MakeList _ => SentRhs r []
         | PartOf _ _ _ _ => SentRhs r []
-        | SetPart _ _ _ => SentRhs r []
+        | SetPart _ _ _ _ => SentRhs r []
         | TensorRead _ _ _ => SentRhs r []
         | TensorWrite _ _ _ _ => SentRhs r []
         | Shape _ _ => SentRhs r []
@@ -364,16 +353,13 @@ fn :: sent other [Sent] => Maybe MBody
       sent other (x:_) =  Some (sent_body x)
       sent other [] =  Nothing
 
--- The copy a call of m that takes back a value of type t goes to, with its arguments: the copy for
--- a function value a slot is given, else the copy for the forms of the regions it gives, else the
--- copy for the kinds it fixes.
-fn :: call sent MProgram Slots SiteView MType MName [MAtom] => Maybe (CopyAsk, [MAtom])
-      call sent p s sv t m xs =  (known slot p s (sw_built sv) m xs 0, known forms p sv m xs) ->
+-- The copy a call of m goes to, with its arguments: the copy for a function value a slot is given,
+-- else the copy for the forms of the regions it gives.
+fn :: call sent MProgram Slots SiteView MName [MAtom] => Maybe (CopyAsk, [MAtom])
+      call sent p s sv m xs =  (known slot p s (sw_built sv) m xs 0, known forms p sv m xs) ->
         | (Some found, _) => Some found
         | (Nothing, (f:fs)) => Some (CopyAsk m (FixedForms ((f:fs) map (jw => form of given jw))), (zipped (int range 0 (list len xs) []) xs) fold (acc jx => acc :: (argument given (f:fs) jx)) [])
-        | (Nothing, []) => (known kinds p sv t m xs) ->
-          | (k:ks) => Some (CopyAsk m (FixedKinds (k:ks)), xs)
-          | [] => Nothing
+        | (Nothing, []) => Nothing
 
 -- The regions made in view a call of m gives to a parameter of m of a region type: by the place of
 -- the parameter, the form and the atoms of each. None when m is not a function of the program.
@@ -400,37 +386,6 @@ fn :: argument given [(Int, ([AxisWay], [MAtom]))] (Int, MAtom) => [MAtom]
         | ((_, (_, atoms)):_) => atoms
         | [] => [x]
 
--- The kinds a call of m fixes (16 R17): for each variable of an element kind on the type of a
--- parameter of m, or of what m gives, the kind on the type of the argument, or of what the call takes
--- back, when that kind is known; each variable once, in the order of their numbers.
-fn :: known kinds MProgram SiteView MType MName [MAtom] => [(Int, MElem)]
-      known kinds p sv t m xs =  (number of p m) ->
-        | Some k => (fn at p k) ->
-          | Some g =>
-            given = (zipped ((mfn_params g) map (pt => second of pair pt)) (xs map (x => atom typed sv x))) :: [(mfn_result g, Some t)]
-            kinds once (given fold (acc gx => acc :: (kind given gx)) []) []
-          | Nothing => []
-        | Nothing => []
-
--- The type of an atom in view: of a place bound, its type; else none.
-fn :: atom typed SiteView MAtom => Maybe MType
-      atom typed sv x =  x ->
-        | Var q => found at place (sw_types sv) q
-        | otherwise => Nothing
-
--- A variable of an element kind on the type a callee writes, and the known kind on the type given.
-fn :: kind given (MType, Maybe MType) => [(Int, MElem)]
-      kind given (w, g) =  (w, g) ->
-        | (TensorOf (ElemCounted (Some v)), Some (TensorOf el)) and not (kind open el) => [(v, el)]
-        | (RegionOf (ElemCounted (Some v)), Some (RegionOf el)) and not (kind open el) => [(v, el)]
-        | otherwise => []
-
-fn :: kinds once [(Int, MElem)] [(Int, MElem)] => [(Int, MElem)]
-      kinds once [] seen =  sort by ints seen (seen map (vk => first of pair vk))
-      kinds once (vk:rest) seen =
-        | list any seen (x => (first of pair x) == (first of pair vk)) => kinds once rest seen
-        | otherwise => kinds once rest ([vk] :: seen)
-
 -- The first argument that gives a slot of m a function value built in view: the copy asked for, and
 -- the arguments of the copy (what the value took from around it, in the place of the value). A
 -- site is sent only to a copy that can be made: the value is a function of the program (a field
@@ -447,7 +402,6 @@ fn :: known slot MProgram Slots (KeyMap Int [(MPlace, (MName, [MAtom]))]) MName 
 fn :: asked name CopyAsk => MName
       asked name a =  (ask_fixed a) ->
         | FixedValue j v n => ForFunction (ask_callee a) j v n
-        | FixedKinds ks => ForKinds (ask_callee a) ks
         | FixedForms fs => ForForms (ask_callee a) fs
 
 -- ── The copies ──
@@ -466,7 +420,7 @@ fn :: copies settled Slots MProgram [CopyAsk] => MProgram
         | otherwise => copies settled s p rest
 
 -- The copy of g a call asks for: for a function value, when the value is a function of the program;
--- for kinds, always.
+-- for forms, always.
 fn :: copy for MProgram CopyAsk MFn => Maybe MFn
       copy for p a g =  (ask_fixed a) ->
         | FixedValue j v n => (number of p v) ->
@@ -474,7 +428,6 @@ fn :: copy for MProgram CopyAsk MFn => Maybe MFn
             | Some f => Some (value copy (asked name a) j v n g f)
             | Nothing => Nothing
           | Nothing => Nothing
-        | FixedKinds ks => Some (kinds put ks (g with mfn_name = asked name a))
         | FixedForms fs => Some (forms copy (asked name a) fs g)
 
 -- The copy of g for the forms fs: each parameter j of a region of form w becomes its parts, parameters

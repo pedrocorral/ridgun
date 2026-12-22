@@ -389,8 +389,10 @@ fn :: main => ()
         -- RG-069 regression test: 5,000 round-trip messages on a stateless agent must leak 0 CMM blocks
         ag_noleak = agent (eco ligero)
         bombear agente ag_noleak 0 10
+        agent flush ag_noleak
         live_ag0 = cmm live blocks
         bombear agente ag_noleak 0 5000
+        agent flush ag_noleak
         live_ag1 = cmm live blocks
         assert equals live_ag1 live_ag0
         stop ag_noleak

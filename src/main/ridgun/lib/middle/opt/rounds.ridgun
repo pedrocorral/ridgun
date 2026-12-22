@@ -19,6 +19,7 @@ import common.id
 import common.map
 import common.compose
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.identities
 
@@ -27,7 +28,7 @@ import middle.opt.identities
 type ParamRole = Same | Counter | State
 
 fn :: fused program MProgram => MProgram
-      fused program p =  ((fns of p) fold (acc f => acc :: (entry and round f (recursion shape f))) []) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      fused program p =  program again p ((fns of p) fold (acc f => acc :: (entry and round f (recursion shape f))) [])
 
 -- For each parameter, its role in the self calls of the function.
 fn :: recursion shape MFn => [ParamRole]
@@ -57,6 +58,7 @@ fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
           | Nothing => False
         | Num _ => is constant a
         | Fraction _ => is constant a
+        | RealBlock _ => is constant a
         | Text _ => is constant a
         | Raw _ => is constant a
         | NoValue => is constant a
@@ -65,6 +67,7 @@ fn :: is constant MAtom => Bool
       is constant a =  a ->
         | Num _ => True
         | Fraction _ => True
+        | RealBlock _ => True
         | Text _ => True
         | Raw _ => True
         | NoValue => True
@@ -524,7 +527,7 @@ fn :: self called MName MRhs => Bool
         | MakeTuple _ => False
         | MakeList _ => False
         | PartOf _ _ _ _ => False
-        | SetPart _ _ _ => False
+        | SetPart _ _ _ _ => False
         | Closure _ _ => False
         | TensorRead _ _ _ => False
         | TensorWrite _ _ _ _ => False
@@ -546,6 +549,7 @@ fn :: applied value MAtom => [RoundCost]
         | Var q => [Applies q]
         | Num _ => []
         | Fraction _ => []
+        | RealBlock _ => []
         | Text _ => []
         | Raw _ => []
         | NoValue => []
@@ -557,7 +561,7 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
       rhs paid n q r =  r ->
         | Call (Declared m) _ and is self n m => [NotLast]
         | Call (Declared m) _ => [CallsOther m]
-        | Call (Through g) _ => applied value g
+        | Call (Through g _) _ => applied value g
         | Make _ _ => [Reserves q]
         | MakeTuple _ => [Reserves q]
         | MakeList _ => [Reserves q]
@@ -570,7 +574,7 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | Use _ => []
         | Prim _ _ => []
         | PartOf _ _ _ _ => []
-        | SetPart _ _ _ => []
+        | SetPart _ _ _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
         | Shape _ _ => []

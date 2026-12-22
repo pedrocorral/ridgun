@@ -1,0 +1,46 @@
+-- @tests TS-COMP-009
+-- aspect: result, context, memory, targets
+-- case: an agent whose state, message and reply are Reals is asked a thousand times, by its own type and through a function whose type leaves the state out; its state is read, and a sink of Reals sums what it is sent
+-- source: docs/compiler/design/03-data.md §7 (the step of an agent keeps its state inside data); FR-COMP-009
+-- expect-output:
+--   500.0 500.0
+--   500.0
+--   1.25 4
+--   10.0
+--   (Reading 2.5 b)
+
+type Reading = rd_value: Real, rd_name: String
+
+fn :: totals Real Real => (Real, Real)
+      totals s m =  (s + m, s + m)
+
+fn :: asked times Int (Agent Real Real Real) Real => Real
+      asked times 0 _ last =  last
+      asked times n a _ =  asked times (n - 1) a (ask 0.5 to a)
+
+fn :: poke (Agent Int Real) Int => Real
+      poke a n =  ask n to a
+
+fn :: larger Reading Reading => (Reading, Reading)
+      larger s m =
+        | (rd_value m) > (rd_value s) => (m, m)
+        | otherwise => (s, s)
+
+fn :: main => ()
+      main =
+        a = agent (totals) 0.0
+        echo (asked times 1000 a 0.0) (agent state a)
+        echo (agent state a)
+        p = agent (s n => (s + n, (int to real (s + n)) * 0.25)) 3
+        echo (poke p 2) (agent state p - 1)
+        k = agent sink (s x => s + x) 0.0
+        send 2.5 to k
+        send 7.5 to k
+        echo (agent state k)
+        r = agent (larger) (Reading 1.0 "a")
+        ask (Reading 2.5 "b") to r -> ()
+        echo (ask (Reading 0.5 "c") to r)
+        stop a
+        stop p
+        stop k
+        stop r

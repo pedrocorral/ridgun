@@ -1,0 +1,45 @@
+-- @tests TS-COMP-002
+-- aspect: result, context, targets, memory
+-- case: a data type whose parameter is left out holds functions that take and give a Real, a text or an Int; the call, which cannot know the type, gives each function what its code takes, ten million deep in the last place in one frame too
+-- source: docs/compiler/design/03-data.md §7, 07 (the words before the code of a function say which places are Reals)
+-- expect-output:
+--   7
+--   7 7 7
+--   [1, 4, 5]
+--   3 4 5
+--   10000000
+-- max-rss-mb: 16
+
+type Job A = Job (Int => A) (A => Int)
+
+type Work A = Work (A => Int) A
+
+fn :: run Job => Int
+      run (Job f g) =  g (f 3)
+
+fn :: worked Work => Int
+      worked (Work f x) =  f x
+
+fn :: any work Work => Work
+      any work w =  w
+
+fn :: apply (A => Int) A => Int
+      apply f x =  f x
+
+fn :: applied Work => Int
+      applied (Work f x) =  apply f x
+
+fn :: deep Int Job Int => Int
+      deep 0 _ acc =  acc
+      deep n (Job f g) acc =  deep (n - 1) (Job f g) (acc + (g (f 1)))
+
+fn :: main => ()
+      main =
+        half = Job (n => (int to real n) + 0.5) (x => real to int (x * 2.0))
+        text = Job (n => "{n}234567") (s => str len s)
+        whole = Job (n => n + 1) (n => n + 3)
+        echo (run half)
+        echo (run half) (run text) (run whole)
+        echo ([any work (Work (x => real to int x) 1.5), any work (Work (s => str len s) "four"), any work (Work (n => n) 5)] map (w => worked w))
+        echo (applied (Work (x => real to int x) 3.5)) (applied (Work (s => str len s) "four")) (applied (Work (n => n) 5))
+        echo (deep 10000000 (Job (n => int to real n) (x => real to int x)) 0)

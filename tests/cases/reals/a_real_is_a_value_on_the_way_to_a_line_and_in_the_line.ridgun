@@ -1,0 +1,39 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: a real compared by a function of any type and written in the text of one of its alternatives is a value on the way there and in the alternative, in a function of its own, opened in its caller, and in a loop
+-- source: 03 §7; FR-COMP-047
+-- expect-output:
+--   got 3.75, expected 4.0
+--   got 0.5, expected 1.0
+--   got 1.5, expected 1.0
+--   small 0.25
+--   3
+
+fn :: same as A A => ()
+      same as a b =
+        | a == b => ()
+        | otherwise => echo "got {a}, expected {b}"
+
+fn :: kept Real [Real] => Int
+      kept x seen =
+        | list contains seen x => list len seen
+        | x < 0.5 => told x seen
+        | otherwise => list len ([x] :: seen)
+
+fn :: told Real [Real] => Int
+      told x seen =
+        echo "small {x}"
+        list len ([x] :: seen)
+
+fn :: upto Int Real => ()
+      upto 0 x =  ()
+      upto n x =
+        same as x 1.0
+        upto (n - 1) (x + 0.5)
+
+fn :: main => ()
+      main =
+        same as (1.5 + 2.25) 3.75
+        same as (1.5 + 2.25) 4.0
+        upto 3 0.5
+        echo (kept 0.25 [1.0, 2.0])

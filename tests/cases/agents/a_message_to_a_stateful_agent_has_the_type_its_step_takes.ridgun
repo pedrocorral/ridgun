@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a message sent to a stateful agent has the type its step takes after the state: `send "one" to ag`, where the step takes a number, stops the build at the send, with both types; the state the agent keeps does not change what it takes
 -- source: FR-COMP-009 AC-2 (stateful agents `S M => S R`)
--- expect-build-error: main.ridgun:13:9 in function 'main': no declaration of this name takes String, Agent Int Int [Int] and gives _
+-- expect-build-error: main.ridgun:13:9 in function 'main': no declaration of this name takes String, Agent Int Int [Int]
 
 fn :: keep [Int] Int => [Int] Int
       keep held i =  (held :: [i], i)

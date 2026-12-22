@@ -1,0 +1,53 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: two types each have a constructor of the same name at the same place, with parts and with none; each value is read, compared and written out as a value of its own type
+-- source: 07 (the pool of constants); 03 §7
+-- expect-output:
+--   word 3
+--   chain 5
+--   (Said 3)
+--   (Said [1, 2])
+--   Blank
+--   Blank
+--   True
+--   False
+
+type Word = Said Int | Blank
+
+type Chain = Said [Int] | Blank
+
+type Mark = Said Real | Tick
+
+fn :: of word Word => Int
+      of word (Said n) =  n
+      of word Blank =  0
+
+fn :: of chain Chain => Int
+      of chain (Said ns) =  5
+      of chain Blank =  0
+
+fn :: blank word => Word
+      blank word =  Blank
+
+fn :: blank chain => Chain
+      blank chain =  Blank
+
+fn :: word of Int => Word
+      word of n =  Said n
+
+fn :: chain of [Int] => Chain
+      chain of ns =  Said ns
+
+fn :: mark of Real => Mark
+      mark of r =  Said r
+
+fn :: main => ()
+      main =
+        echo "word {of word (word of 3)}"
+        echo "chain {of chain (chain of [1, 2])}"
+        echo (word of 3)
+        echo (chain of [1, 2])
+        echo (blank word)
+        echo (blank chain)
+        echo ((mark of 0.5) == (mark of 0.5))
+        echo ((mark of 0.5) == (mark of 1.5))

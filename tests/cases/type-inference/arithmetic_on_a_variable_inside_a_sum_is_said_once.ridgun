@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: in `a + b + c` with operands of the variable `A` the inner sum is refused, once; the outer sum takes an error and says nothing more
 -- source: docs/compiler/design/05-check.md (the variables of a function inside its body); FINDINGS E276
--- expect-build-error: no declaration of this name takes A, A and gives _
+-- expect-build-error: no declaration of this name takes A, A
 
 fn :: add three A A A => A
       add three a b c =  a + b + c

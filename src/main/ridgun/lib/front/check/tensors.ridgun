@@ -167,6 +167,7 @@ fn :: par element fault Kinds TFn String (Local => String) Span TExpr => [Diag]
         | TFun _ _ => []
         | TTuple _ => []
         | TVar _ => []
+        | TLeftOut => []
         | TMeta _ => []
         | TError => []
 
@@ -201,6 +202,7 @@ fn :: form faults Kinds String TExpr TensorForm => [Diag]
         | TTuple _ => []
         | TTensor _ _ _ => []
         | TVar _ => []
+        | TLeftOut => []
         | TMeta _ => []
         | TError => []
 
@@ -208,7 +210,7 @@ fn :: made faults Kinds String TExpr Sym Type [Dim] => [Diag]
       made faults ks holder e s el ds =
         gpu = (kinds_gpu ks) == (Some s) and not (is number ks el)
         wide = not (is number ks el) and (list len ds) > 2
-        flat [said if gpu holder e "Tensor_GPU element type '{(kinds_type ks) el}' is not supported: a Tensor_GPU holds numbers only", said if wide holder e "a tensor of non-numeric elements has one or two dimensions"]
+        flat [said if gpu holder e (gpu element text ((kinds_type ks) el)), said if wide holder e "a tensor of non-numeric elements has one or two dimensions"]
 
 fn :: said if Bool String TExpr String => [Diag]
       said if True holder e text =  [said at holder e text]
@@ -259,6 +261,7 @@ fn :: index fault Kinds String TAxis => [Diag]
         | TTuple _ => []
         | TTensor _ _ _ => []
         | TVar _ => []
+        | TLeftOut => []
         | TMeta _ => []
         | TError => []
       index fault _ _ (TAxisKept _ _) =  []
@@ -362,6 +365,7 @@ fn :: order fault Kinds String [Int] TExpr => [Diag]
         | TFun _ _ => []
         | TTuple _ => []
         | TVar _ => []
+        | TLeftOut => []
         | TMeta _ => []
         | TError => []
 
@@ -566,6 +570,7 @@ fn :: named value Type => Bool
         | TTuple _ => False
         | TTensor _ _ _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 

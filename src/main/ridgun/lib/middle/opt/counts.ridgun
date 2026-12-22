@@ -20,6 +20,7 @@ import common.graph
 import common.compose
 import common.builtins
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 
 -- How a variable holds its value: it is one holder of a counted value (`Owning`: it gives the value
@@ -45,12 +46,13 @@ type VarEntry = TypeOf MPlace MType | FromOf MPlace MPlace | FixedOf MPlace | Bl
 -- read with a holder of its own (FR-COMP-037).
 type Origin = ReadFrom MPlace | PartFrom BlockPart | OfProgram | NewValue
 
--- A part of a constructor or a tuple lies in the block of its value, which may give it up
--- (`Unpack`); the first element of a list lies in its vector, read through it.
+-- A part of a constructor or a tuple lies in the block of its value, and a value of a loop beside its
+-- others, each of which may give it up (`Unpack`); the first element of a list lies in its vector, read through it.
 fn :: part origin PartShape MPlace Int => Origin
       part origin sh v j =  sh ->
-        | InCtor _ _ => PartFrom (BlockPart v sh j)
+        | InCtor _ _ _ => PartFrom (BlockPart v sh j)
         | InTuple _ => PartFrom (BlockPart v sh j)
+        | InLoop _ => PartFrom (BlockPart v sh j)
         | InList => ReadFrom v
         | InTensor => ReadFrom v
 
@@ -78,7 +80,7 @@ fn :: origin of MRhs => Origin
         | Make _ _ => NewValue
         | MakeTuple _ => NewValue
         | MakeList _ => NewValue
-        | SetPart _ _ _ => NewValue
+        | SetPart _ _ _ _ => NewValue
         | Closure _ _ => NewValue
         | TensorRead _ _ _ => NewValue
         | TensorWrite _ _ _ _ => NewValue
@@ -145,7 +147,7 @@ fn :: given entries MRhs => [VarEntry]
         | Make _ _ => []
         | MakeTuple _ => []
         | MakeList _ => []
-        | SetPart _ _ _ => []
+        | SetPart _ _ _ _ => []
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
@@ -238,7 +240,9 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Use a => [(a, OnlyRead)]
         | Call (Declared m) xs => numbered positions xs m 0
         | Call (Entry _) xs => read only xs
-        | Call (Through g) xs => [(g, OnlyRead)] :: (kept all xs)
+        | Call (Through g _) xs => [(g, OnlyRead)] :: (kept all xs)
+        | Prim (RealHeld _) xs => read only xs
+        | Prim (RealRead _) xs => read only xs
         | Prim (RowOp k ts) xs => row positions (row handed k (list len xs)) xs ts 0
         | Prim (FeaturesHeld _) _ => []
         | Prim Apart _ => []
@@ -249,7 +253,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | MakeList xs => kept all xs
         | PartOf InList 1 _ a => [(a, GivesRest)]
         | PartOf _ _ _ a => [(a, OnlyRead)]
-        | SetPart _ a v => [(a, OnlyRead), (v, Kept)]
+        | SetPart _ _ a v => [(a, OnlyRead), (v, Kept)]
         | Closure _ xs => kept all xs
         | TensorRead _ t axes => read only ([t] :: (axes atoms axes))
         | TensorWrite el t axes v => (read only ([t] :: (axes atoms axes))) :: [(v, stored position el)]
@@ -312,7 +316,7 @@ fn :: end positions MBody => [(MAtom, Position)]
         | Ret a => [(a, Kept)]
         | TailCall (Declared m) xs => numbered positions xs m 0
         | TailCall (Entry _) xs => read only xs
-        | TailCall (Through g) xs => [(g, OnlyRead)] :: (kept all xs)
+        | TailCall (Through g _) xs => [(g, OnlyRead)] :: (kept all xs)
         | Jump _ xs => kept all xs
         | Switch a _ _ => [(a, OnlyRead)]
         | Let _ _ _ _ => []
@@ -435,7 +439,7 @@ fn :: site flow MProgram (KeyMap Int Int) VarFacts Int ModeFlow MBody => ModeFlo
         | Let _ _ r _ => (rhs positions r) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
         | TailCall (Declared _) _ => (end positions b) fold (acc ap => last flow p firsts vf base acc ap) fl
         | TailCall (Entry _) _ => fl
-        | TailCall (Through _) _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
+        | TailCall (Through _ _) _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
         | Ret _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
         | Jump _ _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
         | Join _ _ _ _ => fl
@@ -483,18 +487,18 @@ fn :: rooms of (Sym => Int) MFn => [Int]
         vf = var facts f
         flat ((ry_params (roomy of arity vf MapEmpty MapEmpty (mfn_body f))) map (q => maybe list (direct param vf (Var q))))
 
-fn :: roomy of (Sym => Int) VarFacts (KeyMap Int [(MPlace, Int)]) (KeyMap Int Places) MBody => Roomy
+fn :: roomy of (Sym => Int) VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) (KeyMap Int Places) MBody => Roomy
       roomy of arity vf sizes joins b =
         lets, last = let run b []
         known = lets fold (acc l => size read vf acc (rl_rhs l)) sizes
         (list reverse lets) fold (acc l => room made vf known acc l) (roomy kids arity vf known joins last)
 
-fn :: size read VarFacts (KeyMap Int [(MPlace, Int)]) MRhs => KeyMap Int [(MPlace, Int)]
+fn :: size read VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) MRhs => KeyMap Int [(MPlace, (Sym, Int))]
       size read vf sizes r =  r ->
-        | PartOf (InCtor n _) _ _ (Var q) and direct param vf (Var q) != Nothing => put at place sizes q n
+        | PartOf (InCtor s n _) _ _ (Var q) and direct param vf (Var q) != Nothing => put at place sizes q (s, n)
         | otherwise => sizes
 
-fn :: room made VarFacts (KeyMap Int [(MPlace, Int)]) Roomy RunLet => Roomy
+fn :: room made VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) Roomy RunLet => Roomy
       room made vf known acc l =
         held = (rl_rhs l) ->
           | Make _ (x:xs) => (sized params vf known ((list len xs) + 1)) filter (q => not (places has (ry_reads acc) q))
@@ -505,10 +509,10 @@ fn :: room made VarFacts (KeyMap Int [(MPlace, Int)]) Roomy RunLet => Roomy
         Roomy above (held :: (ry_params acc))
 
 -- The parameters taken apart as a constructor of n parts.
-fn :: sized params VarFacts (KeyMap Int [(MPlace, Int)]) Int => [MPlace]
-      sized params vf known n =  ((flat ((key map pairs known) map (kv => second of pair kv))) filter (qk => second of pair qk == n and direct param vf (Var (first of pair qk)) != Nothing)) map (qk => first of pair qk)
+fn :: sized params VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) Int => [MPlace]
+      sized params vf known n =  ((flat ((key map pairs known) map (kv => second of pair kv))) filter (qk => second of pair (second of pair qk) == n and direct param vf (Var (first of pair qk)) != Nothing)) map (qk => first of pair qk)
 
-fn :: roomy kids (Sym => Int) VarFacts (KeyMap Int [(MPlace, Int)]) (KeyMap Int Places) MBody => Roomy
+fn :: roomy kids (Sym => Int) VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) (KeyMap Int Places) MBody => Roomy
       roomy kids arity vf sizes joins b =  b ->
         | Join l _ code rest =>
           inside = roomy of arity vf sizes joins code
@@ -765,7 +769,7 @@ fn :: counted end CountEnv MBody Places => MBody Places
 fn :: end let go CountEnv MBody [MPlace] => MBody
       end let go _ b [] =  b
       end let go env (TailCall (Entry k) xs) dead =  Let EndValue (ce_result env) (Call (Entry k) xs) (decs before dead (Ret (Var EndValue)))
-      end let go env (TailCall (Through g) xs) dead =  Let EndValue (ce_result env) (Call (Through g) xs) (decs before dead (Ret (Var EndValue)))
+      end let go env (TailCall (Through g sig) xs) dead =  Let EndValue (ce_result env) (Call (Through g sig) xs) (decs before dead (Ret (Var EndValue)))
       end let go _ b dead =  decs before dead b
 
 -- A choice: a holder used before it and not in an arm is let go first in that arm.
@@ -873,6 +877,8 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
           (Prim (RowOp k takes) xs, owed)
         | Prim (FeaturesHeld _) _ => (r, incs)
         | Prim Apart _ => (r, incs)
+        | Prim (RealHeld _) _ => (r, incs)
+        | Prim (RealRead _) _ => (r, incs)
         | Prim (ListGrown e t) (l:xs) =>
           takes, owed = lent takes [l] [t] incs []
           (Prim (ListGrown e (list nth or takes 0 t)) (l:xs), owed)
@@ -883,7 +889,7 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | MakeTuple _ => (r, incs)
         | MakeList _ => (r, incs)
         | PartOf _ _ _ _ => (r, incs)
-        | SetPart _ _ _ => (r, incs)
+        | SetPart _ _ _ _ => (r, incs)
         | Closure _ _ => (r, incs)
         | TensorRead _ _ _ => (r, incs)
         | TensorWrite _ _ _ _ => (r, incs)
@@ -1055,16 +1061,16 @@ fn :: chain apart VarFacts MPlace [MPlace] MPlace => Bool
           | Nothing => True
 
 -- ── The block of a value at its last use given to a value of its size (06 own step 5) ──
--- A value let go whose number of parts is known (made here, a case of a choice on it, or taken
--- apart as a constructor, whose shape says its parts) keeps its
+-- A value let go whose constructor is known (made here, a case of a choice on it, or taken apart as
+-- one) is taken apart, its parts let go by the shape of the constructor, and keeps its
 -- block when the operations that follow it, up to the next choice, join or end, make a constructor
 -- of that many parts: that value is made in it (`Reuse`). Else it is let go where it was, at its
 -- last use (FR-COMP-002 point 2): no block is kept past a point where no value can take it. The
 -- parts of a constructor are told by `arity`.
-fn :: reused (Sym => Int) (KeyMap Int [(MPlace, Int)]) [(MPlace, Int)] MBody => MBody
+fn :: reused (Sym => Int) (KeyMap Int [(MPlace, (Sym, Int))]) [(MPlace, Int)] MBody => MBody
       reused arity sizes waiting b =  b ->
         | Let Unread _ (Dec (Var x)) rest => (found at place sizes x) ->
-          | Some n and n > 0 and (makes ahead rest n) > (list len (waiting filter (xn => size of pair xn == n))) => reused arity sizes ([(x, n)] :: waiting) rest
+          | Some (s, n) and n > 0 and (makes ahead rest n) > (list len (waiting filter (xn => size of pair xn == n))) => Let (BlockOf x) BlockWord (Unpack Asked (Var x) (InCtor s n AfterTest) [] []) (reused arity sizes ([(BlockOf x, n)] :: waiting) rest)
           | Some _ => Let Unread WordUnit (Dec (Var x)) (reused arity sizes waiting rest)
           | Nothing => Let Unread WordUnit (Dec (Var x)) (reused arity sizes waiting rest)
         | Let Unread _ (Unpack h (Var x) sh ps ks) rest => (size unpacked sizes x sh) ->
@@ -1072,8 +1078,8 @@ fn :: reused (Sym => Int) (KeyMap Int [(MPlace, Int)]) [(MPlace, Int)] MBody => 
           | Some _ => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused arity sizes waiting rest)
           | Nothing => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused arity sizes waiting rest)
         | Let q t (Make s xs) rest => (pending of size waiting (list len xs)) ->
-          | Some x => Let q t (Reuse Asked (Var x) s xs) (reused arity (put at place sizes q (list len xs)) (pending without waiting x) rest)
-          | Nothing => Let q t (Make s xs) (reused arity (put at place sizes q (list len xs)) waiting rest)
+          | Some x => Let q t (Reuse Asked (Var x) s xs) (reused arity (put at place sizes q (s, list len xs)) (pending without waiting x) rest)
+          | Nothing => Let q t (Make s xs) (reused arity (put at place sizes q (s, list len xs)) waiting rest)
         | Let q t (Loop lp) rest =>
           gone, more = dec run rest []
           outs, spent = blocks renewed lp gone
@@ -1090,16 +1096,17 @@ fn :: reused (Sym => Int) (KeyMap Int [(MPlace, Int)]) [(MPlace, Int)] MBody => 
 
 -- The number of parts of a value taken apart: known before, or the parts of the constructor its
 -- shape names (a value of a type of one constructor is taken apart with no choice before it).
-fn :: size unpacked (KeyMap Int [(MPlace, Int)]) MPlace PartShape => Maybe Int
+fn :: size unpacked (KeyMap Int [(MPlace, (Sym, Int))]) MPlace PartShape => Maybe Int
       size unpacked sizes x sh =  (found at place sizes x, sh) ->
-        | (Some n, _) => Some n
-        | (Nothing, InCtor n _) => Some n
+        | (Some (_, n), _) => Some n
+        | (Nothing, InCtor _ n _) => Some n
         | (Nothing, InTuple _) => Nothing
+        | (Nothing, InLoop _) => Nothing
         | (Nothing, InList) => Nothing
         | (Nothing, InTensor) => Nothing
 
-fn :: case known (Sym => Int) (KeyMap Int [(MPlace, Int)]) MAtom MTest => KeyMap Int [(MPlace, Int)]
-      case known arity sizes (Var x) (OnCtor s) =  put at place sizes x (arity s)
+fn :: case known (Sym => Int) (KeyMap Int [(MPlace, (Sym, Int))]) MAtom MTest => KeyMap Int [(MPlace, (Sym, Int))]
+      case known arity sizes (Var x) (OnCtor s) =  put at place sizes x (s, arity s)
       case known _ sizes _ _ =  sizes
 
 -- ── The block of a tensor at its last use renewed by a loop (FR-COMP-031 point 7) ──
@@ -1431,6 +1438,7 @@ fn :: holder noted CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MP
         | Var _ => acc
         | Num _ => acc
         | Fraction _ => acc
+        | RealBlock _ => acc
         | Text _ => acc
         | Raw _ => acc
         | NoValue => acc
@@ -1447,6 +1455,7 @@ fn :: last put CountEnv (KeyMap Int [(MPlace, LastRead)]) Int (MAtom, Position) 
           | Nothing => put at place acc q (LastRead i (consumes env pos))
         | Num _ => acc
         | Fraction _ => acc
+        | RealBlock _ => acc
         | Text _ => acc
         | Raw _ => acc
         | NoValue => acc
@@ -1603,6 +1612,7 @@ fn :: atom named (KeyMap Int [(MPlace, MPlace)]) MAtom => MAtom
         | Var q => Var (place named names q)
         | Num _ => a
         | Fraction _ => a
+        | RealBlock _ => a
         | Text _ => a
         | Raw _ => a
         | NoValue => a
@@ -1715,7 +1725,7 @@ fn :: sole checked CountEnv HeldState MRhs => HeldState
         | MakeTuple _ => st
         | MakeList _ => st
         | PartOf _ _ _ _ => st
-        | SetPart _ _ _ => st
+        | SetPart _ _ _ _ => st
         | Closure _ _ => st
         | TensorRead _ _ _ => st
         | TensorWrite _ _ _ _ => st
@@ -1803,7 +1813,7 @@ fn :: rhs gains MRhs => [MPlace]
         | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
-        | SetPart _ _ _ => []
+        | SetPart _ _ _ _ => []
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []

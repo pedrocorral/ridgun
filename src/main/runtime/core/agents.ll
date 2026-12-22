@@ -1216,12 +1216,12 @@ declare void @rg_unlock(i64)
 declare i64 @rg_now_ms()
 declare i64 @rg_ctor1(i64, i64, i64)
 declare i64 @rg_ctor_Some()
-declare i64 @rg_ctor_name_Some()
+declare i64 @rg_ctor_form_Some()
 declare i64 @rg_ctor_alone_Nothing()
 declare i64 @rg_ctor_Ok()
-declare i64 @rg_ctor_name_Ok()
+declare i64 @rg_ctor_form_Ok()
 declare i64 @rg_ctor_Err()
-declare i64 @rg_ctor_name_Err()
+declare i64 @rg_ctor_form_Err()
 declare i64 @rg_ctor_alone_Timeout()
 
 ; A new channel, with one holder.
@@ -1485,7 +1485,7 @@ entry:
   br i1 %ok, label %some, label %none
 some:
   %h = call i64 @rg_ctor_Some()
-  %n = call i64 @rg_ctor_name_Some()
+  %n = call i64 @rg_ctor_form_Some()
   %s = call i64 @rg_ctor1(i64 %h, i64 %n, i64 %v)
   ret i64 %s
 none:
@@ -1505,12 +1505,12 @@ entry:
   br i1 %ok, label %yes, label %no
 yes:
   %oh = call i64 @rg_ctor_Ok()
-  %on = call i64 @rg_ctor_name_Ok()
+  %on = call i64 @rg_ctor_form_Ok()
   %r = call i64 @rg_ctor1(i64 %oh, i64 %on, i64 %v)
   ret i64 %r
 no:
   %eh = call i64 @rg_ctor_Err()
-  %en = call i64 @rg_ctor_name_Err()
+  %en = call i64 @rg_ctor_form_Err()
   %t = call i64 @rg_ctor_alone_Timeout()
   %e = call i64 @rg_ctor1(i64 %eh, i64 %en, i64 %t)
   ret i64 %e

@@ -189,6 +189,7 @@ fn :: element levels Catalog Type => Int
         | TFun _ _ => 0
         | TTuple _ => 0
         | TVar _ => 0
+        | TLeftOut => 0
         | TMeta _ => 0
         | TError => 0
 

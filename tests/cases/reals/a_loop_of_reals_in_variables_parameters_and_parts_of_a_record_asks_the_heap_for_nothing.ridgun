@@ -1,0 +1,38 @@
+-- @tests TS-COMP-047
+-- aspect: speed, memory, targets
+-- case: thirty million operations on Reals kept in variables, in the parameters and result of a function and in the parts of a record end in the time of the operations: none of them is a block of the heap
+-- source: docs/compiler/design/03-data.md §7 and 07 (a Real in its 64 bits); FR-COMP-047
+-- expect-output:
+--   5000000.0
+--   5000000.0 15000000.0
+--   2500000.0
+-- max-cpu-ms: 400
+-- max-rss-mb: 16
+
+type Particle = pt_place: Real, pt_speed: Real, pt_turns: Int
+
+fn :: halved Real Real => Real
+      halved a b =  (a + b) * 0.5
+
+fn :: in variables Int Real Real => Real
+      in variables 0 a _ =  a
+      in variables n a b =
+        c = a + b
+        d = c - 0.25
+        in variables (n - 1) (d - 0.25) b
+
+fn :: in parts Int Particle => Particle
+      in parts 0 p =  p
+      in parts n p =  in parts (n - 1) (Particle ((pt_place p) + (pt_speed p)) (pt_speed p) ((pt_turns p) + 3))
+
+fn :: through a call Int Real => Real
+      through a call 0 a =  a
+      through a call n a =  through a call (n - 1) (a + (halved 0.25 0.75))
+
+fn :: main => ()
+      main =
+        n = 5000000
+        echo (in variables n 0.0 1.5)
+        p = in parts n (Particle 0.0 1.0 0)
+        echo (pt_place p) ((int to real (pt_turns p)))
+        echo ((through a call n 0.0) - 0.0)

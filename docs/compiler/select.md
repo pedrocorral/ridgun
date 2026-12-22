@@ -6,24 +6,24 @@ Stage 10, the selection of code (07): one walk over the statements of a function
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `Frame` | 25 | The frame of a function: its parameters, its slots, the rule it is called by. |
-| type `Callee` | 29 | What a call reaches: a function by its symbol and its rule, or the code at the address a word holds (the second entry of a function value, by `value conv`). |
-| type `TargetCode` | 40 | What a target gives: an operand into scratch register 0 or 1; scratch 0 into a slot; scratch 0 given scratch 0 and 1 by an operation or a comparison (1 or 0); scratch 0 given the word at scratch 0 and a number of bytes; the word at scratch 0 and a number of bytes given scratch 1; a jump to a label, and one taken when the comparison of scratch 0 with scratch 1 does not hold; and by its calling rule, the start of a function, a call, a return, a call in the last place, a stop. |
-| type `Selected` | 43 | The items made so far and the number of the next `If`. |
-| `block end label` | 47 | The labels of a function: the end of a `Block` and the head of a `Repeat` by the number of their label of L, the second arm and the end of an `If` by its number; four numbers apart, so no two meet. |
-| `repeat head label` | 50 | The label of the head of `Repeat` l of L: 4l+1. |
-| `if other label` | 53 | The label of the second arm of the n-th `If`: 4n+2. |
-| `if end label` | 56 | The label after the n-th `If`: 4n+3. |
-| `frame of` | 60 | The frame of a function of L. |
-| `selected fn` | 64 | The instructions of a function: its start, then its statements. |
-| `stmts selected` | 70 | Every statement of a list in order, each through `stmt selected`. Linear in the statements. |
-| `emitted` | 73 | The items of code added after those selected so far. |
-| `placed label` | 76 | A label placed after the code selected so far. |
-| `element placed` | 81 | The address of the element at index i past address b, into scratch 0: b itself at index 0, else the index times the bytes of an element, added to b. |
-| `two put` | 87 | Two operands into scratch 0 and 1. |
-| `stmt selected` | 90 | One statement of L as code of the target: each of the 13 kinds of statement by the operations of `TargetCode`. |
-| `set code` | 111 | The word a `Set` gives, into scratch 0. |
-| `if selected` | 125 | An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a jump over the second. |
+| type `Frame` | 26 | The frame of a function: its parameters, its slots, the rule it is called by. |
+| type `Callee` | 30 | What a call reaches: a function by its symbol and its rule, or the code at the address a word holds (the second entry of a function value, by `value conv`). |
+| type `TargetCode` | 41 | What a target gives: an operand into scratch register 0 or 1; scratch 0 into a slot; scratch 0 given scratch 0 and 1 by an operation or a comparison (1 or 0); scratch 0 given the word at scratch 0 and a number of bytes; the word at scratch 0 and a number of bytes given scratch 1; a jump to a label, and one taken when the comparison of scratch 0 with scratch 1 does not hold; and by its calling rule, the start of a function, a call, a return, a call in the last place, a stop. |
+| type `Selected` | 44 | The items made so far and the number of the next `If`. |
+| `block end label` | 48 | The labels of a function: the end of a `Block` and the head of a `Repeat` by the number of their label of L, the second arm and the end of an `If` by its number; four numbers apart, so no two meet. |
+| `repeat head label` | 51 | The label of the head of `Repeat` l of L: 4l+1. |
+| `if other label` | 54 | The label of the second arm of the n-th `If`: 4n+2. |
+| `if end label` | 57 | The label after the n-th `If`: 4n+3. |
+| `frame of` | 61 | The frame of a function of L. |
+| `selected fn` | 65 | The instructions of a function: its start, then its statements. |
+| `stmts selected` | 71 | Every statement of a list in order, each through `stmt selected`. Linear in the statements. |
+| `emitted` | 74 | The items of code added after those selected so far. |
+| `placed label` | 77 | A label placed after the code selected so far. |
+| `element placed` | 82 | The address of the element at index i past address b, into scratch 0: b itself at index 0, else the index times the bytes of an element, added to b. |
+| `two put` | 88 | Two operands into scratch 0 and 1. |
+| `stmt selected` | 91 | One statement of L as code of the target: each of the 13 kinds of statement by the operations of `TargetCode`. |
+| `set code` | 112 | The word a `Set` gives, into scratch 0. |
+| `if selected` | 127 | An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a jump over the second. |
 
 When you change a function, change its row.
 

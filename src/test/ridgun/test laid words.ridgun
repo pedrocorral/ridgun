@@ -236,9 +236,9 @@ fn :: small tiny => String
 -- once each are none.
 fn :: labels once => Int
       labels once =
-        twice = verify l (k => no operands k) (LFn (Unlaid "twice") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 3) [], Return (Imm 1)] Nothing)
-        apart = verify l (k => no operands k) (LFn (Unlaid "apart") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 4) [], Return (Imm 1)] Nothing)
-        armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing)
+        twice = verify l (k => no operands k) (LFn (Unlaid "twice") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 3) [], Return (Imm 1)] Nothing [])
+        apart = verify l (k => no operands k) (LFn (Unlaid "apart") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 4) [], Return (Imm 1)] Nothing [])
+        armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing [])
         (check (twice == ["b3 is the label of two statements of the function"]) "a label bound by two statements is a fault of L: {str join twice " | "}") + (check (apart == []) "labels bound once each are no fault: {str join apart " | "}") + (check (armed == ["b5 is the label of two statements of the function"]) "a label bound in both arms of an If is bound twice: {str join armed " | "}")
 
 -- A nest whose outer loop reads an element and holds an inner loop of elements, as the product is
@@ -254,7 +254,7 @@ fn :: loops apart checked => Int
         el = ElemWord 8 True
         inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) AnyBlock), Leave (LLabel 3)]]
         outer = Block (LLabel 1) [Repeat (LLabel 2) [Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) AnyBlock), inner, Leave (LLabel 1)]]
-        nest = LFn (Unlaid "nest") 1 3 MapEmpty MapEmpty [outer, Return (Imm 1)] Nothing
+        nest = LFn (Unlaid "nest") 1 3 MapEmpty MapEmpty [outer, Return (Imm 1)] Nothing []
         parts = loops apart nest
         found = flat (([ap_fn parts] :: (ap_loops parts)) map (g => verify l (k => no operands k) g))
         zero = key map put MapEmpty 0 True
@@ -280,7 +280,7 @@ fn :: nested read checked => Int
         inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 1) 0) (Imm 0) AnyBlock), Leave (LLabel 3)]]
         other = [Set 3 (Plain (Imm 7)), Set 4 (Plain (FromSlot 3)), Set 5 (Plain (Imm 8)), Store (LAddr (FromSlot 0) 0) (FromSlot 4), Store (LAddr (FromSlot 0) 8) (FromSlot 5)]
         body = [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Repeat (LLabel 2) [If (Cond IsEq (FromSlot 0) (Imm 1)) [inner] other, Again (LLabel 2)]]
-        shared = slots shared (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 True) MapEmpty body Nothing)
+        shared = slots shared (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 True) MapEmpty body Nothing [])
         (check (list len (lfn_body shared) == 2 and list len (sets of 1 (lfn_body shared)) == 1) "a word read only in a loop inside another keeps its number through the whole of the outer loop") + (check (lfn_slots shared == 4) "the words of the other way share the numbers that are free: {lfn_slots shared} slots")
 
 -- The statements that set slot k, at any depth.
@@ -396,7 +396,7 @@ fn :: main => ()
         e47 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
         e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
         e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
-        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty MapEmpty [] Nothing) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
+        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty MapEmpty [] Nothing []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"

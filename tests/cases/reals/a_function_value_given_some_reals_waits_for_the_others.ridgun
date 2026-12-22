@@ -1,0 +1,33 @@
+-- @tests TS-COMP-002
+-- aspect: result, neighbours, targets
+-- case: a function of several Reals given some of them is a value that takes the others, in every order, and as a value of any type
+-- source: docs/compiler/design/07 (the places of a function value with arguments already given count from them)
+-- expect-output:
+--   1.0 2 3.0 x
+--   1.0 2 3.0 x
+--   1.0 2 3.0 x
+--   [11.5, 12.5]
+--   6.75
+--   5.5
+
+fn :: shown Real Int Real String => String
+      shown a n b s =  "{a} {n} {b} {s}"
+
+fn :: scaled Real Real Real => Real
+      scaled k a x =  (k * x) + a
+
+fn :: given (A => B) A => B
+      given f x =  f x
+
+fn :: main => ()
+      main =
+        echo (shown 1.0 2 3.0 "x")
+        f = (shown) 1.0 2
+        echo (f 3.0 "x")
+        g = (shown) 1.0
+        h = g 2 3.0
+        echo (h "x")
+        echo ([1.0, 2.0] map ((scaled) 1.0 10.5))
+        echo (given ((scaled) 2.0 0.75) 3.0)
+        k = (scaled) 2.0
+        echo (k 1.5 2.0)

@@ -1,0 +1,25 @@
+-- @tests TS-COMP-002
+-- aspect: result, neighbours, targets
+-- case: a record of sixty-six parts and a function of sixty-five parameters hold Reals at the places on both sides of the end of a word of marks
+-- source: docs/compiler/design/07 (64 places a word, as many words as needed)
+-- expect-output:
+--   0.5 63.5 64.5 65.5 62
+--   True False
+--   194.0
+--   129.5
+
+type Wide = w0: Real, w1: Int, w2: Int, w3: Int, w4: Int, w5: Int, w6: Int, w7: Int, w8: Int, w9: Int, w10: Int, w11: Int, w12: Int, w13: Int, w14: Int, w15: Int, w16: Int, w17: Int, w18: Int, w19: Int, w20: Int, w21: Int, w22: Int, w23: Int, w24: Int, w25: Int, w26: Int, w27: Int, w28: Int, w29: Int, w30: Int, w31: Int, w32: Int, w33: Int, w34: Int, w35: Int, w36: Int, w37: Int, w38: Int, w39: Int, w40: Int, w41: Int, w42: Int, w43: Int, w44: Int, w45: Int, w46: Int, w47: Int, w48: Int, w49: Int, w50: Int, w51: Int, w52: Int, w53: Int, w54: Int, w55: Int, w56: Int, w57: Int, w58: Int, w59: Int, w60: Int, w61: Int, w62: Int, w63: Real, w64: Real, w65: Real
+
+fn :: summed Real Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Real Real => Real
+      summed v0 v1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ v63 v64 =  ((v0 + (int to real v1)) + v63) + v64
+
+fn :: given (Real => Real) Real => Real
+      given f x =  f x
+
+fn :: main => ()
+      main =
+        w = Wide 0.5 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63.5 64.5 65.5
+        echo (w0 w) (w63 w) (w64 w) (w65 w) (w62 w)
+        echo (w == (w with w1 = 1)) (w == (w with w64 = 1.0))
+        echo ((((w0 w) + (w63 w)) + (w64 w)) + (w65 w))
+        echo (given ((summed) 0.5 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63.5) 64.5)

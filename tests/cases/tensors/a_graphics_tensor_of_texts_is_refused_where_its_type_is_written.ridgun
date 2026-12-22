@@ -1,0 +1,11 @@
+-- @tests TS-COMP-018
+-- aspect: errors, context
+-- case: a type `Tensor_GPU` of elements that are no numbers does not build where it is written, in a function nobody calls
+-- source: FR-COMP-018 §1-§2
+-- expect-build-error: main.ridgun:7:14: Tensor_GPU element type 'String' is not supported: a Tensor_GPU holds numbers only
+
+fn :: unused Tensor_GPU[String * n] => Int
+      unused t =  1
+
+fn :: main => ()
+      main =  echo "a"

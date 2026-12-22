@@ -1,0 +1,90 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/lower/mprogram.ridgun
+-- A program of M (06, 13 §4): its functions by number and the number of each name. The names are
+-- looked up by a key each gives, so a look costs the log of the size of the program. Stage 7 makes
+-- it, and each pass of stage 8 reads one and gives one.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: mprogram
+
+import common.id
+import common.map
+import common.compose
+import common.target
+import middle.lower.mir
+
+-- The functions in their order, by number; the numbers of each key of a name (`mname key`); the
+-- names a run starts from: `main` for a program, the exports for a library; and, for each constructor
+-- with a part whose type is written `Real`, by its symbol, whether each of its parts is one (03 §7).
+type MProgram = mp_fns: KeyMap Int MFn, mp_count: Int, mp_names: KeyMap Int [(MName, Int)], mp_roots: [MName], mp_parts: KeyMap Int [Bool]
+
+fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
+      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts)
+
+-- The program p with the functions given for its own: its roots and its constructors stay.
+fn :: program again MProgram [MFn] => MProgram
+      program again p fs =  program of fs (mp_roots p) (mp_parts p)
+
+-- How part k of a constructor holds a real: in its 64 bits where its type is written `Real`.
+fn :: part kind MProgram Sym Int => PlaceKind
+      part kind p s k =
+        | list nth or (real marks p s) k False => IsReal
+        | otherwise => IsValue
+
+-- Whether each part of a constructor is a real; a constructor `mp_parts` does not hold has none.
+fn :: real marks MProgram Sym => [Bool]
+      real marks p s =  (key map find (mp_parts p) (sym number s)) ->
+        | Some reals => reals
+        | Nothing => []
+
+fn :: with fn MProgram MFn => MProgram
+      with fn p f =
+        k = mp_count p
+        MProgram (key map put (mp_fns p) k f) (k + 1) (key map grouped (mp_names p) (mname key (mfn_name f)) (mfn_name f, k)) (mp_roots p) (mp_parts p)
+
+fn :: mname key MName => Int
+      mname key m =  m ->
+        | OfSym s => hashed [1, sym number s]
+        | LambdaIn s n => hashed [2, sym number s, n]
+        | PackedIn s n => hashed [7, sym number s, n]
+        | IdemCode s => hashed [3, sym number s]
+        | VariantOf s _ _ _ => variant key s
+        | ForFunction g j m n => hashed [5, mname key g, j, mname key m, n]
+        | RoundOf g => hashed [6, mname key g]
+        | ValueOf g => hashed [8, mname key g]
+        | VersionOf g fs => hashed ([9, mname key g] :: flat (fs map (m => [mask_word m, mask_bits m])))
+        | RowOf g => hashed [12, mname key g]
+        | RowsOf g fs n => hashed ([18, mname key g, n] :: flat (fs map (m => [mask_word m, mask_bits m])))
+        | BoundedOf g => hashed [16, mname key g]
+        | CheckedOf g => hashed [17, mname key g]
+        | ApartOf g => hashed [19, mname key g]
+        | ForKinds g ks => hashed ([10, mname key g] :: flat (ks map (kp => [first of pair kp, fixed code (second of pair kp)])))
+        | ForForms g fs => hashed ([13, mname key g] :: flat (fs map (kf => [first of pair kf] :: ((second of pair kf) map (w => way code w)))))
+
+-- The functions in their order.
+fn :: fns of MProgram => [MFn]
+      fns of p =  (int range 0 (mp_count p) []) fold (acc k => acc :: (maybe list (key map find (mp_fns p) k))) []
+
+fn :: fn at MProgram Int => Maybe MFn
+      fn at p k =  key map find (mp_fns p) k
+
+-- The number of the function of a name, if the program has it.
+fn :: number of MProgram MName => Maybe Int
+      number of p m =  ((key map group (mp_names p) (mname key m)) filter (nk => named as nk m)) ->
+        | ((_, k):_) => Some k
+        | [] => Nothing
+
+-- The function of a name, if the program has it.
+fn :: fn named MProgram MName => Maybe MFn
+      fn named p m =  (number of p m) ->
+        | Some k => fn at p k
+        | Nothing => Nothing
+
+fn :: named as (MName, Int) MName => Bool
+      named as (n, _) m =  n == m
+
+-- The key of the name of every variant of the function of symbol s, whatever its place, processor
+-- and width: one lookup finds them all, whichever the target left out (`variants run`, 16 R18).
+fn :: variant key Sym => Int
+      variant key s =  hashed [4, sym number s]

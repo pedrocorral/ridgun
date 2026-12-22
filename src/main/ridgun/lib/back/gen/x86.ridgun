@@ -375,7 +375,7 @@ fn :: start code LinkName => [X86Ins]
 fn :: native program object Entries Words LinkName => ObjectRead
       native program object t ws m =
         tc = (native target code)
-        fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), assembled (selected fn tc t (written for ByEncoder f)) (i => encoded ins i)))) :: [("rg_program_main", assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
+        fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), lfn_kinds f, assembled (selected fn tc t (written for ByEncoder f)) (i => encoded ins i)))) :: [("rg_program_main", [], assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
         made = fns fold (acc nf => code appended acc nf) (CodeMade [] 0 [] [] [])
         held = (pool data ws) fold (acc d => data appended acc d) (CodeMade [] 0 [] [] [])
         secs = [ObjSection CodeSec (1 shl code line bits) (list concat (cm_chunks made)), ObjSection DataSec 8 (list concat (cm_chunks held))]
@@ -388,10 +388,13 @@ fn :: native program object Entries Words LinkName => ObjectRead
 -- at their places, what could not be written.
 type CodeMade = cm_chunks: [[Int]], cm_len: Int, cm_names: [(Int, String)], cm_refs: [NameRef], cm_faults: [String]
 
-fn :: code appended CodeMade (String, Assembled) => CodeMade
-      code appended cm (name, a) =
-        here = aligned up (cm_len cm) (1 shl code line bits)
-        gap = (int range (cm_len cm) here []) map (_ => 0xCC)
+-- A function after those before it, at the start of a line of code: the bytes between are stops, but
+-- the words of marks of the code of a function value, which end where its code starts, the first last.
+fn :: code appended CodeMade (String, [Int], Assembled) => CodeMade
+      code appended cm (name, ks, a) =
+        marks = (list reverse ks) fold (acc k => acc :: (little bytes k 8)) []
+        here = aligned up ((cm_len cm) + (list len marks)) (1 shl code line bits)
+        gap = ((int range (cm_len cm) (here - (list len marks)) []) map (_ => 0xCC)) :: marks
         refs = (asm_names a) map (r => NameRef ((nr_at r) + here) (nr_name r) (nr_addend r))
         faults = (asm_faults a) map (f => name + ": " + f)
         CodeMade ((cm_chunks cm) :: [gap, asm_bytes a]) (here + (list len (asm_bytes a))) ((cm_names cm) :: [(here, name)]) ((cm_refs cm) :: refs) ((cm_faults cm) :: faults)

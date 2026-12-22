@@ -12,6 +12,7 @@
 
 module :: wasm
 
+import common.repr
 import common.map
 import common.compose
 import back.lir.lir
@@ -410,12 +411,13 @@ fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int I
         lowest = lm_least (wr_table wr)
         offered = (key map pairs (wr_exports wr)) fold (acc ne => runtime fn added acc ne) own
         slots = (with places syms) fold (acc ks => text map put acc (place item ks) (lowest + (place index ks))) MapEmpty
-        pooled = pool data ws
+        row = fs fold (acc f => wider of acc (list len (lfn_kinds f))) 0
+        pooled = (pool data ws) :: [marks rows row fs]
         base = aligned up heap 16
         addrs = text map put (data places pooled base) (sole record) record
         most = fs fold (acc f => widest arity acc f) 0
         types = (int range 0 (most + 1) []) fold (acc a => key map put acc a ((wr_types wr) + a)) MapEmpty
-        wn = WasmNames offered slots addrs types stack
+        wn = WasmNames offered slots addrs types stack ((text map get addrs marks name 0) - (8 * (kinds row word lowest row 0))) row
         made = (fs map (f => function code wn t f)) :: [start function wn m]
         held = data bytes pooled base wn []
         top = aligned up (base + (list len held)) 16
@@ -423,6 +425,14 @@ fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int I
         faults = (made fold (acc w => acc :: (fn fault w)) []) :: (data missing wn pooled) :: (table fault wr n) :: (memory fault wr room)
         | list len faults > 0 => WasmFaults faults
         | otherwise => WasmBytes (bytes of module ss wr (Additions most made (fs map (f => lfn_params f)) n lowest ((wr_fns wr) + n - 1) run [data segment base held, data segment from (little bytes top 8), data segment code (little bytes (lowest + n - 1) 8)] room))
+
+-- The words of marks of the functions of the program, a row for each in the order of their places in
+-- the table, each of as many words as the longest (common/repr, `kinds row word`).
+fn :: marks rows Int [LFn] => LinkData
+      marks rows n fs =  LinkData marks name (flat (fs map (f => ((lfn_kinds f) map (k => WordIs k)) :: ((int range (list len (lfn_kinds f)) n []) map (_ => WordIs 0))))) ""
+
+fn :: marks name => String
+      marks name =  "rg_fn_marks"
 
 fn :: runtime fn added (KeyMap String Int) (String, Export) => KeyMap String Int
       runtime fn added acc (name, x) =

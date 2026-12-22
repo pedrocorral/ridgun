@@ -240,6 +240,7 @@ fn :: universe Catalog Type => Universe
         | TTensor _ _ _ => Open
         | TFun _ _ => Open
         | TVar _ => Open
+        | TLeftOut => Open
         | TMeta _ => Open
         | TError => Open
 

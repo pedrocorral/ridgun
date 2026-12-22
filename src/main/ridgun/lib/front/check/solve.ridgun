@@ -94,6 +94,7 @@ fn :: fork asked Known Solve Constraint Meta Fork [Type] [Type] => Solve
         | TFun _ _ => fork asked kn s c p f ts open
         | TTuple _ => fork asked kn s c p f ts open
         | TVar _ => fork asked kn s c p f ts open
+        | TLeftOut => fork asked kn s c p f ts open
 
 fn :: fork unknown Fork => String
       fork unknown f =  f ->
@@ -269,7 +270,9 @@ fn :: candidate notes Solve Candidate [Type] => [String]
 -- What a place asks of a declaration: the types it takes, when it takes some, and what it gives.
 fn :: asked text Solve [Type] Type => String
       asked text s [] res =  "gives {type text s res}"
-      asked text s args res =  "takes {texts of types s args} and gives {type text s res}"
+      asked text s args res =
+        | is meta s res => "takes {texts of types s args}"
+        | otherwise => "takes {texts of types s args} and gives {type text s res}"
 
 -- The built-in that lists the elements of a tensor gives a list of the elements as each is read.
 fn :: listed elements Known Solve Meta Candidate [Type] Type => Solve
@@ -289,6 +292,7 @@ fn :: elements of Known Solve Constraint Meta Type Type => Solve
         | TFun _ _ => said at s p "the elements of a tensor are listed, and this is {type text s t}"
         | TTuple _ => said at s p "the elements of a tensor are listed, and this is {type text s t}"
         | TVar _ => said at s p "the elements of a tensor are listed, and this is {type text s t}"
+        | TLeftOut => said at s p "the elements of a tensor are listed, and this is {type text s t}"
 
 fn :: fits Known Solve Candidate [Type] Type Fit => Bool
       fits kn s c args res fit =  (operand types c (list len args)) ->
@@ -433,6 +437,7 @@ fn :: read of Known Solve Constraint Meta Access Sym Type Type [Index] Type => S
         | (TFun _ _, []) => no elements s p t res
         | (TTuple _, []) => no elements s p t res
         | (TVar _, []) => no elements s p t res
+        | (TLeftOut, []) => no elements s p t res
 
 -- A value with no elements read or written at an index: said there, and what the place gives is
 -- the type of an error.
@@ -464,6 +469,7 @@ fn :: access left Solve Meta Access Type Type Type => Solve
         | TFun _ _ => undecided s p res [t, whole]
         | TTuple _ => undecided s p res [t, whole]
         | TVar _ => undecided s p res [t, whole]
+        | TLeftOut => undecided s p res [t, whole]
         | TMeta _ => undecided s p res [t, whole]
         | TError => undecided s p res [t, whole]
 
@@ -485,6 +491,7 @@ fn :: tensor element Type => Type
       tensor element (TVar _) =  TError
       tensor element (TMeta _) =  TError
       tensor element TError =  TError
+      tensor element TLeftOut =  TError
 
 fn :: tensor dims Type => [Dim]
       tensor dims (TTensor _ _ sh) =  shape dims sh
@@ -494,6 +501,7 @@ fn :: tensor dims Type => [Dim]
       tensor dims (TVar _) =  []
       tensor dims (TMeta _) =  []
       tensor dims TError =  []
+      tensor dims TLeftOut =  []
 
 -- An index that is a tensor of a rank not known: the rank of what it reads is not known either.
 fn :: shape unknown Solve Index => Bool
@@ -503,6 +511,7 @@ fn :: shape unknown Solve Index => Bool
         | TFun _ _ => False
         | TTuple _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
       shape unknown _ (IndexKept _) =  False
@@ -545,6 +554,7 @@ fn :: index dims Known Solve (Maybe [Dim]) Type => Maybe [Dim]
         | TFun _ _ => Nothing
         | TTuple _ => Nothing
         | TVar _ => Nothing
+        | TLeftOut => Nothing
         | TMeta _ => Nothing
 
 -- Several elements: their tensor; written, their tensor or one number for all, read as an element
@@ -553,16 +563,17 @@ fn :: index dims Known Solve (Maybe [Dim]) Type => Maybe [Dim]
 fn :: several of Known Solve Constraint Meta Access Type Type Type => Solve
       several of kn s c p AccessRead t _ res =  equate s p res t AsLettered
       several of kn s c p (AccessLettered v) t el res =  (find s res, t) ->
-        | (TTensor _ _ sh, TTensor ts _ _) => equate s p res (TTensor ts el sh) AsIndex
+        | (TTensor _ _ sh, TTensor ts _ _) => equate s p res (TTensor ts el sh) AsStored
         | otherwise => several of kn s c p (AccessWrite v) t el res
       several of kn s c p (AccessWrite v) t el res =  (find s res) ->
-        | TTensor _ _ _ => equate s p res t AsIndex
+        | TTensor _ _ _ => equate s p res t AsStored
         | TMeta _ => waits on s c [res] (_ => "the value written is not known") p
         | TCon _ _ => element read kn s c p (AccessWrite v) el res
         | TError => s
-        | TFun _ _ => equate s p res t AsIndex
-        | TTuple _ => equate s p res t AsIndex
-        | TVar _ => equate s p res t AsIndex
+        | TFun _ _ => equate s p res t AsStored
+        | TTuple _ => equate s p res t AsStored
+        | TVar _ => equate s p res t AsStored
+        | TLeftOut => equate s p res t AsStored
 
 -- An element read: a whole number is read as `Int`; any other element as itself. An element still
 -- unknown waits.
@@ -575,8 +586,8 @@ fn :: element read Known Solve Constraint Meta Access Type Type => Solve
 fn :: element met Solve Meta Access Type Type => Solve
       element met s p acc res el =  acc ->
         | AccessRead => equate s p res el AsIndex
-        | AccessWrite v => answered s (Member v res el AtOperand AsIndex)
-        | AccessLettered v => answered s (Member v res el AtOperand AsIndex)
+        | AccessWrite v => answered s (Member v res el AtOperand AsStored)
+        | AccessLettered v => answered s (Member v res el AtOperand AsStored)
 
 fn :: read as Known Solve Type => Type
       read as kn s el =  (kn_reads kn) fold (acc en => read as one s el acc en) (find s el)
@@ -600,6 +611,7 @@ fn :: widened Known Solve Constraint Meta Type Type Type => Solve
         | TFun _ _ => no width s p v
         | TTuple _ => no width s p v
         | TVar _ => no width s p v
+        | TLeftOut => no width s p v
 
 -- ── A group seen at another width (FR-COMP-034 point 11) ──
 -- A conversion of widths keeps the bytes of the group it takes: of n lanes of a bits, n * a / b lanes
@@ -616,6 +628,7 @@ fn :: regrouped Known Solve Constraint Meta Type Type Type => Solve
         | TFun _ _ => s
         | TTuple _ => s
         | TVar _ => s
+        | TLeftOut => s
 
 -- The group of one axis of size d at another width: of n lanes of a bits, n * a / b lanes of b bits.
 fn :: group regrouped Known Solve Constraint Meta Sym Type Dim Type Type => Solve
@@ -814,6 +827,7 @@ fn :: applied Known Solve Constraint Meta Type [Meta] [Type] Type => Solve
           | TTuple _ => given to no function s c p f ts res
           | TTensor _ _ _ => given to no function s c p f ts res
           | TVar _ => given to no function s c p f ts res
+          | TLeftOut => given to no function s c p f ts res
 
 -- ── Constraints held (11-compose-types: a held constraint waits on its unknowns) ──
 -- A constraint held is kept by its place, once, until the end of the function releases it or a
@@ -890,6 +904,7 @@ fn :: make agent Known Solve Constraint Meta Maker [Meta] [Type] Type Type => So
         | TTuple _ => step missing s p step
         | TTensor _ _ _ => step missing s p step
         | TVar _ => step missing s p step
+        | TLeftOut => step missing s p step
       make agent _ s _ p _ _ _ _ _ =  said at s p "an agent is made of a step: `agent f`, or `agent f s` with its first state"
 
 fn :: step missing Solve Meta Type => Solve
@@ -930,7 +945,7 @@ fn :: stateless agent Known Maker [Type] Type => Type
 fn :: stateful agent Known Solve Meta Meta Maker [Type] Type Meta Type Type Type => Solve
       stateful agent kn s p sp mk params r ip init out res =  params ->
         | (st:ms) =>
-          s1 = s with sv_woken = woken put (sv_woken s) [Member ip init st AtOperand AsResult]
+          s1 = s with sv_woken = woken put (sv_woken s) [Member ip init st AtOperand AsGiven]
           (mk_kind mk) ->
             | AgentOfStep => answered (equate s1 p res (TCon (mk_type mk) [packed kn ms, out, st]) AsResult) (Answers p sp r st out)
             | AgentOfSink =>
@@ -964,6 +979,7 @@ fn :: second answer Solve Meta Type Type Type => Solve
         | TTuple _ => said at s p "the step of this agent keeps {type text s st} and gives {type text s r}: a step gives the state, or the state and a reply"
         | TTensor _ _ _ => said at s p "the step of this agent keeps {type text s st} and gives {type text s r}: a step gives the state, or the state and a reply"
         | TVar _ => said at s p "the step of this agent keeps {type text s st} and gives {type text s r}: a step gives the state, or the state and a reply"
+        | TLeftOut => said at s p "the step of this agent keeps {type text s st} and gives {type text s r}: a step gives the state, or the state and a reply"
         | TMeta _ => said at s p "the step of this agent keeps {type text s st} and gives {type text s r}: a step gives the state, or the state and a reply"
         | TError => said at s p "the step of this agent keeps {type text s st} and gives {type text s r}: a step gives the state, or the state and a reply"
 
@@ -994,22 +1010,34 @@ fn :: sym index Sym => Int
 fn :: field chosen Known Solve Meta Sym [Type] Type (Maybe Meta) => Solve
       field chosen kn s p f args res v =  (row sigs (kn_signed kn) f) ->
         | (g:[]) =>
-          fty = with args args (sig_result g)
+          fty = with args args (own unknown p) (sig_result g)
           known = s with sv_chosen = meta put (sv_chosen s) p (Candidate f (sig_params g) Nothing [] fty (args map (a => InstType a)) []), sv_picked = (sv_picked s) + 1
           (v) ->
             | Some q => answered known (Member q res fty AtOperand AsField)
             | Nothing => equate known p res fty AsField
         | otherwise => said at s p "the field {(namer_sym (sv_namer s)) f} has no signature"
 
--- A type of a declaration of a type with its variables the arguments given: variable j is argument j.
-fn :: with args [Type] Type => Type
-      with args args t =  t ->
-        | TVar j => list nth or args j TError
-        | TCon c ts => TCon c (ts map (x => with args args x))
-        | TFun ps r => TFun (ps map (x => with args args x)) (with args args r)
-        | TTuple ts => TTuple (ts map (x => with args args x))
-        | TTensor c e sh => TTensor c (with args args e) sh
+-- The unknown of place p for variable j of a type that gives it no argument: the field `jobs: [Job]`
+-- of `type Job A` is read as a `Job` of an unknown of the place it is read at, which its uses solve
+-- as any other. A field is read at a node, never at a local or a variable written alone.
+fn :: own unknown Meta Int => Type
+      own unknown (At n _) j =  TMeta (Within n 0 (j + 1))
+      own unknown (Within n k i) j =  TMeta (Within n k (i + j + 1))
+      own unknown (OfLocal _) _ =  TLeftOut
+      own unknown (OfAlone _) _ =  TLeftOut
+
+-- A type of a declaration of a type with its variables the arguments given: variable j is argument j;
+-- one past them, written in the declaration with no argument, is what `past` gives.
+fn :: with args [Type] (Int => Type) Type => Type
+      with args args past t =  t ->
+        | TVar j and j < list len args => list nth or args j TError
+        | TVar j => past j
+        | TCon c ts => TCon c (ts map (x => with args args past x))
+        | TFun ps r => TFun (ps map (x => with args args past x)) (with args args past r)
+        | TTuple ts => TTuple (ts map (x => with args args past x))
+        | TTensor c e sh => TTensor c (with args args past e) sh
         | TMeta m => TMeta m
+        | TLeftOut => TLeftOut
         | TError => TError
 
 -- ── A value where a type is wanted (ADR-0039, FR-COMP-014) ──
@@ -1051,6 +1079,7 @@ fn :: flat as rows Solve Type Type => Maybe Solve
           | TTensor _ _ _ => Nothing
           | TVar _ => Nothing
           | TMeta _ => Nothing
+          | TLeftOut => Nothing
           | TError => Nothing
         | TCon _ _ => Nothing
         | TFun _ _ => Nothing
@@ -1058,6 +1087,7 @@ fn :: flat as rows Solve Type Type => Maybe Solve
         | TTensor _ _ _ => Nothing
         | TVar _ => Nothing
         | TMeta _ => Nothing
+        | TLeftOut => Nothing
         | TError => Nothing
 
 fn :: checked shape Solve Meta Type => Solve
@@ -1227,6 +1257,7 @@ fn :: is union Known Solve Type => Bool
         | TTuple _ => False
         | TTensor _ _ _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 
@@ -1251,6 +1282,7 @@ fn :: is held Known Type => Bool
       is held _ (TVar _) =  False
       is held _ (TMeta _) =  False
       is held _ TError =  False
+      is held _ TLeftOut =  False
 
 -- The types the members of a union hold, the variables of the union its arguments, and through a
 -- member that is a union, the types its members hold; a union met again is not entered.
@@ -1269,12 +1301,13 @@ fn :: inner members Known Solve Type [Int] => [Type]
         | TTuple _ => []
         | TTensor _ _ _ => []
         | TVar _ => []
+        | TLeftOut => []
         | TMeta _ => []
         | TError => []
 
 fn :: held of Known [Type] Int => [Type]
       held of kn ws k =  (row sigs (kn_signed kn) (Sym k)) ->
-        | (g:[]) => (sig_params g) map (t => with args ws t)
+        | (g:[]) => (sig_params g) map (t => with args ws (_ => TLeftOut) t)
         | otherwise => []
 
 -- The members a value of type h is made a value of the union through, the inner first, with the
@@ -1290,6 +1323,7 @@ fn :: path through Known Solve Type Type [Int] => Maybe ([(Sym, Type)], Type)
         | TTuple _ => Nothing
         | TTensor _ _ _ => Nothing
         | TVar _ => Nothing
+        | TLeftOut => Nothing
         | TMeta _ => Nothing
         | TError => Nothing
 
@@ -1313,7 +1347,7 @@ fn :: release open Solve => Solve
 
 fn :: open one Solve Constraint => Solve
       open one s (Member p had want place why) =
-        | is meta s want => value joined (shape noted s (Member p had want place why)) p had want AsResult
+        | is meta s want => value joined (shape noted s (Member p had want place why)) p had want why
         | otherwise => held too s (Member p had want place why)
       open one s (Apply p f _ ts res) =
         | is meta s f => equate s p f (TFun ts res) AsApplied
@@ -1388,7 +1422,8 @@ fn :: defaulted one Solve (Meta, [Type]) => Solve
 -- nothing types: it is said there once and becomes the type of an error. Any other unknown still
 -- free, inside the type of a place or in what a declaration's variable stands for, is the type of
 -- no value of the function, since a value is made at a place of its type (`[]`, `Nothing`, what an
--- agent written `Agent In Out` keeps): it becomes `()` (ASSUMPTIONS A125). An unknown size becomes a
+-- agent written `Agent In Out` keeps, what `[Job]` of `type Job A` leaves out): it becomes `TLeftOut`
+-- (ASSUMPTIONS A125). An unknown size becomes a
 -- size known when the program runs.
 fn :: leftover Solve Known => Solve
       leftover s kn =
@@ -1396,29 +1431,29 @@ fn :: leftover Solve Known => Solve
         s2 = (held all s1) fold (acc c => held left acc c) (s1 with sv_held = no metas, sv_waiting = no metas)
         sa = (meta pairs (sv_spans s2)) fold (acc ps => alone left acc ps) (whole types s2)
         s3 = (meta pairs (sv_spans sa)) fold (acc ps => free at acc ps) sa
-        s4 = (meta pairs (sv_spans s3)) fold (acc ps => unheld at kn acc ps) s3
-        kept shapes kn ((meta pairs (sv_chosen s4)) fold (acc pc => unheld chosen kn acc pc) s4)
+        s4 = (meta pairs (sv_spans s3)) fold (acc ps => unheld at acc ps) s3
+        kept shapes kn ((meta pairs (sv_chosen s4)) fold (acc pc => unheld chosen acc pc) s4)
 
 -- What a chosen declaration's variable stands for, when nothing fixes it: a type of no value, or a
 -- size known when the program runs.
-fn :: unheld chosen Known Solve (Meta, Candidate) => Solve
-      unheld chosen kn s (_, c) =  (cand_inst c) fold (acc i => inst unheld kn acc i) s
+fn :: unheld chosen Solve (Meta, Candidate) => Solve
+      unheld chosen s (_, c) =  (cand_inst c) fold (acc i => inst unheld acc i) s
 
-fn :: inst unheld Known Solve Inst => Solve
-      inst unheld _ s (InstSize d) =  (size meta (resolved dim s d)) fold (acc m => run size acc m) s
-      inst unheld kn s (InstType t) =  unheld in kn s t
+fn :: inst unheld Solve Inst => Solve
+      inst unheld s (InstSize d) =  (size meta (resolved dim s d)) fold (acc m => run size acc m) s
+      inst unheld s (InstType t) =  unheld in s t
 
 -- The unknowns and sizes left inside a type: of no value, and known when the program runs.
-fn :: unheld in Known Solve Type => Solve
-      unheld in kn s t =
-        s1 = (free metas s t) fold (acc m => no value acc kn m) (ranks untold s (free ranks s t))
+fn :: unheld in Solve Type => Solve
+      unheld in s t =
+        s1 = (free metas s t) fold (acc m => left out acc m) (ranks untold s (free ranks s t))
         (free sizes s1 t) fold (acc m => run size acc m) s1
 
-fn :: unheld at Known Solve (Meta, Span) => Solve
-      unheld at kn s (p, _) =  unheld in kn s (TMeta p)
+fn :: unheld at Solve (Meta, Span) => Solve
+      unheld at s (p, _) =  unheld in s (TMeta p)
 
-fn :: no value Solve Known Meta => Solve
-      no value s kn m =  s with sv_binds = meta put (sv_binds s) m (kn_unit kn), sv_bound = (sv_bound s) + 1
+fn :: left out Solve Meta => Solve
+      left out s m =  s with sv_binds = meta put (sv_binds s) m TLeftOut, sv_bound = (sv_bound s) + 1
 
 fn :: waits left Known Solve (Meta, [Constraint]) => Solve
       waits left kn s (_, cs) =  cs fold (acc c => still waits kn acc c) s
@@ -1483,6 +1518,7 @@ fn :: alone left Solve (Meta, Span) => Solve
         | TTuple _ => s
         | TTensor _ _ _ => s
         | TVar _ => s
+        | TLeftOut => s
         | TError => s
       alone left s (At _ _, _) =  s
       alone left s (Within _ _ _, _) =  s
@@ -1502,6 +1538,7 @@ fn :: whole meta Type => [Meta]
       whole meta (TTensor _ _ _) =  []
       whole meta (TVar _) =  []
       whole meta TError =  []
+      whole meta TLeftOut =  []
 
 -- The unknown sizes the tensors of a type still hold.
 fn :: free sizes Solve Type => [Meta]
@@ -1527,6 +1564,7 @@ fn :: dims here Type => [Meta]
         | TTuple _ => []
         | TMeta _ => []
         | TVar _ => []
+        | TLeftOut => []
         | TError => []
 
 fn :: size meta Dim => [Meta]

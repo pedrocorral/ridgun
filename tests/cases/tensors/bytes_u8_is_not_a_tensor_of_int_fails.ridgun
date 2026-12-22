@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a Tensor[U8] cannot be passed where a Tensor[Int] is expected, because its elements are packed bytes
 -- source: FR-COMP-022 §1
--- expect-build-error: main.ridgun:13:21 in function 'main': a value bound to a pattern: two types that must be one: Tensor[Int] and Tensor[U8 * 2]
+-- expect-build-error: main.ridgun:13:21 in function 'main': the value given: two types that must be one: Tensor[U8 * 2] and Tensor[Int]
 
 fn :: first Tensor[Int] => Int
       first t =  t_(0)

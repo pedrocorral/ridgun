@@ -17,6 +17,7 @@ import common.map
 import common.compose
 import common.builtins
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.identities
 
@@ -35,7 +36,7 @@ import middle.opt.identities
 -- are one, the loops run one after the other as written (`apart chosen`). A block the body made is
 -- apart from every other at build time (16 R13), and asks nothing.
 fn :: joined program MProgram => MProgram
-      joined program p =  ((fns of p) map (f => f with mfn_body = news joined f)) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      joined program p =  program again p ((fns of p) map (f => f with mfn_body = news joined f))
 
 -- A body with the new tensors its loops fill made by those loops (`news made`), then its runs joined.
 fn :: news joined MFn => MBody
@@ -55,7 +56,7 @@ fn :: block made here MBody => [MPlace]
         | Let _ _ (TensorMade _ (MadeShaped _) _) _ => []
         | Let q _ (TensorMade _ _ _) _ => [q]
         | Let q _ (Loop _) _ => [q]
-        | Let q _ (PartOf (InTuple _) _ _ (Var (LoopsOf _))) _ => [q]
+        | Let q _ (PartOf (InLoop _) _ _ (Var (LoopsOf _))) _ => [q]
         | otherwise => []
 
 -- The sizes of a tensor are a fact of it that no write changes, so what the body learns of them
@@ -560,8 +561,8 @@ fn :: run made MPlace MLoop [(MPlace, MType, MLoop)] MBody => MBody
 fn :: run lost [String] (MPlace, MType, MLoop) MBody => MBody
       run lost texts (q, t, _) inner =  Let q t (Unlowered (str join texts "; ")) inner
 
--- The loop joined, bound to its value: the value of the one output that gives one, or the tuple of
--- the outputs that give one, each output bound to its part. A write gives none (`out lasts`): its
+-- The loop joined, bound to its value: the value of the one output that gives one, or the values
+-- of the outputs that give one, each output bound to its own. A write gives none (`out lasts`): its
 -- place, when the code after reads it, is bound to unit. With no output that gives a value the loop
 -- is bound at the place of its first write, whose value, unit, is the value of the loop.
 fn :: loop bound MPlace MLoop Places [(MPlace, MType, LoopOut)] MBody => MBody
@@ -571,7 +572,7 @@ fn :: loop bound MPlace MLoop Places [(MPlace, MType, LoopOut)] MBody => MBody
         (giving, lasting) ->
           | ([], ((q, t, _):more)) => Let q t (Loop lp) (writes bound read more after)
           | (((q, t, _):[]), _) => Let q t (Loop lp) (writes bound read lasting after)
-          | otherwise => Let (LoopsOf first) Counted (Loop lp) ((with places giving) fold (inner jq => part bound first (list len giving) jq inner) (writes bound read lasting after))
+          | otherwise => Let (LoopsOf first) Counted (Loop lp) ((with places giving) fold (inner jq => part bound first (giving map (qto => out held (third of out qto))) jq inner) (writes bound read lasting after))
 
 -- The places of writes the code after reads, each bound to unit.
 fn :: writes bound Places [(MPlace, MType, LoopOut)] MBody => MBody
@@ -586,9 +587,9 @@ fn :: first of out (MPlace, MType, LoopOut) => MPlace
 fn :: third of out (MPlace, MType, LoopOut) => LoopOut
       third of out (_, _, o) =  o
 
--- Output j of the loop joined, at its place, a part of the tuple of them.
-fn :: part bound MPlace Int (Int, (MPlace, MType, LoopOut)) MBody => MBody
-      part bound first k (j, (q, t, _)) inner =  Let q t (PartOf (InTuple k) j CannotChange (Var (LoopsOf first))) inner
+-- Output j of the loop joined, at its place, one of its values, held as `ks` say.
+fn :: part bound MPlace [PlaceKind] (Int, (MPlace, MType, LoopOut)) MBody => MBody
+      part bound first ks (j, (q, t, _)) inner =  Let q t (PartOf (InLoop ks) j CannotChange (Var (LoopsOf first))) inner
 
 -- The steps of one loop as they join: the value of each in the loop joined, the steps joined so far,
 -- and what could not be renumbered.
@@ -715,7 +716,7 @@ fn :: made value Int (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopOut => KeyMap I
 -- steps keep their order; each names only steps before it, so a step of a loop the verifier of M
 -- takes is always renumbered, and a loop that is not keeps its steps as they are.
 fn :: once program MProgram => MProgram
-      once program p =  ((fns of p) map (f => f with mfn_body = once body (mfn_body f))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      once program p =  program again p ((fns of p) map (f => f with mfn_body = once body (mfn_body f)))
 
 fn :: once body MBody => MBody
       once body b =  b ->
@@ -784,7 +785,7 @@ fn :: arg key LoopArg => Int
 -- tensor or the tuple of them; the identities read the lanes in place of a tensor read back as
 -- lanes, and drop a tensor nothing reads. Any other loop stays as it is.
 fn :: laned program MProgram => MProgram
-      laned program p =  ((fns of p) map (f => laned fn f)) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      laned program p =  program again p ((fns of p) map (f => laned fn f))
 
 -- The loops of an operation are group code (FR-COMP-034 point 11), laned; those of any other
 -- function stay loops, whose outputs may take the block of a tensor read for the last time.
@@ -844,15 +845,23 @@ fn :: lane arg MPlace LoopArg => MAtom
       lane arg q (ArgStep k) =  Var (LanesOf q k)
       lane arg _ (ArgAtom a) =  a
 
--- The steps on lanes, then each output the tensor made of its lanes after them, and the value of
--- the loop: that tensor, or the tuple of them.
+-- The steps on lanes, then each output the tensor made of its lanes after them: the value of a loop
+-- of one output is that tensor; of a loop of several, each value read of it is the tensor of its
+-- place, so nothing holds them together.
 fn :: lanes bound MPlace MType [(MPlace, MType, MRhs)] [(MElem, Int)] MBody => MBody
       lanes bound q t lets outs rest =
         m = list len lets
         ending = (outs) ->
           | ((el, k):[]) => Let q t (TensorMade el MadeLanes [Var (LanesOf q k)]) rest
-          | otherwise => (list reverse ((with places outs) map (jo => lanes block q m jo))) fold (inner b => step let b inner) (Let q t (MakeTuple ((with places outs) map (jo => Var (LanesOf q (m + (place index jo)))))) rest)
+          | otherwise => (list reverse ((with places outs) map (jo => lanes block q m jo))) fold (inner b => step let b inner) (loop values read q ((with places outs) map (jo => Var (LanesOf q (m + (place index jo))))) rest)
         (list reverse lets) fold (inner b => step let b inner) ending
+
+-- A body where each value read of the loop at q is the atom of its place: a loop that gives several
+-- is read by its values alone (`InLoop`).
+fn :: loop values read MPlace [MAtom] MBody => MBody
+      loop values read q xs b =  b ->
+        | Let y t (PartOf (InLoop _) j _ (Var g)) rest and g == q => Let y t (Use (list nth or xs j NoValue)) (loop values read q xs rest)
+        | otherwise => m map kids b (x => loop values read q xs x)
 
 fn :: lanes block MPlace Int (Int, (MElem, Int)) => MPlace MType MRhs
       lanes block q m (j, (el, k)) =  (LanesOf q (m + j), TensorOf el, TensorMade el MadeLanes [Var (LanesOf q k)])
@@ -871,7 +880,7 @@ fn :: step let (MPlace, MType, MRhs) MBody => MBody
 -- The innermost axis is the one most reads and writes step by one along (the last axis of each
 -- tensor); a loop that writes by a value, or folds Reals, keeps the order of the elements.
 fn :: guarded program MProgram => MProgram
-      guarded program p =  ((fns of p) map (f => f with mfn_body = guarded body (mfn_body f))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      guarded program p =  program again p ((fns of p) map (f => f with mfn_body = guarded body (mfn_body f)))
 
 fn :: guarded body MBody => MBody
       guarded body b =  b ->
@@ -992,7 +1001,7 @@ fn :: out along Int LoopOut => [Int]
 -- the function the copy was made from. A round that calls, makes a value, reads at another place,
 -- gives a tensor at a place, or folds stays a round.
 fn :: rounds as loops MProgram => MProgram
-      rounds as loops p =  ((fns of p) map (f => round as loop p f)) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      rounds as loops p =  program again p ((fns of p) map (f => round as loop p f))
 
 fn :: round as loop MProgram MFn => MFn
       round as loop p f =  (forms made from (mfn_name f)) ->
@@ -1130,7 +1139,7 @@ fn :: let put back (MPlace, MType, MRhs) MBody => MBody
 -- after this pass, so a copy for kinds whose function of the same kinds is not in the program stays
 -- as it is.
 fn :: forms sent back MProgram => MProgram
-      forms sent back p =  ((fns of p) map (f => form sent back p f)) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      forms sent back p =  program again p ((fns of p) map (f => form sent back p f))
 
 fn :: form sent back MProgram MFn => MFn
       form sent back p f =  (forms removed (mfn_name f), list len (m sites (mfn_body f) (b => self called (mfn_name f) b)) > 0) ->
@@ -1184,7 +1193,7 @@ fn :: self called MName MBody => [Bool]
 -- makes that tensor itself: it gives it (`Fresh`) at the place of the tensor, and the zeros are not
 -- made.
 fn :: made fresh MProgram => MProgram
-      made fresh p =  ((fns of p) map (f => f with mfn_body = fresh body (mfn_body f))) fold (q f => with fn q f) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      made fresh p =  program again p ((fns of p) map (f => f with mfn_body = fresh body (mfn_body f)))
 
 fn :: fresh body MBody => MBody
       fresh body b =  b ->
@@ -1328,6 +1337,7 @@ fn :: scalar arg Scalars MAtom => Maybe (LoopArg, MType)
         | Var q => found at place (sc_values sc) q
         | Num n => Some (ArgAtom (Num n), WordInt)
         | Fraction _ => Nothing
+        | RealBlock _ => Nothing
         | Text _ => Nothing
         | Raw _ => Nothing
         | NoValue => Nothing
@@ -1367,6 +1377,8 @@ fn :: word row ScalarOp MType => Bool
         | WordBool => truth row o
         | WordUnit => False
         | Counted => False
+        | RealWord => False
+        | Standing _ => False
         | TensorOf _ => False
         | BlockWord => False
         | RegionOf _ => False
@@ -1398,6 +1410,8 @@ fn :: word held MType => Bool
         | WordBool => True
         | WordUnit => False
         | Counted => False
+        | RealWord => False
+        | Standing _ => False
         | TensorOf _ => False
         | BlockWord => False
         | RegionOf _ => False

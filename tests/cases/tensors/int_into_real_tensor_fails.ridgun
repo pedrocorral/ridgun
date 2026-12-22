@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: storing an Int in an element of a Real tensor is a compile error, so the declared element type is respected
 -- source: spec.md "Tensors"; FR-COMP-020 §2
--- expect-build-error: main.ridgun:10:9 in function 'main': an index: two types that must be one: Int and Real
+-- expect-build-error: main.ridgun:10:17 in function 'main': the value written: two types that must be one: Int and Real
 
 fn :: main => ()
       main =

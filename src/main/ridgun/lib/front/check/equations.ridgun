@@ -281,6 +281,7 @@ fn :: meta replaced Type Meta Type => Type
         | TTuple ts => TTuple (ts map (x => meta replaced x m by))
         | TTensor c e ds => TTensor c (meta replaced e m by) ds
         | TVar _ => t
+        | TLeftOut => t
         | TError => t
 
 -- Variable j as the unknown it became: a size when the signature writes it only among dimensions.
@@ -309,6 +310,7 @@ fn :: rest types Sig (Maybe Type) Int Int Int Int => [Type]
 fn :: var as type Int Type => Bool
       var as type j t =  t ->
         | TVar k => k == j
+        | TLeftOut => False
         | TCon _ ts => list any ts (x => var as type j x)
         | TFun ps r => (list any ps (x => var as type j x)) or (var as type j r)
         | TTuple ts => list any ts (x => var as type j x)
@@ -320,6 +322,7 @@ fn :: var as type Int Type => Bool
 fn :: put vars Int Int Int Type => Type
       put vars n k base t =  t ->
         | TVar j => TMeta (Within n k (base + j))
+        | TLeftOut => TLeftOut
         | TCon c ts => TCon c (ts map (x => put vars n k base x))
         | TFun ps r => TFun (ps map (x => put vars n k base x)) (put vars n k base r)
         | TTuple ts => TTuple (ts map (x => put vars n k base x))
@@ -389,6 +392,7 @@ fn :: alone put (KeyMap Int Bool) Type => Type
       alone put alone t =  t ->
         | TVar j and key map has alone j => TMeta (OfAlone j)
         | TVar _ => t
+        | TLeftOut => t
         | TCon c ts => TCon c (ts map (x => alone put alone x))
         | TFun ps r => TFun (ps map (x => alone put alone x)) (alone put alone r)
         | TTuple ts => TTuple (ts map (x => alone put alone x))
@@ -547,10 +551,10 @@ fn :: field of record Known Sym FieldRef => Maybe Sym
 fn :: value equations NExpr Want => [Constraint]
       value equations n w =  (value parts n, w) ->
         | ([], Free) => []
-        | ([], Wanted t) => [Member (At (nx_id n) 0) (node type n) t AtOperand AsResult]
+        | ([], Wanted t) => [Member (At (nx_id n) 0) (node type n) t AtOperand AsGiven]
         | ([], Returned t) => [Member (At (nx_id n) 0) (node type n) t AtResult AsResult]
         | (parts, Free) => [Meet (At (nx_id n) 0) (node type n) (parts map (x => (At (nx_id x) 0, node type x))) AsArm]
-        | (_, Wanted t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
+        | (_, Wanted t) => [Eq (At (nx_id n) 0) (node type n) t AsGiven]
         | (_, Returned t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
 
 -- ── The values of a `mut` local ──

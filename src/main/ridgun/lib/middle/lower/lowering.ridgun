@@ -54,27 +54,28 @@ type Goes = KRet | KJump Label [Int] | KBind (MAtom LEnv => MBody)
 type NodeForm = NodeAtom MAtom | NodeValue [TExpr] | NodeSeq TExpr TExpr | NodeBind TPat TExpr TExpr | NodeAssign Local TExpr TExpr | NodeChoice [TExpr] [TArm] | NodeDecided TExpr TExpr Bool | NodePar [TBind] TExpr | NodeScope ScopeKind TExpr TExpr | NodeUnread
 
 -- A function, a lambda or a `||` line to lower: its name, its node, its parameters, the patterns
--- its parameters are taken apart by (a lambda's), its code and the type of its result.
-type CodeUnit = piece_name: MName, piece_node: Int, piece_params: [MPlace], piece_pats: [TPat], piece_code: TExpr, piece_result: Type
+-- its parameters are taken apart by (a lambda's), its code and how its result is held.
+type CodeUnit = piece_name: MName, piece_node: Int, piece_params: [(MPlace, MType)], piece_pats: [TPat], piece_code: TExpr, piece_result: MType
 
 -- ── The units of a function ──
 -- A function, each variant of it for a processor, each lambda inside it, and each `||` line that
 -- runs with others. The clauses of a variant are those written inside its clause's place; the
 -- portable function is the clauses inside none (FR-COMP-034).
-fn :: units of TFn Bool [(Span, Processor, Int)] => [CodeUnit]
-      units of f cached variants =
-        params = (tfn_params f) map (l => local as place l)
+fn :: units of WordsHeld TFn Bool [(Span, Processor, Int)] => [CodeUnit]
+      units of ws f cached variants =
+        params = (tfn_params f) map (l => local typed ws f (local as place l))
+        back = held as ws (tx_ty (tfn_body f))
         body = tfn_body f
         plain = clauses kept body (a => not (list any variants (v => lies inside (arm span a) (variant span v))))
-        everywhere = CodeUnit (function name (tfn_sym f) cached) (tx_id body) params [] plain (tx_ty body)
-        alts = (with places variants) map (kv => variant unit f params kv)
-        [everywhere] :: alts :: (t sites (tfn_body f) (e => as lambda f e))
+        everywhere = CodeUnit (function name (tfn_sym f) cached) (tx_id body) params [] plain back
+        alts = (with places variants) map (kv => variant unit f params back kv)
+        [everywhere] :: alts :: (t sites (tfn_body f) (e => as lambda ws f e))
 
 fn :: variant span (Span, Processor, Int) => Span
       variant span (at, _, _) =  at
 
-fn :: variant unit TFn [MPlace] (Int, (Span, Processor, Int)) => CodeUnit
-      variant unit f params (k, (at, c, n)) =  CodeUnit (VariantOf (tfn_sym f) k c n) (tx_id (tfn_body f)) params [] (clauses kept (tfn_body f) (a => lies inside (arm span a) at)) (tx_ty (tfn_body f))
+fn :: variant unit TFn [(MPlace, MType)] MType (Int, (Span, Processor, Int)) => CodeUnit
+      variant unit f params back (k, (at, c, n)) =  CodeUnit (VariantOf (tfn_sym f) k c n) (tx_id (tfn_body f)) params [] (clauses kept (tfn_body f) (a => lies inside (arm span a) at)) back
 
 -- The body of a function with only the clauses kept; a body that is no choice of clauses is itself.
 fn :: clauses kept TExpr (TArm => Bool) => TExpr
@@ -112,10 +113,19 @@ fn :: clauses kept TExpr (TArm => Bool) => TExpr
         | TEDrop _ => body
         | TEError _ => body
 
-fn :: as lambda TFn TExpr => [CodeUnit]
-      as lambda f e =  (tx_is e) ->
-        | TELambda ps b => [CodeUnit (LambdaIn (tfn_sym f) (tx_id e)) (tx_id e) ((taken from around e) :: (params of lambda e ps)) ps b (tx_ty b)]
-        | TEPar binds _ => ((par layers binds) filter (bs => (list len bs) > 1)) fold (acc bs => acc :: (bs map (b => line unit f (tbind_value b)))) []
+-- A place of a function with how it is held.
+fn :: local typed WordsHeld TFn MPlace => MPlace MType
+      local typed ws f p =  (p, local held ws f p)
+
+-- A value a function value takes from around it: it lies in the function value, which holds every
+-- value of a type of its own way or of a variable as a value (03 §7).
+fn :: captured local WordsHeld TFn MPlace => MPlace MType
+      captured local ws f p =  (p, data held (local held ws f p))
+
+fn :: as lambda WordsHeld TFn TExpr => [CodeUnit]
+      as lambda ws f e =  (tx_is e) ->
+        | TELambda ps b => [CodeUnit (LambdaIn (tfn_sym f) (tx_id e)) (tx_id e) (((taken from around e) map (p => captured local ws f p)) :: (params of lambda ws e ps)) ps b (held as ws (tx_ty b))]
+        | TEPar binds _ => ((par layers binds) filter (bs => (list len bs) > 1)) fold (acc bs => acc :: (bs map (b => line unit ws f (tbind_value b)))) []
         | TELit _ => []
         | TELocal _ => []
         | TERef _ _ => []
@@ -197,9 +207,13 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ (RegionPart _ 0) =  Counted
       local held _ _ (RegionPart _ _) =  WordInt
       local held _ _ Returned =  Counted
+      local held _ _ (Crossed k _ _) =  kind held k
+      local held _ _ (GivenAs _) =  Counted
 
-fn :: line unit TFn TExpr => CodeUnit
-      line unit f v =  CodeUnit (LambdaIn (tfn_sym f) (tx_id v)) (tx_id v) (taken from around v) [] v (tx_ty v)
+-- A line of a group gives its value to the list of the results of the group, whose lines have types
+-- of their own: every line gives a value.
+fn :: line unit WordsHeld TFn TExpr => CodeUnit
+      line unit ws f v =  CodeUnit (LambdaIn (tfn_sym f) (tx_id v)) (tx_id v) ((taken from around v) map (p => captured local ws f p)) [] v (data held (held as ws (tx_ty v)))
 
 -- The `||` lines in groups, by their data and not by the order written: a line is in the group after
 -- the deepest line whose locals it reads, so the lines of one group read nothing another of them
@@ -262,8 +276,8 @@ fn :: local as place Local => MPlace
       local as place (Local l) =  InLocal l
 
 -- The parameter j of a lambda: the local its pattern names, or a place of its own taken apart.
-fn :: params of lambda TExpr [TPat] => [MPlace]
-      params of lambda e ps =  (with places ps) map (jp => param place e jp)
+fn :: params of lambda WordsHeld TExpr [TPat] => [(MPlace, MType)]
+      params of lambda ws e ps =  (with places ps) map (jp => (param place e jp, held as ws (tp_ty (place item jp))))
 
 fn :: param place TExpr (Int, TPat) => MPlace
       param place e (j, p) =  (tp_is p) ->
@@ -368,13 +382,13 @@ fn :: lower unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap
         op = unit operation r f (piece_name u)
         g = operation sig r sd (tfn_sym f)
         back = unit back ws op g
-        env = LEnv r sd cat records ws waits f (piece_name u) (held params (piece_params u)) [] back
+        env = LEnv r sd cat records ws waits f (piece_name u) (held params ((piece_params u) map (pt => first of pair pt))) [] back
         code =
           | list any (piece_pats u) (p => not (binds no code p)) => lambda parts u (piece_pats u) env
           | otherwise => lower node (piece_code u) KRet env
-        taken = with places (piece_params u)
-        params = taken map (jp => unit param env op g jp)
-        MFn (piece_name u) params (back held ws back (piece_result u)) (tails written (lanes taken ws op g taken (returns as lanes env back code))) op []
+        taken = with places ((piece_params u) map (pt => first of pair pt))
+        params = (with places (piece_params u)) map (jp => unit param ws op g jp)
+        MFn (piece_name u) params (back held back (piece_result u)) (tails written (lanes taken ws op g taken (returns as lanes env back code))) op []
 
 -- Whether a unit is an operation: the portable definition or a variant of an `arch` function
 -- (FR-COMP-034 point 11). A lambda, a step or a copy made of one is not.
@@ -455,11 +469,11 @@ fn :: unit back WordsHeld Bool (Maybe Sig) => Crossing
       unit back _ _ _ =  AsHeld
 
 -- The type of what a unit gives back: lanes, joined lanes, or the value as it is held.
-fn :: back held WordsHeld Crossing Type => MType
-      back held ws c t =  c ->
+fn :: back held Crossing MType => MType
+      back held c t =  c ->
         | AsLanes el n => Lanes el n
         | AsJoined el ns => Lanes el (lanes sum ns)
-        | AsHeld => held as ws t
+        | AsHeld => t
 
 -- How parameter j of a unit crosses: of an operation by its signature, of any other as it is held.
 fn :: param taken WordsHeld Bool (Maybe Sig) Int => Crossing
@@ -469,10 +483,10 @@ fn :: param taken WordsHeld Bool (Maybe Sig) Int => Crossing
       param taken _ _ _ _ =  AsHeld
 
 -- Parameter j of a unit: a group an operation takes is given as its lanes (`LanesIn`).
-fn :: unit param LEnv Bool (Maybe Sig) (Int, MPlace) => MPlace MType
-      unit param env op g (j, p) =  (param taken (le_words env) op g j) ->
+fn :: unit param WordsHeld Bool (Maybe Sig) (Int, (MPlace, MType)) => MPlace MType
+      unit param ws op g (j, (p, t)) =  (param taken ws op g j) ->
         | AsLanes el n => (LanesIn p, Lanes el n)
-        | otherwise => (p, place held as env p)
+        | otherwise => (p, t)
 
 -- The body of an operation with each group it is given made a tensor of its lanes first, at the
 -- place the body reads; the optimiser reads the lanes in place of the tensor read back as lanes and
@@ -597,10 +611,11 @@ fn :: name for types LEnv MName [Inst] => MName
         | [] => m
         | (k:ks) => ForKinds m (k:ks)
 
-fn :: kind for type LEnv (Int, Inst) => [(Int, MElem)]
+fn :: kind for type LEnv (Int, Inst) => [(Int, MKind)]
+      kind for type _ (k, InstType TLeftOut) =  [(k, KindLeftOut)]
       kind for type env (k, InstType t) =  (element held (le_words env) t) ->
         | ElemCounted Nothing => []
-        | el => [(k, el)]
+        | el => [(k, KindIs el)]
       kind for type _ (_, InstSize _) =  []
 
 -- The name a function value of s calls: of an operation that crosses a call as lanes, its code for
@@ -669,6 +684,8 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
       held param acc (TakenAt _ _) =  acc
       held param acc (RegionPart _ _) =  acc
       held param acc Returned =  acc
+      held param acc (Crossed _ _ _) =  acc
+      held param acc (GivenAs _) =  acc
 
 -- A pattern that is a name, or takes anything: the parameter of a lambda it stands for is the local
 -- it names already, so nothing is taken apart.
@@ -689,7 +706,7 @@ fn :: binds no code TPat => Bool
 fn :: lambda parts CodeUnit [TPat] LEnv => MBody
       lambda parts u pats env =
         taken = (list len (piece_params u)) - (list len pats)
-        atoms = list drop ((piece_params u) map (p => Var p)) taken
+        atoms = list drop ((piece_params u) map (pt => Var (first of pair pt))) taken
         taken apart (piece_node u) atoms pats (ev => lower node (piece_code u) KRet ev) env
 
 -- ── The knot ──
@@ -785,6 +802,7 @@ fn :: named type Rows String Type => Bool
         | TTuple _ => False
         | TTensor _ _ _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 
@@ -795,20 +813,71 @@ fn :: fun type Type => Bool
         | TTuple _ => False
         | TTensor _ _ _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 
--- The call of the function of the prelude the library call names.
-fn :: library rhs LEnv LibraryCall [MAtom] => MRhs
-      library rhs env c atoms =  library made env c (f => Call (Declared (OfSym f)) atoms)
+-- The call of the function of the prelude the library call names, on operands of the types ts.
+fn :: library rhs LEnv LibraryCall [Type] [MAtom] => MRhs
+      library rhs env c ts atoms =  library made env c ts (m => Call (Declared m) atoms)
 
--- What `made` makes of the function of the prelude a library call names; when the prelude has none,
--- the internal error of the lowering that names it, from the call itself: the verifier of M says it
--- at the build (`m faults`), so no program that holds it is built (law 5).
-fn :: library made LEnv LibraryCall (Sym => MRhs) => MRhs
-      library made env c made =  (library fn (le_rows env) c) ->
-        | Some f => made f
+-- What `made` makes of the function of the prelude a library call names, with the kinds the types of
+-- its operands fix (16 R17); when the prelude has none, the internal error of the lowering that names
+-- it, from the call itself: the verifier of M says it at the build (`m faults`), so no program that
+-- holds it is built (law 5).
+fn :: library made LEnv LibraryCall [Type] (MName => MRhs) => MRhs
+      library made env c ts made =  (library fn (le_rows env) c) ->
+        | Some f => made (name for operands env f (operands together c ts))
         | Nothing => Unlowered "the runtime library has no function `{str join (lc_fn c) " "}` of {lc_operands c} operands"
+
+-- The types of the operands as the function of a library call takes them: those from its last on are
+-- one tuple when it takes any number (`library tupled`).
+fn :: operands together LibraryCall [Type] => [Type]
+      operands together c ts =
+        | lc_rest c and list len ts > lc_operands c => (list take ts ((lc_operands c) - 1)) :: [TTuple (list drop ts ((lc_operands c) - 1))]
+        | otherwise => ts
+
+-- The name of a function of the prelude called on operands of the types ts: the kind of each variable
+-- of its signature is that of the type that stands in its place in an operand.
+fn :: name for operands LEnv Sym [Type] => MName
+      name for operands env f ts =  (key map find (signed_rows (le_signed env)) (sym number f)) ->
+        | Some g =>
+          said = (zipped (sig_params (sign_sig g)) ts) fold (acc pt => acc :: (stood for (le_rows env) (first of pair pt) (second of pair pt))) []
+          each = (sort by ints said (said map (kt => first of pair kt))) fold (acc kt => first standing acc kt) []
+          (flat (each map (kt => kind for type env (first of pair kt, InstType (second of pair kt))))) ->
+            | [] => OfSym f
+            | (k:ks) => ForKinds (OfSym f) (k:ks)
+        | Nothing => OfSym f
+
+-- The type that stands for each variable of a type of a signature in a type written for it. An agent
+-- is a value of a type of the library, which names what the agent takes, gives and keeps in an order
+-- of its own (`agent types`).
+fn :: stood for Rows Type Type => [(Int, Type)]
+      stood for r w t =  (w, t) ->
+        | (TVar k, _) => [(k, t)]
+        | (TCon a xs, TCon b ys) and a == b => all standing r xs ys
+        | (TCon _ xs, TCon b ys) => all standing r xs (library args r b ys)
+        | (TTuple xs, TTuple ys) => all standing r xs ys
+        | (TFun ps x, TFun qs y) => all standing r (ps :: [x]) (qs :: [y])
+        | (TTensor _ x _, TTensor _ y _) => stood for r x y
+        | otherwise => []
+
+-- The arguments of the type of the library whose values type b of arguments ys has; none for a type
+-- that is no agent.
+fn :: library args Rows Sym [Type] => [Type]
+      library args r b ys =  flat ((agent types filter (wp => type of word r (first of pair wp) == Some b)) map (wp => (second of pair wp) map (p => agent part p ys)))
+
+fn :: agent part AgentPart [Type] => Type
+      agent part (AgentParam k) ys =  list nth or ys k TLeftOut
+      agent part AgentUnit _ =  TTuple []
+
+fn :: all standing Rows [Type] [Type] => [(Int, Type)]
+      all standing r xs ys =  flat ((zipped xs ys) map (xy => stood for r (first of pair xy) (second of pair xy)))
+
+fn :: first standing [(Int, Type)] (Int, Type) => [(Int, Type)]
+      first standing acc (k, t) =
+        | list any acc (x => (first of pair x) == k) => acc
+        | otherwise => acc :: [(k, t)]
 
 -- An internal error of the lowering at node n, then the rest as it is: the verifier of M says it at
 -- the build, so no program that holds it is built (law 5); `Stop` is the program's own stop when no
@@ -898,6 +967,7 @@ fn :: numbers tensor [(Type, MElem)] Type => Bool
         | TFun _ _ => False
         | TTuple _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 
@@ -907,6 +977,7 @@ fn :: wide part [(Type, MElem)] Type => Bool
       wide part elems t =  t ->
         | TTensor _ _ _ => not (numbers tensor elems t)
         | TVar _ => True
+        | TLeftOut => True
         | TFun _ _ => True
         | TCon _ _ => False
         | TTuple _ => False
@@ -931,6 +1002,7 @@ fn :: fills copies LEnv TExpr => Bool
           | TFun _ _ => False
           | TTuple _ => False
           | TVar _ => False
+          | TLeftOut => False
           | TMeta _ => False
           | TError => False
         | TELit _ => False
@@ -1013,6 +1085,7 @@ fn :: default of LEnv Type => Maybe MRhs
           | TTuple _ => Nothing
           | TTensor _ _ _ => Nothing
           | TVar _ => Nothing
+          | TLeftOut => Nothing
           | TMeta _ => Nothing
           | TError => Nothing
 
@@ -1023,13 +1096,13 @@ fn :: default type (Type, MRhs) => Type
 fn :: kept read TExpr [MAtom] LEnv (LEnv => MBody) => MBody
       kept read e xs env rest =  (tx_is e, tx_ty e, xs) ->
         | (TEUpdate _ fields, TCon t _, ((Var p):_)) => (record of type env t) ->
-          | Some (c, fs) => ((with places fs) filter (jf => not (given field fields (place item jf)))) fold (inner jf => kept part env (tx_id e) p (HeadCtor c (list len fs)) jf inner) (rest env)
+          | Some (c, fs) => ((with places fs) filter (jf => not (given field fields (place item jf)))) fold (inner jf => kept part env (tx_id e) p c fs jf inner) (rest env)
           | Nothing => rest env
         | otherwise => rest env
 
 -- Part j of the record kept, read before it is made again, into a place of the update at node n.
-fn :: kept part LEnv Int MPlace matrix.Head (Int, Sym) MBody => MBody
-      kept part env n p h (j, fd) inner =  Let (OfPart (UpdatedAt n) h j) (held as (le_words env) (field type env fd)) (PartOf (head shape h EveryValue) j (field change env fd) (Var p)) inner
+fn :: kept part LEnv Int MPlace Sym [Sym] (Int, Sym) MBody => MBody
+      kept part env n p c fs (j, fd) inner =  Let (OfPart (UpdatedAt n) (HeadCtor c (list len fs)) j) (held as (le_words env) (field type env fd)) (PartOf (InCtor c (list len fs) EveryValue) j (field change env fd) (Var p)) inner
 
 fn :: given field [TField] Sym => Bool
       given field fields fd =  list any fields (x => tfield_sym x == fd)
@@ -1093,7 +1166,7 @@ fn :: group given TExpr [TBind] Int (LEnv => MBody) LEnv => MBody
         made = OfStep n (3 * i + 2)
         results = (with places ls) map (qb => line result made (list len ls) qb)
         parted = Let made Counted (Call (Entry (own number ListParts)) [Var (OfStep n (3 * i + 1))]) (parts read env (Var made) (HeadTuple (list len ls)) EveryValue (ls map (b => tx_ty (tbind_value b))) (lines bound results rest env))
-        ran = Let (OfStep n (3 * i + 1)) Counted (library rhs env parallel lines [Var (OfStep n (3 * i))]) parted
+        ran = Let (OfStep n (3 * i + 1)) Counted (library rhs env parallel lines [] [Var (OfStep n (3 * i))]) parted
         Let (OfStep n (3 * i)) Counted (MakeList (ls map (b => Var (OfNode (tx_id (tbind_value b)))))) ran
 
 fn :: lines bound [(TBind, MAtom)] (LEnv => MBody) LEnv => MBody
@@ -1140,6 +1213,7 @@ fn :: ctor named LEnv Type String => Maybe Sym
         | TTuple _ => Nothing
         | TTensor _ _ _ => Nothing
         | TVar _ => Nothing
+        | TLeftOut => Nothing
         | TMeta _ => Nothing
         | TError => Nothing
 
@@ -1335,10 +1409,18 @@ fn :: row on lanes LEnv Sym => Maybe (Int, LaneRow)
 
 fn :: applied in parts Goes TExpr Type MAtom [MAtom] Int LEnv => MBody
       applied in parts k e t g args j env =  (fun parts t) ->
-        | ([], _) => deliver k (Call (Through g) []) e env
-        | (ps, _) and list len args == list len ps => deliver k (Call (Through g) args) e env
+        | (ps, r) and (list len args == list len ps or ps == []) => deliver k (Call (Through g (sig asked (le_words env) ps r)) (list take args (list len ps))) e env
         | (ps, _) and list len args < list len ps => deliver k (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) ([g] :: args)) e env
-        | (ps, r) => Let (OfStep (tx_id e) j) Counted (Call (Through g) (list take args (list len ps))) (applied in parts k e r (Var (OfStep (tx_id e) j)) (list drop args (list len ps)) (j + 1) env)
+        | (ps, r) => Let (OfStep (tx_id e) j) Counted (Call (Through g (sig asked (le_words env) ps r)) (list take args (list len ps))) (applied in parts k e r (Var (OfStep (tx_id e) j)) (list drop args (list len ps)) (j + 1) env)
+
+-- What a call through a function value of parameters ps and result r knows of how each is held: a type
+-- the program does not say is asked of the function value (03 §7).
+fn :: sig asked WordsHeld [Type] Type => MSig
+      sig asked ws ps r =  MSig (ps map (t => type place ws t)) (type place ws r)
+
+fn :: type place WordsHeld Type => PlaceKind
+      type place _ TLeftOut =  IsAsked
+      type place ws t =  place kind (held as ws t)
 
 -- The parameters and the result of a function type; any other type has none.
 fn :: fun parts Type => [Type] Type
@@ -1348,6 +1430,7 @@ fn :: fun parts Type => [Type] Type
         | TTuple _ => ([], t)
         | TTensor _ _ _ => ([], t)
         | TVar _ => ([], t)
+        | TLeftOut => ([], t)
         | TMeta _ => ([], t)
         | TError => ([], t)
 
@@ -1361,8 +1444,8 @@ fn :: partial unit WordsHeld TFn TExpr => [MFn]
             n = tx_id e
             k = list len given
             m = k + (list len rest)
-            params = [(OfStep n 0, Counted)] :: ((with places (given :: rest)) map (jt => step param ws n jt))
-            [MFn (LambdaIn (tfn_sym f) n) params (held as ws r) (TailCall (Through (Var (OfStep n 0))) ((int range 0 m []) map (j => Var (OfStep n (j + 1))))) False []]
+            params = [(OfStep n 0, Counted)] :: ((with places (given :: rest)) map (jt => step param ws n k jt))
+            [MFn (LambdaIn (tfn_sym f) n) params (held as ws r) (TailCall (Through (Var (OfStep n 0)) (sig asked ws (given :: rest) r)) ((int range 0 m []) map (j => Var (OfStep n (j + 1))))) False []]
           | Nothing => []
         | TELit _ => []
         | TELocal _ => []
@@ -1407,8 +1490,8 @@ fn :: pack unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap 
           | (ps, res) and list len ps > lead =>
             env = LEnv r sd cat records ws waits f (PackedIn (tfn_sym f) (tx_id e)) MapEmpty [] AsHeld
             n = tx_id e
-            ins = [(OfStep n 0, Counted)] :: ((with places (message params lead ps)) map (jt => step param ws n jt))
-            [MFn (PackedIn (tfn_sym f) n) ins (held as ws (result twice twice res)) (message opened env n lead ps (xs => step called ws n twice res xs)) False []]
+            ins = [(OfStep n 0, Counted)] :: ((with places (message params lead ps)) map (jt => step param ws n 0 jt))
+            [MFn (PackedIn (tfn_sym f) n) ins (held as ws (result twice twice res)) (message opened env n lead ps (xs => step called ws n twice ps res xs)) False []]
           | otherwise => []
         | TELit _ => []
         | TELocal _ => []
@@ -1454,22 +1537,32 @@ fn :: message opened LEnv Int Int [Type] ([MAtom] => MBody) => MBody
         | otherwise => call (leads :: [message])
 
 -- The step called on its operands: its result given, or given twice in a pair.
-fn :: step called WordsHeld Int Bool Type [MAtom] => MBody
-      step called ws n twice res xs =
+fn :: step called WordsHeld Int Bool [Type] Type [MAtom] => MBody
+      step called ws n twice ps res xs =
         k = list len xs
+        step = Through (Var (OfStep n 0)) (sig asked ws ps res)
         given = OfStep n (k + 1)
         pair = OfStep n (k + 2)
-        | twice => Let given (held as ws res) (Call (Through (Var (OfStep n 0))) xs) (Let pair Counted (MakeTuple [Var given, Var given]) (Ret (Var pair)))
-        | otherwise => TailCall (Through (Var (OfStep n 0))) xs
+        | twice => Let given (held as ws res) (Call step xs) (Let pair Counted (MakeTuple [Var given, Var given]) (Ret (Var pair)))
+        | otherwise => TailCall step xs
 
--- The function value of a name that is no function of the source, at the node that names it or
--- gives it fewer operands than it takes (a function of the source is its own function value).
+-- Whether the function value of s given values of the types ts is s itself with them: s is a function
+-- of the source, and none of those values may be a real, which s takes in its 64 bits and a function
+-- value holds as a value (03 §7).
+fn :: value of own LEnv Sym [Type] => Bool
+      value of own env s ts =  (source function (le_rows env) s) and (list every ts (t => held whole (held as (le_words env) t)))
+
+fn :: held whole MType => Bool
+      held whole t =  data held t == t
+
+-- The function value of a name that is not the name itself (`value of own`), at the node that names
+-- it or gives it fewer operands than it takes.
 fn :: reference unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn TExpr => [MFn]
       reference unit r sd cat records ws waits f e =
         env = LEnv r sd cat records ws waits f (LambdaIn (tfn_sym f) (tx_id e)) MapEmpty [] AsHeld
         (tx_is e) ->
-          | TERef s is and not (source function r s) => [named unit env e s is []]
-          | TECall s is xs and not (source function r s) and gives fewer env s (list len (given types xs)) => [named unit env e s is (given types xs)]
+          | TERef s is and not (value of own env s []) => [named unit env e s is []]
+          | TECall s is xs and gives fewer env s (list len (given types xs)) and not (value of own env s (given types xs)) => [named unit env e s is (given types xs)]
           | TELit _ => []
           | TELocal _ => []
           | TERef _ _ => []
@@ -1513,7 +1606,7 @@ fn :: named unit LEnv TExpr Sym [Inst] [Type] => MFn
         ws = le_words env
         types = given :: ps
         m = list len types
-        params = (with places types) map (jt => step param ws n jt)
+        params = (with places types) map (jt => step param ws n (list len given) jt)
         MFn (le_unit env) params (held as ws res) (tails written (Let (OfStep n (m + 1)) (held as ws res) (call rhs env types res s is (params map (pt => Var (first of pair pt)))) (Ret (Var (OfStep n (m + 1)))))) False []
 
 -- The types of the operands of a call, a tuple opened into operands giving those of its parts.
@@ -1527,9 +1620,12 @@ fn :: operand types TExpr => [Type]
           | otherwise => [tx_ty y]
         | otherwise => [tx_ty x]
 
--- Parameter j of the function value of node n, at its step after the function.
-fn :: step param WordsHeld Int (Int, Type) => MPlace MType
-      step param ws n (j, t) =  (OfStep n (j + 1), held as ws t)
+-- Parameter j of the function value of node n, at its step after the function; the first k are given
+-- when the function value is made, and lie in it as values.
+fn :: step param WordsHeld Int Int (Int, Type) => MPlace MType
+      step param ws n k (j, t) =
+        | j < k => (OfStep n (j + 1), data held (held as ws t))
+        | otherwise => (OfStep n (j + 1), held as ws t)
 
 -- The types of the arguments of the last part of an application that gives fewer than its type
 -- has, the types of those it waits for, and its result; none when no part gives fewer.
@@ -1687,7 +1783,7 @@ fn :: literal atom Literal => MAtom
 -- ── How a value node is made from its parts ──
 fn :: rhs of LEnv TExpr [MAtom] => NodeMade
       rhs of env e atoms =  (tx_is e) ->
-        | TECall s _ _ and gives fewer env s (list len atoms) and not (source function (le_rows env) s) => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) atoms)
+        | TECall s _ xs and gives fewer env s (list len atoms) and not (value of own env s (given types xs)) => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) atoms)
         | TECall s is xs => (loop fold env s xs, mapped region (le_rows env) s xs) ->
           | (Some (op, x), _) => fold loop env e op x atoms
           | (Nothing, Some (mp, x, axes)) => (atoms, list drop xs (mapping_fn mp)) ->
@@ -1698,12 +1794,10 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
           | (Nothing, Nothing) => (contraction of (le_rows env) s xs, ranked contraction (le_rows env) s xs) ->
             | (Some groups, _) => product looped env e groups [] (product types (le_rows env) s xs) atoms
             | (Nothing, Some groups) => product looped env e groups [] (xs map (x => tx_ty x)) atoms
-            | (Nothing, Nothing) => bare (call rhs env (xs map (x => tx_ty x)) (tx_ty e) s is atoms)
+            | (Nothing, Nothing) => bare (call rhs env (given types xs) (tx_ty e) s is atoms)
         | TERef s is and source function (le_rows env) s => bare (Closure (name for types env (valued name env s) is) [])
         | TERef _ _ => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) [])
-        | TEApply _ _ => (atoms) ->
-          | (f:xs) => bare (Call (Through f) xs)
-          | [] => bare (Unlowered "an application is lowered with no function")
+        | TEApply _ _ => bare (Unlowered "an application is lowered with no function")
         | TELambda _ _ => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) ((taken from around e) map (p => place atom env p)))
         | TETuple _ => bare (MakeTuple atoms)
         | TEList _ => bare (MakeList atoms)
@@ -1727,7 +1821,7 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
         | TEMatch _ _ => bare (Unlowered "a node that is no value is lowered as one")
         | TEFieldSet r fd _ => (atoms) ->
           | (x:v:_) => (field place env (tx_ty r) fd) ->
-            | Some j => bare (SetPart j x v)
+            | Some (c, _, j) => bare (SetPart c j x v)
             | Nothing => bare (Unlowered "a field is written that the type of its record does not hold")
           | otherwise => bare (Unlowered "a field is written with {list len atoms} atoms")
         | TERead x axes _ => (atoms, row read env e x axes atoms) ->
@@ -2216,6 +2310,7 @@ fn :: region of Mapping TExpr => Maybe (Mapping, TExpr, [TAxis])
         | (_, TFun _ _) => Nothing
         | (_, TTuple _) => Nothing
         | (_, TVar _) => Nothing
+        | (_, TLeftOut) => Nothing
         | (_, TMeta _) => Nothing
         | (_, TError) => Nothing
 
@@ -2248,23 +2343,31 @@ fn :: tensor mapped LEnv TExpr Mapping TExpr TExpr [MAxis] MAtom MAtom [MAtom] =
         r = Var (OfStep n 1)
         made = (rl_lets laid) :: [(OfStep n 1, RegionOf el, RegionMade el (rl_ways laid) whole t (rl_parts laid))]
         parts = takes parts (mapping_gives mp) (tx_ty f)
+        tys = (region type env (tx_ty x)) :: [tx_ty f]
         (mapping_gives mp, result axes (tx_ty f)) ->
-          | (FoldedFrom _, _) => NodeMade made (library rhs env (map called (2 + list len firsts) ["fold"] parts) ([r, g] :: firsts))
-          | (WhereRead, _) => driven env n made (writing words (tx_ty f)) parts [r, g] (mapping_par mp)
+          | (FoldedFrom _, _) => NodeMade made (library rhs env (map called (2 + list len firsts) ["fold"] parts) tys ([r, g] :: firsts))
+          | (WhereRead, _) => driven env n made tys (writing words (tx_ty f)) parts [r, g] (mapping_par mp)
           | (IntoNew, 0) =>
             rel = element of type env (tx_ty e)
             fresh = [(OfStep n 3, TensorOf rel, TensorMade rel MadeAlong [r]), (OfStep n 4, RegionOf rel, RegionMade rel (gone ways laid whole) whole (Var (OfStep n 3)) (gone parts laid whole))]
-            driven env n (made :: fresh) ["new"] parts [r, g, Var (OfStep n 4)] (mapping_par mp)
-          | (IntoNew, _) => driven env n made ["stacked"] parts [r, g] (mapping_par mp)
+            driven env n (made :: fresh) tys ["new"] parts [r, g, Var (OfStep n 4)] (mapping_par mp)
+          | (IntoNew, _) => driven env n made tys ["stacked"] parts [r, g] (mapping_par mp)
 
 -- The call of a walk with its driver, a function value at step 2 of node n: the walk of the places
 -- one after the other, or the parallel pieces.
-fn :: driven LEnv Int [(MPlace, MType, MRhs)] [String] Bool [MAtom] Bool => NodeMade
-      driven env n made words parts atoms par =
+fn :: driven LEnv Int [(MPlace, MType, MRhs)] [Type] [String] Bool [MAtom] Bool => NodeMade
+      driven env n made tys words parts atoms par =
         drive = (par) ->
           | True => ["pieced"]
           | False => ["walked"]
-        NodeMade (made :: [(OfStep n 2, Counted, library made env (map called 2 drive False) (s => Closure (valued name env s) []))]) (library rhs env (map called (1 + list len atoms) words parts) (atoms :: [Var (OfStep n 2)]))
+        NodeMade (made :: [(OfStep n 2, Counted, library made env (map called 2 drive False) tys (m => Closure m []))]) (library rhs env (map called (1 + list len atoms) words parts) tys (atoms :: [Var (OfStep n 2)]))
+
+-- The type of the region of a tensor of type t, for the kind of its elements; none when the runtime
+-- library declares no regions, where no map is lowered.
+fn :: region type LEnv Type => [Type]
+      region type env t =  (words_region (le_words env), t) ->
+        | (Some s, TTensor _ el _) => [TCon s [el]]
+        | otherwise => []
 
 -- The walk of the library a map calls: `ptm` and its words, `of parts` when its function takes the
 -- tensor of the axes given whole.
@@ -2361,6 +2464,7 @@ fn :: result axes Type => Int
         | TTuple _ => 0
         | TTensor _ _ _ => 0
         | TVar _ => 0
+        | TLeftOut => 0
         | TMeta _ => 0
         | TError => 0
 
@@ -2594,6 +2698,7 @@ fn :: dims of type Type => [Dim]
         | TFun _ _ => []
         | TTuple _ => []
         | TVar _ => []
+        | TLeftOut => []
         | TMeta _ => []
         | TError => []
 
@@ -2672,6 +2777,7 @@ fn :: element of type LEnv Type => MElem
         | TFun _ _ => element held (le_words env) t
         | TTuple _ => element held (le_words env) t
         | TVar _ => element held (le_words env) t
+        | TLeftOut => element held (le_words env) t
         | TMeta _ => element held (le_words env) t
         | TError => element held (le_words env) t
 
@@ -2723,7 +2829,7 @@ fn :: copied rhs LEnv Type [MAtom] => MRhs
 -- threads, 16 R15), else the row as an operation.
 fn :: row carried LEnv [Type] Int Written [MAtom] => MRhs
       row carried env ts k w atoms =  (library chosen (le_rows env) ts (list len atoms) (row library calls k)) ->
-        | Some c => library rhs env c atoms
+        | Some c => library rhs env c ts atoms
         | Nothing => row rhs k w atoms
 
 -- Row k as an operation, with how it takes each operand, as its row says (16 R3).
@@ -2801,30 +2907,24 @@ fn :: position of Sym [Sym] Int => Maybe Int
 -- Field fd of a record of type t read from a: its part in the block of the record's constructor,
 -- which holds every field (a record that extends another holds the fields of both).
 fn :: field read LEnv Type Sym MAtom => MRhs
-      field read env t fd a =  (t) ->
-        | TCon u _ => (record of type env u) ->
-          | Some (_, fs) => (position of fd fs 0) ->
-            | Some j => PartOf (InCtor (list len fs) EveryValue) j (field change env fd) a
-            | Nothing => Unlowered "a field is read that its record does not hold"
-          | Nothing => Unlowered "a field is read of a type that is no record"
-        | TFun _ _ => Unlowered "a field is read of a value that is no record"
-        | TTuple _ => Unlowered "a field is read of a value that is no record"
-        | TTensor _ _ _ => Unlowered "a field is read of a value that is no record"
-        | TVar _ => Unlowered "a field is read of a value that is no record"
-        | TMeta _ => Unlowered "a field is read of a value that is no record"
-        | TError => Unlowered "a field is read of a value that is no record"
+      field read env t fd a =  (field place env t fd) ->
+        | Some (c, n, j) => PartOf (InCtor c n EveryValue) j (field change env fd) a
+        | Nothing => Unlowered "a field is read of a value that is no record with it"
 
--- The place of a field in a record of type t: its position among the fields of t's constructor (a
--- record that extends another holds the fields of both); none for a field t does not hold.
-fn :: field place LEnv Type Sym => Maybe Int
+-- Where a field lies in a record of type t: the constructor of t, with how many fields, and the
+-- position of the field among them; none for a type that is no record, or a field it does not hold.
+fn :: field place LEnv Type Sym => Maybe (Sym, Int, Int)
       field place env t fd =  (t) ->
         | TCon u _ => (record of type env u) ->
-          | Some (_, fs) => position of fd fs 0
+          | Some (c, fs) => (position of fd fs 0) ->
+            | Some j => Some (c, list len fs, j)
+            | Nothing => Nothing
           | Nothing => Nothing
         | TFun _ _ => Nothing
         | TTuple _ => Nothing
         | TTensor _ _ _ => Nothing
         | TVar _ => Nothing
+        | TLeftOut => Nothing
         | TMeta _ => Nothing
         | TError => Nothing
 
@@ -2843,13 +2943,15 @@ fn :: kept or given [TField] [MAtom] Int matrix.Head (Int, Sym) => MAtom
         | Nothing => Var (OfPart (UpdatedAt n) h j)
 
 -- ── How a value is held (07, `repr`) ──
--- How a value of type t is held: a word, as the registry says; a tensor, with the kind of its
--- elements (03 §7, 16 R17); else a counted value.
+-- How a value of type t is held: a word or a real, as the registry says; a tensor, with the kind of
+-- its elements (03 §7, 16 R17); a value of variable k of the signature, a real or a counted value as
+-- the call says (`Standing k`); else a counted value.
 fn :: held as WordsHeld Type => MType
       held as ws t =  ((words_held ws) filter (tw => word type tw == t), t) ->
         | (((_, h):_), _) => h
         | ([], TTensor _ el _) => TensorOf (element held ws el)
         | ([], TCon s (el:[])) and (words_region ws) == Some s => RegionOf (element held ws el)
+        | ([], TVar k) => Standing k
         | ([], _) => Counted
 
 fn :: word type (Type, MType) => Type
@@ -3102,14 +3204,14 @@ fn :: change at [Change] Int => Change
 
 -- What the parts of a value with a head are read from: the block of its constructor or its tuple,
 -- of as many parts as the head has, a list that is not empty, a tensor of its rank; an empty list and
--- a literal have no part, a block of none.
+-- a literal have no part, a tuple of none.
 fn :: head shape matrix.Head Lying => PartShape
       head shape h r =  h ->
-        | HeadCtor _ n => InCtor n r
+        | HeadCtor c n => InCtor c n r
         | HeadTuple n => InTuple n
         | HeadCons => InList
-        | HeadEmpty => InCtor 0 r
-        | HeadLit _ => InCtor 0 r
+        | HeadEmpty => InTuple 0
+        | HeadLit _ => InTuple 0
         | HeadRank _ => InTensor
 
 -- Which parts of a value with a head can change: those of a record are its fields, a `mut` field

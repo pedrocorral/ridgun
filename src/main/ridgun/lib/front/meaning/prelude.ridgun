@@ -612,16 +612,17 @@ fn :: ptm folded parts (Region A) (B Tensor[A] => B) B Int => B
 
 -- ── Agents (06, FR-COMP-009) ──
 -- The protocol of agents is Ridgun of this library over the entries of channels; the rows of agents
--- are carried by these functions (`ByLibrary`, common/builtins). An agent: its step, which gives
--- the new state and the reply; its mailbox; a channel of one place for its count, taken and put back
--- whole, so each change of the count, and of the mailbox beside it, is one step under the lock of
--- that channel; its state, in a channel of one place of its own, which a step takes and gives back,
--- so the state has one holder while the step runs and grows in place; its replies; whether it
--- answers a send (a sink does not); its mailbox code (N > 0: `mailbox N drop`, 0 - N:
--- `mailbox N block`, 0: no bound); whether its step may wait (stage 6); and for `mailbox N block`
--- the channel of its free places, N at the start, one taken by each sender before its put and given
--- back by the drain when it takes the message out.
-opaque type PraAgent M R S = pra_step: (S M => (S, R)), pra_mail: Channel, pra_count: Channel, pra_state: Channel, pra_replies: Channel, pra_answers: Bool, pra_cap: Int, pra_waits: Bool, pra_room: Maybe Channel
+-- are carried by these functions (`ByLibrary`, common/builtins). An agent: its step, from the state
+-- and a message to the new state and the reply, each pair one tuple, so an agent whose type leaves
+-- the state out is stepped the same way whatever its state is (03 §7); its mailbox; a channel of
+-- one place for its count, taken and put back whole, so each change of the count, and of the
+-- mailbox beside it, is one step under the lock of that channel; its state, in a channel of one
+-- place of its own, which a step takes and gives back, so the state has one holder while the step
+-- runs and grows in place; its replies; whether it answers a send (a sink does not); its mailbox
+-- code (N > 0: `mailbox N drop`, 0 - N: `mailbox N block`, 0: no bound); whether its step may wait
+-- (stage 6); and for `mailbox N block` the channel of its free places, N at the start, one taken by
+-- each sender before its put and given back by the drain when it takes the message out.
+opaque type PraAgent M R S = pra_step: ((S, M) => (S, R)), pra_mail: Channel, pra_count: Channel, pra_state: Channel, pra_replies: Channel, pra_answers: Bool, pra_cap: Int, pra_waits: Bool, pra_room: Maybe Channel
 
 -- The count of an agent: the messages that wait, whether a drain runs, the thread of the step in
 -- work (0 - 1 when none), whether the agent is alive, how many messages it dropped, and the channels
@@ -634,7 +635,7 @@ type PraItem M = PraSent M | PraAsked M Channel
 
 -- An agent of its step, the state it starts with, whether it answers, its mailbox code and whether
 -- its step may wait (1).
-fn :: pra made (S M => (S, R)) S Bool Int Int => PraAgent M R S
+fn :: pra made ((S, M) => (S, R)) S Bool Int Int => PraAgent M R S
       pra made f s answers cap waits =
         tally = new channel
         send (PraCount 0 False (0 - 1) True 0 []) through tally
@@ -659,17 +660,17 @@ fn :: pra token Channel => Channel
         box
 
 fn :: pra of step (M => R) Int => PraAgent M R ()
-      pra of step f waits =  pra made (s m => (s, f m)) () True 0 waits
+      pra of step f waits =  pra made ((s m) => (s, f m)) () True 0 waits
 
 fn :: pra of state (S M => (S, R)) S Int => PraAgent M R S
-      pra of state f s waits =  pra made f s True 0 waits
+      pra of state f s waits =  pra made ((st m) => f st m) s True 0 waits
 
 -- A sink: what its options give, the mailbox code and the drain, the drain read by nothing.
 fn :: pra sink of step (M => ()) Int Int Int => PraAgent M () ()
-      pra sink of step f cap _ waits =  pra made (s m => (s, f m)) () False cap waits
+      pra sink of step f cap _ waits =  pra made ((s m) => (s, f m)) () False cap waits
 
 fn :: pra sink of state (S M => S) S Int Int Int => PraAgent M () S
-      pra sink of state f s cap _ waits =  pra made (st m => (f st m, ())) s False cap waits
+      pra sink of state f s cap _ waits =  pra made ((st m) => (f st m, ())) s False cap waits
 
 fn :: pra send M (PraAgent M R S) => ()
       pra send m a =  pra given a (PraSent m)
@@ -777,7 +778,7 @@ fn :: pra stepping (PraAgent M R S) Bool PraCount (PraItem M) S => ()
       pra stepping a free c item now =
         send (c with prc_queued = (prc_queued c) - 1, prc_thread = thread here) through (pra_count a)
         step = pra_step a
-        pra stepped a item (step now (pra message item))
+        pra stepped a item (step (now, pra message item))
         pra went on a free
 
 -- After a message: a free drain takes the next; the drain of an asker gives the rest to another

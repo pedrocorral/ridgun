@@ -160,8 +160,52 @@ fn :: immortal bit => Int
 fn :: ctor words Int => Int
       ctor words n =  2 + n
 
-fn :: ctor name offset => Int
-      ctor name offset =  word bytes
+-- A block of a constructor points at the form of its constructor, data of the program: the address of
+-- the text of its name, how many words of marks follow, and those words (`kinds packed`), a mark for
+-- each part, in their order: whether the part is a real, held in its 64 bits. A constructor with no
+-- such part has no words, so its blocks are walked with no mark to read.
+fn :: ctor form offset => Int
+      ctor form offset =  word bytes
+
+fn :: form name offset => Int
+      form name offset =  0
+
+fn :: form count offset => Int
+      form count offset =  word bytes
+
+fn :: form marks offset => Int
+      form marks offset =  2 * word bytes
+
+-- Marks packed in words, `kinds a word` in each, the first in the low bit of the first; mark b is in
+-- word `kinds word of b`, where `kinds bit of b` alone is set.
+fn :: kinds a word => Int
+      kinds a word =  8 * word bytes
+
+fn :: kinds word of Int => Int
+      kinds word of b =  b / (kinds a word)
+
+fn :: kinds bit of Int => Int
+      kinds bit of b =  word bit (b % (kinds a word))
+
+fn :: kinds packed [Bool] => [Int]
+      kinds packed [] =  []
+      kinds packed marks =  [kinds sum (list take marks (kinds a word)) 1 0] :: (kinds packed (list drop marks (kinds a word)))
+
+fn :: kinds sum [Bool] Int Int => Int
+      kinds sum [] _ acc =  acc
+      kinds sum (True:rest) b acc =  kinds sum rest (b + b) (acc or b)
+      kinds sum (False:rest) b acc =  kinds sum rest (b + b) acc
+
+-- The code of a function value says of its result (mark 0) and of each parameter it waits for (mark
+-- j + 1 for parameter j) whether it is a real. Its words lie just before the code: word w at this
+-- offset from it. A target whose functions have no address keeps them as rows of constant memory, in
+-- the order of its table: word w of the function in place k of rows of n words is word
+-- `kinds row word k n w` from the first.
+fn :: code kinds offset Int => Int
+      code kinds offset w =  0 - (word bytes * (w + 1))
+
+fn :: kinds row word Int Int Int => Int
+      kinds row word k n w =  (k * n) + w
 
 fn :: ctor part offset Int => Int
       ctor part offset k =  word bytes * (2 + k)

@@ -3,6 +3,7 @@
 -- Stage 7 (02, 06): T to M. Each function of T and each lambda inside it is one unit of M; the
 -- lowering of a unit reads the rows, the signatures, the constructors of each type and how each
 -- type is held, never another unit.
+-- The last pass writes where a real goes from its 64 bits into a value and back (03 §7).
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -22,21 +23,40 @@ import front.check.matrix
 import front.check.compose
 import front.check.marks
 import middle.lower.mir
+import middle.lower.mprogram
+import middle.lower.reals
 import middle.lower.lowering
 
-fn :: lower program Rows Signed Facts [TFn] => [MFn]
-      lower program r sd facts fs =
+fn :: lower program Rows Signed Facts [TFn] [MName] => MProgram
+      lower program r sd facts fs roots =
         cat = catalog of r sd
         records = record layouts r sd
         ws = words of r sd
         g = program graph r fs
-        fs fold (acc f => acc :: (lowered fn r sd cat records ws (step waits g facts f) f)) []
+        ms = fs fold (acc f => acc :: (lowered fn r sd cat records ws (step waits g facts f) f)) []
+        crossed program (program of ms roots (real parts sd ws))
+
+-- For each constructor with a part whose type is written `Real`, by its number, whether each of its
+-- parts is one (03 §7): a part of a variable's type is a value.
+fn :: real parts Signed WordsHeld => KeyMap Int [Bool]
+      real parts sd ws =  (key map pairs (signed_owners sd)) fold (acc kt => parts noted acc (first of pair kt) (parts real sd ws (first of pair kt))) MapEmpty
+
+-- Whether each part of constructor k is written `Real`.
+fn :: parts real Signed WordsHeld Int => [Bool]
+      parts real sd ws k =  (key map find (signed_rows sd) k) ->
+        | Some g => (sig_params (sign_sig g)) map (t => held as ws t == RealWord)
+        | Nothing => []
+
+fn :: parts noted (KeyMap Int [Bool]) Int [Bool] => KeyMap Int [Bool]
+      parts noted acc k rs =
+        | list any rs (r => r) => key map put acc k rs
+        | otherwise => acc
 
 -- Every function of M one function of T gives: its units, the wrapper of an `idem` function, and
 -- the function values its nodes make. `waits`: for each node that makes an agent, whether its step
 -- may wait (stage 6).
 fn :: lowered fn Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn => [MFn]
-      lowered fn r sd cat records ws waits f =  ((units of f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws waits f u)) :: (idem wrappers ws f (is idem r f)) :: (value units r sd ws f) :: (t sites (tfn_body f) (e => partial unit ws f e)) :: (t sites (tfn_body f) (e => reference unit r sd cat records ws waits f e)) :: (t sites (tfn_body f) (e => pack unit r sd cat records ws waits f e))
+      lowered fn r sd cat records ws waits f =  ((units of ws f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws waits f u)) :: (idem wrappers ws f (is idem r f)) :: (value units r sd ws f) :: (t sites (tfn_body f) (e => partial unit ws f e)) :: (t sites (tfn_body f) (e => reference unit r sd cat records ws waits f e)) :: (t sites (tfn_body f) (e => pack unit r sd cat records ws waits f e))
 
 -- An `idem` function has its wrapper beside its code (FR-COMP-035).
 fn :: idem wrappers WordsHeld TFn Bool => [MFn]
@@ -70,7 +90,7 @@ fn :: is idem Rows TFn => Bool
 -- Every other value is counted.
 fn :: words of Rows Signed => WordsHeld
       words of r sd =
-        held = [("Int", WordInt), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
+        held = [("Int", WordInt), ("Real", RealWord), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
         elems = [("Int", ElemWord 8 True), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
         falses = (ctors named r sd "False") filter (c => (prim of r "Bool") == Some (TCon (Sym (key map get (signed_owners sd) (sym number c) 0)) []))
         defaults = ([("String", Use (Text "")), ("Char", Use (Text (char from code 0)))] :: (falses map (c => ("Bool", Make c [])))) fold (acc wd => word row r acc wd) []

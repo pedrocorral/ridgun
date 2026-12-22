@@ -460,6 +460,7 @@ fn :: packed fn Int Bool Type => Type
       packed fn _ _ (TVar v) =  TVar v
       packed fn _ _ (TMeta m) =  TMeta m
       packed fn _ _ TError =  TError
+      packed fn _ _ TLeftOut =  TLeftOut
 
 fn :: message params Int [Type] => [Type]
       message params k ps =
@@ -983,6 +984,7 @@ fn :: has meta Type => Bool
         | TTuple ts => any type ts (x => has meta x)
         | TTensor _ e sh => (has meta e) or (shape meta sh)
         | TVar _ => False
+        | TLeftOut => False
         | TError => False
 
 fn :: shape meta Shape => Bool

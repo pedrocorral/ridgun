@@ -1,0 +1,37 @@
+-- @tests TS-COMP-002
+-- aspect: result, memory, targets
+-- case: a record that holds Reals beside a text and a list is printed, compared, changed with `with`, held twice and let go, a million times, with nothing left
+-- source: docs/compiler/design/03-data.md §7 (the constant data of a constructor says which parts are Reals)
+-- expect-output:
+--   (Mixed 1.5 name -0.0 [1, 2])
+--   True True False
+--   True False
+--   (Mixed 1.5 other 2.0 [1, 2]) (Mixed 1.5 name -0.0 [1, 2])
+--   (Sole 2.5) (Sole 2.5) (Nested (Sole 2.5) 1.0)
+--   1000000
+-- max-rss-mb: 24
+-- max-cpu-ms: 3000
+
+type Mixed = mx_a: Real, mx_name: String, mx_b: Real, mx_list: [Int]
+
+type Shape = Sole Real | Nested Shape Real
+
+fn :: kept twice Shape => (Shape, Shape)
+      kept twice s =  (s, s)
+
+fn :: turned Int Mixed Int => Int
+      turned 0 _ acc =  acc
+      turned n m acc =
+        k = m with mx_a = (mx_a m) + 1.0, mx_name = "t{n}"
+        turned (n - 1) k (acc + (str len (str slice (mx_name k) 0 1)))
+
+fn :: main => ()
+      main =
+        m = Mixed 1.5 "name" (0.0 * (0.0 - 1.0)) [1, 2]
+        echo m
+        echo (m == (Mixed 1.5 "name" 0.0 [1, 2])) (m == m) (m == (m with mx_b = 0.5))
+        echo ((Nested (Sole 1.0) 3.0) == (Nested (Sole 1.0) 3.0)) ((Nested (Sole 1.0) 3.0) == (Nested (Sole 1.0) 2.0))
+        echo (m with mx_name = "other", mx_b = 2.0) m
+        a, b = kept twice (Sole 2.5)
+        echo a b (Nested a 1.0)
+        echo (turned 1000000 m 0)

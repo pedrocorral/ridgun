@@ -81,10 +81,11 @@ fn :: is meta Solve Type => Bool
         | TTuple _ => False
         | TTensor _ _ _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TError => False
 
 -- Why two types must be one: which rule of 05 stated it, for the words of a diagnostic.
-type Why = AsArgument Int | AsResult | AsArm | AsElement | AsCondition | AsField | AsBound | AsPattern | AsApplied | AsWritten | AsSize | AsIndex | AsLettered
+type Why = AsArgument Int | AsGiven | AsResult | AsArm | AsElement | AsCondition | AsField | AsBound | AsPattern | AsApplied | AsWritten | AsSize | AsIndex | AsStored | AsLettered
 
 -- A declaration a call may be, its signature made unknowns of the place that asks: the symbol, the
 -- types of its parameters, the type of a last parameter that takes all that follows, its result,
@@ -250,6 +251,7 @@ fn :: find Solve Type => Type
       find s (TTensor c e sh) =  TTensor c e (shape found s sh)
       find _ (TVar k) =  TVar k
       find _ TError =  TError
+      find _ TLeftOut =  TLeftOut
 
 -- The shape an unknown shape is bound to, followed to its end.
 fn :: shape found Solve Shape => Shape
@@ -287,6 +289,7 @@ fn :: occurs Solve Meta Type => Bool
         | TTuple ts => list any ts (x => occurs s m x)
         | TTensor _ e _ => occurs s m e
         | TVar _ => False
+        | TLeftOut => False
         | TError => False
 
 
@@ -299,6 +302,8 @@ fn :: joined Solve Type Type => Maybe Solve
         | (TMeta m, TMeta n) and m == n => Some s
         | (TMeta m, _) => bind s m b
         | (_, TMeta m) => bind s m a
+        | (TLeftOut, _) => Some s
+        | (_, TLeftOut) => Some s
         | (TCon c xs, TCon d ys) and c == d => joined written s xs ys
         | (TFun ps r, TFun qs q) and (list len ps) == (list len qs) => joined all s ([r] :: ps) ([q] :: qs)
         | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) => joined all s xs ys
@@ -479,6 +484,7 @@ fn :: type head Type => TypeHead
         | TTuple _ => HeadOfTuple
         | TFun _ _ => HeadOfFun
         | TVar k => HeadOfVar k
+        | TLeftOut => NoHead
         | TMeta _ => NoHead
         | TError => NoHead
 
@@ -690,6 +696,7 @@ fn :: bears shape Solve Type => Bool
         | TTuple ts => list any ts (x => bears shape s x)
         | TFun ps r => (list any ps (x => bears shape s x)) or (bears shape s r)
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 
@@ -728,6 +735,7 @@ fn :: holds error Type => Bool
         | TTuple ts => list any ts (x => holds error x)
         | TTensor _ e _ => holds error e
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
 
 -- The unknowns a type still holds, after what is bound.
@@ -746,6 +754,7 @@ fn :: meta here Type => [Meta]
       meta here (TTensor _ _ _) =  []
       meta here (TVar _) =  []
       meta here TError =  []
+      meta here TLeftOut =  []
 
 -- The unknowns of a type joined with the error type are of the error type too: the fault was
 -- said where the error is, and nothing that rests on it is said again.
@@ -806,6 +815,7 @@ fn :: no span => Span
 
 fn :: why words Why => String
       why words (AsArgument k) =  "argument {k + 1}"
+      why words AsGiven =  "the value given"
       why words AsResult =  "the result"
       why words AsArm =  "the arms of a choice"
       why words AsElement =  "the elements of a list"
@@ -817,6 +827,7 @@ fn :: why words Why => String
       why words AsWritten =  "a written type"
       why words AsSize =  "a size"
       why words AsIndex =  "an index"
+      why words AsStored =  "the value written"
       why words AsLettered =  "a read with letters, which is every element at once, as a tensor (FR-COMP-031 point 1: an element-wise expression holds reads with letters, numbers and the operators of its table, not a call of a function; a function on each element is `map`)"
 
 -- A type as the words of a diagnostic, each symbol by the name of its row.

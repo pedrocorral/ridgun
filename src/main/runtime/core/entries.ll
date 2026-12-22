@@ -53,7 +53,6 @@ declare i64 @__rg_pal_unlink(i64, i64)
 declare i64 @rg_alloc(i64)
 declare i64 @rg_args_list()
 declare i1 @rg_at(i64, i64, i64, i64, i64)
-declare i64 @rg_bits_of_real(i64)
 declare i64 @rg_block(i64)
 declare void @rg_block_release(i64)
 declare i64 @rg_box_int(i64)
@@ -124,6 +123,8 @@ declare i64 @rg_parse_int(i64)
 declare i64 @rg_part(i64, i64)
 declare i64 @rg_parts_at(i64)
 declare i64 @rg_parts_n(i64)
+declare i64 @rg_marks(i64)
+declare i1 @rg_marked(i64, i64)
 declare i64 @rg_path_status(i64)
 declare i64 @rg_pk_bytes(i64)
 declare i64 @rg_pk_new(i64, i64, i64, i64)
@@ -134,7 +135,6 @@ declare i64 @rg_read_fd_text(i64, i64)
 declare i64 @rg_read_file_text(i64)
 declare i64 @rg_real(double)
 declare i64 @rg_real_int(i64, i64)
-declare i64 @rg_real_of_bits(i64)
 declare i64 @rg_region_close(i64)
 declare i64 @rg_region_open()
 declare i64 @rg_remaining_ms()
@@ -1662,8 +1662,8 @@ done:
   ret i64 0
 }
 
-; A value at the width of element kind ek: an Int cut, an Int or a Real as a Real, any value of a
-; tensor of values as it is.
+; A value at the width of element kind ek, a number of whole kind or a value: an Int cut, any value of
+; a tensor of values as it is.
 define internal i64 @rg_at_width(i64 %ek, i64 %v) {
 entry:
   %isv = icmp eq i64 %ek, 9
@@ -1672,13 +1672,6 @@ same:
   %c = call i64 @rg_clone(i64 %v)
   ret i64 %c
 num:
-  %isr = icmp eq i64 %ek, 8
-  br i1 %isr, label %real, label %int
-real:
-  %x = call double @rg_num_of(i64 %v)
-  %r = call i64 @rg_real(double %x)
-  ret i64 %r
-int:
   %raw = call i64 @rg_int_of(i64 %v)
   %f = call i64 @rg_ek_fit(i64 %ek, i64 %raw)
   %i = call i64 @rg_box_int(i64 %f)
@@ -2168,6 +2161,7 @@ parts:
 ; copy of the value of v there, or one more holder of it.
 define internal i64 @rg_copy_items(i64 %v, i64 %head, i64 %d, i64 %n, i64 %way, i1 %all) {
 entry:
+  %marks = call i64 @rg_copy_marks(i64 %v, i64 %head)
   br i1 %all, label %first, label %loop
 first:
   %h0 = call i64 @rg_copy_form(i64 %v, i64 %head, i64 %n)
@@ -2181,7 +2175,9 @@ body:
   %off = shl i64 %i, 3
   %ea = add i64 %d, %off
   %e = call i64 @rg_ld(i64 %ea)
-  %c = call i64 @rg_copy_walk(i64 %e, i64 %way)
+  %real = call i1 @rg_marked(i64 %marks, i64 %i)
+  %cw = select i1 %real, i64 0, i64 %way
+  %c = call i64 @rg_copy_walk(i64 %e, i64 %cw)
   %cz = icmp eq i64 %c, 0
   %oz = icmp eq i64 %out, 0
   %skip = and i1 %oz, %cz
@@ -2191,14 +2187,14 @@ put:
 start:
   %h1 = call i64 @rg_copy_form(i64 %v, i64 %head, i64 %n)
   %s1 = call i64 @rg_copy_values(i64 %h1, i64 %head)
-  call void @rg_held_again(i64 %s1, i64 %d, i64 %i)
+  call void @rg_held_again(i64 %s1, i64 %d, i64 %i, i64 %marks)
   br label %store
 store:
   %o = phi i64 [ %out, %put ], [ %h1, %start ]
   %os = call i64 @rg_copy_values(i64 %o, i64 %head)
   br i1 %cz, label %again, label %st
 again:
-  %ce = call i64 @rg_clone(i64 %e)
+  %ce = call i64 @rg_part_shared(i64 %e, i1 %real)
   br label %st
 st:
   %val = phi i64 [ %c, %store ], [ %ce, %again ]
@@ -2213,8 +2209,33 @@ done:
   ret i64 %out
 }
 
-; One more holder of each of the k values from address d, stored from address h.
-define internal void @rg_held_again(i64 %h, i64 %d, i64 %k) {
+; Which of the values a copy goes over are reals: none of a list, those of a block of parts by its
+; marks.
+define internal i64 @rg_copy_marks(i64 %v, i64 %head) {
+entry:
+  %isl = icmp slt i64 %head, 0
+  br i1 %isl, label %list, label %parts
+list:
+  ret i64 0
+parts:
+  %m = call i64 @rg_marks(i64 %v)
+  ret i64 %m
+}
+
+; A part held once more: a value with one more holder, a real as it is.
+define internal i64 @rg_part_shared(i64 %e, i1 %real) {
+entry:
+  br i1 %real, label %bits, label %value
+bits:
+  ret i64 %e
+value:
+  %c = call i64 @rg_clone(i64 %e)
+  ret i64 %c
+}
+
+; One more holder of each of the k values from address d, stored from address h; `marks` says which
+; of them are reals.
+define internal void @rg_held_again(i64 %h, i64 %d, i64 %k, i64 %marks) {
 entry:
   br label %loop
 loop:
@@ -2225,7 +2246,8 @@ body:
   %off = shl i64 %i, 3
   %ea = add i64 %d, %off
   %e = call i64 @rg_ld(i64 %ea)
-  %ce = call i64 @rg_clone(i64 %e)
+  %real = call i1 @rg_marked(i64 %marks, i64 %i)
+  %ce = call i64 @rg_part_shared(i64 %e, i1 %real)
   %oa = add i64 %h, %off
   call void @rg_st(i64 %oa, i64 %ce)
   %i1 = add i64 %i, 1
@@ -2360,21 +2382,24 @@ define i64 @rg_str_to_int(i64 %s) {
   ret i64 %r
 }
 
+; An entry whose types say Real takes and gives it in its 64 bits (03 §7).
+
 ; int to real (n): the Real nearest to the Int.
 define i64 @rg_int_to_real(i64 %v) {
   %n = call i64 @rg_int_of(i64 %v)
   %f = sitofp i64 %n to double
-  %r = call i64 @rg_real(double %f)
+  %r = bitcast double %f to i64
   ret i64 %r
 }
 
-define i64 @rg_real_to_bits(i64 %v) {
-  %r = call i64 @rg_bits_of_real(i64 %v)
+; real to bits (x), real from bits (n): the Int of the 64 bits of a Real, and back.
+define i64 @rg_real_to_bits(i64 %x) {
+  %r = call i64 @rg_box_int(i64 %x)
   ret i64 %r
 }
 
 define i64 @rg_real_from_bits(i64 %v) {
-  %r = call i64 @rg_real_of_bits(i64 %v)
+  %r = call i64 @rg_int_of(i64 %v)
   ret i64 %r
 }
 
@@ -3621,10 +3646,28 @@ define i64 @rg_tensor_set_real(i64 %t, i64 %ax, i64 %v) {
   ret i64 %r
 }
 
+; The items are Reals in their 64 bits, the words of the elements: written as they are.
 define i64 @rg_tensor_literal_real(i64 %sizes, i64 %items) {
-  %z = call i64 @rg_int(i64 0)
-  %r = call i64 @rg_tn_made(i64 8, i64 %sizes, i64 %items, i64 %z)
-  ret i64 %r
+entry:
+  %t = call i64 @rg_tensor_zeros_real(i64 %sizes)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %d = call i64 @rg_t_data(i64 %t)
+  %n = call i64 @rg_t_len(i64 %t)
+  %k = call i64 @rg_parts_n(i64 %items)
+  %short = icmp ult i64 %k, %n
+  %m = select i1 %short, i64 %k, i64 %n
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %more = icmp ult i64 %i, %m
+  br i1 %more, label %body, label %done
+body:
+  %w = call i64 @rg_part(i64 %items, i64 %i)
+  call void @rg_fuse_put(i64 %d, i64 %i, i64 %lg, i64 %w)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret i64 %t
 }
 
 define i64 @rg_tensor_zeros_real(i64 %sizes) {
@@ -3633,13 +3676,19 @@ define i64 @rg_tensor_zeros_real(i64 %sizes) {
   ret i64 %r
 }
 
-define i64 @rg_tensor_filled_real(i64 %v, i64 %sizes) {
+; Every element the Real given in its 64 bits.
+define i64 @rg_tensor_filled_real(i64 %x, i64 %sizes) {
+  %f = bitcast i64 %x to double
+  %v = call i64 @rg_real(double %f)
   %r = call i64 @rg_tn_made(i64 8, i64 %sizes, i64 0, i64 %v)
+  %g = call i64 @rg_drop(i64 %v)
   ret i64 %r
 }
 
+; The Real of an Int, in its 64 bits.
 define i64 @rg_at_width_real(i64 %v) {
-  %r = call i64 @rg_at_width(i64 8, i64 %v)
+  %x = call double @rg_num_of(i64 %v)
+  %r = bitcast double %x to i64
   ret i64 %r
 }
 

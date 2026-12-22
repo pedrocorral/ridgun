@@ -51,7 +51,8 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 
 -- What a `Set` gives its slot: an operand, an operation, a word read, a comparison (1 or 0), an
 -- element of a tensor read, an operation of the table of scalar operations at an element kind, the
--- address of the record of the calling thread (`RecordHere`: one instruction of the target).
+-- address of the record of the calling thread (`RecordHere`: one instruction of the target), word w of
+-- what the code of a function value says of its result and its parameters (`KindsOf`, common/repr).
 -- An element is a word: a whole number of the kind extended to 64 bits (with zeros, or with its sign
 -- when the kind has one), the bits of a `Real`. `Scalar` reads its operands as elements of the kind
 -- and gives one (a comparison 1 or 0); a unary operation reads its first. A generator writes the rows
@@ -71,7 +72,7 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 -- function makes, which nobody else holds (`fresh`); or any block but that one.
 type Reach = AnyBlock | MadeBy Int | BesideMade Int
 
-type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr LOperand Reach | Scalar ScalarOp MElem LOperand LOperand | RecordHere | FrameBlock Int | OnLanes LaneOp [LOperand]
+type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr LOperand Reach | Scalar ScalarOp MElem LOperand LOperand | RecordHere | KindsOf LOperand Int | FrameBlock Int | OnLanes LaneOp [LOperand]
 
 -- An operation on two words, as every stage that writes L makes it: when both words are known, its
 -- value, computed by the build as the machine computes it (an `Int` of Ridgun is the same word: 64
@@ -130,13 +131,25 @@ type LStmt = Set Int LExpr | Store LAddr LOperand | StoreElem MElem LAddr LOpera
 -- heap (07 calls them of kind `Ptr`: an address of a block, or a word a tag tells apart; a slot of
 -- that kind shares only with another, `slots shared`), the slots that hold the lanes of a group, each with the kind and the number of
 -- its lanes (ASSUMPTIONS A186), its statements, and the lanes it gives back when it gives back a
--- group (an operation, ASSUMPTIONS A189: its parameters of lanes are among `lfn_lanes`).
-type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int)
+-- group (an operation, ASSUMPTIONS A189: its parameters of lanes are among `lfn_lanes`), and the words
+-- of marks beside its code when it is the code of a function value (`KindsOf`; none for any other).
+type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int), lfn_kinds: [Int]
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
--- word (a number block), or a value of a constructor with
--- no part, which is a block never let go (its header and the entry of the text of its name).
-type PoolItem = PoolText String | PoolReal String | PoolNumber Int | PoolCtor Int Int
+-- word (a number block), the form of a constructor (the entry of the text of its name and its words of
+-- marks, common/repr), or a value of a constructor with no part, which is a block never let go (its
+-- header and the entry of the form of its constructor).
+type PoolItem = PoolText String | PoolReal String | PoolNumber Int | PoolForm Int [Int] | PoolCtor Int Int
+
+-- What an entry of the pool holds, whole, as a text: its kind and every byte or word, an entry it
+-- points at by its number. Two entries of one text are one entry.
+fn :: pool words PoolItem => String
+      pool words p =  p ->
+        | PoolText t => "t" + t
+        | PoolReal r => "r" + r
+        | PoolNumber n => "n{n}"
+        | PoolCtor h j => "c{h}.{j}"
+        | PoolForm j ms => "m" + (str join ((ms :: [j]) map (w => "{w}")) ".")
 
 -- What stage 9 gives (14 §2): the functions and the pool.
 type Words = words_fns: [LFn], words_pool: [(Int, PoolItem)]
@@ -244,6 +257,7 @@ fn :: expr slots LExpr => [Int]
         | LoadElem _ a i _ => (addr slots a) :: (operand slots i)
         | Scalar _ _ a b => (operand slots a) :: (operand slots b)
         | RecordHere => []
+        | KindsOf a _ => operand slots a
         | FrameBlock _ => []
         | OnLanes _ xs => xs fold (acc x => acc :: (operand slots x)) []
 
@@ -292,6 +306,7 @@ fn :: expr moved (Int => Int) LExpr => LExpr
         | LoadElem el a i r => LoadElem el (addr moved by a) (operand moved by i) r
         | Scalar o el a b => Scalar o el (operand moved by a) (operand moved by b)
         | RecordHere => RecordHere
+        | KindsOf a w => KindsOf (operand moved by a) w
         | FrameBlock n => FrameBlock n
         | OnLanes o xs => OnLanes o (xs map (x => operand moved by x))
 
@@ -369,6 +384,7 @@ fn :: expr named (LinkName => LinkName) LExpr => LExpr
         | LoadElem el a i r => LoadElem el (addr named to a) (operand named to i) r
         | Scalar op el a b => Scalar op el (operand named to a) (operand named to b)
         | RecordHere => RecordHere
+        | KindsOf a w => KindsOf (operand named to a) w
         | FrameBlock n => FrameBlock n
         | OnLanes o xs => OnLanes o (xs map (x => operand named to x))
 
@@ -460,6 +476,7 @@ fn :: expr text (Sym => String) LExpr => String
         | LoadElem el a i r => "{elem text el} {elem addr text name a i}{reach text r}"
         | Scalar o el a b => "{scalar op text o} {elem text el} {operand text name a} {operand text name b}"
         | RecordHere => "record here"
+        | KindsOf a w => "kinds of {operand text name a} word {w}"
         | FrameBlock n => "frame block {n}"
         | OnLanes o xs => "lanes {lane op text o} [{operands text name xs}]"
 
@@ -520,7 +537,8 @@ fn :: pool text PoolItem => String
         | PoolText t => "text {str len t} bytes"
         | PoolReal r => "real {r}"
         | PoolNumber n => "number {n}"
-        | PoolCtor h k => "block {h} name pool{k}"
+        | PoolForm k ms => "form name pool{k} marks [" + (str join (ms map (m => "{m}")) " ") + "]"
+        | PoolCtor h k => "block {h} form pool{k}"
 
 -- ── The verifier of L (07) ──
 -- Every label is bound by one statement of its function; every `Leave` names a `Block`, and every
@@ -696,6 +714,7 @@ fn :: expr reads LExpr => [LOperand]
         | LoadElem _ a i _ => [addr base a, i]
         | Scalar _ _ a b => [a, b]
         | RecordHere => []
+        | KindsOf a _ => [a]
         | FrameBlock _ => []
         | OnLanes _ xs => xs
 
@@ -798,6 +817,7 @@ fn :: expr renamed LExpr (Int => Int) => LExpr
         | LoadElem el a i r => LoadElem el (addr renamed a to) (operand renamed i to) r
         | Scalar o el a b => Scalar o el (operand renamed a to) (operand renamed b to)
         | RecordHere => RecordHere
+        | KindsOf a w => KindsOf (operand renamed a to) w
         | FrameBlock n => FrameBlock n
         | OnLanes o xs => OnLanes o (xs map (x => operand renamed x to))
 
@@ -873,7 +893,7 @@ fn :: loops apart LFn => LoopsTaken
       loops apart f =
         seen = stmts seen (LScope f (e => Nothing) [] []) (seen from (params set f)) (lfn_body f)
         body, done = stmts apart f (Taking [] 0 0 (ls_before seen) 0 MapEmpty (loop facts none)) (lfn_body f)
-        LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: body) (lfn_gives f)) (tk_loops done)
+        LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: body) (lfn_gives f) (lfn_kinds f)) (tk_loops done)
 
 -- The block of words the calls of the loops taken out hand their slots through, in the slot after
 -- those of the function, set at its start: one block for every call, as wide as the widest.
@@ -1057,7 +1077,7 @@ fn :: loop fn LFn Int LoopWays LStmt => LFn
         held = block places ways
         reads = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Set ((place item p) + 1) (Load Changing (LAddr (FromSlot 0) ((place index p) * word bytes))))
         writes = (held filter (p => list contains (hd_out ways) (place item p))) map (p => Store (LAddr (FromSlot 0) ((place index p) * word bytes)) (FromSlot ((place item p) + 1)))
-        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt moved (j => j + 1) s] :: writes :: [Return (Imm unit word)]) Nothing
+        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt moved (j => j + 1) s] :: writes :: [Return (Imm unit word)]) Nothing []
 
 fn :: holds elements [LStmt] => Bool
       holds elements ss =  list len (l sites ss (s => elem site s)) > 0

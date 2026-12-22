@@ -1,0 +1,34 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: a row given by its first place alone, a row and a column with their axis kept, and a row given by a function of any type are written with a tensor of reals; an element beside them with a real
+-- source: docs/lang/spec.md "Tensors"; 03 §7
+-- expect-output:
+--   Tensor(shape=[2, 2], data=[1.5, 2.5, 7.5, 8.5])
+--   Tensor(shape=[2, 2], data=[0.25, 0.5, 7.5, 8.5])
+--   Tensor(shape=[2, 2], data=[0.25, 9.0, 7.5, 10.0])
+--   Tensor(shape=[2, 2], data=[0.25, 0.125, 7.5, 10.0])
+--   Tensor(shape=[2, 2], data=[3.0, 0.125, 7.5, 10.0])
+--   Tensor(shape=[2, 2], data=[3.0, 0.125, 4.0, 4.0])
+
+fn :: same A => A
+      same x =  x
+
+fn :: row set Tensor[V * r * c] Tensor[V * c] => ()
+      row set m v =
+        m_(1) = v
+
+fn :: main => ()
+      main =
+        m = Tensor [[1.5, 2.5], [3.5, 4.5]]
+        m_(1) = Tensor [7.5, 8.5]
+        echo m
+        m_(0,) = same (Tensor [0.25, 0.5])
+        echo m
+        m_(,1) = Tensor [9.0, 10.0]
+        echo m
+        m_(0, 1) = same 0.125
+        echo m
+        m_(0, 0) = 3.0
+        echo m
+        row set m (Tensor[Real * 2] with 4.0)
+        echo m

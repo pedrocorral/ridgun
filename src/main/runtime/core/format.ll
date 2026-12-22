@@ -24,6 +24,8 @@ declare i1 @rg_is_heap(i64)
 declare i64 @rg_tag(i64)
 declare i64 @rg_w1(i64)
 declare i64 @rg_parts_n(i64)
+declare i64 @rg_marks(i64)
+declare i1 @rg_marked(i64, i64)
 declare i64 @rg_part(i64, i64)
 declare i64 @rg_ctor_name(i64)
 declare i64 @rg_str_data(i64)
@@ -462,15 +464,25 @@ name:
 open:
   call void @rg_buf_byte(i64 %b, i64 40)
   call void @rg_buf_bytes(i64 %b, i64 %nd, i64 %nl)
+  %marks = call i64 @rg_marks(i64 %v)
   br label %floop
 floop:
-  %k = phi i64 [ 0, %open ], [ %k1, %fbody ]
+  %k = phi i64 [ 0, %open ], [ %k1, %fnext ]
   %fmore = icmp ult i64 %k, %fnn
   br i1 %fmore, label %fbody, label %fend
 fbody:
   call void @rg_buf_byte(i64 %b, i64 32)
   %fe = call i64 @rg_part(i64 %v, i64 %k)
+  %freal = call i1 @rg_marked(i64 %marks, i64 %k)
+  br i1 %freal, label %fbits, label %fvalue
+fbits:
+  %fx = bitcast i64 %fe to double
+  call void @rg_buf_real(i64 %b, double %fx)
+  br label %fnext
+fvalue:
   call void @rg_buf_value(i64 %b, i64 %fe)
+  br label %fnext
+fnext:
   %k1 = add i64 %k, 1
   br label %floop
 fend:

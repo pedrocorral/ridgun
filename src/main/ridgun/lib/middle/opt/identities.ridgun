@@ -26,6 +26,7 @@ import common.compose
 import common.builtins
 import common.repr
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 
 -- What is known on a path: the value each variable was made by, the atom read in place of a
@@ -38,7 +39,7 @@ import middle.opt.callgraph
 type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, PartShape, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_truth: KeyMap Int [(MPlace, Bool)], iv_joined: Places
 
 fn :: simplified program MProgram (Sym => Int) => MProgram
-      simplified program p arity =  (fns of p) fold (q f => with fn q (simplify function p arity f)) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      simplified program p arity =  program again p ((fns of p) map (f => (simplify function p arity f)))
 
 fn :: simplify function MProgram (Sym => Int) MFn => MFn
       simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) MapEmpty (lists joined once (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
@@ -54,14 +55,15 @@ fn :: held given InView [(MPlace, MType)] => InView
 fn :: type of held (MPlace, MType) => MType
       type of held (_, t) =  t
 
--- How an atom is held, by how each variable is: a variable as it was bound; a number a word; unit; any other constant a
--- counted value.
+-- How an atom is held, by how each variable is: a variable as it was bound; a number a word; a real its
+-- bits; unit; any other constant a counted value.
 fn :: atom held (KeyMap Int [(MPlace, MType)]) MAtom => Maybe MType
       atom held types a =  a ->
         | Var q => found at place types q
         | Num _ => Some WordInt
         | NoValue => Some WordUnit
-        | Fraction _ => Some Counted
+        | Fraction _ => Some RealWord
+        | RealBlock _ => Some Counted
         | Text _ => Some Counted
         | Raw _ => Some Counted
 
@@ -91,10 +93,9 @@ fn :: known values MProgram (Sym => Int) InView MBody => MBody
           | Nothing => Jump l (xs map (a => atom known iv a))
         | Switch a cases fallback => known switch p arity iv (atom known iv a) cases fallback
         | Ret a => Ret (atom known iv a)
-        | TailCall (Through (Var g)) xs => (closure called p iv g (xs map (a => atom known iv a))) ->
+        | TailCall (Through (Var g) sig) xs => (closure called p iv g sig (xs map (a => atom known iv a))) ->
           | Some (Call c ys) => TailCall c ys
-          | Some _ => TailCall (Through (atom known iv (Var g))) (xs map (a => atom known iv a))
-          | Nothing => TailCall (Through (atom known iv (Var g))) (xs map (a => atom known iv a))
+          | otherwise => TailCall (Through (atom known iv (Var g)) sig) (xs map (a => atom known iv a))
         | TailCall c xs => TailCall (callee mapped c (a => atom known iv a)) (xs map (a => atom known iv a))
         | Stop why => Stop why
 
@@ -104,7 +105,7 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | PartOf sh k CannotChange (Var x) => (part in view iv sh x k) ->
           | Some a => atom placed p arity iv q t a rest
           | Nothing => Let q t r (known values p arity (part noted iv sh q x k) rest)
-        | Call (Through (Var g)) xs => (closure called p iv g xs) ->
+        | Call (Through (Var g) sig) xs => (closure called p iv g sig xs) ->
           | Some (Call c ys) => last call q t c ys (known values p arity iv rest)
           | Some call => Let q t call (known values p arity iv rest)
           | Nothing => Let q t r (known values p arity iv rest)
@@ -125,11 +126,15 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
           | (Nothing, Some a, _) => atom placed p arity iv q t a rest
           | (Nothing, Nothing, Some b) => Let q t r (known values p arity (iv with iv_truth = put at place (iv_truth iv) q b) rest)
           | (Nothing, Nothing, Nothing) => Let q t r (known values p arity iv rest)
+        | Prim (RealHeld _) (x:[]) => real let p arity iv q t (block of real iv x) r rest
+        | Prim (RealHeld _) _ => Let q t r (known values p arity iv rest)
+        | Prim (RealRead _) (x:[]) => real let p arity iv q t (real of block iv x) r rest
+        | Prim (RealRead _) _ => Let q t r (known values p arity iv rest)
         | Prim (FeaturesHeld _) _ => Let q t r (known values p arity iv rest)
         | Prim Apart (a:b:[]) and (a == b) => Let q t r (known values p arity (iv with iv_truth = put at place (iv_truth iv) q False) rest)
         | Prim Apart _ => Let q t r (known values p arity iv rest)
         | MakeList _ => list let p arity iv q t r rest
-        | SetPart _ _ _ => Let q t r (known values p arity iv rest)
+        | SetPart _ _ _ _ => Let q t r (known values p arity iv rest)
         | TensorRead _ _ _ => Let q t r (known values p arity iv rest)
         | TensorWrite _ _ _ _ => Let q t r (known values p arity iv rest)
         | Shape _ _ => Let q t r (known values p arity iv rest)
@@ -148,14 +153,45 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | Reuse _ _ _ _ => Let q t r (known values p arity iv rest)
         | Unpack _ _ _ _ _ => Let q t r (known values p arity iv rest)
 
+-- ── The crossings of a real (03 §7) ──
+-- A real put in a block or read out of one, on a path where the other side of the crossing is in
+-- view: the atom that is it already; else the crossing, in view for those after it.
+fn :: real let MProgram (Sym => Int) InView MPlace MType (Maybe MAtom) MRhs MBody => MBody
+      real let p arity iv q t other r rest =  (other) ->
+        | Some a => atom placed p arity iv q t a rest
+        | Nothing => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
+
+-- The real a block holds, when it is known: one written in the source, or put in it in view.
+fn :: real of block InView MAtom => Maybe MAtom
+      real of block iv a =  a ->
+        | RealBlock w => Some (Fraction w)
+        | Var x => (found at place (iv_made iv) x) ->
+          | Some (Prim (RealHeld _) (b:[])) => Some b
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The block that holds a real, when there is one: of one written in the source, or the one it was read
+-- out of in view.
+fn :: block of real InView MAtom => Maybe MAtom
+      block of real iv a =  a ->
+        | Fraction w => Some (RealBlock w)
+        | Var x => (found at place (iv_made iv) x) ->
+          | Some (Prim (RealRead _) (b:[])) => Some b
+          | otherwise => Nothing
+        | otherwise => Nothing
+
 -- An operation whose row asks its operands at run time what they are, on operands the build knows
--- all to be whole numbers, or all truth values: the row of that operation for them (03, M). A function
--- written for any type leaves such a row where it is opened for a type.
+-- all to be whole numbers, or all truth values, or all blocks of reals in view: the row of that
+-- operation for them (03, M), a comparison of reals on their bits. A function written for any type
+-- leaves such a row where it is opened, or copied, for a type.
 fn :: row over words InView MRhs => MRhs
       row over words iv r =  r ->
-        | Prim (RowOp k ts) (x:xs) => (row told k (words held iv ([x] :: xs))) ->
-          | Some j => Prim (RowOp j ts) ([x] :: xs)
-          | Nothing => r
+        | Prim (RowOp k ts) (x:xs) => (row told k (words held iv ([x] :: xs)), all given (([x] :: xs) map (a => real of block iv a))) ->
+          | (Some j, _) => Prim (RowOp j ts) ([x] :: xs)
+          | (Nothing, Some ys) => (row told k OverReals) ->
+            | Some j => Prim (RowOp j ts) ys
+            | Nothing => r
+          | (Nothing, Nothing) => r
         | otherwise => r
 
 fn :: words held InView [MAtom] => RowOver
@@ -275,8 +311,9 @@ fn :: atoms given InView [MPlace] [MAtom] => InView
 -- A part read is in view by the value it was read from, the shape of that value and its number.
 fn :: part noted InView PartShape MPlace MPlace Int => InView
       part noted iv sh q x k =  sh ->
-        | InCtor _ _ => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
+        | InCtor _ _ _ => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
         | InTuple _ => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
+        | InLoop _ => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
         | InList => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
         | InTensor => iv
 
@@ -285,15 +322,17 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
       part in view iv sh x k =  (found at place (iv_made iv) x) ->
         | Some r => r ->
           | Make _ xs => sh ->
-            | InCtor _ _ and k < (list len xs) => Some (list nth or xs k NoValue)
-            | InCtor _ _ => Nothing
+            | InCtor _ _ _ and k < (list len xs) => Some (list nth or xs k NoValue)
+            | InCtor _ _ _ => Nothing
             | InTuple _ => Nothing
+            | InLoop _ => Nothing
             | InList => Nothing
             | InTensor => Nothing
           | MakeTuple xs => sh ->
             | InTuple _ and k < (list len xs) => Some (list nth or xs k NoValue)
-            | InCtor _ _ => Nothing
+            | InCtor _ _ _ => Nothing
             | InTuple _ => Nothing
+            | InLoop _ => Nothing
             | InList => Nothing
             | InTensor => Nothing
           | Use _ => Nothing
@@ -304,7 +343,7 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
             | (InList, (a:_)) and k == 0 => Some a
             | otherwise => Nothing
           | PartOf _ _ _ _ => Nothing
-          | SetPart _ _ _ => Nothing
+          | SetPart _ _ _ _ => Nothing
           | Closure _ _ => Nothing
           | TensorRead _ _ _ => Nothing
           | TensorWrite _ _ _ _ => Nothing
@@ -321,12 +360,20 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
         | Nothing => Nothing
 
 -- A function value built in view and given every argument its function takes: a call of it, with
--- what it took from around it first.
-fn :: closure called MProgram InView MPlace [MAtom] => Maybe MRhs
-      closure called p iv g xs =  (found at place (iv_made iv) g) ->
-        | Some (Closure m taken) and takes all p m ((list len taken) + (list len xs)) => Some (Call (Declared m) (taken :: xs))
-        | Some _ => Nothing
-        | Nothing => Nothing
+-- what it took from around it first. Where the call asks the function value how it takes a real
+-- (03 §7), it is that call only when the function takes a value there, as the caller holds it.
+fn :: closure called MProgram InView MPlace MSig [MAtom] => Maybe MRhs
+      closure called p iv g sig xs =  (found at place (iv_made iv) g) ->
+        | Some (Closure m taken) and takes all p m ((list len taken) + (list len xs)) and takes as asked p m (list len taken) sig => Some (Call (Declared m) (taken :: xs))
+        | otherwise => Nothing
+
+fn :: takes as asked MProgram MName Int MSig => Bool
+      takes as asked p m n sig =  (fn named p m) ->
+        | Some f => (answered (msig_gives sig) (mfn_result f)) and (list every (zipped (msig_takes sig) (list drop (mfn_params f) n)) (kp => answered (first of pair kp) (second of pair (second of pair kp))))
+        | Nothing => False
+
+fn :: answered PlaceKind MType => Bool
+      answered k t =  k != IsAsked or place kind t == IsValue
 
 fn :: takes all MProgram MName Int => Bool
       takes all p m n =  (number of p m) ->
@@ -628,7 +675,9 @@ fn :: cannot act MRhs => Bool
         | Prim (FeaturesHeld _) _ => True
         | Prim Apart _ => True
         | Prim (ListGrown _ _) _ => True
-        | SetPart _ _ _ => False
+        | Prim (RealHeld _) _ => True
+        | Prim (RealRead _) _ => True
+        | SetPart _ _ _ _ => False
         | TensorRead _ _ _ => False
         | TensorWrite _ _ _ _ => False
         | Shape k _ => asks nothing of the run k

@@ -1011,9 +1011,24 @@ fn :: tensor head Sight Vars Span SShape => (Maybe (Sym, Type)) Vars
       tensor head sg vs sp sh =  (registry named sg (shape_name sh)) ->
         | Some t and shaped row (sight_rows sg) t =>
           e, af = element type sg vs sp (shape_elem sh)
-          (Some (t, e), af)
+          element allowed sg af sp t e
         | Some _ => (Nothing, said vs (error at ErrType sp "" "'{shape_name sh}' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`"))
         | Nothing => (Nothing, said vs (error at ErrType sp "" "'{shape_name sh}' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`"))
+
+-- The head of a tensor whose elements it may hold: the tensor of a graphics processor holds numbers
+-- only, known where its type is written; any other holds any type.
+fn :: element allowed Sight Vars Span Sym Type => (Maybe (Sym, Type)) Vars
+      element allowed sg vs sp t e =
+        | (registry named sg gpu tensor word) == Some t and not (may be number sg e) => (Nothing, said vs (error at ErrType sp "" (gpu element text (type as text (Namer (x => slots as text (words of sym (sight_rows sg) x)) (k => numbered var k) (_ => "_")) e))))
+        | otherwise => (Some (t, e), vs)
+
+-- Whether a type is a number, or may yet be one: a variable of the signature, a type said in error.
+fn :: may be number Sight Type => Bool
+      may be number sg t =  t ->
+        | TCon s [] => list any number type words (w => (registry named sg w) == Some s)
+        | TVar _ => True
+        | TError => True
+        | otherwise => False
 
 -- Whether a type row is written with a shape: the form its row holds (`registry form` of 3b). `tensor
 -- head` asks it, and so does stage 4 of the type of a constructor (ASSUMPTIONS A106).
@@ -1220,6 +1235,7 @@ fn :: holds part (KeyMap Int Bool) (Type => Bool) Type => Bool
         | TFun _ _ => leaf t
         | TTensor _ _ _ => leaf t
         | TVar _ => leaf t
+        | TLeftOut => leaf t
         | TMeta _ => False
         | TError => False
 

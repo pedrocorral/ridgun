@@ -977,13 +977,12 @@ fin:
 ; value that is not a number gives 0. Above 2^53 every Real is whole, so the
 ; fraction is only looked at below that.
 ; @implements FR-COMP-027
-declare double @rg_real_of(i64)
 declare i64 @llvm.fptosi.sat.i64.f64(double)
 declare double @llvm.fabs.f64(double)
 
-define i64 @rg_real_int(i64 %v, i64 %mode) {
+define i64 @rg_real_int(i64 %bits, i64 %mode) {
 entry:
-  %x = call double @rg_real_of(i64 %v)
+  %x = bitcast i64 %bits to double
   %t = call i64 @llvm.fptosi.sat.i64.f64(double %x)
   %tf = sitofp i64 %t to double
   %ax = call double @llvm.fabs.f64(double %x)

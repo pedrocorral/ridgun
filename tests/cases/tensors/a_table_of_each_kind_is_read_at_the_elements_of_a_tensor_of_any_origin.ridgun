@@ -1,0 +1,47 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: a table of U8, of Int, of Real and of texts is read at the elements of a tensor made from a text, from a list, by a line with letters and by a function: each gives the elements of the table, and as many as the tensor has
+-- source: FR-COMP-031 (a tensor read at the elements of another); FINDINGS E623
+-- expect-output:
+--   [11, 12, 10, 12] [101, 102, 100, 102] [1.5, 2.5, 0.5, 2.5]
+--   [12, 11] [102, 101] [2.5, 1.5]
+--   [11, 12] [101, 102] [1.5, 2.5]
+--   [10, 10, 10] [100, 100, 100] [0.5, 0.5, 0.5]
+--   [12] 102
+--   []
+
+fn :: picked bytes Tensor[U8 * n] Tensor[U8 * m] => Tensor[U8 * n]
+      picked bytes t table =  table_(t_i)
+
+fn :: picked wholes Tensor[U8 * n] Tensor[Int * m] => Tensor[Int * n]
+      picked wholes t table =  table_(t_i)
+
+fn :: picked reals Tensor[U8 * n] Tensor[Real * m] => Tensor[Real * n]
+      picked reals t table =  table_(t_i)
+
+fn :: digits of String => Tensor[U8 * n]
+      digits of s =
+        t = tensor from str s
+        d_i = t_i - 48
+        d
+
+fn :: shown Tensor[U8 * n] => String
+      shown t =
+        a = picked bytes t (tensor u8 from list [10, 11, 12])
+        b = picked wholes t (tensor from list [100, 101, 102])
+        c = picked reals t (tensor from list [0.5, 1.5, 2.5])
+        "{tensor to list a} {tensor to list b} {tensor to list c}"
+
+fn :: main => ()
+      main =
+        echo (shown (digits of "1202"))
+        echo (shown (tensor u8 from list [2, 1]))
+        z = Tensor[U8 * 2]
+        z_(0) = 1
+        z_(1) = 2
+        echo (shown z)
+        echo (shown (Tensor[U8 * 3]))
+        one = picked bytes (digits of "2") (tensor u8 from list [10, 11, 12])
+        two = picked wholes (digits of "2") (tensor from list [100, 101, 102])
+        echo (tensor to list one) two_(0)
+        echo (tensor to list (picked bytes (tensor u8 from list (list drop [1] 1)) (tensor u8 from list [10, 11, 12])))

@@ -19,6 +19,7 @@ import common.map
 import common.graph
 import common.compose
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.counts
 
@@ -37,7 +38,7 @@ fn :: known owners MProgram Modes => MProgram
           begin = SoleEnv p ms (all fresh p) (all sole p ms)
           freshtable = settle over comps (se_fresh begin) with (k t => fresh table of (begin with se_fresh = t) k) by (t part => fresh count t part)
           env = settle over (list reverse comps) (begin with se_fresh = freshtable) with (k e => sole table of e k) by (e part => sole count e part)
-          (fns of p) fold (q f => with fn q (unasked env f)) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+          program again p ((fns of p) map (f => (unasked env f)))
         | Nothing => p
 
 fn :: all fresh MProgram => KeyMap Int Bool
@@ -168,7 +169,7 @@ fn :: blocks taken MRhs => [MAtom]
         | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
-        | SetPart _ _ _ => []
+        | SetPart _ _ _ _ => []
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
@@ -196,6 +197,7 @@ fn :: atom unheld Places MAtom => Places
         | Var v => places removed s v
         | Num _ => s
         | Fraction _ => s
+        | RealBlock _ => s
         | Text _ => s
         | Raw _ => s
         | NoValue => s
@@ -228,7 +230,7 @@ fn :: added holders MRhs => [MAtom]
         | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
-        | SetPart _ _ _ => []
+        | SetPart _ _ _ _ => []
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
@@ -258,13 +260,14 @@ fn :: sole born SoleEnv Places MPlace MRhs => Places
         | TensorMade _ _ _ => places add s q
         | Loop _ => places add s q
         | Call (Declared m) _ and fresh name env m => places add s q
+        | Prim (RealHeld _) _ => places add s q
         | Unpack Sole (Var x) _ ps _ and loop values place x => ps fold (acc taker => places add acc taker) (places add s q)
         | Unpack Sole _ _ _ _ => places add s q
         | Call _ _ => s
         | Use _ => s
         | Prim _ _ => s
         | PartOf _ _ _ _ => s
-        | SetPart _ _ _ => s
+        | SetPart _ _ _ _ => s
         | TensorRead _ _ _ => s
         | TensorWrite _ _ _ _ => s
         | Shape _ _ => s
@@ -309,7 +312,7 @@ fn :: sole marked Places MRhs => MRhs
         | MakeTuple _ => r
         | MakeList _ => r
         | PartOf _ _ _ _ => r
-        | SetPart _ _ _ => r
+        | SetPart _ _ _ _ => r
         | Closure _ _ => r
         | TensorRead _ _ _ => r
         | TensorWrite _ _ _ _ => r

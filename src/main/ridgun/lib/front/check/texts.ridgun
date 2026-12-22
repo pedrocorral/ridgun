@@ -88,6 +88,7 @@ fn :: holds unwritten [Int] Type => Bool
         | TTuple ts => list any ts (x => holds unwritten ks x)
         | TFun _ _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 
@@ -113,6 +114,7 @@ fn :: has no text Shown Type => Bool
         | TTuple ts => list any ts (x => has no text sh x)
         | TTensor _ _ _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 

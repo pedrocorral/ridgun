@@ -1,0 +1,31 @@
+-- @tests TS-COMP-003
+-- aspect: result, context
+-- case: the sum, the least and the greatest element of a tensor of reals are reals wherever they go: into an operation, a parameter, a list, a tuple, a text; one loop gives the three
+-- source: docs/lang/spec.md "Tensors"; 03 §7
+-- expect-output:
+--   -4.0 2.0 -0.5
+--   -3.5
+--   -8.0
+--   [-4.0, 2.0, -0.5]
+--   (-4.0, 3)
+--   3 250 10
+
+fn :: twice Real => Real
+      twice r =  r * 2.0
+
+fn :: ends Tensor[Real * n] => Real Real Real
+      ends t =  (tensor min t, tensor max t, tensor sum t)
+
+fn :: main => ()
+      main =
+        x = Tensor [1.5, 2.0, -4.0]
+        a, b, c = ends x
+        echo a b c
+        echo ((tensor min x) + 0.5)
+        echo (twice (tensor min x))
+        echo [tensor min x, tensor max x, tensor sum x]
+        n = Tensor[U8 * 3] with 10
+        n_(1) = 3
+        n_(2) = 250
+        echo (tensor min x, tensor min n)
+        echo (tensor min n) (tensor max n) (n_(0))

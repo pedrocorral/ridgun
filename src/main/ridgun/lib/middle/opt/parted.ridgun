@@ -21,6 +21,7 @@ import common.id
 import common.map
 import common.compose
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.identities
 
@@ -47,7 +48,7 @@ type PartedJoin = pj_number: Int, pj_params: [MPlace], pj_ways: [WayTaken]
 type PartedView = pv_jumps: KeyMap Int [(Label, [MAtom])], pv_builds: Places, pv_types: KeyMap Int [(MPlace, MType)], pv_built: KeyMap Int [(MPlace, BuiltValue)], pv_joins: KeyMap Int [(Label, PartedJoin)], pv_tagged: KeyMap Int [(Label, TaggedJoin)]
 
 fn :: joins parted MProgram => MProgram
-      joins parted p =  (fns of p) fold (q f => with fn q (f with mfn_body = body parted (jumps in view f) (mfn_body f))) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
+      joins parted p =  program again p ((fns of p) map (f => (f with mfn_body = body parted (jumps in view f) (mfn_body f))))
 
 fn :: jumps in view MFn => PartedView
       jumps in view f =
@@ -184,8 +185,9 @@ fn :: part read of MPlace MBody => [PartGiven]
 
 -- The shapes a value built in view has: the parts of a constructor, of a tuple.
 fn :: taken by jump PartShape => Bool
-      taken by jump (InCtor _ _) =  True
+      taken by jump (InCtor _ _ _) =  True
       taken by jump (InTuple _) =  True
+      taken by jump (InLoop _) =  False
       taken by jump InList =  False
       taken by jump InTensor =  False
 

@@ -25,8 +25,10 @@ import back.gen.object
 -- What the code of a function reads from the module it goes into: the index of each function by
 -- its symbol, the place in the table of each function by its symbol, the address of each datum by
 -- its symbol, the index of the type of a function of n words, the index of the global that holds the
--- end of the stack in memory, which the runtime and the program share.
-type WasmNames = wn_fns: KeyMap String Int, wn_table: KeyMap String Int, wn_data: KeyMap String Int, wn_types: KeyMap Int Int, wn_stack: Int
+-- end of the stack in memory, which the runtime and the program share; and the rows of the words of
+-- marks of its functions (common/repr, `kinds row word`): the address place 0 of the table would have
+-- its row at, and the words of a row.
+type WasmNames = wn_fns: KeyMap String Int, wn_table: KeyMap String Int, wn_data: KeyMap String Int, wn_types: KeyMap Int Int, wn_stack: Int, wn_marks: Int, wn_row: Int
 
 -- A function written: its symbol, its body, or the names it reaches that the module does not have.
 type WasmFn = WasmFn String [Int] | WasmFault String
@@ -160,6 +162,7 @@ fn :: expr code WasmNames LExpr => WasmCode
         | Compared c a b => code joined [operand code wn a, operand code wn b, code of [cond op code c, (op extend unsigned)]]
         | LoadElem el a i _ => elem memory op (element code wn el a i) (load elem code el)
         | Scalar o el a b => code joined [operand code wn a, code of [0xBF], operand code wn b, code of [0xBF], code of (scalar code o el)]
+        | KindsOf g w => memory op (code joined [operand code wn g, code of ([(op i64 const)] :: (sleb (8 * (wn_row wn))) :: [word op code Mul, (op i64 const)] :: (sleb (wn_marks wn)) :: [word op code Add, (op wrap)])], 8 * w) 0x29
         | RecordHere => addr code (symbol value wn (sole record)) (sole record) 0
         | FrameBlock n => code joined [stack moved wn (0 - (frame room n)), code of ([(op global get)] :: (uleb (wn_stack wn)) :: [(op extend unsigned)])]
         | OnLanes _ _ => code of [0x00]

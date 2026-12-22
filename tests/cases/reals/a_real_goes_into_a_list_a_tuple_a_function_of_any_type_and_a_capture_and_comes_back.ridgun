@@ -1,0 +1,56 @@
+-- @tests TS-COMP-002
+-- aspect: result, neighbours, targets
+-- case: a Real put into a list, a tuple, a union, a function for any type and a captured variable, and read back, is the same Real to the last bit
+-- source: docs/compiler/design/03-data.md §7; 16 R17
+-- expect-output:
+--   0.1 0.3 0.3
+--   [0.1, 0.2, 0.3] 3
+--   (0.1, a, 7) 0.1
+--   0.1 text 9
+--   (Some 0.1) 0.1
+--   0.3 0.3
+--   4591870180066957722 4591870180066957722
+--   [1.1, 2.1] [0.1, 0.1]
+--   (0.2, 0.1) (b, a) (2, 0.1)
+--   True False True
+
+type Num = Real | Int
+
+fn :: same A => A
+      same x =  x
+
+fn :: twice of (A => A) A => A
+      twice of f x =  f (f x)
+
+fn :: swapped (A, B) => (B, A)
+      swapped (a, b) =  (b, a)
+
+fn :: kept (Maybe A) A => A
+      kept (Some x) _ =  x
+      kept Nothing d =  d
+
+fn :: many of A Int => [A]
+      many of _ 0 =  []
+      many of x n =  [x] :: (many of x (n - 1))
+
+fn :: equal of A A => Bool
+      equal of a b =  a == b
+
+fn :: main => ()
+      main =
+        a = 0.1
+        b = same 0.3
+        echo a b (twice of (same) b)
+        xs = [a, 0.2, b]
+        echo xs (list len xs)
+        t = (a, "a", 7)
+        r, _, _ = t
+        echo t r
+        echo (same a) (same "text") (same 9)
+        echo (Some a) (kept (Some a) 2.0)
+        add = (x => x + a)
+        echo (add 0.2) (0.1 + 0.2)
+        echo (real to bits a) (real to bits (same a))
+        echo ([1.0, 2.0] map add) (many of a 2)
+        echo (swapped (a, 0.2)) (swapped ("a", "b")) (swapped (a, 2))
+        echo (equal of a 0.1) (equal of a 0.2) (equal of "a" "a")

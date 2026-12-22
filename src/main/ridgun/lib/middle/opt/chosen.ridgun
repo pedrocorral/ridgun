@@ -19,6 +19,7 @@ import common.compose
 import common.builtins
 import common.target
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.rounds
 
@@ -27,7 +28,7 @@ import middle.opt.rounds
 -- opens it (`wide turns`, 16 R18). A target with no processor keeps none, so each operation is its
 -- portable definition, opened as any function.
 fn :: variants run MProgram RTarget => MProgram
-      variants run p tg =  program of ((fns of p) filter (f => run here (tg_processor tg) (mfn_name f))) (mp_roots p)
+      variants run p tg =  program again p ((fns of p) filter (f => run here (tg_processor tg) (mfn_name f)))
 
 fn :: run here (Maybe Processor) MName => Bool
       run here c m =  m ->

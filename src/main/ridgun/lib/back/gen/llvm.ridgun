@@ -82,8 +82,9 @@ type LlBlock = llb_label: String, llb_body: [LlIns], llb_end: LlEnd
 -- A function: its symbol, its rule, its parameters, its slots, the words of its frame block (none:
 -- 0; else its address is in the last slot), the features of the processors its version is for
 -- (empty: every x86-64), its blocks, its slots of lanes with their lanes (a parameter that is lanes
--- is kept in its slot) and the lanes it gives back (A189; none: a word).
-type LlFn = llf_name: String, llf_conv: LinkConv, llf_params: Int, llf_slots: Int, llf_features: String, llf_blocks: [LlBlock], llf_lanes: KeyMap Int (MElem, Int), llf_gives: Maybe (MElem, Int)
+-- is kept in its slot), the lanes it gives back (A189; none: a word) and the words of marks before its
+-- code when it is the code of a function value (common/repr).
+type LlFn = llf_name: String, llf_conv: LinkConv, llf_params: Int, llf_slots: Int, llf_features: String, llf_blocks: [LlBlock], llf_lanes: KeyMap Int (MElem, Int), llf_gives: Maybe (MElem, Int), llf_kinds: [Int]
 
 -- A symbol the module uses and does not define: a function with its convention, its number of
 -- parameters, those of them that are lanes and the lanes it gives back, or data.
@@ -123,7 +124,7 @@ fn :: ll function Entries (Maybe Processor) Int LFn => LlFn
       ll function t c held given =
         f = written for ByLlvm given
         made = ll stmts (LlFrom t (lfn_lanes f) c (lfn_gives f) held) (LlMade "start" [] [] 0) (lfn_body f)
-        LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) "" (lm_blocks (ll ended made LlStop "end")) (lfn_lanes f) (lfn_gives f)
+        LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) "" (lm_blocks (ll ended made LlStop "end")) (lfn_lanes f) (lfn_gives f) (lfn_kinds f)
 
 -- The widest register a function written for the features fs holds its lanes in (16 R18: a group of
 -- g rows in a set whose widest register holds r rows is g/r registers; A186): that of the widest
@@ -207,7 +208,7 @@ fn :: chooser of LlFn String => LlFn
       chooser of f z =
         w = llf_params f
         args = (int range 0 w []) map (k => param lane (llf_lanes f) k)
-        LlFn (llf_name f) (llf_conv f) w (w + 1) "" [LlBlock "start" [LlLoad w (LlKnown (WordAt (chosen slot z) 0)) 0] (LlTail (llf_conv f) (ByValue (LlSlot w)) args (llf_gives f))] (llf_lanes f) (llf_gives f)
+        LlFn (llf_name f) (llf_conv f) w (w + 1) "" [LlBlock "start" [LlLoad w (LlKnown (WordAt (chosen slot z) 0)) 0] (LlTail (llf_conv f) (ByValue (LlSlot w)) args (llf_gives f))] (llf_lanes f) (llf_gives f) (llf_kinds f)
 
 -- Parameter k as an operand: its lanes, or its word.
 fn :: param lane (KeyMap Int (MElem, Int)) Int => LlLane
@@ -219,7 +220,7 @@ fn :: param lane (KeyMap Int (MElem, Int)) Int => LlLane
 -- else z, its address kept in the slot of the choice. A need is a mask of one word of the features
 -- the runtime found when the program started (`cpu word`); an option with no need is taken.
 fn :: choice made [(String, [FeatureMask])] String => LlFn
-      choice made os z =  LlFn (choice symbol z) CConv 0 2 "" ([LlBlock "start" [] (LlGo "c0")] :: (chosen blocks os z 0)) MapEmpty Nothing
+      choice made os z =  LlFn (choice symbol z) CConv 0 2 "" ([LlBlock "start" [] (LlGo "c0")] :: (chosen blocks os z 0)) MapEmpty Nothing []
 
 -- Option j: its needs tested from block `c{j}`, its address kept in block `v{j}`; past the options, z.
 fn :: chosen blocks [(String, [FeatureMask])] String Int => [LlBlock]
@@ -284,7 +285,7 @@ fn :: portable written Entries RTarget LFn [(Int, LFn)] => LlWritten
       portable written t tg f vs =  (tg_processor tg) ->
         | Some c =>
           s = symbol of link (lfn_name f)
-          top = LlFn s (link conv (lfn_name f)) (lfn_params f) 0 "" [] (params of lanes f) (lfn_gives f)
+          top = LlFn s (link conv (lfn_name f)) (lfn_params f) 0 "" [] (params of lanes f) (lfn_gives f) (lfn_kinds f)
           mine = ll versions t tg f
           both written (LlWritten ((lw_fns mine) map (g => portable named s g)) (lw_chosen mine)) (choice written top [] (vs map (kv => variant option c (place item kv))) (portable symbol s))
         | Nothing => ll versions t tg f
@@ -405,6 +406,7 @@ fn :: ll set LlFrom LlMade Int LExpr => LlMade
         | LoadElem el (LAddr b off) i r => ll put m (LlLoadElem k el (ll val b) off (ll val i) r)
         | Scalar o el a b => ll put m (LlScalar k o el (ll val a) (ll val b))
         | RecordHere => ll put m (LlRecord k)
+        | KindsOf g w => ll put m (LlLoad k (ll val g) (code kinds offset w))
         | FrameBlock n => ll put m (LlFrame k n)
         | OnLanes o xs => ll lanes t m k o xs
 
@@ -558,7 +560,7 @@ fn :: ll val LOperand => LlVal
 -- The start the runtime calls (C, no operand): it makes every choice of the program, cs, each once,
 -- then calls the program's `main`.
 fn :: program start LinkName [String] => LlFn
-      program start m cs =  LlFn "rg_program_main" CConv 0 0 "" [LlBlock "start" (cs map (z => LlCall Nothing CConv (ByName (choice symbol z)) [] Nothing)) (LlTail (link conv m) (ByName (symbol of link m)) [] Nothing)] MapEmpty Nothing
+      program start m cs =  LlFn "rg_program_main" CConv 0 0 "" [LlBlock "start" (cs map (z => LlCall Nothing CConv (ByName (choice symbol z)) [] Nothing)) (LlTail (link conv m) (ByName (symbol of link m)) [] Nothing)] MapEmpty Nothing []
 
 -- The module that holds `main`, with the start: the choices of the program cs, those another module
 -- holds declared.
@@ -799,8 +801,16 @@ fn :: fn text CallWidths Int LlFn => String
         frame = framed text f nl
         wide = str contains (llf_features f) "+pclmul"
         blocks = (with places (llf_blocks f)) map (jb => block text wide cw bits (r => reach meta origin ks r) bases jb)
-        opening = "define {conv word (llf_conv f)}{crossing type bits (llf_gives f)} @{llf_name f}(" + params + ") nounwind " + (features text (llf_features f)) + (char from code 123) + nl + "entry:" + nl
+        opening = "define {conv word (llf_conv f)}{crossing type bits (llf_gives f)} @{llf_name f}(" + params + ") nounwind " + (features text (llf_features f)) + (marks text (llf_kinds f)) + (char from code 123) + nl + "entry:" + nl
         join str tree ([opening] :: slots :: addresses :: vectors :: frame :: given :: blocks :: [(char from code 125)] :: (scopes text (llf_name f) origin ks))
+
+-- The words of marks before the code of a function value, the first last, after a word more when their
+-- number is odd: the code after them starts at a multiple of 16, as every function.
+fn :: marks text [Int] => String
+      marks text [] =  ""
+      marks text ks =
+        words = ((int range 0 ((list len ks) % 2) []) map (_ => 0)) :: (list reverse ks)
+        "prefix <" + (in braces (str join (words map (_ => "i64")) ", ")) + "> <" + (in braces (str join (words map (w => "i64 {w}")) ", ")) + "> "
 
 -- The functions of a module, each with the metadata of its blocks numbered from the first number the
 -- functions before it leave.

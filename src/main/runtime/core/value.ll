@@ -331,7 +331,8 @@ done:
 }
 
 ; The last holder of a value let it go: what it holds is dropped, and it is freed. A tuple, a
-; constructor and a function value let go each of their parts (their header says how many).
+; constructor and a function value let go each of their parts (their header says how many) that is
+; no real (`rg_marks`).
 define internal i64 @rg_drop_last(i64 %v) noinline {
 entry:
   %a = sub i64 %v, 8
@@ -364,16 +365,22 @@ text:
 parts:
   %n = call i64 @rg_parts_n(i64 %v)
   %base = call i64 @rg_parts_at(i64 %v)
+  %marks = call i64 @rg_marks(i64 %v)
   br label %ploop
 ploop:
-  %i = phi i64 [ 0, %parts ], [ %i1, %pbody ]
+  %i = phi i64 [ 0, %parts ], [ %i1, %pnext ]
   %more = icmp ult i64 %i, %n
   br i1 %more, label %pbody, label %free
 pbody:
+  %real = call i1 @rg_marked(i64 %marks, i64 %i)
+  br i1 %real, label %pnext, label %pdrop
+pdrop:
   %off = shl i64 %i, 3
   %pa = add i64 %base, %off
   %pv = call i64 @rg_ld(i64 %pa)
   %pd = call i64 @rg_drop(i64 %pv)
+  br label %pnext
+pnext:
   %i1 = add i64 %i, 1
   br label %ploop
 tensor:
@@ -400,7 +407,10 @@ declare i64 @rg_repr_tuple_tag()
 declare i64 @rg_repr_ctor_tag()
 declare i64 @rg_repr_tuple_parts_offset()
 declare i64 @rg_repr_ctor_parts_offset()
-declare i64 @rg_repr_ctor_name_offset()
+declare i64 @rg_repr_ctor_form_offset()
+declare i64 @rg_repr_form_name_offset()
+declare i64 @rg_repr_form_count_offset()
+declare i64 @rg_repr_form_marks_offset()
 declare i64 @rg_repr_closure_parts_offset()
 declare i64 @rg_repr_closure_code_offset()
 declare i64 @rg_repr_immortal_bit()
@@ -539,9 +549,9 @@ define i1 @rg_is_tuple(i64 %v) {
   ret i1 %r
 }
 
-; A new constructor value of header h (its kind, parts and place) and the name text at name, its
+; A new constructor value of header h (its kind, parts and place) and the form at form, its
 ; parts not set, with one holder.
-define i64 @rg_ctor_new(i64 %h, i64 %name) {
+define i64 @rg_ctor_new(i64 %h, i64 %form) {
   %ps = call i64 @rg_repr_parts_shift()
   %as = call i64 @rg_repr_mutable_shift()
   %lo = lshr i64 %h, %ps
@@ -552,26 +562,75 @@ define i64 @rg_ctor_new(i64 %h, i64 %name) {
   %w = add i64 %n, 2
   %o = call i64 @rg_block(i64 %w)
   call void @rg_st(i64 %o, i64 %h)
-  %no = call i64 @rg_repr_ctor_name_offset()
-  %na = add i64 %o, %no
-  call void @rg_st(i64 %na, i64 %name)
+  %fo = call i64 @rg_repr_ctor_form_offset()
+  %fa = add i64 %o, %fo
+  call void @rg_st(i64 %fa, i64 %form)
   ret i64 %o
 }
 
-; A constructor value of one part (taken), of header h and the name text at name.
-define i64 @rg_ctor1(i64 %h, i64 %name, i64 %v) {
-  %o = call i64 @rg_ctor_new(i64 %h, i64 %name)
+; A constructor value of one part (taken), of header h and the form at form.
+define i64 @rg_ctor1(i64 %h, i64 %form, i64 %v) {
+  %o = call i64 @rg_ctor_new(i64 %h, i64 %form)
   %p = call i64 @rg_parts_at(i64 %o)
   call void @rg_st(i64 %p, i64 %v)
   ret i64 %o
 }
 
+; The address of the form of a constructor value.
+define internal i64 @rg_ctor_form(i64 %o) {
+  %fo = call i64 @rg_repr_ctor_form_offset()
+  %a = add i64 %o, %fo
+  %f = call i64 @rg_ld(i64 %a)
+  ret i64 %f
+}
+
 ; The address of the name text of a constructor value.
 define i64 @rg_ctor_name(i64 %o) {
-  %no = call i64 @rg_repr_ctor_name_offset()
-  %a = add i64 %o, %no
+  %f = call i64 @rg_ctor_form(i64 %o)
+  %no = call i64 @rg_repr_form_name_offset()
+  %a = add i64 %f, %no
   %n = call i64 @rg_ld(i64 %a)
   ret i64 %n
+}
+
+; Which parts of a block of parts are reals, held in their 64 bits (03 §7): the address of the marks
+; of its constructor, or 0 when it has none, as a tuple and a function value.
+define i64 @rg_marks(i64 %o) {
+entry:
+  %ct = call i64 @rg_repr_ctor_tag()
+  %isc = call i1 @rg_has_tag(i64 %o, i64 %ct)
+  br i1 %isc, label %ctor, label %none
+ctor:
+  %f = call i64 @rg_ctor_form(i64 %o)
+  %co = call i64 @rg_repr_form_count_offset()
+  %ca = add i64 %f, %co
+  %k = call i64 @rg_ld(i64 %ca)
+  %has = icmp ne i64 %k, 0
+  br i1 %has, label %some, label %none
+some:
+  %mo = call i64 @rg_repr_form_marks_offset()
+  %m = add i64 %f, %mo
+  ret i64 %m
+none:
+  ret i64 0
+}
+
+; 1 when part i of the block whose marks are at m is a real.
+define i1 @rg_marked(i64 %m, i64 %i) alwaysinline {
+entry:
+  %none = icmp eq i64 %m, 0
+  br i1 %none, label %no, label %look
+look:
+  %w = lshr i64 %i, 6
+  %wo = shl i64 %w, 3
+  %a = add i64 %m, %wo
+  %word = call i64 @rg_ld(i64 %a)
+  %b = and i64 %i, 63
+  %s = lshr i64 %word, %b
+  %bit = trunc i64 %s to i1
+  ret i1 %bit
+no:
+  ret i1 false
 }
 
 ; The code address of a function value.
@@ -705,11 +764,5 @@ define i64 @rg_real(double %x) {
   %b = bitcast double %x to i64
   %o = call i64 @rg_obj(i64 0, i64 %b, i64 0)
   ret i64 %o
-}
-
-define double @rg_real_of(i64 %o) alwaysinline {
-  %b = call i64 @rg_w1(i64 %o)
-  %x = bitcast i64 %b to double
-  ret double %x
 }
 

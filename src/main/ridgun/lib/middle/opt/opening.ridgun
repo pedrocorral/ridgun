@@ -19,6 +19,7 @@ import common.map
 import common.compose
 import common.target
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 
 -- The forms a body may have and still be opened at its calls (16 OPT-001: a leaf, a tuple given
@@ -103,7 +104,7 @@ fn :: copies of other OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
 fn :: may open OpenEnv MName => Maybe MFn
       may open e m =  (number of (oe_program e) m) ->
         | Some k => (fn at (oe_program e) k) ->
-          | Some g and not (key map has (oe_cyclic e) k) and not (run chooses e m) and m size (mfn_body g) <= (open bound) and not (kinds left g) and not (calls known (oe_program e) g) => Some g
+          | Some g and not (key map has (oe_cyclic e) k) and not (run chooses e m) and m size (mfn_body g) <= (open bound) and not (calls known (oe_program e) g) => Some g
           | Some _ => Nothing
           | Nothing => Nothing
         | Nothing => Nothing
@@ -169,6 +170,8 @@ fn :: copy place Copy MPlace => MPlace
         | TakenBy _ _ => Inlined (cp_site c) q
         | SlotOf _ _ => Inlined (cp_site c) q
         | TakenAt _ _ => Inlined (cp_site c) q
+        | Crossed _ _ _ => Inlined (cp_site c) q
+        | GivenAs _ => Inlined (cp_site c) q
         | RegionPart _ _ => Inlined (cp_site c) q
         | Returned => Inlined (cp_site c) q
 

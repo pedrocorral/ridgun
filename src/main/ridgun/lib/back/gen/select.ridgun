@@ -12,6 +12,7 @@
 
 module :: select
 
+import common.repr
 import common.map
 import common.builtins
 import middle.lower.mir
@@ -117,6 +118,7 @@ fn :: set code (TargetCode T) Frame LExpr => [T]
         | LoadElem el (LAddr b off) i _ => (element placed tc el b i) :: ((tc_load_elem tc) el off)
         | Scalar o el a b => (two put tc a b) :: ((tc_scalar tc) o el)
         | RecordHere => tc_record tc
+        | KindsOf g w => ((tc_put tc) 0 g) :: ((tc_load tc) (code kinds offset w))
         | FrameBlock _ => (tc_frame tc) fr
         | OnLanes _ _ => tc_trap tc
 

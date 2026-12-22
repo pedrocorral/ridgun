@@ -19,8 +19,10 @@ import common.builtins
 -- `TCon`: a type symbol and its arguments (`Int`, `[A]` by the symbol of lists, `Maybe Int`, a
 -- record, a union). `TFun`: the parameters and the result. `TTensor`: the tensor type (`Tensor`,
 -- `Tensor_GPU`), the element and the shape. `TVar k`: variable k of the signature in hand, fixed in its body. `TMeta`: an unknown,
--- solved at stage 5. `TError`: the type of what could not be read, said once where it was made.
-type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type Shape | TVar Int | TMeta Meta | TError
+-- solved at stage 5. `TLeftOut`: a type the program does not say and stage 5 finds nothing that fixes: what
+-- a declared type written without its argument stands for (`jobs: [Job]` of `type Job A`), or the
+-- element of a list with none; a value of it is only handed on. `TError`: the type of what could not be read, said once where it was made.
+type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type Shape | TVar Int | TMeta Meta | TLeftOut | TError
 
 -- The types directly inside a type, in the order they are written: the `kids` of the walk of a type
 -- (03 §9). The dimensions of a tensor are no types; `sizes in` reads them.
@@ -31,6 +33,7 @@ fn :: inner types Type => [Type]
         | TTuple ts => ts
         | TTensor _ e _ => [e]
         | TVar _ => []
+        | TLeftOut => []
         | TMeta _ => []
         | TError => []
 
@@ -42,6 +45,7 @@ fn :: is tensor type Type => Bool
         | TFun _ _ => False
         | TTuple _ => False
         | TVar _ => False
+        | TLeftOut => False
         | TMeta _ => False
         | TError => False
 
@@ -116,6 +120,7 @@ fn :: type as text Namer Type => String
       type as text name (TVar k) =  (namer_var name) k
       type as text name (TMeta m) =  (namer_meta name) m
       type as text _ TError =  "!"
+      type as text name TLeftOut =  "?"
 
 -- A type of arguments, by the word of its symbol.
 fn :: applied text Namer String [Type] => String
@@ -136,6 +141,7 @@ fn :: arg text Namer Type => String
       arg text name (TVar k) =  type as text name (TVar k)
       arg text name (TMeta m) =  type as text name (TMeta m)
       arg text name TError =  type as text name TError
+      arg text name TLeftOut =  type as text name TLeftOut
 
 fn :: arg texts Namer [Type] [String] => [String]
       arg texts _ [] acc =  list reverse acc

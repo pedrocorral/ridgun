@@ -57,7 +57,7 @@ fn :: mname code MName => String
         | BoundedOf g => "b" + (mname code g)
         | CheckedOf g => "y" + (mname code g)
         | ApartOf g => "a" + (mname code g)
-        | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{kind code (second of pair kp)}")) "_") + "." + (mname code g)
+        | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{fixed code (second of pair kp)}")) "_") + "." + (mname code g)
         | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 
 -- The bytes after the start of the data where the value lies: a block of the pool lies after its
@@ -94,6 +94,7 @@ fn :: pool item data (Int, PoolItem) => LinkData
           | PoolText s => LinkData name [held, WordIs text heap tag, WordIs (str len s)] s
           | PoolReal r => LinkData name [held, WordIs real mark, WordIs (real to bits (str to real r)), WordIs 0] ""
           | PoolNumber n => LinkData name [held, WordIs boxed int mark, WordIs n, WordIs 0] ""
+          | PoolForm j ms => LinkData name ([held, WordAt (symbol of link (PoolLink j)) (link offset (PoolLink j)), WordIs (list len ms)] :: (ms map (m => WordIs m))) ""
           | PoolCtor h j => LinkData name [held, WordIs h, WordAt (symbol of link (PoolLink j)) (link offset (PoolLink j))] ""
 
 -- The data of the pool.

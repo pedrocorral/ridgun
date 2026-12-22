@@ -39,6 +39,8 @@ import back.lir.lir
 import back.lir.compose
 import back.runtime.entries
 import middle.lower.mir
+import middle.lower.mprogram
+import middle.lower.reals
 import middle.lower.compose
 import front.check.matrix
 import middle.opt.callgraph
@@ -184,16 +186,17 @@ fn :: table dump RgWorld String String => Dumped
 fn :: repr dump RgWorld String String => Dumped
       repr dump w path src =
         tl = front line w path src
-        Dumped 0 (front sources tl) (faults (fl_diags tl) (values ir (fl_rows tl) (fl_signed tl) (catalog of (fl_rows tl) (fl_signed tl))))
+        Dumped 0 (front sources tl) (faults (fl_diags tl) (values ir (fl_rows tl) (fl_signed tl) (catalog of (fl_rows tl) (fl_signed tl)) (real parts (fl_signed tl) (words of (fl_rows tl) (fl_signed tl)))))
 
 fn :: lowered dump RgWorld String String => Dumped
       lowered dump w path src =  past front w path src (tl facts prior => lowered out tl facts prior)
 
 fn :: lowered out FrontLine Facts [Diag] => Out String
       lowered out tl facts prior =
-        ms = lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl)
+        p = lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl) []
+        ms = fns of p
         named = (x => row name (fl_rows tl) x)
-        faults (prior :: (ms fold (acc u => acc :: (m faults "mir" named (x => decl place (fl_rows tl) x) u (verify m u))) [])) (str join (ms map (u => printed m named u)) (char from code 10))
+        faults (prior :: (ms fold (acc u => acc :: (m faults "mir" named (x => decl place (fl_rows tl) x) u ((verify m u) :: (real faults p u)))) [])) (str join (ms map (u => printed m named u)) (char from code 10))
 
 -- Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`.
 fn :: ir dump RgWorld String String => Dumped

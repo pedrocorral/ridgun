@@ -28,6 +28,7 @@ import common.map
 import common.builtins
 import common.target
 import middle.lower.mir
+import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.identities
 import middle.opt.rounds

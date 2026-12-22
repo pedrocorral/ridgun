@@ -33,6 +33,8 @@ declare i1 @rg_is_heap(i64)
 declare i64 @rg_tag(i64)
 declare i64 @rg_w1(i64)
 declare i64 @rg_parts_n(i64)
+declare i64 @rg_marks(i64)
+declare i1 @rg_marked(i64, i64)
 declare i64 @rg_part(i64, i64)
 declare i64 @rg_ctor_name(i64)
 declare i64 @rg_slen(i64)
@@ -84,20 +86,39 @@ done:
   ret i64 %h
 }
 
-; The parts of a tuple or a constructor value, each a value.
+; A real as a number read whole: 0.0 and -0.0 are equal, so they give the same number.
+define internal i64 @rg_idem_real(i64 %h, i64 %bits) {
+  %x = bitcast i64 %bits to double
+  %z = fcmp oeq double %x, 0.0
+  %w = select i1 %z, i64 0, i64 %bits
+  %r = call i64 @rg_idem_mix(i64 %h, i64 %w)
+  ret i64 %r
+}
+
+; The parts of a tuple or a constructor value, each a value or a real.
 define internal i64 @rg_idem_parts(i64 %h0, i64 %o) {
 entry:
   %n = call i64 @rg_parts_n(i64 %o)
+  %marks = call i64 @rg_marks(i64 %o)
   br label %loop
 loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %h = phi i64 [ %h0, %entry ], [ %h1, %body ]
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %h = phi i64 [ %h0, %entry ], [ %h1, %next ]
   %more = icmp ult i64 %i, %n
   br i1 %more, label %body, label %done
 body:
   %v = call i64 @rg_part(i64 %o, i64 %i)
+  %real = call i1 @rg_marked(i64 %marks, i64 %i)
+  br i1 %real, label %bits, label %value
+bits:
+  %hr = call i64 @rg_idem_real(i64 %h, i64 %v)
+  br label %next
+value:
   %hv = call i64 @rg_idem_val(i64 %v)
-  %h1 = call i64 @rg_idem_mix(i64 %h, i64 %hv)
+  %hm = call i64 @rg_idem_mix(i64 %h, i64 %hv)
+  br label %next
+next:
+  %h1 = phi i64 [ %hr, %bits ], [ %hm, %value ]
   %i1 = add i64 %i, 1
   br label %loop
 done:
@@ -124,13 +145,13 @@ obj:
 num:
   %w0 = call i64 @rg_ld(i64 %v)
   %w1 = call i64 @rg_w1(i64 %v)
-  ; a Real: 0.0 and -0.0 are equal, so they give the same number
   %isreal = icmp eq i64 %w0, 0
-  %x = bitcast i64 %w1 to double
-  %z = fcmp oeq double %x, 0.0
-  %rz = and i1 %isreal, %z
-  %w1n = select i1 %rz, i64 0, i64 %w1
-  %hn = call i64 @rg_idem_mix(i64 %h0, i64 %w1n)
+  br i1 %isreal, label %real, label %whole
+real:
+  %hx = call i64 @rg_idem_real(i64 %h0, i64 %w1)
+  ret i64 %hx
+whole:
+  %hn = call i64 @rg_idem_mix(i64 %h0, i64 %w1)
   ret i64 %hn
 str:
   %sl = call i64 @rg_slen(i64 %v)

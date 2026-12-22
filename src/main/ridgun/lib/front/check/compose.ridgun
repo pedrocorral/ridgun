@@ -385,6 +385,7 @@ fn :: params of made Type => Int
       params of made (TVar _) =  0
       params of made (TMeta _) =  0
       params of made TError =  0
+      params of made TLeftOut =  0
 
 fn :: int list Int Int [Int] => [Int]
       int list a b acc =
@@ -395,6 +396,7 @@ fn :: int list Int Int [Int] => [Int]
 fn :: in function Int Type Bool => Bool
       in function j t inside =  t ->
         | TVar v => inside and v == j
+        | TLeftOut => False
         | TCon _ ts => list any ts (x => in function j x inside)
         | TFun ps r => (list any ps (x => in function j x True)) or (in function j r True)
         | TTuple ts => list any ts (x => in function j x inside)

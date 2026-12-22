@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a non-numeric element type in a Tensor_GPU parameter type is a compile error that names the function
 -- source: spec.md "Tensors" (element types); FR-COMP-018 §1-§2; FR-COMP-020 §7
--- expect-build-error: main.ridgun:11:44 in function 'main': Tensor_GPU element type 'Bool' is not supported: a Tensor_GPU holds numbers only
+-- expect-build-error: main.ridgun:7:17: Tensor_GPU element type 'Bool' is not supported: a Tensor_GPU holds numbers only
 
 fn :: count set Tensor_GPU[Bool * n] Int => Int
       count set t i = i

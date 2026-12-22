@@ -27,6 +27,8 @@ declare i64 @rg_vlen(i64)
 declare i64 @rg_vrc(i64)
 declare void @rg_vset_len(i64, i64)
 declare i64 @rg_parts_n(i64)
+declare i64 @rg_marks(i64)
+declare i1 @rg_marked(i64, i64)
 declare i64 @rg_repr_ctor_tag()
 declare i64 @rg_repr_tuple_tag()
 declare i64 @rg_ctor_place(i64)
@@ -315,6 +317,7 @@ entry:
   br i1 %heq, label %count, label %no
 count:
   %n = call i64 @rg_parts_n(i64 %a)
+  %marks = call i64 @rg_marks(i64 %a)
   br label %loop
 loop:
   %i = phi i64 [ 0, %count ], [ %i1, %next ]
@@ -323,6 +326,14 @@ loop:
 body:
   %va = call i64 @rg_part(i64 %a, i64 %i)
   %vb = call i64 @rg_part(i64 %b, i64 %i)
+  %real = call i1 @rg_marked(i64 %marks, i64 %i)
+  br i1 %real, label %reals, label %values
+reals:
+  %xa = bitcast i64 %va to double
+  %xb = bitcast i64 %vb to double
+  %re = fcmp oeq double %xa, %xb
+  br i1 %re, label %next, label %no
+values:
   %e = call i1 @rg_equal(i64 %va, i64 %vb)
   br i1 %e, label %next, label %no
 next:
@@ -362,6 +373,15 @@ int:
   ret double %y
 }
 
+; The order of two reals: -1, 0 or 1 (0 too when one is no number).
+define internal i64 @rg_real_order(double %a, double %b) {
+  %lt = fcmp olt double %a, %b
+  %gt = fcmp ogt double %a, %b
+  %g = select i1 %gt, i64 1, i64 0
+  %r = select i1 %lt, i64 -1, i64 %g
+  ret i64 %r
+}
+
 ; The order of two values: negative, 0 or positive. Numbers by value;
 ; Strings by bytes; Lists and Tuples item by item, then by length.
 define i64 @rg_compare(i64 %a, i64 %b) {
@@ -388,10 +408,7 @@ nums:
 reals:
   %fa = call double @rg_num_of(i64 %a)
   %fb = call double @rg_num_of(i64 %b)
-  %flt = fcmp olt double %fa, %fb
-  %fgt = fcmp ogt double %fa, %fb
-  %f1 = select i1 %fgt, i64 1, i64 0
-  %f = select i1 %flt, i64 -1, i64 %f1
+  %f = call i64 @rg_real_order(double %fa, double %fb)
   ret i64 %f
 strs:
   %sa = call i1 @rg_has_tag(i64 %a, i64 1)
@@ -457,6 +474,7 @@ tuple:
   %tnb = call i64 @rg_parts_n(i64 %b)
   %tshort = icmp ult i64 %tna, %tnb
   %tn = select i1 %tshort, i64 %tna, i64 %tnb
+  %marks = call i64 @rg_marks(i64 %a)
   br label %tloop
 tloop:
   %k = phi i64 [ 0, %tuple ], [ %k1, %tnext ]
@@ -465,7 +483,18 @@ tloop:
 tbody:
   %tva = call i64 @rg_part(i64 %a, i64 %k)
   %tvb = call i64 @rg_part(i64 %b, i64 %k)
-  %tc = call i64 @rg_compare(i64 %tva, i64 %tvb)
+  %real = call i1 @rg_marked(i64 %marks, i64 %k)
+  br i1 %real, label %treals, label %tvalues
+treals:
+  %txa = bitcast i64 %tva to double
+  %txb = bitcast i64 %tvb to double
+  %tro = call i64 @rg_real_order(double %txa, double %txb)
+  br label %told
+tvalues:
+  %tvo = call i64 @rg_compare(i64 %tva, i64 %tvb)
+  br label %told
+told:
+  %tc = phi i64 [ %tro, %treals ], [ %tvo, %tvalues ]
   %tcz = icmp eq i64 %tc, 0
   br i1 %tcz, label %tnext, label %tdiff
 tnext:
