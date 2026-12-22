@@ -55,8 +55,15 @@ resident memory goes down); the addresses may stay the program's.
    it once used; and a program that works by rounds does not pay for it.
    A thread that neither asks for memory nor waits keeps what it holds: nothing it does can tell
    that the memory is no longer needed. That is said here so that it is no silent limit.
-4. **Every thread.** The rule holds for the memory of each thread, and for a block freed by a
-   thread other than the one that made it. When a thread ends, all its unused memory goes back.
+4. **Every thread.** The rule holds for the memory of each thread. When a thread ends, all its
+   unused memory goes back. A block freed by a thread other than the one that made it goes to the
+   thread that made it, as today, and that thread gives it back by point 3 like any other. Where
+   that thread has already waited past its grace, a large block is given back by the thread that
+   frees it, before it hands the block over: at that moment no other thread can reach the block.
+   So an agent that sleeps does not hold the answers its callers have dropped. Two things never
+   happen: no thread is woken for memory, and no thread gives back memory that another thread
+   can reach. Small blocks freed for a thread that sleeps stay in its runs until it has next
+   worked and waited; that is said here so that it is no silent limit.
 5. **The quick way does not change.** Taking and freeing a block from the lists of a thread makes
    no call of the system and reads no clock. A program whose live memory stays level makes no call
    of the system for memory once it has reached that level, whatever it allocates and frees.
@@ -78,8 +85,10 @@ resident memory goes down); the addresses may stay the program's.
 - **AC-3 (a server after a peak).** Given an agent that answers requests, when it answers one that
   needs 512 MB and then a thousand that need 1 MB each, then after the thousand its resident
   memory is at most twice what a run of only the thousand small ones holds.
-- **AC-4 (freed by another thread).** The peak of AC-1 made by one thread and dropped by another
-  goes back the same.
+- **AC-4 (freed by another thread).** Given an agent that makes 1 GB of blocks of 1 MiB, hands
+  them to its caller and waits for its next message, when the caller drops them a second later
+  and the resident memory is read, then it is at most what it was before the peak plus one chunk.
+  The same with the caller dropping them at once, read after the grace of the agent.
 - **AC-5 (level use asks nothing).** Given a loop that makes and drops a block of 1 MiB a million
   times, and one that makes and drops a million texts of 16 bytes, when the calls of the system
   for memory are counted after the first thousand rounds, then there are none.
