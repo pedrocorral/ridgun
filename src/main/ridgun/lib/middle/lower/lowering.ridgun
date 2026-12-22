@@ -903,13 +903,6 @@ fn :: first standing [(Int, Type)] (Int, Type) => [(Int, Type)]
 fn :: unlowered at Int String MBody => MBody
       unlowered at n why rest =  Let Unread WordUnit (Unlowered "{why} (node {n})") rest
 
--- The function of the prelude a library call names: the words of its name, then a hole for each
--- operand, as its signature declares it.
-fn :: library fn Rows LibraryCall => Maybe Sym
-      library fn r c =  (decl keyed r (module key (ModNamed prelude module))) ->
-        | Some m => decl keyed r (declared key "f" m (((lc_fn c) map (w => Word w)) :: ((int range 0 (lc_operands c) []) map (_ => Hole))))
-        | Nothing => Nothing
-
 -- A call of a row the library carries with `lc_rest`: the operands from the last its function takes
 -- on are one value, the tuple of several (the one operand stays as it is).
 fn :: library tupled TExpr [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
@@ -1856,7 +1849,8 @@ fn :: then class TExpr TExpr => NodeForm
 fn :: literal atom Literal => MAtom
       literal atom (LitInt n) =  Num n
       literal atom (LitReal r) =  Fraction r
-      literal atom (LitRaw t) =  Raw t
+      literal atom (LitChar c) =  Glyph c
+      literal atom (LitRaw t) =  Text t
       literal atom (LitText t) =  Text t
 
 -- ── How a value node is made from its parts ──
@@ -2424,22 +2418,22 @@ fn :: tensor mapped LEnv TExpr Mapping TExpr TExpr [MAxis] MAtom MAtom [MAtom] =
         parts = takes parts (mapping_gives mp) (tx_ty f)
         tys = (region type env (tx_ty x)) :: [tx_ty f]
         (mapping_gives mp, result axes (tx_ty f)) ->
-          | (FoldedFrom _, _) => NodeMade made (library rhs env (map called (2 + list len firsts) ["fold"] parts) tys ([r, g] :: firsts))
-          | (WhereRead, _) => driven env n made tys (writing words (tx_ty f)) parts [r, g] (mapping_par mp)
+          | (FoldedFrom _, _) => NodeMade made (library rhs env (walk use IntoFold parts) tys ([r, g] :: firsts))
+          | (WhereRead, _) => driven env n made tys (written use (tx_ty f)) parts [r, g] (mapping_par mp)
           | (IntoNew, 0) =>
             rel = element of type env (tx_ty e)
             fresh = [(OfStep n 3, TensorOf rel, TensorMade rel MadeAlong [r]), (OfStep n 4, RegionOf rel, RegionMade rel (gone ways laid whole) whole (Var (OfStep n 3)) (gone parts laid whole))]
-            driven env n (made :: fresh) tys ["new"] parts [r, g, Var (OfStep n 4)] (mapping_par mp)
-          | (IntoNew, _) => driven env n made tys ["stacked"] parts [r, g] (mapping_par mp)
+            driven env n (made :: fresh) tys IntoTensor parts [r, g, Var (OfStep n 4)] (mapping_par mp)
+          | (IntoNew, _) => driven env n made tys IntoStacked parts [r, g] (mapping_par mp)
 
 -- The call of a walk with its driver, a function value at step 2 of node n: the walk of the places
 -- one after the other, or the parallel pieces.
-fn :: driven LEnv Int [(MPlace, MType, MRhs)] [Type] [String] Bool [MAtom] Bool => NodeMade
-      driven env n made tys words parts atoms par =
+fn :: driven LEnv Int [(MPlace, MType, MRhs)] [Type] WalkUse Bool [MAtom] Bool => NodeMade
+      driven env n made tys use parts atoms par =
         drive = (par) ->
-          | True => ["pieced"]
-          | False => ["walked"]
-        NodeMade (made :: [(OfStep n 2, Counted, library made env (map called 2 drive False) tys (m => Closure m []))]) (library rhs env (map called (1 + list len atoms) words parts) tys (atoms :: [Var (OfStep n 2)]))
+          | True => InPieces
+          | False => InTurn
+        NodeMade (made :: [(OfStep n 2, Counted, library made env (walk drive drive) tys (m => Closure m []))]) (library rhs env (walk use use parts) tys (atoms :: [Var (OfStep n 2)]))
 
 -- The type of the region of a tensor of type t, for the kind of its elements; none when the runtime
 -- library declares no regions, where no map is lowered.
@@ -2448,19 +2442,12 @@ fn :: region type LEnv Type => [Type]
         | (Some s, TTensor _ el _) => [TCon s [el]]
         | otherwise => []
 
--- The walk of the library a map calls: `ptm` and its words, `of parts` when its function takes the
--- tensor of the axes given whole.
-fn :: map called Int [String] Bool => LibraryCall
-      map called k words parts =
-        | parts => LibraryCall k SuitsAny False (["ptm"] :: words :: ["of", "parts"]) Nothing
-        | otherwise => LibraryCall k SuitsAny False (["ptm"] :: words) Nothing
-
 -- A map that writes where its values lie: the results, or, when its function gives unit, the value
 -- it was given (which the function changes where it lies).
-fn :: writing words Type => [String]
-      writing words f =  f ->
-        | TFun _ (TTuple []) => ["given"]
-        | otherwise => ["in", "place"]
+fn :: written use Type => WalkUse
+      written use f =  f ->
+        | TFun _ (TTuple []) => IntoNone
+        | otherwise => IntoSource
 
 -- Whether the function of a map takes a tensor at each place: its value (after the value so far, for
 -- a fold) is a tensor.
@@ -3269,6 +3256,7 @@ fn :: kind marks MemberKind => [Int]
       kind marks k =  k ->
         | KindInt => [0 - 1]
         | KindBool => [0 - 2]
+        | KindChar => [0 - 6]
         | KindText => [0 - 3]
         | KindReal => [0 - 4]
         | KindCtors cs => cs map (c => sym number c)

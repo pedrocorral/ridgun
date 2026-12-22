@@ -1,0 +1,86 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/reached.ridgun
+-- Which functions stage 4 reads (04): all those of a file this compiler has not checked yet, and of a
+-- file it has checked whole (`loaded_checked`) those the others reach: called, given as a value, or
+-- carrying a row of the registry that is called. A name that may mean several functions reaches each,
+-- as which one it means is said by stage 5; so what is read is never less than what is called, and
+-- the verifier of T refuses a call of a function that was not read (`ra_unread`).
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: reached
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.graph
+import common.compose
+import common.builtins
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.declaring
+import front.meaning.core
+import front.meaning.files
+import front.read.surface
+
+-- The rows of the functions with a line in a file not checked yet.
+fn :: functions asked Rows [Loaded] => [FnRow]
+      functions asked r files =
+        checked = (files filter (l => loaded_checked l)) fold (m l => key map put m (file number (loaded_file l)) True) MapEmpty
+        (function rows r 0 []) filter (f => list any (fnrow_items f) (i => not (key map has checked (file number (span_file (item_at i))))))
+
+-- The rows asked and those they reach, each read once by `read`, in the order of the rows.
+fn :: read reached Rows [FnRow] (FnRow => Out NFn) => [Out NFn]
+      read reached r asked read =
+        by = (function rows r 0 []) fold (m f => key map put m (fnrow_sym f) f) MapEmpty
+        first = asked map read
+        seen = asked fold (m f => key map put m (fnrow_sym f) True) MapEmpty
+        next = (o => rows named r by (value o))
+        named = first fold (m o => (next o) fold (acc f => key map put acc (fnrow_sym f) f) m) MapEmpty
+        rest = closure beyond ((key map pairs named) map (kf => second of pair kf)) (f => fnrow_sym f) (number before) (_ f => read f) next seen 0
+        placed = (first :: rest) fold (m o => key map put m (sym number (nfn_sym (value o))) o) MapEmpty
+        (key map pairs placed) map (ko => second of pair ko)
+
+-- The rows of the functions one function names.
+fn :: rows named Rows (KeyMap Int FnRow) NFn => [FnRow]
+      rows named r by f =  (gathered [nfn_body f] (x => n kids x) (x => syms led to r x)) fold (acc s => acc :: (maybe list (key map find by s))) []
+
+-- The symbols one node leads to: those it names, the functions of the library that carry them, and
+-- for a group of `||` lines the one that carries the group.
+fn :: syms led to Rows NExpr => [Int]
+      syms led to r x =
+        named = n callees x
+        named :: (carriers r (lines carried x)) :: (named fold (acc s => acc :: (carriers r (library of sym r (Sym s)))) [])
+
+fn :: carriers Rows [LibraryCall] => [Int]
+      carriers r cs =  cs fold (acc c => acc :: ((maybe list (library fn r c)) map (s => sym number s))) []
+
+-- Whether a symbol is a function written in a file, or a row carried by one, that is not among those
+-- read.
+fn :: unread sym Rows (KeyMap Int Bool) Sym => Bool
+      unread sym r read s =
+        | key map has read (sym number s) => False
+        | otherwise => list any ([sym number s] :: (carriers r (library of sym r s))) (k => not (key map has read k) and (row of function (decl at r (Sym k)) k []) != [])
+
+fn :: lines carried NExpr => [LibraryCall]
+      lines carried (NExpr _ _ (NPar _ _)) =  [parallel lines]
+      lines carried _ =  []
+
+-- The calls of the library that carry a symbol: for one that is a row of the registry, those of its
+-- row, and with fewer operands used than it gives (`lc_left`), those of that name too.
+fn :: library of sym Rows Sym => [LibraryCall]
+      library of sym r s =  (decl at r s) ->
+        | Some d => (calls of body (decl_body d)) fold (acc c => acc :: [c] :: (left form c)) []
+        | Nothing => []
+
+fn :: calls of body Body => [LibraryCall]
+      calls of body BodySource =  []
+      calls of body (BodyRow k) =  library of row k
+      calls of body (BodyMap k _) =  library of row k
+
+-- The call of a row whose value nothing takes, when it is another function.
+fn :: left form LibraryCall => [LibraryCall]
+      left form c =  (lc_left c) ->
+        | Some words => [c with lc_fn = words]
+        | Nothing => []

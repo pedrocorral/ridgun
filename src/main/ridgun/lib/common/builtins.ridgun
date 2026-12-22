@@ -200,8 +200,8 @@ fn :: rows over Operator => [Builtin]
           names map (n => typed row o n ((named filter (nf => (first of pair nf) == n)) map (nf => second of pair nf)))
         | Nothing => []
 
--- The row of an operator of a name, for every type whose values that name is of: a comparison of two
--- characters and of two texts is one row.
+-- The row of an operator of a name, for every type whose values that name is of: two characters are
+-- compared by a row, two texts by another.
 fn :: typed row Operator String [RowType] => Builtin
       typed row o name fs =  Builtin name (OperatorRow (op_spelling o) (op_takes o)) fs (op_carried o) computes
 
@@ -211,9 +211,9 @@ fn :: typed name [RowType] String => String
       typed name ts op =  str join ((ts fold (acc t => acc :: (word of operand t)) []) :: [op]) "_"
 
 -- The types whose values are no tensor that an operator takes, each with the word of what its
--- values are when the program runs: a character is a text of one, so its rows are those of texts.
+-- values are when the program runs.
 fn :: plain types => [(String, RowType)]
-      plain types =  [("Int", WInt), ("Real", WReal), ("String", WChar), ("String", WString), ("Bool", WBool)]
+      plain types =  [("Int", WInt), ("Real", WReal), ("Char", WChar), ("String", WString), ("Bool", WBool)]
 
 fn :: word of operand RowType => [String]
       word of operand t =  ((plain types) filter (wt => (second of pair wt) == t)) map (wt => first of pair wt)
@@ -239,9 +239,9 @@ fn :: given at RowType RowType => RowType
       given at (WVar _) u =  u
       given at t _ =  t
 
--- What the operands of a row of an operation are: two whole numbers, two truth values, two Reals, two
--- texts (a character is a text of one), or values the row asks at run time.
-type RowOver = OverInts | OverTruths | OverReals | OverTexts | OverAny
+-- What the operands of a row of an operation are: two whole numbers, two truth values, two characters,
+-- two Reals, two texts, or values the row asks at run time.
+type RowOver = OverInts | OverTruths | OverChars | OverReals | OverTexts | OverAny
 
 fn :: row over Int => RowOver
       row over k =  (registry row k) ->
@@ -256,7 +256,7 @@ fn :: operands over [RowType] => RowOver
 fn :: first operand over RowType => RowOver
       first operand over f =  f ->
         | WFun (WInt:_) _ => OverInts
-        | WFun (WChar:_) _ => OverTexts
+        | WFun (WChar:_) _ => OverChars
         | WFun (WBool:_) _ => OverTruths
         | WFun (WReal:_) _ => OverReals
         | WFun (WString:_) _ => OverTexts
@@ -1369,6 +1369,50 @@ fn :: parallel list filter => LibraryCall
 
 fn :: parallel lines => LibraryCall
       parallel lines =  LibraryCall 1 SuitsAny False ["prp", "lines"] Nothing
+
+-- The walks of the library that carry a map of a tensor (16 R15): how the places are gone over, and
+-- what is done with the result at each. Such a map is lowered to a call of one walk, given its
+-- drive; the walk is that `of parts` when the function of the map takes the tensor of the axes
+-- given whole.
+type WalkDrive = InTurn | InPieces
+
+type WalkUse = IntoFold | IntoTensor | IntoStacked | IntoSource | IntoNone
+
+fn :: walk drive WalkDrive => LibraryCall
+      walk drive InTurn =  LibraryCall 2 SuitsAny False ["ptm", "walked"] Nothing
+      walk drive InPieces =  LibraryCall 2 SuitsAny False ["ptm", "pieced"] Nothing
+
+fn :: walk use WalkUse Bool => LibraryCall
+      walk use IntoFold parts =  walk named 3 ["fold"] parts
+      walk use IntoTensor parts =  walk named 4 ["new"] parts
+      walk use IntoStacked parts =  walk named 3 ["stacked"] parts
+      walk use IntoSource parts =  walk named 3 ["in", "place"] parts
+      walk use IntoNone parts =  walk named 3 ["given"] parts
+
+fn :: walk named Int [String] Bool => LibraryCall
+      walk named n words True =  LibraryCall n SuitsAny False (["ptm"] :: words :: ["of", "parts"]) Nothing
+      walk named n words False =  LibraryCall n SuitsAny False (["ptm"] :: words) Nothing
+
+idem :: every walk => [LibraryCall]
+        every walk =
+          uses = [IntoFold, IntoTensor, IntoStacked, IntoSource, IntoNone]
+          [walk drive InTurn, walk drive InPieces] :: (uses map (u => walk use u False)) :: (uses map (u => walk use u True))
+
+-- Every function of the library a call of row k may come to: those its row lists and, for a map of a
+-- tensor, every walk, as which one the types of the call say (stage 5).
+fn :: library of row Int => [LibraryCall]
+      library of row k =
+        | maps tensor row k => (row library calls k) :: every walk
+        | otherwise => row library calls k
+
+fn :: maps tensor row Int => Bool
+      maps tensor row k =  (registry row k) ->
+        | Some b => carries map (bi_carried b)
+        | Nothing => False
+
+fn :: carries map Carried => Bool
+      carries map (MapsTensor _) =  True
+      carries map _ =  False
 
 -- The functions of the runtime library that carry a map of a list (16 R7): by threads or not, and as
 -- its results go (a list made, or one value folded from its operand `k`); a map in place has no

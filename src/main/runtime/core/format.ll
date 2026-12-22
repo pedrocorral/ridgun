@@ -25,6 +25,9 @@ declare i64 @rg_tag(i64)
 declare i64 @rg_w1(i64)
 declare i64 @rg_parts_n(i64)
 declare i64 @rg_marks(i64)
+declare i1 @rg_is_char(i64)
+declare i64 @rg_repr_char_shift()
+declare void @rg_buf_char(i64, i64)
 declare i1 @rg_marked(i64, i64)
 declare i64 @rg_part(i64, i64)
 declare i64 @rg_ctor_name(i64)
@@ -370,7 +373,15 @@ unit:
   ret void
 heapq:
   %h = call i1 @rg_is_heap(i64 %v)
-  br i1 %h, label %heap, label %other
+  br i1 %h, label %heap, label %word
+word:
+  %isc = call i1 @rg_is_char(i64 %v)
+  br i1 %isc, label %char, label %other
+char:
+  %cs = call i64 @rg_repr_char_shift()
+  %c = lshr i64 %v, %cs
+  call void @rg_buf_char(i64 %b, i64 %c)
+  ret void
 other:
   call void @rg_buf_i64(i64 %b, i64 %v)
   ret void

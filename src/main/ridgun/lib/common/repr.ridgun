@@ -3,7 +3,9 @@
 -- How a value lies in memory (02: `common/repr`). Every value of a program is a 64-bit word. An Int n
 -- is the tagged word 2n + 1: bit 0 (`int tag bit`) is set, and an Int too large for it is boxed on
 -- the heap. A Bool is 2 (False) or 6 (True): the two differ in `bool bit` alone. Unit, and a slot
--- that holds nothing, is 0. Any other word has its three low bits clear (`heap pointer bits`) and is
+-- that holds nothing, is 0. A Char is 8c + 4, c its number in Unicode: the one word whose three low
+-- bits are `char mark`, so characters are compared, and put in order, as their words are. Any other
+-- word has its three low bits clear (`heap pointer bits`) and is
 -- the address of a heap object whose first word holds its heap tag (ADR-0032). The lowering and every
 -- back end write these words, and the immediates that test them, by these functions; the runtime of
 -- IR reads them (src/main/runtime/core/value.ll). The codes the runtime routines read for each
@@ -53,6 +55,17 @@ fn :: bool word Bool => Int
 
 fn :: unit word => Int
       unit word =  0
+
+-- The low bits of the word of a character, under `heap pointer mask`: no other word has them.
+fn :: char mark => Int
+      char mark =  4
+
+-- The places the number of a character is moved up by in its word.
+fn :: char shift => Int
+      char shift =  3
+
+fn :: char word Int => Int
+      char word c =  (c shl char shift) + char mark
 
 -- The low bits of a word that are clear when, and only when, it is a block or unit.
 fn :: heap pointer mask => Int

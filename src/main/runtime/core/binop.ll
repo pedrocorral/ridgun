@@ -28,6 +28,7 @@ declare i64 @rg_vrc(i64)
 declare void @rg_vset_len(i64, i64)
 declare i64 @rg_parts_n(i64)
 declare i64 @rg_marks(i64)
+declare i1 @rg_is_char(i64)
 declare i1 @rg_marked(i64, i64)
 declare i64 @rg_repr_ctor_tag()
 declare i64 @rg_repr_tuple_tag()
@@ -383,7 +384,7 @@ define internal i64 @rg_real_order(double %a, double %b) {
 }
 
 ; The order of two values: negative, 0 or positive. Numbers by value;
-; Strings by bytes; Lists and Tuples item by item, then by length.
+; Characters by their numbers; Strings by bytes; Lists and Tuples item by item, then by length.
 define i64 @rg_compare(i64 %a, i64 %b) {
 entry:
   %ia = call i1 @rg_is_int(i64 %a)
@@ -459,7 +460,16 @@ tuples:
   %ckb = call i1 @rg_has_tag(i64 %b, i64 %cot)
   %cc = and i1 %cka, %ckb
   %parted = or i1 %tt, %cc
-  br i1 %parted, label %places, label %other
+  br i1 %parted, label %places, label %words
+words:
+  ; two characters stand in the order of their words
+  %cha = call i1 @rg_is_char(i64 %a)
+  %chb = call i1 @rg_is_char(i64 %b)
+  %chars = and i1 %cha, %chb
+  br i1 %chars, label %charred, label %other
+charred:
+  %chd = sub i64 %a, %b
+  ret i64 %chd
 places:
   ; constructor values in the order of their constructors, then of their parts (a tuple's place is 0)
   %pla = call i64 @rg_ctor_place(i64 %a)

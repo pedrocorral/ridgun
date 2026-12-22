@@ -219,6 +219,13 @@ fn :: decl keyed Rows String => Maybe Sym
 fn :: keep key Rows String => Rows
       keep key r key =  r with rows_keys = text map put (rows_keys r) key (rows_next r)
 
+-- The function of the prelude a library call names: the words of its name, then a hole for each
+-- operand, as its signature declares it.
+fn :: library fn Rows LibraryCall => Maybe Sym
+      library fn r c =  (decl keyed r (module key (ModNamed prelude module))) ->
+        | Some m => decl keyed r (declared key "f" m (((lc_fn c) map (w => Word w)) :: ((int range 0 (lc_operands c) []) map (_ => Hole))))
+        | Nothing => Nothing
+
 -- ── Modules ───────────────────────────────────────────────────
 
 -- A file starts in the module it is without a module line: the prelude for file 0, the root for the

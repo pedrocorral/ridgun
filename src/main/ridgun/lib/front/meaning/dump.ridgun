@@ -129,6 +129,7 @@ fn :: literal text Literal => String
       literal text (LitInt n) =  int to str n
       literal text (LitReal r) =  r
       literal text (LitRaw r) =  "'" + r + "'"
+      literal text (LitChar c) =  "'" + (char from code c) + "'"
       literal text (LitText s) =  "\"" + s + "\""
 
 fn :: callee text Rows Callee => String

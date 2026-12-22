@@ -1440,7 +1440,7 @@ fn :: holder noted CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MP
         | Fraction _ => acc
         | RealBlock _ => acc
         | Text _ => acc
-        | Raw _ => acc
+        | Glyph _ => acc
         | NoValue => acc
 
 -- The last statement of the run that reads each place, and whether a read there gives it away.
@@ -1457,7 +1457,7 @@ fn :: last put CountEnv (KeyMap Int [(MPlace, LastRead)]) Int (MAtom, Position) 
         | Fraction _ => acc
         | RealBlock _ => acc
         | Text _ => acc
-        | Raw _ => acc
+        | Glyph _ => acc
         | NoValue => acc
 
 -- Each value whose parts the run reads, with those reads, in the order of its first read: a part is
@@ -1614,7 +1614,7 @@ fn :: atom named (KeyMap Int [(MPlace, MPlace)]) MAtom => MAtom
         | Fraction _ => a
         | RealBlock _ => a
         | Text _ => a
-        | Raw _ => a
+        | Glyph _ => a
         | NoValue => a
 
 -- Every read of a part in the run, by the value it reads from, in their order: one walk of the run,

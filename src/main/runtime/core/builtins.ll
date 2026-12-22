@@ -23,12 +23,9 @@ declare i64 @rg_buf_str(i64)
 
 ; ── Strings ──────────────────────────────────────────────────
 
-; The String of one Unicode code point, in UTF-8.
-define i64 @rg_char(i64 %c) {
+; Append the character of number c in Unicode, in UTF-8.
+define void @rg_buf_char(i64 %b, i64 %c) {
 entry:
-  %buf = alloca [3 x i64], align 8
-  %b = ptrtoint ptr %buf to i64
-  call void @rg_buf_init(i64 %b, i64 8)
   %one = icmp ult i64 %c, 128
   br i1 %one, label %b1, label %t2
 b1:
@@ -72,6 +69,15 @@ last1:
   call void @rg_buf_byte(i64 %b, i64 %lb)
   br label %done
 done:
+  ret void
+}
+
+; The String of one character, by its number in Unicode.
+define i64 @rg_char(i64 %c) {
+  %buf = alloca [3 x i64], align 8
+  %b = ptrtoint ptr %buf to i64
+  call void @rg_buf_init(i64 %b, i64 8)
+  call void @rg_buf_char(i64 %b, i64 %c)
   %s = call i64 @rg_buf_str(i64 %b)
   ret i64 %s
 }

@@ -3,6 +3,7 @@
 # @tests TS-COMP-013
 # @tests TS-COMP-030
 # @tests TS-COMP-031
+# @tests TS-COMP-047
 # @tests TS-VM-001
 # aspect: result, targets
 # The unit tests of src/test/ridgun whose checks are the whole test and that no other group runs
@@ -20,7 +21,8 @@
 #             (parallel maps, agents and channels, tensors of rows and columns, regions; two agents
 #             that wait on pipes overlap), test core language (types, operators of several words,
 #             variadic parameters, agents and sinks, the drops of lists a branch chooses, and the
-#             compiler under test checking the file itself);
+#             compiler under test checking the file itself), test prelude (every function of the
+#             prelude read, typed and checked: a build reads only those its program reaches);
 #   targets:  each built for LLVM (x86_64-linux) and for the x86-64 encoder (x86_64-elf).
 # Each runs from the root of the repository (test wasm backend runs tests/wasm/run-wasm.sh and
 # writes under target/, which git ignores) with RIDGUNC naming the compiler under test, which test
@@ -59,6 +61,7 @@ test types and checks	[PASS] test types and checks
 test lowering	[PASS] test lowering
 test optimiser	[PASS] test optimiser
 test laid words	[PASS] test laid words
+test prelude	[PASS] test prelude
 TABLE
 
 mkdir -p target

@@ -143,32 +143,32 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `Dumped` | 57 | What a dump gives: the files it read, by number from `dumped_from` (each its path and its text, for the places of the diagnostics), and the text printed with the diagnostics. |
-| `stage dumps` | 60 | The stages that have a dump: its number, and the reading and printing of one file. |
-| `surface dump` | 64 | Stage 2: S of the entry, file 1, each node with its place, then the places of the comments. |
-| `rows dump` | 71 | Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0). |
-| `printer of` | 78 | The printer of a stage by its number; none for a stage with no dump. |
-| `dumped stages` | 85 | The numbers of the stages that have a dump, for the words of a refusal. |
-| `scopes dump` | 91 | Stage 3c: the scope of every section of every file the graph of the entry reaches, with the diagnostics of 3a, 3b and 3c. |
-| `signatures dump` | 100 | Stage 3d: the signature of every row of every file the graph of the entry reaches, with the diagnostics of 3a to 3d. |
-| `functions dump` | 111 | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches, in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds in each function (02: each stage has its verifier). |
-| `front text` | 121 | The printed text of every function of the front line, one per line. |
-| `types dump` | 126 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
-| `checks dump` | 134 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
-| `optimised dump` | 145 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
-| `optimised out` | 148 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
-| `past front` | 158 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
-| `laid dump` | 168 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
-| `laid out` | 171 | The text of stage 9 of a program the front and stage 6 take. |
-| `table dump` | 180 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
-| `repr dump` | 186 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
-| `lowered dump` | 191 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
-| `lowered out` | 194 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
-| `ir dump` | 202 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
-| `ir out` | 205 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
-| `ir module` | 211 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
-| `encoder dump` | 222 | Stage 10 by the encoder: the instructions of each function. |
-| `encoder out` | 225 | The instructions of a program the front and stage 6 take. |
+| type `Dumped` | 58 | What a dump gives: the files it read, by number from `dumped_from` (each its path and its text, for the places of the diagnostics), and the text printed with the diagnostics. |
+| `stage dumps` | 61 | The stages that have a dump: its number, and the reading and printing of one file. |
+| `surface dump` | 65 | Stage 2: S of the entry, file 1, each node with its place, then the places of the comments. |
+| `rows dump` | 72 | Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0). |
+| `printer of` | 79 | The printer of a stage by its number; none for a stage with no dump. |
+| `dumped stages` | 86 | The numbers of the stages that have a dump, for the words of a refusal. |
+| `scopes dump` | 92 | Stage 3c: the scope of every section of every file the graph of the entry reaches, with the diagnostics of 3a, 3b and 3c. |
+| `signatures dump` | 101 | Stage 3d: the signature of every row of every file the graph of the entry reaches, with the diagnostics of 3a to 3d. |
+| `functions dump` | 112 | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches, in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds in each function (02: each stage has its verifier). |
+| `front text` | 122 | The printed text of every function of the front line, one per line. |
+| `types dump` | 127 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
+| `checks dump` | 135 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
+| `optimised dump` | 146 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
+| `optimised out` | 149 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
+| `past front` | 159 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
+| `laid dump` | 169 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
+| `laid out` | 172 | The text of stage 9 of a program the front and stage 6 take. |
+| `table dump` | 181 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
+| `repr dump` | 187 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
+| `lowered dump` | 192 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
+| `lowered out` | 195 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
+| `ir dump` | 203 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
+| `ir out` | 206 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
+| `ir module` | 212 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
+| `encoder dump` | 223 | Stage 10 by the encoder: the instructions of each function. |
+| `encoder out` | 226 | The instructions of a program the front and stage 6 take. |
 
 ## `lib/driver/report.ridgun` (44 lines)
 

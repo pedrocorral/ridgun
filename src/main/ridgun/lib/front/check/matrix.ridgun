@@ -174,12 +174,14 @@ fn :: literal rank Literal => Int
       literal rank (LitReal _) =  1
       literal rank (LitRaw _) =  2
       literal rank (LitText _) =  3
+      literal rank (LitChar _) =  4
 
 fn :: literal within Literal Literal => Bool
       literal within (LitInt x) (LitInt y) =  x < y
       literal within (LitReal x) (LitReal y) =  x < y
       literal within (LitRaw x) (LitRaw y) =  x < y
       literal within (LitText x) (LitText y) =  x < y
+      literal within (LitChar x) (LitChar y) =  x < y
       literal within _ _ =  False
 
 -- Two lists of rows with their places, each in the order of its places, as one in that order.
@@ -277,11 +279,12 @@ fn :: is rank head Head => Bool
       is rank head (HeadLit _) =  False
 
 -- A literal of the kind of those written that none of them is: the least whole number from 0, a
--- text of letters `a` as long as none written.
+-- text of letters `a` as long as none written, the first character from `a` on.
 fn :: absent literal [Head] => Witness
       absent literal hs =  (hs map (h => literal of h)) ->
         | ((LitInt _):_) => WitLit (LitInt (free number (hs fold (acc h => numbers held acc (int of h)) MapEmpty) 0))
         | ((LitReal _):_) => WitAny
+        | ((LitChar _):_) => WitLit (LitChar (free number (hs fold (acc h => numbers held acc (int of h)) MapEmpty) 97))
         | ((LitRaw _):_) => WitLit (LitText (free text (hs fold (acc h => texts held acc (text of h)) MapEmpty) ""))
         | ((LitText _):_) => WitLit (LitText (free text (hs fold (acc h => texts held acc (text of h)) MapEmpty) ""))
         | [] => WitAny
@@ -296,6 +299,7 @@ fn :: literal of Head => Literal
 
 fn :: int of Head => [Int]
       int of (HeadLit (LitInt n)) =  [n]
+      int of (HeadLit (LitChar c)) =  [c]
       int of _ =  []
 
 fn :: text of Head => [String]
@@ -365,6 +369,7 @@ fn :: literal written Literal => String
       literal written (LitInt n) =  int to str n
       literal written (LitReal r) =  r
       literal written (LitRaw r) =  "'" + r + "'"
+      literal written (LitChar c) =  "'" + (char from code c) + "'"
       literal written (LitText t) =  "\"" + t + "\""
 
 -- A pattern as it was written: a local by the name `local` gives it, a constructor with parts in

@@ -533,6 +533,7 @@ fn :: word given MType => Bool
       word given t =  t ->
         | WordInt => True
         | WordBool => True
+        | WordChar => True
         | otherwise => False
 
 fn :: axes known TurnKnown RowKnown [MAxis] => TurnKnown Bool

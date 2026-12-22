@@ -730,8 +730,8 @@ fn :: v2 text String String Int Int Int String ((KeyMap String String), [Held]) 
 -- A file to read: its path (the path it was first found at, written once), its text, whether it is
 -- a file of a library (found in a package or a bundle), and, for a file of a bundle, the files of
 -- the bundle its imports name (`held_at`) and the imports the bundle wrote beside its text
--- (`held_links`).
-type Found = found_path: String, found_text: String, found_lib: Bool, found_at: KeyMap String String, found_links: [HeldLink]
+-- (`held_links`); and whether this compiler has checked it whole already, as the driver says.
+type Found = found_path: String, found_text: String, found_lib: Bool, found_at: KeyMap String String, found_links: [HeldLink], found_checked: Bool
 
 -- An import of a file: its place, the name after `as` ("" without one), the path as written (a dot
 -- and a slash alike), the path of the file it names when the search finds one, and, when it finds
@@ -745,9 +745,12 @@ type Imported = imported_at: Span, imported_alias: String, imported_spec: String
 -- holds), and what stage 3a says of it.
 type ImportReach = reach_import: Imported, reach_files: [Found], reach_said: [Diag]
 
--- A file of the program: its number, its path, its text, whether it is a file of a library, its
--- tree, its imports and the files they lead to.
-type Loaded = loaded_file: File, loaded_path: String, loaded_text: String, loaded_lib: Bool, loaded_tree: SFile, loaded_imports: [Imported], loaded_next: [Found]
+-- A file of the program: its number, its path, its text, whether it is a file of a library,
+-- whether this compiler has checked it whole already, its tree, its imports and the files they
+-- lead to. The build of the compiler checks the prelude (`test reader compose`), so it has the fact;
+-- the file of a library does not say which compiler checked it, so a library has it not; a file of
+-- the program never has it: what nobody calls in it is checked as the rest.
+type Loaded = loaded_file: File, loaded_path: String, loaded_text: String, loaded_lib: Bool, loaded_checked: Bool, loaded_tree: SFile, loaded_imports: [Imported], loaded_next: [Found]
 
 -- The files of a program, the prelude first (file 0), then the entry (file 1), then each file in the
 -- order it is first reached; each read once, whatever the number of imports that name it. The
@@ -759,17 +762,17 @@ type Loaded = loaded_file: File, loaded_path: String, loaded_text: String, loade
 -- @implements FR-COMP-024
 fn :: load sources RgWorld String String String => Out [Loaded]
       load sources w prelude path text =
-        own = closure from [plain found "<prelude>" prelude True, plain found path text False] (f => path key w (found_path f)) (text before) (k f => load found w k f) (o => loaded_next (value o))
+        own = closure from [(plain found "<prelude>" prelude True) with found_checked = True, plain found path text False] (f => path key w (found_path f)) (text before) (k f => load found w k f) (o => loaded_next (value o))
         mods = declared modules own MapEmpty
         answered = own map (o => answered later w mods o)
         rest = closure beyond (answered fold (acc a => acc :: (answer_files a)) []) (f => path key w (found_path f)) (text before) (k f => load found w k f) (o => loaded_next (value o)) (own fold (acc o => text map put acc (path key w (loaded_path (value o))) True) MapEmpty) (list len own)
         gather ((answered map (a => answer_out a)) :: rest)
 
 fn :: plain found String String Bool => Found
-      plain found p t lib =  Found p t lib MapEmpty []
+      plain found p t lib =  Found p t lib MapEmpty [] False
 
 fn :: held found Held => Found
-      held found h =  Found (held_path h) (held_text h) True (held_at h) (held_links h)
+      held found h =  Found (held_path h) (held_text h) True (held_at h) (held_links h) False
 
 -- The modules the files of the project declare: the names of their module lines, and the module of
 -- a file of the project with none, its stem (the entry declares only its module lines).
@@ -843,11 +846,11 @@ fn :: later reach RgWorld (KeyMap String Bool) String Imported => ImportReach
 -- One file: read to S, and each of its imports looked for from the folder of the file; then the
 -- imports its bundle wrote beside the text.
 fn :: load found RgWorld Int Found => Out Loaded
-      load found w k (Found path text lib at links) =
+      load found w k (Found path text lib at links checked) =
         tree = read surface text (File k) mark spellings
         rs = (imports of w lib (file folder path) at (sfile_items (value tree)) []) :: (links map (l => link reach k l))
         said = rs fold (acc r => acc :: (reach_said r)) []
-        faults ((diags tree) :: said) (Loaded (File k) path text lib (value tree) (rs map (r => reach_import r)) (rs fold (acc r => acc :: (reach_files r)) []))
+        faults ((diags tree) :: said) (Loaded (File k) path text lib checked (value tree) (rs map (r => reach_import r)) (rs fold (acc r => acc :: (reach_files r)) []))
 
 fn :: imports of RgWorld Bool String (KeyMap String String) [SItem] [ImportReach] => [ImportReach]
       imports of _ _ _ _ [] acc =  list reverse acc

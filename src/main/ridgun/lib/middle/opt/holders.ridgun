@@ -199,7 +199,7 @@ fn :: atom unheld Places MAtom => Places
         | Fraction _ => s
         | RealBlock _ => s
         | Text _ => s
-        | Raw _ => s
+        | Glyph _ => s
         | NoValue => s
 
 fn :: holder takers SoleEnv MRhs => [MAtom]

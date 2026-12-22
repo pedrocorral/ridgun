@@ -20,6 +20,7 @@ import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
 import front.meaning.compose
+import front.meaning.reached
 import front.meaning.verify
 import front.meaning.core
 import front.check.typed
@@ -56,7 +57,7 @@ fn :: read n of (Out [Loaded]) => Out ReadN
         r = rows of files (value got)
         s = scopes of (value got) r
         sd = signatures of r (value s) (type templates r)
-        fs = read program r (value s) (value sd)
+        fs = read program r (value s) (value sd) (functions asked r (value got))
         Out (ReadN (value got) r (value sd) (value fs)) ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs))
 
 -- Stage 5 after stages 3b to 4: the faults the verifier of N finds, then T.

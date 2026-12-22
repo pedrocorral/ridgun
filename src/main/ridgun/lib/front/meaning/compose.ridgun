@@ -44,18 +44,19 @@ import front.meaning.guarding
 import front.meaning.agents
 import front.meaning.runs
 import front.meaning.paths
+import front.meaning.reached
 
 -- ── The line of the stage ────────────────────────────────────
 
--- Stage 4 (04; 10 §4, `read program`): the function of every row whose declaration writes the
--- clauses written a function, in the order of the rows.
-fn :: read program Rows (KeyMap Int Scope) Signed => Out [NFn]
-      read program r scopes sd =  (list type of r, form syms r) ->
+-- Stage 4 (04; 10 §4, `read program`): the functions of the rows asked and of every row they reach
+-- (`read reached`), in the order of the rows.
+fn :: read program Rows (KeyMap Int Scope) Signed [FnRow] => Out [NFn]
+      read program r scopes sd asked =  (list type of r, form syms r) ->
         | (Some l, Some ts) =>
           tt = aliases entered r scopes IsType (x => row slots r x) (type templates r)
           shared = shared by module (signed_templates sd)
           tries = (key map pairs scopes) fold (acc p => section trie put acc (signed_templates sd) shared p) MapEmpty
-          (function rows r 0 []) each (f => read function r scopes tries sd tt l ts f) -> gather
+          gather (read reached r asked (f => read function r scopes tries sd tt l ts f))
         | (Nothing, _) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
         | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a form of the grammar is built of"] []
 

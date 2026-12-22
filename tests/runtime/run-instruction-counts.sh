@@ -1,5 +1,5 @@
 #!/bin/sh
-# @tests TS-COMP-047, TS-VM-004
+# @tests TS-COMP-002, TS-COMP-047, TS-VM-004
 # aspect: speed, targets
 # The instructions a turn of a program costs, as the processor counts them (growth.sh, ASSUMPTIONS
 # A35): the same in every run, so a cost that rises by one instruction for each block is seen, which
@@ -9,6 +9,8 @@
 #   records, tuples: a block of two values made, kept and let go. A block with no real asks once
 #   whether it has one, a tuple never: 3 and 0 instructions more than when no block held a real.
 #   reals: a sum of reals in a loop, with no block made.
+#   characters: a character read from a tensor and compared with one written, at most 20 by LLVM
+#   (FR-COMP-002 AC-6), with no entry of the runtime called in the round.
 # Run from the repository root:  sh tests/runtime/run-instruction-counts.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
@@ -26,6 +28,7 @@ cat > "$tmp/table.txt" << 'TABLE'
 perf/a_million_records_of_two_fields_kept 1000000 264.2 321.2
 perf/a_million_tuples_of_two_numbers_kept 1000000 260.2 315.2
 perf/a_sum_of_reals_in_a_loop_keeps_no_real 3000000 4.1 38.1
+perf/four_million_characters_of_a_tensor_compared 4000000 17.1 127.1
 TABLE
 
 run_built() { exec $under "$tmp/$1"; }

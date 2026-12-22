@@ -105,7 +105,7 @@ type MKind = KindIs MElem | KindLeftOut
 -- (`WayOf l i`: stage 8, `joins parted`).
 type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | InlinedLabel Int Label | CopyEnd Int | WayOf Label Int
 
--- How a value is held (07, `repr`): a word that is never counted, or a value on the heap, or the
+-- How a value is held (07, `repr`): a word that is never counted (a character is one: `WordChar`), or a value on the heap, or the
 -- block of a value that gave its parts up, or none (`BlockWord`: stage 8, read once by a `Reuse`),
 -- or a group held as its lanes, so many of a kind of whole number, a value of no block that the
 -- target holds as its description says (`Lanes`, FR-COMP-034 points 10 and 11, ASSUMPTIONS A186),
@@ -116,11 +116,11 @@ type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | I
 -- real, the 64 bits of its number and nothing else, never counted and never asked what they are
 -- (`RealWord`, 03 §7); or a value of variable k of the signature (`Standing k`), a real in the copy made
 -- for reals and a counted value in every other: stage 8 writes which in its first pass.
-type MType = WordInt | WordBool | WordUnit | Counted | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
+type MType = WordInt | WordBool | WordChar | WordUnit | Counted | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
 
 -- `Fraction` is a real, its 64 bits; `RealBlock` the same number where a value is asked: a block of the
--- constant data.
-type MAtom = Var MPlace | Num Int | Fraction String | RealBlock String | Text String | Raw String | NoValue
+-- constant data. `Glyph` is a character, by its number in Unicode.
+type MAtom = Var MPlace | Num Int | Fraction String | RealBlock String | Text String | Glyph Int | NoValue
 
 -- How a place takes or gives a real (03 §7): in its 64 bits (`IsReal`); as every value lies, a real in a
 -- number block (`IsValue`); as the type variable k of the signature stands for says (`IsKindOf k`); or as
@@ -141,6 +141,7 @@ fn :: place kind MType => PlaceKind
         | RegionOf _ => IsValue
         | WordInt => IsValue
         | WordBool => IsValue
+        | WordChar => IsValue
         | WordUnit => IsValue
         | BlockWord => IsValue
         | Lanes _ _ => IsValue
@@ -180,7 +181,7 @@ fn :: element place MElem => PlaceKind
 
 -- Whether a value of the type may be a block, and so has holders: every counted value, and an Int,
 -- which is a word until it leaves 63 bits and a number block after (ASSUMPTIONS A146). A truth
--- value, unit and the block of a reuse are words of their own.
+-- value, a character, unit and the block of a reuse are words of their own.
 fn :: holds count MType => Bool
       holds count t =  t ->
         | Counted => True
@@ -190,6 +191,7 @@ fn :: holds count MType => Bool
         | WordInt => True
         | RealWord => False
         | WordBool => False
+        | WordChar => False
         | WordUnit => False
         | BlockWord => False
         | Lanes _ _ => False
@@ -204,6 +206,7 @@ fn :: on heap MType => Bool
         | WordInt => False
         | RealWord => False
         | WordBool => False
+        | WordChar => False
         | WordUnit => False
         | BlockWord => False
         | Lanes _ _ => False
@@ -394,14 +397,14 @@ type MLoop = loop_space: [MAtom], loop_order: [Int], loop_steps: [LoopStep], loo
 -- whether a list is empty, the rank of a tensor (with the levels of lists its element type has: a
 -- tensor of values is Lists, and the runtime counts them down to its elements), or which member of a
 -- union a value is of.
-type MTest = OnCtor Sym | OnInt Int | OnReal String | OnText String | OnRaw String | OnBool Bool | OnEmpty Bool | OnRank Int Int | OnMember MemberKind
+type MTest = OnCtor Sym | OnInt Int | OnReal String | OnText String | OnGlyph Int | OnBool Bool | OnEmpty Bool | OnRank Int Int | OnMember MemberKind
 
 -- What tells a value of a member of a union from the values of the other members (ADR-0039: a value
 -- of a member is a value of the union as it is, with no block around it): an `Int`, a truth value,
 -- a text, a `Real`, a value of one of the constructors named, or of one of the kinds of the members
 -- of a member that is itself a union. `KindUntold` is a member whose values the values of another
 -- member of its union may be, or that no test tells: layout refuses it.
-type MemberKind = KindInt | KindBool | KindText | KindReal | KindCtors [Sym] | KindOf [MemberKind] | KindUntold
+type MemberKind = KindInt | KindBool | KindChar | KindText | KindReal | KindCtors [Sym] | KindOf [MemberKind] | KindUntold
 
 type MCase = mcase_test: MTest, mcase_body: MBody
 
@@ -752,7 +755,7 @@ fn :: place mapped (MAtom => MAtom) MPlace => [MPlace]
         | Fraction _ => []
         | RealBlock _ => []
         | Text _ => []
-        | Raw _ => []
+        | Glyph _ => []
         | NoValue => []
 
 -- A call whose value is given back at once is the last act (16 R1): the one home of the rule, read
@@ -834,7 +837,7 @@ fn :: atom place added Places MAtom => Places
         | Fraction _ => s
         | RealBlock _ => s
         | Text _ => s
-        | Raw _ => s
+        | Glyph _ => s
         | NoValue => s
 
 -- ── The printer (`ridgunc dump --stage 7`) ──
@@ -1093,6 +1096,7 @@ fn :: shape text PartShape => String
 fn :: mtype text MType => String
       mtype text WordInt =  "int"
       mtype text WordBool =  "bool"
+      mtype text WordChar =  "char"
       mtype text WordUnit =  "unit"
       mtype text Counted =  "counted"
       mtype text BlockWord =  "block"
@@ -1120,7 +1124,7 @@ fn :: atom text MAtom => String
       atom text (Fraction r) =  r
       atom text (RealBlock r) =  "held {r}"
       atom text (Text t) =  "\"{t}\""
-      atom text (Raw r) =  "'" + r + "'"
+      atom text (Glyph c) =  "'" + (char from code c) + "'"
       atom text NoValue =  "()"
 
 fn :: atoms text [MAtom] => String
@@ -1323,6 +1327,7 @@ fn :: lanes bytes MType => Int
         | Lanes el n => n * (element bytes el)
         | WordInt => 0
         | WordBool => 0
+        | WordChar => 0
         | WordUnit => 0
         | Counted => 0
         | BlockWord => 0
@@ -1445,7 +1450,7 @@ fn :: test text (Sym => String) MTest => String
       test text _ (OnBool False) =  "false"
       test text _ (OnText t) =  "\"{t}\""
       test text _ (OnReal r) =  r
-      test text _ (OnRaw r) =  "'" + r + "'"
+      test text _ (OnGlyph c) =  "'" + (char from code c) + "'"
       test text _ (OnRank k _) =  "rank {k}"
       test text _ (OnEmpty True) =  "[]"
       test text _ (OnEmpty False) =  "_:_"
@@ -1455,6 +1460,7 @@ fn :: kind text (Sym => String) MemberKind => String
       kind text name k =  k ->
         | KindInt => "Int"
         | KindBool => "Bool"
+        | KindChar => "Char"
         | KindText => "String"
         | KindReal => "Real"
         | KindCtors cs => "(" + (str join (cs map (c => name c)) " | ") + ")"
@@ -1844,7 +1850,7 @@ fn :: atom fault MSeen MAtom => [String]
         | Fraction _ => []
         | RealBlock _ => []
         | Text _ => []
-        | Raw _ => []
+        | Glyph _ => []
         | NoValue => []
 
 fn :: jump fault MSeen Label Int => [String]

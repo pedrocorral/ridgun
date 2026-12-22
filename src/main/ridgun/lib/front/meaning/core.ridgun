@@ -49,8 +49,37 @@ type NKind = NLit Literal | NVar Local | NRef Callee | NCall Callee [NExpr] | NA
 -- is said only when stage 5 keeps this meaning (ASSUMPTIONS A158).
 type Meaning = mg_node: NExpr, mg_said: [Diag]
 
--- A value written in the source. A text with no code in it is one literal.
-type Literal = LitInt Int | LitReal String | LitRaw String | LitText String
+-- A value written in the source. A text with no code in it is one literal. A text in single quotes
+-- (`LitRaw`) of one character is a `Char` or a `String`, as its type says: stage 5 writes which in T,
+-- the character by its number in Unicode (`LitChar`) or the text (`LitText`), so T holds no `LitRaw`.
+type Literal = LitInt Int | LitReal String | LitRaw String | LitText String | LitChar Int
+
+-- The number in Unicode of the one character a text is, when its bytes are that character in UTF-8
+-- (FR-COMP-020 point 6 writes `Tensor[Char * 8 * 8] with '.'`; spec: a `String` is a sequence of `Char`).
+fn :: one character String => Maybe Int
+      one character t =
+        | t == "" => Nothing
+        | (char from code (first number t)) == t => Some (first number t)
+        | otherwise => Nothing
+
+-- The number the first bytes of a text give, read as those of one character.
+fn :: first number String => Int
+      first number t =  bytes joined t 1 (lead bits (str char at t 0))
+
+-- The bits of the number in the first byte: all those of a byte alone, those
+-- after its marks in a byte others follow.
+fn :: lead bits Int => Int
+      lead bits b =
+        | b < 128 => b
+        | b < 224 => b % 32
+        | b < 240 => b % 16
+        | otherwise => b % 8
+
+-- The number with six bits more of each byte from place i on.
+fn :: bytes joined String Int Int => Int
+      bytes joined t i n =
+        | i >= (str len t) or i > 3 => n
+        | otherwise => bytes joined t (i + 1) (n * 64 + ((str char at t i) % 64))
 
 -- A name one declaration has, or the declarations a name shares (stage 5 chooses by types).
 type Callee = CallOne Sym | CallAmong [Sym]

@@ -28,6 +28,7 @@ import front.meaning.scopedump
 import front.meaning.sigs
 import front.meaning.sigsdump
 import front.meaning.compose
+import front.meaning.declaring
 import front.meaning.core
 import front.meaning.verify
 import front.meaning.dump
@@ -114,7 +115,7 @@ fn :: functions dump RgWorld String String => Dumped
         r = rows of files (value got)
         s = scopes of (value got) r
         sd = signatures of r (value s) (type templates r)
-        fs = read program r (value s) (value sd)
+        fs = read program r (value s) (value sd) (function rows r 0 [])
         checked = (value fs) fold (acc f => acc :: (verify n r f)) []
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs) :: checked) (str join ((value fs) map (f => function text r f)) (char from code 10)))
 

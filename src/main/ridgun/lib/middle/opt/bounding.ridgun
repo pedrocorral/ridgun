@@ -2,7 +2,8 @@
 -- src/main/ridgun/lib/middle/opt/bounding.ridgun
 -- `bounded rounds` (16 R19): what the count of a round bounds is asked once, before the round. A
 -- round whose count is known at its entry (a counter that goes by one to a stop its test asks, as a
--- turn reads it, `count left`; a state may go round beside it), and some of whose steps can stop, or leave the word for a big
+-- turn reads it, `count left`, in every call of the round its body has; a state may go round beside
+-- it), and some of whose steps can stop, or leave the word for a big
 -- number, only by a parameter that moves by one, asks the condition of each such step once, at the
 -- first and at the last value the parameter takes, as truth values that never stop. The function
 -- becomes that entry: when every condition holds it runs the bounded copy (`BoundedOf`), whose
@@ -63,35 +64,57 @@ fn :: round copy MName [Fact] MFn => MFn
 
 -- ── What bounds a round ──
 
--- The round as a turn reads it (statements, a test, one arm that calls the round last), the rounds
--- left a count, and a fact to ask. Each parameter is the same, a number moved by one, or a state the
--- body replaces (06, `recursion shape`): a state has no step and no fact, as R19 bounds a round by
--- its counter whatever else goes round in it.
+-- The round as a turn reads it (statements, a test, one arm that calls the round), the rounds left a
+-- count, and a fact to ask. The arm may choose again, and call the round at the end of each choice: the
+-- counter is a number every one of those calls moves by one. Each parameter is the same, a number that
+-- moves, or a state the body replaces (06, `recursion shape`): a state has no step and no fact, as R19
+-- bounds a round by its counter whatever else goes round in it.
 fn :: bounds found MFn => Maybe Bounds
       bounds found f =  (lines before (mfn_body f) []) ->
         | (before, Switch t cases other) => (arm going (mfn_name f) cases other) ->
-          | Some go => (lines before go []) ->
-            | (made, TailCall (Declared m) xs) and m == (mfn_name f) =>
-              ps = steps given ((zipped (mfn_params f) xs) map (qx => (first of pair qx, param by row (before :: made) qx)))
-              (count left f (RoundParts before t cases made) ps) ->
-                | Some left => (facts of f ps made) ->
-                  | [] => Nothing
-                  | got => Some (Bounds ps left got)
-                | Nothing => Nothing
-            | otherwise => Nothing
+          | Some go =>
+            made = m sites go (b => line at b)
+            moved = (with places (mfn_params f)) map (jq => (place item jq, (m sites go (b => round called (mfn_name f) b)) map (xs => step at param (before :: made) jq xs)))
+            (count left f (RoundParts before t cases made) (steps given moved (ks => step of all ks))) ->
+              | Some left => Some (Bounds (steps given moved (ks => step within ks)) left (facts of f (steps given moved (ks => step within ks)) made))
+              | Nothing => Nothing
           | Nothing => Nothing
         | otherwise => Nothing
 
--- The parameters that are the same or a number moved by one, with their step; a state is left out.
-fn :: steps given [((MPlace, MType), Maybe RowStep)] => [((MPlace, MType), RowStep)]
-      steps given ms =  flat (ms map (m => step given m))
+fn :: line at MBody => [TurnLine]
+      line at b =  b ->
+        | Let q t r _ => [TurnLine q t r]
+        | otherwise => []
 
-fn :: step given ((MPlace, MType), Maybe RowStep) => [((MPlace, MType), RowStep)]
-      step given m =  (second of pair m) ->
-        | Some s => [(first of pair m, s)]
-        | Nothing => []
+-- The arguments of a call of the round at the end of a path.
+fn :: round called MName MBody => [[MAtom]]
+      round called me b =  b ->
+        | TailCall (Declared m) xs and m == me => [xs]
+        | otherwise => []
 
--- The facts of a round: each number that moves by one stays a word; then, for each statement of the
+fn :: step at param [TurnLine] (Int, (MPlace, MType)) [MAtom] => Maybe RowStep
+      step at param ls (j, q) xs =  param by row ls (q, list nth or xs j NoValue)
+
+-- The parameters with a step, as `joined` reads the one each call of the round gives them; a state is
+-- left out.
+fn :: steps given [((MPlace, MType), [Maybe RowStep])] ([Maybe RowStep] => Maybe RowStep) => [((MPlace, MType), RowStep)]
+      steps given ms joined =  flat (ms map (qk => (maybe list (joined (second of pair qk))) map (s => (first of pair qk, s))))
+
+-- The step every call gives.
+fn :: step of all [Maybe RowStep] => Maybe RowStep
+      step of all ks =  ks ->
+        | ((Some s):rest) and list every rest (k => k == Some s) => Some s
+        | otherwise => Nothing
+
+-- The step of the calls that move it, the others giving it back the same: it then takes values
+-- between its first and that moved by one in every round, which is what a fact asks of it.
+fn :: step within [Maybe RowStep] => Maybe RowStep
+      step within ks =  (list any ks (k => k == Nothing), ks filter (k => k != (Some StaysSame))) ->
+        | (True, _) => Nothing
+        | (False, []) => Some StaysSame
+        | (False, ms) => step of all ms
+
+-- The facts of a round: each number that moves stays a word; then, for each statement of the
 -- body, a place at such a number on an axis of a tensor that stays, and its sum or difference with a
 -- word that stays. A fact asked by several steps is asked once, up to the count when one of them runs
 -- in the last round.

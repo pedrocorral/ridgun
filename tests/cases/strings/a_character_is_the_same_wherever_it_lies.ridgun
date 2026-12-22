@@ -1,0 +1,53 @@
+-- @tests TS-COMP-002
+-- aspect: result, targets
+-- case: characters of one, two, three and four bytes in UTF-8, in a list, a tuple, a record, a constructor, a function for any type and a message of an agent, are written out as themselves, compared, put in order by their numbers and matched
+-- source: FR-COMP-002 point 1, AC-6; docs/compiler/design/07
+-- expect-output:
+--   a é € 😀
+--   [a, é, €, 😀]
+--   (€, 7)
+--   (Some 😀)
+--   True False True
+--   True True True False
+--   the euro, a letter, another
+--   is € and 😀
+--   é
+-- needs-threads
+
+type Mark = mark_of: Char, mark_at: Int
+
+fn :: given back A => A
+      given back x =  x
+
+fn :: same A A => Bool
+      same x y =  x == y
+
+fn :: echoed Char => Char
+      echoed c =  c
+
+fn :: named Char => String
+      named c =  c ->
+        | '€' => "the euro"
+        | 'a' => "a letter"
+        | otherwise => "another"
+
+fn :: main => ()
+      main =
+        t = Tensor[Char * 4] with 'a'
+        t_(1) = 'é'
+        t_(2) = '€'
+        t_(3) = '😀'
+        echo t_(0) t_(1) t_(2) t_(3)
+        cs = [t_(0), t_(1), t_(2), t_(3)]
+        echo cs
+        echo (t_(2), 7)
+        echo (Some t_(3))
+        m = Mark t_(2) 1
+        echo (same (mark_of m) cs[2]) (same cs[0] cs[1]) ((given back cs[3]) == t_(3))
+        echo (cs[0] < cs[1]) (cs[1] < cs[2]) (cs[2] < cs[3]) (cs[3] <= cs[0])
+        echo "{named cs[2]}, {named cs[0]}, {named cs[3]}"
+        echo "is {mark_of m} and {cs[3]}"
+        ag = agent echoed
+        r = send t_(1) to ag
+        echo (receive from r)
+        stop ag

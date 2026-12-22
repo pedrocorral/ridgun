@@ -1,0 +1,19 @@
+-- @tests TS-COMP-002
+-- aspect: speed, result
+-- case: four million reads of a tensor of characters, each compared with a literal; the instructions a turn takes are a line of tests/runtime/run-instruction-counts.sh, at most 20 (FR-COMP-002 AC-6)
+-- source: FR-COMP-002 AC-6
+-- expect-output:
+--   3000000
+-- max-ms: 1000
+
+fn :: count Tensor[Char * 4] Int Int => Int
+      count t i n =
+        | i >= 4000000 => n
+        | t_(i % 4) == 'a' => count t (i + 1) (n + 1)
+        | otherwise => count t (i + 1) n
+
+fn :: main => ()
+      main =
+        t = Tensor[Char * 4] with 'a'
+        t_(2) = 'b'
+        echo (count t 0 0)

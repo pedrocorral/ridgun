@@ -383,77 +383,77 @@ a list of its own, as before, and the list matched keeps its items.
 | `block of real` | 175 | The block that holds a real, when there is one: of one written in the source, or the one it was read out of in view. | 1.1.68.165 |
 | `row over words` | 187 | An operation whose row asks its operands at run time what they are, on operands the build knows all to be whole numbers, or all truth values: the row of that operation for them (03, M). A function written for any type leaves such a row where it is opened for a type. |  |
 | `words held` | 197 | — |  |
-| `compared` | 206 | The truth value of row k on xs when the build knows it: a comparison of two whole numbers, or of one whole number held in a word with itself (a Real is never compared with itself here: a Real that is no number is not equal to itself). Else none. |  |
-| `order judged` | 212 | — |  |
-| `region known` | 224 | A row on a region made in view (16 R16): the tensor it is a region of; the count of its places, when it is of every axis of its tensor and the count of each axis gone along is a number small enough that the product is a word (no fold can overflow). Else none. |  |
-| `places counted` | 234 | — |  |
-| `atoms given` | 306 | Each place read as the atom given for it from here on. |
-| `part in view` | 321 | Part k of a value built in view by a constructor or as a tuple: the atom it was built with. |
-| `part noted` | 312 | A part of a constructor read is in view by the value and the number it was read from. |
-| `closure called` | 365 | A function value built in view and given every argument its function takes: a call of it, with what it took from around it first. |
-| `takes as asked` | 370 | — | 1.1.68.165 |
-| `answered` | 375 | — | 1.1.68.165 |
-| `takes all` | 378 | Whether the function of a name has exactly the given number of parameters. |
-| `rebuilt from` | 388 | A value built by constructor s from parts 0 to n - 1 of one value, in order, all of them, that is known on this path to be built by s: that value. A part that can change was read with a holder of its own, so it is not a part in view and the value is a new one (FR-COMP-037). |
-| `all parts of` | 396 | Whether the atoms are the parts 0, 1 and on of one value, in order. |
-| `is part` | 404 | Whether a place was read as part j of a value. |
-| `tuple rebuilt` | 411 | A tuple of all the parts of one tuple, in order: that tuple. The shape a part was read from says of how many parts it is. |
-| `lists written` | 422 | A row on lists written with no list made only to be taken apart: two lists in view are one, the items of one in view are put on the other, a list joined to one with no item is itself. |
-| `items in view` | 434 | The items of a list made in view that nothing but this join reads. |
-| `lists joined once` | 444 | The places read once in a body, as a list joined to another. |
-| `joined once added` | 454 | One such place added. |
-| `list reads` | 460 | The places a statement reads: 1 for a list it joins or puts items on, 2 for any other read. |
-| `weighed read` | 469 | One place read, with that number. |
-| `read weighed` | 449 | The number of a place added to what it had. |
-| `list put` | 476 | Items put on a list: one list of all of them when those of the list are in view. |
-| `put again` | 486 | Items put before a list, the last one first: the first item of the list this one is the rest of gives that list back, for any number of items. |
-| `rest of list` | 495 | The list a place is the rest of, when it was read so on this path. |
-| `list let` | 500 | The `Let` of an operation on lists, with what it puts in view. |
-| `known switch` | 512 | A choice on a value whose constructor is known on this path, among cases that each test a constructor, is its arm; a case of another test (a truth value, a number) says nothing a constructor answers, so the choice stays. The cases of M cover every value, so the last case of a choice with nothing for the rest is that rest: it needs no test, and a choice left with one way out is that way. Each arm knows the constructor it tests. |
-| `truth in view` | 522 | — |  |
-| `truth chosen` | 529 | The arm of a choice on truth value b, when every case tests a truth value: the case of b, else the rest. |  |
-| `tests ctor` | 537 | — |
-| `ways out` | 549 | A choice whose cases cover every value reduced: its last case is the rest when no default is given, and a choice with one way out is that way. |
-| `ctor in view` | 556 | The constructor a variable is known to have on this path, if the atom is a variable with one. |
-| `case chosen` | 560 | The body of the case that tests a given constructor, else the default. |
-| `known case` | 567 | A case with its body simplified, knowing that the value tested has the constructor the case tests. |
-| `opened code` | 572 | — |
-| `once label` | 577 | — |
-| `jump counts` | 581 | The number of jumps to each label of a body, in one walk. |
-| `jump at` | 584 | The label a form jumps to, when it is a jump. |
-| `jump counted` | 588 | The table of jump counts with one more jump to a label. |
-| `jumps to` | 595 | How many jumps there are to a label. |
-| `label of count` | 598 | The label of a pair of label and count. |
-| `count of label` | 601 | The count of a pair of label and count. |
-| `unused values` | 608 | One walk from the end of each path: a `Let` whose variable is read nowhere after it, and whose operation cannot act, is not made. |
-| `reads below` | 613 | The body with each value nobody reads, made by an operation that cannot act, removed, and the places read from its start. A place leaves the places read where it is bound. |
-| `read case` | 632 | A case with the values nobody reads removed, and the places it reads. |
-| `other read` | 637 | The default of a choice with the values nobody reads removed, and the places it reads, when there is one. |
-| `case of read` | 643 | The case of a pair of case and places. |
-| `case reads` | 646 | The places of a pair of case and places. |
-| `other of read` | 649 | The body of the first of the default results, if there is one. |
-| `body reads` | 653 | The places of a pair of body and places. |
-| `atoms read` | 656 | The places with the variables among the atoms added. |
-| `atom read` | 659 | The places with the variable of an atom added, if it is one. |
+| `compared` | 207 | The truth value of row k on xs when the build knows it: a comparison of two whole numbers, or of one whole number held in a word with itself (a Real is never compared with itself here: a Real that is no number is not equal to itself). Else none. |  |
+| `order judged` | 214 | — |  |
+| `region known` | 226 | A row on a region made in view (16 R16): the tensor it is a region of; the count of its places, when it is of every axis of its tensor and the count of each axis gone along is a number small enough that the product is a word (no fold can overflow). Else none. |  |
+| `places counted` | 236 | — |  |
+| `atoms given` | 308 | Each place read as the atom given for it from here on. |
+| `part in view` | 323 | Part k of a value built in view by a constructor or as a tuple: the atom it was built with. |
+| `part noted` | 314 | A part of a constructor read is in view by the value and the number it was read from. |
+| `closure called` | 367 | A function value built in view and given every argument its function takes: a call of it, with what it took from around it first. |
+| `takes as asked` | 372 | — | 1.1.68.168 |
+| `answered` | 377 | — | 1.1.68.168 |
+| `takes all` | 380 | Whether the function of a name has exactly the given number of parameters. |
+| `rebuilt from` | 390 | A value built by constructor s from parts 0 to n - 1 of one value, in order, all of them, that is known on this path to be built by s: that value. A part that can change was read with a holder of its own, so it is not a part in view and the value is a new one (FR-COMP-037). |
+| `all parts of` | 398 | Whether the atoms are the parts 0, 1 and on of one value, in order. |
+| `is part` | 406 | Whether a place was read as part j of a value. |
+| `tuple rebuilt` | 413 | A tuple of all the parts of one tuple, in order: that tuple. The shape a part was read from says of how many parts it is. |
+| `lists written` | 424 | A row on lists written with no list made only to be taken apart: two lists in view are one, the items of one in view are put on the other, a list joined to one with no item is itself. |
+| `items in view` | 436 | The items of a list made in view that nothing but this join reads. |
+| `lists joined once` | 446 | The places read once in a body, as a list joined to another. |
+| `joined once added` | 456 | One such place added. |
+| `list reads` | 462 | The places a statement reads: 1 for a list it joins or puts items on, 2 for any other read. |
+| `weighed read` | 471 | One place read, with that number. |
+| `read weighed` | 451 | The number of a place added to what it had. |
+| `list put` | 478 | Items put on a list: one list of all of them when those of the list are in view. |
+| `put again` | 488 | Items put before a list, the last one first: the first item of the list this one is the rest of gives that list back, for any number of items. |
+| `rest of list` | 497 | The list a place is the rest of, when it was read so on this path. |
+| `list let` | 502 | The `Let` of an operation on lists, with what it puts in view. |
+| `known switch` | 514 | A choice on a value whose constructor is known on this path, among cases that each test a constructor, is its arm; a case of another test (a truth value, a number) says nothing a constructor answers, so the choice stays. The cases of M cover every value, so the last case of a choice with nothing for the rest is that rest: it needs no test, and a choice left with one way out is that way. Each arm knows the constructor it tests. |
+| `truth in view` | 524 | — |  |
+| `truth chosen` | 531 | The arm of a choice on truth value b, when every case tests a truth value: the case of b, else the rest. |  |
+| `tests ctor` | 539 | — |
+| `ways out` | 551 | A choice whose cases cover every value reduced: its last case is the rest when no default is given, and a choice with one way out is that way. |
+| `ctor in view` | 558 | The constructor a variable is known to have on this path, if the atom is a variable with one. |
+| `case chosen` | 562 | The body of the case that tests a given constructor, else the default. |
+| `known case` | 569 | A case with its body simplified, knowing that the value tested has the constructor the case tests. |
+| `opened code` | 574 | — |
+| `once label` | 579 | — |
+| `jump counts` | 583 | The number of jumps to each label of a body, in one walk. |
+| `jump at` | 586 | The label a form jumps to, when it is a jump. |
+| `jump counted` | 590 | The table of jump counts with one more jump to a label. |
+| `jumps to` | 597 | How many jumps there are to a label. |
+| `label of count` | 600 | The label of a pair of label and count. |
+| `count of label` | 603 | The count of a pair of label and count. |
+| `unused values` | 610 | One walk from the end of each path: a `Let` whose variable is read nowhere after it, and whose operation cannot act, is not made. |
+| `reads below` | 615 | The body with each value nobody reads, made by an operation that cannot act, removed, and the places read from its start. A place leaves the places read where it is bound. |
+| `read case` | 634 | A case with the values nobody reads removed, and the places it reads. |
+| `other read` | 639 | The default of a choice with the values nobody reads removed, and the places it reads, when there is one. |
+| `case of read` | 645 | The case of a pair of case and places. |
+| `case reads` | 648 | The places of a pair of case and places. |
+| `other of read` | 651 | The body of the first of the default results, if there is one. |
+| `body reads` | 655 | The places of a pair of body and places. |
+| `atoms read` | 658 | The places with the variables among the atoms added. |
+| `atom read` | 661 | The places with the variable of an atom added, if it is one. |
 | `cannot act`, `row cannot act` | 256 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
-| `folded` | 246 | Row k given two whole numbers: when its row is carried out by an operation of words, the number that operation gives, as the program would compute it (16 R6). Only operands small enough that the result is a word, whatever they are, are folded: no fold can overflow, here or there. |
-| `word folded` | 265 | — |
-| `summable` | 289 | Two numbers whose sum and difference are words: each of at most 61 bits and a sign. |
-| `multipliable` | 293 | Two numbers whose product is a word: each of at most 31 bits and a sign. |
-| `within` | 296 | — |
-| `half word` | 299 | — |
-| `half product` | 302 | — |
-| `cannot act` | 665 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
-| `lanes cannot act` | 699 | A shape read is a value; a check of sizes may stop the run. An operation on lanes acts on nothing; one that reads a tensor may stop the run at a place outside it. |
+| `folded` | 248 | Row k given two whole numbers: when its row is carried out by an operation of words, the number that operation gives, as the program would compute it (16 R6). Only operands small enough that the result is a word, whatever they are, are folded: no fold can overflow, here or there. |
+| `word folded` | 267 | — |
+| `summable` | 291 | Two numbers whose sum and difference are words: each of at most 61 bits and a sign. |
+| `multipliable` | 295 | Two numbers whose product is a word: each of at most 31 bits and a sign. |
+| `within` | 298 | — |
+| `half word` | 301 | — |
+| `half product` | 304 | — |
+| `cannot act` | 667 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
+| `lanes cannot act` | 701 | A shape read is a value; a check of sizes may stop the run. An operation on lanes acts on nothing; one that reads a tensor may stop the run at a place outside it. |
 | `changed places`, `site changed`, `rhs changed` | identities.ridgun | The variables a statement of the body may change or share: each it names otherwise than to read the elements, the lanes or the shape of a tensor, or to count it (`iv_changed`, computed once for each function a round of the identities walks). |
-| `lanes made` | 715 | The lanes a group was made of, read back as the same lanes: row 0 of a tensor of one row that a `MadeLanes` made here of lanes held as those read., which no statement of the function changes or shares (`iv_changed`). |
-| `changed places` | 725 | The variables a statement of the body may change or share: each it names otherwise than to read the elements, the lanes or the shape of a tensor, or to count it. |  |
-| `site changed` | 728 | — |  |
-| `rhs changed` | 738 | — |  |
-| `asks nothing of the run` | 748 | A shape read is a value; a check of sizes may stop the run. |
-| `row cannot act` | 772 | A row of the registry that neither acts nor may stop the run. A row the registry lacks is refused by the verifier of M after this stage (`row unknown`); until then it is taken as one that may act, which folds nothing. |
-| `numbers scalar` | 759 | A row of the registry that neither acts nor may stop the run. A row of the table of scalar operations on numbers each in a word gives a word and never stops (a division by zero gives 0, back/lir/expansion), whatever the row does on other operands. |
-| `number held` | 764 | — |
+| `lanes made` | 717 | The lanes a group was made of, read back as the same lanes: row 0 of a tensor of one row that a `MadeLanes` made here of lanes held as those read., which no statement of the function changes or shares (`iv_changed`). |
+| `changed places` | 727 | The variables a statement of the body may change or share: each it names otherwise than to read the elements, the lanes or the shape of a tensor, or to count it. |  |
+| `site changed` | 730 | — |  |
+| `rhs changed` | 740 | — |  |
+| `asks nothing of the run` | 750 | A shape read is a value; a check of sizes may stop the run. |
+| `row cannot act` | 774 | A row of the registry that neither acts nor may stop the run. A row the registry lacks is refused by the verifier of M after this stage (`row unknown`); until then it is taken as one that may act, which folds nothing. |
+| `numbers scalar` | 761 | A row of the registry that neither acts nor may stop the run. A row of the table of scalar operations on numbers each in a word gives a word and never stops (a division by zero gives 0, back/lir/expansion), whatever the row does on other operands. |
+| `number held` | 766 | — |
 
 **Each part once** (FINDINGS E591). A value gives its parts up at its last read in the run, and reads are
 counted by name: read twice, a part has two names, and is given up at the last read of one while the
@@ -757,41 +757,41 @@ two or more the value was made in each way and taken apart after the join (FINDI
 | `stop known` | 509 | Whether a step can stop given what is known: a row that stops, a read or write at places not known, a look up in a table of no known count, a check of sizes, an operation whose body has such a step. A step whose places are known adds its conditions to the test of the turn instead. |
 | `row stops` | 526 | A row stops when the registry says it may, but for an operation of the table of scalars giving a word, which never stops. |
 | `word given` | 532 | — |
-| `axes known` | 538 | A read or write at places: each place at an axis known, asked inside the size of that axis. |
-| `axis known` | 543 | — |
-| `place asked` | 553 | Whether the entry of a bounded round asked place x on axis j of tensor t inside it (16 R19): the turn then asks nothing of it. |  |
-| `size known` | 557 | — |
-| `table known` | 562 | A look up of a group of whole numbers with no sign: the count of the table asked to hold every value of a lane. |
-| `values held` | 569 | How many values a lane of such a group holds (256 for a byte). |
-| `byte values` | 576 | — |
-| `call known` | 584 | An operation: the body the turn runs for it (its variant `by g`, else its first definition), walked with each parameter known as its argument. |
-| `body known` | 590 | — The body is read after the identities (`simplify function`) and with a call in the last place given back (`lines given back`), the code its copy for g rows is written from: a step that can stop is judged on the code that runs, not on what the identities take away (FINDINGS E531). |
-| `argument known` | 599 | — |
-| `turn written` | 611 | The round of turns: a turn of g rows while g are left, then of half that, down to two; else the round of one row; each written by `turn of rows` from the site the wider left. In a round that knows what its entry asked, the round of turns knows it too of the number of each row (`rows known`). |
-| `rows known` | 623 | What the entry of a bounded round asked of a number that moves by one, said of the number of each row of a turn after the first (16 R19 with R18): row j has the number moved by j, and the turn runs only when its rows are left, so it is a value the number takes in a round, and so is that value moved by one; the places of the rows are made in the turn alone, so the facts hold wherever they are read. |
-| `row facts` | 626 | The facts of one parameter that moves by one, said of the numbers of the rows of a turn. |
-| `fact at row` | 635 | A fact of parameter q said of the number of a row, a place; nothing when the fact is of another parameter. |
-| `widths halved` | 643 | The widths of the turns of a round of turns of g rows: g, then each half down to two. |
-| `turn of rows` | 654 | A turn of h rows before the narrower turns: the statements of the rows, each number moved by h, the round called again, the test before it leading to the narrower turns, which are the code of a join of their own so each test jumps to one copy. |
-| `turn rows` | 670 | The statements up to the last that can stop row after row, the rest for the g rows at once; none when a statement acts. |
-| `lines to last stop` | 677 | The number of statements up to the last that can stop, that one with them; none when none can. |
-| `stop index` | 680 | — |
-| `rows kept` | 687 | Statements row after row: row j's in their order, then row j + 1's; then the value of each for the rows. |
-| `row kept` | 692 | — |
-| `rows so far` | 697 | — |
-| `rows valued` | 704 | — |
-| `TurnAsk` | 712 | A test of the turn: the statements it needs and the truth it asks. |
-| `TurnRows` | 716 | The rows of the registry the test is written with (`row carrying`), and how they take their operands. |
-| `turn asked` | 723 | The turn: g or more left, then each condition in the order the statements asked them, each leading on when it holds and to the narrower turns (at last the round of one row) when it does not. |
-| `count ask` | 731 | — |
-| `guard asks` | 737 | — |
-| `index lines` | 748 | The lowest and the highest place of the rows of the turn: a number's first row and its row g − 1, the lower first. |
-| `least end` | 757 | — |
-| `most end` | 762 | — |
-| `index low` | 767 | — |
-| `index high` | 772 | — |
-| `count lines` | 778 | — |
-| `count atom` | 783 | — |
+| `axes known` | 539 | A read or write at places: each place at an axis known, asked inside the size of that axis. |
+| `axis known` | 544 | — |
+| `place asked` | 554 | Whether the entry of a bounded round asked place x on axis j of tensor t inside it (16 R19): the turn then asks nothing of it. |  |
+| `size known` | 558 | — |
+| `table known` | 563 | A look up of a group of whole numbers with no sign: the count of the table asked to hold every value of a lane. |
+| `values held` | 570 | How many values a lane of such a group holds (256 for a byte). |
+| `byte values` | 577 | — |
+| `call known` | 585 | An operation: the body the turn runs for it (its variant `by g`, else its first definition), walked with each parameter known as its argument. |
+| `body known` | 591 | — The body is read after the identities (`simplify function`) and with a call in the last place given back (`lines given back`), the code its copy for g rows is written from: a step that can stop is judged on the code that runs, not on what the identities take away (FINDINGS E531). |
+| `argument known` | 600 | — |
+| `turn written` | 612 | The round of turns: a turn of g rows while g are left, then of half that, down to two; else the round of one row; each written by `turn of rows` from the site the wider left. In a round that knows what its entry asked, the round of turns knows it too of the number of each row (`rows known`). |
+| `rows known` | 624 | What the entry of a bounded round asked of a number that moves by one, said of the number of each row of a turn after the first (16 R19 with R18): row j has the number moved by j, and the turn runs only when its rows are left, so it is a value the number takes in a round, and so is that value moved by one; the places of the rows are made in the turn alone, so the facts hold wherever they are read. |
+| `row facts` | 627 | The facts of one parameter that moves by one, said of the numbers of the rows of a turn. |
+| `fact at row` | 636 | A fact of parameter q said of the number of a row, a place; nothing when the fact is of another parameter. |
+| `widths halved` | 644 | The widths of the turns of a round of turns of g rows: g, then each half down to two. |
+| `turn of rows` | 655 | A turn of h rows before the narrower turns: the statements of the rows, each number moved by h, the round called again, the test before it leading to the narrower turns, which are the code of a join of their own so each test jumps to one copy. |
+| `turn rows` | 671 | The statements up to the last that can stop row after row, the rest for the g rows at once; none when a statement acts. |
+| `lines to last stop` | 678 | The number of statements up to the last that can stop, that one with them; none when none can. |
+| `stop index` | 681 | — |
+| `rows kept` | 688 | Statements row after row: row j's in their order, then row j + 1's; then the value of each for the rows. |
+| `row kept` | 693 | — |
+| `rows so far` | 698 | — |
+| `rows valued` | 705 | — |
+| `TurnAsk` | 713 | A test of the turn: the statements it needs and the truth it asks. |
+| `TurnRows` | 717 | The rows of the registry the test is written with (`row carrying`), and how they take their operands. |
+| `turn asked` | 724 | The turn: g or more left, then each condition in the order the statements asked them, each leading on when it holds and to the narrower turns (at last the round of one row) when it does not. |
+| `count ask` | 732 | — |
+| `guard asks` | 738 | — |
+| `index lines` | 749 | The lowest and the highest place of the rows of the turn: a number's first row and its row g − 1, the lower first. |
+| `least end` | 758 | — |
+| `most end` | 763 | — |
+| `index low` | 768 | — |
+| `index high` | 773 | — |
+| `count lines` | 779 | — |
+| `count atom` | 784 | — |
 | `param by row` | 275 | What a parameter is from one row to the next, by what the call of the round gives it: itself, or an add or a take away of it and one. |
 | `word number` | 285 | Whether a type is a word of an `Int`. |
 | `counter moves` | 290 | A number moved by one: an add or a take away (`row moves`) of the parameter and one. |
@@ -799,64 +799,64 @@ two or more the value was made in each way and taken apart after the join (FINDI
 | `writes apart` | 304 | Whether each tensor written in the turn is written by one statement and read by no other but for its shape, so the statements may run row after row each, one after the other. |
 | `tensor of write` | 307 | The tensor a write of an element or of lanes writes. |
 | `reads tensor` | 313 | Whether a statement reads a tensor, its shape aside. |
-| `lines body` | 789 | Statements in order before a body. |
-| `rows started` | 794 | The value of each parameter for the rows: itself when it stays; the number of row j, the parameter moved by j, when it moves. |
-| `counter rows` | 800 | The numbers of one parameter for the rows. |
-| `counters advanced` | 810 | Each number moved by g, after the statements of the rows. |
-| `counter advanced` | 815 | One number moved by g. |
-| `turn arguments` | 822 | The arguments of the call of the round after a turn: a parameter that stays, itself; a number, itself moved by g. |
-| `argument moved` | 825 | One argument of that call. |
-| `line widened` | 832 | A statement written for the rows, while the turn holds. |
-| `line in turn` | 840 | A statement whose operands are the same in every row written once; the call of an operation opened (`call in turn`); any other one statement on the lanes of the rows side by side when it has a form for them (`many rows`), else one for each row. |
-| `line kind` | 849 | How a statement is written in a turn: one that changes nothing, for each row (or once). |
-| `acting kind` | 856 | A statement that may act: the call of an operation; one that may only stop the run (a row that does not act, a read, a check of sizes) or writes a tensor, for each row; any other keeps one row a turn. |
-| `row acts` | 870 | Whether a row of the registry acts. A row the registry lacks is refused by the verifier of M after this stage (`row unknown`); until then it is taken as acting, which makes no turn. |
-| `in every row` | 875 | Whether a value is one atom for every row. |
-| `value of` | 881 | The value of an atom for the rows: of its place, as the turn wrote it; a constant, the same in every row. |
-| `lanes shape` | 888 | The element and the lanes of a type of lanes. |
-| `line put` | 894 | The turn with a statement written last at a new place, under the next site. |
-| `line at` | 897 | The turn with a statement written last at the place given. |
-| `newest place` | 901 | The place of the statement `line put` wrote last. |
-| `once written` | 905 | A statement once, its operands the same in every row. |
-| `atom at row` | 912 | The atom of a value at row j: the atom of every row, the word of the row, or the lanes of the row cut out (`slice cut`). |
-| `slice cut` | 919 | The lanes of row j of a value of the rows side by side, picked out once (`LanesOf` the value and j). |
-| `each row written` | 926 | A statement for each row, its operands at that row; then the value of the rows (`row value`). |
-| `one row written` | 932 | The statement for row j. |
-| `row value` | 939 | The value of the rows a statement wrote one each: their lanes joined side by side (`rows joined`); for a statement that gives nothing, the first; else their words. |
-| `rows joined` | 949 | Values of lanes joined two by two, each pair one pick of two groups, until one value holds them all; one left over goes on to the next pairs. |
-| `pair joined` | 958 | One pick of two groups. |
-| `pair lanes` | 961 | The lanes of a pair. |
-| `many rows` | 973 | A lane operation with a form for the rows side by side as one operation (`wide written`); a tensor, a counted value or a block for each row: none; anything else for each row. |
-| `wide form` | 981 | Whether a lane operation on the rows side by side is one operation on all their lanes: done at each lane alone (the table of scalars, a cut, a look up in a tensor the same in every row), the bytes of a group read as other lanes, or an instruction with a form for g groups at once (`cpu form`) whose words are the same in every row; or a pick whose operands are lanes of each row and whose positions lie within them (one pick on all the rows, `rows picked`). A read, a write and lanes given are done for each row. |
-| `words alike` | 993 | Whether a value is no word of each row. |
-| `cpu form` | 1004 | Whether an instruction is one on the lanes of the g rows: the processor has its form for the groups one register of the version's level holds of them (`bytes held`) and the set of the version holds every need of that form; the writer holds the lanes as those registers and writes the form once for each (16 R18; ASSUMPTIONS A193). |
-| `bytes held` | 1012 | Of n bytes of lanes, those one register of the level of the version holds; all of them in a version with no level. |
-| `turn possible` | 1020 | Whether a round takes a turn of several rows with a set, as `turn of` writes it for a version of that set (16 R18, the sets of the wider forms). |
-| `wide written` | 1027 | A lane operation once on the lanes of every row (a pick with its positions moved to their rows, `op widened`): lanes the same in every row repeated, a word of each row spread over the lanes of its row (`operand widened`). |
-| `op widened` | 1038 | The operation on the lanes of every row: a pick with its positions moved to their rows; any other wide operation as it is. |
-| `lanes a row` | 1047 | The lanes a row has of an operand of a lane operation: those of its rows side by side, or those of the group the same in every row; a word has none. |
-| `lanes of rows` | 1054 | The lanes a row has of each operand; none when one of them has no lanes. |  |
-| `picks inside` | 1058 | Whether every position of a pick is a lane of its operands, which have ns lanes a row. |  |
-| `rows picked` | 1065 | The positions of a pick on g rows side by side: for row j, position q of the row's operands is q's place in its operand, in row j of that operand's rows, which stand after the rows of the operands before it. |
-| `row place` | 1070 | Position q of row j; past the operands no lane, which the verifier of M refuses (`wide form` asks first). |
-| `operand widened` | 1076 | An operand made lanes of the rows: lanes repeated, or words spread. |
-| `operand atom` | 1082 | The atom of an operand of the wide operation. |
-| `lanes repeated` | 1089 | The lanes of a group, g times. |
-| `atom copies` | 1094 | An atom n times. |
-| `call in turn` | 1104 | The call of an operation: its variant `by g` opened for the rows (`body opened`) when the set holds one; else one call of the copy for g rows of the code the call runs (`rows copy called`); none when that code has no copy, so the turn is not made at g (16 R18). |
-| `rows copy` | 1120 | The copy for g rows of the code a version for set fs runs for a call of m: m's body after the identities, written for the g rows by the four lines from parameters that hold the rows side by side, its value the lanes of the rows; one for each (operation, set, g), named `RowsOf m fs g`. None when m is no operation, or a parameter, its value or a statement has no form for the rows. |
-| `lines given back` | 1127 | The statements of an operation's body and what it ends with: a call in the last place is a statement whose value is given back (the same code), at a place above the sites of the operation; so the judgement of a call and its copy for g rows read a body that ends in a value. |
-| type `RowsParam` | 1135 | A parameter of a copy for g rows: its parameters, the place the body reads, and its value there. |
-| `rows copy of` | 1137 | The copy, when every parameter has a form for the rows, its value is lanes, and its body is statements that give a value and write no tensor. |
-| `rows param` | 1146 | Parameter i held for g rows: lanes as the lanes of the rows side by side, a word as g words (at the sites below the first site of the body), a tensor as itself, the same in every row. |
-| `rows body` | 1157 | The statements of the operation written for the rows, and its value. |
-| `rows value` | 1168 | The value of the copy: the lanes of its rows side by side; lanes the same in every row, repeated for each row. |
-| `rows copy called` | 1179 | The one call of the copy in a turn, the place of the call the lanes of the rows side by side; none when an argument has no form for it (a tensor not the same in every row). |
-| `argument rows` | 1196 | An argument of the copy: lanes of the rows side by side; lanes the same in every row, repeated; a tensor the same in every row; a word of each row, or the same word g times. |
-| `rows wanted in` | 1210 | The copies for g rows a body calls that the program does not have. |
-| `rows missing` | 1213 | Whether a name is a copy for g rows the program does not have. |
-| `rows copies wanted` | 1219 | The program with each copy for g rows that is called and missing, and those its copies call. |
-| `body opened` | 1232 | An operation opened for the rows: its body, its calls sent by the set (`operations sent`), written with each parameter the value of its argument; the place of the call the value it gives. None when the body is not statements that give a value, writes a tensor, or has a statement with no form for the rows. |
+| `lines body` | 790 | Statements in order before a body. |
+| `rows started` | 795 | The value of each parameter for the rows: itself when it stays; the number of row j, the parameter moved by j, when it moves. |
+| `counter rows` | 801 | The numbers of one parameter for the rows. |
+| `counters advanced` | 811 | Each number moved by g, after the statements of the rows. |
+| `counter advanced` | 816 | One number moved by g. |
+| `turn arguments` | 823 | The arguments of the call of the round after a turn: a parameter that stays, itself; a number, itself moved by g. |
+| `argument moved` | 826 | One argument of that call. |
+| `line widened` | 833 | A statement written for the rows, while the turn holds. |
+| `line in turn` | 841 | A statement whose operands are the same in every row written once; the call of an operation opened (`call in turn`); any other one statement on the lanes of the rows side by side when it has a form for them (`many rows`), else one for each row. |
+| `line kind` | 850 | How a statement is written in a turn: one that changes nothing, for each row (or once). |
+| `acting kind` | 857 | A statement that may act: the call of an operation; one that may only stop the run (a row that does not act, a read, a check of sizes) or writes a tensor, for each row; any other keeps one row a turn. |
+| `row acts` | 871 | Whether a row of the registry acts. A row the registry lacks is refused by the verifier of M after this stage (`row unknown`); until then it is taken as acting, which makes no turn. |
+| `in every row` | 876 | Whether a value is one atom for every row. |
+| `value of` | 882 | The value of an atom for the rows: of its place, as the turn wrote it; a constant, the same in every row. |
+| `lanes shape` | 889 | The element and the lanes of a type of lanes. |
+| `line put` | 895 | The turn with a statement written last at a new place, under the next site. |
+| `line at` | 898 | The turn with a statement written last at the place given. |
+| `newest place` | 902 | The place of the statement `line put` wrote last. |
+| `once written` | 906 | A statement once, its operands the same in every row. |
+| `atom at row` | 913 | The atom of a value at row j: the atom of every row, the word of the row, or the lanes of the row cut out (`slice cut`). |
+| `slice cut` | 920 | The lanes of row j of a value of the rows side by side, picked out once (`LanesOf` the value and j). |
+| `each row written` | 927 | A statement for each row, its operands at that row; then the value of the rows (`row value`). |
+| `one row written` | 933 | The statement for row j. |
+| `row value` | 940 | The value of the rows a statement wrote one each: their lanes joined side by side (`rows joined`); for a statement that gives nothing, the first; else their words. |
+| `rows joined` | 950 | Values of lanes joined two by two, each pair one pick of two groups, until one value holds them all; one left over goes on to the next pairs. |
+| `pair joined` | 959 | One pick of two groups. |
+| `pair lanes` | 962 | The lanes of a pair. |
+| `many rows` | 974 | A lane operation with a form for the rows side by side as one operation (`wide written`); a tensor, a counted value or a block for each row: none; anything else for each row. |
+| `wide form` | 982 | Whether a lane operation on the rows side by side is one operation on all their lanes: done at each lane alone (the table of scalars, a cut, a look up in a tensor the same in every row), the bytes of a group read as other lanes, or an instruction with a form for g groups at once (`cpu form`) whose words are the same in every row; or a pick whose operands are lanes of each row and whose positions lie within them (one pick on all the rows, `rows picked`). A read, a write and lanes given are done for each row. |
+| `words alike` | 994 | Whether a value is no word of each row. |
+| `cpu form` | 1005 | Whether an instruction is one on the lanes of the g rows: the processor has its form for the groups one register of the version's level holds of them (`bytes held`) and the set of the version holds every need of that form; the writer holds the lanes as those registers and writes the form once for each (16 R18; ASSUMPTIONS A193). |
+| `bytes held` | 1013 | Of n bytes of lanes, those one register of the level of the version holds; all of them in a version with no level. |
+| `turn possible` | 1021 | Whether a round takes a turn of several rows with a set, as `turn of` writes it for a version of that set (16 R18, the sets of the wider forms). |
+| `wide written` | 1028 | A lane operation once on the lanes of every row (a pick with its positions moved to their rows, `op widened`): lanes the same in every row repeated, a word of each row spread over the lanes of its row (`operand widened`). |
+| `op widened` | 1039 | The operation on the lanes of every row: a pick with its positions moved to their rows; any other wide operation as it is. |
+| `lanes a row` | 1048 | The lanes a row has of an operand of a lane operation: those of its rows side by side, or those of the group the same in every row; a word has none. |
+| `lanes of rows` | 1055 | The lanes a row has of each operand; none when one of them has no lanes. |  |
+| `picks inside` | 1059 | Whether every position of a pick is a lane of its operands, which have ns lanes a row. |  |
+| `rows picked` | 1066 | The positions of a pick on g rows side by side: for row j, position q of the row's operands is q's place in its operand, in row j of that operand's rows, which stand after the rows of the operands before it. |
+| `row place` | 1071 | Position q of row j; past the operands no lane, which the verifier of M refuses (`wide form` asks first). |
+| `operand widened` | 1077 | An operand made lanes of the rows: lanes repeated, or words spread. |
+| `operand atom` | 1083 | The atom of an operand of the wide operation. |
+| `lanes repeated` | 1090 | The lanes of a group, g times. |
+| `atom copies` | 1095 | An atom n times. |
+| `call in turn` | 1105 | The call of an operation: its variant `by g` opened for the rows (`body opened`) when the set holds one; else one call of the copy for g rows of the code the call runs (`rows copy called`); none when that code has no copy, so the turn is not made at g (16 R18). |
+| `rows copy` | 1121 | The copy for g rows of the code a version for set fs runs for a call of m: m's body after the identities, written for the g rows by the four lines from parameters that hold the rows side by side, its value the lanes of the rows; one for each (operation, set, g), named `RowsOf m fs g`. None when m is no operation, or a parameter, its value or a statement has no form for the rows. |
+| `lines given back` | 1128 | The statements of an operation's body and what it ends with: a call in the last place is a statement whose value is given back (the same code), at a place above the sites of the operation; so the judgement of a call and its copy for g rows read a body that ends in a value. |
+| type `RowsParam` | 1136 | A parameter of a copy for g rows: its parameters, the place the body reads, and its value there. |
+| `rows copy of` | 1138 | The copy, when every parameter has a form for the rows, its value is lanes, and its body is statements that give a value and write no tensor. |
+| `rows param` | 1147 | Parameter i held for g rows: lanes as the lanes of the rows side by side, a word as g words (at the sites below the first site of the body), a tensor as itself, the same in every row. |
+| `rows body` | 1158 | The statements of the operation written for the rows, and its value. |
+| `rows value` | 1169 | The value of the copy: the lanes of its rows side by side; lanes the same in every row, repeated for each row. |
+| `rows copy called` | 1180 | The one call of the copy in a turn, the place of the call the lanes of the rows side by side; none when an argument has no form for it (a tensor not the same in every row). |
+| `argument rows` | 1197 | An argument of the copy: lanes of the rows side by side; lanes the same in every row, repeated; a tensor the same in every row; a word of each row, or the same word g times. |
+| `rows wanted in` | 1211 | The copies for g rows a body calls that the program does not have. |
+| `rows missing` | 1214 | Whether a name is a copy for g rows the program does not have. |
+| `rows copies wanted` | 1220 | The program with each copy for g rows that is called and missing, and those its copies call. |
+| `body opened` | 1233 | An operation opened for the rows: its body, its calls sent by the set (`operations sent`), written with each parameter the value of its argument; the place of the call the value it gives. None when the body is not statements that give a value, writes a tensor, or has a statement with no form for the rows. |
 
 **Why a turn is written so, and why not otherwise (16 R18; FR-COMP-034 point 6, AC-12; FINDINGS E500).** The design says what a turn is: g rows a turn while g or more are left, then one row a turn; g the largest `by` among the variants the version takes; only when no group goes round and each number stays or goes up by one; its body by four lines (a group that stays is that group for every row, a number that goes up is the g numbers, a table row read or written at the row is the g rows side by side, an operation with no `by g` variant is one call of its copy for g rows, commit 11fc1a16 of the design). How it is built, each where the design leaves it to the build:
 
@@ -875,34 +875,38 @@ two or more the value was made in each way and taken apart after the join (FINDI
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `Fact` | 34 | A fact the entry asks, and whether a step of it runs in the last round too (before the test, or in an arm that does not call the round), so that it is asked up to the count of rounds; else up to one less. |
-| `Bounds` | 38 | What a round is bounded by: what each parameter is from one round to the next, the rounds left, and the facts its entry asks. |
-| `bounded rounds` | 40 | — |
-| `round bounded` | 46 | A round its count bounds, written as its entry beside its bounded and its checked copies; any other function as it is. A copy (bounded, checked, or of one row a turn), a function that knows what an entry asked, and a round already bounded are not bounded again. |
-| `copy for round` | 53 | — |
-| `round copy` | 61 | A copy of the round under name m, its calls of itself calls of the copy, knowing what the facts say. |
-| `bounds found` | 70 | The round as a turn reads it (statements, a test, one arm that calls the round last), the rounds left a count, and a fact to ask; each parameter the same, a number moved by one, or a state the body replaces (06, `recursion shape`): a state has no step and no fact, as R19 bounds a round by its counter whatever else goes round in it. |
-| `steps given` | 86 | The parameters that are the same or a number moved by one, with their step; a state is left out. |
-| `step given` | 89 | One parameter with its step, or nothing for a state. |
-| `facts of` | 98 | The facts of a round: each number that moves by one stays a word; then, for each statement of the body, a place at such a number on an axis of a tensor that stays, and its sum or difference with a word that stays. A fact asked by several steps is asked once, up to the count when one of them runs in the last round. |
-| `moves by one` | 107 | — |
-| `step facts` | 114 | The facts one statement asks, each marked as running in the last round unless the arm that calls the round has it. |
-| `rhs facts` | 119 | — |
-| `is staying` | 128 | — |
-| `word staying` | 131 | — |
-| `axis fact` | 135 | A place at a number that moves by one on axis j of tensor t. |
-| `sum facts` | 142 | A sum of a number that moves by one and a word that stays, either way round; its difference, the number first (the word less the number may be one past the words). |
-| `fact merged` | 150 | A fact once: a second of the same is asked up to the count when either is. |
-| `last joined` | 155 | — |
-| `entry asked` | 166 | The entry: the rounds left, asked not below 0 (else the first and the last value of a number would change places), then each fact at the first and the last value of its number, in order; each test leads on when it holds, and to the checked copy when it does not; past them all, the bounded copy. Places from the free site of the round: three for the count, then sixteen for each fact. |
-| `rows counted` | 180 | The rounds left into place n (d its own): the number less the value it goes to, and the slack of the comparison (one when it holds at the value itself). |
-| `fact asks` | 187 | The asks of one fact, from site s: the last value of its number (`number ends`, sites s and s + 1), then its condition at both values, from site s + 2. |
-| `condition asks` | 195 | The condition of a fact at the lowest and the highest value of its number: both words one away from the ends of the words (so the number moved by one either way, in any round, is a word); both inside the size of the axis; the sum and the difference of each with the word, words. Sites from s: four, three, twelve. |
-| `lines first` | 202 | Statements before the first ask; none when there is no ask, as nothing then reads them. |
-| `number ends` | 210 | The statements of the last value of number q, and its lowest and its highest value, with how its row takes its operands: q moved by its step times the rounds left (one less when no step of the fact runs in the last round), at sites s and s + 1. |
-| `word asks` | 225 | A number a word at least d away from each end of the words (sites s and s + 1). |
-| `order asked` | 230 | A comparison of a and b as a truth value at site s, its operands taken as the test of the round takes its own. |
-| `summed asks` | 238 | The sum (or difference) of each end of a number with word w, both words (sites s to s + 5). |
+| `Fact` | 35 | A fact the entry asks, and whether a step of it runs in the last round too (before the test, or in an arm that does not call the round), so that it is asked up to the count of rounds; else up to one less. |
+| `Bounds` | 39 | What a round is bounded by: what each parameter is from one round to the next, the rounds left, and the facts its entry asks. |
+| `bounded rounds` | 41 | — |
+| `round bounded` | 47 | A round its count bounds, written as its entry beside its bounded and its checked copies; any other function as it is. A copy (bounded, checked, or of one row a turn), a function that knows what an entry asked, and a round already bounded are not bounded again. |
+| `copy for round` | 54 | — |
+| `round copy` | 62 | A copy of the round under name m, its calls of itself calls of the copy, knowing what the facts say. |
+| `bounds found` | 72 | The round as a turn reads it (statements, a test, one arm that calls the round last), the rounds left a count, and a fact to ask; each parameter the same, a number moved by one, or a state the body replaces (06, `recursion shape`): a state has no step and no fact, as R19 bounds a round by its counter whatever else goes round in it. |
+| `line at` | 84 | — |
+| `round called` | 90 | The arguments of a call of the round at the end of a path. |
+| `step at param` | 95 | — |
+| `steps given` | 100 | The parameters that are the same or a number moved by one, with their step; a state is left out. |
+| `step of all` | 104 | The step every call gives. |
+| `step within` | 111 | The step of the calls that move it, the others giving it back the same: it then takes values between its first and that moved by one in every round, which is what a fact asks of it. |
+| `facts of` | 121 | The facts of a round: each number that moves by one stays a word; then, for each statement of the body, a place at such a number on an axis of a tensor that stays, and its sum or difference with a word that stays. A fact asked by several steps is asked once, up to the count when one of them runs in the last round. |
+| `moves by one` | 130 | — |
+| `step facts` | 137 | The facts one statement asks, each marked as running in the last round unless the arm that calls the round has it. |
+| `rhs facts` | 142 | — |
+| `is staying` | 151 | — |
+| `word staying` | 154 | — |
+| `axis fact` | 158 | A place at a number that moves by one on axis j of tensor t. |
+| `sum facts` | 165 | A sum of a number that moves by one and a word that stays, either way round; its difference, the number first (the word less the number may be one past the words). |
+| `fact merged` | 173 | A fact once: a second of the same is asked up to the count when either is. |
+| `last joined` | 178 | — |
+| `entry asked` | 189 | The entry: the rounds left, asked not below 0 (else the first and the last value of a number would change places), then each fact at the first and the last value of its number, in order; each test leads on when it holds, and to the checked copy when it does not; past them all, the bounded copy. Places from the free site of the round: three for the count, then sixteen for each fact. |
+| `rows counted` | 203 | The rounds left into place n (d its own): the number less the value it goes to, and the slack of the comparison (one when it holds at the value itself). |
+| `fact asks` | 210 | The asks of one fact, from site s: the last value of its number (`number ends`, sites s and s + 1), then its condition at both values, from site s + 2. |
+| `condition asks` | 218 | The condition of a fact at the lowest and the highest value of its number: both words one away from the ends of the words (so the number moved by one either way, in any round, is a word); both inside the size of the axis; the sum and the difference of each with the word, words. Sites from s: four, three, twelve. |
+| `lines first` | 225 | Statements before the first ask; none when there is no ask, as nothing then reads them. |
+| `number ends` | 233 | The statements of the last value of number q, and its lowest and its highest value, with how its row takes its operands: q moved by its step times the rounds left (one less when no step of the fact runs in the last round), at sites s and s + 1. |
+| `word asks` | 248 | A number a word at least d away from each end of the words (sites s and s + 1). |
+| `order asked` | 253 | A comparison of a and b as a truth value at site s, its operands taken as the test of the round takes its own. |
+| `summed asks` | 261 | The sum (or difference) of each end of a number with word w, both words (sites s to s + 5). |
 
 ## `lib/middle/opt/rounds.ridgun` (635 lines)
 
@@ -1285,23 +1289,23 @@ A step of a loop names the steps before it by their numbers; joined, each is ren
 | `arg type` | 1358 | 1335 | — |
 | `stepped` | 1363 | 1340 | Row k on the atoms xs, bound to q: a step, when the row is one of the table of scalar operations and reads its operands as words of 64 bits (`word row`). |
 | `word row` | 1374 | 1351 | Whether row o on operands held as t is the same row at the kind of the steps: every row on whole numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits). |
-| `truth row` | 1387 | 1362 | — |
-| `word held` | 1407 | 1382 | — |
-| `value bound` | 1420 | 1393 | — |
-| `step added` | 1423 | 1396 | — |
-| `params bound` | 1426 | 1399 | — |
-| `param bound` | 1435 | 1408 | A parameter of a join bound to the value an arm gives it. Every value a part binds is a word, so a parameter held as a counted value (an element of the kind a copy for kinds put in place, still counted in the types it copies, 16 R17) is that word, an Int. |
-| `switch chosen` | 1445 | 1418 | A choice of a whole number or a truth value: the steps of every arm, then the value of the first arm whose test holds; the arms end alike (all give the value of the function, or all go on to one join with as many values). |
-| `arms kept` | 1455 | 1428 | The arms of a choice computed, when none of them writes or steps the counter: every arm is computed, so a write in one would be done whichever arm the test takes. |
-| `armed` | 1462 | 1435 | The arm of the default, or of the last case when there is none, and every other case with the number its test reads; Nothing when a test reads no whole number or truth value. |
-| `tested arms` | 1472 | 1445 | — |
-| `arm tested` | 1475 | 1448 | — |
-| `test number` | 1482 | 1455 | — |
-| `truth word` | 1494 | 1467 | — |
-| `arm chosen` | 1501 | 1474 | Case (k, body) before the value chosen so far: its steps after those so far, then each of its values when the value tested is k, else the value so far. |
-| `values chosen` | 1509 | 1482 | — |
-| `value chosen` | 1512 | 1485 | — |
-| `chosen` | 1518 | 1491 | a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of the table every generator writes (ASSUMPTIONS A160). |
+| `truth row` | 1388 | 1362 | — |
+| `word held` | 1408 | 1382 | — |
+| `value bound` | 1422 | 1393 | — |
+| `step added` | 1425 | 1396 | — |
+| `params bound` | 1428 | 1399 | — |
+| `param bound` | 1437 | 1408 | A parameter of a join bound to the value an arm gives it. Every value a part binds is a word, so a parameter held as a counted value (an element of the kind a copy for kinds put in place, still counted in the types it copies, 16 R17) is that word, an Int. |
+| `switch chosen` | 1447 | 1418 | A choice of a whole number or a truth value: the steps of every arm, then the value of the first arm whose test holds; the arms end alike (all give the value of the function, or all go on to one join with as many values). |
+| `arms kept` | 1457 | 1428 | The arms of a choice computed, when none of them writes or steps the counter: every arm is computed, so a write in one would be done whichever arm the test takes. |
+| `armed` | 1464 | 1435 | The arm of the default, or of the last case when there is none, and every other case with the number its test reads; Nothing when a test reads no whole number or truth value. |
+| `tested arms` | 1474 | 1445 | — |
+| `arm tested` | 1477 | 1448 | — |
+| `test number` | 1484 | 1455 | — |
+| `truth word` | 1496 | 1467 | — |
+| `arm chosen` | 1503 | 1474 | Case (k, body) before the value chosen so far: its steps after those so far, then each of its values when the value tested is k, else the value so far. |
+| `values chosen` | 1511 | 1482 | — |
+| `value chosen` | 1514 | 1485 | — |
+| `chosen` | 1520 | 1491 | a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of the table every generator writes (ASSUMPTIONS A160). |
 
 ## Why a round its count bounds asks its conditions once, before it (16 R19)
 

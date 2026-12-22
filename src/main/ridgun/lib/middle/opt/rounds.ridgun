@@ -60,7 +60,7 @@ fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
         | Fraction _ => is constant a
         | RealBlock _ => is constant a
         | Text _ => is constant a
-        | Raw _ => is constant a
+        | Glyph _ => is constant a
         | NoValue => is constant a
 
 fn :: is constant MAtom => Bool
@@ -69,7 +69,7 @@ fn :: is constant MAtom => Bool
         | Fraction _ => True
         | RealBlock _ => True
         | Text _ => True
-        | Raw _ => True
+        | Glyph _ => True
         | NoValue => True
         | Var _ => False
 
@@ -551,7 +551,7 @@ fn :: applied value MAtom => [RoundCost]
         | Fraction _ => []
         | RealBlock _ => []
         | Text _ => []
-        | Raw _ => []
+        | Glyph _ => []
         | NoValue => []
 
 -- What one statement pays, by its right side. A read or a write of a tensor at places given hands

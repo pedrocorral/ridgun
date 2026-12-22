@@ -208,12 +208,17 @@ fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]
           | (LanesCpu _, _) => [Fault "an instruction of a processor for a generator that holds lanes as words"]
           | otherwise => [Fault "an operation on lanes with operands it does not take"]
 
+-- The run ended by an entry that tells what went wrong and never comes back: the path ends there, so
+-- what is read after it needs no second reading.
+fn :: run ended LayoutCall => [LStmt]
+      run ended c =  [CallRt (entry number c) [] Nothing, Trap 0]
+
 -- The check of place x of a look-up below count c: none when the count is past every place the
 -- kind of the places holds (a kind without sign of w bits holds places below 2^w).
 fn :: place checked (Maybe (MElem, Int)) LOperand LOperand => [LStmt]
       place checked kd c x =  (kd, c) ->
         | (Some (ElemWord w False, _), Imm k) and w < 8 and k >= word bit (8 * w) => []
-        | otherwise => [If (Cond IsBelow x c) [] [CallRt (entry number IndexOutside) [] Nothing]]
+        | otherwise => [If (Cond IsBelow x c) [] (run ended IndexOutside)]
 
 -- The lane at position p of the groups of a pick: of the first while p is below its lanes, else of
 -- the second, its lanes after those of the first.

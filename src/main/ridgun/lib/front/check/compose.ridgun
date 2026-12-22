@@ -34,13 +34,15 @@ import front.check.tensors
 import front.check.processors
 import front.check.strict
 import front.meaning.files
+import front.meaning.reached
 import front.read.lexer
 
 -- The typed core of every function, with what each said.
 fn :: type program Rows Signed [NFn] => Out [TFn]
       type program r sd fs =
-        asked = RowsAsked (s => scalar of r s) (operators typed r sd)
-        (known of r sd) then (kn => fs each (f => checked in r (type function kn (row name r) asked (c => contraction called r c) f)) -> gather)
+        read = fs fold (m f => key map put m (sym number (nfn_sym f)) True) MapEmpty
+        ops = operators typed r sd
+        (known of r sd) then (kn => fs each (f => checked in r (type function kn (row name r) (RowsAsked (s => unread sym r read s) (kn_string kn) (s => scalar of r s) ops) (c => contraction called r c) f)) -> gather)
 
 -- The rows of each operator, by the symbol the operator is read by: each with its type, as its row
 -- signs it (`typed rows`).

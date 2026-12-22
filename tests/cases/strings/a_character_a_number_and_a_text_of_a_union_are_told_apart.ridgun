@@ -1,0 +1,37 @@
+-- @tests TS-COMP-002, TS-COMP-039
+-- aspect: result, neighbours, targets
+-- case: a union of a character, a whole number, a truth value and a text tells its four members apart, with the text of one letter the character has and the number the character has, in a list and through a function for any type
+-- source: FR-COMP-002 point 1, AC-6; ADR-0039
+-- expect-output:
+--   character a
+--   number 97
+--   truth True
+--   text a
+--   character é
+--   text 
+
+type Piece = Char | Int | Bool | String
+
+fn :: given back A => A
+      given back x =  x
+
+fn :: letter Tensor[Char * 2] Int => Char
+      letter t i =  t_(i)
+
+fn :: told Piece => String
+      told (Char c) =  "character {c}"
+      told (Int n) =  "number {n}"
+      told (Bool b) =  "truth {b}"
+      told (String s) =  "text {s}"
+
+fn :: shown [Piece] => ()
+      shown [] =  ()
+      shown (p:rest) =
+        echo (told (given back p))
+        shown rest
+
+fn :: main => ()
+      main =
+        t = Tensor[Char * 2] with 'a'
+        t_(1) = 'é'
+        shown [Char (letter t 0), Int 97, Bool True, String "a", Char (letter t 1), String ""]

@@ -30,13 +30,13 @@ Types declared here: `Builtin`, the one row of each built-in, and the types of i
 | `rows over` | 195 | — |  |
 | `typed row` | 205 | — |  |
 | `typed name` | 210 | The name of the row of an operator for operands of the types given: their words, then the operator (`Int_Int_+`). It names the entry of the runtime and the row in a dump. |  |
-| `plain types` | 215 | The types whose values are no tensor that an operator takes, each with the word of what its values are when the program runs: a character is a text of one, so its rows are those of texts. |  |
+| `plain types` | 215 | The types whose values are no tensor that an operator takes, each with the word of what its values are when the program runs. |  |
 | `word of operand` | 218 | — |  |
 | `operands written` | 221 | — |  |
 | `types without variable` | 227 | A type of an operator on types that are no variable and no tensor: itself; one with a variable, the same type with each of the types of the language for the variable. |  |
 | `is row variable` | 233 | — |  |
 | `given at` | 238 | Type t with u for the variable it is; t itself when it is none. |  |
-| `RowOver` | 244 | What the operands of a row of an operation are: two whole numbers, two truth values, two Reals, two texts (a character is a text of one), or values the row asks at run time. |  |
+| `RowOver` | 244 | What the operands of a row of an operation are: two whole numbers, two truth values, two characters, two Reals, two texts, or values the row asks at run time. |  |
 | `row over` | 246 | — |  |
 | `operands over` | 251 | — |  |
 | `first operand over` | 256 | What the first operand of a type of a row is, when the program runs. |  |
@@ -172,17 +172,17 @@ Moved from typecheck.ridgun and compiler.ridgun in 1.1.30 (TASK-0118): one table
 | `u8 tensor ty` | 1313 | Gives the type `Tensor[U8]` without dimensions. |  |
 | `make option type` | 1316 | Gives `WNamed "Maybe" [t]`. |  |
 | `option type word` | 1320 | The word of the option type of the prelude, `Maybe`: `make option type` and adapter A2 ask it. | 1.1.68.109 |
-| `agent ty` | 1526 | `Agent M R`: the type of an agent taking messages M and giving R. |  |
-| `sink agent ty` | 1529 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. |  |
-| `AgentPart` | builtins.ridgun | 1535 | What an agent of the library takes, gives and keeps (`PraAgent M R S`, the prelude), said of each built-in type whose values it holds: a parameter of that type by its number, or unit, as a sink gives nothing. |
-| `agent types` | builtins.ridgun | 1537 | — |
-| `reply type word` | builtins.ridgun | 1542 | The place of the reply to one message, of the type of the reply (FR-COMP-009 point 2): what `send` gives. Its name is written here alone. |
-| `reply ty` | builtins.ridgun | 1545 | — |
-| `type notes` | builtins.ridgun | 1550 | What a call is told when the built-in type of the first name is given where one of the second is asked: how what it asks is written. |
-| `any agent ty` | 1553 | `Agent A B`, with the variables of a built-in signature. |  |
-| `any sink agent ty` | 1556 | `SinkAgent A B`, with the variables of a built-in signature. |  |
-| `shown rows` | 1561 | The rows that show their operands: each operand is given its text (docs/lang/spec.md, "What has a text"). | — |
-| `place rows` | builtins.ridgun | 1567 | The rows that read a value out of the place of a reply (their operand, `Reply R`), where it stays: what they give is a value of its own in its mutable parts (ADR-0041), since whoever takes the reply again is given it as it came. |
+| `agent ty` | 1570 | `Agent M R`: the type of an agent taking messages M and giving R. |  |
+| `sink agent ty` | 1573 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. |  |
+| `AgentPart` | builtins.ridgun | 1579 | What an agent of the library takes, gives and keeps (`PraAgent M R S`, the prelude), said of each built-in type whose values it holds: a parameter of that type by its number, or unit, as a sink gives nothing. |
+| `agent types` | builtins.ridgun | 1581 | — |
+| `reply type word` | builtins.ridgun | 1586 | The place of the reply to one message, of the type of the reply (FR-COMP-009 point 2): what `send` gives. Its name is written here alone. |
+| `reply ty` | builtins.ridgun | 1589 | — |
+| `type notes` | builtins.ridgun | 1594 | What a call is told when the built-in type of the first name is given where one of the second is asked: how what it asks is written. |
+| `any agent ty` | 1597 | `Agent A B`, with the variables of a built-in signature. |  |
+| `any sink agent ty` | 1600 | `SinkAgent A B`, with the variables of a built-in signature. |  |
+| `shown rows` | 1605 | The rows that show their operands: each operand is given its text (docs/lang/spec.md, "What has a text"). | — |
+| `place rows` | builtins.ridgun | 1611 | The rows that read a value out of the place of a reply (their operand, `Reply R`), where it stays: what they give is a value of its own in its mutable parts (ADR-0041), since whoever takes the reply again is given it as it came. |
 
 ## The instructions of the processors (FR-COMP-034 points 2, 4 and 9)
 
@@ -193,11 +193,11 @@ No name of a program calls them, so they are no rows of the registry: each has i
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `OwnCall` | 1579 | The calls of the runtime that the compiler makes itself: the cache of `idem` functions (get, put, take), the update of a field, the tuple of the results of the `||` lines of one group (`list_parts`), the entering and leaving of a region and of a context, the copy of a value in its mutable parts (`value_copied`), and a tensor of copies (`tensor_filled_copies`). A constructor each, so a call the compiler writes is checked by its type and none can be misspelt or missing. | Up to 1.1.36 each place wrote the number; then a table of 50 spellings, most of which no part of the compiler wrote any more, looked up by text with -1 for a spelling that is none. Only the ones the compiler writes are kept. `cpu_holds` (the choice of a version, 16 R18) was one until the words of features were read in the record of the thread (`FeaturesHeld`, optimiser.md): a word that never changes asks no call. |
-| `OwnRow` | 1581 | The row of a call the compiler makes itself: the spelling of its operation (the label of the runtime's switch, src/main/runtime/core/*.ll), its number there, and how many operands it takes when that number is fixed (else it takes them as one tuple). | One home for the spelling, the number and the operands (law 3): the table of entries reads its operands here. |
-| `own calls` | 1583 | Every call the compiler makes itself, once. | — |
-| `own call row` | 1586 | The row of one call, by a match that names every constructor. | — |
-| `own number` | 1600 | The number of a call the compiler makes itself. | — |
+| `OwnCall` | 1623 | The calls of the runtime that the compiler makes itself: the cache of `idem` functions (get, put, take), the update of a field, the tuple of the results of the `||` lines of one group (`list_parts`), the entering and leaving of a region and of a context, the copy of a value in its mutable parts (`value_copied`), and a tensor of copies (`tensor_filled_copies`). A constructor each, so a call the compiler writes is checked by its type and none can be misspelt or missing. | Up to 1.1.36 each place wrote the number; then a table of 50 spellings, most of which no part of the compiler wrote any more, looked up by text with -1 for a spelling that is none. Only the ones the compiler writes are kept. `cpu_holds` (the choice of a version, 16 R18) was one until the words of features were read in the record of the thread (`FeaturesHeld`, optimiser.md): a word that never changes asks no call. |
+| `OwnRow` | 1625 | The row of a call the compiler makes itself: the spelling of its operation (the label of the runtime's switch, src/main/runtime/core/*.ll), its number there, and how many operands it takes when that number is fixed (else it takes them as one tuple). | One home for the spelling, the number and the operands (law 3): the table of entries reads its operands here. |
+| `own calls` | 1627 | Every call the compiler makes itself, once. | — |
+| `own call row` | 1630 | The row of one call, by a match that names every constructor. | — |
+| `own number` | 1644 | The number of a call the compiler makes itself. | — |
 
 ## Built-in types of errors (ADR-0039 rule 7, 1.1.46)
 `Result T E = Ok T | Err E`, `Timeout = Timeout` and `ChanErr = Timeout` are built-in types, as `Maybe`: rows of `builtin typedefs`, from which `is runtime type`, `generic runtime types` (`Result`, 2) and `runtime ctor fields` (`Ok` 1, `Err` 1, `Timeout` 0) are read. `receive_from_timeout` is `Channel Int => Result A ChanErr`.
@@ -223,39 +223,48 @@ The parser gives every word of a type as a name; the module pass reads each name
 | `options taken` | 1338 | The operands an agent form takes after its step and its first state: a sink's mailbox and how long it drains (`agent sink f s, mailbox n, drain t`); none for an agent of a step. | — |
 | `FormRow` | 1334 | The rows of the registry a form of the grammar is built of, which no name reaches: the text of a value and the join (a text with code, FR-COMP-025), and an agent of each kind (FR-COMP-009 points 1 and 7). | 1.1.68.105; agents 1.1.68.142 (was `TextRow`) |
 | `form rows` | 1342 | The rows, in the order of their numbers. | 1.1.68.142 (was `text rows`) |
-| `form row name` | 1398 | The spelling of a row: its key in the rows and its name in the dumps and in the tree of the checker; no source reads it. | 1.1.68.142 (was `text row name`) |
+| `form row name` | 1442 | The spelling of a row: its key in the rows and its name in the dumps and in the tree of the checker; no source reads it. | 1.1.68.142 (was `text row name`) |
 | `form row` | 1348 | The row of a form (16 R3): the text of a value reads its operand; the join of texts and an agent take the rest of their operands, each read; an agent hands its step and its first state to a thread of its own, that state by value. | — |
 | `agent makers` | 1357 | The functions of the library that make an agent of a kind, one for each number of operands: of a step, or of a step and a state. | — |
 | `parallel list map` | 1364 | `prp map` of the runtime library, of a list and a function: `||map`, `par map` and the map of a tensor on threads (16 R15). | — |
 | `parallel list filter` | 1367 | `prp filter` of the runtime library: `||filter` and `par filter`. | — |
 | `parallel lines` | 1370 | `prp lines` of the runtime library: the `||` lines of one group. | — |
-| `serial list map` | 1376 | `prl map` of the runtime library: `map` and `seq map` of a list (16 R7). | — |
-| `serial list filter` | 1379 | `prl filter` of the runtime library: `filter` and `seq filter` of a list. | — |
-| `serial list fold` | 1382 | `prl fold` of the runtime library: `fold` of a list. | — |
-| `mapping calls` | 1385 | The library calls that carry the list form of a row that maps a tensor, read of its `Mapping`: on threads `prp map`, else `prl map`; a fold `prl fold`; a map in place none. Why read of the mapping: the row of `map` serves a list and a tensor, and its list form follows from how its results go, with no second field. | — |
-| `library row` | 1393 | A row carried by functions of the runtime library. | — |
-| `AgentKind` | 1408 | The kind of an agent form: of a step (`agent f s`) or a sink (`agent sink f s`); S and N hold it. | 1.1.68.142 |
-| `SinkFull` | 1411 | What a sink does with a message that finds its mailbox full: drops it, or waits. | 1.1.68.142 |
-| `agent word` | 1414 | `agent`, the first word of the form (ADR-0033 rule 4). | 1.1.68.142 |
-| `agent kind words` | 1417 | The words of each kind: `agent`; `agent sink`. | 1.1.68.142 |
-| `sink word` | 1421 | `sink`. | 1.1.68.142 |
-| `mailbox word` | 1424 | `mailbox`, the word of the option of the mailbox. | 1.1.68.142 |
-| `drain word` | 1427 | `drain`, the word of the option of the drain. | 1.1.68.142 |
-| `sink fulls` | 1430 | Both ways a full mailbox is met. | 1.1.68.142 |
-| `full word` | 1433 | `drop`, `block`. | 1.1.68.142 |
-| `full of word` | 1437 | The way a word names, by `full word`. | 1.1.68.142 |
-| `sink mailbox default` | 1444 | No bound: the mailbox of a sink no option sets. | 1.1.68.142 |
-| `sink drain default` | 1447 | 5 000 ms: the drain of a sink no option sets. | 1.1.68.142 |
-| `mailbox code` | 1451 | The code of a mailbox the runtime takes: its size for `drop`, its size below 0 for `block`. | 1.1.68.142 |
-| `ScopeKind` | 1459 | Every kind of scope a quota sets (FR-COMP-007): the kind of a setting in S (`SSetting`) and of a scope in N (`NScope`), one type for both, so stage 4 carries it. | 1.1.68.103 |
-| `quota kinds` | 1461 | Every kind of scope, the order of the diagnostic that names them. | 1.1.68.103 |
-| `quota word` | 1464 | The word that names a kind in a quota: its one spelling, read by the parser and written by the printers and the dumps (law 3). | 1.1.68.103 |
-| `scope wraps` | 1471 | What a quota gives (ASSUMPTIONS A127): the value of its body, or a value the run time makes of two constructors by their names (`exit_region`): the one that holds the body's value when the quota held, and the one given when it was exceeded. | — |
-| `scope calls` | 1478 | The calls of the runtime around the body of a quota (two `OwnCall`): the one that enters it with the setting, and the one that leaves it with the setting and the body's value and gives the quota's value (06, `Scope`: enter, the body bound, leave). | — |
-| `quota kind of` | 1483 | The kind a word names, nothing for a word that names none: the parser's reading of the first word of a setting. | 1.1.68.103 |
-| `decl type word` | 1496 | The meaning of a built-in word of a type: integer words `TyInt`, `Real`/`Float` `TyReal`, `Char`, `String`, `Bool`, `Unit`; `Actor` the agent (`TyVar "Agent"`); `Tensor` alone a tensor of no element type; any other word stays a name. The module pass calls it for a word no module in scope declares (`type name ctx`), so a type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). |  |
-| `is packed elem word` | 1509 | True for `U8`, `Byte`, `U16`, `U32`: the words that have a meaning of their own as the element type of a tensor. |  |
-| `decl elem word` | 1516 | The meaning of such a word as an element type: `U8` and `Byte` the packed byte (`u8 elem ty`), `U16` and `U32` their own widths (FR-COMP-022). |  |
+| `WalkDrive` | builtins.ridgun | 1377 | The walks of the library that carry a map of a tensor (16 R15): how the places are gone over, and what is done with the result at each. Such a map is lowered to a call of one walk, given its drive; the walk is that `of parts` when the function of the map takes the tensor of the axes given whole. |
+| `WalkUse` | builtins.ridgun | 1379 | — |
+| `walk drive` | builtins.ridgun | 1381 | — |
+| `walk use` | builtins.ridgun | 1385 | — |
+| `walk named` | builtins.ridgun | 1392 | — |
+| `every walk` | builtins.ridgun | 1396 | — |
+| `library of row` | builtins.ridgun | 1403 | Every function of the library a call of row k may come to: those its row lists and, for a map of a tensor, every walk, as which one the types of the call say (stage 5). |
+| `maps tensor row` | builtins.ridgun | 1408 | — |
+| `carries map` | builtins.ridgun | 1413 | — |
+| `serial list map` | 1420 | `prl map` of the runtime library: `map` and `seq map` of a list (16 R7). | — |
+| `serial list filter` | 1423 | `prl filter` of the runtime library: `filter` and `seq filter` of a list. | — |
+| `serial list fold` | 1426 | `prl fold` of the runtime library: `fold` of a list. | — |
+| `mapping calls` | 1429 | The library calls that carry the list form of a row that maps a tensor, read of its `Mapping`: on threads `prp map`, else `prl map`; a fold `prl fold`; a map in place none. Why read of the mapping: the row of `map` serves a list and a tensor, and its list form follows from how its results go, with no second field. | — |
+| `library row` | 1437 | A row carried by functions of the runtime library. | — |
+| `AgentKind` | 1452 | The kind of an agent form: of a step (`agent f s`) or a sink (`agent sink f s`); S and N hold it. | 1.1.68.142 |
+| `SinkFull` | 1455 | What a sink does with a message that finds its mailbox full: drops it, or waits. | 1.1.68.142 |
+| `agent word` | 1458 | `agent`, the first word of the form (ADR-0033 rule 4). | 1.1.68.142 |
+| `agent kind words` | 1461 | The words of each kind: `agent`; `agent sink`. | 1.1.68.142 |
+| `sink word` | 1465 | `sink`. | 1.1.68.142 |
+| `mailbox word` | 1468 | `mailbox`, the word of the option of the mailbox. | 1.1.68.142 |
+| `drain word` | 1471 | `drain`, the word of the option of the drain. | 1.1.68.142 |
+| `sink fulls` | 1474 | Both ways a full mailbox is met. | 1.1.68.142 |
+| `full word` | 1477 | `drop`, `block`. | 1.1.68.142 |
+| `full of word` | 1481 | The way a word names, by `full word`. | 1.1.68.142 |
+| `sink mailbox default` | 1488 | No bound: the mailbox of a sink no option sets. | 1.1.68.142 |
+| `sink drain default` | 1491 | 5 000 ms: the drain of a sink no option sets. | 1.1.68.142 |
+| `mailbox code` | 1495 | The code of a mailbox the runtime takes: its size for `drop`, its size below 0 for `block`. | 1.1.68.142 |
+| `ScopeKind` | 1503 | Every kind of scope a quota sets (FR-COMP-007): the kind of a setting in S (`SSetting`) and of a scope in N (`NScope`), one type for both, so stage 4 carries it. | 1.1.68.103 |
+| `quota kinds` | 1505 | Every kind of scope, the order of the diagnostic that names them. | 1.1.68.103 |
+| `quota word` | 1508 | The word that names a kind in a quota: its one spelling, read by the parser and written by the printers and the dumps (law 3). | 1.1.68.103 |
+| `scope wraps` | 1515 | What a quota gives (ASSUMPTIONS A127): the value of its body, or a value the run time makes of two constructors by their names (`exit_region`): the one that holds the body's value when the quota held, and the one given when it was exceeded. | — |
+| `scope calls` | 1522 | The calls of the runtime around the body of a quota (two `OwnCall`): the one that enters it with the setting, and the one that leaves it with the setting and the body's value and gives the quota's value (06, `Scope`: enter, the body bound, leave). | — |
+| `quota kind of` | 1527 | The kind a word names, nothing for a word that names none: the parser's reading of the first word of a setting. | 1.1.68.103 |
+| `decl type word` | 1540 | The meaning of a built-in word of a type: integer words `TyInt`, `Real`/`Float` `TyReal`, `Char`, `String`, `Bool`, `Unit`; `Actor` the agent (`TyVar "Agent"`); `Tensor` alone a tensor of no element type; any other word stays a name. The module pass calls it for a word no module in scope declares (`type name ctx`), so a type a module declares is chosen before the built-in one of the same name (ADR-0033 rule 2). |  |
+| `is packed elem word` | 1553 | True for `U8`, `Byte`, `U16`, `U32`: the words that have a meaning of their own as the element type of a tensor. |  |
+| `decl elem word` | 1560 | The meaning of such a word as an element type: `U8` and `Byte` the packed byte (`u8 elem ty`), `U16` and `U32` their own widths (FR-COMP-022). |  |
 
 ## The table of scalar operations and the folds (06, loops; FR-COMP-031)
 

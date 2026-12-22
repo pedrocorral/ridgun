@@ -201,7 +201,8 @@ fn :: list levels Catalog Type => Int
 fn :: literal test Literal => MTest
       literal test (LitInt k) =  OnInt k
       literal test (LitReal r) =  OnReal r
-      literal test (LitRaw r) =  OnRaw r
+      literal test (LitChar c) =  OnGlyph c
+      literal test (LitRaw t) =  OnText t
       literal test (LitText t) =  OnText t
 
 -- The rows that do not test the column, for the values no head names; none when the heads are every

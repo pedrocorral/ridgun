@@ -65,7 +65,7 @@ fn :: atom held (KeyMap Int [(MPlace, MType)]) MAtom => Maybe MType
         | Fraction _ => Some RealWord
         | RealBlock _ => Some Counted
         | Text _ => Some Counted
-        | Raw _ => Some Counted
+        | Glyph _ => Some WordChar
 
 -- The rest with atom a read in place of q when the two are held alike; else q bound to it.
 fn :: atom placed MProgram (Sym => Int) InView MPlace MType MAtom MBody => MBody
@@ -181,7 +181,7 @@ fn :: block of real InView MAtom => Maybe MAtom
         | otherwise => Nothing
 
 -- An operation whose row asks its operands at run time what they are, on operands the build knows
--- all to be whole numbers, or all truth values, or all blocks of reals in view: the row of that
+-- all to be whole numbers, or all truth values, or all characters, or all blocks of reals in view: the row of that
 -- operation for them (03, M), a comparison of reals on their bits. A function written for any type
 -- leaves such a row where it is opened, or copied, for a type.
 fn :: row over words InView MRhs => MRhs
@@ -198,15 +198,17 @@ fn :: words held InView [MAtom] => RowOver
       words held iv xs =
         | list every xs (x => (atom held (iv_held iv) x) == Some WordInt) => OverInts
         | list every xs (x => (atom held (iv_held iv) x) == Some WordBool) => OverTruths
+        | list every xs (x => (atom held (iv_held iv) x) == Some WordChar) => OverChars
         | otherwise => OverAny
 
--- The truth value of row k on xs when the build knows it: a comparison of two whole numbers, or of
--- one whole number held in a word with itself (a Real is never compared with itself here: a Real
+-- The truth value of row k on xs when the build knows it: a comparison of two whole numbers or two
+-- characters, or of one held in a word with itself (a Real is never compared with itself here: a Real
 -- that is no number is not equal to itself). Else none.
 fn :: compared InView Int [MAtom] => Maybe Bool
       compared iv k xs =  (row scalar k, xs) ->
         | (Some (SOrder o), ((Num x):(Num y):[])) => Some (order judged o x y)
-        | (Some (SOrder o), (a:b:[])) and a == b and (atom held (iv_held iv) a) == (Some WordInt) => Some (order judged o 0 0)
+        | (Some (SOrder o), ((Glyph x):(Glyph y):[])) => Some (order judged o x y)
+        | (Some (SOrder o), (a:b:[])) and a == b and list contains [Some WordInt, Some WordChar] (atom held (iv_held iv) a) => Some (order judged o 0 0)
         | otherwise => Nothing
 
 fn :: order judged OrderKind Int Int => Bool
@@ -540,7 +542,7 @@ fn :: tests ctor MTest => Bool
         | OnInt _ => False
         | OnReal _ => False
         | OnText _ => False
-        | OnRaw _ => False
+        | OnGlyph _ => False
         | OnBool _ => False
         | OnEmpty _ => False
         | OnRank _ _ => False

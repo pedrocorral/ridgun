@@ -73,6 +73,15 @@ define i1 @rg_is_heap(i64 %v) alwaysinline {
   ret i1 %r
 }
 
+; 1 when v is a Char: the low bits of its word are the mark no other word has.
+define i1 @rg_is_char(i64 %v) alwaysinline {
+  %mask = call i64 @rg_repr_low_mask()
+  %mark = call i64 @rg_repr_char_mark()
+  %low = and i64 %v, %mask
+  %r = icmp eq i64 %low, %mark
+  ret i1 %r
+}
+
 ; The kind of a block: the low byte of its first word.
 define i64 @rg_tag(i64 %o) alwaysinline {
   %p = inttoptr i64 %o to ptr
@@ -436,6 +445,8 @@ free:
 
 ; ── Blocks of parts (07, A139) ───────────────────────────────
 
+declare i64 @rg_repr_low_mask()
+declare i64 @rg_repr_char_mark()
 declare i64 @rg_repr_parts_shift()
 declare i64 @rg_repr_alternative_shift()
 declare i64 @rg_repr_mutable_shift()

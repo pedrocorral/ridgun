@@ -638,22 +638,11 @@ fn :: scope body want ScopeKind Want => Want
 fn :: literal equations Known Meta Type Literal => [Constraint]
       literal equations kn p me (LitInt _) =  [In p me (kn_wholes kn)]
       literal equations kn p me (LitReal _) =  [In p me (kn_reals kn)]
-      literal equations kn p me (LitRaw r) =
-        | one character r => [In p me (kn_chars kn)]
-        | otherwise => [Eq p me (kn_string kn) AsWritten]
+      literal equations kn p me (LitRaw r) =  (one character r) ->
+        | Some _ => [In p me (kn_chars kn)]
+        | Nothing => [Eq p me (kn_string kn) AsWritten]
+      literal equations kn p me (LitChar _) =  [In p me (kn_chars kn)]
       literal equations kn p me (LitText _) =  [Eq p me (kn_string kn) AsWritten]
-
--- A text in single quotes of one character is a `Char` or a `String` (FR-COMP-020 point 6 writes
--- `Tensor[Char * 8 * 8] with '.'`; spec: a `String` is a sequence of `Char`): its bytes are one
--- character of UTF-8, a lead byte and the bytes that continue it (128 to 191).
-fn :: one character String => Bool
-      one character r =  (characters r 0 0) == 1
-
-fn :: characters String Int Int => Int
-      characters r i n =
-        | i >= (str len r) => n
-        | (str char at r i) >= 128 and (str char at r i) < 192 => characters r (i + 1) n
-        | otherwise => characters r (i + 1) (n + 1)
 
 fn :: call equations Known (KeyMap Int [([Int], Type)]) NExpr Callee [NExpr] => [Constraint]
       call equations kn lr n c args =  (maker of kn c) ->
@@ -1029,8 +1018,9 @@ fn :: pat equations Known Int (Int, NPat) => [Constraint]
           | PBind l => [Eq p me (local type l) AsPattern]
           | PLit (LitInt _) => [In (Within n k 0) lit (kn_wholes kn), Member p lit me AtOperand AsPattern]
           | PLit (LitReal _) => [In (Within n k 0) lit (kn_reals kn), Member p lit me AtOperand AsPattern]
-          | PLit (LitRaw r) and one character r => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
-          | PLit (LitRaw _) => [Member p (kn_string kn) me AtOperand AsPattern]
+          | PLit (LitRaw r) and (one character r) == Nothing => [Member p (kn_string kn) me AtOperand AsPattern]
+          | PLit (LitRaw _) => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
+          | PLit (LitChar _) => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
           | PLit (LitText _) => [Member p (kn_string kn) me AtOperand AsPattern]
           | PCtor c ps => [Choose p (candidates kn n k (list len ps) c) (parts map (x => numbered place n x)) (parts map (x => numbered type n x)) me FitPattern]
           | PTuple _ => [Eq p me (TTuple (parts map (x => numbered type n x))) AsPattern]

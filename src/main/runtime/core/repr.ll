@@ -7,6 +7,9 @@ define i64 @rg_repr_int_tag_mask() alwaysinline { ret i64 1 }
 define i64 @rg_repr_false() alwaysinline { ret i64 2 }
 define i64 @rg_repr_true() alwaysinline { ret i64 6 }
 define i64 @rg_repr_unit() alwaysinline { ret i64 0 }
+define i64 @rg_repr_low_mask() alwaysinline { ret i64 7 }
+define i64 @rg_repr_char_mark() alwaysinline { ret i64 4 }
+define i64 @rg_repr_char_shift() alwaysinline { ret i64 3 }
 define i64 @rg_repr_number_tag() alwaysinline { ret i64 0 }
 define i64 @rg_repr_text_tag() alwaysinline { ret i64 1 }
 define i64 @rg_repr_list_tag() alwaysinline { ret i64 2 }

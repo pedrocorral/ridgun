@@ -363,7 +363,7 @@ fn :: atom key MAtom => Int
         | Fraction t => hashed [3, str len t]
         | RealBlock t => hashed [7, str len t]
         | Text t => hashed [4, str len t]
-        | Raw t => hashed [5, str len t]
+        | Glyph c => hashed [5, c]
         | NoValue => 6
 
 -- A function that knows what its entry asked (16 R19) is called only by functions that know the
