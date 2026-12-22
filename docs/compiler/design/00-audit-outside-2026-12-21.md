@@ -8,7 +8,8 @@ request. Each claim was checked by reading the code it names. Nothing was run. A
 ## Verdict
 
 The audit is serious work and is right in most of what was checked: of ten claims read against
-the code, nine hold as written and one holds in part. It ran nothing, so it says nothing of speed
+the code, eight hold as written, one holds in part, and one (AUD-LO-07) is true of the code
+but is what the requirement asks. It ran nothing, so it says nothing of speed
 against the compiler before, and its percentages come from no count.
 
 ## Claims checked
@@ -18,7 +19,7 @@ against the compiler before, and its percentages come from no count.
 | AUD-MID-01, a tensor with no sizes joins any rank | `front/check/unify.ridgun`, `joined dims` | True. Known before as FINDINGS E513, E514. | `05-check.md`, "Shapes": `Ranked`, `AnyRank`, `RankMeta`. Built after the gate. |
 | AUD-MID-02, type arguments of different number join | `front/check/unify.ridgun`, `joined written` | True. New. | To the developer session, first of the list. |
 | AUD-MID-03, a mutable capture crosses threads through one alias | `front/check/safety.ridgun`, `bound lambda` | True. New. | To the developer session. |
-| AUD-LO-07, elements of `U64` ordered as signed | `back/lir/expansion.ridgun`, `back/gen/llvm.ridgun` | True by reading. New. | To the developer session. |
+| AUD-LO-07, elements of `U64` ordered as signed | `back/lir/expansion.ridgun`, `back/gen/llvm.ridgun` | The code is as the audit says, and it is no fault: FR-COMP-031 points 3 and 11 say that `U64` is a number of 64 bits ordered as signed, like `Int`. This review called it a fault on 2026-12-21 and was wrong (FINDINGS E602). | Closed, with a case that holds the rule. |
 | AUD-LO-03, two counters of the whole program written at every drop, not atomic | `runtime/core/entries.ll`, `rg_value_dec` | True. New. | To the developer session. |
 | AUD-LO-01, a path put into a line for the shell | `driver/cache.ridgun` | True. "Critical" is too much: the path is the `-o` of one's own build. | To the developer session. |
 | AUD-LO-10, the read of `/dev/urandom` not checked | `driver/jobs.ridgun`, `random text` | True, small. | To the developer session. |
@@ -50,5 +51,5 @@ AUD-HI-06, AUD-MID-05 to AUD-MID-09, AUD-LO-05, AUD-LO-08, AUD-LO-09, AUD-LO-11.
 
 ## What the reviews of this session had missed
 
-AUD-MID-02, AUD-MID-03, AUD-LO-03 and AUD-LO-07. The session reviews each commit against the
+AUD-MID-02, AUD-MID-03 and AUD-LO-03. The session reviews each commit against the
 design; it does not read the whole code. An audit of the whole code finds what that does not.
