@@ -239,33 +239,45 @@ fn :: narrow Known Solve Constraint Meta [Candidate] [Meta] [Type] Type Fit => S
         | meta find (sv_chosen s) p != Nothing => s
         | list any ([res] :: args) (t => (find s t) == TError) => (free metas s res) fold (acc m => error bound acc m) s
         | otherwise => (cs filter (x => fits kn s x args res fit)) ->
-          | [] => waits on operands s c p cs args res
+          | [] => waits on operands kn s c p cs args res
           | (one:[]) => listed elements kn (chosen as s p one argps args res fit) p one args res
           | many => waits on s c ([res] :: args) (x => "several declarations of this name fit {texts of types x args}: {cands text x many}") p
 
-fn :: waits on operands Solve Constraint Meta [Candidate] [Type] Type => Solve
-      waits on operands s c p cs args res =  (args fold (acc t => acc :: (free metas s t)) []) ->
-        | [] => none fits s p cs args res
+fn :: waits on operands Known Solve Constraint Meta [Candidate] [Type] Type => Solve
+      waits on operands kn s c p cs args res =  (args fold (acc t => acc :: (free metas s t)) []) ->
+        | [] => none fits kn s p cs args res
         | ms => ms fold (acc m => wait on acc m c) s
 
 -- No declaration fits: said once, with the candidates and the types found; what the place gives is
 -- the type of an error, so nothing more is said of it.
-fn :: none fits Solve Meta [Candidate] [Type] Type => Solve
-      none fits s p cs args res =
+fn :: none fits Known Solve Meta [Candidate] [Type] Type => Solve
+      none fits kn s p cs args res =
         | rests on fault s args => errors through s res
-        | otherwise => errors through (said at s p "no declaration of this name {asked text s args res}; it may be {cands text s cs}{forms note s cs args}") res
+        | otherwise => errors through (said at s p "no declaration of this name {asked text s args res}; it may be {cands text s cs}{forms note kn s cs args}") res
 
 -- The note of the two forms of a lambda, when an operand of a function type meets a parameter of
--- some candidate whose function takes one value where it takes several, or the other way.
-fn :: forms note Solve [Candidate] [Type] => String
-      forms note s cs args =  (cs fold (acc c => acc :: (candidate notes s c args)) []) ->
+-- some candidate whose function takes one value where it takes several, or the other way; or what the
+-- registry says of the two built-in types that meet (`type notes`).
+fn :: forms note Known Solve [Candidate] [Type] => String
+      forms note kn s cs args =  (cs fold (acc c => acc :: (candidate notes kn s c args)) []) ->
         | (n:_) => n
         | [] => ""
 
-fn :: candidate notes Solve Candidate [Type] => [String]
-      candidate notes s c args =  (operand types c (list len args)) ->
-        | Some ts => ((operand pairs args ts) map (at => form note s (first of pair at) (second of pair at))) filter (n => n != "")
+fn :: candidate notes Known Solve Candidate [Type] => [String]
+      candidate notes kn s c args =  (operand types c (list len args)) ->
+        | Some ts => ((operand pairs args ts) map (at => (form note s (first of pair at) (second of pair at)) + (type note kn s (first of pair at) (second of pair at)))) filter (n => n != "")
         | Nothing => []
+
+-- What the registry says of a value of one built-in type given where one of another is asked.
+fn :: type note Known Solve Type Type => String
+      type note kn s given asked =  (find s given, find s asked) ->
+        | (TCon g _, TCon a _) => str join ((type notes) map (n => note between (kn_rows kn) g a n)) ""
+        | otherwise => ""
+
+fn :: note between Rows Sym Sym (String, String, String) => String
+      note between r g a (given, asked, words) =
+        | type of word r given == Some g and type of word r asked == Some a => "; {words}"
+        | otherwise => ""
 
 -- What a place asks of a declaration: the types it takes, when it takes some, and what it gives.
 fn :: asked text Solve [Type] Type => String
@@ -1495,7 +1507,7 @@ fn :: open choice Known Solve Meta [Candidate] [Type] Type Fit => Solve
       open choice kn s p cs args res fit =
         | meta find (sv_chosen s) p != Nothing => s
         | rests on fault s ([res] :: args) => errors through s res
-        | (cs filter (x => fits kn s x args res fit)) == [] => none fits s p cs args res
+        | (cs filter (x => fits kn s x args res fit)) == [] => none fits kn s p cs args res
         | otherwise => undecided s p res args
 
 -- A place still open at the end: what it gives rests on a fault said before when what it takes

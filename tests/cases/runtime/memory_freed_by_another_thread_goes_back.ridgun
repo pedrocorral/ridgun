@@ -25,9 +25,9 @@ fn :: main => ()
 -- and dropped here.
 fn :: dropped (Agent Int [String]) Int Int => Int
       dropped a n ms =
-        send n to a
+        r = send n to a
         sys sleep ms 700
-        xs = receive from a
+        xs = receive from r
         sys sleep ms ms
         total xs
 

@@ -1,0 +1,41 @@
+-- @tests TS-COMP-009
+-- aspect: result, neighbours
+-- needs-threads
+-- case: a question whose asker stops waiting leaves its reply to nobody: the next question is given its own. An agent takes n milliseconds and gives n; 3 000 times a message is sent, its reply is looked for once and let go, and another is asked
+-- source: FR-COMP-009 points 2 and 3, AC-7
+-- expect-output:
+--   0
+--   1
+-- max-ms: 60000
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms (n / 100) -> ()
+        n
+
+fn :: main => ()
+      main =
+        ag = agent slow
+        echo (asked ag 3000 0)
+        up = send 5000 to ag
+        sys sleep ms 5
+        echo (given (try receive from up) ag)
+
+-- How many questions were given a reply that is not theirs.
+fn :: asked (Agent Int Int) Int Int => Int
+      asked ag n bad =
+        | n == 0 => bad
+        | otherwise =>
+          late = send (200 + n) to ag
+          early = try receive from late
+          r = ask (n % 7) to ag
+          asked ag (n - 1) (bad + (wrong r (n % 7)) + (wrong early (Some (200 + n)) * (wrong early Nothing)))
+
+fn :: wrong A A => Int
+      wrong got want =
+        | got == want => 0
+        | otherwise => 1
+
+fn :: given (Maybe Int) (Agent Int Int) => Int
+      given (Some _) _ =  0 - 1
+      given Nothing ag =  ask 1 to ag

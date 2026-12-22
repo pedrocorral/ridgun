@@ -26,16 +26,16 @@ fn :: make close => Msg
 fn :: main => ()
       main =
         ag = agent (step) 0
-        send Close to ag
-        echo (receive from ag)
-        send (make close) to ag
-        echo (receive from ag)
+        r1 = send Close to ag
+        echo (receive from r1)
+        r2 = send (make close) to ag
+        echo (receive from r2)
         m = Close
-        send m to ag
-        echo (receive from ag)
+        r3 = send m to ag
+        echo (receive from r3)
         bs = Tensor[U8 * 2]
-        send (Put (Bytes bs)) to ag
-        echo (receive from ag)
+        r4 = send (Put (Bytes bs)) to ag
+        echo (receive from r4)
         echo bs_(0)
         echo (ask Close to ag)
         stop ag

@@ -198,11 +198,12 @@ O paralelismo automático de `||` e `||map` cobre o 90% dos casos. Pero cando pr
 
 En Ridgun non fai falta inventar unha sintaxe estraña como `actor ::`: **calquera función normal (`fn ::` ou `op ::`) convértese nun axente concorrente nunha liña con `agent`**:
 
-### 1. Axentes sen estado e con estado illado (`agent`, `send ... to`, `receive from`, `stop`)
+### 1. Axentes sen estado e con estado illado (`agent`, `send ... to`, `receive from`, `ask ... to`, `stop`)
 - `ag = agent (miña funcion)`: converte unha función `M => R` nun axente sen estado de tipo `Agent M R`.
 - `ag = agent (funcion con estado) estado_inicial`: converte unha función `S M => S` (ou `S M => S R`) nun axente con estado illado que lembra o seu estado mensaxe tras mensaxe sen un só `Mutex`.
-- `send msg to ag` (ou con varios argumentos: `send a b to ag`): envía unha mensaxe tipada á caixa de correo do axente.
-- `res = receive from ag` (ou `try receive from ag` sen bloquear): recolle a seguinte resposta da caixa de saída do axente.
+- `r = send msg to ag` (ou con varios argumentos: `r = send a b to ag`): envía unha mensaxe tipada á caixa de correo do axente. O `send` dá un valor: o sitio (`r`, de tipo `Reply R`) onde estará a resposta a esa mensaxe e a ningunha outra. Se ninguén usa ese valor, a resposta libérase ao rematar o paso.
+- `res = receive from r` (ou `try receive from r` sen bloquear): dá a resposta que hai nese sitio. A resposta queda nel: tomala dúas veces dá dúas veces o mesmo valor.
+- `res = ask msg to ag`: envía e agarda a resposta, o mesmo que `receive from (send msg to ag)`.
 - `stop ag`: detén o axente e libera o seu estado automaticamente mediante `RMM1`/`RMM2`.
 
 ```ridgun
@@ -215,15 +216,15 @@ fn :: procesar lote Int Int => Int
 fn :: main => ()
       main =
         contador = agent (sumar visita) 10
-        send 5 to contador
-        send 7 to contador
-        v1 = receive from contador
-        v2 = receive from contador
+        r1 = send 5 to contador
+        r2 = send 7 to contador
+        v1 = receive from r1
+        v2 = receive from r2
         stop contador
 
         traballador = agent (procesar lote)
-        send 3 25 to traballador
-        lote = receive from traballador
+        r3 = send 3 25 to traballador
+        lote = receive from r3
         stop traballador
         echo "Visitas:" v1 "->" v2 "| Lote:" lote
 ```

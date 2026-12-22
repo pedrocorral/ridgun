@@ -18,5 +18,5 @@ fn :: main => ()
         b = agent double
         a = agent relay
         echo (ask (b, 20) to a)
-        send (b, 5) to a
-        echo (receive from a)
+        r = send (b, 5) to a
+        echo (receive from r)

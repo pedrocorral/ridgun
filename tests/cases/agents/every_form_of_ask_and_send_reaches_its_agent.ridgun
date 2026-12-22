@@ -33,11 +33,11 @@ fn :: main => ()
         x = 9 -> ask to r
         echo x
         t = agent (add)
-        send 2 3 to t
-        echo (receive from t)
+        both = send 2 3 to t
+        echo (receive from both)
         d = agent (twice)
-        5 -> send to d
-        echo ((receive from d) + 1)
+        five = 5 -> send to d
+        echo ((receive from five) + 1)
         p = agent accumulate 0
         echo (ask 2 3 to p)
         echo (ask 4 5 to p)

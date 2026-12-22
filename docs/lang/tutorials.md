@@ -153,13 +153,17 @@ fn :: counter step Int Int => Int Int
 fn :: main => ()
       main =
         ag = agent counter step 0
-        send 10 to ag
-        send 20 to ag
-        r1 = receive from ag
-        r2 = receive from ag
-        r3 = ask 5 to ag
-        echo (int to str (r1 + r2 + r3))
+        r1 = send 10 to ag
+        r2 = send 20 to ag
+        a = receive from r1
+        b = receive from r2
+        c = ask 5 to ag
+        echo (int to str (a + b + c))
 ```
+
+Each `send` gives the place of the reply to its message (`Reply Int` here), and `receive from` takes the reply
+from it. The places can be taken in any order, kept in a list (`rs = xs map (x => send x to ag)`, then
+`rs map (r => receive from r)`) and sent to other agents. `ask m to ag` sends and waits at once.
 
 ## Type System
 

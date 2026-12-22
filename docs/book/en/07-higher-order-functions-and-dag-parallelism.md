@@ -198,11 +198,12 @@ Automatic parallelism via `||` blocks and `||map` covers 90% of real-world cases
 
 In Ridgun there is no need for a special `actor ::` declaration keyword: **any normal function (`fn ::` or `op ::`) becomes a concurrent agent in a single line with `agent`**:
 
-### 1. Stateless and stateful agents (`agent`, `send ... to`, `receive from`, `stop`)
+### 1. Stateless and stateful agents (`agent`, `send ... to`, `receive from`, `ask ... to`, `stop`)
 - `ag = agent (my function)`: wraps a function `M => R` into a stateless agent of type `Agent M R`.
 - `ag = agent (stateful function) initial_state`: wraps a function `S M => S` (or `S M => S R`) into an agent with isolated state that remembers its state across messages without a single `Mutex`.
-- `send msg to ag` (or with multiple arguments: `send a b to ag`): sends a typed message to the agent's inbox.
-- `res = receive from ag` (or non-blocking `try receive from ag`): pulls the next reply from the agent's outbox.
+- `r = send msg to ag` (or with multiple arguments: `r = send a b to ag`): sends a typed message to the agent's inbox. The `send` gives a value: the place (`r`, of type `Reply R`) where the reply to that message, and to no other, will be. If nobody uses that value, the reply is freed when the step ends.
+- `res = receive from r` (or non-blocking `try receive from r`): gives the reply in that place. The reply stays there: taking it twice gives the same value twice.
+- `res = ask msg to ag`: sends and waits for the reply, the same as `receive from (send msg to ag)`.
 - `stop ag`: terminates the agent and deterministically frees its state via `RMM1`/`RMM2`.
 
 ```ridgun
@@ -215,15 +216,15 @@ fn :: process batch Int Int => Int
 fn :: main => ()
       main =
         counter = agent (add visit) 10
-        send 5 to counter
-        send 7 to counter
-        v1 = receive from counter
-        v2 = receive from counter
+        r1 = send 5 to counter
+        r2 = send 7 to counter
+        v1 = receive from r1
+        v2 = receive from r2
         stop counter
 
         worker = agent (process batch)
-        send 3 25 to worker
-        batch = receive from worker
+        r3 = send 3 25 to worker
+        batch = receive from r3
         stop worker
         echo "Visits:" v1 "->" v2 "| Batch:" batch
 ```

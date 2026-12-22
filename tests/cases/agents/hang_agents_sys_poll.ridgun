@@ -33,15 +33,15 @@ fn :: bad of Int Int => Int
 fn :: new client Int => Agent Int Int
       new client _ =  agent client
 
-fn :: send all [Agent Int Int] Int => ()
-      send all []     _ =  ()
+fn :: send all [Agent Int Int] Int => [Reply Int]
+      send all []     _ =  []
       send all (c:cs) i =
-        send (i + 0) to c
-        send all cs (i + 1)
+        r = send (i + 0) to c
+        [r] :: (send all cs (i + 1))
 
-fn :: sum all [Agent Int Int] => Int
+fn :: sum all [Reply Int] => Int
       sum all []     =  0
-      sum all (c:cs) =  (receive from c) + (sum all cs)
+      sum all (r:rs) =  (receive from r) + (sum all rs)
 
 fn :: upto Int Int => [Int]
       upto a b =
@@ -56,5 +56,5 @@ fn :: main => ()
       main =
         n = str to int (second arg (cli args))
         cs = (upto 1 n) map new client
-        send all cs 1
-        echo ("n=" + (int to str n) + " wrong=" + (int to str (sum all cs)))
+        rs = send all cs 1
+        echo ("n=" + (int to str n) + " wrong=" + (int to str (sum all rs)))

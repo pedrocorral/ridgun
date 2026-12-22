@@ -3,14 +3,16 @@
 ; Channels, jobs and agents (FR-COMP-009, FR-COMP-026 §6), and the entries that use them
 ; (core/entries.ll).
 ;
-; A channel is a block [8, queue, head, lock, signal, closed, forever, tokens]: the queue is a value
+; A channel is a block [8, queue, head, lock, signal, closed, forever, tokens, keeps]: the queue is a value
 ; vector, the items waiting are those from index head to its length; lock is the mutex of this
 ; channel alone (threads.ll); the first half of signal is a number each put changes, the second the
 ; number of threads asleep on the channel with a limit of time; closed is 0, or the text a receive on
 ; the empty channel stops the program with (the stop of an agent closes its queues, FR-COMP-009
 ; point 4); forever is the same pair for the threads asleep with no limit, and tokens the number of
-; those a put has counted awake again and that have not taken it yet. A receive on an empty channel
-; sleeps on signal or forever, a put wakes one sleeper and a close wakes them all. A channel can also be named by an Int k: the global channel k (agents declared at
+; those a put has counted awake again and that have not taken it yet; keeps is 0, or 1 for the place
+; of a reply (FR-COMP-009 point 3), which keeps what is put in it: a receive gives the value and
+; leaves it there. A receive on an empty channel sleeps on signal or forever; a put wakes one sleeper,
+; the one that takes the value, a reply put in its place every one, and so does a close. A channel can also be named by an Int k: the global channel k (agents declared at
 ; top level), made on first use; the table of global channels has a lock of its own.
 ;
 ; Work offered (`offer`, 16 R15) is a function value of no parameter in a cell, which lies in the
@@ -67,7 +69,7 @@ declare i64 @rg_slen(i64)
 
 define internal i64 @rg_chan_new() {
   %h = call i64 @rg_vec(i64 8, i64 0, i64 8)
-  %b = call i64 @rg_alloc(i64 72)
+  %b = call i64 @rg_alloc(i64 80)
   call void @rg_st(i64 %b, i64 1)
   %o = add i64 %b, 8
   call void @rg_st(i64 %o, i64 8)
@@ -85,6 +87,8 @@ define internal i64 @rg_chan_new() {
   call void @rg_st(i64 %a6, i64 0)
   %a7 = add i64 %o, 56
   call void @rg_st(i64 %a7, i64 0)
+  %a8 = add i64 %o, 64
+  call void @rg_st(i64 %a8, i64 0)
   call void @rg_live_add(i64 1)
   ret i64 %o
 }
@@ -1269,6 +1273,79 @@ define internal i64 @rg_chan_tokens_of(i64 %c) alwaysinline {
   ret i64 %a
 }
 
+; Whether channel c keeps what is put in it.
+define internal i1 @rg_chan_keeps(i64 %c) alwaysinline {
+  %a = add i64 %c, 64
+  %k = call i64 @rg_ld(i64 %a)
+  %r = icmp ne i64 %k, 0
+  ret i1 %r
+}
+
+; The first value waiting in c, of which there is one, under its lock: taken out of the queue, or,
+; from a channel that keeps it, given with a holder of its own.
+define internal i64 @rg_chan_first(i64 %c) alwaysinline {
+entry:
+  %keeps = call i1 @rg_chan_keeps(i64 %c)
+  br i1 %keeps, label %stay, label %take
+stay:
+  %h = call i64 @rg_w1(i64 %c)
+  %d = call i64 @rg_vdata(i64 %h)
+  %head = call i64 @rg_w2(i64 %c)
+  %off = shl i64 %head, 3
+  %at = add i64 %d, %off
+  %kept = call i64 @rg_ld(i64 %at)
+  %shared = call i64 @rg_clone(i64 %kept)
+  ret i64 %shared
+take:
+  %v = call i64 @rg_chan_take(i64 %c, i64 0)
+  ret i64 %v
+}
+
+; Every thread asleep on channel c, under its lock, told that it changed: those asleep with no limit
+; are counted awake, each with a token. Gives how many they are: the caller lets the lock go and then
+; wakes them (`rg_chan_wake_all`).
+define internal i64 @rg_chan_tell_all(i64 %c) {
+  %sa = call i64 @rg_chan_signal_of(i64 %c)
+  %sp = inttoptr i64 %sa to ptr
+  %seq = load i32, ptr %sp, align 8
+  %seq1 = add i32 %seq, 1
+  store atomic i32 %seq1, ptr %sp release, align 8
+  %wp = getelementptr inbounds i8, ptr %sp, i64 4
+  %timed = load i32, ptr %wp, align 4
+  %tw = zext i32 %timed to i64
+  %fa = call i64 @rg_chan_forever_of(i64 %c)
+  %fp = inttoptr i64 %fa to ptr
+  %fwp = getelementptr inbounds i8, ptr %fp, i64 4
+  %fk = load i32, ptr %fwp, align 4
+  store i32 0, ptr %fwp, align 4
+  %fkw = zext i32 %fk to i64
+  %ta = call i64 @rg_chan_tokens_of(i64 %c)
+  %tp = inttoptr i64 %ta to ptr
+  %tk = load i64, ptr %tp, align 8
+  %tk1 = add i64 %tk, %fkw
+  store i64 %tk1, ptr %tp, align 8
+  %fs = load i32, ptr %fp, align 8
+  %fs1 = add i32 %fs, 1
+  store atomic i32 %fs1, ptr %fp release, align 8
+  call void @rg_awake_add(i64 %fkw)
+  %all = add i64 %tw, %fkw
+  ret i64 %all
+}
+
+define internal void @rg_chan_wake_all(i64 %c, i64 %n) {
+entry:
+  %any = icmp ne i64 %n, 0
+  br i1 %any, label %wake, label %done
+wake:
+  %sa = call i64 @rg_chan_signal_of(i64 %c)
+  %fa = call i64 @rg_chan_forever_of(i64 %c)
+  %w = call i64 @__rg_pal_futex_wake(i64 %sa, i64 2147483647)
+  %wf = call i64 @__rg_pal_futex_wake(i64 %fa, i64 2147483647)
+  br label %done
+done:
+  ret void
+}
+
 ; Put v (taken) at the end of the queue of channel c. A thread asleep on c with no limit is counted
 ; awake and given a token before it is woken; else one asleep with a limit is woken.
 define void @rg_chan_give(i64 %c, i64 %v) {
@@ -1315,6 +1392,27 @@ done:
   ret void
 }
 
+; reply made (): the place of the reply to one message: a channel that keeps what is put in it.
+define i64 @rg_reply_made() {
+  %c = call i64 @rg_chan_new()
+  %a = add i64 %c, 64
+  call void @rg_st(i64 %a, i64 1)
+  ret i64 %c
+}
+
+; reply put (v, c): a copy of v (borrowed) in the place c, once: every thread that waits for it takes
+; it.
+define i64 @rg_reply_put(i64 %v, i64 %c) {
+  %vc = call i64 @rg_clone(i64 %v)
+  %lock = call i64 @rg_chan_lock_of(i64 %c)
+  call void @rg_lock(i64 %lock)
+  call void @rg_chan_put(i64 %c, i64 %vc)
+  %asleep = call i64 @rg_chan_tell_all(i64 %c)
+  call void @rg_unlock(i64 %lock)
+  call void @rg_chan_wake_all(i64 %c, i64 %asleep)
+  ret i64 0
+}
+
 ; The first value waiting in c (its holder goes to the caller), or 0 with *got = 0 when none is.
 define i64 @rg_chan_poll(i64 %c, ptr %got) {
 entry:
@@ -1324,7 +1422,7 @@ entry:
   %has = icmp sgt i64 %n, 0
   br i1 %has, label %take, label %none
 take:
-  %v = call i64 @rg_chan_take(i64 %c, i64 0)
+  %v = call i64 @rg_chan_first(i64 %c)
   call void @rg_unlock(i64 %lock)
   store i64 1, ptr %got, align 8
   ret i64 %v
@@ -1361,7 +1459,7 @@ try:
   %has = icmp sgt i64 %n, 0
   br i1 %has, label %take, label %empty
 take:
-  %v = call i64 @rg_chan_take(i64 %c, i64 0)
+  %v = call i64 @rg_chan_first(i64 %c)
   call void @rg_unlock(i64 %lock)
   store i64 1, ptr %got, align 8
   ret i64 %v
@@ -1425,7 +1523,7 @@ forever:
   %has2 = icmp sgt i64 %n2, 0
   br i1 %has2, label %ftake, label %fempty
 ftake:
-  %v2 = call i64 @rg_chan_take(i64 %c, i64 0)
+  %v2 = call i64 @rg_chan_first(i64 %c)
   call void @rg_unlock(i64 %lock)
   call void @rg_wait_end()
   store i64 1, ptr %got, align 8
@@ -1531,30 +1629,9 @@ entry:
 close:
   %t = call i64 @rg_clone(i64 %text)
   call void @rg_st(i64 %ca, i64 %t)
-  %sa = call i64 @rg_chan_signal_of(i64 %c)
-  %sp = inttoptr i64 %sa to ptr
-  %seq = load i32, ptr %sp, align 8
-  %seq1 = add i32 %seq, 1
-  store atomic i32 %seq1, ptr %sp release, align 8
-  ; every thread asleep on it with no limit is counted awake and given a token
-  %fa = call i64 @rg_chan_forever_of(i64 %c)
-  %fp = inttoptr i64 %fa to ptr
-  %fwp = getelementptr inbounds i8, ptr %fp, i64 4
-  %fk = load i32, ptr %fwp, align 4
-  store i32 0, ptr %fwp, align 4
-  %fkw = zext i32 %fk to i64
-  %ta = call i64 @rg_chan_tokens_of(i64 %c)
-  %tp = inttoptr i64 %ta to ptr
-  %tk = load i64, ptr %tp, align 8
-  %tk1 = add i64 %tk, %fkw
-  store i64 %tk1, ptr %tp, align 8
-  %fs = load i32, ptr %fp, align 8
-  %fs1 = add i32 %fs, 1
-  store atomic i32 %fs1, ptr %fp release, align 8
-  call void @rg_awake_add(i64 %fkw)
+  %asleep = call i64 @rg_chan_tell_all(i64 %c)
   call void @rg_unlock(i64 %lock)
-  %w = call i64 @__rg_pal_futex_wake(i64 %sa, i64 2147483647)
-  %wf = call i64 @__rg_pal_futex_wake(i64 %fa, i64 2147483647)
+  call void @rg_chan_wake_all(i64 %c, i64 %asleep)
   ret i64 0
 done:
   call void @rg_unlock(i64 %lock)

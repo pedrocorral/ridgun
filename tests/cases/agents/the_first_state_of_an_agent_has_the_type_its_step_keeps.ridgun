@@ -10,6 +10,5 @@ fn :: keep [Int] Int => [Int] Int
 fn :: main => ()
       main =
         ag = agent keep "x"
-        send 1 to ag
-        echo (receive from ag)
+        echo (ask 1 to ag)
         stop ag

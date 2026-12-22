@@ -38,19 +38,19 @@ fn :: wrong Int Int Int => Int
 fn :: new client Int => Agent Req Int
       new client _ =  agent client
 
-fn :: send all [Agent Req Int] (Int => (Agent Int Int)) Int => ()
-      send all []     _ _ =  ()
+fn :: send all [Agent Req Int] (Int => (Agent Int Int)) Int => [Reply Int]
+      send all []     _ _ =  []
       send all (c:cs) f i =
-        send (Req (f i) (i + 0)) to c
-        send all cs f (i + 1)
+        r = send (Req (f i) (i + 0)) to c
+        [r] :: (send all cs f (i + 1))
 
-fn :: sum all [Agent Req Int] => Int
+fn :: sum all [Reply Int] => Int
       sum all []     =  0
-      sum all (c:cs) =  (receive from c) + (sum all cs)
+      sum all (r:rs) =  (receive from r) + (sum all rs)
 
 fn :: main => ()
       main =
         shared = agent conn step (St 0 0)
         cs = [1, 2, 3, 4, 5, 6, 7, 8] map new client
-        send all cs (_ => shared) 1
-        echo ("wrong answers: " + (int to str (sum all cs)))
+        rs = send all cs (_ => shared) 1
+        echo ("wrong answers: " + (int to str (sum all rs)))

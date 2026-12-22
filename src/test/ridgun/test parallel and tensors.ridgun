@@ -136,8 +136,8 @@ fn :: bombear agente (Agent Int Int) Int Int => Int
       bombear agente ag i n =
         | i >= n => 0
         | otherwise =>
-          send i to ag
-          r = receive from ag
+          sent = send i to ag
+          r = receive from sent
           bombear agente ag r n
 
 
@@ -169,8 +169,7 @@ op :: atender http SesionHttp String => SesionHttp String
 
 fn :: consultar contador (Agent Int Int) Int => Int
       consultar contador ag              n   =
-        send n to ag
-        receive from ag
+        receive from (send n to ag)
 
 fn :: tensor shape sum Tensor[Int] => Int
       tensor shape sum (Tensor[Int * f * c] m) = f * 100 + c + m_(0, 0)
@@ -298,13 +297,12 @@ fn :: main => ()
         assert equals (channel roundtrip "phase4-channel-ok") "phase4-channel-ok"
         echo "=== FR-COMP-009: Native Agent Model (agent, send to, receive from, try receive from, stop) ==="
         ag_msg = agent (process order)
-        assert equals (unwrap opt str (try receive from ag_msg)) "empty"
-        send "pedido-1" 15 to ag_msg
-        send "pedido-2" 30 to ag_msg
+        pedido1 = send "pedido-1" 15 to ag_msg
+        pedido2 = send "pedido-2" 30 to ag_msg
         sys sleep ms 10
-        assert equals (unwrap opt str (try receive from ag_msg)) "pedido-1:15ms"
-        assert equals (receive from ag_msg) "pedido-2:30ms"
-        assert equals (unwrap opt str (try receive from ag_msg)) "empty"
+        assert equals (unwrap opt str (try receive from pedido1)) "pedido-1:15ms"
+        assert equals (receive from pedido2) "pedido-2:30ms"
+        assert equals (unwrap opt str (try receive from pedido1)) "pedido-1:15ms"
         ag_cnt = agent (sumar visita) 10
         assert equals (agent alive ag_cnt) True
         assert equals (consultar contador ag_cnt 5) 15
@@ -314,33 +312,33 @@ fn :: main => ()
         stop ag_cnt
         assert equals (agent alive ag_cnt) False
         ag_http = agent (atender http) (SesionHttp "anon" 0)
-        send "LOGIN:ana" to ag_http
-        send "GET /carrito" to ag_http
-        send "POST /comprar" to ag_http
-        assert equals (receive from ag_http) "200-LOGIN-ana"
-        assert equals (receive from ag_http) "200-ana-req-2"
-        assert equals (receive from ag_http) "200-ana-req-3"
+        http1 = send "LOGIN:ana" to ag_http
+        http2 = send "GET /carrito" to ag_http
+        http3 = send "POST /comprar" to ag_http
+        assert equals (receive from http1) "200-LOGIN-ana"
+        assert equals (receive from http2) "200-ana-req-2"
+        assert equals (receive from http3) "200-ana-req-3"
         assert equals (ask ag_http "GET /perfil") "200-ana-req-4"
         stop ag_http
         assert equals (agent alive ag_http) False
         ag_sleep = agent (dormir agente)
         t0 = sys time ms
-        send 120 to ag_sleep
+        slept = send 120 to ag_sleep
         t1 = sys time ms
         assert true ((t1 - t0) < 50)
-        assert equals (unwrap opt str (try receive from ag_sleep)) "empty"
+        assert equals (unwrap opt str (try receive from slept)) "empty"
         sys sleep ms 170
-        assert equals (unwrap opt str (try receive from ag_sleep)) "despierto-120"
+        assert equals (unwrap opt str (try receive from slept)) "despierto-120"
         stop ag_sleep
         ag_sleep_st = agent (dormir con estado) 100
         ts0 = sys time ms
-        send 120 to ag_sleep_st
+        kept = send 120 to ag_sleep_st
         ts1 = sys time ms
         assert true ((ts1 - ts0) < 50)
-        assert equals (unwrap opt int (try receive from ag_sleep_st)) (0 - 1)
+        assert equals (unwrap opt int (try receive from kept)) (0 - 1)
         sys sleep ms 170
         ts2 = sys time ms
-        assert equals (receive from ag_sleep_st) 220
+        assert equals (receive from kept) 220
         ts3 = sys time ms
         assert true ((ts3 - ts2) < 20)
         assert equals (ask ag_sleep_st 30) 250
@@ -350,22 +348,22 @@ fn :: main => ()
         assert equals ([8, 9, 10] ||map fib) [21, 34, 55]
         assert equals ([6, 7, 8, 9, 10, 11] ||map fib) [8, 13, 21, 34, 55, 89]
         ag_fib = agent fib
-        send 10 to ag_fib
-        send 11 to ag_fib
-        send 12 to ag_fib
-        assert equals (receive from ag_fib) 55
-        assert equals (receive from ag_fib) 89
-        assert equals (receive from ag_fib) 144
-        send 9 to ag_fib
-        send 10 to ag_fib
-        assert equals (receive from ag_fib) 34
-        assert equals (receive from ag_fib) 55
+        fib10 = send 10 to ag_fib
+        fib11 = send 11 to ag_fib
+        fib12 = send 12 to ag_fib
+        assert equals (receive from fib10) 55
+        assert equals (receive from fib11) 89
+        assert equals (receive from fib12) 144
+        fib9 = send 9 to ag_fib
+        again = send 10 to ag_fib
+        assert equals (receive from fib9) 34
+        assert equals (receive from again) 55
         assert equals (ask ag_fib 11) 89
         assert equals (ask 12 to ag_fib) 144
-        send 28 to ag_fib
+        fib28 = send 28 to ag_fib
         sys sleep ms 150
         t_fib0 = sys time ms
-        assert equals (receive from ag_fib) 317811
+        assert equals (receive from fib28) 317811
         t_fib1 = sys time ms
         assert true ((t_fib1 - t_fib0) < 20)
         stop ag_fib
@@ -374,10 +372,10 @@ fn :: main => ()
         ag_poll1 = agent (delegar espera pipe)
         ag_poll2 = agent (delegar espera pipe)
         tp0 = sys time ms
-        send 300 to ag_poll1
-        send 300 to ag_poll2
-        rp1 = receive from ag_poll1
-        rp2 = receive from ag_poll2
+        poll1 = send 300 to ag_poll1
+        poll2 = send 300 to ag_poll2
+        rp1 = receive from poll1
+        rp2 = receive from poll2
         tp1 = sys time ms
         poll_overlap_ms = tp1 - tp0
         echo "  [bench] 2 x 300 ms blocking poll_fd_ms agents elapsed:" poll_overlap_ms "ms"

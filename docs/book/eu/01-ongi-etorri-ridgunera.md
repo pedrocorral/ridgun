@@ -138,8 +138,8 @@ Ridgunen, **edozein funtzio puru arrunt (`fn ::` edo `op ::`) zuzenean agente au
 erantzun http (Saioa, String) => (Saioa, String)
 ...
 zerbitzaria = agent erantzun http hasierako_saioa
-send "GET /profila" to zerbitzaria
-erantzuna = receive from zerbitzaria
+lekua = send "GET /profila" to zerbitzaria
+erantzuna = receive from lekua
 stop zerbitzaria
 ```
 Are hobeto: konpiladoreak **funtzioaren sakonera eta kostu konputazionala aztertzen ditu konpilazio-garaian** bai `agent`-en, bai `||` eta `||map`-en. Funtzioa arina bada, berehalako *green thread* gisa exekutatzen du sistema eragilearen hariak berotzearen kostua ordaindu gabe; kalkulu astuna edo errekurtsibo sakona bada, automatikoki paraleloan bidaltzen du kerneleko benetako harietara (`SYS_clone`) zure PUZaren nukleoetan zehar.

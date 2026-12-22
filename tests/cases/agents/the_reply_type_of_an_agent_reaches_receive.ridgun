@@ -1,8 +1,8 @@
 -- @tests TS-COMP-009
 -- aspect: errors
--- case: an agent is `Agent M R`, a declared type with two parameters; `receive from` takes the reply type `R` from its signature `(Agent A B) => B`, so a `String` reply given where an `Int` is expected stops the build (up to 1.1.25 a clause by name in `specialize hof return` gave this type)
+-- case: a send to an `Agent Int String` gives a `Reply String`, and `receive from` the `String`: given where an `Int` is expected it stops the build
 -- source: ADR-0029 point 2 (TASK-0116 step 4, Agent and SinkAgent)
--- expect-build-error: main.ridgun:17:22 in function 'main': no declaration of this name takes Agent Int String () and gives Int
+-- expect-build-error: main.ridgun:17:35 in function 'main': argument 1: two types that must be one: Reply String and Reply Int
 
 fn :: shout Int => String
       shout n =  "n" + (int to str n)
@@ -13,6 +13,6 @@ fn :: twice Int => Int
 fn :: main => ()
       main =
         ag = agent shout
-        send 3 to ag
-        echo (twice (receive from ag))
+        r = send 3 to ag
+        echo (twice (receive from r))
         stop ag

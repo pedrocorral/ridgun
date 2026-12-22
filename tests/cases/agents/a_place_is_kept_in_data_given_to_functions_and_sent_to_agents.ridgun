@@ -1,0 +1,42 @@
+-- @tests TS-COMP-009
+-- aspect: context, result, neighbours
+-- needs-threads
+-- case: the place of a reply is a value: in a list, a record and a variable that changes, given to a function of any type and given back, and sent to another agent, which waits for the reply there; three threads that wait at one place are each given the reply
+-- source: FR-COMP-009 point 2
+-- expect-output:
+--   [2, 4, 6]
+--   8 job
+--   10
+--   12
+--   14 14 14
+
+type Job = place: Reply Int, name: String
+
+fn :: twice Int => Int
+      twice n =
+        sys sleep ms 20 -> ()
+        n * 2
+
+fn :: same A => A
+      same x =  x
+
+fn :: waits (Reply Int) => Int
+      waits r =  receive from r
+
+fn :: main => ()
+      main =
+        ag = agent twice
+        rs = [1, 2, 3] map (m => send m to ag)
+        echo (rs map (r => receive from r))
+        job = Job (send 4 to ag) "job"
+        echo (receive from (place job)) (name job)
+        mut last = send 0 to ag
+        last = send 5 to ag
+        echo (receive from last)
+        echo (receive from (same (send 6 to ag)))
+        r = send 7 to ag
+        a = agent waits
+        b = agent waits
+        ra = send r to a
+        rb = send r to b
+        echo (receive from r) (receive from ra) (receive from rb)

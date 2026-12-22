@@ -107,7 +107,7 @@ define i64 @rg_ctor_Tensor() alwaysinline { ret i64 64424509700 }
 define i64 @rg_ctor_form_Tensor() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Tensor to i64) }
 @rg_name_PraAgent = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraAgent" }>, align 8
 @rg_form_PraAgent = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
-define i64 @rg_ctor_PraAgent() alwaysinline { ret i64 68719479044 }
+define i64 @rg_ctor_PraAgent() alwaysinline { ret i64 68719478532 }
 define i64 @rg_ctor_form_PraAgent() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraAgent to i64) }
 @rg_name_PraCount = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraCount" }>, align 8
 @rg_form_PraCount = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
@@ -119,7 +119,7 @@ define i64 @rg_ctor_PraSent() alwaysinline { ret i64 77309411588 }
 define i64 @rg_ctor_form_PraSent() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraSent to i64) }
 @rg_name_PraAsked = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraAsked" }>, align 8
 @rg_form_PraAsked = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
-define i64 @rg_ctor_PraAsked() alwaysinline { ret i64 81604379140 }
+define i64 @rg_ctor_PraAsked() alwaysinline { ret i64 81604379396 }
 define i64 @rg_ctor_form_PraAsked() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraAsked to i64) }
 
 define void @rg_repr_init() {

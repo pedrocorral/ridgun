@@ -734,7 +734,7 @@ type Pair A B   = fst: A, snd: B
 - Parametric type applications (`Result Int String`, `Page User`, `[Box Int]`) can be used in `fn ::` / `op ::` signatures, nested record fields, and ADT constructor payloads.
 - A type with parameters is written alone, for any value of it (`fn :: count Box => Int`), or with as many arguments as its parameters (`Box Int`, `Pair String Int`); any other number stops the build at the declaration that writes it (`FR-COMP-013`). Beside another type, a type with its arguments is in parentheses: `=> (Box Int) Int`.
 - Constructors (`Ok 42`, `Ok "hello"`, `Page [1, 2] 2`), pattern matching, field accessors (`items p`, `total p`), and functional record updates (`p with total = 10`) instantiate fresh type variables at each call site.
-- `type Maybe A = Some A | Nothing` is pre-registered as a built-in polymorphic ADT when not already declared by the user, so `try receive from ag` returns `Some v` or `Nothing` without requiring boilerplate declarations (`FR-COMP-013`).
+- `type Maybe A = Some A | Nothing` is pre-registered as a built-in polymorphic ADT when not already declared by the user, so `try receive from r` returns `Some v` or `Nothing` without requiring boilerplate declarations (`FR-COMP-013`).
 - `type Result T E = Ok T | Err E`, `type Timeout = Timeout` and `type ChanErr = Timeout` are built in the same way (ADR-0039 rule 7): `receive from timeout ch n` gives a `Result T ChanErr`. A built-in type is the last tier of every scope (ADR-0031 rule 1): a module that declares its own `Ok`, `Err`, `Timeout` or `Some` uses its own where it writes the name alone, and writes the built-in one with its type (`Result.Ok`, `Timeout.Timeout`, `Maybe.Some`).
 
 #### Unions of Declared Types (`FR-COMP-045`, ADR-0039)
@@ -1084,11 +1084,12 @@ Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `Si
 | `agent <fn> <init_state>` | `(S In => S Out) S => Agent In Out` | Spawn a stateful agent whose step returns `(new_state, reply)` |
 | `agent sink <fn> <init_state> [, mailbox N drop\|block] [, drain D]` | `(S In => S) S => SinkAgent In S` | Spawn a fire-and-forget sink agent with no output queue |
 | `idem :: <name> => SinkAgent In S` | Top-level function without arguments (FR-COMP-035) | The one sink agent of the program: the body runs at the first call, every caller gets the same agent, and its messages are handled when `main` ends. `agent ::` and `with agent` were removed in 1.0.54 |
-| `send <msg> to <ag>` | `In (Agent In Out) => ()` | Enqueue a message asynchronously |
-| `ask <msg> to <ag>` | `In (Agent In Out) => Out` | Send a message and wait for this caller's reply |
+| `send <msg> to <ag>` | `In (Agent In Out) => Reply Out` | Enqueue a message and return at once with the place of its reply: the reply to this message, and to no other, comes there. A `Reply` is a value like any other: it can be bound, kept in a list or a record, given to a function and sent to another agent. A `send` whose value is not used (a line of its own, or `_ = send m to ag`) makes no place, and its reply is freed when the step ends |
+| `send <msg> to <sink>` | `In (SinkAgent In S) => ()` | Enqueue a message to a sink agent, which gives no reply |
+| `ask <msg> to <ag>` | `In (Agent In Out) => Out` | Send a message and wait for its reply: `receive from (send <msg> to <ag>)` |
 | `ask <ag> <msg...>` | `(Agent In Out) In => Out` | The same, the agent first (FR-COMP-009 point 2). A function or operator of the program that fits is called instead of a form: `ask "abc" 1` with a declared `ask String Int => Int` calls it |
-| `receive from <ag>` | `(Agent In Out) => Out` | Wait for and return the next reply for the calling thread |
-| `try receive from <ag>` | `(Agent In Out) => Maybe Out` | Non-blocking poll returning `Some v` or `Nothing` |
+| `receive from <reply>` | `(Reply Out) => Out` | Wait until the reply is in its place and return it. It stays there: taken twice, it gives the same value twice. On an agent it does not build: write `r = send m to ag` and `receive from r`, or `ask m to ag` |
+| `try receive from <reply>` | `(Reply Out) => Maybe Out` | Do not wait: `Some v` when the reply is in its place, `Nothing` when it is not |
 | `stop <ag>` / `agent alive <ag>` | `Agent => ()` / `Agent => Bool` | Gracefully stop an agent or check if it is still running |
 | `agent flush <ag>` / `agent state <ag>` / `agent dropped <ag>` | Inspection & testing | Drain pending messages, read current state, or read dropped count |
 

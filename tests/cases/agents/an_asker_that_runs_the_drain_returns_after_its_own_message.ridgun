@@ -5,7 +5,7 @@
 -- source: FR-COMP-009 point 6 (a send returns at once; the asker waits for its own reply)
 -- expect-output:
 --   True
---   1001
+--   1002
 -- max-ms: 10000
 
 fn :: spin Int Int => Int
@@ -21,24 +21,28 @@ fn :: work Int => Int
 fn :: count Int Int => Int
       count total _ =  total + 1
 
-fn :: flood (Agent Int Int ()) Int => ()
+-- The messages the step has handled are its state.
+fn :: counted work Int Int => Int Int
+      counted work total m =  (count total m, work m)
+
+fn :: flood (Agent Int Int Int) Int => ()
       flood a n =
         sys sleep ms 30
         pour a n
 
-fn :: pour (Agent Int Int ()) Int => ()
+fn :: pour (Agent Int Int Int) Int => ()
       pour a n =
         | n <= 0 => ()
         | otherwise => pour (sent a n) (n - 1)
 
-fn :: sent (Agent Int Int ()) Int => Agent Int Int ()
+fn :: sent (Agent Int Int Int) Int => (Agent Int Int Int)
       sent a n =
         send n to a
         a
 
 fn :: main => ()
       main =
-        a = agent work
+        a = agent counted work 0
         f1 = agent sink (flood a)
         f2 = agent sink (flood a)
         f3 = agent sink (flood a)
@@ -57,9 +61,4 @@ fn :: main => ()
         agent flush a
         t2 = sys time ms
         echo ((t1 - t0) * 2 < (t2 - t0))
-        echo (1 + (count replies a 0))
-
-fn :: count replies (Agent Int Int ()) Int => Int
-      count replies a n =  (try receive from a) -> 
-        | Some _ => count replies a (n + 1)
-        | Nothing => n
+        echo (1 + (agent state a))

@@ -138,8 +138,8 @@ I Ridgun **förvandlas vilken vanlig ren funktion som helst (`fn ::` eller `op :
 hantera http (Session, String) => (Session, String)
 ...
 server = agent hantera http startsession
-send "GET /profil" to server
-svar = receive from server
+plats = send "GET /profil" to server
+svar = receive from plats
 stop server
 ```
 Ännu bättre: kompilatorn **analyserar funktionens djup och beräkningskostnad vid kompilering** i både `agent`, `||` och `||map`. Om funktionen är lättviktig körs den som en omedelbar *green thread* utan kostnaden för att värma upp operativsystemtrådar; om den är en tung eller djupt rekursiv beräkning skickas den automatiskt ut parallellt över riktiga kärntrådar (`SYS_clone`) på dina CPU-kärnor.

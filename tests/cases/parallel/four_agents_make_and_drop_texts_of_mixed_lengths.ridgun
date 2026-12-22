@@ -32,14 +32,14 @@ fn :: main => ()
         b = agent make texts
         c = agent make texts
         d = agent make texts
-        send 1 to a
-        send 2 to b
-        send 3 to c
-        send 5 to d
-        ra = receive from a
-        rb = receive from b
-        rc = receive from c
-        rd = receive from d
+        pa = send 1 to a
+        pb = send 2 to b
+        pc = send 3 to c
+        pd = send 5 to d
+        ra = receive from pa
+        rb = receive from pb
+        rc = receive from pc
+        rd = receive from pd
         n1 = cmm live blocks
         echo ra rb rc rd
         -- 1.0.96 ends this with a difference of some blocks (see TS-VM-004, "Measured"); what must

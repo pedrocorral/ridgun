@@ -11,9 +11,9 @@ fn :: burst String => Int
       burst email =
         g1 = agent guess
         g2 = agent guess
-        send email to g1
-        send email to g2
-        (receive from g1) + (receive from g2)
+        r1 = send email to g1
+        r2 = send email to g2
+        (receive from r1) + (receive from r2)
 
 fn :: main => ()
       main =  echo (int to str (burst "x"))

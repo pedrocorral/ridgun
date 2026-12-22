@@ -198,11 +198,12 @@ Zuzena, bisuala eta `(fib n, fact n)` tupla itzultzen du.
 
 Ridgunen ez dago `actor ::` bezalako sintaxi arrotz bat asmatu beharrik: **edozein funtzio arrunt (`fn ::` edo `op ::`) agente konkurrente bihurtzen da lerro bakar batean `agent` erabiliz**:
 
-### 1. Egoerarik gabeko eta egoera isolatuko agenteak (`agent`, `send ... to`, `receive from`, `stop`)
+### 1. Egoerarik gabeko eta egoera isolatuko agenteak (`agent`, `send ... to`, `receive from`, `ask ... to`, `stop`)
 - `ag = agent (nire funtzioa)`: `M => R` funtzio bat `Agent M R` motako egoerarik gabeko agente bihurtzen du.
 - `ag = agent (egoeradun funtzioa) hasierako_egoera`: `S M => S` (edo `S M => S R`) funtzio bat egoera isolatuko agente bihurtzen du, mezuz mezu bere egoera gogoratuz `Mutex` bakar bat ere gabe.
-- `send msg to ag` (edo argumentu askorekin: `send a b to ag`): motadun mezu bat bidaltzen du agentearen postontzira.
-- `em = receive from ag` (edo `try receive from ag` blokeatu gabe): agentearen irteerako postontziko hurrengo erantzuna jasotzen du.
+- `r = send msg to ag` (edo argumentu askorekin: `r = send a b to ag`): motadun mezu bat bidaltzen du agentearen postontzira. `send`-ek balio bat ematen du: mezu horren erantzuna, eta ez beste inorena, egongo den lekua (`r`, `Reply R` motakoa). Inork balio hori erabiltzen ez badu, erantzuna askatzen da urratsa amaitzean.
+- `em = receive from r` (edo `try receive from r` blokeatu gabe): leku horretan dagoen erantzuna ematen du. Erantzuna bertan geratzen da: bi aldiz hartzeak balio bera ematen du bi aldiz.
+- `em = ask msg to ag`: bidali eta erantzunaren zain geratzen da, `receive from (send msg to ag)` bezala.
 - `stop ag`: agentea gelditzen du eta bere egoera automatikoki askatzen du `RMM1`/`RMM2` bidez.
 
 ```ridgun
@@ -215,15 +216,15 @@ fn :: prozesatu sorta Int Int => Int
 fn :: main => ()
       main =
         kontagailua = agent (gehitu bisita) 10
-        send 5 to kontagailua
-        send 7 to kontagailua
-        b1 = receive from kontagailua
-        b2 = receive from kontagailua
+        r1 = send 5 to kontagailua
+        r2 = send 7 to kontagailua
+        b1 = receive from r1
+        b2 = receive from r2
         stop kontagailua
 
         langilea = agent (prozesatu sorta)
-        send 3 25 to langilea
-        sorta = receive from langilea
+        r3 = send 3 25 to langilea
+        sorta = receive from r3
         stop langilea
         echo "Bisitak:" b1 "->" b2 "| Sorta:" sorta
 ```

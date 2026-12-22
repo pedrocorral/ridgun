@@ -26,8 +26,8 @@ fn :: light name Light => String
 fn :: main => ()
       main =
         ag = agent light of
-        send 7 to ag
-        echo (light name (receive from ag))
-        send (Int 2) to ag
-        echo (light name (receive from ag))
+        a = send 7 to ag
+        echo (light name (receive from a))
+        b = send (Int 2) to ag
+        echo (light name (receive from b))
         stop ag

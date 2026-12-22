@@ -39,8 +39,8 @@ fn :: main => ()
         b = agent timed work
         c = agent timed work
         d = agent timed work
-        send 3 to a
-        send 5 to b
-        send 7 to c
-        send 9 to d
-        echo (verdict [receive from a, receive from b, receive from c, receive from d])
+        ra = send 3 to a
+        rb = send 5 to b
+        rc = send 7 to c
+        rd = send 9 to d
+        echo (verdict [receive from ra, receive from rb, receive from rc, receive from rd])

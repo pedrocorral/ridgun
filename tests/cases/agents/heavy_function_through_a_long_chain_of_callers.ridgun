@@ -85,6 +85,6 @@ fn :: describe (Maybe Int) => String
 fn :: main => ()
       main =
         ag = agent (link n14)
-        send 1 to ag
-        echo (describe (try receive from ag))
-        echo (int to str (receive from ag))
+        r = send 1 to ag
+        echo (describe (try receive from r))
+        echo (int to str (receive from r))

@@ -1,7 +1,7 @@
 -- @tests TS-COMP-009
 -- aspect: result, speed
 -- needs-threads
--- case: three messages sent at once to an agent whose first step is the slowest: each send returns before its step ends (`try receive from` finds nothing), and the replies come in the order of the messages, not in the order the steps would end on their own; until E379 every step ran inside `send` (FINDINGS E379)
+-- case: three messages sent at once to an agent whose first step is the slowest: each send returns before its step ends (`try receive from` finds nothing), the steps run in the order of the messages, and each reply is in the place of its message, whichever is taken first; until E379 every step ran inside `send` (FINDINGS E379)
 -- source: FR-COMP-009 points 2, 3 and 6
 -- expect-output:
 --   none yet
@@ -19,11 +19,11 @@ fn :: describe (Maybe Int) => String
 fn :: main => ()
       main =
         ag = agent slow
-        send 1 to ag
-        send 2 to ag
-        send 3 to ag
-        echo (describe (try receive from ag))
-        a = receive from ag
-        b = receive from ag
-        c = receive from ag
+        r1 = send 1 to ag
+        r2 = send 2 to ag
+        r3 = send 3 to ag
+        echo (describe (try receive from r1))
+        c = receive from r3
+        a = receive from r1
+        b = receive from r2
         echo a b c

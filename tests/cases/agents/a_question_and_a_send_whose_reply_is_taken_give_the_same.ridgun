@@ -1,0 +1,60 @@
+-- @tests TS-COMP-009
+-- aspect: result, context, targets
+-- case: `ask m to ag` and `ask ag m` give what `receive from (send m to ag)` gives, for a step with no state, with a state, with a message of two values, for a reply that is a real, a text, a tensor, a record and a function
+-- source: FR-COMP-009 point 3, AC-12
+-- expect-output:
+--   6 6 6
+--   1 2 3
+--   7 7
+--   1.5 1.5
+--   [a, 2] [a, 2]
+--   Tensor(shape=[2], data=[4, 4]) Tensor(shape=[2], data=[4, 4])
+--   (Both 1 x) (Both 1 x)
+--   11 11
+
+type Both = left: Int, right: String
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: count Int Int => Int Int
+      count n m =  (n + m, n + m)
+
+fn :: add Int Int => Int
+      add a b =  a + b
+
+fn :: half Real => Real
+      half x =  x * 0.5
+
+fn :: texts Int => [String]
+      texts n =  ["a", "{n}"]
+
+fn :: filled Int => Tensor[Int * 2]
+      filled n =  Tensor[Int * 2] with n
+
+fn :: both Int => Both
+      both n =  Both n "x"
+
+fn :: adder Int => (Int => Int)
+      adder n =  (m => m + n)
+
+fn :: main => ()
+      main =
+        a = agent twice
+        echo (ask 3 to a) (ask a 3) (receive from (send 3 to a))
+        c = agent count 0
+        echo (ask 1 to c) (receive from (send 1 to c)) (ask c 1)
+        d = agent add
+        echo (ask 3 4 to d) (receive from (send 3 4 to d))
+        h = agent half
+        echo (ask 3.0 to h) (receive from (send 3.0 to h))
+        t = agent texts
+        echo (ask 2 to t) (receive from (send 2 to t))
+        f = agent filled
+        echo (ask 4 to f) (receive from (send 4 to f))
+        b = agent both
+        echo (ask 1 to b) (receive from (send 1 to b))
+        g = agent adder
+        plus = ask 1 to g
+        more = receive from (send 1 to g)
+        echo (plus 10) (more 10)

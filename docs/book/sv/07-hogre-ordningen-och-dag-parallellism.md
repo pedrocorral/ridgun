@@ -198,11 +198,12 @@ Den automatiska parallellismen i `||`-block och `||map` täcker 90 % av fallen. 
 
 I Ridgun behövs inget särskilt nyckelord som `actor ::`: **vilken vanlig funktion som helst (`fn ::` eller `op ::`) förvandlas till en samtidig agent på en enda rad med `agent`**:
 
-### 1. Tillståndslösa och tillståndsbärande agenter (`agent`, `send ... to`, `receive from`, `stop`)
+### 1. Tillståndslösa och tillståndsbärande agenter (`agent`, `send ... to`, `receive from`, `ask ... to`, `stop`)
 - `ag = agent (min funktion)`: gör om en funktion `M => R` till en tillståndslös agent av typen `Agent M R`.
 - `ag = agent (funktion med tillstand) starttillstand`: gör om en funktion `S M => S` (eller `S M => S R`) till en agent med isolerat tillstånd som minns sitt tillstånd från meddelande till meddelande utan en enda `Mutex`.
-- `send msg to ag` (eller med flera argument: `send a b to ag`): skickar ett typat meddelande till agentens inkorg.
-- `res = receive from ag` (eller icke-blockerande `try receive from ag`): hämtar nästa svar ur agentens utkorg.
+- `r = send msg to ag` (eller med flera argument: `r = send a b to ag`): skickar ett typat meddelande till agentens inkorg. `send` ger ett värde: platsen (`r`, av typen `Reply R`) där svaret på just det meddelandet, och inget annat, kommer att finnas. Om ingen använder värdet frigörs svaret när steget är klart.
+- `res = receive from r` (eller icke-blockerande `try receive from r`): ger svaret på den platsen. Svaret ligger kvar: att hämta det två gånger ger samma värde två gånger.
+- `res = ask msg to ag`: skickar och väntar på svaret, samma sak som `receive from (send msg to ag)`.
 - `stop ag`: stoppar agenten och frigör dess tillstånd deterministiskt via `RMM1`/`RMM2`.
 
 ```ridgun
@@ -215,15 +216,15 @@ fn :: bearbeta parti Int Int => Int
 fn :: main => ()
       main =
         raknare = agent (addera besok) 10
-        send 5 to raknare
-        send 7 to raknare
-        v1 = receive from raknare
-        v2 = receive from raknare
+        r1 = send 5 to raknare
+        r2 = send 7 to raknare
+        v1 = receive from r1
+        v2 = receive from r2
         stop raknare
 
         arbetare = agent (bearbeta parti)
-        send 3 25 to arbetare
-        parti = receive from arbetare
+        r3 = send 3 25 to arbetare
+        parti = receive from r3
         stop arbetare
         echo "Besök:" v1 "->" v2 "| Parti:" parti
 ```

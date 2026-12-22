@@ -92,14 +92,17 @@ type CountKind = TextBytes | ListItems
 -- (`cpu aesenc`, points 2 and 11).
 type LaneRow = RowPicked | RowWidth | RowGiven | RowInstruction
 
--- A call of the runtime library that carries a row: how many operands it takes, what its first
--- operand is, and the function of the prelude, by the words of its name. With `lc_rest`, the operands from the
--- last it takes on are one value: the one operand, or the tuple of several.
-type LibraryCall = lc_operands: Int, lc_first: FirstOperand, lc_rest: Bool, lc_fn: [String]
+-- A call of the runtime library that carries a row: how many operands it takes, which operands it
+-- suits, and the function of the prelude, by the words of its name. With `lc_rest`, the operands from the
+-- last it takes on are one value: the one operand, or the tuple of several. `lc_left` is the function
+-- that does the same and gives nothing, when the value costs something to make: a call whose value
+-- nothing takes calls it (a `send` whose reply nobody waits for makes no place, FR-COMP-009 point 2),
+-- and leaving that value is a form of its own, which strict mode asks no mark for.
+type LibraryCall = lc_operands: Int, lc_suits: Suits, lc_rest: Bool, lc_fn: [String], lc_left: Maybe [String]
 
--- What the first operand of a call of the library is: anything; a value of the built-in type of
--- that name; a function.
-type FirstOperand = AnyFirst | FirstNamed String | FirstFn
+-- Which operands a call of the library suits: any; those whose k-th is a value of the built-in type
+-- of that name; those whose k-th is a function.
+type Suits = SuitsAny | SuitsType Int String | SuitsFn Int
 
 -- A map of a tensor (FR-COMP-010 point 3, FR-COMP-001), one rule for every operator that goes along
 -- a collection: whether it runs on several threads; what it makes of the results of its function
@@ -334,7 +337,7 @@ fn :: region ty => RowType
       region ty =  WNamed "Region" [WVar "A"]
 
 fn :: rest fn rows => [Builtin]
-      rest fn rows =  [Builtin "echo" (Pieces [PieceWord "echo", PieceRest]) [(WFun [WRest (WVar "A")] WUnit)] ByEntry acts, Builtin "ask" (Pieces [PieceWord "ask", PieceOperand Borrowed, PieceRest]) [(WFun [agent ty (WVar "M") (WVar "R") (WVar "S"), WRest (WVar "M")] (WVar "R"))] (library row [LibraryCall 2 AnyFirst True ["pra", "ask"]]) waits]
+      rest fn rows =  [Builtin "echo" (Pieces [PieceWord "echo", PieceRest]) [(WFun [WRest (WVar "A")] WUnit)] ByEntry acts, Builtin "ask" (Pieces [PieceWord "ask", PieceOperand Borrowed, PieceRest]) [(WFun [agent ty (WVar "M") (WVar "R") (WVar "S"), WRest (WVar "M")] (WVar "R"))] (library row [LibraryCall 2 SuitsAny True ["pra", "ask"] Nothing]) waits]
 
 -- The operators of the grammar that act on the world: `out` writes its text and gives it (docs/lang/spec.md: `op :: String out =>
 -- String`), the template `_ out`, so a declared name that ends with `out` is the longer.
@@ -351,7 +354,7 @@ fn :: net fn rows => [Builtin]
 
 -- Agents and channels.
 fn :: agent fn rows => [Builtin]
-      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] WUnit), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 AnyFirst False ["pra", "send"]]) (RowDoes True True True True (SentAt 0)), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 AnyFirst False ["pra", "ask", "to"]]) (RowDoes True True True True (SentAt 0)), Builtin "send_through" (Pieces [PieceWord "send", PieceOperand Borrowed, PieceWord "through", PieceOperand Borrowed]) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "B")), (WFun [WNamed "Channel" []] (WVar "A"))] (library row [LibraryCall 1 (FirstNamed "Agent") False ["pra", "receive"]]) (RowDoes True True True False SentNone), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [any agent ty] (make option type (WVar "B"))), (WFun [WNamed "Channel" []] (make option type (WVar "A")))] (library row [LibraryCall 1 (FirstNamed "Agent") False ["pra", "try", "receive"]]) (RowDoes True True True False SentNone), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WInt] (WNamed "Result" [WVar "A", WNamed "ChanErr" []]))] ByEntry (RowDoes True True True False SentNone), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 AnyFirst False ["pra", "stop"]]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 AnyFirst False ["pra", "alive"]]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 AnyFirst False ["pra", "dropped"]]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 AnyFirst False ["pra", "settle"]]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 AnyFirst False ["pra", "state"]]) (RowDoes True True False False SentNone), Builtin "new_mailbox" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "new_channel" (NameThen (borrows 0)) [(WFun [] (WNamed "Channel" []))] ByEntry acts, Builtin "new_bounded_channel" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Channel" []))] ByEntry acts, Builtin "chan_send" (NameThen (borrows 2)) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "chan_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (WVar "A"))] ByEntry waits, Builtin "chan_try_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (make option type (WVar "A")))] ByEntry waits, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen (borrows 3)) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WString] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
+      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (reply ty (WVar "B"))), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 (SuitsType 1 "Agent") False ["pra", "sent"] (Some ["pra", "send"]), LibraryCall 2 (SuitsType 1 "SinkAgent") False ["pra", "send"] Nothing]) (RowDoes True True True True (SentAt 0)), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 SuitsAny False ["pra", "ask", "to"] Nothing]) (RowDoes True True True True (SentAt 0)), Builtin "send_through" (Pieces [PieceWord "send", PieceOperand Borrowed, PieceWord "through", PieceOperand Borrowed]) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (WVar "A")), (WFun [WNamed "Channel" []] (WVar "A"))] ByEntry (RowDoes True True True False SentNone), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (make option type (WVar "A"))), (WFun [WNamed "Channel" []] (make option type (WVar "A")))] ByEntry (RowDoes True True True False SentNone), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WInt] (WNamed "Result" [WVar "A", WNamed "ChanErr" []]))] ByEntry (RowDoes True True True False SentNone), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "stop"] Nothing]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 SuitsAny False ["pra", "alive"] Nothing]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 SuitsAny False ["pra", "dropped"] Nothing]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "settle"] Nothing]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 SuitsAny False ["pra", "state"] Nothing]) (RowDoes True True False False SentNone), Builtin "new_mailbox" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "new_channel" (NameThen (borrows 0)) [(WFun [] (WNamed "Channel" []))] ByEntry acts, Builtin "new_bounded_channel" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Channel" []))] ByEntry acts, Builtin "chan_send" (NameThen (borrows 2)) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "chan_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (WVar "A"))] ByEntry waits, Builtin "chan_try_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (make option type (WVar "A")))] ByEntry waits, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen (borrows 3)) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WString] WUnit), (WFun [reply ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
 -- The processors a variant of an `arch` function is for (FR-COMP-034 points 1 and 9), by the word
 -- a variant writes after `on`.
@@ -1181,10 +1184,11 @@ fn :: is runtime type String  => Bool
 -- `new channel` (ADR-0029 point 2). `Offered` is the handle `offer` gives and `finish` takes, and
 -- `Block` the block of the results of parallel pieces, places written by `place written` (16 R15);
 -- `Region` a region of a tensor, made by the lowering from a subscript and walked by the functions of
--- the library that carry the maps of a tensor (16 R16), seen by a program as `Block` is.
+-- the library that carry the maps of a tensor (16 R16), seen by a program as `Block` is. `Reply` is
+-- the place of the reply to one message (`reply ty`).
 idem :: builtin typedefs => [TypeRow]
         builtin typedefs =
-          [TypeRow "Channel" [] [], TypeRow "Offered" [] [], TypeRow "Block" ["A"] [], TypeRow "Region" ["A"] [], TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []], TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []], TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]], TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]], TypeRow "Timeout" [] [CtorRow "Timeout" []], TypeRow "ChanErr" [] [MemberRow "Timeout"], TypeRow "Agent" ["A", "B"] [], TypeRow "SinkAgent" ["A", "B"] []]
+          [TypeRow "Channel" [] [], TypeRow reply type word ["A"] [], TypeRow "Offered" [] [], TypeRow "Block" ["A"] [], TypeRow "Region" ["A"] [], TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []], TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []], TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]], TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]], TypeRow "Timeout" [] [CtorRow "Timeout" []], TypeRow "ChanErr" [] [MemberRow "Timeout"], TypeRow "Agent" ["A", "B"] [], TypeRow "SinkAgent" ["A", "B"] []]
 
 -- The word of the row of the type of lists: `[A]` is that type applied to `A` (03 §3). No source
 -- writes it as a name: a list type is written with `[`.
@@ -1243,8 +1247,8 @@ fn :: left out kept Int (String, Int) String => Int
         | t == w => k
         | otherwise => n
 
--- The types of values that live on another thread: an agent, a sink, a channel. A value of one is not
--- compared by value (an `idem` function does not take it).
+-- The types of values that live on another thread: an agent, a sink, a channel, the place of a reply. A
+-- value of one is not compared by value (an `idem` function does not take it).
 fn :: is thread type String => Bool
       is thread type "Agent" =  True
       is thread type "SinkAgent" =  True
@@ -1252,7 +1256,7 @@ fn :: is thread type String => Bool
       is thread type "Offered" =  True
       is thread type "Block" =  True
       is thread type "Region" =  True
-      is thread type _ =  False
+      is thread type w =  w == reply type word
 
 -- The built-in constructors: a primitive type used as a conversion (`U8 x`), the truths,
 -- `Some` and `Nothing` of `Maybe`, `Ok` and `Err` of `Result`, `Timeout` (ADR-0039 rule 7), and the
@@ -1351,32 +1355,32 @@ fn :: form row FormRow => Builtin
 -- the first state if any, the mailbox and the drain of a sink, and last whether the step may wait
 -- (stage 6).
 fn :: agent makers AgentKind => [LibraryCall]
-      agent makers AgentOfStep =  [LibraryCall 2 FirstFn False ["pra", "of", "step"], LibraryCall 3 FirstFn False ["pra", "of", "state"]]
-      agent makers AgentOfSink =  [LibraryCall 4 FirstFn False ["pra", "sink", "of", "step"], LibraryCall 5 FirstFn False ["pra", "sink", "of", "state"]]
+      agent makers AgentOfStep =  [LibraryCall 2 (SuitsFn 0) False ["pra", "of", "step"] Nothing, LibraryCall 3 (SuitsFn 0) False ["pra", "of", "state"] Nothing]
+      agent makers AgentOfSink =  [LibraryCall 4 (SuitsFn 0) False ["pra", "sink", "of", "step"] Nothing, LibraryCall 5 (SuitsFn 0) False ["pra", "sink", "of", "state"] Nothing]
 
 -- The functions of the runtime library that run the pieces of a list at once (16 R15): a map, whose
 -- first operand is a list (a map on threads of a tensor gives its function to the runtime, `prp map`
 -- too), a filter, and the `||` lines of one group, given as a list of functions of no parameter.
 fn :: parallel list map => LibraryCall
-      parallel list map =  LibraryCall 2 (FirstNamed list type word) False ["prp", "map"]
+      parallel list map =  LibraryCall 2 (SuitsType 0 list type word) False ["prp", "map"] Nothing
 
 fn :: parallel list filter => LibraryCall
-      parallel list filter =  LibraryCall 2 AnyFirst False ["prp", "filter"]
+      parallel list filter =  LibraryCall 2 SuitsAny False ["prp", "filter"] Nothing
 
 fn :: parallel lines => LibraryCall
-      parallel lines =  LibraryCall 1 AnyFirst False ["prp", "lines"]
+      parallel lines =  LibraryCall 1 SuitsAny False ["prp", "lines"] Nothing
 
 -- The functions of the runtime library that carry a map of a list (16 R7): by threads or not, and as
 -- its results go (a list made, or one value folded from its operand `k`); a map in place has no
 -- list form.
 fn :: serial list map => LibraryCall
-      serial list map =  LibraryCall 2 (FirstNamed list type word) False ["prl", "map"]
+      serial list map =  LibraryCall 2 (SuitsType 0 list type word) False ["prl", "map"] Nothing
 
 fn :: serial list filter => LibraryCall
-      serial list filter =  LibraryCall 2 (FirstNamed list type word) False ["prl", "filter"]
+      serial list filter =  LibraryCall 2 (SuitsType 0 list type word) False ["prl", "filter"] Nothing
 
 fn :: serial list fold => LibraryCall
-      serial list fold =  LibraryCall 3 (FirstNamed list type word) False ["prl", "fold"]
+      serial list fold =  LibraryCall 3 (SuitsType 0 list type word) False ["prl", "fold"] Nothing
 
 fn :: mapping calls Mapping => [LibraryCall]
       mapping calls m =  (mapping_par m, mapping_gives m) ->
@@ -1533,6 +1537,19 @@ type AgentPart = AgentParam Int | AgentUnit
 fn :: agent types => [(String, [AgentPart])]
       agent types =  [("Agent", [AgentParam 0, AgentParam 1, AgentParam 2]), ("SinkAgent", [AgentParam 0, AgentUnit, AgentParam 1])]
 
+-- The place of the reply to one message, of the type of the reply (FR-COMP-009 point 2): what `send`
+-- gives. Its name is written here alone.
+fn :: reply type word => String
+      reply type word =  "Reply"
+
+fn :: reply ty RowType => RowType
+      reply ty r =  WNamed reply type word [r]
+
+-- What a call is told when the built-in type of the first name is given where one of the second is
+-- asked: how what it asks is written.
+fn :: type notes => [(String, String, String)]
+      type notes =  [("Agent", reply type word, "a reply comes to the place of its message, not to the agent: write 'r = send m to ag' and then 'receive from r', or 'ask m to ag'"), ("SinkAgent", reply type word, "a sink agent gives no replies"), ("SinkAgent", "Agent", "a sink agent gives no replies")]
+
 fn :: any agent ty => RowType
       any agent ty =  agent ty (WVar "A") (WVar "B") (WVar "S")
 
@@ -1543,6 +1560,12 @@ fn :: any sink agent ty => RowType
 -- a text").
 fn :: shown rows => [String]
       shown rows =  ["echo", form row name TextOfValue]
+
+-- The rows that read a value out of the place of a reply (their operand, `Reply R`), where it stays: what
+-- they give is a value of its own in its mutable parts (ADR-0041), since whoever takes the reply
+-- again is given it as it came.
+fn :: place rows => [String]
+      place rows =  ["receive_from", "try_receive_from"]
 
 -- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1) ──
 -- No name of a program calls them, so they are not built-in functions: the cache of `idem`

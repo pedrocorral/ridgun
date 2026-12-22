@@ -1,0 +1,24 @@
+-- @tests TS-COMP-009
+-- aspect: context, result
+-- case: a `send` line of its own, one in the arms of a choice, one bound to `_`, one dropped with `-> ()` and one that ends a function that gives nothing make no place, and strict mode asks no mark for them
+-- source: FR-COMP-009 point 2; FR-COMP-040 point 3
+-- expect-output:
+--   31
+
+fn :: total Int Int => Int
+      total n m =  n + m
+
+fn :: told (Agent Int Int Int) Int => ()
+      told ag n =
+        | n > 5 => send 8 to ag
+        | otherwise => send 16 to ag
+
+fn :: main => ()
+      main =
+        ag = agent total 0
+        send 1 to ag
+        _ = send 2 to ag
+        send 4 to ag -> ()
+        told ag 6
+        told ag 1
+        echo (agent state ag)

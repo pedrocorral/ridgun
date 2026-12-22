@@ -1,0 +1,47 @@
+-- @tests TS-COMP-009
+-- aspect: result, neighbours, targets
+-- case: a reply stays in its place: `receive from` it twice and `try receive from` it after give the same value, for a number, a real, a text and a list; and a tensor taken and written leaves the one in the place as it came
+-- source: FR-COMP-009 point 3, AC-13; ADR-0041
+-- expect-output:
+--   6 6 (Some 6)
+--   2.5 2.5 (Some 2.5)
+--   n3 n3 (Some n3)
+--   [3, 3] [3, 3] (Some [3, 3])
+--   3 100 3
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: halves Int => Real
+      halves n =  2.5
+
+fn :: named Int => String
+      named n =  "n{n}"
+
+fn :: pair Int => [Int]
+      pair n =  [n, n]
+
+fn :: filled Int => Tensor[Int * 2]
+      filled n =  Tensor[Int * 2] with n
+
+fn :: shown (Reply A) => ()
+      shown r =  echo (receive from r) (receive from r) (try receive from r)
+
+fn :: main => ()
+      main =
+        a = agent twice
+        r = send 3 to a
+        echo (receive from r) (receive from r) (try receive from r)
+        h = agent halves
+        shown (send 3 to h)
+        s = agent named
+        shown (send 3 to s)
+        l = agent pair
+        shown (send 3 to l)
+        t = agent filled
+        p = send 3 to t
+        first = receive from p
+        was = first_(0)
+        first_(0) = 100
+        again = receive from p
+        echo was first_(0) again_(0)

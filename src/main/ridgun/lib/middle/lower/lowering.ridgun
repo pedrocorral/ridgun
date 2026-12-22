@@ -47,8 +47,10 @@ type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], word
 type LEnv = le_rows: Rows, le_signed: Signed, le_catalog: Catalog, le_records: KeyMap Int (Sym, [Sym]), le_words: WordsHeld, le_waits: KeyMap Int Bool, le_fn: TFn, le_unit: MName, le_held: KeyMap Int MAtom, le_path: [Int], le_back: Crossing
 
 -- Where the value of a node goes: returned, given to a join with the `mut` locals it carries, or
--- handed to the code that follows, with the locals as they stand there.
-type Goes = KRet | KJump Label [Int] | KBind (MAtom LEnv => MBody)
+-- handed to the code that follows, with the locals as they stand there. Nothing may take it (a line of
+-- its own, `_ = e`): then the code that follows is handed the locals alone (`KLeft`), and a join is
+-- given the `mut` locals alone (`KPass`), so no node makes a value for a place that does not read it.
+type Goes = KRet | KJump Label [Int] | KBind (MAtom LEnv => MBody) | KLeft (LEnv => MBody) | KPass Label [Int]
 
 -- What a node is, for its lowering (13 §2).
 type NodeForm = NodeAtom MAtom | NodeValue [TExpr] | NodeSeq TExpr TExpr | NodeBind TPat TExpr TExpr | NodeAssign Local TExpr TExpr | NodeChoice [TExpr] [TArm] | NodeDecided TExpr TExpr Bool | NodePar [TBind] TExpr | NodeScope ScopeKind TExpr TExpr | NodeUnread
@@ -714,14 +716,34 @@ fn :: lower node TExpr Goes LEnv => MBody
       lower node e k env =  (node class env e) ->
         | NodeAtom a => deliver k (Use a) e env
         | NodeValue parts => parts in order parts env (atoms ev => opened parts atoms [] ev (xs ew => packed e xs ew (ys ex => defaulted e ys ex (zs ey => crossed e zs ey (cs ez => waits given e cs ez (ws ew => library tupled e ws ew (ls el => kept read e ls el (fz => delivered k e ls fz))))))))
-        | NodeSeq a b => lower node a (KBind (done ev => lower node b k ev)) env
-        | NodeBind p a b => lower node a (KBind (v ev => pattern bound (tx_id a) p v (ew => lower node b k ew) ev)) env
+        | NodeSeq a b => lower node a (KLeft (ev => lower node b k ev)) env
+        | NodeBind p a b => lower node a (bound by p (tx_id a) (ew => lower node b k ew)) env
         | NodeAssign l a b => lower node a (KBind (v ev => lower node b k (set held ev l v))) env
         | NodeChoice es arms => parts in order es env (atoms ev => lower match e atoms arms k ev)
         | NodeDecided a b z => lower node a (KBind (v ev => decided code e v b z k ev)) env
         | NodePar binds result => par groups e 0 (par layers binds) result k env
         | NodeScope kind arg body => lower node arg (KBind (a ev => quota code e kind a body k ev)) env
         | NodeUnread => deliver k (Unlowered "a node stage 5 could not type reached the lowering") e env
+
+-- Where the value of node n goes that pattern p takes before the code `rest`: nowhere, when the pattern
+-- is `_`.
+fn :: bound by TPat Int (LEnv => MBody) => Goes
+      bound by p n rest =
+        | takes nothing p => KLeft rest
+        | otherwise => KBind (v ev => pattern bound n p v rest ev)
+
+fn :: takes nothing TPat => Bool
+      takes nothing p =  (tp_is p) ->
+        | TPWild => True
+        | TPBind _ => False
+        | TPLit _ => False
+        | TPCtor _ _ _ => False
+        | TPTuple _ => False
+        | TPCons _ _ => False
+        | TPEmpty => False
+        | TPAs _ _ => False
+        | TPTensor _ _ => False
+        | TPError => False
 
 -- The parts in the order they run, each handed the rest; then the rest of all.
 fn :: parts in order [TExpr] LEnv ([MAtom] LEnv => MBody) => MBody
@@ -776,24 +798,20 @@ fn :: waits word Bool => Int
 
 -- ── A row the runtime library carries (06) ──
 -- The call of the library that fits a call of a row: as many operands as it takes (more with
--- `lc_rest`), a first operand of its kind. One fits, or none and the row's entry carries the call.
+-- `lc_rest`), operands it suits. One fits, or none and the row's entry carries the call.
 fn :: library chosen Rows [Type] Int [LibraryCall] => Maybe LibraryCall
       library chosen r ts n cs =  (cs filter (c => library fits r ts n c)) ->
         | (c:[]) => Some c
         | others => Nothing
 
 fn :: library fits Rows [Type] Int LibraryCall => Bool
-      library fits r ts n c =  (n == lc_operands c or (lc_rest c and n > lc_operands c)) and first fits r (lc_first c) ts
+      library fits r ts n c =  (n == lc_operands c or (lc_rest c and n > lc_operands c)) and operands suit r (lc_suits c) ts
 
-fn :: first fits Rows FirstOperand [Type] => Bool
-      first fits _ AnyFirst _ =  True
-      first fits r k (t:_) =  operand fits r k t
-      first fits _ _ [] =  False
-
-fn :: operand fits Rows FirstOperand Type => Bool
-      operand fits _ AnyFirst _ =  True
-      operand fits r (FirstNamed w) t =  named type r w t
-      operand fits _ FirstFn t =  fun type t
+fn :: operands suit Rows Suits [Type] => Bool
+      operands suit r s ts =  s ->
+        | SuitsAny => True
+        | SuitsType k w => list any (list take (list drop ts k) 1) (t => named type r w t)
+        | SuitsFn k => list any (list take (list drop ts k) 1) (t => fun type t)
 
 fn :: named type Rows String Type => Bool
       named type r w t =  t ->
@@ -1146,7 +1164,7 @@ fn :: taken apart Int [MAtom] [TPat] (LEnv => MBody) LEnv => MBody
 fn :: par groups TExpr Int [[TBind]] TExpr Goes LEnv => MBody
       par groups _ _ [] result k env =  lower node result k env
       par groups e i (bs:rest) result k env =  (bs) ->
-        | (b:[]) => lower node (tbind_value b) (KBind (v ev => pattern bound (tx_id (tbind_value b)) (tbind_pat b) v (ew => par groups e (i + 1) rest result k ew) ev)) env
+        | (b:[]) => lower node (tbind_value b) (bound by (tbind_pat b) (tx_id (tbind_value b)) (ew => par groups e (i + 1) rest result k ew)) env
         | otherwise => run together e bs i (ev => par groups e (i + 1) rest result k ev) env
 
 -- Line q of a group run together: the part q of the tuple of the results.
@@ -1190,6 +1208,7 @@ fn :: quota left TExpr ScopeKind MCallee MAtom MAtom Goes LEnv => MBody
           | Nothing => deliver k (Call exit [a, v]) e env
           | Some (kept, over) => (ctor named env (tx_ty e) kept, ctor named env (tx_ty e) over, k) ->
             | (Some c, Some d, KBind rest) => Join (pathed (le_path env) (ExitOf n)) [(OfNode n, Counted)] (rest (Var (OfNode n)) env) (quota choice n exit a v c d (KJump (pathed (le_path env) (ExitOf n)) []) env)
+            | (Some c, Some d, KLeft rest) => Join (pathed (le_path env) (ExitOf n)) [] (rest env) (quota choice n exit a v c d (KPass (pathed (le_path env) (ExitOf n)) []) env)
             | (Some c, Some d, _) => quota choice n exit a v c d k env
             | otherwise => unlowered at n "the value of a quota has no constructors named {kept} and {over}" (deliver k (Call exit [a, v]) e env)
 
@@ -1202,6 +1221,12 @@ fn :: goes with Goes MAtom LEnv => MBody
         | KRet => Ret x
         | KJump l muts => Jump l ([x] :: (muts map (m => held atom env (Local m))))
         | KBind rest => rest x env
+        | KLeft rest => rest env
+        | KPass l muts => left at l muts env
+
+-- A join whose code takes no value of the node that ends there: it is given the `mut` locals alone.
+fn :: left at Label [Int] LEnv => MBody
+      left at l muts env =  Jump l (muts map (m => held atom env (Local m)))
 
 -- The constructor of a type of that name.
 fn :: ctor named LEnv Type String => Maybe Sym
@@ -1233,6 +1258,10 @@ fn :: deliver Goes MRhs TExpr LEnv => MBody
         | (KJump l muts, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (Jump l ([Var (node place e)] :: (muts map (m => held atom env (Local m)))))
         | (KBind rest, Use a) => rest a env
         | (KBind rest, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (rest (Var (node place e)) env)
+        | (KLeft rest, Use _) => rest env
+        | (KLeft rest, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (rest env)
+        | (KPass l muts, Use _) => left at l muts env
+        | (KPass l muts, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (left at l muts env)
 
 -- A node's value from its atoms. A function value is given as many arguments as its type has
 -- parameters, so its code takes them all (07, layout): fewer make the function value of the node
@@ -1240,12 +1269,62 @@ fn :: deliver Goes MRhs TExpr LEnv => MBody
 -- more apply the function to as many as its type takes, then its result to the rest. A type with no
 -- parameter is applied to the one value of unit: it is given none.
 fn :: delivered Goes TExpr [MAtom] LEnv => MBody
-      delivered k e xs env =  (tx_is e, xs) ->
+      delivered k e xs env =  (left on k, left call env e xs) ->
+        | (Some on, Some rhs) => Let Unread WordUnit rhs (on env)
+        | otherwise => value delivered k e xs env
+
+-- The code that follows a node whose value nothing takes; none for a value something takes.
+fn :: left on Goes => Maybe (LEnv => MBody)
+      left on k =  k ->
+        | KLeft rest => Some rest
+        | KPass l muts => Some (ev => left at l muts ev)
+        | KRet => Nothing
+        | KJump _ _ => Nothing
+        | KBind _ => Nothing
+
+-- The call of the runtime library that does what node e does and gives nothing, for a row that has
+-- one (`lc_left`).
+fn :: left call LEnv TExpr [MAtom] => Maybe MRhs
+      left call env e xs =  (tx_is e) ->
+        | TECall s _ args => (row of call env s) ->
+          | Some k => left of row env (args map (x => tx_ty x)) xs (library chosen (le_rows env) (args map (x => tx_ty x)) (list len xs) (row library calls k))
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+fn :: left of row LEnv [Type] [MAtom] (Maybe LibraryCall) => Maybe MRhs
+      left of row env ts xs called =  called ->
+        | Some c => (lc_left c) ->
+          | Some words => Some (library rhs env (c with lc_fn = words) ts xs)
+          | Nothing => Nothing
+        | Nothing => Nothing
+
+-- A reply read in its place, which keeps it: a value of its own in its mutable parts, by its type
+-- (ADR-0041 point 3). The runtime library moves what it reads (`lowers library`).
+fn :: own value LEnv Sym [TExpr] TExpr NodeMade => NodeMade
+      own value env s args e nm =  (reads reply place env s args, crossing way env (tx_ty e)) ->
+        | (True, w) and w > 0 =>
+          read = OfStep (tx_id e) ((list len args) + 3)
+          NodeMade ((nm_before nm) :: [(read, Counted, nm_rhs nm)]) (Call (Entry (own number ValueCopied)) [Var read, Num w])
+        | otherwise => nm
+
+fn :: reads reply place LEnv Sym [TExpr] => Bool
+      reads reply place env s (x:_) =  (row of call env s) ->
+        | Some k => not (lowers library env) and named type (le_rows env) reply type word (tx_ty x) and reads place row (registry row k)
+        | Nothing => False
+      reads reply place _ _ [] =  False
+
+fn :: reads place row (Maybe Builtin) => Bool
+      reads place row b =  b ->
+        | Some r => list contains (place rows) (bi_name r)
+        | Nothing => False
+
+fn :: value delivered Goes TExpr [MAtom] LEnv => MBody
+      value delivered k e xs env =  (tx_is e, xs) ->
         | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
         | (TECall s is args, _) => (operation of env s (list len xs), row on lanes env s) ->
           | (Some g, _) => operation delivered k e (name for types env (OfSym s) is) g xs env
           | (Nothing, Some (r, w)) => lanes delivered k e r w args xs env
-          | (Nothing, Nothing) => made delivered k (rhs of env e xs) e env
+          | (Nothing, Nothing) => made delivered k (own value env s args e (rhs of env e xs)) e env
         | otherwise => made delivered k (rhs of env e xs) e env
 
 -- What a node makes: what is asked of the shapes of its tensors before it, each a place, its type
@@ -2373,8 +2452,8 @@ fn :: region type LEnv Type => [Type]
 -- tensor of the axes given whole.
 fn :: map called Int [String] Bool => LibraryCall
       map called k words parts =
-        | parts => LibraryCall k AnyFirst False (["ptm"] :: words :: ["of", "parts"])
-        | otherwise => LibraryCall k AnyFirst False (["ptm"] :: words)
+        | parts => LibraryCall k SuitsAny False (["ptm"] :: words :: ["of", "parts"]) Nothing
+        | otherwise => LibraryCall k SuitsAny False (["ptm"] :: words) Nothing
 
 -- A map that writes where its values lie: the results, or, when its function gives unit, the value
 -- it was given (which the function changes where it lies).
@@ -2971,11 +3050,24 @@ fn :: choice code Int Type [MAtom] [TArm] Goes LEnv => MBody
         | KBind rest =>
           muts = set in arms arms
           exit = pathed (le_path env) (ExitOf n)
-          params = [(OfNode n, held as (le_words env) ty)] :: (muts map (m => (OfJoin n m, place held as env (InLocal m))))
-          after = rest (Var (OfNode n)) (muts fold (ev m => set held ev (Local m) (Var (OfJoin n m))) env)
+          params = [(OfNode n, held as (le_words env) ty)] :: (joined muts n env muts)
+          after = rest (Var (OfNode n)) (joined held n env muts)
           Join exit params after (with values n atoms arms (KJump exit muts) env)
+        | KLeft rest =>
+          muts = set in arms arms
+          exit = pathed (le_path env) (ExitOf n)
+          Join exit (joined muts n env muts) (rest (joined held n env muts)) (with values n atoms arms (KPass exit muts) env)
         | KJump l muts => with values n atoms arms (KJump l muts) env
+        | KPass l muts => with values n atoms arms (KPass l muts) env
         | KRet => with values n atoms arms KRet env
+
+-- The `mut` locals set in the arms of a choice at node n, as the parameters of the join after it, and
+-- as what its code holds them as.
+fn :: joined muts Int LEnv [Int] => [(MPlace, MType)]
+      joined muts n env muts =  muts map (m => (OfJoin n m, place held as env (InLocal m)))
+
+fn :: joined held Int LEnv [Int] => LEnv
+      joined held n env muts =  muts fold (ev m => set held ev (Local m) (Var (OfJoin n m))) env
 
 -- The left operand v of an operation it may decide alone, `z` the value that decides: v is the
 -- value when it is z, else the right operand b is. The code after is made once, as a join, when
@@ -2986,10 +3078,16 @@ fn :: decided code TExpr MAtom TExpr Bool Goes LEnv => MBody
           n = tx_id e
           muts = (t sites b (x => set local x)) fold (acc l => once acc l) []
           exit = pathed (le_path env) (ExitOf n)
-          params = [(OfNode n, held as (le_words env) (tx_ty e))] :: (muts map (m => (OfJoin n m, place held as env (InLocal m))))
-          after = rest (Var (OfNode n)) (muts fold (ev m => set held ev (Local m) (Var (OfJoin n m))) env)
+          params = [(OfNode n, held as (le_words env) (tx_ty e))] :: (joined muts n env muts)
+          after = rest (Var (OfNode n)) (joined held n env muts)
           Join exit params after (decided arms v b z (KJump exit muts) env)
+        | KLeft rest =>
+          n = tx_id e
+          muts = (t sites b (x => set local x)) fold (acc l => once acc l) []
+          exit = pathed (le_path env) (ExitOf n)
+          Join exit (joined muts n env muts) (rest (joined held n env muts)) (decided arms v b z (KPass exit muts) env)
         | KJump l muts => decided arms v b z (KJump l muts) env
+        | KPass l muts => decided arms v b z (KPass l muts) env
         | KRet => decided arms v b z KRet env
 
 fn :: decided arms MAtom TExpr Bool Goes LEnv => MBody

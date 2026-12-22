@@ -1,0 +1,39 @@
+-- @tests TS-COMP-009
+-- aspect: result, context
+-- case: two lines of parallel work each send 1 000 different messages to one agent, keep the places in a list and take each reply: every reply is that of its own message
+-- source: FR-COMP-009 points 2 and 3, AC-8
+-- expect-output:
+--   0 0
+--   2000
+
+fn :: counted Int Int => Int Int
+      counted n m =  (n + 1, m * 3)
+
+fn :: line (Agent Int Int) Int => Int
+      line ag from =
+        sent = (numbers from 1000) map (m => (m, send m to ag))
+        sent fold (bad mr => bad + (wrong (first mr) (receive from (second mr)))) 0
+
+fn :: numbers Int Int => [Int]
+      numbers from n =
+        | n == 0 => []
+        | otherwise => [from] :: (numbers (from + 1) (n - 1))
+
+fn :: first (Int, Reply Int) => Int
+      first (m, _) =  m
+
+fn :: second (Int, Reply Int) => Reply Int
+      second (_, r) =  r
+
+fn :: wrong Int Int => Int
+      wrong m r =
+        | r == m * 3 => 0
+        | otherwise => 1
+
+fn :: main => ()
+      main =
+        ag = agent counted 0
+        || line ag 1 -> a
+        || line ag 5000 -> b
+        echo a b
+        echo (agent state ag)

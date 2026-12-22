@@ -1,12 +1,13 @@
 -- @tests TS-COMP-009
--- case: try receive gives None when nothing is queued and Some r once ready; stop ends the agent (agent alive: True → False)
+-- case: `try receive from` a place gives `Some r` once its reply has come, as often as it is asked; the place of a message a stopped agent did not handle gives `Nothing`; a stop ends the agent (`agent alive`: True, then False)
 -- source: FR-COMP-009 §3-§4 and AC-3
 -- expect-output:
---   -1
 --   36
---   -1
+--   36
 --   True
 --   False
+--   -1
+--   36
 
 
 fn :: unwrap (Maybe Int) => Int
@@ -23,10 +24,12 @@ fn :: bool text Bool => String
 fn :: main => ()
       main =
         sq = agent (square)
-        echo (int to str (unwrap (try receive from sq)))
-        send 6 to sq
-        echo (int to str (receive from sq))
-        echo (int to str (unwrap (try receive from sq)))
+        six = send 6 to sq
+        echo (int to str (receive from six))
+        echo (int to str (unwrap (try receive from six)))
         echo (bool text (agent alive sq))
         stop sq
         echo (bool text (agent alive sq))
+        late = send 7 to sq
+        echo (int to str (unwrap (try receive from late)))
+        echo (int to str (unwrap (try receive from six)))

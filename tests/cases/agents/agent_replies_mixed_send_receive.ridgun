@@ -1,5 +1,5 @@
--- case: 8 concurrent client agents sharing 1 stateful agent each get the replies to their own messages: an `ask` carries who asked, and its reply goes to that asker. The replies of `send` go to the replies of the agent in the order of the messages, whoever sent them (one mailbox, no table of threads, FINDINGS E393), so several senders that each want their own reply ask; up to 1.1.68.x this case sent and read `receive from`, and the runtime kept a table of the threads that sent
--- source: FR-COMP-009 points 2 and 7 (`ask` gives the reply of its message; several senders to one agent); docs/compiler/FINDINGS.md E393; FINDINGS E385
+-- case: 8 client agents at once share 1 agent with a state, and each is given the replies to its own messages; the replies of the clients themselves are taken from the places their sends gave, kept in a list
+-- source: FR-COMP-009 points 2, 3 and 7 (a reply reaches the place of its message and nothing else)
 -- @tests TS-COMP-009
 -- expect-output:
 --   wrong answers: 0
@@ -23,7 +23,8 @@ fn :: client Req => Int
 fn :: ask many (Agent Int Int) Int Int Int => Int
       ask many _    _  0 bad =  bad
       ask many conn id n bad =
-        r = ask (id * 100000 + n) to conn
+        sent = send (id * 100000 + n) to conn
+        r = receive from sent
         ask many conn id (n - 1) (bad + (wrong r id n) + (busy 50000 0))
 
 fn :: busy Int Int => Int
@@ -38,19 +39,19 @@ fn :: wrong Int Int Int => Int
 fn :: new client Int => Agent Req Int
       new client _ =  agent client
 
-fn :: send all [Agent Req Int] (Int => (Agent Int Int)) Int => ()
-      send all []     _ _ =  ()
+fn :: send all [Agent Req Int] (Int => (Agent Int Int)) Int => [Reply Int]
+      send all []     _ _ =  []
       send all (c:cs) f i =
-        send (Req (f i) (i + 0)) to c
-        send all cs f (i + 1)
+        r = send (Req (f i) (i + 0)) to c
+        [r] :: (send all cs f (i + 1))
 
-fn :: sum all [Agent Req Int] => Int
+fn :: sum all [Reply Int] => Int
       sum all []     =  0
-      sum all (c:cs) =  (receive from c) + (sum all cs)
+      sum all (r:rs) =  (receive from r) + (sum all rs)
 
 fn :: main => ()
       main =
         shared = agent conn step (St 0 0)
         cs = [1, 2, 3, 4, 5, 6, 7, 8] map new client
-        send all cs (_ => shared) 1
-        echo ("wrong answers: " + (int to str (sum all cs)))
+        rs = send all cs (_ => shared) 1
+        echo ("wrong answers: " + (int to str (sum all rs)))

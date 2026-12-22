@@ -16,6 +16,7 @@
 module :: strict
 
 import common.id
+import common.builtins
 import common.span
 import common.map
 import common.diag
@@ -287,10 +288,26 @@ fn :: as kept TExpr => [TExpr]
         | TEIndexed _ _ => []
         | TEError _ => []
 
+-- A call of a row with a form of its own for a value nothing takes (`lc_left`): a `send` whose reply
+-- nobody waits for says all it does as it is written (FR-COMP-009 point 2).
+fn :: left freely Rows TExpr => Bool
+      left freely r l =  (tx_is l) ->
+        | TECall s _ _ => (row carried by r s) ->
+          | ByLibrary cs => list any cs (c => (lc_left c) != Nothing)
+          | otherwise => False
+        | otherwise => False
+
+fn :: row carried by Rows Sym => Carried
+      row carried by r s =  (decl at r s) ->
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => bi_carried b
+        | Some _ => ByEntry
+        | Nothing => ByEntry
+
 fn :: dropped value Rows Facts (Type => String) String (Maybe Sym) TExpr => [Diag]
       dropped value r t said holder k l =
         | (tx_ty l) == TError => []
         | (tx_ty l) == TTuple [] => []
+        | left freely r l => []
         | list any (t sites l (e => acts here r t e)) (b => b) => [error at ErrType (tx_at l) holder "strict mode: {line said r k l} drops the value it gives ({said (tx_ty l)}): write `-> ()` after the call to say so"]
         | otherwise => []
 

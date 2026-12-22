@@ -138,8 +138,8 @@ In Ridgun, **qualsiasi funzione pura normale (`fn ::` o `op ::`) si trasforma di
 servi http (Sessione, String) => (Sessione, String)
 ...
 server = agent servi http sessione_iniziale
-send "GET /profilo" to server
-risposta = receive from server
+posto = send "GET /profilo" to server
+risposta = receive from posto
 stop server
 ```
 Ancora meglio: il compilatore **analizza a tempo di compilazione la profondità e il costo computazionale della funzione** sia in `agent` che in `||` e `||map`. Se la funzione è leggera, la esegue come un *green thread* istantaneo senza pagare il costo di riscaldare thread del sistema operativo; se è un calcolo pesante o ricorsivo profondo, la smista automaticamente in parallelo su thread reali del kernel (`SYS_clone`) distribuiti sui core della tua CPU.

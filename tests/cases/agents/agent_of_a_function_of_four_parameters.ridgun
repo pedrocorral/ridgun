@@ -15,8 +15,8 @@ fn :: add three Int Int Int => Int
 fn :: main => ()
       main =
         ag3 = agent (add three)
-        send (1, 2, 3) to ag3
-        echo (int to str (receive from ag3))
+        r3 = send (1, 2, 3) to ag3
+        echo (int to str (receive from r3))
         ag = agent (add four)
-        send (1, 2, 3, 4) to ag
-        echo (int to str (receive from ag))
+        r = send (1, 2, 3, 4) to ag
+        echo (int to str (receive from r))

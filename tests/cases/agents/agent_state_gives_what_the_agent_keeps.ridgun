@@ -21,15 +21,15 @@ fn :: count kept (Agent Int Int [Int]) => Int
 fn :: main => ()
       main =
         k = agent keep []
-        send 1 to k
+        first = send 1 to k
         send 2 to k
         s = agent state k
         echo (s :: [3])
         echo (count kept k)
-        echo (receive from k)
+        echo (receive from first)
         a = agent twice
-        send 4 to a
-        echo (receive from a)
+        four = send 4 to a
+        echo (receive from four)
         echo (agent state a)
         stop k
         stop a

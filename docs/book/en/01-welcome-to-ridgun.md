@@ -138,8 +138,8 @@ In Ridgun, **any ordinary pure function (`fn ::` or `op ::`) turns directly into
 serve http (Session, String) => (Session, String)
 ...
 server = agent serve http initial_session
-send "GET /profile" to server
-reply = receive from server
+place = send "GET /profile" to server
+reply = receive from place
 stop server
 ```
 Better yet: the compiler **statically analyzes function call depth and computational cost at compile time** across `agent`, `||`, and `||map`. If a function is lightweight, it executes as an instant *green-thread* step without paying OS thread warmup overhead; if it is a heavy or deeply recursive computation, it is automatically dispatched in parallel across real OS kernel threads (`SYS_clone`) over your CPU cores.

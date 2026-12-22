@@ -1,7 +1,7 @@
 -- @tests TS-COMP-009
 -- aspect: result, context, targets
 -- needs-threads
--- case: the arguments of `Agent M R` and `SinkAgent M S` reach every use: `try receive from` gives a `Maybe` of the reply (its `Some s` is a text for `str len`), `receive from` the reply, `agent state` of a sink agent its state (a list of the messages); `stop`, `agent alive` and `agent flush` take either kind (one signature for each); an agent passes through a parameter `Agent Int String`; on both targets
+-- case: the arguments of `Agent M R` and `SinkAgent M S` reach every use: `try receive from` gives a `Maybe` of the reply (its `Some s` is a text for `str len`), `receive from` the reply, `agent state` of a sink agent its state (a list of the messages); `stop`, `agent alive` and `agent flush` take either kind (one signature for each); a place passes through a parameter `Reply String`; on both targets
 -- source: ADR-0029 point 2 (TASK-0116 step 4, Agent and SinkAgent)
 -- expect-output:
 --   2
@@ -15,22 +15,22 @@ fn :: shout Int => String
 fn :: log step [Int] Int => [Int]
       log step acc msg =  acc :: [msg]
 
-fn :: waited (Agent Int String) Int => Int
-      waited ag tries =  (try receive from ag) ->
+fn :: waited (Reply String) Int => Int
+      waited r tries =  (try receive from r) ->
         | Some s => str len s
         | Nothing =>
           | tries <= 0 => 0 - 1
           | otherwise =>
             sys sleep ms 10
-            waited ag (tries - 1)
+            waited r (tries - 1)
 
 fn :: main => ()
       main =
         ag = agent shout
-        send 7 to ag
-        echo (waited ag 200)
-        send 12 to ag
-        echo (str len (receive from ag))
+        seven = send 7 to ag
+        echo (waited seven 200)
+        twelve = send 12 to ag
+        echo (str len (receive from twelve))
         s = agent sink (log step) [], mailbox 128 drop
         send 5 to s
         send 6 to s

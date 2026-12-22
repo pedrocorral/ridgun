@@ -1,0 +1,30 @@
+-- @tests TS-COMP-009
+-- aspect: memory, speed
+-- case: a million `send` lines of their own to an agent that gives replies make no place: no reply piles up, the blocks alive at the end are those of the start, and the memory in use does not grow with the sends
+-- source: FR-COMP-009 point 2, AC-9
+-- expect-output:
+--   1000000
+--   True
+-- max-ms: 60000
+-- max-rss-mb: 200
+
+fn :: tally Int Int => Int [Int]
+      tally n m =  (n + 1, [m, n])
+
+fn :: poured (Agent Int [Int] Int) Int => ()
+      poured ag n =
+        | n == 0 => ()
+        | otherwise =>
+          send n to ag
+          agent flush ag
+          poured ag (n - 1)
+
+fn :: main => ()
+      main =
+        ag = agent tally 0
+        poured ag 10
+        before = cmm live blocks
+        poured ag 999990
+        after = cmm live blocks
+        echo (agent state ag)
+        echo (after <= before)

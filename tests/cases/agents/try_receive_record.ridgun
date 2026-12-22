@@ -2,6 +2,7 @@
 -- case: try receive returns Some r also when the agent's response is a record
 -- source: FR-COMP-009 §3 (try receive from returns Some r when a response is ready, for any response type R);
 --   Solstice register RG-063 (records couldn't come back through try receive), fixed by the compiler team's TASK-0024
+-- needs-threads
 -- expect-output:
 --   none yet
 --   3 6
@@ -9,18 +10,20 @@
 type Point = px: Int, py: Int
 
 fn :: make point Int => Point
-      make point n =  Point n (n * 2)
+      make point n =
+        sys sleep ms 100
+        Point n (n * 2)
 
-fn :: wait for (Agent Int Point) Int => String
-      wait for ag tries =  wait result ag tries (try receive from ag)
+fn :: wait for (Reply Point) Int => String
+      wait for r tries =  wait result r tries (try receive from r)
 
-fn :: wait result (Agent Int Point) Int (Maybe Point) => String
+fn :: wait result (Reply Point) Int (Maybe Point) => String
       wait result _  _     (Some p) =  (int to str (px p)) + " " + (int to str (py p))
-      wait result ag tries Nothing =
+      wait result r tries Nothing =
         | tries <= 0 => "no answer after 2 s"
         | otherwise  =>
             sys sleep ms 10
-            wait for ag (tries - 1)
+            wait for r (tries - 1)
 
 fn :: describe (Maybe Point) => String
       describe (Some _) =  "already there"
@@ -29,6 +32,6 @@ fn :: describe (Maybe Point) => String
 fn :: main => ()
       main =
         ag = agent (make point)
-        echo (describe (try receive from ag))
-        send 3 to ag
-        echo (wait for ag 200)
+        r = send 3 to ag
+        echo (describe (try receive from r))
+        echo (wait for r 200)

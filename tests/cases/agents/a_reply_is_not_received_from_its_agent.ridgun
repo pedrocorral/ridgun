@@ -1,0 +1,14 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- case: `receive from` an agent does not build, and the message shows how a reply is taken
+-- source: FR-COMP-009 point 3, AC-11
+-- expect-build-error: main.ridgun:14:15 in function 'main': no declaration of this name takes Agent Int Int ()
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: main => ()
+      main =
+        ag = agent twice
+        send 3 to ag
+        echo (receive from ag)

@@ -691,8 +691,8 @@ fn :: main => ()
         assert equals masked_pkt "200:OK"
         -- Agent stage in pipeline + explicit unit discard (-> ())
         ag_pipe = agent (pipe agent worker) 100
-        [5, 10, 15] -> sum int list -> send to ag_pipe
-        receive from ag_pipe -> ag_first
+        [5, 10, 15] -> sum int list -> send to ag_pipe -> ag_sent
+        receive from ag_sent -> ag_first
         assert equals ag_first 130
         [1, 2, 3, 4] -> sum int list -> ask to ag_pipe -> ag_total
         stop ag_pipe
@@ -749,11 +749,11 @@ fn :: main => ()
         sw1 = agent (shared chan worker)
         sw2 = agent (shared chan worker)
         sw3 = agent (shared chan worker)
-        send shared_ch 1 to sw1
-        send shared_ch 2 to sw2
-        send shared_ch 3 to sw3
+        sr1 = send shared_ch 1 to sw1
+        sr2 = send shared_ch 2 to sw2
+        sr3 = send shared_ch 3 to sw3
         sc_sum = (receive number shared_ch) + (receive number shared_ch) + (receive number shared_ch)
-        sw_sum = (receive from sw1) + (receive from sw2) + (receive from sw3)
+        sw_sum = (receive from sr1) + (receive from sr2) + (receive from sr3)
         stop sw1
         stop sw2
         stop sw3

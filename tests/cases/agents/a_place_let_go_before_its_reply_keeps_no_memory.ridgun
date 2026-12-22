@@ -1,0 +1,43 @@
+-- @tests TS-COMP-009
+-- aspect: memory, neighbours
+-- needs-threads
+-- case: the place of a message is let go while its step runs: the step ends, its reply is let go with the place and no block stays; the same for a place nobody ever took a reply from
+-- source: FR-COMP-009 point 2, AC-10
+-- expect-output:
+--   0
+--   8
+--   True
+
+fn :: slow Int Int => Int [String]
+      slow n m =
+        sys sleep ms 10 -> ()
+        (n + 1, ["reply {m}", "of {n}"])
+
+fn :: let go (Agent Int [String] Int) Int => Int
+      let go ag m =
+        r = send m to ag
+        seen (try receive from r) m
+
+fn :: seen (Maybe [String]) Int => Int
+      seen (Some xs) m =  m + (list len xs)
+      seen Nothing m =  m
+
+fn :: main => ()
+      main =
+        ag = agent slow 0
+        (let go ag 1) -> ()
+        agent flush ag
+        before = cmm live blocks
+        ([2, 3, 4, 5] map (m => let go ag m)) -> ()
+        unread = send 6 to ag
+        agent flush ag
+        echo (kept unread)
+        agent flush ag
+        (let go ag 7) -> ()
+        (let go ag 8) -> ()
+        agent flush ag
+        echo (agent state ag)
+        echo ((cmm live blocks) <= before + 12)
+
+fn :: kept (Reply [String]) => Int
+      kept _ =  0

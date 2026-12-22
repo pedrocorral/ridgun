@@ -1,0 +1,14 @@
+-- @tests TS-COMP-009
+-- aspect: errors, neighbours
+-- case: a send to a sink agent gives `()`: `receive from` it does not build
+-- source: FR-COMP-009 points 3 and 7
+-- expect-build-error: no declaration of this name takes ()
+
+fn :: shown Int => ()
+      shown n =  echo n
+
+fn :: main => ()
+      main =
+        s = agent sink shown
+        r = send 3 to s
+        echo (receive from r)

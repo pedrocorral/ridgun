@@ -1,10 +1,10 @@
 -- @tests TS-COMP-009
 -- aspect: errors, context
 -- needs-threads
--- case: two sinks ask an agent whose step sleeps 300 ms; 100 ms later the agent is stopped while one ask is in its step and the other waits in its mailbox: the stop lets the waiting one go and closes its box with the reason, so its asker wakes and the program stops with a text that names the stop, before the first step ends
+-- case: two sinks ask an agent whose step sleeps 300 ms; 100 ms later the agent is stopped while one ask is in its step and the other waits in its mailbox: the stop lets the waiting one go and closes its place with the reason, so its asker wakes and the program stops with a text that names the stop, before the first step ends
 -- source: FR-COMP-009 point 4 (a stop frees the messages that wait, at once, and closes the queues)
 -- expect-output:
---   runtime error: an agent was stopped (stop) while an ask waited for its reply
+--   runtime error: an agent was stopped (stop) before it handled this message: no reply will come
 -- expect-exit: 1
 -- max-ms: 1500
 

@@ -22,10 +22,10 @@ fn :: hit Counter String => Counter String
 fn :: main => ()
       main =
         acc = agent (add visit) 10
-        send 5 to acc
-        echo (int to str (receive from acc))
-        send 7 to acc
-        echo (int to str (receive from acc))
+        five = send 5 to acc
+        echo (int to str (receive from five))
+        seven = send 7 to acc
+        echo (int to str (receive from seven))
         echo (int to str (ask acc 8))
         echo (int to str (ask 12 to acc))
         stop acc
