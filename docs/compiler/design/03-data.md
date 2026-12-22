@@ -165,6 +165,14 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   One variable is not erased: the one that stands for the element kind of a tensor. The kind
   decides the code of every read and write, so the type of a tensor in M holds its kind, or that
   variable of the function, until a copy made for the kind puts the kind in its place (16, R17).
+- A `Prim` names one row of the table of operations, and a row is one operation on operands of
+  one type: `+` on two Ints, on two Reals and on two texts are three rows. Stage 5 chooses the
+  row as it chooses any overloaded function (05, `Choose`) and writes it on the node; stage 7
+  copies it. So no stage after T, and no code of the program, asks a value which operation it
+  is given. One row of each operator takes operands of any type, for a place whose type is a
+  variable of the function; that row alone asks at run time. `MType` says how a value lies and
+  whether it counts, never which operation a row is (FINDINGS E619: one row for every counted
+  value made each `+`, `==` and `<` on texts and on Reals ask what its operands were).
 - Memory operations exist only here and are written by one pass (`middle/opt/own`).
 
 ## 8. L — machine words (`back/lir/lir`)

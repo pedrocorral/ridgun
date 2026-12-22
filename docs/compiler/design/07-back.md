@@ -17,6 +17,26 @@ generated from it, so the two cannot differ. No back end and no other stage writ
 numbers (today they are in `elf64.ridgun`, again as literals in `llvm.ridgun`, and again in the
 ARM64 stubs with another layout).
 
+**A numeric tensor has one form, whatever its elements** (the design session, 2026-12-22, FINDINGS
+E624). A tensor is a block that holds the address of its data and then the size of each of its
+axes, a word each; the number of its axes is the size of that block. The data is a counted block
+of its own: the elements side by side, each as wide as its kind, and nothing else. Several
+tensors may hold one data block. A tensor given where a type writes other axes over the same
+elements (FR-COMP-034 point 13: one axis given as rows) is a new tensor with those axes on the
+same data, made once where the value is given, with no element copied; after the check a value
+has the shape its type writes, and every read and write of it follows from that.
+- A size is one load from the tensor, the same for every kind. No read tests which form a tensor
+  has, because there is one.
+- A write in place asks two things: the tensor has one holder, and its data has one holder. The
+  second is one load more; it is made once, before the loop (16, R14). Data with two holders is
+  copied before the write, as any value with two holders is.
+- The blocks that two reads or writes are said to be apart of (`Reach`, 03 §8) are data blocks.
+- Why not the form before: the kinds of 1, 2 and 4 bytes held their axes in front of their
+  elements, and the other kinds held them in a vector of their own. That is two forms for one
+  thing (law 4), a test at the reads, and data that could not be seen with two shapes without a
+  copy that the requirement forbids. Why the sizes lie in the tensor and not in a vector of their
+  own: one block less for each tensor and one load less for each size.
+
 ## The runtime interface (`back/runtime/entries`)
 One table, one row for each entry of the runtime:
 `name | operands: [Kind] | result: Maybe Kind | may wait | may allocate | fresh`, with `Kind = Word | Ptr |
