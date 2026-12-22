@@ -197,9 +197,21 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
     through a function of any type uses no stack, as today.
   - Stage 7 writes each crossing, and nothing else does: the row `real held` (the 64 bits into
     a new number block) where a real goes into a place of the second kind, the row `real read`
-    where it comes out. One more crossing: a function value given to an entry of the runtime
-    that calls it with values (the row of the entry says so) is given as a function value that
-    reads its arguments and holds its result, made once for the function.
+    where it comes out. A function value is never changed when it goes into data or comes out.
+  - One kind of call does not know the type of what it calls, and no copy can tell it: a call
+    of a function value taken out of a type written with a parameter left out (`run Job`, with
+    `type Job A = Job (A => Int) A`: the build of `run` cannot know `A`). There the data says
+    it, as a tensor says what it holds: a function value says, for each of its parameters and
+    for its result, whether it is a real (07). Such a call asks it for each place whose type it
+    does not know: an argument it holds as a value is read into its 64 bits where the function
+    takes a real, and a result is held in a block where the function gives a real. A place whose
+    type is written (`A => Real`) is not asked. Every other call of the program asks nothing.
+    A result of a type left out cannot be what the caller gives back, since that type cannot
+    be written; so no call in the last place is lost here either.
+  - Not chosen for that call: a second entry of each function that takes and gives values
+    (with `A => Real` the result written as a real would be read after the call, and the call
+    in the last place lost; and each function would carry a second body); refusing such
+    programs (they run today).
   - Stage 8 removes a `real read` of a `real held`, and the block with it.
   - The verifier of M refuses a real given where a value is asked, and a value given where a
     real is asked. A crossing left out is an internal error with its place, never a number read

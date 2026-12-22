@@ -58,6 +58,10 @@ Not chosen: the reals after the other parts with their count in the header (the 
 here). It writes on every block a fact of the constructor, takes bits of the header and so
 puts two new limits on programs, and loses the declared order, which the text and the order of
 a value need: a second table would then undo the first.
+A function says, in the same way, for each of its parameters and for its result whether it is
+a real: constant data of the function, which a function value reaches with one load; no block
+of a function value grows for it. It is read only by a call that does not know the type of the
+function it calls (03 section 7), and by nothing else.
 In L a real is a word. The rows of the selection table for the arithmetic of reals are the ones
 a `Loop` over reals already uses: there is one set of them, inside a loop and outside. Which
 register holds a real is the choice of the generator.
