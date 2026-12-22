@@ -1,10 +1,14 @@
 -- @tests TS-COMP-005
 -- aspect: context, result
--- case: a local named `channel` or `mailbox` is a value of the program: up to 1.1.29 the bare words were kept as aliases of `new channel` and `new mailbox` in the tables of the compiler (in no case and not in docs/lang/spec.md), and the check of agents took a variable `channel` for a channel; the registry has `new channel` and `new mailbox` only
--- source: ADR-0033 rule 1; TASK-0118
+-- case: `channel`, `new` and `through` are words like any other now that the language has no channel: a local named `channel`, and a function `new channel` of the program, are read as what they are
+-- source: FR-COMP-009 point 5, AC-15; ADR-0033 rule 1
 -- expect-output:
 --   12
 --   5
+--   8
+
+fn :: new channel Int => Int
+      new channel n =  n + 1
 
 fn :: main => ()
       main =
@@ -12,3 +16,4 @@ fn :: main => ()
         mailbox = 5
         echo (channel + mailbox)
         echo mailbox
+        echo (new channel channel)

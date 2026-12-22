@@ -15,7 +15,7 @@
 ;   4  Constructor: [4 | parts << 8 | place << 32][address of the text of its name][part 0] ...
 ;   5  Tensor: [5 | axes << 8 | kind << 32][address of its data][size of each axis] (tensor.ll)
 ;   6  Function value: [6 | captured << 8 | parameters waited << 32][code][captured 0] ...
-;   7  Job handle (agents.ll), 8 channel (agents.ll): [kind][w1][w2]
+;   7  Job handle (agents.ll), 8 queue (agents.ll): [kind][w1][w2]
 ; A vector header is four words {cap, data, len, rc}. cap = 0 with data /= 0
 ; means the data is not owned.
 ;
@@ -387,13 +387,13 @@ kids:
                                i64 5, label %tensor
                                i64 6, label %parts
                                i64 7, label %job
-                               i64 8, label %chan ]
+                               i64 8, label %queue ]
 vals:
   %vh = call i64 @rg_w1(i64 %v)
   call void @rg_vrelease(i64 %vh, i1 true)
   br label %free
-chan:
-  ; a channel: its queue, and the text it was closed with (0 while open)
+queue:
+  ; a queue: its items, and the text it was closed with (0 while open)
   %ch = call i64 @rg_w1(i64 %v)
   call void @rg_vrelease(i64 %ch, i1 true)
   %ta = add i64 %v, 40

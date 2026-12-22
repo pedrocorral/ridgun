@@ -442,10 +442,16 @@ fn :: e16 => Int
         b = same text (str join [signed text "x - 1", signed text "x-1", signed text "f x -1 y", signed text "- x", signed text "x - - 1", signed text "- 1"] "; ") "[x] - [1] = 1; [x] - [1] = 1; [f x -1 y] =; - [x] =; [x] - - [1] = 1; - [1] = 1" "e16 a minus that touches the operand before it, or not the number after it, is the operator; after an operand it does not touch, the number joins the run before it"
         a + b
 
+fn :: e18 => Int
+      e18 =
+        a = check ((str contains (removed name said ["send", "", "through"]) "; 'send through' is not in the language, which has no channel") and (str contains (removed name said ["new", "bounded", "channel", ""]) "; 'new bounded channel' is not") and (str contains (removed name said ["Channel"]) "'send v to ag'")) "a name a version removed is said with the form that is written now, its words in their order whatever stands between them"
+        b = check ((removed name said ["send", "", "to"]) == "" and (removed name said ["through", "send"]) == "" and (removed name said ["send"]) == "" and (removed name said []) == "") "words of no removed name, in another order or not all there say nothing"
+        a + b
+
 fn :: main => ()
       main =  (cli args) ->
         | (_:n:_) => echo "{operands of (value (join operators (many joined 0 (str to int n) []) (Span (File 1) 0 0)))}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18
           | fails == 0 => echo "[PASS] test reader"
           | otherwise => echo "[FAIL] test reader: {fails}"

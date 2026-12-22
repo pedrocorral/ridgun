@@ -7,7 +7,7 @@ Parallelism in Ridgun is not a library feature — it is the **execution model**
 The guiding principles:
 
 1. **Spawn is cheap.** Creating a green thread is as lightweight as calling a function. Thousands or millions of concurrent tasks are normal.
-2. **Share nothing.** Green threads do not share mutable state. Communication happens through message passing and typed channels.
+2. **Share nothing.** Green threads do not share mutable state. Communication happens through messages to agents; the language has no channel (FR-COMP-009 point 5).
 3. **Fail fast, fail isolated.** A crash in one green thread does not bring down others. Supervisors can monitor and restart failed threads.
 4. **The runtime is smarter than the programmer.** The scheduler decides how to map green threads to OS threads. Programmers express *what* to parallelize, not *how*.
 
@@ -48,7 +48,7 @@ A **green thread** (also called a "process" in Erlang terminology) is Ridgun's u
 States:
 - **READY** — Runnable, waiting to be picked up by a worker thread.
 - **RUNNING** — Currently executing on a worker thread.
-- **WAITING** — Blocked on a `RECV` (mailbox empty) or `CHAN_RECV` (channel empty). Does **not** block the underlying OS thread.
+- **WAITING** — Blocked on a `RECV` (mailbox empty) or on the place of a reply that has not come. Does **not** block the underlying OS thread.
 - **DONE** — Completed execution. Result is available to the parent via `AWAIT`.
 
 ## M:N Threading Model
@@ -119,7 +119,7 @@ This ensures no single green thread can starve others, even in tight loops. It m
 
 Additional yield points:
 - `RECV` on an empty mailbox → thread moves to WAITING.
-- `CHAN_RECV` on an empty channel → thread moves to WAITING.
+- `receive from` a place without its reply → thread moves to WAITING.
 - `PY_CALL` → thread yields while Python executes (GIL-bound work doesn't block the scheduler).
 - `FFI_CALL` with blocking semantics → executed on a dedicated I/O thread pool.
 
@@ -140,23 +140,7 @@ Thread A                    Thread B
 
 - `SEND` is **non-blocking** — it enqueues the message and returns immediately.
 - `RECV` **blocks the green thread** (not the OS thread) until a message arrives.
-- Messages are **copied** (deep clone) to maintain isolation. For large data, use channels with ownership transfer.
-
-### Typed Channels
-
-For structured producer-consumer communication, Ridgun provides **typed channels**:
-
-```
-┌──────────┐    channel: Chan<i64>    ┌──────────┐
-│Producer A│ ──── CHAN_SEND(42) ─────▶│Consumer  │
-│Producer B│ ──── CHAN_SEND(99) ─────▶│          │
-└──────────┘                          └──────────┘
-```
-
-- Channels can be **bounded** (back-pressure) or **unbounded**.
-- Bounded channels cause `CHAN_SEND` to block when full — natural flow control.
-- Multiple producers and consumers are supported (MPMC).
-- Closing a channel signals all waiting consumers.
+- Messages are **copied** (deep clone) to maintain isolation.
 
 ## Supervision (Fault Tolerance)
 
@@ -175,7 +159,7 @@ This makes Ridgun programs **self-healing** by default. Crashes are expected and
 |---|---|---|---|---|
 | Lightweight threads | Green threads | Processes | Goroutines | Tasks |
 | Scheduling | Work-stealing | Reduction counting | Work-stealing | Work-stealing |
-| Communication | Mailboxes + Channels | Mailboxes | Channels | Channels |
+| Communication | Mailboxes | Mailboxes | Channels | Channels |
 | Preemption | Reduction counting | Reduction counting | Cooperative + sysmon | Cooperative |
 | Supervision | Yes (built-in) | Yes (OTP) | No (manual) | No (manual) |
 | Shared state | Forbidden | Forbidden | Allowed (mutex) | Allowed (Arc+Mutex) |
@@ -183,5 +167,5 @@ This makes Ridgun programs **self-healing** by default. Crashes are expected and
 
 Ridgun takes the strongest elements of each:
 - **Erlang's** isolation, mailboxes, supervision, and per-thread GC.
-- **Go's** work-stealing scheduler and channel semantics.
+- **Go's** work-stealing scheduler.
 - **Rust's** FFI capabilities and memory-efficient runtime.

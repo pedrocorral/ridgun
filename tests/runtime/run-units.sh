@@ -18,7 +18,7 @@
 #             run through wasm2c, and the builtins the target refuses), test lib and plugins
 #             (library bundles built and imported, and the commands of `stable`: new projects,
 #             dependencies, format, check, test, tasks and plugins), test parallel and tensors
-#             (parallel maps, agents and channels, tensors of rows and columns, regions; two agents
+#             (parallel maps, agents and their replies, tensors of rows and columns, regions; two agents
 #             that wait on pipes overlap), test core language (types, operators of several words,
 #             variadic parameters, agents and sinks, the drops of lists a branch chooses, and the
 #             compiler under test checking the file itself), test prelude (every function of the

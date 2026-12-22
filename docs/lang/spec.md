@@ -493,7 +493,7 @@ cube = Tensor[Int * 2 * 3 * 4] with 7
 
 - **Initial values.** An allocation without an initial value gives every element the default of its type: `0` for numbers, the character of code 0 for `Char`, `""` for `String`, `False` for `Bool`, `[]` for lists. Tuples, records and ADTs have no default, so `Tensor[Visit * n]` without `with` is a compile error. `Tensor[T * dims] with v` makes a tensor with every element equal to `v`, for any element type; `v` must have type `T`. A numeric tensor can have any number of dimensions; a tensor of non-numeric elements has one or two.
 - **Reads and writes.** `t_(i)` and `t_(i, j)` read and write an element in place in constant time. A tensor is passed to and returned from functions by reference. An index outside the shape (`i < 0` or `i >= d`) stops the program with `runtime error: tensor index out of range` on stderr and exit status 1, on every tensor; this includes row and column slices (`m_(r,)`, `m_(,c)`). A negative index does not count from the end.
-- **Sending tensors.** What crosses to another agent is copied in every part that is or holds mutable data, at any depth: a message sent to an agent (`send`, `ask`) or through a channel (`send ... through`), the initial state of an agent or a sink, what the step of a new agent captured, and the reply of an agent (also `agent state` of a sink). A tensor is copied wherever it is, in a list, a tuple, an ADT or a record, and what holds it is rebuilt; every other part is shared. Writes on one side never reach the other (ADR-0041; up to 1.1.52 a tensor inside a list, an ADT or a record in a message was a compile error).
+- **Sending tensors.** What crosses to another agent is copied in every part that is or holds mutable data, at any depth: a message sent to an agent (`send`, `ask`), the initial state of an agent or a sink, what the step of a new agent captured, and the reply of an agent (also `agent state` of a sink). A tensor is copied wherever it is, in a list, a tuple, an ADT or a record, and what holds it is rebuilt; every other part is shared. Writes on one side never reach the other (ADR-0041; up to 1.1.52 a tensor inside a list, an ADT or a record in a message was a compile error).
 - **Lists.** `tensor from list xs` copies a list into a one-dimensional tensor: a list of numbers gives a numeric tensor, any other list gives a tensor of its elements. `tensor to list t` copies a tensor into a list: a two-dimensional tensor of non-numeric elements gives a list of rows, a numeric tensor gives the list of all its elements in row order. Both run natively, without a Ridgun loop per element. A tensor literal (`Tensor [...]`) holds numbers only: all `Int` gives a `Tensor[Int]`, all `Real` a `Tensor[Real]`, and a literal that mixes `Int` and `Real` is a compile error (write `1.0`, not `1`).
 - **Showing and comparing.** `echo` shows a tensor of non-numeric elements as a list of its elements, and `==` compares the elements. `echo` and string interpolation show a numeric tensor with its element type: `Tensor(shape=[2, 2], data=[1, 2, 3, 4])` for `Int`, `Tensor(shape=[2], data=[1.5, 2.5])` for `Real`. A tensor whose element type is not known is not shown (see element typing below).
 - **Numbers only.** Einsum (`@`), arithmetic, matrix products, element-wise and bitwise operators, row and column helpers, and parallel writes (`|| expr -> out[i]`) need tensors of numbers. On a tensor of non-numeric elements they are compile errors, for example `einsum (@) needs a tensor of numbers, got a tensor of String`.
@@ -1074,19 +1074,6 @@ op :: run Conf and Conf in parallel => Res, Res
 
 Each `||` line runs as a separate parallel green thread, and results are returned as a tuple in declaration order (or joined when placed inside a sequential block).
 
-### Typed Channels
-
-For streaming data and producer-consumer topologies across green threads, Ridgun provides typed MPMC channels (`Channel`):
-
-| Built-in Function / Operator | Signature | Purpose |
-|---|---|---|
-| `new channel` | `() => Channel` | Create an unbounded typed channel |
-| `new bounded channel` | `Int => Channel` | Create a bounded channel with backpressure capacity |
-| `send through` | `T Channel => ()` | Send a value into a channel (blocks if bounded and full) |
-| `receive from` | `Channel => T` | Receive the next value from a channel |
-| `try receive from` | `Channel => Maybe` | Non-blocking poll returning `Some v` or `Nothing` |
-| `receive from timeout` | `Channel Int => Result T ChanErr` | Waits up to `n` ms: `Ok v`, or `Err Timeout` when the time passes first (`FR-COMP-045`) |
-
 ### Native Agent Model (`agent`, `agent sink` — `FR-COMP-009`)
 
 Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `SinkAgent In State`) that process messages sequentially in isolated state while running concurrently on background worker threads:
@@ -1103,8 +1090,11 @@ Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `Si
 | `ask <ag> <msg...>` | `(Agent In Out) In => Out` | The same, the agent first (FR-COMP-009 point 2). A function or operator of the program that fits is called instead of a form: `ask "abc" 1` with a declared `ask String Int => Int` calls it |
 | `receive from <reply>` | `(Reply Out) => Out` | Wait until the reply is in its place and return it. It stays there: taken twice, it gives the same value twice. On an agent it does not build: write `r = send m to ag` and `receive from r`, or `ask m to ag` |
 | `try receive from <reply>` | `(Reply Out) => Maybe Out` | Do not wait: `Some v` when the reply is in its place, `Nothing` when it is not |
+| `receive from timeout <reply> <n>` | `(Reply Out) Int => Result Out ChanErr` | Wait for the reply no longer than `n` ms: `Ok v` when it is in its place within that time, at once when it is there already, else `Err Timeout` (`FR-COMP-045`). The thread that waits sleeps. The place keeps its message: its holder may take the reply later, by any of the three forms |
 | `stop <ag>` / `agent alive <ag>` | `Agent => ()` / `Agent => Bool` | Gracefully stop an agent or check if it is still running |
 | `agent flush <ag>` / `agent state <ag>` / `agent dropped <ag>` | Inspection & testing | Drain pending messages, read current state, or read dropped count |
+
+The language has no channel (`FR-COMP-009` point 5). A value is handed on to an agent, `send v to ag`, with `ag` a sink agent or an agent whose step does the work. A sender that must wait uses `ask`, or a sink made with `mailbox N block`. `new channel`, `new bounded channel`, `send ... through` and the type `Channel` do not build, and the message shows the form with an agent.
 
 ---
 
@@ -1128,7 +1118,7 @@ echo "hello" "world" "!"               -- prints: hello world !
 echo "result: {result}"                 -- prints: result: 42
 ```
 
-**What has a text.** `echo` and interpolation (`"{x}"`) show a value by its text: a number, a truth, a character, a string, a list, a tuple, a tensor, a value of a declared type (its constructor and fields). A function (a named one, a partial application `add 1`, a lambda), an agent, a sink and a channel have no text, and neither has a value that holds one (`[add 1]`, `(1, f)`, a field of a function type): showing one is a build error at the place where it is shown.
+**What has a text.** `echo` and interpolation (`"{x}"`) show a value by its text: a number, a truth, a character, a string, a list, a tuple, a tensor, a value of a declared type (its constructor and fields). A function (a named one, a partial application `add 1`, a lambda), an agent, a sink and the place of a reply have no text, and neither has a value that holds one (`[add 1]`, `(1, f)`, a field of a function type): showing one is a build error at the place where it is shown.
 
 ### `out`
 
@@ -1283,7 +1273,7 @@ Ridgun provides standard sequential collection combinators (`map`, `filter`, `fo
    - `tensor u8 from list : [Int] => Tensor[U8]` makes a byte tensor from a list of values `0..255` in one allocation; a value outside `0..255` stops the program with `runtime error: U8 element out of 0..255`. (`tensor from list` of `[Int]` gives a `Tensor[Int]`.)
    - `crc32 range : data Int Int Int => Int` (`data` a `String` or a `Tensor[U8]`, then `from`, `to`, `crc`): the CRC-32 of the bytes `from .. to - 1`, chained through `crc` (`0` to start). A range outside the data stops the program with `runtime error: crc32 range: range out of bounds`.
    - `siphash13 range : key data Int Int => Int` (`key` and `data` a `String` or a `Tensor[U8]`, then `from`, `to`): the SipHash-1-3 of the bytes `from .. to - 1` with a key of 16 bytes, 64 bits. `siphash13 range low` gives its low 32 bits. A key that is not 16 bytes, or a range outside the data, gives 0.
-   - **Idem functions** (`idem ::`, FR-COMP-035): declared as `fn ::`; the body runs once for each different arguments (compared by value: numbers, texts, lists, tuples, values of a type) and every other call gives the result that run had. Without arguments it is one value, or one agent, for the whole program. Calls from several threads run the body once. A parameter that is a function, an agent or a channel stops the build. The results are kept until the program ends.
+   - **Idem functions** (`idem ::`, FR-COMP-035): declared as `fn ::`; the body runs once for each different arguments (compared by value: numbers, texts, lists, tuples, values of a type) and every other call gives the result that run had. Without arguments it is one value, or one agent, for the whole program. Calls from several threads run the body once. A parameter that is a function, an agent or the place of a reply stops the build. The results are kept until the program ends.
    - **Processor operations** (`arch ::`, FR-COMP-034, ADR-0017): a library declares a function on groups (tensors of `U8`, `U16` or `U32`, 64 elements at most) with a portable definition and variants written with the instructions of a processor: `name args on x64 [by n] = body`, where `cpu <instruction> operands` names an instruction (`cpu aesenc s k`) with the name its maker gives it. The compiler has the list of instructions (AES, SHA-256 and the carry-less product for x64); a name that is not in it stops the build. The body is group code: element-wise operators with subscripts, `group pick g [..]`, `group pick two a b [..]`, `group as u8|u16|u32 g`, a row of a table `t_(r,)`, a table read `box_(g_i)`, names for values and calls to other `arch ::` functions. The program takes, when it starts, the first variant whose instructions the processor has; `RIDGUN_CPU=2` takes the portable definitions. A function that repeats itself with a count over the rows of a table, with a step of group code, is one loop, and takes `n` rows a turn when it carries no group. Every other back end runs the portable definition.
    - SHA-256 is not in the compiler from 1.0.56: `sha256 str`, `sha256 raw`, `sha256 bytes`, `sha256 file` and `sha256 digest` are functions of the crypto library (`import crypto`), written on `arch ::` functions (FR-COMP-034 AC-5).
 2. **POSIX Filesystem, Process & Security Built-ins (`FR-VM-002`)**:

@@ -20,9 +20,18 @@ fn :: said Result Int ChanErr => String
       said (Result.Ok v) =  "got {v}"
       said (Result.Err Timeout.Timeout) =  "timed out"
 
+-- The place of a message no step will ever handle: its agent was stopped before it.
+fn :: never => Reply Int
+      never =
+        ag = agent same
+        stop ag
+        send 1 to ag
+
+fn :: same Int => Int
+      same n =  n
+
 fn :: main => ()
       main =
-        ch = new channel
-        echo (show (mine 3)) (show (mine 0)) (said (receive from timeout ch 5))
-        send 9 through ch
-        echo (said (receive from timeout ch 5))
+        echo (show (mine 3)) (show (mine 0)) (said (receive from timeout (never) 5))
+        r = send 9 to (agent same)
+        echo (said (receive from timeout r 5000))

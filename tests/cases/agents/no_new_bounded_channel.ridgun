@@ -1,0 +1,10 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- case: `new bounded channel 4` does not build, and the message shows the form with an agent, the one that makes a sender wait too
+-- source: FR-COMP-009 point 5, AC-15
+-- expect-build-error: 'new bounded channel' is not in the language, which has no channel: hand a value on to an agent, 'send v to ag'
+
+fn :: main => ()
+      main =
+        ch = new bounded channel 4
+        echo 1

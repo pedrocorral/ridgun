@@ -34,7 +34,7 @@ Each case is one program with its expected output, exit status or build error.
 - AC-8 → `two_constructors_of_one_name_in_a_union_do_not_build`,
   `a_program_timeout_with_a_field_hides_the_built_in_timeout` (neighbours).
 - Point 1, the scope: `a_member_is_read_in_the_scope_of_its_union` (context: a member of an imported
-  module; a value of a union through a channel; `expand type` adds a member);
+  module; a value of a union to an agent and back; `expand type` adds a member);
   `a_type_whose_constructor_has_its_name_builds` (FINDINGS A143).
 - Point 3, one way only: `a_union_value_does_not_hold_where_a_member_is_expected`,
   `a_result_of_a_union_does_not_hold_where_a_result_of_a_member_is_expected` (errors).

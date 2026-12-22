@@ -904,7 +904,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `lettered vars` | 96 | The variables of the signature of a function that a letter names. |
 | `var of letter` | 101 | The number of the variable a letter of a signature names. |
 | `makes text` | 104 | Whether a symbol is a row of the registry that makes the text of a value. |
-| `has no text` | 110 | Whether a type is a function, a channel-like type with no text, or holds one in its arguments or parts. |
+| `has no text` | 110 | Whether a type is a function, a type of another thread with no text (an agent, a sink, the place of a reply), or holds one in its arguments or parts. |
 | `no text of type` | 121 | Whether a declared type has no text: it is in the set of types with a part without text, or it is a thread type. |
 | `type spelling` | 125 | The name a built-in type is spelled by in the registry. |
 | `textless types` | 133 | The declared types a part of which has no text, at any depth: grown until no type joins. |

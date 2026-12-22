@@ -1,0 +1,30 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, memory
+-- needs-threads
+-- case: a hundred agents whose steps are asleep in `receive from` the place of one reply at once: when the reply comes every step takes it, and each adds its own number, so the sum is a hundred replies and the numbers; each sleeping step has a thread of its own, made when needed
+-- source: FR-COMP-009 points 2 and 6; ASSUMPTIONS A176
+-- expect-output:
+--   5750
+-- max-ms: 5000
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms 300 -> ()
+        n
+
+fn :: taker (Reply Int) Int => Int
+      taker r m =  (receive from r) + m
+
+fn :: started Int (Reply Int) [Reply Int] => [Reply Int]
+      started n r made =
+        | n == 0 => made
+        | otherwise => started (n - 1) r (made :: [send n to (agent (taker r))])
+
+fn :: total [Reply Int] Int => Int
+      total [] acc =  acc
+      total (r:rs) acc =  total rs (acc + (receive from r))
+
+fn :: main => ()
+      main =
+        one = send 7 to (agent slow)
+        echo (total (started 100 one []) 0)

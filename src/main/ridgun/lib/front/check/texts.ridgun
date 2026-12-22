@@ -1,8 +1,8 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/check/texts.ridgun
 -- What has a text (docs/lang/spec.md, "What has a text"): a value shown by `echo` or written in a
--- text gets its text from the row of the registry that makes it. A function, an agent, a sink and a
--- channel have none, nor a value that holds one: in a list, a tuple, the arguments of a type, or
+-- text gets its text from the row of the registry that makes it. A function, an agent, a sink and the
+-- place of a reply have none, nor a value that holds one: in a list, a tuple, the arguments of a type, or
 -- the parts of a declared type, at any depth. The same values are not compared by value, so an
 -- `idem ::` function takes none (FR-COMP-035 point 3).
 -- @implements FR-COMP-035
@@ -46,7 +46,7 @@ fn :: idem compared Shown Signed String TFn => [Diag]
 -- variables of the signature a letter names.
 fn :: shown fault Shown String [Int] TExpr => [Diag]
       shown fault sh holder ks e =  (tx_is e) ->
-        | TECall s _ args and makes text (shown_rows sh) s => ((args filter (a => holds unwritten ks (tx_ty a))) map (a => error at ErrType (tx_at a) holder "showing a tensor needs the element type of the tensor (FR-COMP-020 point 7)")) :: (args filter (a => has no text sh (tx_ty a))) map (a => error at ErrType (tx_at a) holder "a value of type '{(shown_type sh) (tx_ty a)}' has no text: a function, an agent, a sink and a channel are not shown, nor a value that holds one")
+        | TECall s _ args and makes text (shown_rows sh) s => ((args filter (a => holds unwritten ks (tx_ty a))) map (a => error at ErrType (tx_at a) holder "showing a tensor needs the element type of the tensor (FR-COMP-020 point 7)")) :: (args filter (a => has no text sh (tx_ty a))) map (a => error at ErrType (tx_at a) holder "a value of type '{(shown_type sh) (tx_ty a)}' has no text: a function, an agent, a sink and the place of a reply are not shown, nor a value that holds one")
         | TELit _ => []
         | TELocal _ => []
         | TERef _ _ => []

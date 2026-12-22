@@ -192,7 +192,7 @@ Zuzena, bisuala eta `(fib n, fact n)` tupla itzultzen du.
 
 ---
 
-## 7.4. Eskuzko bolantea nahi duzunean: Agenteen Eredu Natiboa (`agent`, `send ... to`, `receive from`) eta CSP Kanalak
+## 7.4. Eskuzko bolantea nahi duzunean: Agenteen Eredu Natiboa (`agent`, `send ... to`, `receive from`)
 
 `||` eta `||map`-en paralelismo automatikoak kasuen % 90a estaltzen du. Baina zerbitzari iraunkor bat, egoera isolatuko erabiltzaile-saioak, lan-ilara bat edo ekoizle-kontsumitzaile hodi bat programatzen ari zarenean, **memoria isolatuko agente konkurrenteak eta motadun mezu-igarotzea** nahi dituzu.
 
@@ -236,27 +236,26 @@ Ridgunen, **konpiladoreak zure ordez hartzen du erabaki hori funtzio bakoitza es
 - **Funtzio arinak (`TierTrivial` / `StratInlineSequential`)**: `||`, `||map`, `||filter` edo `agent`-era pasatzen duzun funtzioak sakonera txikia badu (aritmetika, kateen formateatzea, HTTP saio baten egoera-trantsizio azkarra), sistema eragilearen hariak berotzeak kalkuluak berak baino gehiago balioko luke. Konpiladoreak *green-thread* urrats ultraarin gisa exekutatzen du, `SYS_clone` gainkargarik gabe.
 - **Kalkulu astunak edo errekurtsibo sakonak (`TierDynamicRecursive` / `TierHeavyCPU`)**: Funtzioak errekurtsio sakona (`fib` edo `fact` bezala) edo tentsore-aljebra (`einsum`, `hadamard`, `@`) badu, konpiladoreak automatikoki sortzen du nukleo anitzeko bidalketa **kerneleko benetako harien gainean (`SYS_clone`)**, `||` adarrak edo `agent`-aren mezu-ilara zure PUZ nukleo guztietan benetako paraleloan prozesatuz.
 
-### 3. Mezuak kanal mugatuetatik pasatzea (`new bounded channel`)
-Go edo Erlangen bezalaxe, agenteez gain hodi esplizituak ere sor ditzakezu etapak komunikatzeko:
-
-- `new bounded channel edukiera`: `edukiera` mezurentzako lekua duen kanal bat sortzen du.
-- `send through balioa kanala` (edo `chan send balioa kanala`): mezu bat hodian sartzen du.
-- `receive from kanala` (edo `chan recv kanala`): hurrengo mezua hoditik ateratzen du.
-- `try receive from kanala`: mezurik dagoen begiratzen du zain geratu gabe; `Some balioa` edo `Nothing` itzultzen du.
-- `receive from timeout kanala ticks`: denbora-muga bat itxaroten du eta `Result T ChanErr` bat itzultzen du: `Ok balioa`, edo `Err Timeout` denbora lehenago igarotzen bada. `ChanErr` mota deklaratuen batasun bat da (`type ChanErr = Timeout`); beraz, `Result T ChanErr` batek `Result T AppErr` bat espero den tokian ere balio du, `type AppErr = ChanErr | FileErr` denean.
+### 3. Erantzun bati denbora-mugarekin itxarotea (`receive from timeout`)
+`receive from timeout r n` formak `r` lekuko erantzunari itxaroten dio, gehienez `n` milisegundoz. `Result T ChanErr` bat itzultzen du: `Ok balioa`, berehala erantzuna jada bertan badago, edo `Err Timeout` denbora lehenago igarotzen bada. Itxaroten duen haria lo dago, eta lekuak bere mezua gordetzen du: erantzuna geroago har dezakezu. `ChanErr` mota deklaratuen bildura bat da (`type ChanErr = Timeout`); beraz, `Result T ChanErr` batek balio du `Result T AppErr` bat espero den lekuan ere, `type AppErr = ChanErr | FileErr` izanik.
 
 ```ridgun
+fn :: bikoitz motela Int => Int
+      bikoitz motela n =
+        sys sleep ms 50 -> ()
+        n * 2
+
 fn :: main => ()
       main =
-        hodia = new bounded channel 4
-        _ = send through "A ataza osatuta" hodia
-        _ = send through "B ataza osatuta" hodia
-        lehena = receive from hodia
-        bigarrena = receive from hodia
-        echo lehena "|" bigarrena
+        ag = agent (bikoitz motela)
+        r = send 21 to ag
+        echo (receive from timeout r 5)
+        echo (receive from r)
 ```
 
+Ridgunek ez du kanalik: balio bat `send v to ag` bidez ematen da, `ag` hustubide-agente bat edo lana bere urratsean egiten duen agente bat izanik. Itxaron behar duen bidaltzaileak `ask` erabiltzen du, edo `mailbox N block` duen hustubide bat.
+
 ### 4. Hustubide-agenteak (*fire-and-forget* `agent sink`), eta programa baten agente bakarra (`idem ::`)
-Ikuskaritza asinkronoa, metrikak edo trazabilitate zeharkakoa behar dituzunean sinadura guztiak zikindu gabe eta irakurri gabeko erantzunak irteera-ilaran pilatu gabe, Ridgunek **hustubide-agenteak (`agent sink`)** eta **`idem ::` funtzioak** eskaintzen ditu (`agent dropped`, `agent flush`, `agent state`), baita langile anitzen artean parteka daitezkeen `Channel` eta `Agent` deskribatzaileak ere. `idem ::` funtzio batek bere gorputza behin exekutatzen du argumentu desberdin bakoitzeko: argumenturik gabe (`idem :: audit log => SinkAgent Int [Int]`) agente bera ematen dio deitzen dion orori, eta haren mezuak `main` amaitzean prozesatzen dira; argumentuekin (`idem :: binomial Int Int => Int`) dei bakoitzaren emaitza gordetzen du.
+Ikuskaritza asinkronoa, metrikak edo trazabilitate zeharkakoa behar dituzunean sinadura guztiak zikindu gabe eta irakurri gabeko erantzunak irteera-ilaran pilatu gabe, Ridgunek **hustubide-agenteak (`agent sink`)** eta **`idem ::` funtzioak** eskaintzen ditu (`agent dropped`, `agent flush`, `agent state`), baita langile anitzen artean parteka daitezkeen `Agent` deskribatzaileak ere. `idem ::` funtzio batek bere gorputza behin exekutatzen du argumentu desberdin bakoitzeko: argumenturik gabe (`idem :: audit log => SinkAgent Int [Int]`) agente bera ematen dio deitzen dion orori, eta haren mezuak `main` amaitzean prozesatzen dira; argumentuekin (`idem :: binomial Int Int => Int`) dei bakoitzaren emaitza gordetzen du.
 
 Eta orain, lotu gerrikoa **08. kapitulurako**, amaiera handirako: **konpilazio-garaian egiaztatutako dimentsioak dituzten tentsoreak, memoria-eskualde deterministak eta UNIX/POSIX sistemen programazioa**.

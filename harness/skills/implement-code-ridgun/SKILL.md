@@ -238,7 +238,7 @@ Ridgun achieves deterministic memory management with **zero Garbage Collector pa
 
 ---
 
-## 5. Tensors, Native Agent Model & Channels
+## 5. Tensors & Native Agent Model
 - **Symbolic Tensor Shapes & Contraction (`Tensor[N, K]`, `@`)**:
   - Compile-time dimension verification: `fn :: linear Tensor[B, In] Tensor[In, Out] => Tensor[B, Out]`.
   - Creation & indexing: `m = zeros [2, 2]`, `m[0, 1] = 3.5`, `v = m[0, 1]`.
@@ -252,13 +252,11 @@ Ridgun achieves deterministic memory management with **zero Garbage Collector pa
   - Operations:
     - Asynchronous send: `send msg to ag`, `msg -> send to ag`, or multi-argument `send a b to ag`.
     - Synchronous request-reply (`send` + `receive`): `ask msg to ag`, `ask ag msg`, or pipeline `msg -> ask to ag -> res` (compile-time error on `SinkAgent`).
-    - Receive & lifecycle: `receive from ag -> res`, `try receive from ag -> opt` (`Some res | Nothing`), `stop ag`, `agent alive ag` (`Bool`). Calling `receive from` or `try receive from` on a `SinkAgent` is a compile-time error.
+    - Replies: `r = send msg to ag` gives the place of the reply to that message (`Reply R`); `receive from r` waits for it, `try receive from r` does not wait (`Some res | Nothing`), `receive from timeout r ms` waits no longer than `ms` (`Ok res | Err Timeout`). `receive from` an agent is a compile-time error.
+    - Lifecycle: `stop ag`, `agent alive ag` (`Bool`).
     - Sink observability & test redirection (`v0.9.30`): `agent dropped ag => Int`, `agent flush ag => ()`, `agent state ag => S`, and `with agent <global_ag> = <replacement_ag> do <body>`.
   - Legacy `spawn` and `join` are retired: use `||` / `||map` / `||filter` for computational fork-join parallelism and `agent` for decoupled stateful/service processes.
-- **Affine Channels & Agent Sends (`new channel`, `send through`, `send ... to`, `receive from`)**:
-  - `new channel -> ch`, `send msg through ch`, `receive from ch -> out` (no `_ =` needed).
-  - Reading a payload variable `msg` after `send msg to ag`, `msg -> send to ag`, or `send msg through ch` is rejected at compile time (`ErrUseAfterSend`).
-  - Variables holding `Channel`, `Agent`, or `SinkAgent` descriptors may be shared across multiple `send ... to` / `send ... through` calls (fan-in/fan-out across worker agents) without triggering `ErrUseAfterSend`.
+- **No channels (`FR-COMP-009` point 5)**: `new channel`, `new bounded channel`, `send ... through` and the type `Channel` do not build. A value is handed on with `send v to ag` (`ag` a sink agent, or an agent whose step does the work); a sender that must wait uses `ask`, or a sink with `mailbox N block`.
 
 ---
 

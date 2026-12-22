@@ -217,7 +217,7 @@ Diretto, visivo e restituisce la tupla `(fib n, fact n)`.
 
 ---
 
-## 7.4. Quando vuoi il volante manuale: il Modello Nativo di Agenti (`agent`, `send ... to`, `receive from`) e Canali CSP
+## 7.4. Quando vuoi il volante manuale: il Modello Nativo di Agenti (`agent`, `send ... to`, `receive from`)
 
 Il parallelismo automatico di `||` e `||map` copre il 90% dei casi. Ma quando programmi un server persistente, sessioni utente con stato isolato, code di lavoro o una pipeline produttore-consumatore, vuoi **agenti concorrenti con memoria isolata e passaggio di messaggi tipizzato**.
 
@@ -261,31 +261,30 @@ In Ridgun, **il compilatore prende questa decisione per te analizzando staticame
 - **Funzioni leggere (`TierTrivial` / `StratInlineSequential`)**: Se la funzione che passi a `||`, `||map`, `||filter` o `agent` ha poca profondità (aritmetica, formattazione di stringhe, transizione di stato rapida di una sessione HTTP), riscaldare thread del sistema operativo costerebbe più del calcolo stesso. Il compilatore la esegue come un passo *green-thread* ultraleggero senza sovraccarico di `SYS_clone`.
 - **Calcoli pesanti o ricorsivi profondi (`TierDynamicRecursive` / `TierHeavyCPU`)**: Se la funzione ha ricorsione profonda (come `fib` o `fact`) o algebra dei tensori (`einsum`, `hadamard`, `@`), il compilatore genera automaticamente lo smistamento multicore su **thread reali del kernel (`SYS_clone`)**, elaborando i rami `||` o la coda di messaggi dell'`agent` in vero parallelo su tutti i core della tua CPU.
 
-### 3. Passare messaggi tramite canali limitati (`new bounded channel`)
-Proprio come in Go o Erlang, oltre agli agenti puoi anche creare tubi espliciti per far comunicare le tappe:
-
-- `new bounded channel capacita`: crea un canale con spazio per `capacita` messaggi.
-- `send through valore canale` (o `chan send valore canale`): mette un messaggio nel tubo.
-- `receive from canale` (o `chan recv canale`): estrae il messaggio successivo dal tubo.
-- `try receive from canale`: guarda se c'è un messaggio senza restare in attesa; restituisce `Some valore` o `Nothing`.
-- `receive from timeout canale tick`: attende un limite di tempo e restituisce un `Result T ChanErr`: `Ok valore`, oppure `Err Timeout` se il tempo scade prima. `ChanErr` è un'unione di tipi dichiarati (`type ChanErr = Timeout`), quindi un `Result T ChanErr` vale anche dove si attende un `Result T AppErr`, con `type AppErr = ChanErr | FileErr`.
+### 3. Attendere una risposta con un limite di tempo (`receive from timeout`)
+`receive from timeout r n` attende la risposta nel posto `r` per `n` millisecondi al massimo. Restituisce un `Result T ChanErr`: `Ok valore`, subito se la risposta c'è già, oppure `Err Timeout` se il tempo scade prima. Il thread che attende dorme, e il posto conserva il suo messaggio: puoi prendere la risposta più tardi. `ChanErr` è un'unione di tipi dichiarati (`type ChanErr = Timeout`), quindi un `Result T ChanErr` vale anche dove si attende un `Result T AppErr`, con `type AppErr = ChanErr | FileErr`.
 
 ```ridgun
+fn :: doppio lento Int => Int
+      doppio lento n =
+        sys sleep ms 50 -> ()
+        n * 2
+
 fn :: main => ()
       main =
-        tubo = new bounded channel 4
-        send through "Attività A completata" tubo
-        send through "Attività B completata" tubo
-        primo = receive from tubo
-        secondo = receive from tubo
-        echo primo "|" secondo
+        ag = agent (doppio lento)
+        r = send 21 to ag
+        echo (receive from timeout r 5)
+        echo (receive from r)
 ```
+
+Ridgun non ha canali: un valore si passa con `send v to ag`, dove `ag` è un agente sink o un agente il cui passo fa il lavoro. Chi invia e deve attendere usa `ask`, o un sink con `mailbox N block`.
 
 ### 4. Agenti pozzo (*fire-and-forget* `agent sink`), e l'agente unico di un programma (`idem ::`)
 Quando hai bisogno di audit asincrono, metriche, tracce o *rate limiting* trasversale senza sporcare tutte le firme con un parametro extra né accumulare risposte non lette in una coda di uscita, Ridgun offre **agenti pozzo (`agent sink`)** e **funzioni `idem ::`**, il cui corpo viene eseguito una sola volta:
 - `rec = agent sink (passo) [stato_iniziale], mailbox N drop|block, drain 2_s`: elabora ogni messaggio in ordine FIFO (`S M => S` o `M => ()`), libera lo stato precedente con `RMM1`/`RMM2` e **non accumula coda di uscita** (`receive from`, `try receive from` e `ask` su un `SinkAgent` sono errori di compilazione).
 - `idem :: audit log => SinkAgent Int [Int]` con il corpo `agent sink (passo) [], mailbox 10_000 drop`: una funzione `idem ::` esegue il suo corpo una volta per ogni argomenti diversi, quindi una senza argomenti dà lo stesso agente a chiunque la chiami. L'agente viene creato alla prima chiamata e i suoi messaggi vengono gestiti quando `main` termina. Con argomenti, `idem ::` conserva il risultato di ogni chiamata: `idem :: binomial Int Int => Int` calcola ogni coppia una sola volta.
 - `agent dropped ag`, `agent flush ag`, e `agent state ag`: permettono di osservare i messaggi scartati per contropressione (`drop`), svuotare la casella e ispezionare lo stato. Un test che vuole un agente spia lo passa alla funzione che verifica.
-- Inoltre, i descrittori di `Channel`, `Agent` e `SinkAgent` possono essere condivisi liberamente tra più worker (`send ch 1 to w1`, `send ch 2 to w2`), mentre i dati inviati attraverso il canale mantengono la loro proprietà affine (`ErrUseAfterSend`).
+- Un `Agent`, un `SinkAgent` e il posto di una risposta sono valori: più worker possono avere lo stesso.
 
 E ora, allaccia le cinture per il **Capitolo 08**, il gran finale: **tensori con dimensioni verificate in compilazione, regioni di memoria deterministiche e programmazione di sistema UNIX/POSIX**.

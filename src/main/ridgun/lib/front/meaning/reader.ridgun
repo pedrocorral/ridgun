@@ -472,8 +472,13 @@ fn :: no reading Item [Item] Trie Span (TrieEnd => String) => Out Lead
       no reading (Bare w False) later t at named =
         | unbindable w => faults [error at ErrVisibility at "" (nothing named w "a value")] NoLead
         | otherwise =>
-          hint = (out of place (other order (Bare w False) later t named) later t) + (going on w later t) + (spaced name w t)
+          hint = (removed name said ([w] :: (later map (i => bare word i)))) + (out of place (other order (Bare w False) later t named) later t) + (going on w later t) + (spaced name w t)
           faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here{hint}"] NoLead
+
+-- The word an item is, when it may be a word of a name and is no local; no text for any other.
+fn :: bare word Item => String
+      bare word (Bare x False) =  x
+      bare word _ =  ""
 
 -- Where the reading fails after the head: at the first word that is no name of the scope and no
 -- local. A word of no name at all is said so; a word some name has, with the words of names all in the

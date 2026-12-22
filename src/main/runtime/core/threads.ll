@@ -20,7 +20,7 @@
 ;   thread: what is mapped below the page it ends on) and keeps its record: the
 ;   blocks its shard made may still live, and
 ;   the next thread made takes the region again (`rg_region_ended`).
-; - A mutex on a futex word (spin, then sleep), for channels and the list of
+; - A mutex on a futex word (spin, then sleep), for queues and the list of
 ;   work offered.
 ; ============================================================
 

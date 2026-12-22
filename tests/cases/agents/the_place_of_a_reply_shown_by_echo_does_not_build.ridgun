@@ -1,0 +1,13 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: `echo r` with `r = send 1 to ag`: the place of a reply is no value of the reply and has no text; the reply is, once taken
+-- source: FINDINGS A112; docs/lang/spec.md (`echo`, what has a text); FR-COMP-009 point 2
+-- expect-build-error: main.ridgun:13:14 in function 'main': a value of type 'Reply Int' has no text: a function, an agent, a sink and the place of a reply are not shown, nor a value that holds one
+
+fn :: same Int => Int
+      same n =  n
+
+fn :: main => ()
+      main =
+        r = send 1 to (agent same)
+        echo r

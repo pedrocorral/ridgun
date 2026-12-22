@@ -229,7 +229,7 @@ fn :: atom uses VarFacts Places MAtom => Places
 -- of the runtime takes it and may change it in place (`EntryTakes`), it gives it to parameter j of a
 -- function of the program, which keeps it or reads it as its mode says (`ByMode`), the runtime
 -- keeps a holder of its own while the code keeps the one it has (`RuntimeKeeps`: an operand a row
--- hands to another thread, `handed by`; the channel holds it until the other side takes it), it
+-- hands to another thread, `handed by`; the queue holds it until the other side takes it), it
 -- reads the rest of the list, which the list becomes when nothing reads it after (`GivesRest`), it is
 -- read before the operation runs, where the holder its entry takes is made (`LentFirst`), or it only
 -- reads it (a row of the registry, a part read, a test).

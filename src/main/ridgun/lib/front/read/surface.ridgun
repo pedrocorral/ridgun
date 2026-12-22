@@ -47,6 +47,40 @@ fn :: removed kinds => [([String], String)]
 fn :: removed rows => [([String], String)]
       removed rows =  [(["with", "agent"], "was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it, as an argument (FR-COMP-035 point 6)")]
 
+-- The names a version took out of the language: their words, in order, and what is said where no
+-- name of the scope reads them, with what is written now. A program may declare such a name: then it
+-- is read, and nothing is said.
+fn :: removed names => [([String], String)]
+      removed names =
+        said = "is not in the language, which has no channel: hand a value on to an agent, 'send v to ag' with 'ag = agent f' or 'ag = agent sink f'; " + "wait for what its step gives with 'r = send v to ag' and 'receive from r', or 'ask v to ag'; " + "a sender that must wait uses 'agent sink f, mailbox 4 block' (FR-COMP-009 point 5)"
+        [(["new", "channel"], said), (["new", "bounded", "channel"], said), (["send", "through"], said), (["Channel"], said)]
+
+-- What is said of a removed name among the words written, from the first: its words are all there, in
+-- their order. No text for the words of none.
+fn :: removed name said [String] => String
+      removed name said ws =  name said among ws removed names [] ""
+
+-- The longest removed name whose words are all there, `rs` the longest found so far and `said` what is
+-- said of it: `new bounded channel` holds the words of `new channel` too.
+fn :: name said among [String] [([String], String)] [String] String => String
+      name said among _ [] [] _ =  ""
+      name said among _ [] rs said =  "; '" + (str join rs " ") + "' " + said
+      name said among ws ((ts, text):rest) rs said =
+        | (list len ts) > (list len rs) and form begins ws ts => name said among ws rest ts text
+        | otherwise => name said among ws rest rs said
+
+-- Whether the words written begin with the first word asked and have the others after it, in order.
+fn :: form begins [String] [String] => Bool
+      form begins (w:ws) (r:rs) =  w == r and form goes on ws rs
+      form begins _ _ =  False
+
+fn :: form goes on [String] [String] => Bool
+      form goes on _ [] =  True
+      form goes on [] _ =  False
+      form goes on (w:ws) (r:rs) =
+        | w == r => form goes on ws rs
+        | otherwise => form goes on ws ([r] :: rs)
+
 -- What the reader says of the words of a removed kind, nothing for words no version removed.
 fn :: removed said [String] [([String], String)] => Maybe String
       removed said _ [] =  Nothing

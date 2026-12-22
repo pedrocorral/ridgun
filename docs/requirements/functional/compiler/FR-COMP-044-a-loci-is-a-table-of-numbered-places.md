@@ -32,7 +32,7 @@ The collection is the first operand, as for every operator of the language (FR-C
 | Form | Type | What it does |
 |---|---|---|
 | `new loci` | `=> Loci T` | An empty `Loci` without a maximum. |
-| `new bounded loci n` | `Int => Loci T` | An empty `Loci` of at most `n` loci (as `new bounded channel n`). |
+| `new bounded loci n` | `Int => Loci T` | An empty `Loci` of at most `n` loci. |
 | `loci_(i)`, `loci[i]`, `loci get i` | `(Loci T) Int => Maybe T` | `Some v` when locus `i` holds `v`; `Nothing` when it is empty, when `i` is past the end, or when `i` is negative. |
 | `loci_(i) = v`, `loci[i] = v`, `v -> loci_(i)` | `(Loci T) Int T => ()` | Locus `i` holds `v`. Past the end, the `Loci` grows to `i + 1` loci; the loci between the old end and `i` are empty and go to the free stack so that `put` takes the lowest of them first. |
 | `loci put v` | `(Loci T) T => Int` | `v` goes into the locus on top of the free stack, or at the end when the stack is empty; gives that locus. |
@@ -64,7 +64,7 @@ The index forms are those of a list, which accepts `xs_(i)` and `xs[i]` (the com
 - `T` is any type: numbers, texts, records, sum types, lists, tensors, other `Loci`.
 - An index kept after `delete i` may read a value that a later `put` placed in `i`. This is the price of reuse, as for the numbers of files after `close`; the spec and the book say so. A generation number in each index (slot map) is not part of this requirement.
 - A `Loci` is written in place and follows the rules of memory of the language (RMM1/RMM2): a value leaves the `Loci` (by `delete`, `pop` or a write over it) with its count of references given back.
-- A `Loci` sent to an agent, through a channel, or given as the state of an agent is copied, as a tensor is (spec, Tensors: "Sending tensors").
+- A `Loci` sent to an agent, or given as the state of an agent is copied, as a tensor is (spec, Tensors: "Sending tensors").
 - The type is `Loci`: a word of the registry of built-in types (ADR-0033), so a user type named `Loci` follows the rule of names that a user name shadows a built-in.
 
 ## Data & privacy

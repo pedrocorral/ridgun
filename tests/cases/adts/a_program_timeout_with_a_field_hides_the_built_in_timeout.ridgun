@@ -11,11 +11,20 @@ fn :: show Status => String
       show Done =  "done"
       show (Timeout n) =  "late {n}"
 
-fn :: chan said Result Int ChanErr => String
-      chan said (Ok v) =  "ok {v}"
-      chan said (Err Timeout.Timeout) =  "timeout"
+fn :: reply said Result Int ChanErr => String
+      reply said (Ok v) =  "ok {v}"
+      reply said (Err Timeout.Timeout) =  "timeout"
+
+-- The place of a message no step will ever handle: its agent was stopped before it.
+fn :: never => Reply Int
+      never =
+        ag = agent same
+        stop ag
+        send 1 to ag
+
+fn :: same Int => Int
+      same n =  n
 
 fn :: main => ()
       main =
-        ch = new channel
-        echo (show (Timeout 3)) (show Done) (chan said (receive from timeout ch 5)) Timeout.Timeout
+        echo (show (Timeout 3)) (show Done) (reply said (receive from timeout (never) 5)) Timeout.Timeout

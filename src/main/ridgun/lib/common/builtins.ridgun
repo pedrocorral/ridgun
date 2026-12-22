@@ -48,7 +48,7 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take] | OperatorRow 
 -- of a tensor when its collection is one (`Mapping`), else by its entry; as one number from all the
 -- elements of a tensor (FR-COMP-031 point 11); by a function of the runtime library, the one of
 -- its calls that fits the operands, else by its entry (06: the protocol of agents is Ridgun of the
--- runtime library over the channel entries); as a truth read from the record of the calling thread,
+-- runtime library over the entries of its queue); as a truth read from the record of the calling thread,
 -- true when its word at that offset is zero (`NoneInRecord`, one load and no call: 16 R15); as its
 -- one operand copied in its mutable parts by the type the call gives, by the call of the runtime the
 -- compiler makes itself (`ByCopy`, `value_copied`, ADR-0041 point 3); as an operation on the lanes
@@ -174,7 +174,7 @@ fn :: registry rows => [Builtin]
       registry rows =  builtin fn rows :: ((called operators) map (o => operator row o)) :: rest fn rows :: world op rows :: cpu instruction rows :: ((form rows) map (f => form row f)) :: region fn rows :: leaving rows :: typed rows
 
 -- ── Where the runtime library says a value leaves an agent (ADR-0041 decision 5) ──
--- The protocol of agents moves the state, the mail and the reply through the agent's own channels,
+-- The protocol of agents moves the state, the mail and the reply through the agent's own queues,
 -- and the lowering copies nothing in the runtime library (`lowers library`): what enters an agent
 -- is copied at the call of the program. What leaves one is copied where the library says so: the
 -- reply, before the new state goes back; the state given to `agent state`, before it goes back. The
@@ -352,9 +352,10 @@ fn :: world statements => [String]
 fn :: net fn rows => [Builtin]
       net fn rows =  [Builtin "net_connect" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry waits, Builtin "net_listen" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry acts, Builtin "net_accept" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry waits, Builtin "net_send" (NameThen (borrows 3)) [(WFun [WInt, WOneOf [WString, u8 tensor ty], WInt] WInt)] ByEntry waits, Builtin "net_recv_into" (NameThen (borrows 5)) [(WFun [WInt, u8 tensor ty, WInt, WInt, WInt] WInt)] ByEntry waits, Builtin "net_recv" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WString)] ByEntry waits, Builtin "net_shutdown" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry acts, Builtin "net_option" (NameThen (borrows 3)) [(WFun [WInt, WString, WInt] WInt)] ByEntry acts, Builtin "net_local_port" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts, Builtin "net_peer_ip" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry acts, Builtin "net_resolve" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts]
 
--- Agents and channels.
+-- Agents: their messages, their replies, the queue their protocol is written over (`pra_queue_...`), and
+-- the work offered to other threads.
 fn :: agent fn rows => [Builtin]
-      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (reply ty (WVar "B"))), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 (SuitsType 1 "Agent") False ["pra", "sent"] (Some ["pra", "send"]), LibraryCall 2 (SuitsType 1 "SinkAgent") False ["pra", "send"] Nothing]) (RowDoes True True True True (SentAt 0)), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 SuitsAny False ["pra", "ask", "to"] Nothing]) (RowDoes True True True True (SentAt 0)), Builtin "send_through" (Pieces [PieceWord "send", PieceOperand Borrowed, PieceWord "through", PieceOperand Borrowed]) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (WVar "A")), (WFun [WNamed "Channel" []] (WVar "A"))] ByEntry (RowDoes True True True False SentNone), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (make option type (WVar "A"))), (WFun [WNamed "Channel" []] (make option type (WVar "A")))] ByEntry (RowDoes True True True False SentNone), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WInt] (WNamed "Result" [WVar "A", WNamed "ChanErr" []]))] ByEntry (RowDoes True True True False SentNone), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "stop"] Nothing]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 SuitsAny False ["pra", "alive"] Nothing]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 SuitsAny False ["pra", "dropped"] Nothing]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "settle"] Nothing]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 SuitsAny False ["pra", "state"] Nothing]) (RowDoes True True False False SentNone), Builtin "new_mailbox" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "new_channel" (NameThen (borrows 0)) [(WFun [] (WNamed "Channel" []))] ByEntry acts, Builtin "new_bounded_channel" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Channel" []))] ByEntry acts, Builtin "chan_send" (NameThen (borrows 2)) [(WFun [WVar "A", WNamed "Channel" []] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "chan_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (WVar "A"))] ByEntry waits, Builtin "chan_try_recv" (NameThen (borrows 1)) [(WFun [WNamed "Channel" []] (make option type (WVar "A")))] ByEntry waits, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen (borrows 3)) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [WNamed "Channel" [], WString] WUnit), (WFun [reply ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
+      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (reply ty (WVar "B"))), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 (SuitsType 1 "Agent") False ["pra", "sent"] (Some ["pra", "send"]), LibraryCall 2 (SuitsType 1 "SinkAgent") False ["pra", "send"] Nothing]) (RowDoes True True True True (SentAt 0)), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 SuitsAny False ["pra", "ask", "to"] Nothing]) (RowDoes True True True True (SentAt 0)), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (WVar "A"))] ByEntry (RowDoes True True True False SentNone), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (make option type (WVar "A")))] ByEntry (RowDoes True True True False SentNone), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WInt] (WNamed "Result" [WVar "A", WNamed "ChanErr" []]))] ByEntry (RowDoes True True True False SentNone), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "stop"] Nothing]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 SuitsAny False ["pra", "alive"] Nothing]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 SuitsAny False ["pra", "dropped"] Nothing]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "settle"] Nothing]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 SuitsAny False ["pra", "state"] Nothing]) (RowDoes True True False False SentNone), Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen (borrows 3)) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit), (WFun [reply ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
 -- The processors a variant of an `arch` function is for (FR-COMP-034 points 1 and 9), by the word
 -- a variant writes after `on`.
@@ -1185,15 +1186,15 @@ fn :: is runtime type String  => Bool
 -- The built-in types with a declaration: their parameters, their constructors and members. The one
 -- home of these facts: the checker binds them as the types of the program, and the predicates of
 -- the registry read them (`runtime type set`, `generic runtime types`, `builtin ctor table`).
--- `Channel` is a declared type without constructors: a channel is a value of its own type, made by
--- `new channel` (ADR-0029 point 2). `Offered` is the handle `offer` gives and `finish` takes, and
+-- The queue of an agent is a declared type without constructors: a value of its own type, made by
+-- `pra queue made` in the protocol of agents and by nothing else. `Offered` is the handle `offer` gives and `finish` takes, and
 -- `Block` the block of the results of parallel pieces, places written by `place written` (16 R15);
 -- `Region` a region of a tensor, made by the lowering from a subscript and walked by the functions of
 -- the library that carry the maps of a tensor (16 R16), seen by a program as `Block` is. `Reply` is
 -- the place of the reply to one message (`reply ty`).
 idem :: builtin typedefs => [TypeRow]
         builtin typedefs =
-          [TypeRow "Channel" [] [], TypeRow reply type word ["A"] [], TypeRow "Offered" [] [], TypeRow "Block" ["A"] [], TypeRow "Region" ["A"] [], TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []], TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []], TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]], TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]], TypeRow "Timeout" [] [CtorRow "Timeout" []], TypeRow "ChanErr" [] [MemberRow "Timeout"], TypeRow "Agent" ["A", "B"] [], TypeRow "SinkAgent" ["A", "B"] []]
+          [TypeRow agent queue word ["A"] [], TypeRow reply type word ["A"] [], TypeRow "Offered" [] [], TypeRow "Block" ["A"] [], TypeRow "Region" ["A"] [], TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []], TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []], TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]], TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]], TypeRow "Timeout" [] [CtorRow "Timeout" []], TypeRow "ChanErr" [] [MemberRow "Timeout"], TypeRow "Agent" ["A", "B"] [], TypeRow "SinkAgent" ["A", "B"] []]
 
 -- The word of the row of the type of lists: `[A]` is that type applied to `A` (03 §3). No source
 -- writes it as a name: a list type is written with `[`.
@@ -1252,16 +1253,15 @@ fn :: left out kept Int (String, Int) String => Int
         | t == w => k
         | otherwise => n
 
--- The types of values that live on another thread: an agent, a sink, a channel, the place of a reply. A
+-- The types of values that live on another thread: an agent, a sink, its queue, the place of a reply. A
 -- value of one is not compared by value (an `idem` function does not take it).
 fn :: is thread type String => Bool
       is thread type "Agent" =  True
       is thread type "SinkAgent" =  True
-      is thread type "Channel" =  True
       is thread type "Offered" =  True
       is thread type "Block" =  True
       is thread type "Region" =  True
-      is thread type w =  w == reply type word
+      is thread type w =  w == reply type word or w == agent queue word
 
 -- The built-in constructors: a primitive type used as a conversion (`U8 x`), the truths,
 -- `Some` and `Nothing` of `Maybe`, `Ok` and `Err` of `Result`, `Timeout` (ADR-0039 rule 7), and the
@@ -1594,6 +1594,14 @@ fn :: reply type word => String
 fn :: reply ty RowType => RowType
       reply ty r =  WNamed reply type word [r]
 
+-- The queue of an agent, of the type of what lies in it: the protocol of agents (the prelude) is
+-- written over it. Its name is written here alone.
+fn :: agent queue word => String
+      agent queue word =  "PraQueue"
+
+fn :: agent queue ty RowType => RowType
+      agent queue ty a =  WNamed agent queue word [a]
+
 -- What a call is told when the built-in type of the first name is given where one of the second is
 -- asked: how what it asks is written.
 fn :: type notes => [(String, String, String)]
@@ -1614,7 +1622,7 @@ fn :: shown rows => [String]
 -- they give is a value of its own in its mutable parts (ADR-0041), since whoever takes the reply
 -- again is given it as it came.
 fn :: place rows => [String]
-      place rows =  ["receive_from", "try_receive_from"]
+      place rows =  ["receive_from", "try_receive_from", "receive_from_timeout"]
 
 -- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1) ──
 -- No name of a program calls them, so they are not built-in functions: the cache of `idem`

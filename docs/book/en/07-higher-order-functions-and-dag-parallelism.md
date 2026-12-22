@@ -192,7 +192,7 @@ Direct, visual, and it returns the tuple `(fib n, fact n)`.
 
 ---
 
-## 7.4. When You Want Manual Steering: the Native Agent Model (`agent`, `send ... to`, `receive from`) and CSP Channels
+## 7.4. When You Want Manual Steering: the Native Agent Model (`agent`, `send ... to`, `receive from`)
 
 Automatic parallelism via `||` blocks and `||map` covers 90% of real-world cases. But when you are building a persistent server, isolated user sessions, a job queue, or a producer-consumer pipeline, you want **concurrent agents with isolated memory and statically typed message passing**.
 
@@ -236,31 +236,30 @@ In Ridgun, **the compiler makes that decision for you by statically analyzing ea
 - **Lightweight functions (`TierTrivial` / `StratInlineSequential`)**: If the function passed to `||`, `||map`, `||filter`, or `agent` has shallow depth (arithmetic, string formatting, fast HTTP session state transitions), warming up OS threads would cost more than the computation itself. The compiler executes it as an ultra-lightweight *green-thread* step with zero `SYS_clone` overhead.
 - **Heavy or deeply recursive computations (`TierDynamicRecursive` / `TierHeavyCPU`)**: If the function has deep recursion (like `fib` or `fact`) or tensor algebra (`einsum`, `hadamard`, `@`), the compiler automatically emits multicore dispatch across **real OS kernel threads (`SYS_clone`)**, processing `||` branches or queued `agent` messages in true hardware parallelism across your CPU cores.
 
-### 3. Passing messages through bounded channels (`new bounded channel`)
-Just like in Go or Erlang, in addition to agents you can also create explicit thread-safe pipes to connect pipeline stages:
-
-- `new bounded channel capacity`: creates a channel with room for `capacity` messages.
-- `send through value channel` (or `chan send value channel`): puts a message into the pipe.
-- `receive from channel` (or `chan recv channel`): pulls the next message from the pipe.
-- `try receive from channel`: checks whether a message is waiting without blocking; returns `Some value` or `Nothing`.
-- `receive from timeout channel ticks`: waits up to a time limit and returns a `Result T ChanErr`: `Ok value`, or `Err Timeout` when the time passes first. `ChanErr` is a union of declared types (`type ChanErr = Timeout`), so a `Result T ChanErr` also goes where a `Result T AppErr` is expected, with `type AppErr = ChanErr | FileErr`.
+### 3. Waiting for a reply no longer than a time (`receive from timeout`)
+`receive from timeout r n` waits for the reply in the place `r` for `n` milliseconds at most. Its value is a `Result T ChanErr`: `Ok value`, at once when the reply is already there, or `Err Timeout` when the time passes first. The thread that waits sleeps, and the place keeps its message: you can take the reply later. `ChanErr` is a union of declared types (`type ChanErr = Timeout`), so a `Result T ChanErr` also goes where a `Result T AppErr` is expected, with `type AppErr = ChanErr | FileErr`.
 
 ```ridgun
+fn :: slow twice Int => Int
+      slow twice n =
+        sys sleep ms 50 -> ()
+        n * 2
+
 fn :: main => ()
       main =
-        pipe = new bounded channel 4
-        _ = send through "Task A completed" pipe
-        _ = send through "Task B completed" pipe
-        first = receive from pipe
-        second = receive from pipe
-        echo first "|" second
+        ag = agent (slow twice)
+        r = send 21 to ag
+        echo (receive from timeout r 5)
+        echo (receive from r)
 ```
+
+Ridgun has no channels: a value is handed on with `send v to ag`, where `ag` is a sink agent or an agent whose step does the work. A sender that must wait uses `ask`, or a sink with `mailbox N block`.
 
 ### 4. Fire-and-forget sink agents (`agent sink`), and the one agent of a program (`idem ::`)
 When you need asynchronous audit logs, metrics, tracing, or cross-cutting rate limiting without threading an extra handle through every function signature or accumulating unread replies in an output queue, Ridgun provides **sink agents (`agent sink`)** and **`idem ::` functions**, whose body runs once:
 - `rec = agent sink (step fn) [init_state], mailbox N drop|block, drain 2_s`: processes messages in FIFO order (`S M => S` or `M => ()`), releases old states via `RMM1`/`RMM2`, and has **no output queue** (`receive from`, `try receive from`, and `ask` on a `SinkAgent` are compile-time errors).
 - `idem :: audit log => SinkAgent Int [Int]` with the body `agent sink (step fn) [], mailbox 10_000 drop`: an `idem ::` function runs its body once for each different arguments, so one without arguments gives the same agent to every caller. The agent is made at the first call and its messages are handled when `main` ends. With arguments, `idem ::` keeps the result of each call: `idem :: binomial Int Int => Int` computes each pair once.
 - `agent dropped ag`, `agent flush ag`, and `agent state ag`: let you inspect backpressure drops, flush pending messages and inspect state snapshots. A test that wants a spy agent gives it to the function it tests.
-- In addition, `Channel`, `Agent`, and `SinkAgent` descriptors can be shared across multiple workers (`send ch 1 to w1`, `send ch 2 to w2`), while regular heap payloads sent through channels remain affine (`ErrUseAfterSend`).
+- An `Agent`, a `SinkAgent` and the place of a reply are values: several workers can hold the same one.
 
 And now, fasten your seatbelt for **Chapter 08**, the grand finale: **tensors with compile-time verified dimensions, deterministic memory regions, and UNIX/POSIX systems programming**.

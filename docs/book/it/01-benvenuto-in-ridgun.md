@@ -110,7 +110,7 @@ Ridgun non pretende di reinventare la ruota quadrata; prende in prestito senza c
 | **Haskell / ML** | Funzioni pure, *pattern matching* per casi, tipi algebrici (`Maybe`, `Result`) e polimorfismo (`A`..`Z`). | Le monadi astratte, i 40 `LANGUAGE pragma` e il garbage collector. |
 | **J / APL** | L'ossessione per la forma tabellare del codice, tensori nativi e maschere di sequenze (`s(_ + _)`). | I simboli geroglifici impossibili da digitare su una tastiera normale. |
 | **Rust / C** | Binari ELF nativi piccoli, zero GC, controllo della memoria (`with region`) e chiamate di sistema POSIX. | La lotta costante con il *borrow checker*, i *lifetime* `'a` e la verbosità sintattica. |
-| **Erlang / Go** | Agenti isolati (`agent`, `send ... to`, `receive from`) e concorrenza tramite canali (`new bounded channel`). | I puntatori `nil` e le mutazioni condivise per distrazione. |
+| **Erlang / Go** | Agenti isolati (`agent`, `send ... to`, `receive from`). | I puntatori `nil` e le mutazioni condivise per distrazione. |
 
 ---
 

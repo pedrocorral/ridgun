@@ -1,0 +1,32 @@
+-- @tests TS-COMP-026
+-- aspect: result, targets, neighbours
+-- case: two lines of parallel work each wait for the reply to a message, one with no limit and one with a limit that is long, in either order, on targets with threads and with one
+-- source: FR-COMP-026 point 6; FR-COMP-009 point 3
+-- expect-output:
+--   14 16
+--   18 20
+
+fn :: main => ()
+      main =
+        ag = agent twice
+        echo (first waits ag)
+        echo (last waits ag)
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: first waits (Agent Int Int ()) => String
+      first waits ag =
+        || receive from (send 7 to ag) -> a
+        || in time (receive from timeout (send 8 to ag) 10000) -> b
+        "{a} {b}"
+
+fn :: last waits (Agent Int Int ()) => String
+      last waits ag =
+        || in time (receive from timeout (send 9 to ag) 10000) -> a
+        || receive from (send 10 to ag) -> b
+        "{a} {b}"
+
+fn :: in time (Result Int ChanErr) => Int
+      in time (Ok n) =  n
+      in time (Err _) =  0

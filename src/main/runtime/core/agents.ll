@@ -1,19 +1,21 @@
 ; ============================================================
 ; src/main/runtime/core/agents.ll
-; Channels, jobs and agents (FR-COMP-009, FR-COMP-026 §6), and the entries that use them
+; Queues, jobs and agents (FR-COMP-009, FR-COMP-026 §6), and the entries that use them
 ; (core/entries.ll).
 ;
-; A channel is a block [8, queue, head, lock, signal, closed, forever, tokens, keeps]: the queue is a value
+; The language has no channel (FR-COMP-009 point 5): a queue here is the queue of an agent, which only
+; the protocol of agents (the prelude) makes, or the place of the reply to one message.
+; A queue is a block [8, items, head, lock, signal, closed, forever, tokens, keeps]: items is a value
 ; vector, the items waiting are those from index head to its length; lock is the mutex of this
-; channel alone (threads.ll); the first half of signal is a number each put changes, the second the
-; number of threads asleep on the channel with a limit of time; closed is 0, or the text a receive on
-; the empty channel stops the program with (the stop of an agent closes its queues, FR-COMP-009
-; point 4); forever is the same pair for the threads asleep with no limit, and tokens the number of
-; those a put has counted awake again and that have not taken it yet; keeps is 0, or 1 for the place
-; of a reply (FR-COMP-009 point 3), which keeps what is put in it: a receive gives the value and
-; leaves it there. A receive on an empty channel sleeps on signal or forever; a put wakes one sleeper,
-; the one that takes the value, a reply put in its place every one, and so does a close. A channel can also be named by an Int k: the global channel k (agents declared at
-; top level), made on first use; the table of global channels has a lock of its own.
+; queue alone (threads.ll); the first half of signal is a number each put changes, the second the
+; number of threads asleep on the queue with a limit of time; closed is 0, or the text a wait with no
+; limit on the empty queue stops the program with (the stop of an agent closes its queues, FR-COMP-009
+; point 4; a wait with a limit ends at its limit, point 3); forever is the same pair for the threads
+; asleep with no limit, and tokens the number of those a put has counted awake again and that have not
+; taken it yet; keeps is 0, or 1 for the place of a reply (FR-COMP-009 point 3), which keeps what is
+; put in it: a receive gives the value and leaves it there. A receive on an empty queue sleeps on
+; signal or forever; a put wakes one sleeper, the one that takes the value, a reply put in its place
+; every one, and so does a close.
 ;
 ; Work offered (`offer`, 16 R15) is a function value of no parameter in a cell, which lies in the
 ; list of offers of the thread that offered it until a worker takes it or that thread takes it back
@@ -35,7 +37,7 @@
 ; is the same rule with one thread.
 ;
 ; Agents and parallel pieces are not here: the protocol of agents and `pieces` are Ridgun of the
-; runtime library (the prelude, 06 and 16 R15), written over these channels, `offer`, `finish`,
+; runtime library (the prelude, 06 and 16 R15), written over these queues, `offer`, `finish`,
 ; the block of results and `thread here`; `nothing on offer` is the word of the record that counts
 ; the offers, read by the code of the program (common/repr `record offers count offset`).
 ; ============================================================
@@ -65,9 +67,9 @@ declare i1 @__rg_pal_has_threads()
 declare i64 @rg_str_data(i64)
 declare i64 @rg_slen(i64)
 
-; ── Channels ─────────────────────────────────────────────────
+; ── Queues ───────────────────────────────────────────────────
 
-define internal i64 @rg_chan_new() {
+define i64 @rg_queue_new() {
   %h = call i64 @rg_vec(i64 8, i64 0, i64 8)
   %b = call i64 @rg_alloc(i64 80)
   call void @rg_st(i64 %b, i64 1)
@@ -93,73 +95,6 @@ define internal i64 @rg_chan_new() {
   ret i64 %o
 }
 
-; The global channels: a block of words, one per Int name, 0 until used.
-@rg_globals = internal global i64 0
-@rg_nglobals = internal global i64 0
-
-; The channel named by v (left alone): v itself, or global channel k for
-; the Int k. 0 when v is neither.
-define internal i64 @rg_chan_of(i64 %v) {
-entry:
-  %ischan = call i1 @rg_has_tag(i64 %v, i64 8)
-  br i1 %ischan, label %self, label %int
-self:
-  ret i64 %v
-int:
-  %bit = and i64 %v, 1
-  %isint = icmp ne i64 %bit, 0
-  br i1 %isint, label %global, label %none
-none:
-  ret i64 0
-global:
-  %k = ashr i64 %v, 1
-  %neg = icmp slt i64 %k, 0
-  br i1 %neg, label %none, label %room
-room:
-  %n = load i64, ptr @rg_nglobals, align 8
-  %fits = icmp slt i64 %k, %n
-  br i1 %fits, label %get, label %grow
-grow:
-  %k1 = add i64 %k, 1
-  %n2 = shl i64 %n, 1
-  %big = icmp sgt i64 %k1, %n2
-  %nn0 = select i1 %big, i64 %k1, i64 %n2
-  %small = icmp slt i64 %nn0, 16
-  %nn = select i1 %small, i64 16, i64 %nn0
-  %bytes = shl i64 %nn, 3
-  %nb = call i64 @rg_alloc(i64 %bytes)
-  call void @rg_zero(i64 %nb, i64 %bytes)
-  %old = load i64, ptr @rg_globals, align 8
-  %obytes = shl i64 %n, 3
-  %hasold = icmp ne i64 %old, 0
-  br i1 %hasold, label %move, label %set
-move:
-  call void @rg_copy(i64 %nb, i64 %old, i64 %obytes)
-  call void @rg_free(i64 %old)
-  br label %set
-set:
-  store i64 %nb, ptr @rg_globals, align 8
-  store i64 %nn, ptr @rg_nglobals, align 8
-  br label %get
-get:
-  %g = load i64, ptr @rg_globals, align 8
-  %off = shl i64 %k, 3
-  %a = add i64 %g, %off
-  %c = call i64 @rg_ld(i64 %a)
-  %made = icmp ne i64 %c, 0
-  br i1 %made, label %have, label %make
-make:
-  ; a channel named by an Int is a global agent's: the compiler's start-up
-  ; code (`build gagent chan instrs`) sends Int 0 to the channel it creates
-  ; for it, meaning "no sink yet", and flush and `with agent` read that first
-  %c2 = call i64 @rg_chan_new()
-  call void @rg_st(i64 %a, i64 %c2)
-  call void @rg_chan_put(i64 %c2, i64 1)
-  ret i64 %c2
-have:
-  ret i64 %c
-}
-
 define internal void @rg_zero(i64 %p, i64 %n) {
 entry:
   br label %loop
@@ -176,8 +111,8 @@ done:
   ret void
 }
 
-; Put v (taken) at the end of channel c's queue.
-define internal void @rg_chan_put(i64 %c, i64 %v) {
+; Put v (taken) at the end of queue c.
+define internal void @rg_queue_put(i64 %c, i64 %v) {
 entry:
   %h = call i64 @rg_w1(i64 %c)
   %len = call i64 @rg_vlen(i64 %h)
@@ -220,7 +155,7 @@ put:
 }
 
 ; The number of items waiting in c.
-define internal i64 @rg_chan_count(i64 %c) {
+define internal i64 @rg_queue_count(i64 %c) {
   %h = call i64 @rg_w1(i64 %c)
   %len = call i64 @rg_vlen(i64 %h)
   %head = call i64 @rg_w2(i64 %c)
@@ -228,20 +163,16 @@ define internal i64 @rg_chan_count(i64 %c) {
   ret i64 %n
 }
 
-; Take the item at position i of the waiting items of c (0 = the first).
-define internal i64 @rg_chan_take(i64 %c, i64 %i) {
+; Take the first of the waiting items of c.
+define internal i64 @rg_queue_take(i64 %c) {
 entry:
   %h = call i64 @rg_w1(i64 %c)
   %d = call i64 @rg_vdata(i64 %h)
   %len = call i64 @rg_vlen(i64 %h)
   %head = call i64 @rg_w2(i64 %c)
-  %k = add i64 %head, %i
-  %off = shl i64 %k, 3
+  %off = shl i64 %head, 3
   %a = add i64 %d, %off
   %v = call i64 @rg_ld(i64 %a)
-  %first = icmp eq i64 %i, 0
-  br i1 %first, label %front, label %middle
-front:
   call void @rg_st(i64 %a, i64 0)
   %head1 = add i64 %head, 1
   %ha = add i64 %c, 16
@@ -253,20 +184,6 @@ reset:
   ret i64 %v
 advance:
   call void @rg_st(i64 %ha, i64 %head1)
-  ret i64 %v
-middle:
-  ; close the gap
-  %k1 = add i64 %k, 1
-  %soff = shl i64 %k1, 3
-  %src = add i64 %d, %soff
-  %rest = sub i64 %len, %k1
-  %bytes = shl i64 %rest, 3
-  call void @rg_copy(i64 %a, i64 %src, i64 %bytes)
-  %len1 = sub i64 %len, 1
-  %lasto = shl i64 %len1, 3
-  %lasta = add i64 %d, %lasto
-  call void @rg_st(i64 %lasta, i64 0)
-  call void @rg_vset_len(i64 %h, i64 %len1)
   ret i64 %v
 }
 
@@ -305,7 +222,7 @@ declare void @rg_heap_enter()
 declare void @rg_heap_leave()
 declare i64 @__rg_pal_futex_wake(i64, i64)
 
-; Jobs on worker threads that have not ended. A receive on an empty channel
+; Jobs on worker threads that have not ended. A receive on an empty queue
 ; waits while some other thread may still send, and only stops with the
 ; deadlock message when nothing else can run.
 @rg_jobs_active = internal global i64 0
@@ -1208,12 +1125,10 @@ define i64 @rg_thread_here() {
   ret i64 %v
 }
 
-; ── Channels for the entries ─────────────────────────────────
-; Every change of the queue of a channel happens under the lock of that channel; the table of global
-; channels has @rg_globals_lock. A receive on an empty channel sleeps on the signal of the channel
+; ── Queues for the entries ───────────────────────────────────
+; Every change of a queue happens under the lock of that queue. A receive on an empty queue sleeps on the signal of the queue
 ; while a thread awake may still send; when none is, nothing can, and the run stops.
 
-@rg_globals_lock = internal global i32 0
 declare void @rg_lock(i64)
 declare i64 @rg_int(i64)
 declare void @rg_unlock(i64)
@@ -1228,53 +1143,31 @@ declare i64 @rg_ctor_Err()
 declare i64 @rg_ctor_form_Err()
 declare i64 @rg_ctor_alone_Timeout()
 
-; A new channel, with one holder.
-define i64 @rg_chan_make() {
-  %c = call i64 @rg_chan_new()
-  ret i64 %c
-}
-
-; The channel of v (a channel, or the Int of a global channel), or 0.
-define i64 @rg_chan_find(i64 %v) {
-entry:
-  %ischan = call i1 @rg_has_tag(i64 %v, i64 8)
-  br i1 %ischan, label %self, label %table
-self:
-  ret i64 %v
-table:
-  ; the table of global channels is the one thing its lock guards
-  %lock = ptrtoint ptr @rg_globals_lock to i64
-  call void @rg_lock(i64 %lock)
-  %c = call i64 @rg_chan_of(i64 %v)
-  call void @rg_unlock(i64 %lock)
-  ret i64 %c
-}
-
-; The address of the lock of channel c, and of its signal: the low half a number each put changes,
+; The address of the lock of queue c, and of its signal: the low half a number each put changes,
 ; the high half the threads asleep on it.
-define internal i64 @rg_chan_lock_of(i64 %c) alwaysinline {
+define internal i64 @rg_queue_lock_of(i64 %c) alwaysinline {
   %a = add i64 %c, 24
   ret i64 %a
 }
 
-define internal i64 @rg_chan_signal_of(i64 %c) alwaysinline {
+define internal i64 @rg_queue_signal_of(i64 %c) alwaysinline {
   %a = add i64 %c, 32
   ret i64 %a
 }
 
-; The address of the signal of the threads asleep on channel c with no limit, and of its tokens.
-define internal i64 @rg_chan_forever_of(i64 %c) alwaysinline {
+; The address of the signal of the threads asleep on queue c with no limit, and of its tokens.
+define internal i64 @rg_queue_forever_of(i64 %c) alwaysinline {
   %a = add i64 %c, 48
   ret i64 %a
 }
 
-define internal i64 @rg_chan_tokens_of(i64 %c) alwaysinline {
+define internal i64 @rg_queue_tokens_of(i64 %c) alwaysinline {
   %a = add i64 %c, 56
   ret i64 %a
 }
 
-; Whether channel c keeps what is put in it.
-define internal i1 @rg_chan_keeps(i64 %c) alwaysinline {
+; Whether queue c keeps what is put in it.
+define internal i1 @rg_queue_keeps(i64 %c) alwaysinline {
   %a = add i64 %c, 64
   %k = call i64 @rg_ld(i64 %a)
   %r = icmp ne i64 %k, 0
@@ -1282,10 +1175,10 @@ define internal i1 @rg_chan_keeps(i64 %c) alwaysinline {
 }
 
 ; The first value waiting in c, of which there is one, under its lock: taken out of the queue, or,
-; from a channel that keeps it, given with a holder of its own.
-define internal i64 @rg_chan_first(i64 %c) alwaysinline {
+; from a queue that keeps it, given with a holder of its own.
+define internal i64 @rg_queue_first(i64 %c) alwaysinline {
 entry:
-  %keeps = call i1 @rg_chan_keeps(i64 %c)
+  %keeps = call i1 @rg_queue_keeps(i64 %c)
   br i1 %keeps, label %stay, label %take
 stay:
   %h = call i64 @rg_w1(i64 %c)
@@ -1297,15 +1190,15 @@ stay:
   %shared = call i64 @rg_clone(i64 %kept)
   ret i64 %shared
 take:
-  %v = call i64 @rg_chan_take(i64 %c, i64 0)
+  %v = call i64 @rg_queue_take(i64 %c)
   ret i64 %v
 }
 
-; Every thread asleep on channel c, under its lock, told that it changed: those asleep with no limit
+; Every thread asleep on queue c, under its lock, told that it changed: those asleep with no limit
 ; are counted awake, each with a token. Gives how many they are: the caller lets the lock go and then
-; wakes them (`rg_chan_wake_all`).
-define internal i64 @rg_chan_tell_all(i64 %c) {
-  %sa = call i64 @rg_chan_signal_of(i64 %c)
+; wakes them (`rg_queue_wake_all`).
+define internal i64 @rg_queue_tell_all(i64 %c) {
+  %sa = call i64 @rg_queue_signal_of(i64 %c)
   %sp = inttoptr i64 %sa to ptr
   %seq = load i32, ptr %sp, align 8
   %seq1 = add i32 %seq, 1
@@ -1313,13 +1206,13 @@ define internal i64 @rg_chan_tell_all(i64 %c) {
   %wp = getelementptr inbounds i8, ptr %sp, i64 4
   %timed = load i32, ptr %wp, align 4
   %tw = zext i32 %timed to i64
-  %fa = call i64 @rg_chan_forever_of(i64 %c)
+  %fa = call i64 @rg_queue_forever_of(i64 %c)
   %fp = inttoptr i64 %fa to ptr
   %fwp = getelementptr inbounds i8, ptr %fp, i64 4
   %fk = load i32, ptr %fwp, align 4
   store i32 0, ptr %fwp, align 4
   %fkw = zext i32 %fk to i64
-  %ta = call i64 @rg_chan_tokens_of(i64 %c)
+  %ta = call i64 @rg_queue_tokens_of(i64 %c)
   %tp = inttoptr i64 %ta to ptr
   %tk = load i64, ptr %tp, align 8
   %tk1 = add i64 %tk, %fkw
@@ -1332,13 +1225,13 @@ define internal i64 @rg_chan_tell_all(i64 %c) {
   ret i64 %all
 }
 
-define internal void @rg_chan_wake_all(i64 %c, i64 %n) {
+define internal void @rg_queue_wake_all(i64 %c, i64 %n) {
 entry:
   %any = icmp ne i64 %n, 0
   br i1 %any, label %wake, label %done
 wake:
-  %sa = call i64 @rg_chan_signal_of(i64 %c)
-  %fa = call i64 @rg_chan_forever_of(i64 %c)
+  %sa = call i64 @rg_queue_signal_of(i64 %c)
+  %fa = call i64 @rg_queue_forever_of(i64 %c)
   %w = call i64 @__rg_pal_futex_wake(i64 %sa, i64 2147483647)
   %wf = call i64 @__rg_pal_futex_wake(i64 %fa, i64 2147483647)
   br label %done
@@ -1346,21 +1239,21 @@ done:
   ret void
 }
 
-; Put v (taken) at the end of the queue of channel c. A thread asleep on c with no limit is counted
+; Put v (taken) at the end of queue c. A thread asleep on c with no limit is counted
 ; awake and given a token before it is woken; else one asleep with a limit is woken.
-define void @rg_chan_give(i64 %c, i64 %v) {
+define void @rg_queue_give(i64 %c, i64 %v) {
 entry:
-  %lock = call i64 @rg_chan_lock_of(i64 %c)
+  %lock = call i64 @rg_queue_lock_of(i64 %c)
   call void @rg_lock(i64 %lock)
-  call void @rg_chan_put(i64 %c, i64 %v)
-  %sa = call i64 @rg_chan_signal_of(i64 %c)
+  call void @rg_queue_put(i64 %c, i64 %v)
+  %sa = call i64 @rg_queue_signal_of(i64 %c)
   %sp = inttoptr i64 %sa to ptr
   %seq = load i32, ptr %sp, align 8
   %seq1 = add i32 %seq, 1
   store atomic i32 %seq1, ptr %sp release, align 8
   %wp = getelementptr inbounds i8, ptr %sp, i64 4
   %sleepers = load i32, ptr %wp, align 4
-  %fa = call i64 @rg_chan_forever_of(i64 %c)
+  %fa = call i64 @rg_queue_forever_of(i64 %c)
   %fp = inttoptr i64 %fa to ptr
   %fwp = getelementptr inbounds i8, ptr %fp, i64 4
   %fk = load i32, ptr %fwp, align 4
@@ -1369,7 +1262,7 @@ entry:
 claim:
   %fk1 = sub i32 %fk, 1
   store i32 %fk1, ptr %fwp, align 4
-  %ta = call i64 @rg_chan_tokens_of(i64 %c)
+  %ta = call i64 @rg_queue_tokens_of(i64 %c)
   %tp = inttoptr i64 %ta to ptr
   %t = load i64, ptr %tp, align 8
   %t1 = add i64 %t, 1
@@ -1392,9 +1285,9 @@ done:
   ret void
 }
 
-; reply made (): the place of the reply to one message: a channel that keeps what is put in it.
+; reply made (): the place of the reply to one message: a queue that keeps what is put in it.
 define i64 @rg_reply_made() {
-  %c = call i64 @rg_chan_new()
+  %c = call i64 @rg_queue_new()
   %a = add i64 %c, 64
   call void @rg_st(i64 %a, i64 1)
   ret i64 %c
@@ -1404,25 +1297,25 @@ define i64 @rg_reply_made() {
 ; it.
 define i64 @rg_reply_put(i64 %v, i64 %c) {
   %vc = call i64 @rg_clone(i64 %v)
-  %lock = call i64 @rg_chan_lock_of(i64 %c)
+  %lock = call i64 @rg_queue_lock_of(i64 %c)
   call void @rg_lock(i64 %lock)
-  call void @rg_chan_put(i64 %c, i64 %vc)
-  %asleep = call i64 @rg_chan_tell_all(i64 %c)
+  call void @rg_queue_put(i64 %c, i64 %vc)
+  %asleep = call i64 @rg_queue_tell_all(i64 %c)
   call void @rg_unlock(i64 %lock)
-  call void @rg_chan_wake_all(i64 %c, i64 %asleep)
+  call void @rg_queue_wake_all(i64 %c, i64 %asleep)
   ret i64 0
 }
 
 ; The first value waiting in c (its holder goes to the caller), or 0 with *got = 0 when none is.
-define i64 @rg_chan_poll(i64 %c, ptr %got) {
+define i64 @rg_queue_poll(i64 %c, ptr %got) {
 entry:
-  %lock = call i64 @rg_chan_lock_of(i64 %c)
+  %lock = call i64 @rg_queue_lock_of(i64 %c)
   call void @rg_lock(i64 %lock)
-  %n = call i64 @rg_chan_count(i64 %c)
+  %n = call i64 @rg_queue_count(i64 %c)
   %has = icmp sgt i64 %n, 0
   br i1 %has, label %take, label %none
 take:
-  %v = call i64 @rg_chan_first(i64 %c)
+  %v = call i64 @rg_queue_first(i64 %c)
   call void @rg_unlock(i64 %lock)
   store i64 1, ptr %got, align 8
   ret i64 %v
@@ -1433,43 +1326,47 @@ none:
 }
 
 ; The first value of c, waiting at most until the time `end` in ms (0 - 1: no limit): the value with
-; *got = 1, or 0 with *got = 0 at the limit; a closed channel, once empty, stops the program with its
-; text. Under the lock, an empty channel counts this thread among its sleepers (with a limit, or with
+; *got = 1, or 0 with *got = 0 at the limit; a closed queue, once empty, stops the program with its
+; text. Under the lock, an empty queue counts this thread among its sleepers (with a limit, or with
 ; none) and reads their signal; the thread sleeps while the signal is that number, so a put between
 ; the unlock and the sleep is seen. A thread asleep with no limit is awake no more (the rule of a wait
 ; that cannot end); the put that wakes it counts it awake and leaves it a token, which it takes when
 ; it wakes.
-define internal i64 @rg_chan_wait(i64 %c, i64 %end, ptr %got) {
+define internal i64 @rg_queue_wait(i64 %c, i64 %end, ptr %got) {
 entry:
-  %lock = call i64 @rg_chan_lock_of(i64 %c)
-  %sa = call i64 @rg_chan_signal_of(i64 %c)
+  %lock = call i64 @rg_queue_lock_of(i64 %c)
+  %sa = call i64 @rg_queue_signal_of(i64 %c)
   %sp = inttoptr i64 %sa to ptr
   %wp = getelementptr inbounds i8, ptr %sp, i64 4
-  %fa = call i64 @rg_chan_forever_of(i64 %c)
+  %fa = call i64 @rg_queue_forever_of(i64 %c)
   %fp = inttoptr i64 %fa to ptr
   %fwp = getelementptr inbounds i8, ptr %fp, i64 4
-  %ta = call i64 @rg_chan_tokens_of(i64 %c)
+  %ta = call i64 @rg_queue_tokens_of(i64 %c)
   %tp = inttoptr i64 %ta to ptr
   %timed = icmp sge i64 %end, 0
   %ca = add i64 %c, 40
   br label %try
 try:
   call void @rg_lock(i64 %lock)
-  %n = call i64 @rg_chan_count(i64 %c)
+  %n = call i64 @rg_queue_count(i64 %c)
   %has = icmp sgt i64 %n, 0
   br i1 %has, label %take, label %empty
 take:
-  %v = call i64 @rg_chan_first(i64 %c)
+  %v = call i64 @rg_queue_first(i64 %c)
   call void @rg_unlock(i64 %lock)
   store i64 1, ptr %got, align 8
   ret i64 %v
 empty:
+  ; a wait with a limit ends at its limit, whatever closed the queue
+  br i1 %timed, label %alive, label %open
+open:
   %txt = call i64 @rg_ld(i64 %ca)
   %closed = icmp ne i64 %txt, 0
   br i1 %closed, label %shut, label %alive
 shut:
+  %said = phi i64 [ %txt, %open ], [ %txt2, %fempty ]
   call void @rg_unlock(i64 %lock)
-  call void @rg_fault(i64 %txt)
+  call void @rg_fault(i64 %said)
   unreachable
 alive:
   %others = call i1 @__rg_pal_has_threads()
@@ -1519,11 +1416,11 @@ forever:
   call void @rg_unlock(i64 %lock)
   call void @rg_wait_begin()
   call void @rg_lock(i64 %lock)
-  %n2 = call i64 @rg_chan_count(i64 %c)
+  %n2 = call i64 @rg_queue_count(i64 %c)
   %has2 = icmp sgt i64 %n2, 0
   br i1 %has2, label %ftake, label %fempty
 ftake:
-  %v2 = call i64 @rg_chan_first(i64 %c)
+  %v2 = call i64 @rg_queue_first(i64 %c)
   call void @rg_unlock(i64 %lock)
   call void @rg_wait_end()
   store i64 1, ptr %got, align 8
@@ -1567,17 +1464,17 @@ again:
 
 ; receive (c): the first value of c; while none is there, the thread sleeps on c while another thread
 ; may send it.
-define i64 @rg_chan_receive(i64 %c) {
+define i64 @rg_queue_receive(i64 %c) {
   %got = alloca i64, align 8
-  %v = call i64 @rg_chan_wait(i64 %c, i64 -1, ptr %got)
+  %v = call i64 @rg_queue_wait(i64 %c, i64 -1, ptr %got)
   ret i64 %v
 }
 
 ; try receive (c): `Some v`, or `Nothing` when c is empty.
-define i64 @rg_chan_try(i64 %c) {
+define i64 @rg_queue_try(i64 %c) {
 entry:
   %got = alloca i64, align 8
-  %v = call i64 @rg_chan_poll(i64 %c, ptr %got)
+  %v = call i64 @rg_queue_poll(i64 %c, ptr %got)
   %g = load i64, ptr %got, align 8
   %ok = icmp ne i64 %g, 0
   br i1 %ok, label %some, label %none
@@ -1592,12 +1489,12 @@ none:
 }
 
 ; receive with a limit (c, ms): `Ok v` when a value comes within ms milliseconds, else `Err Timeout`.
-define i64 @rg_chan_receive_ms(i64 %c, i64 %ms) {
+define i64 @rg_queue_receive_ms(i64 %c, i64 %ms) {
 entry:
   %got = alloca i64, align 8
   %start = call i64 @rg_now_ms()
   %end = add i64 %start, %ms
-  %v = call i64 @rg_chan_wait(i64 %c, i64 %end, ptr %got)
+  %v = call i64 @rg_queue_wait(i64 %c, i64 %end, ptr %got)
   %g = load i64, ptr %got, align 8
   %ok = icmp ne i64 %g, 0
   br i1 %ok, label %yes, label %no
@@ -1614,13 +1511,12 @@ no:
   ret i64 %e
 }
 
-; pra close (c, text): channel c closed with text (borrowed): a receive on it, once it is empty,
-; stops the program with the text; every thread asleep on it wakes. A channel closed twice keeps
+; pra close (c, text): queue c closed with text (borrowed): a receive on it, once it is empty,
+; stops the program with the text; every thread asleep on it wakes. A queue closed twice keeps
 ; its first text.
-define i64 @rg_pra_close(i64 %x, i64 %text) {
+define i64 @rg_pra_close(i64 %c, i64 %text) {
 entry:
-  %c = call i64 @rg_chan_find(i64 %x)
-  %lock = call i64 @rg_chan_lock_of(i64 %c)
+  %lock = call i64 @rg_queue_lock_of(i64 %c)
   call void @rg_lock(i64 %lock)
   %ca = add i64 %c, 40
   %old = call i64 @rg_ld(i64 %ca)
@@ -1629,9 +1525,9 @@ entry:
 close:
   %t = call i64 @rg_clone(i64 %text)
   call void @rg_st(i64 %ca, i64 %t)
-  %asleep = call i64 @rg_chan_tell_all(i64 %c)
+  %asleep = call i64 @rg_queue_tell_all(i64 %c)
   call void @rg_unlock(i64 %lock)
-  call void @rg_chan_wake_all(i64 %c, i64 %asleep)
+  call void @rg_queue_wake_all(i64 %c, i64 %asleep)
   ret i64 0
 done:
   call void @rg_unlock(i64 %lock)

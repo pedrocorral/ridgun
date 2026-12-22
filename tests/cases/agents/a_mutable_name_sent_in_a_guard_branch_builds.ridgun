@@ -6,14 +6,17 @@
 --   42
 --   1
 
+fn :: same Int => Int
+      same n =  n
+
 fn :: main => ()
       main =
-        ch = new channel
+        ag = agent same
         mut v = 42
         n = 3
         r =
           | n > 2 =>
-            send v through ch
+            send v to ag
             1
           | otherwise => 0
         echo (int to str v)

@@ -1,5 +1,5 @@
 -- case: an immutable String parameter can be sent to two agents in the same function (RG-108)
--- source: FR-COMP-002 and FR-COMP-009 (only mutable variables trigger UseAfterChannelSendError)
+-- source: FR-COMP-002 and FR-COMP-009 point 7 (the sender keeps its own)
 -- @tests TS-COMP-009
 -- expect-output:
 --   2

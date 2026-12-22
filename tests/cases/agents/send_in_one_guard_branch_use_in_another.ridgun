@@ -8,14 +8,17 @@
 
 fn :: pick Int => Int
       pick n =
-        ch = new channel
+        ag = agent same
         mut v = 42
         r =
           | n > 2 =>
-            send v through ch
-            receive from ch
+            r1 = send v to ag
+            receive from r1
           | otherwise => v + 1
         r
+
+fn :: same Int => Int
+      same n =  n
 
 fn :: main => ()
       main =

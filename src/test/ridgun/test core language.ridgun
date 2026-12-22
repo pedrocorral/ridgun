@@ -88,6 +88,8 @@ fn :: elegir Bool [Int] [Int] => [Int]
 -- when nothing reads it after (`b`, one), none when it is read after (`a`, read by the next `echo`)
 -- (`cmm cond freed` and `cmm cond spared` count every holder let go in the program, so they are read
 -- around the choice alone; ASSUMPTIONS A179).
+-- The truth given is one the build cannot know: with a choice it knows, the list not chosen is never
+-- made, and there is nothing to count.
 fn :: cmm trace elegir Bool => Int Int Int Int Int
       cmm trace elegir cond =
         base_live = cmm live blocks
@@ -104,6 +106,10 @@ fn :: cmm trace elegir Bool => Int Int Int Int Int
         echo "  [uses] {list len c}"
         vivos_tras_usar_c = (cmm live blocks) - base_live
         (vivos_ab, vivos_tras_elegir, vivos_tras_usar_a, vivos_tras_usar_c, let_go)
+
+-- True, known only when the program runs: its arguments begin with its own name.
+fn :: while it runs => Bool
+      while it runs =  (list len (cli args)) > 0
 
 fn :: cmm check ptr identity Bool => Bool Bool
       cmm check ptr identity cond =
@@ -442,13 +448,11 @@ fn :: tag rec with String TagRec => TagRec
 fn :: apply tag fn (TagRec => TagRec) TagRec => TagRec
       apply tag fn f r = f r
 
-fn :: make typed channel => Channel
-      make typed channel = new channel
+fn :: roundtrip of (Agent Int Int ()) Int => Int
+      roundtrip of ag v =  receive from (send v to ag)
 
-fn :: roundtrip typed channel Channel Int => Int
-      roundtrip typed channel ch v =
-        send v through ch
-        receive from ch
+fn :: given back Int => Int
+      given back v =  v
 
 fn :: short circuit boom String => Bool
       short circuit boom path =
@@ -477,16 +481,9 @@ fn :: sink log step [Int] Int => [Int]
 idem :: global_audit => SinkAgent Int [Int]
         global_audit =  agent sink (sink log step) [], mailbox 128 drop, drain 1_s
 
-fn :: shared chan worker Channel Int => Int
-      shared chan worker ch wid =
-        send (wid * 10) through ch
-        wid
-
--- A number a worker sent through a shared channel. A channel has no type of element, so what
--- `receive from` gives is written here: `sc_sum`, a name with letters, is a name and not a tensor
--- only by the type of its value (FR-COMP-031 point 16).
-fn :: receive number Channel => Int
-      receive number ch =  receive from ch
+-- A worker that takes the reply of another agent from its place, which several workers hold.
+fn :: shared place worker (Reply Int) Int => Int
+      shared place worker r wid =  (receive from r) + wid
 
 type PipeTargetPlan =
   target: Int
@@ -557,8 +554,8 @@ fn :: main => ()
         assert equals (cmm check ptr identity False) (False, True)
         -- The first four numbers are the live blocks. The last counts the holders let go at the choice:
         -- the list not chosen, when nothing reads it after.
-        assert equals (cmm trace elegir True) (2, 1, 1, 0, 1)
-        assert equals (cmm trace elegir False) (2, 2, 1, 0, 0)
+        assert equals (cmm trace elegir (while it runs)) (2, 1, 1, 0, 1)
+        assert equals (cmm trace elegir (not (while it runs))) (2, 2, 1, 0, 0)
         assert equals (cmm trace cascada True True) (1, 1, 0)
         assert equals (cmm trace cascada False False) (2, 1, 0)
         assert equals (rmm2 trace nested) (3, 1, 0)
@@ -709,9 +706,8 @@ fn :: main => ()
         assert equals ("zebra" > "apple") True
         assert equals ("same" <= "same") True
         assert equals ("same" >= "same") True
-        -- TL-003: Channel type annotation unifying with new_channel
-        ch_typed = make typed channel
-        assert equals (roundtrip typed channel ch_typed 909) 909
+        -- TL-003: the type of an agent written in a signature is the one `agent` gives
+        assert equals (roundtrip of (agent (given back)) 909) 909
         -- RG-100: ||map and ||filter with closure capturing local variable
         par_captured = [1, 2, 3, 4] ||map (x => x + offset)
         assert equals par_captured [11, 12, 13, 14]
@@ -743,22 +739,23 @@ fn :: main => ()
         -- WR-004: the compiler under test checks this file
         comp_rc = shell exec ("\"" + (ridgunc under test) + "\" check \"src/test/ridgun/test core language.ridgun\" > /dev/null")
         assert equals comp_rc 0
-        echo "=== v0.9.30 Sink Agents (agent sink / idem ::), Shared Channels & CLI Diagnostics ==="
-        -- 1. Shared Channel descriptor passed to multiple worker agents without UseAfterChannelSendError
-        shared_ch = new channel
-        sw1 = agent (shared chan worker)
-        sw2 = agent (shared chan worker)
-        sw3 = agent (shared chan worker)
-        sr1 = send shared_ch 1 to sw1
-        sr2 = send shared_ch 2 to sw2
-        sr3 = send shared_ch 3 to sw3
-        sc_sum = (receive number shared_ch) + (receive number shared_ch) + (receive number shared_ch)
+        echo "=== v0.9.30 Sink Agents (agent sink / idem ::), Shared Replies & CLI Diagnostics ==="
+        -- 1. The place of one reply, given to several worker agents and read afterwards by its sender
+        sw0 = agent (given back)
+        shared_place = send 20 to sw0
+        sw1 = agent (shared place worker)
+        sw2 = agent (shared place worker)
+        sw3 = agent (shared place worker)
+        sr1 = send shared_place 1 to sw1
+        sr2 = send shared_place 2 to sw2
+        sr3 = send shared_place 3 to sw3
         sw_sum = (receive from sr1) + (receive from sr2) + (receive from sr3)
         stop sw1
         stop sw2
         stop sw3
-        assert equals sc_sum 60
-        assert equals sw_sum 6
+        stop sw0
+        assert equals (receive from shared_place) 20
+        assert equals sw_sum 66
         -- 2. Local stateful sink agent with mailbox N drop, agent dropped, agent flush, agent state
         local_sink = agent sink (sink accum step) 0, mailbox 2 drop
         send 10 to local_sink

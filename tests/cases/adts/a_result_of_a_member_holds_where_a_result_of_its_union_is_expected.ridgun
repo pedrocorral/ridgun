@@ -22,10 +22,19 @@ fn :: show Result Int AppErr => String
 fn :: late => ChanErr
       late =  Timeout
 
+-- The place of a message no step will ever handle: its agent was stopped before it.
+fn :: never => Reply Int
+      never =
+        ag = agent same
+        stop ag
+        send 1 to ag
+
+fn :: same Int => Int
+      same n =  n
+
 fn :: main => ()
       main =
-        ch = new channel
-        echo (show (receive from timeout ch 10))
-        send 5 through ch
-        echo (show (receive from timeout ch 10))
+        echo (show (receive from timeout (never) 10))
+        r = send 5 to (agent same)
+        echo (show (receive from timeout r 5000))
         echo (cause late)

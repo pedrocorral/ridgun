@@ -192,7 +192,7 @@ Direto, visual e devolve a tupla `(fib n, fact n)`.
 
 ---
 
-## 7.4. Quando quer o volante manual: o Modelo Nativo de Agentes (`agent`, `send ... to`, `receive from`) e Canais CSP
+## 7.4. Quando quer o volante manual: o Modelo Nativo de Agentes (`agent`, `send ... to`, `receive from`)
 
 O paralelismo automático de blocos `||` e `||map` cobre 90% dos casos. Mas quando está a programar um servidor persistente, sessões de utilizador com estado isolado, uma fila de trabalhos ou um pipeline produtor-consumidor, quer **agentes concorrentes com memória isolada e passagem de mensagens tipada**.
 
@@ -236,27 +236,26 @@ Em Ridgun, **o compilador toma essa decisão por si analisando estaticamente cad
 - **Funções leves (`TierTrivial` / `StratInlineSequential`)**: Se a função que passa a `||`, `||map`, `||filter` ou `agent` tiver pouca profundidade (aritmética, formatação de cadeias, transição rápida de estado de uma sessão HTTP), aquecer threads do sistema operativo custaria mais do que o próprio cálculo. O compilador executa-a como um passo *green-thread* ultraleve sem sobrecarga de `SYS_clone`.
 - **Cálculos pesados ou recursivos profundos (`TierDynamicRecursive` / `TierHeavyCPU`)**: Se a função tiver recursão profunda (como `fib` ou `fact`) ou álgebra de tensores (`einsum`, `hadamard`, `@`), o compilador gera automaticamente o despacho multinúcleo sobre **threads reais do kernel (`SYS_clone`)**, processando os ramos `||` ou a fila de mensagens do `agent` em paralelo real sobre todos os núcleos do seu CPU.
 
-### 3. Passar mensagens por canais limitados (`new bounded channel`)
-Tal como em Go ou Erlang, além de agentes também pode criar tubos explícitos para ligar etapas:
-
-- `new bounded channel capacidade`: cria um canal com espaço para `capacidade` mensagens.
-- `send through valor canal` (ou `chan send valor canal`): coloca uma mensagem no tubo.
-- `receive from canal` (ou `chan recv canal`): retira a mensagem seguinte do tubo.
-- `try receive from canal`: verifica se há mensagem sem ficar à espera; devolve `Some valor` ou `Nothing`.
-- `receive from timeout canal ticks`: aguarda um limite de tempo e devolve um `Result T ChanErr`: `Ok valor`, ou `Err Timeout` se o tempo passar antes. `ChanErr` é uma união de tipos declarados (`type ChanErr = Timeout`), por isso um `Result T ChanErr` também serve onde se espera um `Result T AppErr`, com `type AppErr = ChanErr | FileErr`.
+### 3. Esperar uma resposta com limite de tempo (`receive from timeout`)
+`receive from timeout r n` espera a resposta do lugar `r` durante `n` milissegundos no máximo. Devolve um `Result T ChanErr`: `Ok valor`, de imediato se a resposta já lá está, ou `Err Timeout` se o tempo passar antes. O fio que espera dorme, e o lugar conserva a sua mensagem: pode recolher a resposta mais tarde. `ChanErr` é uma união de tipos declarados (`type ChanErr = Timeout`), pelo que um `Result T ChanErr` também serve onde se espera um `Result T AppErr`, com `type AppErr = ChanErr | FileErr`.
 
 ```ridgun
+fn :: dobro lento Int => Int
+      dobro lento n =
+        sys sleep ms 50 -> ()
+        n * 2
+
 fn :: main => ()
       main =
-        tubo = new bounded channel 4
-        _ = send through "Tarefa A concluída" tubo
-        _ = send through "Tarefa B concluída" tubo
-        primeiro = receive from tubo
-        segundo = receive from tubo
-        echo primeiro "|" segundo
+        ag = agent (dobro lento)
+        r = send 21 to ag
+        echo (receive from timeout r 5)
+        echo (receive from r)
 ```
 
+O Ridgun não tem canais: um valor passa-se com `send v to ag`, em que `ag` é um agente sumidouro ou um agente cujo passo faz o trabalho. Quem envia e tem de esperar usa `ask`, ou um sumidouro com `mailbox N block`.
+
 ### 4. Agentes sumidouro (*fire-and-forget* `agent sink`), e o agente único de um programa (`idem ::`)
-Quando precisa de auditoria assíncrona, métricas ou rastreabilidade transversal sem poluir todas as assinaturas nem acumular respostas por ler numa fila de saída, o Ridgun oferece **agentes sumidouro (`agent sink`)** e **funções `idem ::`** (`agent dropped`, `agent flush`, `agent state`), além de descritores `Channel` e `Agent` partilháveis entre múltiplos trabalhadores. Uma função `idem ::` executa o seu corpo uma vez por cada argumentos diferentes: sem argumentos (`idem :: audit log => SinkAgent Int [Int]`) dá o mesmo agente a quem a chama, e as suas mensagens são tratadas quando `main` termina; com argumentos (`idem :: binomial Int Int => Int`) guarda o resultado de cada chamada.
+Quando precisa de auditoria assíncrona, métricas ou rastreabilidade transversal sem poluir todas as assinaturas nem acumular respostas por ler numa fila de saída, o Ridgun oferece **agentes sumidouro (`agent sink`)** e **funções `idem ::`** (`agent dropped`, `agent flush`, `agent state`), além de descritores `Agent` partilháveis entre múltiplos trabalhadores. Uma função `idem ::` executa o seu corpo uma vez por cada argumentos diferentes: sem argumentos (`idem :: audit log => SinkAgent Int [Int]`) dá o mesmo agente a quem a chama, e as suas mensagens são tratadas quando `main` termina; com argumentos (`idem :: binomial Int Int => Int`) guarda o resultado de cada chamada.
 
 E agora, aperte o cinto de segurança para o **Capítulo 08**, o grande final: **tensores com dimensões verificadas na compilação, regiões de memória determinísticas e programação de sistemas UNIX/POSIX**.

@@ -10,7 +10,7 @@
 | `runtime_windows.md` | Windows system layer: image layout, how a trapped `syscall` becomes a KERNEL32 call, the table of calls, paths, processes, limits, the C source and how to rebuild its bytes (`FR-COMP-015`, `ADR-0007`) | Changing `pe64.ridgun`, the runtime or a code-generator snippet that makes a system call, or adding a call to the Windows layer |
 | `low_level_ridgun_runtime_design.md` | Portable low-level Ridgun runtime kernel design vs symbolic assembly (`TASK-0013`) | Evaluating or implementing freestanding/unboxed Ridgun runtime primitives |
 | `next_gen_architecture.md` | Approved v2.0 architectural blueprint (DAGs, Freeze, Regions, Tiering, `--seed`) | Implementing v2.0 VM, memory, or static analysis |
-| `parallelism.md` | Green threads, work-stealing scheduler, mailboxes, channels | Working on scheduler, threads, or concurrency |
+| `parallelism.md` | Green threads, work-stealing scheduler, mailboxes | Working on scheduler, threads, or concurrency |
 | `interop.md` | C/C++ FFI and Python bridge specification | Working on FFI or PyO3 interop |
 | `process.md` | Spiral + V-Model + OWASP SAMM methodology | Planning verification and security gates |
 | `fused_elementwise.md` | How an element-wise tensor expression becomes one loop: the `:fuse:` node, the program text, joined statements, results in place, packed `U16`/`U32` tensors, the three vector versions (`FR-COMP-031`) | Changing element-wise operators, `core/fuse.ll`, `llvm fuse fn`, or reading why a tensor loop is slow |

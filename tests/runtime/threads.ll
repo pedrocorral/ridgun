@@ -23,8 +23,8 @@
 ;      every round gives its values and runs its jobs on the 7 worker slots of
 ;      the first round, so no thread is started while a worker is idle and no
 ;      idle worker ends while no more than eight are idle
-;   T6 a channel with 4 producers (rg_chan_send) and 4 consumers, two that
-;      wait (rg_chan_recv) and two that poll (rg_chan_try_recv): nothing lost,
+;   T6 a queue with 4 producers (rg_pra_queue_put) and 4 consumers, two that
+;      wait (rg_pra_queue_taken) and two that poll (rg_pra_queue_tried): nothing lost,
 ;      nothing twice, FIFO per producer, the live count back at its start
 ;   T7 jobs on worker threads: 40 lines run together give 2 * x and some ran on
 ;      a worker; the main thread has nothing on offer before it offers and
@@ -32,7 +32,7 @@
 ;      holds, leak nothing once rg_work_settle returns; lines run together from
 ;      a job on a worker all run, on a free processor or on that worker
 ;      (FR-COMP-047 point 15)
-;   T8 receive with a limit (rg_chan_receive_ms) on an empty channel waits
+;   T8 receive with a limit (rg_queue_receive_ms) on an empty queue waits
 ;      about the time asked and gives Err Timeout; with an item it gives Ok at
 ;      once; an item another thread sends during the wait ends it before the
 ;      limit
@@ -57,7 +57,7 @@
 ;      count returns to its start
 ;   TE work offered and taken up while another thread starts a wait with no limit, run after TD
 ;      and before the eight threads start, for the same reason: 200 000 rounds offer a piece that
-;      sends its round through a channel and works on for a short time the round gives, and the main
+;      sends its round through a queue and works on for a short time the round gives, and the main
 ;      thread receives it. The end of the piece of one round meets the offer and the wait of the
 ;      next: a worker that ends a job takes the next piece off the offer list of the main thread
 ;      while the main thread begins its wait. Each round receives its own number; no thread is found
@@ -108,11 +108,11 @@ declare i64 @rg_apply0(i64)
 declare i64 @rg_parts_n(i64)
 declare i64 @rg_offer(i64)
 declare void @rg_work_settle()
-declare i64 @rg_new_channel()
-declare i64 @rg_chan_send(i64, i64)
-declare i64 @rg_chan_recv(i64)
-declare i64 @rg_chan_try_recv(i64)
-declare i64 @rg_chan_receive_ms(i64, i64)
+declare i64 @rg_pra_queue_made()
+declare i64 @rg_pra_queue_put(i64, i64)
+declare i64 @rg_pra_queue_taken(i64)
+declare i64 @rg_pra_queue_tried(i64)
+declare i64 @rg_queue_receive_ms(i64, i64)
 declare i64 @rg_ctor_Some()
 declare i64 @rg_ctor_Ok()
 declare i64 @rg_ctor_Err()
@@ -865,10 +865,10 @@ done:
 }
 
 ; ── T6 ───────────────────────────────────────────────────────
-; Threads 0-3 each send 20 000 Ints (producer * 1 000 000 + i) to the channel
+; Threads 0-3 each send 20 000 Ints (producer * 1 000 000 + i) to the queue
 ; in word 0. Threads 4-7 take one ticket (word 5) for each item they will
 ; take, until 80 000 tickets are out, so every ticket gets an item: threads 4
-; and 5 wait for it in rg_chan_recv, threads 6 and 7 poll rg_chan_try_recv
+; and 5 wait for it in rg_pra_queue_taken, threads 6 and 7 poll rg_pra_queue_tried
 ; until it gives Some. Checks: the number taken (word 8), the sum of the
 ; values (word 6), the sum of the squares of the sequence numbers (word 7) as
 ; a second witness that none came twice, and that each consumer saw every
@@ -887,7 +887,7 @@ pb:
   %v0 = mul i64 %id, 1000000
   %v1 = add i64 %v0, %i
   %v = call i64 @int(i64 %v1)
-  %s = call i64 @rg_chan_send(i64 %v, i64 %ch)
+  %s = call i64 @rg_pra_queue_put(i64 %v, i64 %ch)
   %i1 = add i64 %i, 1
   br label %ploop
 pdone:
@@ -906,10 +906,10 @@ cloop:
 take:
   br i1 %waits, label %recv, label %try
 recv:
-  %rv = call i64 @rg_chan_recv(i64 %ch)
+  %rv = call i64 @rg_pra_queue_taken(i64 %ch)
   br label %got
 try:
-  %rr = call i64 @rg_chan_try_recv(i64 %ch)
+  %rr = call i64 @rg_pra_queue_tried(i64 %ch)
   %issome = call i1 @is_ctor(i64 %rr, i64 %some)
   br i1 %issome, label %part, label %empty
 empty:
@@ -953,7 +953,7 @@ define internal i1 @t6() {
 entry:
   call void @reset()
   %live0 = call i64 @rg_live_total()
-  %ch = call i64 @rg_new_channel()
+  %ch = call i64 @rg_pra_queue_made()
   %chp = call ptr @word(i64 0)
   store i64 %ch, ptr %chp, align 8
   call void @team_run(i64 ptrtoint (ptr @t6_worker to i64), i64 8)
@@ -965,8 +965,8 @@ entry:
   %sum = load i64, ptr %s6, align 8
   %s7 = call ptr @word(i64 7)
   %sq = load i64, ptr %s7, align 8
-  ; nothing is left in the channel
-  %rest = call i64 @rg_chan_try_recv(i64 %ch)
+  ; nothing is left in the queue
+  %rest = call i64 @rg_pra_queue_tried(i64 %ch)
   %some = call i64 @rg_ctor_Some()
   %left = call i1 @is_ctor(i64 %rest, i64 %some)
   %dr = call i64 @rg_value_dec(i64 %rest)
@@ -1176,7 +1176,7 @@ define internal i1 @td() {
 }
 
 ; ── TE ──────────────────────────────────────────────
-@te_chan = internal global i64 0
+@te_queue = internal global i64 0
 
 define internal void @te_busy(i64 %turns) {
 entry:
@@ -1190,7 +1190,7 @@ done:
   ret void
 }
 
-; The piece of round x: busies itself (x mod 61 turns), sends Int x through the channel of TE, and
+; The piece of round x: busies itself (x mod 61 turns), sends Int x through the queue of TE, and
 ; busies itself again (7 x mod 31 turns); gives unit. Both times are short: the main thread often
 ; finds the number waiting and offers the next piece at once, while this job ends, so the worker
 ; that ends it and the main thread meet on the offer list at every small distance.
@@ -1199,8 +1199,8 @@ define tailcc i64 @te_piece(i64 %f) {
   %x = call i64 @int_of(i64 %xv)
   %t1 = urem i64 %x, 61
   call void @te_busy(i64 %t1)
-  %ch = load i64, ptr @te_chan, align 8
-  %s = call i64 @rg_chan_send(i64 %xv, i64 %ch)
+  %ch = load i64, ptr @te_queue, align 8
+  %s = call i64 @rg_pra_queue_put(i64 %xv, i64 %ch)
   %x7 = mul i64 %x, 7
   %t2 = urem i64 %x7, 31
   call void @te_busy(i64 %t2)
@@ -1214,8 +1214,8 @@ define internal i1 @te_round(i64 %i) {
   %h = call i64 @rg_offer(i64 %f)
   %d = call i64 @rg_value_dec(i64 %f)
   %g = call i64 @rg_value_dec(i64 %h)
-  %ch = load i64, ptr @te_chan, align 8
-  %got = call i64 @rg_chan_recv(i64 %ch)
+  %ch = load i64, ptr @te_queue, align 8
+  %got = call i64 @rg_pra_queue_taken(i64 %ch)
   %same = icmp eq i64 %got, %iv
   ret i1 %same
 }
@@ -1223,8 +1223,8 @@ define internal i1 @te_round(i64 %i) {
 define internal i1 @te() {
 entry:
   %live0 = call i64 @rg_live_total()
-  %ch = call i64 @rg_new_channel()
-  store i64 %ch, ptr @te_chan, align 8
+  %ch = call i64 @rg_pra_queue_made()
+  store i64 %ch, ptr @te_queue, align 8
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %body ]
@@ -1408,12 +1408,12 @@ settle:
 }
 
 ; ── T8 ───────────────────────────────────────────────────────
-; Word 0: the channel. Thread 0 sleeps 20 ms, then sends Int 9 to it.
+; Word 0: the queue. Thread 0 sleeps 20 ms, then sends Int 9 to it.
 define void @t8_sender(i64 %id) {
   call void @__rg_pal_sleep_ns(i64 20000000)
   %chp = call ptr @word(i64 0)
   %ch = load i64, ptr %chp, align 8
-  %s = call i64 @rg_chan_send(i64 19, i64 %ch)
+  %s = call i64 @rg_pra_queue_put(i64 19, i64 %ch)
   ret void
 }
 
@@ -1431,12 +1431,12 @@ define internal i1 @t8() {
 entry:
   call void @reset()
   %live0 = call i64 @rg_live_total()
-  %ch = call i64 @rg_new_channel()
+  %ch = call i64 @rg_pra_queue_made()
   %chp = call ptr @word(i64 0)
   store i64 %ch, ptr %chp, align 8
-  ; 60 ms on an empty channel: Err Timeout after about 60 ms
+  ; 60 ms on an empty queue: Err Timeout after about 60 ms
   %t0 = call i64 @now_ns()
-  %r0 = call i64 @rg_chan_receive_ms(i64 %ch, i64 60)
+  %r0 = call i64 @rg_queue_receive_ms(i64 %ch, i64 60)
   %t1 = call i64 @now_ns()
   %el0 = sub i64 %t1, %t0
   %long = icmp sge i64 %el0, 50000000
@@ -1447,10 +1447,10 @@ entry:
   %tmo = call i64 @rg_ctor_alone_Timeout()
   %istmo = icmp eq i64 %why, %tmo
   %d0 = call i64 @rg_value_dec(i64 %r0)
-  ; an item in the channel: Ok at once, far from the limit of 1 s
-  %sent = call i64 @rg_chan_send(i64 15, i64 %ch)
+  ; an item in the queue: Ok at once, far from the limit of 1 s
+  %sent = call i64 @rg_pra_queue_put(i64 15, i64 %ch)
   %t2 = call i64 @now_ns()
-  %r1 = call i64 @rg_chan_receive_ms(i64 %ch, i64 1000)
+  %r1 = call i64 @rg_queue_receive_ms(i64 %ch, i64 1000)
   %t3 = call i64 @now_ns()
   %el1 = sub i64 %t3, %t2
   %soon1 = icmp slt i64 %el1, 500000000
@@ -1459,7 +1459,7 @@ entry:
   ; an item sent by another thread 20 ms into a wait of 2 s ends the wait
   call void @team_go(i64 ptrtoint (ptr @t8_sender to i64), i64 1)
   %t4 = call i64 @now_ns()
-  %r2 = call i64 @rg_chan_receive_ms(i64 %ch, i64 2000)
+  %r2 = call i64 @rg_queue_receive_ms(i64 %ch, i64 2000)
   %t5 = call i64 @now_ns()
   call void @team_wait()
   %el2 = sub i64 %t5, %t4

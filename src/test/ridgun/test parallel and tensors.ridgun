@@ -86,11 +86,11 @@ fn :: apply hof (Int => Int) (Int Int => Int) [Int] => [Int] Int
         total = filtered fold g 0
         (filtered, total)
 
-fn :: channel roundtrip String => String
-      channel roundtrip msg    =
-        ch = new channel
-        send msg through ch
-        receive from ch
+fn :: agent roundtrip String => String
+      agent roundtrip msg    =  receive from (send msg to (agent (shown again)))
+
+fn :: shown again String => String
+      shown again msg =  msg
 
 
 fn :: unwrap opt str (Maybe String) => String
@@ -294,7 +294,7 @@ fn :: main => ()
         assert equals (middle seq mask 10 42 99) 42
         assert equals (scoped arena calc) (65, "phase3-region")
         assert equals (apply hof (triple val) (sum pair) [2, 4, 6, 8]) ([12, 18, 24], 54)
-        assert equals (channel roundtrip "phase4-channel-ok") "phase4-channel-ok"
+        assert equals (agent roundtrip "phase4-agent-ok") "phase4-agent-ok"
         echo "=== FR-COMP-009: Native Agent Model (agent, send to, receive from, try receive from, stop) ==="
         ag_msg = agent (process order)
         pedido1 = send "pedido-1" 15 to ag_msg

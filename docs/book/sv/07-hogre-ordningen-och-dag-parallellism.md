@@ -192,7 +192,7 @@ Rakt, visuellt och returnerar tupeln `(fib n, fact n)`.
 
 ---
 
-## 7.4. När du vill hålla i ratten själv: den inbyggda agentmodellen (`agent`, `send ... to`, `receive from`) och CSP-kanaler
+## 7.4. När du vill hålla i ratten själv: den inbyggda agentmodellen (`agent`, `send ... to`, `receive from`)
 
 Den automatiska parallellismen i `||`-block och `||map` täcker 90 % av fallen. Men när du bygger en beständig server, isolerade användarsessioner, en jobbkö eller en producent–konsument-pipeline vill du ha **samtidiga agenter med isolerat minne och statiskt typad meddelandehantering**.
 
@@ -236,27 +236,26 @@ I Ridgun **fattar kompilatorn det beslutet åt dig genom att statiskt analysera 
 - **Lätta funktioner (`TierTrivial` / `StratInlineSequential`)**: Om funktionen du skickar till `||`, `||map`, `||filter` eller `agent` har litet djup (aritmetik, strängformatering, snabba tillståndsövergångar i en HTTP-session) skulle det kosta mer att värma upp operativsystemtrådar än själva beräkningen. Kompilatorn kör den som ett ultralätt *green-thread*-steg utan `SYS_clone`-overhead.
 - **Tunga eller djupt rekursiva beräkningar (`TierDynamicRecursive` / `TierHeavyCPU`)**: Om funktionen har djup rekursion (som `fib` eller `fact`) eller tensoralgebra (`einsum`, `hadamard`, `@`) genererar kompilatorn automatiskt flerkärnig utskickning över **riktiga kärntrådar (`SYS_clone`)**, och bearbetar `||`-grenar eller `agent`-meddelandekön i äkta hårdvaruparallellism över alla dina CPU-kärnor.
 
-### 3. Skicka meddelanden via begränsade kanaler (`new bounded channel`)
-Precis som i Go eller Erlang kan du utöver agenter även skapa uttryckliga rör för att koppla ihop steg:
-
-- `new bounded channel kapacitet`: skapar en kanal med plats för `kapacitet` meddelanden.
-- `send through varde kanal` (eller `chan send varde kanal`): lägger in ett meddelande i röret.
-- `receive from kanal` (eller `chan recv kanal`): hämtar nästa meddelande ur röret.
-- `try receive from kanal`: tittar efter om det finns ett meddelande utan att bli stående och vänta; returnerar `Some varde` eller `Nothing`.
-- `receive from timeout kanal ticks`: väntar upp till en tidsgräns och returnerar ett `Result T ChanErr`: `Ok varde`, eller `Err Timeout` om tiden går ut först. `ChanErr` är en union av deklarerade typer (`type ChanErr = Timeout`), så ett `Result T ChanErr` duger också där ett `Result T AppErr` väntas, med `type AppErr = ChanErr | FileErr`.
+### 3. Vänta på ett svar med en tidsgräns (`receive from timeout`)
+`receive from timeout r n` väntar på svaret på platsen `r` i högst `n` millisekunder. Den returnerar ett `Result T ChanErr`: `Ok värde`, genast om svaret redan finns där, eller `Err Timeout` om tiden går ut först. Tråden som väntar sover, och platsen behåller sitt meddelande: du kan hämta svaret senare. `ChanErr` är en union av deklarerade typer (`type ChanErr = Timeout`), så ett `Result T ChanErr` duger också där ett `Result T AppErr` väntas, med `type AppErr = ChanErr | FileErr`.
 
 ```ridgun
+fn :: dubbla sakta Int => Int
+      dubbla sakta n =
+        sys sleep ms 50 -> ()
+        n * 2
+
 fn :: main => ()
       main =
-        ror = new bounded channel 4
-        _ = send through "Uppgift A slutförd" ror
-        _ = send through "Uppgift B slutförd" ror
-        forsta = receive from ror
-        andra = receive from ror
-        echo forsta "|" andra
+        ag = agent (dubbla sakta)
+        r = send 21 to ag
+        echo (receive from timeout r 5)
+        echo (receive from r)
 ```
 
+Ridgun har inga kanaler: ett värde lämnas vidare med `send v to ag`, där `ag` är en sänkagent eller en agent vars steg gör arbetet. En avsändare som måste vänta använder `ask`, eller en sänka med `mailbox N block`.
+
 ### 4. Sänkagenter (*fire-and-forget* `agent sink`), och ett programs enda agent (`idem ::`)
-När du behöver asynkron granskning, mätvärden eller spårning utan att skräpa ner alla funktionssignaturer eller samla olästa svar i en utkö erbjuder Ridgun **sänkagenter (`agent sink`)** och **`idem ::`-funktioner** (`agent dropped`, `agent flush`, `agent state`), samt `Channel`- och `Agent`-deskriptorer som kan delas fritt mellan flera arbetare. En `idem ::`-funktion kör sin kropp en gång för varje olika argument: utan argument (`idem :: audit log => SinkAgent Int [Int]`) ger den samma agent till alla som anropar den, och agentens meddelanden behandlas när `main` slutar; med argument (`idem :: binomial Int Int => Int`) sparar den resultatet av varje anrop.
+När du behöver asynkron granskning, mätvärden eller spårning utan att skräpa ner alla funktionssignaturer eller samla olästa svar i en utkö erbjuder Ridgun **sänkagenter (`agent sink`)** och **`idem ::`-funktioner** (`agent dropped`, `agent flush`, `agent state`), samt `Agent`-deskriptorer som kan delas fritt mellan flera arbetare. En `idem ::`-funktion kör sin kropp en gång för varje olika argument: utan argument (`idem :: audit log => SinkAgent Int [Int]`) ger den samma agent till alla som anropar den, och agentens meddelanden behandlas när `main` slutar; med argument (`idem :: binomial Int Int => Int`) sparar den resultatet av varje anrop.
 
 Och spänn nu fast säkerhetsbältet inför **Kapitel 08**, den stora finalen: **tensorer med kompileringstidsverifierade dimensioner, deterministiska minnesregioner och UNIX/POSIX-systemprogrammering**.

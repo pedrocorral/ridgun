@@ -25,48 +25,53 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `SigKind` | surface.ridgun | 34 | The kind of a signature: `fn ::`, `op ::`, `arch ::`, `idem ::`, or none written (`f Int => Int`). A type, not a text: a word before `::` that writes no kind is said where it is read, and stage 3 reads `idem` and `arch` from the kind (03 §2 `Attrs`). |  |
 | `sig kinds` | surface.ridgun | 37 | The word of each kind that has one: the one table the parser reads a kind from and the printers write it from. |  |
 | `removed kinds` | surface.ridgun | 42 | The kinds of signature a version removed (`agent`, `hardware`, `cpu op`, `global`, `context`, `shared`), each with what is written now and its requirement: the one table the reader says them from. | 1.1.68.155, FINDINGS E91 |
-| `removed said` | surface.ridgun | 51 | What the reader says of words before `::` that are a removed kind: `'<words> ::' <what is written now>`; none for other words. | 1.1.68.155 |
-| `sig kind of` | surface.ridgun | 58 | The kind a word before `::` writes, nothing for a word that writes none. |  |
-| `kind spelled` | surface.ridgun | 61 | The search of `sig kind of` in the table. |  |
-| `sig kind word` | surface.ridgun | 68 | The word of a kind, nothing for `KindNone`. |  |
-| `word of kind` | surface.ridgun | 71 | The search of `sig kind word` in the table. |  |
-| `SSlot` | surface.ridgun | 79 | A slot of a signature: a word of the name, a whole number of the name (`fnv1a 32`), a mark of the name (`op :: Int + Int`), or a type, which is a hole of the template (04 stage 4). |  |
-| `SPart` | surface.ridgun | 84 | A part of a type declaration: a variant (its name and the types of its values) or a field (the words before its name, `mut`; its name; True when `:` is written after it; its type). One declaration writes one kind; stage 3 says it when both are mixed. |  |
-| `SType` | surface.ridgun | 92 | A type as written. Types side by side are kept side by side: whether `Out A` is one type with its argument or two types depends on the parameters of `Out`, which stage 3 knows (ADR-0031, FR-COMP-013; docs/compiler/ASSUMPTIONS.md A16). `SNamed`: a name, with its module when written (`d.Config`). `SListOf`, `SGroupOf`: the types inside `[ ]` and `( )`. `STupleOf`: the parts of `( , )` or `[ , ]`. `SFunOf`: `(A B => C)`. `STensorOf`: a name with a shape, `Tensor[U32 * 4]`: the name as written, the element and the dimensions. `SRest`: `Int...`. `STypeError`: a token that cannot start a type, said in its `Diag`. |  |
-| `STypeKind` | surface.ridgun | 94 | A type as written: a name as its words (`d.Config` is `d` and `Config`, cut at its dots by `word parts`, 1.1.68.68, A72), a list, a group, a tuple, a function, a shape with its element name and dimensions, a rest (`...`), or an error. |  |
-| `SShape` | surface.ridgun | 101 | A shape form, its one home: the name as written, the types of its element, its sizes (`SSizes`). In a signature a size is of the type, in a pattern a pattern, in a body a value: its readers give it its meaning. | 1.1.68.101, ASSUMPTIONS A103, A104 |
-| `SSizes` | surface.ridgun | 103 | The sizes of a shape form: each one atom of an expression at its place, a number, a word or a group in parentheses (`Tensor[U8 * (k + 1)]`); or a rank after `^`, which writes no size (`Tensor[Byte^4]`). | 1.1.68.101, ASSUMPTIONS A104 |
-| `SizeWritten` | surface.ridgun | 107 | A size as the readers that take a number or a name tell it (a type, a pattern): a number, a word, or any other atom. | 1.1.68.101, ASSUMPTIONS A104 |
-| `size written` | surface.ridgun | 109 | A size as a number, a word or another atom. | 1.1.68.101, ASSUMPTIONS A104 |
-| `rank written` | surface.ridgun | 115 | The rank written after `^`: a number above 0; `Tensor[U8]` with no size is a tensor of any rank. | 1.1.68.101, ASSUMPTIONS A104 |
-| `size exprs` | surface.ridgun | 123 | The sizes of a shape form as expressions, for the walks of S (`kids`). | 1.1.68.101 |
-| `map sizes` | surface.ridgun | 127 | `map kids` on the sizes of a shape form. | 1.1.68.101 |
-| `SExpr` | surface.ridgun | 131 | An expression: its span and what it is. |  |
-| `SKind` | surface.ridgun | 157 | — |
-| `SSinkOption` | surface.ridgun | 165 | An option of a sink: `mailbox N drop` or `block`, `drain D`, or what could not be read as one, said. | 1.1.68.142 |
-| `sink option written` | surface.ridgun | 168 | An option in its canonical words, for the printer and the dump. | 1.1.68.142 |
-| `SubWritten` | surface.ridgun | 155 | What is written after the last `_` of a subscript: its letters (`a_ij`, none for `t_`), or the group of its places, a place left empty an empty row (`m_(r,)`). | 1.1.68.98, ASSUMPTIONS A100 |
-| `SLiteral` | surface.ridgun | 161 | `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a minus; `LReal`, `LRaw`: as written. |  |
-| `STextPart` | surface.ridgun | 174 | A piece of a text with its escapes read, or the code of `{ }` as a row. |  |
-| `SArm` | surface.ridgun | 177 | An option: `\| head => body`. |  |
-| `SFieldSet` | surface.ridgun | 180 | `f = v` of `r with f = v`. |  |
-| `NameWord` | surface.ridgun | 187 | A part of the name of a signature: a word, or a whole number; its marks and its holes are no part of it. | Moved from tools/lint in 1.1.68.59: lint, `--strict` (front/check/strict) and `ridgunc struct` read the name of a signature, one home. |
-| `name of` | surface.ridgun | 190 | The words and numbers of the name of a signature, in order. | |
+| `removed names` | surface.ridgun | 53 | The names a version took out of the language, their words in order, each with what is written now (`new channel`, `new bounded channel`, `send ... through`, the type `Channel`: FR-COMP-009 point 5). The reader and the types of signatures say it where no name of the scope reads the words, so a program may declare such a name. |
+| `removed name said` | surface.ridgun | 60 | What is added to a fault for a removed name among the words written, none for any other words. |
+| `name said among` | surface.ridgun | 65 | The longest removed name whose words are all there, and what is said of it: `new bounded channel` holds the words of `new channel` too, and no order of the table decides. |
+| `form begins` | surface.ridgun | 73 | Whether the words written begin with the first word of a form and have its other words after it, in order: the operands stand between them. |
+| `form goes on` | surface.ridgun | 77 | The rest of `form begins`: the other words of the form, in order. |
+| `removed said` | surface.ridgun | 85 | What the reader says of words before `::` that are a removed kind: `'<words> ::' <what is written now>`; none for other words. | 1.1.68.155 |
+| `sig kind of` | surface.ridgun | 92 | The kind a word before `::` writes, nothing for a word that writes none. |  |
+| `kind spelled` | surface.ridgun | 95 | The search of `sig kind of` in the table. |  |
+| `sig kind word` | surface.ridgun | 102 | The word of a kind, nothing for `KindNone`. |  |
+| `word of kind` | surface.ridgun | 105 | The search of `sig kind word` in the table. |  |
+| `SSlot` | surface.ridgun | 113 | A slot of a signature: a word of the name, a whole number of the name (`fnv1a 32`), a mark of the name (`op :: Int + Int`), or a type, which is a hole of the template (04 stage 4). |  |
+| `SPart` | surface.ridgun | 118 | A part of a type declaration: a variant (its name and the types of its values) or a field (the words before its name, `mut`; its name; True when `:` is written after it; its type). One declaration writes one kind; stage 3 says it when both are mixed. |  |
+| `SType` | surface.ridgun | 126 | A type as written. Types side by side are kept side by side: whether `Out A` is one type with its argument or two types depends on the parameters of `Out`, which stage 3 knows (ADR-0031, FR-COMP-013; docs/compiler/ASSUMPTIONS.md A16). `SNamed`: a name, with its module when written (`d.Config`). `SListOf`, `SGroupOf`: the types inside `[ ]` and `( )`. `STupleOf`: the parts of `( , )` or `[ , ]`. `SFunOf`: `(A B => C)`. `STensorOf`: a name with a shape, `Tensor[U32 * 4]`: the name as written, the element and the dimensions. `SRest`: `Int...`. `STypeError`: a token that cannot start a type, said in its `Diag`. |  |
+| `STypeKind` | surface.ridgun | 128 | A type as written: a name as its words (`d.Config` is `d` and `Config`, cut at its dots by `word parts`, 1.1.68.68, A72), a list, a group, a tuple, a function, a shape with its element name and dimensions, a rest (`...`), or an error. |  |
+| `SShape` | surface.ridgun | 135 | A shape form, its one home: the name as written, the types of its element, its sizes (`SSizes`). In a signature a size is of the type, in a pattern a pattern, in a body a value: its readers give it its meaning. | 1.1.68.101, ASSUMPTIONS A103, A104 |
+| `SSizes` | surface.ridgun | 137 | The sizes of a shape form: each one atom of an expression at its place, a number, a word or a group in parentheses (`Tensor[U8 * (k + 1)]`); or a rank after `^`, which writes no size (`Tensor[Byte^4]`). | 1.1.68.101, ASSUMPTIONS A104 |
+| `SizeWritten` | surface.ridgun | 141 | A size as the readers that take a number or a name tell it (a type, a pattern): a number, a word, or any other atom. | 1.1.68.101, ASSUMPTIONS A104 |
+| `size written` | surface.ridgun | 143 | A size as a number, a word or another atom. | 1.1.68.101, ASSUMPTIONS A104 |
+| `rank written` | surface.ridgun | 149 | The rank written after `^`: a number above 0; `Tensor[U8]` with no size is a tensor of any rank. | 1.1.68.101, ASSUMPTIONS A104 |
+| `size exprs` | surface.ridgun | 157 | The sizes of a shape form as expressions, for the walks of S (`kids`). | 1.1.68.101 |
+| `map sizes` | surface.ridgun | 161 | `map kids` on the sizes of a shape form. | 1.1.68.101 |
+| `SExpr` | surface.ridgun | 165 | An expression: its span and what it is. |  |
+| `SKind` | surface.ridgun | 191 | — |
+| `SSinkOption` | surface.ridgun | 199 | An option of a sink: `mailbox N drop` or `block`, `drain D`, or what could not be read as one, said. | 1.1.68.142 |
+| `sink option written` | surface.ridgun | 202 | An option in its canonical words, for the printer and the dump. | 1.1.68.142 |
+| `SubWritten` | surface.ridgun | 189 | What is written after the last `_` of a subscript: its letters (`a_ij`, none for `t_`), or the group of its places, a place left empty an empty row (`m_(r,)`). | 1.1.68.98, ASSUMPTIONS A100 |
+| `SLiteral` | surface.ridgun | 195 | `LInt`: a whole number and its value; `LMinInt`: 9223372036854775808, a number only after a minus; `LReal`, `LRaw`: as written. |  |
+| `STextPart` | surface.ridgun | 208 | A piece of a text with its escapes read, or the code of `{ }` as a row. |  |
+| `SArm` | surface.ridgun | 211 | An option: `\| head => body`. |  |
+| `SFieldSet` | surface.ridgun | 214 | `f = v` of `r with f = v`. |  |
+| `NameWord` | surface.ridgun | 221 | A part of the name of a signature: a word, or a whole number; its marks and its holes are no part of it. | Moved from tools/lint in 1.1.68.59: lint, `--strict` (front/check/strict) and `ridgunc struct` read the name of a signature, one home. |
+| `name of` | surface.ridgun | 224 | The words and numbers of the name of a signature, in order. | |
 | `name text`, `word text` | surface.ridgun | 189 | The name as the program writes it: its words and numbers, one space between two. | |
-| `kids` | surface.ridgun | 213 | The direct children of a node, in the order they are evaluated: the code of a text, the parts of a group, the parameters of a lambda then its body, the head of each option then its body, the base of an update then each value (03 §9). The sizes of a shape form are its children (1.1.68.101), and after them the value of a filled one (1.1.68.127). |  |
-| `sub places` | surface.ridgun | 256 | The places of a subscript; letters have none. | 1.1.68.98, ASSUMPTIONS A100 |
-| `sub map` | surface.ridgun | 260 | The places of a subscript, each given to a function; letters as they are. | 1.1.68.98, ASSUMPTIONS A100 |
-| `text codes` | surface.ridgun | 241 | The code of each piece of a text, in order. |  |
-| `arm kids` | surface.ridgun | 247 | The head of each option, then its body. |  |
-| `field values` | surface.ridgun | 251 | The value of each field set of an update, in order. |  |
-| `map kids` | surface.ridgun | 263 | The node with each child replaced by what the function gives of it; its span and kind kept. |  |
-| `map kind` | surface.ridgun | 266 | `map kids` on the kind of a node: names every kind (03 §9). |  |
-| `map all` | surface.ridgun | 294 | The function given each node of a list, in order. |  |
-| `map text` | surface.ridgun | 298 | The function given the code of each piece of a text. |  |
-| `map arms` | surface.ridgun | 303 | The function given the head and the body of each option. |  |
-| `map fields` | surface.ridgun | 317 | The function given the value of each field set. |  |
-| `setting values` | surface.ridgun | 307 | The value of each setting of a quota that was read, in order. | 1.1.68.103 |
-| `map settings` | surface.ridgun | 312 | The function given the value of each setting; a setting that could not be read as it is. | 1.1.68.103 |
+| `kids` | surface.ridgun | 247 | The direct children of a node, in the order they are evaluated: the code of a text, the parts of a group, the parameters of a lambda then its body, the head of each option then its body, the base of an update then each value (03 §9). The sizes of a shape form are its children (1.1.68.101), and after them the value of a filled one (1.1.68.127). |  |
+| `sub places` | surface.ridgun | 290 | The places of a subscript; letters have none. | 1.1.68.98, ASSUMPTIONS A100 |
+| `sub map` | surface.ridgun | 294 | The places of a subscript, each given to a function; letters as they are. | 1.1.68.98, ASSUMPTIONS A100 |
+| `text codes` | surface.ridgun | 275 | The code of each piece of a text, in order. |  |
+| `arm kids` | surface.ridgun | 281 | The head of each option, then its body. |  |
+| `field values` | surface.ridgun | 285 | The value of each field set of an update, in order. |  |
+| `map kids` | surface.ridgun | 297 | The node with each child replaced by what the function gives of it; its span and kind kept. |  |
+| `map kind` | surface.ridgun | 300 | `map kids` on the kind of a node: names every kind (03 §9). |  |
+| `map all` | surface.ridgun | 328 | The function given each node of a list, in order. |  |
+| `map text` | surface.ridgun | 332 | The function given the code of each piece of a text. |  |
+| `map arms` | surface.ridgun | 337 | The function given the head and the body of each option. |  |
+| `map fields` | surface.ridgun | 351 | The function given the value of each field set. |  |
+| `setting values` | surface.ridgun | 341 | The value of each setting of a quota that was read, in order. | 1.1.68.103 |
+| `map settings` | surface.ridgun | 346 | The function given the value of each setting; a setting that could not be read as it is. | 1.1.68.103 |
 
 ## cursor.ridgun (416 lines)
 The state of the parser (04 stage 2): the tokens left, the end of the last token taken, the depth of groups open, the diagnostics, the source, the roles of the marks, the file. The questions read the token in hand; the operations take it, note a fault, or skip to the end of the part in hand.

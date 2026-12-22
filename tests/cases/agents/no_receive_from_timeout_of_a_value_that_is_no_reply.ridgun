@@ -1,0 +1,8 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- case: `receive from timeout` of a number does not build: it takes the place of a reply and nothing else
+-- source: FR-COMP-009 point 5, AC-15
+-- expect-build-error: two types that must be one: Reply _ and String
+
+fn :: main => ()
+      main =  echo (receive from timeout "a" 50)

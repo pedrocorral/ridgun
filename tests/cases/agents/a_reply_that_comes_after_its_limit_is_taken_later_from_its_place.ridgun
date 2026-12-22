@@ -1,0 +1,46 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, memory, neighbours
+-- needs-threads
+-- case: a step takes 200 ms: a wait of 50 ms for its reply gives `Err Timeout` between 50 and 100 ms; the place keeps its message, so `receive from` it then gives the reply, and a wait with a limit after that gives it at once; a place let go after `Err Timeout` has its late reply freed
+-- source: FR-COMP-009 points 2 and 3, AC-14
+-- expect-output:
+--   (Err Timeout)
+--   from 50 to 100 ms: True
+--   [reply 1, of 1]
+--   (Ok [reply 1, of 1])
+--   at once: True
+--   freed: True
+-- max-cpu-ms: 200
+-- max-ms: 5000
+
+fn :: slow Int => [String]
+      slow n =
+        sys sleep ms 200 -> ()
+        ["reply {n}", "of {n}"]
+
+fn :: given up (Agent Int [String] ()) Int => Int
+      given up ag m =  (receive from timeout (send m to ag) 5) ->
+        | Ok xs => list len xs
+        | Err Timeout => 0
+
+fn :: main => ()
+      main =
+        ag = agent slow
+        r = send 1 to ag
+        t0 = sys time ms
+        late = receive from timeout r 50
+        t1 = sys time ms
+        echo late
+        echo "from 50 to 100 ms:" ((t1 - t0) >= 49 and (t1 - t0) < 100)
+        echo (receive from r)
+        t2 = sys time ms
+        again = receive from timeout r 50
+        t3 = sys time ms
+        echo again
+        echo "at once:" ((t3 - t2) < 25)
+        (given up ag 2) -> ()
+        agent flush ag
+        before = cmm live blocks
+        ([3, 4, 5, 6] map (m => given up ag m)) -> ()
+        agent flush ag
+        echo "freed:" ((cmm live blocks) <= before + 4)

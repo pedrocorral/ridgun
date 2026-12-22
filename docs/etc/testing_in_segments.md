@@ -33,7 +33,7 @@ From 2026-11-17 on, this is how every analysis proceeds. The aim is to know *whe
 | Segment | What it checks | Limit | Needs a compiler build |
 |---|---|---|---|
 | `runtime-build` | the IR runtime compiles for Linux x86-64 and wasm32 with no undefined symbol | 120 s | no |
-| `runtime-threads` | counts, allocator, locks, slots, cross-thread free, channels, jobs, receive with timeout (`tests/runtime/threads.ll`, 10 rounds) | 180 s | no |
+| `runtime-threads` | counts, allocator, locks, slots, cross-thread free, queues, jobs, receive with timeout (`tests/runtime/threads.ll`, 10 rounds) | 180 s | no |
 | `runtime-scaling` | four agents against one thread on small-text work: CPU time of four agents stays below 3 times that of one (a shared cache line or a lock shows here) | 120 s | no (uses the installed compiler) |
 | `compiler-frontend` | lexer, parser, analyzer and type checker (`ridgunc check`) on n and 2n functions of 1 500 to 3 000; the time ratio stays under 3 | 120 s | no |
 | `compiler-build` | the whole pipeline (`ridgunc build`) on a program of 300 and 600 functions called from one `main`; the ratio stays under 3 | 240 s | no |
@@ -56,7 +56,7 @@ Add a function to `tests/segments/run.sh` with a name, a limit and a command. Th
 ## What a failure tells you
 
 - `runtime-build` fails: the IR does not compile or a symbol is missing (the script prints it).
-- `runtime-threads` fails on `Tn`: the piece named in the header of `tests/runtime/threads.ll` is wrong (T1 counts, T2 mutex, T3 slots, T4 allocator, T6 channels, T7 jobs, T8 timeout).
+- `runtime-threads` fails on `Tn`: the piece named in the header of `tests/runtime/threads.ll` is wrong (T1 counts, T2 mutex, T3 slots, T4 allocator, T6 queues, T7 jobs, T8 timeout).
 - `runtime-scaling` fails: threads are slowed by something they share. Look for per-thread data that sit on one cache line, or a lock on a hot path (this is how the allocator regression of 2026-11-17 showed: four agents used five times the CPU).
 - `cases-<group>` fails: read the case, then bisect inside the group.
 

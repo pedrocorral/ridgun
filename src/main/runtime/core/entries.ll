@@ -61,12 +61,11 @@ declare void @rg_buf_parts(i64, i64, i64, i64)
 declare i64 @rg_buf_str(i64)
 declare void @rg_buf_write(i64, i64)
 declare i1 @rg_bytes_of(i64, ptr, ptr)
-declare i64 @rg_chan_make()
-declare i64 @rg_chan_find(i64)
-declare void @rg_chan_give(i64, i64)
-declare i64 @rg_chan_receive(i64)
-declare i64 @rg_chan_receive_ms(i64, i64)
-declare i64 @rg_chan_try(i64)
+declare i64 @rg_queue_new()
+declare void @rg_queue_give(i64, i64)
+declare i64 @rg_queue_receive(i64)
+declare i64 @rg_queue_receive_ms(i64, i64)
+declare i64 @rg_queue_try(i64)
 declare i64 @rg_char(i64)
 declare i64 @rg_clone(i64)
 declare void @rg_record_count(i64)
@@ -3167,74 +3166,54 @@ define i64 @rg_cmm_same_ptr(i64 %a, i64 %b) {
   ret i64 %r
 }
 
-; ── Channels (agents.ll) ──────────────────────────────────────
-; The protocol of agents is Ridgun of the runtime library (the prelude, 06); these entries are the
-; channels it is written over.
+; ── The queue of an agent, and the place of a reply (agents.ll) ──
+; The protocol of agents is Ridgun of the runtime library (the prelude, 06), written over the queue;
+; the place of a reply is a queue that keeps what is put in it, read by the three forms of `receive`
+; (FR-COMP-009 point 3).
 
-; send through (v, c): a copy of v (borrowed) at the end of channel c.
-define i64 @rg_send_through(i64 %v, i64 %c) {
-  call void @rg_chan_value(i64 %v, i64 %c)
-  ret i64 0
+; pra queue made (): a queue, empty.
+define i64 @rg_pra_queue_made() {
+  %q = call i64 @rg_queue_new()
+  ret i64 %q
 }
 
-define i64 @rg_chan_send(i64 %v, i64 %c) {
-  call void @rg_chan_value(i64 %v, i64 %c)
-  ret i64 0
-}
-
-define internal void @rg_chan_value(i64 %v, i64 %x) {
-  %c = call i64 @rg_chan_find(i64 %x)
+; pra queue put (v, q): a copy of v (borrowed) at the end of q.
+define i64 @rg_pra_queue_put(i64 %v, i64 %q) {
   %vc = call i64 @rg_clone(i64 %v)
-  call void @rg_chan_give(i64 %c, i64 %vc)
-  ret void
+  call void @rg_queue_give(i64 %q, i64 %vc)
+  ret i64 0
 }
 
-; receive (x): the first value of the channel of x, waiting for one while another thread may give it.
-define i64 @rg_receive_from(i64 %x) {
-  %c = call i64 @rg_chan_find(i64 %x)
-  %r = call i64 @rg_chan_receive(i64 %c)
+; pra queue taken (q): the first value of q, waiting for one while another thread may give it.
+define i64 @rg_pra_queue_taken(i64 %q) {
+  %r = call i64 @rg_queue_receive(i64 %q)
   ret i64 %r
 }
 
-define i64 @rg_chan_recv(i64 %x) {
-  %r = call i64 @rg_receive_from(i64 %x)
+; pra queue tried (q): `Some` of the first value of q, `Nothing` when none is there.
+define i64 @rg_pra_queue_tried(i64 %q) {
+  %r = call i64 @rg_queue_try(i64 %q)
   ret i64 %r
 }
 
-; try receive (x): as `receive`, `Nothing` when no value is there.
-define i64 @rg_try_receive_from(i64 %x) {
-  %c = call i64 @rg_chan_find(i64 %x)
-  %r = call i64 @rg_chan_try(i64 %c)
+; receive from (p): the reply in its place p, waiting for it.
+define i64 @rg_receive_from(i64 %p) {
+  %r = call i64 @rg_queue_receive(i64 %p)
   ret i64 %r
 }
 
-define i64 @rg_chan_try_recv(i64 %x) {
-  %r = call i64 @rg_try_receive_from(i64 %x)
+; try receive from (p): `Some` of the reply, `Nothing` when it is not in its place.
+define i64 @rg_try_receive_from(i64 %p) {
+  %r = call i64 @rg_queue_try(i64 %p)
   ret i64 %r
 }
 
-; receive with a limit (x, ms): as `receive`, `Err Timeout` after ms milliseconds.
-define i64 @rg_receive_from_timeout(i64 %x, i64 %msv) {
+; receive from timeout (p, ms): `Ok` of the reply when it is in its place within ms milliseconds,
+; else `Err Timeout`.
+define i64 @rg_receive_from_timeout(i64 %p, i64 %msv) {
   %ms = call i64 @rg_int_of(i64 %msv)
-  %c = call i64 @rg_chan_find(i64 %x)
-  %r = call i64 @rg_chan_receive_ms(i64 %c, i64 %ms)
+  %r = call i64 @rg_queue_receive_ms(i64 %p, i64 %ms)
   ret i64 %r
-}
-
-define i64 @rg_new_mailbox() {
-  %c = call i64 @rg_chan_make()
-  ret i64 %c
-}
-
-define i64 @rg_new_channel() {
-  %c = call i64 @rg_chan_make()
-  ret i64 %c
-}
-
-; new bounded channel (n): a channel; a send never waits on one thread, so the bound is not kept.
-define i64 @rg_new_bounded_channel(i64 %n) {
-  %c = call i64 @rg_chan_make()
-  ret i64 %c
 }
 
 ; ── The calls the compiler makes itself ──────────────────────

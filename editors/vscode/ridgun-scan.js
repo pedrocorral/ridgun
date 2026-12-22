@@ -18,14 +18,14 @@
     'context', 'shared', 'atomic', 'type', 'opaque', 'expand', 'import', 'as', 'with', 'do',
     'otherwise', 'mut', 'where', 'sink', 'region', 'limit']);
   const OPWORDS = new Set(['and', 'or', 'xor', 'not', 'shl', 'shr', 'rotl', 'rotr']);
-  const PRIMS = new Set(['Int', 'Real', 'Bool', 'String', 'Char', 'Unit', 'Tensor', 'Channel',
-    'Agent', 'Seq', 'U8', 'U16', 'U32', 'U64', 'I8', 'I16', 'I32', 'I64', 'USize', 'Maybe',
+  const PRIMS = new Set(['Int', 'Real', 'Bool', 'String', 'Char', 'Unit', 'Tensor',
+    'Agent', 'Reply', 'Seq', 'U8', 'U16', 'U32', 'U64', 'I8', 'I16', 'I32', 'I64', 'USize', 'Maybe',
     'SysOs', 'SysArch']);
   // The names the compiler gives without a signature in a file (the rows of `builtin fn rows` in
   // src/main/ridgun/lib/common/builtins.ridgun, `_` is a space) and the words the parser reads as syntax.
-  const BUILTINS = ('block_as_list block_made finish group_pick group_pick_two map_in_place nothing_on_offer offer place_written pra_close pra_fault tensor_from_list tensor_to_list thread_here cli_args new_mailbox new_channel stop agent_alive agent_dropped agent_flush ' +
-    'agent_state send_to ask_to new_bounded_channel send_through chan_send receive_from chan_recv ' +
-    'try_receive_from chan_try_recv receive_from_timeout str_len list_len list_nth_or list_last_or list_drop sort_by_ints sort_by_texts ' +
+  const BUILTINS = ('block_as_list block_made finish group_pick group_pick_two map_in_place nothing_on_offer offer place_written ask pra_crossed region_part_at region_part_written_at region_places region_read_at region_stacked region_tensor region_written_at reply_made reply_put pra_close pra_fault pra_queue_made pra_queue_put pra_queue_taken pra_queue_tried tensor_from_list tensor_to_list thread_here cli_args stop agent_alive agent_dropped agent_flush ' +
+    'agent_state send_to ask_to receive_from ' +
+    'try_receive_from receive_from_timeout str_len list_len list_nth_or list_last_or list_drop sort_by_ints sort_by_texts ' +
     'str_char_at str_slice char_from_code str_concat int_to_str str_to_int int_to_real real_to_bits ' +
     'real_from_bits real_to_int real_round real_floor tensor_sum tensor_bytes tensor_put_le16 ' +
     'tensor_put_le32 tensor_put_le64 tensor_put_be16 tensor_put_be32 tensor_put_be64 tensor_get_le16 ' +
@@ -41,7 +41,7 @@
     'sys_waitpid sys_username sys_user_groups sys_lookup_uid_gid sys_setresgid sys_setgroups ' +
     'sys_setresuid sys_execve remove_file remove_dir rename_path net_connect net_listen net_accept ' +
     'net_send net_recv_into net_recv net_shutdown net_option net_local_port net_peer_ip net_resolve ' +
-    'sys_read_pass cmm_live_blocks cmm_cond_spared cmm_cond_freed cmm_same_ptr mailbox channel ' +
+    'sys_read_pass cmm_live_blocks cmm_cond_spared cmm_cond_freed cmm_same_ptr ' +
     // syntax of the parser: statements and agents
     'echo out send to receive try_receive agent_of').split(' ');
 

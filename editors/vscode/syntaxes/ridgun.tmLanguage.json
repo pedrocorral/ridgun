@@ -238,7 +238,7 @@
     },
     "type": {
       "name": "support.type.primitive.ridgun",
-      "match": "\\b(?:Int|Real|Bool|String|Char|Unit|Tensor|Agent|Channel|Seq|Maybe|U8|U16|U32|U64|I8|I16|I32|I64|USize|[A-Z])\\b"
+      "match": "\\b(?:Int|Real|Bool|String|Char|Unit|Tensor|Agent|Reply|Seq|Maybe|U8|U16|U32|U64|I8|I16|I32|I64|USize|[A-Z])\\b"
     },
     "constructor": {
       "name": "variable.other.enummember.ridgun",

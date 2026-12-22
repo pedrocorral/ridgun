@@ -45,8 +45,8 @@ verified_by: [TS-COMP-045]
    module that declares its own `Result`, `Ok`, `Err` or `Timeout` SHALL use its own, and SHALL
    write the built-in constructors with their type (`Result.Ok`, `Timeout.Timeout`). The same SHALL
    hold for every built-in constructor (`Maybe.Some`).
-8. **`receive from timeout ch n`** SHALL have the type `Result T ChanErr`, where `T` is what
-   `receive from ch` gives: `Ok v` when a value came within `n` ms, `Err Timeout` otherwise.
+8. **`receive from timeout r n`**, with `r` the place of a reply (FR-COMP-009 point 3), SHALL have the type `Result T ChanErr`, where `T` is what
+   `receive from r` gives: `Ok v` when the reply is in its place within `n` ms, `Err Timeout` otherwise.
 
 ## Rationale
 ADR-0039. Up to 1.1.43 the result of `receive from timeout` had no declared type (`TyUnknown`), and
@@ -60,8 +60,8 @@ a program could only print it (FINDINGS A80).
   and runs.
 - **AC-3:** alternatives that give a `ChanErr` and a `FileErr` to a local without a declared type stop
   the build with "two types that must be one".
-- **AC-4:** `receive from timeout ch 10` on an empty channel gives `Err Timeout`, and after
-  `send 5 through ch` it gives `Ok 5`; a match on both prints
+- **AC-4:** `receive from timeout r 10` gives `Err Timeout` when `r` is the place of a message whose
+  reply has not come, and `Ok 5` once the reply `5` is in its place; a match on both prints
   each case.
 - **AC-5:** `type Unit2 = Box` with `type Box A = Box A` stops the build and names `Box`;
   `type Ping = Pong` with `type Pong = Ping` stops the build and names the way round,

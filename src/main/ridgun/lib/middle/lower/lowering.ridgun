@@ -960,8 +960,8 @@ fn :: crossing way LEnv Type => Int
         | otherwise => 0
 
 -- Whether the function lowered is of the runtime library. The protocol of agents is written there
--- once, over the channels of the runtime (06, Agents): the state of an agent goes through its own
--- channel at every step, the mail and the reply through the channels of the agent. Those are moves,
+-- once, over the queues of the runtime (06, Agents): the state of an agent goes through its own
+-- queue at every step, the mail and the reply through the queues of the agent. Those are moves,
 -- not crossings: what enters an agent is copied at the call of the program (`send … to`, `ask`, the
 -- agent made), by its type there, where it is known (ADR-0041 decision 1, and its option 2: no copy
 -- of the state at every step); what leaves one is copied where the library says (`pra crossed`). In

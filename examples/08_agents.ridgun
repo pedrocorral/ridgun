@@ -1,0 +1,29 @@
+-- ============================================================
+-- 08_agents.ridgun
+-- Agents: a message, the place of its reply, a wait with a limit, a sink
+-- ============================================================
+
+fn :: squared Int => Int
+      squared x =  x * x + 10
+
+fn :: slow twice Int => Int
+      slow twice n =
+        sys sleep ms 100 -> ()
+        n * 2
+
+fn :: added Int Int => Int
+      added total n =  total + n
+
+fn :: main => ()
+      main =
+        ag = agent squared
+        r = send 5 to ag
+        s = send 6 to ag
+        echo "replies:" (receive from r) (receive from s)
+        late = send 21 to (agent (slow twice))
+        echo "in 10 ms:" (receive from timeout late 10)
+        echo "later:" (receive from late)
+        total = agent sink added 0, mailbox 8 block
+        [1, 2, 3, 4] map (n => send n to total) -> ()
+        agent flush total
+        echo "the sink keeps:" (agent state total)

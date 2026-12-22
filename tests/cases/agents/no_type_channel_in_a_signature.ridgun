@@ -1,0 +1,11 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- case: a signature that writes `Channel` does not build, and the message shows the form with an agent
+-- source: FR-COMP-009 point 5, AC-15
+-- expect-build-error: no type 'Channel' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a type, never a variable); 'Channel' is not in the language, which has no channel: hand a value on to an agent, 'send v to ag'
+
+fn :: kept Channel => Int
+      kept ch =  1
+
+fn :: main => ()
+      main =  echo 1

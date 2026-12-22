@@ -1,6 +1,6 @@
 -- @tests TS-COMP-045
 -- aspect: result, context
--- case: a record is a member of a union as any declared type: its constructor takes it apart in a match over the union, and a value of it goes through a channel and prints as a record
+-- case: a record is a member of a union as any declared type: its constructor takes it apart in a match over the union, and a value of it goes to an agent and back and prints as a record
 -- source: FR-COMP-045 points 1, 2 and 5; ADR-0039 rules 1, 2 and 5
 -- expect-output:
 --   cfg a:1 bad x (Cfg b 2)
@@ -13,9 +13,13 @@ fn :: say Got => String
       say (Cfg h p) =  "cfg {h}:{p}"
       say (Bad m) =  "bad {m}"
 
+fn :: same Got => Got
+      same g =  g
+
+fn :: handed Got => Got
+      handed g =  ask g to (agent same)
+
 fn :: main => ()
       main =
-        ch = new channel
-        send (Cfg "a" 1) through ch
-        g = receive from ch
+        g = handed (Cfg "a" 1)
         echo (say g) (say (Bad "x")) (Cfg "b" 2)

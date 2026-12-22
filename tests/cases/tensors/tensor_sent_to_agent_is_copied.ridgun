@@ -1,5 +1,5 @@
 -- @tests TS-COMP-020
--- case: a tensor sent to an agent (alone, in a tuple, as a function result, as the initial state) or through a channel is a copy: writes on the receiving side never reach the sender's tensor
+-- case: a tensor sent to an agent (alone, in a tuple, as a function result, as the initial state) is a copy: writes of the agent never reach the sender's tensor, and writes of the sender after the send never reach the message nor its reply
 -- aspect: result, neighbours
 -- source: spec.md "Tensors" (sending tensors); FR-COMP-020 §13; up to 1.1.55 the last line read `[7.0, 7.0]`, the fill of Ints shown as Reals (FINDINGS A52)
 -- expect-output:
@@ -45,13 +45,11 @@ fn :: count calls Tensor[Int * n] Int => Tensor[Int * n] Int
         t_(0) = t_(0) + x
         (t, t_(0))
 
--- A channel holds values of any type (ADR-0029: `Channel` has no parameter): what is received is
--- typed where it is used.
-fn :: received texts Tensor[String * n] => Tensor[String * n]
-      received texts t =  t
+fn :: same texts Tensor[String * n] => Tensor[String * n]
+      same texts t =  t
 
-fn :: received ints Tensor[Int * n] => Tensor[Int * n]
-      received ints t =  t
+fn :: same ints Tensor[Int * n] => Tensor[Int * n]
+      same ints t =  t
 
 fn :: main => ()
       main =
@@ -78,15 +76,14 @@ fn :: main => ()
         counter = agent (count calls) start
         echo (ask 3 to counter)
         start_(0) = 100
-        ch = new channel
         words = Tensor[String * 2] with "one"
         words_(1) = "two"
-        send words through ch
+        wr = send words to (agent (same texts))
         words_(0) = "changed"
-        echo (received texts (receive from ch))
+        echo (receive from wr)
         sevens = Tensor[Int * 2] with 7
-        send sevens through ch
+        sr = send sevens to (agent (same ints))
         sevens_(1) = 0
-        got = received ints (receive from ch)
+        got = receive from sr
         echo got_(1)
         echo got

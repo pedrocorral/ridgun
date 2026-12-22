@@ -1,6 +1,6 @@
 -- @tests TS-COMP-045
 -- aspect: context, result
--- case: a member is a type the module of the union sees: `NotFound` of the imported module `io`; a value of the union goes through a channel and keeps its constructor; `expand type` adds a member
+-- case: a member is a type the module of the union sees: `NotFound` of the imported module `io`; a value of the union goes to an agent and back and keeps its constructor; `expand type` adds a member
 -- source: FR-COMP-045 points 1 and 2; ADR-0039 rule 1; ADR-0031 rule 1
 -- expect-output:
 --   missing a timeout missing b
@@ -30,10 +30,14 @@ fn :: say Later => String
       say Timeout =  "late"
       say (Gone n) =  "gone {n}"
 
+fn :: same AppErr => AppErr
+      same e =  e
+
+fn :: handed AppErr => AppErr
+      handed e =  ask e to (agent same)
+
 fn :: main => ()
       main =
-        ch = new channel
-        send (missing "a") through ch
-        e = receive from ch
+        e = handed (missing "a")
         echo (cause e) (cause Timeout) (cause (missing "b"))
         echo (say Timeout) (say (Gone 2))

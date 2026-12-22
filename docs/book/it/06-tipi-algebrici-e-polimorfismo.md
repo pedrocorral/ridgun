@@ -237,4 +237,4 @@ fn :: spacchetta successo (Risultato A String) A => A
       spacchetta successo (Fallimento _)       d =  d
 ```
 
-Nel **Capitolo 07** metteremo tutti i core del tuo processore a lavorare contemporaneamente senza versare una goccia di sudore: **funzioni di ordine superiore (`map`, `||map`, `filter`, `||filter`, `fold`), chiusure lessicali (`(x => expr)`), grafi paralleli `||` con `->` e canali concorrenti**.
+Nel **Capitolo 07** metteremo tutti i core del tuo processore a lavorare contemporaneamente senza versare una goccia di sudore: **funzioni di ordine superiore (`map`, `||map`, `filter`, `||filter`, `fold`), chiusure lessicali (`(x => expr)`), grafi paralleli `||` con `->` e agenti**.
