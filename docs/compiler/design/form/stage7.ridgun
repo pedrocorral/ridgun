@@ -5,7 +5,7 @@ type MAtom = Var Int | Num Int
 type MRhs  = Use MAtom | Call Int [MAtom]
 type MBody = Let Int MRhs MBody | Join Int [Int] MBody MBody | Jump Int [MAtom] | Switch MAtom [MBody] | Ret MAtom | TailCall Int [MAtom]
 type MFn   = MFn Int MBody
-type K     = KRet | KJump Int | KBind (MAtom => MBody)
+type Goes  = KRet | KJump Int | KBind (MAtom => MBody)
 
 type TExpr = id: Int, is: TKind
 type TKind = Lit Int | TCall Int [TExpr] | Then TExpr TExpr | TLet Int TExpr TExpr | TSet Int TExpr TExpr | Match [TExpr] [TExpr] | Lambda TExpr | Par [TExpr] TExpr
@@ -44,7 +44,7 @@ fn :: class of TExpr => Class
         | Par _ r     => Value [r]
 fn :: rhs of TExpr [MAtom] Env => MRhs
       rhs of n     atoms   _   =  Call (id n) atoms
-fn :: deliver K MRhs TExpr => MBody
+fn :: deliver Goes MRhs TExpr => MBody
       deliver KRet      rhs n =  Let (id n) rhs (Ret (Var (id n)))
       deliver (KJump l) rhs n =  Let (id n) rhs (Jump l [Var (id n)])
       deliver (KBind f) rhs n =  Let (id n) rhs (f (Var (id n)))
@@ -52,7 +52,7 @@ fn :: bind local Int MAtom MBody => MBody
       bind local l   a     rest  =  Let l (Use a) rest
 fn :: set local Int MAtom MBody => MBody
       set local l   a     rest  =  Let l (Use a) rest
-fn :: with exit K TExpr (K => MBody) => MBody
+fn :: with exit Goes TExpr (Goes => MBody) => MBody
       with exit KRet      _ inner =  inner KRet
       with exit (KJump l) _ inner =  inner (KJump l)
       with exit (KBind f) n inner =  Join (id n) [id n] (f (Var (id n))) (inner (KJump (id n)))
@@ -81,18 +81,18 @@ fn :: lower program [TFn] Env => [MFn]
         flat [code, wraps]
 
 fn :: plain function TFn => TFn
-      plain function f   =  f with body = (map tree (body f) plain form -> number nodes)
+      plain function f   =  f with body = (map tree (body f) (plain form) -> number nodes)
 
 fn :: units [TFn] => [Piece]
       units fs    =
         || fs each unit of function                                              -> declared
-        || fs each (f => sites (body f) as lambda) -> flat -> each unit of lambda -> lifted
+        || fs each (f => sites (body f) (as lambda)) -> flat -> each unit of lambda -> lifted
         flat [declared, lifted]
 
 fn :: lower unit Piece Env => MFn
       lower unit u    env =  lower (code u) KRet env -> function of u
 
-fn :: lower TExpr K Env => MBody
+fn :: lower TExpr Goes Env => MBody
       lower e     k env =  (class of e) ->
         | Atom a          => deliver k (Use a) e
         | Value parts     => in order parts env (atoms => deliver k (rhs of e atoms env) e)
@@ -106,7 +106,7 @@ fn :: in order [TExpr] Env ([MAtom] => MBody) => MBody
       in order []      _   rest               =  rest []
       in order (p:ps)  env rest               =  lower p (KBind (a => in order ps env (as => rest ([a] :: as)))) env
 
-fn :: lower match TExpr [MAtom] [TExpr] K Env => MBody
+fn :: lower match TExpr [MAtom] [TExpr] Goes Env => MBody
       lower match e     atoms   arms    k env =
         with exit k e (kx => arms fold (inner arm => arm join arm (lower arm kx env) inner) (emit (decide e atoms) env))
 

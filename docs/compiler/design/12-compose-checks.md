@@ -83,7 +83,7 @@ fn :: program faults Program Facts => [Diag]
         flat [a, b, c, d]
 
 fn :: cover Program => [Diag]
-      cover p       =  program sites p as match each check match -> flat
+      cover p       =  program sites p (as match) each check match -> flat
 
 fn :: match faults Rows => [Diag]
       match faults rows =

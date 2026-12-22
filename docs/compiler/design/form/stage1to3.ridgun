@@ -107,7 +107,7 @@ fn :: many more (Parsed A) (Cursor => Bool) (Cursor => Parsed A) => Parsed [A]
         Parsed ([got first] :: (got others)) (rest others)
 
 fn :: parse file [Token] => Out [SItem]
-      parse file ts      =  many (Cursor ts 0 []) can start item item -> file of
+      parse file ts      =  many (Cursor ts 0 []) (can start item) (item) -> file of
 
 fn :: item Cursor => Parsed SItem
       item p =  (item start p) ->
@@ -127,7 +127,7 @@ fn :: clause item Cursor => Parsed SItem
         Parsed (SOne (SClause (got head) (got body))) (rest body)
 
 fn :: row Cursor => Parsed [SExpr]
-      row p =  many p can start atom atom
+      row p =  many p (can start atom) (atom)
 
 fn :: atom Cursor => Parsed SExpr
       atom p =  (atom start p) ->
@@ -177,7 +177,7 @@ fn :: declare Int => Out Program
       declare entry =  files entry -> then (fs => declared fs (symbols fs))
 
 fn :: files Int => Out [SFile]
-      files entry =  closure from [entry] imports of -> each load file -> gather
+      files entry =  closure from [entry] (imports of) -> each load file -> gather
 
 fn :: symbols [SFile] => Rows
       symbols fs      =  fs each items of -> flat -> fold (rows it => declare item rows it) builtin rows

@@ -75,7 +75,7 @@ fn :: program faults Program Facts => [Diag]
         flat [a, b, c, d]
 
 fn :: cover Program => [Diag]
-      cover p       =  program sites p as match each check match -> flat
+      cover p       =  program sites p (as match) each check match -> flat
 
 fn :: check match TExpr => [Diag]
       check match m     =  matrix of m -> (rows => match faults rows)
@@ -87,11 +87,11 @@ fn :: match faults Rows => [Diag]
         flat [a, b]
 
 fn :: idle lines Program Facts => [Diag]
-      idle lines p       facts =  program sites p as dropped each (l => idle line l facts) -> flat
+      idle lines p       facts =  program sites p (as dropped) each (l => idle line l facts) -> flat
 
 fn :: safety Program Facts => [Diag]
       safety p       facts =
-        || program sites p as par each (b => par conflicts b facts) -> flat -> a
+        || program sites p (as par) each (b => par conflicts b facts) -> flat -> a
         || functions p each (f => use after send f facts) -> flat          -> b
         flat [a, b]
 

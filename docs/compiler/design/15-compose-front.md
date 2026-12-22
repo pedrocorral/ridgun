@@ -122,10 +122,10 @@ fn :: clause item Cursor => Parsed SItem
         Parsed (SOne (SClause (got head) (got body))) (rest body)
 
 fn :: row Cursor => Parsed [SExpr]
-      row p =  many p can start atom atom
+      row p =  many p (can start atom) (atom)
 
 fn :: files Int => Out [SFile]
-      files entry =  closure from [entry] imports of -> each load file -> gather
+      files entry =  closure from [entry] (imports of) -> each load file -> gather
 
 fn :: scope of SFile Rows => Scope
       scope of f     rows =

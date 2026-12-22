@@ -31,7 +31,7 @@ compiled: `form/stage7.ridgun` and `form/stage8.ridgun` build with `ridgunc chec
 
 ## 2. The types that pass inside the stages
 ```
-type K        = KRet | KJump Label | KBind (MAtom => MBody)     -- where the value of a node goes
+type Goes     = KRet | KJump Label | KBind (MAtom => MBody)     -- where the value of a node goes
 type Class    = Atom MAtom | Value [TExpr] | Seq TExpr TExpr | Bind Local TExpr TExpr
               | Assign Local TExpr TExpr | Choice [TExpr] [TArm]
 type Piece    = name: Sym, params: [Local], code: TExpr          -- a declared function, a lambda, a `||` line
@@ -96,7 +96,7 @@ optimise                                   line: open calls → fuse loops → r
 fn :: lower unit Piece Env => MFn
       lower unit u    env =  lower (code u) KRet env -> function of u
 
-fn :: lower TExpr K Env => MBody
+fn :: lower TExpr Goes Env => MBody
       lower e     k env =  (class of e) ->
         | Atom a          => deliver k (Use a) e
         | Value parts     => in order parts env (atoms => deliver k (rhs of e atoms env) e)
@@ -108,7 +108,7 @@ fn :: in order [TExpr] Env ([MAtom] => MBody) => MBody
       in order []      _   rest               =  rest []
       in order (p:ps)  env rest               =  lower p (KBind (a => in order ps env (as => rest ([a] :: as)))) env
 
-fn :: lower match TExpr [MAtom] [TExpr] K Env => MBody
+fn :: lower match TExpr [MAtom] [TExpr] Goes Env => MBody
       lower match e     atoms   arms    k env =
         with exit k e (kx => arms fold (inner arm => arm join arm (lower arm kx env) inner) (emit (decide e atoms) env))
 
