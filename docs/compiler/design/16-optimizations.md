@@ -297,9 +297,9 @@ a tensor in the runtime library are). In such a function the kind is a variable 
   8. In the copy each of those variables is the kind, on the type of every tensor it stood on.
 - The same copy holds a real in a register (03 §7, since 2026-12-22). A variable that stands on
   a parameter or on the result of a function, and for which a call or a function value gives
-  `Real`, is fixed in a copy too. For such a variable there are two kinds, "a real" and "a
-  value": every type but `Real` is "a value" there, so these copies do not multiply by the
-  kinds of tensor elements. In the copy the parameter and the result are the 64 bits, and no
+  `Real`, is fixed in a copy too. For such a variable there are three kinds, "a real", "a
+  value" and "left out" (03 §7: the caller does not know it): every type but `Real` is "a
+  value" there, so these copies do not multiply by the kinds of tensor elements. In the copy the parameter and the result are the 64 bits, and no
   call crosses from a real to a value or back.
 - The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
   fixes), shared by every call. What a call fixes is the known functions (R7), the known kinds,

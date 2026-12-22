@@ -190,9 +190,11 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   - A call never has a crossing. A function written for any type (`A`) that is called, or given
     as a value, with `Real` for a variable that stands on a parameter or on its result gets a
     copy in which that variable is a real: the copy of 16 R17, made by the same pass from the
-    kinds each call and each function value already holds. For this a variable has two kinds,
-    "a real" and "a value", so a function of n variables has at most 2^n copies, made only when
-    asked. Both sides of every call then know the same type. So a call in the last place stays
+    kinds each call and each function value already holds. For this a variable has three kinds:
+    "a real", "a value", and "left out" where the caller itself does not know it (the next
+    point). A copy for "left out" is made only of a function that calls a function value with
+    that variable; for any other function "left out" is "a value". So the copies are finite and
+    made only when asked. Both sides of every call then know the same type. So a call in the last place stays
     a call in the last place, whatever it calls: a long recursion through a function value or
     through a function of any type uses no stack, as today.
   - Stage 7 writes each crossing, and nothing else does: the row `real held` (the 64 bits into
@@ -203,7 +205,8 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
     `type Job A = Job (A => Int) A`: the build of `run` cannot know `A`). There the data says
     it, as a tensor says what it holds: a function value says, for each of its parameters and
     for its result, whether it is a real (07). Such a call asks it for each place whose type it
-    does not know: an argument it holds as a value is read into its 64 bits where the function
+    does not know, and so does a function of any type that such a caller hands the function
+    value to (`run (Job f x) = apply f x`: the copy of `apply` for "left out" asks): an argument it holds as a value is read into its 64 bits where the function
     takes a real, and a result is held in a block where the function gives a real. A place whose
     type is written (`A => Real`) is not asked. Every other call of the program asks nothing.
     A result of a type left out cannot be what the caller gives back, since that type cannot
