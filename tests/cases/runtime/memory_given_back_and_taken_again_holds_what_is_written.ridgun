@@ -1,0 +1,51 @@
+-- @tests TS-VM-005
+-- aspect: result
+-- case: memory goes from a little to 100 MB and back ten times on each of four threads, large and small blocks together: every value made in memory given back is the one written (AC-7, AC-8)
+-- source: FR-VM-005; FINDINGS E610
+-- expect-output:
+--   [True, True, True, True]
+--   live: 0
+-- max-ms: 40000
+
+type Cell = cell_id: Int, cell_text: String
+
+fn :: main => ()
+      main =
+        n0 = cmm live blocks
+        echo ([1, 2, 3, 4] ||map (k => saw k 10 True))
+        n1 = cmm live blocks
+        echo "live:" (n1 - n0)
+
+fn :: saw Int Int Bool => Bool
+      saw k 0 ok =  ok
+      saw k m ok =
+        cells = built (k * m) 0 60000 []
+        blocks = [1, 2, 3, 4, 5, 6, 7, 8] map (j => grown (12 + j) (int to str ((k + j) % 10)))
+        right = (checked cells ((k * m) + 59999) True) and ((zipped to [1, 2, 3, 4, 5, 6, 7, 8] blocks) fold (all jb => all and (same block k jb)) True)
+        saw k (m - 1) (ok and right)
+
+fn :: built Int Int Int [Cell] => [Cell]
+      built base i n acc =
+        | i >= n => acc
+        | otherwise => built base (i + 1) n ([Cell (base + i) (int to str (base + i))] :: acc)
+
+fn :: checked [Cell] Int Bool => Bool
+      checked [] _ ok =  ok
+      checked (c:rest) i ok =  checked rest (i - 1) (ok and (cell_id c) == i and (cell_text c) == (int to str i))
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)
+
+fn :: zipped to [Int] [String] => [(Int, String)]
+      zipped to (x:xs) (y:ys) =  [(x, y)] :: (zipped to xs ys)
+      zipped to _ _ =  []
+
+fn :: same block Int (Int, String) => Bool
+      same block k (j, s) =
+        d = int to str ((k + j) % 10)
+        (str len s) == (bit power (12 + j)) and (str slice s 0 1) == d and (str slice s ((str len s) - 1) (str len s)) == d
+
+fn :: bit power Int => Int
+      bit power 0 =  1
+      bit power n =  2 * (bit power (n - 1))

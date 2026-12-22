@@ -1,0 +1,19 @@
+-- @tests TS-COMP-031
+-- aspect: errors, neighbours
+-- case: a tensor of a size not known in a list is refused where a size is written: nothing goes over the tensors inside a value when it is given, so none could be checked there
+-- source: FR-COMP-031 point 15; docs/compiler/design/05-check.md, Shapes; FINDINGS E592
+-- expect-build-error: a tensor inside this value
+
+fn :: made Int => Tensor[U32 * _]
+      made n =  Tensor[U32 * n]
+
+fn :: mixed [Tensor[U32 * 4]] => Tensor[U32 * 4]
+      mixed (t:_) =
+        r_i = t_i xor t_i
+        r
+      mixed [] =  Tensor[U32 * 4]
+
+fn :: main => ()
+      main =
+        r = mixed [made 2]
+        echo r_(0) r_(1) r_(2) r_(3)

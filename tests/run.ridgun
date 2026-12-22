@@ -362,8 +362,18 @@ fn :: finish case problems String Bool [String] => CaseResult
       finish case problems rel prop [] = Result rel True prop ""
       finish case problems rel prop probs = Result rel False prop (join indented probs)
 
+-- The measure of a limit a case writes, kept with its bound and its margin whether it holds or not
+-- (tests/measures.sh).
+fn :: limit noted String String Int Bool Int String => ()
+      limit noted _ _ _ False _ _ =  ()
+      limit noted rel what measure True bound unit =
+        shell exec ("sh \"" + (sys getcwd) + "/tests/measures.sh\" limit \"" + rel + "\" \"" + what + "\" " + (int to str measure) + " " + (int to str bound) + " " + unit) -> ()
+
 fn :: evaluate case run String CaseHeader (Int, String, Int, Int, Int) => CaseResult
       evaluate case run rel (Header _ _ has_out out_s _ _ has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v _ prop) (code, out_txt, wall_ms, cpu_ms, rss_kb) =
+        limit noted rel "wall time" wall_ms has_ms ms_v "ms"
+        limit noted rel "CPU" cpu_ms has_cpu cpu_v "ms"
+        limit noted rel "peak memory" rss_kb has_rss (rss_v * 1024) "KB"
         p0 = check exit problem code has_ex ex_v []
         p1 = check output problem out_txt has_out out_s p0
         p2 = check ms problem wall_ms has_ms ms_v p1

@@ -18,12 +18,16 @@ type Span = span_file: File, span_from: Int, span_to: Int
 fn :: place from Span to Span => Span
       place from (Span f start _) to (Span _ _ till) =  Span f start till
 
--- The place where a span starts as one number: its file above every byte of a source, so that places
--- sort by file, then by byte, and a place of one file is never one of another.
+-- What a file of text `text` writes at a place of it.
+fn :: source at String Span => String
+      source at text (Span _ from till) =  str slice text from till
+
 -- Whether the first span lies inside the second, in one file.
 fn :: lies inside Span Span => Bool
       lies inside (Span f a b) (Span g c d) =  f == g and a >= c and b <= d
 
+-- The place where a span starts as one number: its file above every byte of a source, so that places
+-- sort by file, then by byte, and a place of one file is never one of another.
 fn :: place key Span => Int
       place key (Span (File n) from _) =  (n * 4294967296) + from
 

@@ -57,5 +57,6 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict with_ns place_ns =
+        echo "measure: in place: {place_ns} ns, yardstick {with_ns} ns, bound {with_ns} ns"
         | place_ns <= with_ns => echo "in place: ok"
         | otherwise => echo ("in place: " + (int to str (place_ns / 1000000)) + " ms against " + (int to str (with_ns / 1000000)) + " ms with with")

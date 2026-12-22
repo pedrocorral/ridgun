@@ -1,0 +1,33 @@
+-- @tests TS-COMP-037
+-- aspect: neighbours, result
+-- case: a program changes a record through closures under other names, in a fold, in a list and given back by a function, and hands to other threads only functions that captured none: it builds and runs
+-- source: FR-COMP-037 "The safety rule" 2 and 4; AC 9
+-- expect-output:
+--   9 [1, 1] 5
+--   [2, 4] [11, 12] [[2, 3], [2, 4]] 7
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: counted Counter => (Int => Int)
+      counted c =  (x => x + (bump c))
+
+fn :: scaled Int => (Int => Int)
+      scaled k =  (x => x * k)
+
+fn :: main => ()
+      main =
+        c = Counter 0 "a"
+        g = (acc x => acc + x + (bump c) - (total c))
+        h = g
+        n = counted (Counter 3 "b")
+        fs = [(x => bump x), (x => total x)]
+        by = scaled 2
+        echo ([2, 3, 4] fold h 0) (fs map (f => f (Counter 0 "c")) -> (r => [list nth or r 0 9, (list nth or r 1 9) + 1])) (n 1)
+        k = 10
+        up = (x => x + k)
+        echo ([1, 2] ||map by) ([1, 2] ||map up) ([(x => x + 1), (x => x * 2)] map (f => [1, 2] ||map f)) (total c + 4)

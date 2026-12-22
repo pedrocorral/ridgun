@@ -53,8 +53,8 @@ fn :: written fn items Written => Maybe [SItem]
       written fn items (WrittenAlias _) =  Nothing
 
 -- The trie of the names of each section, made once (`section trie`).
-fn :: section trie put (KeyMap Int Trie) Templates [[Placed]] (Int, Scope) => KeyMap Int Trie
-      section trie put acc t groups (n, s) =  key map put acc n (section trie t groups s)
+fn :: section trie put (KeyMap Int Trie) Templates (KeyMap Int [SharedName]) (Int, Scope) => KeyMap Int Trie
+      section trie put acc t shared (n, s) =  key map put acc n (section trie t shared s)
 
 -- The variables of the signature of a function, closed: a type written in a clause names those of
 -- its signature (ASSUMPTIONS A103); a function with no signature has none.

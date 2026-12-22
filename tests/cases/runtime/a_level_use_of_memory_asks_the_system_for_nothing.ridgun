@@ -1,0 +1,45 @@
+-- @tests TS-VM-005
+-- aspect: speed
+-- case: a program that makes and drops a text of 1 MiB twenty thousand times asks the system for no page once it has made the first thousand (AC-5)
+-- source: FR-VM-005; FINDINGS E610
+-- expect-output:
+--   rounds: 1000
+--   rounds: 20000
+--   pages asked: 0
+-- max-ms: 20000
+
+fn :: main => ()
+      main =
+        s = grown 19 "x"
+        echo "rounds:" (rounds s 0 1000)
+        before = pages taken
+        echo "rounds:" (rounds s 0 20000)
+        echo "pages asked:" (((pages taken) - before) / 256)
+
+fn :: rounds String Int Int => Int
+      rounds s i n =
+        | i >= n => i
+        | otherwise => rounds s (i + (str len (s + s)) / 1048576) n
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)
+
+-- The pages the system has given the program so far (minor faults); 0 where it does not say.
+fn :: pages taken => Int
+      pages taken =  number at 9 (read file "/proc/self/stat")
+
+-- The number in place k of a line of words, 0 where there is none.
+fn :: number at Int String => Int
+      number at k s =  word at s 0 0 k
+
+fn :: word at String Int Int Int => Int
+      word at s from i k =
+        | i < (str len s) and (str slice s i (i + 1)) != " " => word at s from (i + 1) k
+        | k == 0 => read number (str slice s from i)
+        | i >= (str len s) => 0
+        | otherwise => word at s (i + 1) (i + 1) (k - 1)
+
+fn :: read number String => Int
+      read number "" =  0
+      read number t =  str to int t

@@ -1,0 +1,15 @@
+-- @tests TS-COMP-031
+-- aspect: errors, neighbours
+-- case: a tensor of a rank not known in a maybe is refused where a rank is written: nothing goes over the tensors inside a value when it is given, so none could be checked there
+-- source: FR-COMP-031 point 15; docs/compiler/design/05-check.md, Shapes; FINDINGS E592
+-- expect-build-error: a tensor inside this value
+
+fn :: corner (Maybe Tensor[U8 * 4 * 4]) => Int
+      corner (Some t) =  t_(3, 3)
+      corner Nothing =  0
+
+fn :: loose Tensor[U8] => Maybe Tensor[U8]
+      loose t =  Some t
+
+fn :: main => ()
+      main =  echo (corner (loose Tensor[U8 * 3]))

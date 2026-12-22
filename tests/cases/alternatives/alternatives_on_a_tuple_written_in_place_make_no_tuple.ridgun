@@ -58,5 +58,6 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict clauses alternatives =
+        echo "measure: tuple alternatives: {alternatives} ns, yardstick {clauses} ns, bound {clauses + (clauses / 10)} ns"
         | alternatives <= clauses + (clauses / 10) => echo "tuple alternatives: ok"
         | otherwise => echo ("tuple alternatives: " + (int to str (alternatives / 1000000)) + " ms against " + (int to str (clauses / 1000000)) + " ms with clauses")

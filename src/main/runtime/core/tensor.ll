@@ -525,7 +525,7 @@ declare i64 @rg_repr_true()
 declare i64 @rg_repr_false()
 declare ptr @rg_record_of(i64)
 declare ptr @rg_rec_region_depth(i64)
-declare ptr @rg_rec_alloc_bytes(i64)
+declare i64 @rg_heap_asked(i64)
 @rg_msg_regions = private constant [52 x i8] c"more than 384 regions inside one another on a thread"
 
 ; The place of the count kept by the region at depth d of slot s.
@@ -548,8 +548,7 @@ deep:
   call void @rg_fatal(ptr @rg_msg_regions, i64 52)
   unreachable
 push:
-  %ab = call ptr @rg_rec_alloc_bytes(i64 %s)
-  %av = load i64, ptr %ab, align 8
+  %av = call i64 @rg_heap_asked(i64 %s)
   %bp = call ptr @rg_region_base(i64 %s, i64 %d)
   store i64 %av, ptr %bp, align 8
   %d1 = add i64 %d, 1
@@ -564,8 +563,7 @@ entry:
   %d0 = load i64, ptr %dp, align 8
   %d = sub i64 %d0, 1
   store i64 %d, ptr %dp, align 8
-  %ab = call ptr @rg_rec_alloc_bytes(i64 %s)
-  %av = load i64, ptr %ab, align 8
+  %av = call i64 @rg_heap_asked(i64 %s)
   %bp = call ptr @rg_region_base(i64 %s, i64 %d)
   %base = load i64, ptr %bp, align 8
   %used = sub i64 %av, %base

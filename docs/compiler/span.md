@@ -9,7 +9,10 @@ Type declared here: `Span = span_file: File, span_from: Int, span_to: Int`: the 
 
 | Function | What it does | Cost and notes |
 |---|---|---|
+| `Span` | 15 | The bytes from `span_from` to the byte before `span_to` of the file `span_file`. |  |
 | `place from` | From the start of one place to the end of another, in the file of the first. | 1.1.68.83: the one home of a place over several nodes, for the reader and its builders (it was in compose.ridgun, which reader.ridgun may not import; and a twin for patterns in reader.ridgun). |
+| `source at` | 22 | What a file of text `text` writes at a place of it. |  |
+| `lies inside` | 26 | Whether the first span lies inside the second, in one file. |  |
 | `place key` | The file of a span above every place of a source, then the place: one number, the same for the same place. | 1.1.68.155: moved from driver/report, for the report sorts by it and `struct` meets a function by it (ASSUMPTIONS A40). A file is at most 4 GB. |
 | `line starts` | The byte where each line of a text starts, with the number of its line from 1: byte 0 starts line 1, and the byte after each newline (code 10) the next. A map by the byte (`KeyMap Int Int`). | One walk of the bytes (`tensor from str`, then a list), one addition to the map at each newline: n log n for n lines. Done once for a file, when a diagnostic of it is printed. |
 | `newline starts` | The walk of `line starts`, with the number of the next line. | Tail call. |

@@ -26,6 +26,7 @@ fn :: upto Int Int => [Int]
 
 fn :: said Int => String
       said ms =
+        echo "measure: costly pieces side by side: {ms * 1000000} ns, yardstick 300000000 ns, bound 900000000 ns"
         | ms <= 900 => "costly pieces side by side: spread over the processors"
         | otherwise => "costly pieces side by side: took {ms} ms, where one takes 300"
 

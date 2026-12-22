@@ -18,6 +18,9 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `syms or none` | 97 | The rows a map holds for a key, none when it holds none. | 1.1.68.114 |
 | `is named owner` | 101 | True for an owner written by name (`expand type`). | 1.1.68.114 |
 | `record expanded` | 107 | The constructor of a record signed again with the fields added to it after its own; a type of variants has no constructor of a record, and its added fields change none. | 1.1.68.114 |
+| `fields in order` | 115 | The fields of a record in order: those of its declaration, then those each expansion added, in the order of the rows (`added` holds them the last first). The one home of that order: 3d signs the constructor by it, and `record layouts` gives it to the stages after. |  |
+| `record layouts` | 119 | Each record type, by its number, with its constructor and its fields in order. |  |
+| `record layout` | 124 | — |  |
 | `record ctor of` | 132 | The row of the constructor of a record, after the rows of its fields, with the fields it writes. | 1.1.68.114 |
 | `signed with list` | 150 | The rows signed with the row of the type of lists, found once where every `Sight` is made; an internal error when the built-ins have none, so a `Sight` holds a row of the type of lists and never `Sym 0`. | One lookup for the whole stage, not one for each row (law 3). |
 | `signed templates` | 163 | The templates of the names, every row but the types, the modules and the members of a union whose type has a constructor of their words (FR-COMP-005 point 4: that constructor reads them, and stage 5 gives its value to the union by the member's symbol): the template of its signature, or of its row when it has none. | 1.1.68.75: starts from no template (A85).; 1.1.68.124: no member read by a constructor of its type |
@@ -30,7 +33,9 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `sign rows from` | 207 | The signatures of the rows from k to the last, the types read from the trie of the types, with the row of the type of lists found once. | 1.1.68.75: the trie of the types given apart (A85). |
 | `sign row` | 212 | The signature of one row in the scope of its section, by its kind. |  |
 | `list type of` | 220 | The type of lists: the row of the built-ins that spells it; nothing when the built-ins have none. |  |
+| `type of word` | 224 | A type of the program or of the registry by its word. |  |
 | `sign decl` | 228 | One row, by its kind and what is written of it. |  |
+| `alias signed` | 241 | A local alias writes no signature: its word reads the type it stands for. When the scope of its section has no such type, it is said at the alias. Its constructor is the type's of the same name, when the type has one. |  |
 | `signature put` | 246 | One signature into the map, by the number of its row. |  |
 | `owner put` | 249 | The type a constructor or a field belongs to, by the number of its row. |  |
 | `type signed` | 256 | A type: no parameter, the type applied to the variables its row writes; an internal error for a row of a type that writes none. |   |
@@ -70,6 +75,9 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `rest place` | 515 | The place of the last parameter written `T...`, if any. | 1.1.68.111 |
 | `place of types` | 519 | The span from the first type of a run to its last. |  |
 | `registry fn` | 525 | A built-in function: the one type its row of the registry writes; its template stays the template of its row, which has a hole for each parameter. |  |
+| `choices put` | 535 | The types a row of the registry may have, when it writes several or one of several: stage 5 chooses among them, and a place one of several types is a variable with its set. |  |
+| `sig alone` | 538 | — |  |
+| `registry sig` | 542 | A type of the registry as a signature: a function its parameters and result, any other a value. |  |
 | `every sayable` | 551 | Whether a `Type` says each of these types of the registry. |  |
 | `sayable` | 556 | A type of the registry a `Type` says: one of several types (`WOneOf`) is a constraint the checker keeps (05), not a type; every form of `RowType` named. |  |
 | `registry params` | 573 | The parameters of a built-in function by the registry; a last one `TyVariadic` takes the rest. |  |
@@ -80,6 +88,7 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `record typed` | 618 | The constructor of a record: an operand for each field, the type of its field from the signature made before it, so each type written is read and said once; an internal error when a field has no signature. |   |
 | `field result` | 625 | The type a field gives, added to the list; `Nothing` once one has no signature. |   |
 | `member type` | 632 | The type a variant with no parts names, when it names a type in scope other than its own. |  |
+| `named member` | 642 | A variant with the name of another type that holds only a value of it (`type Num = Int Int \| Real Real`) is a member too: the value of that type goes where the union is expected (TS-COMP-042). |  |
 | `member or ctor` | 654 | A variant with no parts: a member of the union when its word names another type in scope, else a constructor with no field. |  |
 | `member held` | 672 | The type a member holds: the type its name means (`applied`), the type with its variables when it has parameters. |  |
 | `registry ctor` | 678 | A constructor of a built-in type: its fields as the registry writes them. |  |

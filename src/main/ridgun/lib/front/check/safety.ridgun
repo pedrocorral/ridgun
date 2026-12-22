@@ -2,9 +2,9 @@
 -- src/main/ridgun/lib/front/check/safety.ridgun
 -- What may reach another thread, and who may write a `mut` field (05 stage 6, 12 §4; FR-COMP-037).
 -- A type is mutable when it holds a `mut` field at any depth. A value of a mutable type never goes
--- to another thread: not as an argument a call hands over (its row says which, or the marks of a
--- function of the program say which parameters reach another thread), not captured by a function
--- handed over, not used by a line of `||`; an `idem ::` function neither takes nor gives one. A
+-- to another thread: not as an argument a call hands over (its row says which, or the flow of a
+-- function of the program says which parameters reach another thread), not captured by a function
+-- handed over, whatever name it has (`captures`), not used by a line of `||`; an `idem ::` function neither takes nor gives one. A
 -- `mut` field is written only where it is declared `mut`, and only by the module that declares it.
 -- @implements FR-COMP-037
 -- ============================================================
@@ -23,31 +23,42 @@ import front.meaning.declare
 import front.meaning.types
 import front.meaning.sigs
 import front.check.typed
-import front.check.marks
+import front.check.captures
 
--- What the rules read: the rows, the signatures, the mutable types, the marks, the name of a
--- symbol and the text of a type.
-type Safety = sf_rows: Rows, sf_signed: Signed, sf_mutable: KeyMap Int Bool, sf_facts: Facts, sf_name: (Sym => String), sf_type: (Type => String), sf_local: (TFn Local => String)
+-- What the rules read: the rows, the signatures, the flows, the name of a symbol and the text of a
+-- type and of a local.
+type Safety = sf_rows: Rows, sf_signed: Signed, sf_flows: Flows, sf_name: (Sym => String), sf_type: (Type => String), sf_local: (TFn Local => String)
 
-fn :: thread faults Rows Signed Facts (Sym => String) (Type => String) (TFn Local => String) [TFn] => [Diag]
-      thread faults r sd facts name said local fs =
-        sf = Safety r sd (mutable types r sd) facts name said local
-        fs fold (acc f => acc :: (function safety sf f)) []
+-- The faults of the functions fs; every function of the program is in `all`, whose flows are settled.
+fn :: thread faults Rows Signed [TFn] (Sym => String) (Type => String) (TFn Local => String) [TFn] => [Diag]
+      thread faults r sd all name said local fs =
+        ks = flow kinds r sd
+        flows = program flows ks all
+        sf = Safety r sd (value flows) name said local
+        (diags flows) :: (fs fold (acc f => acc :: (function safety sf ks f)) [])
 
-fn :: function safety Safety TFn => [Diag]
-      function safety sf f =
+-- In a program with no mutable type no local is followed: there is nothing to hold.
+fn :: function safety Safety FlowKinds TFn => [Diag]
+      function safety sf ks f =
         holder = "function '{(sf_name sf) (tfn_sym f)}'"
-        (idem rule sf f holder) :: (t sites (tfn_body f) (e => node safety sf f holder e))
+        env = env asked ks (flows_by (sf_flows sf)) f
+        (idem rule sf env holder) :: (t sites (tfn_body f) (e => node safety sf env holder e))
 
-fn :: node safety Safety TFn String TExpr => [Diag]
-      node safety sf f holder e =  (tx_is e) ->
-        | TEFieldSet _ fl _ => field written sf f holder e fl
-        | TECall s _ args => crossing sf f holder e s args
-        | TEPar binds _ => (par cycles sf f holder e binds) :: (binds fold (acc b => acc :: (branch taken sf f holder b)) [])
+fn :: env asked FlowKinds (KeyMap Int Flow) TFn => FlowEnv
+      env asked ks by f =
+        | changes any ks => flow env ks by f
+        | otherwise => FlowEnv ks by f MapEmpty MapEmpty
+
+fn :: node safety Safety FlowEnv String TExpr => [Diag]
+      node safety sf env holder e =  (tx_is e) ->
+        | TEFieldSet _ fl _ => field written sf env holder e fl
+        | TECall s _ args => (crossing sf env holder e s args) :: (named faults sf env holder args)
+        | TEPar binds _ => (par cycles sf env holder e binds) :: (binds fold (acc b => acc :: (branch taken sf env holder b)) [])
         | TELit _ => []
         | TELocal _ => []
+        | TERef s _ and not (key map has (fe_argued env) (tx_id e)) => reference fault sf env holder e s (anything given env)
         | TERef _ _ => []
-        | TEApply _ _ => []
+        | TEApply _ args => named faults sf env holder args
         | TELambda _ _ => []
         | TELet _ _ _ => []
         | TELetMut _ _ _ => []
@@ -74,14 +85,11 @@ fn :: node safety Safety TFn String TExpr => [Diag]
         | TEIndexed _ _ => []
         | TEError _ => []
 
-fn :: is mutable Safety Type => Bool
-      is mutable sf t =  holds part (sf_mutable sf) (x => False) t
-
 -- ── A `mut` field written ──
-fn :: field written Safety TFn String TExpr Sym => [Diag]
-      field written sf f holder e fl =  (decl at (sf_rows sf) fl) ->
+fn :: field written Safety FlowEnv String TExpr Sym => [Diag]
+      field written sf env holder e fl =  (decl at (sf_rows sf) fl) ->
         | Some d and not (attr_mut (decl_attrs d)) => [error at ErrType (tx_at e) holder "field '{(sf_name sf) fl}' of '{owner said sf fl}' is not mut: it cannot be written (FR-COMP-037)"]
-        | Some d and (decl_module d) != (module of sf (tfn_sym f)) => [error at ErrVisibility (tx_at e) "" "field '{(sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{(sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
+        | Some d and (decl_module d) != (module of sf (tfn_sym (fe_fn env))) => [error at ErrVisibility (tx_at e) "" "field '{(sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{(sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
         | Some _ => []
         | Nothing => []
 
@@ -96,25 +104,55 @@ fn :: module of Safety Sym => Sym
         | Nothing => Sym 0
 
 -- ── What a call hands to another thread ──
--- The arguments a call hands over: every argument of a row that crosses, its message of a row
--- that sends one; the parameters of a function of the program that reach another thread.
-fn :: crossing Safety TFn String TExpr Sym [TExpr] => [Diag]
-      crossing sf f holder e s args =  (handed places sf s (list len args)) fold (acc j => acc :: (handed fault sf f holder e s (list nth or args j (TExpr nowhere 0 TError (TEError []))))) []
+-- A row that crosses hands every argument, one that sends its message; a function of the program,
+-- what it sends of its parameters. A function named as an argument is asked by the types it is used
+-- at and by what it is given there.
+fn :: crossing Safety FlowEnv String TExpr Sym [TExpr] => [Diag]
+      crossing sf env holder e s args =
+        | is registry row env s => (handed arguments env s args) fold (acc a => acc :: (handed fault sf env holder e s a (tx_ty a) (sources of env a))) []
+        | otherwise => ((fw_sends (flow of env s)) filter (x => is from param x)) fold (acc x => acc :: (sent fault sf env holder e s args x)) []
 
-fn :: handed places Safety Sym Int => [Int]
-      handed places sf s n =  (decl at (sf_rows sf) s) ->
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => handed by (bi_does b) n
-        | Some _ => mark_sends (facts for (sf_facts sf) s)
-        | Nothing => []
-
--- A value of a mutable type; else a function that captured a local of a mutable type: the
--- function written there, or held by a local bound to one.
-fn :: handed fault Safety TFn String TExpr Sym TExpr => [Diag]
-      handed fault sf f holder e s a =
-        | is mutable sf (tx_ty a) => [error at ErrType (tx_at e) holder "'{call said sf s}' cannot take a value of type '{(sf_type sf) (tx_ty a)}' to another thread: it holds a mut field (FR-COMP-037)"]
-        | otherwise => (captured mutable sf f a) ->
-          | (l:_) => [error at ErrType (tx_at e) holder "'{call said sf s}' cannot take '{l}' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)"]
+fn :: sent fault Safety FlowEnv String TExpr Sym [TExpr] HeldFrom => [Diag]
+      sent fault sf env holder e s args x =  x ->
+        | FromParam j applied _ => (list drop args j) ->
+          | (a:_) => handed fault sf env holder e s a (type given a applied) (source given env args x)
           | [] => []
+        | otherwise => []
+
+fn :: named faults Safety FlowEnv String [TExpr] => [Diag]
+      named faults sf env holder args =  (with places args) fold (acc ja => acc :: (named crossing sf env holder args (place index ja) (place item ja))) []
+
+fn :: named crossing Safety FlowEnv String [TExpr] Int TExpr => [Diag]
+      named crossing sf env holder args j a =  (tx_is a) ->
+        | TERef s _ => reference fault sf env holder a s (given to env args j)
+        | otherwise => []
+
+fn :: reference fault Safety FlowEnv String TExpr Sym [HeldFrom] => [Diag]
+      reference fault sf env holder a s given =  ((fw_sends (flow of env s)) filter (x => is from param x)) fold (acc x => acc :: (handed fault sf env holder a s a (param type a x) (given when [x] given))) []
+
+-- The type of the parameter a source names, at the use of a function.
+fn :: param type TExpr HeldFrom => Type
+      param type a x =  (tx_ty a, x) ->
+        | (TFun ps _, FromParam j applied _) => type given (TExpr nowhere 0 (list nth or ps j TError) (TEError [])) applied
+        | otherwise => TError
+
+-- A value of a mutable type; else one that may hold a function that captured a value of such a type.
+fn :: handed fault Safety FlowEnv String TExpr Sym TExpr Type [HeldFrom] => [Diag]
+      handed fault sf env holder e s a t xs =
+        | changes held (fe_kinds env) t => [error at ErrType (tx_at e) holder "'{call said sf s}' cannot take a value of type '{(sf_type sf) t}' to another thread: it holds a mut field (FR-COMP-037)"]
+        | may change (sf_flows sf) xs => [error at ErrType (tx_at e) holder "'{call said sf s}' cannot take {captured said sf env a} to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)"]
+        | otherwise => []
+
+-- What the message names: the local given; the first local a function written there captured that is
+-- of a mutable type or may hold one; else what the call that gives the function is of.
+fn :: captured said Safety FlowEnv TExpr => String
+      captured said sf env a =  (tx_is a) ->
+        | TELocal (Local l) => "'{local name sf env l}'"
+        | TELambda _ _ => ((free locals a) filter (l => may change (sf_flows sf) (local captured env l))) ->
+          | (l:_) => "'{local name sf env l}'"
+          | [] => "this function"
+        | TECall s _ _ => "what '{call said sf s}' gives"
+        | otherwise => "this value"
 
 -- A call as it is written: the words of its declaration, or the word of a form of the language.
 fn :: call said Safety Sym => String
@@ -123,118 +161,13 @@ fn :: call said Safety Sym => String
         | Some d => str join (slot words (decl_words d) []) " "
         | Nothing => "?"
 
--- The names of what a function value captured of a mutable type: of a lambda written there, the
--- locals it reads from outside; of a local, its own name when its value is such a lambda.
-fn :: captured mutable Safety TFn TExpr => [String]
-      captured mutable sf f a =  (tx_is a) ->
-        | TELambda _ _ => (free locals a) filter (l => is mutable sf (local type of f l)) map (l => local name sf f l)
-        | TELocal (Local l) => (bound lambda f l) ->
-          | Some lam and (captured mutable sf f lam) != [] => [local name sf f l]
-          | Some _ => []
-          | Nothing => []
-        | TELit _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TERecord _ _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEError _ => []
-
-fn :: local type of TFn Int => Type
-      local type of f l =  key map get (tfn_local_types f) l TError
-
--- The locals a tree reads and does not bind.
-fn :: free locals TExpr => [Int]
-      free locals e =
-        bound = bound in e
-        (t sites e (x => local read x)) filter (l => not (list contains bound l))
-
-fn :: local read TExpr => [Int]
-      local read (TExpr _ _ _ (TELocal (Local l))) =  [l]
-      local read _ =  []
-
-fn :: bound in TExpr => [Int]
-      bound in e =  t sites e (x => node binds x)
-
-fn :: node binds TExpr => [Int]
-      node binds x =  (tx_is x) ->
-        | TELetMut (Local l) _ _ => [l]
-        | TEPar binds _ => p sites (binds map (b => tbind_pat b)) (q => pat bound q)
-        | otherwise => p sites (t pats x) (q => pat bound q)
-
--- The lambda a local of the function is bound to, when one is.
-fn :: bound lambda TFn Int => Maybe TExpr
-      bound lambda f l =  (t sites (tfn_body f) (x => lambda bound l x)) ->
-        | (lam:_) => Some lam
-        | [] => Nothing
-
-fn :: lambda bound Int TExpr => [TExpr]
-      lambda bound l (TExpr _ _ _ (TELet (TPat _ _ (TPBind (Local k))) v _)) =  (tx_is v) ->
-        | TELambda _ _ and k == l => [v]
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TERecord _ _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
-      lambda bound _ _ =  []
-
-fn :: local name Safety TFn Int => String
-      local name sf f l =  (sf_local sf) f (Local l)
+fn :: local name Safety FlowEnv Int => String
+      local name sf env l =  (sf_local sf) (fe_fn env) (Local l)
 
 -- ── A line of `||` ──
-fn :: branch taken Safety TFn String TBind => [Diag]
-      branch taken sf f holder b =  ((free locals (tbind_value b)) filter (l => is mutable sf (local type of f l))) ->
-        | (l:_) => [error at ErrType (tx_at (tbind_value b)) holder "a '||' branch cannot take '{local name sf f l}' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)"]
+fn :: branch taken Safety FlowEnv String TBind => [Diag]
+      branch taken sf env holder b =  ((free locals (tbind_value b)) filter (l => may change (sf_flows sf) (local captured env l))) ->
+        | (l:_) => [error at ErrType (tx_at (tbind_value b)) holder "a '||' branch cannot take '{local name sf env l}' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)"]
         | [] => []
 
 -- ── The lines of a `||` in a cycle ──
@@ -242,13 +175,13 @@ fn :: branch taken Safety TFn String TBind => [Diag]
 -- never start (12 §6, `par conflicts`): said once for each cycle, with the names its lines bind.
 -- The lines each line waits for and the names each binds are groups by the number of the line: a
 -- number that is no line has none.
-fn :: par cycles Safety TFn String TExpr [TBind] => [Diag]
-      par cycles sf f holder e binds =
+fn :: par cycles Safety FlowEnv String TExpr [TBind] => [Diag]
+      par cycles sf env holder e binds =
         waiting = key map of places (binds map (b => waited lines binds b))
         binders = key map of places (binds map (b => pat binds (tbind_pat b)))
         waits = (k => key map group waiting k)
         (components (list len binds) waits) ->
-          | Some parts => (parts filter (p => in cycle waits p)) map (p => cycle said sf f holder e binders p)
+          | Some parts => (parts filter (p => in cycle waits p)) map (p => cycle said sf env holder e binders p)
           | Nothing => [ice "safety" (tx_at e) "the components of the lines of a `||` broke their own rule"]
 
 -- The lines whose names the value of a line reads.
@@ -262,13 +195,17 @@ fn :: in cycle (Int => [Int]) [Int] => Bool
       in cycle _ (_:(_:_)) =  True
       in cycle _ [] =  False
 
-fn :: cycle said Safety TFn String TExpr (KeyMap Int [Int]) [Int] => Diag
-      cycle said sf f holder e binders part =
-        names = (list reverse part) fold (acc k => acc :: ((key map group binders k) map (l => local name sf f l))) []
+fn :: cycle said Safety FlowEnv String TExpr (KeyMap Int [Int]) [Int] => Diag
+      cycle said sf env holder e binders part =
+        names = (list reverse part) fold (acc k => acc :: ((key map group binders k) map (l => local name sf env l))) []
         error at ErrType (tx_at e) holder "the lines of this `||` that bind {str join (names map (x => "'" + x + "'")) ", "} wait for each other: a line uses the names of other lines only when they do not use its own"
 
 -- ── `idem ::` ──
-fn :: idem rule Safety TFn String => [Diag]
-      idem rule sf f holder =  (decl at (sf_rows sf) (tfn_sym f), key map find (signed_rows (sf_signed sf)) (sym number (tfn_sym f))) ->
-        | (Some d, Some g) and attr_idem (decl_attrs d) and list any ([sig_result (sign_sig g)] :: (sig_params (sign_sig g))) (x => is mutable sf x) => [error at ErrType (decl_span d) holder "an 'idem ::' function cannot take or give a value with a mut field: its result is shared by every thread (FR-COMP-037)"]
-        | otherwise => []
+fn :: idem rule Safety FlowEnv String => [Diag]
+      idem rule sf env holder =
+        k = tfn_sym (fe_fn env)
+        shared = "its result is shared by every thread (FR-COMP-037)"
+        (decl at (sf_rows sf) k, key map find (signed_rows (sf_signed sf)) (sym number k)) ->
+          | (Some d, Some g) and attr_idem (decl_attrs d) and list any ([sig_result (sign_sig g)] :: (sig_params (sign_sig g))) (x => changes held (fe_kinds env) x) => [error at ErrType (decl_span d) holder "an 'idem ::' function cannot take or give a value with a mut field: {shared}"]
+          | (Some d, Some _) and attr_idem (decl_attrs d) and may change (sf_flows sf) (fw_gives (flow of env k)) => [error at ErrType (decl_span d) holder "an 'idem ::' function cannot give a function that captured a value with a mut field: {shared}"]
+          | otherwise => []

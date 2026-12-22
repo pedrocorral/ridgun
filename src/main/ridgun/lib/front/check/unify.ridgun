@@ -111,7 +111,8 @@ type Place = AtResult | AtOperand
 -- What must hold between types (11 §2). `Eq`: two types are one, at node n. `In`: a type is one of
 -- a set. `Choose`: node n is a call of one of the candidates, with the nodes of its arguments, their
 -- types and its result; `ChooseRef` the same for a name given as a value, its type a function. `HasField`:
--- node n reads one of the fields of a record, of the record's type, giving the field's type.
+-- node n reads one of the fields of a record, of the record's type, giving the field's type; or
+-- writes it, with the value at the node given: a value where the type of the field is wanted.
 -- `Member`: a value of the type had, at node n, stands where the type wanted is asked (ADR-0039).
 -- `Widen`: node n gives a value of the type given at the width given, the result (FR-COMP-031
 -- point 13).
@@ -127,12 +128,12 @@ type Place = AtResult | AtOperand
 -- `Regroup`: node n sees the group given at the lane type given, keeping its bytes (FR-COMP-034
 -- point 11), giving the group of that lane.
 -- `OnLetters`: node n is an operation on elements whose operands are read at letters (FR-COMP-031
--- point 2): each operand with its letters, in the order of its axes, and its type; with True, when
--- the row chosen at n is one of the table of scalar operations. The size of each letter is the one
--- every operand of a size at it writes, and the result has those sizes in the order of its letters.
+-- point 2): each with its letters, in the order of its axes, and its type; with True,
+-- when the row chosen at n is one of the table of scalar operations. The size of each letter is the
+-- one every operand of a size at it writes, and the result has those sizes in the order of its letters.
 -- `Meet`: node n has one type made of several values (the arms of a choice, the elements of a list
 -- or a tensor), each at its own node: the meet of their types, once each is known (A187).
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta Type Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [([Int], Type)] Type | Meet Meta Type [(Meta, Type)] Why
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta Type Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [([Int], Type)] Type | Meet Meta Type [(Meta, Type)] Why
 
 -- What a node that waits on whether a type is a tensor is in each case, one rule with this as its
 -- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the
@@ -171,8 +172,8 @@ type Maker = mk_kind: AgentKind, mk_sym: Sym, mk_type: Sym
 
 -- A tensor read, or written: a write of several elements takes their tensor, or one number for all
 -- of them (FR-COMP-031 point 14); written by a value at letters (`AccessLettered`), it takes the
--- element of their tensor, the sizes joined by letter.
-type Access = AccessRead | AccessWrite | AccessLettered
+-- element of their tensor, the sizes joined by letter. A write holds the node of the value written.
+type Access = AccessRead | AccessWrite Meta | AccessLettered Meta
 
 -- An axis of a tensor read or written: taken at an index, of a type still to be known (a number, or
 -- a tensor of numbers that gathers), or kept with its size. Which kept axes a map goes along is the
@@ -189,15 +190,17 @@ type Index = IndexAt Type | IndexKept (Maybe Dim)
 -- writes it, checked to have it there (FR-COMP-031 point 15).
 type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool | Sized Type
 
--- The solution: the unknowns bound; the dimensions bound; the set of types each unbound unknown may still be; the
+-- The solution: the unknowns bound; the dimensions bound; the shapes bound; the set of types each unbound unknown may still be; the
 -- constraints waiting on each unknown; those woken by a binding, to be run again; those set aside
--- for the end of the function (`release`); the candidate chosen for each place; the conversion of
+-- for the end of the function (`release`); the values given where a type writes the shape of a tensor; the
+-- unknowns two types are one through, whose shape no later value changes alone (`is marked`); what was
+-- read of the shape of a type (`shape read`); the types of agents; the candidate chosen for each place; the conversion of
 -- each place; the meaning written of each place that waited on whether a type is a tensor (True:
 -- of a tensor); the span of each place, for the diagnostics; what was said; how many unknowns are
 -- bound and how many choices, meanings and conversions were written: the measure of every loop of 11. The
 -- unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and
 -- a smaller set joins a larger, so a chain from any unknown to its root has at most log n links.
-type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_sets: MetaMap [Type], sv_waiting: MetaMap [Constraint], sv_woken: Woken, sv_held: MetaMap [Constraint], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_spans: MetaMap Span, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
+type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_ranks: MetaMap Shape, sv_sets: MetaMap [Type], sv_waiting: MetaMap [Constraint], sv_woken: Woken, sv_held: MetaMap [Constraint], sv_shaped: MetaMap [Constraint], sv_marked: MetaMap Bool, sv_reads: MetaMap [ShapeRead], sv_agents: [Sym], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_spans: MetaMap Span, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
 
 -- The constraints woken and not yet run, in the order they woke: each batch at its number. A batch
 -- goes in at log n whoever else holds the state; a list grown at its end would be copied whole each
@@ -219,8 +222,11 @@ fn :: woken list Woken => [Constraint]
 fn :: woken batch (Int, [Constraint]) => [Constraint]
       woken batch (_, cs) =  cs
 
-fn :: fresh solve (MetaMap Span) Namer => Solve
-      fresh solve sp nm =  Solve no metas no metas no metas no metas no metas no woken no metas no metas no metas no metas sp nm [] 0 0
+-- A type whose shape a constraint read, what it was then, and the type that was made of it.
+type ShapeRead = sr_type: Type, sr_then: Type, sr_made: Type
+
+fn :: fresh solve [Sym] (MetaMap Span) Namer => Solve
+      fresh solve agents sp nm =  Solve no metas no metas no metas no metas no metas no metas no woken no metas no metas no metas no metas agents no metas no metas no metas sp nm [] 0 0
 
 -- How much is settled: the unknowns bound, the choices made and the constraints set aside or
 -- said. It grows with each step that does work, so a loop on it ends.
@@ -235,9 +241,18 @@ fn :: find Solve Type => Type
       find _ (TCon c ts) =  TCon c ts
       find _ (TFun ps r) =  TFun ps r
       find _ (TTuple ts) =  TTuple ts
-      find _ (TTensor c e ds) =  TTensor c e ds
+      find s (TTensor c e sh) =  TTensor c e (shape found s sh)
       find _ (TVar k) =  TVar k
       find _ TError =  TError
+
+-- The shape an unknown shape is bound to, followed to its end.
+fn :: shape found Solve Shape => Shape
+      shape found s sh =  sh ->
+        | RankMeta m => (meta find (sv_ranks s) m) ->
+          | Some known => shape found s known
+          | Nothing => sh
+        | Ranked _ => sh
+        | AnyRank => sh
 
 -- A type with every bound unknown in it replaced by its type, all the way down.
 fn :: resolved Solve Type => Type
@@ -245,7 +260,7 @@ fn :: resolved Solve Type => Type
         | TCon c ts => TCon c (ts map (x => resolved s x))
         | TFun ps r => TFun (ps map (x => resolved s x)) (resolved s r)
         | TTuple ts => TTuple (ts map (x => resolved s x))
-        | TTensor c e ds => TTensor c (resolved s e) (ds map (d => resolved dim s d))
+        | TTensor c e sh => TTensor c (resolved s e) (shape mapped sh (d => resolved dim s d))
         | other => other
 
 fn :: resolved dim Solve Dim => Dim
@@ -270,8 +285,7 @@ fn :: occurs Solve Meta Type => Bool
 
 
 -- Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both.
--- Nothing is said here; `unify` says it. An unknown is bound to the other side as given, not as
--- found, so `bound through` sees the unknown that holds a tensor type writing no sizes.
+-- Nothing is said here; `equate` says it.
 fn :: joined Solve Type Type => Maybe Solve
       joined s a b =  (find s a, find s b) ->
         | (TError, t) => Some (errors through s t)
@@ -282,36 +296,32 @@ fn :: joined Solve Type Type => Maybe Solve
         | (TCon c xs, TCon d ys) and c == d => joined written s xs ys
         | (TFun ps r, TFun qs q) and (list len ps) == (list len qs) => joined all s ([r] :: ps) ([q] :: qs)
         | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) => joined all s xs ys
-        | (TTensor c e ds, TTensor d f es) and c == d and ((list len ds) == (list len es) or ds == [] or es == []) => ((joined s e f) then dims (ds, es)) then shape (a, b)
+        | (TTensor c e sh, TTensor d f th) and c == d => (joined s e f) then shapes (sh, th)
         | (TVar k, TVar j) and k == j => Some s
         | otherwise => Nothing
 
-op :: (Maybe Solve) then dims ([Dim], [Dim]) => Maybe Solve
-      Nothing then dims _ =  Nothing
-      (Some s) then dims (ds, es) =  joined dims s ds es
+op :: (Maybe Solve) then shapes (Shape, Shape) => Maybe Solve
+      Nothing then shapes _ =  Nothing
+      (Some s) then shapes (sh, th) =  joined shapes s (shape found s sh) (shape found s th)
 
--- A tensor type that writes no sizes says nothing of its shape: the unknown bound to it takes the
--- tensor type that says the shape, and two such unknowns become one, so the type of a value is the
--- most known of it in whatever order its constraints are met.
-op :: (Maybe Solve) then shape (Type, Type) => Maybe Solve
-      Nothing then shape _ =  Nothing
-      (Some s) then shape (a, b) =  (find s a, find s b) ->
-        | (TTensor _ _ [], TTensor _ _ (_:_)) => Some (shape given s (end meta s a) (find s b))
-        | (TTensor _ _ (_:_), TTensor _ _ []) => Some (shape given s (end meta s b) (find s a))
-        | (TTensor _ _ [], TTensor _ _ []) => Some (sizeless joined s (end meta s a) (end meta s b))
-        | otherwise => Some s
+-- Two shapes made one (05, Shapes): a shape not found yet is the other; two of known rank have as many
+-- axes, each of one size; with a rank not known nothing more is known of either. Which side gives a
+-- value of a rank not known where one is written is a fact of the place: `hold` asks it there.
+fn :: joined shapes Solve Shape Shape => Maybe Solve
+      joined shapes s a b =  (a, b) ->
+        | (RankMeta m, RankMeta n) and m == n => Some s
+        | (RankMeta m, _) => Some (shape bound s m b)
+        | (_, RankMeta n) => Some (shape bound s n a)
+        | (Ranked ds, Ranked es) and (list len ds) == (list len es) => joined dims s ds es
+        | (Ranked _, Ranked _) => Nothing
+        | (AnyRank, _) => Some s
+        | (_, AnyRank) => Some s
 
--- Two unknowns bound to tensor types that write no sizes are one: the shape said later of either is
--- the shape of both.
-fn :: sizeless joined Solve (Maybe Meta) (Maybe Meta) => Solve
-      sizeless joined s (Some m) (Some n) =
-        | m == n => s
-        | otherwise => bound to s m (TMeta n)
-      sizeless joined s _ _ =  s
-
-fn :: shape given Solve (Maybe Meta) Type => Solve
-      shape given s (Some m) t =  bound to s m t
-      shape given s Nothing _ =  s
+-- A shape not found yet bound; what waited on it is woken.
+fn :: shape bound Solve Meta Shape => Solve
+      shape bound s m sh =
+        woke = key or empty (meta find (sv_waiting s) m)
+        s with sv_ranks = meta put (sv_ranks s) m sh, sv_waiting = meta put (sv_waiting s) m [], sv_woken = woken put (sv_woken s) woke, sv_bound = (sv_bound s) + 1
 
 -- The last unknown a type is bound through: the one whose binding is the type `find` ends at.
 fn :: end meta Solve Type => Maybe Meta
@@ -330,28 +340,26 @@ fn :: joined all Solve [Type] [Type] => Maybe Solve
 
 -- Two applications of one type join on the arguments both write: a built-in type written with its
 -- last parameters left out (`Agent In Out`, `types left out`) says nothing of them (FR-COMP-009
--- point 5), as a tensor type that writes no sizes says nothing of its shape.
+-- point 5).
 fn :: joined written Solve [Type] [Type] => Maybe Solve
       joined written s (x:xs) (y:ys) =  (joined s x y) ->
         | Some s2 => joined written s2 xs ys
         | Nothing => Nothing
       joined written s _ _ =  Some s
 
--- Dimensions unify like types: two sizes are one when equal, two variables when the same, an
--- unknown size is bound to the other. A tensor type that writes no sizes says nothing of its shape
--- (`Tensor[U8]`, the tensors of the registry): its dimensions join any.
+-- The sizes of two shapes of one rank unify like types: two sizes are one when equal, two variables
+-- when the same, an unknown size is bound to the other.
 fn :: joined dims Solve [Dim] [Dim] => Maybe Solve
-      joined dims s [] _ =  Some s
-      joined dims s _ [] =  Some s
       joined dims s (d:ds) (e:es) =  (joined dim s d e) ->
         | Some s2 => joined dims s2 ds es
         | Nothing => Nothing
+      joined dims s _ _ =  Some s
 
 fn :: joined dim Solve Dim Dim => Maybe Solve
       joined dim s d e =  dim pair joined s (resolved dim s d) (resolved dim s e)
 
 -- Two dimensions resolved: an unknown is bound to the other (one unknown to itself is no binding);
--- a dimension of a tensor that writes no sizes joins any; a size or a variable joins only its equal.
+-- a size known when the program runs joins any; a size or a variable joins only its equal.
 fn :: dim pair joined Solve Dim Dim => Maybe Solve
       dim pair joined s d e =  d ->
         | DimMeta m => e ->
@@ -392,17 +400,10 @@ fn :: bind Solve Meta Type => Maybe Solve
         | other =>
           | occurs s m other => Nothing
           | otherwise => (meta find (sv_sets s) m) ->
-            | Nothing => Some (bound to s m (bound through s t other))
+            | Nothing => Some (bound to s m other)
             | Some set =>
-              | list any set (x => same head s x other) => Some (bound to s m (bound through s t other))
+              | list any set (x => same head s x other) => Some (bound to s m other)
               | otherwise => Nothing
-
--- What an unknown is bound to: the type found, or, for a tensor type that writes no sizes, the
--- unknown that holds it, so the shape `then shape` gives that unknown later is the shape of both.
-fn :: bound through Solve Type Type => Type
-      bound through s t other =  (other, end meta s t) ->
-        | (TTensor _ _ [], Some e) => TMeta e
-        | otherwise => other
 
 -- Two roots joined: the root of the smaller set points to the larger, which keeps the common part
 -- of their sets of types and the sum of their sizes; what waited on the one bound is woken.
@@ -433,9 +434,16 @@ fn :: common sets or none (Maybe [Type]) (Maybe [Type]) => Maybe [Type]
       common sets or none Nothing (Some b) =  Some b
 
 fn :: bound to Solve Meta Type => Solve
-      bound to s m t =
+      bound to s0 m t =
+        s = mark carried s0 m t
         woke = key or empty (meta find (sv_waiting s) m)
         s with sv_binds = meta put (sv_binds s) m t, sv_waiting = meta put (sv_waiting s) m [], sv_woken = woken put (sv_woken s) woke, sv_bound = (sv_bound s) + 1
+
+-- An unknown bound to another: the one that stays is marked when either is.
+fn :: mark carried Solve Meta Type => Solve
+      mark carried s m t =  (t, meta find (sv_marked s) m) ->
+        | (TMeta n, Some asked) => s with sv_marked = meta put (sv_marked s) n (asked or (is asked s (TMeta n)))
+        | otherwise => s
 
 fn :: key or empty (Maybe [A]) => [A]
       key or empty (Some xs) =  xs
@@ -489,72 +497,207 @@ fn :: one of set Solve Type Type => Bool
 -- Two types made one at node n, or a diagnostic there that prints both and why. The unknowns
 -- the two types still hold are then of the error type: what rests on them was said here. Two types
 -- of which one holds the error type rest on a fault said before, and nothing more is said.
+-- What the two say of a shape and one of them does not is said of neither (`values meet`), and as
+-- one of them may lose a shape later, the equation is noted and holds again at the end (`come lower`).
 fn :: equate Solve Meta Type Type Why => Solve
-      equate s n a b why =  (joined s a b) ->
+      equate s n a b why =
+        | bears shape s a or bears shape s b => equated (values meet (shape noted s (Eq n a b why)) a b) n a b why
+        | otherwise => equated s n a b why
+
+-- A value of the type had put where the type wanted is: one in all but the shapes each says, which are
+-- asked at the end. The type wanted takes a copy of what is known of the value, so what one says
+-- later is never believed of the other; what is still unknown of the value is one with what is wanted
+-- of it from now on, and is marked.
+fn :: value joined Solve Meta Type Type Why => Solve
+      value joined s n had want why =
+        open = (free metas s had) filter (m => (meta find (sv_sets s) m) == Nothing)
+        | open != [] or bears shape s had => equated (open fold (acc m => marked acc m) s) n (resolved s had) want why
+        | otherwise => equated s n had want why
+
+fn :: marked Solve Meta => Solve
+      marked s m =  s with sv_marked = meta put (sv_marked s) m (is asked s (TMeta m))
+
+-- Whether a function has asked a shape of the unknown a type is bound through: no value given to it
+-- lowers it any more, and each is asked where it is given.
+fn :: is asked Solve Type => Bool
+      is asked s t =  (last meta s t) ->
+        | Some m => (meta find (sv_marked s) m) == Some True
+        | Nothing => False
+
+-- The last unknown a type goes through, bound or not.
+fn :: last meta Solve Type => Maybe Meta
+      last meta s (TMeta m) =  (meta find (sv_binds s) m) ->
+        | Some (TMeta n) => last meta s (TMeta n)
+        | otherwise => Some m
+      last meta _ _ =  Nothing
+
+-- Whether the unknown a type is bound through is marked.
+fn :: is marked Solve Type => Bool
+      is marked s t =  (end meta s t) ->
+        | Some m => (meta find (sv_marked s) m) != Nothing
+        | Nothing => False
+
+fn :: equated Solve Meta Type Type Why => Solve
+      equated s n a b why =  (joined s a b) ->
         | Some s2 => s2
         | Nothing and rests on fault s [a, b] => errors through (errors through s a) b
         | Nothing => errors through (errors through (said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}{form note s a b}") a) b
 
--- Two values made one (`Eq`: the arms of a choice, the elements of a list), before they are: on each axis where one writes a number and the other a size the build does not
--- know (a size known at run, or a type that writes no sizes), the size is not known for both, in
--- whichever order they meet (ASSUMPTIONS A187). A side is lowered through the unknown that holds
--- its type, or the unknown of its size; a type written with no unknown is a fact of its own value
--- and stays. Two numbers that differ are left to the join, which refuses them. The parts of a type
--- applied and of a tuple meet the same way.
-fn :: sizes met Solve Type Type => Solve
-      sizes met s a b =  (find s a, find s b) ->
-        | (TTensor c _ ds, TTensor _ _ es) => (sizes least s ds es) ->
-          | Some least => side lowered (side lowered s a c least) b c least
-          | Nothing => s
-        | (TCon c xs, TCon d ys) and c == d => (zipped xs ys) fold (acc xy => sizes met acc (first of pair xy) (second of pair xy)) s
-        | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) => (zipped xs ys) fold (acc xy => sizes met acc (first of pair xy) (second of pair xy)) s
-        | otherwise => s
+-- ── What several values are known to be (05, Shapes; A187) ──
+-- What one type says of a shape and another does not: a rank not known, a size known at run, the last
+-- parameters of a type left out (FR-COMP-009 point 5). Types only ever come down to what is known of
+-- every value they stand for, in whichever order the values come; what a function or an agent takes goes the
+-- other way, since it is given to it. The type of a side is changed at the unknown that holds it; a part
+-- written with no unknown changes in the type around it, and a type that is written stays as written.
+-- `MeetBoth`: two types that are one, each what both say (what they take, what either asks: the
+-- unknown is then asked that shape).
+-- `MeetTaker`: a value of the first given where the second is wanted. The unknowns that take come
+-- down: those of the type wanted, and the parameters not written of a function given.
+-- `MeetAsked`: the same place, when all have come down: a function given that is written to take a
+-- shape asks it of the unknown of the type wanted that gives to it. Each value given to that unknown is
+-- then asked where it is given (`kept shapes`).
+type Meeting = MeetBoth | MeetTaker | MeetAsked
 
--- The sizes two tensors give when one loses a number to the other: none when no axis does.
-fn :: sizes least Solve [Dim] [Dim] => Maybe [Dim]
-      sizes least _ [] [] =  Nothing
-      sizes least _ [] es =  Some (es map (_ => DimRun))
-      sizes least _ ds [] =  Some (ds map (_ => DimRun))
-      sizes least s ds es =
-        | (list len ds) == (list len es) and list any (zipped ds es) (de => size lost s de) => Some ((zipped ds es) map (de => size least s de))
-        | otherwise => Nothing
+fn :: values meet Solve Type Type => Solve
+      values meet s a b =
+        s1, _, _ = type meet s MeetBoth True False a b
+        s1
 
-fn :: size lost Solve (Dim, Dim) => Bool
-      size lost s (d, e) =  (resolved dim s d, resolved dim s e) ->
-        | (DimSize _, DimRun) => True
-        | (DimRun, DimSize _) => True
-        | otherwise => False
+fn :: values given Solve Type Type => Solve
+      values given s had want =
+        s1, _, _ = type meet s MeetTaker True False had want
+        s1
 
-fn :: size least Solve (Dim, Dim) => Dim
-      size least s (d, e) =
-        | size lost s (d, e) => DimRun
-        | otherwise => d
+fn :: ask given Solve Type Type => Solve
+      ask given s had want =
+        s1, _, _ = type meet s MeetAsked True False had want
+        s1
 
--- One side of two values made one, given the sizes they meet at: its type, when an unknown holds
--- it, is the tensor of those sizes where its own are lost; else each unknown of a size it loses is
--- a size known at run.
-fn :: side lowered Solve Type Sym [Dim] => Solve
-      side lowered s t c least =  (find s t, end meta s t) ->
-        | (TTensor _ f ds, Some m) => s with sv_binds = meta put (sv_binds s) m (TTensor c f (lowered dims ds least))
-        | (TTensor _ _ ds, Nothing) => (zipped ds least) fold (acc dl => dim lowered acc dl) s
-        | otherwise => s
+-- `gives`: the value gives here; without it, it takes. `loose`: this part of a function given lies in
+-- a parameter that is not written.
+fn :: type meet Solve Meeting Bool Bool Type Type => Solve Type Type
+      type meet s how gives loose a b =
+        free = not gives and (loose or ((end meta s a) != Nothing and not (is marked s a)))
+        (find s a, find s b) ->
+          | (TTensor c e sh, TTensor d f th) and c == d =>
+            s1, e1, f1 = type meet s how gives free e f
+            sh1, th1 = meet shapes s1 how gives free (shape found s1 sh) (shape found s1 th)
+            sides put s1 how gives a (TTensor c e1 sh1) b (TTensor d f1 th1)
+          | (TCon c (x:xs), TCon d (y:ys)) and c == d =>
+            turned = is agent s c
+            s1, x1, y1 = type meet s how (gives != turned) (free and not turned) x y
+            s2, xs1, ys1 = all meet s1 how gives free xs ys
+            sides put s2 how gives a (TCon c ([x1] :: xs1)) b (TCon d ([y1] :: ys1))
+          | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) =>
+            s1, xs1, ys1 = all meet s how gives free xs ys
+            sides put s1 how gives a (TTuple xs1) b (TTuple ys1)
+          | (TFun ps x, TFun qs y) and (list len ps) == (list len qs) =>
+            s1, ps1, qs1 = all meet s how (not gives) False ps qs
+            s2, x1, y1 = type meet s1 how gives free x y
+            sides put s2 how gives a (TFun ps1 x1) b (TFun qs1 y1)
+          | otherwise => (s, a, b)
 
-fn :: lowered dims [Dim] [Dim] => [Dim]
-      lowered dims [] least =  least map (_ => DimRun)
-      lowered dims ds least =  (zipped ds least) map (dl => dim least kept dl)
+fn :: all meet Solve Meeting Bool Bool [Type] [Type] => Solve [Type] [Type]
+      all meet s how gives loose (x:xs) (y:ys) =
+        s1, x1, y1 = type meet s how gives loose x y
+        s2, xs1, ys1 = all meet s1 how gives loose xs ys
+        (s2, [x1] :: xs1, [y1] :: ys1)
+      all meet s how gives loose xs ys =
+        xs1, ys1 = rest met how gives loose xs ys
+        (s, xs1, ys1)
 
-fn :: dim least kept (Dim, Dim) => Dim
-      dim least kept (_, DimRun) =  DimRun
-      dim least kept (d, _) =  d
+-- The last parameters of a type one side leaves out: one of the two lists is empty.
+fn :: rest met Meeting Bool Bool [Type] [Type] => [Type] [Type]
+      rest met how gives loose xs ys =  how ->
+        | MeetBoth and gives => ([], [])
+        | MeetBoth => (xs :: ys, xs :: ys)
+        | MeetTaker and gives => (xs, [])
+        | MeetTaker and loose => ([], ys)
+        | MeetTaker => (xs, ys)
+        | MeetAsked and gives => (xs, ys)
+        | MeetAsked => (xs, xs :: ys)
 
--- An unknown of a size whose number is lost: the last unknown its chain is bound through is a size
--- known at run.
-fn :: dim lowered Solve (Dim, Dim) => Solve
-      dim lowered s (DimMeta m, DimRun) =  (meta find (sv_dims s) m) ->
-        | Some (DimMeta n) => dim lowered s (DimMeta n, DimRun)
-        | Some (DimSize _) => s with sv_dims = meta put (sv_dims s) m DimRun
-        | otherwise => s
-      dim lowered s _ =  s
+-- Each side at the unknown that holds it. An unknown asked a shape comes down no more, so each unknown
+-- comes down until it is asked and only goes up from then on, and the types stop changing. One that is
+-- the type of a value too is asked nothing at the end.
+fn :: sides put Solve Meeting Bool Type Type Type Type => Solve Type Type
+      sides put s how gives a a1 b b1 =
+        s1, a2 = side met s how gives a a1
+        s2, b2 = side met s1 how gives b b1
+        (s2, a2, b2)
+
+fn :: side met Solve Meeting Bool Type Type => Solve Type
+      side met s how gives t new =
+        | new == (find s t) => (s, t)
+        | gives and (is asked s t) => (s, t)
+        | how == MeetAsked and (is marked s t) and not (is asked s t) => (s, new)
+        | how == MeetBoth and not gives => side put (asked mark s (end meta s t)) t new
+        | otherwise => side put s t new
+
+fn :: asked mark Solve (Maybe Meta) => Solve
+      asked mark s (Some m) =  s with sv_marked = meta put (sv_marked s) m True
+      asked mark s Nothing =  s
+
+fn :: side put Solve Type Type => Solve Type
+      side put s t new =
+        | new == (find s t) => (s, t)
+        | otherwise => (end meta s t) ->
+          | Some m => (s with sv_binds = meta put (sv_binds s) m new, sv_bound = (sv_bound s) + 1, t)
+          | Nothing => (s, new)
+
+fn :: meet shapes Solve Meeting Bool Bool Shape Shape => Shape Shape
+      meet shapes s how gives loose a b =  how ->
+        | MeetBoth => both shapes meet s gives a b
+        | MeetTaker and gives => (a, second of pair (both shapes meet s True a b))
+        | MeetTaker and loose => (first of pair (both shapes meet s True a b), b)
+        | MeetTaker => (a, b)
+        | MeetAsked and gives => (a, b)
+        | MeetAsked => (a, second of pair (both shapes meet s False a b))
+
+fn :: both shapes meet Solve Bool Shape Shape => Shape Shape
+      both shapes meet s gives a b =  (a, b) ->
+        | (Ranked ds, Ranked es) and (list len ds) == (list len es) =>
+          ms = (zipped ds es) map (de => both sizes meet s gives de)
+          (Ranked (ms map (m => first of pair m)), Ranked (ms map (m => second of pair m)))
+        | (Ranked _, AnyRank) and gives => (b, b)
+        | (AnyRank, Ranked _) and gives => (a, a)
+        | (Ranked _, AnyRank) => (a, a)
+        | (AnyRank, Ranked _) => (b, b)
+        | otherwise => (a, b)
+
+fn :: both sizes meet Solve Bool (Dim, Dim) => Dim Dim
+      both sizes meet s gives (d, e) =  (resolved dim s d, resolved dim s e) ->
+        | (DimSize _, DimRun) and gives => (DimRun, DimRun)
+        | (DimRun, DimSize _) and gives => (DimRun, DimRun)
+        | (DimSize k, DimRun) => (d, DimSize k)
+        | (DimRun, DimSize k) => (DimSize k, e)
+        | otherwise => (d, e)
+
+fn :: is agent Solve Sym => Bool
+      is agent s c =  list contains (sv_agents s) c
+
+-- Whether a type holds a tensor or an agent: what a type may leave something out of.
+fn :: bears shape Solve Type => Bool
+      bears shape s t =  (find s t) ->
+        | TTensor _ _ _ => True
+        | TCon c ts => (is agent s c) or list any ts (x => bears shape s x)
+        | TTuple ts => list any ts (x => bears shape s x)
+        | TFun ps r => (list any ps (x => bears shape s x)) or (bears shape s r)
+        | TVar _ => False
+        | TMeta _ => False
+        | TError => False
+
+-- ── The places where shapes are asked again ──
+fn :: shape noted Solve Constraint => Solve
+      shape noted s c =
+        | is noted s c => s
+        | otherwise => s with sv_shaped = meta put (sv_shaped s) (constraint place c) ((noted at s c) :: [c])
+
+fn :: noted at Solve Constraint => [Constraint]
+      noted at s c =  key or empty (meta find (sv_shaped s) (constraint place c))
+
+fn :: is noted Solve Constraint => Bool
+      is noted s c =  list contains (noted at s c) c
 
 -- Two function types of which one takes one value and the other several: the note that tells a
 -- lambda of several parameters from one that takes a tuple apart (FR-COMP-013 point 2), or nothing.
@@ -615,7 +758,7 @@ fn :: constraint place Constraint => Meta
         | Elements p _ _ => p
         | Choose p _ _ _ _ _ => p
         | ChooseRef p _ _ => p
-        | HasField p _ _ _ => p
+        | HasField p _ _ _ _ => p
         | Member p _ _ _ _ => p
         | Read p _ _ _ _ _ _ => p
         | MakeAgent p _ _ _ _ _ => p

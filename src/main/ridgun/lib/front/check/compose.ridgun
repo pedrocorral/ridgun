@@ -53,8 +53,8 @@ fn :: type function Known (Sym => String) (Sym => Maybe ScalarOp) (Callee => Boo
         nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
         al = read algebras contracts (_ => Nothing) (nfn_body f)
         lr = letter reads (nfn_body f)
-        cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn al lr nw)) [])
-        s = solved kn cs (fresh solve (fn spans kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
+        cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn al lr nw)) []) :: (mutable equations (nodes map (nw => first of pair nw)))
+        s = solved kn cs (fresh solve ((kn_makers kn) map (mk => mk_type mk)) (fn spans kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
         t written s scalar (read algebras contracts (k => meta find (sv_meant s) (At k 0)) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
 
 -- ── Stage 6, the checks (12) ──
@@ -71,7 +71,7 @@ fn :: check program Rows Signed (KeyMap Int String) [TFn] => Out Facts
         said = (t => type as text (Namer (row name r) (k => "v{k}") (_ => "_")) t)
         holder = (f => naming_fn (naming of r texts f))
         local = (f l => local written texts f l)
-        faults ((diags facts) :: (declaration rules r sd name) :: (opaque rules r sd name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd (value facts) name said local fs) :: (fs fold (acc f => acc :: (function faults r cat (value facts) (naming of r texts f) f)) [])) (value facts)
+        faults ((diags facts) :: (declaration rules r sd name) :: (opaque rules r sd name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local (x => source shown texts x) fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (fs fold (acc f => acc :: (function faults r cat (value facts) (naming of r texts f) f)) [])) (value facts)
 
 -- The strict rules (12, `strict program`, its own entry): over the files of the program that no
 -- library brought, how each writes its signatures and its bodies (S); over their functions, the
@@ -96,6 +96,12 @@ fn :: function faults Rows Catalog Facts Naming TFn => [Diag]
 
 fn :: naming of Rows (KeyMap Int String) TFn => Naming
       naming of r texts f =  Naming (x => row name r x) (l => local written texts f l) "function '{name words r (tfn_sym f)}'"
+
+-- A node as it is written in its file.
+fn :: source shown (KeyMap Int String) TExpr => String
+      source shown texts e =  (key map find texts (file number (span_file (tx_at e)))) ->
+        | Some text => source at text (tx_at e)
+        | Nothing => "..."
 
 -- A local by the word written where it is bound.
 fn :: local written (KeyMap Int String) TFn Local => String
@@ -205,7 +211,7 @@ fn :: solved Known [Constraint] Solve => Solve
       solved kn cs s0 =  cs fold (s c => constraint met kn s c) s0 -> settle kn -> leftover kn
 
 fn :: settle Solve Known => Solve
-      settle s kn =  s until stable (x => x -> defaulted kn -> release held) by progress
+      settle s kn =  s until stable (x => x -> defaulted kn -> release held kn) by progress
 
 fn :: defaulted Solve Known => Solve
       defaulted s kn =  s until stable (x => x -> flow kn -> default) by progress

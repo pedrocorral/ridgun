@@ -130,6 +130,7 @@ fn :: other8 Int => Two8
 
 fn :: verdict String Int Int => ()
       verdict name base took =
+        echo "measure: {name}: {took} ns, yardstick {base} ns, bound {(4 * base) + 30000000} ns"
         | took <= (4 * base) + 30000000 => echo (name + ": ok")
         | otherwise => echo (name + ": " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms with 7")
 

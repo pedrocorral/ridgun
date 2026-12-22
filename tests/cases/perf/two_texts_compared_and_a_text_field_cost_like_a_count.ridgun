@@ -36,6 +36,7 @@ fn :: integers Col Col Int Int => Int
 
 fn :: verdict String Int Int Int => ()
       verdict name times base took =
+        echo "measure: {name}: {took} ns, yardstick {base} ns, bound {(times * base) + 30000000} ns"
         | took <= (times * base) + 30000000 => echo (name + ": ok")
         | otherwise => echo (name + ": " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the count")
 

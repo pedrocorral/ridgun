@@ -48,5 +48,6 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict base took =
+        echo "measure: 100 records: {took} ns, yardstick {base} ns, bound {base + (base / 2) + 60000000} ns"
         | took <= base + (base / 2) + 60000000 => echo "100 records: ok"
         | otherwise => echo ("100 records: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the same number of records in lists of 2 000")

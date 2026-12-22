@@ -364,7 +364,9 @@ type Modes = Modes (KeyMap Int [Bool])
 -- The parameters of the program are the nodes of a graph; an edge says "when the first is owned,
 -- so is the second", and the owned parameters are those its seeds reach. Seeds: a parameter the
 -- body gives away itself (returns it, puts it in a value, a function value or a join, gives it to a
--- function value); every parameter of a function reached as a value, of a root, of a lambda; the
+-- function value); one whose block a value made after its last use could hold (`rooms of`), so that
+-- a function that builds a tree from a tree uses its blocks again; every parameter of a function
+-- reached as a value, of a root, of a lambda; the
 -- parameter of a callee that a call in the last place gives a value the caller owns (R2). Edges:
 -- from a callee's parameter to the caller's parameter given to it itself (the caller then moves it),
 -- and from a caller's parameter to the callee's parameter a call in the last place gives it or a
@@ -375,11 +377,11 @@ type ModeFlow = flow_seeds: [Int], flow_edges: KeyMap Int [Int]
 -- The first node of each function's parameters, and the next free node.
 type Started = st_firsts: KeyMap Int Int, st_next: Int
 
-fn :: modes of MProgram => Modes
-      modes of p =
+fn :: modes of MProgram (MFn => [Int]) => Modes
+      modes of p rooms =
         firsts = st_firsts ((int range 0 (mp_count p) []) fold (acc k => started p acc k) (Started MapEmpty 0))
         byvalue = (fns of p) fold (acc f => (valued names (mfn_body f)) fold (s m => name key added s m) acc) ((mp_roots p) fold (s m => name key added s m) MapEmpty)
-        flowed = (int range 0 (mp_count p) []) fold (acc k => mode flow p firsts byvalue acc k) (ModeFlow [] MapEmpty)
+        flowed = (int range 0 (mp_count p) []) fold (acc k => mode flow p rooms firsts byvalue acc k) (ModeFlow [] MapEmpty)
         ownedset = (closure from (flow_seeds flowed) (x => x) (number before) (i x => x) (x => key map group (flow_edges flowed) x)) fold (acc x => key map put acc x True) MapEmpty
         Modes ((int range 0 (mp_count p) []) fold (acc k => key map put acc k (modes at p firsts ownedset k)) MapEmpty)
 
@@ -415,14 +417,14 @@ fn :: name key added (KeyMap Int [MName]) MName => KeyMap Int [MName]
 fn :: name key has (KeyMap Int [MName]) MName => Bool
       name key has s m =  list contains (key map group s (mname key m)) m
 
-fn :: mode flow MProgram (KeyMap Int Int) (KeyMap Int [MName]) ModeFlow Int => ModeFlow
-      mode flow p firsts byvalue acc k =  (fn at p k) ->
+fn :: mode flow MProgram (MFn => [Int]) (KeyMap Int Int) (KeyMap Int [MName]) ModeFlow Int => ModeFlow
+      mode flow p rooms firsts byvalue acc k =  (fn at p k) ->
         | Some f =>
           vf = var facts f
           base = key map get firsts k 0
           seeded = (name key has byvalue (mfn_name f)) ->
             | True => acc with flow_seeds = (int range base (base + (list len (mfn_params f))) []) :: (flow_seeds acc)
-            | False => acc
+            | False => acc with flow_seeds = ((rooms f) map (i => base + i)) :: (flow_seeds acc)
           (m sites (mfn_body f) (b => [b])) fold (fl b => site flow p firsts vf base fl b) seeded
         | Nothing => acc
 
@@ -464,6 +466,60 @@ fn :: part flow VarFacts Int ModeFlow (MAtom, Position) => ModeFlow
         | (True, Nothing, True, Some i) => fl with flow_seeds = [base + i] :: (flow_seeds fl)
         | otherwise => fl
       part flow _ _ fl _ =  fl
+
+-- ── A parameter whose block a later value could hold (06 own step 2) ──
+-- The parameters a body takes apart by a constructor of n parts (a case on it, a part read of it)
+-- and does not read again when, in the same run, it makes a constructor of n parts: owned, the
+-- parameter gives that value its block (step 5); lent, the value is a new block at every call while
+-- the caller lets the old one go. The parts read of it later in the run do not count as reads: they
+-- are read first (`reads first`). The places a body reads are given with it, from the end of each path,
+-- those of a join it jumps to among them, so no body is read again for each body around it.
+type Roomy = ry_reads: Places, ry_params: [MPlace]
+
+fn :: rooms of (Sym => Int) MFn => [Int]
+      rooms of arity f =
+        vf = var facts f
+        flat ((ry_params (roomy of arity vf MapEmpty MapEmpty (mfn_body f))) map (q => maybe list (direct param vf (Var q))))
+
+fn :: roomy of (Sym => Int) VarFacts (KeyMap Int [(MPlace, Int)]) (KeyMap Int Places) MBody => Roomy
+      roomy of arity vf sizes joins b =
+        lets, last = let run b []
+        known = lets fold (acc l => size read vf acc (rl_rhs l)) sizes
+        (list reverse lets) fold (acc l => room made vf known acc l) (roomy kids arity vf known joins last)
+
+fn :: size read VarFacts (KeyMap Int [(MPlace, Int)]) MRhs => KeyMap Int [(MPlace, Int)]
+      size read vf sizes r =  r ->
+        | PartOf (InCtor n _) _ _ (Var q) and direct param vf (Var q) != Nothing => put at place sizes q n
+        | otherwise => sizes
+
+fn :: room made VarFacts (KeyMap Int [(MPlace, Int)]) Roomy RunLet => Roomy
+      room made vf known acc l =
+        held = (rl_rhs l) ->
+          | Make _ (x:xs) => (sized params vf known ((list len xs) + 1)) filter (q => not (places has (ry_reads acc) q))
+          | otherwise => []
+        above = (read source l) ->
+          | (_:_) => ry_reads acc
+          | [] => (rhs atoms (rl_rhs l)) fold (r a => atom place added r a) (ry_reads acc)
+        Roomy above (held :: (ry_params acc))
+
+-- The parameters taken apart as a constructor of n parts.
+fn :: sized params VarFacts (KeyMap Int [(MPlace, Int)]) Int => [MPlace]
+      sized params vf known n =  ((flat ((key map pairs known) map (kv => second of pair kv))) filter (qk => second of pair qk == n and direct param vf (Var (first of pair qk)) != Nothing)) map (qk => first of pair qk)
+
+fn :: roomy kids (Sym => Int) VarFacts (KeyMap Int [(MPlace, Int)]) (KeyMap Int Places) MBody => Roomy
+      roomy kids arity vf sizes joins b =  b ->
+        | Join l _ code rest =>
+          inside = roomy of arity vf sizes joins code
+          after = roomy of arity vf sizes (key map put joins (label key l) (ry_reads inside)) rest
+          Roomy (ry_reads after) ((ry_params inside) :: (ry_params after))
+        | Switch a cases fallback =>
+          arms = cases map (c => roomy of arity vf (case known arity sizes a (mcase_test c)) joins (mcase_body c))
+          (arms :: ((maybe list fallback) map (x => roomy of arity vf sizes joins x))) fold (acc g => Roomy (places joined (ry_reads acc) (ry_reads g)) ((ry_params g) :: (ry_params acc))) (Roomy (atom place added (places none) a) [])
+        | Let _ _ _ _ => roomy of arity vf sizes joins b
+        | Jump l _ => Roomy (atoms above (join reads joins l) b) []
+        | Ret _ => Roomy (atoms above (places none) b) []
+        | TailCall _ _ => Roomy (atoms above (places none) b) []
+        | Stop _ => Roomy (places none) []
 
 -- Whether a place keeps a holder of the value apart from the code's: a value made of it, or a
 -- holder the runtime keeps.
@@ -635,7 +691,7 @@ fn :: name bound Naming MPlace MRhs => MPlace Naming
           | ([], []) => (p, nm with nmg_made = put at place (nmg_made nm) p [(r, p)])
           | ([], _) =>
             q = Inlined (nmg_site nm) p
-            (q, (nm with nmg_made = place put (nmg_made nm) p (made :: [(r, q)])) with nmg_site = (nmg_site nm) + 1)
+            (q, (nm with nmg_made = put at place (nmg_made nm) p (made :: [(r, q)])) with nmg_site = (nmg_site nm) + 1)
 
 fn :: name noted (KeyMap Int [(MPlace, MPlace)]) MPlace MPlace => KeyMap Int [(MPlace, MPlace)]
       name noted names p q =
@@ -1178,8 +1234,9 @@ fn :: is part read RunLet => Bool
 fn :: read unbound Places RunLet => Bool
       read unbound bound l =  list every (read source l) (v => not (places has bound v))
 
+-- The reads by the value each reads a part of: a group for each value, not one entry.
 fn :: read placed (KeyMap Int [(MPlace, RunLet)]) RunLet => KeyMap Int [(MPlace, RunLet)]
-      read placed acc l =  (read source l) fold (inner v => put at place inner v l) acc
+      read placed acc l =  (read source l) fold (inner v => key map grouped inner (mplace key v) (v, l)) acc
 
 -- The reads of parts of the value bound at q, in tiers: its own parts in their order, then the
 -- parts of those parts, and so on. Each value is read for the last time before any of its parts is
@@ -1383,18 +1440,14 @@ fn :: last noted CountEnv (KeyMap Int [(MPlace, LastRead)]) (Int, RunLet) => Key
 fn :: last put CountEnv (KeyMap Int [(MPlace, LastRead)]) Int (MAtom, Position) => KeyMap Int [(MPlace, LastRead)]
       last put env acc i (a, pos) =  a ->
         | Var q => (found at place acc q) ->
-          | Some lr and lr_at lr == i => place put acc q (LastRead i ((lr_gives lr) or (consumes env pos)))
-          | Some _ => place put acc q (LastRead i (consumes env pos))
-          | Nothing => place put acc q (LastRead i (consumes env pos))
+          | Some lr and lr_at lr == i => put at place acc q (LastRead i ((lr_gives lr) or (consumes env pos)))
+          | Some _ => put at place acc q (LastRead i (consumes env pos))
+          | Nothing => put at place acc q (LastRead i (consumes env pos))
         | Num _ => acc
         | Fraction _ => acc
         | Text _ => acc
         | Raw _ => acc
         | NoValue => acc
-
--- A place given a value, in place of the one it had.
-fn :: place put (KeyMap Int [(MPlace, V)]) MPlace V => KeyMap Int [(MPlace, V)]
-      place put m q v =  key map put m (mplace key q) ([(q, v)] :: ((key map group m (mplace key q)) filter (qv => place of pair qv != q)))
 
 -- Each value whose parts the run reads, with those reads, in the order of its first read: a part is
 -- bound by its read, so the value it lies in comes before it.
@@ -1467,7 +1520,7 @@ fn :: holder point GivenAt MPlace => Int
 -- given up there.
 fn :: given at GivenAt MPlace [PartRead] Int [Int] => GivenAt
       given at g x rs at held =
-        gone = (rs filter (r => prd_counted r and list contains held (prd_part r))) fold (acc r => place put acc (prd_place r) at) (ga_parts g)
+        gone = (rs filter (r => prd_counted r and list contains held (prd_part r))) fold (acc r => put at place acc (prd_place r) at) (ga_parts g)
         GivenAt (key map grouped (ga_points g) at (x, held)) gone
 
 -- A value given away at statement `at` gives its parts up just before, when that is no earlier than

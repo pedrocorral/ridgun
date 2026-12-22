@@ -17,9 +17,9 @@ import common.builtins
 
 -- `TCon`: a type symbol and its arguments (`Int`, `[A]` by the symbol of lists, `Maybe Int`, a
 -- record, a union). `TFun`: the parameters and the result. `TTensor`: the tensor type (`Tensor`,
--- `Tensor_GPU`), the element and the dimensions. `TVar k`: variable k of the signature in hand, fixed in its body. `TMeta`: an unknown,
+-- `Tensor_GPU`), the element and the shape. `TVar k`: variable k of the signature in hand, fixed in its body. `TMeta`: an unknown,
 -- solved at stage 5. `TError`: the type of what could not be read, said once where it was made.
-type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type [Dim] | TVar Int | TMeta Meta | TError
+type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type Shape | TVar Int | TMeta Meta | TError
 
 -- The types directly inside a type, in the order they are written: the `kids` of the walk of a type
 -- (03 §9). The dimensions of a tensor are no types; `sizes in` reads them.
@@ -49,6 +49,29 @@ fn :: is tensor type Type => Bool
 -- (what stage 5 leaves of an unknown size nothing fixes).
 type Dim = DimSize Int | DimVar Int | DimMeta Meta | DimRun
 
+-- The shape of a tensor (05, Shapes): one size for each of its axes; `AnyRank`, that of a type that
+-- writes no sizes (`Tensor[U8]`): how many axes there are is not known; or a shape stage 5 has not found
+-- yet, which it solves as an unknown type. No list of no sizes stands for either of the last two.
+type Shape = Ranked [Dim] | AnyRank | RankMeta Meta
+
+-- The shape a list of written sizes says: with none written, any rank.
+fn :: shape of sizes [Dim] => Shape
+      shape of sizes [] =  AnyRank
+      shape of sizes ds =  Ranked ds
+
+-- The sizes a shape gives, one for each axis; none when its rank is not known.
+fn :: shape dims Shape => [Dim]
+      shape dims sh =  sh ->
+        | Ranked ds => ds
+        | AnyRank => []
+        | RankMeta _ => []
+
+fn :: shape mapped Shape (Dim => Dim) => Shape
+      shape mapped sh f =  sh ->
+        | Ranked ds => Ranked (ds map (d => f d))
+        | AnyRank => AnyRank
+        | RankMeta m => RankMeta m
+
 -- A signature: the types of the parameters, the type of a last parameter that takes all that
 -- follows (`T...`), the result (several results are one tuple), the number of its variables, and
 -- the types a variable may be when the registry writes that its place is one of several types (a
@@ -76,7 +99,7 @@ fn :: type as text Namer Type => String
       type as text name (TCon s args) =  applied text name ((namer_sym name) s) args
       type as text name (TFun ps r) =  "(" + (str join (arg texts name ps []) " ") + " => " + (type as text name r) + ")"
       type as text name (TTuple ts) =  "(" + (str join (as texts name ts []) ", ") + ")"
-      type as text name (TTensor s e ds) =  ((namer_sym name) s) + "[" + (type as text name e) + (dim texts name ds "") + "]"
+      type as text name (TTensor s e sh) =  ((namer_sym name) s) + "[" + (type as text name e) + (dim texts name (shape dims sh) "") + "]"
       type as text name (TVar k) =  (namer_var name) k
       type as text name (TMeta m) =  (namer_meta name) m
       type as text _ TError =  "!"
@@ -96,7 +119,7 @@ fn :: arg text Namer Type => String
         | otherwise => "(" + (type as text name (TCon s (a:as))) + ")"
       arg text name (TFun ps r) =  type as text name (TFun ps r)
       arg text name (TTuple ts) =  type as text name (TTuple ts)
-      arg text name (TTensor s e ds) =  type as text name (TTensor s e ds)
+      arg text name (TTensor s e sh) =  type as text name (TTensor s e sh)
       arg text name (TVar k) =  type as text name (TVar k)
       arg text name (TMeta m) =  type as text name (TMeta m)
       arg text name TError =  type as text name TError

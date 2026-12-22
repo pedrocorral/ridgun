@@ -1,0 +1,18 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: a function gives a closure that captured its mut record; `||map` refuses what the call gives
+-- source: FR-COMP-037 "The safety rule" 2, 4 and 5
+-- expect-build-error: '||map' cannot take what 'counted' gives to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: counted Counter => (Int => Int)
+      counted c =  (x => x + (bump c))
+
+fn :: main => ()
+      main =  echo ([1, 2] ||map (counted (Counter 0 "a")))

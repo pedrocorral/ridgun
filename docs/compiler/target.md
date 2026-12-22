@@ -2,30 +2,54 @@
 
 The one description of each target (ADR-0032 rule 4): its name, its LLVM triple and data layout, the generators that can build for it in the order they are tried (`ByLlvm`, `ByEncoder`, `ByWasm`), and what it lacks, with why (`Lack`, ASSUMPTIONS A148). The rows: `x86_64-linux` (LLVM, else the encoder), `x86_64-elf` and `x86_64-linux-pure` (the encoder), `wasm32` (the module writer, without sockets).
 
-## `lib/common/target.ridgun` (203 lines)
+## `lib/common/target.ridgun` (230 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
 | type `Generator` | 22 | What makes the code of a target: LLVM (its tools found on PATH), the x86-64 encoder of the compiler, which needs no tool (FR-COMP-043), or the WebAssembly writer of the compiler, which needs none either (FR-COMP-026). |
 | type `Lack` | 26 | Built-ins the system of a target does not have, refused when the program is built: the names of their entries in the runtime (back/runtime/entries), and why. |
-| type `RTarget` | 47 | A row: its name, the LLVM triple and data layout of its processor, its generators in the order a build tries them, what its system lacks, the versions LLVM writes of a function that goes over the elements of tensors, and the processor whose variants of `arch` functions it runs (none: every operation runs its portable definition), and the widest vector every level of its processor passes the same way in one register (`tg_part_bits`, 128 bits), which the lanes of a group cross a call in (A189; llvm.md says why), and the rows it keeps in flight (`tg_turn_rows`, 16 R18: the width of a turn with no `by`; 1 for the encoder and WebAssembly, which write no turns). |
+| type `FeatureMask` | 33 | Bits of one of the words of features the runtime finds (`cpu word`, found once at start): the mask holds when every one of its bits is set in that word. Word 0 is the same on every processor: bit 0, the variants of `arch` functions may run (not under `RIDGUN_CPU=2`, FR-COMP-034 point 4); bit k, the code of level k may run (FR-COMP-031 point 8: the levels of x86-64, 2 to 4, at most the one `RIDGUN_CPU` keeps it at). The other words are those of the processor (`need feature`). |
+| type `CpuVersion` | 38 | A version of the code of a function for the processors that have some instructions more: its level, what it needs of the processor, and the features LLVM is told they have (FR-COMP-031 point 8). The runtime runs the highest version the processor has. |
+| type `RTarget` | 49 | A row: its name, the LLVM triple and data layout of its processor, its generators in the order a build tries them, what its system lacks, the versions LLVM writes of a function that goes over the elements of tensors, and the processor whose variants of `arch` functions it runs (none: every operation runs its portable definition), and the widest vector every level of its processor passes the same way in one register (`tg_part_bits`, 128 bits), which the lanes of a group cross a call in (A189; llvm.md says why), and the rows it keeps in flight (`tg_turn_rows`, 16 R18: the width of a turn with no `by`; 1 for the encoder and WebAssembly, which write no turns). |
+| type `ScalarOn` | 53 | What the operands of a row of the table of scalar operations are: whole numbers of any width, or Reals. |
+| type `LanesHeld` | 58 | How a generator holds the lanes of a group (ASSUMPTIONS A186): LLVM as one value of a vector type, its instructions on all the lanes at once; the encoder and the WebAssembly writer as one word for each lane, each operation on lanes written lane by lane (back/lir/expansion). |
+| `lanes held` | 60 | — |
+| type `ScalarRow` | 67 | A row of the table of scalar operations a generator writes with instructions of its own. |
+| `scalar rows` | 72 | The rows each generator has (06, loops): LLVM every one, on the types of the machine; the encoder and the WebAssembly writer those of Reals, which have no expansion into words. Every other row is written as word operations first, by the one expansion of back/lir/expansion. |
+| `real rows` | 78 | — |
+| `x86 versions` | 84 | The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2), AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has. The levels of x86-64: 2 (SSE: 16 registers of 16 bytes), 3 (AVX2: 16 of 32), 4 (AVX-512: 32 of 64). |
+| `level mask` | 88 | The bit of word 0 that says the code of level k may run. |
+| `variants mask` | 92 | The bit of word 0 that says the variants of `arch` functions may run. |
+| `instruction needs` | 99 | What instructions need of the processor (FR-COMP-034 point 4): that variants may run, and the feature of each with the level that holds it (ASSUMPTIONS A185), the bits of one word joined. The needs of a variant: the middle reads its instructions in M to choose a version of a round, the writer of LLVM in L to choose at start. |
+| `feature masks` | 102 | — |
+| `level masks` | 105 | — |
+| `masks joined` | 109 | — |
+| `bits joined` | 112 | — |
+| `needs within` | 117 | Whether a set of features holds every need: the bits of each in the mask of its word (16 R18). |
+| `mask held` | 120 | — |
+| `level within` | 125 | The widest level a set of features holds (16 R18: the loops of a version are written for it): the versions are in order, the widest last. |
 | `linux x86 layout` | 130 | The LLVM data layout text of Linux x86-64. |
 | `linux x86` | 134 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
-| `linux x86 encoder` | 145 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
-| `code line bits` | 202 | Every function starts at a line of 64 bytes (2 to the 6): the same code lies the same way in the lines wherever the function is, so two functions of one code cost the same. Read by `llc` (`-align-all-functions`) and by the x86 encoder (E410). |
-| `wasm wasi` | 150 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
-| `row named` | 175 | The row a name stands for, read from the one table of names. |
-| type `TargetName` | 146 | A target as the command line names it: the name it is shown by, its other names, and its row, or none for a target not completed yet. One table for the rows and the refusals. |
-| `names table` | 158 | The table of the names of targets. |
-| `named by`, `answers to`, `name row`, `shown name` | 54 | The targets a name stands for (one, or none), and the parts of a name of the table. |
-| `refusal` | 181 | What the build says of a name no row stands for: a target not completed yet, or no target; the targets built listed from the table. |
-| `built names` | 187 | The names of the targets built, as a refusal lists them, read from the table. |
-| `named by` | 162 | The targets a name stands for: one, or none. |
-| `answers to` | 165 | — |
-| `name row` | 168 | — |
-| `shown name` | 171 | — |
-| `lacks entry` | 191 | Whether a lack names an entry. |
-| `lack reason` | 195 | Why a target lacks what a lack names. |
+| `x86 rows in flight` | 142 | The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the processor when as many are under way as the cycles an instruction of groups takes (4 at most) times how many it runs at once (2). AES-256 in counter mode, rows in flight 1, 2, 4 and 8, three runs each: 4 096 bytes 2 039-2 124, 1 747-1 906, 1 381-1 395 and 1 271-1 306 ns (OpenSSL 383); 65 536 bytes 33 282-34 088, 28 548-29 093, 21 700-22 326 and 20 184-21 107 ns (OpenSSL 5 911). |
+| `linux x86 encoder` | 146 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
+| `wasm wasi` | 151 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
+| type `TargetName` | 157 | A target as the command line names it: the name it is shown by, its other names, and its row, or none for a target not completed yet. One table for the rows and the refusals. |
+| `names table` | 159 | The table of the names of targets. |
+| `named by` | 163 | The targets a name stands for: one, or none. |
+| `answers to` | 166 | — |
+| `name row` | 169 | — |
+| `shown name` | 172 | — |
+| `row named` | 176 | The row a name stands for, read from the one table of names. |
+| `refusal` | 182 | What the build says of a name no row stands for: a target not completed yet, or no target; the targets built listed from the table. |
+| `built names` | 188 | The names of the targets built, as a refusal lists them, read from the table. |
+| `lacks entry` | 192 | Whether a lack names an entry. |
+| `lack reason` | 196 | Why a target lacks what a lack names. |
+| `code line bits` | 203 | Every function starts at a line of 64 bytes (2 to the 6): the same code lies the same way in the lines wherever the function is, so two functions of one code cost the same. Read by `llc` (`-align-all-functions`) and by the x86 encoder (E410). |
+| type `LoadPart` | 210 | The parts an executable is loaded in, each on pages of its own (FR-COMP-049). The writer of the compiler and the script given to the linker of the system both cut an executable by these rows. |
+| `load parts` | 213 | The parts in the order of their addresses. |
+| `part rights` | 218 | What the pages of a part allow, as the format of the file writes it (1 run, 2 write, 4 read): no part may be both written and run. |
+| `stack rights` | 225 | The rights of the stack: read and written, never run. |
+| `page bytes` | 229 | The bytes of a page, which rights are given to whole. |
 
 When you change a function, change its row.
 

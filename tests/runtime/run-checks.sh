@@ -34,12 +34,10 @@ failed=0
 ok() { echo "ok    checks: $1"; }
 bad() { echo "FAIL  checks: $1"; failed=1; }
 . "$repo/tests/runtime/growth.sh"
+. "$repo/tests/runtime/every-case.sh"
 
 # dumped <stage> <file>: T and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 2000000; timeout 30 "$ridgunc" dump --stage "$1" "$2" 2>&1; echo "rc=$?"); }
-
-# stage of <file>: 6s, or 6 for a case marked `-- no-strict`.
-stage_of() { if grep -q -- '-- no-strict' "$1"; then echo 6; else echo 6s; fi; }
 
 # refused <name> <stage> <source> <diagnostic> <count>: said that many times, status 1.
 refused() {
@@ -100,26 +98,9 @@ done
 
 # neighbours: the cases that want a build error, then the cases that build.
 open_cases="tests/cases/tensors/an_expression_of_more_than_twenty_tensors_of_other_types_fails.ridgun"
-n=0; faults=""
-for f in tests/cases/*/*.ridgun; do
-  grep -q 'expect-build-error:' "$f" || continue
-  case " $open_cases " in *" $f "*) continue ;; esac
-  n=$((n + 1))
-  want=$(grep -m1 'expect-build-error:' "$f" | sed 's/.*expect-build-error: //')
-  got=$(dumped "$(stage_of "$f")" "$f" | grep -v '^fn ' | sed 's#tests/cases/[a-z0-9_-]*/[a-z0-9_]*\.ridgun#main.ridgun#')
-  echo "$got" | grep -qF -- "$want" || faults="$faults
-$f: wants '$want'; got $(echo "$got" | grep 'error' | head -1 | cut -c1-300)"
-done
+every_case 2000000 6s '^fn ' refused
 if [ -z "$faults" ]; then ok "the $n cases that want a build error get it at stage 6"; else bad "cases that do not get their build error:$faults"; fi
-n=0; faults=""
-for f in tests/cases/*/*.ridgun; do
-  grep -q 'expect-build-error' "$f" && continue
-  grep -q "^$f	" tests/runtime/declare-decided.txt && continue
-  n=$((n + 1))
-  out=$(dumped "$(stage_of "$f")" "$f" | grep -v '^fn ')
-  echo "$out" | tail -1 | grep -qx 'rc=0' || faults="$faults
-$f: $(echo "$out" | head -2 | cut -c1-300)"
-done
+every_case 2000000 6s '^fn ' builds
 if [ -z "$faults" ]; then ok "the $n cases that build give no diagnostic at stage 6"; else bad "cases with a diagnostic at stage 6:$faults"; fi
 
 # speed and memory

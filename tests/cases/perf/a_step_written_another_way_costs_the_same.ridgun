@@ -76,5 +76,6 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict first wide =
+        echo "measure: any way of writing: {wide} ns, yardstick {first} ns, bound {(first * 13) / 10} ns"
         | wide * 10 <= first * 13 => echo "any way of writing: ok"
         | otherwise => echo ("any way of writing: " + (int to str (wide / 1000000)) + " ms against " + (int to str (first / 1000000)) + " ms in the way 1.0.87 took")

@@ -130,7 +130,7 @@ fn :: env of Program => Maybe Env
 -- The Env of stage 4 for a clause of the probe: its locals, the sight of 3d for the section, no
 -- variable of a signature.
 fn :: env at Program Scope Locals => Env
-      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared names (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (sight checked pg sc) (Vars MapEmpty 0 True MapEmpty []) (texts checked pg)
+      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared by module (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (sight checked pg sc) (Vars MapEmpty 0 True MapEmpty []) (texts checked pg)
 
 -- The rows a text with code is built of, as stage 4 finds them; row 0 for one missing, which the
 -- verifier says.

@@ -1,0 +1,51 @@
+-- @tests TS-COMP-066
+-- aspect: result neighbours
+-- case: a line that ends in `->` goes on in the line below as if it were written there: a name that takes the value and more operands, a chain of pipes, a function applied, a name bound at its end; alternatives below a pipe stay alternatives
+-- source: FR-COMP-014 points 1 and 3; design 04 (`->` at the end of a line opens the line below); design/form stages 5 and 8
+-- expect-output:
+--   112
+--   [6, 1, 7, 2]
+--   110
+--   [4, 6]
+--   big
+
+fn :: summed [Int] => Int
+      summed p =
+        p map (x => 2 * x) ->
+          fold (acc s => acc + s) 100
+
+fn :: pairs [Int] => [(Int, Int)]
+      pairs xs =  xs map (x => (x, x - 5))
+
+fn :: joined [[Int]] => [Int]
+      joined xs =  xs fold (acc x => acc :: x) []
+
+fn :: spread [Int] => [Int]
+      spread xs =
+        pairs xs ->
+          map ((n w) => [n, w]) -> joined
+
+fn :: applied [Int] => Int
+      applied p =
+        p map (x => 2 * x) -> (ss => ss filter (s => s > 2)) ->
+          fold (acc s => acc + s) 100
+
+fn :: bound [Int] => [Int]
+      bound p =
+        p map (x => 2 * x) ->
+          filter (s => s > 2) -> kept
+        kept
+
+fn :: size [Int] => String
+      size p =
+        summed p ->
+          | n and n > 100 => "big"
+          | otherwise => "small"
+
+fn :: main => ()
+      main =
+        echo (summed [1, 2, 3])
+        echo (spread [6, 7])
+        echo (applied [1, 2, 3])
+        echo (bound [1, 2, 3])
+        echo (size [1, 2, 3])

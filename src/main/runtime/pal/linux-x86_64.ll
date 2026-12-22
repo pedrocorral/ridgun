@@ -267,8 +267,10 @@ err:
 ; - at the end of the stack: the stack ran out; the program stops and says so, status 1;
 ; - when the system gives no memory for the stack, the program stops and says that;
 ; - anywhere else: no fault of a stack; the signal gets its own action back, and the fault, run
-;   again, takes it.
+;   again, takes it. It was no stack: memory was touched where the program has no right to it (a constant or
+;   the code written, FR-COMP-049), which is said first.
 @rg_msg_stack = private constant [100 x i8] c"the stack of a thread ran out: a call went deeper than the stack holds (a function that never stops)"
+@rg_msg_rights = private constant [122 x i8] c"runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime\0A"
 @rg_msg_stack_mem = private constant [52 x i8] c"the system gives no memory for the stack of a thread"
 @rg_fault_act = private constant [4 x i64] [i64 ptrtoint (ptr @rg_on_fault to i64), i64 201326596, i64 ptrtoint (ptr @__rg_sig_return to i64), i64 0]
 @rg_fault_default = private constant [4 x i64] [i64 0, i64 0, i64 0, i64 0]
@@ -320,6 +322,8 @@ nomem:
   call void @rg_fatal(ptr @rg_msg_stack_mem, i64 52)
   unreachable
 other:
+  %mr = ptrtoint ptr @rg_msg_rights to i64
+  %w = call i64 @__rg_pal_write(i64 2, i64 %mr, i64 122)
   %d = ptrtoint ptr @rg_fault_default to i64
   %r = call i64 @rg_sys(i64 13, i64 11, i64 %d, i64 0, i64 8, i64 0, i64 0)
   ret void
@@ -404,6 +408,13 @@ define i64 @__rg_pal_memory_end() {
 ; A159). madvise(addr, len, MADV_NOHUGEPAGE); its result is not needed.
 define i64 @__rg_pal_sparse(i64 %addr, i64 %len) {
   %r = call i64 @rg_sys(i64 28, i64 %addr, i64 %len, i64 15, i64 0, i64 0, i64 0)
+  ret i64 %r
+}
+
+; give back (addr, len): the system takes the memory of these whole pages; the addresses stay the
+; program's and read as zeros when they are used again. madvise(addr, len, MADV_DONTNEED).
+define i64 @__rg_pal_give_back(i64 %addr, i64 %len) {
+  %r = call i64 @rg_sys(i64 28, i64 %addr, i64 %len, i64 4, i64 0, i64 0, i64 0)
   ret i64 %r
 }
 

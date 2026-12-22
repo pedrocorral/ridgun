@@ -1,0 +1,59 @@
+-- @tests TS-VM-005
+-- aspect: memory, context
+-- case: an agent answers a hundred requests that need 1 MB, one that needs 512 MB, and then a thousand that need 1 MB, with no pause: at the end the program holds at most twice what it held after the first hundred
+-- source: FR-VM-005 AC-3
+-- expect-output:
+--   small: 104857600
+--   large: 536870912
+--   small: 1048576000
+--   holds: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 40000
+
+fn :: main => ()
+      main =
+        a = agent worked
+        echo "small:" (requests a 0 100 0)
+        level = resident kb
+        echo "large:" (ask 512 to a)
+        echo "small:" (requests a 0 1000 0)
+        echo "holds:" ((resident kb) <= 2 * level)
+
+fn :: requests (Agent Int Int) Int Int Int => Int
+      requests a i n acc =
+        | i >= n => acc
+        | otherwise => requests a (i + 1) n (acc + (ask 1 to a))
+
+fn :: worked Int => Int
+      worked n =  total (made 0 n)
+
+fn :: made Int Int => [String]
+      made i n =
+        | i >= n => []
+        | otherwise => [grown 20 "x"] :: (made (i + 1) n)
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)
+
+fn :: total [String] => Int
+      total xs =  xs fold (acc s => acc + (str len s)) 0
+
+-- The pages of memory the system counts for the program, in KB; 0 where it does not say.
+fn :: resident kb => Int
+      resident kb =  4 * (number at 1 (read file "/proc/self/statm"))
+
+-- The number in place k of a line of words, 0 where there is none.
+fn :: number at Int String => Int
+      number at k s =  word at s 0 0 k
+
+fn :: word at String Int Int Int => Int
+      word at s from i k =
+        | i < (str len s) and (str slice s i (i + 1)) != " " => word at s from (i + 1) k
+        | k == 0 => read number (str slice s from i)
+        | i >= (str len s) => 0
+        | otherwise => word at s (i + 1) (i + 1) (k - 1)
+
+fn :: read number String => Int
+      read number "" =  0
+      read number t =  str to int t

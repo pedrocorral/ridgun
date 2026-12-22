@@ -1,0 +1,30 @@
+-- @tests TS-COMP-066
+-- aspect: result neighbours
+-- case: the last word of a line of `||` names its value, a name that is also a field or a function of the scope too; with nothing after the lines the word is the call the scope says, and its value is that of the line
+-- source: FR-COMP-014 point 3 (the parallel line)
+-- expect-output:
+--   8 10
+--   10 14
+
+type Words = fns: Int, pool: Int
+
+fn :: twice Int => Int
+      twice x =  2 * x
+
+fn :: words of Int => Words
+      words of x =
+        || twice x -> fns
+        || twice (x + 1) -> pool
+        Words fns pool
+
+fn :: both twice Int Int => Int Int
+      both twice a b =
+        || a -> twice
+        || b + 1 -> twice
+
+fn :: main => ()
+      main =
+        w = words of 4
+        echo (fns w) (pool w)
+        p, q = both twice 5 6
+        echo p q

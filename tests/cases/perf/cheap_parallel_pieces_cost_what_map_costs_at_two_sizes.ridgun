@@ -46,8 +46,9 @@ fn :: mapped by [Int] Bool => [Int]
       mapped by xs False =  xs map plus one
 
 -- The line of a bound: ok when the time taken is within it, else both numbers.
-fn :: verdict String Int Int => String
-      verdict what took bound =
+fn :: verdict String Int Int Int => String
+      verdict what took base bound =
+        echo "measure: {what}: {took} ns, yardstick {base} ns, bound {bound} ns"
         | took <= bound => "{what}: ok"
         | otherwise => "{what}: {took} ns, the bound {bound} ns"
 
@@ -63,6 +64,6 @@ fn :: main => ()
         big = least of three large True
         echo "same:" ((total (small map plus one) 0) == (total first 0))
         echo "same:" ((total (large ||map plus one) 0) == 320000400000)
-        echo (verdict "the first, against map" (t1 - t0) ((11 * seq) / 10 + 10000000))
-        echo (verdict "against map" par ((11 * seq) / 10))
-        echo (verdict "at four times the size" big (6 * par))
+        echo (verdict "the first, against map" (t1 - t0) seq ((11 * seq) / 10 + 10000000))
+        echo (verdict "against map" par seq ((11 * seq) / 10))
+        echo (verdict "at four times the size" big par (6 * par))

@@ -409,7 +409,7 @@ fn :: packed fn Int Bool Type => Type
       packed fn k t (TFun ps r) =  TFun (message params k ps) (result twice t r)
       packed fn _ _ (TCon c ts) =  TCon c ts
       packed fn _ _ (TTuple ts) =  TTuple ts
-      packed fn _ _ (TTensor ts e ds) =  TTensor ts e ds
+      packed fn _ _ (TTensor ts e sh) =  TTensor ts e sh
       packed fn _ _ (TVar v) =  TVar v
       packed fn _ _ (TMeta m) =  TMeta m
       packed fn _ _ TError =  TError
@@ -933,9 +933,15 @@ fn :: has meta Type => Bool
         | TCon _ ts => any type ts (x => has meta x)
         | TFun ps r => (any type ps (x => has meta x)) or (has meta r)
         | TTuple ts => any type ts (x => has meta x)
-        | TTensor _ e ds => (has meta e) or (any dim meta ds)
+        | TTensor _ e sh => (has meta e) or (shape meta sh)
         | TVar _ => False
         | TError => False
+
+fn :: shape meta Shape => Bool
+      shape meta sh =  sh ->
+        | Ranked ds => any dim meta ds
+        | AnyRank => False
+        | RankMeta _ => True
 
 fn :: any dim meta [Dim] => Bool
       any dim meta [] =  False

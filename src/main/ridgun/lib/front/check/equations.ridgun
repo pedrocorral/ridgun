@@ -240,7 +240,7 @@ fn :: candidate at Int Int Int Int Sym Sig => Candidate
 -- The result of a signature with each size variable no parameter writes a size known at run.
 fn :: callee sized Sig Type => Type
       callee sized g t =  t ->
-        | TTensor c e ds => TTensor c (callee sized g e) (ds map (d => dim decided g d))
+        | TTensor c e sh => TTensor c (callee sized g e) (shape mapped sh (d => dim decided g d))
         | TCon c ts => TCon c (ts map (x => callee sized g x))
         | TFun ps r => TFun (ps map (x => callee sized g x)) (callee sized g r)
         | TTuple ts => TTuple (ts map (x => callee sized g x))
@@ -255,7 +255,7 @@ fn :: dim decided Sig Dim => Dim
 -- Whether size variable j is written among the dimensions of a type.
 fn :: dim var in Int Type => Bool
       dim var in j t =  t ->
-        | TTensor _ e ds => (list any ds (d => d == (DimVar j))) or (dim var in j e)
+        | TTensor _ e sh => (list any (shape dims sh) (d => d == (DimVar j))) or (dim var in j e)
         | TCon _ ts => list any ts (x => dim var in j x)
         | TFun ps r => (list any ps (x => dim var in j x)) or (dim var in j r)
         | TTuple ts => list any ts (x => dim var in j x)
@@ -323,7 +323,7 @@ fn :: put vars Int Int Int Type => Type
         | TCon c ts => TCon c (ts map (x => put vars n k base x))
         | TFun ps r => TFun (ps map (x => put vars n k base x)) (put vars n k base r)
         | TTuple ts => TTuple (ts map (x => put vars n k base x))
-        | TTensor c e ds => TTensor c (put vars n k base e) (ds map (d => put dim n k base d))
+        | TTensor c e sh => TTensor c (put vars n k base e) (shape mapped sh (d => put dim n k base d))
         | TMeta m => TMeta m
         | TError => TError
 
@@ -392,7 +392,7 @@ fn :: alone put (KeyMap Int Bool) Type => Type
         | TCon c ts => TCon c (ts map (x => alone put alone x))
         | TFun ps r => TFun (ps map (x => alone put alone x)) (alone put alone r)
         | TTuple ts => TTuple (ts map (x => alone put alone x))
-        | TTensor c e ds => TTensor c (alone put alone e) (ds map (d => alone dim alone d))
+        | TTensor c e sh => TTensor c (alone put alone e) (shape mapped sh (d => alone dim alone d))
         | TMeta _ => t
         | TError => t
 
@@ -553,6 +553,22 @@ fn :: value equations NExpr Want => [Constraint]
         | (_, Wanted t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
         | (_, Returned t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
 
+-- ── The values of a `mut` local ──
+-- A local that is set holds several values, the first and each one set: its type is where they meet.
+-- One never set again is its one value.
+fn :: mutable equations [NExpr] => [Constraint]
+      mutable equations nodes =  (key map pairs (nodes fold (acc n => mutable given acc n) MapEmpty)) map (lv => mutable equation (first of pair lv) (second of pair lv))
+
+fn :: mutable given (KeyMap Int [(Meta, Type)]) NExpr => KeyMap Int [(Meta, Type)]
+      mutable given acc n =  (nx_is n) ->
+        | NLetMut (Local l) v _ => key map grouped acc l (At (nx_id v) 0, node type v)
+        | NSet (Local l) v => key map grouped acc l (At (nx_id v) 0, node type v)
+        | otherwise => acc
+
+fn :: mutable equation Int [(Meta, Type)] => Constraint
+      mutable equation l ((p, t):[]) =  Eq p (local type (Local l)) t AsBound
+      mutable equation l given =  Meet (OfLocal (Local l)) (local type (Local l)) given AsBound
+
 -- ── Kind equations (the table of 05) ──
 fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NExpr => [Constraint]
       kind equations kn al lr n =
@@ -567,8 +583,8 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NEx
           | NApply f args => [Apply p (node type f) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) me]
           | NLambda _ b => [Eq p me (TFun (tops map (x => numbered type (nx_id n) x)) (node type b)) AsApplied]
           | NLet _ v _ => (tops map (x => Eq p (numbered type (nx_id n) x) (node type v) AsBound))
-          | NLetMut l v _ => [Eq p (local type l) (node type v) AsBound]
-          | NSet l v => [Eq p (local type l) (node type v) AsBound, Eq p me (kn_unit kn) AsResult]
+          | NLetMut _ _ _ => []
+          | NSet _ _ => [Eq p me (kn_unit kn) AsResult]
           | NThen _ _ => []
           | NMatch es arms => arm equations (nx_id n) es arms tops []
           | NPar binds _ => pair binds (nx_id n) binds tops []
@@ -576,15 +592,15 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NEx
           | NList es => list equations kn n es
           | NRecord s _ => record equations kn n s
           | NUpdate r fields => [Eq p me (node type r) AsResult] :: (update equations (nx_id n) (node type r) fields 1 [])
-          | NFieldOf r fr => [HasField p (field syms fr) (node type r) me]
-          | NFieldSet r fr v => [HasField p (field syms fr) (node type r) (node type v), Eq p me (kn_unit kn) AsResult]
+          | NFieldOf r fr => [HasField p (field syms fr) (node type r) me Nothing]
+          | NFieldSet r fr v => [HasField p (field syms fr) (node type r) (node type v) (Some (At (nx_id v) 0)), Eq p me (kn_unit kn) AsResult]
           | NRead _ axes and names nothing al n axes => [Eq p me TError AsResult]
           | NRead t axes => read equations kn n t axes me
           | NWrite t axes v => (write equations kn n t axes (node type v) (write access lr axes v)) :: [Eq p me (kn_unit kn) AsResult] :: (write sized lr n t axes v)
           | NTensor form parts => tensor equations n form parts
           | NDiscard _ => [Eq p me (kn_unit kn) AsResult]
           | NScope sk _ b => scope equations kn n sk b
-          | NWidth e ty => [Widen p (node type e) ty me] :: (lettered sizes lr n False [e])
+          | NWidth e ty => [Widen p (node type e) ty me]
           | NIndexed ls v => [OnTensor p (node type v) (ForkLetters (Letters ls (value letters v) (node type v) me (operand reads lr v)))]
           | NByType _ _ _ => []
           | NError => [Eq p me TError AsResult]
@@ -631,13 +647,37 @@ fn :: call equations Known (KeyMap Int [([Int], Type)]) NExpr Callee [NExpr] => 
       call equations kn lr n c args =  (maker of kn c) ->
         | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
         | Nothing =>
-          cands = candidates kn (nx_id n) 0 (list len args) c
+          reads = lettered operands kn lr c args
+          cands = operation shapes (reads != []) n (candidates kn (nx_id n) 0 (list len args) c)
           p = At (nx_id n) 0
           argps = args map (a => At (nx_id a) 0)
           types = args map (a => node type a)
           (map of kn c) ->
             | Some (s, mp) => [OnTensor p (list nth or types (mapping_over mp) TError) (ForkMap (MapForm s cands argps types (node type n) (mapping_gives mp) (mapping_over mp) (mapping_fn mp) (marks of (list nth or args (mapping_over mp) n)) (whole of (list nth or args (mapping_over mp) n)) (TMeta (Within (nx_id n) 2 0))))]
-            | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (lettered sizes lr n True args)
+            | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (operation sized n reads)
+
+-- The reads at letters the operands of an operation on elements make; none of any other call.
+fn :: lettered operands Known (KeyMap Int [([Int], Type)]) Callee [NExpr] => [([Int], Type)]
+      lettered operands kn lr c args =
+        | list any (callee syms of c) (s => (scalar of (kn_rows kn) s) != Nothing) => flat (args map (a => operand reads lr a))
+        | otherwise => []
+
+-- An operation on elements read at letters gives a tensor of the shape of its operands, which its row
+-- does not hold: the shape is an unknown of the node (`RankMeta`, one for all its rows), told by
+-- `OnLetters`.
+fn :: operation shapes Bool NExpr [Candidate] => [Candidate]
+      operation shapes False _ cs =  cs
+      operation shapes True n cs =  cs map (c => c with cand_result = shape told n (cand_result c))
+
+fn :: shape told NExpr Type => Type
+      shape told n t =  t ->
+        | TTensor s e AnyRank => TTensor s e (RankMeta (Within (nx_id n) 3 0))
+        | otherwise => t
+
+fn :: operation sized NExpr [([Int], Type)] => [Constraint]
+      operation sized n reads =  reads ->
+        | [] => []
+        | (_:_) => [OnLetters (At (nx_id n) 0) True reads (node type n)]
 
 -- The map of the registry a callee is, with its `Mapping`, if it is one.
 fn :: map of Known Callee => Maybe (Sym, Mapping)
@@ -731,14 +771,6 @@ fn :: kept letters [NAxis] [Int] => Maybe [Int]
       kept letters ((AxisAt _):rest) acc =  kept letters rest acc
       kept letters ((AxisNamed _ _):rest) acc =  kept letters rest acc
 
--- An operation whose operands are read at letters, or are operations of them, has the sizes of its
--- letters (`OnLetters`): with True, when its row is one of the table of scalar operations.
-fn :: lettered sizes (KeyMap Int [([Int], Type)]) NExpr Bool [NExpr] => [Constraint]
-      lettered sizes lr n chosen args =
-        ops = flat (args map (a => operand reads lr a))
-        | list len ops > 0 => [OnLetters (At (nx_id n) 0) chosen ops (node type n)]
-        | otherwise => []
-
 -- The reads at letters a value makes, each with its letters and its type, through the operations on
 -- elements it is made of: the axes read at one letter have one size (FR-COMP-031 point 2), and a
 -- read has the type of its tensor before any operation on it is solved, so the sizes of its letters
@@ -778,8 +810,8 @@ fn :: operand reads (KeyMap Int [([Int], Type)]) NExpr => [([Int], Type)]
 -- whole.
 fn :: write access (KeyMap Int [([Int], Type)]) [NAxis] NExpr => Access
       write access lr axes v =  (letters of axes axes [], operand reads lr v) ->
-        | (Some _, (_:_)) => AccessLettered
-        | otherwise => AccessWrite
+        | (Some _, (_:_)) => AccessLettered (At (nx_id v) 0)
+        | otherwise => AccessWrite (At (nx_id v) 0)
 
 -- A write at letters of a value at letters: the tensor written and the value have the sizes of their
 -- letters as the operands of one operation; the write gives unit, so no type is given sizes. The
@@ -820,7 +852,7 @@ fn :: picked by Known NExpr Sym [NExpr] (Sym, Int) => [Constraint]
         | otherwise => []
 
 fn :: picked from [NKind] Known NExpr => [Constraint]
-      picked from ((NList (e:es)):_) kn n =  [Eq (At (nx_id n) 0) (node type n) (TTensor (kn_tensor kn) (TMeta (Within (nx_id n) 1 0)) [DimSize (list len (e:es))]) AsSize]
+      picked from ((NList (e:es)):_) kn n =  [Eq (At (nx_id n) 0) (node type n) (TTensor (kn_tensor kn) (TMeta (Within (nx_id n) 1 0)) (Ranked [DimSize (list len (e:es))])) AsSize]
       picked from _ _ _ =  []
 
 -- A group seen at another width (`group conversions`) keeps the bytes of the group it takes: the
@@ -874,7 +906,7 @@ fn :: pair binds Int [NBind] [(Int, NPat)] [Constraint] => [Constraint]
 -- place j of the node, unknown 0, for field j counted from 1.
 fn :: update equations Int Type [NField] Int [Constraint] => [Constraint]
       update equations _ _ [] _ acc =  list reverse acc
-      update equations n r (f:fs) j acc =  update equations n r fs (j + 1) ([HasField (Within n j 0) (field syms (nfield_ref f)) r (node type (nfield_value f))] :: acc)
+      update equations n r (f:fs) j acc =  update equations n r fs (j + 1) ([HasField (Within n j 0) (field syms (nfield_ref f)) r (node type (nfield_value f)) (Some (At (nx_id (nfield_value f)) 0))] :: acc)
 
 -- The elements of a list are of one type, unknown 0 of the node.
 fn :: list equations Known NExpr [NExpr] => [Constraint]
@@ -902,7 +934,7 @@ fn :: access equations Known NExpr NExpr [NAxis] Type Access => [Constraint]
       access equations _ n t [] me _ =  [Eq (At (nx_id n) 0) me (node type t) AsIndex]
       access equations kn n t axes me acc =
         el = TMeta (Within (nx_id n) 0 0)
-        whole = TTensor (kn_tensor kn) el (axis dims (nx_id n) axes 1 [])
+        whole = TTensor (kn_tensor kn) el (Ranked (axis dims (nx_id n) axes 1 []))
         [Read (At (nx_id n) 0) acc (kn_tensor kn) (node type t) whole (indices of (nx_id n) axes 1 []) me] :: (range equations kn axes)
 
 fn :: axis dims Int [A] Int [Dim] => [Dim]
@@ -946,17 +978,18 @@ fn :: range equation Known NAxis => [Constraint]
 fn :: tensor equations NExpr TensorForm [NExpr] => [Constraint]
       tensor equations n (TensorLiteral s sizes) parts =
         el = TMeta (Within (nx_id n) 0 0)
-        [Eq (At (nx_id n) 0) (node type n) (TTensor s el (sizes map (z => DimSize z))) AsResult, Meet (At (nx_id n) 0) el (parts map (e => (At (nx_id e) 0, node type e))) AsElement]
-      tensor equations n (TensorZeros s ty) parts =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (parts map (z => size made z))) AsResult]
-      tensor equations n (TensorFilled s ty) (_:sizes) =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (sizes map (z => size made z))) AsResult]
-      tensor equations n (TensorFilled s ty) [] =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty []) AsResult]
+        [Eq (At (nx_id n) 0) (node type n) (TTensor s el (Ranked (sizes map (z => DimSize z)))) AsResult, Meet (At (nx_id n) 0) el (parts map (e => (At (nx_id e) 0, node type e))) AsElement]
+      tensor equations n (TensorZeros s ty) parts =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (shape of sizes (parts map (z => size made z)))) AsResult]
+      tensor equations n (TensorFilled s ty) (_:sizes) =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (shape of sizes (sizes map (z => size made z)))) AsResult]
+      tensor equations n (TensorFilled s ty) [] =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty AnyRank) AsResult]
 
 -- ── Pattern equations ──
 -- For each pattern of a node, the rule of its kind; a constructor pattern chooses its constructor as
 -- a call does, its parts equal to the parameters. A constructor or a literal may be of a member of
 -- the type matched (ADR-0039 rule 5); a literal's own type is unknown 0 of its place. A shape
 -- pattern takes a tensor of its elements of any number of dimensions, for it chooses by them when
--- the program runs (FR-COMP-020: clauses by rank); its sizes are numbers.
+-- the program runs (FR-COMP-020: clauses by rank): a shape of its own, not found yet, which the type
+-- matched gives (its number is past those of its sizes); its sizes are numbers.
 fn :: node pat equations Known NExpr => [Constraint]
       node pat equations kn n =  (all pats n) fold (acc kp => acc :: (pat equations kn (nx_id n) kp)) []
 
@@ -964,10 +997,11 @@ fn :: node pat equations Known NExpr => [Constraint]
 -- (at place k + 1), a tensor of its kind and its elements of a shape of its own, for the clause is
 -- chosen by the rank when the program runs (FR-COMP-020) and the reads of one clause say nothing of
 -- the shape of the value in another. Its rank is the number of sizes the pattern writes, each an
--- unknown size of the pattern (05 Shapes), so its reads and writes join them in any order.
+-- unknown size of the pattern (05 Shapes), so its reads and writes join them in any order; a pattern
+-- that writes no size says nothing of the shape, and its local has the type matched.
 fn :: as type Int Int NPat Type => Type
       as type n k inner me =  (np_is inner) ->
-        | PTensor s ty ps => TTensor s ty (rank sizes n (k + 1) 0 ps)
+        | PTensor s ty (x:xs) => TTensor s ty (Ranked (rank sizes n (k + 1) 0 (x:xs)))
         | otherwise => me
 
 -- One unknown size for each size a shape pattern at place k writes, the j-th within that place.
@@ -994,7 +1028,7 @@ fn :: pat equations Known Int (Int, NPat) => [Constraint]
           | PCons _ _ => cons equations kn p me (parts map (x => numbered type n x))
           | PEmpty => [Eq p me (TCon (kn_list kn) [TMeta (Within n k 0)]) AsPattern]
           | PAs l inner => [Eq p (local type l) (as type n k inner me) AsPattern] :: (parts map (x => Eq p me (numbered type n x) AsPattern))
-          | PTensor s ty _ => [Eq p me (TTensor s ty []) AsPattern] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
+          | PTensor s ty ps => [Eq p me (TTensor s ty (RankMeta (Within n k (list len ps)))) AsPattern] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
           | PError _ => [Eq p me TError AsPattern] :: (parts map (x => Eq p (numbered type n x) TError AsPattern))
 
 fn :: cons equations Known Meta Type [Type] => [Constraint]

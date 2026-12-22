@@ -1,0 +1,65 @@
+-- @tests TS-VM-005
+-- aspect: speed
+-- case: a program goes thirty times from 50 MB to 700 MB and back with no wait, in blocks of 1 MiB and in small records: once it is level (one more run of small blocks is taken in the first ten times, as before the requirement) it asks the system for no page
+-- source: FR-VM-005 AC-7 and AC-10, FINDINGS E613
+-- expect-output:
+--   rounds: 12
+--   rounds: 18
+--   pages asked: 0
+--   the base lives to the end: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 40000
+
+type Row = row_id: Int, row_name: String
+
+fn :: main => ()
+      main =
+        base = made 0 50
+        echo "rounds:" (rounds 0 12)
+        before = pages taken
+        echo "rounds:" (rounds 0 18)
+        asked = (pages taken) - before
+        echo "pages asked:" (asked / 256)
+        echo "the base lives to the end:" ((total base) == 52428800)
+
+fn :: rounds Int Int => Int
+      rounds i n =
+        | i >= n => i
+        | (total (made 0 250)) == 262144000 and (list len (rows 0 1000000 [])) == 1000000 => rounds (i + 1) n
+        | otherwise => 0 - 1
+
+fn :: made Int Int => [String]
+      made i n =
+        | i >= n => []
+        | otherwise => [grown 20 "x"] :: (made (i + 1) n)
+
+fn :: rows Int Int [Row] => [Row]
+      rows i n acc =
+        | i >= n => acc
+        | otherwise => rows (i + 1) n ([Row i "name"] :: acc)
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)
+
+fn :: total [String] => Int
+      total xs =  xs fold (acc s => acc + (str len s)) 0
+
+-- The pages the system has given the program so far (minor faults); 0 where it does not say.
+fn :: pages taken => Int
+      pages taken =  number at 9 (read file "/proc/self/stat")
+
+-- The number in place k of a line of words, 0 where there is none.
+fn :: number at Int String => Int
+      number at k s =  word at s 0 0 k
+
+fn :: word at String Int Int Int => Int
+      word at s from i k =
+        | i < (str len s) and (str slice s i (i + 1)) != " " => word at s from (i + 1) k
+        | k == 0 => read number (str slice s from i)
+        | i >= (str len s) => 0
+        | otherwise => word at s (i + 1) (i + 1) (k - 1)
+
+fn :: read number String => Int
+      read number "" =  0
+      read number t =  str to int t

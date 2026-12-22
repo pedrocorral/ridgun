@@ -1,0 +1,422 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/captures.ridgun
+-- Where the functions a value holds come from (05 stage 6; FR-COMP-037, the safety rule, points 2
+-- to 5). The type of a function does not say what it captured, so what a value may hold is followed
+-- from where it is made to where it is used: through every name, call, choice and record, by one
+-- rule for each node of T. For each function of the program: what the value it gives may hold, what
+-- it hands to another thread, and what it puts where names are not followed (an element, a `mut`
+-- field, a call of a function it was given). A parameter stands for itself and is replaced at each
+-- call by the argument given; the functions settle over the components of the call graph, callees
+-- first. A program with no mutable type has nothing to follow.
+-- @implements FR-COMP-037
+-- ============================================================
+
+module :: captures
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.graph
+import common.builtins
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.types
+import front.meaning.sigs
+import front.check.typed
+import front.check.marks
+
+-- Where a function held by a value may come from. `CapturedHere`: it captured a value of a mutable
+-- type. `MakesOne`: it captured none, and a call of it gives one that did. `KeptAside`: read where
+-- names are not followed. `FromParam j applied caught`: what parameter j holds, or what a call of it
+-- gives when `applied`; `caught` when a function captured it, so that one of a mutable type counts.
+type HeldFrom = CapturedHere | MakesOne | KeptAside | FromParam Int Bool Bool
+
+-- What a function gives, hands to another thread, and keeps aside.
+type Flow = fw_gives: [HeldFrom], fw_sends: [HeldFrom], fw_keeps: [HeldFrom]
+
+-- The flow of each function of the program by its symbol, and whether any of them keeps aside a
+-- function that captured a value of a mutable type: then one read from there may be it.
+type Flows = flows_by: KeyMap Int Flow, flows_kept: Bool
+
+-- The rows, the types that hold a `mut` field, and the types that hold a function.
+type FlowKinds = fk_rows: Rows, fk_mutable: KeyMap Int Bool, fk_carries: KeyMap Int Bool
+
+-- What the rules read of one function: the kinds of types, the flows of the program, the function,
+-- the sources of each of its locals, and the functions written as an argument, by their node.
+type FlowEnv = fe_kinds: FlowKinds, fe_flows: KeyMap Int Flow, fe_fn: TFn, fe_locals: KeyMap Int [HeldFrom], fe_argued: KeyMap Int Bool
+
+fn :: no flow => Flow
+      no flow =  Flow [] [] []
+
+-- ── The flows of the program ──
+fn :: program flows FlowKinds [TFn] => Out Flows
+      program flows ks fs =
+        | changes any ks => flows settled ks (program graph (fk_rows ks) fs) (list len fs)
+        | otherwise => plain (Flows MapEmpty False)
+
+fn :: changes any FlowKinds => Bool
+      changes any ks =  (key map size (fk_mutable ks) 0) > 0
+
+fn :: flows settled FlowKinds CallGraph Int => Out Flows
+      flows settled ks g n =  (components n (k => calls of g k)) ->
+        | Some parts =>
+          by = settle over parts MapEmpty with (k t => flow put ks g k t) by (t nodes => component flow g t nodes)
+          plain (Flows by (list any (key map pairs by) (kf => list any (fw_keeps (second of pair kf)) (x => x == CapturedHere or x == MakesOne))))
+        | Nothing => faults [ice "captures" nowhere "the components of the call graph broke their own rule"] (Flows MapEmpty False)
+
+fn :: flow kinds Rows Signed => FlowKinds
+      flow kinds r sd =  FlowKinds r (mutable types r sd) (carrying types r sd MapEmpty)
+
+-- The declared types that hold a function, in a part or in an element of a tensor: an element of a
+-- declared type is asked of the types already known, until none is new.
+fn :: carrying types Rows Signed (KeyMap Int Bool) => KeyMap Int Bool
+      carrying types r sd known =
+        next = kinds held r sd (k => False) (t => carrying leaf known t)
+        | (key map size next 0) == (key map size known 0) => next
+        | otherwise => carrying types r sd next
+
+fn :: carrying leaf (KeyMap Int Bool) Type => Bool
+      carrying leaf known t =  t ->
+        | TFun _ _ => True
+        | TVar _ => True
+        | TTensor _ e _ => holds part known (x => carrying leaf known x) e
+        | otherwise => False
+
+-- Whether a value of a type may hold a function: one of a type that is a parameter may.
+fn :: may carry FlowKinds Type => Bool
+      may carry ks t =  holds part (fk_carries ks) (x => carrying leaf (fk_carries ks) x) t
+
+fn :: changes held FlowKinds Type => Bool
+      changes held ks t =  holds part (fk_mutable ks) (x => False) t
+
+fn :: component flow CallGraph (KeyMap Int Flow) [Int] => Int
+      component flow g t nodes =  nodes fold (n k => n + (flow size (flow at place g t k))) 0
+
+fn :: flow at place CallGraph (KeyMap Int Flow) Int => Flow
+      flow at place g t k =  (key map find (cg_fns g) k) ->
+        | Some f => settled flow t (tfn_sym f)
+        | Nothing => no flow
+
+-- The flow of a function as far as it is known: a function not settled yet, or one the program does
+-- not write, has let nothing be seen.
+fn :: settled flow (KeyMap Int Flow) Sym => Flow
+      settled flow t s =  (key map find t (sym number s)) ->
+        | Some w => w
+        | Nothing => no flow
+
+fn :: flow size Flow => Int
+      flow size w =  (list len (fw_gives w)) + (list len (fw_sends w)) + (list len (fw_keeps w))
+
+-- The flow of the function at place k: what its body does, joined with what it had.
+fn :: flow put FlowKinds CallGraph Int (KeyMap Int Flow) => KeyMap Int Flow
+      flow put ks g k t =  (key map find (cg_fns g) k) ->
+        | Some f =>
+          s = tfn_sym f
+          key map put t (sym number s) (flow joined (settled flow t s) (function flow (flow env ks t f)))
+        | Nothing => t
+
+fn :: function flow FlowEnv => Flow
+      function flow env =
+        body = tfn_body (fe_fn env)
+        (t sites body (e => node flow env e)) fold (acc w => flow joined acc w) (Flow (sources of env body) [] [])
+
+fn :: flow joined Flow Flow => Flow
+      flow joined a b =  Flow (sources joined (fw_gives a) (fw_gives b)) (sources joined (fw_sends a) (fw_sends b)) (sources joined (fw_keeps a) (fw_keeps b))
+
+fn :: sources joined [HeldFrom] [HeldFrom] => [HeldFrom]
+      sources joined xs ys =  ys fold (acc y => source put acc y) xs
+
+fn :: source put [HeldFrom] HeldFrom => [HeldFrom]
+      source put xs y =
+        | list contains xs y => xs
+        | otherwise => [y] :: xs
+
+fn :: sources over [A] (A => [HeldFrom]) => [HeldFrom]
+      sources over xs f =  xs fold (acc x => sources joined acc (f x)) []
+
+-- ── The locals of a function ──
+-- What each local may hold: each parameter itself, then what every place that binds a local gives
+-- it, until none is new.
+fn :: flow env FlowKinds (KeyMap Int Flow) TFn => FlowEnv
+      flow env ks t f =
+        nodes = t sites (tfn_body f) (e => [e])
+        argued = nodes fold (acc e => argued put acc e) MapEmpty
+        params = (with places (tfn_params f)) fold (acc jl => local flowing acc (local number (place item jl)) [FromParam (place index jl) False False]) (FlowEnv ks t f MapEmpty argued)
+        params until stable (x => nodes fold (acc e => node flowing acc e) x) by locals size
+
+fn :: locals size FlowEnv => Int
+      locals size env =  (key map pairs (fe_locals env)) fold (n ls => n + (list len (second of pair ls))) 0
+
+fn :: argued put (KeyMap Int Bool) TExpr => KeyMap Int Bool
+      argued put m e =  (arguments of e) fold (acc a => key map put acc (tx_id a) True) m
+
+fn :: arguments of TExpr => [TExpr]
+      arguments of e =  (tx_is e) ->
+        | TECall _ _ args => args
+        | TEApply _ args => args
+        | otherwise => []
+
+fn :: local flowing FlowEnv Int [HeldFrom] => FlowEnv
+      local flowing env l xs =
+        | xs == [] or not (may carry (fe_kinds env) (local type of (fe_fn env) l)) => env
+        | otherwise => env with fe_locals = key map put (fe_locals env) l (sources joined (held here env l) xs)
+
+-- What a local may hold: one that was given nothing of a function holds none.
+fn :: held here FlowEnv Int => [HeldFrom]
+      held here env l =  (key map find (fe_locals env) l) ->
+        | Some xs => xs
+        | Nothing => []
+
+fn :: pattern flowing FlowEnv TPat [HeldFrom] => FlowEnv
+      pattern flowing env p xs =  (pat binds p) fold (acc l => local flowing acc l xs) env
+
+-- What a node gives to the locals it binds. A function written as an argument is given what the
+-- other arguments hold and what it gave before (`given to`); one written anywhere else, any
+-- parameter and what was kept aside.
+fn :: node flowing FlowEnv TExpr => FlowEnv
+      node flowing env e =  (tx_is e) ->
+        | TELet p v _ => pattern flowing env p (sources of env v)
+        | TELetMut (Local l) v _ => local flowing env l (sources of env v)
+        | TESet (Local l) v => local flowing env l (sources of env v)
+        | TEMatch es arms => arms fold (acc a => (zipped (tarm_pats a) es) fold (in pv => pattern flowing in (first of pair pv) (sources of in (second of pair pv))) acc) env
+        | TEPar binds _ => binds fold (acc b => pattern flowing acc (tbind_pat b) (sources of acc (tbind_value b))) env
+        | TECall _ _ args => arguments flowing env args
+        | TEApply _ args => arguments flowing env args
+        | TELambda ps _ and not (key map has (fe_argued env) (tx_id e)) => ps fold (acc p => pattern flowing acc p (anything given env)) env
+        | otherwise => env
+
+fn :: arguments flowing FlowEnv [TExpr] => FlowEnv
+      arguments flowing env args =  (with places args) fold (acc ja => argument flowing acc args (place index ja) (place item ja)) env
+
+fn :: argument flowing FlowEnv [TExpr] Int TExpr => FlowEnv
+      argument flowing env args j a =  (tx_is a) ->
+        | TELambda ps b => ps fold (acc p => pattern flowing acc p (sources joined (given to env args j) (sources of env b))) env
+        | otherwise => env
+
+-- What a function given as argument j may be given in its turn: what the other arguments hold, what
+-- a call of them gives, and what was kept aside.
+fn :: given to FlowEnv [TExpr] Int => [HeldFrom]
+      given to env args j =
+        others = (with places args) filter (ka => (place index ka) != j)
+        sources joined [KeptAside] (sources over others (ka => sources joined (sources of env (place item ka)) (call sources env (place item ka))))
+
+fn :: anything given FlowEnv => [HeldFrom]
+      anything given env =
+        f = fe_fn env
+        held = (with places (tfn_params f)) filter (jl => may carry (fe_kinds env) (local type of f (local number (place item jl))))
+        [KeptAside] :: (held map (jl => FromParam (place index jl) False False))
+
+-- ── What a value may hold ──
+fn :: sources of FlowEnv TExpr => [HeldFrom]
+      sources of env e =
+        | may carry (fe_kinds env) (tx_ty e) => kind sources env e
+        | otherwise => []
+
+-- A name what it was given; a function what it captured; a call what its function gives; a choice
+-- what its arms give; an element and a `mut` field, what was kept aside too; any other node, what
+-- its parts hold.
+fn :: kind sources FlowEnv TExpr => [HeldFrom]
+      kind sources env e =  (tx_is e) ->
+        | TELocal (Local l) => held here env l
+        | TERef s _ => makes sources (fw_gives (flow of env s))
+        | TELambda _ b => sources joined (captured sources env e) (makes sources (sources of env b))
+        | TECall s _ args => call given env s args
+        | TEApply g args => sources joined (call sources env g) (sources over args (a => sources of env a))
+        | TELet _ _ rest => sources of env rest
+        | TELetMut _ _ rest => sources of env rest
+        | TEThen _ rest => sources of env rest
+        | TEPar _ rest => sources of env rest
+        | TEMatch _ arms => sources over arms (a => sources of env (tarm_result a))
+        | TERead x _ _ => sources joined [KeptAside] (sources joined (sources of env x) (held as param env e))
+        | TEFieldOf x fl and attr_mut (decl attrs (fk_rows (fe_kinds env)) fl) => sources joined [KeptAside] (sources joined (sources of env x) (held as param env e))
+        | otherwise => sources over (t kids e) (x => sources of env x)
+
+-- A value of a type that is a parameter, read where names are not followed, came from a parameter
+-- of the function: nothing else has a value of that type.
+fn :: held as param FlowEnv TExpr => [HeldFrom]
+      held as param env e =
+        | holds parameter (tx_ty e) => anything given env
+        | otherwise => []
+
+fn :: holds parameter Type => Bool
+      holds parameter t =  t ->
+        | TVar _ => True
+        | TCon _ ts => list any ts (x => holds parameter x)
+        | TTuple ts => list any ts (x => holds parameter x)
+        | TFun ps x => list any ([x] :: ps) (y => holds parameter y)
+        | TTensor _ e _ => holds parameter e
+        | otherwise => False
+
+fn :: flow of FlowEnv Sym => Flow
+      flow of env s =  settled flow (fe_flows env) s
+
+-- A function that gives a function which captured something.
+fn :: makes sources [HeldFrom] => [HeldFrom]
+      makes sources xs =
+        | list contains xs CapturedHere or list contains xs MakesOne => [MakesOne]
+        | otherwise => []
+
+-- What a function written here captured: a local of a mutable type, or what a local holds.
+fn :: captured sources FlowEnv TExpr => [HeldFrom]
+      captured sources env e =  sources over (free locals e) (l => local captured env l)
+
+fn :: local captured FlowEnv Int => [HeldFrom]
+      local captured env l =
+        | changes held (fe_kinds env) (local type of (fe_fn env) l) => [CapturedHere]
+        | otherwise => (held here env l) map (x => source caught x)
+
+fn :: source caught HeldFrom => HeldFrom
+      source caught x =  x ->
+        | FromParam j applied _ => FromParam j applied True
+        | otherwise => x
+
+-- What a call of the function a node gives may give: nothing when a value of what it gives, or a
+-- node that is no function, holds none.
+fn :: call sources FlowEnv TExpr => [HeldFrom]
+      call sources env g =
+        | may carry (fe_kinds env) (type given g True) => called sources env g
+        | otherwise => []
+
+fn :: called sources FlowEnv TExpr => [HeldFrom]
+      called sources env g =  (tx_is g) ->
+        | TELambda _ b => sources of env b
+        | TERef s _ => (fw_gives (flow of env s)) filter (x => not (is from param x))
+        | otherwise => sources over (sources of env g) (x => source applied x)
+
+fn :: is from param HeldFrom => Bool
+      is from param (FromParam _ _ _) =  True
+      is from param _ =  False
+
+-- What is given by a function of this source: one that captured a parameter may give the parameter.
+fn :: source applied HeldFrom => [HeldFrom]
+      source applied x =  x ->
+        | MakesOne => [CapturedHere]
+        | FromParam j False True => [x, FromParam j True True]
+        | FromParam j _ caught => [FromParam j True caught]
+        | otherwise => [x]
+
+-- What a call gives: what its function gives, with the arguments in the place of the parameters; a
+-- row of the registry, what its arguments hold and what a call of them gives.
+fn :: call given FlowEnv Sym [TExpr] => [HeldFrom]
+      call given env s args =
+        | is registry row env s => sources over args (a => sources joined (sources of env a) (call sources env a))
+        | otherwise => sources over (fw_gives (flow of env s)) (x => source given env args x)
+
+fn :: is registry row FlowEnv Sym => Bool
+      is registry row env s =  (decl at (fk_rows (fe_kinds env)) s) ->
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow _) _) => True
+        | otherwise => False
+
+-- A source of a function called, seen by its caller.
+fn :: source given FlowEnv [TExpr] HeldFrom => [HeldFrom]
+      source given env args x =  x ->
+        | FromParam j applied caught => (list drop args j) ->
+          | (a:_) => param held env a applied caught
+          | [] => []
+        | otherwise => [x]
+
+fn :: param held FlowEnv TExpr Bool Bool => [HeldFrom]
+      param held env a applied caught =
+        t = type given a applied
+        held = (applied, may carry (fe_kinds env) t) ->
+          | (_, False) => []
+          | (True, True) => call sources env a
+          | (False, True) => sources of env a
+        | caught and changes held (fe_kinds env) t => [CapturedHere]
+        | caught => held map (y => source caught y)
+        | otherwise => held
+
+-- The type of an argument, or of what a call of it gives.
+fn :: type given TExpr Bool => Type
+      type given a applied =  (tx_ty a) ->
+        | TFun _ r and applied => r
+        | t => t
+
+-- ── What a node hands to another thread, and what it keeps aside ──
+fn :: node flow FlowEnv TExpr => [Flow]
+      node flow env e =  (tx_is e) ->
+        | TECall s _ args => [called flow env s args] :: (references flow env args)
+        | TEApply _ args => [Flow [] [] (sources over args (a => sources of env a))] :: (references flow env args)
+        | TERef s _ and not (key map has (fe_argued env) (tx_id e)) => [reference flow env s (anything given env)]
+        | TEPar binds _ => [Flow [] (sources over binds (b => captured sources env (tbind_value b))) []]
+        | TEWrite _ _ v => [Flow [] [] (sources of env v)]
+        | TEFieldSet _ _ v => [Flow [] [] (sources of env v)]
+        | TETensor _ parts => [Flow [] [] (sources over parts (x => sources of env x))]
+        | otherwise => []
+
+fn :: called flow FlowEnv Sym [TExpr] => Flow
+      called flow env s args =
+        | is registry row env s => Flow [] (sources over (handed arguments env s args) (a => sources of env a)) (row keeps env args)
+        | otherwise =>
+          w = flow of env s
+          Flow [] (params given env args (fw_sends w)) (params given env args (fw_keeps w))
+
+-- What a function of the program sends or keeps of its parameters: what it sends or keeps of its own
+-- is of that function, and is said there.
+fn :: params given FlowEnv [TExpr] [HeldFrom] => [HeldFrom]
+      params given env args xs =  sources over (xs filter (x => is from param x)) (x => source given env args x)
+
+fn :: handed arguments FlowEnv Sym [TExpr] => [TExpr]
+      handed arguments env s args =  (decl at (fk_rows (fe_kinds env)) s) ->
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => (handed by (bi_does b) (list len args)) fold (acc j => acc :: (list take (list drop args j) 1)) []
+        | otherwise => []
+
+-- A row that takes a function calls it with what its other arguments hold, and with what it gave
+-- before: kept aside when the function is not written there, where its parameters are given them.
+fn :: row keeps FlowEnv [TExpr] => [HeldFrom]
+      row keeps env args =  sources over ((with places args) filter (ja => is unseen function (place item ja))) (ja => sources joined (given to env args (place index ja)) (call sources env (place item ja)))
+
+fn :: is unseen function TExpr => Bool
+      is unseen function a =  (tx_ty a, tx_is a) ->
+        | (TFun _ _, TELambda _ _) => False
+        | (TFun _ _, TERef _ _) => False
+        | (TFun _ _, _) => True
+        | otherwise => False
+
+-- A function of the program given as an argument sends and keeps what it is given there.
+fn :: references flow FlowEnv [TExpr] => [Flow]
+      references flow env args =  (with places args) fold (acc ja => acc :: (argument flow env args (place index ja) (place item ja))) []
+
+fn :: argument flow FlowEnv [TExpr] Int TExpr => [Flow]
+      argument flow env args j a =  (tx_is a) ->
+        | TERef s _ => [reference flow env s (given to env args j)]
+        | otherwise => []
+
+fn :: reference flow FlowEnv Sym [HeldFrom] => Flow
+      reference flow env s given =
+        w = flow of env s
+        Flow [] (given when (fw_sends w) given) (given when (fw_keeps w) given)
+
+fn :: given when [HeldFrom] [HeldFrom] => [HeldFrom]
+      given when xs given =
+        | list any xs (x => is from param x) => given
+        | otherwise => []
+
+-- ── What the check asks ──
+-- Whether a value of these sources may hold a function that captured a value of a mutable type.
+fn :: may change Flows [HeldFrom] => Bool
+      may change w xs =  list contains xs CapturedHere or (flows_kept w and list contains xs KeptAside)
+
+fn :: local type of TFn Int => Type
+      local type of f l =  key map get (tfn_local_types f) l TError
+
+-- The locals a tree reads and does not bind.
+fn :: free locals TExpr => [Int]
+      free locals e =
+        bound = bound in e
+        (t sites e (x => local read x)) filter (l => not (list contains bound l))
+
+fn :: local read TExpr => [Int]
+      local read (TExpr _ _ _ (TELocal (Local l))) =  [l]
+      local read _ =  []
+
+fn :: bound in TExpr => [Int]
+      bound in e =  t sites e (x => node binds x)
+
+fn :: node binds TExpr => [Int]
+      node binds x =  (tx_is x) ->
+        | TELetMut (Local l) _ _ => [l]
+        | TEPar binds _ => p sites (binds map (b => tbind_pat b)) (q => pat bound q)
+        | otherwise => p sites (t pats x) (q => pat bound q)

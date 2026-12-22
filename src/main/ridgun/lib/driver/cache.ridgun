@@ -17,6 +17,8 @@
 
 module :: cache
 
+import driver.jobs
+
 fn :: exe cache tools Bool => String
       exe cache tools True =  ".llvm"
       exe cache tools False =  ".plain"
@@ -41,17 +43,31 @@ fn :: exe cache name String String String String Bool => String
       exe cache name dir exe raw_src target_arch tools =
         exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch tools
 
--- True when the file `cached` of the cache is there: it is copied to `output_bin` and marked as
--- used now.
+-- True when the file `cached` of the cache is there and was copied whole to `output_bin`: it is
+-- marked as used now. A program running from `output_bin` keeps the file it has: the copy is a new one.
 fn :: exe cache copy String String => Bool
       exe cache copy "" _ =  False
-      exe cache copy cached output_bin =  (shell exec ("test -s \"" + cached + "\" && cp -f --remove-destination \"" + cached + "\" \"" + output_bin + "\" 2> /dev/null && touch -c \"" + cached + "\"")) == 0
+      exe cache copy cached output_bin =  (file size cached) ->
+        | 0 => False
+        | size =>
+          remove file output_bin -> ()
+          write bytes output_bin (read bytes cached) -> ()
+          file touched cached
+          (sys chmod output_bin 493) == 0 and (file size output_bin) == size
 
--- After a build that gave 0: the executable is kept as `cached`, written to a name of this
--- process and renamed, and the old files of the folder are removed. The status is given back.
+-- The bytes of a file; 0 when there is none.
+fn :: file size String => Int
+      file size path =  (end facts path 0) ->
+        | Some (size, _) => size
+        | Nothing => 0
+
+-- After a build that gave 0: the executable is kept as `cached`, and the old files of the folder go.
+-- The status is given back.
 fn :: exe cache keep String String Int => Int
       exe cache keep "" _ status =  status
       exe cache keep cached output_bin 0 =
-        shell exec ("d=\"$(dirname \"" + cached + "\")\"; mkdir -p \"$d\" && cp -f \"" + output_bin + "\" \"" + cached + ".tmp$$\" 2> /dev/null && mv -f \"" + cached + ".tmp$$\" \"" + cached + "\"; find \"$d\" -type f -mmin +2880 -delete 2> /dev/null; if [ \"$(du -sm \"$d\" 2> /dev/null | cut -f1)\" -gt 2048 ]; then find \"$d\" -type f -mmin +120 -delete 2> /dev/null; fi") -> ()
+        folder = link folder cached
+        file put away output_bin folder cached
+        old files pruned folder
         0
       exe cache keep _ _ status =  status

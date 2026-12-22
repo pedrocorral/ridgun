@@ -5,21 +5,26 @@
 -- address written into its place. It is the only place where an address is computed. A name two
 -- objects define, a name no object defines and an address that does not fit its place are said,
 -- each naming what it is; the image is then not made.
--- The image is one segment that may be read, written and run, laid out as the script of `ld` the
--- build by LLVM uses lays it out, so a program is the same image whichever generator made its code.
--- @implements FR-COMP-043, FR-COMP-047
+-- The image is cut into the parts of an executable (`load parts`), each from a page of its own, as
+-- the script of `ld` the build by LLVM uses cuts it, so a program is the same image whichever
+-- generator made its code.
+-- @implements FR-COMP-043, FR-COMP-047, FR-COMP-049
 -- ============================================================
 
 module :: link
 
 import common.map
 import common.compose
+import common.target
 import back.gen.object
 
 -- The image of a program: the address its first byte is loaded at, the bytes left at its head for
--- the headers of the file, the bytes after them, the bytes it takes in memory (its zeros after its
--- bytes), and the address it starts at.
-type Image = img_load: Int, img_head: Int, img_bytes: [Int], img_memory: Int, img_entry: Int
+-- the headers of the file, the bytes after them, its parts, and the address it starts at.
+type Image = img_load: Int, img_head: Int, img_bytes: [Int], img_parts: [ImagePart], img_entry: Int
+
+-- A part of the image: what its pages allow, the address it starts at, the bytes the file holds of
+-- it, and the bytes it takes in memory (its zeros after its bytes).
+type ImagePart = ip_rights: Int, ip_at: Int, ip_bytes: Int, ip_memory: Int
 
 -- What the link gives: the image, or every fault that stops it.
 type Linked = LinkedImage Image | LinkFaults [String]
@@ -27,7 +32,7 @@ type Linked = LinkedImage Image | LinkFaults [String]
 -- A section laid out: the object and the place of the section in it, the section, its address.
 type Placed = pl_object: Int, pl_section: Int, pl_sec: ObjSection, pl_at: Int
 
--- The order of the kinds in the image.
+-- The order of the kinds in the image: that of their parts, the zeros last.
 fn :: kind rank SecKind => Int
       kind rank k =  k ->
         | CodeSec => 0
@@ -53,7 +58,7 @@ fn :: image linked [Object] Int Int String => Linked
         gots = words of names inputs
         objs = inputs :: [Object [ObjSection DataSec 8 (zero bytes (8 * (list len (key map pairs gots))))] [] []]
         order = (int range 0 4 []) fold (acc r => acc :: (sections of rank objs r)) []
-        placed = sections laid order (load + head) []
+        placed = sections laid order CodePart (load + head) []
         at = placed fold (acc p => text map put acc (section key (pl_object p) (pl_section p)) (pl_at p)) MapEmpty
         defs = names of objs at
         doubled = names given twice objs
@@ -70,11 +75,18 @@ fn :: sections of rank [Object] Int => [(Int, (Int, ObjSection))]
 fn :: ranked places Int Object Int => [(Int, (Int, ObjSection))]
       ranked places o ob r =  ((with places (obj_sections ob)) filter (ks => kind rank (os_kind (place item ks)) == r)) map (ks => (o, ks))
 
-fn :: sections laid [(Int, (Int, ObjSection))] Int [Placed] => [Placed]
-      sections laid [] _ acc =  list reverse acc
-      sections laid ((o, (k, s)):rest) next acc =
-        here = aligned up next (os_align s)
-        sections laid rest (here + (section size s)) ([Placed o k s here] :: acc)
+-- Each section after the one before it; the first of a part, on the next page.
+fn :: sections laid [(Int, (Int, ObjSection))] LoadPart Int [Placed] => [Placed]
+      sections laid [] _ _ acc =  list reverse acc
+      sections laid ((o, (k, s)):rest) part next acc =
+        own = part of kind (os_kind s)
+        here = aligned up (part start own part next) (os_align s)
+        sections laid rest own (here + (section size s)) ([Placed o k s here] :: acc)
+
+fn :: part start LoadPart LoadPart Int => Int
+      part start own before next =
+        | own == before => next
+        | otherwise => aligned up next page bytes
 
 -- The address of every name the objects define, how many objects define each, and each name put
 -- in a section its object does not have, said.
@@ -122,10 +134,29 @@ fn :: image of [Object] [Placed] (KeyMap String Int) (KeyMap String Int) GotWord
         filled = placed filter (p => not (is zeros (pl_sec p)))
         patches = (objs written objs at table gw) :: (got written objs at table gw)
         content = image bytes filled (load + head) (patch map patches) []
-        last = placed fold (acc p => max end acc (pl_at p) (section size (pl_sec p))) (load + head)
+        parts = load parts fold (acc p => acc :: (image part placed p load head)) []
         bad = patches fold (acc w => acc :: (patch fault w)) []
         | list len bad > 0 => LinkFaults bad
-        | otherwise => LinkedImage (Image load head content (last - load) start)
+        | otherwise => LinkedImage (Image load head content parts start)
+
+-- A part of the image, when a section that takes memory is in it: from its first section to the end
+-- of its last, the part of the code from the headers of the file, which stand before it.
+fn :: image part [Placed] LoadPart Int Int => [ImagePart]
+      image part placed part load head =  (placed filter (p => (part of kind (os_kind (pl_sec p))) == part and (section size (pl_sec p)) > 0), part) ->
+        | ([], CodePart) => [ImagePart (part rights part) load head head]
+        | ([], ConstantPart) => []
+        | ([], DataPart) => []
+        | (own, CodePart) => [part spanned own part load]
+        | (first:rest, ConstantPart) => [part spanned (first:rest) part (pl_at first)]
+        | (first:rest, DataPart) => [part spanned (first:rest) part (pl_at first)]
+
+fn :: part spanned [Placed] LoadPart Int => ImagePart
+      part spanned own part from =
+        filled = own filter (p => not (is zeros (pl_sec p)))
+        ImagePart (part rights part) from ((placed end filled from) - from) ((placed end own from) - from)
+
+fn :: placed end [Placed] Int => Int
+      placed end ps from =  ps fold (acc p => max end acc (pl_at p) (section size (pl_sec p))) from
 
 fn :: max end Int Int Int => Int
       max end acc at size =
@@ -162,7 +193,7 @@ fn :: objs written [Object] (KeyMap String Int) (KeyMap String Int) GotWords => 
 -- An address: where it goes (P), what it refers to (S), the number added (A); for `GotPc32`, S is
 -- the word that holds the address.
 fn :: reloc written Int (KeyMap String Int) (KeyMap String Int) GotWords ObjReloc => Patch
-      reloc written o at table gw r =  (text map find at (section key o (or_section r)), target address o at table (or_to r), got word place at gw (got key o (or_to r))) ->
+      reloc written o at table gw r =  (text map find at (section key o (or_section r)), reached address o at table (or_to r), got word place at gw (got key o (or_to r))) ->
         | (Nothing, _, _) => PatchFault "object {o} has an address in its section {or_section r}, which it does not have"
         | (_, Nothing, _) => PatchFault "object {o} has an address of a target the image does not have"
         | (Some base, Some s, word) => address patch (base + (or_offset r)) (s + (or_addend r)) (or_addend r) word (or_kind r)
@@ -182,8 +213,8 @@ fn :: fitted patch Int Int Int Int String => Patch
         | v < low or v > high => PatchFault ("{what} at {p} does not fit in 32 bits: {v}")
         | otherwise => PatchAt p (little bytes v 4)
 
-fn :: target address Int (KeyMap String Int) (KeyMap String Int) RelTarget => Maybe Int
-      target address o at table t =  t ->
+fn :: reached address Int (KeyMap String Int) (KeyMap String Int) RelTarget => Maybe Int
+      reached address o at table t =  t ->
         | ToName n => text map find table n
         | ToSection k => text map find at (section key o k)
 
@@ -237,7 +268,7 @@ fn :: got written [Object] (KeyMap String Int) (KeyMap String Int) GotWords => [
       got written objs at table gw =  (with places objs) fold (acc ko => acc :: (((obj_relocs (place item ko)) filter (r => is got reloc r)) map (r => got patch (place index ko) at table gw r))) []
 
 fn :: got patch Int (KeyMap String Int) (KeyMap String Int) GotWords ObjReloc => Patch
-      got patch o at table gw r =  (got word place at gw (got key o (or_to r)), target address o at table (or_to r)) ->
+      got patch o at table gw r =  (got word place at gw (got key o (or_to r)), reached address o at table (or_to r)) ->
         | (Some w, Some v) => PatchAt w (little bytes v 8)
         | otherwise => PatchFault "object {o} reads through a word an address of a target the image does not have"
 

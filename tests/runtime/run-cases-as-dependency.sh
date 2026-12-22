@@ -12,6 +12,10 @@
 #   sh tests/runtime/run-cases-as-dependency.sh              every group
 #   sh tests/runtime/run-cases-as-dependency.sh tensors      some groups
 #   RIDGUNC=/path/to/ridgunc  LOGS=/some/dir
+# A case that times itself, and a limit a header writes (`-- max-ms:`, `-- max-cpu-ms:`, on LLVM;
+# `-- max-rss-mb:`), is measured here too, and the measure kept with its bound and its margin
+# (tests/measures.sh) in MEASURES. A time over its bound is taken again, three runs at most, and the
+# least is judged: other groups run beside this one.
 # A case is taken when it promises an output and has no import, no module of its own, no
 # promised exit status and no libraries. A case whose only function is `main` is left out.
 # Every process has a bound of memory and of time. The work folder is in the cache folder of
@@ -25,19 +29,69 @@ ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
 logs=${LOGS:-$base/cases-as-dependency-logs}
+RIDGUN_MEASURES=${RIDGUN_MEASURES:-$logs/measures.txt}; export RIDGUN_MEASURES
 mkdir -p "$base" "$logs" || exit 1
 tmp=$(mktemp -d "$base/asdep.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 root=$PWD
+# The cases in parts side by side, half as many as RIDGUN_JOBS and three at most (a case builds and
+# runs alone, in a folder of its own part); each part says its failures and its counts, added here.
+parts=$(( ${RIDGUN_JOBS:-4} / 2 )); [ "$parts" -ge 1 ] || parts=1; [ "$parts" -le 3 ] || parts=3
+if [ -z "${PART:-}" ]; then
+  : > "$RIDGUN_MEASURES"; : > "$logs/left-out.txt"; k=0
+  while [ "$k" -lt "$parts" ]; do PART=$k PARTS=$parts LOGS=$logs sh "$0" "$@" > "$tmp/part.$k" 2>&1 & k=$((k + 1)); done
+  wait
+  cat "$tmp"/part.* | grep -v '^part: '
+  echo "left out, by reason (names: $logs/left-out.txt):"
+  cut -d'|' -f1 "$logs/left-out.txt" | sort | uniq -c | sort -rn
+  echo "timed cases and limits measured: $(wc -l < "$RIDGUN_MEASURES") lines in $RIDGUN_MEASURES"
+  ended=$(cat "$tmp"/part.* | grep -c '^part: ')
+  [ "$ended" -eq "$parts" ] || echo "FAIL  $((parts - ended)) of $parts parts did not reach their end"
+  cat "$tmp"/part.* | awk -v l="$logs" '/^part: /{ p += $2; f += $3; s += $4 } END { printf "%d cases hold as a dependency, %d fail, %d left out (logs: %s)\n", p, f, s, l; exit f > 0 }' && [ "$ended" -eq "$parts" ]
+  exit $?
+fi
+n=0
 if [ $# -eq 0 ]; then set -- $(ls tests/cases); fi
-passed=0; failed=0; skipped=0
+passed=0; failed=0; skipped=0; reasons=$tmp/reasons; : > "$reasons"
+# A case left out, with its reason: the count of each is said at the end, and the names are in LOGS.
+left_out() { skipped=$((skipped + 1)); echo "$1|$name" >> "$reasons"; }
+# Why the header or the first lines of a case leave it out: the first that holds.
+why_not() {
+  if grep -q '^-- expect-build-error' "$1"; then echo "must not build (run-build-errors.sh runs it)"
+  elif grep -q '^-- expect-exit' "$1"; then echo "promises an exit status"
+  elif grep -q '^-- uses-libs' "$1"; then echo "uses the libraries of the project"
+  elif grep -q '^-- kind' "$1"; then echo "is of a kind of its own"
+  elif grep -q '^import ' "$1"; then echo "has an import"
+  elif grep -q '^module ::' "$1"; then echo "has a module of its own"
+  elif grep -q '^export ' "$1"; then echo "has an export"
+  elif ! grep -q '^-- expect-output:' "$1"; then echo "promises no output"
+  fi
+}
+# One run of the program: its output in got, its status in st, its wall time, CPU and peak memory.
+run_once() {
+  t0=$(date +%s%N)
+  RIDGUN_CASE="$name (as a dependency)" bash "$root/tests/run_case.sh" "$w" 30 "$w/got" "$w/time" "$w/rss" ./prog; st=$?
+  ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+  read -r u s < "$w/time"; cpu=$((u + s)); read -r rss < "$w/rss"
+}
+least() { if [ "$1" -lt "$2" ]; then echo "$1"; else echo "$2"; fi; }
+limit() { sed -n '/^[^-]/q; s/^-- '"$1"': *\([0-9]*\).*/\1/p' "$src" | head -1; }
+# The limits of the header held to what was measured: sets `over` to what is past its bound.
+limits_held() {
+  over=
+  if [ -z "$tflag" ]; then
+    if [ -n "$max_ms" ]; then sh "$root/tests/measures.sh" limit "$name (as a dependency)" "wall time" "$ms" "$max_ms" ms; [ "$ms" -le "$max_ms" ] || over="$over took $ms ms, limit $max_ms ms;"; fi
+    if [ -n "$max_cpu" ]; then sh "$root/tests/measures.sh" limit "$name (as a dependency)" "CPU" "$cpu" "$max_cpu" ms; [ "$cpu" -le "$max_cpu" ] || over="$over used $cpu ms of CPU, limit $max_cpu ms;"; fi
+  fi
+  if [ -n "$max_rss" ]; then sh "$root/tests/measures.sh" limit "$name (as a dependency)" "peak memory" "$rss" $((max_rss * 1024)) KB; [ "$rss" -le $((max_rss * 1024)) ] || over="$over peak memory $rss KB, limit $((max_rss * 1024)) KB;"; fi
+}
 for g in "$@"; do
   for src in "$root"/tests/cases/"$g"/*.ridgun; do
     [ -f "$src" ] || continue
+    n=$((n + 1)); [ $((n % PARTS)) -eq "$PART" ] || continue
     name=$g/$(basename "$src" .ridgun)
-    if ! grep -q '^-- expect-output:' "$src" || grep -q '^-- expect-build-error\|^-- expect-exit\|^-- uses-libs\|^-- kind\|^import \|^module ::\|^export ' "$src"; then
-      skipped=$((skipped + 1)); continue
-    fi
+    why=$(why_not "$src")
+    if [ -n "$why" ]; then left_out "$why"; continue; fi
     # `-- targets: …` (tests/run.ridgun, `named target`): a case runs only on the targets it names;
     # built here by LLVM when it names `llvm` or names none, else by the encoder when it names
     # x86_64-elf, else left out (wasm32 alone is run by tests/run.ridgun --wasm)
@@ -46,7 +100,7 @@ for g in "$@"; do
     case " $targets " in
       "  "|*" llvm "*) ;;
       *" x86_64-elf "*) tflag="--target x86_64-elf" ;;
-      *) skipped=$((skipped + 1)); continue ;;
+      *) left_out "runs only on wasm32"; continue ;;
     esac
     w=$tmp/case; rm -rf "$w"; mkdir -p "$w/.stable/deps" "$w/target"
     # the lines of `main` (from `fn :: main` to the next line that starts in column 1) and the rest
@@ -56,12 +110,12 @@ for g in "$@"; do
       inmain { print > main; next }
       { print > lib }' "$src"
     if [ ! -s "$w/main.txt" ] || ! grep -q '^\(fn\|op\|type\|idem\|arch\) ' "$w/lib.txt" 2> /dev/null; then
-      skipped=$((skipped + 1)); continue
+      left_out "has no function but main"; continue
     fi
     # a mut field is written only by the functions of its module (FR-COMP-037): a `main` that
     # writes one (`s.f = e`) is refused once the type is in another module, as it must be
     if grep -q '^[[:space:]]*[a-z_0-9]*\.[a-z_0-9]* = ' "$w/main.txt"; then
-      skipped=$((skipped + 1)); continue
+      left_out "its main writes a mut field, which only the module of the type may"; continue
     fi
     { echo "module :: caselib"; echo; grep -v '^-- ' "$w/lib.txt"; } > "$w/.stable/deps/caselib.ridgunlib"
     { echo "import caselib"; echo; cat "$w/main.txt"; } > "$w/main.ridgun"
@@ -74,16 +128,22 @@ for g in "$@"; do
       cp "$w/build.log" "$log"
       continue
     fi
-    (cd "$w" && timeout 30 ./prog > got 2>&1); st=$?
-    if cmp -s "$w/want" "$w/got" && [ "$st" -eq 0 ]; then
+    max_ms=$(limit max-ms); max_cpu=$(limit max-cpu-ms); max_rss=$(limit max-rss-mb)
+    run_once; b_ms=$ms; b_cpu=$cpu; b_rss=$rss; tries=1
+    while [ "$tries" -lt 3 ] && { ! cmp -s "$w/want" "$w/got" && grep -q "time ns" "$src" && [ "$st" -eq 0 ] || { [ -n "$max_ms" ] && [ "$b_ms" -gt "$max_ms" ]; } || { [ -n "$max_cpu" ] && [ "$b_cpu" -gt "$max_cpu" ]; }; }; do
+      run_once; tries=$((tries + 1)); b_ms=$(least "$ms" "$b_ms"); b_cpu=$(least "$cpu" "$b_cpu"); [ "$rss" -gt "$b_rss" ] && b_rss=$rss
+    done
+    ms=$b_ms; cpu=$b_cpu; rss=$b_rss; limits_held
+    if cmp -s "$w/want" "$w/got" && [ "$st" -eq 0 ] && [ -z "$over" ]; then
       passed=$((passed + 1))
     else
       failed=$((failed + 1))
-      echo "FAIL  $name: prints another text as a dependency, or ends with status $st (124: the 30 s ran out; over 128: a signal)"
+      echo "FAIL  $name: prints another text as a dependency, or ends with status $st (124: the 30 s ran out; over 128: a signal)${over:+; over its limits:$over}"
       diff "$w/want" "$w/got" | head -8
       { echo "--- status"; echo "$st"; echo "--- want"; cat "$w/want"; echo "--- got (output and errors)"; cat "$w/got"; } > "$log"
     fi
   done
 done
-echo "$passed cases hold as a dependency, $failed fail, $skipped left out (logs: $logs)"
+cat "$reasons" >> "$logs/left-out.txt"
+echo "part: $passed $failed $skipped"
 [ "$failed" -eq 0 ]

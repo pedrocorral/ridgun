@@ -1,0 +1,19 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: a list of tensors whose type writes no sizes, written as an element of a tensor whose elements are lists of tensors of 4 by 4, does not build: the check of a tensor inside a value has no place in the program
+-- source: FR-COMP-031 point 15; docs/compiler/design/05-check.md, Shapes
+-- expect-build-error: has a shape not known here
+
+fn :: loose Tensor[U8] => Tensor[U8]
+      loose t =  t
+
+fn :: corner Tensor[U8 * 4 * 4] => Int
+      corner t =  t_(3, 3)
+
+fn :: main => ()
+      main =
+        h = Tensor[[Tensor[U8 * 4 * 4]] * 2] with [Tensor[U8 * 4 * 4]]
+        h_(0) = [loose Tensor[U8 * 3]]
+        h_(0) ->
+          | (t:_) => echo (corner t)
+          | [] => echo 0

@@ -197,11 +197,8 @@ fn :: slot written SExpr String ([AlternativeSlot], [String]) => [AlternativeSlo
         | Some "_" => ([SlotWild] :: slots, seen)
         | Some w => ([SlotName w] :: slots, seen)
         | Nothing =>
-          k, after = slot number seen (written text q src)
+          k, after = slot number seen (source at src (sx_at q))
           ([SlotOther k (words used [q])] :: slots, after)
-
-fn :: written text SExpr String => String
-      written text q src =  str slice src (span_from (sx_at q)) (span_to (sx_at q))
 
 -- The words written in some parts of S.
 fn :: words used [SExpr] => [String]

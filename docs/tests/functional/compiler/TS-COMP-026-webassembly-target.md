@@ -7,6 +7,9 @@ status: automated
 automated_in:
   - src/test/ridgun/test wasm backend.ridgun
   - src/test/ridgun/test wasm.ridgun
+  - tests/runtime/run-cases-alone.sh
+  - tests/cases/agents/the_step_of_an_agent_runs_when_its_message_arrives_where_there_is_one_thread.ridgun
+  - tests/cases/agents/a_line_of_parallel_work_that_waits_for_another_line_gets_what_it_sends.ridgun
 ---
 # TS-COMP-026 — WebAssembly target (`wasm32`)
 
@@ -27,7 +30,8 @@ FR-COMP-026 writes its criteria as AC1 to AC7 under "Acceptance criteria".
 - FR-COMP-026 AC1 → `test wasm.ridgun` (`test leb128`, `test answer module`).
 - FR-COMP-026 AC2 → `test wasm.ridgun` (`test full module`).
 - FR-COMP-026 AC3 → `test wasm backend.ridgun` (`test wasm runs ints`, `test wasm runs values`). The expected output is written in the suite as the output of the Linux build; the suite does not build the program for Linux to compare. The host is the wasm2c host of `tests/wasm/`, which implements the WASI imports.
-- FR-COMP-026 AC4 → not proven by an automated test of this TS. It is a run of the whole case suite: `./bin/ridgunc run tests/run.ridgun --wasm` (or `FLAGS=--wasm sh tests/run-groups.sh <groups>`). The runner does not run there the cases marked `-- needs-threads`, `-- needs-processes` and `-- needs-network` (11 cases carry the last two since 2026-12-01; before, they ran and failed with `builtin N not available on this target`).
+- FR-COMP-026 AC4 → `tests/runtime/run-cases-alone.sh`, a group of the gate since 2026-12-22: every case of `tests/cases` that builds, on `wasm32` by the test host, must print what it promises and end with its status. Not run there, each counted with its reason: the cases marked `-- needs-threads`, `-- needs-processes`, `-- needs-network` and `-- needs-host-system`, and those whose header names other targets. Until then it was a run by hand (`tests/run.ridgun --wasm`), and an agent whose state or reply was waited for never answered on `wasm32` for the whole of the rewrite with nobody to see it (FINDINGS E617).
+- FR-COMP-026 point 6 → `the_step_of_an_agent_runs_when_its_message_arrives_where_there_is_one_thread` (the step runs before the line after the send, and before a poll) and `a_line_of_parallel_work_that_waits_for_another_line_gets_what_it_sends` (a wait inside a line of `||` for what another line sends, on every target).
 - FR-COMP-026 AC5 → `test wasm backend.ridgun` (`test wasm refuses net`): a program whose function `dial` calls `net connect` is refused for `wasm32` (status 1, no module written) and builds for `x86_64-elf`. The test does not read the message; it names the builtin, the function and the target (`compiler.ridgun`, `net on wasm message`). Up to 1.0.100 the program was built and stopped when it ran.
 - FR-COMP-026 AC6 → not proven by an automated test of this TS. No test builds `ridgunc.wasm` and compares the modules it writes.
 - FR-COMP-026 AC7 → partly: `test wasm backend.ridgun` proves that the `ints` program (Int arithmetic, guards, recursion, a self tail call of 100 000 rounds, Bool patterns, signed division) validates and gives the Linux value. The value is read from what the program prints, not from the result of `ridgun_main`, and no test looks for the export `ridgun_main`.

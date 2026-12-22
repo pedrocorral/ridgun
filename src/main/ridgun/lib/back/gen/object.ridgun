@@ -11,10 +11,19 @@
 module :: object
 
 import common.compose
+import common.target
 
 -- What a section holds: code, data that is only read, data that is written, or n bytes of zeros
 -- that the file does not hold.
 type SecKind = CodeSec | ReadOnlySec | DataSec | ZeroSec Int
+
+-- The part of an executable (`load parts`) each kind of section lies in.
+fn :: part of kind SecKind => LoadPart
+      part of kind k =  k ->
+        | CodeSec => CodePart
+        | ReadOnlySec => ConstantPart
+        | DataSec => DataPart
+        | ZeroSec _ => DataPart
 
 -- A section: its kind, the power of two its start is a multiple of, its bytes (none for zeros).
 type ObjSection = os_kind: SecKind, os_align: Int, os_bytes: [Int]

@@ -1,0 +1,24 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: the same with the tensor inside a list, where nothing can ask its size when the program runs: it does not build
+-- source: FR-COMP-031 point 15; ASSUMPTIONS A195
+-- expect-build-error: has a shape not known here
+
+type Wide = Wide Int
+type Vast = Vast Int
+type Either = Wide | Vast
+
+op :: Wide + Int => [Tensor[U8]]
+      (Wide n) + k =  [loose (Tensor[U8 * 2] with (n + k))]
+
+fn :: loose Tensor[U8] => Tensor[U8]
+      loose t =  t
+
+fn :: last [Tensor[U8 * 3]] => Int
+      last (t:_) =  t_(2)
+      last [] =  0
+
+fn :: main => ()
+      main =
+        f = (x => last (x + 1))
+        echo (f (Wide 1))

@@ -56,5 +56,6 @@ fn :: main => ()
 
 fn :: verdict Int Int Int => ()
       verdict values place _ =
+        echo "measure: in place: {place} ns, yardstick {values} ns, bound {values + 40000000} ns"
         | place <= values + 40000000 => echo "in place: ok"
         | otherwise => echo ("in place: " + (int to str (place / 1000000)) + " ms against " + (int to str (values / 1000000)) + " ms with new names")

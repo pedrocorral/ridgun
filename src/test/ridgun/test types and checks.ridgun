@@ -119,11 +119,11 @@ fn :: refuses String String String String => Int
 
 -- Stage 5 by value: a state with nothing settled, two types written here, and whether two types join.
 fn :: settled none => Solve
-      settled none =  fresh solve no metas (Namer (s => "s") (k => "v") (m => "m"))
+      settled none =  fresh solve [] no metas (Namer (s => "s") (k => "v") (m => "m"))
 
 -- A tensor of four Ints; a read of the tensor in local 1 at letter 1; a function of no locals.
 fn :: four words => Type
-      four words =  TTensor (Sym 9) whole int [DimSize 4]
+      four words =  TTensor (Sym 9) whole int (Ranked [DimSize 4])
 
 fn :: a by letter => TExpr
       a by letter =  TExpr no span 1 whole int (TERead (TExpr no span 2 four words (TELocal (Local 1))) [TAxisKept (RunsAs 1) Nothing] Outside)
@@ -197,7 +197,7 @@ fn :: main => ()
         e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#473 (lit " "E336: the alias takes the two fields of the record"
         e11 = refuses "5" spreadop "two types that must be one: (Int, Int) and Int" "E328: one operand for two parameters"
         e12 = shows "5" spreadok "(call add _ _ (spread (var l0)^7: (Int, Int))^7: (Int, Int))" "E328: a tuple spread over the parameters"
-        e13 = shows "5" tolist "(call tensor to list _[U8, Int] (var l0)^9: Tensor[U8 * 2])^8: [Int]" "E343: the elements of a tensor of bytes read as Int; the local read has the type of its value, whose size is the number written (E502)"
+        e13 = shows "5" tolist "(call tensor to list _[U8, Int] (var l0)^9: Tensor[U8 * 2])^8: [Int]" "E343: the elements of a tensor of bytes read as Int; the local read keeps the shape it is known to have where a tensor of any rank is asked (E514)"
         e14 = shows "5" tolist "(call tensor to list _[Real, Real] (var l1)^11: Tensor[Real * 2])^10: [Real]" "E343: the elements of a tensor of Reals"
         e15 = shows "5" (case text "adts/a_union_holds_the_values_of_its_member_types") "(arm (ChanErr (Timeout (Timeout ): Timeout): ChanErr): AppErr =>" "E348: a pattern of a member inside the constructors of the members"
         e16 = clean "5" (case text "alternatives/alternatives_in_parentheses_are_a_function") "E355: alternatives in parentheses"
@@ -293,12 +293,12 @@ fn :: main => ()
         e106 = refuses "6s" (case text "strict/a_dropped_value_needs_a_mark_in_strict_mode") "drops the value it gives (String): write `-> ()` after the call to say so" "strict: a value dropped"
         e107 = check (joins whole int whole int) "stage 5, by value: two applications of one type join (joined)"
         e108 = check (not (joins whole int truth)) "two types of different heads do not join"
-        e109 = check (joins (TTensor (Sym 9) whole int [DimSize 4]) (TTensor (Sym 9) whole int [])) "a tensor type that writes no sizes joins one that writes them"
-        e110 = check (not (joins (TTensor (Sym 9) whole int [DimSize 4]) (TTensor (Sym 9) whole int [DimSize 5]))) "two sizes that differ do not join"
+        e109 = check (joins (TTensor (Sym 9) whole int (Ranked [DimSize 4])) (TTensor (Sym 9) whole int AnyRank)) "a tensor type that writes no sizes joins one that writes them"
+        e110 = check (not (joins (TTensor (Sym 9) whole int (Ranked [DimSize 4])) (TTensor (Sym 9) whole int (Ranked [DimSize 5])))) "two sizes that differ do not join"
         e111 = check (type head TError == NoHead) "the type of an error has no head (type head)"
-        e112 = check (written rank (TTensor (Sym 9) whole int [DimSize 2, DimSize 3]) == 2) "stage 6, by value: the rank a tensor type writes (written rank)"
-        e113 = check (written rank (TTensor (Sym 9) whole int [DimSize 2, DimRun]) == 0) "a tensor whose size is known only at run time writes no rank"
-        e114 = check ((named value (TCon (Sym 1) [])) and not (named value (TTensor (Sym 1) (TCon (Sym 1) []) [])) and not (named value TError) and not (named value (TVar 0))) "stage 6, by value: a named type is a number for `whole fault`; a tensor, an error and a type variable are not (named value)"
+        e112 = check (written rank (TTensor (Sym 9) whole int (Ranked [DimSize 2, DimSize 3])) == 2) "stage 6, by value: the rank a tensor type writes (written rank)"
+        e113 = check (written rank (TTensor (Sym 9) whole int (Ranked [DimSize 2, DimRun])) == 2) "a tensor with a size known only at run time writes its rank"
+        e114 = check ((named value (TCon (Sym 1) [])) and not (named value (TTensor (Sym 1) (TCon (Sym 1) []) AnyRank)) and not (named value TError) and not (named value (TVar 0))) "stage 6, by value: a named type is a number for `whole fault`; a tensor, an error and a type variable are not (named value)"
         e115 = check (str contains (form note settled none (TFun [whole int, whole int] whole int) (TFun [TTuple [whole int, whole int]] whole int)) "use '((a b) => ...)' to destructure a tuple") "stage 6, by value: a function of two values against one of a tuple has the note of the two forms of a lambda (form note)"
         e116 = check ((form note settled none (TFun [whole int] whole int) (TFun [whole int] whole int)) == "" and (form note settled none (TFun [whole int, whole int] whole int) (TFun [whole int, whole int, whole int] whole int)) == "") "stage 6, by value: two functions of one arity, or of two arities above one, have no note (form note)"
         e117 = check (whole alone (TExpr no span 5 four words (TELocal (Local 1)))) "stage 6, by value: a tensor named whole is a whole operand (whole operand)"
@@ -339,6 +339,10 @@ fn :: main => ()
         e142 = refuses "5" argwrong "Tensor[Int * 4]" "the axis `arg` marks beside a range and a fixed place is of the size of that axis"
         wrongtypes = ["3 as Foo", "Tensor[Foo * 3]", "Tensor[1,2,3]"] map (w => "fn :: main => ()\n      main =\n        t = {w}\n        echo t\n")
         e143 = check ((wrongtypes map (w => list len (said of (stage of "5" w)))) == [1, 1, 1]) "a type written in error in an expression is said once, at the type, and no internal error follows it (`error places`)"
-        fails = e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
+        rankless = "fn :: loose Tensor[U8] => Tensor[U8]\n      loose t =  t\n\n"
+        e144 = refuses "5" (rankless + "fn :: corner (Int => Tensor[U8 * 4 * 4]) => Int\n      corner f =\n        t = f 1\n        t_(3, 3)\n\nfn :: main => ()\n      main =  echo (corner (i => loose Tensor[U8 * i]))\n") "a tensor inside this value ((Int => Tensor[U8]))" "a function that gives a tensor of no rank known, where one of a written rank is wanted (E592, kept shapes)"
+        e145 = refuses "5" (rankless + "fn :: given [Tensor[U8]] => [Tensor[U8 * 4]]\n      given ts =  ts\n\nfn :: main => ()\n      main =  echo (list len (given []))\n") "a tensor inside this value ([Tensor[U8]])" "a list reached through a local waits until its own type is known (E592, part untold)"
+        e146 = clean "5" (rankless + "fn :: total [Tensor[U8 * 4]] Int => Int\n      total [] n =  n\n      total (t:ts) n =  total ts (n + t_(3))\n\nfn :: main => ()\n      main =\n        xs = []\n        ys = [1, 2] map (k => Tensor[U8 * 4] with k)\n        a = loose Tensor[U8 * 4]\n        echo (total xs 0) (total ys 0) (total [Tensor[U8 * 4]] 0) (a_(0))\n") "an empty list, a list a map makes and one written, whose shapes are told"
+        fails = e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
         | fails == 0 => echo "[PASS] test types and checks"
         | otherwise => echo "[FAIL] test types and checks: {fails}"

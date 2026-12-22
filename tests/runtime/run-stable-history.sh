@@ -23,6 +23,9 @@ stable=${STABLE:-$PWD/bin/stable}
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $stable in /*) ;; *) stable=$PWD/$stable ;; esac
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
+# A group that cannot run is "not run", never a pass: status 77, and its last line says why and how many
+# checks nobody made.
+if [ ! -x "$stable" ]; then echo "not run: there is no stable to ask, $(grep -c 'then ok "' "$0") checks"; exit 77; fi
 command -v script > /dev/null 2>&1 || { echo "FAIL  history: 'script' (util-linux) is needed to make a terminal"; exit 1; }
 base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
 mkdir -p "$base" || exit 1

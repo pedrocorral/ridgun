@@ -1,0 +1,25 @@
+-- @tests TS-COMP-031
+-- aspect: result, context
+-- case: the operator of `x + 1` is chosen when the type of x is known, after the place that wants three elements has been read: the tensor it gives has two, and the program stops there
+-- source: FR-COMP-031 point 15; ASSUMPTIONS A195
+-- expect-exit: 1
+-- expect-output:
+--   runtime error: element-wise expression: the shapes differ
+
+type Wide = Wide Int
+type Vast = Vast Int
+type Either = Wide | Vast
+
+op :: Wide + Int => Tensor[U8]
+      (Wide n) + k =  loose (Tensor[U8 * 2] with (n + k))
+
+fn :: loose Tensor[U8] => Tensor[U8]
+      loose t =  t
+
+fn :: last Tensor[U8 * 3] => Int
+      last t =  t_(2)
+
+fn :: main => ()
+      main =
+        f = (x => last (x + 1))
+        echo (f (Wide 1))

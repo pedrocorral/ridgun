@@ -36,6 +36,7 @@ failed=0
 ok() { echo "ok    types: $1"; }
 bad() { echo "FAIL  types: $1"; failed=1; }
 . "$repo/tests/runtime/growth.sh"
+. "$repo/tests/runtime/every-case.sh"
 
 # dumped <file>: T and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 2000000; timeout 30 "$ridgunc" dump --stage 5 "$1" 2>&1; echo "rc=$?"); }
@@ -148,15 +149,7 @@ refused "a one-character text where a Char tensor is filled, then a longer one" 
 ' 'two types that must be one: String and Char' 1
 
 # neighbours: every case that builds.
-n=0; faults=""
-for f in tests/cases/*/*.ridgun; do
-  grep -q 'expect-build-error' "$f" && continue
-  grep -q "^$f	" tests/runtime/declare-decided.txt && continue
-  n=$((n + 1))
-  out=$(dumped "$f" | grep -v '^fn ')
-  echo "$out" | tail -1 | grep -qx 'rc=0' || faults="$faults
-$f: $(echo "$out" | head -2 | cut -c1-300)"
-done
+every_case 2000000 5 '^fn ' builds
 if [ -z "$faults" ]; then ok "the $n cases that build give no diagnostic at stage 5"; else bad "cases with a diagnostic at stage 5:$faults"; fi
 
 # speed and memory

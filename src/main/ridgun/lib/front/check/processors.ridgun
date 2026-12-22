@@ -64,7 +64,7 @@ fn :: signature faults Signed (Sym => String) Groups TFn Decl => [Diag]
 -- 1 to 64 elements.
 fn :: is operand Groups Type => Bool
       is operand gs (TCon s []) =  (groups_int gs) == (Some s)
-      is operand gs (TTensor _ e ds) =  is group element gs e and is group shape ds
+      is operand gs (TTensor _ e sh) =  is group element gs e and is group shape (shape dims sh)
       is operand _ _ =  False
 
 fn :: is group shape [Dim] => Bool
@@ -74,13 +74,13 @@ fn :: is group shape [Dim] => Bool
 
 -- A result: a group, or several side by side.
 fn :: is result Groups Type => Bool
-      is result gs (TTensor _ e ((DimSize n):[])) =  is group element gs e and n >= 1 and n <= group most
+      is result gs (TTensor _ e (Ranked ((DimSize n):[]))) =  is group element gs e and n >= 1 and n <= group most
       is result gs (TTuple ts) =  ts != [] and list every ts (t => is result gs t)
       is result _ _ =  False
 
 -- The bytes of a group: a tensor of one axis of a word of groups.
 fn :: group bytes Groups Type => Maybe Int
-      group bytes gs (TTensor c e ((DimSize n):[])) =  (lane bits gs (TTensor c e [])) ->
+      group bytes gs (TTensor c e (Ranked ((DimSize n):[]))) =  (lane bits gs (TTensor c e AnyRank)) ->
         | Some b => Some ((b * n) / 8)
         | Nothing => Nothing
       group bytes _ _ =  Nothing

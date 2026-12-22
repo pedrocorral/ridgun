@@ -394,10 +394,14 @@ fn :: led said Decl String => Diag
 -- ── The names a nearer tier hides ─────────────────────────────
 
 -- The trie of the names a section reads: the templates of the program as its scope sees them, but
--- the names a nearer tier hides (`hidden in group`), given the names several modules declare
--- (`shared names`, found once for the program).
-fn :: section trie Templates [[Placed]] Scope => Trie
-      section trie t groups s =  (trie for t s Nothing) with trie_hidden = groups fold (acc g => hidden in group (scope_tiers s) acc g) MapEmpty
+-- the names a nearer tier hides, given those several modules declare (`shared by module`, found once
+-- for the program). A section reads the shared names of the modules it sees and of no other, so the
+-- time of all sections grows with what each sees, not with the modules that declare one name.
+fn :: section trie Templates (KeyMap Int [SharedName]) Scope => Trie
+      section trie t shared s =
+        seen = flat ((key map pairs (scope_tiers s)) map (mt => ranked names shared mt))
+        near = seen fold (acc x => nearest put acc x) MapEmpty
+        (trie for t s Nothing) with trie_hidden = seen fold (acc x => farther put acc near x) MapEmpty
 
 -- The symbols of a group a nearer tier of the scope hides: a body sees a name in the first tier that
 -- has it (ADR-0031 rule 1), whatever template each tier gives it. A module that declares its own
@@ -405,29 +409,23 @@ fn :: section trie Templates [[Placed]] Scope => Trie
 -- rule 7, FR-COMP-045 point 7); a function `ask _ _` of the program is called where the agent form
 -- `ask` of the grammar would be read (ADR-0033 point 2). The templates of one tier stay readings of
 -- one rank (04, reading one row, point 3).
-fn :: hidden in group (KeyMap Int Tier) (KeyMap Int Bool) [Placed] => KeyMap Int Bool
-      hidden in group tiers acc g =
-        ranked = g map (p => (placed_sym p, module rank tiers (placed_module p)))
-        near = ranked fold (m x => nearer m x) Nothing
-        ranked fold (a x => farther put a near x) acc
+type RankedName = rkn_name: SharedName, rkn_rank: Int
 
-fn :: module rank (KeyMap Int Tier) Sym => Maybe Int
-      module rank tiers m =  (key map find tiers (sym number m)) ->
-        | Some tier => Some (tier rank tier)
-        | Nothing => Nothing
+fn :: ranked names (KeyMap Int [SharedName]) (Int, Tier) => [RankedName]
+      ranked names shared (m, tier) =  (key map group shared m) map (x => RankedName x (tier rank tier))
 
-fn :: nearer (Maybe Int) (Sym, Maybe Int) => Maybe Int
-      nearer (Some a) (_, Some b) =
-        | b < a => Some b
-        | otherwise => Some a
-      nearer Nothing (_, b) =  b
-      nearer a (_, Nothing) =  a
+-- The nearest rank a group has among the modules seen.
+fn :: nearest put (KeyMap Int Int) RankedName => KeyMap Int Int
+      nearest put acc x =  (key map find acc (shn_group (rkn_name x))) ->
+        | Some a and a <= (rkn_rank x) => acc
+        | Some _ => key map put acc (shn_group (rkn_name x)) (rkn_rank x)
+        | Nothing => key map put acc (shn_group (rkn_name x)) (rkn_rank x)
 
-fn :: farther put (KeyMap Int Bool) (Maybe Int) (Sym, Maybe Int) => KeyMap Int Bool
-      farther put a (Some near) (s, Some k) =
-        | k > near => key map put a (sym number s) True
-        | otherwise => a
-      farther put a _ _ =  a
+fn :: farther put (KeyMap Int Bool) (KeyMap Int Int) RankedName => KeyMap Int Bool
+      farther put acc near x =  (key map find near (shn_group (rkn_name x))) ->
+        | Some a and a < (rkn_rank x) => key map put acc (sym number (shn_sym (rkn_name x))) True
+        | Some _ => acc
+        | Nothing => acc
 
 -- ── Asking a scope ────────────────────────────────────────────
 

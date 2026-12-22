@@ -1,0 +1,20 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: a closure that captured a mut record is written as an element of a tensor of functions; what is read from the tensor is refused by `||map`
+-- source: FR-COMP-037 "The safety rule" 2, 4 and 5
+-- expect-build-error: '||map' cannot take 'g' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: main => ()
+      main =
+        c = Counter 0 "a"
+        t = Tensor[(Int => Int) * 2] with (x => x)
+        t_(1) = (x => x + (bump c))
+        g = t_(1)
+        echo ([1, 2] ||map g)

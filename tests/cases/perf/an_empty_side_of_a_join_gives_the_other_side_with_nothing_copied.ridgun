@@ -38,6 +38,7 @@ fn :: smaller Int Int => Int
 
 fn :: verdict String Int Int => String
       verdict what got bound =
+        echo "measure: {what}: {got} ns, yardstick {bound / 6} ns, bound {bound} ns"
         | got >= 0 and got <= bound => "{what}: ok"
         | otherwise => "{what}: {got} ns against {bound}"
 

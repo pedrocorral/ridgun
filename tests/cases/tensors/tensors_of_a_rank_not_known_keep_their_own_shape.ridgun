@@ -1,0 +1,90 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, neighbours
+-- case: a type that writes no sizes says nothing of the axes, and nothing is taken from another: such tensors beside ones of a written rank in the arms of a choice, in an operation on elements, in a map, given to a function that writes the rank (checked there), in a list whose type writes none, read by one and by two indices, matched by rank
+-- source: FR-COMP-031 point 15; docs/compiler/design/05-check.md, Shapes; FINDINGS E514, E505
+-- expect-output:
+--   4 9
+--   11 12 13 14
+--   7
+--   10
+--   2 3 4 5
+--   30
+--   3 0
+--   one 4
+--   two 3 3
+--   another
+--   [1, 2, 3, 4]
+--   16
+--   1 4 9 16
+
+fn :: loose Tensor[U8] => Tensor[U8]
+      loose t =  t
+
+fn :: chosen Bool Tensor[U8] Tensor[U8 * 3 * 3] => Tensor[U8]
+      chosen b t m =
+        | b => t
+        | otherwise => m
+
+fn :: added Tensor[U8] Tensor[U8 * 4] => Tensor[U8 * 4]
+      added a b =
+        s_i = a_i + b_i
+        s
+
+fn :: sum of four Tensor[U8 * 4] => Int
+      sum of four t =  t_(0) + t_(1) + t_(2) + t_(3)
+
+fn :: longest [Tensor[U8]] Int => Int
+      longest [] n =  n
+      longest (t:ts) n =  (list len (tensor to list t)) ->
+        | k and k > n => longest ts k
+        | otherwise => longest ts n
+
+fn :: shown Tensor[U8] => String
+      shown Tensor[U8 * n] =  "one {n}"
+      shown Tensor[U8 * n * m] =  "two {n} {m}"
+      shown _ =  "another"
+
+fn :: counted Int Tensor[U8] => Tensor[U8]
+      counted n t =
+        | n <= 0 => t
+        | otherwise =>
+          u_i = t_i + 1
+          counted (n - 1) u
+
+fn :: square => Tensor[U8 * 3 * 3]
+      square =
+        m = Tensor[U8 * 3 * 3]
+        filled m 0
+        m
+
+fn :: filled Tensor[U8 * 3 * 3] Int => ()
+      filled m k =
+        | k == 9 => ()
+        | otherwise =>
+          m_(k / 3, k % 3) = k + 1
+          filled m (k + 1)
+
+fn :: main => ()
+      main =
+        four = tensor u8 from list [1, 2, 3, 4]
+        nine = square
+        a = chosen True four nine
+        b = chosen False four nine
+        echo a_(3) b_(2, 2)
+        s = added four (Tensor[U8 * 4] with 10)
+        echo s_(0) s_(1) s_(2) s_(3)
+        l = loose nine
+        echo l_(2, 0)
+        echo (sum of four four)
+        up_i = four_i + 1
+        echo up_(0) up_(1) up_(2) up_(3)
+        c_i = four_i * four_i
+        echo (sum of four c)
+        echo (longest [tensor u8 from list [1, 2], loose (tensor u8 from list [1, 2, 3])] 0) (longest [] 0)
+        echo (shown four)
+        echo (shown nine)
+        echo (shown Tensor[U8 * 1 * 2 * 3])
+        echo ([0, 1, 2, 3] map (k => four_(k)))
+        z = counted 12 four
+        echo z_(3)
+        echo c_(0) c_(1) c_(2) c_(3)

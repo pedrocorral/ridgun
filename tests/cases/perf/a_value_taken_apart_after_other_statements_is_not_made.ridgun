@@ -1,0 +1,132 @@
+-- @tests TS-COMP-070
+-- aspect: result, speed, memory, neighbours
+-- case: a value a function opened in place builds on some of its ways out, taken apart by its caller after other statements, after another choice, or in two places, is not made: the join is given the number of its constructor and its parts. A `Maybe`, a type of three constructors whose parts share places, a record. Neighbours, where the result must stay right: a way that gives a value already there, a text among the parts, a value also kept whole
+-- source: FR-COMP-047 point 5; docs/compiler/FINDINGS.md E60, E590
+-- expect-output:
+--   125750
+--   127750
+--   625250
+--   626250
+--   376750
+--   2223
+--   397
+-- max-ms: 3000
+-- max-rss-mb: 100
+
+type Cut = cut_at: Int, cut_by: Int
+
+type Shape = Dot | Line Int | Box Int Int | Word String Int
+
+type Tag = Named String | Bare
+
+fn :: half Int => Maybe Int
+      half n =
+        | n % 2 == 0 => Some (n / 2)
+        | otherwise => Nothing
+
+fn :: turned Int => Int
+      turned n =
+        | n <= 0 => 0
+        | n > 1000000 => turned (n - 1000000)
+        | otherwise => n
+
+fn :: after a call Int Int => Int
+      after a call 0 acc =  acc
+      after a call n acc =
+        m = half n
+        k = turned n
+        m ->
+          | Some h => after a call (n - 1) (acc + h + (k - n))
+          | Nothing => after a call (n - 1) (acc + 1)
+
+fn :: after a choice Int Int => Int
+      after a choice 0 acc =  acc
+      after a choice n acc =
+        m = half n
+        extra =
+          | n % 100 == 0 => 200
+          | otherwise => 0
+        m ->
+          | Some h => after a choice (n - 1) (acc + h + extra)
+          | Nothing => after a choice (n - 1) (acc + 1 + extra)
+
+fn :: cut Int => Cut
+      cut n =
+        | n % 2 == 0 => Cut (n / 2) 1
+        | otherwise => Cut n 2
+
+fn :: cuts Int Int => Int
+      cuts 0 acc =  acc
+      cuts n acc =
+        c = cut n
+        k = turned n
+        cuts (n - 1) (acc + (cut_at c) * (cut_by c) + (k - n))
+
+fn :: twice looked Int Int => Int
+      twice looked 0 acc =  acc
+      twice looked n acc =
+        c = half n
+        k = turned n
+        first = c ->
+          | Some h => h * (cut_by (Cut k 2)) / 2
+          | Nothing => k * 2
+        second = c ->
+          | Some _ => 0
+          | Nothing => 2
+        twice looked (n - 1) (acc + first + second)
+
+fn :: pick Int (Maybe Int) => Maybe Int
+      pick n kept =
+        | n % 4 == 0 => kept
+        | otherwise => Some n
+
+fn :: picks Int (Maybe Int) Int => Int
+      picks 0 _ acc =  acc
+      picks n kept acc =
+        p = pick n kept
+        k = turned n
+        p ->
+          | Some h => picks (n - 1) kept (acc + h + (k - n))
+          | Nothing => picks (n - 1) kept (acc + 1000)
+
+fn :: shape of Int => Shape
+      shape of n =  (n % 4) ->
+        | 0 => Dot
+        | 1 => Line n
+        | 2 => Box 1 2
+        | otherwise => Word "w{n}" 1
+
+fn :: shapes Int Int => Int
+      shapes 0 acc =  acc
+      shapes n acc =
+        s = shape of n
+        k = turned n
+        s ->
+          | Dot => shapes (n - 1) (acc + 1)
+          | Line a => shapes (n - 1) (acc + a + 1 - k)
+          | Box a b => shapes (n - 1) (acc + a * b)
+          | Word t a => shapes (n - 1) (acc + (str len t) + a)
+
+fn :: tag of Int => Tag
+      tag of n =
+        | n % 2 == 0 => Named "even {n}"
+        | otherwise => Bare
+
+fn :: tags Int [Tag] Int => Int
+      tags 0 kept acc =  acc + (list len kept)
+      tags n kept acc =
+        t = tag of n
+        k = turned n
+        t ->
+          | Named s => tags (n - 1) ([t] :: kept) (acc + (str len s) + (k - n))
+          | Bare => tags (n - 1) kept acc
+
+fn :: main => ()
+      main =
+        echo (after a call 1000 0)
+        echo (after a choice 1000 0)
+        echo (cuts 1000 0)
+        echo (twice looked 1000 0)
+        echo (picks 1000 (Some 7) 0)
+        echo (shapes 1000 0)
+        echo (tags 100 [] 0)

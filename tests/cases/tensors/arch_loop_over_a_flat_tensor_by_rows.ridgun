@@ -79,5 +79,6 @@ fn :: main => ()
 
 fn :: verdict Int Int Int => ()
       verdict table flat n =
+        echo "measure: flat rows: {flat} ns, yardstick {table} ns, bound {table + (table / 2) + 40000000} ns"
         | n == 40000 and flat <= table + (table / 2) + 40000000 => echo "flat rows: ok"
         | otherwise => echo ("flat rows: " + (int to str (flat / 1000000)) + " ms against " + (int to str (table / 1000000)) + " ms with a table of two dimensions")

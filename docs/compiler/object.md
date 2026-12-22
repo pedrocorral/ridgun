@@ -2,22 +2,23 @@
 
 The object (07): a section (kind, alignment, bytes), a symbol (name, section, offset), a relocation (section, offset, kind, target, number to add). Stage 10 gives it (`generate : L, Target => Object`, 02), so its model is in `back/gen/object`: stage 11 reads it from there and no stage imports a folder to its right (STONE law 2; E417). `back/out/relocatable` is the reader of an ELF64 relocatable object of x86-64, the object of the runtime: the sections loaded with the program are kept, the unwind tables and notes left, a symbol of a kind it does not read and a relocation of a kind the link does not write are refused with their fault. The kinds of relocation read: 1 (64 bits), 2 and 4 (32 bits from the place after them), 9, 41 and 42 (32 bits from the place after them to a word that holds the address), 10 and 11 (32 bits without and with sign).
 
-## `lib/back/gen/object.ridgun` (62 lines)
+## `lib/back/gen/object.ridgun` (71 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `SecKind` | 17 | What a section holds: code, data that is only read, data that is written, or n bytes of zeros that the file does not hold. |
-| type `ObjSection` | 20 | A section: its kind, the power of two its start is a multiple of, its bytes (none for zeros). |
-| type `ObjSymbol` | 24 | A name the object defines: its text, its section (by place in the object) and the bytes after the start of the section. |
-| type `RelTarget` | 28 | What an address in a section refers to: a name some object defines, or a place in a section of the same object (a name the object keeps to itself). |
-| type `RelKind` | 33 | How the address is written: 32 bits, from the place after it (`Pc32`); 64 bits; 32 bits that read as a number without sign; 32 bits that read as a signed number; 32 bits from the place after it to a word that holds the address (`GotPc32`: the link makes the word, one for each target). |
-| type `ObjReloc` | 36 | A place in a section where an address goes, and the number added to it. |
-| type `Object` | 39 | An object: its sections, the names it defines, the addresses the link writes into it. |
-| type `ObjectRead` | 43 | An object made or read, or what could not be made or what its file holds that the link cannot take, each said. |
-| `little at` | 49 | The number of the n bytes at a place, least significant first; eight bytes wrap as a word does. Every read is inside a range the reader checked against the length of the file first. |
-| `little bytes` | 53 | The bytes of a number, least significant first. |
-| `aligned up` | 57 | A number up to the next multiple of a power of two. |
-| `list concat` | 61 | The bytes of chunks, one after another. |
+| type `SecKind` | 18 | What a section holds: code, data that is only read, data that is written, or n bytes of zeros that the file does not hold. |
+| `part of kind` | 21 | The part of an executable (`load parts`) each kind of section lies in. |
+| type `ObjSection` | 29 | A section: its kind, the power of two its start is a multiple of, its bytes (none for zeros). |
+| type `ObjSymbol` | 33 | A name the object defines: its text, its section (by place in the object) and the bytes after the start of the section. |
+| type `RelTarget` | 37 | What an address in a section refers to: a name some object defines, or a place in a section of the same object (a name the object keeps to itself). |
+| type `RelKind` | 42 | How the address is written: 32 bits, from the place after it (`Pc32`); 64 bits; 32 bits that read as a number without sign; 32 bits that read as a signed number; 32 bits from the place after it to a word that holds the address (`GotPc32`: the link makes the word, one for each target). |
+| type `ObjReloc` | 45 | A place in a section where an address goes, and the number added to it. |
+| type `Object` | 48 | An object: its sections, the names it defines, the addresses the link writes into it. |
+| type `ObjectRead` | 52 | An object made or read, or what could not be made or what its file holds that the link cannot take, each said. |
+| `little at` | 58 | The number of the n bytes at a place, least significant first; eight bytes wrap as a word does. Every read is inside a range the reader checked against the length of the file first. |
+| `little bytes` | 62 | The bytes of a number, least significant first. |
+| `aligned up` | 66 | A number up to the next multiple of a power of two. |
+| `list concat` | 70 | The bytes of chunks, one after another. |
 
 ## `lib/back/out/relocatable.ridgun` (286 lines)
 

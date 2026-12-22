@@ -297,7 +297,7 @@ fn :: build in folder String Toolchain [String] String String => Int
         status = objects linked tc dir objs out
         phase time "link" t1 timing.now
         work removed dir
-        objects pruned cache
+        old files pruned cache
         status
 
 fn :: objects linked Toolchain String [String] String => Int

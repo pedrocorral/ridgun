@@ -1,0 +1,22 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: a line of `||` that calls a closure which captured a mut record does not build
+-- source: FR-COMP-037 "The safety rule" 2, 4 and 5
+-- expect-build-error: a '||' branch cannot take 'g' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: both (Counter) => Int
+      both c =
+        g = (x => x + (bump c))
+        a + b
+          || g 1 -> a
+          || g 2 -> b
+
+fn :: main => ()
+      main =  echo (both (Counter 0 "a"))

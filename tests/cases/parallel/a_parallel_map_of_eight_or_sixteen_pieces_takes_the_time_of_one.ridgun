@@ -30,6 +30,7 @@ fn :: timed [Int] => Int
 
 fn :: said Int Int => String
       said n ms =
+        echo "measure: {n} pieces: {ms * 1000000} ns, yardstick 200000000 ns, bound 300000000 ns"
         | ms * 2 <= 600 => "{n} pieces: in the time of one"
         | otherwise => "{n} pieces: took {ms} ms, where one piece takes 200"
 

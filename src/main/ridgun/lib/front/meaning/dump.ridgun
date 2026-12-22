@@ -121,7 +121,7 @@ fn :: dp Rows NPat [String] => [String]
       dp t (NPat _ (PTuple ps)) acc =  [")"] :: (dps t ps (["(tuple"] :: acc))
       dp t (NPat _ (PCons h r)) acc =  [")"] :: (dp t r ([" : "] :: (dp t h (["("] :: acc))))
       dp t (NPat _ PEmpty) acc =  ["[]"] :: acc
-      dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (numbered (x => row text t x)) (TTensor s e [])] :: (["(shape "] :: acc)))
+      dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (numbered (x => row text t x)) (TTensor s e AnyRank)] :: (["(shape "] :: acc)))
       dp t (NPat _ (PAs (Local l) p)) acc =  dp t p (["l{l}@"] :: acc)
       dp t (NPat _ (PError _)) acc =  ["!"] :: acc
 
@@ -167,6 +167,6 @@ fn :: written row name Decl => String
 -- The form of a tensor made; zeros with the tensor and its element as written, its sizes after it.
 fn :: tensor form text Rows TensorForm => String
       tensor form text t (TensorLiteral s ds) =  "literal " + (row text t s) + "[" + (str join (ds map (d => int to str d)) " * ") + "]"
-      tensor form text t (TensorZeros s e) =  "zeros " + (type as text (numbered (x => row text t x)) (TTensor s e []))
-      tensor form text t (TensorFilled s e) =  "filled " + (type as text (numbered (x => row text t x)) (TTensor s e []))
+      tensor form text t (TensorZeros s e) =  "zeros " + (type as text (numbered (x => row text t x)) (TTensor s e AnyRank))
+      tensor form text t (TensorFilled s e) =  "filled " + (type as text (numbered (x => row text t x)) (TTensor s e AnyRank))
 

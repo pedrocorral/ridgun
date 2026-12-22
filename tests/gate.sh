@@ -10,6 +10,10 @@
 #      its speed (tests/runtime/run-dependents.sh);
 #   5. every acceptance case prints the same when all but `main` is a library in .stable/deps
 #      (tests/runtime/run-cases-as-dependency.sh);
+#      every case, as the program it is, prints the same on the encoder's target and on wasm32, and
+#      those the line above leaves out (an exit status, an import) on LLVM's too
+#      (run-cases-alone.sh; up to 2026-12-22 no line ran them, and a wait of an agent on wasm32
+#      never ended with nobody to see it);
 #      every case that must not build stops with its error (tests/runtime/run-build-errors.sh,
 #      FINDINGS A101: up to 1.1.33 no step of the gate built them);
 #   6. the command line of ridgunc (tests/runtime/run-cli.sh) and the build tool on a new
@@ -17,7 +21,9 @@
 #   7. every `arch ::` case gives its output with the variant of this machine and with the
 #      portable definition (tests/runtime/run-arch-functions.sh). It was only in the long
 #      suites up to 1.0.81, and a failure there was seen after the install. And a wide turn
-#      of a loop over rows runs the `by n` variant (tests/runtime/run-arch-wide-turns.sh).
+#      of a loop over rows runs the `by n` variant (tests/runtime/run-arch-wide-turns.sh). The
+#      variant of each processor is the one that runs (run-arch-variants.sh), and SHA-256 and AES
+#      take at most what FR-COMP-034 AC-2 and AC-4 allow (run-arch-speed.sh).
 #      A function that does one loop and calls itself is taken as that loop done n times,
 #      with new names and with writes in place (tests/runtime/run-repeated-steps.sh).
 #      A million texts and small objects kept stay under the bounds of the step of FR-VM-004
@@ -50,6 +56,8 @@
 #      with no fault of M or of L, and the growth of a program of many choices (FINDINGS E309 to
 #      E317).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
+# The first line says how much of the gate ran: the groups that hold, fail, did not end in their time
+# (rc 124) and could not run (rc 77: the group says why, and how many checks nobody made), by name.
 # Exit status 0 only with GATE-PASS. The gate installs nothing: after GATE-PASS, copy k2 and stable of
 # that folder to bin/ridgunc and bin/stable and commit them (`git add -f`: bin/ is in .gitignore, the
 # two files are tracked).
@@ -64,6 +72,9 @@ V=$1; mkdir -p "$V" || exit 1
 case $V in /*) ;; *) V=$PWD/$V ;; esac
 ST=$V/gate.txt; : > "$ST"
 ok=1
+# The measure, the yardstick, the bound and the margin of every timed case and of every limit of a
+# header, whether it holds or not (tests/measures.sh).
+RIDGUN_MEASURES=$V/measures.txt; export RIDGUN_MEASURES; : > "$RIDGUN_MEASURES"
 src_stamp() { find src/main build.ridgun -type f \( -name '*.ridgun' -o -name '*.ll' \) -newer "$1" 2> /dev/null | head -1; }
 : > "$V/start.mark"
 # RIDGUN_NO_CACHE: each of the three is a real build. With the cache of executables (1.0.76) a
@@ -80,6 +91,8 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-dependents.sh > "$V/dependents.tx
 rc=$?; echo "dependents rc $rc : $(tail -1 "$V/dependents.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 LOGS=$V/asdep-logs timeout 1500 sh tests/runtime/run-cases-as-dependency.sh > "$V/asdep.txt" 2>&1
 rc=$?; echo "cases as a dependency rc $rc : $(tail -1 "$V/asdep.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 LOGS=$V/alone-logs timeout 3000 sh tests/runtime/run-cases-alone.sh > "$V/alone.txt" 2>&1
+rc=$?; echo "cases alone rc $rc : $(tail -1 "$V/alone.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-build-errors.sh > "$V/builderrors.txt" 2>&1
 rc=$?; echo "cases that must not build rc $rc : $(tail -1 "$V/builderrors.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-cli.sh > "$V/cli.txt" 2>&1
@@ -94,6 +107,10 @@ RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-arch-functions.sh > "$V/archfn.t
 rc=$?; echo "arch functions rc $rc : $(tail -1 "$V/archfn.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-arch-wide-turns.sh > "$V/archwide.txt" 2>&1
 rc=$?; echo "arch wide turns rc $rc : $(tail -1 "$V/archwide.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-arch-variants.sh > "$V/archvariants.txt" 2>&1
+rc=$?; echo "arch variants rc $rc : $(tail -1 "$V/archvariants.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-arch-speed.sh > "$V/archspeed.txt" 2>&1
+rc=$?; echo "arch speed rc $rc : $(tail -1 "$V/archspeed.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-repeated-steps.sh > "$V/repeated.txt" 2>&1
 rc=$?; echo "repeated steps rc $rc : $(tail -1 "$V/repeated.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-memory-of-texts.sh > "$V/textmem.txt" 2>&1
@@ -114,7 +131,7 @@ RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/interna
 rc=$?; echo "internal errors rc $rc : $(tail -1 "$V/internal.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
 rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-for g in struct fuse-levels hasenv check-aspects threads driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
+for g in design-form memory-rights struct fuse-levels hasenv check-aspects threads driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
   RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
@@ -139,6 +156,11 @@ if [ -n "$uncounted" ]; then echo "no counter of instructions, lines with no mea
 changed=$(src_stamp "$V/start.mark")
 if [ -n "$changed" ]; then echo "sources changed while the gate ran: $changed" >> "$ST"; ok=0; fi
 rm -f "$V/k1" "$V/k3"
+# The first line: how much of the gate ran.
+named() { grep -E "$1" "$ST" | sed 's/ rc [0-9?]* *:* *.*//' | paste -sd, - | sed 's/,/, /g'; }
+count() { grep -cE "$1" "$ST"; }
+{ echo "groups: $(count ' rc 0( |$)') hold; $(count ' rc ([1-9]|[1-68-9][0-9]|7[0-68-9]|1[013-9][0-9]|12[0-35-9]|\?)( |$)') fail ($(named ' rc ([1-9]|[1-68-9][0-9]|7[0-68-9]|1[013-9][0-9]|12[0-35-9]|\?)( |$)')); $(count ' rc 124( |$)') did not end in their time ($(named ' rc 124( |$)')); $(count ' rc 77( |$)') not run ($(named ' rc 77( |$)'))"
+  cat "$ST"; } > "$ST.said" && mv "$ST.said" "$ST"
 if [ "$ok" -eq 1 ]; then echo GATE-PASS >> "$ST"; exit 0; fi
 echo GATE-FAIL >> "$ST"
 exit 1

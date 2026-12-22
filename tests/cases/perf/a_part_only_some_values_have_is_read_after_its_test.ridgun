@@ -1,0 +1,31 @@
+-- @tests TS-COMP-047
+-- aspect: result
+-- case: a pair made on some ways to a join, given back by a call on another and absent on the third, is taken apart after another statement: its parts are read only where the join has tested that it is there
+-- source: FR-COMP-047 point 5
+-- expect-output:
+--   60430
+--   10 2 21
+
+fn :: far Int Int => Maybe (Int, Int)
+      far 0 k =  Some (k, k + 1)
+      far n k =  far (n - 1) (k + 2)
+
+fn :: paired Int Int => Int
+      paired n acc =
+        v =
+          | n % 3 == 0 => Some (n, acc)
+          | n % 3 == 1 => Nothing
+          | otherwise => far 2 n
+        k = str len "x{acc}"
+        v ->
+          | Some (a, b) => a + b + k
+          | Nothing => k
+
+fn :: run Int Int => Int
+      run 0 acc =  acc
+      run n acc =  run (n - 1) ((acc + (paired n acc)) % 100003)
+
+fn :: main => ()
+      main =
+        echo (run 1000 0)
+        echo (paired 3 5) (paired 4 5) (paired 5 5)

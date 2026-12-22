@@ -66,5 +66,6 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict one two =
+        echo "measure: several stops: {two} ns, yardstick {one} ns, bound {((one * 36) + 20000000) / 10} ns"
         | two * 10 <= (one * 36) + 20000000 => echo "several stops: ok"
         | otherwise => echo ("several stops: " + (int to str (two / 1000000)) + " ms for two steps against " + (int to str (one / 1000000)) + " ms for one")

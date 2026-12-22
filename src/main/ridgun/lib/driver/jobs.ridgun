@@ -114,9 +114,11 @@ fn :: tool status Int [(Tool, [String])] => Int
 -- A new folder of this build, made with mode 0700 and a name of 128 random bits; "" when none can
 -- be made. `mkdir` fails on a path that is there, so no file present before is ever read.
 fn :: work folder => String
-      work folder =
-        path = (temp base (sys getenv "TMPDIR")) + "/ridgun-" + random text
-        folder made path (sys mkdir path 448)
+      work folder =  random text ->
+        | "" => ""
+        | name =>
+          path = (temp base (sys getenv "TMPDIR")) + "/ridgun-" + name
+          folder made path (sys mkdir path 448)
 
 fn :: temp base String => String
       temp base "" =  "/tmp"
@@ -126,13 +128,20 @@ fn :: folder made String Int => String
       folder made path 0 =  path
       folder made _ _ =  ""
 
+-- 128 random bits of the system as text; "" when it does not give them all.
 fn :: random text => String
       random text =
         fd = sys open "/dev/urandom" 0 0
-        buf = Tensor[U8 * 16]
-        sys read into fd buf 0 16 -> ()
-        sys close fd -> ()
-        join str tree ((tensor to list buf) map (b => (hex digit text (b / 16)) + (hex digit text (b % 16))))
+        | fd < 0 => ""
+        | otherwise =>
+          buf = Tensor[U8 * 16]
+          got = sys read into fd buf 0 16
+          sys close fd -> ()
+          random digits buf got
+
+fn :: random digits Tensor[U8] Int => String
+      random digits buf 16 =  join str tree ((tensor to list buf) map (b => (hex digit text (b / 16)) + (hex digit text (b % 16))))
+      random digits _ _ =  ""
 
 -- The work folder and every file in it go.
 fn :: work removed String => ()
@@ -158,7 +167,7 @@ fn :: part object Toolchain String String String (Int, String) => String
 fn :: object found Toolchain String String Int String String => String
       object found tc dir cache i text kept =
         | cache != "" and end facts kept 0 != Nothing =>
-          object touched kept
+          file touched kept
           kept
         | otherwise => object made tc dir cache i text kept
 
@@ -174,12 +183,18 @@ fn :: object made Toolchain String String Int String String => String
 fn :: object placed Int String String String => String
       object placed 0 obj "" _ =  obj
       object placed 0 obj cache kept =
-        folders made cache
-        spare = kept + "." + (int to str (sys getpid))
-        write bytes spare (read bytes obj) -> ()
-        rename path spare kept -> ()
+        file put away obj cache kept
         obj
       object placed _ _ _ _ =  ""
+
+-- A file put away in a folder of the cache: written under a name of this process and renamed, so no other
+-- build reads one half written.
+fn :: file put away String String String => ()
+      file put away from cache kept =
+        folders made cache
+        spare = kept + "." + (int to str (sys getpid))
+        write bytes spare (read bytes from) -> ()
+        rename path spare kept -> ()
 
 -- Every folder of a path, from the first, made where it is not there.
 fn :: folders made String => ()
@@ -187,34 +202,31 @@ fn :: folders made String => ()
         cuts = ((int range 1 (str len p) []) filter (k => str char at p k == 47)) :: [str len p]
         cuts map (k => sys mkdir (str slice p 0 k) 493) -> ()
 
--- An object of the cache read now is marked as used now (`utimensat` with no times), so the
--- objects that go are those no build used for long.
-fn :: object touched String => ()
-      object touched p =  sys call 280 (0 - 100) (tensor from str (p + (char from code 0))) 0 0 -> ()
+-- A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go
+-- are those no build used for long.
+fn :: file touched String => ()
+      file touched p =  sys call 280 (0 - 100) (tensor from str (p + (char from code 0))) 0 0 -> ()
 
--- The cache keeps its objects in two bounds: an object no build used for two days goes, and over
--- 2 GiB every object not used in the last two hours goes.
-fn :: objects pruned String => ()
-      objects pruned "" =  ()
-      objects pruned cache =
+-- A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over
+-- 2 GiB every one not used in the last two hours goes.
+fn :: old files pruned String => ()
+      old files pruned "" =  ()
+      old files pruned cache =
         now = sys wall time ms
-        files = ((list dir cache) filter (n => ends with o n)) map (n => cache + "/" + n)
-        ages = files fold (acc f => acc :: (object age f now (end facts f 0))) []
+        files = (list dir cache) map (n => cache + "/" + n)
+        ages = files fold (acc f => acc :: (file age f now (end facts f 0))) []
         total = ages fold (acc fa => acc + (fact size fa)) 0
-        ages map (fa => object pruned fa (bound of total)) -> ()
-
-fn :: ends with o String => Bool
-      ends with o n =  str len n > 2 and str slice n ((str len n) - 2) (str len n) == ".o"
+        ages map (fa => file pruned fa (bound of total)) -> ()
 
 -- A file of the cache: its path, its size, how long ago it was used.
-type ObjectAge = oa_path: String, oa_size: Int, oa_idle: Int
+type FileAge = fa_path: String, fa_size: Int, fa_idle: Int
 
-fn :: object age String Int (Maybe (Int, Int)) => [ObjectAge]
-      object age f now (Some (size, time)) =  [ObjectAge f size (now - (time * 1000))]
-      object age _ _ Nothing =  []
+fn :: file age String Int (Maybe (Int, Int)) => [FileAge]
+      file age f now (Some (size, time)) =  [FileAge f size (now - (time * 1000))]
+      file age _ _ Nothing =  []
 
-fn :: fact size ObjectAge => Int
-      fact size a =  oa_size a
+fn :: fact size FileAge => Int
+      fact size a =  fa_size a
 
 fn :: bound of Int => Int
       bound of total =
@@ -230,27 +242,56 @@ fn :: idle long => Int
 fn :: idle short => Int
       idle short =  2 * 60 * 60 * 1000
 
-fn :: object pruned ObjectAge Int => ()
-      object pruned a bound =
-        | oa_idle a > bound => remove file (oa_path a) -> ()
+fn :: file pruned FileAge Int => ()
+      file pruned a bound =
+        | fa_idle a > bound => remove file (fa_path a) -> ()
         | otherwise => ()
 
 -- ── The link ──
 
 -- The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers
--- first in one segment, by `ld` and this script. The status of `ld`.
+-- first, by `ld` and this script. The status of `ld`.
 fn :: linked Toolchain String [String] String => Int
       linked tc dir objs out =
         lds = dir + "/link.lds"
         rt = dir + "/runtime.o"
         write file lds linker script -> ()
         write bytes rt (rt object bytes) -> ()
-        run tools [(tc_ld tc, ["-n", "--no-warn-rwx-segments", "-T", lds] :: objs :: [rt, "-o", out])]
+        run tools [(tc_ld tc, ["-T", lds] :: objs :: [rt, "-o", out])]
 
+-- The script: the parts of an executable (`load parts`), each with its rights and from a page of
+-- its own, and in each the sections of its kinds; the stack with its rights. An executable it makes
+-- is cut as one the compiler writes (`back/out/link`).
 fn :: linker script => String
       linker script =
         o = char from code 123
         c = char from code 125
         nl = char from code 10
-        lines = ["ENTRY(_start)", "PHDRS " + o, "  all PT_LOAD FILEHDR PHDRS FLAGS(7);", c, "SECTIONS " + o, "  . = 0x400000 + SIZEOF_HEADERS;", "  .text : ALIGN(16) " + o + " *(.text .text.*) " + c + " :all", "  .rodata : ALIGN(16) " + o + " *(.rodata .rodata.*) " + c + " :all", "  .data : ALIGN(16) " + o + " *(.data .data.*) " + c + " :all", "  .bss : ALIGN(16) " + o + " *(.bss .bss.* COMMON) " + c + " :all", "  /DISCARD/ : " + o + " *(.note*) *(.eh_frame*) *(.comment*) " + c, c]
+        heads = load parts map (p => part head p)
+        blocks = load parts fold (acc p => acc :: (part sections p o c)) []
+        lines = ["ENTRY(_start)", "PHDRS " + o] :: heads :: ["  stack PT_GNU_STACK FLAGS({stack rights});", c, "SECTIONS " + o, "  . = 0x400000 + SIZEOF_HEADERS;"] :: blocks :: ["  /DISCARD/ : " + o + " *(.note*) *(.eh_frame*) *(.comment*) " + c, c]
         join str tree (lines map (l => l + nl))
+
+-- The name of a part in the script.
+fn :: part word LoadPart => String
+      part word p =  p ->
+        | CodePart => "code"
+        | ConstantPart => "constants"
+        | DataPart => "data"
+
+fn :: part head LoadPart => String
+      part head p =  p ->
+        | CodePart => "  code PT_LOAD FILEHDR PHDRS FLAGS({part rights p});"
+        | ConstantPart => "  constants PT_LOAD FLAGS({part rights p});"
+        | DataPart => "  data PT_LOAD FLAGS({part rights p});"
+
+-- The sections of a part: its first on a page of its own, but for the code, which follows the
+-- headers of the file.
+fn :: part sections LoadPart String String => [String]
+      part sections p o c =  p ->
+        | CodePart => [output section ".text" 16 "*(.text .text.*)" p o c]
+        | ConstantPart => [output section ".rodata" page bytes "*(.rodata .rodata.*)" p o c]
+        | DataPart => [output section ".data" page bytes "*(.data .data.*)" p o c, output section ".bss" 16 "*(.bss .bss.* COMMON)" p o c]
+
+fn :: output section String Int String LoadPart String String => String
+      output section name align inputs p o c =  "  " + name + " : ALIGN({align}) " + o + " " + inputs + " " + c + " :" + (part word p)

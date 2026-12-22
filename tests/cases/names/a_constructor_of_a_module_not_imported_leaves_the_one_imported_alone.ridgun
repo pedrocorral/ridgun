@@ -2,7 +2,8 @@
 -- aspect: neighbours, result
 -- case: two modules declare a constructor of one spelling, nullary in one and with a part in the other; a module that imports one reads that one, in a pattern, in a call, in a list given to a name of several words, whatever the order the program imports them in; a third module that imports only one of them reads that one, and the name of several words it calls, as it reads them alone
 -- source: ADR-0031 rule 1; FR-COMP-012; FINDINGS E297
--- expect-output: 12
+-- expect-output:
+--   12
 
 module :: marks
 

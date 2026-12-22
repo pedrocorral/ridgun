@@ -1,0 +1,30 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: two tensors given to one type variable, one of three elements and one of a size not written, in either order: each is read with its own size, alone, in a list, and through a function with no name
+-- source: FR-COMP-031 point 15; design 05 Shapes; the unit check of the lowering (an agent that takes any size)
+-- expect-output:
+--   3 6
+--   3
+--   3
+--   9
+
+fn :: any Tensor[Int] => Tensor[Int]
+      any t =  t
+
+fn :: both A A => A
+      both x y =  y
+
+fn :: loose Int Tensor[Int] => Int
+      loose s t =  s + (tensor sum t)
+
+fn :: main => ()
+      main =
+        t = any (Tensor [1, 2])
+        k = Tensor [1, 2, 3]
+        echo (tensor sum (both k t)) (tensor sum (both t k))
+        echo (tensor sum (both [k] [t] -> (x => list nth or x 0 k)))
+        echo (tensor sum ([k, t] fold (acc x => x) k))
+        a = agent sink loose 0
+        send k to a
+        send t to a
+        echo (agent state a)

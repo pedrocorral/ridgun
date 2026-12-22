@@ -1,0 +1,28 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: the same with the tensor first: the order of the two changes nothing
+-- source: FR-COMP-031 point 15; design 05 Shapes
+-- expect-output:
+--   runtime error: element-wise expression: the shapes differ
+-- expect-exit: 1
+
+fn :: any Tensor[Int] => Tensor[Int]
+      any t =  t
+
+fn :: sum three Tensor[Int * 3] => Int
+      sum three t =  t_(0) + t_(1) + t_(2)
+
+fn :: ap one (A => Int) A => Int
+      ap one f x =  f x
+
+fn :: ap two A (A => Int) => Int
+      ap two x f =  f x
+
+fn :: total Int Tensor[Int * 3] => Int
+      total s t =  s + (sum three t)
+
+fn :: go Tensor[Int] => Int
+      go t =  ap two t (sum three)
+
+fn :: main => ()
+      main =  echo (go (any (Tensor [1, 2])))

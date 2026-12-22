@@ -34,6 +34,9 @@ ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 stable=${STABLE:-$PWD/bin/stable}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 case $stable in /*) ;; *) stable=$PWD/$stable ;; esac
+# A group that cannot run is "not run", never a pass: status 77, and its last line says why and how many
+# checks nobody made.
+if [ ! -x "$stable" ]; then echo "not run: there is no stable to ask, $(grep -c 'then ok "' "$0") checks"; exit 77; fi
 repo=$PWD
 base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
 mkdir -p "$base" || exit 1

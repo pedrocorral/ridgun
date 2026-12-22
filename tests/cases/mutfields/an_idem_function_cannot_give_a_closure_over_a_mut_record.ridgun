@@ -1,0 +1,20 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: an `idem ::` function gives a closure that captured a mut record: every thread would change the one record
+-- source: FR-COMP-037 "Agents and `idem ::`" 2 and "The safety rule" 2
+-- expect-build-error: an 'idem ::' function cannot give a function that captured a value with a mut field: its result is shared by every thread (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+idem :: counting => (Int => Int)
+        counting =
+          c = Counter 0 "a"
+          (x => x + (bump c))
+
+fn :: main => ()
+      main =  echo (counting 1)

@@ -40,10 +40,10 @@ declare i64 @__rg_pal_close(i64)
 declare void @__rg_pal_exit(i64)
 declare i64 @__rg_pal_open(i64, i64, i64, i64)
 declare i64 @__rg_pal_os_value()
-declare i64 @__rg_pal_poll(i64, i64, i64)
+declare i64 @rg_idle_poll(i64, i64, i64)
 declare i64 @__rg_pal_rename(i64, i64, i64, i64)
 declare i64 @__rg_pal_rmdir(i64, i64)
-declare void @__rg_pal_sleep_ns(i64)
+declare void @rg_idle_sleep(i64)
 declare i64 @__rg_pal_unlink(i64, i64)
 declare i64 @rg_alloc(i64)
 declare i64 @rg_args_list()
@@ -66,8 +66,8 @@ declare i64 @rg_chan_try(i64)
 declare i64 @rg_char(i64)
 declare i64 @rg_clone(i64)
 declare i64 @rg_compare(i64, i64)
-@rg_cond_freed = external global i64
-@rg_cond_spared = external global i64
+declare void @rg_record_count(i64)
+declare i64 @rg_records_total(i64)
 declare i1 @rg_contains(i64, i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_crc_b(i64, i64)
@@ -260,7 +260,7 @@ define i64 @rg_value_inc(i64 %v) {
 
 ; value dec (v): one holder less of v, let go at its last holder; a word that is not a block, and
 ; a block of the pool, are left alone. `cmm cond spared` and `cmm cond freed` count the two
-; outcomes.
+; outcomes, each thread in its own record: a drop writes no word another thread writes.
 define i64 @rg_value_dec(i64 %v) {
 entry:
   %h = call i1 @rg_is_heap(i64 %v)
@@ -277,14 +277,10 @@ count:
   %last = icmp sle i64 %c, 1
   br i1 %last, label %freed, label %spared
 freed:
-  %f0 = load i64, ptr @rg_cond_freed, align 8
-  %f1 = add i64 %f0, 1
-  store i64 %f1, ptr @rg_cond_freed, align 8
+  call void @rg_record_count(i64 376)
   br label %drop
 spared:
-  %s0 = load i64, ptr @rg_cond_spared, align 8
-  %s1 = add i64 %s0, 1
-  store i64 %s1, ptr @rg_cond_spared, align 8
+  call void @rg_record_count(i64 384)
   br label %drop
 drop:
   %d = call i64 @rg_drop(i64 %v)
@@ -2337,15 +2333,7 @@ list:
   %all = icmp ne i64 %lb, 0
   %ln = call i64 @rg_llen(i64 %v)
   %la = call i64 @rg_list_at(i64 %v, i64 0)
-  %lh = call i64 @rg_copy_items(i64 %la, i64 %ln, i64 %way, i1 %all)
-  %lz = icmp eq i64 %lh, 0
-  br i1 %lz, label %share, label %newlist
-newlist:
-  %lo = call i64 @rg_list_alloc(i64 %ln, i64 %ln)
-  %lod = call i64 @rg_list_at(i64 %lo, i64 0)
-  %lbytes = shl i64 %ln, 3
-  call void @rg_copy(i64 %lod, i64 %lh, i64 %lbytes)
-  call void @rg_free(i64 %lh)
+  %lo = call i64 @rg_copy_items(i64 %v, i64 -1, i64 %la, i64 %ln, i64 %way, i1 %all)
   ret i64 %lo
 parts:
   %mb = and i64 %way, 4
@@ -2355,30 +2343,49 @@ parts:
   %own = and i1 %m1, %mc
   %pn = call i64 @rg_parts_n(i64 %v)
   %pa = call i64 @rg_parts_at(i64 %v)
-  %ph = call i64 @rg_copy_items(i64 %pa, i64 %pn, i64 %way, i1 %own)
-  %pz = icmp eq i64 %ph, 0
-  br i1 %pz, label %share, label %newblock
-newblock:
   %head = sub i64 %pa, %v
-  %hw = lshr i64 %head, 3
-  %words = add i64 %hw, %pn
-  %o = call i64 @rg_block(i64 %words)
-  call void @rg_copy(i64 %o, i64 %v, i64 %head)
-  %oa = add i64 %o, %head
-  %pbytes = shl i64 %pn, 3
-  call void @rg_copy(i64 %oa, i64 %ph, i64 %pbytes)
-  call void @rg_free(i64 %ph)
+  %o = call i64 @rg_copy_items(i64 %v, i64 %head, i64 %pa, i64 %pn, i64 %way, i1 %own)
   ret i64 %o
 }
 
-; The n values from address d (borrowed) for value copied: 0 when each one is shared and `all` is
-; false; else a new run of n words (rg_alloc), each the copy of its value or one more holder of it.
-define internal i64 @rg_copy_items(i64 %d, i64 %n, i64 %way, i1 %all) {
+; A new block of the form of v for its n values, with the head of v and the values not written: a
+; list when `head` is below 0, else a block whose values start `head` bytes from its address.
+define internal i64 @rg_copy_form(i64 %v, i64 %head, i64 %n) {
+entry:
+  %isl = icmp slt i64 %head, 0
+  br i1 %isl, label %list, label %parts
+list:
+  %lo = call i64 @rg_list_alloc(i64 %n, i64 %n)
+  ret i64 %lo
+parts:
+  %hw = lshr i64 %head, 3
+  %words = add i64 %hw, %n
+  %o = call i64 @rg_block(i64 %words)
+  call void @rg_copy(i64 %o, i64 %v, i64 %head)
+  ret i64 %o
+}
+
+; Where the values of a block made by `rg_copy_form` start.
+define internal i64 @rg_copy_values(i64 %o, i64 %head) alwaysinline {
+entry:
+  %isl = icmp slt i64 %head, 0
+  br i1 %isl, label %list, label %parts
+list:
+  %la = call i64 @rg_list_at(i64 %o, i64 0)
+  ret i64 %la
+parts:
+  %a = add i64 %o, %head
+  ret i64 %a
+}
+
+; The copy of the block v for value copied, its n values from address d (borrowed): 0 when each one
+; is shared and `all` is false; else a new block of the form of v, each value written in it once: the
+; copy of the value of v there, or one more holder of it.
+define internal i64 @rg_copy_items(i64 %v, i64 %head, i64 %d, i64 %n, i64 %way, i1 %all) {
 entry:
   br i1 %all, label %first, label %loop
 first:
-  %b0 = shl i64 %n, 3
-  %h0 = call i64 @rg_alloc(i64 %b0)
+  %h0 = call i64 @rg_copy_form(i64 %v, i64 %head, i64 %n)
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ 0, %first ], [ %i1, %next ]
@@ -2397,19 +2404,20 @@ body:
 put:
   br i1 %oz, label %start, label %store
 start:
-  %b1 = shl i64 %n, 3
-  %h1 = call i64 @rg_alloc(i64 %b1)
-  call void @rg_held_again(i64 %h1, i64 %d, i64 %i)
+  %h1 = call i64 @rg_copy_form(i64 %v, i64 %head, i64 %n)
+  %s1 = call i64 @rg_copy_values(i64 %h1, i64 %head)
+  call void @rg_held_again(i64 %s1, i64 %d, i64 %i)
   br label %store
 store:
   %o = phi i64 [ %out, %put ], [ %h1, %start ]
+  %os = call i64 @rg_copy_values(i64 %o, i64 %head)
   br i1 %cz, label %again, label %st
 again:
   %ce = call i64 @rg_clone(i64 %e)
   br label %st
 st:
   %val = phi i64 [ %c, %store ], [ %ce, %again ]
-  %oa = add i64 %o, %off
+  %oa = add i64 %os, %off
   call void @rg_st(i64 %oa, i64 %val)
   br label %next
 next:
@@ -3216,7 +3224,7 @@ define i64 @rg_sys_remaining_ms() {
 define i64 @rg_sys_sleep_ms(i64 %mv) {
   %m = call i64 @rg_int_of(i64 %mv)
   %ns = mul i64 %m, 1000000
-  call void @__rg_pal_sleep_ns(i64 %ns)
+  call void @rg_idle_sleep(i64 %ns)
   ret i64 0
 }
 
@@ -3273,7 +3281,7 @@ define i64 @rg_sys_poll(i64 %fv, i64 %ev, i64 %tv) {
   %useleft = icmp sge i64 %rem, 0
   %left = and i1 %neg, %useleft
   %ms = select i1 %left, i64 %rem, i64 %t
-  %p = call i64 @__rg_pal_poll(i64 %f, i64 %e, i64 %ms)
+  %p = call i64 @rg_idle_poll(i64 %f, i64 %e, i64 %ms)
   %r = call i64 @rg_int(i64 %p)
   ret i64 %r
 }
@@ -3329,13 +3337,13 @@ define i64 @rg_cmm_live_blocks() {
 }
 
 define i64 @rg_cmm_cond_spared() {
-  %n = load i64, ptr @rg_cond_spared, align 8
+  %n = call i64 @rg_records_total(i64 384)
   %r = call i64 @rg_int(i64 %n)
   ret i64 %r
 }
 
 define i64 @rg_cmm_cond_freed() {
-  %n = load i64, ptr @rg_cond_freed, align 8
+  %n = call i64 @rg_records_total(i64 376)
   %r = call i64 @rg_int(i64 %n)
   ret i64 %r
 }

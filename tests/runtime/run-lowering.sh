@@ -37,6 +37,7 @@ failed=0
 ok() { echo "ok    lowering: $1"; }
 bad() { echo "FAIL  lowering: $1"; failed=1; }
 . "$repo/tests/runtime/growth.sh"
+. "$repo/tests/runtime/every-case.sh"
 
 # dumped <file>: M and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 7 "$1" 2>&1; echo "rc=$?"); }
@@ -155,17 +156,7 @@ n=$(echo "$out" | grep -c 'error at')
 if [ "$n" -eq 1 ] && echo "$out" | tail -1 | grep -qx 'rc=1' && ! echo "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(echo "$out" | tail -1); $(echo "$out" | grep 'error' | head -c 400)"; fi
 
 # neighbours: every case that builds.
-n=0; faults=""
-for f in tests/cases/*/*.ridgun; do
-  grep -q 'expect-build-error' "$f" && continue
-  grep -q "^$f	" tests/runtime/declare-decided.txt && continue
-  n=$((n + 1))
-  out=$(dumped "$f")
-  if ! echo "$out" | tail -1 | grep -qx 'rc=0' || echo "$out" | grep -q 'internal error'; then
-    faults="$faults
-$f: $(echo "$out" | grep -v '^fn ' | head -2 | cut -c1-300)"
-  fi
-done
+every_case 3000000 7 '^fn ' builds
 if [ -z "$faults" ]; then ok "the $n cases that build give M with no fault"; else bad "cases whose M has a fault:$faults"; fi
 
 # speed and memory

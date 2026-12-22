@@ -236,7 +236,7 @@ fn :: universe Catalog Type => Universe
           | [] => Open
           | hs => Closed hs
         | TTuple ts => Closed [HeadTuple (list len ts)]
-        | TTensor _ _ ds and ds != [] and not (list contains ds DimRun) => Closed [HeadRank (list len ds)]
+        | TTensor _ _ (Ranked ds) => Closed [HeadRank (list len ds)]
         | TTensor _ _ _ => Open
         | TFun _ _ => Open
         | TVar _ => Open

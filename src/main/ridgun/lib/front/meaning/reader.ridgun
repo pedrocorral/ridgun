@@ -745,7 +745,9 @@ fn :: lone spelled SExpr => Maybe String
 fn :: statement form SExpr (KeyMap Int String) => Statement
       statement form e marks =  (bind parts e, row items e) ->
         | (Some (p, v), _) => Binds p v
-        | (_, Some items) => piped statement e items (last pipe at items marks 0 Nothing)
+        | (_, Some written) =>
+          items = line whole written
+          piped statement e items (last pipe at items marks 0 Nothing)
         | otherwise => Gives e
 
 fn :: bind parts SExpr => Maybe (SExpr, SExpr)
@@ -755,6 +757,24 @@ fn :: bind parts SExpr => Maybe (SExpr, SExpr)
 fn :: row items SExpr => Maybe [SExpr]
       row items (SExpr _ (SRow es)) =  Some es
       row items _ =  Nothing
+
+-- The items of a line whose pipe is its last mark and that goes on in the line below
+-- (`xs map f ->`, then `filter g -> flat`): the one line of the block the pipe opens is the rest of the
+-- line, as if it were written after the pipe. Lines of more than one, or alternatives, stay the block
+-- they are.
+fn :: line whole [SExpr] => [SExpr]
+      line whole items =  (line below items) ->
+        | Some more => (first items items ((list len items) - 1) []) :: (line whole more)
+        | Nothing => items
+
+-- The items of the one line of the block that ends a row.
+fn :: line below [SExpr] => Maybe [SExpr]
+      line below (_:(x:xs)) =  block one (list last or xs x) -> row in line
+      line below _ =  Nothing
+
+fn :: row in line (Maybe SExpr) => Maybe [SExpr]
+      row in line (Some e) =  row items e
+      row in line Nothing =  Nothing
 
 -- The place of the last pipe among the items of a row.
 fn :: last pipe at [SExpr] (KeyMap Int String) Int (Maybe Int) => Maybe Int

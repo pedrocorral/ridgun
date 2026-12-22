@@ -21,7 +21,5 @@ fn :: make and drop String Int Int Int => Int
 fn :: main => ()
       main =
         big = grow 10 "0123456789abcdef"
-        t0 = sys time ns
         total = make and drop big 0 1000000 0
-        t1 = sys time ns
         echo total

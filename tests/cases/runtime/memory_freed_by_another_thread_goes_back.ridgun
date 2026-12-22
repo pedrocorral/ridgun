@@ -1,0 +1,63 @@
+-- @tests TS-VM-005
+-- aspect: memory
+-- case: an agent makes 400 texts of 1 MiB, hands them to the thread that asked and waits; that thread drops them after the grace of the agent, and in a second round at once: the memory goes back both times, though the agent never works again
+-- source: FR-VM-005 AC-4
+-- expect-output:
+--   made: 10485760
+--   after the grace: 419430400 True
+--   at once: 419430400 True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+fn :: main => ()
+      main =
+        a = agent made
+        echo "made:" (dropped a 10 0)
+        sys sleep ms 300
+        before = resident kb
+        n = dropped a 400 1000
+        echo "after the grace:" n ((resident kb) <= before + 5120)
+        m = dropped a 400 0
+        sys sleep ms 300
+        echo "at once:" m ((resident kb) <= before + 5120)
+
+-- The agent makes n texts on a thread of its own while this one sleeps; they are held for `ms` more
+-- and dropped here.
+fn :: dropped (Agent Int [String]) Int Int => Int
+      dropped a n ms =
+        send n to a
+        sys sleep ms 700
+        xs = receive from a
+        sys sleep ms ms
+        total xs
+
+fn :: made Int => [String]
+      made n =
+        | n <= 0 => []
+        | otherwise => [grown 20 "x"] :: (made (n - 1))
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)
+
+fn :: total [String] => Int
+      total xs =  xs fold (acc s => acc + (str len s)) 0
+
+-- The pages of memory the system counts for the program, in KB; 0 where it does not say.
+fn :: resident kb => Int
+      resident kb =  4 * (number at 1 (read file "/proc/self/statm"))
+
+-- The number in place k of a line of words, 0 where there is none.
+fn :: number at Int String => Int
+      number at k s =  word at s 0 0 k
+
+fn :: word at String Int Int Int => Int
+      word at s from i k =
+        | i < (str len s) and (str slice s i (i + 1)) != " " => word at s from (i + 1) k
+        | k == 0 => read number (str slice s from i)
+        | i >= (str len s) => 0
+        | otherwise => word at s (i + 1) (i + 1) (k - 1)
+
+fn :: read number String => Int
+      read number "" =  0
+      read number t =  str to int t

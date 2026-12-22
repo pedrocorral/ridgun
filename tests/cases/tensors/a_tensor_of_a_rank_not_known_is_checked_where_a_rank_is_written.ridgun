@@ -1,0 +1,17 @@
+-- @tests TS-COMP-031
+-- aspect: errors, neighbours
+-- case: a tensor whose type writes no sizes, given back where the type writes two axes of 4, is checked there: with 3 elements in one axis it is no table of 4 by 4, and the program stops before anything reads it
+-- source: FR-COMP-031 point 15; docs/compiler/design/05-check.md, Shapes; FINDINGS E514
+-- expect-output:
+--   before
+--   runtime error: a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them
+-- expect-exit: 1
+
+fn :: square Tensor[U8] => Tensor[U8 * 4 * 4]
+      square t =  t
+
+fn :: main => ()
+      main =
+        echo "before"
+        m = square Tensor[U8 * 3]
+        echo m_(3, 3)

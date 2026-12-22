@@ -1,0 +1,43 @@
+-- @tests TS-COMP-047
+-- aspect: result, neighbours
+-- case: a value made in several ways, taken apart after another statement, whose parts are taken apart in their turn: a way whose constructor has no such part gives none, and the results are those of the values written
+-- source: FR-COMP-047 point 5
+-- expect-output:
+--   78010
+--   6 12 2
+
+type Inner = InOne Int | InTwo String Int | InNone
+type Outer = OutHeld Inner Int | OutTwo Inner Inner | OutNone
+
+fn :: other Int => Outer
+      other n =
+        | n % 5 == 0 => OutNone
+        | n % 5 == 1 => OutHeld InNone n
+        | otherwise => OutTwo (InOne n) (InTwo "o{n}" 3)
+
+fn :: weigh Int Int => Int
+      weigh n acc =
+        v =
+          | n % 3 == 0 => OutHeld (InTwo "a{n}" n) 2
+          | n % 3 == 1 => other n
+          | otherwise => OutTwo (InOne n) InNone
+        k = str len "x{acc}"
+        v ->
+          | OutHeld i m => (inner i) + m + k
+          | OutTwo a b => (inner a) + (2 * (inner b)) + k
+          | OutNone => k
+
+fn :: inner Inner => Int
+      inner i =  i ->
+        | InOne n => n
+        | InTwo s n => (str len s) + n
+        | InNone => 1
+
+fn :: run Int Int => Int
+      run 0 acc =  acc
+      run n acc =  run (n - 1) ((acc + (weigh n acc)) % 100003)
+
+fn :: main => ()
+      main =
+        echo (run 1000 0)
+        echo (weigh 2 1) (weigh 6 1) (weigh 10 1)

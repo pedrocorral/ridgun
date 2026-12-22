@@ -959,7 +959,7 @@ fn :: applied Sight Vars Sym [Type] => Type Vars
 fn :: any element Vars Sym => Type Vars
       any element vs t =
         v, af = fresh var vs
-        (TTensor t v [], af)
+        (TTensor t v AnyRank, af)
 
 fn :: meaning of Sight Vars Sym [Type] String RowType => Type Vars
       meaning of sg vs t given w meant =
@@ -1024,7 +1024,7 @@ fn :: shaped row Rows Sym => Bool
         | Nothing => False
 
 fn :: tensor of (Maybe (Sym, Type)) [Dim] => Type
-      tensor of (Some (t, e)) ds =  TTensor t e ds
+      tensor of (Some (t, e)) ds =  TTensor t e (shape of sizes ds)
       tensor of Nothing _ =  TError
 
 fn :: element type Sight Vars Span [SType] => Type Vars
@@ -1105,7 +1105,7 @@ fn :: registry type Sight Vars RowType => Type Vars
         e, af = registry type sg vs t
         ds, fin = registry dims af shp []
         (registry named sg tensor type word) ->
-          | Some s => (TTensor s e ds, fin)
+          | Some s => (TTensor s e (shape of sizes ds), fin)
           | Nothing => (TError, said fin (ice "sigs" (Span (File 0) 0 0) "the registry has no row of tensors"))
       registry type sg vs (WRest t) =  registry type sg vs t
       registry type sg vs (WVar w) =  registry word sg vs w []

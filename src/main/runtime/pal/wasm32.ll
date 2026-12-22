@@ -153,6 +153,11 @@ define i64 @__rg_pal_memory_end() {
   ret i64 %end
 }
 
+; give back (addr, len): the memory of a WebAssembly module cannot shrink; the heap uses it again.
+define i64 @__rg_pal_give_back(i64 %addr, i64 %len) {
+  ret i64 0
+}
+
 ; alloc chunk (bytes): a fresh zeroed region of at least `bytes` bytes, or 0
 ; when there is no memory left. On wasm32 it grows the memory at its end.
 ; sparse (addr, len): WebAssembly has no pages to choose; nothing to do.

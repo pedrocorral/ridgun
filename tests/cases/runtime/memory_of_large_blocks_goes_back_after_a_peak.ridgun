@@ -1,0 +1,47 @@
+-- @tests TS-VM-005
+-- aspect: memory
+-- case: a program makes 400 texts of 1 MiB, drops them all and waits for longer than the grace: after it the system counts for it at most what it did before and one chunk of the allocator (AC-1)
+-- source: FR-VM-005; FINDINGS E610
+-- expect-output:
+--   made: 419430400
+--   given back: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+fn :: main => ()
+      main =
+        before = resident kb
+        echo "made:" (total (made 0 400))
+        sys sleep ms 300
+        echo "given back:" ((resident kb) <= before + 5120)
+
+fn :: made Int Int => [String]
+      made i n =
+        | i >= n => []
+        | otherwise => [grown 20 "x"] :: (made (i + 1) n)
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)
+
+fn :: total [String] => Int
+      total xs =  xs fold (acc s => acc + (str len s)) 0
+
+-- The pages of memory the system counts for the program, in KB; 0 where it does not say.
+fn :: resident kb => Int
+      resident kb =  4 * (number at 1 (read file "/proc/self/statm"))
+
+-- The number in place k of a line of words, 0 where there is none.
+fn :: number at Int String => Int
+      number at k s =  word at s 0 0 k
+
+fn :: word at String Int Int Int => Int
+      word at s from i k =
+        | i < (str len s) and (str slice s i (i + 1)) != " " => word at s from (i + 1) k
+        | k == 0 => read number (str slice s from i)
+        | i >= (str len s) => 0
+        | otherwise => word at s (i + 1) (i + 1) (k - 1)
+
+fn :: read number String => Int
+      read number "" =  0
+      read number t =  str to int t

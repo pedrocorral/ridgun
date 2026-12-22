@@ -190,6 +190,8 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ (BackJoined _ _) =  Counted
       local held _ _ (BackPart _ _) =  Counted
       local held _ _ (TakenBy _ _) =  Counted
+      local held _ _ (SlotOf _ _) =  Counted
+      local held _ _ (TakenAt _ _) =  Counted
       local held _ _ (RegionPart _ 0) =  Counted
       local held _ _ (RegionPart _ _) =  WordInt
       local held _ _ Returned =  Counted
@@ -641,6 +643,8 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
       held param acc (BackJoined _ _) =  acc
       held param acc (BackPart _ _) =  acc
       held param acc (TakenBy _ _) =  acc
+      held param acc (SlotOf _ _) =  acc
+      held param acc (TakenAt _ _) =  acc
       held param acc (RegionPart _ _) =  acc
       held param acc Returned =  acc
 
@@ -1292,7 +1296,7 @@ fn :: count asked MPlace Type MAtom => [(MPlace, MType, MRhs)] MAtom
 -- The sizes a tensor type writes, when it writes them all.
 fn :: written sizes Type => Maybe [Int]
       written sizes t =  t ->
-        | TTensor _ _ ds and ds != [] => ds fold (acc d => dim written acc d) (Some [])
+        | TTensor _ _ (Ranked ds) => ds fold (acc d => dim written acc d) (Some [])
         | otherwise => Nothing
 
 fn :: dim written (Maybe [Int]) Dim => Maybe [Int]
@@ -1839,7 +1843,7 @@ fn :: lettered axis ReadAxis => Bool
 -- The number of axes a type of a tensor writes, when it writes them.
 fn :: rank written Type => Maybe Int
       rank written t =  t ->
-        | TTensor _ _ ds and list len ds > 0 => Some (list len ds)
+        | TTensor _ _ (Ranked ds) => Some (list len ds)
         | otherwise => Nothing
 
 -- The leaf a node of a loop is itself: the tensor read or written, or the node.
@@ -2019,7 +2023,7 @@ fn :: letter axis [ReadAt] Int Int => Maybe Int
 fn :: written at (Maybe Int) Int (MAtom, [ReadAt], Type) => Maybe Int
       written at (Some n) _ _ =  Some n
       written at Nothing l (_, ats, t) =  (letter axis ats l 0, t) ->
-        | (Some j, TTensor _ _ ds) => (list nth or ds j DimRun) ->
+        | (Some j, TTensor _ _ sh) => (list nth or (shape dims sh) j DimRun) ->
           | DimSize n => Some n
           | otherwise => Nothing
         | otherwise => Nothing
@@ -2060,9 +2064,9 @@ fn :: alone kept (Maybe [Int]) ReadAt => Maybe [Int]
 -- from its start inside its axis, each index inside its axis.
 fn :: read checked MPlace [Int] [MAtom] [Maybe (MAtom, Int)] Int Int (Int, (MAtom, [ReadAt], Type)) => [(MPlace, MType, MRhs)]
       read checked q ls zs from n r (j, (a, ats, t)) =  (letters alone ats, t) ->
-        | (Some rs, TTensor _ _ ds) and (list len ds) == (list len rs) and list every (with places rs) (kr => axis given a ds zs from ls kr) => []
+        | (Some rs, TTensor _ _ (Ranked ds)) and (list len ds) == (list len rs) and list every (with places rs) (kr => axis given a ds zs from ls kr) => []
         | (Some rs, _) => [(ShapeOf q (n + j), WordUnit, Shape (SizesAre (rs map (r => list nth or zs (letter place ls r 0) NoValue))) a)]
-        | (Nothing, TTensor _ _ ds) => (with places ats) fold (acc kx => acc :: (axis checked q ls zs from (n + j) r a ds kx)) []
+        | (Nothing, TTensor _ _ sh) => (with places ats) fold (acc kx => acc :: (axis checked q ls zs from (n + j) r a (shape dims sh) kx)) []
         | (Nothing, _) => [(ShapeOf q (n + j), WordUnit, Unlowered "a read with a range or an index of an element-wise expression has no axes its type writes")]
 
 fn :: axis checked MPlace [Int] [MAtom] [Maybe (MAtom, Int)] Int Int MAtom [Dim] (Int, ReadAt) => [(MPlace, MType, MRhs)]
@@ -2328,7 +2332,7 @@ fn :: carried row ScalarOp [MAtom] => MRhs
 -- The number of axes of what the function of a map gives: those of a tensor, else none.
 fn :: result axes Type => Int
       result axes f =  f ->
-        | TFun _ (TTensor _ _ ds) => list len ds
+        | TFun _ (TTensor _ _ sh) => list len (shape dims sh)
         | TFun _ _ => 0
         | TCon _ _ => 0
         | TTuple _ => 0
@@ -2379,10 +2383,10 @@ fn :: ranked contraction Rows Sym [TExpr] => Maybe [[Int]]
         | (True, (a:b:[])) and a > 0 and b > 0 => Some [int range 0 a [], [a - 1] :: (int range a (a + b - 1) [])]
         | otherwise => Nothing
 
--- The number of axes the type of a tensor writes, 0 when it writes none or a run of any number.
+-- The number of axes the type of a tensor writes, 0 when it writes none.
 fn :: rank known Type => Int
       rank known t =  t ->
-        | TTensor _ _ ds and list len ds > 0 and not (list any ds (d => d == DimRun)) => list len ds
+        | TTensor _ _ sh => list len (shape dims sh)
         | otherwise => 0
 
 -- The operands of a chain of `@`: the operands of each `@` in it, from the left.
@@ -2512,26 +2516,18 @@ fn :: indexed rhs LEnv TExpr [Int] TExpr [MAtom] => NodeMade
           | Nothing => bare (Use v)
         | otherwise => bare (Unlowered "a value with letters is lowered with {list len atoms} atoms")
 
--- A tensor checked to have the sizes its type writes (`TESized`, FR-COMP-031 point 15): its value
--- after the check, which stops the program when they differ. A size the type does not write is the
--- tensor's own, read for the check.
+-- A tensor checked to have the shape its type writes (`TESized`, FR-COMP-031 point 15): its value
+-- after the check, which stops the program when it has other axes or an axis of another size. A size
+-- the type does not write is not asked (`NoValue`).
 fn :: sized rhs TExpr [MAtom] => NodeMade
       sized rhs e (v:[]) =  (tx_ty e) ->
-        | TTensor _ _ ds =>
-          q = node place e
-          lets = (with places ds) fold (acc jd => acc :: (own size q v jd)) []
-          wanted = (with places ds) map (jd => size asked q jd)
-          NodeMade (lets :: [(ShapeOf q (list len ds), WordUnit, Shape (SizesAre wanted) v)]) (Use v)
+        | TTensor _ _ sh => NodeMade [(ShapeOf (node place e) 0, WordUnit, Shape (SizesAre ((shape dims sh) map (d => size asked d))) v)] (Use v)
         | otherwise => bare (Unlowered "a tensor checked for its sizes has a type that is no tensor")
       sized rhs _ _ =  bare (Unlowered "a tensor checked for its sizes is lowered with other than one value")
 
-fn :: own size MPlace MAtom (Int, Dim) => [(MPlace, MType, MRhs)]
-      own size _ _ (_, DimSize _) =  []
-      own size q v (j, _) =  [(ShapeOf q j, WordInt, Shape (AxisSize j) v)]
-
-fn :: size asked MPlace (Int, Dim) => MAtom
-      size asked _ (_, DimSize k) =  Num k
-      size asked q (j, _) =  Var (ShapeOf q j)
+fn :: size asked Dim => MAtom
+      size asked (DimSize k) =  Num k
+      size asked _ =  NoValue
 
 -- The tensor v of type t read at each element, written into a new tensor whose axes are the axes of
 -- v at the letters rs; the loop at place q goes over the axes of v. A tensor of values is no loop's
@@ -2568,7 +2564,7 @@ fn :: declared size Dim => Int
 
 fn :: dims of type Type => [Dim]
       dims of type t =  t ->
-        | TTensor _ _ ds => ds
+        | TTensor _ _ sh => shape dims sh
         | TCon _ _ => []
         | TFun _ _ => []
         | TTuple _ => []

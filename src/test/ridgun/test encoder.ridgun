@@ -204,7 +204,7 @@ fn :: image slice [Int] Int Int Int => [Int]
 fn :: made image Linked => Image
       made image got =  got ->
         | LinkedImage img => img
-        | LinkFaults _ => Image 0 0 [] 0 0
+        | LinkFaults _ => Image 0 0 [] [] 0
 
 fn :: said faults Linked => [String]
       said faults got =  got ->
@@ -223,23 +223,25 @@ fn :: linked checked => Int
         base = 0x400078
         e1 = assert true ((img_entry img) == 0x400080) "the start is where its section is placed, aligned to 16"
         e2 = assert true ((image slice (img_bytes img) base 0x400080 6) == [0xE8, 0x0B, 0, 0, 0, 0xC3]) "the call reaches the name in the other object"
-        e3 = assert true ((image slice (img_bytes img) base 0x400098 8) == [0x90, 0, 0x40, 0, 0, 0, 0, 0]) "the word of data holds the address of the name"
-        e4 = assert true ((img_memory img) == 0xA0 and list len (img_bytes img) == 40) "the image ends after its last section"
+        e3 = assert true ((image slice (img_bytes img) base 0x401000 8) == [0x90, 0, 0x40, 0, 0, 0, 0, 0]) "the word of data holds the address of the name"
+        e4 = assert true ((img_parts img) == [ImagePart 5 0x400000 0x91 0x91, ImagePart 6 0x401000 8 8] and list len (img_bytes img) == 0x1008 - 120) "the code and the data are two parts, each from a page of its own, neither written and run"
         reader = Object [ObjSection CodeSec 16 [0x48, 0x8B, 0x05, 0, 0, 0, 0, 0xC3]] [ObjSymbol "_start" 0 0] [ObjReloc 0 3 GotPc32 (ToName "g") (0 - 4)]
         word = made image (image linked [reader, Object [ObjSection CodeSec 16 [0xC3]] [ObjSymbol "g" 0 0] []] 0x400000 120 "_start")
-        e5 = assert true ((image slice (img_bytes word) base 0x400083 4) == [0x11, 0, 0, 0] and (image slice (img_bytes word) base 0x400098 8) == [0x90, 0, 0x40, 0, 0, 0, 0, 0]) "code made to be loaded anywhere reads the address of the name from a word the link makes"
+        e5 = assert true ((image slice (img_bytes word) base 0x400083 4) == [0x79, 0x0F, 0, 0] and (image slice (img_bytes word) base 0x401000 8) == [0x90, 0, 0x40, 0, 0, 0, 0, 0]) "code made to be loaded anywhere reads the address of the name from a word the link makes"
         absent = said faults (image linked [(caller)] 0x400000 120 "_start")
         e6 = assert true (absent == ["no object defines 'g'"]) "a name no object defines is said"
         nostart = said faults (image linked [(callee)] 0x400000 120 "_start")
         e7 = assert true (nostart == ["no object defines '_start', where the program starts"]) "a start no object defines is said"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7
+        zeros = made image (image linked [Object [ObjSection CodeSec 16 [0xC3], ObjSection ReadOnlySec 8 [1, 2], ObjSection DataSec 8 [3], ObjSection (ZeroSec 100) 16 []] [ObjSymbol "_start" 0 0] []] 0x400000 120 "_start")
+        e8 = assert true ((img_parts zeros) == [ImagePart 5 0x400000 0x81 0x81, ImagePart 4 0x401000 2 2, ImagePart 6 0x402000 1 0x74]) "what is only read is a part of its own; zeros take memory of the data and no bytes of the file"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8
 
 fn :: file checked => Int
       file checked =
         img = made image (image linked [(caller), (callee)] 0x400000 (file head bytes) "_start")
         out = executable bytes img
         e1 = assert true ((list take out 6) == [0x7F, 0x45, 0x4C, 0x46, 2, 1]) "an ELF file of 64 bits, little-endian"
-        e2 = assert true ((little at out 24 8) == 0x400080 and (little at out 56 2) == 1 and (little at out 68 4) == 7) "the start, one segment, readable, writable and runnable"
+        e2 = assert true ((little at out 24 8) == 0x400120 and (little at out 56 2) == 3 and (little at out 68 4) == 5 and (little at out 124 4) == 6 and (little at out 176 4) == 0x6474e551 and (little at out 180 4) == 6) "the start, the code read and run, the data read and written, a stack that is not run"
         e3 = assert true (list len out == (file head bytes) + (list len (img_bytes img))) "the head, then the image"
         e1 + e2 + e3
 

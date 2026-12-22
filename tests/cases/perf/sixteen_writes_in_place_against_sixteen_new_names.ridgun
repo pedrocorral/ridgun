@@ -205,5 +205,6 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict names place =
+        echo "measure: in place: {place} ns, yardstick {names} ns, bound {names + (names / 10)} ns"
         | place <= names + (names / 10) => echo "in place: ok"
         | otherwise => echo ("in place: " + (int to str (place / 1000000)) + " ms against " + (int to str (names / 1000000)) + " ms with new names")

@@ -1,0 +1,19 @@
+-- @tests TS-COMP-031
+-- aspect: result neighbours
+-- case: after `->` a name with letters makes a new tensor when no tensor of that name is in scope, and is a name like any other for a number
+-- source: FR-COMP-031 point 16, AC-38; FINDINGS E214
+-- expect-output:
+--   3 2
+--   18
+--   7
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2], [3, 4]]
+        a_ij -> b_ji
+        echo b_(0, 1) b_(1, 0)
+        c = Tensor [1, 2, 3]
+        c_i = c_i * 3
+        echo (tensor sum c)
+        3 + 4 -> total_sum
+        echo total_sum

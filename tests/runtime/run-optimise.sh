@@ -40,6 +40,7 @@ failed=0
 ok() { echo "ok    optimise: $1"; }
 bad() { echo "FAIL  optimise: $1"; failed=1; }
 . "$repo/tests/runtime/growth.sh"
+. "$repo/tests/runtime/every-case.sh"
 
 # dumped <file>: M as stage 8 gives it and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 8 "$1" 2>&1; echo "rc=$?"); }
@@ -80,6 +81,13 @@ gone() {
 cat > "$tmp/open.ridgun" <<'PYEND'
 type Shape = Circle Real | Square Real | Dot
 
+type Cell = Cell Int Int
+
+fn :: cells [Cell] Int => [Cell]
+      cells xs n =
+        | n == 0 => xs
+        | otherwise => cells ([Cell n n] :: xs) (n - 1)
+
 fn :: area Shape => Real
       area (Circle r) =  r * r * 3.0
       area (Square s) =  s * s
@@ -108,13 +116,14 @@ fn :: main => ()
         echo (twice "ab")
         echo (firsts ["a", "b"])
         echo (count down 10 0)
+        echo (list len (cells [] 5))
 PYEND
 shows "a small call is opened, and the choice and the part of a value built in view are known" "$tmp/open.ridgun" \
   '^fn main \(\) unit = .*let i[0-9]+\.n[0-9]+: counted = prim[0-9]+ \[2\.0 2\.0\]' '= call grown _ _ \['
 gone "a small call opened is gone, and so is a function nothing calls any more" "$tmp/open.ridgun" \
   'call area _ \[' '^fn area _ \(' '^fn twice _ \('
-shows "a part kept gets one more holder, a value is let go after its last use" "$tmp/open.ridgun" \
-  'let l0\.0: counted = part 0 list l0; let l0\.1: counted = part 1 list l0; let _: unit = inc l0\.0; let n[0-9]+: counted = list \[l0\.0\]' \
+shows "a list at its last use gives its first item and the list after it, a value is let go after its last use" "$tmp/open.ridgun" \
+  'let l0\.0: counted = part 0 list l0; let given\(l0\.0\): counted = l0\.0; let given\(l0\.1\): counted = unpack list sole l0 \[given\(l0\.0\)\] parts \[0\]; let n[0-9]+: counted = call firsts _ \[given\(l0\.1\)\]' \
   'let n[0-9]+: int = prim[0-9]+ \[n2\]; let _: unit = dec n2;'
 # The entry asks once whether its count stays inside its bounds and calls the bounded or the checked
 # copy (16 R19); each copy is an entry and a round of its own.
@@ -127,7 +136,7 @@ shows "context: a function of words alone gets no round" "$tmp/open.ridgun" \
   '^fn count down _ _ \(l0: int l1: int\) int = .*tail count down _ _ \[n[0-9]+ n[0-9]+\]' '!count down _ _/round'
 shows "every function that calls itself has a line of what a round pays" "$tmp/open.ridgun" \
   '^round count down _ _: one loop$' '^round firsts _: .*its call of itself is not its last act' \
-  '^round grown _ _/bounded/round: it makes n[0-9]+ in a new block each round$' '^round grown _ _/checked/round: it makes n[0-9]+ in a new block each round$' '!^round grown _ _:' '!^round area'
+  '^round grown _ _/bounded/round: one loop$' '^round grown _ _/checked/round: one loop$' '^round cells _ _/bounded/round: it makes n[0-9]+ in a new block each round$' '!^round grown _ _:' '!^round area'
 
 cat > "$tmp/copy.ridgun" <<'PYEND'
 fn :: each add [Int] (Int => Int) => [Int]
@@ -146,7 +155,7 @@ fn :: main => ()
 PYEND
 shows "a function given a function value built in view gets a copy for it" "$tmp/copy.ridgun" \
   'call each add _ _/for1\.1 main/lambda[0-9]+ \[n[0-9]+ 3\]' \
-  '^fn each add _ _/for1\.1 main/lambda[0-9]+ \(l0: counted i0\.l0: int\) counted = .*prim[0-9]+ ((lends|takes) [0-9]+ )?\[l0\.0 i0\.l0\]' \
+  '^fn each add _ _/for1\.1 main/lambda[0-9]+ \(l0: counted i0\.l0: int\) counted = .*prim[0-9]+ ((lends|takes) [0-9]+ )?\[given\(l0\.0\) i0\.l0\]' \
   'call sum by _ _ _/for1\.0 main/lambda[0-9]+ \[n[0-9]+ 0\]' \
   '^fn each add _ _/for1\.1 main/lambda'
 gone "the function value built in view, its apply and the function it was given to are gone" "$tmp/copy.ridgun" \
@@ -168,7 +177,7 @@ shows "context: a function that hands itself a new function value gets no copy f
 # `tens` hands its value to the lambda that calls `in order` again: a cycle of the graph of calls
 # (06, inlining; a recursion through a value is a cycle), so it is called, not opened.
 shows "a call whose value is given back at once is the last act" "$tmp/next.ridgun" \
-  'tail tens _ _ \[[a-z0-9.]+ [a-z0-9.]+\]' 'tail in order _ _ _/for1\.0 tens _ _ \[[a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
+  'tail tens _ _ \[given\(l0\.0\) [a-z0-9.]+\]' 'tail in order _ _ _/for1\.0 tens _ _ \[[a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
 
 cat > "$tmp/blocks.ridgun" <<'PYEND'
 type Two = Two [Int] [Int]
@@ -221,16 +230,17 @@ fn :: settle Pair Int => Pair
       settle p n =  p ->
         | Pair a b => settle (Pair b a) (n - 1)
 
+fn :: through [(Pair => Pair)] Pair => Pair
+      through [] p =  p
+      through (f:rest) p =  through rest (f p)
+
 fn :: main => ()
       main =
-        fs = [(p => settle p 3), (p => p)]
-        fs ->
-          | (f:_) => f (Pair 1 2) -> (r => r ->
-            | Pair a b => echo a b)
-          | [] => echo 0
+        (through [(p => settle p 3), (p => p)] (Pair 1 2)) ->
+          | Pair a b => echo a b
 PYEND
 shows "context: a function reached only through a function value asks" "$tmp/value.ridgun" \
-  '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked block\(l0\) Pair' 'call value n[0-9]+\.0 \[n[0-9]+\]'
+  '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked block\(l0\) Pair' '^fn through _ _/round .*call value given\(l0\.0\) \[l1\]'
 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"
@@ -239,17 +249,7 @@ n=$(echo "$out" | grep -c 'error at')
 if [ "$n" -eq 1 ] && echo "$out" | tail -1 | grep -qx 'rc=1' && ! echo "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(echo "$out" | tail -1); $(echo "$out" | grep 'error' | head -c 400)"; fi
 
 # neighbours: every case that builds.
-n=0; faults=""
-for f in tests/cases/*/*.ridgun; do
-  grep -q 'expect-build-error' "$f" && continue
-  grep -q "^$f	" tests/runtime/declare-decided.txt && continue
-  n=$((n + 1))
-  out=$(dumped "$f")
-  if ! echo "$out" | tail -1 | grep -qx 'rc=0' || echo "$out" | grep -q 'internal error'; then
-    faults="$faults
-$f: $(echo "$out" | grep -v '^fn ' | head -2 | cut -c1-300)"
-  fi
-done
+every_case 3000000 8 '^fn ' builds
 if [ -z "$faults" ]; then ok "the $n cases that build go through stage 8 with no fault"; else bad "cases with a fault in stage 8:$faults"; fi
 
 # speed and memory
@@ -262,5 +262,12 @@ if echo "$out" | tail -1 | grep -qx 'rc=0' && ! echo "$out" | grep -q 'internal 
 each() { choices_of "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 8 "$tmp/each.ridgun"; }
 if grows "instructions each" 1000 2000000000; then ok "choices_of instructions: $grown"; else bad "choices_of speed, in instructions: $grown"; fi
 if grows "peak_kb each" 1000 4096 4; then ok "choices_of peak in KB: $grown"; else bad "choices_of memory, in KB: $grown"; fi
+# one long body: a list of n items, each a sum of the parameter, all alive to its end (FINDINGS E618:
+# the pass of the identities took three times as long for twice the items, and it runs many times)
+items_of() {
+  awk -v n="$1" 'BEGIN { printf "fn :: build Int => [Int]\n      build k =\n        [k"; for (i = 1; i < n; i++) printf ", k + %d", i; printf "]\n\nfn :: main => ()\n      main =  echo (list len (build 1))\n" }'
+}
+each() { items_of "$1" > "$tmp/items.ridgun"; exec $under "$ridgunc" dump --stage 8 "$tmp/items.ridgun"; }
+if grows "instructions each" 1000 2000000000; then ok "items_of instructions: $grown"; else bad "items_of speed, in instructions: $grown"; fi
 [ "$failed" -eq 0 ] && echo "ok    the optimiser of stage 8"
 exit $failed

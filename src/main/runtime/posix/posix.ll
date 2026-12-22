@@ -38,6 +38,54 @@ define internal i64 @rgp_sc(i64 %nr, i64 %a, i64 %b, i64 %c) {
   ret i64 %r
 }
 
+; The two waits of this file, for another program and for a socket, by the waits of a thread with no
+; work (threads.ll), unless the call only asks. The end of a program is waited for as a file of its
+; own (pidfd_open, 434); a system that does not have it waits with the heap as it is.
+declare i64 @rg_idle_poll(i64, i64, i64)
+define internal i64 @rgp_ended(i64 %pid, i64 %status, i64 %options) {
+entry:
+  %asks = and i64 %options, 1
+  %may = icmp eq i64 %asks, 0
+  %one = icmp sgt i64 %pid, 0
+  %go = and i1 %may, %one
+  br i1 %go, label %open, label %take
+open:
+  %fd = call i64 @rgp_sc(i64 434, i64 %pid, i64 0, i64 0)
+  %has = icmp sge i64 %fd, 0
+  br i1 %has, label %wait, label %take
+wait:
+  %p = call i64 @rg_idle_poll(i64 %fd, i64 1, i64 -1)
+  %c = call i64 @rgp_sc(i64 3, i64 %fd, i64 0, i64 0)
+  br label %take
+take:
+  %r = call i64 @rgp_sc(i64 61, i64 %pid, i64 %status, i64 %options)
+  ret i64 %r
+}
+
+; One descriptor (its poll entry) ready, `ms` milliseconds at most: asked first, and once more after
+; a wait, for the entry holds the events that came.
+define internal i64 @rgn_ready(i64 %pollfd, i64 %ms) {
+entry:
+  %r0 = call i64 @rgp_sc(i64 7, i64 %pollfd, i64 1, i64 0)
+  %none = icmp eq i64 %r0, 0
+  %may = icmp ne i64 %ms, 0
+  %wait = and i1 %none, %may
+  br i1 %wait, label %rest, label %done
+rest:
+  %ep = inttoptr i64 %pollfd to ptr
+  %fd32 = load i32, ptr %ep, align 4
+  %fd = sext i32 %fd32 to i64
+  %vp = getelementptr inbounds i8, ptr %ep, i64 4
+  %ev16 = load i16, ptr %vp, align 2
+  %ev = zext i16 %ev16 to i64
+  %w = call i64 @rg_idle_poll(i64 %fd, i64 %ev, i64 %ms)
+  %r1 = call i64 @rgp_sc(i64 7, i64 %pollfd, i64 1, i64 0)
+  br label %done
+done:
+  %r = phi i64 [ %r0, %entry ], [ %r1, %rest ]
+  ret i64 %r
+}
+
 ; The address of the bytes of a String or Tensor[U8] value (0 when it has none).
 define i64 @rgp_addr(i64 %v) {
   %d = alloca i64, align 8
@@ -360,7 +408,7 @@ wait:
   %st = alloca i64, align 8
   store i64 0, ptr %st, align 8
   %sa = ptrtoint ptr %st to i64
-  %w = call i64 @__rg_pal_syscall(i64 61, i64 %pid, i64 %sa, i64 0, i64 0, i64 0, i64 0)
+  %w = call i64 @rgp_ended(i64 %pid, i64 %sa, i64 0)
   %s = load i64, ptr %st, align 8
   %sh = lshr i64 %s, 8
   %code = and i64 %sh, 255
@@ -538,7 +586,7 @@ waitpid:
   %wst = alloca i64, align 8
   store i64 0, ptr %wst, align 8
   %wsa = ptrtoint ptr %wst to i64
-  %wr = call i64 @__rg_pal_syscall(i64 61, i64 %wp, i64 %wsa, i64 %wo, i64 0, i64 0, i64 0)
+  %wr = call i64 @rgp_ended(i64 %wp, i64 %wsa, i64 %wo)
   %ws = load i64, ptr %wst, align 8
   %wc = call i64 @rgp_code(i64 %ws)
   %wneg = icmp slt i64 %wr, 0
@@ -1166,7 +1214,7 @@ go:
   store i32 %evm, ptr %w1, align 4
   br label %again
 again:
-  %r = call i64 @rgp_sc(i64 7, i64 %pa, i64 1, i64 %ms)
+  %r = call i64 @rgn_ready(i64 %pa, i64 %ms)
   %intr = icmp eq i64 %r, -4
   br i1 %intr, label %reset, label %check
 reset:

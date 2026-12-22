@@ -1,28 +1,41 @@
 -- ============================================================
 -- src/main/ridgun/lib/back/out/elf.ridgun
 -- Stage 11, the writer of ELF (07): an image to the bytes of an executable file of Linux on x86-64,
--- its header, one header of a segment, the image. It knows the format of the file and nothing else:
+-- its header, one header for each part and for the stack, the image. It knows the format of the file and nothing else:
 -- it imports no encoder, and no address is computed here.
--- @implements FR-COMP-043, FR-COMP-047
+-- @implements FR-COMP-043, FR-COMP-047, FR-COMP-049
 -- ============================================================
 
 module :: elf
 
 import common.compose
+import common.target
 import back.gen.object
 import back.out.link
 
--- The bytes the headers take: the header of the file and the header of its one segment.
+-- The bytes the headers take: the header of the file, one header for each part an executable may
+-- have, and the one that says the rights of its stack.
 fn :: file head bytes => Int
-      file head bytes =  64 + 56
+      file head bytes =  64 + 56 * ((list len load parts) + 1)
 
--- The file of an image: loaded whole at its address, as one segment that may be read, written and
--- run (flags 7), its pages of 4096 bytes.
+-- The file of an image: its headers and its bytes, each part loaded at its address with its rights.
+-- The bytes of a part stand in the file as far from its start as in memory from the first address,
+-- so a page of the file is a page of memory.
 fn :: executable bytes Image => [Int]
       executable bytes img =
-        size = (img_head img) + (list len (img_bytes img))
+        parts = img_parts img
         ident = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        header = ident :: (little bytes 2 2) :: (little bytes 62 2) :: (little bytes 1 4) :: (little bytes (img_entry img) 8) :: (little bytes 64 8) :: (little bytes 0 8) :: (little bytes 0 4) :: (little bytes 64 2) :: (little bytes 56 2) :: (little bytes 1 2) :: (little bytes 64 2) :: (little bytes 0 2) :: (little bytes 0 2)
-        segment = (little bytes 1 4) :: (little bytes 7 4) :: (little bytes 0 8) :: (little bytes (img_load img) 8) :: (little bytes (img_load img) 8) :: (little bytes size 8) :: (little bytes (img_memory img) 8) :: (little bytes 4096 8)
-        pad = (int range (file head bytes) (img_head img) []) map (_ => 0)
-        header :: segment :: pad :: (img_bytes img)
+        header = ident :: (little bytes 2 2) :: (little bytes 62 2) :: (little bytes 1 4) :: (little bytes (img_entry img) 8) :: (little bytes 64 8) :: (little bytes 0 8) :: (little bytes 0 4) :: (little bytes 64 2) :: (little bytes 56 2) :: (little bytes ((list len parts) + 1) 2) :: (little bytes 64 2) :: (little bytes 0 2) :: (little bytes 0 2)
+        loads = parts fold (acc p => acc :: (part header img p)) []
+        said = header :: loads :: (stack header)
+        pad = (int range (list len said) (img_head img) []) map (_ => 0)
+        said :: pad :: (img_bytes img)
+
+-- The header of a part that is loaded (1).
+fn :: part header Image ImagePart => [Int]
+      part header img p =  (little bytes 1 4) :: (little bytes (ip_rights p) 4) :: (little bytes ((ip_at p) - (img_load img)) 8) :: (little bytes (ip_at p) 8) :: (little bytes (ip_at p) 8) :: (little bytes (ip_bytes p) 8) :: (little bytes (ip_memory p) 8) :: (little bytes page bytes 8)
+
+-- The header that says the rights of the stack (PT_GNU_STACK); without it the system may make a
+-- stack that is run.
+fn :: stack header => [Int]
+      stack header =  (little bytes 0x6474e551 4) :: (little bytes stack rights 4) :: ((int range 0 40 []) map (_ => 0)) :: (little bytes 16 8)

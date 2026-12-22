@@ -1,0 +1,18 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: a function captured by the function handed over captured a mut record itself
+-- source: FR-COMP-037 "The safety rule" 2, 4 and 5
+-- expect-build-error: '||map' cannot take 'g' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: main => ()
+      main =
+        c = Counter 0 "a"
+        g = (x => x + (bump c))
+        echo ([1, 2] ||map (x => (g x) * 2))

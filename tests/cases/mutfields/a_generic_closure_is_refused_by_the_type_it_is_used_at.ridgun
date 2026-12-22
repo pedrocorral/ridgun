@@ -1,0 +1,18 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: a generic function hands `||map` a closure that captured its parameter; it is refused where the parameter is a mut record
+-- source: FR-COMP-037 "The safety rule" 3 and 5; AC 12
+-- expect-build-error: 'asked' cannot take a value of type 'Counter' to another thread: it holds a mut field (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: asked (A => Int) A => [Int]
+      asked f v =  [1, 2] ||map (x => x + (f v))
+
+fn :: main => ()
+      main =  echo (asked (n => n + 1) 3) (asked (c => bump c) (Counter 0 "a"))

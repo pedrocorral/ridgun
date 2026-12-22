@@ -1,0 +1,32 @@
+-- @tests TS-COMP-026
+-- aspect: targets, context
+-- case: on a target of one thread the step of an agent runs when its message arrives: before the line after the send, and before a poll that does not wait
+-- source: FR-COMP-026 point 6
+-- expect-output:
+--   step 3
+--   sent
+--   step 6
+--   sent
+--   9
+--   (Some 10)
+-- targets: wasm32
+
+fn :: main => ()
+      main =
+        a = agent sink shown 0
+        send 3 to a
+        echo "sent"
+        send 6 to a
+        echo "sent"
+        echo (agent state a)
+        b = agent twice
+        send 5 to b
+        echo (try receive from b)
+
+fn :: shown Int Int => Int
+      shown s t =
+        echo "step" t
+        s + t
+
+fn :: twice Int => Int
+      twice t =  t * 2

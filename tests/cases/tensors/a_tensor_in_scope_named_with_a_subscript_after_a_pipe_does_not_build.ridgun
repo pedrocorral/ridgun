@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: after `->` a tensor in scope named with a subscript does not build, and the message gives the write
+-- source: FR-COMP-031 point 16, AC-38; FINDINGS E214
+-- expect-build-error: 'a' is already a tensor: its elements are written by `=` alone, `a_i = a_i * 3`
+
+fn :: main => ()
+      main =
+        a = Tensor [1, 2, 3]
+        a_i * 3 -> a_i
+        echo (tensor sum a)

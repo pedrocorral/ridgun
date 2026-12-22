@@ -1,0 +1,16 @@
+-- @tests TS-COMP-009
+-- aspect: errors
+-- case: an agent that keeps an `Int`, given back by a function whose type writes `Agent Int Int`, does not build where `Agent Int Int String` is written: nothing says that what it keeps is a text
+-- source: FR-COMP-009 point 5
+-- expect-build-error: does not say all that
+
+fn :: held (Agent Int Int) => (Agent Int Int)
+      held a =  a
+
+fn :: kept (Agent Int Int String) => String
+      kept a =  agent state a
+
+fn :: main => ()
+      main =
+        a = agent (s x => (s + x, x)) 5
+        echo (kept (held a))

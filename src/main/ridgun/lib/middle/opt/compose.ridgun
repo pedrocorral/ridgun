@@ -88,7 +88,7 @@ fn :: open all MProgram (Sym => Int) => MProgram
 -- the values the build knows to have one holder (16 R13).
 fn :: owned program MProgram (Sym => Int) => MProgram
       owned program p arity =
-        ms = modes of p
+        ms = modes of p (f => rooms of arity f)
         known owners ((fns of p) fold (q f => with fn q (own function p ms arity f)) (MProgram MapEmpty 0 MapEmpty (mp_roots p))) ms
 
 -- The names a run of the entry starts from: its `main`, or, for a library, every exported function.
@@ -128,8 +128,9 @@ fn :: ctor parts Catalog Sym => Int
       ctor parts cat s =  key map get (cat_arity cat) (sym number s) 0
 
 -- What the verifiers of M find in the program stage 8 gives: the form of every function, who calls
--- a function that knows what its entry asked, and the holders of every value on every path.
+-- a function that knows what its entry asked, and the holders of every value on every path. A
+-- parameter owned for its block (`rooms of`) is let go or used again in the code, which says so.
 fn :: optimised faults MProgram (Sym => String) (Sym => Span) => [Diag]
       optimised faults p name place =
-        ms = modes of p
+        ms = modes of p (f => [])
         (fns of p) fold (acc f => acc :: (m faults "mir" name place f ((verify m f) :: (known callers p f))) :: (m faults "own" name place f ((owned faults p ms f) :: (mode faults p ms f)))) []

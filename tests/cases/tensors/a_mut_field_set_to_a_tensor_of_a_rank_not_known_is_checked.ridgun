@@ -1,0 +1,23 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: a field of a record whose type writes 4 by 4, set to a tensor whose type writes no sizes, is checked where it is set: the program stops there
+-- source: FR-COMP-031 point 15; docs/compiler/design/05-check.md, Shapes
+-- expect-output:
+--   before
+--   runtime error: a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them
+-- expect-exit: 1
+
+fn :: loose Tensor[U8] => Tensor[U8]
+      loose t =  t
+
+fn :: corner Tensor[U8 * 4 * 4] => Int
+      corner t =  t_(3, 3)
+
+type Box = mut one: Tensor[U8 * 4 * 4], n: Int
+
+fn :: main => ()
+      main =
+        echo "before"
+        b = Box Tensor[U8 * 4 * 4] 1
+        b.one = loose Tensor[U8 * 3]
+        echo (corner (one b))

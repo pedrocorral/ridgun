@@ -1,3 +1,4 @@
+-- needs-processes
 -- case: a built-in given fewer operands than it takes is a function of the rest: `map`, `filter` and `fold` too, and a built-in of four operands
 -- source: FINDINGS A79; docs/lang/spec.md (a function given fewer arguments is a function of the rest)
 -- aspect: result, context, neighbours

@@ -1,0 +1,21 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: an element of a `Tensor[U64]` is read as an `Int` of 64 bits, so one of 2^63 or more is less than zero for `>`, `tensor max` and `tensor min`, alone and in a tensor long enough for a group of lanes
+-- source: FR-COMP-031 points 3 and 11; FR-COMP-034 point 10
+-- expect-output:
+--   7 -9223372036854775808
+--   False True
+--   9223372036854775807 -9223372036854775804
+
+fn :: main => ()
+      main =
+        a = Tensor[U64 * 4] with 5
+        a_(1) = 9223372036854775807 + 1
+        a_(2) = 9223372036854775807 * 2 + 1
+        a_(3) = str to int "7"
+        b = Tensor[U64 * 4] with 6
+        echo (tensor max a) (tensor min a)
+        echo (a_(1) > b_(1)) (a_(2) < b_(2))
+        c = Tensor[U64 * 16] with 9223372036854775807
+        c_(9) = 9223372036854775807 + 5
+        echo (tensor max c) (tensor min c)

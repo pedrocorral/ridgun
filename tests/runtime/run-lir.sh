@@ -46,6 +46,7 @@ failed=0
 ok() { echo "ok    lir: $1"; }
 bad() { echo "FAIL  lir: $1"; failed=1; }
 . "$repo/tests/runtime/growth.sh"
+. "$repo/tests/runtime/every-case.sh"
 
 # dumped <file>: L and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 9 "$1" 2>&1; echo "rc=$?"); }
@@ -112,9 +113,9 @@ shows "a constructor with no part is a block of the pool, a truth value a word, 
   '^pool[0-9]+ = block [0-9]+ name pool[0-9]+$' 's[0-9]+ = 6; s[0-9]+ = rt text_of_value \[s[0-9]+\]' \
   '^pool[0-9]+ = number 4611686018427387904$' 'rt text_of_value \[&pool[0-9]+\]'
 # area is opened into total (design 06: a function in no cycle of the graph of calls), so the
-# choice lies in total and reads the item of the list where it lies.
+# choice lies in total and reads the item the list gave, which it lets go.
 shows "a choice on the constructor of a block reads its number once, the last case with no test" "$tmp/values.ridgun" \
-  "block b1 \\(s[0-9]+ = fixed \\[s([0-9]+) \\+ 0\\]; s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $dot \\(rt value_dec \\[s0\\]; s[0-9]+ = 1; leave b1\\) else \\(s[0-9]+ = fixed tested \\[s\\1 \\+ 16\\]; s[0-9]+ = fixed tested \\[s\\1 \\+ 24\\];" \
+  "block b1 \\(s[0-9]+ = fixed \\[s([0-9]+) \\+ 0\\]; s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $dot \\(rt value_dec \\[s\\1\\]; s[0-9]+ = 1; leave b1\\) else \\(s[0-9]+ = fixed tested \\[s\\1 \\+ 16\\]; s[0-9]+ = fixed tested \\[s\\1 \\+ 24\\];" \
   "!if s[0-9]+ == $box \\("
 shows "a sum and a product of two Ints are written in place with their test of 63 bits, else the entry of the row" "$tmp/values.ridgun" \
   'if s[0-9]+ < 0 \(s[0-9]+ = rt \+ \[s1 s[0-9]+\]\) else \(s[0-9]+ = s[0-9]+\)' \
@@ -197,17 +198,7 @@ n=$(echo "$out" | grep -c 'error at')
 if [ "$n" -eq 1 ] && echo "$out" | tail -1 | grep -qx 'rc=1' && ! echo "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(echo "$out" | tail -1); $(echo "$out" | grep 'error' | head -c 400)"; fi
 
 # neighbours: every case that builds.
-n=0; faults=""
-for f in tests/cases/*/*.ridgun; do
-  grep -q 'expect-build-error' "$f" && continue
-  grep -q "^$f	" tests/runtime/declare-decided.txt && continue
-  n=$((n + 1))
-  out=$(dumped "$f")
-  if ! echo "$out" | tail -1 | grep -qx 'rc=0' || echo "$out" | grep -q 'internal error'; then
-    faults="$faults
-$f: $(echo "$out" | grep -v '^fn \|^pool' | head -2 | cut -c1-300)"
-  fi
-done
+every_case 3000000 9 '^fn \|^pool' builds
 if [ -z "$faults" ]; then ok "the $n cases that build go through stage 9 with no fault"; else bad "cases with a fault in stage 9:$faults"; fi
 
 # speed and memory

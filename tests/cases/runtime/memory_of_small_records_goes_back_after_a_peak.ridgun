@@ -1,0 +1,53 @@
+-- @tests TS-VM-005
+-- aspect: memory
+-- case: the same with two million records of small blocks in a list, dropped, twice; and what is made after in the memory given back is right (AC-2)
+-- source: FR-VM-005; FINDINGS E610
+-- expect-output:
+--   total: 1999999000000
+--   given back: True
+--   total: 1999999000000
+--   given back: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+type Row = row_id: Int, row_name: String
+
+fn :: main => ()
+      main =
+        before = resident kb
+        peak before
+        peak before
+
+fn :: peak Int => ()
+      peak before =
+        echo "total:" (total (rows 0 2000000 []) 0)
+        sys sleep ms 300
+        echo "given back:" ((resident kb) <= before + 5120)
+
+fn :: rows Int Int [Row] => [Row]
+      rows i n acc =
+        | i >= n => acc
+        | otherwise => rows (i + 1) n ([Row i "name"] :: acc)
+
+fn :: total [Row] Int => Int
+      total [] acc =  acc
+      total (r:rest) acc =  total rest (acc + (row_id r))
+
+-- The pages of memory the system counts for the program, in KB; 0 where it does not say.
+fn :: resident kb => Int
+      resident kb =  4 * (number at 1 (read file "/proc/self/statm"))
+
+-- The number in place k of a line of words, 0 where there is none.
+fn :: number at Int String => Int
+      number at k s =  word at s 0 0 k
+
+fn :: word at String Int Int Int => Int
+      word at s from i k =
+        | i < (str len s) and (str slice s i (i + 1)) != " " => word at s from (i + 1) k
+        | k == 0 => read number (str slice s from i)
+        | i >= (str len s) => 0
+        | otherwise => word at s (i + 1) (i + 1) (k - 1)
+
+fn :: read number String => Int
+      read number "" =  0
+      read number t =  str to int t

@@ -1,0 +1,16 @@
+-- @tests TS-COMP-009
+-- aspect: errors
+-- case: a type of the program with two parameters written with one (`Pair Int`) is not given where both are written (`Pair Int String`): nothing says what the second is
+-- source: FR-COMP-009 point 5; FINDINGS E599
+-- expect-build-error: Pair
+
+type Pair A B = Pair A B
+
+fn :: held (Pair Int Int) => (Pair Int)
+      held p =  p
+
+fn :: named (Pair Int String) => String
+      named (Pair _ s) =  s
+
+fn :: main => ()
+      main =  echo (named (held (Pair 1 2)))

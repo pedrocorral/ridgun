@@ -650,13 +650,10 @@ fn :: out renumbered [LoopArg] LoopOut => Maybe LoopOut
 -- value last written there.
 fn :: made value Int (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopOut => KeyMap Int [(MPlace, LoopArg)]
       made value n acc q (LoopOut o el x) =  o ->
-        | MOut Fresh at Nothing and at element of n at => value put acc q x
-        | MOut (Renew _ _) _ _ => value put acc q x
-        | MOut (Into _ _) _ _ => (into here n (LoopOut o el x)) fold (inner g => value put inner g x) acc
+        | MOut Fresh at Nothing and at element of n at => put at place acc q x
+        | MOut (Renew _ _) _ _ => put at place acc q x
+        | MOut (Into _ _) _ _ => (into here n (LoopOut o el x)) fold (inner g => put at place inner g x) acc
         | otherwise => acc
-
-fn :: value put (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopArg => KeyMap Int [(MPlace, LoopArg)]
-      value put acc p x =  key map put acc (mplace key p) ([(p, x)] :: ((key map group acc (mplace key p)) filter (pv => place of pair pv != p)))
 
 -- ── Each value of a loop made once (FR-COMP-047) ──
 -- At an element every step runs before any output writes, and a step is a function of its

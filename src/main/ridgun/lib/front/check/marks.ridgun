@@ -1,14 +1,12 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/check/marks.ridgun
 -- What each function does (05 stage 6, 12 §4): one lattice of marks, settled once over the
--- components of the call graph of T, callees first. A function acts, may wait, writes in place
--- through some of its parameters, and sends some of them to another thread; a function with none
--- of these only computes its result (FR-COMP-040 point 1). The marks start from the columns of the
--- registry (acts, may wait, the operand a call hands to another thread), a write to a `mut` field or
--- a tensor in place, a call of a value the function was given, and `idem`; they grow by the marks
--- of what a function calls or takes as a value, `writes` and `sends` carried from the parameter of
--- the callee to the argument given. And the check those marks serve first: a line whose value
--- nothing uses must do something (FR-COMP-040 point 2).
+-- components of the call graph of T, callees first. A function acts and may wait; one that does
+-- neither only computes its result (FR-COMP-040 point 1). The marks start from the columns of the
+-- registry (acts, may wait), a write to a `mut` field or a tensor in place, a call of a value the
+-- function was given, and `idem`; they grow by the marks of what a function calls or takes as a
+-- value. And the check those marks serve first: a line whose value nothing uses must do something
+-- (FR-COMP-040 point 2).
 -- @implements FR-COMP-040
 -- ============================================================
 
@@ -26,9 +24,8 @@ import front.meaning.declare
 import front.meaning.types
 import front.check.typed
 
--- The facts for one function: whether it acts, whether it may wait, and the places of the
--- parameters it writes in place and sends to another thread.
-type Marks = mark_acts: Bool, mark_waits: Bool, mark_writes: [Int], mark_sends: [Int]
+-- The facts for one function: whether it acts, and whether it may wait.
+type Marks = mark_acts: Bool, mark_waits: Bool
 
 -- The facts for every function of the program, by its symbol.
 type Facts = facts_of: KeyMap Int Marks
@@ -38,7 +35,7 @@ type Facts = facts_of: KeyMap Int Marks
 type CallGraph = cg_fns: KeyMap Int TFn, cg_at: KeyMap Int Int, cg_rows: Rows
 
 fn :: no marks => Marks
-      no marks =  Marks False False [] []
+      no marks =  Marks False False
 
 -- ── The facts for the program ──
 fn :: program facts Rows [TFn] => Out Facts
@@ -77,7 +74,7 @@ fn :: node waits put (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
 
 -- What a value does where it runs: the marks of its nodes joined.
 fn :: value marks CallGraph Facts TExpr => Marks
-      value marks g t e =  (t sites e (x => node marks g t MapEmpty x)) fold (acc m => joined acc m) no marks
+      value marks g t e =  (t sites e (x => node marks g t x)) fold (acc m => joined acc m) no marks
 
 -- The place of each function by its symbol.
 fn :: places of symbols [TFn] => KeyMap Int Int
@@ -131,8 +128,8 @@ fn :: callee place CallGraph TExpr => [Int]
         | TEIndexed _ _ => []
         | TEError _ => []
 
--- How many marks are set: the measure that ends the settling.
--- How much is set for the functions of one component, by their places in the call graph.
+-- How many marks are set for the functions of one component, by their places in the call graph: the
+-- measure that ends the settling.
 fn :: component count CallGraph Facts [Int] => Int
       component count g t nodes =  nodes fold (n k => n + (set count g t k)) 0
 
@@ -142,7 +139,7 @@ fn :: set count CallGraph Facts Int => Int
         | Nothing => 0
 
 fn :: set size Marks => Int
-      set size m =  (bit of (mark_acts m)) + (bit of (mark_waits m)) + (list len (mark_writes m)) + (list len (mark_sends m))
+      set size m =  (bit of (mark_acts m)) + (bit of (mark_waits m))
 
 fn :: bit of Bool => Int
       bit of True =  1
@@ -152,9 +149,8 @@ fn :: bit of Bool => Int
 fn :: mark function CallGraph Int Facts => Facts
       mark function g k t =  (key map find (cg_fns g) k) ->
         | Some f =>
-          pl = param locals f
-          own = t sites (tfn_body f) (e => node marks g t pl e)
-          start = Marks (attr_idem (decl attrs (cg_rows g) (tfn_sym f))) False [] []
+          own = t sites (tfn_body f) (e => node marks g t e)
+          start = Marks (attr_idem (decl attrs (cg_rows g) (tfn_sym f))) False
           s = sym number (tfn_sym f)
           Facts (key map put (facts_of t) s (own fold (acc m => joined acc m) (joined start (facts for t (tfn_sym f)))))
         | Nothing => t
@@ -163,22 +159,19 @@ fn :: facts for Facts Sym => Marks
       facts for t (Sym s) =  key map get (facts_of t) s no marks
 
 fn :: joined Marks Marks => Marks
-      joined a b =  Marks ((mark_acts a) or (mark_acts b)) ((mark_waits a) or (mark_waits b)) (union of (mark_writes a) (mark_writes b)) (union of (mark_sends a) (mark_sends b))
-
-fn :: union of [Int] [Int] => [Int]
-      union of xs ys =  ys fold (acc y => put once acc y) xs
+      joined a b =  Marks ((mark_acts a) or (mark_acts b)) ((mark_waits a) or (mark_waits b))
 
 -- What one node of a body does by itself. A function value the build does not know (a call of a
 -- value, a local that holds a function) may act and may wait: the build proves a function does not
 -- wait, it never takes it as given.
-fn :: node marks CallGraph Facts (KeyMap Int Int) TExpr => [Marks]
-      node marks g t pl e =  (tx_is e) ->
-        | TECall s _ args => [call marks g t pl s args]
+fn :: node marks CallGraph Facts TExpr => [Marks]
+      node marks g t e =  (tx_is e) ->
+        | TECall s _ _ => [call marks g t s]
         | TERef s _ => [taken marks g t s]
-        | TEApply _ _ => [Marks True True [] []]
-        | TELocal _ => [Marks (is function (tx_ty e)) (is function (tx_ty e)) [] []]
-        | TEFieldSet x _ _ => [Marks True False (param places pl x) []]
-        | TEWrite x _ _ => [Marks True False (param places pl x) []]
+        | TEApply _ _ => [Marks True True]
+        | TELocal _ => [Marks (is function (tx_ty e)) (is function (tx_ty e))]
+        | TEFieldSet _ _ _ => [Marks True False]
+        | TEWrite _ _ _ => [Marks True False]
         | TELit _ => []
         | TELambda _ _ => []
         | TELet _ _ _ => []
@@ -206,61 +199,19 @@ fn :: node marks CallGraph Facts (KeyMap Int Int) TExpr => [Marks]
         | TEIndexed _ _ => []
         | TEError _ => []
 
--- A call: of a function of the program, its marks, each parameter it writes or sends carried to the
--- argument given; of a row of the registry, its columns.
-fn :: call marks CallGraph Facts (KeyMap Int Int) Sym [TExpr] => Marks
-      call marks g t pl s args =  (decl at (cg_rows g) s) ->
-        | Some d and (key map has (cg_at g) (sym number s)) =>
-          m = facts for t s
-          Marks (mark_acts m or attr_idem (decl_attrs d)) (mark_waits m) (carried pl args (mark_writes m)) (carried pl args (mark_sends m))
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => row marks pl (bi_does b) args
+-- A call: of a function of the program, its marks; of a row of the registry, its columns.
+fn :: call marks CallGraph Facts Sym => Marks
+      call marks g t s =  (decl at (cg_rows g) s) ->
+        | Some d and (key map has (cg_at g) (sym number s)) => Marks (mark_acts (facts for t s) or attr_idem (decl_attrs d)) (mark_waits (facts for t s))
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => Marks (does_acts (bi_does b)) (does_waits (bi_does b))
         | Some _ => no marks
         | Nothing => no marks
-
--- A row of the registry, as its row says: whether it acts and whether it may wait; it hands its
--- message operand, or every operand when it crosses, to another thread.
-fn :: row marks (KeyMap Int Int) RowDoes [TExpr] => Marks
-      row marks pl does args =  Marks (does_acts does) (does_waits does) [] (carried pl args (handed by does (list len args)))
 
 -- A function taken as a value: it may be called where it goes, so its own marks count.
 fn :: taken marks CallGraph Facts Sym => Marks
       taken marks g t s =
-        | key map has (cg_at g) (sym number s) => Marks (mark_acts (facts for t s)) (mark_waits (facts for t s)) [] []
+        | key map has (cg_at g) (sym number s) => Marks (mark_acts (facts for t s)) (mark_waits (facts for t s))
         | otherwise => no marks
-
--- The parameters given at the places `js` of a call, by the places of the locals that are parameters.
-fn :: carried (KeyMap Int Int) [TExpr] [Int] => [Int]
-      carried pl args js =  js fold (acc j => acc :: (param places pl (list nth or args j (TExpr nowhere 0 TError (TEError []))))) []
-
--- The place of the parameter an expression is, if it is one: a parameter, or a name a clause binds
--- to it (`f n = …` binds `n` to the first), as `param locals` gives them.
-fn :: param places (KeyMap Int Int) TExpr => [Int]
-      param places pl (TExpr _ _ _ (TELocal (Local l))) =  maybe list (key map find pl l)
-      param places _ _ =  []
-
-fn :: param locals TFn => KeyMap Int Int
-      param locals f =
-        own = (with places (tfn_params f)) fold (acc jl => key map put acc (local number (place item jl)) (place index jl)) MapEmpty
-        (tx_is (tfn_body f)) ->
-          | TEMatch es arms and (es map (x => tx_is x)) == ((tfn_params f) map (l => TELocal l)) => arms fold (acc a => clause binds acc 0 (tarm_pats a)) own
-          | otherwise => own
-
-fn :: clause binds (KeyMap Int Int) Int [TPat] => KeyMap Int Int
-      clause binds acc j (p:ps) =  (tp_is p) ->
-        | TPBind (Local l) => clause binds (key map put acc l j) (j + 1) ps
-        | TPAs (Local l) _ => clause binds (key map put acc l j) (j + 1) ps
-        | TPWild => clause binds acc (j + 1) ps
-        | TPLit _ => clause binds acc (j + 1) ps
-        | TPCtor _ _ _ => clause binds acc (j + 1) ps
-        | TPTuple _ => clause binds acc (j + 1) ps
-        | TPCons _ _ => clause binds acc (j + 1) ps
-        | TPEmpty => clause binds acc (j + 1) ps
-        | TPTensor _ _ => clause binds acc (j + 1) ps
-        | TPError => clause binds acc (j + 1) ps
-      clause binds acc _ [] =  acc
-
-fn :: local number Local => Int
-      local number (Local l) =  l
 
 -- ── A line whose value nothing uses (FR-COMP-040 point 2) ──
 -- A line of a block before its last one, with `-> ()` or without, that gives a value (not `()`):

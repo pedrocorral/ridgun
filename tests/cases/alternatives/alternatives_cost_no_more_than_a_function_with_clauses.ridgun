@@ -52,5 +52,6 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict named alternatives =
+        echo "measure: alternatives: {alternatives} ns, yardstick {named} ns, bound {named + (named / 4)} ns"
         | alternatives <= named + (named / 4) => echo "alternatives: ok"
         | otherwise => echo ("alternatives: " + (int to str (alternatives / 1000000)) + " ms against " + (int to str (named / 1000000)) + " ms with a named function")

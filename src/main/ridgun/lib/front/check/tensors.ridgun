@@ -39,10 +39,10 @@ import front.read.lexer
 -- The symbols of the types the rules name, found once by their words, and the text of a type.
 type Kinds = kinds_rows: Rows, kinds_number: [Sym], kinds_whole: [Sym], kinds_defaulted: [Sym], kinds_list: Maybe Sym, kinds_gpu: Maybe Sym, kinds_type: (Type => String)
 
-fn :: tensor faults Rows (Type => String) (TFn => String) (TFn Local => String) [TFn] => [Diag]
-      tensor faults r said holder local fs =
+fn :: tensor faults Rows (Type => String) (TFn => String) (TFn Local => String) (TExpr => String) [TFn] => [Diag]
+      tensor faults r said holder local shown fs =
         ks = Kinds r (named types r number type words) (named types r whole number words) (named types r defaulted type words) (list type of r) (type of word r gpu tensor word) said
-        fs fold (acc f => acc :: (function tensor faults ks f (over ids of (tfn_body f)) (holder f) (l => local f l)) :: (subscript names f (holder f) (l => local f l) (scope of f (l => local f l) (tfn_params f) MapEmpty) (tfn_body f)) :: (arg faults r (holder f) (tfn_body f)) :: (index faults r (holder f) (tfn_body f))) []
+        fs fold (acc f => acc :: (function tensor faults ks f (over ids of (tfn_body f)) (holder f) (l => local f l)) :: (subscript names f (holder f) (l => local f l) shown (scope of f (l => local f l) (tfn_params f) MapEmpty) (tfn_body f)) :: (arg faults r (holder f) (tfn_body f)) :: (index faults r (holder f) (tfn_body f))) []
 
 fn :: named types Rows [String] => [Sym]
       named types r ws =  ws fold (acc w => acc :: (maybe list (type of word r w))) []
@@ -195,7 +195,7 @@ fn :: is known Type => Bool
 -- ── A tensor made ──
 fn :: form faults Kinds String TExpr TensorForm => [Diag]
       form faults ks holder e form =  (tx_ty e) ->
-        | TTensor s el ds and is known el => (made faults ks holder e s el ds) :: (default fault ks holder e form el) :: (literal fault ks holder e form el)
+        | TTensor s el sh and is known el => (made faults ks holder e s el (shape dims sh)) :: (default fault ks holder e form el) :: (literal fault ks holder e form el)
         | TCon _ _ => []
         | TFun _ _ => []
         | TTuple _ => []
@@ -515,7 +515,7 @@ fn :: group sized TFn String TExpr => [Diag]
 
 fn :: group size TFn TExpr => Maybe Int
       group size f a =  (type held f a) ->
-        | TTensor _ _ ((DimSize n):[]) => Some n
+        | TTensor _ _ (Ranked ((DimSize n):[])) => Some n
         | otherwise => Nothing
 
 -- The positions of a pick: numbers written in the source, each below the lanes of the groups it
@@ -608,9 +608,7 @@ fn :: is subscripted TExpr => Bool
 
 -- The rank a tensor type writes, or 0 when it writes none.
 fn :: written rank Type => Int
-      written rank (TTensor _ _ ds) =
-        | list any ds (d => d == DimRun) => 0
-        | otherwise => list len ds
+      written rank (TTensor _ _ sh) =  list len (shape dims sh)
       written rank _ =  0
 
 fn :: group fault String TExpr [TExpr] => [Diag]
@@ -626,14 +624,14 @@ fn :: is literal TExpr => Bool
 -- ── A name written as the subscript of a tensor ──
 -- Each local bound by a name the lexer reads as a subscript, the locals in scope handed down the walk
 -- by `scoped kids`.
-fn :: subscript names TFn String (Local => String) (KeyMap String Type) TExpr => [Diag]
-      subscript names f holder local scope e =  hand down [(e, scope)] (x sc => scoped kids f local sc x) (x sc => binding subscripts f holder local sc x)
+fn :: subscript names TFn String (Local => String) (TExpr => String) (KeyMap String Type) TExpr => [Diag]
+      subscript names f holder local shown scope e =  hand down [(e, scope)] (x sc => scoped kids f local sc x) (x sc => binding subscripts f holder local shown sc x)
 
 -- The names a `=` binds that the lexer reads as subscripts, said where they are bound.
-fn :: binding subscripts TFn String (Local => String) (KeyMap String Type) TExpr => [Diag]
-      binding subscripts f holder local scope e =  (tx_is e) ->
-        | TELet p _ _ => bound subscripts f holder local scope (pats locals [p])
-        | TELetMut l _ _ => bound subscripts f holder local scope [l]
+fn :: binding subscripts TFn String (Local => String) (TExpr => String) (KeyMap String Type) TExpr => [Diag]
+      binding subscripts f holder local shown scope e =  (tx_is e) ->
+        | TELet p v _ => bound subscripts f holder local scope (shown v) (pats locals [p])
+        | TELetMut l v _ => bound subscripts f holder local scope (shown v) [l]
         | otherwise => []
 
 -- The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its
@@ -659,19 +657,17 @@ fn :: scoped arm TFn (Local => String) (KeyMap String Type) TArm => [(TExpr, Key
 fn :: scope of TFn (Local => String) [Local] (KeyMap String Type) => KeyMap String Type
       scope of f local ls scope =  ls fold (acc l => text map put acc (local l) (key map get (tfn_local_types f) (local number l) TError)) scope
 
-fn :: local number Local => Int
-      local number (Local l) =  l
-
 -- The locals the patterns of a list bind, in the order of the walk.
 fn :: pats locals [TPat] => [Local]
       pats locals ps =  (p sites ps (q => pat bound q)) map (l => Local l)
 
 -- A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope.
-fn :: bound subscripts TFn String (Local => String) (KeyMap String Type) [Local] => [Diag]
-      bound subscripts f holder local scope ls =  flat (ls map (l => bound subscript f holder scope (local l) l))
+fn :: bound subscripts TFn String (Local => String) (KeyMap String Type) String [Local] => [Diag]
+      bound subscripts f holder local scope v ls =  flat (ls map (l => bound subscript f holder scope (local l) v l))
 
-fn :: bound subscript TFn String (KeyMap String Type) String Local => [Diag]
-      bound subscript f holder scope w l =  (subscript parts w) ->
+fn :: bound subscript TFn String (KeyMap String Type) String String Local => [Diag]
+      bound subscript f holder scope w v l =  (subscript parts w) ->
+        | Some (h, (_:_)) and is tensor type (text map get scope h TError) and is tensor type (key map get (tfn_local_types f) (local number l) TError) => [error at ErrType (local place f l) holder "'{h}' is already a tensor: its elements are written by `=` alone, `{w} = {v}` (FR-COMP-031 point 16)"]
         | Some (h, (_:_)) and is tensor type (text map get scope h TError) => [error at ErrType (local place f l) holder "'{w} = ...' writes the elements of the tensor '{h}': its value reads elements by the subscripts of the left side; a name of its own has no `_` of a tensor in scope (FR-COMP-031 point 16)"]
         | Some _ => []
         | Nothing => []

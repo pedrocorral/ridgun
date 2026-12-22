@@ -53,8 +53,8 @@ fn :: read program Rows (KeyMap Int Scope) Signed => Out [NFn]
       read program r scopes sd =  (list type of r, form syms r) ->
         | (Some l, Some ts) =>
           tt = aliases entered r scopes IsType (x => row slots r x) (type templates r)
-          groups = shared names (signed_templates sd)
-          tries = (key map pairs scopes) fold (acc p => section trie put acc (signed_templates sd) groups p) MapEmpty
+          shared = shared by module (signed_templates sd)
+          tries = (key map pairs scopes) fold (acc p => section trie put acc (signed_templates sd) shared p) MapEmpty
           (function rows r 0 []) each (f => read function r scopes tries sd tt l ts f) -> gather
         | (Nothing, _) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
         | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a form of the grammar is built of"] []
@@ -195,7 +195,7 @@ fn :: read statement SExpr Statement [SExpr] Span Env => Out NExpr
         | Some ls => read par ls ss at env
         | Nothing => read expr e env then (x => read block ss at env give (r => NExpr (sx_at s) 0 (NThen x r)))
       read statement s (EndsInPipe before ps whole) ss at env =  (pipe form ps (env_locals env) (env_trie env)) ->
-        | Bind w => read assign w before ss at env
+        | Bind w => read bound w (named whole (unwrapped w)) before ss at env
         | Into => read statement s (Gives whole) ss at env
         | Drop => read statement s (Gives whole) ss at env
         | Alternatives _ => read statement s (Gives whole) ss at env
@@ -206,8 +206,13 @@ fn :: read statement SExpr Statement [SExpr] Span Env => Out NExpr
 -- with letters names that local only where it holds a tensor: a new value given to it is said in
 -- that meaning alone, which stage 5 keeps or drops by the type (ASSUMPTIONS A158).
 fn :: read assign SExpr SExpr [SExpr] Span Env => Out NExpr
-      read assign written v ss at env =
-        p = left given written v env
+      read assign written v ss at env =  read bound written (left given written v env) v ss at env
+
+-- The same with the left side as it is read, `p`. After `->` a subscript of letters names a new value and
+-- never writes a tensor, whose elements only `=` writes (FR-COMP-031 point 16): its whole spelling is
+-- the name, and one of a tensor in scope is refused where names are asked their tensors (stage 5, `bound subscript`).
+fn :: read bound SExpr SExpr SExpr [SExpr] Span Env => Out NExpr
+      read bound written p v ss at env =
         (lettered left (unwrapped written) p (env_locals env)) ->
           | Some (h, full, ls) => read lettered written h full ls v ss at env
           | Nothing => assign named p v ss at env
@@ -232,7 +237,7 @@ fn :: read lettered SExpr String String [Int] SExpr [SExpr] Span Env => Out NExp
 fn :: lettered bound SExpr String String [Int] SExpr [SExpr] Span Env (NExpr => NExpr) => Out NExpr
       lettered bound p h full ls v ss at env meant =
         place = span_from (sx_at p)
-        read expr v env then (x => after write ss at (env with locals env (bind lettered (env_locals env) h full place)) give (r => NExpr (sx_at p) 0 (NLet (NPat (sx_at p) (PBind (Local place))) (meant (NExpr (sx_at p) 0 (NIndexed ls x))) r)))
+        read expr v env then (x => after write ss at (env with locals env (bind lettered (env_locals env) h full place)) give (r => NExpr (sx_at p) 0 (NLet (NPat (sx_at p) (PBind (Local place))) (meant (NExpr (sx_at v) 0 (NIndexed ls x))) r)))
 
 fn :: assign named SExpr SExpr [SExpr] Span Env => Out NExpr
       assign named p v ss at env =  (assign form p (env_locals env)) ->
@@ -456,7 +461,7 @@ fn :: read let SExpr NExpr [SExpr] Span Env => Out NExpr
 -- before the statements after them, as a place of a tuple is (`writes before`): the lines run apart,
 -- and each writes an element no other line writes.
 fn :: read par [SExpr] [SExpr] Span Env => Out NExpr
-      read par ls ss at env =  ls each (l => par line parts l env) -> gather -> then (pls => (par places said pls) then (_ => par of lines pls ss at env))
+      read par ls ss at env =  ls each (l => par line parts l (list len ss > 0) env) -> gather -> then (pls => (par places said pls) then (_ => par of lines pls ss at env))
 
 -- Lines with no name and nothing after them give the tuple of their values, in written order
 -- (docs/lang/spec.md, direct parallel pipe block); else each line names its value or its place.
@@ -476,22 +481,38 @@ fn :: par result [SExpr] Span Env => Out NExpr
       par result [] at _ =  faults [error at ErrSyntax at "" "the lines of `||` give the value of the line after them: write it below them"] (NExpr at 0 NError)
       par result ss at env =  read block ss at env
 
-fn :: par line parts SExpr Env => Out ParLine
-      par line parts l env =  (statement form l (env_marks env)) ->
-        | EndsInPipe before ps _ => plain (ParLine before (par target ps env))
+-- `used`: lines come after these, which read what each line names.
+fn :: par line parts SExpr Bool Env => Out ParLine
+      par line parts l used env =  (statement form l (env_marks env)) ->
+        | EndsInPipe before ps _ => plain (par line split l before (par target ps used env))
         | Binds _ _ => plain (ParLine l ParNone)
         | Gives _ => plain (ParLine l ParNone)
 
--- What a line's pipe goes to: an element of a tensor, a name, or nothing a line binds.
-fn :: par target [RowPiece] Env => ParTarget
-      par target ((Run (e:[])):[]) env =
+-- A line whose pipe goes to a name or a place has the value before that pipe; one whose pipe goes on
+-- into a call names nothing, and its value is the whole line.
+fn :: par line split SExpr SExpr ParTarget => ParLine
+      par line split whole before to =  to ->
+        | ParNone => ParLine whole ParNone
+        | ParNamed _ => ParLine before to
+        | ParPlace _ => ParLine before to
+
+-- What a line's pipe goes to: an element of a tensor, a name, or nothing a line binds. The word at the
+-- end of a line whose value is read after it names that value, a name of the scope too (FR-COMP-014
+-- point 3); in lines that give the tuple of their values it is a call where the scope says so.
+fn :: par target [RowPiece] Bool Env => ParTarget
+      par target ((Run (e:[])):[]) used env =
         | place written e env => ParPlace e
+        | used and (is bare word (word item (named whole e) (env_locals env))) => ParNamed e
         | otherwise => (pipe form [Run [e]] (env_locals env) (env_trie env)) ->
           | Bind w => ParNamed w
           | Into => ParNone
           | Drop => ParNone
           | Alternatives _ => ParNone
-      par target _ _ =  ParNone
+      par target _ _ _ =  ParNone
+
+fn :: is bare word (Maybe Item) => Bool
+      is bare word (Some (Bare _ _)) =  True
+      is bare word _ =  False
 
 -- ── Options ───────────────────────────────────────────────────
 
@@ -615,7 +636,7 @@ fn :: agent state of [SExpr] Span Env => Out [NExpr]
 
 fn :: read row [SExpr] Span Env => Out NExpr
       read row written at env =
-        es = (unformed written env []) map (e => sub named e e True env)
+        es = (unformed (line whole written) env []) map (e => sub named e e True env)
         cut at marks es (env_marks env) then (ps => pipe pieces (signed numbers ps)) then (p => read piped p at env)
 
 -- What is before the first pipe, then each pipe on the value so far.

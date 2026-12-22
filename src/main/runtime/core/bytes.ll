@@ -48,7 +48,7 @@ declare i64 @rg_read_file_text(i64)
 declare i64 @rg_write_fd_all(i64, i64, i64)
 declare i64 @__rg_pal_open(i64, i64, i64, i64)
 declare i64 @__rg_pal_close(i64)
-declare i64 @__rg_pal_read(i64, i64, i64)
+declare i64 @rg_idle_read(i64, i64, i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
 
 @rg_msg_u8 = private constant [24 x i8] c"U8 element out of 0..255"
@@ -833,7 +833,7 @@ go:
   %rd = icmp ne i64 %read, 0
   br i1 %rd, label %by_read, label %by_write
 by_read:
-  %r1 = call i64 @__rg_pal_read(i64 %fd, i64 %a, i64 %count)
+  %r1 = call i64 @rg_idle_read(i64 %fd, i64 %a, i64 %count)
   br label %done
 by_write:
   %r2 = call i64 @__rg_pal_write(i64 %fd, i64 %a, i64 %count)

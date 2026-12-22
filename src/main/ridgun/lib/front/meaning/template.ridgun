@@ -135,6 +135,12 @@ fn :: name kind SymKind => String
 fn :: shared names Templates => [[Placed]]
       shared names t =  (key map pairs (tpl_names t)) fold (acc p => several modules acc p) []
 
+-- The shared names of each module: the symbol, with the number of its name's group.
+type SharedName = shn_group: Int, shn_sym: Sym
+
+fn :: shared by module Templates => KeyMap Int [SharedName]
+      shared by module t =  (with places (shared names t)) fold (acc kg => (place item kg) fold (inner p => key map grouped inner (sym number (placed_module p)) (SharedName (place index kg) (placed_sym p))) acc) MapEmpty
+
 fn :: several modules [[Placed]] (String, [Placed]) => [[Placed]]
       several modules acc (_, ps) =  (ps map (p => sym number (placed_module p))) ->
         | (m:ms) and (list len (ms filter (x => x != m))) > 0 => [ps] :: acc

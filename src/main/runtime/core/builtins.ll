@@ -27,9 +27,6 @@ declare void @rg_buf_byte(i64, i64)
 declare void @rg_buf_u64(i64, i64)
 declare i64 @rg_buf_str(i64)
 
-@rg_cond_spared = global i64 0
-@rg_cond_freed = global i64 0
-
 ; ── Strings ──────────────────────────────────────────────────
 
 ; The String of one Unicode code point, in UTF-8.

@@ -49,8 +49,12 @@ import front.check.matrix
 -- call there. Part j of the region at parameter p of a copy made for its form, a parameter of the copy
 -- (`RegionPart p j`: part 0 the tensor, then the parts of the axes in order, 16 R16). What way i of a
 -- join written as its ways takes for the place q its code reads (`TakenBy q i`: stage 8,
--- `joins parted`): a place of its own, since the join reads q beside it.
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | TakenBy MPlace Int
+-- `joins parted`): a place of its own, since the join reads q beside it. A join given the value at p
+-- taken apart (stage 8, `join tagged`) takes the number of its constructor at `TakenBy p 0`, and its
+-- parts at `TakenBy p k` when every value has them, else at `SlotOf p k`: a slot only some
+-- constructors fill, whose value is read where the number says it is there. Part k read at a jump to
+-- that join, before it, is at `TakenAt p k`.
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | TakenBy MPlace Int | SlotOf MPlace Int | TakenAt MPlace Int
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -363,6 +367,8 @@ fn :: mplace key MPlace => Int
         | BackJoined q j => hashed [21, mplace key q, j]
         | BackPart q j => hashed [22, mplace key q, j]
         | TakenBy q i => hashed [29, mplace key q, i]
+        | SlotOf q k => hashed [30, mplace key q, k]
+        | TakenAt q k => hashed [31, mplace key q, k]
         | RegionPart q j => hashed [24, mplace key q, j]
         | Returned => 23
         | Unread => 9
@@ -436,14 +442,18 @@ fn :: places members Places => [MPlace]
 fn :: row of key (Int, [MPlace]) => [MPlace]
       row of key (_, ps) =  ps
 
--- A table by place: the value of a place, and the table with a place given a value.
+-- A table by place: the value of a place, and the table with a place given a value. A place has one
+-- value: the new one takes the room of the one before, so the row of a key is as long as the places
+-- that share the key, however many times a place is given a value.
 fn :: found at place (KeyMap Int [(MPlace, V)]) MPlace => Maybe V
       found at place m p =  ((key map group m (mplace key p)) filter (pv => place of pair pv == p)) ->
         | ((_, v):_) => Some v
         | [] => Nothing
 
 fn :: put at place (KeyMap Int [(MPlace, V)]) MPlace V => KeyMap Int [(MPlace, V)]
-      put at place m p v =  key map grouped m (mplace key p) (p, v)
+      put at place m p v =
+        k = mplace key p
+        key map put m k ([(p, v)] :: ((key map group m k) filter (pv => place of pair pv != p)))
 
 fn :: place of pair (MPlace, V) => MPlace
       place of pair (p, _) =  p
@@ -939,6 +949,8 @@ fn :: mplace text MPlace => String
       mplace text (BackJoined q j) =  "joined{j}({mplace text q})"
       mplace text (BackPart q j) =  "part{j}({mplace text q})"
       mplace text (TakenBy q i) =  "way{i}({mplace text q})"
+      mplace text (SlotOf q k) =  "slot{k}({mplace text q})"
+      mplace text (TakenAt q k) =  "taken{k}({mplace text q})"
       mplace text (RegionPart q j) =  "region{j}({mplace text q})"
       mplace text Returned =  "returned"
       mplace text Unread =  "_"

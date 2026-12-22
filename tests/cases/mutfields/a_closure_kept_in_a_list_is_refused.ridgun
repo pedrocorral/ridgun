@@ -1,0 +1,18 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: a closure that captured a mut record is put in a list, and each function of the list is handed to `||map` by a function written as an argument
+-- source: FR-COMP-037 "The safety rule" 2, 4 and 5
+-- expect-build-error: '||map' cannot take 'f' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: main => ()
+      main =
+        c = Counter 0 "a"
+        fs = [(x => x + (bump c)), (x => x)]
+        echo (fs map (f => [1, 2] ||map f))

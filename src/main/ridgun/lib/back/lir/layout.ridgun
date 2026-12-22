@@ -531,6 +531,8 @@ fn :: slot aimed FnSlots MPlace => Maybe Int
         | BackJoined _ _ => slot at (fs_slots fs) q
         | BackPart _ _ => slot at (fs_slots fs) q
         | TakenBy _ _ => slot at (fs_slots fs) q
+        | SlotOf _ _ => slot at (fs_slots fs) q
+        | TakenAt _ _ => slot at (fs_slots fs) q
         | RegionPart _ _ => slot at (fs_slots fs) q
         | Returned => slot at (fs_slots fs) q
 
@@ -1088,6 +1090,19 @@ fn :: kind count words MType Int LOperand LayoutCall => [LStmt] Int
           | RegionOf _ => ([call], n)
           | Lanes _ _ => ([], n)
 
+-- The holders of the atoms lent on a way few runs take: each asked of the entry, which tells a word
+-- from a block, with no test of its tag here. A test there reads the same operand as the test before
+-- it, and a chain of operations on one value would be a chain of tests one decides for the next.
+fn :: holders called LayEnv FnSlots [MAtom] => [LStmt]
+      holders called ly fs xs =  flat (xs map (a => holder called ly fs a))
+
+fn :: holder called LayEnv FnSlots MAtom => [LStmt]
+      holder called ly fs a =
+        | known word fs a => []
+        | otherwise => (atom held fs a) ->
+          | WordInt => [CallRt (entry number IncValue) [operand of ly fs a] Nothing]
+          | t => first of words (kind count words t 0 (operand of ly fs a) IncValue)
+
 -- A field written in place: the value there is read, the new one stored in its place and the one
 -- read let go. The place of a field of a constructor is known here, so no index is read or checked,
 -- and the write costs what a part written into a block made again costs (FR-COMP-037 point 2).
@@ -1467,7 +1482,7 @@ fn :: range within Int => [LStmt]
         [If (Cond IsLt (FromSlot (n + 2)) (Imm 0)) outside [], If (Cond IsLt (FromSlot (n + 3)) (Imm 0)) outside [], Set (n + 4) (worded Add (FromSlot (n + 2)) (FromSlot (n + 3))), If (Cond IsGt (FromSlot (n + 4)) (FromSlot (n + 1))) outside []]
 
 -- The sizes xs checked on tensor v, whose number of axes is in slot n + 1: as many axes, each of its
--- size; or, when xs has more than one and those after the first are numbers, one axis read as rows
+-- size, but one that is `NoValue`, which is any; or, when xs has more than one and those after the first are numbers, one axis read as rows
 -- of them (FR-COMP-034 point 13), as a part of the tensor is read.
 fn :: sizes checked LayEnv FnSlots LOperand Int [MAtom] => [LStmt]
       sizes checked ly fs v n xs =  (rows product (list drop xs 1) 1) ->
@@ -1475,7 +1490,7 @@ fn :: sizes checked LayEnv FnSlots LOperand Int [MAtom] => [LStmt]
         | otherwise => axes held ly fs v n xs
 
 fn :: axes held LayEnv FnSlots LOperand Int [MAtom] => [LStmt]
-      axes held ly fs v n xs =  (differ unless (Cond IsEq (FromSlot (n + 1)) (Imm (list len xs)))) :: (flat ((with places xs) map (jx => size held ly fs v n jx)))
+      axes held ly fs v n xs =  (differ unless (Cond IsEq (FromSlot (n + 1)) (Imm (list len xs)))) :: (flat (((with places xs) filter (jx => (place item jx) != NoValue)) map (jx => size held ly fs v n jx)))
 
 -- The product of sizes that are all numbers.
 fn :: rows product [MAtom] Int => Maybe Int
@@ -2220,7 +2235,7 @@ fn :: row words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt]
         kinds = xs map (a => atom held fs a)
         given = list len xs > 0
         d = slot or next dst m
-        slow = lends :: [CallRt e ops (Some d)]
+        slow = (holders called ly fs (taken atoms xs ts OperandLent)) :: [CallRt e ops (Some d)]
         freed = (taken atoms xs ts OperandGiven) map (a => CallRt (entry number DecValue) [operand of ly fs a] Nothing)
         (row scalar k) ->
           | Some o and given and word step known fs k o xs => (word step words o ops m d, m + 1)

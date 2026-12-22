@@ -12,19 +12,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 sh src/main/runtime/build-linux-x86_64.sh "$tmp/rt.o" >/dev/null
 llc -O2 -filetype=obj tests/runtime/threads.ll -o "$tmp/threads.o"
-cat > "$tmp/lds" <<'LDS'
-ENTRY(_start)
-PHDRS { all PT_LOAD FILEHDR PHDRS FLAGS(7); }
-SECTIONS {
-  . = 0x400000 + SIZEOF_HEADERS;
-  .text : ALIGN(16) { *(.text .text.*) } :all
-  .rodata : ALIGN(16) { *(.rodata .rodata.*) } :all
-  .data : ALIGN(16) { *(.data .data.*) } :all
-  .bss : ALIGN(16) { *(.bss .bss.* COMMON) } :all
-  /DISCARD/ : { *(.note*) *(.eh_frame*) *(.comment*) }
-}
-LDS
-ld -n --no-warn-rwx-segments -T "$tmp/lds" "$tmp/threads.o" "$tmp/rt.o" -o "$tmp/threads"
+ld -T tests/runtime/program.lds "$tmp/threads.o" "$tmp/rt.o" -o "$tmp/threads"
 i=1
 while [ "$i" -le "$rounds" ]; do
   out=$(timeout 120 "$tmp/threads" 2>&1) || { echo "round $i failed:"; echo "$out"; exit 1; }

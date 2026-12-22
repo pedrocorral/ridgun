@@ -1,0 +1,46 @@
+-- @tests TS-COMP-002
+-- aspect: memory, result
+-- case: a function that makes a tree of the nodes of a tree nobody else holds makes each node in the block of the one it takes apart: a tree of a million nodes turned around eight times keeps the memory of one tree; a tree with another holder is left as it was
+-- source: docs/compiler/design/06-middle.md, `own` step 2; FR-COMP-047 points 2 and 7; FINDINGS E306
+-- expect-output:
+--   1048575 20 1
+--   3 1 1 3
+-- max-rss-mb: 60
+
+type Tree = Leaf | Node Tree Tree
+
+fn :: grown Int => Tree
+      grown 0 =  Leaf
+      grown n =  Node (grown (n - 1)) (grown (n - 1))
+
+-- A tree whose left side is as deep as it is and whose right side is a leaf.
+fn :: leaning Int => Tree
+      leaning 0 =  Leaf
+      leaning n =  Node (leaning (n - 1)) Leaf
+
+fn :: mirror Tree => Tree
+      mirror Leaf =  Leaf
+      mirror (Node l r) =  Node (mirror r) (mirror l)
+
+fn :: turned Int Tree => Tree
+      turned 0 t =  t
+      turned k t =  turned (k - 1) (mirror t)
+
+fn :: nodes Tree => Int
+      nodes Leaf =  0
+      nodes (Node l r) =  1 + (nodes l) + (nodes r)
+
+fn :: left depth Tree => Int
+      left depth Leaf =  0
+      left depth (Node l _) =  1 + (left depth l)
+
+fn :: main => ()
+      main =
+        t = turned 8 (grown 20)
+        n = nodes t
+        d = left depth t
+        echo "{n} {d} {left depth (Node Leaf (leaning 3))}"
+        a = leaning 3
+        b = mirror a
+        c = mirror b
+        echo "{left depth a} {left depth b} {left depth (mirror a)} {left depth c}"

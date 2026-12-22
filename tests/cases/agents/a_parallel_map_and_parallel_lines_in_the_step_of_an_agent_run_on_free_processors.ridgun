@@ -18,6 +18,7 @@ fn :: now => Int
 
 fn :: in time Int => String
       in time ms =
+        echo "measure: pieces in the step of an agent: {ms * 1000000} ns, yardstick 200000000 ns, bound 300000000 ns"
         | ms * 2 <= 600 => "in the time of one"
         | otherwise => "took {ms} ms, where one piece takes 200"
 

@@ -202,3 +202,29 @@ fn :: lack reason Lack => String
 -- reads it: `llc` as `-align-all-functions`, the encoder of x86-64 at each function it places.
 fn :: code line bits => Int
       code line bits =  6
+
+-- ── An executable in memory ──
+
+-- The parts an executable is loaded in, each on pages of its own (FR-COMP-049). The writer of the
+-- compiler and the script given to the linker of the system both cut an executable by these rows.
+type LoadPart = CodePart | ConstantPart | DataPart
+
+-- The parts in the order of their addresses.
+fn :: load parts => [LoadPart]
+      load parts =  [CodePart, ConstantPart, DataPart]
+
+-- What the pages of a part allow, as the format of the file writes it (1 run, 2 write, 4 read): no
+-- part may be both written and run.
+fn :: part rights LoadPart => Int
+      part rights p =  p ->
+        | CodePart => 5
+        | ConstantPart => 4
+        | DataPart => 6
+
+-- The rights of the stack: read and written, never run.
+fn :: stack rights => Int
+      stack rights =  6
+
+-- The bytes of a page, which rights are given to whole.
+fn :: page bytes => Int
+      page bytes =  4096

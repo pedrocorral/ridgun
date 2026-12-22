@@ -1,0 +1,23 @@
+-- @tests TS-COMP-009
+-- aspect: result
+-- case: `Agent In Out` stands for an agent that keeps something, for one that keeps nothing, and as the result of a function: it is asked as before
+-- source: FR-COMP-009 point 5; FINDINGS E599
+-- expect-output:
+--   6 8
+--   10 21
+
+fn :: asked twice (Agent Int Int) Int => Int Int
+      asked twice a n =
+        x = ask n to a
+        y = ask (n + 1) to a
+        (x, y)
+
+fn :: summing Int => (Agent Int Int)
+      summing n =  agent (s x => (s + x, s + x)) n
+
+fn :: main => ()
+      main =
+        p, q = asked twice (agent (x => x * 2)) 3
+        echo p q
+        r, t = asked twice (summing 0) 10
+        echo r t

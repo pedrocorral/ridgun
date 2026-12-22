@@ -3,6 +3,7 @@
 # Usage: run_case.sh WORK_DIR TIMEOUT_S OUT_FILE TIME_FILE RSS_FILE EXE
 #   OUT_FILE   standard output and standard error of EXE
 #   TIME_FILE  "USER_MS SYS_MS": CPU that EXE used (all its threads)
+#              (the lines `measure: ` of a timed case go to the log of measures, tests/measures.sh)
 #   RSS_FILE   "PEAK_KB": the highest VmHWM read from /proc/<pid>/status while EXE ran
 # Exits with the exit status of EXE, or 124 when EXE ran past TIMEOUT_S (as timeout(1)).
 # EXE runs with at most 4 GB of address space. Pure Bash: no /usr/bin/time, no forks while EXE runs.
@@ -10,6 +11,7 @@
 set -u
 export LC_ALL=C
 work=$1 timeout_s=$2 out_f=$3 time_f=$4 rss_f=$5 exe=$6
+tools=$(cd "$(dirname "$0")" && pwd)
 cd "$work" || exit 1
 ulimit -v 4000000
 
@@ -78,6 +80,8 @@ done
 wait "$pid"
 code=$?
 times > "$work/.times1"
+
+sh "$tools/measures.sh" "$out_f" "${RIDGUN_CASE:-${work##*/}}"
 
 children_cpu "$work/.times0"; u0=$user_ms; s0=$sys_ms
 children_cpu "$work/.times1"

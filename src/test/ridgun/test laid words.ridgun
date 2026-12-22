@@ -353,7 +353,7 @@ fn :: main => ()
         e29 = shows "9" (small guarded) "if s12 == 1 () else (rt shapes_differ [])" "the axes of a tensor are checked against those its place gives it, read in place (place checked, axes count)"
         e30 = shows "9" (small folds) "s0 = -9223372036854775808; s8 = 0; block b93 (repeat b94 (" "the largest starts at the smallest number (fold start)"
         e31 = shows "9" (small folds) "if s4 == 0 (s0 = 0) else ()" "the largest of no element is 0 (out closed)"
-        e32 = shows "9" (small lent) "if s3 < 0 (s3 = and s0 1; if s3 == 0 (rt value_inc [s0]) else (); s3 = rt + [s0 3]) else (s3 = s2)" "a sum tests once on its result; a value read again is lent to the entry, its holder made on that path (E398, int pair, lent incs)"
+        e32 = shows "9" (small lent) "if s3 < 0 (rt value_inc [s0]; s3 = rt + [s0 3]) else (s3 = s2)" "a sum tests once on its result; a value read again is lent to the entry, its holder made on that path, where a word is a block by the test before (E398, int pair, lent incs)"
         e33 = shows "9" (small opened) "s2 = add s0 s1; s3 = xor s0 s2; s1 = xor s1 s2; s3 = and s3 s1;" "a sum is made on the words first, then one test (int pair)"
         e34 = shows "9" (small fielded) "s4 = add s2 2147483648; s4 = shr s4 32" "a product tests that both halves fit 31 bits (halves out)"
         e35 = shows "9" (small divided) "s2 = / i64 s2 s3; s1 = shl s2 1; s3 = sar s1 1; if s3 == s2 (s3 = or s1 1) else (s3 = rt element_value [7 s2])" "a division works on the numbers untagged and tags the result when it fits (untagged words, word boxed)"

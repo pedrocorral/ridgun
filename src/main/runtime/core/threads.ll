@@ -41,16 +41,22 @@ declare i1 @__rg_pal_has_threads()
 ; one word for each class (0 to 47), start at byte 512.
 ;   0 next record     8 alive (i32; the system clears it when the thread has ended)
 ;  12 worker (i32: 1 a thread `rg_thread_start` started, 0 the first thread)
-;  64 remote         128 state (i32: 0 ended, 1 idle, 2 busy, 3 being started)
+; the words of its heap others share (heap.ll): 64 the large blocks they freed, 72 the bytes of the
+;     small ones they freed, 80 whether it has waited past its grace (i32: they read it)
+; 128 state (i32: 0 ended, 1 idle, 2 busy, 3 being started)
 ; 132 flag (i32)     136 box (the cell the worker must run)
 ; 144 the lock of its offers; 152 its oldest offer, 160 its newest, 168 how many (agents.ll)
-; 192 bump, bump end, bytes handed out, live blocks, small bump, small bump end, current run, all
-;     runs, empty runs, run tail, run tail end, fresh runs, fresh end, small reserved, hot rings,
+; 192 bump, bump end, what is left of its period, live blocks, small bump, small bump end, current run, all
+;     runs, bytes held, run tail, run tail end, fresh runs, fresh end, small reserved, hot rings,
 ;     region depth, idem pending, idem hit (8 bytes each, in this order, to 336)
 ; 336 the address of the record itself, read through the thread pointer (the PAL's `__rg_pal_slot`)
 ; 344 the lowest byte of its stack mapped (the PAL's fault handler)
 ; 352 the three words of the features of the processor, kept by the PAL before the thread runs any
 ;     code of the program, read by the choice of a version (common/repr `record features offset`)
+; 376 the values let go at their last holder, 384 those with a holder left (entries.ll)
+; 392 bytes unused, the oldest and the newest free region, the newest of those not needed since the
+;     older of its two periods began, the bytes it will have asked when that one ends, the newest of
+;     those not needed since the younger began (heap.ll)
 ; 512 the free lists (to 896); 1024 the counts kept by the regions open (tensor.ll), to the end of
 ;     the page
 @rg_records = global i64 0
@@ -83,6 +89,46 @@ define ptr @rg_rec_remote(i64 %s) alwaysinline {
   %p = getelementptr inbounds i8, ptr %r, i64 64
   ret ptr %p
 }
+define ptr @rg_rec_remote_bytes(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 72
+  ret ptr %p
+}
+define ptr @rg_rec_rested(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 80
+  ret ptr %p
+}
+define ptr @rg_rec_unused(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 392
+  ret ptr %p
+}
+define ptr @rg_rec_oldest(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 400
+  ret ptr %p
+}
+define ptr @rg_rec_newest(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 408
+  ret ptr %p
+}
+define ptr @rg_rec_unneeded(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 416
+  ret ptr %p
+}
+define ptr @rg_rec_period_ends(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 424
+  ret ptr %p
+}
+define ptr @rg_rec_unneeded_lately(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 432
+  ret ptr %p
+}
 define ptr @rg_rec_state(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 128
@@ -108,7 +154,7 @@ define ptr @rg_rec_bump_end(i64 %s) alwaysinline {
   %p = getelementptr inbounds i8, ptr %r, i64 200
   ret ptr %p
 }
-define ptr @rg_rec_alloc_bytes(i64 %s) alwaysinline {
+define ptr @rg_rec_period_left(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 208
   ret ptr %p
@@ -138,7 +184,7 @@ define ptr @rg_rec_runs_all(i64 %s) alwaysinline {
   %p = getelementptr inbounds i8, ptr %r, i64 248
   ret ptr %p
 }
-define ptr @rg_rec_runs_empty(i64 %s) alwaysinline {
+define ptr @rg_rec_held(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 256
   ret ptr %p
@@ -292,6 +338,23 @@ define void @rg_live_add(i64 %d) alwaysinline {
 }
 
 define i64 @rg_live_total() {
+  %t = call i64 @rg_records_total(i64 216)
+  ret i64 %t
+}
+
+; One more in the word at `off` of the record of the calling thread.
+define void @rg_record_count(i64 %off) alwaysinline {
+  %s = call i64 @rg_slot()
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 %off
+  %v = load i64, ptr %p, align 8
+  %v1 = add i64 %v, 1
+  store i64 %v1, ptr %p, align 8
+  ret void
+}
+
+; The sum over the records of the word at `off` of each.
+define i64 @rg_records_total(i64 %off) {
 entry:
   %first = load atomic i64, ptr @rg_records acquire, align 8
   br label %loop
@@ -302,7 +365,7 @@ loop:
   br i1 %end, label %done, label %add
 add:
   %rp = inttoptr i64 %r to ptr
-  %lp = getelementptr inbounds i8, ptr %rp, i64 216
+  %lp = getelementptr inbounds i8, ptr %rp, i64 %off
   %v = load i64, ptr %lp, align 8
   %t1 = add i64 %t, %v
   %next = load i64, ptr %rp, align 8
@@ -351,6 +414,121 @@ wake:
   br label %done
 done:
   ret void
+}
+
+; ── A thread with no work ────────────────────────────────────
+; Every wait of a thread that has nothing to do goes through `rg_idle` (FR-VM-005 point 3): for a word
+; other threads write, for a file, or for a time. The lock of a mutex waits by the PAL alone: what
+; holds it is short.
+declare void @rg_heap_rest()
+declare void @rg_heap_wake()
+declare i1 @rg_heap_large()
+declare i64 @rg_heap_grace_ns()
+declare i64 @__rg_pal_poll(i64, i64, i64)
+declare i64 @__rg_pal_read(i64, i64, i64)
+declare void @__rg_pal_sleep_ns(i64)
+declare i64 @__rg_pal_clock_ns(i64)
+
+; One wait of `ns` at most (below 0: no limit), by its kind: 0 the futex word at address a while it
+; holds b; 1 file a ready for events b; 2 the time alone.
+define internal i64 @rg_wait_once(i64 %kind, i64 %a, i64 %b, i64 %ns) {
+entry:
+  switch i64 %kind, label %time [ i64 0, label %word
+                                  i64 1, label %file ]
+word:
+  %rw = call i64 @__rg_pal_futex_wait(i64 %a, i64 %b, i64 %ns)
+  ret i64 %rw
+file:
+  %free = icmp slt i64 %ns, 0
+  %up = add i64 %ns, 999999
+  %ms0 = sdiv i64 %up, 1000000
+  %ms = select i1 %free, i64 -1, i64 %ms0
+  %rf = call i64 @__rg_pal_poll(i64 %a, i64 %b, i64 %ms)
+  ret i64 %rf
+time:
+  call void @__rg_pal_sleep_ns(i64 %ns)
+  ret i64 0
+}
+
+; The same wait, in two parts when it may last longer than the grace and the heap of the thread is
+; large: when nothing came in the grace, the heap gives back what is unused, and the thread waits for
+; what is left. The clock is read only then, to count the time that took.
+define internal i64 @rg_idle(i64 %kind, i64 %a, i64 %b, i64 %ns) {
+entry:
+  %grace = call i64 @rg_heap_grace_ns()
+  %free = icmp slt i64 %ns, 0
+  %past = icmp sgt i64 %ns, %grace
+  %long = or i1 %free, %past
+  %large = call i1 @rg_heap_large()
+  %two = and i1 %long, %large
+  br i1 %two, label %first, label %one
+one:
+  %r1 = call i64 @rg_wait_once(i64 %kind, i64 %a, i64 %b, i64 %ns)
+  ret i64 %r1
+first:
+  %r2 = call i64 @rg_wait_once(i64 %kind, i64 %a, i64 %b, i64 %grace)
+  %word = icmp eq i64 %kind, 0
+  %none = select i1 %word, i64 -110, i64 0
+  %nothing = icmp eq i64 %r2, %none
+  br i1 %nothing, label %rest, label %came
+came:
+  ret i64 %r2
+rest:
+  %t0 = call i64 @__rg_pal_clock_ns(i64 0)
+  call void @rg_heap_rest()
+  %t1 = call i64 @__rg_pal_clock_ns(i64 0)
+  %took = sub i64 %t1, %t0
+  %gone = add i64 %grace, %took
+  %left0 = sub i64 %ns, %gone
+  %some = icmp sgt i64 %left0, 0
+  %left1 = select i1 %some, i64 %left0, i64 0
+  %left = select i1 %free, i64 -1, i64 %left1
+  %r3 = call i64 @rg_wait_once(i64 %kind, i64 %a, i64 %b, i64 %left)
+  call void @rg_heap_wake()
+  ret i64 %r3
+}
+
+; The futex word at address a while it holds v, `ns` at most (below 0: no limit).
+define i64 @rg_idle_wait(i64 %a, i64 %v, i64 %ns) {
+  %r = call i64 @rg_idle(i64 0, i64 %a, i64 %v, i64 %ns)
+  ret i64 %r
+}
+
+; File fd ready for the events (1 to read, 4 to write), `ms` milliseconds at most (below 0: no limit;
+; 0 only asks). A limit is cut to the longest the system takes, 24 days.
+define i64 @rg_idle_poll(i64 %fd, i64 %events, i64 %ms) {
+  %over = icmp sgt i64 %ms, 2147483647
+  %m = select i1 %over, i64 2147483647, i64 %ms
+  %free = icmp slt i64 %ms, 0
+  %ns0 = mul i64 %m, 1000000
+  %ns = select i1 %free, i64 -1, i64 %ns0
+  %r = call i64 @rg_idle(i64 1, i64 %fd, i64 %events, i64 %ns)
+  ret i64 %r
+}
+
+; `ns` nanoseconds; none below 1.
+define void @rg_idle_sleep(i64 %ns) {
+entry:
+  %some = icmp sgt i64 %ns, 0
+  br i1 %some, label %sleep, label %done
+sleep:
+  %r = call i64 @rg_idle(i64 2, i64 0, i64 0, i64 %ns)
+  br label %done
+done:
+  ret void
+}
+
+; A read of a file: a thread whose heap is large waits for the file first, so that it can give back.
+define i64 @rg_idle_read(i64 %fd, i64 %to, i64 %n) {
+entry:
+  %large = call i1 @rg_heap_large()
+  br i1 %large, label %wait, label %read
+wait:
+  %w = call i64 @rg_idle_poll(i64 %fd, i64 1, i64 -1)
+  br label %read
+read:
+  %r = call i64 @__rg_pal_read(i64 %fd, i64 %to, i64 %n)
+  ret i64 %r
 }
 
 ; ── Starting a thread ────────────────────────────────────────

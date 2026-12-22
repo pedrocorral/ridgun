@@ -1,0 +1,17 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: a function that takes three elements given where one that takes any size is wanted does not build: nothing could check what it will be given
+-- source: FR-COMP-031 point 15; STONE law 5
+-- expect-build-error: a tensor inside this value
+
+fn :: any Tensor[Int] => Tensor[Int]
+      any t =  t
+
+fn :: sum three Tensor[Int * 3] => Int
+      sum three t =  t_(0) + t_(1) + t_(2)
+
+fn :: held (Tensor[Int] => Int) => Int
+      held f =  f (any (Tensor [1, 2]))
+
+fn :: main => ()
+      main =  echo (held (sum three))

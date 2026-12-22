@@ -60,6 +60,7 @@ declare i64 @rg_clone(i64)
 declare i64 @rg_drop(i64)
 declare void @rg_fatal(ptr, i64)
 declare void @rg_live_add(i64)
+declare i1 @__rg_pal_has_threads()
 declare i64 @rg_str_data(i64)
 declare i64 @rg_slen(i64)
 
@@ -296,7 +297,9 @@ declare i64 @rg_thread_start(i64, i64)
 declare void @rg_fatal_count(ptr, i64, i64, ptr, i64)
 @rg_records = external global i64
 @rg_threads = external global i64
-declare i64 @__rg_pal_futex_wait(i64, i64, i64)
+declare i64 @rg_idle_wait(i64, i64, i64)
+declare void @rg_heap_enter()
+declare void @rg_heap_leave()
 declare i64 @__rg_pal_futex_wake(i64, i64)
 
 ; Jobs on worker threads that have not ended. A receive on an empty channel
@@ -569,6 +572,7 @@ detached:
 
 define void @rg_worker_main(i64 %first) {
 entry:
+  call void @rg_heap_enter()
   %slot = call i64 @rg_slot()
   %stp = call ptr @rg_rec_state(i64 %slot)
   %flp = call ptr @rg_rec_flag(i64 %slot)
@@ -635,11 +639,12 @@ leave:
   %lvok = extractvalue { i32, i1 } %lv, 1
   br i1 %lvok, label %gone, label %wait
 gone:
+  call void @rg_heap_leave()
   %i2 = atomicrmw sub ptr @rg_idle, i64 1 acq_rel
   %t2 = atomicrmw sub ptr @rg_threads, i64 1 acq_rel
   ret void
 sleep:
-  %w = call i64 @__rg_pal_futex_wait(i64 %fla, i64 0, i64 -1)
+  %w = call i64 @rg_idle_wait(i64 %fla, i64 0, i64 -1)
   br label %wait
 got:
   ; the thread that posted the cell counted this worker out of the idle ones and awake
@@ -732,7 +737,7 @@ stuck:
   call void @rg_none_awake(i64 %live)
   br label %sleep
 sleep:
-  %w = call i64 @__rg_pal_futex_wait(i64 %cell, i64 0, i64 -1)
+  %w = call i64 @rg_idle_wait(i64 %cell, i64 0, i64 -1)
   %s3 = load atomic i64, ptr %sp acquire, align 8
   %d3 = icmp eq i64 %s3, 1
   br i1 %d3, label %woke, label %sleep
@@ -759,7 +764,8 @@ give:
 
 ; The last reference to a handle on a worker is gone (called by drop): once
 ; awaited it holds the result (second word); else a job that has ended frees
-; its result and cell, and one that is running will do it.
+; its result and cell, and one that is running will do it. On a target of one thread, one still on
+; offer runs at once: so the step of an agent runs when its message arrives (FR-COMP-026 point 6).
 define void @rg_job_drop(i64 %cell, i64 %result) {
   %fin = icmp eq i64 %cell, 0
   br i1 %fin, label %held, label %detach
@@ -787,7 +793,20 @@ look:
 offered:
   %o = cmpxchg ptr %sp, i64 3, i64 4 acq_rel monotonic
   %ook = extractvalue { i64, i1 } %o, 1
-  br i1 %ook, label %done, label %look
+  br i1 %ook, label %left, label %look
+left:
+  %others = call i1 @__rg_pal_has_threads()
+  br i1 %others, label %done, label %alone
+alone:
+  ; one thread: no other takes the cell and nobody finishes it, so it runs here and now
+  %oa = add i64 %cell, 40
+  %owner = call i64 @rg_ld(i64 %oa)
+  %lock = call i64 @rg_offers_lock(i64 %owner)
+  call void @rg_lock(i64 %lock)
+  call void @rg_offers_unlink(i64 %owner, i64 %cell)
+  call void @rg_unlock(i64 %lock)
+  call void @rg_offer_ran(i64 %cell)
+  br label %done
 held:
   %c = cmpxchg ptr %sp, i64 0, i64 2 acq_rel monotonic
   %ok = extractvalue { i64, i1 } %c, 1
@@ -1060,7 +1079,7 @@ sleep:
   br i1 %z3, label %woke, label %nap
 nap:
   %sx = zext i32 %s to i64
-  %w = call i64 @__rg_pal_futex_wait(i64 ptrtoint (ptr @rg_settle_seq to i64), i64 %sx, i64 -1)
+  %w = call i64 @rg_idle_wait(i64 ptrtoint (ptr @rg_settle_seq to i64), i64 %sx, i64 -1)
   br label %sleep
 woke:
   call void @rg_wait_end()
@@ -1356,6 +1375,21 @@ shut:
   call void @rg_fault(i64 %txt)
   unreachable
 alive:
+  %others = call i1 @__rg_pal_has_threads()
+  br i1 %others, label %asleep, label %alone
+alone:
+  ; one thread: what this wait is for can only come from the work offered, which no other thread takes
+  call void @rg_unlock(i64 %lock)
+  %q = call i64 @rg_offer_take()
+  %work = icmp ne i64 %q, 0
+  br i1 %work, label %runq, label %nowork
+runq:
+  call void @rg_offer_ran(i64 %q)
+  br label %try
+nowork:
+  call void @rg_lock(i64 %lock)
+  br label %asleep
+asleep:
   br i1 %timed, label %limit, label %forever
 limit:
   %now = call i64 @rg_now_ms()
@@ -1375,7 +1409,7 @@ nap:
   %ns = mul i64 %left, 1000000
   %sx = zext i32 %seq to i64
   call void @rg_wait_begin()
-  %r = call i64 @__rg_pal_futex_wait(i64 %sa, i64 %sx, i64 %ns)
+  %r = call i64 @rg_idle_wait(i64 %sa, i64 %sx, i64 %ns)
   call void @rg_wait_end()
   call void @rg_lock(i64 %lock)
   %j = load i32, ptr %wp, align 4
@@ -1417,7 +1451,7 @@ stuck:
 fsleep:
   %fseq = phi i32 [ %fs, %register ], [ %fs, %stuck ], [ %fs2, %again ]
   %fx = zext i32 %fseq to i64
-  %fr = call i64 @__rg_pal_futex_wait(i64 %fa, i64 %fx, i64 -1)
+  %fr = call i64 @rg_idle_wait(i64 %fa, i64 %fx, i64 -1)
   call void @rg_lock(i64 %lock)
   %tk = load i64, ptr %tp, align 8
   %tok = icmp sgt i64 %tk, 0

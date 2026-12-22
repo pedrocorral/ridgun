@@ -37,7 +37,7 @@ declare i64 @rg_buf_reserve(i64, i64)
 declare i64 @rg_buf_str(i64)
 
 declare i64 @__rg_pal_write(i64, i64, i64)
-declare i64 @__rg_pal_read(i64, i64, i64)
+declare i64 @rg_idle_read(i64, i64, i64)
 declare i64 @__rg_pal_clock_ns(i64)
 declare i64 @__rg_pal_args(i64, i64)
 declare i64 @__rg_pal_env(i64, i64)
@@ -346,7 +346,7 @@ loop:
   %la = add i64 %b, 8
   %l0 = call i64 @rg_ld(i64 %la)
   %dst = call i64 @rg_buf_reserve(i64 %b, i64 65536)
-  %n = call i64 @__rg_pal_read(i64 %fd, i64 %dst, i64 65536)
+  %n = call i64 @rg_idle_read(i64 %fd, i64 %dst, i64 65536)
   %got = icmp sgt i64 %n, 0
   %k = select i1 %got, i64 %n, i64 0
   %l1 = add i64 %l0, %k
@@ -452,7 +452,7 @@ entry:
   %m = select i1 %pos, i64 %max, i64 0
   %s = call i64 @rg_str_alloc_n(i64 %m)
   %d = call i64 @rg_str_data(i64 %s)
-  %n = call i64 @__rg_pal_read(i64 %fd, i64 %d, i64 %m)
+  %n = call i64 @rg_idle_read(i64 %fd, i64 %d, i64 %m)
   %neg = icmp slt i64 %n, 0
   %got = select i1 %neg, i64 0, i64 %n
   call void @rg_str_set_len(i64 %s, i64 %got)

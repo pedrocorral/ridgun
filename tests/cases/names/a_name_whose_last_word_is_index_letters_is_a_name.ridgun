@@ -1,3 +1,4 @@
+-- needs-processes
 -- @tests TS-COMP-005
 -- aspect: result, neighbours
 -- case: a name of the program whose last word is made of index letters (`base jill`, `sys kill`) is that name as an operand of `+` and `*`, while `a_ij` of a tensor in scope still reads its elements
