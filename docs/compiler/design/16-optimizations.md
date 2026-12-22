@@ -545,6 +545,33 @@ is "one loop". The driver prints it for `ridgunc steps`, with what to change for
 prints. So every function that calls itself has a line, and the reason given is one the program
 has (FR-COMP-047 point 14).
 
+**R20. A call that keeps its value lends it: who owns a parameter is a fact of the call.** `own`
+step 2 (06) gives a function one way to take each parameter. A parameter is owned there when the
+body keeps a part of it, or could use its block again (R4): with one holder the parts are taken
+and the block is free. But a caller that reads the value after the call, or that was itself only
+lent it, can give nothing up, and the owned code then counts the parts up and down at each level
+(a search in a map: about 360 instructions a level for a search of about 40; FINDINGS E643). So:
+- a call whose value the caller keeps, or only reads, runs a copy of the function written with
+  that parameter lent. The copy gives a holder to what it keeps and to nothing else. A call at
+  the last use of the value runs the function as it is;
+- the copy is a function of the program as the copies of R17 are: its name says what it was made
+  for (`LentOf m js` beside `ForKinds m ks`), the places lent are data of the name, and the one
+  maker of functions from their names makes it. There is no second table of copies;
+- a parameter kept whole on some path is not lent: that path needs a holder whoever calls. A
+  parameter of an operation with variants is not lent: the run chooses among codes that take
+  their parameters one way;
+- R1 holds in both: a call in the last place stays one, since a lent value has nothing to free
+  after it. A function reached as a value and an exported one take everything owned (Contract 2);
+- a function has a copy only for the sets of its owned parameters that some call lends, so the
+  copies are finite: at most 2^n - 1 for n such parameters, and never more than the calls
+  written. No cap is set. It costs size (the compiler itself: 904 copies of 832 functions among
+  11 270, 4.5 % of its binary), never the result. It is said here so that it is no silent limit.
+Open (FINDINGS E649): a parameter of a join is lent when every jump to it gives a lent value.
+Why this rule and not another. Proposed by the executor (ASSUMPTIONS A203) and accepted on
+2026-12-22 by the design session. Not chosen: one way for every call, owned (what was) or lent
+(a list held in a field would be copied at each change); asking at run time whether the value
+has one holder (it is what the owned code does, at each level).
+
 ## 2. Where stage 8 changes
 ```ridgun
 fn :: optimise Program => Program

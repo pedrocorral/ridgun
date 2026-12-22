@@ -219,7 +219,7 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
    get no reply. They hold to `mailbox N drop` (read with
    `agent dropped`) and answer `agent flush` and `agent state`. `receive from`,
    `try receive from` and `ask` on them do not build. An `Agent` can be shared by
-   several worker agents, and the build gives no false `UseAfterChannelSendError`. `agent ::` and
+   several worker agents, and the build accepts each use. `agent ::` and
    `with agent` are not in the language.
 7. **AC-7 (a late reply answers no other question)**: given an agent whose step takes
    `n * 100` ms and gives `n`, when a program sends 3, waits 50 ms for its reply with
@@ -272,8 +272,6 @@ compiler does not follow it.
 - Point 7, a sink with no `mailbox` option or with `mailbox N block`: a send returns only when
   the step has ended. So an `idem ::` sink without `drop` handles each message at its send, not
   when `main` ends.
-- Point 7, a `mut` name sent and used after: the build stops with `UseAfterChannelSendError`,
-  though the sender keeps its own (ADR-0041). A plain name builds and prints, as the rule says.
 - Point 1, a step written as a lambda: `agent (s m => s + m) 100` does not build
   ("it keeps Int and gives C"); `agent (s m => f s m) init` with a typed `f` builds.
 
@@ -315,3 +313,6 @@ compiler does not follow it.
   kept and the limit added to a reply too (the same, and the limit would have two homes). The
   type of the result stays `Result R ChanErr` as FR-COMP-045 has it; whether `ChanErr` keeps its
   name is not decided.
+- 2026-12-22, checked on 1.1.68.171: a `mut` name sent to an agent and used after builds, and the
+  sender has its own (`mut x = 5`, `send x to ag`, `x = x + 1`, `echo x` prints 6). The deviation
+  that said the build stops there left this text, and so did the name of the error it gave.

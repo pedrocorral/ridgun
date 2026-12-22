@@ -92,6 +92,33 @@ Option 3.
    Libraries are still entered by their base name (they carry their canonical names); a file of a
    package read from its folder is entered as before.
 
+7. **A file held by a bundle is known by its project and its path in it, wherever the bundle
+   lies** (added on 2026-12-22 by the requirements session; FINDINGS E651). Point 6 gives a held
+   file a path on disk from the place of its bundle. Two bundles of one project that lie in two
+   folders then give one file two paths, and it is read as two files of one module: lib `bbb`
+   imports lib `aaa` of its project, each is built as a bundle, and a program that imports both
+   gets every function of `aaa` twice. So:
+   - a file is known by the pair of its project and its path from the folder of that project.
+     The project of a file on disk is the nearest folder above it that holds a `build.ridgun`,
+     known by the name that file gives. The writer of a bundle records the name of the project
+     once, beside the paths it records already, and a digest of the text of each file;
+   - two reaches of one pair are one file, read once: by two bundles, or by a bundle and the
+     source on disk, in any order. The first reach enters it and a later one leaves it out, as
+     point 6 says for a bundle read after one of its files;
+   - the two must hold the same text. When the digests differ the build stops, and the message
+     names the file, both places it was reached from, and says that one was built from another
+     text of it and is to be built again. A build never takes the first and goes on (law 5);
+   - a file of no project (a lone file, no `build.ridgun` above it) is known by its path, as
+     before;
+   - a bundle written before this rule records no project: it is read by point 6, and the
+     message of a file read twice says that the bundle is to be built again.
+   Two definitions of one function are a diagnostic at the second, with both places, from
+   whatever cause: they never reach the lowering as an internal error.
+   Not chosen: the path on disk alone (it is where a bundle was put, not what a file is); the
+   text alone (two files of two projects with the same text would be one module); the name the
+   file declares in `module ::` (point 6 says why not: every file of a library declares one
+   name).
+
 ## How it is checked
 Cases first, in `tests/runtime/run-modules.sh` (on 1.1.24: 2 of 5 pass): RG-126 as reported
 (prints `1021`; 1.1.24 prints 2003); the same with `import forum/router as forum` (1.1.24: does not

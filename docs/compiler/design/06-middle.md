@@ -96,7 +96,7 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
 1. **Which variables count.** From `MType`: a word (Int, Real, Bool, unit, a small scalar) never
    counts; a heap value does (FR-COMP-002 §3).
 2. **How each parameter is taken**: `owned` (the callee must free or pass it on) or `borrowed` (the
-   caller keeps it). A fixed point over the components of the call graph: start with every parameter
+   caller keeps it). (A call that keeps its value runs a copy with the parameter lent: 16, R20.) A fixed point over the components of the call graph: start with every parameter
    borrowed; a parameter becomes owned when the body returns it, stores it in a value, captures it,
    passes it to an owned parameter, writes it in place, or when a tail call gives it a variable the
    caller owns (16, R2), or when the body takes it apart and, after its last use, makes a value
