@@ -179,26 +179,36 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   real outside a loop of tensors was a block of the heap, and each operation on reals asked the
   heap for one. `MType` gets a third kind beside "a word" and "a counted value": "a real", 64
   bits that are a number and nothing else, never counted and never asked what they are.
-  - As its 64 bits: a variable; a parameter and the result of a function called by its name; a
-    part of a constructor value or of a record whose type is written `Real`; an element of a
-    tensor of reals, as before.
-  - In a number block, as before: a place whose type is a variable of the function or of the
-    type (`A`); an element of a list; a part of a tuple; a variable that a function value
-    captures; an argument and the result of a function called as a value. The code at these places does not know the type and reads the
-    word to learn what it holds. The list, the tuple and the captured variable are limits, said
-    here so that they are not silent. (A captured real costs one block when the function value
-    is made, not one for each operation; a function value that is opened costs none.)
+  - As its 64 bits: a variable; a parameter and the result of a function, called by its name or
+    as a value; a part of a constructor value or of a record whose type is written `Real`; an
+    element of a tensor of reals, as before.
+  - In a number block, as before, only inside data whose form does not depend on what it holds:
+    an element of a list; a part of a tuple; a part of a constructor value whose type is a
+    variable of the type (`A` in `type Box A`); a variable that a function value captures. These
+    are limits, said here so that they are not silent. (A captured real costs one block when
+    the function value is made, not one for each operation.)
+  - A call never has a crossing. A function written for any type (`A`) that is called, or given
+    as a value, with `Real` for a variable that stands on a parameter or on its result gets a
+    copy in which that variable is a real: the copy of 16 R17, made by the same pass from the
+    kinds each call and each function value already holds. For this a variable has two kinds,
+    "a real" and "a value", so a function of n variables has at most 2^n copies, made only when
+    asked. Both sides of every call then know the same type. So a call in the last place stays
+    a call in the last place, whatever it calls: a long recursion through a function value or
+    through a function of any type uses no stack, as today.
   - Stage 7 writes each crossing, and nothing else does: the row `real held` (the 64 bits into
-    a new number block) where a real goes to a place of the second kind, the row `real read`
-    where it comes back. A function whose signature holds `Real` and that is given as a value
-    gets one more entry, which takes and gives values and calls the first; it is made once for
-    the function, where it is first given as a value.
-  - Stage 8 removes a `real read` of a `real held`, and the block with it: a call that is
-    opened leaves such pairs, and then no block is made.
+    a new number block) where a real goes into a place of the second kind, the row `real read`
+    where it comes out. One more crossing: a function value given to an entry of the runtime
+    that calls it with values (the row of the entry says so) is given as a function value that
+    reads its arguments and holds its result, made once for the function.
+  - Stage 8 removes a `real read` of a `real held`, and the block with it.
   - The verifier of M refuses a real given where a value is asked, and a value given where a
     real is asked. A crossing left out is an internal error with its place, never a number read
     as an address (law 5).
-  - Why this way and not another: 17 section 8.
+  - Not chosen (2026-12-22, the first text here): a function value that always takes and gives
+    values, and a function of any type that does. A function that gives `Real` would then read
+    the result of such a call after it, the call would no longer be in the last place, and a
+    recursion that runs in constant stack today would grow it.
+  - Why a block at all, and the other ways: 17 section 8.
 - Memory operations exist only here and are written by one pass (`middle/opt/own`).
 
 ## 8. L — machine words (`back/lir/lir`)
