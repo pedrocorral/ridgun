@@ -1482,31 +1482,35 @@ fn :: range within Int => [LStmt]
         [If (Cond IsLt (FromSlot (n + 2)) (Imm 0)) outside [], If (Cond IsLt (FromSlot (n + 3)) (Imm 0)) outside [], Set (n + 4) (worded Add (FromSlot (n + 2)) (FromSlot (n + 3))), If (Cond IsGt (FromSlot (n + 4)) (FromSlot (n + 1))) outside []]
 
 -- The sizes xs checked on tensor v, whose number of axes is in slot n + 1: as many axes, each of its
--- size, but one that is `NoValue`, which is any; or, when xs has more than one and those after the first are numbers, one axis read as rows
+-- size, but one that is not asked, which is any; or, when xs has more than one and those after the first are numbers, one axis read as rows
 -- of them (FR-COMP-034 point 13), as a part of the tensor is read.
-fn :: sizes checked LayEnv FnSlots LOperand Int [MAtom] => [LStmt]
+fn :: sizes checked LayEnv FnSlots LOperand Int [Maybe MAtom] => [LStmt]
       sizes checked ly fs v n xs =  (rows product (list drop xs 1) 1) ->
         | Some p and (list len xs) > 1 => [If (Cond IsEq (FromSlot (n + 1)) (Imm 1)) (rows held v n xs p) (axes held ly fs v n xs)]
         | otherwise => axes held ly fs v n xs
 
-fn :: axes held LayEnv FnSlots LOperand Int [MAtom] => [LStmt]
-      axes held ly fs v n xs =  (differ unless (Cond IsEq (FromSlot (n + 1)) (Imm (list len xs)))) :: (flat (((with places xs) filter (jx => (place item jx) != NoValue)) map (jx => size held ly fs v n jx)))
+fn :: axes held LayEnv FnSlots LOperand Int [Maybe MAtom] => [LStmt]
+      axes held ly fs v n xs =  (differ unless (Cond IsEq (FromSlot (n + 1)) (Imm (list len xs)))) :: (flat ((with places xs) map (jx => axis held ly fs v n jx)))
+
+fn :: axis held LayEnv FnSlots LOperand Int (Int, Maybe MAtom) => [LStmt]
+      axis held ly fs v n (j, Some x) =  size held ly fs v n (j, x)
+      axis held _ _ _ _ (_, Nothing) =  []
 
 -- The product of sizes that are all numbers.
-fn :: rows product [MAtom] Int => Maybe Int
+fn :: rows product [Maybe MAtom] Int => Maybe Int
       rows product [] p =  Some p
       rows product (x:rest) p =  (x) ->
-        | Num k => rows product rest (p * k)
+        | Some (Num k) => rows product rest (p * k)
         | otherwise => Nothing
 
 -- One axis that is whole rows of p elements, and p times the first size when it is a number; slots
 -- n + 2 and n + 3 are its own.
-fn :: rows held LOperand Int [MAtom] Int => [LStmt]
+fn :: rows held LOperand Int [Maybe MAtom] Int => [LStmt]
       rows held v n xs p =  (axis size n v 0 (n + 2)) :: [Set (n + 3) (worded Rem (FromSlot (n + 2)) (Imm p))] :: (rows unless (Cond IsEq (FromSlot (n + 3)) (Imm 0))) :: (first rows n xs p)
 
-fn :: first rows Int [MAtom] Int => [LStmt]
+fn :: first rows Int [Maybe MAtom] Int => [LStmt]
       first rows n (x:_) p =  (x) ->
-        | Num a => rows unless (Cond IsEq (FromSlot (n + 2)) (Imm (a * p)))
+        | Some (Num a) => rows unless (Cond IsEq (FromSlot (n + 2)) (Imm (a * p)))
         | otherwise => []
       first rows _ [] _ =  []
 

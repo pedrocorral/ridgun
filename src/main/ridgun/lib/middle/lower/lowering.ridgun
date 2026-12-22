@@ -2065,7 +2065,7 @@ fn :: alone kept (Maybe [Int]) ReadAt => Maybe [Int]
 fn :: read checked MPlace [Int] [MAtom] [Maybe (MAtom, Int)] Int Int (Int, (MAtom, [ReadAt], Type)) => [(MPlace, MType, MRhs)]
       read checked q ls zs from n r (j, (a, ats, t)) =  (letters alone ats, t) ->
         | (Some rs, TTensor _ _ (Ranked ds)) and (list len ds) == (list len rs) and list every (with places rs) (kr => axis given a ds zs from ls kr) => []
-        | (Some rs, _) => [(ShapeOf q (n + j), WordUnit, Shape (SizesAre (rs map (r => list nth or zs (letter place ls r 0) NoValue))) a)]
+        | (Some rs, _) => [(ShapeOf q (n + j), WordUnit, Shape (SizesAre (rs map (r => Some (list nth or zs (letter place ls r 0) NoValue)))) a)]
         | (Nothing, TTensor _ _ sh) => (with places ats) fold (acc kx => acc :: (axis checked q ls zs from (n + j) r a (shape dims sh) kx)) []
         | (Nothing, _) => [(ShapeOf q (n + j), WordUnit, Unlowered "a read with a range or an index of an element-wise expression has no axes its type writes")]
 
@@ -2518,16 +2518,16 @@ fn :: indexed rhs LEnv TExpr [Int] TExpr [MAtom] => NodeMade
 
 -- A tensor checked to have the shape its type writes (`TESized`, FR-COMP-031 point 15): its value
 -- after the check, which stops the program when it has other axes or an axis of another size. A size
--- the type does not write is not asked (`NoValue`).
+-- the type does not write is not asked.
 fn :: sized rhs TExpr [MAtom] => NodeMade
       sized rhs e (v:[]) =  (tx_ty e) ->
         | TTensor _ _ sh => NodeMade [(ShapeOf (node place e) 0, WordUnit, Shape (SizesAre ((shape dims sh) map (d => size asked d))) v)] (Use v)
         | otherwise => bare (Unlowered "a tensor checked for its sizes has a type that is no tensor")
       sized rhs _ _ =  bare (Unlowered "a tensor checked for its sizes is lowered with other than one value")
 
-fn :: size asked Dim => MAtom
-      size asked (DimSize k) =  Num k
-      size asked _ =  NoValue
+fn :: size asked Dim => Maybe MAtom
+      size asked (DimSize k) =  Some (Num k)
+      size asked _ =  Nothing
 
 -- The tensor v of type t read at each element, written into a new tensor whose axes are the axes of
 -- v at the letters rs; the loop at place q goes over the axes of v. A tensor of values is no loop's

@@ -60,39 +60,61 @@ fn :: block made here MBody => [MPlace]
 -- holds in the rest of it: after a loop, every tensor the loop made, read or wrote, at the element or
 -- at axes of its space, has the sizes it proves (`placed sizes`; `MLoop`: stage 5 proved them, or a
 -- `Shape` checked them before the loop); after
--- a check that a tensor has some sizes, it has them. A `Shape` that reads the size of an axis of a
+-- a check that a tensor has some sizes, it has them, each axis by itself: what is not known of one is
+-- not known, and never a size. A `Shape` that reads the size of an axis of a
 -- tensor whose sizes are known is that atom, and a check that it has the sizes it is known to have is
 -- gone, so two loops over one space the build does not know have one space (06: joining is equality
 -- of atoms). What is learned first stays: an atom bound earlier holds in all the rest. A value of n
 -- lanes has the space [n], and so has the tensor made of it (ASSUMPTIONS A186).
-fn :: sizes carried (KeyMap Int [(MPlace, [MAtom])]) MBody => MBody
+fn :: sizes carried (KeyMap Int [(MPlace, [Maybe MAtom])]) MBody => MBody
       sizes carried spaces b =  b ->
         | Let q t (Loop lp) rest => Let q t (Loop lp) (sizes carried (lanes sized ((sized by space q lp) fold (acc gz => pair learned acc gz) spaces) q t) rest)
         | Let q (Lanes el n) r rest => Let q (Lanes el n) r (sizes carried (lanes sized spaces q (Lanes el n)) rest)
         | Let q t (TensorMade el MadeLanes ((Var g):[])) rest => (found at place spaces g) ->
           | Some zs => Let q t (TensorMade el MadeLanes [Var g]) (sizes carried (put at place spaces q zs) rest)
           | Nothing => Let q t (TensorMade el MadeLanes [Var g]) (sizes carried spaces rest)
-        | Let q t (Shape k (Var g)) rest => (found at place spaces g, k) ->
-          | (Some zs, AxisSize j) and j < list len zs => sizes carried spaces (atoms mapped rest (a => size given q (list nth or zs j NoValue) a))
-          | (Some zs, SizesAre xs) and xs == zs => sizes carried spaces rest
-          | (_, SizesAre xs) => Let q t (Shape k (Var g)) (sizes carried (sizes learned spaces g xs) rest)
-          | otherwise => Let q t (Shape k (Var g)) (sizes carried spaces rest)
+        | Let q t (Shape (AxisSize j) (Var g)) rest => (axis learned spaces g j) ->
+          | Some z => sizes carried spaces (atoms mapped rest (a => size given q z a))
+          | Nothing => Let q t (Shape (AxisSize j) (Var g)) (sizes carried spaces rest)
+        | Let _ _ (Shape (SizesAre xs) (Var g)) rest and sizes held spaces g xs => sizes carried spaces rest
+        | Let q t (Shape (SizesAre xs) (Var g)) rest => Let q t (Shape (SizesAre xs) (Var g)) (sizes carried (sizes learned spaces g xs) rest)
         | otherwise => m map kids b (x => sizes carried spaces x)
 
 -- The sizes of a tensor learned, unless the body knew them already.
-fn :: pair learned (KeyMap Int [(MPlace, [MAtom])]) (MPlace, [MAtom]) => KeyMap Int [(MPlace, [MAtom])]
-      pair learned spaces (g, zs) =  sizes learned spaces g zs
+fn :: pair learned (KeyMap Int [(MPlace, [Maybe MAtom])]) (MPlace, [MAtom]) => KeyMap Int [(MPlace, [Maybe MAtom])]
+      pair learned spaces (g, zs) =  sizes learned spaces g (zs map (z => Some z))
 
--- The sizes of tensor g learned, unless the body knew them already.
-fn :: sizes learned (KeyMap Int [(MPlace, [MAtom])]) MPlace [MAtom] => KeyMap Int [(MPlace, [MAtom])]
+-- What the body knows of the size of axis j of tensor g.
+fn :: axis learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace Int => Maybe MAtom
+      axis learned spaces g j =  (found at place spaces g) ->
+        | Some zs => list nth or zs j Nothing
+        | Nothing => Nothing
+
+-- Whether the body knows that tensor g has as many axes as xs, each of the size asked of it.
+fn :: sizes held (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace [Maybe MAtom] => Bool
+      sizes held spaces g xs =  (found at place spaces g) ->
+        | Some zs => (list len zs) == (list len xs) and list every (zipped zs xs) (zx => size answered zx)
+        | Nothing => False
+
+fn :: size answered (Maybe MAtom, Maybe MAtom) => Bool
+      size answered (_, Nothing) =  True
+      size answered (z, x) =  z == x
+
+-- The sizes of tensor g learned, but those the body knew already.
+fn :: sizes learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace [Maybe MAtom] => KeyMap Int [(MPlace, [Maybe MAtom])]
       sizes learned spaces g zs =  (found at place spaces g) ->
+        | Some had and (list len had) == (list len zs) => put at place spaces g ((zipped had zs) map (hz => first size hz))
         | Some _ => spaces
         | Nothing => put at place spaces g zs
 
+fn :: first size (Maybe MAtom, Maybe MAtom) => Maybe MAtom
+      first size (Some a, _) =  Some a
+      first size (Nothing, x) =  x
+
 -- A value of n lanes has the space [n] (ASSUMPTIONS A186), unless the body knew its sizes.
-fn :: lanes sized (KeyMap Int [(MPlace, [MAtom])]) MPlace MType => KeyMap Int [(MPlace, [MAtom])]
+fn :: lanes sized (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace MType => KeyMap Int [(MPlace, [Maybe MAtom])]
       lanes sized spaces q t =  t ->
-        | Lanes _ n => sizes learned spaces q [Num n]
+        | Lanes _ n => sizes learned spaces q [Some (Num n)]
         | otherwise => spaces
 
 -- The tensors whose sizes loop lp, the value of `Let q`, proves once it has run, each with them:

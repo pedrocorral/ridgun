@@ -248,13 +248,13 @@ type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop 
 
 -- What is asked of the shape of a numeric tensor, read where it lies (14 §4, R14): the size of its
 -- axis k, the count of its elements (each an `Int`), or that it has as many axes as the sizes given
--- and of those sizes, the run stopping with the message of tensors of other axes when it has not
+-- and of those sizes, but where none is given, which is asked of no axis, the run stopping with the message of tensors of other axes when it has not
 -- (unit); or that its axis j has the size given, with the same message (unit: an axis of a read at
 -- letters beside a range or a fixed index); or that the c places of axis j from place a lie inside
 -- its size, the run stopping with the message of an index outside the tensor when they do not (unit:
 -- the check of a region where it is made, and of a range or an index of a read at letters, 16 R16).
 -- Stage 5 knows a size the type writes; a shape is asked only of what it does not know.
-type ShapeAsk = AxisSize Int | ElementCount | SizesAre [MAtom] | AxisIs Int MAtom | RangeWithin Int MAtom MAtom
+type ShapeAsk = AxisSize Int | ElementCount | SizesAre [Maybe MAtom] | AxisIs Int MAtom | RangeWithin Int MAtom MAtom
 
 -- ── Loops over elements (06, loops; FR-COMP-031) ──
 -- Where a step reads a tensor, or an output writes one: at one place on each axis of the tensor, in
@@ -1054,15 +1054,24 @@ fn :: ask mapped ShapeAsk (MAtom => MAtom) => ShapeAsk
       ask mapped k f =  k ->
         | AxisSize a => AxisSize a
         | ElementCount => ElementCount
-        | SizesAre xs => SizesAre (xs map (x => f x))
+        | SizesAre xs => SizesAre (xs map (x => size mapped x f))
         | AxisIs j c => AxisIs j (f c)
         | RangeWithin j a c => RangeWithin j (f a) (f c)
+
+fn :: size mapped (Maybe MAtom) (MAtom => MAtom) => Maybe MAtom
+      size mapped (Some a) f =  Some (f a)
+      size mapped Nothing _ =  Nothing
+
+-- A size asked of an axis; `*` where none is.
+fn :: asked size text (Maybe MAtom) => String
+      asked size text (Some a) =  atom text a
+      asked size text Nothing =  "*"
 
 fn :: ask atoms ShapeAsk => [MAtom]
       ask atoms k =  k ->
         | AxisSize _ => []
         | ElementCount => []
-        | SizesAre xs => xs
+        | SizesAre xs => xs fold (acc x => acc :: (maybe list x)) []
         | AxisIs _ c => [c]
         | RangeWithin _ a c => [a, c]
 
@@ -1070,7 +1079,7 @@ fn :: ask text ShapeAsk => String
       ask text k =  k ->
         | AxisSize a => "size {a}"
         | ElementCount => "count"
-        | SizesAre xs => "sizes [{atoms text xs}]"
+        | SizesAre xs => "sizes [{str join (xs map (x => asked size text x)) " "}]"
         | AxisIs j c => "axis {j} {atom text c}"
         | RangeWithin j a c => "range {j} {atom text a} {atom text c}"
 
@@ -1559,14 +1568,11 @@ fn :: place faults Int Int LoopPlace => [String]
         | AtElement => []
         | AtValue x _ => arg faults j x
 
--- Index k of the space has a size: an axis of a place in the loop is its whole (a tensor of that
--- size), or else the space holds its count (of a region, an atom), never no value.
+-- Index k of the space has a size, an atom of its own (`MLoop`), never no value.
 fn :: index sized MLoop Int => [String]
       index sized lp k =
-        visited = (flat ((loop_steps lp) map (st => step place st))) :: (flat ((loop_outs lp) map (o => out place o)))
-        (list any visited (at => place wholly at k), list nth or (loop_space lp) k NoValue) ->
-          | (False, NoValue) => ["index {k} of a loop is the whole of no axis and has no count"]
-          | otherwise => []
+        | (list nth or (loop_space lp) k NoValue) == NoValue => ["index {k} of a loop has no size"]
+        | otherwise => []
 
 fn :: step place LoopStep => [LoopPlace]
       step place st =  st ->

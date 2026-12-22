@@ -1,0 +1,43 @@
+-- @tests TS-COMP-070
+-- aspect: result
+-- case: a tensor of a size known only when the program runs is given where a type writes `* n`: what the check does not ask of an axis is not known of it, so each loop of the function called, opened at the call, asks the size and goes over every element (a table read at the elements of a text, of bytes and of `Int`; a table of two axes, one of them written, each element raised)
+-- source: tests/cases/tensors
+-- expect-output:
+--   [190, 189, 188]
+--   [1065, 1066, 1067]
+--   [8, 8, 8, 8]
+--   0
+
+fn :: pick Tensor[U8 * n] Tensor[U8 * 256] => Tensor[U8 * n]
+      pick t table =  table_(t_i)
+
+fn :: pick wide Tensor[U8 * n] Tensor[Int * 256] => Tensor[Int * n]
+      pick wide t table =  table_(t_i)
+
+fn :: raised Tensor[U8 * n * 4] => Tensor[U8 * n * 4]
+      raised t =  t_ij + 1
+
+fn :: table of Int Int => Tensor[U8]
+      table of r c =  Tensor[U8 * r * c] with 7
+
+fn :: down Tensor[U8 * 256] Int => Tensor[U8 * 256]
+      down t b =
+        | b >= 256 => t
+        | otherwise =>
+          t_(b) = 255 - b
+          down t (b + 1)
+
+fn :: up Tensor[Int * 256] Int => Tensor[Int * 256]
+      up t b =
+        | b >= 256 => t
+        | otherwise =>
+          t_(b) = 1000 + b
+          up t (b + 1)
+
+fn :: main => ()
+      main =
+        echo "{tensor to list (pick (tensor from str "ABC") (down (Tensor[U8 * 256]) 0))}"
+        echo "{tensor to list (pick wide (tensor from str "ABC") (up (Tensor[Int * 256]) 0))}"
+        rows = raised (table of (str len "AB") (str len "ABCD"))
+        echo "{tensor to list rows_(1,)}"
+        echo (list len (tensor to list (pick (tensor from str "") (down (Tensor[U8 * 256]) 0))))
