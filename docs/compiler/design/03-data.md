@@ -173,8 +173,9 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   variable of the function; that row alone asks at run time. `MType` says how a value lies and
   whether it counts, never which operation a row is (FINDINGS E619: one row for every counted
   value made each `+`, `==` and `<` on texts and on Reals ask what its operands were).
-- A `Real` is the 64 bits of its number wherever the build knows that the type is `Real` (the
-  owner, 2026-12-22: in a register, for 1.2.0; the method is the design session's). Before, every
+- A `Real` is the 64 bits of its number wherever the build knows that the type is `Real` (decided
+  by the owner on 2026-12-22, for 1.2.0: the owner found it and forced it; the design session
+  had proposed to leave it for a later version, and only wrote the detail below). Before, every
   real outside a loop of tensors was a block of the heap, and each operation on reals asked the
   heap for one. `MType` gets a third kind beside "a word" and "a counted value": "a real", 64
   bits that are a number and nothing else, never counted and never asked what they are.
