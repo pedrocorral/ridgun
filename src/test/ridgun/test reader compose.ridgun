@@ -829,7 +829,9 @@ fn :: e39 => Int
       e39 =
         a = same text (probe functions "fn :: probe Int => Int\n      probe a =\n        a_i = 5\n        a_i + a\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (indexed i (lit 5)^4)^3 (call _ + _ (by type l2 (read (var l2)^8 (kept runs i))^7 (var l2)^9)^6 (by type l2 (var l2)^11 (var l1)^12)^10)^5)^2))^0" "e39 a subscript given a plain value is a name"
         b = same text (probe functions "fn :: probe Tensor[Int * 3] => Tensor[Int * 3]\n      probe a =\n        a_i = a_i + 1\n        a\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (then (write (var l1)^4 (kept runs i) (call _ + _ (read (var l1)^7 (kept runs i))^6 (lit 1)^8)^5)^3 (var l1)^9)^2))^0" "e39 a subscript given elements writes them"
-        a + b
+        c = same text (probe functions "fn :: probe Int => Int\n      probe a =\n        a_i = 1\n        a_j = 2\n        a\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let l2 (indexed i (lit 1)^4)^3 (let l3 (indexed j (lit 2)^7)^6 (by type l3 (var l3)^9 (by type l2 (var l2)^11 (var l1)^12)^10)^8)^5)^2))^0" "e39 the word of two names reads what it read before both when neither is a tensor"
+        d = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        mut a = n\n        a_i = 1\n        a = 3\n        a\n") "fn probe _ (l0) locals 5 = (match [ (var l0)^1] (arm l1 => (let mut l2 (var l1)^3 (let l3 (indexed i (lit 1)^6)^5 (let l4 (lit 3)^8 (then (by type l3 (tuple)^11 (set l2 (var l4)^13)^12)^10 (by type l3 (var l4)^15 (var l2)^16)^14)^9)^7)^4)^2))^0" "e39 a new value of a word bound with mut is its own where the name with letters is no tensor"
+        a + b + c + d
 
 -- `Tensor[T * dims] with v`: the tensor and the type of its elements, the value and then the sizes
 -- (FR-COMP-020 point 6); no pattern.

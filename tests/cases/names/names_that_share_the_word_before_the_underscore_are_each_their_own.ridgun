@@ -1,0 +1,135 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, targets, neighbours
+-- case: two and three names written with one word before the `_`, whose word is a number, a real, a text, a record, a list, a function or no name of the scope: each name is its own, and the word keeps the value it had, also read in one line with all of them, named after `->`, in a tuple, by the lines of a `||` and with `mut`; up to 1.1.68.163 the word read the name bound last but one, and `echo ch` gave the value of `ch_h`
+-- source: FR-COMP-031 point 16 ("when the value is no tensor it is a name like any other"); FINDINGS E632
+-- expect-output:
+--   5 11 12
+--   3.5 1.5 2.5
+--   a b c
+--   7 1 2
+--   [1, 2] [3] [4, 5]
+--   10 1 2
+--   1 2 3
+--   106 101
+--   5 12 14 15
+--   5 1 2
+--   5 3 4
+--   5 1 2 3
+--   5 4 2
+
+type Row = ra: Int, rb: Int
+
+fn :: twice Int => Int
+      twice k =  k * 2
+
+fn :: numbers => ()
+      numbers =
+        x = 10
+        ch = 5
+        ch_h = x + 1
+        ch_l = x + 2
+        echo ch ch_h ch_l
+
+fn :: reals => ()
+      reals =
+        ch = 3.5
+        ch_h = 1.5
+        ch_l = 2.5
+        echo ch ch_h ch_l
+
+fn :: words => ()
+      words =
+        ch = "a"
+        ch_h = "b"
+        ch_l = "c"
+        echo ch ch_h ch_l
+
+fn :: rows => ()
+      rows =
+        ch = Row 7 8
+        ch_h = Row 1 1
+        ch_l = Row 2 2
+        echo (ra ch) (ra ch_h) (ra ch_l)
+
+fn :: lists => ()
+      lists =
+        ch = [1, 2]
+        ch_h = [3]
+        ch_l = [4, 5]
+        echo ch ch_h ch_l
+
+fn :: functions => ()
+      functions =
+        ch = (k => k + 5)
+        ch_h = 1
+        ch_l = 2
+        echo (ch 5) ch_h ch_l
+
+fn :: none => ()
+      none =
+        ch_h = 1
+        ch_l = 2
+        ch_m = 3
+        echo ch_h ch_l ch_m
+
+fn :: one line => ()
+      one line =
+        x = 100
+        x_a = 1
+        x_b = 2
+        x_c = 3
+        echo (x + x_a + x_b + x_c) (x_a + x)
+
+fn :: piped => ()
+      piped =
+        x = 10
+        ch = 5
+        x + 2 -> ch_h
+        x + 4 -> ch_l
+        x + ch -> ch_m
+        echo ch ch_h ch_l ch_m
+
+fn :: tupled => ()
+      tupled =
+        ch = 5
+        ch_h, ch_l = (1, 2)
+        echo ch ch_h ch_l
+
+fn :: apart => ()
+      apart =
+        ch = 5
+        || 1 + 2 -> ch_h
+        || 2 + 2 -> ch_l
+        echo ch ch_h ch_l
+
+fn :: longer => ()
+      longer =
+        ch = 5
+        ch_h = 1
+        ch_h_x = 2
+        ch_h_y = 3
+        echo ch ch_h ch_h_x ch_h_y
+
+fn :: changed => ()
+      changed =
+        ch = 5
+        mut ch_h = 1
+        mut ch_l = 2
+        ch_h = ch_h + ch_l + 1
+        echo ch ch_h ch_l
+
+fn :: main => ()
+      main =
+        numbers
+        reals
+        words
+        rows
+        lists
+        functions
+        none
+        one line
+        piped
+        tupled
+        apart
+        longer
+        changed

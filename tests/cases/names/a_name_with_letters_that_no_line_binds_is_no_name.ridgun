@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: `ch_h` read where only the numbers `ch` and `h` are bound does not build: it is no name of the scope, and `ch` has no elements
+-- source: FR-COMP-031 point 16; FINDINGS E632
+-- expect-build-error: main.ridgun:11:14 in function 'main': a value of type Int has no elements
+
+fn :: main => ()
+      main =
+        ch = 5
+        h = 3
+        echo ch_h

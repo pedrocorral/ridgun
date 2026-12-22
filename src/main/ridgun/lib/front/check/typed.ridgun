@@ -385,7 +385,7 @@ fn :: written kind Solve RowsAsked (KeyMap Int Algebra) NExpr => TKind
           | NApply f args => TEApply (written node s sc al f) (args map (a => written node s sc al a))
           | NLambda _ b => TELambda (tops map (kp => written pat s (nx_id n) kp)) (written node s sc al b)
           | NLet _ v rest => (tops map (kp => written pat s (nx_id n) kp)) ->
-            | (tp:[]) => TELet tp (written node s sc al v) (written node s sc al rest)
+            | (tp:[]) => let written s tp v (written node s sc al v) (written node s sc al rest)
             | otherwise => TEError [written node s sc al v, written node s sc al rest]
           | NLetMut l v rest => TELetMut l (written node s sc al v) (written node s sc al rest)
           | NSet l v => TESet l (written node s sc al v)
@@ -413,6 +413,28 @@ fn :: written kind Solve RowsAsked (KeyMap Int Algebra) NExpr => TKind
             | Some False => tx_is (written node s sc al (mg_node y))
             | Nothing => TEError []
           | NError => TEError []
+
+-- A value bound to a pattern. A statement the types decide (`NByType`) that writes the elements of a
+-- tensor names nothing: it is done before the rest, as any write. Which it is, is read in N, as the
+-- loop the letters make stands around the write in T.
+fn :: let written Solve TPat NExpr TExpr TExpr => TKind
+      let written s tp v x rest =  (is write (kept node s v)) ->
+        | True => TEThen x rest
+        | False => TELet tp x rest
+
+-- The node the types kept: the meaning chosen, or the node itself when it has one.
+fn :: kept node Solve NExpr => NExpr
+      kept node s n =  (nx_is n) ->
+        | NByType _ x y => (meta find (sv_meant s) (At (nx_id n) 0)) ->
+          | Some True => kept node s (mg_node x)
+          | Some False => kept node s (mg_node y)
+          | Nothing => n
+        | otherwise => n
+
+fn :: is write NExpr => Bool
+      is write n =  (nx_is n) ->
+        | NWrite _ _ _ => True
+        | otherwise => False
 
 fn :: resolved inst Solve Inst => Inst
       resolved inst s (InstType t) =  InstType (resolved s t)

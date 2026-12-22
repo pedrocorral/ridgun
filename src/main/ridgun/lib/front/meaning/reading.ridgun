@@ -96,11 +96,16 @@ type Lookup = lookup_trie: Trie, lookup_owner: Owned
 -- pieces name (none when they name none).
 type Path = path_in: Lookup, path_last: String, path_words: [String]
 
--- A word, or a variable letter a pattern bound (A102), that names a local.
-fn :: local word SExpr Locals => Maybe Local
-      local word (SExpr _ (SWord w)) ls =  find local ls w
-      local word (SExpr _ (SName w)) ls =  find local ls w
+-- A word, or a variable letter a pattern bound (A102), that may name a local.
+fn :: local word SExpr Locals => Maybe String
+      local word (SExpr _ (SWord w)) ls =  local spelled w ls
+      local word (SExpr _ (SName w)) ls =  local spelled w ls
       local word _ _ =  Nothing
+
+fn :: local spelled String Locals => Maybe String
+      local spelled w ls =
+        | has local ls w => Some w
+        | otherwise => Nothing
 
 fn :: part span Part => Span
       part span (InS e) =  sx_at e

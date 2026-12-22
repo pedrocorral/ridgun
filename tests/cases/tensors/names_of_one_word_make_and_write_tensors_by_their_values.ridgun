@@ -1,0 +1,45 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, targets, neighbours
+-- case: whether a name with letters makes a tensor, writes one or names a value is known by the types: a tensor made with a word another name gave to a number; `mut` with it; a tensor in scope written from a tensor another statement made; the tensor a statement made written again; a tensor of another function, which is no tensor of this scope; up to 1.1.68.163 the first four did not build
+-- source: FR-COMP-031 point 16; ASSUMPTIONS A158; FINDINGS E632
+-- expect-output:
+--   1 [3, 5] [3, 5]
+--   1 [12, 13]
+--   [4, 6] [2, 3]
+--   [4, 6]
+--   [7, 8] [7, 8]
+--   5 11 12
+
+fn :: made Tensor[Int * n] => ()
+      made t =
+        sum_a = 1
+        sum_b = t_b + 1
+        sum_c = sum_b + t_b
+        echo sum_a (tensor to list sum) (tensor to list (sum_c * 1))
+
+fn :: main => ()
+      main =
+        t = tensor from list [1, 2]
+        made t
+        sum_a = 1
+        mut sum_b = t_b + 11
+        echo sum_a (tensor to list sum_b)
+        ch = tensor from list [5, 6]
+        b_h = t_h + 1
+        ch_h = b_h * 2
+        echo (tensor to list ch) (tensor to list b)
+        c_h = t_h + 1
+        c_h = c_h * 2
+        echo (tensor to list c)
+        w = tensor from list [5, 6]
+        same = w
+        w_i = w_i + 2
+        echo (tensor to list w) (tensor to list same)
+        numbers
+
+fn :: numbers => ()
+      numbers =
+        ch = 5
+        ch_h = 11
+        ch_l = 12
+        echo ch ch_h ch_l

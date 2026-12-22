@@ -537,8 +537,9 @@ fn :: into takes MPlace MOut => Bool
         | otherwise => False
 
 -- The steps of the loop joined so far, the value each place the run made has at an element, and the
--- outputs, each with its place and type.
-type Joining = jn_steps: [LoopStep], jn_made: KeyMap Int [(MPlace, LoopArg)], jn_outs: [(MPlace, MType, LoopOut)], jn_lost: [String]
+-- outputs, each with its place and type; and the places of the writes that became the value of an
+-- output (`output joined`).
+type Joining = jn_steps: [LoopStep], jn_made: KeyMap Int [(MPlace, LoopArg)], jn_outs: [(MPlace, MType, LoopOut)], jn_within: [MPlace], jn_lost: [String]
 
 -- `first`, `lead`: the place and the loop of the first of the run, whose space and order the loop
 -- joined takes. A step that names a step past those before it cannot be renumbered: the run is an
@@ -546,7 +547,7 @@ type Joining = jn_steps: [LoopStep], jn_made: KeyMap Int [(MPlace, LoopArg)], jn
 fn :: run made MPlace MLoop [(MPlace, MType, MLoop)] MBody => MBody
       run made first lead run after =
         n = space axes (loop_space lead)
-        whole = run fold (acc qtl => loop joined n acc qtl) (Joining [] MapEmpty [] [])
+        whole = run fold (acc qtl => loop joined n acc qtl) (Joining [] MapEmpty [] [] [])
         read = places read after
         kept = (jn_outs whole) filter (qto => places has read (first of out qto) or out lasts (third of out qto))
         outs =
@@ -554,7 +555,7 @@ fn :: run made MPlace MLoop [(MPlace, MType, MLoop)] MBody => MBody
           | otherwise => list drop (jn_outs whole) ((list len (jn_outs whole)) - 1)
         lp = MLoop (loop_space lead) (loop_order lead) (jn_steps whole) (outs map (qto => third of out qto))
         | list len (jn_lost whole) > 0 => (list reverse run) fold (inner qtl => run lost (jn_lost whole) qtl inner) after
-        | otherwise => loop bound first lp read outs after
+        | otherwise => loop bound first lp read outs (units bound read (jn_within whole) after)
 
 fn :: run lost [String] (MPlace, MType, MLoop) MBody => MBody
       run lost texts (q, t, _) inner =  Let q t (Unlowered (str join texts "; ")) inner
@@ -574,7 +575,10 @@ fn :: loop bound MPlace MLoop Places [(MPlace, MType, LoopOut)] MBody => MBody
 
 -- The places of writes the code after reads, each bound to unit.
 fn :: writes bound Places [(MPlace, MType, LoopOut)] MBody => MBody
-      writes bound read ws after =  (ws filter (qto => places has read (first of out qto))) fold (inner qto => Let (first of out qto) WordUnit (Use NoValue) inner) after
+      writes bound read ws after =  units bound read (ws map (qto => first of out qto)) after
+
+fn :: units bound Places [MPlace] MBody => MBody
+      units bound read qs after =  (qs filter (q => places has read q)) fold (inner q => Let q WordUnit (Use NoValue) inner) after
 
 fn :: first of out (MPlace, MType, LoopOut) => MPlace
       first of out (q, _, _) =  q
@@ -599,7 +603,20 @@ fn :: loop joined Int Joining (MPlace, MType, MLoop) => Joining
         given = (loop_outs lp) fold (acc o => out kept acc (out renumbered args o)) []
         missing = (sp_lost stepped) :: (outs lost (list len given) (list len (loop_outs lp)))
         known = given fold (acc o => made value n acc q o) (jn_made jn)
-        Joining (sp_steps stepped) known ((jn_outs jn) :: (given map (o => (q, t, o)))) ((jn_lost jn) :: missing)
+        given fold (acc o => output joined n q t acc o) (Joining (sp_steps stepped) known (jn_outs jn) (jn_within jn) ((jn_lost jn) :: missing))
+
+-- One output more. A write at the element of a tensor the run makes there gives that element its last
+-- value: it is the value of the output that makes the tensor, so the element is written once. Any
+-- other output is one of the loop joined.
+fn :: output joined Int MPlace MType Joining LoopOut => Joining
+      output joined n q t jn (LoopOut o el x) =  (into here n (LoopOut o el x)) ->
+        | (g:_) and list any (jn_outs jn) (qto => (first of out qto) == g) => (jn with jn_outs = (jn_outs jn) map (qto => given last g x qto)) with jn_within = (jn_within jn) :: [q]
+        | otherwise => jn with jn_outs = (jn_outs jn) :: [(q, t, LoopOut o el x)]
+
+fn :: given last MPlace LoopArg (MPlace, MType, LoopOut) => MPlace MType LoopOut
+      given last g x (q, t, LoopOut o el y) =
+        | q == g => (q, t, LoopOut o el x)
+        | otherwise => (q, t, LoopOut o el y)
 
 fn :: out kept [LoopOut] (Maybe LoopOut) => [LoopOut]
       out kept acc mo =  mo ->

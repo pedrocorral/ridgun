@@ -85,10 +85,8 @@ fn :: joint value (Joint NExpr) Env => Out NExpr
 -- A selector (docs/lang/spec.md, the index selector `s(0 3)`): a local that holds a sequence of n
 -- values, followed by a group of two numbers or more, the places taken in the order written.
 fn :: selector of Part Part Env => Maybe (Int, [Int], Span)
-      selector of (InS (SExpr _ (SWord w))) (InS (SExpr at (SParen e))) env =  (find local (env_locals env) w, numbers written e) ->
-        | (Some l, Some ks) and (list len ks) > 1 => (sequence count (env_locals env) l) ->
-          | Some n => Some (n, ks, at)
-          | Nothing => Nothing
+      selector of (InS (SExpr _ (SWord w))) (InS (SExpr at (SParen e))) env =  (sequence count (env_locals env) w, numbers written e) ->
+        | (Some n, Some ks) and (list len ks) > 1 => Some (n, ks, at)
         | otherwise => Nothing
       selector of _ _ _ =  Nothing
 

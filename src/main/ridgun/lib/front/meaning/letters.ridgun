@@ -28,79 +28,21 @@ import front.meaning.locals
 import front.meaning.reader
 import front.meaning.reading
 
-fn :: lettered local (Local, Lettering) => Local
-      lettered local (l, _) =  l
-
-fn :: lettering of (Local, Lettering) => Lettering
-      lettering of (_, lg) =  lg
-
--- The locals the words of a node read that a left side with letters bound and that have their two
--- meanings still (FR-COMP-031 point 16; ASSUMPTIONS A158), each once, in the order they come.
-fn :: lettered met SExpr Env => [(Local, Lettering)]
-      lettered met e env =
-        | any unsettled (env_locals env) => fold tree e [] (y => kids y) (found q => spelling met found q env)
-        | otherwise => []
-
-fn :: spelling met [(Local, Lettering)] SExpr Env => [(Local, Lettering)]
-      spelling met found q env =  (spelled local q env) ->
-        | Some p and not (list contains found p) => found :: [p]
-        | otherwise => found
-
-fn :: spelled local SExpr Env => Maybe (Local, Lettering)
-      spelled local q env =  (q) ->
-        | SExpr _ (SWord w) => unsettled (env_locals env) w
-        | SExpr _ (SName w) => unsettled (env_locals env) w
-        | SExpr _ (SSub t w) => (sub full t w) ->
-          | Some full => unsettled (env_locals env) full
-          | Nothing => Nothing
-        | SExpr _ (SLit _) => Nothing
-        | SExpr _ (SText _) => Nothing
-        | SExpr _ (SMark _) => Nothing
-        | SExpr _ (SRow _) => Nothing
-        | SExpr _ (SParen _) => Nothing
-        | SExpr _ (STuple _) => Nothing
-        | SExpr _ (SList _) => Nothing
-        | SExpr _ (SLambda _ _) => Nothing
-        | SExpr _ (SMask _) => Nothing
-        | SExpr _ (SIndex _ _) => Nothing
-        | SExpr _ (SBlock _) => Nothing
-        | SExpr _ (SArms _) => Nothing
-        | SExpr _ (SPar _) => Nothing
-        | SExpr _ (SBind _ _) => Nothing
-        | SExpr _ (SWith _ _) => Nothing
-        | SExpr _ (SQuota _ _) => Nothing
-        | SExpr _ (SRange _ _ _) => Nothing
-        | SExpr _ (SArg _ _) => Nothing
-        | SExpr _ (SWrittenType _) => Nothing
-        | SExpr _ (SFilled _ _) => Nothing
-        | SExpr _ (SAgent _ _ _) => Nothing
-        | SExpr _ (SError _) => Nothing
-
 fn :: unread binding Span => Diag
       unread binding at =  error at ErrSyntax at "" "the last line of a block gives its value: this line binds a name that no line after it reads"
 
--- A left side with letters after its last `_` that binds a name (`b_ji = e`, `e -> b_ji`), not one
--- that writes a tensor in scope (its word before the `_` a local, and its value reads elements) nor
--- sets a local bound with `mut`: the word before the `_`, the whole
--- spelling and the codes of the letters. Whether it makes a tensor or names a value is the type's
--- (FR-COMP-031 point 16).
-fn :: lettered left SExpr SExpr Locals => Maybe (String, String, [Int])
-      lettered left (SExpr _ (SSub t (SubLetters ls))) p locals =  (sub head t) ->
-        | Some h => (sub full t (SubLetters ls)) ->
-          | Some full => (assign form p locals) ->
-            | Fresh and lone spelled p == Some full => Some (h, full, ls fold (acc l => acc :: (letter codes l)) [])
-            | Rebound _ and lone spelled p == Some full => Some (h, full, ls fold (acc l => acc :: (letter codes l)) [])
-            | ElementWrite _ and not (has local locals h) => Some (h, full, ls fold (acc l => acc :: (letter codes l)) [])
-            | Fresh => Nothing
-            | NewMutable _ _ => Nothing
-            | Reassign _ => Nothing
-            | Rebound _ => Nothing
-            | FieldWrite _ _ _ => Nothing
-            | ElementWrite _ => Nothing
-            | MutableSubscript _ => Nothing
-          | Nothing => Nothing
+-- The word before the last `_` of a word and the codes of the letters after it, when it is written as
+-- a subscript (`b_ji`).
+fn :: word letters String => Maybe (String, [Int])
+      word letters w =  (subscript parts w) ->
+        | Some (h, ls) => Some (h, ls fold (acc l => acc :: (letter codes l)) [])
         | Nothing => Nothing
-      lettered left _ _ _ =  Nothing
+
+-- A word written as a subscript, as that subscript.
+fn :: lettered subscript String Span => Maybe SExpr
+      lettered subscript w at =  (subscript parts w) ->
+        | Some (h, ls) => Some (SExpr at (SSub (SExpr at (SWord h)) (SubLetters ls)))
+        | Nothing => Nothing
 
 fn :: letter codes String => [Int]
       letter codes l =  (letter number l) ->
@@ -136,6 +78,13 @@ fn :: sub as name SExpr SubWritten Env => Maybe String
         | (Some full, Some h) => named subscript full h env
         | otherwise => Nothing
 
+-- An item of a row that the scope reads as a name by its whole spelling is that word.
+fn :: sub named SExpr Env => SExpr
+      sub named (SExpr at (SSub t w)) env =  (sub as name t w env) ->
+        | Some full => SExpr at (SWord full)
+        | Nothing => SExpr at (SSub t w)
+      sub named e _ =  e
+
 fn :: in scope String Env => Bool
       in scope w env =  (has local (env_locals env) w) or (names a word (env_trie env) w)
 
@@ -143,6 +92,39 @@ fn :: named subscript String String Env => Maybe String
       named subscript full h env =
         | (in scope full env) or not (tensor in scope h env) => Some full
         | otherwise => Nothing
+
+-- The locals where one of ls holds a tensor: the word before the `_` of w reads that local when it may
+-- read it, for one word names one tensor (FR-COMP-031 point 16).
+fn :: tensor named Locals String [Local] => Locals
+      tensor named locals w ls =  (word letters w, ls) ->
+        | (Some (h, _), (l:[])) and list contains (reads among locals h) l => local put locals h (Sure (Some l))
+        | otherwise => locals
+
+-- Whether a value reads elements, by the types where they decide it: some node of it does.
+fn :: reads elements SExpr Env => Choice Bool
+      reads elements v env =  fold tree v (Sure False) (y => kids y) (seen q => choice then seen (s => either read s q env))
+
+fn :: either read Bool SExpr Env => Choice Bool
+      either read True _ _ =  Sure True
+      either read False q env =  node elements q env
+
+-- Whether a node reads elements: a subscript of letters where its whole spelling is no name, or one
+-- with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`).
+fn :: node elements SExpr Env => Choice Bool
+      node elements (SExpr _ (SSub t (SubLetters ls))) env =  (sub full t (SubLetters ls)) ->
+        | Some full => choice then (word reads (env_locals env) full) (r => Sure (r == Nothing and (sub as name t (SubLetters ls) (env with locals env (local put (env_locals env) full (Sure Nothing)))) == Nothing))
+        | Nothing => Sure True
+      node elements (SExpr _ (SSub _ (SubPlaces ps))) env =  Sure (list any ps (q => is index place q env))
+      node elements (SExpr _ (SIndex _ ps)) env =  Sure (list any ps (q => is index place q env))
+      node elements _ _ =  Sure False
+
+-- A place that is an index of the algebra (`place axis`): a letter alone that is no name of the
+-- scope, or a letter that runs over a range.
+fn :: is index place SExpr Env => Bool
+      is index place (SExpr _ (SBind _ (SExpr _ (SRange _ _ _)))) _ =  True
+      is index place q env =  (letter alone q) ->
+        | Some k => not (in scope (char from code k) env)
+        | Nothing => False
 
 -- A tensor of the scope by its word (FR-COMP-031 point 16, "a tensor in scope"): a local, or a name
 -- that is that word alone; a name of more words that begins with it (`first word _`) is none.

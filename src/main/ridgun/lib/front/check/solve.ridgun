@@ -40,7 +40,7 @@ fn :: constraint solved Known Solve Constraint => Solve
         | Answers p sp r st out => answers of s c p sp r st out
         | Apply p f ps ts res => applied kn s c p f ps ts res
         | Widen p v w res => widened kn s c p v w res
-        | OnTensor p t f => forked kn s c p t f
+        | OnTensor p ts f => forked kn s c p ts f
         | Regroup p g w res => regrouped kn s c p g w res
         | OnLetters p chosen ops res => on letters kn s c p chosen ops res
         | Meet p res vs why => values met s c res vs why
@@ -55,7 +55,7 @@ fn :: shape read Solve Constraint => Solve
 fn :: read shapes of Constraint => [(Type, Type)]
       read shapes of c =  c ->
         | Read _ _ _ t _ idx res => ([(t, res)]) :: (flat (idx map (i => (index type i) map (x => (x, res)))))
-        | OnTensor _ t f => [(t, fork result f)]
+        | OnTensor _ ts f => ts map (t => (t, fork result f))
         | Elements _ t res => [(t, res)]
         | Widen _ v _ res => [(v, res)]
         | Regroup _ g _ res => [(g, res)]
@@ -72,22 +72,28 @@ fn :: read shapes of Constraint => [(Type, Type)]
         | Meet _ _ _ _ => []
 
 -- ── A node that waits on whether a type is a tensor ──
--- One rule, once the type is known: a tensor, or no tensor, each with what the fork holds; a type
--- that stays unknown is said at the node when the function ends (`still waits`), never read as one
--- of the two.
-fn :: forked Known Solve Constraint Meta Type Fork => Solve
-      forked kn s c p t f =
+-- One rule, once the types are known: one of them a tensor, or none, each with what the fork holds; a
+-- type that stays unknown is said at the node when the function ends (`still waits`), never read as
+-- one of the two.
+fn :: forked Known Solve Constraint Meta [Type] Fork => Solve
+      forked kn s c p ts f =
         | meta find (sv_chosen s) p != Nothing => s
         | meta find (sv_meant s) p != Nothing => s
-        | otherwise => (find s t) ->
-          | TMeta _ => waits on s c [t] (_ => fork unknown f) p
-          | TTensor _ _ (RankMeta m) => held too (wait on s m c) c
-          | TTensor ts el sh => fork tensor s c p f ts el sh
-          | TError => errors through s (fork result f)
-          | TCon _ _ => fork other kn s c p f
-          | TFun _ _ => fork other kn s c p f
-          | TTuple _ => fork other kn s c p f
-          | TVar _ => fork other kn s c p f
+        | otherwise => fork asked kn s c p f ts []
+
+-- The types of a fork asked in order, `open` those not known yet.
+fn :: fork asked Known Solve Constraint Meta Fork [Type] [Type] => Solve
+      fork asked kn s c p f [] [] =  fork other kn s c p f
+      fork asked _ s c p f [] (o:os) =  waits on s c (o:os) (_ => fork unknown f) p
+      fork asked kn s c p f (t:ts) open =  (find s t) ->
+        | TMeta m => fork asked kn s c p f ts ([TMeta m] :: open)
+        | TTensor _ _ (RankMeta m) => held too (wait on s m c) c
+        | TTensor k el sh => fork tensor s c p f k el sh
+        | TError => errors through s (fork result f)
+        | TCon _ _ => fork asked kn s c p f ts open
+        | TFun _ _ => fork asked kn s c p f ts open
+        | TTuple _ => fork asked kn s c p f ts open
+        | TVar _ => fork asked kn s c p f ts open
 
 fn :: fork unknown Fork => String
       fork unknown f =  f ->
@@ -1339,7 +1345,7 @@ fn :: released Known Solve Constraint => Bool
         | Answers _ _ _ _ _ => False
         | Apply _ _ _ _ _ => False
         | Widen _ _ _ _ => False
-        | OnTensor _ t _ => (rank open s t) != []
+        | OnTensor _ ts _ => list any ts (t => (rank open s t) != [])
         | Regroup _ _ _ _ => False
         | OnLetters _ _ _ _ => False
         | Meet _ _ vs _ => list any vs (qt => is unknown s (second of pair qt))
@@ -1348,7 +1354,7 @@ fn :: had one Solve (Constraint, Bool) => Solve
       had one s (c, open) =  (c, open) ->
         | (Member _ had _ _ _, True) and (free ranks s had) != [] => held too (ranks untold s (free ranks s had)) c
         | (Read _ _ _ t _ idx _, True) => held too (ranks untold s (ranks waited s t idx)) c
-        | (OnTensor _ t _, True) => held too (ranks untold s (rank open s t)) c
+        | (OnTensor _ ts _, True) => held too (ranks untold s (ts fold (acc t => acc :: (rank open s t)) [])) c
         | (Member p had want _ why, True) => value joined (shape noted s c) p had want why
         | (Meet _ res vs why, True) => values joined s c res vs why
         | otherwise => held too s c

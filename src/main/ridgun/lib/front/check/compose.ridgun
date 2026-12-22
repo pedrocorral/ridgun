@@ -188,7 +188,7 @@ fn :: letter of (KeyMap Int String) Int => String
 -- until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158).
 fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) (NExpr, Want) => [Constraint]
       node equations kn al lr (n, w) =  (nx_is n) ->
-        | NByType l x y => [OnTensor (At (nx_id n) 0) (local type l) (ForkName (node type n) (meaning held kn al lr n x w) (meaning held kn al lr n y w))]
+        | NByType ls x y => [OnTensor (At (nx_id n) 0) (ls map (l => local type l)) (ForkName (node type n) (meaning held kn al lr n x w) (meaning held kn al lr n y w))]
         | otherwise =>
           || value equations n w -> flows
           || kind equations kn al lr n -> rules

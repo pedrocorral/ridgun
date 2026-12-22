@@ -11,31 +11,75 @@ module :: locals
 
 import common.id
 import common.map
+import common.compose
 
--- The locals a row sees, by their word: the local of the place that bound the word last; the
--- places of those bound with `mut`, which a statement may give a new value; and the places bound
--- since the block being read began, its scope (docs/lang/spec.md, immutable by default: a name
--- bound again in the same scope without `mut`); and the number of values a local holds that binds
--- the parameters of a clause as one sequence (`extreme points (s)`, docs/lang/spec.md, seq binding);
--- the locals a left side with letters bound (`b_ji = e`), by their places, each under both its
--- spellings; and those of them read with one meaning already, True for a tensor (FR-COMP-031 point
--- 16; ASSUMPTIONS A158).
-type Locals = locals_by: KeyMap String Local, locals_mut: KeyMap Int Bool, locals_here: KeyMap Int Bool, locals_seq: KeyMap Int Int, locals_lettered: KeyMap Int Lettering, locals_settled: KeyMap Int Bool
+-- What the types decide: one answer, or one of two by whether one of some locals holds a tensor.
+-- Stage 4, which knows no type, writes the question; stage 5 keeps one of the two (FR-COMP-031
+-- point 16; ASSUMPTIONS A158).
+type Choice A = Sure A | IfTensor [Local] (Choice A) (Choice A)
 
--- A local a left side with letters bound: the word before the last `_` (`b`), the whole spelling
--- (`b_ji`), and the local the word before it read (none when it read no local).
-type Lettering = lg_head: String, lg_full: String, lg_outer: Maybe Local
+-- The locals a row sees, by their word, as what the word reads: a local, or none, the word then read
+-- as one that names no local; the places of those bound with `mut`, which a statement may give a new
+-- value; the places bound since the block being read began, its scope (docs/lang/spec.md, immutable
+-- by default: a name bound again in the same scope without `mut`); and the number of values a local
+-- holds that binds the parameters of a clause as one sequence (`extreme points (s)`, docs/lang/spec.md,
+-- seq binding).
+type Locals = locals_by: KeyMap String (Choice (Maybe Local)), locals_mut: KeyMap Int Bool, locals_here: KeyMap Int Bool, locals_seq: KeyMap Int Int
 
 fn :: no locals => Locals
-      no locals =  Locals MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty
+      no locals =  Locals MapEmpty MapEmpty MapEmpty MapEmpty
+
+-- ── Choices ───────────────────────────────────────────────────
+
+-- One of two by whether one of the locals ls holds a tensor, written with no question that decides
+-- nothing: the same answer twice is that answer, and two questions in a row whose first answer is the
+-- same are one question on the locals of both. So the k names that share a word ask one question, not k.
+fn :: either [Local] (Choice A) (Choice A) => Choice A
+      either ls a b =
+        | a == b => a
+        | otherwise => (b) ->
+          | IfTensor ms c d and c == a => IfTensor (ls :: ms) a d
+          | otherwise => IfTensor ls a b
+
+-- The answer of a choice asked further. What is known of a local on the way to an answer, that it
+-- holds a tensor or that it holds none, goes down with the walk, so a question it settles is not
+-- asked again and k questions cost k steps.
+fn :: choice then (Choice A) (A => Choice B) => Choice B
+      choice then c f =  choice under MapEmpty c f
+
+fn :: choice under (KeyMap Int Bool) (Choice A) (A => Choice B) => Choice B
+      choice under _ (Sure x) f =  f x
+      choice under known (IfTensor ls a b) f =
+        | list any ls (l => (tensor told known l) == Some True) => choice under known a f
+        | otherwise => (ls filter (l => (tensor told known l) == Nothing)) ->
+          | [] => choice under known b f
+          | open => either open (choice under (tensors known known open) a f) (choice under (open fold (acc l => key map put acc (local number l) False) known) b f)
+
+fn :: tensor told (KeyMap Int Bool) Local => Maybe Bool
+      tensor told known l =  key map find known (local number l)
+
+-- What is known once one of some locals holds a tensor: which, when it is one alone.
+fn :: tensors known (KeyMap Int Bool) [Local] => KeyMap Int Bool
+      tensors known known (l:[]) =  key map put known (local number l) True
+      tensors known known _ =  known
+
+-- The answers a choice may give, in the order they are written.
+fn :: each answer (Choice A) => [A]
+      each answer c =  answers before c []
+
+fn :: answers before (Choice A) [A] => [A]
+      answers before (Sure x) rest =  x:rest
+      answers before (IfTensor _ a b) rest =  answers before a (answers before b rest)
+
+-- ── Words ─────────────────────────────────────────────────────
 
 -- The locals with a word bound at a place (the start of the word that binds it).
 fn :: bind local Locals String Int => Locals
-      bind local ls w place =  ls with locals_by = text map put (locals_by ls) w (Local place), locals_here = key map put (locals_here ls) place True
+      bind local ls w place =  ls with locals_by = text map put (locals_by ls) w (Sure (Some (Local place))), locals_here = key map put (locals_here ls) place True
 
 -- The same, for a local bound with `mut`.
 fn :: bind mutable Locals String Int => Locals
-      bind mutable ls w place =  ls with locals_by = text map put (locals_by ls) w (Local place), locals_mut = key map put (locals_mut ls) place True, locals_here = key map put (locals_here ls) place True
+      bind mutable ls w place =  ls with locals_by = text map put (locals_by ls) w (Sure (Some (Local place))), locals_mut = key map put (locals_mut ls) place True, locals_here = key map put (locals_here ls) place True
 
 -- The locals as a block begins: all still seen, none bound in its scope yet.
 fn :: block start Locals => Locals
@@ -45,76 +89,81 @@ fn :: block start Locals => Locals
 fn :: sequence held Locals Int Int => Locals
       sequence held ls place n =  ls with locals_seq = key map put (locals_seq ls) place n
 
--- The number of values of a sequence a local holds, when it binds one.
-fn :: sequence count Locals Local => Maybe Int
-      sequence count ls (Local place) =  key map find (locals_seq ls) place
-
 fn :: bound here Locals Local => Bool
       bound here ls (Local place) =  key map has (locals_here ls) place
 
 fn :: is mutable Locals Local => Bool
       is mutable ls (Local place) =  key map has (locals_mut ls) place
 
--- The local a word reads. A local a left side with letters bound and read as a tensor is no longer
--- read by its whole spelling, which reads its elements; read as no tensor, its word before the `_`
--- reads what it read before.
-fn :: find local Locals String => Maybe Local
-      find local ls w =  (text map find (locals_by ls) w) ->
-        | Some l => local read ls w l
-        | Nothing => Nothing
+-- What a word reads: a local, none, or one of the two by the types.
+fn :: word reads Locals String => Choice (Maybe Local)
+      word reads ls w =  (text map find (locals_by ls) w) ->
+        | Some c => c
+        | Nothing => Sure Nothing
 
--- The local word w reads when the locals give it l: l, but for a spelling its meaning hides.
-fn :: local read Locals String Local => Maybe Local
-      local read ls w (Local place) =  (key map find (locals_lettered ls) place, key map find (locals_settled ls) place) ->
-        | (Some lg, Some True) and w == lg_full lg => Nothing
-        | (Some lg, Some False) and w == lg_head lg => (lg_outer lg) ->
-          | Some o => local read ls w o
-          | Nothing => Nothing
-        | otherwise => Some (Local place)
+-- The locals a word may read.
+fn :: reads among Locals String => [Local]
+      reads among ls w =  (each answer (word reads ls w)) fold (acc r => acc :: (maybe list r)) []
 
--- Whether a word reads a local.
+-- Whether a word may read a local: it is then an operand where it stands, whatever the types say.
 fn :: has local Locals String => Bool
-      has local ls w =  find local ls w != Nothing
+      has local ls w =  (reads among ls w) != []
 
--- The locals with a local bound at a place by a left side with letters, under the word before the
--- `_` and the whole spelling.
-fn :: bind lettered Locals String String Int => Locals
-      bind lettered ls h full place =
-        outer = find local ls h
-        both = bind local (bind local ls h place) full place
-        both with locals_lettered = key map put (locals_lettered both) place (Lettering h full outer)
+-- The number of values of the sequence a word reads, when it reads a local that binds one.
+fn :: sequence count Locals String => Maybe Int
+      sequence count ls w =  ((reads among ls w) fold (acc l => acc :: (maybe list (key map find (locals_seq ls) (local number l)))) []) ->
+        | (n:_) => Some n
+        | [] => Nothing
 
--- The local a word of a node reads, when a left side with letters bound it and it has its two
--- meanings still: the local and how it is spelled.
-fn :: unsettled Locals String => Maybe (Local, Lettering)
-      unsettled ls w =  (find local ls w) ->
-        | Some (Local place) => (key map find (locals_lettered ls) place, key map has (locals_settled ls) place) ->
-          | (Some lg, False) => Some (Local place, lg)
-          | (Some _, True) => Nothing
-          | (Nothing, _) => Nothing
-        | Nothing => Nothing
+-- The locals with word w reading what c says.
+fn :: local put Locals String (Choice (Maybe Local)) => Locals
+      local put ls w c =  ls with locals_by = text map put (locals_by ls) w c
 
--- The local a left side with letters bound whose word before the `_` is w, when it has its two
--- meanings still: a new value given to w rebinds that local only where it holds a tensor.
-fn :: head unsettled Locals String => Maybe Local
-      head unsettled ls w =  (unsettled ls w) ->
-        | Some (l, lg) and lg_head lg == w => Some l
-        | otherwise => Nothing
+-- What a value given to a word does: it binds a new local, said when the word reads one bound in this
+-- block without `mut`; it is the new value of a local bound with `mut`; or it writes the elements of
+-- the tensor of the word before the `_` (FR-COMP-031 point 16).
+type Giving = GivesName Bool | GivesValue Local | GivesElements
 
--- The locals of the one reading of a line (`read expr`): local l read as the name by its whole
--- spelling, and the word before its `_` reading a place of its own (`head place`), so that each read
--- of that word is found in the node read and given its two meanings.
-fn :: head apart Locals (Local, Lettering) => Locals
-      head apart ls (l, lg) =  (settled ls l False) with locals_by = text map put (locals_by ls) (lg_head lg) (Local (head place l))
+-- What a value given to word w does, by what the word reads; `none`: what it does when the word reads
+-- no local.
+fn :: giving Locals String (Choice Giving) => Choice Giving
+      giving ls w none =  choice then (word reads ls w) (r => giving to ls r none)
 
--- The place the word before the `_` of l reads in that reading: below every place of a function.
-fn :: head place Local => Int
-      head place (Local place) =  0 - 1 - place
+fn :: giving to Locals (Maybe Local) (Choice Giving) => Choice Giving
+      giving to _ Nothing none =  none
+      giving to ls (Some l) _ =
+        | is mutable ls l => Sure (GivesValue l)
+        | otherwise => Sure (GivesName (bound here ls l))
 
--- The locals read with one meaning of a local a left side with letters bound: True, a tensor.
-fn :: settled Locals Local Bool => Locals
-      settled ls (Local place) tensor =  ls with locals_settled = key map put (locals_settled ls) place tensor
+fn :: gives name Giving => Bool
+      gives name (GivesName _) =  True
+      gives name (GivesValue _) =  False
+      gives name GivesElements =  False
 
--- Whether some local a left side with letters bound still has its two meanings.
-fn :: any unsettled Locals => Bool
-      any unsettled ls =  (key map size (locals_lettered ls) 0) > (key map size (locals_settled ls) 0)
+-- The names after a value was given to word w, its new local at a place: the word reads that local
+-- where the value bound it.
+fn :: after given Locals String Int (Choice Giving) => Locals
+      after given ls w place g =  local put (here put ls place) w (choice then g (k => given reads k (Sure (Some (Local place)))))
+
+-- The same for a word with letters, `full`, of the word h before its `_`: where the value bound the
+-- local and is a tensor, h reads it and the whole spelling reads its elements, as a word that names no
+-- local; where it is no tensor, the whole spelling reads it and h what it read before.
+fn :: after lettered Locals String String Int (Choice Giving) => Locals
+      after lettered ls h full place g =
+        l = Local place
+        before = word reads ls h
+        headed = local put (here put ls place) h (choice then g (k => head reads k l before))
+        local put headed full (choice then g (k => given reads k (IfTensor [l] (Sure Nothing) (Sure (Some l)))))
+
+fn :: head reads Giving Local (Choice (Maybe Local)) => Choice (Maybe Local)
+      head reads k l before =
+        | gives name k => IfTensor [l] (Sure (Some l)) before
+        | otherwise => before
+
+fn :: given reads Giving (Choice (Maybe Local)) => Choice (Maybe Local)
+      given reads (GivesName _) new =  new
+      given reads (GivesValue m) _ =  Sure (Some m)
+      given reads GivesElements _ =  Sure Nothing
+
+fn :: here put Locals Int => Locals
+      here put ls place =  ls with locals_here = key map put (locals_here ls) place True

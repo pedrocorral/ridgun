@@ -1,0 +1,40 @@
+-- @tests TS-COMP-031
+-- aspect: result, context
+-- case: a word bound with `mut` takes its new values after names written with it and an `_`, in its block, in a block inside it and in a branch, and a field of a record is written through it; up to 1.1.68.163 the new value was refused, or was given to the name with letters
+-- source: FR-COMP-031 point 16; docs/lang/spec.md, immutable by default; FINDINGS E632
+-- expect-output:
+--   13 1 2
+--   9 4
+--   11
+--   30
+
+type Row = mut ra: Int, rb: Int
+
+fn :: counted Int => Int
+      counted n =
+        mut ch = n
+        ch_h = 1
+        ch_l = 2
+        | n > 5 =>
+          ch = ch + ch_h
+          ch + ch_l
+        | otherwise => ch
+
+fn :: main => ()
+      main =
+        mut ch = 5
+        ch_h = 1
+        ch = ch + 7
+        ch_l = 2
+        ch = ch + ch_h
+        echo ch ch_h ch_l
+        row = Row 3 4
+        row_x = 1
+        row.ra = 8 + row_x
+        echo (ra row) (rb row)
+        echo (counted 8)
+        mut sum = 0
+        sum_a = 10
+        sum_b = 20
+        sum = sum_a + sum_b
+        echo sum

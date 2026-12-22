@@ -562,8 +562,16 @@ fn :: mutable equations [NExpr] => [Constraint]
 fn :: mutable given (KeyMap Int [(Meta, Type)]) NExpr => KeyMap Int [(Meta, Type)]
       mutable given acc n =  (nx_is n) ->
         | NLetMut (Local l) v _ => key map grouped acc l (At (nx_id v) 0, node type v)
-        | NSet (Local l) v => key map grouped acc l (At (nx_id v) 0, node type v)
+        | NSet (Local l) v => key map grouped acc l (At (nx_id v) 0, set type v)
+        | NByType _ x y => mutable given (mutable given acc (mg_node x)) (mg_node y)
         | otherwise => acc
+
+-- The type of a value set. A statement whose word the types decide sets it from a local, and only the
+-- meaning kept has the types of its nodes: the local has its type in both.
+fn :: set type NExpr => Type
+      set type v =  (nx_is v) ->
+        | NVar l => local type l
+        | otherwise => node type v
 
 fn :: mutable equation Int [(Meta, Type)] => Constraint
       mutable equation l ((p, t):[]) =  Eq p (local type (Local l)) t AsBound
@@ -601,7 +609,7 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NEx
           | NDiscard _ => [Eq p me (kn_unit kn) AsResult]
           | NScope sk _ b => scope equations kn n sk b
           | NWidth e ty => [Widen p (node type e) ty me]
-          | NIndexed ls v => [OnTensor p (node type v) (ForkLetters (Letters ls (value letters v) (node type v) me (operand reads lr v)))]
+          | NIndexed ls v => [OnTensor p [node type v] (ForkLetters (Letters ls (value letters v) (node type v) me (operand reads lr v)))]
           | NByType _ _ _ => []
           | NError => [Eq p me TError AsResult]
 
@@ -653,7 +661,7 @@ fn :: call equations Known (KeyMap Int [([Int], Type)]) NExpr Callee [NExpr] => 
           argps = args map (a => At (nx_id a) 0)
           types = args map (a => node type a)
           (map of kn c) ->
-            | Some (s, mp) => [OnTensor p (list nth or types (mapping_over mp) TError) (ForkMap (MapForm s cands argps types (node type n) (mapping_gives mp) (mapping_over mp) (mapping_fn mp) (marks of (list nth or args (mapping_over mp) n)) (whole of (list nth or args (mapping_over mp) n)) (TMeta (Within (nx_id n) 2 0))))]
+            | Some (s, mp) => [OnTensor p [list nth or types (mapping_over mp) TError] (ForkMap (MapForm s cands argps types (node type n) (mapping_gives mp) (mapping_over mp) (mapping_fn mp) (marks of (list nth or args (mapping_over mp) n)) (whole of (list nth or args (mapping_over mp) n)) (TMeta (Within (nx_id n) 2 0))))]
             | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (operation sized n reads)
 
 -- The reads at letters the operands of an operation on elements make; none of any other call.

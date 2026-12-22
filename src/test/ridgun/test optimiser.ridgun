@@ -272,6 +272,10 @@ fn :: small stepped => String
 fn :: small renamed => String
       small renamed =  lines ["fn :: step new Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]", "      step new a b k =", "        | k <= 0 => (a, b)", "        | otherwise =>", "          a1 = a_i + b_i", "          b1 = (b_i xor a1_i) rotl 7", "          step new a1 b1 (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 3", "        b = Tensor[U32 * 4] with 5", "        x, y = step new a b 3", "        echo x_(0) y_(3)"]
 
+-- A tensor one statement makes and the next writes where it lies.
+fn :: small remade => String
+      small remade =  lines ["fn :: main => ()", "      main =", "        t = tensor from list [1, 2]", "        b_i = t_i + 1", "        b_i = b_i * 2", "        echo b"]
+
 fn :: small joined => String
       small joined =  lines ["fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        a_i = a_i + 1", "        a_i = a_i * 3", "        echo a_(0)"]
 
@@ -319,7 +323,7 @@ fn :: main => ()
         e9 = shows "8" (case text "tensors/a_map_whose_function_is_a_choice_of_scalar_steps_is_one_loop_with_the_statement_before") "e1 = add i64 e0 1; e2 = " "a map of scalar steps joined with the statement before (E386)"
         e10 = lacks "8" (case text "tensors/a_map_whose_function_is_a_choice_of_scalar_steps_is_one_loop_with_the_statement_before") "call ptm walk" "a map of scalar steps is a loop, no call of the walk of the library (E386, 16 R16)"
         e11 = shows "8" (case text "tensors/a_map_whose_function_makes_a_value_stays_a_call") "call ptm walk _ _ _/for1.2 ptm new _ _ _ _/lambda9/for1.0 main/lambda9/forms" "a map whose function makes a list stays a call of the walk of the library, its copy for the forms of its regions (16 R16: a round that makes a value stays a round)"
-        e12 = shows "8" (small opened) "i0.n2: int = prim255 takes 0 [n2 1]" "a small function in no cycle is opened at its call (calls opened)"
+        e12 = shows "8" (small opened) "i0.n2: int = prim249 takes 0 [n2 1]" "a small function in no cycle is opened at its call (calls opened)"
         e13 = lacks "8" (small opened) "fn inc" "the function opened at its one call is reached no more and is dropped"
         e14 = shows "8" (small cycled) "let n5: int = call down _ [n2]" "a call of a function in a cycle is not opened (calls opened)"
         e15 = shows "8" (small cycled) "fn down _ (l0: int) int" "a function the run reaches stays"
@@ -327,24 +331,24 @@ fn :: main => ()
         e17 = shows "8" (small specialised) "call twice _ _/for0.1 main/lambda6 [n2 1]" "a call given a function value built in view goes to a copy for it (specialised program)"
         e18 = shows "8" (small specialised) "tail twice _ _/for0.1 main/lambda6 [i0.l0 i2.n7]" "the copy hands the slot on to itself"
         e19 = lacks "8" (small fielded) "run _ _/for" "no copy for a function value read from a field (E326, known slot): the function that applies it is opened, and no copy is named for the value"
-        e20 = shows "8" (small fielded) "let i0.end: int = call value given(i0.i0.l0.c521.0) [3]" "a function value read from a field is applied as a value (E326)"
+        e20 = shows "8" (small fielded) "let i0.end: int = call value given(i0.i0.l0.c515.0) [3]" "a function value read from a field is applied as a value (E326)"
         e21 = shows "8" (small rounded) "fn grow _ _/bounded/round (l0: int l1: counted) counted" "a function whose self calls are last and whose state is counted is an entry and a round (entry and round); the bounded copy of 16 R19 is that entry"
         e22 = shows "8" (small rounded) "tail grow _ _/bounded/round [n8 n11]" "the self call of the bounded copy goes to its round (16 R19, R12)"
         e23 = lacks "8" (small counted) "/round" "a function with no counted state and no part read once stays one (entry and round)"
         e24 = shows "8" (small counted) "round total _ _/bounded: one loop" "a round that pays nothing is one loop, its bounded copy (16 R19) too"
         e25 = lacks "8" (small known) "switch" "a choice on a constructor known on its path is its arm (known switch)"
-        e26 = shows "8" (small known) "let i0.n3: int = prim260 [n2 n2]" "the part of a value built in view is the atom it was built with (part in view)"
+        e26 = shows "8" (small known) "let i0.n3: int = prim254 [n2 n2]" "the part of a value built in view is the atom it was built with (part in view)"
         e27 = shows "8" (case text "guards/conditional_binding") "in switch n6 (true => (jump i0.exit4 [20])" "a known constructor among tests of truth values leaves the choice (E347, known switch)"
         e28 = shows "8" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "switch n19 (member Int =>" "a known constructor among tests of members leaves the choice (known switch)"
         e29 = shows "8" (small rebuilt) "Box => (jump end1 [n6])" "a value built again from all its parts in order is the value (rebuilt from)"
-        e30 = shows "8" (small reused) "reuse asked block(n11) Two [given(i3.l0.c521.1) given(i3.l0.c521.0)]" "parts in another order make a new value, in the block given up (rebuilt from, reused)"
+        e30 = shows "8" (small reused) "reuse asked block(n11) Two [given(i3.l0.c515.1) given(i3.l0.c515.0)]" "parts in another order make a new value, in the block given up (rebuilt from, reused)"
         e31 = lacks "8" (small called) "closure" "a function value built in view and given every argument is a call (closure called)"
-        e32 = shows "8" (small called) "let i0.n6: int = prim255 takes 0 [3 n2]" "the body of the value called in place"
+        e32 = shows "8" (small called) "let i0.n6: int = prim249 takes 0 [3 n2]" "the body of the value called in place"
         e33 = shows "8" (small fielded) "let i0.n4: counted = closure ops _/lambda4 [n2]" "a function value put in data stays a value (closure called)"
         e34 = lacks "8" (small unused) "make Pair" "a value nobody reads, made by an operation that cannot act, is not made (unused values)"
-        e35 = shows "8" (small unused) "let i1.n3: int = prim262 [2 n2]" "a division nobody reads stays (unused values)"
+        e35 = shows "8" (small unused) "let i1.n3: int = prim256 [2 n2]" "a division nobody reads stays (unused values)"
         e36 = shows "8" (small folded) "prim189 [15]" "a product of two small numbers is folded (folded)"
-        e37 = shows "8" (small folded) "prim260 [3000000000 3000000000]" "a product that may leave a word is not folded (folded)"
+        e37 = shows "8" (small folded) "prim254 [3000000000 3000000000]" "a product that may leave a word is not folded (folded)"
         e38 = shows "8" (small joined) "e1 = add u32 e0 1; e2 = mul u32 e1 3]" "two loops over one tensor at its element are one loop (joined program)"
         e39 = shows "8" (small joined) ": unit = loop sizes [4] order [0]" "a joined loop of writes is unit: a write gives no value (`loop bound`)"
         e40 = shows "8" (small apart) "let n13: unit = loop sizes [4] order [0]" "a loop that reads the tensor the loop before writes, at another place, stays apart (joined program)"
@@ -357,8 +361,8 @@ fn :: main => ()
         e47 = shows "8" (small squares) "=> [renew sole n2 i64 e2]" "a tensor made here and read for the last time gives its block to the new tensor of its kind, with no test of its holders (renew kind, sole renewed)"
         e48 = shows "8" (small kept) "=> [into n2_(0) apart from [] u32 e2]; let _: unit = dec n6;" "a tensor a loop reads and no output renews is let go after the loop (E354, renews)"
         e49 = shows "8" (small reused) "let i1.n2: counted = make One [i1.n3]" "a value of another size takes no block given up (reused)"
-        e50 = shows "8" (small fielded) "let _: unit = unpack asked n17 [given(i0.i0.l0.c521.0)] parts [0]" "an Unpack names the numbers of the parts it takes (E329, E334)"
-        e51 = shows "8" (small doubled) "let n6: counted = prim257 lends 0 [n2 n2]" "a value read twice by one operation is lent, not moved (E324, clashing)"
+        e50 = shows "8" (small fielded) "let _: unit = unpack asked n17 [given(i0.i0.l0.c515.0)] parts [0]" "an Unpack names the numbers of the parts it takes (E329, E334)"
+        e51 = shows "8" (small doubled) "let n6: counted = prim251 lends 0 [n2 n2]" "a value read twice by one operation is lent, not moved (E324, clashing)"
         e52 = clean "8" (small doubled) "a value read twice by one operation"
         e53 = shows "8" (case text "adts/type_name_variants") "let i5.l0: counted = n25; switch i5.l0" "a truth value held as a word is bound to a counted parameter, not read in its place (E350, atom placed)"
         e54 = lacks "8" (case text "adts/type_name_variants") "dec i5.l0;" "a value read from a place with no count is let go by no holder (E357, is alive)"
@@ -562,7 +566,8 @@ fn :: main => ()
         e223 = shows "8" shelfcase "call moved _ _ _ _/kinds 0=i64" "a function of any type called by another of any type gets the kind the first was called with (name for kinds)"
         e224 = lacks "8" shelfcase "/kinds 0=counted" "a variable whose kind nobody says makes no copy (kinds of name)"
         e225 = lacks "8" (small any type) "/kinds" "a function that reads no kind of element has one code for every type it is called with (kind reads)"
-        fails = e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        e226 = shows "8" (small remade) "[e0 = i64 n3_(0); e1 = add i64 e0 1; e2 = mul i64 e1 2] => [renew sole n3 i64 e2]" "a loop that writes at its element the tensor the loop before makes gives that tensor its last value: one output, written once (`output joined`)"
+        fails = e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 

@@ -1,0 +1,56 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, context
+-- case: lines after the one that makes a tensor write its elements: once, twice, with a sum of the first value between them, from another tensor, the write as the last line of a function, and at another order of the letters; up to 1.1.68.163 the loop joined of such lines wrote the tensor before it was made, an internal error of the compiler
+-- source: FR-COMP-031 points 7 and 16; docs/compiler/design/06, Joining; FINDINGS E633
+-- expect-output:
+--   [4, 6, 8]
+--   [7, 10, 13] 9
+--   [6, 10, 14] [6, 10, 14]
+--   [2, 4, 6]
+--   Tensor(shape=[2, 2], data=[4, 9, 11, 16])
+
+fn :: once Tensor[Int * n] => [Int]
+      once t =
+        b_i = t_i + 1
+        b_i = b_i * 2
+        tensor to list b
+
+fn :: twice Tensor[Int * n] => ()
+      twice t =
+        b_i = t_i + 1
+        s = tensor sum b
+        b_i = b_i * 2
+        b_i = b_i + t_i + 2
+        echo (tensor to list b) s
+
+fn :: from another Tensor[Int * n] => ()
+      from another t =
+        b_i = t_i + 1
+        c_i = t_i * 2
+        b_i = b_i + c_i + t_i + 1
+        c_i = b_i
+        echo (tensor to list b) (tensor to list c)
+
+fn :: last line Tensor[Int * n] => ()
+      last line t =
+        b_i = t_i * 1
+        b_i = b_i + t_i
+
+fn :: main => ()
+      main =
+        t = tensor from list [1, 2, 3]
+        echo (once t)
+        twice t
+        from another t
+        last line t
+        d_i = t_i + 0
+        d_i = d_i + t_i
+        echo (tensor to list d)
+        m = Tensor[Int * 2 * 2] with 1
+        m_(0, 1) = 2
+        m_(1, 0) = 3
+        m_(1, 1) = 4
+        a_ij = m_ij * 2
+        a_ij = a_ij + m_ij
+        a_ij = a_ij + m_ji
+        echo a

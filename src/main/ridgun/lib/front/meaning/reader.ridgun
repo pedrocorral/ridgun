@@ -672,24 +672,30 @@ fn :: par last SExpr [SExpr] [SExpr] => [SExpr] [SExpr]
         | Some ls => (list reverse rest, ls)
         | Nothing => (es, [])
 
--- How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a
--- pattern of new locals; `mut x`, a new local whose value may change; a local bound with `mut`, its
--- new value; a local bound without it in the same block, said (one of an outer scope is hidden by a
--- new local); `x.f`, the field `f` of the record in the local `x`
--- (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields).
-type Assign = Fresh | NewMutable String Span | Reassign Local | Rebound String | FieldWrite Local String Span | ElementWrite SExpr | MutableSubscript SExpr
+-- How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a word,
+-- whose reading says what the value does (`giving`); a pattern of new locals; `mut x`, a new local
+-- whose value may change; `x.f`, the field `f` of the record the word `x` reads; elements of a tensor
+-- by an index in parentheses (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields).
+type Assign = ToWord String | Fresh | NewMutable String Span | FieldWrite String String Span | ElementWrite SExpr | MutableSubscript SExpr
 
 fn :: assign form SExpr Locals => Assign
       assign form p ls =  (mutable named p, mutable sub p, lone spelled p, dotted pieces (unwrapped p), index written (unwrapped p)) ->
         | (Some (w, at), _, _, _, _) => NewMutable w at
         | (_, Some e, _, _, _) => MutableSubscript e
-        | (_, _, Some w, _, _) => assign of word w ls
-        | (_, _, _, Some (a:(f:[])), _) => field write of (find local ls a) f (sx_at p)
+        | (_, _, Some w, _, _) => ToWord w
+        | (_, _, _, Some (a:(f:[])), _) and has local ls a => FieldWrite a f (sx_at p)
         | (_, _, _, _, Some e) => ElementWrite e
         | otherwise => Fresh
 
--- `mut a_i`, where `a_i` is a subscript: `mut` binds a name, and a left side with an index writes the
--- content of a tensor (FR-COMP-031 point 16).
+-- A left side with each subscript of letters as the word it spells (`named whole`), `mut b_ji` too.
+fn :: left spelled SExpr => SExpr
+      left spelled p =  (row items (unwrapped p)) ->
+        | Some (m:(x:[])) and is mutable word m => SExpr (sx_at p) (SRow [m, named whole (unwrapped x)])
+        | Some _ => named whole (unwrapped p)
+        | Nothing => named whole (unwrapped p)
+
+-- `mut a_(i)`: `mut` binds a name, and a left side with an index writes the content of a tensor
+-- (FR-COMP-031 point 16).
 fn :: mutable sub SExpr => Maybe SExpr
       mutable sub p =  (row items p) ->
         | Some (m:(x:[])) and is mutable word m => index written (unwrapped x)
@@ -701,23 +707,13 @@ fn :: is mutable word SExpr => Bool
         | Some k => k == mutable word
         | Nothing => False
 
--- A left side that writes a tensor along its axes (`t_(i) = v`, `m[i, j] = v`, `m_(r,) = v`, and
--- `a_i = e` when the scope reads `a_i` as a subscript, `left named`).
+-- A left side that writes a tensor along its axes, by an index in brackets or in parentheses
+-- (`t_(i) = v`, `m[i, j] = v`, `m_(r,) = v`); a subscript of letters is a word, whose reading says
+-- whether it writes (`giving`).
 fn :: index written SExpr => Maybe SExpr
       index written (SExpr at (SIndex t is)) =  Some (SExpr at (SIndex t is))
-      index written (SExpr at (SSub t w)) =  Some (SExpr at (SSub t w))
+      index written (SExpr at (SSub t (SubPlaces ps))) =  Some (SExpr at (SSub t (SubPlaces ps)))
       index written _ =  Nothing
-
-fn :: assign of word String Locals => Assign
-      assign of word w ls =  (find local ls w) ->
-        | Some l and is mutable ls l => Reassign l
-        | Some l and bound here ls l => Rebound w
-        | Some _ => Fresh
-        | Nothing => Fresh
-
-fn :: field write of (Maybe Local) String Span => Assign
-      field write of (Some l) f at =  FieldWrite l f at
-      field write of Nothing _ _ =  Fresh
 
 fn :: mutable named SExpr => Maybe (String, Span)
       mutable named p =  (row items p) ->

@@ -130,7 +130,7 @@ type Place = AtResult | AtOperand
 -- node after it) gives the type given and keeps the state given, answers the unknown given.
 -- `Read`: node n reads a tensor of the type symbol and element given along its axes, giving the value
 -- (FR-COMP-010, FR-COMP-031 point 4).
--- `OnTensor`: node n is one of two by whether a type, which it waits on, is a tensor (`Fork`).
+-- `OnTensor`: node n is one of two by whether one of some types, which it waits on, is a tensor (`Fork`).
 -- `Regroup`: node n sees the group given at the lane type given, keeping its bytes (FR-COMP-034
 -- point 11), giving the group of that lane.
 -- `OnLetters`: node n is an operation on elements whose operands are read at letters (FR-COMP-031
@@ -139,7 +139,7 @@ type Place = AtResult | AtOperand
 -- one every operand of a size at it writes, and the result has those sizes in the order of its letters.
 -- `Meet`: node n has one type made of several values (the arms of a choice, the elements of a list
 -- or a tensor), each at its own node: the meet of their types, once each is known (A187).
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta Type Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [([Int], Type)] Type | Meet Meta Type [(Meta, Type)] Why
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta [Type] Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [([Int], Type)] Type | Meet Meta Type [(Meta, Type)] Why
 
 -- What a node that waits on whether a type is a tensor is in each case, one rule with this as its
 -- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the

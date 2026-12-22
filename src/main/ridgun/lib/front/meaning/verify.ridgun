@@ -23,14 +23,14 @@ import front.meaning.core
 type VEnv = venv_table: Rows, venv_locals: Int
 
 -- What the walk has seen: the locals bound where it stands, every local bound so far in the
--- function, the numbers of the nodes, how many nodes, the greatest number, the faults.
-type Seen = seen_bound: KeyMap Int Bool, seen_binders: KeyMap Int Bool, seen_ids: KeyMap Int Bool, seen_nodes: Int, seen_top: Int, seen_bad: [Diag]
+-- function, by its number and newest first, the numbers of the nodes, how many nodes, the greatest number, the faults.
+type Seen = seen_bound: KeyMap Int Bool, seen_binders: KeyMap Int Bool, seen_newest: [Int], seen_ids: KeyMap Int Bool, seen_nodes: Int, seen_top: Int, seen_bad: [Diag]
 
 -- The faults of a function, in the order the walk meets them; none for a function stage 4 may give.
 fn :: verify n Rows NFn => [Diag]
       verify n table (NFn _ params body count _) =
         env = VEnv table count
-        st = check node env (bind params params env (nx_at body) (Seen MapEmpty MapEmpty MapEmpty 0 0 [])) body
+        st = check node env (bind params params env (nx_at body) (Seen MapEmpty MapEmpty [] MapEmpty 0 0 [])) body
         list reverse (dense ids body st)
 
 -- The numbers of the nodes are dense when, each given once, the greatest is below their count.
@@ -57,7 +57,7 @@ fn :: placed local VEnv Span Int Seen => Seen
 fn :: bound once Span Int Seen => Seen
       bound once at l st =
         | key map has (seen_binders st) l => seen fault st at "local {l} is bound twice in the function"
-        | otherwise => st with seen_binders = key map put (seen_binders st) l True
+        | otherwise => st with seen_binders = key map put (seen_binders st) l True, seen_newest = l:(seen_newest st)
 
 fn :: bind params [Local] VEnv Span Seen => Seen
       bind params [] _ _ st =  st
@@ -136,7 +136,7 @@ fn :: check kind VEnv Seen Span NKind => Seen
       check kind env st at (NScope _ a b) =  check node env (check node env st a) b
       check kind env st at (NWidth e _) =  check node env st e
       check kind env st at (NIndexed _ v) =  check node env st v
-      check kind env st at (NByType l x y) =  meanings checked env (use local at st l) x y
+      check kind env st at (NByType ls x y) =  meanings checked env (ls fold (acc l => use local at acc l) st) x y
       check kind env st at NError =  st
 
 -- The two meanings of a name are two readings of one place of the source (ASSUMPTIONS A158), and
@@ -146,10 +146,8 @@ fn :: meanings checked VEnv Seen Meaning Meaning => Seen
       meanings checked env st x y =
         one = check node env st (mg_node x)
         other = check node env (one with seen_binders = seen_binders st) (mg_node y)
-        other with seen_binders = (key map pairs (seen_binders one)) fold (acc kb => binder kept acc kb) (seen_binders other)
-
-fn :: binder kept (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
-      binder kept m (k, _) =  key map put m k True
+        own = list take (seen_newest one) ((list len (seen_newest one)) - (list len (seen_newest st)))
+        other with seen_binders = own fold (acc l => key map put acc l True) (seen_binders other)
 
 fn :: check nodes VEnv Seen [NExpr] => Seen
       check nodes _ st [] =  st

@@ -25,14 +25,13 @@ The verifier of N (04, end of stage 4): every local bound before each use on eve
 | `check node` | 110 | One node: counted, then its kind. |  |
 | `check kind` | 113 | Each kind of N: what it uses, what it binds and for which part. | Names every kind. |
 | `meanings checked` | 145 | The two meanings of a name are two readings of one place of the source (ASSUMPTIONS A158), and stage 5 keeps one: each is checked from where the walk stands, so a local both bind is bound once, and the walk goes on with the locals either binds. |  |
-| `binder kept` | 151 | — |  |
-| `check nodes` | 154 | Each node of a list, in order. |  |
-| `check arms` | 159 | Each arm binds its patterns for its condition and its result only. |  |
-| `check cond` | 163 | The condition of an arm, when it has one. |  |
-| `bind par pats` | 169 | The patterns of every `||` line bound: the lines are joined by their data, not their order. |  |
-| `check bind values` | 173 | The value of each `||` line, with the locals of every line. |  |
-| `check fields` | 177 | Each field: its symbols, then its value. |  |
-| `bind pats` | 181 | Each pattern bound, in order. |  |
-| `bind pat` | 185 | One pattern: its locals bound, the symbol of a constructor checked. | Names every kind of pattern. |
+| `check nodes` | 152 | Each node of a list, in order. |  |
+| `check arms` | 157 | Each arm binds its patterns for its condition and its result only. |  |
+| `check cond` | 161 | The condition of an arm, when it has one. |  |
+| `bind par pats` | 167 | The patterns of every `||` line bound: the lines are joined by their data, not their order. |  |
+| `check bind values` | 171 | The value of each `||` line, with the locals of every line. |  |
+| `check fields` | 175 | Each field: its symbols, then its value. |  |
+| `bind pats` | 179 | Each pattern bound, in order. |  |
+| `bind pat` | 183 | One pattern: its locals bound, the symbol of a constructor checked. | Names every kind of pattern. |
 
 Tests: src/test/ridgun/test core.ridgun (verify checks, a–l), tests/runtime/run-core.sh (a chain of n lets: no fault, linear).

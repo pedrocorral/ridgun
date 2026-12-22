@@ -1,0 +1,13 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: a word bound without `mut` takes no new value, and names written with it and an `_` after it change nothing of that; up to 1.1.68.163 `ch = 7` built after `ch_h = 1`
+-- source: docs/lang/spec.md, immutable by default; FR-COMP-031 point 16; FINDINGS E632
+-- expect-build-error: main.ridgun:12:9: 'ch' is bound already: a name takes a new value only after `mut ch = …`
+
+fn :: main => ()
+      main =
+        ch = 5
+        ch_h = 1
+        ch_l = 2
+        ch = 7
+        echo ch

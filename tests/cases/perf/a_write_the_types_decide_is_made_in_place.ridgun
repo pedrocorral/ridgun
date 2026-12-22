@@ -1,0 +1,21 @@
+-- @tests TS-COMP-031
+-- aspect: speed, memory
+-- case: a tensor in scope written from a tensor a statement with letters made is written in place: two hundred thousand rounds on 4 096 numbers of 8 bits keep one tensor each and end in their time
+-- source: FR-COMP-031 point 16 ("Nothing is reserved when element i of `e` needs only the elements of that place"); FINDINGS E632
+-- expect-output:
+--   64
+-- max-cpu-ms: 3000
+-- max-rss-mb: 32
+
+fn :: rounds Tensor[U8 * 4096] Tensor[U8 * 4096] Int => Int
+      rounds out t 0 =  (out_(0) as Int) + (t_(0) as Int)
+      rounds out t n =
+        by_i = t_i + 1
+        out_i = by_i + out_i
+        rounds out t (n - 1)
+
+fn :: main => ()
+      main =
+        t = Tensor[U8 * 4096]
+        out = Tensor[U8 * 4096]
+        echo (rounds out t 200000)
