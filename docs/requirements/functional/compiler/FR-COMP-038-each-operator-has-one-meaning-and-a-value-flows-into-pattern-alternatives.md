@@ -4,7 +4,7 @@ title: "Each operator has one meaning: `=` binds, `->` flows, `=>` gives; a valu
 status: approved
 priority: must
 created: 2026-12-05
-updated: 2026-12-13
+updated: 2026-12-22
 depends_on: [FR-COMP-003, FR-COMP-014, FR-COMP-017]
 related: [ADR-0025, FR-COMP-024, FR-COMP-041]
 verified_by: [TS-COMP-038]
@@ -155,6 +155,44 @@ fn :: size of (Maybe [Int]) => String
 5. Guards under an alternative cover every case too: they end with `| otherwise => result`. To
    choose an alternative by a condition, write it on the alternative with `and`.
 
+## Several patterns for one result
+The owner, 2026-12-22.
+```ridgun
+        op_s ->
+          | "<" or "LT"            => (db val cmp a b) < 0
+          | "<=" or "LTE" or "LE"  => (db val cmp a b) <= 0
+          | otherwise              => False
+```
+1. `| pattern or pattern => result`: the alternative is taken when one of its patterns matches.
+   They are tried from left to right. It is the rule of the section before, with the other word:
+   a pattern is a truth, and truths are joined by `or` with the meaning `or` already has.
+2. Any number of patterns. A pattern has no `or` of its own, so each `or` before the condition
+   starts the next pattern.
+3. With a condition, `| "<" or "LT" and strict => result`: the patterns come first, all of them,
+   and the first `and` starts the condition, as before. The condition holds for whichever pattern
+   matched: the alternative is (one of the patterns) and (the condition). After that `and`, an
+   `or` is part of the condition. To give a condition to one pattern alone, write it as an
+   alternative of its own.
+4. Patterns that give names: every pattern of the alternative gives the same names, each with
+   the same type (`| Left n or Right n => n`). Where one pattern gives a name that another does
+   not, or gives it another type, the alternative does not build; the message names the name and
+   the pattern that lacks it.
+5. `or` joins the patterns of an alternative. It is not written inside a pattern:
+   `| Some 1 or Some 2 =>`, never `| Some (1 or 2) =>`, which does not build with a message that
+   shows the first form. The head of a clause has no `or`.
+6. `otherwise`, or a pattern that takes every value, joined to another by `or` does not build:
+   one of the two is never needed. The message says which.
+7. The check that alternatives cover every value (FR-COMP-046) reads each pattern as if it were
+   an alternative of its own with that result. So does the rule that nothing after an
+   alternative that takes every value is reached.
+8. The same in alternatives written as a function: `(| "<" or "LT" => 1 | otherwise => 0)`.
+9. Not chosen: `| "<" | "LT" => result`. `|` would then mean two things in one list, "the next
+   option" and "or this pattern", and in a list of one line (`| a => 1 | b => 2`, FR-COMP-041
+   point 5) a reader would have to look for the `=>` to tell them apart. Not chosen: leaving it
+   out. A program then writes the result once for each pattern, or turns the patterns into
+   conditions (`| op_s == "<" or op_s == "LT" =>`) and loses the check that every value is
+   covered.
+
 ## Alternatives as a function
 ```ridgun
         m -> (| Nothing => 0
@@ -274,6 +312,14 @@ fn :: size of (Maybe [Int]) => String
     conditions, Reals add to a Real and lists join with `::`; the value of text alternatives
     multiplied by a number, and alternatives that give a text and a number, do not build. The
     compiler and `stable` pass their check with the rule.
+20. Several patterns for one result: the example of that section gives `True` for `"<"` and for
+    `"LT"` with 1 and 2, `False` for `"GT"`; with three patterns each of the three is taken; with
+    a condition after them the condition is asked for each; `| Left n or Right n => n` gives the
+    part of either; `| Some 1 or Some 2 =>` builds and `| Some (1 or 2) =>` does not; patterns
+    that give different names, or one name with two types, do not build; `| 1 or otherwise =>`
+    does not build; alternatives `| True or False => 1` cover every `Bool` with no `otherwise`;
+    `| x < 0 or x > 100 =>`, a guard of two conditions, means what it meant. Each message names
+    what this section says it names. On both back ends.
 
 ## Not included
 - A check at build time that the alternatives cover every case: FR-COMP-046 requires it (ADR-0040).
@@ -298,3 +344,6 @@ fn :: size of (Maybe [Int]) => String
   rule 2 of Alternatives 12 also kept the no-match error from becoming another error.
 - 2026-12-13: restated as behaviour (ADR-0048). Run on 1.1.68 and corrected: four examples that
   did not build; Alternatives 6 and AC 5 (FR-COMP-046); `fold` in Alternatives as a function 2.
+- 2026-12-22 (the owner): several patterns for one result, joined by `or` (the section of that
+  name, AC 20). Before, `| "<" or "LT" => r` did not build ("'or' is a keyword and names
+  nothing"), nor did `| "<" | "LT" => r`.
