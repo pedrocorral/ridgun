@@ -64,6 +64,12 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
    - When the last holder of a place lets it go before the reply has come, the reply is freed
      when it comes. The step is not cancelled: the agent finishes it, and the next message waits
      behind it as before.
+   - **A place is in one of three states, and that is one fact** (the owner, 2026-12-22):
+     *waiting* (its message is in the queue or its step is running), *answered* (the reply is
+     in it, and stays), or *closed* (the reply will never come). A place is closed when its
+     agent is stopped before the step of its message began (point 4), and from its making when
+     the message was sent to an agent already stopped. A place never leaves *answered* or
+     *closed*. Every form that reads a place (point 3) reads this fact and no other.
 
 3. **Taking a reply (`receive from`, `try receive from`, `receive from timeout`), and asking
    (`ask`).**
@@ -80,23 +86,31 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
    - Several replies in the order of their messages: keep the places in a list and take each
      (`sent = ms map (m => send m to ag)`, then `sent map (r => receive from r)`).
    - `receive from timeout <reply> <n>` waits for the reply no longer than `n` ms (the owner,
-     2026-12-22). It gives `Ok r` when the reply is in its place within that time, at once when
-     it is there already, and `Err Timeout` when the time passes first: its type is
-     `Result R ChanErr` (FR-COMP-045 point 8). The wait is a sleep, not a loop of questions: the
-     thread that waits uses no processor, and it wakes when the reply comes or the time ends.
-     The place is not let go by the time passing: its holder may take the reply later, by any of
-     the three forms. Whoever lets the place go after `Err Timeout` has the late reply freed
-     (point 2). The place of a message that will never be handled (point 4) gives `Err Timeout`
-     after `n` ms.
-   - **Not decided by the owner:** what a program is given, in place of the run-time error of
-     today, when `receive from` waits on a place whose agent is stopped before it replies; and
-     whether `ChanErr` keeps its name now that the language has no channel.
+     2026-12-22), and says how the wait ended. Its type is `Result R ReplyErr`, with
+     `type ReplyErr = Timeout | Stopped` (FR-COMP-045):
+     - `Ok r` when the place is *answered* within that time, at once when it is already;
+     - `Err Stopped` when the place is *closed*: at once when it is already, and as soon as the
+       agent is stopped when the wait had begun, whatever is left of `n`;
+     - `Err Timeout` when `n` ms pass with the place still *waiting*. With `n` of 0 it does not
+       wait, and says which of the three the place is in.
+     The wait is a sleep, not a loop of questions: the thread that waits uses no processor, and
+     it wakes when the reply comes, the agent stops or the time ends. The place is not let go
+     by the time passing: its holder may take the reply later, by any of the three forms.
+     Whoever lets the place go after `Err Timeout` has the late reply freed (point 2).
+   - What each form gives of a *closed* place: `receive from timeout` gives `Err Stopped`;
+     `try receive from` gives `Nothing`, as of a place that waits, since it asks only whether a
+     reply is there now; `receive from` and `ask` give a value of type `R` and have none to
+     give, so the program stops, at once also when the wait had begun, and the message says
+     the line of the `receive` or `ask` and that the agent was stopped before it replied. A
+     program that handles a stopped agent writes the form with a limit.
+   - The name `ChanErr` is not in the language: there is no channel for it to name.
 
 4. **The end of an agent (`stop`, `agent alive`).**
    - `stop <agent>` (a line of its own, or an expression) ends `<agent>` and closes its queue of messages. It
      frees the state the agent holds and the messages that wait, at once (`RMM1`/`RMM2`). A reply
-     already in its place stays there for its holders. The place of a message that was not
-     handled never gets a reply: `try receive from` on it gives `Nothing`.
+     already in its place stays there for its holders. A step that is running when the agent
+     is stopped ends, and its reply comes. The place of a message whose step had not begun is
+     *closed* (point 2): whoever waits on it is woken, and each form gives what point 3 says.
    - `agent alive <agent>` gives `True` (`Bool`) while the agent is active, and `False` after
      `stop <agent>`.
 
@@ -245,15 +259,23 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
     and `r = send m to ag`, when the program runs `receive from timeout r 50`, then it gives
     `Err Timeout` after 50 ms and before 100 ms, and the thread that waited used less than 1 ms
     of processor; `receive from r` after it gives the reply of `m`; `receive from timeout r 50`
-    after the reply has come gives `Ok` of it at once. Given a place whose agent was stopped
-    before it handled the message, `receive from timeout` on it gives `Err Timeout` after its
-    time. When the place is let go after `Err Timeout` and the run ends, no block is alive that
-    the program did not keep.
+    after the reply has come gives `Ok` of it at once. When the place is let go after
+    `Err Timeout` and the run ends, no block is alive that the program did not keep.
 15. **AC-15 (no channels)**: `new channel`, `new bounded channel 4`, `send 1 through ch` and a
     signature that writes `Channel` each stop the build, with a message that shows the form with
     an agent. `receive from timeout` of anything that is not a place of a reply does not build.
     No source of the prelude or of the runtime has an entry or a type for a channel, and the
     cases of `tests/` hold none but the cases of this point.
+16. **AC-16 (a stopped agent is said, and at once)**: given an agent busy with a step of
+    200 ms and a second message `r2 = send m2 to ag` that waits behind it, when another line
+    stops the agent 20 ms later while the program waits in `receive from timeout r2 5000`, then
+    it gives `Err Stopped` less than 100 ms after the `stop`. The place of the first message
+    gives `Ok` of its reply. On `r2` after that: `receive from timeout r2 0` gives
+    `Err Stopped`, `try receive from r2` gives `Nothing`, and `receive from r2` stops the
+    program with a message that has the line of the `receive` and says the agent was stopped
+    before it replied. A message sent to an agent already stopped gives `Err Stopped` at once.
+    On a place that waits, `receive from timeout r 0` gives `Err Timeout`. `ChanErr` is in no
+    source of the compiler, of the prelude or of the runtime.
 
 ## Deviations of the installed compiler
 Checked on 1.1.68, 2026-12-13. The text above is the rule; these are the places where the
@@ -310,9 +332,18 @@ compiler does not follow it.
   chose, and in this repository nothing used one but its own tests. The one idea kept is the wait
   with a limit of time, which a reply lacked: without it a limit was a loop of `try receive from`
   and a pause in every program. Not chosen: both forms kept (two ways for one thing); channels
-  kept and the limit added to a reply too (the same, and the limit would have two homes). The
-  type of the result stays `Result R ChanErr` as FR-COMP-045 has it; whether `ChanErr` keeps its
-  name is not decided.
-- 2026-12-22, checked on 1.1.68.171: a `mut` name sent to an agent and used after builds, and the
+  kept and the limit added to a reply too (the same, and the limit would have two homes). - 2026-12-22, checked on 1.1.68.171: a `mut` name sent to an agent and used after builds, and the
   sender has its own (`mut x = 5`, `send x to ag`, `x = x + 1`, `echo x` prints 6). The deviation
   that said the build stops there left this text, and so did the name of the error it gave.
+- 2026-12-22 (the owner): a place is waiting, answered or closed, and every form reads that one
+  fact; `receive from timeout` wakes when the agent stops and gives `Err Stopped`; the type of
+  its error is `ReplyErr = Timeout | Stopped`, and `ChanErr` left the language (points 2, 3 and
+  4, AC-16). Why: "the reply will never come" was no fact, so each form said it its own way
+  (the program stopped, `Nothing`, `Timeout` after the whole time), and a library that promises
+  to say "agent stopped" at once could only ask every millisecond. The name changes now because
+  it named a thing the language no longer has, and after 1.2.0 a change of name breaks the
+  programs of others. Not chosen: `Stopped` added to the form with a limit alone, as a case of
+  it (the fact would have no home, and the next form to need it would guess again);
+  `receive from` and `ask` giving a `Result` (every `ask` of every program would change for a
+  rare case; who handles it writes the form with a limit); `try receive from` giving the cause
+  (it is the short form of "is a reply there now", and a limit of 0 says the cause).
