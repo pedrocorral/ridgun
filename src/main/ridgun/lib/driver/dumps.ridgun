@@ -103,7 +103,7 @@ fn :: signatures dump RgWorld String String => Dumped
         got = load sources w (embedded text) path src
         r = rows of files (value got)
         s = scopes of (value got) r
-        sd = signatures of r (value s) (type templates r)
+        sd = signatures of r (value s)
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd)) (printed signatures r (value sd)))
 
 -- Stage 4: N, the function of every row of a function of the files the graph of the entry reaches,
@@ -114,7 +114,7 @@ fn :: functions dump RgWorld String String => Dumped
         got = load sources w (embedded text) path src
         r = rows of files (value got)
         s = scopes of (value got) r
-        sd = signatures of r (value s) (type templates r)
+        sd = signatures of r (value s)
         fs = read program r (value s) (value sd) (function rows r 0 [])
         checked = (value fs) fold (acc f => acc :: (verify n r f)) []
         Dumped 0 ((value got) map (l => (loaded_path l, loaded_text l))) (faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs) :: checked) (str join ((value fs) map (f => function text r f)) (char from code 10)))

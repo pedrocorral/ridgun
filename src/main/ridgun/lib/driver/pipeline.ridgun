@@ -35,6 +35,7 @@ import back.out.link
 import back.out.elf
 import back.out.wasm
 import back.runtime.wasmrt
+import common.packed
 import back.runtime.x86rt
 import middle.lower.mir
 import back.runtime.entries
@@ -233,7 +234,7 @@ fn :: encoded image Entries Words LinkName => Linked
 fn :: image written String Linked => Int
       image written out got =  got ->
         | LinkedImage img =>
-          write bytes out (executable bytes img) -> ()
+          write bytes out (bytes alone (executable bytes img)) -> ()
           chmod said (sys chmod out 493)
         | LinkFaults fs =>
           say each (fs map (f => "[ridgunc link] Error: " + f))
@@ -252,7 +253,7 @@ fn :: build by wasm String WordsLine LinkName => Int
 fn :: module written String WasmModule => Int
       module written out got =  got ->
         | WasmBytes content =>
-          write bytes out content -> ()
+          write bytes out (bytes alone content) -> ()
           0
         | WasmFaults fs =>
           say each (fs map (f => "[ridgunc wasm] Error: " + f))
@@ -354,7 +355,7 @@ fn :: program parts [LFn] => Maybe [[LFn]]
         index = (with places fs) fold (acc jf => text map put acc (symbol of link (lfn_name (place item jf))) (place index jf)) MapEmpty
         table = (with places fs) fold (acc jf => key map put acc (place index jf) (place item jf)) MapEmpty
         (components (list len fs) (k => fn edges index (key map find table k))) ->
-          | Some cs => Some (packed parts table cs)
+          | Some cs => Some (parts filled table cs)
           | Nothing => Nothing
 
 fn :: fn edges (KeyMap String Int) (Maybe LFn) => [Int]
@@ -391,8 +392,8 @@ fn :: operand link LOperand => [LinkName]
         | FromSlot _ => []
         | Imm _ => []
 
-fn :: packed parts (KeyMap Int LFn) [[Int]] => [[LFn]]
-      packed parts table cs =  parts closed (cs fold (acc c => component packed table acc c) ([], []))
+fn :: parts filled (KeyMap Int LFn) [[Int]] => [[LFn]]
+      parts filled table cs =  parts closed (cs fold (acc c => component packed table acc c) ([], []))
 
 fn :: component packed (KeyMap Int LFn) ([[LFn]], [LFn]) [Int] => [[LFn]] [LFn]
       component packed table (done, pending) c =

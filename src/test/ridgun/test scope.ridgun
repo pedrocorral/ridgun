@@ -71,7 +71,7 @@ fn :: read in [(String, String)] => Read
         loaded = load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
         r = rows of files (value loaded)
         s = scopes of (value loaded) r
-        sd = signatures of r (value s) (type templates r)
+        sd = signatures of r (value s)
         Read r (value s) (signed_templates (value sd)) ((diags loaded) :: (rows_diags r) :: (diags s))
 
 -- The scope of the section a row of a function was declared in.

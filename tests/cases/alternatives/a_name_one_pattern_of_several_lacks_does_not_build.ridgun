@@ -1,0 +1,15 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: one of the patterns joined by `or` does not give a name another gives: said at the pattern, with the name
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-build-error: this pattern does not give 'n'
+
+type Either A B = Left A | Right B
+
+fn :: part (Either Int Int) => Int
+      part e =  e ->
+        | Left n or Right m => n
+        | otherwise => 0
+
+fn :: main => ()
+      main =  echo (part (Left 1))

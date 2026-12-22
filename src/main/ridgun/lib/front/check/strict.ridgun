@@ -157,12 +157,15 @@ fn :: parts of tuple SExpr => Maybe [SExpr]
       parts of tuple (SExpr _ (STuple ps)) =  Some ps
       parts of tuple _ =  Nothing
 
--- An alternative takes the tuple apart, element by element, or takes it whole (`otherwise`, `_`).
+-- An alternative of one pattern that takes the tuple apart, element by element, or takes it whole
+-- (`otherwise`, `_`). One of several patterns is no clause: a clause takes one for each parameter.
 fn :: spread on Int SArm => Bool
-      spread on n a =  (pattern and condition (arm_head a)) -> (pc => pattern spread n pc)
+      spread on n a =  (first of pair (patterns and condition (arm_head a))) ->
+        | (p:[]) => pattern spread n p
+        | otherwise => False
 
-fn :: pattern spread Int (SExpr, Maybe SExpr) => Bool
-      pattern spread n (p, _) =  (parts of tuple (unwrapped p)) ->
+fn :: pattern spread Int SExpr => Bool
+      pattern spread n p =  (parts of tuple (unwrapped p)) ->
         | Some ps => (list len ps) == n
         | Nothing => is otherwise p or (word spelled (unwrapped p)) == Some "_"
 

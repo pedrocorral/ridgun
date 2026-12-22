@@ -1,0 +1,12 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a pattern that takes every value makes the others needless: the message says which
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-build-error: 'otherwise' takes every value, so what `or` joins to it is never needed: remove '1'
+
+fn :: small Int => Bool
+      small n =  n ->
+        | 1 or otherwise => True
+
+fn :: main => ()
+      main =  echo (small 1)

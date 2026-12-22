@@ -1,0 +1,53 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours, memory
+-- case: a name that every pattern gives is the part of whichever matched, for numbers, texts, reals and lists, in another place and under another constructor; two names in the other order; the patterns take a value that is let go
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-output:
+--   3 4
+--   a b c none
+--   1.5 2.5
+--   3 4
+--   [1, 2] [3]
+--   500000
+
+type Either A B = Left A | Right B
+
+type Shape = Dot String | Line Int String | Box String Int | Void
+
+fn :: part (Either Int Int) => Int
+      part e =  e ->
+        | Left n or Right n => n
+
+fn :: real part (Either Real Real) => Real
+      real part e =  e ->
+        | Left r or Right r => r
+
+fn :: label Shape => String
+      label s =  s ->
+        | Dot t or Line _ t or Box t _ => t
+        | Void => "none"
+
+fn :: rows (Either [Int] [Int]) => [Int]
+      rows e =  e ->
+        | Left (_:xs) or Right xs => xs
+        | Left [] => []
+
+fn :: nonzero Int Int => Int
+      nonzero x y =  (x, y) ->
+        | (0, n) or (n, 0) => n
+        | otherwise => 0
+
+fn :: counted Int Int => Int
+      counted n acc =
+        | n == 0 => acc
+        | n % 2 == 0 => counted (n - 1) (acc + (str len (label (Line n "ab"))) - 1)
+        | otherwise => counted (n - 1) (acc + (str len (label (Box "" n))))
+
+fn :: main => ()
+      main =
+        echo (part (Left 3)) (part (Right 4))
+        echo (label (Dot "a")) (label (Line 1 "b")) (label (Box "c" 2)) (label Void)
+        echo (real part (Left 1.5)) (real part (Right 2.5))
+        echo (nonzero 0 3) (nonzero 4 0)
+        echo (rows (Left [0, 1, 2])) (rows (Right [3]))
+        echo (counted 1000000 0)

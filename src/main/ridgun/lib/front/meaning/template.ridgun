@@ -50,6 +50,9 @@ type Templates = tpl_nodes: KeyMap Int TrieNode, tpl_next: Int, tpl_names: KeyMa
 -- many modules that is; of those, the symbols a nearer tier hides are not seen (`trie_hidden`).
 type Trie = trie_templates: Templates, trie_seen: KeyMap Int Bool, trie_count: Int, trie_hidden: KeyMap Int Bool
 
+-- A symbol with the template it is entered by, or what is left of that template below a node.
+type NameRow = nrow_placed: Placed, nrow_slots: [Slot]
+
 -- Where a reading ends: the node, and whether the symbols it reads there were entered by their
 -- subject form (then the first fill is the first operand of the template).
 type TrieEnd = end_node: Int, end_subject: Bool
@@ -74,8 +77,24 @@ type Reading = end: TrieEnd, words: Int, fills: [Fill], next: Int, unwritten: In
 
 -- ── Making ────────────────────────────────────────────────────
 
+-- The templates of the rows given, in their order: the names below the first root in every form they
+-- are read by, the operators below the second by their own; and the names by their kind and words.
+-- The trie is made at once from all of them, so each node is written once, whole: a trie that takes
+-- them one after another writes every node a template goes through again for each.
+fn :: templates made [NameRow] => Templates
+      templates made rows =
+        ops, names = rows fold (acc e => row sorted acc e) ([], [])
+        forms = (list reverse names) fold (acc e => row forms acc e) []
+        named = node made (Templates MapEmpty 2 MapEmpty) names root MapEmpty forms
+        (node made named operators root MapEmpty ops) with tpl_names = (list reverse names) fold (acc e => named in acc e) MapEmpty
+
+fn :: row sorted ([NameRow], [NameRow]) NameRow => [NameRow] [NameRow]
+      row sorted (ops, names) e =
+        | is operator template (nrow_slots e) => ([e] :: ops, names)
+        | otherwise => (ops, [e] :: names)
+
 fn :: no templates => Templates
-      no templates =  Templates (key map put (key map put MapEmpty names root empty node) operators root empty node) 2 MapEmpty
+      no templates =  templates made []
 
 -- The two roots: the templates of names below the first, those of operators below the second
 -- (declare, `is operator template`). No reading of a name starts at the second, so a word operator
@@ -89,42 +108,18 @@ fn :: operators root => Int
 fn :: empty node => TrieNode
       empty node =  TrieNode MapEmpty Nothing Nothing MapEmpty (Ends MapEmpty 0) (Ends MapEmpty 0) (Below MapEmpty 0)
 
--- The templates of the types, in the order of the rows: the template of a type is its name, whole
--- at 3b, and stage 3d reads the names of types by them. Every other row but the modules (a module is
--- named by a word in front of a name, ADR-0028, and is no template of the trie) enters at 3d, when
--- its holes are known (front/meaning/sigs, `signed templates`).
-fn :: type templates Rows => Templates
-      type templates r =  templates from r 0 (no templates)
-
-fn :: templates from Rows Int Templates => Templates
-      templates from r k t =
-        | k >= (rows_next r) => t
-        | otherwise => templates from r (k + 1) (templates row t k (decl at r (Sym k)))
-
--- A local alias enters by the symbol it stands for, which its scope gives (`aliases entered`).
-fn :: templates row Templates Int (Maybe Decl) => Templates
-      templates row t k (Some d) =  (decl_kind d, decl_written d) ->
-        | (_, WrittenAlias _) => t
-        | (IsType, _) => enter kind t (Sym k) IsType (decl_module d) (decl_words d)
-        | otherwise => t
-      templates row t _ Nothing =  t
-
--- A symbol into the trie by its template. A module is named by a word in front of a name (ADR-0028),
--- and a template of no words names nothing: neither enters.
-fn :: enter kind Templates Sym SymKind Sym [Slot] => Templates
-      enter kind t _ IsModule _ _ =  t
-      enter kind t _ _ _ [] =  t
-      enter kind t s kind m slots =
-        | is operator template slots => add from t operators root (Placed s kind m False) slots
-        | otherwise => named in (enter forms t s kind m slots) (Placed s kind m False) slots
+-- A symbol with its template, as it is entered. A module is named by a word in front of a name
+-- (ADR-0028), and a template of no words names nothing: neither is entered.
+fn :: name entered Sym SymKind Sym [Slot] => [NameRow]
+      name entered _ IsModule _ _ =  []
+      name entered _ _ _ [] =  []
+      name entered s kind m slots =  [NameRow (Placed s kind m False) slots]
 
 -- A name by its kind and its words, whatever holes its template has (ADR-0031 rule 4): types, fields
 -- and the other names are names of their own kinds (rule 5). The signs of operators are marks, no
 -- words of a name (04, reading one row, point 1).
-fn :: named in Templates Placed [Slot] => Templates
-      named in t p slots =
-        key = (name kind (placed_kind p)) + " " + (str join (slot words slots []) " ")
-        t with tpl_names = text map grouped (tpl_names t) key p
+fn :: named in (KeyMap String [Placed]) NameRow => KeyMap String [Placed]
+      named in m (NameRow p slots) =  text map grouped m ((name kind (placed_kind p)) + " " + (str join (slot words slots []) " ")) p
 
 fn :: name kind SymKind => String
       name kind IsType =  "type"
@@ -146,14 +141,15 @@ fn :: several modules [[Placed]] (String, [Placed]) => [[Placed]]
         | (m:ms) and (list len (ms filter (x => x != m))) > 0 => [ps] :: acc
         | otherwise => acc
 
--- A template, and its subject form or its form with the words first when it has one. The form with
--- the words first fills its holes in the order of the template, so it is entered as the plain one.
-fn :: enter forms Templates Sym SymKind Sym [Slot] => Templates
-      enter forms t s kind m slots =
-        plain = add template t (Placed s kind m False) slots
+-- A template, then its subject form or its form with the words first when it has one, put in front of
+-- those before it. The form with the words first fills its holes in the order of the template, so it
+-- is entered as the plain one.
+fn :: row forms [NameRow] NameRow => [NameRow]
+      row forms acc (NameRow p slots) =
+        plain = [NameRow p slots] :: acc
         (subject form slots, name first form slots) ->
-          | (Some moved, _) => add template plain (Placed s kind m True) moved
-          | (_, Some first) => add template plain (Placed s kind m False) first
+          | (Some moved, _) => [NameRow (p with placed_subject = True) moved] :: plain
+          | (_, Some first) => [NameRow p first] :: plain
           | otherwise => plain
 
 -- The first hole moved after the words that follow it: `_ map _` as `map _ _`, `_ clamp to _` as
@@ -184,25 +180,49 @@ fn :: without first hole [Slot] [Slot] => Maybe [Slot]
       without first hole (Pack:ss) seen =  Some ((list reverse seen) :: ss)
       without first hole (s:ss) seen =  without first hole ss ([s] :: seen)
 
--- One template from the root: each slot an edge, made when the node has none; the symbol at the end.
-fn :: add template Templates Placed [Slot] => Templates
-      add template t p slots =  add from t names root p slots
+-- What goes on from a node: the symbols that end there, the first entered first; the templates along
+-- each edge without the slot of the edge, the first entered first; and the words that end a hole of
+-- several operands (`Pack`), for the node the hole leads to.
+type Branch = brn_ended: [Placed], brn_words: KeyMap String [NameRow], brn_hole: [NameRow], brn_rest: [NameRow], brn_packs: KeyMap String Bool
 
-fn :: add from Templates Int Placed [Slot] => Templates
-      add from t n p slots =  add along (below put t n (placed_module p)) n p slots
+fn :: branch grown Branch NameRow => Branch
+      branch grown b (NameRow p []) =  b with brn_ended = [p] :: (brn_ended b)
+      branch grown b (NameRow p ((Word w):ss)) =  b with brn_words = text map grouped (brn_words b) w (NameRow p ss)
+      branch grown b (NameRow p (Hole:ss)) =  b with brn_hole = [NameRow p ss] :: (brn_hole b)
+      branch grown b (NameRow p (Rest:ss)) =  b with brn_rest = [NameRow p ss] :: (brn_rest b)
+      branch grown b (NameRow p (Pack:ss)) =  b with brn_hole = [NameRow p ss] :: (brn_hole b), brn_packs = pack ended (brn_packs b) ss
 
-fn :: add along Templates Int Placed [Slot] => Templates
-      add along t n p [] =  node with end t n p
-      add along t n p (s:ss) =  (edge of t n s) ->
-        | Some child => add from (packs marked t child s ss) child p ss
-        | Nothing => add from (packs marked (new edge t n s) (tpl_next t) s ss) (tpl_next t) p ss
+fn :: pack ended (KeyMap String Bool) [Slot] => KeyMap String Bool
+      pack ended m ((Word w):_) =  text map put m w True
+      pack ended m _ =  m
 
--- At the node a `Pack` leads to, the word after it ends the operands of the hole.
-fn :: packs marked Templates Int Slot [Slot] => Templates
-      packs marked t n Pack ((Word w):_) =
-        node = node of t n
-        t with tpl_nodes = key map put (tpl_nodes t) n (node with node_packs = text map put (node_packs node) w True)
-      packs marked t _ _ _ =  t
+-- Node n and every node after it, from the templates that go through it, the last entered first.
+fn :: node made Templates Int (KeyMap String Bool) [NameRow] => Templates
+      node made t n packs rows =
+        b = rows fold (acc e => branch grown acc e) (Branch [] MapEmpty [] [] MapEmpty)
+        worded, words = (key map pairs (brn_words b)) fold (acc we => word made acc we) (t, MapEmpty)
+        holed, hole = edge made worded (brn_packs b) (brn_hole b)
+        rested, rest = edge made holed MapEmpty (brn_rest b)
+        plain = ends made ((brn_ended b) filter (p => not (placed_subject p)))
+        subject = ends made ((brn_ended b) filter (p => placed_subject p))
+        rested with tpl_nodes = key map put (tpl_nodes rested) n (TrieNode words hole rest packs plain subject (below made rows))
+
+fn :: word made (Templates, KeyMap String Int) (String, [NameRow]) => Templates (KeyMap String Int)
+      word made (t, words) (w, rows) =  (child made t MapEmpty rows, text map put words w (tpl_next t))
+
+-- The node a hole leads to, when a template goes on by it.
+fn :: edge made Templates (KeyMap String Bool) [NameRow] => Templates (Maybe Int)
+      edge made t _ [] =  (t, Nothing)
+      edge made t packs rows =  (child made t packs rows, Some (tpl_next t))
+
+fn :: child made Templates (KeyMap String Bool) [NameRow] => Templates
+      child made t packs rows =  node made (t with tpl_next = (tpl_next t) + 1) (tpl_next t) packs (list reverse rows)
+
+fn :: ends made [Placed] => Ends
+      ends made ps =  ps fold (e p => ends put e p) (Ends MapEmpty 0)
+
+fn :: below made [NameRow] => Below
+      below made rows =  rows fold (b e => below with b (sym number (placed_module (nrow_placed e)))) (Below MapEmpty 0)
 
 fn :: node of Templates Int => TrieNode
       node of t n =  (key map find (tpl_nodes t) n) ->
@@ -215,40 +235,10 @@ fn :: edge of Templates Int Slot => Maybe Int
       edge of t n Pack =  node_hole (node of t n)
       edge of t n Rest =  node_rest (node of t n)
 
--- A new node, number `tpl_next`, at the end of an edge of node n.
-fn :: new edge Templates Int Slot => Templates
-      new edge t n s =
-        k = tpl_next t
-        joined = joined edge (node of t n) s k
-        Templates (key map put (key map put (tpl_nodes t) n joined) k empty node) (k + 1) (tpl_names t)
-
-fn :: joined edge TrieNode Slot Int => TrieNode
-      joined edge node (Word w) k =  node with node_words = text map put (node_words node) w k
-      joined edge node Hole k =  node with node_hole = Some k
-      joined edge node Pack k =  node with node_hole = Some k
-      joined edge node Rest k =  node with node_rest = Some k
-
-fn :: node with end Templates Int Placed => Templates
-      node with end t n p =
-        node = node of t n
-        t with tpl_nodes = key map put (tpl_nodes t) n (node ended node p)
-
--- A node with one more symbol, in the ends of its form.
-fn :: node ended TrieNode Placed => TrieNode
-      node ended node p =
-        | placed_subject p => node with node_subject = ends put (node_subject node) p
-        | otherwise => node with node_plain = ends put (node_plain node) p
-
 fn :: ends put Ends Placed => Ends
       ends put e p =  (key map find (ends_by e) (sym number (placed_module p))) ->
         | Some ps => e with ends_by = key map put (ends_by e) (sym number (placed_module p)) ([p] :: ps)
         | Nothing => Ends (key map put (ends_by e) (sym number (placed_module p)) [p]) ((ends_count e) + 1)
-
--- A node with the module of a template that goes through it.
-fn :: below put Templates Int Sym => Templates
-      below put t n m =
-        node = node of t n
-        t with tpl_nodes = key map put (tpl_nodes t) n (node with node_below = below with (node_below node) (sym number m))
 
 fn :: below with Below Int => Below
       below with b m =

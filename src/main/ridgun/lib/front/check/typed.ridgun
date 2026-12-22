@@ -41,7 +41,7 @@ type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
 -- call no row was chosen for is said at its own place (FR-COMP-010 point 2; law 5).
 type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TESized TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError [TExpr]
 
-type TArm = tarm_pats: [TPat], tarm_cond: Maybe TExpr, tarm_result: TExpr
+type TArm = tarm_ways: [[TPat]], tarm_cond: Maybe TExpr, tarm_result: TExpr
 
 type TBind = tbind_pat: TPat, tbind_value: TExpr
 
@@ -502,13 +502,20 @@ fn :: written axis Solve RowsAsked (KeyMap Int Algebra) NAxis => TAxis
       written axis _ _ _ (AxisKept l Nothing) =  TAxisKept l Nothing
       written axis s sc al (AxisNamed lt e) =  TAxisNamed lt (written node s sc al e)
 
--- The arms of a match, their patterns side by side in the numbering of the node.
+-- The arms of a match, the patterns of their ways side by side in the numbering of the node.
 fn :: written arms Solve RowsAsked (KeyMap Int Algebra) Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
       written arms _ _ _ _ _ [] _ acc =  list reverse acc
       written arms s sc al n k (a:arms) tops acc =
-        mine = list take tops (list len (narm_pats a))
+        ways, left = written ways s sc n (narm_ways a) tops []
         cond = maybe written s sc al (narm_cond a)
-        written arms s sc al n k arms (list drop tops (list len (narm_pats a))) ([TArm (mine map (kp => written pat s sc n kp)) cond (written node s sc al (narm_result a))] :: acc)
+        written arms s sc al n k arms left ([TArm ways cond (written node s sc al (narm_result a))] :: acc)
+
+-- The ways to take one arm, and the patterns of the node after them.
+fn :: written ways Solve RowsAsked Int [[NPat]] [(Int, NPat)] [[TPat]] => [[TPat]] [(Int, NPat)]
+      written ways _ _ _ [] tops acc =  (list reverse acc, tops)
+      written ways s sc n (ps:others) tops acc =
+        k = list len ps
+        written ways s sc n others (list drop tops k) ([(list take tops k) map (kp => written pat s sc n kp)] :: acc)
 
 fn :: maybe written Solve RowsAsked (KeyMap Int Algebra) (Maybe NExpr) => Maybe TExpr
       maybe written s sc al (Some e) =  Some (written node s sc al e)
@@ -524,7 +531,7 @@ fn :: written binds Solve RowsAsked (KeyMap Int Algebra) Int [NBind] [(Int, NPat
 fn :: written pat Solve RowsAsked Int (Int, NPat) => TPat
       written pat s sc n (k, np) =
         p = At n k
-        parts = (with numbers (pat parts np) (k + 1) []) map (kp => written pat s sc n kp)
+        parts = (with numbers (pattern kids np) (k + 1) []) map (kp => written pat s sc n kp)
         form = written pat kind s sc p (np_is np) parts
         (meta find (sv_converts s) p) ->
           | Some (Inject path had) => path fold (acc st => pat injected acc st) (TPat (np_at np) (resolved s had) form)
@@ -636,7 +643,7 @@ fn :: t pats TExpr => [TPat]
       t pats (TExpr _ _ _ k) =  k ->
         | TELambda ps _ => ps
         | TELet p _ _ => [p]
-        | TEMatch _ arms => arms fold (acc a => acc :: (tarm_pats a)) []
+        | TEMatch _ arms => arms fold (acc a => acc :: (flat (tarm_ways a))) []
         | TEPar binds _ => binds map (b => tbind_pat b)
         | TELit _ => []
         | TELocal _ => []
@@ -759,8 +766,12 @@ fn :: tarms (Sym => String) [TArm] [String] => [String]
       tarms name (a:others) acc =  tarms name others ([" "] :: (tarm name a acc))
 
 fn :: tarm (Sym => String) TArm [String] => [String]
-      tarm name (TArm ps (Some c) r) acc =  [")"] :: (tn name r ([" => "] :: (tn name c (["(arm {pats text name ps} | "] :: acc))))
-      tarm name (TArm ps Nothing r) acc =  [")"] :: (tn name r (["(arm {pats text name ps} => "] :: acc))
+      tarm name (TArm ways (Some c) r) acc =  [")"] :: (tn name r ([" => "] :: (tn name c (["(arm {way texts name ways} | "] :: acc))))
+      tarm name (TArm ways Nothing r) acc =  [")"] :: (tn name r (["(arm {way texts name ways} => "] :: acc))
+
+-- The ways to take an arm, `or` between two.
+fn :: way texts (Sym => String) [[TPat]] => String
+      way texts name ways =  str join (ways map (ps => pats text name ps)) " or "
 
 fn :: tbinds (Sym => String) [TBind] [String] => [String]
       tbinds _ [] acc =  acc
@@ -835,9 +846,27 @@ fn :: pat bound TPat => [Int]
 
 -- The place of an arm: its first pattern, else its condition, else its result.
 fn :: arm span TArm => Span
-      arm span (TArm (p:_) _ _) =  tp_at p
-      arm span (TArm [] (Some c) _) =  tx_at c
-      arm span (TArm [] Nothing r) =  tx_at r
+      arm span (TArm ((p:_):_) _ _) =  tp_at p
+      arm span (TArm _ (Some c) _) =  tx_at c
+      arm span (TArm _ Nothing r) =  tx_at r
+
+-- A way to take an arm of a match, by the order they are tried in: the number of the arm, the arm, and
+-- the patterns it has there, one for each value matched.
+type ArmWay = way_arm: Int, way_of: TArm, way_pats: [TPat]
+
+fn :: arm ways [TArm] => [ArmWay]
+      arm ways arms =  flat ((with places arms) map (ja => (tarm_ways (place item ja)) map (ps => ArmWay (place index ja) (place item ja) ps)))
+
+-- The place of a way: its first pattern, else the place of the arm.
+fn :: way span ArmWay => Span
+      way span (ArmWay _ _ (p:_)) =  tp_at p
+      way span (ArmWay _ a []) =  arm span a
+
+-- The locals an arm binds: those of its first way, which are those of each other, in one order.
+fn :: arm locals TArm => [Int]
+      arm locals a =  (tarm_ways a) ->
+        | (ps:_) => p sites ps (q => pat bound q)
+        | [] => []
 
 -- ── The verifier of T ──
 -- No unknown in any type of a node or a pattern; the type of what could not be read only in a

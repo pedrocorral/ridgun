@@ -53,19 +53,18 @@ import front.meaning.reached
 fn :: read program Rows (KeyMap Int Scope) Signed [FnRow] => Out [NFn]
       read program r scopes sd asked =  (list type of r, form syms r) ->
         | (Some l, Some ts) =>
-          tt = aliases entered r scopes IsType (x => row slots r x) (type templates r)
           shared = shared by module (signed_templates sd)
           tries = (key map pairs scopes) fold (acc p => section trie put acc (signed_templates sd) shared p) MapEmpty
-          gather (read reached r asked (f => read function r scopes tries sd tt l ts f))
+          gather (read reached r asked (f => read function r scopes tries sd l ts f))
         | (Nothing, _) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
         | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a form of the grammar is built of"] []
 
 -- One function: its clauses read in the scope of its section against its template, its parameters
 -- at the places of their pieces in its signature, then its locals and nodes numbered.
-fn :: read function Rows (KeyMap Int Scope) (KeyMap Int Trie) Signed Templates Sym FormSyms FnRow => Out NFn
-      read function r scopes tries sd tt l ts (FnRow k d items) =  (key map find scopes (decl_section d), key map find tries (decl_section d)) ->
+fn :: read function Rows (KeyMap Int Scope) (KeyMap Int Trie) Signed Sym FormSyms FnRow => Out NFn
+      read function r scopes tries sd l ts (FnRow k d items) =  (key map find scopes (decl_section d), key map find tries (decl_section d)) ->
         | (Some sc, Some st) =>
-          env = Env r st sc no locals (rows_marks r) (Sight r tt sc l) (clause vars (key map find (signed_rows sd) k)) ts
+          env = Env r st sc no locals (rows_marks r) (Sight r (signed_types sd) sc l) (clause vars (key map find (signed_rows sd) k)) ts
           tp = slots of row d (key map find (signed_rows sd) k)
           (clauses written items 0 (decl_span d) []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a)) -> gather -> then (arms => duplicates said (str join (slot words (decl_words d) []) " ") arms) -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d))) -> held in d
         | otherwise => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
@@ -538,11 +537,11 @@ fn :: read guards [SArm] Span Env => Out NExpr
 
 fn :: guard arm SArm Env => Out NArm
       guard arm (SArm _ h r) env =
-        | is otherwise h => read expr r env give (x => NArm [] Nothing x)
-        | otherwise => read expr h env then (c => read expr r env give (x => NArm [] (Some c) x))
+        | is otherwise h => read expr r env give (x => NArm [[]] Nothing x)
+        | otherwise => read expr h env then (c => read expr r env give (x => NArm [[]] (Some c) x))
 
--- Alternatives on a value: each option a pattern that binds its words for its condition and its
--- result, the condition after the first `and` (04: `Match [e] arms`; FR-COMP-038 point 3).
+-- Alternatives on a value: each option its patterns, which bind their words for its condition and
+-- its result, the condition after the first `and` (04: `Match [e] arms`; FR-COMP-038 point 3).
 fn :: read alternatives [SArm] NExpr Span Env => Out NExpr
       read alternatives arms v at env =  arms each (a => alternative arm a env) -> gather -> give (xs => spread match v xs at)
 
@@ -562,12 +561,51 @@ fn :: option read SExpr Env => Out Bound
         | otherwise => read pattern p (binding at (env_locals env) ForPattern) env
 
 fn :: alternative arm SArm Env => Out NArm
-      alternative arm (SArm _ h r) env =  (pattern and condition h) ->
-        | (p, c) => option pattern p c env then (b => arm guarded (bound_pat b) c r (env with locals env (binding_locals (bound_by b))))
+      alternative arm (SArm _ h r) env =
+        ps, c = patterns and condition h
+        ps each (p => option pattern p c env) -> gather -> then (bs => named alike bs) -> then (bs => arm guarded bs c r (option scope bs env))
 
-fn :: arm guarded NPat (Maybe SExpr) SExpr Env => Out NArm
-      arm guarded p Nothing r env =  read expr r env give (x => NArm [p] Nothing x)
-      arm guarded p (Some c) r env =  read expr c env then (cx => read expr r env give (x => NArm [p] (Some cx) x))
+fn :: arm guarded [Bound] (Maybe SExpr) SExpr Env => Out NArm
+      arm guarded bs Nothing r env =  read expr r env give (x => NArm (bs map (b => [bound_pat b])) Nothing x)
+      arm guarded bs (Some c) r env =  read expr c env then (cx => read expr r env give (x => NArm (bs map (b => [bound_pat b])) (Some cx) x))
+
+-- What the condition and the result of an option see: the locals its first pattern binds, which are
+-- those of each other.
+fn :: option scope [Bound] Env => Env
+      option scope [] env =  env
+      option scope (b:_) env =  env with locals env (binding_locals (bound_by b))
+
+-- The patterns `or` joins give the same names (FR-COMP-038, several patterns for one result, point
+-- 4), each name one local: the one the first pattern binds. A name one pattern lacks is said at it.
+fn :: named alike [Bound] => Out [Bound]
+      named alike [] =  plain []
+      named alike (b:others) =
+        same = others map (x => bound as b x)
+        faults (flat (same map (o => diags o))) ([b] :: (same map (o => value o)))
+
+fn :: bound as Bound Bound => Out Bound
+      bound as b x =
+        here = binding_here (bound_by b)
+        there = binding_here (bound_by x)
+        own = (key map pairs here) fold (m wl => local paired m (text map find there (first of pair wl)) (second of pair wl)) MapEmpty
+        faults ((names lacking here there x) :: (names lacking there here b)) (x with bound_pat = pattern renamed own (bound_pat x))
+
+fn :: local paired (KeyMap Int Local) (Maybe Local) Local => KeyMap Int Local
+      local paired m (Some (Local k)) l =  key map put m k l
+      local paired m Nothing _ =  m
+
+-- The names of one pattern that another, x, does not give; none of a pattern in error, which was said.
+fn :: names lacking (KeyMap String Local) (KeyMap String Local) Bound => [Diag]
+      names lacking given has x =
+        | pattern in error (bound_pat x) => []
+        | otherwise => ((key map pairs given) filter (wl => not (text map has has (first of pair wl)))) map (wl => error at ErrSyntax (np_at (bound_pat x)) "" "this pattern does not give '{first of pair wl}', which another pattern of the alternative gives: patterns joined by `or` give the same names, for the result reads them whichever matched (FR-COMP-038)")
+
+fn :: pattern in error NPat => Bool
+      pattern in error p =  (gathered [p] (q => pattern kids q) (q => errors of pattern q)) != []
+
+fn :: errors of pattern NPat => [Span]
+      errors of pattern (NPat at (PError _)) =  [at]
+      errors of pattern _ =  []
 
 -- ── Lambdas ───────────────────────────────────────────────────
 
@@ -759,7 +797,7 @@ fn :: operands from [Part] [Item] [NExpr] Env => Out Operands
 -- their words, then its body with those locals (10 §4).
 fn :: read clause Decl [Slot] SExpr SExpr Env => Out NArm
       read clause d tpl lhs rhs env =  (sx_is lhs) ->
-        | SError _ => plain (NArm ((tpl filter (x => value slot x)) map (_ => NPat (sx_at lhs) (PError []))) Nothing (NExpr (sx_at lhs) 0 NError))
+        | SError _ => plain (NArm [(tpl filter (x => value slot x)) map (_ => NPat (sx_at lhs) (PError []))] Nothing (NExpr (sx_at lhs) 0 NError))
         | SLit _ => head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm (sequence bound b (list len (tpl filter (s => slot is hole s)))) rhs env)
         | SText _ => head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm (sequence bound b (list len (tpl filter (s => slot is hole s)))) rhs env)
         | SWord _ => head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm (sequence bound b (list len (tpl filter (s => slot is hole s)))) rhs env)
@@ -786,7 +824,7 @@ fn :: read clause Decl [Slot] SExpr SExpr Env => Out NArm
         | SAgent _ _ _ => head items tpl (items of decl d lhs) (env_marks env) (sx_at lhs) then (hs => read patterns hs ForPattern env) then (b => read arm (sequence bound b (list len (tpl filter (s => slot is hole s)))) rhs env)
 
 fn :: read arm Bounds SExpr Env => Out NArm
-      read arm b rhs env =  read expr rhs (env with locals env (binding_locals (bounds_by b))) give (v => NArm (bounds_pats b) Nothing v)
+      read arm b rhs env =  read expr rhs (env with locals env (binding_locals (bounds_by b))) give (v => NArm [bounds_pats b] Nothing v)
 
 -- The patterns of a group, in order: each binds its words for those after it and for the body.
 fn :: read patterns [SExpr] BindPlace Env => Out Bounds

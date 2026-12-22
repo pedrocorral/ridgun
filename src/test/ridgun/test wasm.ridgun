@@ -26,6 +26,7 @@
 import common.compose
 import common.map
 import common.id
+import common.packed
 import middle.lower.mir
 import back.lir.lir
 import back.lir.expansion
@@ -70,8 +71,8 @@ fn :: numbers checked => Int
       numbers checked =
         e1 = assert true ((uleb 0) == [0] and (uleb 127) == [0x7F] and (uleb 128) == [0x80, 0x01] and (uleb 624485) == [0xE5, 0x8E, 0x26]) "unsigned numbers give their bytes"
         e2 = assert true ((sleb 63) == [0x3F] and (sleb 64) == [0xC0, 0x00] and (sleb (0 - 1)) == [0x7F] and (sleb (0 - 64)) == [0x40] and (sleb (0 - 65)) == [0xBF, 0x7F] and (sleb (0 - 123456)) == [0xC0, 0xBB, 0x78]) "signed numbers give their bytes"
-        e3 = assert true ((read uleb [0xE5, 0x8E, 0x26] 0) == (Some (Leb 624485 3)) and (read sleb [0xC0, 0xBB, 0x78] 0) == (Some (Leb (0 - 123456) 3))) "the bytes read back as the numbers"
-        e4 = assert true ((read uleb [0xE5, 0x8E] 0) == Nothing and (read sleb [0x80] 0) == Nothing and (read uleb [0x80, 0x80, 0x80, 0x80, 0x80, 0x01] 0) == Nothing) "a number that runs past its bytes, or past five bytes, is not read"
+        e3 = assert true ((read uleb (bytes of list [0xE5, 0x8E, 0x26]) 0) == (Some (Leb 624485 3)) and (read sleb (bytes of list [0xC0, 0xBB, 0x78]) 0) == (Some (Leb (0 - 123456) 3))) "the bytes read back as the numbers"
+        e4 = assert true ((read uleb (bytes of list [0xE5, 0x8E]) 0) == Nothing and (read sleb (bytes of list [0x80]) 0) == Nothing and (read uleb (bytes of list [0x80, 0x80, 0x80, 0x80, 0x80, 0x01]) 0) == Nothing) "a number that runs past its bytes, or past five bytes, is not read"
         e1 + e2 + e3 + e4
 
 fn :: code checked => Int
@@ -110,15 +111,15 @@ fn :: hand items => [(Int, [Int])]
 fn :: hand exports Int => [Int]
       hand exports count =  [count] :: (name made "__heap_base") :: [3, 0] :: (name made "__stack_pointer") :: [3, 0] :: (name made "rg_wasm_heap_from") :: [3, 1] :: (name made "rg_wasm_main_code") :: [3, 2] :: (name made "rg_now") :: [0, 0] :: (name made "rg_wasm_run") :: [0, 0] :: (name made "rg_wasm_record") :: [3, 3]
 
-fn :: runtime from [(Int, [Int])] => [Int]
-      runtime from parts =  [0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0] :: (list concat (parts map (p => section made (first of pair p) (second of pair p))))
+fn :: runtime from [(Int, [Int])] => Bytes
+      runtime from parts =  bytes of list ([0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0] :: (list concat (parts map (p => section made (first of pair p) (second of pair p)))))
 
-fn :: hand runtime Bool => [Int]
+fn :: hand runtime Bool => Bytes
       hand runtime True =  runtime from hand items
       hand runtime False =  runtime from ((hand items) filter (p => (first of pair p) != 4))
 
 -- The runtime written by hand with the items of one section put in place of its own.
-fn :: runtime changed Int [Int] => [Int]
+fn :: runtime changed Int [Int] => Bytes
       runtime changed id fresh =  runtime from ((hand items) map (p => item changed id fresh p))
 
 fn :: item changed Int [Int] (Int, [Int]) => (Int, [Int])
@@ -126,10 +127,10 @@ fn :: item changed Int [Int] (Int, [Int]) => (Int, [Int])
         | k == id => (k, fresh)
         | otherwise => (k, old)
 
-fn :: module bytes WasmModule => [Int]
+fn :: module bytes WasmModule => Bytes
       module bytes m =  m ->
         | WasmBytes bs => bs
-        | WasmFaults _ => []
+        | WasmFaults _ => bytes zero 0
 
 fn :: module said WasmModule => [String]
       module said m =  m ->
@@ -148,7 +149,7 @@ fn :: section held SectionsRead Int => Maybe WasmSection
 
 fn :: section items (Maybe WasmSection) => [Int]
       section items found =  found ->
-        | Some s => (uleb (wsec_count s)) :: (wsec_items s)
+        | Some s => (uleb (wsec_count s)) :: (bytes listed (wsec_items s))
         | Nothing => []
 
 fn :: export named (Maybe (KeyMap String Export)) String => Maybe Export
@@ -156,7 +157,7 @@ fn :: export named (Maybe (KeyMap String Export)) String => Maybe Export
         | Some outs => text map find outs name
         | Nothing => Nothing
 
-fn :: said of [Int] => [String]
+fn :: said of Bytes => [String]
       said of rt =  module said (module of program rt (one entry) (Words [LFn (fn named 1) 0 1 MapEmpty MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)] Nothing []] []) (fn named 1))
 
 fn :: module checked => Int
@@ -211,7 +212,7 @@ fn :: lanes checked => Int
         free = as words [Set 3 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 256, FromSlot 3])]
         e4 = assert true ((not (str contains free "index_outside")) and (str contains free "s33 = mul s13 1")) "a look-up by bytes in a table of 256 is not checked"
         bound = as words [Set 3 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 100, FromSlot 3])]
-        e5 = assert true (str contains bound "if s13 <u 100 () else (rt e{entry number IndexOutside} [])") "a look-up below a count of 100 checks each place"
+        e5 = assert true (str contains bound "if s13 <u 100 () else (rt e{entry number IndexOutside} []; trap 0)") "a look-up below a count of 100 checks each place"
         widths = as words [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesAs [FromSlot 1])]
         e6 = assert true ((str contains widths "s33 = shr s5 8") and (str contains widths "s33 = shr s8 24")) "a conversion of widths reads the bits of each lane where they lie, the lowest byte first"
         stepped = as words [Set 1 (OnLanes LanesRead [FromSlot 0, FromSlot 3])]

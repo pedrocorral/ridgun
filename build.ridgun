@@ -12,7 +12,7 @@ fn :: strict mode => Bool
       strict mode =  True
 
 fn :: project version => String
-      project version =  "1.1.68.168"
+      project version =  "1.1.68.169"
 
 fn :: main entry => String
       main entry =  "src/main/ridgun/ridgunc/main.ridgun"

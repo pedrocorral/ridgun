@@ -742,29 +742,108 @@ define i64 @rg_str_cap(i64 %o) alwaysinline {
   ret i64 %c
 }
 
-; 1 when the n bytes at a and at b are equal.
-define i1 @rg_bytes_eq(i64 %a, i64 %b, i64 %n) {
+; The bytes at address a as a number whose order is theirs: the first byte is the highest.
+define internal i64 @rg_first8(i64 %a) alwaysinline {
+  %p = inttoptr i64 %a to ptr
+  %w = load i64, ptr %p, align 1
+  %v = call i64 @llvm.bswap.i64(i64 %w)
+  ret i64 %v
+}
+
+define internal i64 @rg_first4(i64 %a) alwaysinline {
+  %p = inttoptr i64 %a to ptr
+  %w = load i32, ptr %p, align 1
+  %h = call i32 @llvm.bswap.i32(i32 %w)
+  %v = zext i32 %h to i64
+  ret i64 %v
+}
+
+; n bytes at a, 4 to 7, as one number in their order: the first four, then the last four. The bytes
+; in both are equal in two texts whose first four are, so they do not change which is less.
+define internal i64 @rg_order_4to7(i64 %a, i64 %n) alwaysinline {
+  %x = call i64 @rg_first4(i64 %a)
+  %n4 = sub i64 %n, 4
+  %z = add i64 %a, %n4
+  %y = call i64 @rg_first4(i64 %z)
+  %h = shl i64 %x, 32
+  %v = or i64 %h, %y
+  ret i64 %v
+}
+
+; n bytes at a, 1 to 3, as one number in their order: the first, the middle one, the last.
+define internal i64 @rg_order_1to3(i64 %a, i64 %n) alwaysinline {
+  %x = call i64 @rg_ldb(i64 %a)
+  %half = lshr i64 %n, 1
+  %m = add i64 %a, %half
+  %y = call i64 @rg_ldb(i64 %m)
+  %n1 = sub i64 %n, 1
+  %l = add i64 %a, %n1
+  %z = call i64 @rg_ldb(i64 %l)
+  %xh = shl i64 %x, 16
+  %yh = shl i64 %y, 8
+  %xy = or i64 %xh, %yh
+  %v = or i64 %xy, %z
+  ret i64 %v
+}
+
+; The order of the n bytes at a and the n at b: -1, 0 or 1. Eight bytes at a time, from any address;
+; the last eight end at the last byte, and may begin in bytes already found equal. No byte outside
+; the n is read.
+define i64 @rg_bytes_order(i64 %a, i64 %b, i64 %n) {
 entry:
+  %long = icmp uge i64 %n, 8
+  br i1 %long, label %words, label %short
+words:
+  %last = sub i64 %n, 8
   br label %loop
 loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %yes
-body:
-  %pa = add i64 %a, %i
-  %pb = add i64 %b, %i
-  %ca = call i64 @rg_ldb(i64 %pa)
-  %cb = call i64 @rg_ldb(i64 %pb)
-  %eq = icmp eq i64 %ca, %cb
-  br i1 %eq, label %next, label %no
+  %i = phi i64 [ 0, %words ], [ %i1, %next ]
+  %in = icmp ult i64 %i, %last
+  %at = select i1 %in, i64 %i, i64 %last
+  %pa = add i64 %a, %at
+  %pb = add i64 %b, %at
+  %wa = call i64 @rg_first8(i64 %pa)
+  %wb = call i64 @rg_first8(i64 %pb)
+  %same = icmp eq i64 %wa, %wb
+  br i1 %same, label %next, label %differ
 next:
-  %i1 = add i64 %i, 1
-  br label %loop
-yes:
-  ret i1 true
-no:
-  ret i1 false
+  %i1 = add i64 %i, 8
+  br i1 %in, label %loop, label %equal
+short:
+  %four = icmp uge i64 %n, 4
+  br i1 %four, label %mid, label %few
+mid:
+  %ma = call i64 @rg_order_4to7(i64 %a, i64 %n)
+  %mb = call i64 @rg_order_4to7(i64 %b, i64 %n)
+  %msame = icmp eq i64 %ma, %mb
+  br i1 %msame, label %equal, label %differ
+few:
+  %none = icmp eq i64 %n, 0
+  br i1 %none, label %equal, label %some
+some:
+  %fa = call i64 @rg_order_1to3(i64 %a, i64 %n)
+  %fb = call i64 @rg_order_1to3(i64 %b, i64 %n)
+  %fsame = icmp eq i64 %fa, %fb
+  br i1 %fsame, label %equal, label %differ
+differ:
+  %x = phi i64 [ %wa, %loop ], [ %ma, %mid ], [ %fa, %some ]
+  %y = phi i64 [ %wb, %loop ], [ %mb, %mid ], [ %fb, %some ]
+  %less = icmp ult i64 %x, %y
+  %r = select i1 %less, i64 -1, i64 1
+  ret i64 %r
+equal:
+  ret i64 0
 }
+
+; Whether the n bytes at a and at b are equal.
+define i1 @rg_bytes_eq(i64 %a, i64 %b, i64 %n) {
+  %o = call i64 @rg_bytes_order(i64 %a, i64 %b, i64 %n)
+  %r = icmp eq i64 %o, 0
+  ret i1 %r
+}
+
+declare i32 @llvm.bswap.i32(i32)
+declare i64 @llvm.bswap.i64(i64)
 
 ; ── Lists and tuples ─────────────────────────────────────────
 

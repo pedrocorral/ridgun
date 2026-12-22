@@ -1121,11 +1121,18 @@ fn :: arm Cursor => Parsed SArm
         bar = after next p
         from = hand span bar
         head = row (take bar)
-        arrow = expect (rest head) (q => at mark q MArrow) "`=>` and the value of the option" before
+        arrow = expect (rest head) (q => at mark q MArrow) (after head (rest head)) before
         | got arrow =>
           b = body (rest arrow)
           Parsed (SArm (taken since (rest b) from) (got head) (got b)) (rest b)
         | otherwise => Parsed (SArm (taken since (rest arrow) from) (got head) (SExpr (hand span (rest head)) (SError (starts nothing (rest head) "`=>` and the value of the option")))) (rest arrow)
+
+-- What an option lacks where its head ends: `=>` and its value. A `|` there reads as a second
+-- pattern for one result, which `or` joins (FR-COMP-038, several patterns for one result, point 9).
+fn :: after head Cursor => String
+      after head p =
+        | can start arm p => "`=>` and the value of the option (`|` starts the next option: `or` joins patterns with one result, `| 1 or 2 => result`)"
+        | otherwise => "`=>` and the value of the option"
 
 fn :: after next Cursor => Cursor
       after next p =

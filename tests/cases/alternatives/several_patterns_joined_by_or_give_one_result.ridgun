@@ -1,0 +1,67 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours, targets
+-- case: an alternative of two and of three patterns is taken when any of them matches, on texts, numbers, characters, constructors and tuples; the alternatives written as a function do the same; a guard of two conditions joined by `or` means what it meant
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-output:
+--   True True False
+--   True True True False
+--   small small big
+--   letter letter other
+--   warm warm cold
+--   edge edge inside
+--   1 1 0
+--   out out in
+--   1 1
+
+type Colour = Red | Orange | Blue
+
+fn :: below String Int => Bool
+      below op n =  op ->
+        | "<" or "LT" => n < 0
+        | "<=" or "LTE" or "LE" => n <= 0
+        | otherwise => False
+
+fn :: size Int => String
+      size n =  n ->
+        | 1 or 2 => "small"
+        | otherwise => "big"
+
+fn :: vowel Char => String
+      vowel c =  c ->
+        | 'a' or 'e' => "letter"
+        | otherwise => "other"
+
+fn :: heat Colour => String
+      heat c =  c ->
+        | Red or Orange => "warm"
+        | Blue => "cold"
+
+fn :: place of Int Int => String
+      place of x y =  (x, y) ->
+        | (0, _) or (_, 0) => "edge"
+        | otherwise => "inside"
+
+fn :: outside Int => String
+      outside x =
+        | x < 0 or x > 100 => "out"
+        | otherwise => "in"
+
+fn :: truth Bool => Int
+      truth b =  b ->
+        | True or False => 1
+
+fn :: main => ()
+      main =
+        t = Tensor[Char * 3] with 'e'
+        t_(1) = 'a'
+        t_(2) = 'x'
+        echo (below "<" (0 - 1)) (below "LT" (0 - 1)) (below "GT" (0 - 1))
+        echo (below "<=" 0) (below "LTE" 0) (below "LE" 0) (below "L" 0)
+        echo (size 1) (size 2) (size 3)
+        echo (vowel t_(0)) (vowel t_(1)) (vowel t_(2))
+        echo (heat Red) (heat Orange) (heat Blue)
+        echo (place of 0 5) (place of 5 0) (place of 5 5)
+        ones = ["<", "LT", "GT"] map (| "<" or "LT" => 1 | otherwise => 0)
+        echo (str join (ones map (n => int to str n)) " ")
+        echo (outside (0 - 1)) (outside 101) (outside 7)
+        echo (truth True) (truth False)

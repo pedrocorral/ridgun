@@ -29,6 +29,7 @@ import back.gen.symbols
 import back.gen.asm
 import back.gen.select
 import back.runtime.entries
+import common.packed
 import back.gen.object
 
 -- ── Instructions ──
@@ -378,7 +379,7 @@ fn :: native program object Entries Words LinkName => ObjectRead
         fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), lfn_kinds f, assembled (selected fn tc t (written for ByEncoder f)) (i => encoded ins i)))) :: [("rg_program_main", [], assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
         made = fns fold (acc nf => code appended acc nf) (CodeMade [] 0 [] [] [])
         held = (pool data ws) fold (acc d => data appended acc d) (CodeMade [] 0 [] [] [])
-        secs = [ObjSection CodeSec (1 shl code line bits) (list concat (cm_chunks made)), ObjSection DataSec 8 (list concat (cm_chunks held))]
+        secs = [ObjSection CodeSec (1 shl code line bits) (bytes of list (list concat (cm_chunks made))), ObjSection DataSec 8 (bytes of list (list concat (cm_chunks held)))]
         syms = ((cm_names made) map (no => symbol at place no 0)) :: ((cm_names held) map (no => symbol at place no 1))
         relocs = ((cm_refs made) map (r => ObjReloc 0 (nr_at r) Pc32 (ToName (nr_name r)) (nr_addend r))) :: ((cm_refs held) map (r => ObjReloc 1 (nr_at r) Abs64 (ToName (nr_name r)) (nr_addend r)))
         | list len (cm_faults made) > 0 => ObjectFaults (cm_faults made)

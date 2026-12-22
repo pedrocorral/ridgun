@@ -180,7 +180,7 @@ fn :: node flowing FlowEnv TExpr => FlowEnv
         | TELet p v _ => pattern flowing env p (sources of env v)
         | TELetMut (Local l) v _ => local flowing env l (sources of env v)
         | TESet (Local l) v => local flowing env l (sources of env v)
-        | TEMatch es arms => arms fold (acc a => (zipped (tarm_pats a) es) fold (in pv => pattern flowing in (first of pair pv) (sources of in (second of pair pv))) acc) env
+        | TEMatch es arms => (flat (arms map (a => tarm_ways a))) fold (acc ps => (zipped ps es) fold (in pv => pattern flowing in (first of pair pv) (sources of in (second of pair pv))) acc) env
         | TEPar binds _ => binds fold (acc b => pattern flowing acc (tbind_pat b) (sources of acc (tbind_value b))) env
         | TECall _ _ args => arguments flowing env args
         | TEApply _ args => arguments flowing env args

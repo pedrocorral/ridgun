@@ -1,0 +1,14 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: each pattern joined by `or` is an alternative of its own for the rule of what is never reached
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-build-error: the alternative '2' is never reached
+
+fn :: size Int => String
+      size n =  n ->
+        | 1 or 2 => "small"
+        | 3 or 2 => "middle"
+        | otherwise => "big"
+
+fn :: main => ()
+      main =  echo (size 1)

@@ -61,6 +61,7 @@ import front.meaning.compose
 import front.meaning.letters
 import front.meaning.reading
 import front.meaning.runs
+import front.meaning.declaring
 import front.meaning.targets
 import front.meaning.verify
 import front.meaning.dump
@@ -104,7 +105,7 @@ fn :: program from String => Program
         loaded = load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
         r = rows of files (value loaded)
         sc = scopes of (value loaded) r
-        sd = value (signatures of r (value sc) (type templates r))
+        sd = value (signatures of r (value sc))
         Program r (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) text
 
 fn :: program decl Rows Int => Maybe Decl
@@ -141,8 +142,8 @@ fn :: texts checked Program => FormSyms
 
 fn :: sight checked Program Scope => Sight
       sight checked pg sc =  (list type of (prog_rows pg)) ->
-        | Some l => Sight (prog_rows pg) (type templates (prog_rows pg)) sc l
-        | Nothing => Sight (prog_rows pg) (type templates (prog_rows pg)) sc (Sym 0)
+        | Some l => Sight (prog_rows pg) (type templates (prog_rows pg) (prog_scopes pg)) sc l
+        | Nothing => Sight (prog_rows pg) (type templates (prog_rows pg) (prog_scopes pg)) sc (Sym 0)
 
 fn :: env in Program (Maybe Scope) => Maybe Env
       env in pg (Some sc) =  Some (env at pg sc (with locals local words 1 no locals))
@@ -191,7 +192,7 @@ fn :: arms text Rows (Int => String) [NArm] => String
       arms text r nm arms =  str join (arms map (a => arm text r nm a)) " "
 
 fn :: arm text Rows (Int => String) NArm => String
-      arm text r nm (NArm ps c v) =  "|" + (str join (ps map (p => " " + (pat text r nm p))) "") + (cond text r nm c) + " => " + (n text r nm v)
+      arm text r nm (NArm ways c v) =  "|" + (str join (ways map (ps => str join (ps map (p => " " + (pat text r nm p))) "")) " or") + (cond text r nm c) + " => " + (n text r nm v)
 
 fn :: cond text Rows (Int => String) (Maybe NExpr) => String
       cond text r nm (Some c) =  " if " + (n text r nm c)
@@ -322,12 +323,12 @@ fn :: param words Int Int [String] => [String]
 fn :: pats counted Program Decl [Clause] => String
       pats counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
         | Some sc => (read clause d tp l e (env at pg sc no locals)) ->
-          | out => "{list len (narm_pats (value out))} {list len (diags out)}"
+          | out => "{list len (flat (narm_ways (value out)))} {list len (diags out)}"
         | Nothing => "no scope"
       pats counted _ _ [] =  "no clause"
 
 fn :: arm print Rows (Int => String) (Out NArm) => String
-      arm print r nm out =  (str join ((narm_pats (value out)) map (p => pat text r nm p)) " ") + " => " + (n text r nm (narm_result (value out))) + (said text (diags out))
+      arm print r nm out =  (str join ((flat (narm_ways (value out))) map (p => pat text r nm p)) " ") + " => " + (n text r nm (narm_result (value out))) + (said text (diags out))
 
 fn :: probe decl Rows Int => Maybe (Int, Decl)
       probe decl r k =
@@ -546,7 +547,7 @@ fn :: probe functions String => String
       probe functions text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty) (function rows r 0 [])
+        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r 0 [])
         mine = (value got) filter (f => str starts with (sym template r (nfn_sym f)) "probe")
         str join (mine map (f => (unplaced (function text r f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
 
@@ -555,7 +556,7 @@ fn :: probe diags String => String
       probe diags text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty) (function rows r 0 [])
+        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r 0 [])
         str join (((diags got) filter (d => (span_file (diag_span d)) == (File 1))) map (d => diag_text d)) " / "
 
 -- The dump without the numbers of rows (`#12`) and the places (`@3-9`), which change with the
@@ -935,7 +936,7 @@ fn :: read project String String (KeyMap String Bool) => KeyMap String Bool
         loaded = value (load sources (disk world) (embedded text) path text)
         r = rows of files loaded
         sc = value (scopes of loaded r)
-        sd = value (signatures of r sc (type templates r))
+        sd = value (signatures of r sc)
         fresh = loaded filter (l => not (loaded_lib l) and not (text map has done (loaded_path l)))
         fs = read program r sc sd (function rows r 0 [])
         fresh map (l => read loaded r fs l) -> ()

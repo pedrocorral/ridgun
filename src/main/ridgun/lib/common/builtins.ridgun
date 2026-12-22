@@ -1113,6 +1113,11 @@ fn :: nothing named String String => String
 fn :: condition word => String
       condition word =  "and"
 
+-- The operator that joins the patterns of an alternative with one result: `| p or q => r`
+-- (FR-COMP-038, several patterns for one result: a pattern has no `or`).
+fn :: pattern word => String
+      pattern word =  "or"
+
 -- The words that write the head of a variant of `arch` after the parameters of its template: the
 -- processor after the first (`twice a on x64`), the number of groups after the second (`mix a b
 -- on x64 by 2`; FR-COMP-034, ADR-0017).

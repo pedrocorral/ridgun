@@ -44,6 +44,7 @@ declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_llen(i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i1 @rg_bytes_eq(i64, i64, i64)
+declare i64 @rg_bytes_order(i64, i64, i64)
 declare void @rg_copy(i64, i64, i64)
 declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_clone(i64)
@@ -207,27 +208,11 @@ entry:
   %db = call i64 @rg_str_data(i64 %b)
   %short = icmp slt i64 %la, %lb
   %m = select i1 %short, i64 %la, i64 %lb
-  br label %sloop
-sloop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %snext ]
-  %smore = icmp slt i64 %i, %m
-  br i1 %smore, label %sbody, label %slen
-sbody:
-  %pa = add i64 %da, %i
-  %pb = add i64 %db, %i
-  %ca = call i64 @rg_ldb(i64 %pa)
-  %cb = call i64 @rg_ldb(i64 %pb)
-  %d = sub i64 %ca, %cb
-  %dz = icmp eq i64 %d, 0
-  br i1 %dz, label %snext, label %sdiff
-snext:
-  %i1 = add i64 %i, 1
-  br label %sloop
-sdiff:
-  ret i64 %d
-slen:
+  %o = call i64 @rg_bytes_order(i64 %da, i64 %db, i64 %m)
   %ld = sub i64 %la, %lb
-  ret i64 %ld
+  %same = icmp eq i64 %o, 0
+  %r = select i1 %same, i64 %ld, i64 %o
+  ret i64 %r
 }
 
 ; Structural equality of two values (both left alone).

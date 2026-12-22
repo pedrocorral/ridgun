@@ -111,7 +111,7 @@ fn :: selected NExpr Int [Int] Span => Out NExpr
         | (list len (ks filter (k => k < 0 or k >= n))) > 0 => faults [error at ErrSyntax at "" "a selector takes places of the sequence by number, from 0 to {n - 1}: this sequence holds {n} values"] (NExpr at 0 NError)
         | otherwise =>
           pats = place patterns ks n 0 at []
-          plain (NExpr at 0 (NMatch [v] [NArm [NPat at (PTuple pats)] Nothing (kept value (ks map (k => NExpr at 0 (NVar (first taken ks k 0 at)))) at)]))
+          plain (NExpr at 0 (NMatch [v] [NArm [[NPat at (PTuple pats)]] Nothing (kept value (ks map (k => NExpr at 0 (NVar (first taken ks k 0 at)))) at)]))
 
 -- The patterns of the places from j to n - 1.
 fn :: place patterns [Int] Int Int Span [NPat] => [NPat]
@@ -145,7 +145,7 @@ fn :: masked NExpr [Bool] Span => NExpr
         places = mask places bs (span_from at + 1) []
         kept = (places filter (p => place_keeps p)) map (p => NExpr at 0 (NVar (place_local p)))
         pats = places map (p => mask pat p at)
-        NExpr at 0 (NMatch [v] [NArm [NPat at (PTuple pats)] Nothing (kept value kept at)])
+        NExpr at 0 (NMatch [v] [NArm [[NPat at (PTuple pats)]] Nothing (kept value kept at)])
 
 type MaskPlace = place_keeps: Bool, place_local: Local
 

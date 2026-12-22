@@ -15,6 +15,7 @@ import common.id
 import common.span
 import common.diag
 import common.map
+import common.compose
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.core
@@ -156,7 +157,34 @@ fn :: check nodes VEnv Seen [NExpr] => Seen
 -- Each arm binds its patterns for its condition and its result only.
 fn :: check arms VEnv Seen [NArm] => Seen
       check arms _ st [] =  st
-      check arms env st ((NArm ps c r):arms) =  check arms env (leave st (check node env (check cond env (bind pats env st ps) c) r)) arms
+      check arms env st ((NArm ways c r):arms) =  check arms env (leave st (check node env (check cond env (bind ways env st ways) c) r)) arms
+
+-- The ways to take an arm: one or more, the first binds the locals of the arm, and each other binds
+-- the same.
+fn :: bind ways VEnv Seen [[NPat]] => Seen
+      bind ways _ st [] =  seen fault st no place "an arm has no pattern"
+      bind ways env st (ps:others) =
+        one = bind pats env st ps
+        others fold (acc qs => bound alike env st one acc qs) one
+
+-- A way after the first, checked from where the arm stands: what it binds is what the first bound.
+fn :: bound alike VEnv Seen Seen Seen [NPat] => Seen
+      bound alike env st one acc ps =
+        other = bind pats env ((st with seen_bad = seen_bad acc) with seen_ids = seen_ids acc) ps
+        (newly bound st one) == (newly bound st other) ->
+          | True => acc with seen_bad = seen_bad other
+          | False => seen fault (acc with seen_bad = seen_bad other) (pats place ps) "two patterns of one arm do not bind the same locals"
+
+-- The locals bound since a point of the walk, in the order of their numbers.
+fn :: newly bound Seen Seen => [Int]
+      newly bound before after =  (list take (seen_newest after) ((list len (seen_newest after)) - (list len (seen_newest before)))) fold (m l => key map put m l True) MapEmpty -> (m => key map pairs m) -> map (lt => first of pair lt)
+
+fn :: pats place [NPat] => Span
+      pats place (p:_) =  np_at p
+      pats place [] =  no place
+
+fn :: no place => Span
+      no place =  Span (File 0) 0 0
 
 fn :: check cond VEnv Seen (Maybe NExpr) => Seen
       check cond _ st Nothing =  st

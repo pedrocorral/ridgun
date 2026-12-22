@@ -83,9 +83,10 @@ fn :: local of TExpr => Maybe Local
 fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
       check match f cat nm (e, kind) =  (tx_is e) ->
         | TEMatch es arms and arms != [] and not (written in error es arms) =>
-          rows = (with places arms) map (ka => arm row cat (list len es) (place item ka) (place index ka))
+          rows = arm rows cat (list len es) arms
           ts = es map (x => type held f x)
-          (missing said cat nm e kind rows ts) :: (useless said cat nm kind rows ts)
+          spare = needless cat ts rows
+          (missing said cat nm e kind rows ts) :: (spare map (ws => needless said nm kind ws)) :: (useless said cat nm kind (rows filter (r => not (list any spare (ws => list any (second of pair ws) (o => (row_number o) == (row_number r)))))) ts)
         | TELit _ => []
         | TELocal _ => []
         | TERef _ _ => []
@@ -121,15 +122,20 @@ fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
 
 -- A match whose patterns or values hold what could not be read was said where it was read.
 fn :: written in error [TExpr] [TArm] => Bool
-      written in error es arms =  list any es (x => (tx_ty x) == TError) or list any arms (a => list any (tarm_pats a) (p => pat in error p))
+      written in error es arms =  list any es (x => (tx_ty x) == TError) or list any arms (a => list any (flat (tarm_ways a)) (p => pat in error p))
 
 fn :: pat in error TPat => Bool
       pat in error p =  (tp_is p) ->
         | TPError => True
         | otherwise => list any (p kids p) (x => pat in error x)
 
-fn :: arm row Catalog Int TArm Int => Row
-      arm row cat n a k =  Row ((of columns n (tarm_pats a)) map (p => plain pat cat p)) ((tarm_cond a) != Nothing) k (arm span a)
+-- The rows of the arms of a match of n values: one for each way to take each arm, in the order they
+-- are tried, numbered so.
+fn :: arm rows Catalog Int [TArm] => [Row]
+      arm rows cat n arms =  (with places (arm ways arms)) map (kw => arm row cat n (place item kw) (place index kw))
+
+fn :: arm row Catalog Int ArmWay Int => Row
+      arm row cat n w k =  Row ((of columns n (way_pats w)) map (p => plain pat cat p)) ((tarm_cond (way_of w)) != Nothing) k (way_arm w) (way span w)
 
 -- The patterns of an arm, one for each value matched: one pattern over several values (a sequence
 -- of parameters bound at once) is the pattern of the tuple of those values.
@@ -208,6 +214,23 @@ fn :: missing of heads Catalog Grouped [Type] [Head] => Maybe [Witness]
         (missing cat (specialise h g) ((part types h g) :: rest)) ->
           | Some ws => Some ([witness of head h (list take ws n)] :: (list drop ws n))
           | Nothing => missing of heads cat g rest hs
+
+-- ── A pattern that needs no other ──
+-- Of the patterns `or` joins, one that takes every value makes the others needless (FR-COMP-038,
+-- several patterns for one result, point 6): for each arm with one, its row and the rows of the others.
+fn :: needless Catalog [Type] [Row] => [(Row, [Row])]
+      needless cat ts rows =
+        by = rows fold (m r => key map grouped m (row_arm r) r) MapEmpty
+        flat ((key map pairs by) map (kr => wide among cat ts (list reverse (second of pair kr))))
+
+fn :: wide among Catalog [Type] [Row] => [(Row, [Row])]
+      wide among _ _ (_:[]) =  []
+      wide among cat ts rows =  (rows filter (r => (missing cat [r] ts) == Nothing)) ->
+        | (w:_) => [(w, rows filter (r => (row_number r) != (row_number w)))]
+        | [] => []
+
+fn :: needless said Naming MatchKind (Row, [Row]) => Diag
+      needless said nm kind (w, others) =  error at ErrType (row_at w) (naming_fn nm) "'{pats text nm kind w}' takes every value, so what `or` joins to it is never needed: remove {str join (others map (o => "'" + (pats text nm kind o) + "'")) ", "}, or write it as an alternative of its own before (FR-COMP-038)"
 
 -- ── An arm no value reaches ──
 -- The arms in their order, each checked against the rows before it with no condition, held by head

@@ -107,7 +107,7 @@ fn :: local type Local => Type
 -- The patterns of a node, numbered from 1 in the order of the walk, each before its parts: every
 -- pattern (`all pats`), and the patterns the node binds with their numbers (`top pats`).
 fn :: all pats NExpr => [(Int, NPat)]
-      all pats n =  numbered pats (gathered (bound pats n) (q => pat parts q) (q => [q])) 1 []
+      all pats n =  numbered pats (gathered (bound pats n) (q => pattern kids q) (q => [q])) 1 []
 
 fn :: top pats NExpr => [(Int, NPat)]
       top pats n =  with numbers (bound pats n) 1 []
@@ -116,7 +116,7 @@ fn :: bound pats NExpr => [NPat]
       bound pats (NExpr _ _ k) =  k ->
         | NLambda ps _ => ps
         | NLet p _ _ => [p]
-        | NMatch _ arms => arms fold (acc a => acc :: (narm_pats a)) []
+        | NMatch _ arms => arms fold (acc a => acc :: (flat (narm_ways a))) []
         | NPar binds _ => binds map (b => nbind_pat b)
         | NLit _ => []
         | NVar _ => []
@@ -152,20 +152,7 @@ fn :: with numbers [NPat] Int [(Int, NPat)] => [(Int, NPat)]
       with numbers (p:ps) k acc =  with numbers ps (k + (pat size p)) ([(k, p)] :: acc)
 
 fn :: pat size NPat => Int
-      pat size p =  (pat parts p) fold (acc x => acc + (pat size x)) 1
-
-fn :: pat parts NPat => [NPat]
-      pat parts (NPat _ k) =  k ->
-        | PCtor _ ps => ps
-        | PTuple ps => ps
-        | PCons h t => [h, t]
-        | PAs _ p => [p]
-        | PTensor _ _ ps => ps
-        | PWild => []
-        | PBind _ => []
-        | PLit _ => []
-        | PEmpty => []
-        | PError ps => ps
+      pat size p =  (pattern kids p) fold (acc x => acc + (pat size x)) 1
 
 fn :: numbered type Int (Int, NPat) => Type
       numbered type n (k, _) =  TMeta (At n k)
@@ -598,7 +585,7 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NEx
           | NLetMut _ _ _ => []
           | NSet _ _ => [Eq p me (kn_unit kn) AsResult]
           | NThen _ _ => []
-          | NMatch es arms => arm equations (nx_id n) es arms tops []
+          | NMatch es arms => way equations (nx_id n) es (flat (arms map (a => narm_ways a))) tops []
           | NPar binds _ => pair binds (nx_id n) binds tops []
           | NTuple es => [Eq p me (TTuple (es map (e => node type e))) AsResult]
           | NList es => list equations kn n es
@@ -877,14 +864,14 @@ fn :: field syms FieldRef => [Sym]
       field syms (FieldOne f) =  [f]
       field syms (FieldAmong fs) =  fs
 
--- The patterns of each arm, side by side, each of the type of its scrutinee, the scrutinees taken
--- again for each arm; one pattern over several scrutinees is of the tuple of them (the binding of a
+-- The patterns of each way to take an arm, side by side, each of the type of its scrutinee, the
+-- scrutinees taken again for each way; one pattern over several scrutinees is of the tuple of them (the binding of a
 -- sequence, `(s)`); a condition is wanted as `Bool` above.
-fn :: arm equations Int [NExpr] [NArm] [(Int, NPat)] [Constraint] => [Constraint]
-      arm equations _ _ [] _ acc =  list reverse acc
-      arm equations n es (a:arms) tops acc =
-        k = list len (narm_pats a)
-        arm equations n es arms (list drop tops k) (pair arm n (arm scrutinees es k) (list take tops k) acc)
+fn :: way equations Int [NExpr] [[NPat]] [(Int, NPat)] [Constraint] => [Constraint]
+      way equations _ _ [] _ acc =  list reverse acc
+      way equations n es (ps:ways) tops acc =
+        k = list len ps
+        way equations n es ways (list drop tops k) (pair arm n (arm scrutinees es k) (list take tops k) acc)
 
 fn :: arm scrutinees [NExpr] Int => [Type]
       arm scrutinees es k =
@@ -989,7 +976,46 @@ fn :: tensor equations NExpr TensorForm [NExpr] => [Constraint]
 -- the program runs (FR-COMP-020: clauses by rank): a shape of its own, not found yet, which the type
 -- matched gives (its number is past those of its sizes); its sizes are numbers.
 fn :: node pat equations Known NExpr => [Constraint]
-      node pat equations kn n =  (all pats n) fold (acc kp => acc :: (pat equations kn (nx_id n) kp)) []
+      node pat equations kn n =
+        firsts, _ = names bound (all pats n)
+        firsts fold (acc kf => acc :: (pat equations kn (nx_id n) (first of pair kf) (second of pair kf))) []
+
+-- The patterns of a node, each with whether it is the first that binds its local; and those that bind
+-- it again, with the local: a name that several patterns joined by `or` give is one local.
+fn :: names bound [(Int, NPat)] => [((Int, NPat), Bool)] [((Int, NPat), Local)]
+      names bound ps =
+        firsts, agains, _ = ps fold (acc kp => name counted acc kp) ([], [], MapEmpty)
+        (firsts, agains)
+
+fn :: name counted ([((Int, NPat), Bool)], [((Int, NPat), Local)], KeyMap Int Bool) (Int, NPat) => [((Int, NPat), Bool)] [((Int, NPat), Local)] (KeyMap Int Bool)
+      name counted (firsts, agains, seen) kp =  (n pat local (second of pair kp)) ->
+        | Some (Local l) and key map has seen l => (firsts :: [(kp, False)], agains :: [(kp, Local l)], seen)
+        | Some (Local l) => (firsts :: [(kp, True)], agains, key map put seen l True)
+        | Nothing => (firsts :: [(kp, True)], agains, seen)
+
+-- A name that several patterns joined by `or` give has one type (FR-COMP-038, several patterns for one
+-- result, point 4). These compare types the patterns themselves give (`solved`, front/check/compose).
+fn :: same name equations [NExpr] => [Constraint]
+      same name equations nodes =  nodes fold (acc n => acc :: (names again n)) []
+
+fn :: names again NExpr => [Constraint]
+      names again n =
+        _, agains = names bound (all pats n)
+        agains map (kl => Eq (numbered place (nx_id n) (first of pair kl)) (numbered type (nx_id n) (first of pair kl)) (local type (second of pair kl)) AsSameName)
+
+-- The local a pattern binds itself.
+fn :: n pat local NPat => Maybe Local
+      n pat local p =  (np_is p) ->
+        | PBind l => Some l
+        | PAs l _ => Some l
+        | PWild => Nothing
+        | PLit _ => Nothing
+        | PCtor _ _ => Nothing
+        | PTuple _ => Nothing
+        | PCons _ _ => Nothing
+        | PEmpty => Nothing
+        | PTensor _ _ _ => Nothing
+        | PError _ => Nothing
 
 -- The type the local of an `As` at place k has in its clause: the value matched; for a shape pattern
 -- (at place k + 1), a tensor of its kind and its elements of a shape of its own, for the clause is
@@ -1007,15 +1033,16 @@ fn :: rank sizes Int Int Int [NPat] => [Dim]
       rank sizes _ _ _ [] =  []
       rank sizes n k j (_:ps) =  [DimMeta (Within n k j)] :: (rank sizes n k (j + 1) ps)
 
-fn :: pat equations Known Int (Int, NPat) => [Constraint]
-      pat equations kn n (k, np) =
+-- The equations of pattern k of node n; `first` says that no pattern before it binds its local.
+fn :: pat equations Known Int (Int, NPat) Bool => [Constraint]
+      pat equations kn n (k, np) first =
         p = At n k
         me = TMeta p
-        parts = with numbers (pat parts np) (k + 1) []
+        parts = with numbers (pattern kids np) (k + 1) []
         lit = TMeta (Within n k 0)
         (np_is np) ->
           | PWild => []
-          | PBind l => [Eq p me (local type l) AsPattern]
+          | PBind l => (local equation p me (local type l) first)
           | PLit (LitInt _) => [In (Within n k 0) lit (kn_wholes kn), Member p lit me AtOperand AsPattern]
           | PLit (LitReal _) => [In (Within n k 0) lit (kn_reals kn), Member p lit me AtOperand AsPattern]
           | PLit (LitRaw r) and (one character r) == Nothing => [Member p (kn_string kn) me AtOperand AsPattern]
@@ -1026,9 +1053,14 @@ fn :: pat equations Known Int (Int, NPat) => [Constraint]
           | PTuple _ => [Eq p me (TTuple (parts map (x => numbered type n x))) AsPattern]
           | PCons _ _ => cons equations kn p me (parts map (x => numbered type n x))
           | PEmpty => [Eq p me (TCon (kn_list kn) [TMeta (Within n k 0)]) AsPattern]
-          | PAs l inner => [Eq p (local type l) (as type n k inner me) AsPattern] :: (parts map (x => Eq p me (numbered type n x) AsPattern))
+          | PAs l inner => (local equation p (local type l) (as type n k inner me) first) :: (parts map (x => Eq p me (numbered type n x) AsPattern))
           | PTensor s ty ps => [Eq p me (TTensor s ty (RankMeta (Within n k (list len ps)))) AsPattern] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
           | PError _ => [Eq p me TError AsPattern] :: (parts map (x => Eq p (numbered type n x) TError AsPattern))
+
+-- What the first pattern that binds a local says of its type.
+fn :: local equation Meta Type Type Bool => [Constraint]
+      local equation p a b True =  [Eq p a b AsPattern]
+      local equation _ _ _ False =  []
 
 fn :: cons equations Known Meta Type [Type] => [Constraint]
       cons equations kn p me (h:(t:[])) =  [Eq p me (TCon (kn_list kn) [h]) AsPattern, Eq p t me AsPattern]

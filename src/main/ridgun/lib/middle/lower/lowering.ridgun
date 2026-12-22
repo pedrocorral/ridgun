@@ -1144,12 +1144,12 @@ fn :: pattern bound Int TPat MAtom (LEnv => MBody) LEnv => MBody
 fn :: taken apart Int [MAtom] [TPat] (LEnv => MBody) LEnv => MBody
       taken apart n atoms pats rest env =
         cat = le_catalog env
-        a = TArm pats Nothing (TExpr (Span (File 0) 0 0) n TError (TEError []))
-        locals = p sites pats (q => pat bound q)
-        decided = decision of cat [arm row cat (list len atoms) a 0] atoms
+        a = TArm [pats] Nothing (TExpr (Span (File 0) 0 0) n TError (TEError []))
+        locals = arm locals a
+        decided = decision of cat (arm rows cat (list len atoms) [a]) atoms
         code = rest (locals fold (ev l => set held ev (Local l) (Var (InLocal l))) env)
         bind = pathed (le_path env) (BindOf n)
-        Join bind (locals map (l => (InLocal l, place held as env (InLocal l)))) code (tree code (j => bind) (key map put MapEmpty 0 (ArmCode a (arm bindings cat n atoms a))) decided env)
+        Join bind (locals map (l => (InLocal l, place held as env (InLocal l)))) code (tree code (j => bind) (way codes cat n atoms [a]) decided env)
 
 -- ── `||` lines and quotas ──
 -- The groups in order: a group of one line is that line; the lines of a larger group are lambdas
@@ -3127,36 +3127,45 @@ fn :: once [Int] Int => [Int]
 -- When one pattern over several values names what it matches, the values are made that tuple first.
 fn :: with values Int [MAtom] [TArm] Goes LEnv => MBody
       with values n atoms arms k env =
-        | (list len atoms) > 1 and list any arms (a => names the values a) => Let (OfValues n) Counted (MakeTuple atoms) (arm joins n atoms arms k env)
+        | (list len atoms) > 1 and list any (arm ways arms) (w => names the values (way_pats w)) => Let (OfValues n) Counted (MakeTuple atoms) (arm joins n atoms arms k env)
         | otherwise => arm joins n atoms arms k env
 
 -- Each arm's code is a join whose parameters are the locals its patterns bind; the decision tree
--- jumps to it with the atoms that hold them.
+-- jumps to it, from each way to take the arm, with the atoms that hold them there.
 fn :: arm joins Int [MAtom] [TArm] Goes LEnv => MBody
       arm joins n atoms arms k env =
         cat = le_catalog env
-        ranked = with places arms
-        rows = ranked map (ja => arm row cat (list len atoms) (place item ja) (place index ja))
-        codes = ranked fold (m ja => key map put m (place index ja) (ArmCode (place item ja) (arm bindings cat n atoms (place item ja)))) MapEmpty
-        decided = decision of cat rows atoms
-        ranked fold (inner ja => arm join n (place index ja) (place item ja) k env inner) (tree code (j => pathed (le_path env) (ArmOf n j)) codes decided env)
+        codes = way codes cat n atoms arms
+        decided = decision of cat (arm rows cat (list len atoms) arms) atoms
+        (with places arms) fold (inner ja => arm join n (place index ja) (place item ja) k env inner) (tree code (r => pathed (le_path env) (ArmOf n (arm taken codes r))) codes decided env)
 
--- An arm of a choice by its number, with the atoms of the locals its patterns bind.
-type ArmCode = ac_arm: TArm, ac_binds: [(Int, MAtom)]
+-- A way to take an arm of a choice, with the atoms of the locals its patterns bind; and those of a
+-- choice by the number of their rows (`arm rows`).
+type WayCode = wc_way: ArmWay, wc_binds: [(Int, MAtom)]
+
+fn :: way codes Catalog Int [MAtom] [TArm] => KeyMap Int WayCode
+      way codes cat n atoms arms =  (with places (arm ways arms)) fold (m kw => key map put m (place index kw) (WayCode (place item kw) (way bindings cat n atoms (way_pats (place item kw))))) MapEmpty
+
+-- The arm row r takes. A number with no row has no arm either: its join is not defined, and the
+-- verifier of M refuses the jump, an internal error with its stage and place.
+fn :: arm taken (KeyMap Int WayCode) Int => Int
+      arm taken codes r =  (key map find codes r) ->
+        | Some c => way_arm (wc_way c)
+        | Nothing => 0 - 1
 
 fn :: arm join Int Int TArm Goes LEnv MBody => MBody
       arm join n j a k env inner =
-        locals = p sites (tarm_pats a) (q => pat bound q)
+        locals = arm locals a
         code = lower node (tarm_result a) k (locals fold (ev l => set held ev (Local l) (Var (InLocal l))) env)
         Join (pathed (le_path env) (ArmOf n j)) (locals map (l => (InLocal l, place held as env (InLocal l)))) code inner
 
 -- ── The decision tree written as M ──
--- The label of each arm is given (`labels`): the join of arm j of a choice, or the one join after a
--- pattern. The tree writes the guard of an arm on every path that reaches it (Maranget 2008), so
+-- The label each row jumps to is given (`labels`): the join of its arm in a choice, or the one join
+-- after a pattern. The tree writes the guard of an arm on every path that reaches it (Maranget 2008), so
 -- the code of a guard is lowered once for each path, and each case of a test adds its number to the
 -- path (`branched`): the joins of that code take the path in their labels (`pathed`), and a label is
 -- defined once in its function, as the verifier asks.
-fn :: tree code (Int => Label) (KeyMap Int ArmCode) Decision LEnv => MBody
+fn :: tree code (Int => Label) (KeyMap Int WayCode) Decision LEnv => MBody
       tree code labels codes d env =  d ->
         | Leaf j => arm jump labels codes j env
         | Guard j below => guarded labels codes j below env
@@ -3174,12 +3183,12 @@ fn :: pathed [Int] Label => Label
       pathed [] l =  l
       pathed p l =  PathLabel p l
 
-fn :: other emitted (Int => Label) (KeyMap Int ArmCode) (Maybe Decision) LEnv => Maybe MBody
+fn :: other emitted (Int => Label) (KeyMap Int WayCode) (Maybe Decision) LEnv => Maybe MBody
       other emitted labels codes (Some d) env =  Some (tree code labels codes d env)
       other emitted _ _ Nothing _ =  Nothing
 
 -- A case reads the parts of the value its head has; a member of a union is told by its kind.
-fn :: case of (Int => Label) (KeyMap Int ArmCode) MAtom (matrix.Head, MTest, [Type], Decision) LEnv => MCase
+fn :: case of (Int => Label) (KeyMap Int WayCode) MAtom (matrix.Head, MTest, [Type], Decision) LEnv => MCase
       case of labels codes a (h, t, tys, d) env =  MCase (told test env h t) (parts read env a h AfterTest tys (tree code labels codes d env))
 
 fn :: told test LEnv matrix.Head MTest => MTest
@@ -3317,24 +3326,30 @@ fn :: field change LEnv Sym => Change
         | Some _ => CannotChange
         | Nothing => CannotChange
 
--- An arm reached: the jump to its join, with the atoms of the locals its patterns bind. A number the
--- choice has no arm for has no join either: the verifier of M refuses the jump, an internal error
--- with its stage and place.
-fn :: arm jump (Int => Label) (KeyMap Int ArmCode) Int LEnv => MBody
+-- A row reached: the jump to the join of its arm, with the atoms of the locals its patterns bind.
+fn :: arm jump (Int => Label) (KeyMap Int WayCode) Int LEnv => MBody
       arm jump labels codes j env =  (key map find codes j) ->
         | Some c =>
-          ev = (ac_binds c) fold (acc la => bound local acc la) env
-          Jump (labels j) ((p sites (tarm_pats (ac_arm c)) (q => pat bound q)) map (l => held atom ev (Local l)))
+          ev = (wc_binds c) fold (acc la => bound local acc la) env
+          Jump (labels j) ((arm locals (way_of (wc_way c))) map (l => held atom ev (Local l)))
         | Nothing => Jump (labels j) []
 
--- An arm with a condition: the condition, read with the locals bound, decides between the arm and
--- the rows below.
-fn :: guarded (Int => Label) (KeyMap Int ArmCode) Int Decision LEnv => MBody
+-- A row of an arm with a condition: the condition, read with the locals bound, decides between the arm
+-- and the rows below. The condition of an arm with several ways may be asked again below, for another
+-- of them: the rows below are then a join before the condition, on a path of their own, and the places
+-- the condition binds are those of its way (`places of way`), so each is bound once on every path.
+fn :: guarded (Int => Label) (KeyMap Int WayCode) Int Decision LEnv => MBody
       guarded labels codes j below env =  (key map find codes j) ->
-        | Some a => (tarm_cond (ac_arm a)) ->
-          | Some c => lower node c (KBind (v ew => Switch v [MCase (OnBool True) (arm jump labels codes j env)] (Some (tree code labels codes below env)))) ((ac_binds a) fold (acc la => bound local acc la) env)
+        | Some w => (tarm_cond (way_of (wc_way w))) ->
+          | Some c and (list len (tarm_ways (way_of (wc_way w)))) > 1 =>
+            next = pathed (le_path env) (BelowOf (labels j) j)
+            Join next [] (tree code labels codes below (branched env 0)) (places of way next (condition asked labels codes j c (wc_binds w) (Jump next []) env))
+          | Some c => condition asked labels codes j c (wc_binds w) (tree code labels codes below env) env
           | Nothing => arm jump labels codes j env
         | Nothing => arm jump labels codes j env
+
+fn :: condition asked (Int => Label) (KeyMap Int WayCode) Int TExpr [(Int, MAtom)] MBody LEnv => MBody
+      condition asked labels codes j c binds other env =  lower node c (KBind (v ew => Switch v [MCase (OnBool True) (arm jump labels codes j env)] (Some other))) (binds fold (acc la => bound local acc la) env)
 
 fn :: bound local LEnv (Int, MAtom) => LEnv
       bound local env (l, a) =  set held env (Local l) a

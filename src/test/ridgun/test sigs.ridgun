@@ -71,7 +71,7 @@ fn :: read in [(String, String)] => Read
         loaded = load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
         r = rows of files (value loaded)
         s = scopes of (value loaded) r
-        sd = signatures of r (value s) (type templates r)
+        sd = signatures of r (value s)
         Read r (value s) (value sd) ((diags loaded) :: (rows_diags r) :: (diags s) :: (diags sd))
 
 fn :: program source String => Read
@@ -292,7 +292,7 @@ fn :: e21 => Int
         a + b + c + d + (says none rd "types of the registry with and without parameters")
 
 fn :: registry type row Rows String => Sym
-      registry type row r w =  (decl keyed r (declared key "t" (Sym 0) [Word w])) ->
+      registry type row r w =  (type of word r w) ->
         | Some t => t
         | Nothing => Sym (-1)
 
@@ -317,7 +317,7 @@ fn :: e23 => Int
       e23 =
         rd = read in [("main.ridgun", "fn :: main => ()\n      main =  ()\n")]
         r = read_rows rd
-        none = signed with list r (read_scopes rd) (type templates r) Nothing
+        none = signed with list r (read_scopes rd) (type templates r (read_scopes rd)) Nothing
         a = check (list len ((diags none) filter (x => str contains (diag_text x) "no row of the type of lists")) == 1) "built-ins with no row of the type of lists are an internal error, never a list of the module of the built-ins"
         b = check (list type of r != Nothing) "the built-ins have the row of the type of lists"
         a + b

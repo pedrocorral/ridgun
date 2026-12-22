@@ -5,7 +5,7 @@
 # Run from the repository root:
 #   sh src/main/runtime/build-linux-x86_64.sh [out.o]
 #   sh src/main/runtime/build-linux-x86_64.sh --module
-# With --module it writes src/main/ridgun/lib/back/runtime/x86rt.ridgun, the object as hex in a
+# With --module it writes src/main/ridgun/lib/back/runtime/x86rt.ridgun, the object as text in a
 # generated module: the build by LLVM gives it to `ld`, the encoder reads it as an object and
 # links it itself (back/out/relocatable, back/out/link).
 set -eu
@@ -41,39 +41,20 @@ if [ "$module" = yes ]; then
     echo "-- src/main/runtime/ (ADR-0013). Do not edit: change the IR and run the"
     echo "-- script again."
     echo "-- The Ridgun runtime for Linux on x86-64 as one relocatable object"
-    echo "-- ($size bytes), in hex. Both generators link it with every program."
+    echo "-- ($size bytes), six bits a character (common/packed). Both generators link it"
+    echo "-- with every program."
     echo "-- ============================================================"
     echo ""
     echo "module :: x86rt"
     echo ""
+    echo "import common.packed"
     echo ""
-    echo "fn :: rt hex value Int => Int"
-    echo "      rt hex value c ="
-    echo "        | c <= 57 => c - 48"
-    echo "        | otherwise => c - 87"
+    echo "fn :: rt object bytes => Bytes"
+    echo "      rt object bytes =  bytes unpacked $size (rt object text)"
     echo ""
-    echo "fn :: rt hex chunk String Int Int [Int] => [Int]"
-    echo "      rt hex chunk s pos end acc ="
-    echo "        | pos >= end => list reverse acc"
-    echo "        | otherwise => rt hex chunk s (pos + 2) end ([((rt hex value (str char at s pos)) * 16) + (rt hex value (str char at s (pos + 1)))] :: acc)"
-    echo ""
-    echo "fn :: rt hex range String Int Int => [Int]"
-    echo "      rt hex range s start end ="
-    echo "        | (end - start) <= 64 => rt hex chunk s start end []"
-    echo "        | otherwise =>"
-    echo "          mid = start + (((end - start) / 4) * 2)"
-    echo "          (rt hex range s start mid) :: (rt hex range s mid end)"
-    echo ""
-    echo "fn :: rt object bytes => [Int]"
-    echo "      rt object bytes =  rt concat ((rt object hex) map (l => rt hex range l 0 (str len l)))"
-    echo ""
-    echo "fn :: rt concat [[Int]] => [Int]"
-    echo "      rt concat []     =  []"
-    echo "      rt concat (x:xs) =  x :: (rt concat xs)"
-    echo ""
-    echo "fn :: rt object hex => [String]"
-    printf '      rt object hex =  ['
-    printf '%s]\n' "$(od -An -tx1 -v "$out" | tr -d ' \n' | fold -w 4096 | sed 's/.*/"&"/' | paste -sd, - | sed 's/,/, /g')"
+    echo "fn :: rt object text => [String]"
+    printf '      rt object text =  ['
+    printf '%s]\n' "$(sh src/main/runtime/packed-text.sh "$out")"
   } > "$mod"
   echo "wrote $mod ($size bytes of object)"
 fi

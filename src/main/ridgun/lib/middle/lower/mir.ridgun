@@ -49,7 +49,8 @@ import front.check.matrix
 -- call there. Part j of the region at parameter p of a copy made for its form, a parameter of the copy
 -- (`RegionPart p j`: part 0 the tensor, then the parts of the axes in order, 16 R16). What the way
 -- at label l of a join written as its ways takes for the place q its code reads (`WayPlace l q`: stage 8,
--- `joins parted`): a place of its own, since the join reads q beside it, and of that way alone, since
+-- `joins parted`; and place q of a condition asked for the way whose rows below are the join l, in the
+-- lowering, `places of way`): a place of its own, since the join reads q beside it, and of that way alone, since
 -- a way may stand inside a way of another join that takes the same q. A join given the value at p
 -- taken apart (stage 8, `join tagged`) takes the number of its constructor at `TakenBy p 0`, and its
 -- parts at `TakenBy p k` when every value has them, else at `SlotOf p k`: a slot only some
@@ -103,7 +104,7 @@ type MKind = KindIs MElem | KindLeftOut
 -- function copied into another at its copy k, or the end of copy k, where its value goes
 -- (`InlinedLabel k l`, `CopyEnd k`: stage 8), or way i of the join at l, written as its ways
 -- (`WayOf l i`: stage 8, `joins parted`).
-type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | InlinedLabel Int Label | CopyEnd Int | WayOf Label Int
+type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | InlinedLabel Int Label | CopyEnd Int | WayOf Label Int | BelowOf Label Int
 
 -- How a value is held (07, `repr`): a word that is never counted (a character is one: `WordChar`), or a value on the heap, or the
 -- block of a value that gave its parts up, or none (`BlockWord`: stage 8, read once by a `Reuse`),
@@ -499,6 +500,7 @@ fn :: label key Label => Int
         | InlinedLabel k q => hashed [4, k, label key q]
         | CopyEnd k => hashed [5, k]
         | WayOf q i => hashed [7, i, label key q]
+        | BelowOf q i => hashed [8, i, label key q]
 
 fn :: places none => Places
       places none =  Places MapEmpty
@@ -602,6 +604,40 @@ fn :: atoms mapped MBody (MAtom => MAtom) => MBody
         | Ret a => Ret (f a)
         | TailCall c xs => TailCall (callee mapped c f) (xs map (a => f a))
         | Stop why => Stop why
+
+-- A code whose own places are those of the way at label l (`WayPlace`): a code written once for each of
+-- several ways that one path may take in turn binds, in each, places that no other binds. The places
+-- it reads and does not bind are left as they are.
+fn :: places of way Label MBody => MBody
+      places of way l b =
+        own = places added places none (m sites b (x => places bound x))
+        placed on way l own (atoms mapped b (a => atom on way l own a))
+
+-- The places a form binds itself.
+fn :: places bound MBody => [MPlace]
+      places bound b =  b ->
+        | Let p _ _ _ => [p]
+        | Join _ ps _ _ => ps map (pt => place of held pt)
+        | Switch _ _ _ => []
+        | Jump _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
+        | Stop _ => []
+
+fn :: placed on way Label Places MBody => MBody
+      placed on way l own b =  b ->
+        | Let p t r rest => Let (place on way l own p) t r (placed on way l own rest)
+        | Join k ps code rest => Join k (ps map (pt => (place on way l own (place of held pt), second of pair pt))) (placed on way l own code) (placed on way l own rest)
+        | otherwise => m map kids b (x => placed on way l own x)
+
+fn :: place on way Label Places MPlace => MPlace
+      place on way l own p =
+        | p != Unread and places has own p => WayPlace l p
+        | otherwise => p
+
+fn :: atom on way Label Places MAtom => MAtom
+      atom on way l own (Var p) =  Var (place on way l own p)
+      atom on way _ _ a =  a
 
 -- The callee with the atom it reads given to `f`.
 fn :: callee mapped MCallee (MAtom => MAtom) => MCallee
@@ -1075,6 +1111,7 @@ fn :: label text Label => String
       label text (InlinedLabel k q) =  "i{k}.{label text q}"
       label text (CopyEnd k) =  "end{k}"
       label text (WayOf q i) =  "way{i}({label text q})"
+      label text (BelowOf q i) =  "below{i}({label text q})"
 
 -- The operands a row reuses, by their places.
 fn :: reused text [CallTake] Int => String
@@ -1148,11 +1185,17 @@ fn :: place kind text PlaceKind => String
         | IsKindOf v => "of{v}"
         | IsAsked => "asked"
 
+-- A row of the registry as it is printed: by its name, which stays when rows are added before it.
+fn :: operation name Int => String
+      operation name k =  (registry row k) ->
+        | Some b => bi_name b
+        | Nothing => "{k}"
+
 fn :: rhs text (Sym => String) MRhs => String
       rhs text name r =  r ->
         | Use a => atom text a
         | Call c xs => "call {mcallee text name c} [{atoms text xs}]"
-        | Prim (RowOp k ts) xs => "prim{k}{reused text ts 0} [{atoms text xs}]"
+        | Prim (RowOp k ts) xs => "prim {operation name k}{reused text ts 0} [{atoms text xs}]"
         | Prim (FeaturesHeld m) _ => "features held {mask_word m} {mask_bits m}"
         | Prim Apart xs => "apart [{atoms text xs}]"
         | Prim (RealHeld k) xs => "real held{crossed text k} [{atoms text xs}]"
@@ -1630,7 +1673,7 @@ fn :: axis atoms MAxis => [MAtom]
 fn :: row unknown Int => [String]
       row unknown k =  (registry row k) ->
         | Some _ => []
-        | Nothing => ["prim{k} names no row of the registry"]
+        | Nothing => ["operation {k} names no row of the registry"]
 
 -- A part of a record read or written at a place no type gives.
 fn :: part fault MRhs => [String]

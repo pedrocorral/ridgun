@@ -936,6 +936,19 @@ Each guard branch ends with `=>`, so its body can itself be a sequential block (
 - Nothing after `| otherwise =>` is reached, and neither is anything after an alternative whose pattern takes every value with no condition: a name (`| hit => hit`) or a tuple of names and `_` (FR-COMP-038 Alternatives 11 and 13). A `|` line at their column after them stops the build with a message.
 - A clause or an alternative that no value reaches stops the build (`FR-COMP-046` point 5, ADR-0044, from 1.1.63): every value it takes is taken by the clauses or the alternatives before it that take every value they take. `f KA = 1`, `f k = 2`, `f KC = 3` stops at `KC`, held by `f`, with its patterns written; remove it, or write it before the clause that takes its values. A clause or an alternative with a condition takes nothing for those after it.
 - Alternatives on a tuple of the parameters of a clause, `walk n acc k =  (n, acc, k) ->`, are the clauses of the function (FR-COMP-038 Alternatives 12, from 1.1.5): the compiler lowers them as those clauses, `--strict` refuses those that can be written as clauses, and `stable format` writes them so (`walk 0 a _ =  a`, then `walk m a j =` with guards ending in `| otherwise =>`). Alternatives whose condition is followed by `otherwise` stay alternatives: guards cannot fall to the next clause.
+- Several patterns for one result (FR-COMP-038, from 1.1.68.169): `or` joins them, and the alternative is taken when one of them matches, tried from left to right.
+  ```ridgun
+  op_s ->
+    | "<" or "LT"           => a < b
+    | "<=" or "LTE" or "LE" => a <= b
+    | otherwise             => False
+  ```
+  - The patterns come first, all of them; the first `and` starts the condition, which holds for whichever matched: `| "<" or "LT" and strict => r`. After that `and`, an `or` is part of the condition.
+  - Every pattern gives the same names, each with one type: `| Left n or Right n => n`. A name that one of them does not give, or gives with another type, stops the build at that pattern.
+  - `or` stands inside no pattern (`| Some 1 or Some 2 => r`, never `| Some (1 or 2) => r`) and in the head of no clause.
+  - A pattern that takes every value, `otherwise` among them, is joined to no other: the others would never be needed.
+  - Each pattern counts as an alternative of its own for the rules above: every value taken, and none never reached.
+  - `|` starts the next option, so `| "<" | "LT" => r` does not build.
 - When to write alternatives (FR-COMP-038, a rule of style): nest them inside a function or an operator where they make it say more, instead of splitting it into many small functions; decide case by case, join functions that belong together, and do not force very long functions.
 
 ```ridgun

@@ -1,0 +1,14 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a name two patterns give is of one type
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-build-error: a name that each pattern joined by `or` gives
+
+type Either A B = Left A | Right B
+
+fn :: part (Either Int String) => Int
+      part e =  e ->
+        | Left n or Right n => 1
+
+fn :: main => ()
+      main =  echo (part (Left 1))

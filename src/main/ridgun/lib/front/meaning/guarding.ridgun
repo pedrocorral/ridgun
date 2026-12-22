@@ -35,7 +35,7 @@ fn :: ended guards [NArm] NExpr => Out NExpr
 fn :: guards unended Span => Diag
       guards unended at =  error at ErrSyntax at "" "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
 
--- Alternatives on a tuple written in place, whose every option is a tuple pattern of that width or
+-- Alternatives on a tuple written in place, whose every pattern is a tuple pattern of that width or
 -- `_`, make no tuple: they are a match of the elements (FR-COMP-038 point 9).
 fn :: spread match NExpr [NArm] Span => NExpr
       spread match v arms at =  (nx_is v, arms) ->
@@ -44,15 +44,20 @@ fn :: spread match NExpr [NArm] Span => NExpr
           | Nothing => NExpr at 0 (NMatch [v] arms)
         | otherwise => NExpr at 0 (NMatch [v] arms)
 
--- Each option given as the patterns of the elements: a tuple pattern of the width, its parts; `_`,
--- one `_` for each; any other, no spread.
+-- Each option with its patterns given as those of the elements, when each can be.
 fn :: spread arms Int [NArm] [NArm] => Maybe [NArm]
       spread arms _ [] acc =  Some (list reverse acc)
-      spread arms n ((NArm ((NPat pat (PTuple ps)):[]) c r):rest) acc =
-        | (list len ps) == n => spread arms n rest ([NArm ps c r] :: acc)
+      spread arms n (a:rest) acc =  (all given ((narm_ways a) map (ps => tuple parts each n ps))) ->
+        | Some ways => spread arms n rest ([a with narm_ways = ways] :: acc)
+        | Nothing => Nothing
+
+-- A pattern of the tuple as patterns of its n elements: a tuple pattern of the width, its parts; `_`,
+-- one `_` for each; any other, none.
+fn :: tuple parts each Int [NPat] => Maybe [NPat]
+      tuple parts each n ps =  ps ->
+        | ((NPat _ (PTuple qs)):[]) and (list len qs) == n => Some qs
+        | ((NPat at PWild):[]) => Some (wilds of at n [])
         | otherwise => Nothing
-      spread arms n ((NArm ((NPat pat PWild):[]) c r):rest) acc =  spread arms n rest ([NArm (wilds of pat n []) c r] :: acc)
-      spread arms _ _ _ =  Nothing
 
 fn :: wilds of Span Int [NPat] => [NPat]
       wilds of at n acc =

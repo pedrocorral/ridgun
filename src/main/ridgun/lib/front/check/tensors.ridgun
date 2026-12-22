@@ -656,7 +656,7 @@ fn :: scoped kids TFn (Local => String) (KeyMap String Type) TExpr => [(TExpr, K
 -- The condition and the result of an arm, each with the scope its patterns bind.
 fn :: scoped arm TFn (Local => String) (KeyMap String Type) TArm => [(TExpr, KeyMap String Type)]
       scoped arm f local scope a =
-        inner = scope of f local (pats locals (tarm_pats a)) scope
+        inner = scope of f local ((arm locals a) map (l => Local l)) scope
         ((maybe list (tarm_cond a)) :: [tarm_result a]) map (x => (x, inner))
 
 fn :: scope of TFn (Local => String) [Local] (KeyMap String Type) => KeyMap String Type

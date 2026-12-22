@@ -1,0 +1,12 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: the head of a clause has no `or`
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-build-error: a clause takes one pattern for each parameter
+
+fn :: small Int => Bool
+      small (1 or 2) =  True
+      small _ =  False
+
+fn :: main => ()
+      main =  echo (small 1)

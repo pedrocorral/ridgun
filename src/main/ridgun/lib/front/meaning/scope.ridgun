@@ -475,21 +475,34 @@ fn :: ctor of type named Rows Sym String Int => Maybe Sym
           | Some _ => ctor of type named r t w (k + 1)
           | Nothing => ctor of type named r t w (k + 1)
 
--- The templates with the word of each local alias of the kind given, by the symbol it stands for in
--- the scope of its section and in its own module, as a declaration of the section is. An alias
--- takes the holes of the template of the symbol it stands for after its own words, so a constructor
--- named by an alias takes its fields as the constructor does (FR-COMP-012 point 2): `slots` gives
--- that template, the signed one once the signatures are made.
-fn :: aliases entered Rows (KeyMap Int Scope) SymKind (Sym => [Slot]) Templates => Templates
-      aliases entered r scopes role slots t =  (int range 0 (rows_next r) []) fold (acc k => alias entered r scopes role slots acc (decl at r (Sym k))) t
+-- The templates of the types, in the order of the rows, then those of their local aliases: the template
+-- of a type is its name, whole at 3b, and stage 3d reads the names of types by them. Every other row
+-- but the modules is entered at 3d, when its holes are known (front/meaning/sigs, `signed names`).
+fn :: type templates Rows (KeyMap Int Scope) => Templates
+      type templates r scopes =  templates made (((int range 0 (rows_next r) []) fold (acc k => acc :: (type name k (decl at r (Sym k)))) []) :: (alias names r scopes IsType (x => row slots r x)))
 
-fn :: alias entered Rows (KeyMap Int Scope) SymKind (Sym => [Slot]) Templates (Maybe Decl) => Templates
-      alias entered r scopes role slots t (Some d) =  (decl_written d, key map find scopes (decl_section d)) ->
+fn :: type name Int (Maybe Decl) => [NameRow]
+      type name k (Some d) =  (decl_kind d, decl_written d) ->
+        | (_, WrittenAlias _) => []
+        | (IsType, _) => name entered (Sym k) IsType (decl_module d) (decl_words d)
+        | otherwise => []
+      type name _ Nothing =  []
+
+-- The word of each local alias of the kind given, by the symbol it stands for in the scope of its
+-- section and in its own module, as a declaration of the section is. An alias takes the holes of the
+-- template of the symbol it stands for after its own words, so a constructor named by an alias takes
+-- its fields as the constructor does (FR-COMP-012 point 2): `slots` gives that template, the signed
+-- one once the signatures are made.
+fn :: alias names Rows (KeyMap Int Scope) SymKind (Sym => [Slot]) => [NameRow]
+      alias names r scopes role slots =  (int range 0 (rows_next r) []) fold (acc k => acc :: (alias name r scopes role slots (decl at r (Sym k)))) []
+
+fn :: alias name Rows (KeyMap Int Scope) SymKind (Sym => [Slot]) (Maybe Decl) => [NameRow]
+      alias name r scopes role slots (Some d) =  (decl_written d, key map find scopes (decl_section d)) ->
         | (WrittenAlias _, Some s) and (decl_kind d) == role => (alias target r s d) ->
-          | Some aim => enter kind t aim role (decl_module d) ((decl_words d) :: ((slots aim) filter (w => slot is hole w)))
-          | Nothing => t
-        | otherwise => t
-      alias entered _ _ _ _ t Nothing =  t
+          | Some aim => name entered aim role (decl_module d) ((decl_words d) :: ((slots aim) filter (w => slot is hole w)))
+          | Nothing => []
+        | otherwise => []
+      alias name _ _ _ _ Nothing =  []
 
 -- The template a symbol's row writes.
 fn :: row slots Rows Sym => [Slot]

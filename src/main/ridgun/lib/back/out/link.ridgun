@@ -16,11 +16,13 @@ module :: link
 import common.map
 import common.compose
 import common.target
+import common.packed
 import back.gen.object
 
--- The image of a program: the address its first byte is loaded at, the bytes left at its head for
--- the headers of the file, the bytes after them, its parts, and the address it starts at.
-type Image = img_load: Int, img_head: Int, img_bytes: [Int], img_parts: [ImagePart], img_entry: Int
+-- The image of a program: the address its first byte is loaded at, how many bytes are left at its
+-- head for the headers of the file, its bytes, those of the head zero, its parts, and the address it
+-- starts at.
+type Image = img_load: Int, img_head: Int, img_bytes: Bytes, img_parts: [ImagePart], img_entry: Int
 
 -- A part of the image: what its pages allow, the address it starts at, the bytes the file holds of
 -- it, and the bytes it takes in memory (its zeros after its bytes).
@@ -43,9 +45,9 @@ fn :: kind rank SecKind => Int
 fn :: section size ObjSection => Int
       section size s =  (os_kind s) ->
         | ZeroSec n => n
-        | CodeSec => list len (os_bytes s)
-        | ReadOnlySec => list len (os_bytes s)
-        | DataSec => list len (os_bytes s)
+        | CodeSec => by_len (os_bytes s)
+        | ReadOnlySec => by_len (os_bytes s)
+        | DataSec => by_len (os_bytes s)
 
 -- The key of a section of an object in the tables of the link: any number of objects and sections.
 fn :: section key Int Int => String
@@ -56,7 +58,7 @@ fn :: section key Int Int => String
 fn :: image linked [Object] Int Int String => Linked
       image linked inputs load head entry =
         gots = words of names inputs
-        objs = inputs :: [Object [ObjSection DataSec 8 (zero bytes (8 * (list len (key map pairs gots))))] [] []]
+        objs = inputs :: [Object [ObjSection DataSec 8 (bytes zero (8 * (list len (key map pairs gots))))] [] []]
         order = (int range 0 4 []) fold (acc r => acc :: (sections of rank objs r)) []
         placed = sections laid order CodePart (load + head) []
         at = placed fold (acc p => text map put acc (section key (pl_object p) (pl_section p)) (pl_at p)) MapEmpty
@@ -127,17 +129,15 @@ fn :: name wanted (KeyMap String String) (KeyMap String Int) ObjReloc => KeyMap 
         | ToName _ => acc
         | ToSection _ => acc
 
--- The bytes of the image: each section at its address, the gaps between them zeros, every address
--- written into its place; then what does not fit, said.
+-- The image, when every address fits its place; else those that do not, said.
 fn :: image of [Object] [Placed] (KeyMap String Int) (KeyMap String Int) GotWords Int Int Int => Linked
       image of objs placed at table gw load head start =
         filled = placed filter (p => not (is zeros (pl_sec p)))
         patches = (objs written objs at table gw) :: (got written objs at table gw)
-        content = image bytes filled (load + head) (patch map patches) []
         parts = load parts fold (acc p => acc :: (image part placed p load head)) []
         bad = patches fold (acc w => acc :: (patch fault w)) []
         | list len bad > 0 => LinkFaults bad
-        | otherwise => LinkedImage (Image load head content parts start)
+        | otherwise => LinkedImage (Image load head (image bytes filled patches load (placed end filled (load + head))) parts start)
 
 -- A part of the image, when a section that takes memory is in it: from its first section to the end
 -- of its last, the part of the code from the headers of the file, which stand before it.
@@ -178,15 +178,6 @@ fn :: patch fault Patch => [String]
         | PatchFault s => [s]
         | PatchAt _ _ => []
 
--- Every byte the addresses put, by its address in the image.
-fn :: patch map [Patch] => KeyMap Int Int
-      patch map ws =  ws fold (acc w => patch bytes acc w) MapEmpty
-
-fn :: patch bytes (KeyMap Int Int) Patch => KeyMap Int Int
-      patch bytes acc w =  w ->
-        | PatchAt a bs => (with places bs) fold (inner ib => key map put inner (a + (place index ib)) (place item ib)) acc
-        | PatchFault _ => acc
-
 fn :: objs written [Object] (KeyMap String Int) (KeyMap String Int) GotWords => [Patch]
       objs written objs at table gw =  (with places objs) fold (acc ko => acc :: ((obj_relocs (place item ko)) map (r => reloc written (place index ko) at table gw r))) []
 
@@ -218,16 +209,27 @@ fn :: reached address Int (KeyMap String Int) (KeyMap String Int) RelTarget => M
         | ToName n => text map find table n
         | ToSection k => text map find at (section key o k)
 
--- The bytes from `next` on: zeros up to each section, then its bytes with the addresses written.
-fn :: image bytes [Placed] Int (KeyMap Int Int) [[Int]] => [Int]
-      image bytes [] _ _ acc =  list concat (list reverse acc)
-      image bytes (p:rest) next ws acc =
-        gap = zero bytes ((pl_at p) - next)
-        own = (with places (os_bytes (pl_sec p))) map (ib => key map get ws ((pl_at p) + (place index ib)) (place item ib))
-        image bytes rest ((pl_at p) + (list len own)) ws ([own, gap] :: acc)
+-- The bytes from the first address to the end of the last section the file holds: each section at its
+-- address, then every address written into its place; what no section covers is zero.
+fn :: image bytes [Placed] [Patch] Int Int => Bytes
+      image bytes ps ws load end =
+        all = bytes zero (end - load)
+        sections put all ps load
+        patches put all ws load
+        all
 
-fn :: zero bytes Int => [Int]
-      zero bytes n =  (int range 0 n []) map (_ => 0)
+fn :: sections put Bytes [Placed] Int => ()
+      sections put _ [] _ =  ()
+      sections put all (p:rest) load =
+        bytes put all ((pl_at p) - load) (os_bytes (pl_sec p))
+        sections put all rest load
+
+fn :: patches put Bytes [Patch] Int => ()
+      patches put _ [] _ =  ()
+      patches put all ((PatchAt a bs):rest) load =
+        numbers put all (a - load) bs
+        patches put all rest load
+      patches put all ((PatchFault _):rest) load =  patches put all rest load
 
 -- ── The words that hold addresses ──
 -- Code made to be loaded anywhere reads the address of a name from a word (`GotPc32`). The link

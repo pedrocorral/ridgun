@@ -70,7 +70,7 @@ fn :: type function Known (Sym => String) RowsAsked (Callee => Bool) NFn => Out 
         al = read algebras contracts (_ => Nothing) (nfn_body f)
         lr = letter reads (nfn_body f)
         cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn al lr nw)) []) :: (mutable equations (nodes map (nw => first of pair nw)))
-        s = solved kn cs (fresh solve ((kn_makers kn) map (mk => mk_type mk)) (fn spans kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
+        s = solved kn cs (same name equations (nodes map (nw => first of pair nw))) (fresh solve ((kn_makers kn) map (mk => mk_type mk)) (fn spans kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
         t written s asked (read algebras contracts (k => meta find (sv_meant s) (At k 0)) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
 
 -- ── Stage 6, the checks (12) ──
@@ -225,8 +225,14 @@ fn :: fn spans Known NFn => MetaMap Span
         (body alone kn f) fold (acc k => meta put acc (OfAlone k) (nx_at (nfn_body f))) locals
 
 -- ── Solving (11 §5) ──
-fn :: solved Known [Constraint] Solve => Solve
-      solved kn cs s0 =  cs fold (s c => constraint met kn s c) s0 -> settle kn -> leftover kn
+-- The constraints `cs`, then those that compare types the first give (`alike`): they are met when the
+-- types the first give are known, so what does not fit is said where the two types meet. The types
+-- found are the same in any order; only the constraint that says a fault depends on it.
+fn :: solved Known [Constraint] [Constraint] Solve => Solve
+      solved kn cs alike s0 =  cs fold (s c => constraint met kn s c) s0 -> run kn -> met last kn alike -> settle kn -> leftover kn
+
+fn :: met last Solve Known [Constraint] => Solve
+      met last s kn alike =  alike fold (q c => constraint met kn q c) s
 
 fn :: settle Solve Known => Solve
       settle s kn =  s until stable (x => x -> defaulted kn -> release held kn) by progress
@@ -251,7 +257,7 @@ fn :: round Solve Known => Solve
 
 -- ── What the stage reads of the symbols ──
 fn :: known of Rows Signed => Out Known
-      known of r sd =  (list type of r, row of type r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
+      known of r sd =  (list type of r, type of word r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
         | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r))
         | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] r MapEmpty)
 
@@ -303,7 +309,7 @@ fn :: maker row Rows FormRow => [Maker]
 -- The type symbol of what an agent form makes, by the type the registry writes for it.
 fn :: made type Rows AgentKind => Maybe Sym
       made type r k =  (made row type k) ->
-        | WNamed w _ => row of type r w
+        | WNamed w _ => type of word r w
         | WInt => Nothing
         | WReal => Nothing
         | WChar => Nothing
@@ -326,11 +332,8 @@ fn :: made row type AgentKind => RowType
 fn :: read pair Rows (RowType, RowType) => Type Type
       read pair r (e, n) =  (prim named r e, prim named r n)
 
-fn :: row of type Rows String => Maybe Sym
-      row of type r w =  decl keyed r (declared key "t" (Sym 0) [Word w])
-
 fn :: prim of Rows String => Maybe Type
-      prim of r w =  (row of type r w) ->
+      prim of r w =  (type of word r w) ->
         | Some t => Some (TCon t [])
         | Nothing => Nothing
 

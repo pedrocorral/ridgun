@@ -1,0 +1,13 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: `or` stands inside a pattern: the message shows the form with whole patterns
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-build-error: write `| Some 1 or Some 2 => result`
+
+fn :: small (Maybe Int) => Bool
+      small m =  m ->
+        | Some (1 or 2) => True
+        | otherwise => False
+
+fn :: main => ()
+      main =  echo (small (Some 1))

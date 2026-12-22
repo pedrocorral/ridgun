@@ -12,6 +12,7 @@ module :: object
 
 import common.compose
 import common.target
+import common.packed
 
 -- What a section holds: code, data that is only read, data that is written, or n bytes of zeros
 -- that the file does not hold.
@@ -26,7 +27,7 @@ fn :: part of kind SecKind => LoadPart
         | ZeroSec _ => DataPart
 
 -- A section: its kind, the power of two its start is a multiple of, its bytes (none for zeros).
-type ObjSection = os_kind: SecKind, os_align: Int, os_bytes: [Int]
+type ObjSection = os_kind: SecKind, os_align: Int, os_bytes: Bytes
 
 -- A name the object defines: its text, its section (by place in the object) and the bytes after
 -- the start of the section.
@@ -52,11 +53,6 @@ type Object = obj_sections: [ObjSection], obj_symbols: [ObjSymbol], obj_relocs: 
 type ObjectRead = ObjectGot Object | ObjectFaults [String]
 
 -- ── Bytes ──
-
--- The number of the n bytes at a place, least significant first; eight bytes wrap as a word does.
--- Every read is inside a range the reader checked against the length of the file first.
-fn :: little at [Int] Int Int => Int
-      little at bs pos n =  (with places (list take (list drop bs pos) n)) fold (acc ib => acc or ((place item ib) shl (8 * (place index ib)))) 0
 
 -- The bytes of a number, least significant first.
 fn :: little bytes Int Int => [Int]

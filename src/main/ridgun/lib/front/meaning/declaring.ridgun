@@ -125,7 +125,7 @@ fn :: duplicate fn String Span => Diag
 
 -- The first constructor the patterns of an arm take, if any.
 fn :: arm ctor NArm => Maybe Callee
-      arm ctor (NArm ps _ _) =  first ctor ps
+      arm ctor a =  first ctor (flat (narm_ways a))
 
 fn :: first ctor [NPat] => Maybe Callee
       first ctor [] =  Nothing
@@ -172,9 +172,9 @@ fn :: merged with [NArm] [NArm] => [NArm]
       merged with [] next =  next
       merged with done next =  (done filter (a => not (arm takes all a))) :: (next filter (a => not (arm takes all a))) :: (next filter (a => arm takes all a)) :: (done filter (a => arm takes all a))
 
--- An arm with no condition and no guards whose every pattern is a new local or `_`.
+-- An arm with no condition and no guards, a way of which has a new local or `_` for every value.
 fn :: arm takes all NArm => Bool
-      arm takes all (NArm ps Nothing r) =  (ps filter (p => not (pat takes all p))) == [] and not (has guards r)
+      arm takes all (NArm ways Nothing r) =  (list any ways (ps => list every ps (p => pat takes all p))) and not (has guards r)
       arm takes all (NArm _ (Some _) _) =  False
 
 -- A result that is guards: a match of no value.

@@ -1,0 +1,51 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: two texts that differ in one byte, at each place of each length from 1 to 40, are ordered by that byte and are not equal; a text comes before a longer one it begins; a byte over 127 comes after every letter
+-- source: spec.md "Comparison"; FR-COMP-011
+-- expect-output:
+--   820 820 820
+--   40
+--   True True
+
+fn :: text of Int Int String String => String
+      text of n k at acc =
+        | n == 0 => acc
+        | n == k => text of (n - 1) k at (at + acc)
+        | otherwise => text of (n - 1) k at ("m" + acc)
+
+fn :: ordered Int Int Int => Int
+      ordered n k seen =
+        a = text of n k "a" ""
+        z = text of n k "z" ""
+        | n == 0 => seen
+        | a < z and (not (z < a)) and k > 1 => ordered n (k - 1) (seen + 1)
+        | a < z and (not (z < a)) => ordered (n - 1) (n - 1) (seen + 1)
+        | otherwise => 0 - 1
+
+fn :: apart Int Int Int => Int
+      apart n k seen =
+        a = text of n k "a" ""
+        | n == 0 => seen
+        | a == (text of n k "b" "") or a != (text of n k "a" "") => 0 - 1
+        | k > 1 => apart n (k - 1) (seen + 1)
+        | otherwise => apart (n - 1) (n - 1) (seen + 1)
+
+fn :: high Int Int Int => Int
+      high n k seen =
+        | n == 0 => seen
+        | not ((text of n k "z" "") < (text of n k "ñ" "")) => 0 - 1
+        | k > 1 => high n (k - 1) (seen + 1)
+        | otherwise => high (n - 1) (n - 1) (seen + 1)
+
+fn :: prefixes Int Int => Int
+      prefixes n seen =
+        short = text of n 0 "" ""
+        | n == 0 => seen
+        | short < (short + "a") and (not ((short + "a") < short)) and (not (short < short)) => prefixes (n - 1) (seen + 1)
+        | otherwise => 0 - 1
+
+fn :: main => ()
+      main =
+        echo "{ordered 40 40 0} {apart 40 40 0} {high 40 40 0}"
+        echo (prefixes 40 0)
+        echo "{"" < "a"} {"" == ""}"

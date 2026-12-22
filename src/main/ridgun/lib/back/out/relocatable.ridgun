@@ -10,18 +10,20 @@ module :: relocatable
 
 import common.compose
 import common.map
+import common.packed
 import back.gen.object
 
 -- The name that starts at a place of a table of names and ends at the first zero byte after it, or
 -- Nothing when the table ends first.
-fn :: name at [Int] Int => Maybe String
-      name at names pos =  text to zero (list drop names pos) []
+fn :: name at Bytes Int => Maybe String
+      name at names pos =  text to zero names pos []
 
-fn :: text to zero [Int] [String] => Maybe String
-      text to zero [] _ =  Nothing
-      text to zero (b:rest) acc =
-        | b == 0 => Some (str join (list reverse acc) "")
-        | otherwise => text to zero rest ([char from code b] :: acc)
+fn :: text to zero Bytes Int [String] => Maybe String
+      text to zero names i acc =
+        | i >= by_len names => Nothing
+        | otherwise => (byte of names i) ->
+          | 0 => Some (str join (list reverse acc) "")
+          | b => text to zero names (i + 1) ([char from code b] :: acc)
 
 -- ── The ELF64 relocatable file ──
 -- A header of a section of the file: its name, type, flags, place and size in the file, the
@@ -33,7 +35,7 @@ type Kept = KeptAt Int | NotKept
 
 -- The header of a section at a place of the file, named from the table of the names of sections; a
 -- name past that table gives Nothing.
-fn :: elf shdr [Int] [Int] Int => Maybe ElfShdr
+fn :: elf shdr Bytes Bytes Int => Maybe ElfShdr
       elf shdr bs names h =  (name at names (little at bs h 4)) ->
         | Some s => Some (ElfShdr s (little at bs (h + 4) 4) (little at bs (h + 8) 8) (little at bs (h + 24) 8) (little at bs (h + 32) 8) (little at bs (h + 40) 4) (little at bs (h + 44) 4) (little at bs (h + 48) 8))
         | Nothing => Nothing
@@ -44,28 +46,28 @@ type ShdrsRead = ShdrsGot [ElfShdr] | ShdrsFault String
 -- The headers of the sections of the file, each read where the file holds it: a file that is not an
 -- ELF64 relocatable file for x86-64 written least significant byte first, or that ends before what
 -- its header names, is said.
-fn :: elf shdrs [Int] => ShdrsRead
+fn :: elf shdrs Bytes => ShdrsRead
       elf shdrs bs =
-        | list len bs < 64 => ShdrsFault "the runtime is shorter than the header of an ELF64 file"
+        | by_len bs < 64 => ShdrsFault "the runtime is shorter than the header of an ELF64 file"
         | not (elf header holds bs) => ShdrsFault "the runtime is not an ELF64 relocatable file for x86-64"
         | otherwise => elf table of bs (little at bs 40 8) (little at bs 60 2) (little at bs 62 2)
 
-fn :: elf table of [Int] Int Int Int => ShdrsRead
+fn :: elf table of Bytes Int Int Int => ShdrsRead
       elf table of bs table n strs =
-        | table + 64 * n > list len bs => ShdrsFault "the runtime ends before the table of its sections"
+        | table + 64 * n > (by_len bs) => ShdrsFault "the runtime ends before the table of its sections"
         | strs >= n => ShdrsFault "the runtime names a table of section names it does not have"
         | otherwise => elf named bs table n (names held bs (table + 64 * strs))
 
 -- The bytes of the table of names whose header is at a place, or Nothing when the file ends before
 -- them.
-fn :: names held [Int] Int => Maybe [Int]
+fn :: names held Bytes Int => Maybe Bytes
       names held bs h =
         start = little at bs (h + 24) 8
         size = little at bs (h + 32) 8
-        | start + size > list len bs => Nothing
-        | otherwise => Some (list take (list drop bs start) size)
+        | start + size > (by_len bs) => Nothing
+        | otherwise => Some (bytes part bs start size)
 
-fn :: elf named [Int] Int Int (Maybe [Int]) => ShdrsRead
+fn :: elf named Bytes Int Int (Maybe Bytes) => ShdrsRead
       elf named bs table n held =  held ->
         | Some names => (int range 0 n []) fold (acc k => shdr added acc (elf shdr bs names (table + 64 * k))) (ShdrsGot [])
         | Nothing => ShdrsFault "the runtime ends before the table of the names of its sections"
@@ -78,7 +80,7 @@ fn :: shdr added ShdrsRead (Maybe ElfShdr) => ShdrsRead
 
 -- The magic number, 64 bits, least significant byte first, relocatable, x86-64 (read in the first
 -- 64 bytes, which the file holds).
-fn :: elf header holds [Int] => Bool
+fn :: elf header holds Bytes => Bool
       elf header holds bs =  (little at bs 0 4) == 0x464c457f and (little at bs 4 1) == 2 and (little at bs 5 1) == 1 and (little at bs 16 2) == 1 and (little at bs 18 2) == 62
 
 -- The types and flags of sections the reader knows (the ELF specification).
@@ -112,7 +114,7 @@ fn :: exec flag => Int
 -- file offers, and every address of a kept section. A section of a type the link does not know, a
 -- name in a section of zeros the file shares (`COMMON`), and a kind of address the link does not
 -- write are said, never left out.
-fn :: parsed elf object [Int] => ObjectRead
+fn :: parsed elf object Bytes => ObjectRead
       parsed elf object bs =  (elf shdrs bs) ->
         | ShdrsFault fault => ObjectFaults [fault]
         | ShdrsGot hs => (hs fold (acc h => acc :: (range fault bs h)) []) ->
@@ -120,12 +122,12 @@ fn :: parsed elf object [Int] => ObjectRead
           | faults => ObjectFaults faults
 
 -- A section whose bytes the file does not hold: said, so no byte is read past the end of the file.
-fn :: range fault [Int] ElfShdr => [String]
+fn :: range fault Bytes ElfShdr => [String]
       range fault bs h =
-        | (sh_type h) != nobits type and (sh_offset h) + (sh_size h) > list len bs => ["the runtime ends before the bytes of its section '" + (sh_name h) + "'"]
+        | (sh_type h) != nobits type and (sh_offset h) + (sh_size h) > (by_len bs) => ["the runtime ends before the bytes of its section '" + (sh_name h) + "'"]
         | otherwise => []
 
-fn :: elf object of [Int] [ElfShdr] (KeyMap Int Kept) => ObjectRead
+fn :: elf object of Bytes [ElfShdr] (KeyMap Int Kept) => ObjectRead
       elf object of bs hs km =
         secs = (with places hs) fold (acc kh => acc :: (section kept bs (place item kh) (key map get km (place index kh) NotKept))) []
         tables = hs filter (h => (sh_type h) == symtab type)
@@ -153,7 +155,7 @@ fn :: is kept ElfShdr => Bool
 fn :: kind fault ElfShdr => Bool
       kind fault h =  ((sh_flags h) and (alloc flag)) != 0 and not (is kept h) and (sh_type h) != unwind type
 
-fn :: section kept [Int] ElfShdr Kept => [ObjSection]
+fn :: section kept Bytes ElfShdr Kept => [ObjSection]
       section kept bs h sk =  sk ->
         | KeptAt _ => [ObjSection (section kind h) (align at least (sh_align h) 1) (section bytes bs h)]
         | NotKept => []
@@ -165,10 +167,10 @@ fn :: section kind ElfShdr => SecKind
         | ((sh_flags h) and (write flag)) != 0 => DataSec
         | otherwise => ReadOnlySec
 
-fn :: section bytes [Int] ElfShdr => [Int]
+fn :: section bytes Bytes ElfShdr => Bytes
       section bytes bs h =
-        | (sh_type h) == nobits type => []
-        | otherwise => list take (list drop bs (sh_offset h)) (sh_size h)
+        | (sh_type h) == nobits type => bytes zero 0
+        | otherwise => bytes part bs (sh_offset h) (sh_size h)
 
 fn :: align at least Int Int => Int
       align at least a b =
@@ -181,7 +183,7 @@ type ElfSym = es_name: String, es_bind: Int, es_type: Int, es_shndx: Int, es_val
 
 -- Entry k of a table of symbols, named from its table of names; a name past that table gives
 -- Nothing.
-fn :: elf sym [Int] ElfShdr [Int] Int => Maybe ElfSym
+fn :: elf sym Bytes ElfShdr Bytes Int => Maybe ElfSym
       elf sym bs t names k =
         e = (sh_offset t) + 24 * k
         info = little at bs (e + 4) 1
@@ -194,12 +196,12 @@ fn :: sym kept [ElfSym] (Maybe ElfSym) => [ElfSym]
         | Some s => acc :: [s]
         | Nothing => acc
 
-fn :: symbols and relocs [Int] [ElfShdr] (KeyMap Int Kept) ElfShdr [ObjSection] => ObjectRead
+fn :: symbols and relocs Bytes [ElfShdr] (KeyMap Int Kept) ElfShdr [ObjSection] => ObjectRead
       symbols and relocs bs hs km t secs =  (list drop hs (sh_link t)) ->
         | (names:_) => symbols named bs hs km t secs (section bytes bs names)
         | [] => ObjectFaults ["the table of symbols of the runtime names a table of names it does not have"]
 
-fn :: symbols named [Int] [ElfShdr] (KeyMap Int Kept) ElfShdr [ObjSection] [Int] => ObjectRead
+fn :: symbols named Bytes [ElfShdr] (KeyMap Int Kept) ElfShdr [ObjSection] Bytes => ObjectRead
       symbols named bs hs km t secs names =
         found = (int range 0 ((sh_size t) / 24) []) map (k => elf sym bs t names k)
         syms = found fold (acc ms => sym kept acc ms) []
@@ -244,7 +246,7 @@ fn :: reloc fault RelaRead => [String]
         | RelaGot _ => []
         | RelaFault s => [s]
 
-fn :: elf rela [Int] ElfShdr Int [ElfSym] (KeyMap Int Kept) => RelaRead
+fn :: elf rela Bytes ElfShdr Int [ElfSym] (KeyMap Int Kept) => RelaRead
       elf rela bs h k syms km =
         e = (sh_offset h) + 24 * k
         info = little at bs (e + 8) 8

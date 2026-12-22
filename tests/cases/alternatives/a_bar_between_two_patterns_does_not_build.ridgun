@@ -1,0 +1,13 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: `|` between two patterns starts the next option: the message shows the form with `or`
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-build-error: `or` joins patterns with one result, `| 1 or 2 => result`
+
+fn :: small String => Bool
+      small s =  s ->
+        | "<" | "LT" => True
+        | otherwise => False
+
+fn :: main => ()
+      main =  echo (small "<")

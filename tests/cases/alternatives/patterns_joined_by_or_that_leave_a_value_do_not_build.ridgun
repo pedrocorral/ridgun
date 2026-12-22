@@ -1,0 +1,14 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: the check that alternatives take every value reads each pattern joined by `or`
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-build-error: no alternative takes 'Blue'
+
+type Colour = Red | Orange | Blue
+
+fn :: heat Colour => Int
+      heat c =  c ->
+        | Red or Orange => 1
+
+fn :: main => ()
+      main =  echo (heat Red)

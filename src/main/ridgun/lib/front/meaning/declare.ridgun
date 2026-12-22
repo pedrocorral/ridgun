@@ -91,10 +91,10 @@ type Section = section_file: File, section_module: Sym, section_lined: Bool, sec
 type Last = LastNone | LastSig Sym | LastBroken
 
 -- The table being made: the rows by number, the number of the next; each declaration by its key
--- (its kind, its module and its template, `declared key`); the module in hand and the signature in
+-- (its kind, its module and its template, `declared key`); the types of the registry, by their word; the module in hand and the signature in
 -- hand; the diagnostics; the spellings of the marks, by which an operator is a template; the
 -- sections by number, the section in hand, the last made, and the head of the file in hand.
-type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String, rows_sections: KeyMap Int Section, rows_section: Int, rows_head: Int
+type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_types: KeyMap String Sym, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String, rows_sections: KeyMap Int Section, rows_section: Int, rows_head: Int
 
 -- ── The line ──────────────────────────────────────────────────
 
@@ -119,7 +119,7 @@ fn :: item Rows SItem => Rows
 -- ── The table ─────────────────────────────────────────────────
 
 fn :: empty rows => Rows
-      empty rows =  Rows MapEmpty 0 MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty) (key map put MapEmpty 0 (Section (File 0) (Sym 0) False [] [] 0)) 0 0
+      empty rows =  Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty) (key map put MapEmpty 0 (Section (File 0) (Sym 0) False [] [] 0)) 0 0
 
 -- ── Sections ──────────────────────────────────────────────────
 
@@ -215,6 +215,10 @@ fn :: decl keyed Rows String => Maybe Sym
       decl keyed r key =  (text map find (rows_keys r) key) ->
         | Some n => Some (Sym n)
         | Nothing => Nothing
+
+-- A type of the registry by its word.
+fn :: type of word Rows String => Maybe Sym
+      type of word r w =  text map find (rows_types r) w
 
 fn :: keep key Rows String => Rows
       keep key r key =  r with rows_keys = text map put (rows_keys r) key (rows_next r)
@@ -599,7 +603,7 @@ fn :: nowhere => Span
 
 -- A type of the registry: its parameters as the registry writes them, and the spelling of its row.
 fn :: builtin type row Rows String [String] => Rows
-      builtin type row r name params =  add decl (keep key r (declared key "t" (Sym 0) [Word name])) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name) (registry form name)) (rows_section r))
+      builtin type row r name params =  add decl (r with rows_types = text map put (rows_types r) name (Sym (rows_next r))) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name) (registry form name)) (rows_section r))
 
 fn :: builtin typedef Rows TypeRow => Rows
       builtin typedef r (TypeRow name params variants) =
@@ -614,13 +618,13 @@ fn :: builtin variant Rows Sym CtorRow => Rows
 
 -- The constructors of an undeclared built-in type, owned by its row (`undeclared ctors`).
 fn :: undeclared ctor Rows TypeRow => Rows
-      undeclared ctor r (TypeRow name _ variants) =  (decl keyed r (declared key "t" (Sym 0) [Word name])) ->
+      undeclared ctor r (TypeRow name _ variants) =  (type of word r name) ->
         | Some t => variants fold (q v => builtin variant q t v) r
         | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type '{name}'")
 
 -- `True` and `False`: constructors of the primitive type `Bool`.
 fn :: builtin prim ctor Rows PrimCtor => Rows
-      builtin prim ctor r (PrimCtor c _) =  (decl keyed r (declared key "t" (Sym 0) [Word "Bool"])) ->
+      builtin prim ctor r (PrimCtor c _) =  (type of word r "Bool") ->
         | Some t => add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenMember c) (rows_section r))
         | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type Bool")
 

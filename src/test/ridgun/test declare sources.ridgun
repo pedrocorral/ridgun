@@ -36,7 +36,7 @@ fn :: meaning diags String [Loaded] Rows => [Diag]
       meaning diags "3c" loaded r =  diags (scopes of loaded r)
       meaning diags "3d" loaded r =
         s = scopes of loaded r
-        (diags s) :: (diags (signatures of r (value s) (type templates r)))
+        (diags s) :: (diags (signatures of r (value s)))
       meaning diags _ _ _ =  []
 
 fn :: said line String Diag => ()

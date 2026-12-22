@@ -614,6 +614,26 @@ fn :: split at condition [SExpr] [SExpr] SExpr => SExpr (Maybe SExpr)
         | is condition word e and (list len seen) > 0 and (list len es) > 0 => (items row (list reverse seen) (sx_at h), Some (items row es (sx_at h)))
         | otherwise => split at condition es ([e] :: seen) h
 
+-- The head of an alternative as it is read: its patterns, one or more, in the order they are tried,
+-- and its condition, which holds for whichever matched (FR-COMP-038, several patterns for one result).
+fn :: patterns and condition SExpr => [SExpr] (Maybe SExpr)
+      patterns and condition h =  (pattern and condition h) -> (pc => (patterns joined (first of pair pc), second of pair pc))
+
+-- The patterns `or` joins at the level of a row. An `or` with nothing on a side joins none, and stays
+-- in the row to be said where the pattern is read.
+fn :: patterns joined SExpr => [SExpr]
+      patterns joined p =
+        runs = (flat (maybe list (row items p))) fold (acc e => joined onto acc e) [[]]
+        | (list len runs) > 1 and list every runs (r => r != []) => (list reverse runs) map (r => items row r (sx_at p))
+        | otherwise => [p]
+
+-- One more item: after an `or`, a new run starts; any other goes on the last.
+fn :: joined onto [[SExpr]] SExpr => [[SExpr]]
+      joined onto runs e =  (runs, (word spelled e) == Some pattern word) ->
+        | (_, True) => [[]] :: runs
+        | ((r:rest), False) => [r :: [e]] :: rest
+        | ([], False) => [[e]]
+
 -- The word `and`, an operator written as a word (the table of operators); no constructor has it.
 fn :: is condition word SExpr => Bool
       is condition word e =  (word spelled e) ->
@@ -826,7 +846,7 @@ fn :: called value Span Called => NExpr
 
 -- The words a group of patterns binds (those of a clause, of an alternative, of a lambda), the
 -- locals the group sees, those around it and its own, and the place the group stands.
-type Binding = binding_locals: Locals, binding_here: KeyMap String Bool, binding_place: BindPlace
+type Binding = binding_locals: Locals, binding_here: KeyMap String Local, binding_place: BindPlace
 
 -- Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters
 -- of a lambda, the left of `=`, the names of the lines of `||`.
@@ -841,7 +861,9 @@ fn :: place words BindPlace => String
 
 -- What is said of a word that names nothing (`unbindable`), bound at a place.
 fn :: keyword bound String Span BindPlace => Diag
-      keyword bound w at place =  error at ErrSyntax at "" (nothing named w (place words place))
+      keyword bound w at place =
+        | w == pattern word and place == ForPattern => error at ErrSyntax at "" "`or` joins whole patterns of an alternative and stands inside none: write `| Some 1 or Some 2 => result`, not `| Some (1 or 2) => result`; a clause takes one pattern for each parameter (FR-COMP-038)"
+        | otherwise => error at ErrSyntax at "" (nothing named w (place words place))
 
 -- The word `mut` binds: said when it names nothing; true when it names a local.
 fn :: mutable checked String Span => Out Bool
@@ -963,7 +985,7 @@ fn :: word pattern Binding String Span => Out Bound
 fn :: bound word Binding String Span => Out Bound
       bound word b w at =
         | text map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at (PError [])) b)
-        | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (text map put (binding_here b) w True) (binding_place b)))
+        | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (text map put (binding_here b) w (Local (span_from at))) (binding_place b)))
 
 -- A literal of S where a pattern stands: the pattern of that value.
 fn :: literal pattern Span SLiteral => Out NPat

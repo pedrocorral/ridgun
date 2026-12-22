@@ -10,6 +10,7 @@ module :: elf
 
 import common.compose
 import common.target
+import common.packed
 import back.gen.object
 import back.out.link
 
@@ -18,18 +19,17 @@ import back.out.link
 fn :: file head bytes => Int
       file head bytes =  64 + 56 * ((list len load parts) + 1)
 
--- The file of an image: its headers and its bytes, each part loaded at its address with its rights.
+-- The file of an image: its bytes, with the headers written into its head, each part loaded at its address with its rights.
 -- The bytes of a part stand in the file as far from its start as in memory from the first address,
 -- so a page of the file is a page of memory.
-fn :: executable bytes Image => [Int]
+fn :: executable bytes Image => Bytes
       executable bytes img =
         parts = img_parts img
         ident = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         header = ident :: (little bytes 2 2) :: (little bytes 62 2) :: (little bytes 1 4) :: (little bytes (img_entry img) 8) :: (little bytes 64 8) :: (little bytes 0 8) :: (little bytes 0 4) :: (little bytes 64 2) :: (little bytes 56 2) :: (little bytes ((list len parts) + 1) 2) :: (little bytes 64 2) :: (little bytes 0 2) :: (little bytes 0 2)
         loads = parts fold (acc p => acc :: (part header img p)) []
-        said = header :: loads :: (stack header)
-        pad = (int range (list len said) (img_head img) []) map (_ => 0)
-        said :: pad :: (img_bytes img)
+        numbers put (img_bytes img) 0 (header :: loads :: (stack header))
+        img_bytes img
 
 -- The header of a part that is loaded (1).
 fn :: part header Image ImagePart => [Int]

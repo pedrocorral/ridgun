@@ -191,10 +191,10 @@ fn :: main => ()
         stringy = lines ["fn :: main => ()", "      main =", "        a = Tensor[String * 2 * 2] with \"x\"", "        b_ji = a_ij", "        echo b"]
         nogroup = lines ["fn :: main => ()", "      main =", "        g = group u32 []", "        echo g_(0)"]
         foreign = lines ["arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mix a b          =  a_i xor b_i", "        mix a b on arm64 =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))", "", "fn :: main => ()", "      main =  echo (mix (Tensor[U8 * 16] with 3) (Tensor[U8 * 16] with 5))"]
-        e7 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "type HttpConfig in main#513 alias of http.Config" "E325: a local alias of a type of another module is a row of its own"
-        e8 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "ctor HttpConfig in main#513 alias of http.Config" "E325: the constructor of the alias"
+        e7 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "type HttpConfig in main#" "E325: a local alias of a type of another module is a row of its own"
+        e8 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "alias of http.Config section" "E325: the constructor of the alias"
         e9 = clean "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "E336: an alias of the constructor of a record"
-        e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#518 (lit " "E336: the alias takes the two fields of the record"
+        e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#" "E336: the alias takes the two fields of the record"
         e11 = refuses "5" spreadop "two types that must be one: (Int, Int) and Int" "E328: one operand for two parameters"
         e12 = shows "5" spreadok "(call add _ _ (spread (var l0)^7: (Int, Int))^7: (Int, Int))" "E328: a tuple spread over the parameters"
         e13 = shows "5" tolist "(call tensor to list _[U8, Int] (var l0)^9: Tensor[U8 * 2])^8: [Int]" "E343: the elements of a tensor of bytes read as Int; the local read keeps the shape it is known to have where a tensor of any rank is asked (E514)"
@@ -217,7 +217,7 @@ fn :: main => ()
         e30 = shows "4" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "(let l2 (indexed ji (read (var l0)^21@953-954 (kept runs i) (kept runs j))" "E381: a name with letters after a pipe"
         e31 = clean "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "E383: the verifier of N checks each meaning"
         e32 = shows "4" (case text "names/a_name_with_letters_whose_value_is_no_tensor_is_a_name_like_any_other") "(let l1 (call own set _#" "E383: a new value of the word before the underscore is a new local"
-        e33 = refuses "5" (case text "agents/send_to_a_value_that_is_no_agent_does_not_build") "no declaration of this name takes Int, Int and gives _" "narrow: no declaration fits"
+        e33 = refuses "5" (case text "agents/send_to_a_value_that_is_no_agent_does_not_build") "no declaration of this name takes Int, Int" "narrow: no declaration fits"
         e34 = refuses "5" (case text "type-inference/a_function_of_a_letter_to_itself_is_not_one_of_an_int_to_a_text") "no declaration of this name is a value of type (Int => String)" "a name given as a value of no declaration"
         e35 = refuses "5" (case text "tensors/write_every_element_of_a_number_fails") "a value of type Int has no elements" "no elements"
         e36 = refuses "5" (case text "tensors/a_row_written_into_a_value_that_is_no_tensor_does_not_build") "a list is read at one number" "list read"
@@ -236,7 +236,7 @@ fn :: main => ()
         e49 = refuses "5" (case text "tensors/elements_of_a_tensor_parameter_without_element_type_are_not_computed") "the types here do not tell which declaration this name is" "open choice"
         e50 = refuses "5" (case text "agents/agent_state_needs_a_type_that_says_what_the_agent_keeps") "the type of this is not determined: write it" "still waits"
         e51 = refuses "5" (case text "tensors/tensor_with_wrong_value_type_fails") "a value of type Real where one of these types is asked: Int" "in set"
-        e52 = refuses "5" (case text "tensors/int_into_real_tensor_fails") "an index: two types that must be one: Int and Real" "unify"
+        e52 = refuses "5" (case text "tensors/int_into_real_tensor_fails") "the value written: two types that must be one: Int and Real" "unify"
         e53 = refuses "6" (case text "functions/clauses_that_leave_a_value_do_not_build") "the clauses do not take every value: no clause takes the value" "cover: clauses"
         e54 = refuses "6" (case text "alternatives/alternatives_that_leave_a_value_do_not_build") "the alternatives do not take every value: no alternative takes" "cover: alternatives"
         e55 = refuses "6" (case text "alternatives/an_alternative_after_one_that_takes_every_value_does_not_build") "as an alternative that takes every value does" "cover: after a name"

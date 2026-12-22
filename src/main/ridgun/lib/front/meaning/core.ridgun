@@ -86,8 +86,10 @@ type Callee = CallOne Sym | CallAmong [Sym]
 
 type FieldRef = FieldOne Sym | FieldAmong [Sym]
 
--- An arm of a match: a pattern for each value matched, a condition, the result.
-type NArm = narm_pats: [NPat], narm_cond: Maybe NExpr, narm_result: NExpr
+-- An arm of a match: the ways to take it, one or more, tried in their order, each a pattern for each
+-- value matched; a condition, the result. Every way binds the same locals: a name the patterns
+-- joined by `or` give is one local (FR-COMP-038, several patterns for one result).
+type NArm = narm_ways: [[NPat]], narm_cond: Maybe NExpr, narm_result: NExpr
 
 -- A line of `||`: the pattern it binds and its value.
 type NBind = nbind_pat: NPat, nbind_value: NExpr
@@ -459,14 +461,20 @@ fn :: number axes [NAxis] Numbering [NAxis] => [NAxis] Numbering
         ne, af = number node e st
         number axes xs af ([AxisNamed lt ne] :: acc)
 
--- An arm: its patterns, then its condition, then its result.
+-- An arm: the patterns of its ways, then its condition, then its result.
 fn :: number arms [NArm] Numbering [NArm] => [NArm] Numbering
       number arms [] st acc =  (list reverse acc, st)
       number arms ((NArm ps c r):as) st acc =
-        nps, a1 = number pats ps st []
+        nps, a1 = number ways ps st []
         nc, a2 = number cond c a1
         nr, af = number node r a2
         number arms as af ([NArm nps nc nr] :: acc)
+
+fn :: number ways [[NPat]] Numbering [[NPat]] => [[NPat]] Numbering
+      number ways [] st acc =  (list reverse acc, st)
+      number ways (ps:pss) st acc =
+        nps, af = number pats ps st []
+        number ways pss af ([nps] :: acc)
 
 fn :: number cond (Maybe NExpr) Numbering => (Maybe NExpr) Numbering
       number cond (Some c) st =
@@ -487,6 +495,38 @@ fn :: number fields [NField] Numbering [NField] => [NField] Numbering
       number fields ((NField f v):fs) st acc =
         nv, af = number node v st
         number fields fs af ([NField f nv] :: acc)
+
+fn :: pattern kids NPat => [NPat]
+      pattern kids (NPat _ k) =  k ->
+        | PCtor _ ps => ps
+        | PTuple ps => ps
+        | PCons h t => [h, t]
+        | PAs _ p => [p]
+        | PTensor _ _ ps => ps
+        | PWild => []
+        | PBind _ => []
+        | PLit _ => []
+        | PEmpty => []
+        | PError ps => ps
+
+-- A pattern with each local it binds that has another in the table replaced by it.
+fn :: pattern renamed (KeyMap Int Local) NPat => NPat
+      pattern renamed by (NPat at k) =  k ->
+        | PBind l => NPat at (PBind (local renamed by l))
+        | PAs l p => NPat at (PAs (local renamed by l) (pattern renamed by p))
+        | PCtor c ps => NPat at (PCtor c (ps map (p => pattern renamed by p)))
+        | PTuple ps => NPat at (PTuple (ps map (p => pattern renamed by p)))
+        | PCons h t => NPat at (PCons (pattern renamed by h) (pattern renamed by t))
+        | PTensor s ty ps => NPat at (PTensor s ty (ps map (p => pattern renamed by p)))
+        | PError ps => NPat at (PError (ps map (p => pattern renamed by p)))
+        | PWild => NPat at k
+        | PLit _ => NPat at k
+        | PEmpty => NPat at k
+
+fn :: local renamed (KeyMap Int Local) Local => Local
+      local renamed by (Local k) =  (key map find by k) ->
+        | Some l => l
+        | Nothing => Local k
 
 fn :: number pats [NPat] Numbering [NPat] => [NPat] Numbering
       number pats [] st acc =  (list reverse acc, st)

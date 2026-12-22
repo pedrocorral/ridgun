@@ -98,7 +98,7 @@ fn :: words of Rows Signed => WordsHeld
         mutable = mutable types r sd
         tensors = kinds held r sd (k => False) (t => numbers tensor elems t)
         wide = kinds held r sd (k => False) (t => wide part elems t)
-        WordsHeld held elems told defaults mutable tensors wide (row of type r "Region")
+        WordsHeld held elems told defaults mutable tensors wide (type of word r "Region")
 
 fn :: word row Rows [(Type, A)] (String, A) => [(Type, A)]
       word row r acc (w, h) =  (prim of r w) ->

@@ -1,0 +1,126 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/packed.ridgun
+-- Bytes held one after another (07: bytes are built in a tensor of bytes, not in a list with one
+-- `Int` for each): what an object file, a section of it, an image and a module are made of. A part of
+-- some bytes is the same tensor from another place, so none is copied to be read; bytes gathered are
+-- each copied once, into the tensor that holds the whole.
+-- @implements FR-COMP-043, FR-COMP-047
+-- ============================================================
+
+module :: packed
+
+-- `by_len` bytes of a tensor, from its place `by_from`.
+type Bytes = by_held: Tensor[U8], by_from: Int, by_len: Int
+
+-- The bytes of a list, each 0 to 255.
+fn :: bytes of list [Int] => Bytes
+      bytes of list bs =  Bytes (tensor u8 from list bs) 0 (list len bs)
+
+-- The n bytes from a place of others, which hold them.
+fn :: bytes part Bytes Int Int => Bytes
+      bytes part b at n =  Bytes (by_held b) ((by_from b) + at) n
+
+-- n bytes of zero, for what is written into them.
+fn :: bytes zero Int => Bytes
+      bytes zero n =  Bytes (Tensor[U8 * n]) 0 n
+
+-- The byte at a place the bytes reach.
+fn :: byte of Bytes Int => Int
+      byte of b i =  byte held (by_held b) ((by_from b) + i)
+
+fn :: byte held Tensor[U8 * n] Int => Int
+      byte held t i =  t_(i)
+
+-- The number of the n bytes at a place, least significant first; eight bytes wrap as a word does.
+-- Every read is inside a range the reader checked against the length of the bytes first.
+fn :: little at Bytes Int Int => Int
+      little at b pos n =  little held (by_held b) ((by_from b) + pos) (n - 1) 0
+
+fn :: little held Tensor[U8 * n] Int Int Int => Int
+      little held t at k acc =
+        | k < 0 => acc
+        | otherwise => little held t at (k - 1) ((acc shl 8) or t_(at + k))
+
+-- Bytes put into others at a place, which holds them: those written into are changed.
+fn :: bytes put Bytes Int Bytes => ()
+      bytes put into at b =  held copied (by_held b) (by_from b) ((by_from b) + (by_len b)) (by_held into) ((by_from into) + at)
+
+fn :: held copied Tensor[U8 * n] Int Int Tensor[U8 * m] Int => ()
+      held copied t i end into k =
+        | i >= end => ()
+        | otherwise =>
+          into_(k) = t_(i)
+          held copied t (i + 1) end into (k + 1)
+
+-- The bytes of a list put into others at a place.
+fn :: numbers put Bytes Int [Int] => ()
+      numbers put into at bs =  numbers run (by_held into) ((by_from into) + at) bs
+
+fn :: numbers run Tensor[U8 * n] Int [Int] => ()
+      numbers run _ _ [] =  ()
+      numbers run t k (b:bs) =
+        t_(k) = b
+        numbers run t (k + 1) bs
+
+-- Bytes one after another, as one.
+fn :: bytes gathered [Bytes] => Bytes
+      bytes gathered ps =
+        all = bytes zero (ps fold (acc p => acc + (by_len p)) 0)
+        gathered put all 0 ps
+        all
+
+fn :: gathered put Bytes Int [Bytes] => ()
+      gathered put _ _ [] =  ()
+      gathered put all at (p:ps) =
+        bytes put all at p
+        gathered put all (at + (by_len p)) ps
+
+-- The bytes as a tensor that holds them and no other, for a file: the one they lie in when they are
+-- all of it.
+fn :: bytes alone Bytes => Tensor[U8]
+      bytes alone b =  held alone (by_held b) b
+
+fn :: held alone Tensor[U8 * n] Bytes => Tensor[U8]
+      held alone (Tensor[U8 * n] t) b =
+        | n == by_len b => t
+        | otherwise => by_held (bytes gathered [b])
+
+-- The bytes as numbers, in their order.
+fn :: bytes listed Bytes => [Int]
+      bytes listed b =  listed from b ((by_len b) - 1) []
+
+fn :: listed from Bytes Int [Int] => [Int]
+      listed from b i acc =
+        | i < 0 => acc
+        | otherwise => listed from b (i - 1) ([byte of b i] :: acc)
+
+-- ── Bytes kept in a source ──
+-- A source is text, so the bytes a program carries (the runtime, `back/runtime`) are written in it
+-- six bits a character: the character of code 48 + v for the value v, four for three bytes, the first
+-- bits first, in lines of whole fours.
+
+-- The first n bytes the lines hold; the last four may hold one or two more, which are no byte.
+fn :: bytes unpacked Int [String] => Bytes
+      bytes unpacked n lines =
+        all = bytes zero ((lines fold (acc s => acc + (str len s)) 0) / 4 * 3)
+        lines unpacked (by_held all) 0 lines
+        bytes part all 0 n
+
+fn :: lines unpacked Tensor[U8] Int [String] => ()
+      lines unpacked _ _ [] =  ()
+      lines unpacked into at (s:ss) =
+        fours unpacked into at (tensor from str s) 0 (str len s)
+        lines unpacked into (at + (str len s) / 4 * 3) ss
+
+fn :: fours unpacked Tensor[U8 * n] Int Tensor[U8 * m] Int Int => ()
+      fours unpacked into k t i end =
+        | i >= end => ()
+        | otherwise =>
+          a = t_(i) - 48
+          b = t_(i + 1) - 48
+          c = t_(i + 2) - 48
+          d = t_(i + 3) - 48
+          into_(k) = (a shl 2) or (b shr 4)
+          into_(k + 1) = ((b and 15) shl 4) or (c shr 2)
+          into_(k + 2) = ((c and 3) shl 6) or d
+          fours unpacked into (k + 3) t (i + 4) end

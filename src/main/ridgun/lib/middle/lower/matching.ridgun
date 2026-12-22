@@ -21,8 +21,8 @@ import front.check.cover
 import middle.lower.mir
 
 -- One pattern over several values is the pattern of the tuple of those values (as cover reads it).
-fn :: names the values TArm => Bool
-      names the values a =  (tarm_pats a) ->
+fn :: names the values [TPat] => Bool
+      names the values ps =  ps ->
         | (p:[]) => whole pattern p
         | otherwise => False
 
@@ -39,12 +39,12 @@ fn :: whole pattern TPat => Bool
         | TPTensor _ _ => False
         | TPError => False
 
--- ── The locals an arm binds ──
-fn :: arm bindings Catalog Int [MAtom] TArm => [(Int, MAtom)]
-      arm bindings cat n atoms a =
-        pats = (of columns (list len atoms) (tarm_pats a)) map (p => plain pat cat p)
-        whole = (names the values a) ->
-          | True and (list len atoms) > 1 => (tarm_pats a) fold (acc p => acc :: (whole binds p (Var (OfValues n)))) []
+-- ── The locals the patterns of a way bind ──
+fn :: way bindings Catalog Int [MAtom] [TPat] => [(Int, MAtom)]
+      way bindings cat n atoms ps =
+        pats = (of columns (list len atoms) ps) map (p => plain pat cat p)
+        whole = (names the values ps) ->
+          | True and (list len atoms) > 1 => ps fold (acc p => acc :: (whole binds p (Var (OfValues n)))) []
           | True => []
           | False => []
         whole :: (binds of (zipped pats atoms))
@@ -131,8 +131,8 @@ fn :: row of names Row => Bool
 -- and the rows below when it does not.
 fn :: row reached Catalog Row [Row] [MAtom] => Decision
       row reached cat r rest cols =
-        | row_cond r => Guard (row_arm r) (decision of cat rest cols)
-        | otherwise => Leaf (row_arm r)
+        | row_cond r => Guard (row_number r) (decision of cat rest cols)
+        | otherwise => Leaf (row_number r)
 
 fn :: column test Catalog [Row] [MAtom] => Decision
       column test cat rows cols =
@@ -215,5 +215,5 @@ fn :: default of Catalog Grouped Type [MAtom] => Maybe Decision
 
 fn :: tested type [Row] => Type
       tested type rows =  (rows) ->
-        | ((Row (p:_) _ _ _):_) => tp_ty p
+        | ((Row (p:_) _ _ _ _):_) => tp_ty p
         | otherwise => TError

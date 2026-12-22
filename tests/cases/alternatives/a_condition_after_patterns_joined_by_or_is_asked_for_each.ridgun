@@ -1,0 +1,53 @@
+-- @tests TS-COMP-038
+-- aspect: result, context, neighbours
+-- case: a condition after several patterns holds for whichever matched: it is asked of the second with its own names when it does not hold for the first, a condition with `or` and `and` inside it is one condition, and the alternatives below are tried when it holds for none; inside a loop and in alternatives in alternatives
+-- source: FR-COMP-038, "Several patterns for one result", AC 20
+-- expect-output:
+--   yes no no
+--   second first none
+--   5 3 0 3
+--   low high low none
+--   522
+
+type Pair = Pair Int Int
+
+fn :: strict below String Bool => String
+      strict below op strict =  op ->
+        | "<" or "LT" and strict => "yes"
+        | otherwise => "no"
+
+fn :: which Pair => String
+      which p =  p ->
+        | Pair 1 n or Pair n 1 and n > 10 and (n < 20 or n == 50) => tell n p
+        | otherwise => "none"
+
+fn :: tell Int Pair => String
+      tell n (Pair a _) =
+        | a == n => "second"
+        | otherwise => "first"
+
+fn :: large Int Int => Int
+      large x y =  (x, y) ->
+        | (n, 9) or (9, n) or (3, n) and n > 2 => n
+        | otherwise => 0
+
+fn :: nested Int Int => String
+      nested x y =  x ->
+        | 1 or 2 and (y -> | 1 or 2 => True | otherwise => False) => "low"
+        | 1 or 3 and (y -> | 8 or 9 => True | otherwise => False) => "high"
+        | 2 or 4 => "low"
+        | otherwise => "none"
+
+fn :: summed Int Int => Int
+      summed n acc =  (n, n % 3) ->
+        | (0, _) => acc
+        | (k, 0) or (k, 1) and k % 2 == 0 => summed (n - 1) (acc + k)
+        | otherwise => summed (n - 1) acc
+
+fn :: main => ()
+      main =
+        echo (strict below "LT" True) (strict below "LT" False) (strict below "GT" True)
+        echo (which (Pair 12 1)) (which (Pair 1 50)) (which (Pair 1 30))
+        echo (large 5 9) (large 9 3) (large 3 2) (large 3 9)
+        echo (nested 1 2) (nested 1 9) (nested 4 0) (nested 3 1)
+        echo (summed 55 0)

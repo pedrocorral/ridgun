@@ -94,7 +94,13 @@ fn :: dns Rows [NExpr] [String] => [String]
 
 fn :: darms Rows [NArm] [String] => [String]
       darms _ [] acc =  acc
-      darms t ((NArm ps c r):arms) acc =  darms t arms ([")"] :: (dn t r ([" => "] :: (dcond t c (dps t ps ([" (arm"] :: acc))))))
+      darms t ((NArm ways c r):arms) acc =  darms t arms ([")"] :: (dn t r ([" => "] :: (dcond t c (dways t ways ([" (arm"] :: acc))))))
+
+-- The ways to take an arm, `or` between two.
+fn :: dways Rows [[NPat]] [String] => [String]
+      dways _ [] acc =  acc
+      dways t (ps:[]) acc =  dps t ps acc
+      dways t (ps:others) acc =  dways t others ([" or"] :: (dps t ps acc))
 
 fn :: dcond Rows (Maybe NExpr) [String] => [String]
       dcond _ Nothing acc =  acc

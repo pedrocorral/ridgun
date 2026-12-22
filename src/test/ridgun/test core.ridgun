@@ -113,7 +113,7 @@ fn :: found row (Maybe Decl) => String
 
 fn :: kids checks => Int
       kids checks =
-        m = nx 0 (NMatch [one 1] [NArm [pat PWild] (Some (one 2)) (one 3), NArm [pat PWild] Nothing (one 4)])
+        m = nx 0 (NMatch [one 1] [NArm [[pat PWild]] (Some (one 2)) (one 3), NArm [[pat PWild]] Nothing (one 4)])
         p = nx 0 (NPar [NBind (pat PWild) (one 1), NBind (pat PWild) (one 2)] (one 3))
         r = nx 0 (NUpdate (one 1) [NField (FieldOne (Sym 0)) (one 2), NField (FieldOne (Sym 0)) (one 3)])
         q = nx 0 (NFieldSet (one 1) (FieldOne (Sym 0)) (one 2))
@@ -133,27 +133,36 @@ fn :: verify checks => Int
         e = same texts (faults of (fn of [] 0 (nx 0 (NCall (CallOne (Sym 9)) [])))) ["symbol 9 is not a row of the table"] "a call of no row"
         f = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one 0])))) ["node number 0 is given twice"] "a node number twice"
         g = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one 5])))) ["the node numbers are not 0 to n - 1: the greatest is 5, with 2 nodes"] "numbers that are not dense"
-        h = same texts (faults of (fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [pat (PBind (Local 1))] Nothing (var 2 1), NArm [pat PWild] Nothing (var 3 1)])))) ["local 1 is used where no binding of it reaches"] "the local of an arm in the next arm"
+        h = same texts (faults of (fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [[pat (PBind (Local 1))]] Nothing (var 2 1), NArm [[pat PWild]] Nothing (var 3 1)])))) ["local 1 is used where no binding of it reaches"] "the local of an arm in the next arm"
         i = same texts (faults of (fn of [] 2 (nx 0 (NThen (nx 1 (NLet (pat (PBind (Local 1))) (one 2) (var 3 1))) (var 4 1))))) ["local 1 is used where no binding of it reaches"] "a local after its let"
         j = same texts (faults of (fn of [] 3 (nx 0 (NPar [NBind (pat (PBind (Local 1))) (var 1 2), NBind (pat (PBind (Local 2))) (one 2)] (var 3 1))))) [] "the `||` lines joined by their data"
         k = same texts (faults of (fn of [] 2 (nx 0 (NThen (nx 1 (NLambda [pat (PBind (Local 1))] (var 2 1))) (var 3 1))))) ["local 1 is used where no binding of it reaches"] "a parameter of a lambda outside it"
-        l = same texts (faults of (fn of [] 2 (nx 0 (NMatch [one 1] [NArm [pat (PCtor (CallOne (Sym 9)) [pat (PBind (Local 1))])] Nothing (var 2 1)])))) ["symbol 9 is not a row of the table"] "a constructor of no row in a pattern"
-        a + b + c + d + e + f + g + h + i + j + k + l
+        l = same texts (faults of (fn of [] 2 (nx 0 (NMatch [one 1] [NArm [[pat (PCtor (CallOne (Sym 9)) [pat (PBind (Local 1))])]] Nothing (var 2 1)])))) ["symbol 9 is not a row of the table"] "a constructor of no row in a pattern"
+        m = same texts (faults of (two ways [pat (PBind (Local 1))] [pat (PAs (Local 1) (pat PWild))])) [] "an arm of two ways that bind the same local"
+        n = same texts (faults of (two ways [pat (PBind (Local 1))] [pat PWild])) ["two patterns of one arm do not bind the same locals"] "a way that binds less than the first"
+        o = same texts (faults of (two ways [pat (PBind (Local 1))] [pat (PBind (Local 0))])) ["local 0 is bound twice in the function", "two patterns of one arm do not bind the same locals"] "a way that binds a local of outside"
+        q = same texts (faults of (fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [] Nothing (var 2 0)])))) ["an arm has no pattern"] "an arm with no way to take it"
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q
+
+-- A function whose match has one arm of two ways, its result the local 1.
+fn :: two ways [NPat] [NPat] => NFn
+      two ways ps qs =  fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [ps, qs] Nothing (var 2 1)]))
 
 fn :: dump checks => Int
       dump checks =
         f = fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 1))) (var 1 0) (nx 2 (NCall (CallOne (Sym 0)) [var 3 1, one 4]))))
-        g = fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [pat (PCtor (CallAmong [Sym 0, Sym 1]) [pat (PBind (Local 1))])] (Some (var 2 1)) (nx 3 (NLit (LitText "x")))]))
+        g = fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [[pat (PCtor (CallAmong [Sym 0, Sym 1]) [pat (PBind (Local 1))])]] (Some (var 2 1)) (nx 3 (NLit (LitText "x")))]))
         a = same text (function text table f) "fn add _ to _#0 (l0) locals 2 = (let l1 (var l0)^1@1-2 (call add _ to _#0 (var l1)^3@3-4 (lit 1)^4@4-5)^2@2-3)^0@0-1" "a let and a call"
         b = same text (function text table g) "fn add _ to _#0 (l0) locals 2 = (match [ (var l0)^1@1-2] (arm (<add _ to _#0 | Some _#1> l1) if (var l1)^2@2-3 => (lit \"x\")^3@3-4))^0@0-1" "a match, a shared name, a condition"
-        a + b
+        c = same text (function text table (two ways [pat (PBind (Local 1))] [pat (PAs (Local 1) (pat PWild))])) "fn add _ to _#0 (l0) locals 2 = (match [ (var l0)^1@1-2] (arm l1 or l1@_ => (var l1)^2@2-3))^0@0-1" "an arm of two ways"
+        a + b + c
 
 fn :: numbering checks => Int
       numbering checks =
         f = number locals (fn of [Local 900, Local 700] 0 (nz 0 (NLet (pat (PBind (Local 50))) (nz 1 (NVar (Local 900))) (nz 2 (NCall (CallOne (Sym 0)) [nz 3 (NVar (Local 50)), nz 4 (NVar (Local 700))])))))
         g = number locals (fn of [Local 30] 0 (nz 0 (NApply (nz 1 (NLambda [pat (PBind (Local 8))] (nz 2 (NTuple [nz 3 (NVar (Local 8)), nz 4 (NVar (Local 30))])))) [nz 5 (NVar (Local 30))])))
         good = fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 1))) (var 1 0) (nx 2 (NCall (CallOne (Sym 0)) [var 3 1, one 4]))))
-        c = number locals (function of clauses (Sym 0) [] [NArm [] Nothing (nz 9 (NLit (LitInt 1)))] (Span (File 1) 0 9))
+        c = number locals (function of clauses (Sym 0) [] [NArm [[]] Nothing (nz 9 (NLit (LitInt 1)))] (Span (File 1) 0 9))
         u = number locals (fn of [] 0 (nz 0 (NVar (Local 40))))
         a = same text (function text table f) "fn add _ to _#0 (l0 l1) locals 3 = (let l2 (var l0)^1@1-2 (call add _ to _#0 (var l2)^3@3-4 (var l1)^4@4-5)^2@2-3)^0@0-1" "the parameters first, then the locals in the order of the walk; the nodes 0 to m - 1"
         b = same texts (faults of f) [] "a function numbered is right for the verifier"
@@ -175,7 +184,7 @@ fn :: tensor checks => Int
         d = same texts (faults of f) [] "a right read and write"
         e = same texts (faults of (fn of [] 1 (nx 0 (NRead (one 1) [AxisAt (var 2 0)])))) ["local 0 is used where no binding of it reaches"] "a local of no binding in an axis is said"
         h = same text (function text table g) "fn add _ to _#0 (l0) locals 1 = (read (var l0)^1@1-2 (var l0)^2@2-3 (kept runs i range (var l0)^3@3-4 (lit 9)^4@4-5))^0@0-1" "the locals of an axis numbered in the walk, its letter kept, its range numbered"
-        z = fn of [Local 0] 1 (nx 0 (NMatch [var 1 0] [NArm [NPat (Span (File 1) 2 3) (PAs (Local 5) (NPat (Span (File 1) 3 4) (PTensor (Sym 0) (TCon (Sym 0) []) [NPat (Span (File 1) 4 5) (PBind (Local 7)), NPat (Span (File 1) 5 6) PWild, NPat (Span (File 1) 6 7) (PLit (LitInt 4))])))] Nothing (nx 2 (NTensor (TensorZeros (Sym 0) (TCon (Sym 0) [])) [var 3 7, one 4]))]))
+        z = fn of [Local 0] 1 (nx 0 (NMatch [var 1 0] [NArm [[NPat (Span (File 1) 2 3) (PAs (Local 5) (NPat (Span (File 1) 3 4) (PTensor (Sym 0) (TCon (Sym 0) []) [NPat (Span (File 1) 4 5) (PBind (Local 7)), NPat (Span (File 1) 5 6) PWild, NPat (Span (File 1) 6 7) (PLit (LitInt 4))])))]] Nothing (nx 2 (NTensor (TensorZeros (Sym 0) (TCon (Sym 0) [])) [var 3 7, one 4]))]))
         m = same text (function text table (number locals z)) "fn add _ to _#0 (l0) locals 3 = (match [ (var l0)^1@1-2] (arm l1@(shape add _ to _#0[add _ to _#0] l2 _ 4) => (tensor zeros add _ to _#0[add _ to _#0] (var l2)^3@3-4 (lit 1)^4@4-5)^2@2-3))^0@0-1" "a shape pattern and a tensor made: the tensor and its element, a pattern or a value for each size; the locals of the sizes numbered in the walk"
         q = same texts (faults of (number locals z)) [] "the locals a shape pattern binds reach its arm"
         a + b + c + d + e + h + m + q

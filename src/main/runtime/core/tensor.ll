@@ -15,6 +15,7 @@
 ; are borrowed.
 ; ============================================================
 
+declare i1 @rg_bytes_eq(i64, i64, i64)
 declare i64 @rg_block(i64)
 declare i64 @rg_parts_n(i64)
 declare i64 @rg_rc_dec(i64)
@@ -249,7 +250,7 @@ sizes:
   %sa = call i64 @rg_t_dims(i64 %a)
   %sb = call i64 @rg_t_dims(i64 %b)
   %sn = shl i64 %ra, 3
-  %seq = call i1 @rg_bytes_equal(i64 %sa, i64 %sb, i64 %sn)
+  %seq = call i1 @rg_bytes_eq(i64 %sa, i64 %sb, i64 %sn)
   br i1 %seq, label %data, label %no
 data:
   %n = call i64 @rg_t_len(i64 %a)
@@ -257,48 +258,8 @@ data:
   %bytes = shl i64 %n, %lg
   %da = call i64 @rg_t_data(i64 %a)
   %db = call i64 @rg_t_data(i64 %b)
-  %eq = call i1 @rg_bytes_equal(i64 %da, i64 %db, i64 %bytes)
+  %eq = call i1 @rg_bytes_eq(i64 %da, i64 %db, i64 %bytes)
   ret i1 %eq
-no:
-  ret i1 false
-}
-
-; Whether the n bytes at a and at b are the same.
-define internal i1 @rg_bytes_equal(i64 %a, i64 %b, i64 %n) {
-entry:
-  %words = lshr i64 %n, 3
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %more = icmp ult i64 %i, %words
-  br i1 %more, label %word, label %tail
-word:
-  %va = call i64 @rg_word_at(i64 %a, i64 %i)
-  %vb = call i64 @rg_word_at(i64 %b, i64 %i)
-  %e = icmp eq i64 %va, %vb
-  br i1 %e, label %next, label %no
-next:
-  %i1 = add i64 %i, 1
-  br label %loop
-tail:
-  %from = shl i64 %words, 3
-  br label %bytes
-bytes:
-  %j = phi i64 [ %from, %tail ], [ %j1, %same ]
-  %jm = icmp ult i64 %j, %n
-  br i1 %jm, label %byte, label %yes
-byte:
-  %pa = add i64 %a, %j
-  %pb = add i64 %b, %j
-  %ba = call i64 @rg_ldb(i64 %pa)
-  %bb = call i64 @rg_ldb(i64 %pb)
-  %be = icmp eq i64 %ba, %bb
-  br i1 %be, label %same, label %no
-same:
-  %j1 = add i64 %j, 1
-  br label %bytes
-yes:
-  ret i1 true
 no:
   ret i1 false
 }

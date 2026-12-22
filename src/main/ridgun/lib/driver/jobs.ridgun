@@ -15,6 +15,7 @@ import common.map
 import common.compose
 import common.names
 import back.runtime.entries
+import common.packed
 import back.runtime.x86rt
 import common.target
 
@@ -256,7 +257,7 @@ fn :: linked Toolchain String [String] String => Int
         lds = dir + "/link.lds"
         rt = dir + "/runtime.o"
         write file lds linker script -> ()
-        write bytes rt (rt object bytes) -> ()
+        write bytes rt (bytes alone (rt object bytes)) -> ()
         run tools [(tc_ld tc, ["-T", lds] :: objs :: [rt, "-o", out])]
 
 -- The script: the parts of an executable (`load parts`), each with its rights and from a page of

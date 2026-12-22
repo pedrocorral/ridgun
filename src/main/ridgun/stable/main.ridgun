@@ -554,21 +554,18 @@ op :: is test filename String => Bool
       is test filename name   =
         (is source file name) and ((str starts with name "test_") or (str starts with name "test "))
 
-op :: append test file if match String String to [String] => [String]
-      append test file if match name   full   to rest =
-        | (is file full) and (is test filename name) => [full] :: rest
-        | otherwise => rest
-
-op :: collect test files in String entries [String] => [String]
-      collect test files in _      entries []       =  []
-      collect test files in dir    entries (e:es)   =
-        full = dir + "/" + e
-        append test file if match e full to (collect test files in dir entries es)
-
+-- The files of the tests in a folder and in every folder below it: those whose name says they are a
+-- test. The folders and files of one folder are taken in the order of their names.
 op :: test files in String => [String]
       test files in dir =
         | not (is dir dir) => []
-        | otherwise => collect test files in dir entries (list sort texts (list dir dir))
+        | otherwise => (list sort texts (list dir dir)) fold (acc e => acc :: (test files at (dir + "/" + e) e)) []
+
+op :: test files at String String => [String]
+      test files at full name =
+        | is dir full => test files in full
+        | is test filename name => [full]
+        | otherwise => []
 
 fn :: log section String => ()
       log section title  =  echo "=== {title} ==="

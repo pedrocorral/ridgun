@@ -177,6 +177,15 @@ EOF
 rm -rf target
 timeout 300 stable test 2>&1 | plain > t.txt
 if grep -q "Passed 1/1" t.txt && [ -d out ] && [ ! -e target ]; then ok "the test binaries go to the target dir of build.ridgun"; else bad "stable test did not use the target dir of build.ridgun"; tail -4 t.txt; ls -a; fi
+# context, neighbours: the tests of folders below the test folder run too, two of one name each with
+# its own result; a file whose name is no test's is not run
+mkdir -p src/test/ridgun/crypto/hash src/test/ridgun/net
+printf 'fn :: main => ()\n      main =  echo "one of crypto"\n' > "src/test/ridgun/crypto/hash/test same.ridgun"
+printf 'fn :: main => ()\n      main =  echo "one of net"\n' > "src/test/ridgun/net/test same.ridgun"
+printf 'fn :: main => ()\n      main =  sys exit 1\n' > src/test/ridgun/net/helper.ridgun
+timeout 300 stable test 2>&1 | plain > t5.txt
+if grep -q "Passed 3/3" t5.txt && grep -q "one of crypto" t5.txt && grep -q "one of net" t5.txt; then ok "the tests of every folder below the test folder run"; else bad "a test in a folder below the test folder did not run"; tail -8 t5.txt; fi
+rm -rf src/test/ridgun/crypto src/test/ridgun/net
 timeout 120 stable info 2>&1 | plain > info.txt
 if grep -q "Project Name : other" info.txt && grep -q "Target Dir   : out/" info.txt; then ok "a build.ridgun with idem headers is read"; else bad "a build.ridgun with idem headers was not read"; cat info.txt; fi
 # `stable add` takes a package of omni.lock: a library file here
