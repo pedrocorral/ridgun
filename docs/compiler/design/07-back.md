@@ -42,16 +42,22 @@ has the shape its type writes, and every read and write of it follows from that.
   copy that the requirement forbids. Why the sizes lie in the tensor and not in a vector of their
   own: one block less for each tensor and one load less for each size.
 
-**A block says which of its parts are reals** (2026-12-22, with 03 section 7). The parts of a
-constructor value, of a record and of a function value that are reals lie after its other parts,
-each the 64 bits of its number, and the header holds how many they are. The header gives
-that number 12 bits and the number of the constructor 20: a block of more than 4 095 reals, or
-a program of more than 1 048 576 constructors, does not build, with a message that says so. Every function of the
-runtime that walks the parts of a block whose type it does not know (letting a value go, the
-copy, the comparison, the text of a value, the hand-over to another thread) reads that number:
-it counts and follows the parts before, and takes the reals as numbers, compared and written as
-reals and never followed. `common/repr` holds the place of that number in the header, and the
-runtime reads it from the generated file like every other number.
+**The constructor says which of its parts are reals** (2026-12-22, with 03 section 7; written
+again the same day). Which parts of a constructor value or of a record are reals is a fact of
+the constructor, the same for every value of it, so it has one home: the constant data of the
+constructor, which every block of it already points to (where the text of its name is). That
+data holds the name and, for each part in the order the program declares them, whether it is a
+real. The parts of a block lie in that declared order; the header of a block does not change,
+and no block grows.
+Every function of the runtime that walks the parts of a block whose type it does not know
+(letting a value go, the copy, the comparison, the order of two values, the text of a value,
+the hand-over to another thread) reads that data: a part that is a real is taken as a number,
+compared and written as a real and never followed. A constructor with no real says so in one
+word, and its blocks are walked as today.
+Not chosen: the reals after the other parts with their count in the header (the first text
+here). It writes on every block a fact of the constructor, takes bits of the header and so
+puts two new limits on programs, and loses the declared order, which the text and the order of
+a value need: a second table would then undo the first.
 In L a real is a word. The rows of the selection table for the arithmetic of reals are the ones
 a `Loop` over reals already uses: there is one set of them, inside a loop and outside. Which
 register holds a real is the choice of the generator.

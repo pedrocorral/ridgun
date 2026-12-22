@@ -180,13 +180,14 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   heap for one. `MType` gets a third kind beside "a word" and "a counted value": "a real", 64
   bits that are a number and nothing else, never counted and never asked what they are.
   - As its 64 bits: a variable; a parameter and the result of a function called by its name; a
-    part of a constructor value or of a record whose type is written `Real`; a variable that a
-    function value captures; an element of a tensor of reals, as before.
+    part of a constructor value or of a record whose type is written `Real`; an element of a
+    tensor of reals, as before.
   - In a number block, as before: a place whose type is a variable of the function or of the
-    type (`A`); an element of a list; a part of a tuple; an argument and the result of a
-    function called as a value. The code at these places does not know the type and reads the
-    word to learn what it holds. The list and the tuple are limits, said here so that they are
-    not silent.
+    type (`A`); an element of a list; a part of a tuple; a variable that a function value
+    captures; an argument and the result of a function called as a value. The code at these places does not know the type and reads the
+    word to learn what it holds. The list, the tuple and the captured variable are limits, said
+    here so that they are not silent. (A captured real costs one block when the function value
+    is made, not one for each operation; a function value that is opened costs none.)
   - Stage 7 writes each crossing, and nothing else does: the row `real held` (the 64 bits into
     a new number block) where a real goes to a place of the second kind, the row `real read`
     where it comes back. A function whose signature holds `Real` and that is given as a value
