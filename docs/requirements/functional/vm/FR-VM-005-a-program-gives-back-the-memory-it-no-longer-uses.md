@@ -39,11 +39,15 @@ resident memory goes down); the addresses may stay the program's.
    thread, and by the time a thread waits with nothing to do.
 3. **When it is given back.** At two moments, and at no other:
    - **At the end of a period of work.** A *period* of a thread ends when it has asked for as
-     many bytes as it held when the period began. A region that held no live block at any moment
+     many bytes as it held when the period began, or when its waits since the period began add
+     up to the grace, whichever comes first. A region that held no live block at any moment
      of a period goes back at its end. So a loop that makes and drops the same memory at each
      round gives nothing back and takes no page twice: every region is used in every period. And
      a thread that has passed a peak and goes on with smaller work gives back, one period later,
-     the regions that work no longer reaches.
+     the regions that work no longer reaches. So does a thread that, after a peak, gets a small
+     piece of work every few milliseconds: its waits add up, the period ends, and what the small
+     work does not reach goes back, though no single wait reaches the grace and the bytes it
+     asks for would take hours to reach the peak.
    - **When a thread has waited with no work for the *grace*.** A thread about to wait (for a
      message, a lock, a time, an input) that holds unused memory above one chunk puts a limit of
      100 ms on that wait. If work comes before the limit, nothing goes back. If none comes, its
@@ -63,7 +67,9 @@ resident memory goes down); the addresses may stay the program's.
    So an agent that sleeps does not hold the answers its callers have dropped. Two things never
    happen: no thread is woken for memory, and no thread gives back memory that another thread
    can reach. Small blocks freed for a thread that sleeps stay in its runs until it has next
-   worked and waited; that is said here so that it is no silent limit.
+   worked and waited. Small blocks freed for a thread that has ended stay with its record until
+   the record serves a new thread; there are as many records as the most threads alive at one
+   time. Both are said here so that they are no silent limit.
 5. **The quick way does not change.** Taking and freeing a block from the lists of a thread makes
    no call of the system and reads no clock. A program whose live memory stays level makes no call
    of the system for memory once it has reached that level, whatever it allocates and frees.
@@ -107,14 +113,20 @@ resident memory goes down); the addresses may stay the program's.
 - **AC-12 (after a peak, no wait).** Given one thread that makes and drops 1 GB once and then, with
   no wait, makes and drops blocks of 1 MiB until it has asked for 4 GB more, then its resident
   memory at the end is at most what it was before the peak plus two chunks.
+- **AC-13 (small work after a peak).** Given an agent that answers one request that needs 1 GB,
+  and then one that needs 1 KB every 50 ms, when its resident memory is read one second after
+  the large one, then it is at most what it was before the large one plus one chunk; and from
+  then on it makes no call of the system for memory.
 - **AC-8 (same results).** Every group of the gate gives the outputs it gave.
 - **AC-9 (WebAssembly).** The cases run on wasm32 with the outputs of today; no bound on memory is
   asked there.
 
 ## Constraints
 - No thread of its own for this, and no timer of its own: a program with one thread stays a
-  program with one thread. The only time used is the limit of a wait the thread makes anyway.
-  Nothing on the quick way reads a clock.
+  program with one thread. The only time used is that of the waits a thread makes anyway: the
+  limit put on one, and how long each lasted, read when the wait begins and when it ends, and
+  only by a thread that holds unused memory above one chunk. Nothing on the quick way reads a
+  clock.
 - The heap of a thread stays without a lock (FR-COMP-047 point 15).
 - No number in the code without its reason beside it; the two numbers here (one chunk, the grace
   of 100 ms) are in one place, each with its measure.
@@ -145,3 +157,4 @@ resident memory goes down); the addresses may stay the program's.
   AC-1 reads after the grace; AC-7 asks for no call after the second time; AC-10, AC-11 and AC-12
   added. By the requirements session: the header of this requirement says its bounds are changed
   by their measure.
+- 2026-12-22 (later): a period also ends when the waits of the thread add up to the grace (a thread with small work every few milliseconds after a peak gave nothing back: found in the build, reported by the executor); the limit of small blocks freed for a thread that has ended is said in point 4; AC-13.
