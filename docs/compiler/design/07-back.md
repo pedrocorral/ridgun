@@ -37,6 +37,18 @@ has the shape its type writes, and every read and write of it follows from that.
   copy that the requirement forbids. Why the sizes lie in the tensor and not in a vector of their
   own: one block less for each tensor and one load less for each size.
 
+**A block says which of its parts are reals** (2026-12-22, with 03 section 7). The parts of a
+constructor value, of a record and of a function value that are reals lie after its other parts,
+each the 64 bits of its number, and the header holds how many they are. Every function of the
+runtime that walks the parts of a block whose type it does not know (letting a value go, the
+copy, the comparison, the text of a value, the hand-over to another thread) reads that number:
+it counts and follows the parts before, and takes the reals as numbers, compared and written as
+reals and never followed. `common/repr` holds the place of that number in the header, and the
+runtime reads it from the generated file like every other number.
+In L a real is a word. The rows of the selection table for the arithmetic of reals are the ones
+a `Loop` over reals already uses: there is one set of them, inside a loop and outside. Which
+register holds a real is the choice of the generator.
+
 ## The runtime interface (`back/runtime/entries`)
 One table, one row for each entry of the runtime:
 `name | operands: [Kind] | result: Maybe Kind | may wait | may allocate | fresh`, with `Kind = Word | Ptr |

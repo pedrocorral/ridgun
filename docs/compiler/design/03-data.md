@@ -173,6 +173,30 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   variable of the function; that row alone asks at run time. `MType` says how a value lies and
   whether it counts, never which operation a row is (FINDINGS E619: one row for every counted
   value made each `+`, `==` and `<` on texts and on Reals ask what its operands were).
+- A `Real` is the 64 bits of its number wherever the build knows that the type is `Real` (the
+  owner, 2026-12-22: in a register, for 1.2.0; the method is the design session's). Before, every
+  real outside a loop of tensors was a block of the heap, and each operation on reals asked the
+  heap for one. `MType` gets a third kind beside "a word" and "a counted value": "a real", 64
+  bits that are a number and nothing else, never counted and never asked what they are.
+  - As its 64 bits: a variable; a parameter and the result of a function called by its name; a
+    part of a constructor value or of a record whose type is written `Real`; a variable that a
+    function value captures; an element of a tensor of reals, as before.
+  - In a number block, as before: a place whose type is a variable of the function or of the
+    type (`A`); an element of a list; a part of a tuple; an argument and the result of a
+    function called as a value. The code at these places does not know the type and reads the
+    word to learn what it holds. The list and the tuple are limits, said here so that they are
+    not silent.
+  - Stage 7 writes each crossing, and nothing else does: the row `real held` (the 64 bits into
+    a new number block) where a real goes to a place of the second kind, the row `real read`
+    where it comes back. A function whose signature holds `Real` and that is given as a value
+    gets one more entry, which takes and gives values and calls the first; it is made once for
+    the function, where it is first given as a value.
+  - Stage 8 removes a `real read` of a `real held`, and the block with it: a call that is
+    opened leaves such pairs, and then no block is made.
+  - The verifier of M refuses a real given where a value is asked, and a value given where a
+    real is asked. A crossing left out is an internal error with its place, never a number read
+    as an address (law 5).
+  - Why this way and not another: 17 section 8.
 - Memory operations exist only here and are written by one pass (`middle/opt/own`).
 
 ## 8. L — machine words (`back/lir/lir`)

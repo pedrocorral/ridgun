@@ -4,7 +4,7 @@ title: Memory is managed without a collector — freed at the last use, counted 
 status: implemented
 priority: must
 created: 2026-10-19
-updated: 2026-12-13
+updated: 2026-12-22
 depends_on: []
 related:
   - ADR-0048
@@ -22,7 +22,10 @@ what follows, and the traces of AC2 are unchanged (ADR-0048 point 7).
 `ridgunc` SHALL manage the memory of every program with no tracing collector. When each value is
 freed is fixed by the program, and is the same in every run.
 1. **What is counted.** `Int`, `Real`, `Bool` and `()` are words: they have no count and are never
-   freed. A list, a tuple, a record or constructor value, a tensor and a text are heap values; each
+   freed. A `Real` is the 64 bits of its number, held in a register like an `Int`: an operation on
+   reals asks the heap for nothing. Only where the code does not know the type of what it holds
+   (an element of a list, a part of a tuple, a place of a type variable) is a `Real` kept in a
+   block there, as an `Int` too large for a word is. A list, a tuple, a record or constructor value, a tensor and a text are heap values; each
    has one count of its holders.
 2. **`RMM1`: when the flow is known, no count is touched.** A heap value held by one name is freed
    right after the last use of that name, on every path. A value that is returned is moved to the
@@ -78,3 +81,8 @@ Each of the two values is freed once, at the earliest point where no live name h
   suite passes with 0 errors.
 - AC4: every case that reports live blocks at its end reports none it did not keep on purpose
   (point 8), and the cases of FR-COMP-011 keep their bounds of memory.
+- AC5 (reals ask the heap for nothing; the owner, 2026-12-22, for 1.2.0): given a function that
+  computes with reals held in variables, in parameters and in the parts of a record, a million
+  times, with no list, no tuple and no type variable, when the blocks asked of the heap are
+  counted, then there are none. Not met by the compiler of 2026-12-22, nor by the one before the
+  rewrite: every such operation made a block.
