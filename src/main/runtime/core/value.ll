@@ -330,9 +330,41 @@ done:
   ret i64 0
 }
 
+; The last holder of a value of a constructor with reals let it go: each of its parts that is no real
+; is dropped, and it is freed. It is apart, so a block with no real pays none of its registers.
+define internal i64 @rg_drop_marked(i64 %v) noinline {
+entry:
+  %a = sub i64 %v, 8
+  %marks = call i64 @rg_marks(i64 %v)
+  %n = call i64 @rg_parts_n(i64 %v)
+  %base = call i64 @rg_parts_at(i64 %v)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %body, label %free
+body:
+  %real = call i1 @rg_marked(i64 %marks, i64 %i)
+  br i1 %real, label %next, label %drop
+drop:
+  %off = shl i64 %i, 3
+  %pa = add i64 %base, %off
+  %pv = call i64 @rg_ld(i64 %pa)
+  %pd = call i64 @rg_drop(i64 %pv)
+  br label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+free:
+  call void @rg_free(i64 %a)
+  call void @rg_live_add(i64 -1)
+  ret i64 0
+}
+
 ; The last holder of a value let it go: what it holds is dropped, and it is freed. A tuple, a
-; constructor and a function value let go each of their parts (their header says how many) that is
-; no real (`rg_marks`).
+; constructor and a function value let go each of their parts (their header says how many). Only a
+; constructor may hold a real in its 64 bits, which is no value to let go: its form says so in one
+; word (common/repr), asked once for the block; with none its parts are let go as those of a tuple.
 define internal i64 @rg_drop_last(i64 %v) noinline {
 entry:
   %a = sub i64 %v, 8
@@ -342,7 +374,7 @@ entry:
 kids:
   switch i64 %t, label %free [ i64 2, label %vals
                                i64 3, label %parts
-                               i64 4, label %parts
+                               i64 4, label %ctor
                                i64 5, label %tensor
                                i64 6, label %parts
                                i64 7, label %job
@@ -362,27 +394,31 @@ chan:
 text:
   %td = call i64 @rg_drop(i64 %txt)
   br label %free
+ctor:
+  %f = call i64 @rg_ctor_form(i64 %v)
+  %co = call i64 @rg_repr_form_count_offset()
+  %ca = add i64 %f, %co
+  %k = call i64 @rg_ld(i64 %ca)
+  %reals = icmp ne i64 %k, 0
+  br i1 %reals, label %marked, label %parts
 parts:
   %n = call i64 @rg_parts_n(i64 %v)
   %base = call i64 @rg_parts_at(i64 %v)
-  %marks = call i64 @rg_marks(i64 %v)
   br label %ploop
 ploop:
-  %i = phi i64 [ 0, %parts ], [ %i1, %pnext ]
+  %i = phi i64 [ 0, %parts ], [ %i1, %pbody ]
   %more = icmp ult i64 %i, %n
   br i1 %more, label %pbody, label %free
 pbody:
-  %real = call i1 @rg_marked(i64 %marks, i64 %i)
-  br i1 %real, label %pnext, label %pdrop
-pdrop:
   %off = shl i64 %i, 3
   %pa = add i64 %base, %off
   %pv = call i64 @rg_ld(i64 %pa)
   %pd = call i64 @rg_drop(i64 %pv)
-  br label %pnext
-pnext:
   %i1 = add i64 %i, 1
   br label %ploop
+marked:
+  %rm = tail call i64 @rg_drop_marked(i64 %v)
+  ret i64 %rm
 tensor:
   %data = call i64 @rg_w1(i64 %v)
   call void @rg_data_drop(i64 %data)

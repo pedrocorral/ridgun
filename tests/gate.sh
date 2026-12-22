@@ -131,7 +131,7 @@ RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/interna
 rc=$?; echo "internal errors rc $rc : $(tail -1 "$V/internal.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
 rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-for g in design-form memory-rights struct fuse-levels hasenv check-aspects threads driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
+for g in design-form memory-rights instruction-counts struct fuse-levels hasenv check-aspects threads driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
   RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
