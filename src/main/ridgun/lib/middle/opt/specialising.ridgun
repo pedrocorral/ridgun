@@ -391,9 +391,9 @@ fn :: argument given [(Int, ([AxisWay], [MAtom]))] (Int, MAtom) => [MAtom]
 -- site is sent only to a copy that can be made: the value is a function of the program (a field
 -- read as a function value has none to copy, `copies settled`).
 fn :: known slot MProgram Slots (KeyMap Int [(MPlace, (MName, [MAtom]))]) MName [MAtom] Int => Maybe (CopyAsk, [MAtom])
-      known slot p s seen m xs j =  (list nth or xs j NoValue, number of p m) ->
-        | (_, _) and j >= list len xs => Nothing
-        | (Var x, Some k) and slot open s k j => (found at place seen x) ->
+      known slot p s seen m xs j =  (list at xs j, number of p m) ->
+        | (Nothing, _) => Nothing
+        | (Some (Var x), Some k) and slot open s k j => (found at place seen x) ->
           | Some (v, taken) and (number of p v) != Nothing => Some (CopyAsk m (FixedValue j v (list len taken)), (list take xs j) :: taken :: (list drop xs (j + 1)))
           | Some _ => known slot p s seen m xs (j + 1)
           | Nothing => known slot p s seen m xs (j + 1)
@@ -461,12 +461,13 @@ fn :: region remade [(Int, [AxisWay])] (Int, (MPlace, MType)) MBody => MBody
 -- function value took (parameters of their own, under a site no place of g uses), and the slot is
 -- that value built again.
 fn :: value copy MName Int MName Int MFn MFn => MFn
-      value copy name j v n g f =
-        z = free site g
-        taken = (list take (mfn_params f) n) map (pt => (Inlined z (place of held pt), type of held pt))
-        slot = list nth or (mfn_params g) j (Unread, WordUnit)
-        params = (list take (mfn_params g) j) :: taken :: (list drop (mfn_params g) (j + 1))
-        MFn name params (mfn_result g) (Let (place of held slot) (type of held slot) (Closure v (taken map (pt => Var (place of held pt)))) (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
+      value copy name j v n g f =  (list at (mfn_params g) j) ->
+        | Some slot =>
+          z = free site g
+          taken = (list take (mfn_params f) n) map (pt => (Inlined z (place of held pt), type of held pt))
+          params = (list take (mfn_params g) j) :: taken :: (list drop (mfn_params g) (j + 1))
+          MFn name params (mfn_result g) (Let (place of held slot) (type of held slot) (Closure v (taken map (pt => Var (place of held pt)))) (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
+        | Nothing => g with mfn_name = name, mfn_body = Let Unread WordUnit (Unlowered "a copy is made for parameter {j} of a function that has {list len (mfn_params g)}") (mfn_body g)
 
 fn :: type of held (MPlace, MType) => MType
       type of held (_, t) =  t

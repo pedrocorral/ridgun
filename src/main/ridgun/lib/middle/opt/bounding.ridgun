@@ -93,7 +93,9 @@ fn :: round called MName MBody => [[MAtom]]
         | otherwise => []
 
 fn :: step at param [TurnLine] (Int, (MPlace, MType)) [MAtom] => Maybe RowStep
-      step at param ls (j, q) xs =  param by row ls (q, list nth or xs j NoValue)
+      step at param ls (j, q) xs =  (list at xs j) ->
+        | Some x => param by row ls (q, x)
+        | Nothing => Nothing
 
 -- The parameters with a step, as `joined` reads the one each call of the round gives them; a state is
 -- left out.

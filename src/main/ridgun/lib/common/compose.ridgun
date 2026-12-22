@@ -104,6 +104,21 @@ fn :: maybe list (Maybe A) => [A]
       maybe list (Some x) =  [x]
       maybe list Nothing =  []
 
+-- The item of a list at a place counted from 0, when the list has one there: a reader that may ask
+-- past the end says what it does then (law 5: no value stands in for one that is not there).
+fn :: list at [A] Int => Maybe A
+      list at xs k =
+        | k < 0 => Nothing
+        | otherwise => (list drop xs k) ->
+          | (x:_) => Some x
+          | [] => Nothing
+
+-- Whether a list has an item at a place and it is as `f` asks.
+fn :: list holds at [A] Int (A => Bool) => Bool
+      list holds at xs k f =  (list at xs k) ->
+        | Some x => f x
+        | Nothing => False
+
 -- The items of a list each with its place from 0, in one pass: a walk that needs the place of an item
 -- reads it here, and never asks a list for the item at a place (law 5: no value stands in for one
 -- the list does not have).

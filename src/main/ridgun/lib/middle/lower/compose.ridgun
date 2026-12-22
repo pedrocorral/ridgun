@@ -92,13 +92,13 @@ fn :: words of Rows Signed => WordsHeld
       words of r sd =
         held = [("Int", WordInt), ("Real", RealWord), ("Bool", WordBool), ("Char", WordChar)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
         elems = [("Int", ElemWord 8 True), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
-        falses = (ctors named r sd "False") filter (c => (prim of r "Bool") == Some (TCon (Sym (key map get (signed_owners sd) (sym number c) 0)) []))
-        defaults = ([("String", Use (Text "")), ("Char", Use (Glyph 0))] :: (falses map (c => ("Bool", Make c [])))) fold (acc wd => word row r acc wd) []
+        truths = flat ([("True", True), ("False", False)] map (wb => (ctors named r sd (first of pair wb)) map (c => (c, second of pair wb)))) filter (cb => (prim of r "Bool") == Some (TCon (Sym (key map get (signed_owners sd) (sym number (first of pair cb)) 0)) []))
+        defaults = [("String", Use (Text "")), ("Char", Use (Glyph 0)), ("Bool", Use (Truth False))] fold (acc wd => word row r acc wd) []
         told = [("Int", KindInt), ("Char", KindChar), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => word row r acc wk) []
         mutable = mutable types r sd
         tensors = kinds held r sd (k => False) (t => numbers tensor elems t)
         wide = kinds held r sd (k => False) (t => wide part elems t)
-        WordsHeld held elems told defaults mutable tensors wide (type of word r "Region")
+        WordsHeld held elems told defaults mutable tensors wide (type of word r "Region") truths
 
 fn :: word row Rows [(Type, A)] (String, A) => [(Type, A)]
       word row r acc (w, h) =  (prim of r w) ->

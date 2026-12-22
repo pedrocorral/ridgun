@@ -11,10 +11,10 @@ Stage 10, the names of the output file (07): the symbol of each name of L (`rg_p
 | type `LinkConv` | 30 | How a function is called (16 R1, R8): a function of the program, reached by its name or as the second entry of a function value, takes the rule of the program's own calls, where a call in the last place is a jump with any number of arguments (A143); the start of the program and every entry of the runtime take the C rule of the system. The runtime calls a function value only through the entries `rg_apply0` of its PAL, which calls by the program's rule. |
 | `symbol of link` | 36 | The symbol of code or data of L. A name of M is written as a code: a letter for its constructor, its numbers each closed by a dot, then the names it holds, so two names never give one symbol; no symbol of the runtime holds a dot (`entry symbol`). Loop k of a function is its symbol and `w{k}.` (no code of a name starts with `w`). |
 | `mname code` | 44 | The text of a name of M in a symbol: its kind and numbers, digits and letters only. Linear in the depth of the name. |
-| `link offset` | 66 | The bytes after the start of the data where the value lies: a block of the pool lies after its count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it); its symbol names nothing, so a link given it refuses the program. |
-| `link conv` | 74 | — |
-| `value conv` | 83 | The rule the code of every function value is called by: the program's own. |
-| `pool item data` | 89 | An entry of the pool as data: its count of holders (never let go), then its block. |
-| `pool data` | 101 | The data of the pool. |
+| `link offset` | 67 | The bytes after the start of the data where the value lies: a block of the pool lies after its count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it); its symbol names nothing, so a link given it refuses the program. |
+| `link conv` | 75 | — |
+| `value conv` | 84 | The rule the code of every function value is called by: the program's own. |
+| `pool item data` | 90 | An entry of the pool as data: its count of holders (never let go), then its block. |
+| `pool data` | 102 | The data of the pool. |
 
 When you change a function, change its row.

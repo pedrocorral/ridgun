@@ -367,6 +367,19 @@ fn :: position atom (MAtom, Position) => MAtom
 -- By the number of each function, for each parameter: whether it is owned.
 type Modes = Modes (KeyMap Int [Bool])
 
+-- The parameters a function reads for every call of it, by its name: those its callers keep.
+fn :: lent params MName => [Int]
+      lent params m =  m ->
+        | LentOf _ js => js
+        | otherwise => []
+
+-- The number of the function a name is called by: a name of `LentOf` whose code is not made yet
+-- (`calls lent` names each call before it makes the versions) is that of the function it lends to.
+fn :: number asked MProgram MName => Maybe Int
+      number asked p m =  (number of p m) ->
+        | Some k => Some k
+        | Nothing => number of p (code named m)
+
 -- The parameters of the program are the nodes of a graph; an edge says "when the first is owned,
 -- so is the second", and the owned parameters are those its seeds reach. Seeds: a parameter the
 -- body gives away itself (returns it, puts it in a value, a function value or a join, gives it to a
@@ -377,7 +390,8 @@ type Modes = Modes (KeyMap Int [Bool])
 -- from a callee's parameter to the caller's parameter given to it itself (the caller then moves it),
 -- and from a caller's parameter to the callee's parameter a call in the last place gives it or a
 -- part of it (R2: nothing can let it go after that call). So the modes are one walk of the graph,
--- each node and each edge once, whatever the order of the calls.
+-- each node and each edge once, whatever the order of the calls. A parameter its name says is lent
+-- (`lent params`) is no node of it: no call gives it a value to keep.
 type ModeFlow = flow_seeds: [Int], flow_edges: KeyMap Int [Int]
 
 -- The first node of each function's parameters, and the next free node.
@@ -385,11 +399,48 @@ type Started = st_firsts: KeyMap Int Int, st_next: Int
 
 fn :: modes of MProgram (MFn => [Int]) => Modes
       modes of p rooms =
-        firsts = st_firsts ((int range 0 (mp_count p) []) fold (acc k => started p acc k) (Started MapEmpty 0))
+        firsts = first nodes p
         byvalue = (fns of p) fold (acc f => (valued names (mfn_body f)) fold (s m => name key added s m) acc) ((mp_roots p) fold (s m => name key added s m) MapEmpty)
         flowed = (int range 0 (mp_count p) []) fold (acc k => mode flow p rooms firsts byvalue acc k) (ModeFlow [] MapEmpty)
-        ownedset = (closure from (flow_seeds flowed) (x => x) (number before) (i x => x) (x => key map group (flow_edges flowed) x)) fold (acc x => key map put acc x True) MapEmpty
+        ownedset = nodes met flowed (lent nodes p firsts)
         Modes ((int range 0 (mp_count p) []) fold (acc k => key map put acc k (modes at p firsts ownedset k)) MapEmpty)
+
+fn :: first nodes MProgram => KeyMap Int Int
+      first nodes p =  st_firsts ((int range 0 (mp_count p) []) fold (acc k => started p acc k) (Started MapEmpty 0))
+
+-- What the seeds reach, but the nodes left out and what is reached through them alone.
+fn :: nodes met ModeFlow (KeyMap Int Bool) => KeyMap Int Bool
+      nodes met fl out =
+        free = ((xs) => xs filter (x => not (key map has out x)))
+        (closure from (free (flow_seeds fl)) (x => x) (number before) (i x => x) (x => free (key map group (flow_edges fl) x))) fold (acc x => key map put acc x True) MapEmpty
+
+fn :: lent nodes MProgram (KeyMap Int Int) => KeyMap Int Bool
+      lent nodes p firsts =  (with places (fns of p)) fold (acc kf => (lent params (mfn_name (place item kf))) fold (t j => key map put t ((key map get firsts (place index kf) 0) + j) True) acc) MapEmpty
+
+-- ── The parameters a function keeps whole ──
+-- Those it gives itself to a place that keeps them (a value, a join, its result, an entry that takes
+-- them), or to a parameter kept whole of a function it calls: on such a path it needs a holder of its
+-- own, whoever calls it. Every other owned parameter is owned for its parts or its block, which only a
+-- value of one holder can give up.
+type KeptWhole = KeptWhole (KeyMap Int Int) (KeyMap Int Bool)
+
+fn :: wholly kept MProgram => KeptWhole
+      wholly kept p =
+        firsts = first nodes p
+        KeptWhole firsts (nodes met ((int range 0 (mp_count p) []) fold (acc k => whole flow p firsts acc k) (ModeFlow [] MapEmpty)) MapEmpty)
+
+fn :: whole flow MProgram (KeyMap Int Int) ModeFlow Int => ModeFlow
+      whole flow p firsts acc k =  (fn at p k) ->
+        | Some f =>
+          vf = var facts f
+          base = key map get firsts k 0
+          (m sites (mfn_body f) (b => site positions b)) fold (fl ap => given flow p firsts vf base fl ap) acc
+        | Nothing => acc
+
+fn :: is kept whole MProgram KeptWhole MName Int => Bool
+      is kept whole p (KeptWhole firsts nodes) m j =  (param node p firsts m j) ->
+        | Some n => key map has nodes n
+        | Nothing => True
 
 fn :: started MProgram Started Int => Started
       started p st k =  Started (key map put (st_firsts st) k (st_next st)) ((st_next st) + (params count p k))
@@ -436,15 +487,14 @@ fn :: mode flow MProgram (MFn => [Int]) (KeyMap Int Int) (KeyMap Int [MName]) Mo
 
 fn :: site flow MProgram (KeyMap Int Int) VarFacts Int ModeFlow MBody => ModeFlow
       site flow p firsts vf base fl b =  b ->
-        | Let _ _ r _ => (rhs positions r) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
         | TailCall (Declared _) _ => (end positions b) fold (acc ap => last flow p firsts vf base acc ap) fl
-        | TailCall (Entry _) _ => fl
-        | TailCall (Through _ _) _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
-        | Ret _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
-        | Jump _ _ => (end positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
-        | Join _ _ _ _ => fl
-        | Switch _ _ _ => fl
-        | Stop _ => fl
+        | otherwise => (site positions b) fold (acc ap => part flow vf base (given flow p firsts vf base acc ap) ap) fl
+
+-- What one statement does with each atom it is given.
+fn :: site positions MBody => [(MAtom, Position)]
+      site positions b =  b ->
+        | Let _ _ r _ => rhs positions r
+        | otherwise => end positions b
 
 -- A parameter given itself to a place that keeps it is a seed; given to a parameter of a function
 -- of the program, an edge from that parameter to it.
@@ -561,9 +611,9 @@ fn :: direct param VarFacts MAtom => Maybe Int
       direct param _ _ =  Nothing
 
 fn :: param node MProgram (KeyMap Int Int) MName Int => Maybe Int
-      param node p firsts m j =  (number of p m) ->
-        | Some k => Some ((key map get firsts k 0) + j)
-        | Nothing => Nothing
+      param node p firsts m j =  (number asked p m, list contains (lent params m) j) ->
+        | (Some k, False) => Some ((key map get firsts k 0) + j)
+        | otherwise => Nothing
 
 fn :: edge added ModeFlow Int Int => ModeFlow
       edge added fl a b =  fl with flow_edges = key map grouped (flow_edges fl) a b
@@ -1278,7 +1328,7 @@ fn :: cancelled MBody => MBody
 -- call is the last act again (`tails written`, the one home of that rule).
 fn :: own function MProgram Modes (Sym => Int) MFn => MFn
       own function p ms arity f =
-        done = counted function p ms (f with mfn_body = reads first (mfn_body f))
+        done = counted function p ms f
         vf = var facts done
         done with mfn_body = tails written (cancelled (reused arity MapEmpty [] (parts taken vf (mfn_body done))))
 
@@ -1441,6 +1491,7 @@ fn :: holder noted CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MP
         | RealBlock _ => acc
         | Text _ => acc
         | Glyph _ => acc
+        | Truth _ => acc
         | NoValue => acc
 
 -- The last statement of the run that reads each place, and whether a read there gives it away.
@@ -1458,6 +1509,7 @@ fn :: last put CountEnv (KeyMap Int [(MPlace, LastRead)]) Int (MAtom, Position) 
         | RealBlock _ => acc
         | Text _ => acc
         | Glyph _ => acc
+        | Truth _ => acc
         | NoValue => acc
 
 -- Each value whose parts the run reads, with those reads, in the order of its first read: a part is
@@ -1615,6 +1667,7 @@ fn :: atom named (KeyMap Int [(MPlace, MPlace)]) MAtom => MAtom
         | RealBlock _ => a
         | Text _ => a
         | Glyph _ => a
+        | Truth _ => a
         | NoValue => a
 
 -- Every read of a part in the run, by the value it reads from, in their order: one walk of the run,

@@ -57,6 +57,7 @@ fn :: mname code MName => String
         | BoundedOf g => "b" + (mname code g)
         | CheckedOf g => "y" + (mname code g)
         | ApartOf g => "a" + (mname code g)
+        | LentOf g js => "n" + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
         | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{fixed code (second of pair kp)}")) "_") + "." + (mname code g)
         | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 

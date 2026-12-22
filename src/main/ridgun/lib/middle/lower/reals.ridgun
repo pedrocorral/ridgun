@@ -59,6 +59,7 @@ fn :: atom way CrossView MAtom => Maybe PlaceKind
         | Num _ => Nothing
         | Text _ => Nothing
         | Glyph _ => Nothing
+        | Truth _ => Nothing
         | NoValue => Nothing
 
 -- How a call takes its n arguments and gives its result: a function of the program as its parameters

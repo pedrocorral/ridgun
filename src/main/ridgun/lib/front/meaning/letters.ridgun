@@ -93,10 +93,11 @@ fn :: named subscript String String Env => Maybe String
         | (in scope full env) or not (tensor in scope h env) => Some full
         | otherwise => Nothing
 
--- The locals where one of ls holds a tensor: the word before the `_` of w reads that local when it may
+-- The locals where one of ls holds what was asked. Of a tensor: the word before the `_` of w reads that local when it may
 -- read it, for one word names one tensor (FR-COMP-031 point 16).
-fn :: tensor named Locals String [Local] => Locals
-      tensor named locals w ls =  (word letters w, ls) ->
+fn :: held named Held Locals String [Local] => Locals
+      held named HoldsNothing locals _ _ =  locals
+      held named HoldsTensor locals w ls =  (word letters w, ls) ->
         | (Some (h, _), (l:[])) and list contains (reads among locals h) l => local put locals h (Sure (Some l))
         | otherwise => locals
 

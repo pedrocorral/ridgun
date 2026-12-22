@@ -130,28 +130,28 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `names linked` | compose.ridgun | 124 | Every name of L given the number of what it names, between stage 9 and stage 10 (ADR-0015 rule 2): a symbol the hash of its module and words, an entry of the pool the hash of its content, so a part changes only when its own code does. |
 | `link renamed` | compose.ridgun | 131 | A link name with its symbols and its entry of the pool given their link numbers. |
 | `mname renamed` | compose.ridgun | 139 | A name of M with each symbol it holds given its link number. |
-| `pool renamed` | compose.ridgun | 159 | An entry of the pool with the entry of its name given its link number. |
-| `renumbered entry` | compose.ridgun | 170 | The link number of an entry of the pool. Stage 9 pools every entry read before what reads it; one not pooled keeps its place for a number, which names no symbol of the object, so the link refuses the program (law 5). Why not a default of 0 or `-1`: a number that names some entry, or a sentinel (01 §9). |
-| `link sym` | compose.ridgun | 177 | The number of a symbol in its link name: the hash of the key of its module, its own words, and the name of its row of the registry. |
-| `sym link text` | compose.ridgun | 184 | The text a link number is the hash of: the key of the module of the symbol (stage 3b, `module key`), its words, the name of its row. A module is one by its key, not by its words: two files of one stem in two folders are two modules of the same words (A45), and with the words two of their functions had one link name (FINDINGS E477). Why the key and not the path of the file: the key is the one home of what makes a module one, and it is what every other stage reads. |
-| `key text of` | compose.ridgun | 192 | The key of a module in a link text; a module with no key is said by its number behind `?`, as a symbol with no declaration is, a text no key spells, so two such symbols of one word meet in `link faults` and are refused. Why not `""`: two modules with no key would read as one module. |
-| `module keys` | compose.ridgun | 198 | The key of each module of the rows, by its number, made once for the program from `rows_keys`. |
-| `module key put` | compose.ridgun | 201 | One row of the keys: kept when it is the key of a module. |
-| `written key` | compose.ridgun | 208 | What tells apart two declarations of one module and words: the name of a row of the registry. |
-| `pool content` | compose.ridgun | 221 | What an entry of the pool holds, whole: its kind and every byte or word; a constructor its header and the number of the entry of its name. |
-| `pool numbers` | compose.ridgun | 225 | Each entry of the pool, by its place, with its link number. |
-| `pool number` | compose.ridgun | 229 | The number of an entry of the pool in its link name: the hash of its content. |
-| `hash kept` | compose.ridgun | 233 | A hash kept to the words a tagged Int holds and to no sign. |
-| `link faults` | compose.ridgun | 238 | Two functions, or two entries of the pool, whose link numbers meet: an internal error, never one symbol for two things. |
-| `met` | compose.ridgun | 251 | What a link number names, kept the first time; a second thing of the same number is a fault. |
-| `values ir` | compose.ridgun | 262 | LLVM IR, one function for each number the runtime reads, and for each constructor of the program its header and the text of its name, a block of the pool. The runtime's `core/repr.ll` is this text for a program with no declaration of its own: the constructors of the types every program has. A member of a union is no constructor of a block: its value is the value it holds (ADR-0039). |
-| `variant syms` | compose.ridgun | 270 | The constructors of a type in order. |
-| `numbers of values` | compose.ridgun | 273 | The numbers of the laying out of values that the runtime reads, each with its name. |
-| `number line` | compose.ridgun | 276 | One number as a constant of the IR. |
-| `ctor lines` | compose.ridgun | 281 | A constructor of a primitive type is a word, and has no block. |
-| `in blocks` | compose.ridgun | 295 | Whether the values of a constructor are blocks. |
-| `address stores` | compose.ridgun | 305 | — |
-| `alone lines` | compose.ridgun | 313 | A constructor with no part is one block of the pool, the same for every value of it. |
+| `pool renamed` | compose.ridgun | 160 | An entry of the pool with the entry of its name given its link number. |
+| `renumbered entry` | compose.ridgun | 171 | The link number of an entry of the pool. Stage 9 pools every entry read before what reads it; one not pooled keeps its place for a number, which names no symbol of the object, so the link refuses the program (law 5). Why not a default of 0 or `-1`: a number that names some entry, or a sentinel (01 §9). |
+| `link sym` | compose.ridgun | 178 | The number of a symbol in its link name: the hash of the key of its module, its own words, and the name of its row of the registry. |
+| `sym link text` | compose.ridgun | 185 | The text a link number is the hash of: the key of the module of the symbol (stage 3b, `module key`), its words, the name of its row. A module is one by its key, not by its words: two files of one stem in two folders are two modules of the same words (A45), and with the words two of their functions had one link name (FINDINGS E477). Why the key and not the path of the file: the key is the one home of what makes a module one, and it is what every other stage reads. |
+| `key text of` | compose.ridgun | 193 | The key of a module in a link text; a module with no key is said by its number behind `?`, as a symbol with no declaration is, a text no key spells, so two such symbols of one word meet in `link faults` and are refused. Why not `""`: two modules with no key would read as one module. |
+| `module keys` | compose.ridgun | 199 | The key of each module of the rows, by its number, made once for the program from `rows_keys`. |
+| `module key put` | compose.ridgun | 202 | One row of the keys: kept when it is the key of a module. |
+| `written key` | compose.ridgun | 209 | What tells apart two declarations of one module and words: the name of a row of the registry. |
+| `pool content` | compose.ridgun | 222 | What an entry of the pool holds, whole: its kind and every byte or word; a constructor its header and the number of the entry of its name. |
+| `pool numbers` | compose.ridgun | 226 | Each entry of the pool, by its place, with its link number. |
+| `pool number` | compose.ridgun | 230 | The number of an entry of the pool in its link name: the hash of its content. |
+| `hash kept` | compose.ridgun | 234 | A hash kept to the words a tagged Int holds and to no sign. |
+| `link faults` | compose.ridgun | 239 | Two functions, or two entries of the pool, whose link numbers meet: an internal error, never one symbol for two things. |
+| `met` | compose.ridgun | 252 | What a link number names, kept the first time; a second thing of the same number is a fault. |
+| `values ir` | compose.ridgun | 263 | LLVM IR, one function for each number the runtime reads, and for each constructor of the program its header and the text of its name, a block of the pool. The runtime's `core/repr.ll` is this text for a program with no declaration of its own: the constructors of the types every program has. A member of a union is no constructor of a block: its value is the value it holds (ADR-0039). |
+| `variant syms` | compose.ridgun | 271 | The constructors of a type in order. |
+| `numbers of values` | compose.ridgun | 274 | The numbers of the laying out of values that the runtime reads, each with its name. |
+| `number line` | compose.ridgun | 277 | One number as a constant of the IR. |
+| `ctor lines` | compose.ridgun | 282 | A constructor of a primitive type is a word, and has no block. |
+| `in blocks` | compose.ridgun | 296 | Whether the values of a constructor are blocks. |
+| `address stores` | compose.ridgun | 306 | — |
+| `alone lines` | compose.ridgun | 314 | A constructor with no part is one block of the pool, the same for every value of it. |
 | `l faults` | lir.ridgun | 576 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
 | `holds loop` | lir.ridgun | 841 | Whether statements hold a loop over the elements of tensors. |
 | `loop site` | lir.ridgun | 844 | — |

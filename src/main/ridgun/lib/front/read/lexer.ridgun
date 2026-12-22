@@ -17,6 +17,7 @@
 module :: lexer
 
 import common.id
+import common.map
 import common.span
 import common.diag
 import common.compose
@@ -30,10 +31,10 @@ type Mode = InText Int | InCode Int
 -- and `CodeEnd` (a `"` in a text, a `}` in its code) the modes left open after them.
 type Class = Letter | Capital | Digit | Quote | RawQuote | MarkByte | Bracket TokKind | Space | NewLine | BraceOpen | CodeEnd [Mode] | TextEnd [Mode] | TextByte | Stray | End
 
--- The state of the lexer: the byte in hand, the source and its length, its file, the table of marks
--- and the first byte of each, the tokens made (last first), the open modes (innermost first) and
+-- The state of the lexer: the byte in hand, the source and its length, its file, the marks by their
+-- first byte, each with its row in the table of marks, the tokens made (last first), the open modes (innermost first) and
 -- the diagnostics (last first).
-type Lex = lex_at: Int, lex_src: String, lex_len: Int, lex_file: File, lex_marks: [String], lex_mark_bytes: [Int], lex_made: [Token], lex_modes: [Mode], lex_bad: [Diag]
+type Lex = lex_at: Int, lex_src: String, lex_len: Int, lex_file: File, lex_marks: KeyMap Int [(Int, String)], lex_made: [Token], lex_modes: [Mode], lex_bad: [Diag]
 
 -- ── The combiner (15 §5) ──
 
@@ -61,7 +62,7 @@ fn :: take token Lex => Lex
         | End        => s
 
 fn :: start lex String File [String] => Lex
-      start lex src f marks =  Lex 0 src (str len src) f marks (marks map (m => str char at m 0)) [] [] []
+      start lex src f marks =  Lex 0 src (str len src) f ((with places marks) fold (t km => key map grouped t (str char at (place item km) 0) km) MapEmpty) [] [] []
 
 -- The tokens in their order; the diagnostics in their order, then one for each text or code that
 -- is still open at the end.
@@ -98,7 +99,7 @@ fn :: code class Lex Int => Class
         | b == 41                     => Bracket TCloseParen
         | b == 91                     => Bracket TOpenBracket
         | b == 93                     => Bracket TCloseBracket
-        | list contains (lex_mark_bytes s) b => MarkByte
+        | key map has (lex_marks s) b => MarkByte
         | otherwise                   => Stray
 
 -- ── The leaves: each takes the longest token of its class ──
@@ -325,19 +326,20 @@ fn :: raw close Lex Int => Lex
 fn :: mark token Lex => Lex
       mark token s =
         | spelled at s (lex_at s) comment start => emit s TComment (line end s (lex_at s))
-        | otherwise => mark of s (longest mark s (lex_marks s) 0 Nothing)
+        | otherwise => mark of s (longest mark s (key map group (lex_marks s) (str char at (lex_src s) (lex_at s))) Nothing)
 
 fn :: mark of Lex (Maybe (Int, Int)) => Lex
       mark of s found =  found ->
         | Some (row, n) => emit s (TMark row) ((lex_at s) + n)
         | Nothing => unknown byte s ((lex_at s) + 1)
 
--- The longest spelling of the table that fits here, as its row and its length, if any fits.
-fn :: longest mark Lex [String] Int (Maybe (Int, Int)) => Maybe (Int, Int)
-      longest mark s [] _ best =  best
-      longest mark s (m:ms) k best =
-        | mark fits s m and beats m best => longest mark s ms (k + 1) (Some (k, str len m))
-        | otherwise => longest mark s ms (k + 1) best
+-- The longest of the marks that start with the byte in hand that fits here, as its row and its
+-- length, if any fits.
+fn :: longest mark Lex [(Int, String)] (Maybe (Int, Int)) => Maybe (Int, Int)
+      longest mark s [] best =  best
+      longest mark s ((k, m):ms) best =
+        | mark fits s m and beats m best => longest mark s ms (Some (k, str len m))
+        | otherwise => longest mark s ms best
 
 fn :: beats String (Maybe (Int, Int)) => Bool
       beats m best =  best ->
@@ -386,19 +388,19 @@ fn :: stray end Lex Int => Int
 
 -- The token of kind `k` from the byte in hand to `to`, and the byte in hand moved to `to`.
 fn :: emit Lex TokKind Int => Lex
-      emit (Lex at src len f marks mb made modes bad) k to =  Lex to src len f marks mb ([Token k (Span f at to)] :: made) modes bad
+      emit (Lex at src len f marks made modes bad) k to =  Lex to src len f marks ([Token k (Span f at to)] :: made) modes bad
 
 -- A token of one byte that opens a text or its code, and that mode opened.
 fn :: open mode Lex TokKind Mode => Lex
-      open mode (Lex at src len f marks mb made modes bad) k m =  Lex (at + 1) src len f marks mb ([Token k (Span f at (at + 1))] :: made) ([m] :: modes) bad
+      open mode (Lex at src len f marks made modes bad) k m =  Lex (at + 1) src len f marks ([Token k (Span f at (at + 1))] :: made) ([m] :: modes) bad
 
 -- A token of one byte that closes a text or its code, and the modes left open after it.
 fn :: close mode Lex TokKind [Mode] => Lex
-      close mode (Lex at src len f marks mb made _ bad) k rest =  Lex (at + 1) src len f marks mb ([Token k (Span f at (at + 1))] :: made) rest bad
+      close mode (Lex at src len f marks made _ bad) k rest =  Lex (at + 1) src len f marks ([Token k (Span f at (at + 1))] :: made) rest bad
 
 -- A `TBad` token from the byte in hand to `to`, and the diagnostic that says why.
 fn :: bad Lex Int String => Lex
-      bad (Lex at src len f marks mb made modes bads) to msg =  Lex to src len f marks mb ([Token TBad (Span f at to)] :: made) modes ([error at ErrSyntax (Span f at to) "" msg] :: bads)
+      bad (Lex at src len f marks made modes bads) to msg =  Lex to src len f marks ([Token TBad (Span f at to)] :: made) modes ([error at ErrSyntax (Span f at to) "" msg] :: bads)
 
 -- A diagnostic for each text and code still open at the end, at the byte that opened it.
 fn :: not closed Lex [Mode] => [Diag]
@@ -413,6 +415,13 @@ fn :: not closed Lex [Mode] => [Diag]
 -- The bytes of the token `t` of the source `src`.
 fn :: bytes of String Token => String
       bytes of src t =  str slice src (span_from (tok_span t)) (span_to (tok_span t))
+
+-- Whether the token `t` of the source is written `w`: read in the source, where most words differ in
+-- their length, with no text made of it.
+fn :: is written String Token String => Bool
+      is written src t w =
+        from = span_from (tok_span t)
+        (span_to (tok_span t)) - from == (str len w) and written from src from w 0 (str len w)
 
 -- The bytes between the first and the last byte of a token: a text in single quotes, without them.
 fn :: inside quotes String Token => String
@@ -472,14 +481,16 @@ fn :: is space byte Int => Bool
 fn :: goes on a character Int => Bool
       goes on a character b =  b >= 128 and b < 192
 
+-- Whether the bytes from `i` on are those of `w`.
 fn :: spelled at Lex Int String => Bool
-      spelled at s i w =  spelled from s i w 0 (str len w)
+      spelled at s i w =  i + (str len w) <= (lex_len s) and written from (lex_src s) i w 0 (str len w)
 
-fn :: spelled from Lex Int String Int Int => Bool
-      spelled from s i w k n =
-        | k >= n                                  => True
-        | not (has byte s (i + k) (str char at w k)) => False
-        | otherwise                               => spelled from s i w (k + 1) n
+-- Whether the `n` bytes of `w` from `k` on stand in the source, its first at `i`; the source has them.
+fn :: written from String Int String Int Int => Bool
+      written from src i w k n =
+        | k >= n => True
+        | (str char at src (i + k)) == (str char at w k) => written from src i w (k + 1) n
+        | otherwise => False
 
 fn :: is small Int => Bool
       is small b =  (b >= 97 and b <= 122) or b == 95

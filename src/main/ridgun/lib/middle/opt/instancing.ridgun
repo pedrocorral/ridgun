@@ -44,21 +44,8 @@ type ReadAs = AsElement | AsHeldValue | InAskedCall
 -- It ends: the kinds are a table of fixed rows and the variables of a function are finite.
 fn :: kinds written MProgram => MProgram
       kinds written p =
-        q = kinds walked p (kind reads p) (mp_roots p) (program again p [])
-        kept = (fns of p) fold (acc f => acc :: (maybe list (fn named q (mfn_name f)))) []
-        copies = (fns of q) filter (f => (number of p (mfn_name f)) == Nothing)
-        program again p (kept :: copies)
-
-fn :: kinds walked MProgram KindReads [MName] MProgram => MProgram
-      kinds walked _ _ [] q =  q
-      kinds walked p rs (m:rest) q =
-        | (number of q m) != Nothing => kinds walked p rs rest q
-        | otherwise => (code for kinds p rs m) ->
-          | Some f => kinds walked p rs ((callees (mfn_body f)) :: (variant names p m) :: rest) (with fn q f)
-          | Nothing => kinds walked p rs rest q
-
-fn :: variant names MProgram MName => [MName]
-      variant names p m =  (variant fns p m) map (f => mfn_name f)
+        rs = kind reads p
+        program by names p (m => code for kinds p rs m)
 
 -- The code of the function a name says: that of the program, or its copy for the kinds of the name;
 -- each function it names then named for the kinds this copy fixes.

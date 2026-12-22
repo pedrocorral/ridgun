@@ -1,0 +1,55 @@
+-- @tests TS-COMP-002
+-- aspect: result, memory, neighbours, context
+-- case: a function that gives back a part of a tree is called with a tree its caller reads after, with a part of one, with the same tree at two places, from a function that itself keeps the tree, and with a tree nobody reads after; every tree read after is whole, and nothing is lost over a hundred thousand rounds
+-- source: FR-COMP-047 point 7 (every parameter the callee does not keep is borrowed); spec.md "Memory"
+-- expect-output:
+--   left left 15
+--   1 15
+--   3 15
+--   renamed 15 left
+--   100000 15
+-- max-rss-mb: 24
+
+type Tree = Leaf | Node Tree String Int Tree
+
+fn :: leftmost Tree String => String
+      leftmost Leaf seen =  seen
+      leftmost (Node l t _ _) _ =  leftmost l t
+
+fn :: weighed Tree => Int
+      weighed Leaf =  0
+      weighed (Node l _ n r) =  (weighed l) + n + (weighed r)
+
+fn :: side Int Tree => Tree
+      side _ Leaf =  Leaf
+      side 0 (Node l _ _ _) =  l
+      side n (Node _ _ _ r) =  side (n - 1) r
+
+fn :: both Tree Tree => Int
+      both a b =  (weighed (side 1 a)) + (weighed (side 0 b))
+
+fn :: named Tree String => Tree
+      named Leaf _ =  Leaf
+      named (Node Leaf _ n r) t =  Node Leaf t n r
+      named (Node l s n r) t =  Node (named l t) s n r
+
+fn :: rounds Int Tree Int => Int
+      rounds n t acc =
+        | n == 0 => acc
+        | otherwise =>
+          changed = named t "round {n}"
+          rounds (n - 1) t (acc + ((str len (leftmost changed "")) - (str len "round {n}")) + 1)
+
+fn :: grown Int => Tree
+      grown n =  Node (Node Leaf "left" (n - 3) Leaf) "middle" (n - 2) (Node Leaf "right" (n + 1) (Node Leaf "last" (n + 3) Leaf))
+
+fn :: main => ()
+      main =
+        t = grown (str to int "4")
+        first = leftmost t ""
+        echo "{first} {leftmost t ""} {weighed t}"
+        echo "{both t t} {weighed (side 1 (Node Leaf "top" 0 (Node t "in" 0 Leaf)))}"
+        echo "{(weighed (side 0 t)) + 2} {weighed t}"
+        r = named t "renamed"
+        echo "{leftmost r ""} {weighed r} {leftmost t ""}"
+        echo "{rounds 100000 t 0} {weighed t}"

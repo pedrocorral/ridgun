@@ -1,0 +1,62 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, targets, neighbours
+-- case: what a statement did is what the names after it read, for each thing the types may decide: it wrote the elements of the tensor of the word, so the word with letters goes on reading them; it named a value, also one of the type `()`, after a name of the same word that holds a tensor or none; it set the word bound with `mut`, between statements that name a number and a tensor with it
+-- source: FR-COMP-031 point 16; ASSUMPTIONS A158; FINDINGS E645
+-- expect-output:
+--   [11, 12] [22, 48] 22
+--   7 8 9
+--   said
+--   () 5
+--   3 1
+--   4 2 [6, 7]
+
+fn :: written => ()
+      written =
+        t = tensor from list [1, 2]
+        a_i = t_i + 10
+        b_i = t_i * 2
+        a_i = a_i * b_i
+        b_i = t_i + 10
+        c_i = a_i
+        echo (tensor to list b) (tensor to list c) c_(0)
+
+fn :: named Int => ()
+      named n =
+        box_a = n
+        r_a = box_a
+        box_b = n + 1
+        r_b = box_b
+        box_c = r_a + 2
+        r_c = box_c
+        echo r_a r_b r_c
+
+fn :: said => ()
+      said =
+        box_a = "said"
+        r_a = 5
+        r_b = echo box_a
+        echo r_b r_a
+
+fn :: set => ()
+      set =
+        mut a = 1
+        a_i = a
+        a = 3
+        echo a a_i
+
+fn :: set beside a tensor => ()
+      set beside a tensor =
+        t = tensor from list [5, 6]
+        mut a = 1
+        a_i = 2
+        b_j = t_j + 1
+        a = 4
+        echo a a_i (tensor to list b)
+
+fn :: main => ()
+      main =
+        written
+        named 7
+        said
+        set
+        set beside a tensor

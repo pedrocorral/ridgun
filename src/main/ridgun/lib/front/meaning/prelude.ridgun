@@ -479,8 +479,8 @@ fn :: prl folded [A] (B A => B) B Int => B
 -- range is worth a thread. The rule rests on three entries of the runtime: `offer`, `finish` and `nothing on offer`.
 fn :: pieces Int Int (Int => ()) => ()
       pieces lo hi piece =
-        | hi - lo < 1 => ()
-        | hi - lo > 1 and nothing on offer => halves lo ((lo + hi) / 2) hi piece
+        | lo >= hi => ()
+        | lo + 1 < hi and nothing on offer => halves lo ((lo + hi) / 2) hi piece
         | otherwise =>
           piece lo
           pieces (lo + 1) hi piece

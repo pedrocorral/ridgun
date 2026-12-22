@@ -1,0 +1,56 @@
+-- @tests TS-COMP-047
+-- aspect: result, neighbours, targets
+-- case: a truth value written in the program, one a comparison of two written numbers gives, one held in a field, in a list and in a tensor, one a function gives back, and one read when the program runs, each decide a match, a condition, `and`, `or`, `not` and a pattern the same way
+-- source: spec.md "Bool"; FINDINGS E639
+-- expect-output:
+--   on off
+--   yes no yes
+--   both one none
+--   True False True
+--   [True, False] 1
+--   flag on, flag off
+--   asked: on 3
+
+type Flag = Flag Bool Int
+
+fn :: told Bool => String
+      told True =  "on"
+      told False =  "off"
+
+fn :: chosen Bool => String
+      chosen b =
+        | b => "yes"
+        | otherwise => "no"
+
+fn :: pair Bool Bool => String
+      pair a b =  (a, b) ->
+        | (True, True) => "both"
+        | (False, False) => "none"
+        | otherwise => "one"
+
+fn :: over Int => Bool
+      over n =  n > 3
+
+fn :: flagged Flag => String
+      flagged (Flag True _) =  "flag on"
+      flagged (Flag False _) =  "flag off"
+
+fn :: ones Tensor[Bool * 2] Int Int => Int
+      ones t i acc =
+        | i > 1 => acc
+        | t_(i) => ones t (i + 1) (acc + 1)
+        | otherwise => ones t (i + 1) acc
+
+fn :: main => ()
+      main =
+        n = str to int "4"
+        echo "{told True} {told False}"
+        echo "{chosen (2 < 3)} {chosen (2 > 3)} {chosen (True and not False)}"
+        echo "{pair (1 == 1) (over n)} {pair (over 1) (over n)} {pair False (over 0)}"
+        echo "{over n} {over 3} {(over 3) or True}"
+        echo "{[over n, 1 == 2]} {ones (tensor from list [over n, False]) 0 0}"
+        echo "{flagged (Flag True 1)}, {flagged (Flag (over 0) 2)}"
+        k = (over n) ->
+          | True => 3
+          | False => 5
+        echo "asked: {told (n == 4)} {k}"

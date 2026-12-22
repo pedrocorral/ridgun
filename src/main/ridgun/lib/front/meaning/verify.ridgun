@@ -137,7 +137,8 @@ fn :: check kind VEnv Seen Span NKind => Seen
       check kind env st at (NScope _ a b) =  check node env (check node env st a) b
       check kind env st at (NWidth e _) =  check node env st e
       check kind env st at (NIndexed _ v) =  check node env st v
-      check kind env st at (NByType ls x y) =  meanings checked env (ls fold (acc l => use local at acc l) st) x y
+      check kind env st at (NByType _ ls x y) =  meanings checked env (ls fold (acc l => use local at acc l) st) x y
+      check kind env st at (NDone e) =  check node env st e
       check kind env st at NError =  st
 
 -- The two meanings of a name are two readings of one place of the source (ASSUMPTIONS A158), and

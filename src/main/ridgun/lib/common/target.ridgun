@@ -45,8 +45,8 @@ type CpuVersion = ver_level: Int, ver_needs: [FeatureMask], ver_features: [Strin
 -- passes the same way in one register (128 bits: the SSE registers of x86-64 v1 and the vectors of
 -- WebAssembly), which the lanes of a group cross a call in (A189), and the rows it keeps in flight,
 -- which bound the width of a turn of a round over rows where no variant says `by` (16 R18,
--- `turn width`; a target that runs no variant: one).
-type RTarget = tg_name: String, tg_triple: String, tg_layout: String, tg_generators: [Generator], tg_lacks: [Lack], tg_versions: [CpuVersion], tg_processor: Maybe Processor, tg_part_bits: Int, tg_turn_rows: Int
+-- `turn width`; a target that runs no variant: one), and whether a program of it has threads.
+type RTarget = tg_name: String, tg_triple: String, tg_layout: String, tg_generators: [Generator], tg_lacks: [Lack], tg_versions: [CpuVersion], tg_processor: Maybe Processor, tg_part_bits: Int, tg_turn_rows: Int, tg_threads: Bool
 
 -- What the operands of a row of the table of scalar operations are: whole numbers of any width, or
 -- Reals.
@@ -132,7 +132,7 @@ fn :: linux x86 layout => String
 
 -- Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there.
 fn :: linux x86 => RTarget
-      linux x86 =  RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByLlvm, ByEncoder] [] (x86 versions) (Some OnX64) 128 (x86 rows in flight)
+      linux x86 =  RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByLlvm, ByEncoder] [] (x86 versions) (Some OnX64) 128 (x86 rows in flight) True
 
 -- The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the
 -- processor when as many are under way as the cycles an instruction of groups takes (4 at most) times
@@ -144,12 +144,12 @@ fn :: x86 rows in flight => Int
 
 -- Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4).
 fn :: linux x86 encoder => RTarget
-      linux x86 encoder =  RTarget "x86_64-elf" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByEncoder] [] [] Nothing 128 1
+      linux x86 encoder =  RTarget "x86_64-elf" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByEncoder] [] [] Nothing 128 1 True
 
 -- WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused
 -- (point 7, AC5); what else it lacks stops the program when it is called, in the runtime.
 fn :: wasm wasi => RTarget
-      wasm wasi =  RTarget "wasm32" "wasm32-unknown-unknown" "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" [ByWasm] [Lack ["net_connect", "net_listen", "net_accept", "net_send", "net_recv_into", "net_recv", "net_shutdown", "net_option", "net_local_port", "net_peer_ip", "net_resolve"] "WASI preview 1 has no sockets"] [] Nothing 128 1
+      wasm wasi =  RTarget "wasm32" "wasm32-unknown-unknown" "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" [ByWasm] [Lack ["net_connect", "net_listen", "net_accept", "net_send", "net_recv_into", "net_recv", "net_shutdown", "net_option", "net_local_port", "net_peer_ip", "net_resolve"] "WASI preview 1 has no sockets"] [] Nothing 128 1 False
 
 -- A target as the command line names it: the name it is shown by, its other names, and its row, or
 -- none for a target not completed yet ("not supported yet"). One table: the rows a name stands for

@@ -1,0 +1,51 @@
+-- @tests TS-COMP-047
+-- aspect: result, neighbours
+-- case: a truth value is asked again inside each way of a choice on it, alone, with another, and by a function given it: each way gives what the first question found, and ways that give the same give it whatever was asked
+-- source: FR-COMP-047; docs/compiler/design 06 (the identities of M)
+-- expect-output:
+--   is big
+--   not small
+--   is big, over
+--   is big, under
+--   not small, under
+--   same 8
+--   same 2
+
+fn :: size word Bool => String
+      size word True =  "big"
+      size word False =  "small"
+
+fn :: told Int => String
+      told n =
+        q = n > 3
+        | q => "is " + (size word q)
+        | otherwise => "not " + (size word q)
+
+fn :: told two Int Int => String
+      told two n k =
+        q = n > 3
+        over = n > k
+        | q and over => "{told n}, over"
+        | not over and q => "is {size word (q and not over)}, under"
+        | otherwise => "{told n}, {under or over over}"
+
+fn :: under or over Bool => String
+      under or over True =  "over"
+      under or over False =  "under"
+
+fn :: same Int => Int
+      same n =
+        | n > 3 => n * 2
+        | otherwise => n * 2
+
+fn :: main => ()
+      main =
+        four = str to int "4"
+        one = str to int "1"
+        echo (told four)
+        echo (told one)
+        echo (told two four 2)
+        echo (told two four 9)
+        echo (told two one 9)
+        echo "same {same four}"
+        echo "same {same one}"

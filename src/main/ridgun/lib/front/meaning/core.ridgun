@@ -40,10 +40,16 @@ type NExpr = nx_at: Span, nx_id: Int, nx_is: NKind
 -- result is written with letters (`b_ji = e`, `e -> b_ji`), with the letters of the result, which
 -- stage 5 reads as the algebra of indices when the value is a tensor (FR-COMP-010 point 2;
 -- ASSUMPTIONS A158). `NByType`: a word that such a statement gave a local, or a value given to one, with
--- two meanings: the first when one of the locals holds a tensor, the second when none does; stage 5
--- keeps one, once the types of the locals are known (FR-COMP-031 point 16). `NError`: what could not be read, said in
+-- two meanings: the first when one of the locals holds what is asked (`Held`), the second when none
+-- does; stage 5 keeps one, once the types of the locals are known (FR-COMP-031 point 16). `NDone`: the
+-- value of the new local of such a statement in the answers that name no value: what the statement does,
+-- and the local holds nothing. `NError`: what could not be read, said in
 -- a diagnostic where it was found.
-type NKind = NLit Literal | NVar Local | NRef Callee | NCall Callee [NExpr] | NApply NExpr [NExpr] | NLambda [NPat] NExpr | NLet NPat NExpr NExpr | NLetMut Local NExpr NExpr | NSet Local NExpr | NThen NExpr NExpr | NMatch [NExpr] [NArm] | NPar [NBind] NExpr | NTuple [NExpr] | NList [NExpr] | NRecord Sym [NField] | NUpdate NExpr [NField] | NFieldOf NExpr FieldRef | NFieldSet NExpr FieldRef NExpr | NRead NExpr [NAxis] | NWrite NExpr [NAxis] NExpr | NTensor TensorForm [NExpr] | NDiscard NExpr | NScope ScopeKind NExpr NExpr | NWidth NExpr Type | NIndexed [Int] NExpr | NByType [Local] Meaning Meaning | NError
+type NKind = NLit Literal | NVar Local | NRef Callee | NCall Callee [NExpr] | NApply NExpr [NExpr] | NLambda [NPat] NExpr | NLet NPat NExpr NExpr | NLetMut Local NExpr NExpr | NSet Local NExpr | NThen NExpr NExpr | NMatch [NExpr] [NArm] | NPar [NBind] NExpr | NTuple [NExpr] | NList [NExpr] | NRecord Sym [NField] | NUpdate NExpr [NField] | NFieldOf NExpr FieldRef | NFieldSet NExpr FieldRef NExpr | NRead NExpr [NAxis] | NWrite NExpr [NAxis] NExpr | NTensor TensorForm [NExpr] | NDiscard NExpr | NScope ScopeKind NExpr NExpr | NWidth NExpr Type | NIndexed [Int] NExpr | NByType Held [Local] Meaning Meaning | NDone NExpr | NError
+
+-- What a question of the types asks of a local: whether it holds a tensor, or nothing, its statement
+-- having named no value (`NDone`).
+type Held = HoldsTensor | HoldsNothing
 
 -- One meaning of a name a left side with letters bound: its node, and what reading it said, which
 -- is said only when stage 5 keeps this meaning (ASSUMPTIONS A158).
@@ -168,7 +174,8 @@ fn :: n kids NExpr => [NExpr]
         | NScope _ a b => [a, b]
         | NWidth e _ => [e]
         | NIndexed _ v => [v]
-        | NByType _ x y => [mg_node x, mg_node y]
+        | NByType _ _ x y => [mg_node x, mg_node y]
+        | NDone e => [e]
         | NError => []
 
 -- The condition of each arm, when it has one, then its result.
@@ -239,7 +246,8 @@ fn :: n map kind NKind (NExpr => NExpr) => NKind
         | NScope sk a b => NScope sk (f a) (f b)
         | NWidth e t => NWidth (f e) t
         | NIndexed ls v => NIndexed ls (f v)
-        | NByType ls x y => NByType ls (Meaning (f (mg_node x)) (mg_said x)) (Meaning (f (mg_node y)) (mg_said y))
+        | NDone e => NDone (f e)
+        | NByType h ls x y => NByType h ls (Meaning (f (mg_node x)) (mg_said x)) (Meaning (f (mg_node y)) (mg_said y))
         | NError => NError
 
 fn :: n map axis NAxis (NExpr => NExpr) => NAxis
@@ -297,7 +305,8 @@ fn :: value parts NExpr => [NExpr]
         | NDiscard _ => []
         | NWidth _ _ => []
         | NIndexed _ _ => []
-        | NByType _ _ _ => []
+        | NByType _ _ _ _ => []
+        | NDone _ => []
         | NError => []
 
 -- Every node with what was handed down to it from above (11 §3, the walk family): the node and its
@@ -434,11 +443,14 @@ fn :: number kind NKind Numbering => NKind Numbering
       number kind (NIndexed ls v) st =
         nv, af = number node v st
         (NIndexed ls nv, af)
-      number kind (NByType ls x y) st =
+      number kind (NByType h ls x y) st =
         nl, a1 = number all locals ls st []
         nx, a2 = number node (mg_node x) a1
         ny, af = number node (mg_node y) a2
-        (NByType nl (Meaning nx (mg_said x)) (Meaning ny (mg_said y)), af)
+        (NByType h nl (Meaning nx (mg_said x)) (Meaning ny (mg_said y)), af)
+      number kind (NDone e) st =
+        ne, af = number node e st
+        (NDone ne, af)
       number kind NError st =  (NError, st)
 
 fn :: number nodes [NExpr] Numbering [NExpr] => [NExpr] Numbering

@@ -38,6 +38,7 @@ import middle.opt.callgraph
 import middle.opt.counts
 import middle.opt.identities
 import middle.opt.parted
+import middle.opt.lending
 import middle.opt.holders
 import middle.opt.opening
 import middle.opt.instancing
@@ -55,7 +56,7 @@ import middle.opt.bounding
 -- reads them (16 R18). No pass makes a call of a function the program did not reach: a copy is made
 -- of one it calls, and the variants of an operation are reached with it.
 fn :: optimise MProgram (Sym => Int) RTarget => MProgram
-      optimise p arity tg =  p -> kinds written -> (q => variants run q tg) -> (q => group code laned q arity) -> (q => open calls q arity tg) -> forms sent back -> (q => group code laned q arity) -> guarded program -> fused program -> (q => reached program q ByRun) -> (q => owned program q arity)
+      optimise p arity tg =  p -> kinds written -> (q => variants run q tg) -> (q => known answers q tg) -> (q => group code laned q arity) -> (q => open calls q arity tg) -> forms sent back -> (q => group code laned q arity) -> guarded program -> fused program -> (q => reached program q ByRun) -> (q => owned program q arity)
 
 -- The tensors made for a loop made by it, the loops of one space joined, those of an operation
 -- laned, with the identities after each. Before calls are opened, as an operation opened into a
@@ -93,12 +94,15 @@ fn :: open calls MProgram (Sym => Int) RTarget => MProgram
 fn :: open all MProgram (Sym => Int) => MProgram
       open all p arity =  p until stable (q => q -> calls opened -> (x => simplified program x arity) -> joins parted -> (x => simplified program x arity) -> specialised program -> rounds as loops -> (x => simplified program x arity) -> (x => reached program x ByPasses)) by (q => program key q)
 
--- Every function with its holders, the modes of the parameters read from the whole program; then
--- the values the build knows to have one holder (16 R13).
+-- Every function with its holders: the parts of each value read first, so that the last use of a
+-- value is where it can give them up; each call that keeps a value lending it; then the modes of the
+-- parameters read from the whole program, the holders by them, and the values the build knows to
+-- have one holder (16 R13).
 fn :: owned program MProgram (Sym => Int) => MProgram
       owned program p arity =
-        ms = modes of p (f => rooms of arity f)
-        known owners (program again p ((fns of p) map (f => (own function p ms arity f)))) ms
+        q = calls lent (program again p ((fns of p) map (f => f with mfn_body = reads first (mfn_body f)))) arity
+        ms = modes of q (f => rooms of arity f)
+        known owners (program again q ((fns of q) map (f => (own function q ms arity f)))) ms
 
 -- The names a run of the entry starts from: its `main`, or, for a library, every exported function.
 fn :: entry roots Rows => [MName]

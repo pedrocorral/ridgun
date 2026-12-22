@@ -21,7 +21,8 @@ import common.builtins
 -- `Tensor_GPU`), the element and the shape. `TVar k`: variable k of the signature in hand, fixed in its body. `TMeta`: an unknown,
 -- solved at stage 5. `TLeftOut`: a type the program does not say and stage 5 finds nothing that fixes: what
 -- a declared type written without its argument stands for (`jobs: [Job]` of `type Job A`), or the
--- element of a list with none; a value of it is only handed on. `TError`: the type of what could not be read, said once where it was made.
+-- element of a list with none; a value of it is only handed on; and the local of a statement that
+-- named no value (`NDone` of N). `TError`: the type of what could not be read, said once where it was made.
 type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type Shape | TVar Int | TMeta Meta | TLeftOut | TError
 
 -- The types directly inside a type, in the order they are written: the `kids` of the walk of a type

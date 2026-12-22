@@ -61,7 +61,8 @@ fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algeb
         | NWidth x _ => algebra put contracts meant u acc x
         | NWrite _ axes v => algebra put contracts meant (written algebra axes u) ((n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc) v
         | NRead _ _ => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) (key map put acc (nx_id e) u)
-        | NByType _ x y => algebra put contracts meant u (algebra put contracts meant u acc (mg_node x)) (mg_node y)
+        | NDone x => algebra put contracts meant u acc x
+        | NByType _ _ x y => algebra put contracts meant u (algebra put contracts meant u acc (mg_node x)) (mg_node y)
         | otherwise => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc
 
 -- The value of a write at letters (`a_ij = …`) stands under the algebra with those letters, as that
@@ -139,7 +140,8 @@ fn :: bound pats NExpr => [NPat]
         | NScope _ _ _ => []
         | NWidth _ _ => []
         | NIndexed _ _ => []
-        | NByType _ _ _ => []
+        | NByType _ _ _ _ => []
+        | NDone _ => []
         | NError => []
 
 fn :: numbered pats [NPat] Int [(Int, NPat)] => [(Int, NPat)]
@@ -443,7 +445,8 @@ fn :: kid wants Known NExpr Want => [Want]
         | NScope sk _ _ => [Wanted (kn_int kn), scope body want sk w]
         | NWidth _ _ => [Free]
         | NIndexed _ _ => [Free]
-        | NByType _ _ _ => []
+        | NByType _ _ _ _ => []
+        | NDone _ => [Free]
         | NApply _ args => [Free] :: (args map (_ => Free))
         | NLit _ => []
         | NVar _ => []
@@ -554,7 +557,7 @@ fn :: mutable given (KeyMap Int [(Meta, Type)]) NExpr => KeyMap Int [(Meta, Type
       mutable given acc n =  (nx_is n) ->
         | NLetMut (Local l) v _ => key map grouped acc l (At (nx_id v) 0, node type v)
         | NSet (Local l) v => key map grouped acc l (At (nx_id v) 0, set type v)
-        | NByType _ x y => mutable given (mutable given acc (mg_node x)) (mg_node y)
+        | NByType _ _ x y => mutable given (mutable given acc (mg_node x)) (mg_node y)
         | otherwise => acc
 
 -- The type of a value set. A statement whose word the types decide sets it from a local, and only the
@@ -601,7 +604,8 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NEx
           | NScope sk _ b => scope equations kn n sk b
           | NWidth e ty => [Widen p (node type e) ty me]
           | NIndexed ls v => [OnTensor p [node type v] (ForkLetters (Letters ls (value letters v) (node type v) me (operand reads lr v)))]
-          | NByType _ _ _ => []
+          | NByType _ _ _ _ => []
+          | NDone _ => [Eq p me TLeftOut AsResult]
           | NError => [Eq p me TError AsResult]
 
 -- A quota whose value is made of two constructors: the one that holds the body's value, and the one
@@ -703,7 +707,8 @@ fn :: marks of NExpr => Maybe [Bool]
         | NScope _ _ _ => Nothing
         | NWidth _ _ => Nothing
         | NIndexed _ _ => Nothing
-        | NByType _ _ _ => Nothing
+        | NByType _ _ _ _ => Nothing
+        | NDone _ => Nothing
         | NError => Nothing
 
 fn :: axis gone NAxis => [Bool]
@@ -741,7 +746,7 @@ fn :: lettered kids NExpr => [NExpr]
       lettered kids v =  (nx_is v) ->
         | NCall _ _ => n kids v
         | NWidth _ _ => n kids v
-        | NByType _ x _ => [mg_node x]
+        | NByType _ _ x _ => [mg_node x]
         | otherwise => []
 
 fn :: longest of [Int] [Int] => [Int]

@@ -29,6 +29,7 @@ import common.builtins
 import common.target
 import middle.lower.mir
 import middle.lower.mprogram
+import middle.lower.reals
 import middle.opt.callgraph
 import middle.opt.identities
 import middle.opt.rounds
@@ -905,16 +906,23 @@ fn :: newest place Widening MPlace => MPlace
 -- The statement once, its operands the same in every row.
 fn :: once written Widening TurnLine => Widening
       once written w l =
-        v = line put w (line_place l) (line_type l) (rhs mapped (line_rhs l) (x => atom at row w x 0))
+        v = line put w (line_place l) (line_type l) (rhs at row w (line_rhs l) 0)
         v with wd_values = put at place (wd_values v) (line_place l) (InEveryRow (Var (newest place v (line_place l))) (lanes shape (line_type l)))
 
 -- The atom of a value at row j: the atom of every row, the word of the row, or the lanes of the row
--- cut out (`slice cut`).
-fn :: atom at row Widening MAtom Int => MAtom
+-- cut out (`slice cut`); none past the rows it has.
+fn :: atom at row Widening MAtom Int => Maybe MAtom
       atom at row w x j =  (value of w x) ->
-        | InEveryRow a _ => a
-        | WordPerRow ws => list nth or ws j NoValue
-        | RowsSideBySide q _ _ => Var (LanesOf q j)
+        | InEveryRow a _ => Some a
+        | WordPerRow ws => list at ws j
+        | RowsSideBySide q _ _ => Some (Var (LanesOf q j))
+
+-- A right side with its operands at row j; one that reads a value of fewer rows is a fault of this
+-- stage, said where the statement stands.
+fn :: rhs at row Widening MRhs Int => MRhs
+      rhs at row w r j =  (all given ((rhs atoms r) map (x => atom at row w x j))) ->
+        | Some ys => rhs given r ys
+        | Nothing => Unlowered "a statement of a turn reads row {j} of a value that has fewer rows"
 
 -- The lanes of row j of a value of the rows side by side, picked out once.
 fn :: slice cut Widening MAtom Int => Widening
@@ -933,17 +941,16 @@ fn :: each row written Widening TurnLine => Widening
 fn :: one row written Widening TurnLine Int => Widening
       one row written w l j =
         v = (rhs atoms (line_rhs l)) fold (acc x => slice cut acc x j) w
-        line put v (line_place l) (line_type l) (rhs mapped (line_rhs l) (x => atom at row v x j))
+        line put v (line_place l) (line_type l) (rhs at row v (line_rhs l) j)
 
 -- The value of the rows a statement wrote one each: their rows joined side by side; nothing, as the
 -- first, for a statement that gives nothing; else their words.
 fn :: row value Widening MPlace MType [MAtom] => Widening
-      row value w q t ps =  t ->
-        | Lanes el n =>
-          v = rows joined w q (ps map (x => (x, n))) el
-          v with wd_values = put at place (wd_values v) q (RowsSideBySide (newest place v q) el n)
-        | WordUnit => w with wd_values = put at place (wd_values w) q (InEveryRow (list nth or ps 0 NoValue) Nothing)
-        | otherwise => w with wd_values = put at place (wd_values w) q (WordPerRow ps)
+      row value w q (Lanes el n) ps =
+        v = rows joined w q (ps map (x => (x, n))) el
+        v with wd_values = put at place (wd_values v) q (RowsSideBySide (newest place v q) el n)
+      row value w q WordUnit (x:_) =  w with wd_values = put at place (wd_values w) q (InEveryRow x Nothing)
+      row value w q _ ps =  w with wd_values = put at place (wd_values w) q (WordPerRow ps)
 
 -- Values of rows joined two by two, each pair one pick of two groups (the lanes of the second after
 -- those of the first), until one value holds them all; one left over calls round to the next pairs.
@@ -952,9 +959,14 @@ fn :: rows joined Widening MPlace [(MAtom, Int)] MElem => Widening
         | (list len xs) <= 1 => w
         | otherwise =>
           s = wd_site w
-          pairs = (int range 0 ((list len xs) / 2) []) map (i => (list nth or xs (2 * i) (NoValue, 0), list nth or xs ((2 * i) + 1) (NoValue, 0)))
+          pairs, over = two by two xs []
           v = pairs fold (acc ab => pair joined acc q ab el) w
-          rows joined v q (((with places pairs) map (iab => (Var (Inlined (s + (place index iab)) q), pair lanes (place item iab)))) :: (list drop xs (2 * (list len pairs)))) el
+          rows joined v q (((with places pairs) map (iab => (Var (Inlined (s + (place index iab)) q), pair lanes (place item iab)))) :: over) el
+
+-- The items of a list two by two, and the one left over.
+fn :: two by two [A] [(A, A)] => [(A, A)] [A]
+      two by two (a:b:rest) acc =  two by two rest ([(a, b)] :: acc)
+      two by two over acc =  (list reverse acc, over)
 
 fn :: pair joined Widening MPlace ((MAtom, Int), (MAtom, Int)) MElem => Widening
       pair joined w q ab el =  line put w q (Lanes el (pair lanes ab)) (OnLanes (LanesPicked (int range 0 (pair lanes ab) [])) [first of pair (first of pair ab), first of pair (second of pair ab)])
@@ -984,7 +996,7 @@ fn :: wide form Widening LaneOp [MAtom] MType => Bool
         | LanesEach _ => True
         | LanesCut => True
         | LanesAs => True
-        | LanesLooked => in every row (value of w (list nth or xs 0 NoValue)) and in every row (value of w (list nth or xs 1 NoValue))
+        | LanesLooked => list every (list take xs 2) (x => in every row (value of w x))
         | LanesCpu r => list every xs (x => words alike (value of w x)) and cpu form w r t
         | LanesRead => False
         | LanesPicked ps => picks inside (lanes of rows w xs) ps

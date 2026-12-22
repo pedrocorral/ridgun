@@ -12,11 +12,12 @@ module :: locals
 import common.id
 import common.map
 import common.compose
+import front.meaning.core
 
--- What the types decide: one answer, or one of two by whether one of some locals holds a tensor.
--- Stage 4, which knows no type, writes the question; stage 5 keeps one of the two (FR-COMP-031
--- point 16; ASSUMPTIONS A158).
-type Choice A = Sure A | IfTensor [Local] (Choice A) (Choice A)
+-- What the types decide: one answer, or one of two by what one of some locals holds, a tensor or
+-- nothing (`Held`). Stage 4, which knows no type, writes the question; stage 5 keeps one of the two
+-- (FR-COMP-031 point 16; ASSUMPTIONS A158).
+type Choice A = Sure A | IfHeld Held [Local] (Choice A) (Choice A)
 
 -- The locals a row sees, by their word, as what the word reads: a local, or none, the word then read
 -- as one that names no local; the places of those bound with `mut`, which a statement may give a new
@@ -31,37 +32,49 @@ fn :: no locals => Locals
 
 -- ── Choices ───────────────────────────────────────────────────
 
--- One of two by whether one of the locals ls holds a tensor, written with no question that decides
--- nothing: the same answer twice is that answer, and two questions in a row whose first answer is the
+-- One of two by what one of the locals ls holds, written with no question that decides nothing: the
+-- same answer twice is that answer, and two questions of one kind in a row whose first answer is the
 -- same are one question on the locals of both. So the k names that share a word ask one question, not k.
-fn :: either [Local] (Choice A) (Choice A) => Choice A
-      either ls a b =
+fn :: either Held [Local] (Choice A) (Choice A) => Choice A
+      either h ls a b =
         | a == b => a
         | otherwise => (b) ->
-          | IfTensor ms c d and c == a => IfTensor (ls :: ms) a d
-          | otherwise => IfTensor ls a b
+          | IfHeld k ms c d and k == h and c == a => IfHeld h (ls :: ms) a d
+          | otherwise => IfHeld h ls a b
 
--- The answer of a choice asked further. What is known of a local on the way to an answer, that it
--- holds a tensor or that it holds none, goes down with the walk, so a question it settles is not
--- asked again and k questions cost k steps.
+-- The answer of a choice asked further. What is known of a local on the way to an answer, what it
+-- holds and what it does not, goes down with the walk, so a question it settles is not asked again
+-- and k questions cost k steps.
 fn :: choice then (Choice A) (A => Choice B) => Choice B
       choice then c f =  choice under MapEmpty c f
 
-fn :: choice under (KeyMap Int Bool) (Choice A) (A => Choice B) => Choice B
+fn :: choice under (KeyMap Int [(Held, Bool)]) (Choice A) (A => Choice B) => Choice B
       choice under _ (Sure x) f =  f x
-      choice under known (IfTensor ls a b) f =
-        | list any ls (l => (tensor told known l) == Some True) => choice under known a f
-        | otherwise => (ls filter (l => (tensor told known l) == Nothing)) ->
+      choice under known (IfHeld h ls a b) f =
+        | list any ls (l => (held told known h l) == Some True) => choice under known a f
+        | otherwise => (ls filter (l => (held told known h l) == Nothing)) ->
           | [] => choice under known b f
-          | open => either open (choice under (tensors known known open) a f) (choice under (open fold (acc l => key map put acc (local number l) False) known) b f)
+          | open => either h open (choice under (one known known h open) a f) (choice under (open fold (acc l => told put acc h l False) known) b f)
 
-fn :: tensor told (KeyMap Int Bool) Local => Maybe Bool
-      tensor told known l =  key map find known (local number l)
+-- Whether a local holds what is asked, when what is known of it says so: a local holds one thing, so
+-- one known to hold another does not hold this.
+fn :: held told (KeyMap Int [(Held, Bool)]) Held Local => Maybe Bool
+      held told known h l =  told among (key map group known (local number l)) h
 
--- What is known once one of some locals holds a tensor: which, when it is one alone.
-fn :: tensors known (KeyMap Int Bool) [Local] => KeyMap Int Bool
-      tensors known known (l:[]) =  key map put known (local number l) True
-      tensors known known _ =  known
+fn :: told among [(Held, Bool)] Held => Maybe Bool
+      told among [] _ =  Nothing
+      told among ((k, yes):more) h =
+        | k == h => Some yes
+        | yes => Some False
+        | otherwise => told among more h
+
+fn :: told put (KeyMap Int [(Held, Bool)]) Held Local Bool => KeyMap Int [(Held, Bool)]
+      told put known h l yes =  key map grouped known (local number l) (h, yes)
+
+-- What is known once one of some locals holds what was asked: which, when it is one alone.
+fn :: one known (KeyMap Int [(Held, Bool)]) Held [Local] => KeyMap Int [(Held, Bool)]
+      one known known h (l:[]) =  told put known h l True
+      one known known _ _ =  known
 
 -- The answers a choice may give, in the order they are written.
 fn :: each answer (Choice A) => [A]
@@ -69,7 +82,7 @@ fn :: each answer (Choice A) => [A]
 
 fn :: answers before (Choice A) [A] => [A]
       answers before (Sure x) rest =  x:rest
-      answers before (IfTensor _ a b) rest =  answers before a (answers before b rest)
+      answers before (IfHeld _ _ a b) rest =  answers before a (answers before b rest)
 
 -- ── Words ─────────────────────────────────────────────────────
 
@@ -135,35 +148,42 @@ fn :: giving to Locals (Maybe Local) (Choice Giving) => Choice Giving
         | is mutable ls l => Sure (GivesValue l)
         | otherwise => Sure (GivesName (bound here ls l))
 
+fn :: sets local Giving => Bool
+      sets local (GivesValue _) =  True
+      sets local (GivesName _) =  False
+      sets local GivesElements =  False
+
 fn :: gives name Giving => Bool
       gives name (GivesName _) =  True
       gives name (GivesValue _) =  False
       gives name GivesElements =  False
 
--- The names after a value was given to word w, its new local at a place: the word reads that local
--- where the value bound it.
-fn :: after given Locals String Int (Choice Giving) => Locals
-      after given ls w place g =  local put (here put ls place) w (choice then g (k => given reads k (Sure (Some (Local place)))))
+-- ── After a value is given to a word whose answer the types decide ──
+-- The statement has one new local (`local bound`), and what the statement did is what that local holds:
+-- the value, when it named one; nothing, when it wrote the elements of a tensor or set a local bound
+-- with `mut`. So the names after it ask the new local, one question for each statement, and never again
+-- what the statement asked: the choices of k statements, each written from those before it, would be
+-- copied one inside the other.
 
--- The same for a word with letters, `full`, of the word h before its `_`: where the value bound the
--- local and is a tensor, h reads it and the whole spelling reads its elements, as a word that names no
--- local; where it is no tensor, the whole spelling reads it and h what it read before.
+-- The names after a value was given to word w, its new local at a place.
+fn :: after given Locals String Int (Choice Giving) => Locals
+      after given ls w place g =  local put (here put ls place) w (given reads (Local place) g (word reads ls w))
+
+-- The same for a word with letters, `full`, of the word h before its `_`: where the new local holds a
+-- tensor, h reads it and the whole spelling reads its elements, as a word that names no local; where it
+-- holds none, h reads what it read before.
 fn :: after lettered Locals String String Int (Choice Giving) => Locals
       after lettered ls h full place g =
         l = Local place
-        before = word reads ls h
-        headed = local put (here put ls place) h (choice then g (k => head reads k l before))
-        local put headed full (choice then g (k => given reads k (IfTensor [l] (Sure Nothing) (Sure (Some l)))))
+        headed = local put (here put ls place) h (either HoldsTensor [l] (Sure (Some l)) (word reads ls h))
+        local put headed full (either HoldsTensor [l] (Sure Nothing) (given reads l g (word reads ls full)))
 
-fn :: head reads Giving Local (Choice (Maybe Local)) => Choice (Maybe Local)
-      head reads k l before =
-        | gives name k => IfTensor [l] (Sure (Some l)) before
-        | otherwise => before
-
-fn :: given reads Giving (Choice (Maybe Local)) => Choice (Maybe Local)
-      given reads (GivesName _) new =  new
-      given reads (GivesValue m) _ =  Sure (Some m)
-      given reads GivesElements _ =  Sure Nothing
+-- What the word reads after the statement: its new local, or, where that holds nothing, what the word
+-- read before; not asked of a statement that names its value in every answer.
+fn :: given reads Local (Choice Giving) (Choice (Maybe Local)) => Choice (Maybe Local)
+      given reads l g before =
+        | list every (each answer g) (k => gives name k) => Sure (Some l)
+        | otherwise => either HoldsNothing [l] before (Sure (Some l))
 
 fn :: here put Locals Int => Locals
       here put ls place =  ls with locals_here = key map put (locals_here ls) place True

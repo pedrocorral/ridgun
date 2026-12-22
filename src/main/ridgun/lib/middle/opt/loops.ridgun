@@ -169,9 +169,8 @@ fn :: space sized [MAtom] [PlaceAxis] => Maybe [MAtom]
       space sized z ps =  ps fold (acc pa => size of place z acc pa) (Some [])
 
 fn :: size of place [MAtom] (Maybe [MAtom]) PlaceAxis => Maybe [MAtom]
-      size of place z acc pa =  (acc, pa) ->
-        | (Some got, WholeOf k) and k >= 0 and k < list len z => Some (got :: [(list nth or z k NoValue)])
-        | otherwise => Nothing
+      size of place z acc (WholeOf k) =  both given acc (list at z k)
+      size of place _ _ _ =  Nothing
 
 -- A loop that writes the whole of a new tensor made along the region of its own space, which nothing
 -- names before the loop, makes that tensor itself (16 R16, Out: `Fresh`). The walk of a map writes
@@ -860,8 +859,14 @@ fn :: lanes bound MPlace MType [(MPlace, MType, MRhs)] [(MElem, Int)] MBody => M
 -- is read by its values alone (`InLoop`).
 fn :: loop values read MPlace [MAtom] MBody => MBody
       loop values read q xs b =  b ->
-        | Let y t (PartOf (InLoop _) j _ (Var g)) rest and g == q => Let y t (Use (list nth or xs j NoValue)) (loop values read q xs rest)
+        | Let y t (PartOf (InLoop _) j _ (Var g)) rest and g == q => Let y t (loop value xs j) (loop values read q xs rest)
         | otherwise => m map kids b (x => loop values read q xs x)
+
+-- Value j of a loop; one it does not give is a fault of this stage, said where it is read.
+fn :: loop value [MAtom] Int => MRhs
+      loop value xs j =  (list at xs j) ->
+        | Some x => Use x
+        | Nothing => Unlowered "value {j} is read of a loop of {list len xs} values"
 
 fn :: lanes block MPlace Int (Int, (MElem, Int)) => MPlace MType MRhs
       lanes block q m (j, (el, k)) =  (LanesOf q (m + j), TensorOf el, TensorMade el MadeLanes [Var (LanesOf q k)])
@@ -1340,6 +1345,7 @@ fn :: scalar arg Scalars MAtom => Maybe (LoopArg, MType)
         | RealBlock _ => Nothing
         | Text _ => Nothing
         | Glyph _ => Nothing
+        | Truth _ => Nothing
         | NoValue => Nothing
 
 fn :: scalar args Scalars [MAtom] => Maybe [(LoopArg, MType)]

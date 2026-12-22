@@ -1,0 +1,70 @@
+-- @tests TS-COMP-031
+-- aspect: speed, memory, result, context
+-- case: twenty-six names of one word before the `_`, each given the value of a call that takes a name of another word with the same letter: the build asks the types one question for each statement; up to 1.1.68.169 five such lines built in 60 MB and six took 3.4 GB, each statement written with the questions of those before it copied inside its own
+-- source: FR-COMP-031 point 16; ASSUMPTIONS A158; FINDINGS E645
+-- expect-output:
+--   knaA knaB knaZ
+--   26
+
+fn :: glue String String String String => String
+      glue a b c d =  a + b + c + d
+
+fn :: main => ()
+      main =
+        key = "k"
+        nonce = "n"
+        aad = "a"
+        box_a = "A"
+        box_b = "B"
+        box_c = "C"
+        box_d = "D"
+        box_e = "E"
+        box_f = "F"
+        box_g = "G"
+        box_h = "H"
+        box_i = "I"
+        box_j = "J"
+        box_k = "K"
+        box_l = "L"
+        box_m = "M"
+        box_n = "N"
+        box_o = "O"
+        box_p = "P"
+        box_q = "Q"
+        box_r = "R"
+        box_s = "S"
+        box_t = "T"
+        box_u = "U"
+        box_v = "V"
+        box_w = "W"
+        box_x = "X"
+        box_y = "Y"
+        box_z = "Z"
+        r_a = glue key nonce aad box_a
+        r_b = glue key nonce aad box_b
+        r_c = glue key nonce aad box_c
+        r_d = glue key nonce aad box_d
+        r_e = glue key nonce aad box_e
+        r_f = glue key nonce aad box_f
+        r_g = glue key nonce aad box_g
+        r_h = glue key nonce aad box_h
+        r_i = glue key nonce aad box_i
+        r_j = glue key nonce aad box_j
+        r_k = glue key nonce aad box_k
+        r_l = glue key nonce aad box_l
+        r_m = glue key nonce aad box_m
+        r_n = glue key nonce aad box_n
+        r_o = glue key nonce aad box_o
+        r_p = glue key nonce aad box_p
+        r_q = glue key nonce aad box_q
+        r_r = glue key nonce aad box_r
+        r_s = glue key nonce aad box_s
+        r_t = glue key nonce aad box_t
+        r_u = glue key nonce aad box_u
+        r_v = glue key nonce aad box_v
+        r_w = glue key nonce aad box_w
+        r_x = glue key nonce aad box_x
+        r_y = glue key nonce aad box_y
+        r_z = glue key nonce aad box_z
+        echo r_a r_b r_z
+        echo (str len ((str slice r_a 0 1) + (str slice r_b 0 1) + (str slice r_c 0 1) + (str slice r_d 0 1) + (str slice r_e 0 1) + (str slice r_f 0 1) + (str slice r_g 0 1) + (str slice r_h 0 1) + (str slice r_i 0 1) + (str slice r_j 0 1) + (str slice r_k 0 1) + (str slice r_l 0 1) + (str slice r_m 0 1) + (str slice r_n 0 1) + (str slice r_o 0 1) + (str slice r_p 0 1) + (str slice r_q 0 1) + (str slice r_r 0 1) + (str slice r_s 0 1) + (str slice r_t 0 1) + (str slice r_u 0 1) + (str slice r_v 0 1) + (str slice r_w 0 1) + (str slice r_x 0 1) + (str slice r_y 0 1) + (str slice r_z 0 1)))

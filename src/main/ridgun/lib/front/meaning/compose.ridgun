@@ -190,8 +190,8 @@ fn :: elements give Bool (Maybe Local) => Giving
       elements give _ _ =  GivesName False
 
 -- A value given to a word, by what it does there (`giving`): known at once, one statement; decided by
--- the types, a new local with the value each answer makes of it (`value by types`), and then what the
--- word was: given its new value, or bound already (`settled by types`).
+-- the types, a new local with what each answer makes of the value (`value by types`, `local bound`), and
+-- then what is said of the word in the answers that say something (`said by types`).
 fn :: word bound SExpr String (Choice Giving) SExpr [SExpr] Span Env => Out NExpr
       word bound p w g v ss at env =  (g, ss) ->
         | (Sure GivesElements, _) => element write p (sub written w p) v ss at env
@@ -229,34 +229,57 @@ fn :: value by types SExpr String (Choice Giving) NExpr Env => Out NExpr
         | Nothing => plain x
 
 fn :: value there Span Bool Axed NExpr NExpr => NExpr
-      value there at True ax x _ =  NExpr at 0 (NWrite (axed_tensor ax) (axed_axes ax) x)
+      value there at True ax x _ =  done there at (NWrite (axed_tensor ax) (axed_axes ax) x)
       value there _ False _ _ named =  named
 
 -- The node of a choice, with the meaning each answer has.
 fn :: node by types Span (Choice A) (A => Meaning) => NExpr
       node by types _ (Sure k) f =  mg_node (f k)
-      node by types at (IfTensor ls a b) f =  NExpr at 0 (NByType ls (meaning by types at a f) (meaning by types at b f))
+      node by types at (IfHeld h ls a b) f =  NExpr at 0 (NByType h ls (meaning by types at a f) (meaning by types at b f))
 
 fn :: meaning by types Span (Choice A) (A => Meaning) => Meaning
       meaning by types _ (Sure k) f =  f k
-      meaning by types at (IfTensor ls a b) f =  Meaning (node by types at (IfTensor ls a b) f) []
+      meaning by types at (IfHeld h ls a b) f =  Meaning (node by types at (IfHeld h ls a b) f) []
 
--- The new local of a local put value x, and the statements after it.
+-- The new local of a statement, given x, and the statements after it. Where an answer sets a local
+-- bound with `mut`, the value has a local of its own first, inside the word, where nothing else binds,
+-- so the answers share one value and its type; the local of the word then holds it or nothing.
 fn :: local bound SExpr String (Choice Giving) NExpr [SExpr] Span Env => Out NExpr
       local bound p w g x ss at env =
-        l = Local (span_from (sx_at p))
-        after write ss at (env with locals env (names after (env_locals env) w (span_from (sx_at p)) g)) give (r => NExpr (sx_at p) 0 (NLet (NPat (sx_at p) (PBind l)) x (settled by types (sx_at p) g (k => word settled p w l at (ss == []) k) r)))
+        place = span_from (sx_at p)
+        after write ss at (env with locals env (names after (env_locals env) w place g)) give (r => let given p place g x (said by types (sx_at p) g (k => word said p w at (ss == []) k) r))
+
+fn :: let given SExpr Int (Choice Giving) NExpr NExpr => NExpr
+      let given p place g x rest =
+        | list any (each answer g) (k => sets local k) =>
+          held = Local (place + 1)
+          let one p held x (let one p (Local place) (node by types (sx_at p) g (k => Meaning (set there (sx_at p) (NExpr (sx_at p) 0 (NVar held)) k) [])) rest)
+        | otherwise => let one p (Local place) x rest
+
+fn :: let one SExpr Local NExpr NExpr => NExpr
+      let one p l x rest =  NExpr (sx_at p) 0 (NLet (NPat (sx_at p) (PBind l)) x rest)
+
+-- What the local of a word is given, once the value has its own: the value, where it is a name; the
+-- setting of the local bound with `mut`; nothing, where the value was written into a tensor.
+fn :: set there Span NExpr Giving => NExpr
+      set there at v k =  k ->
+        | GivesName _ => v
+        | GivesValue m => done there at (NSet m v)
+        | GivesElements => done there at (NTuple [])
+
+fn :: done there Span NKind => NExpr
+      done there at k =  NExpr at 0 (NDone (NExpr at 0 k))
 
 fn :: names after Locals String Int (Choice Giving) => Locals
       names after ls w place g =  (word letters w) ->
         | Some (h, _) => after lettered ls h w place g
         | Nothing => after given ls w place g
 
--- What each answer still has to do once the value has its local, before the statements after it; none
--- when no answer has anything to do, or there is one answer, whose statement did it.
-fn :: settled by types Span (Choice Giving) (Giving => Maybe Meaning) NExpr => NExpr
-      settled by types at g f rest =  (g) ->
-        | IfTensor _ _ _ and list any (each answer g) (k => is given (f k)) => NExpr at 0 (NThen (node by types at g (k => some meaning (f k) at)) rest)
+-- What the answers say of the word, before the statements after it; nothing is written when none says
+-- anything, or there is one answer, whose statement said it.
+fn :: said by types Span (Choice Giving) (Giving => Maybe Meaning) NExpr => NExpr
+      said by types at g f rest =  (g) ->
+        | IfHeld _ _ _ _ and list any (each answer g) (k => is given (f k)) => NExpr at 0 (NThen (node by types at g (k => some meaning (f k) at)) rest)
         | otherwise => rest
 
 fn :: some meaning (Maybe Meaning) Span => Meaning
@@ -267,14 +290,13 @@ fn :: is given (Maybe Meaning) => Bool
       is given (Some _) =  True
       is given Nothing =  False
 
--- A local put a value, once local l holds it: a local bound with `mut` takes its value from l; a name
--- bound already is said, and so is one that no line after it reads.
-fn :: word settled SExpr String Local Span Bool Giving => Maybe Meaning
-      word settled p w l at last k =  k ->
-        | GivesValue m => Some (Meaning (NExpr (sx_at p) 0 (NSet m (NExpr (sx_at p) 0 (NVar l)))) [])
+-- What is said of a word given a value: a name bound already, and one that no line after it reads.
+fn :: word said SExpr String Span Bool Giving => Maybe Meaning
+      word said p w at last k =  k ->
         | GivesName _ and last => Some (Meaning (NExpr (sx_at p) 0 (NTuple [])) [unread binding at])
         | GivesName True => Some (Meaning (NExpr (sx_at p) 0 (NTuple [])) [rebound w (sx_at p)])
         | GivesName False => Nothing
+        | GivesValue _ => Nothing
         | GivesElements => Nothing
 
 -- `mut w = e`: a new local that may change, whatever the word read; a word with letters that would
@@ -284,7 +306,7 @@ fn :: mutable bound SExpr String Span SExpr [SExpr] Span Env => Out NExpr
         e = sub written w (SExpr wat (SWord w))
         (mutable gives w v env) ->
           | Sure GivesElements => element refused p e v ss at env
-          | g => mutable checked w wat then (_ => read expr v env) then (x => read block ss at (env with locals env (bind mutable (env_locals env) w (span_from wat))) give (r => NExpr (sx_at p) 0 (NLetMut (Local (span_from wat)) x (settled by types wat g (k => mutable settled e k) r))))
+          | g => mutable checked w wat then (_ => read expr v env) then (x => read block ss at (env with locals env (bind mutable (env_locals env) w (span_from wat))) give (r => NExpr (sx_at p) 0 (NLetMut (Local (span_from wat)) x (said by types wat g (k => mutable settled e k) r))))
 
 fn :: mutable gives String SExpr Env => Choice Giving
       mutable gives w v env =  choice then (word reads (env_locals env) w) (r => mutable give r (elements given w True v env))
@@ -1166,7 +1188,7 @@ fn :: first value Part Env => Out NExpr
 fn :: word node SExpr String (Choice (Maybe Local)) Env => Out NExpr
       word node e _ (Sure (Some l)) _ =  plain (NExpr (sx_at e) 0 (NVar l))
       word node e w (Sure Nothing) env =  read expr (sub written w e) (env with locals env (local put (env_locals env) w (Sure Nothing)))
-      word node e w (IfTensor ls a b) env =
-        x = word node e w a (env with locals env (tensor named (env_locals env) w ls))
+      word node e w (IfHeld h ls a b) env =
+        x = word node e w a (env with locals env (held named h (env_locals env) w ls))
         y = word node e w b env
-        plain (NExpr (sx_at e) 0 (NByType ls (Meaning (value x) (diags x)) (Meaning (value y) (diags y))))
+        plain (NExpr (sx_at e) 0 (NByType h ls (Meaning (value x) (diags x)) (Meaning (value y) (diags y))))

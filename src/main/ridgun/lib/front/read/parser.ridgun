@@ -1183,7 +1183,7 @@ fn :: removed row Cursor [([String], String)] => Maybe String
 
 fn :: row starts [Token] Cursor [String] => Bool
       row starts _ _ [] =  True
-      row starts (t:ts) p (w:ws) =  (tok_kind t) == TWord and (spelling p t) == w and (row starts ts p ws)
+      row starts (t:ts) p (w:ws) =  is the word p t w and (row starts ts p ws)
       row starts [] _ _ =  False
 
 fn :: statement read Cursor => Parsed SExpr

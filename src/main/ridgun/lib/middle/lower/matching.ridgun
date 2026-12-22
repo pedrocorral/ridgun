@@ -97,35 +97,36 @@ fn :: part atom MAtom Head Int => MAtom
 -- leftmost. A head that is every value of the column's type (a tuple, the one constructor of its
 -- type, the rank a tensor's type fixes) has its parts read with no test; any other heads are one
 -- case each, with the rows that do not test the column for the values no head names.
-type Decision = Leaf Int | Guard Int Decision | Test MAtom [(Head, MTest, [Type], Decision)] (Maybe Decision) | Expand MAtom Head [Type] Decision | NoArm
+-- `NoColumn`: a row tests a column the values matched do not have, which is a fault of this stage.
+type Decision = Leaf Int | Guard Int Decision | Test MAtom [(Head, MTest, [Type], Decision)] (Maybe Decision) | Expand MAtom Head [Type] Decision | NoArm | NoColumn
 
 fn :: decision of Catalog [Row] [MAtom] => Decision
       decision of _ [] _ =  NoArm
-      decision of cat (first:rest) cols =
-        | row of names first => row reached cat first rest cols
-        | otherwise =>
-          c = chosen column first ([first] :: rest)
-          column test cat (([first] :: rest) map (r => column first r c)) (moved first cols c)
+      decision of cat (first:rest) cols =  (chosen column first ([first] :: rest)) ->
+        | Nothing => row reached cat first rest cols
+        | Some c => (list at cols c) ->
+          | Some a => column test cat (([first] :: rest) map (r => column first r c)) a (column left cols c)
+          | Nothing => NoColumn
 
-fn :: chosen column Row [Row] => Int
+-- The column to test; none for a row of names only, which tests none.
+fn :: chosen column Row [Row] => Maybe Int
       chosen column first rows =
         tested = (int range 0 (list len (row_pats first)) []) filter (c => tests at first c)
-        (tested filter (c => not (list any rows (r => not (tests at r c))))) ->
-          | (c:_) => c
-          | [] => list nth or tested 0 0
+        list at ((tested filter (c => list every rows (r => tests at r c))) :: tested) 0
 
 fn :: tests at Row Int => Bool
-      tests at r c =  head of (list nth or (row_pats r) c (TPat (Span (File 0) 0 0) TError TPWild)) != Nothing
+      tests at r c =  list holds at (row_pats r) c (p => head of p != Nothing)
 
 -- A row with its column c first: the matrix functions test the first column.
 fn :: column first Row Int => Row
       column first r c =  r with row_pats = moved first (row_pats r) c
 
 fn :: moved first [A] Int => [A]
-      moved first xs c =  (list drop (list take xs (c + 1)) c) :: (list take xs c) :: (list drop xs (c + 1))
+      moved first xs c =  (list drop (list take xs (c + 1)) c) :: (column left xs c)
 
-fn :: row of names Row => Bool
-      row of names r =  not (list any (row_pats r) (p => head of p != Nothing))
+-- The columns but column c, in their order.
+fn :: column left [A] Int => [A]
+      column left xs c =  (list take xs c) :: (list drop xs (c + 1))
 
 -- A row of names only is reached: its arm, or, when the arm has a condition, the arm when it holds
 -- and the rows below when it does not.
@@ -134,10 +135,8 @@ fn :: row reached Catalog Row [Row] [MAtom] => Decision
         | row_cond r => Guard (row_number r) (decision of cat rest cols)
         | otherwise => Leaf (row_number r)
 
-fn :: column test Catalog [Row] [MAtom] => Decision
-      column test cat rows cols =
-        a = list nth or cols 0 NoValue
-        rest = list drop cols 1
+fn :: column test Catalog [Row] MAtom [MAtom] => Decision
+      column test cat rows a rest =
         g = by head rows
         heads = gp_heads g
         ty = tested type rows

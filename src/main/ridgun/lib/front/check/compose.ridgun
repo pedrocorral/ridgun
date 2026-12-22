@@ -190,7 +190,7 @@ fn :: letter of (KeyMap Int String) Int => String
 -- until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158).
 fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) (NExpr, Want) => [Constraint]
       node equations kn al lr (n, w) =  (nx_is n) ->
-        | NByType ls x y => [OnTensor (At (nx_id n) 0) (ls map (l => local type l)) (ForkName (node type n) (meaning held kn al lr n x w) (meaning held kn al lr n y w))]
+        | NByType h ls x y => [OnTensor (At (nx_id n) 0) (ls map (l => local type l)) (ForkName h (node type n) (meaning held kn al lr n x w) (meaning held kn al lr n y w))]
         | otherwise =>
           || value equations n w -> flows
           || kind equations kn al lr n -> rules
@@ -209,7 +209,7 @@ fn :: spanned nodes NExpr => [NExpr]
 -- The nodes under a node whose places are known at once: none under a meaning of a name.
 fn :: spanned kids NExpr => [NExpr]
       spanned kids e =  (nx_is e) ->
-        | NByType _ _ _ => []
+        | NByType _ _ _ _ => []
         | otherwise => n kids e
 
 -- The constraints of one meaning of a name: the node is it, and what each of its nodes must hold.

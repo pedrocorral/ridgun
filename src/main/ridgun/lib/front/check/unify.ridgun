@@ -19,6 +19,7 @@ import common.map
 import common.compose
 import common.diag
 import front.meaning.types
+import front.meaning.core
 
 -- A table by the place of an unknown: by node, then by the number of the unknown in its node; and
 -- by local.
@@ -146,9 +147,9 @@ type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Ty
 -- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the
 -- registry, on its collection (of a tensor, along its axes; else the map of a list); the value of a
 -- left side with letters, on that value (of a tensor, its axes in the order of the letters of the
--- result; else the value as it is); a name such a left side bound, on the type of its local (the
--- type of the node, its meaning as a tensor, and as no tensor).
-type Fork = ForkMap MapForm | ForkLetters Letters | ForkName Type Meant Meant
+-- result; else the value as it is); a name such a left side bound, on the type of its local (what
+-- is asked of it, a tensor or nothing; the type of the node; its meaning when it holds that, and when not).
+type Fork = ForkMap MapForm | ForkLetters Letters | ForkName Held Type Meant Meant
 
 -- One meaning of a name, held until the type of its local is known: what each of its nodes must
 -- hold, the places of its nodes, and what reading it said (ASSUMPTIONS A158).
@@ -158,13 +159,16 @@ type Meant = mt_rules: [Constraint], mt_spans: [(Meta, Span)], mt_said: [Diag]
 -- in their order (none when it is read at no letters), the type of the value and that of the node.
 type Letters = lr_result: [Int], lr_value: [Int], lr_had: Type, lr_res: Type, lr_reads: [([Int], Type)]
 
--- The place of letter r among the letters ls, counted from k; past their end when it is not one
--- (stages 5 and 7 read the axes of the algebra of indices by it).
-fn :: letter place [Int] Int Int => Int
-      letter place [] _ k =  k
-      letter place (l:more) r k =
-        | l == r => k
-        | otherwise => letter place more r (k + 1)
+-- The place of letter r among the letters ls, when it is one of them (stages 5 and 7 read the axes of
+-- the algebra of indices by it).
+fn :: letter place [Int] Int => Maybe Int
+      letter place ls r =  letter from ls r 0
+
+fn :: letter from [Int] Int Int => Maybe Int
+      letter from [] _ _ =  Nothing
+      letter from (l:more) r k =
+        | l == r => Some k
+        | otherwise => letter from more r (k + 1)
 
 -- A call of a map (FR-COMP-010 point 3): its symbol; the candidates of its row, the places, the types
 -- of its operands and its result, for a collection that is a list (the map of a list); what it makes

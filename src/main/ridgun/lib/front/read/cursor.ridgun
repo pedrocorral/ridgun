@@ -106,7 +106,7 @@ fn :: at mark Cursor MarkRole => Bool
 -- may stand, 15 §1).
 fn :: at word Cursor String => Bool
       at word p w =  (cur_toks p) ->
-        | (t:_) and (tok_kind t) == TWord => (spelling p t) == w
+        | (t:_) => is the word p t w
         | otherwise => False
 
 -- The same question of the token after the one in hand.
@@ -117,7 +117,7 @@ fn :: next at mark Cursor MarkRole => Bool
 
 fn :: next at word Cursor String => Bool
       next at word p w =  (cur_toks p) ->
-        | (_:t:_) and (tok_kind t) == TWord => (spelling p t) == w
+        | (_:t:_) => is the word p t w
         | otherwise => False
 
 fn :: next is Cursor (TokKind => Bool) => Bool
@@ -148,7 +148,7 @@ fn :: spelling Cursor Token => String
 
 -- True when the token is the word `w`: the grammar asks for a keyword where it may stand.
 fn :: is the word Cursor Token String => Bool
-      is the word p t w =  (tok_kind t) == TWord and (spelling p t) == w
+      is the word p t w =  (tok_kind t) == TWord and is written (cur_src p) t w
 
 -- True when the token is a name, or a word that is a name written with its module (`d.Config`).
 fn :: stands for a type Cursor Token => Bool

@@ -1412,7 +1412,7 @@ fn :: region row words LayEnv FnSlots Int MType Int [MAtom] (Maybe Int) => [LStm
         | (Some RegionTensor, (_:[]), Nothing) => ([], n)
         | (Some RegionStacked, (r:ys:[]), _) => ([CallRt (entry number RegionStacked) [Imm (element number (kind written t)), r, ys] dst], n)
         | (Some RegionRead, (r:c:[]), _) => region read words fs n (kind read in place (region kind fs xs) t) r c dst
-        | (Some RegionWritten, (r:c:v:[]), _) => region written words fs n (region kind fs xs) r c (list nth or xs 2 NoValue) v dst
+        | (Some RegionWritten, (r:c:v:[]), _) => region written words fs n (region kind fs xs) r c xs v dst
         | otherwise => ([Fault "a row on a region is given other operands"], n)
 
 -- The kind of the elements of the region a row is given first, as its type says; a value when it says
@@ -1449,16 +1449,16 @@ fn :: region read words FnSlots Int MElem LOperand LOperand (Maybe Int) => [LStm
 -- `Int` held in a word that the kind holds (its word cut to the width of the kind is the same word)
 -- is stored at the address the read finds; any other value takes the entry, which writes it or
 -- stops with the range of the kind, so the text of each range has one home, the runtime.
-fn :: region written words FnSlots Int MElem LOperand LOperand MAtom LOperand (Maybe Int) => [LStmt] Int
-      region written words fs n el r c a v dst =
+fn :: region written words FnSlots Int MElem LOperand LOperand [MAtom] LOperand (Maybe Int) => [LStmt] Int
+      region written words fs n el r c xs v dst =
         slow = [CallRt (entry number RegionWrite) [r, c, v] dst]
         w = n + 9
         k = n + 10
         f = n + 11
         g = n + 12
-        (el, atom held fs a) ->
-          | (ElemReal, RealWord) => ((region address fs n el r c) :: [StoreElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) v AnyBlock] :: (set to dst (Plain (Imm unit word))), n + 9)
-          | (ElemWord _ _, WordInt) =>
+        (el, xs map (a => atom held fs a)) ->
+          | (ElemReal, (_:_:RealWord:[])) => ((region address fs n el r c) :: [StoreElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) v AnyBlock] :: (set to dst (Plain (Imm unit word))), n + 9)
+          | (ElemWord _ _, (_:_:WordInt:[])) =>
             held = (int untagged v w f) :: (width cut k el (FromSlot w)) :: [Set g (Compared IsEq (FromSlot k) (FromSlot w)), Set f (worded BitAnd (FromSlot f) (FromSlot g))]
             fast = (region address fs n el r c) :: [StoreElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) (FromSlot k) AnyBlock] :: (set to dst (Plain (Imm unit word)))
             (held :: [If (Cond IsNe (FromSlot f) (Imm 0)) fast slow], n + 13)
@@ -1996,10 +1996,11 @@ fn :: index before [Int] [Int] Int (Int, Int) => [Int]
 fn :: goes by one [PlaceAxis] Int => Bool
       goes by one ps a =
         along = (ps map (pa => list contains (index of place pa) a)) filter (b => b)
-        (list nth or ps (list len ps - 1) (FixedAt NoValue)) ->
-          | WholeOf k => k == a and list len along == 1
-          | PartFrom k _ => k == a and list len along == 1
-          | FixedAt _ => False
+        (list at ps (list len ps - 1)) ->
+          | Some (WholeOf k) => k == a and list len along == 1
+          | Some (PartFrom k _) => k == a and list len along == 1
+          | Some (FixedAt _) => False
+          | Nothing => False
 
 -- A step at one element: an element read where its place says, a row of the table at its kind, a
 -- width taken.
@@ -2471,6 +2472,7 @@ fn :: atom held FnSlots MAtom => MType
         | RealBlock _ => Counted
         | Text _ => Counted
         | Glyph _ => WordChar
+        | Truth _ => WordBool
 
 fn :: place type FnSlots MPlace => MType
       place type fs q =  (found at place (fs_types fs) q) ->
@@ -2680,6 +2682,7 @@ fn :: operand of LayEnv FnSlots MAtom => LOperand
         | RealBlock r => AddrOf (pool link (text map find (pi_reals (ly_pool ly)) r) "the real {r}")
         | Text t => AddrOf (pool link (text map find (pi_texts (ly_pool ly)) t) "a text")
         | Glyph c => Imm (char word c)
+        | Truth b => Imm (bool word b)
         | NoValue => Imm unit word
 
 fn :: in a word Int => Bool
@@ -2755,6 +2758,7 @@ fn :: atom needs MAtom => [PoolNeed]
         | RealBlock r => [NeedReal r]
         | Text t => [NeedText t]
         | Glyph _ => []
+        | Truth _ => []
         | Var _ => []
         | Num _ => []
         | NoValue => []

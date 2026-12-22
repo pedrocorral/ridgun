@@ -204,6 +204,29 @@ else
   failed=1
 fi
 
+# ── Names of one word given the values of names of another (FINDINGS E645) ──
+# speed, memory, result. A function of n lines `r7_a = glue key nonce aad b7_a`: whether each line
+# writes a tensor at a letter or a name of two words is told by the types, and the build asks it once
+# for each line. `ridgunc check` grows by the rule of growth.sh. Why: up to 1.1.68.169 each line held the
+# questions of those before it, and six lines took 3.4 GB where five took 60 MB.
+gen_names() {
+  awk -v n="$1" 'BEGIN {
+    print "fn :: glue String String String String => String"; print "      glue a b c d =  a + b + c + d"; print ""
+    print "fn :: main => ()"; print "      main ="; print "        key = \"k\""; print "        nonce = \"n\""; print "        aad = \"a\""
+    for (i = 1; i <= n; i++) print "        b" i "_a = \"{key}" i "\""
+    for (i = 1; i <= n; i++) print "        r" i "_a = glue key nonce aad b" i "_a"
+    print "        echo \"{r1_a} {r" n "_a}\""
+  }' > "$2"
+}
+names_each() { [ -f "$tmp/n$1.ridgun" ] || gen_names "$1" "$tmp/n$1.ridgun"; cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" check "n$1.ridgun"; }
+if grows "instructions names_each" 600 100000000; then echo "ok    names of one word, instructions: $grown"; else echo "FAIL  names of one word, instructions: $grown"; failed=1; fi
+if grows "peak_kb names_each" 600 4096 4; then echo "ok    names of one word, peak in KB: $grown"; else echo "FAIL  names of one word, peak in KB: $grown"; failed=1; fi
+cd "$tmp" || exit 1
+gen_names 60 n60.ridgun
+RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build n60.ridgun -o names60 --quiet > nb.log 2>&1
+on=$(timeout 30 ./names60 2>&1)
+if [ "$on" = "knak1 knak60" ]; then echo "ok    names of one word: the program of 60 lines prints $on"; else echo "FAIL  names of one word: the program of 60 lines printed '$on' (knak1 knak60): $(head -c 300 nb.log)"; failed=1; fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "the build time grows with the size of the program"
 exit "$failed"

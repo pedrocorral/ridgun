@@ -104,7 +104,7 @@ fn :: truth type => Type
       truth type =  TCon (Sym 5) []
 
 fn :: truth words => WordsHeld
-      truth words =  WordsHeld [(truth type, WordBool)] [] [] [] MapEmpty MapEmpty MapEmpty Nothing
+      truth words =  WordsHeld [(truth type, WordBool)] [] [] [] MapEmpty MapEmpty MapEmpty Nothing []
 
 fn :: main => ()
       main =
@@ -154,7 +154,7 @@ fn :: main => ()
         e18 = shows "7" (case text "adts/a_union_holds_the_values_of_its_member_types") "fn wait err () counted = join arm0.0() = (let n1: counted = make Timeout []; ret n1)" "E348: a value of a member is the value itself"
         e19 = shows "7" (case text "adts/a_union_holds_the_values_of_its_member_types") "switch l0 (member ((Timeout)) =>" "E348: a member is tested by its kind"
         e20 = shows "7" (case text "functions/a_variadic_parameter_takes_every_operand_up_to_the_next_mark") "let s3.0: counted = list [1 2 3]; let n3: int = call total _... [s3.0]" "E349: the operands of a parameter that takes any number are one list"
-        e21 = shows "7" defaults "let s2.0: bool = make False []; let n2: tensor counted = tensor counted filled [s2.0 2]" "E351: a tensor of truth values made with no value holds False"
+        e21 = shows "7" defaults "let s2.0: bool = false; let n2: tensor counted = tensor counted filled [s2.0 2]" "E351: a tensor of truth values made with no value holds False"
         e22 = shows "7" defaults "let s5.0: counted = \"\"; let n5: tensor counted = tensor counted filled [s5.0 2]" "E351: a tensor of texts made with no value holds the empty text"
         e23 = shows "7" (case text "agents/agent_of_a_function_of_four_parameters") "fn main/pack3 (s3.0: counted s3.1: counted) int = let s3.1.0: int = part 0 tuple s3.1;" "E359: the step of three parameters opens the message"
         e24 = shows "7" (case text "tensors/real_tensor_contraction") " folding sum real" "a product at letters is a loop whose new tensor is at the letters of the result and folds by a sum the letter it lacks (06, an index the result lacks is folded)"

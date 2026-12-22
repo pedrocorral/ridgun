@@ -143,6 +143,7 @@ fn :: processor variants MProgram MName => [Int]
         | BoundedOf _ => []
         | CheckedOf _ => []
         | ApartOf _ => []
+        | LentOf _ _ => []
 
 fn :: variants from MProgram Sym => [Int]
       variants from p s =
@@ -270,6 +271,7 @@ fn :: copied from MName => [MName]
         | BoundedOf g => layers off g (h => BoundedOf h)
         | CheckedOf g => layers off g (h => CheckedOf h)
         | ApartOf g => layers off g (h => ApartOf h)
+        | LentOf g js => layers off g (h => LentOf h js)
 
 fn :: layers off MName (MName => MName) => [MName]
       layers off g layer =  [g] :: ((copied from g) map (h => layer h))
@@ -278,6 +280,31 @@ fn :: is reached MProgram (KeyMap Int Bool) MFn => Bool
       is reached p kept f =  (number of p (mfn_name f)) ->
         | Some k => key map has kept k
         | Nothing => False
+
+-- The function whose code a name runs: that of a call that keeps its values is the code of the
+-- function itself, with those values lent.
+fn :: code named MName => MName
+      code named m =  m ->
+        | LentOf g _ => g
+        | otherwise => m
+
+-- The functions a run reaches from the roots, each with the code `code` gives for its name: those of
+-- the program in the order they were written, then the copies `code` made, as they are met. A name it
+-- gives no code for is left to the verifier. It ends when the names `code` writes are finite.
+fn :: program by names MProgram (MName => Maybe MFn) => MProgram
+      program by names p code =
+        q = names walked p code (mp_roots p) (program again p [])
+        kept = (fns of p) fold (acc f => acc :: (maybe list (fn named q (mfn_name f)))) []
+        copies = (fns of q) filter (f => (number of p (mfn_name f)) == Nothing)
+        program again p (kept :: copies)
+
+fn :: names walked MProgram (MName => Maybe MFn) [MName] MProgram => MProgram
+      names walked _ _ [] q =  q
+      names walked p code (m:rest) q =
+        | (number of q m) != Nothing => names walked p code rest q
+        | otherwise => (code m) ->
+          | Some f => names walked p code ((callees (mfn_body f)) :: ((variant fns p m) map (v => mfn_name v)) :: rest) (with fn q f)
+          | Nothing => names walked p code rest q
 
 -- ── A key of the program ──
 -- A number that changes when a function the roots reach changes: a round of `open calls` that
@@ -364,6 +391,8 @@ fn :: atom key MAtom => Int
         | RealBlock t => hashed [7, str len t]
         | Text t => hashed [4, str len t]
         | Glyph c => hashed [5, c]
+        | Truth True => 8
+        | Truth False => 9
         | NoValue => 6
 
 -- A function that knows what its entry asked (16 R19) is called only by functions that know the
@@ -372,13 +401,13 @@ fn :: atom key MAtom => Int
 fn :: known callers MProgram MFn => [String]
       known callers p f =  (mfn_known f) ->
         | [] => []
-        | otherwise => callers asked otherwise ((fns of p) filter (g => knows otherwise f g))
+        | otherwise => callers asked otherwise (((fns of p) filter (g => knows otherwise f g)) fold (acc g => put once acc (code named (mfn_name g))) [])
 
 -- Whether g calls f and knows something other than f knows.
 fn :: knows otherwise MFn MFn => Bool
       knows otherwise f g =  (not ((mfn_known g) == (mfn_known f))) and (list contains (callees (mfn_body g)) (mfn_name f))
 
-fn :: callers asked otherwise [MFn] => [String]
+fn :: callers asked otherwise [MName] => [String]
       callers asked otherwise gs =
         | (list len gs) <= 1 => []
         | otherwise => ["it knows what its entry asked (16 R19), and {list len gs} functions that know otherwise call it, where only its entry may"]

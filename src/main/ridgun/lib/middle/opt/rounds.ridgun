@@ -35,14 +35,13 @@ fn :: recursion shape MFn => [ParamRole]
       recursion shape f =
         calls = self calls f
         made = (m sites (mfn_body f) (b => let made b)) fold (acc qr => put at place acc (made place qr) (made rhs qr)) MapEmpty
-        (int range 0 (list len (mfn_params f)) []) map (i => role at f made calls i)
+        (with places (mfn_params f)) map (iqt => role at f made calls iqt)
 
-fn :: role at MFn (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] Int => ParamRole
-      role at f made calls i =
-        qt = list nth or (mfn_params f) i (Unread, WordUnit)
+fn :: role at MFn (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] (Int, (MPlace, MType)) => ParamRole
+      role at f made calls (i, qt) =
         q = place of held qt
-        | list every calls (xs => list nth or xs i NoValue == Var q) => Same
-        | list every calls (xs => counted from made qt (list nth or xs i NoValue)) => Counter
+        | list every calls (xs => (list at xs i) == (Some (Var q))) => Same
+        | list every calls (xs => list holds at xs i (x => counted from made qt x)) => Counter
         | otherwise => State
 
 -- A value of q and constants alone: q, a part of it, or, for a word, an operation whose operands
@@ -61,6 +60,7 @@ fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
         | RealBlock _ => is constant a
         | Text _ => is constant a
         | Glyph _ => is constant a
+        | Truth _ => is constant a
         | NoValue => is constant a
 
 fn :: is constant MAtom => Bool
@@ -70,6 +70,7 @@ fn :: is constant MAtom => Bool
         | RealBlock _ => True
         | Text _ => True
         | Glyph _ => True
+        | Truth _ => True
         | NoValue => True
         | Var _ => False
 
@@ -278,7 +279,7 @@ fn :: group param HandEnv MFn (Int, (MPlace, MType)) => [CarriedGroup]
 
 fn :: carried if CarriedGroup HandEnv MFn => [CarriedGroup]
       carried if c he round =
-        | list every (self calls round) (xs => (lanes at hand he c (list nth or xs (cr_index c) NoValue)) != Nothing) and not (tu_read (going read (mfn_name round) c MapEmpty (mfn_body round))) => [c]
+        | list every (self calls round) (xs => list holds at xs (cr_index c) (x => (lanes at hand he c x) != Nothing)) and not (tu_read (going read (mfn_name round) c MapEmpty (mfn_body round))) => [c]
         | otherwise => []
 
 -- The lanes of the whole reads of q, when all are the lanes of one group.
@@ -552,6 +553,7 @@ fn :: applied value MAtom => [RoundCost]
         | RealBlock _ => []
         | Text _ => []
         | Glyph _ => []
+        | Truth _ => []
         | NoValue => []
 
 -- What one statement pays, by its right side. A read or a write of a tensor at places given hands
@@ -629,6 +631,7 @@ fn :: name as written (Sym => String) (Sym => String) MName => String
         | BoundedOf g => name as written spelled named g
         | CheckedOf g => name as written spelled named g
         | ApartOf g => name as written spelled named g
+        | LentOf g _ => name as written spelled named g
 
 fn :: cost text (Sym => String) RoundCost => String
       cost text named c =  c ->

@@ -29,7 +29,7 @@ The one description of each target (ADR-0032 rule 4): its name, its LLVM triple 
 | `mask held` | 120 | — |
 | `level within` | 125 | The widest level a set of features holds (16 R18: the loops of a version are written for it): the versions are in order, the widest last. |
 | `linux x86 layout` | 130 | The LLVM data layout text of Linux x86-64. |
-| `linux x86` | 130 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
+| `linux x86` | 134 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
 | `x86 rows in flight` | 142 | The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the processor when as many are under way as the cycles an instruction of groups takes (4 at most) times how many it runs at once (2). AES-256 in counter mode, rows in flight 1, 2, 4 and 8, three runs each: 4 096 bytes 2 039-2 124, 1 747-1 906, 1 381-1 395 and 1 271-1 306 ns (OpenSSL 383); 65 536 bytes 33 282-34 088, 28 548-29 093, 21 700-22 326 and 20 184-21 107 ns (OpenSSL 5 911). |
 | `linux x86 encoder` | 146 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
 | `wasm wasi` | 151 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |

@@ -34,15 +34,15 @@ import middle.opt.callgraph
 -- that cannot change was read from, the joins one jump reaches, with their parameters and code, the
 -- number of jumps to each label (counted once for each round, in one walk), how each variable
 -- bound so far is held, the variables a statement of the function may change or share
--- (`changed places`), and the truth value of each comparison the build knows (`compared`, and an
--- `Apart` of one atom twice), and the lists one statement alone reads, to join them to another.
-type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, PartShape, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_truth: KeyMap Int [(MPlace, Bool)], iv_joined: Places
+-- (`changed places`), and the lists one statement alone reads, to join them to another. A comparison
+-- the build knows (`compared`, and an `Apart` of one atom twice) is its truth value, an atom like any.
+type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, PartShape, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_joined: Places
 
 fn :: simplified program MProgram (Sym => Int) => MProgram
       simplified program p arity =  program again p ((fns of p) map (f => (simplify function p arity f)))
 
 fn :: simplify function MProgram (Sym => Int) MFn => MFn
-      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) MapEmpty (lists joined once (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
+      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) (lists joined once (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
 
 -- A parameter of a join or a copy bound to the atom given for it.
 fn :: param let MBody ((MPlace, MType), MAtom) => MBody
@@ -66,6 +66,7 @@ fn :: atom held (KeyMap Int [(MPlace, MType)]) MAtom => Maybe MType
         | RealBlock _ => Some Counted
         | Text _ => Some Counted
         | Glyph _ => Some WordChar
+        | Truth _ => Some WordBool
 
 -- The rest with atom a read in place of q when the two are held alike; else q bound to it.
 fn :: atom placed MProgram (Sym => Int) InView MPlace MType MAtom MBody => MBody
@@ -124,14 +125,14 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | Prim (RowOp k _) xs => (folded k xs, region known iv k xs, compared iv k xs) ->
           | (Some n, _, _) => atom placed p arity iv q t (Num n) rest
           | (Nothing, Some a, _) => atom placed p arity iv q t a rest
-          | (Nothing, Nothing, Some b) => Let q t r (known values p arity (iv with iv_truth = put at place (iv_truth iv) q b) rest)
+          | (Nothing, Nothing, Some b) => atom placed p arity iv q t (Truth b) rest
           | (Nothing, Nothing, Nothing) => Let q t r (known values p arity iv rest)
         | Prim (RealHeld _) (x:[]) => real let p arity iv q t (block of real iv x) r rest
         | Prim (RealHeld _) _ => Let q t r (known values p arity iv rest)
         | Prim (RealRead _) (x:[]) => real let p arity iv q t (real of block iv x) r rest
         | Prim (RealRead _) _ => Let q t r (known values p arity iv rest)
         | Prim (FeaturesHeld _) _ => Let q t r (known values p arity iv rest)
-        | Prim Apart (a:b:[]) and (a == b) => Let q t r (known values p arity (iv with iv_truth = put at place (iv_truth iv) q False) rest)
+        | Prim Apart (a:b:[]) and (a == b) => atom placed p arity iv q t (Truth False) rest
         | Prim Apart _ => Let q t r (known values p arity iv rest)
         | MakeList _ => list let p arity iv q t r rest
         | SetPart _ _ _ _ => Let q t r (known values p arity iv rest)
@@ -324,16 +325,14 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
       part in view iv sh x k =  (found at place (iv_made iv) x) ->
         | Some r => r ->
           | Make _ xs => sh ->
-            | InCtor _ _ _ and k < (list len xs) => Some (list nth or xs k NoValue)
-            | InCtor _ _ _ => Nothing
+            | InCtor _ _ _ => list at xs k
             | InTuple _ => Nothing
             | InLoop _ => Nothing
             | InList => Nothing
             | InTensor => Nothing
           | MakeTuple xs => sh ->
-            | InTuple _ and k < (list len xs) => Some (list nth or xs k NoValue)
+            | InTuple _ => list at xs k
             | InCtor _ _ _ => Nothing
-            | InTuple _ => Nothing
             | InLoop _ => Nothing
             | InList => Nothing
             | InTensor => Nothing
@@ -507,24 +506,21 @@ fn :: list let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
 
 -- A choice on a value whose constructor is known on this path, among cases that each test a
 -- constructor, is its arm; so is a choice on a truth value the build knows among cases that each
--- test a truth value (`compared`); a case of another test says nothing the known fact answers, so
+-- test a truth value; a case of another test says nothing the known fact answers, so
 -- the choice stays. The cases of M cover every value, so the last case of a
 -- choice with nothing for the rest is that rest: it needs no test, and a choice left with one way
--- out is that way. Each arm knows the constructor it tests.
+-- out is that way, as is one whose ways are all the same code (`one way`): what it asked is then
+-- read by nothing. Each arm knows the constructor or the truth value it tests, and the rest of a
+-- choice on one truth value knows the other.
 fn :: known switch MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
-      known switch p arity iv a cases fallback =  (ctor in view iv a, truth in view iv a) ->
+      known switch p arity iv a cases fallback =  (ctor in view iv a, a) ->
         | (Some s, _) and list every cases (c => tests ctor (mcase_test c)) => (case chosen cases fallback s) ->
           | Some code => known values p arity iv code
           | Nothing => ways out p arity iv a cases fallback
-        | (_, Some b) => (truth chosen cases fallback b) ->
+        | (_, Truth b) => (truth chosen cases fallback b) ->
           | Some code => known values p arity iv code
           | Nothing => ways out p arity iv a cases fallback
         | otherwise => ways out p arity iv a cases fallback
-
-fn :: truth in view InView MAtom => Maybe Bool
-      truth in view iv a =  a ->
-        | Var x => found at place (iv_truth iv) x
-        | otherwise => Nothing
 
 -- The arm of a choice on truth value b, when every case tests a truth value: the case of b, else
 -- the rest.
@@ -551,9 +547,27 @@ fn :: tests ctor MTest => Bool
 fn :: ways out MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
       ways out p arity iv a cases fallback =  (list reverse cases, fallback) ->
         | ((c:firsts), Nothing) and list len firsts == 0 => mcase_body (known case p arity iv a c)
-        | ((c:firsts), Nothing) => Switch a ((list reverse firsts) map (x => known case p arity iv a x)) (Some (mcase_body (known case p arity iv a c)))
+        | ((c:firsts), Nothing) => one way (Switch a ((list reverse firsts) map (x => known case p arity iv a x)) (Some (mcase_body (known case p arity iv a c))))
         | ([], Some code) => known values p arity iv code
-        | otherwise => Switch a (cases map (c => known case p arity iv a c)) (other kid (x => known values p arity iv x) fallback)
+        | otherwise => one way (Switch a (cases map (c => known case p arity iv a c)) (other kid (x => known values p arity (rest noted iv a cases) x) fallback))
+
+-- A choice whose every way out is the same code is that code; any other body as it is. Two ways that
+-- bind a variable are never the same, as a variable is bound once in a function.
+fn :: one way MBody => MBody
+      one way b =  b ->
+        | Switch _ ((MCase _ code):rest) fallback and list every rest (c => (mcase_body c) == code) and (fallback == Nothing or fallback == (Some code)) => code
+        | otherwise => b
+
+-- The view in the rest of a choice on a: after one test of a truth value, a is the other.
+fn :: rest noted InView MAtom [MCase] => InView
+      rest noted iv (Var x) ((MCase (OnBool b) _):[]) =  truth noted iv x (not b)
+      rest noted iv _ _ =  iv
+
+-- The view with b read in place of x, when x is held as a truth value.
+fn :: truth noted InView MPlace Bool => InView
+      truth noted iv x b =  (found at place (iv_held iv) x) ->
+        | Some WordBool => iv with iv_atom = put at place (iv_atom iv) x (Truth b)
+        | otherwise => iv
 
 fn :: ctor in view InView MAtom => Maybe Sym
       ctor in view iv (Var x) =  found at place (iv_ctor iv) x
@@ -569,6 +583,7 @@ fn :: case chosen [MCase] (Maybe MBody) Sym => Maybe MBody
 fn :: known case MProgram (Sym => Int) InView MAtom MCase => MCase
       known case p arity iv a (MCase t code) =  (a, t) ->
         | (Var x, OnCtor s) => MCase t (known values p arity (iv with iv_ctor = put at place (iv_ctor iv) x s) code)
+        | (Var x, OnBool b) => MCase t (known values p arity (truth noted iv x b) code)
         | otherwise => MCase t (known values p arity iv code)
 
 fn :: opened code InView Label => Maybe ([(MPlace, MType)], MBody)

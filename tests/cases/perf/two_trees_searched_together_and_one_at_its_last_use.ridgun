@@ -1,0 +1,64 @@
+-- @tests TS-COMP-047
+-- aspect: speed, result, context
+-- case: a function that walks two trees at once and gives a part of one of them, called with two trees the caller keeps, with one it keeps and one nobody reads after, and with a tree made for the call and read nowhere else: each gives the same answer, and the instructions of a turn are counted by tests/runtime/run-instruction-counts.sh
+-- source: FR-COMP-047 point 7; ASSUMPTIONS A203
+-- expect-output:
+--   kept 3000000
+--   one kept 1500000
+--   last use 3000000
+
+type Names = Empty | At Names Int [Int] Names
+
+fn :: put in Names Int => Names
+      put in Empty k =  At Empty k [k, k, k] Empty
+      put in (At l h w r) k =
+        | k < h => At (put in l k) h w r
+        | h < k => At l h w (put in r k)
+        | otherwise => At l h w r
+
+fn :: grown Int Names => Names
+      grown n m =
+        | n == 0 => m
+        | otherwise => grown (n - 1) (put in m ((n * 387) % 1009))
+
+fn :: held at Names Int => [Int]
+      held at Empty _ =  []
+      held at (At l h w r) k =
+        | k < h => held at l k
+        | h < k => held at r k
+        | otherwise => w
+
+-- The list of the first tree that has the number, the two walked level by level.
+fn :: either at Names Names Int => [Int]
+      either at Empty b k =  held at b k
+      either at a Empty k =  held at a k
+      either at (At l h w r) (At m i v s) k =
+        | h == k => w
+        | i == k => v
+        | k < h and k < i => either at l m k
+        | k < h => either at l s k
+        | k < i => either at r m k
+        | otherwise => either at r s k
+
+fn :: kept Int Names Names Int => Int
+      kept n a b acc =
+        | n == 0 => acc
+        | otherwise => kept (n - 1) a b (acc + (list len (either at a b (1 + n % 1008))))
+
+fn :: one kept Int Names Int => Int
+      one kept n a acc =
+        | n == 0 => acc
+        | otherwise => one kept (n - 1) a (acc + (list len (either at a (At Empty n [n] Empty) (1 + n % 504))))
+
+fn :: last use Int Names Int => Int
+      last use n a acc =
+        | n == 0 => acc
+        | otherwise => last use (n - 1) a (acc + (list len (held at (At a 2000 [n] Empty) (1 + n % 1008))))
+
+fn :: main => ()
+      main =
+        a = grown 1008 Empty
+        b = grown 504 Empty
+        echo "kept {kept 1000000 a b 0}"
+        echo "one kept {one kept 500000 a 0}"
+        echo "last use {last use 1000000 a 0}"

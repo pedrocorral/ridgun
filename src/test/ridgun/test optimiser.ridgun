@@ -57,6 +57,8 @@ import middle.opt.callgraph
 import middle.opt.chosen
 import middle.opt.parted
 import middle.opt.turns
+import middle.opt.loops
+import middle.opt.identities
 import common.target
 import common.builtins
 
@@ -196,6 +198,10 @@ fn :: caller by hand Int => MFn
 -- its copy for the function calls it directly.
 fn :: small mapped => String
       small mapped =  lines ["fn :: inc Int => Int", "      inc x =  x + 1", "", "fn :: main => ()", "      main =", "        xs = [str to int \"4\", 5, 6]", "        ys = xs map inc", "        echo (ys[0] + ys[2])"]
+
+-- A truth value asked again in each way of a choice on it, by a function opened there.
+fn :: small told => String
+      small told =  lines ["fn :: size word Bool => String", "      size word True =  \"big\"", "      size word False =  \"small\"", "", "fn :: told Int => String", "      told n =", "        q = n > 3", "        | q => \"is \" + (size word q)", "        | otherwise => \"not \" + (size word q)", "", "fn :: main => ()", "      main =  echo (told (str to int \"4\"))"]
 
 fn :: small opened => String
       small opened =  lines ["fn :: inc Int => Int", "      inc x =  x + 1", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (inc n)"]
@@ -339,7 +345,7 @@ fn :: main => ()
         e24 = shows "8" (small counted) "round total _ _/bounded: one loop" "a round that pays nothing is one loop, its bounded copy (16 R19) too"
         e25 = lacks "8" (small known) "switch" "a choice on a constructor known on its path is its arm (known switch)"
         e26 = shows "8" (small known) "let i0.n3: int = prim Int_Int_* [n2 n2]" "the part of a value built in view is the atom it was built with (part in view)"
-        e27 = shows "8" (case text "guards/conditional_binding") "in switch n6 (true => (jump i0.exit4 [20])" "a known constructor among tests of truth values leaves the choice (E347, known switch)"
+        e27 = shows "8" (case text "guards/conditional_binding") "= prim int_to_str [80]" "a choice on a truth value known when the program is built is its arm, and what it gives is worked out (E347, E639, `known switch`)"
         e28 = shows "8" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "switch n19 (member Int =>" "a known constructor among tests of members leaves the choice (known switch)"
         e29 = shows "8" (small rebuilt) "Box => (jump end1 [n6])" "a value built again from all its parts in order is the value (rebuilt from)"
         e30 = shows "8" (small reused) "reuse asked block(n11) Two [given(i3.l0.c521.1) given(i3.l0.c521.0)]" "parts in another order make a new value, in the block given up (rebuilt from, reused)"
@@ -365,7 +371,7 @@ fn :: main => ()
         e50 = shows "8" (small fielded) "let _: unit = unpack asked got(n17) [given(i0.i0.l0.c521.0)] parts [0]" "an Unpack names the numbers of the parts it takes (E329, E334)"
         e51 = shows "8" (small doubled) "let n6: counted = prim String_String_+ lends 0 [n2 n2]" "a value read twice by one operation is lent, not moved (E324, clashing)"
         e52 = clean "8" (small doubled) "a value read twice by one operation"
-        e53 = shows "8" (case text "adts/type_name_variants") "let i5.l0: counted = n25; switch i5.l0" "a truth value held as a word is bound to a counted parameter, not read in its place (E350, atom placed)"
+        e53 = shows "8" (case text "adts/type_name_variants") "let i5.l0: counted = true; switch i5.l0" "a truth value held as a word is bound to a counted parameter, not read in its place (E350, atom placed)"
         e54 = lacks "8" (case text "adts/type_name_variants") "dec i5.l0;" "a value read from a place with no count is let go by no holder (E357, is alive)"
         e55 = shows "8" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "tail hop _ _ _ [l0 n11 l2]" "a recursion through a function value held in data is a cycle, not opened (E345, call edges)"
         e56 = clean "8" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "tail calls through values (E345)"
@@ -568,7 +574,24 @@ fn :: main => ()
         e224 = lacks "8" shelfcase "/kinds 0=counted" "a variable whose kind nobody says makes no copy (kinds of name)"
         e225 = lacks "8" (small any type) "/kinds" "a function that reads no kind of element has one code for every type it is called with (kind reads)"
         e226 = shows "8" (small remade) "[e0 = i64 n2_(0); e1 = add i64 e0 1; e2 = mul i64 e1 2] => [renew sole n2 i64 e2]" "a loop that writes at its element the tensor the loop before makes gives that tensor its last value: one output, written once (`output joined`)"
-        fails = e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        keptcase = case text "perf/a_search_in_a_tree_the_caller_keeps_costs_no_count"
+        lentline = fn line "8" keptcase "held at _ _/lent 0"
+        e227 = check ((str len lentline) > 0 and (str contains lentline "tail held at _ _/lent 0 [") and not (str contains lentline "dec ") and not (str contains lentline "unpack")) "a search called with a tree its caller keeps reads it: no part is counted on the way, and a part of a lent value is lent in turn (E643, calls lent)"
+        e228 = lacks "8" keptcase "call held at _ _ [" "the tree is read after every search of it, so none is given it (E643)"
+        halfcase = case text "functions/a_tree_searched_and_kept_is_whole_after_and_a_tree_given_up_gives_its_parts"
+        e229 = check ((str contains (fn line "8" halfcase "side _ _") "unpack") and (str contains (fn line "8" halfcase "main") "call side _ _/lent 1 [")) "a tree at its last use gives its parts up, and one another holds is lent (A203)"
+        e230 = clean "8" halfcase "the holders of every path, with lent calls"
+        e231 = check (str contains (fn line "8" treecase "main") "mirror _ [") "a tree nobody reads after the call is given to it, and gives its blocks (E306, A203)"
+        valued = (k => MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] WordInt (Let (InLocal 1) WordInt (PartOf (InLoop [IsValue]) k CannotChange (Var (InLocal 0))) (Ret (Var (InLocal 1)))) False [])
+        past = (k => (verify m (valued k)) filter (t => str contains t "is read of a loop of 1 values"))
+        e232 = check ((list len (past 1)) == 1 and (past 0) == []) "a value past those a loop gives is an internal error of the verifier of M, and one it gives is not (law 5)"
+        e233 = check ((loop value [Num 4] 0) == (Use (Num 4)) and (loop value [Num 4] 1) == (Unlowered "value 1 is read of a loop of 1 values")) "a value a loop does not give is said where it is read, and never made up (`loop value`)"
+        e234 = check ((list at [5, 6] 1) == (Some 6) and (list at [5, 6] 2) == Nothing and (list at [5, 6] (0 - 1)) == Nothing and not (list holds at [5, 6] 2 (x => True))) "a list has an item at its places and none before or past them (`list at`)"
+        e235 = prints count "8" (small told) "switch " 1 "each way of a choice on a truth value knows it, the rest too, so it is asked once (`truth noted`, `rest noted`)"
+        e236 = check ((one way (Switch (Num 0) [(MCase (OnBool True) (Ret (Num 1)))] (Some (Ret (Num 1))))) == (Ret (Num 1))) "a choice whose ways are all the same code is that code (`one way`)"
+        differ = Switch (Num 0) [(MCase (OnBool True) (Ret (Num 1)))] (Some (Ret (Num 2)))
+        e237 = check ((one way differ) == differ) "a choice of ways that differ stays (`one way`)"
+        fails = e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 

@@ -11,6 +11,9 @@
 #   reals: a sum of reals in a loop, with no block made.
 #   characters: a character read from a tensor and compared with one written, at most 20 by LLVM
 #   (FR-COMP-002 AC-6), with no entry of the runtime called in the round.
+#   searches: a turn is one search of a tree of 1 008 names that the caller keeps, with ten
+#   comparisons of two names beside it; and one search of one or two trees of numbers, kept by the
+#   caller or searched at their last use. A search of a kept tree counts nothing at a level.
 # Run from the repository root:  sh tests/runtime/run-instruction-counts.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
@@ -29,6 +32,8 @@ perf/a_million_records_of_two_fields_kept 1000000 264.2 321.2
 perf/a_million_tuples_of_two_numbers_kept 1000000 260.2 315.2
 perf/a_sum_of_reals_in_a_loop_keeps_no_real 3000000 4.1 38.1
 perf/four_million_characters_of_a_tensor_compared 4000000 17.1 127.1
+perf/a_search_in_a_tree_the_caller_keeps_costs_no_count 1000000 2200 3370
+perf/two_trees_searched_together_and_one_at_its_last_use 2500000 1590 3100
 TABLE
 
 run_built() { exec $under "$tmp/$1"; }

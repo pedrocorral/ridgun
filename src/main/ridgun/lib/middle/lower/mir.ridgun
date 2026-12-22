@@ -90,8 +90,10 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- pass (`BoundedOf m`, whose `known` says what its entry asked), and the round as it is, every step
 -- checked (`CheckedOf m`); m is the entry, which asks once and calls one of them. The round of m
 -- whose tensors written where they lie its entry found apart from those it reads (`ApartOf m`:
--- stage 8, 16 R12), beside `RoundOf m`, which makes them apart itself.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName
+-- stage 8, 16 R12), beside `RoundOf m`, which makes them apart itself. The code of m for a call that
+-- keeps the values it gives at the listed places (`LentOf m js`: stage 8, `calls lent`): there m reads
+-- them, and its caller lets them go. It is the last layer a name gets.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | LentOf MName [Int]
 
 -- What a variable of a signature stands for in a copy (16 R17): a type whose values are of a kind, or a
 -- type the caller itself does not know (`KindLeftOut`: one taken out of a declared type written
@@ -120,8 +122,9 @@ type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | I
 type MType = WordInt | WordBool | WordChar | WordUnit | Counted | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
 
 -- `Fraction` is a real, its 64 bits; `RealBlock` the same number where a value is asked: a block of the
--- constant data. `Glyph` is a character, by its number in Unicode.
-type MAtom = Var MPlace | Num Int | Fraction String | RealBlock String | Text String | Glyph Int | NoValue
+-- constant data. `Glyph` is a character, by its number in Unicode. `Truth` is a truth value: the program's
+-- own `True` and `False`, and each answer the build knows.
+type MAtom = Var MPlace | Num Int | Fraction String | RealBlock String | Text String | Glyph Int | Truth Bool | NoValue
 
 -- How a place takes or gives a real (03 §7): in its 64 bits (`IsReal`); as every value lies, a real in a
 -- number block (`IsValue`); as the type variable k of the signature stands for says (`IsKindOf k`); or as
@@ -792,6 +795,7 @@ fn :: place mapped (MAtom => MAtom) MPlace => [MPlace]
         | RealBlock _ => []
         | Text _ => []
         | Glyph _ => []
+        | Truth _ => []
         | NoValue => []
 
 -- A call whose value is given back at once is the last act (16 R1): the one home of the rule, read
@@ -874,6 +878,7 @@ fn :: atom place added Places MAtom => Places
         | RealBlock _ => s
         | Text _ => s
         | Glyph _ => s
+        | Truth _ => s
         | NoValue => s
 
 -- ── The printer (`ridgunc dump --stage 7`) ──
@@ -944,9 +949,9 @@ fn :: known faults MFn => [String]
 fn :: moved fault [MPlace] [(MPlace, MRhs)] [MAtom] (Int, (MPlace, MType)) => [String]
       moved fault asked lets xs (i, (q, _)) =
         | not (list contains asked q) => []
-        | otherwise => (list nth or xs i NoValue) ->
-          | Var r and r == q => []
-          | Var r and moved by number lets q r => []
+        | otherwise => (list at xs i) ->
+          | Some (Var r) and r == q => []
+          | Some (Var r) and moved by number lets q r => []
           | otherwise => ["{mplace text q}, which the function knows (16 R19), is not moved by a number in a call of itself"]
 
 fn :: moved by number [(MPlace, MRhs)] MPlace MPlace => Bool
@@ -981,6 +986,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (BoundedOf g) =  "{mname text name g}/bounded"
       mname text name (CheckedOf g) =  "{mname text name g}/checked"
       mname text name (ApartOf g) =  "{mname text name g}/apart"
+      mname text name (LentOf g js) =  "{mname text name g}/lent " + (str join (js map (j => "{j}")) ",")
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
       mname text name (ForForms g fs) =  "{mname text name g}/forms" + (str join (fs map (kf => form fixed text kf)) ",")
 
@@ -1055,6 +1061,7 @@ fn :: set written for MName => Maybe [FeatureMask]
         | BoundedOf g => set written for g
         | CheckedOf g => set written for g
         | ApartOf g => set written for g
+        | LentOf g _ => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
         | PackedIn _ _ => Nothing
@@ -1162,6 +1169,8 @@ fn :: atom text MAtom => String
       atom text (RealBlock r) =  "held {r}"
       atom text (Text t) =  "\"{t}\""
       atom text (Glyph c) =  "'" + (char from code c) + "'"
+      atom text (Truth True) =  "true"
+      atom text (Truth False) =  "false"
       atom text NoValue =  "()"
 
 fn :: atoms text [MAtom] => String
@@ -1679,6 +1688,7 @@ fn :: row unknown Int => [String]
 fn :: part fault MRhs => [String]
       part fault r =  r ->
         | PartOf _ k _ _ and k < 0 => ["a field is read at a place no record type gives"]
+        | PartOf (InLoop held) k _ _ and k >= list len held => ["value {k} is read of a loop of {list len held} values"]
         | SetPart _ k _ _ and k < 0 => ["a field is written at a place no record type gives"]
         | Unlowered t => [t]
         | Loop lp => loop faults lp
@@ -1765,8 +1775,8 @@ fn :: place faults Int Int LoopPlace => [String]
 -- Index k of the space has a size, an atom of its own (`MLoop`), never no value.
 fn :: index sized MLoop Int => [String]
       index sized lp k =
-        | (list nth or (loop_space lp) k NoValue) == NoValue => ["index {k} of a loop has no size"]
-        | otherwise => []
+        | list holds at (loop_space lp) k (z => z != NoValue) => []
+        | otherwise => ["index {k} of a loop has no size"]
 
 fn :: step place LoopStep => [LoopPlace]
       step place st =  st ->
@@ -1894,6 +1904,7 @@ fn :: atom fault MSeen MAtom => [String]
         | RealBlock _ => []
         | Text _ => []
         | Glyph _ => []
+        | Truth _ => []
         | NoValue => []
 
 fn :: jump fault MSeen Label Int => [String]
@@ -1931,4 +1942,5 @@ fn :: name sym MName => Sym
         | BoundedOf g => name sym g
         | CheckedOf g => name sym g
         | ApartOf g => name sym g
+        | LentOf g _ => name sym g
 

@@ -30,6 +30,19 @@ import middle.opt.rounds
 fn :: variants run MProgram RTarget => MProgram
       variants run p tg =  program again p ((fns of p) filter (f => run here (tg_processor tg) (mfn_name f)))
 
+-- The program with each question the known answers for every run answered: on a target of one thread
+-- nothing takes work on offer, so whether to offer some (a row read from the record of the thread,
+-- 16 R15) is false, and what is done only then is no code of the program.
+fn :: known answers MProgram RTarget => MProgram
+      known answers p tg =
+        | tg_threads tg => p
+        | otherwise => program again p ((fns of p) map (f => f with mfn_body = offers answered (mfn_body f)))
+
+fn :: offers answered MBody => MBody
+      offers answered b =  b ->
+        | Let q t (Prim (RowOp k _) _) rest and (row record k) != Nothing => Let q t (Use (Truth False)) (offers answered rest)
+        | otherwise => m map kids b (x => offers answered x)
+
 fn :: run here (Maybe Processor) MName => Bool
       run here c m =  m ->
         | VariantOf _ _ d _ => c == (Some d)

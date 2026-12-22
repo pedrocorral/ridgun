@@ -1,0 +1,152 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/lending.ridgun
+-- A call that keeps its value lends it (FR-COMP-047 point 7; ASSUMPTIONS A203). A function owns a
+-- parameter when it keeps a part of it or could use its block again (middle/opt/counts, `modes of`), so
+-- that a value of one holder gives them up. What a call can give up is a fact of the call: a value its
+-- caller reads after, or itself only reads, has another holder, so nothing can be taken from it, and a
+-- function that owned it would count each of its parts at each level for nothing. Such a call runs the
+-- code of the function written with that parameter lent (`LentOf m js`), which gives a holder to what it
+-- keeps and to nothing else; a call that gives the last use of a value runs the function as it is. The
+-- calls inside a lent code are of the same rule: a part of a lent value is lent in turn, so a search
+-- that calls itself on a part moves no count.
+-- @implements FR-COMP-002
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: lending
+
+import common.id
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+import middle.opt.counts
+
+-- What is asked of a call: the program with the calls that read a value after them named, how its
+-- functions take their parameters, and those they keep whole.
+type LendEnv = le_program: MProgram, le_modes: Modes, le_whole: KeptWhole
+
+-- What is read after a point: the variables read there by their own name, and those with every value
+-- they are read from, which they keep alive.
+type Alive = al_named: Places, al_held: Places
+
+-- The program with each call that keeps a value lending it: first each call of a value its body reads
+-- after is named so, which no mode changes; then, by the modes, the calls given a value their own
+-- caller keeps, one code for each function and set of places a run reaches. It ends: the sets of the
+-- parameters of a function are finite.
+fn :: calls lent MProgram (Sym => Int) => MProgram
+      calls lent p arity =
+        whole = wholly kept p
+        named = program again p ((fns of p) map (f => (alive named p whole f)))
+        env = LendEnv named (modes of named (f => rooms of arity f)) whole
+        program by names named (m => lent code env m)
+
+-- The code of a name: that of its function, each call in it named for what the parameters lent say.
+fn :: lent code LendEnv MName => Maybe MFn
+      lent code env m =  (fn named (le_program env) (code named m)) ->
+        | Some f => Some (calls named env (f with mfn_name = m))
+        | Nothing => Nothing
+
+fn :: calls named LendEnv MFn => MFn
+      calls named env f =
+        vf = var facts f
+        taken = (with places (fn modes (le_program env) (le_modes env) (code named (mfn_name f)))) map (io => (place item io) and not (list contains (lent params (mfn_name f)) (place index io)))
+        f with mfn_body = calls mapped (mfn_body f) (m xs => called by env vf taken m xs)
+
+-- A body with the name of each call of a function of the program as `f` says, given what it is given.
+fn :: calls mapped MBody (MName [MAtom] => MName) => MBody
+      calls mapped b f =  b ->
+        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (f m xs)) xs) (calls mapped rest f)
+        | TailCall (Declared m) xs => TailCall (Declared (f m xs)) xs
+        | otherwise => m map kids b (x => calls mapped x f)
+
+-- The name a call has: with the places it was found to keep, and those given a value lent to the
+-- function the call is in, where the function called would own it.
+fn :: called by LendEnv VarFacts [Bool] MName [MAtom] => MName
+      called by env vf taken m xs =
+        g = code named m
+        lent by g ((with places xs) filter (jx => (param owned (le_program env) (le_modes env) g (place index jx)) and ((list contains (lent params m) (place index jx)) or ((is lent vf taken (place item jx)) and (may lend (le_program env) (le_whole env) g (place index jx))))))
+
+fn :: lent by MName [(Int, MAtom)] => MName
+      lent by g [] =  g
+      lent by g (jx:rest) =  LentOf g ([place index jx] :: (rest map (r => place index r)))
+
+-- A counted value the function only reads: a parameter of it that is lent, or a value read from one.
+fn :: is lent VarFacts [Bool] MAtom => Bool
+      is lent vf taken (Var q) =  (is counted vf q) and (holding of vf taken (root place vf q)) == Lent
+      is lent _ _ _ =  False
+
+-- Whether a call may lend at place j of a function: one that keeps it whole needs a holder of it
+-- whoever calls, and an operation with variants is one table of codes the run chooses from, all taking
+-- their parameters one way.
+fn :: may lend MProgram KeptWhole MName Int => Bool
+      may lend p whole g j =  (list len (processor variants p g) == 0) and not (is kept whole p whole g j)
+
+-- ── The values read after a call ──
+-- One walk from the end of each path, as that of the holders (middle/opt/counts, `counted body`): a
+-- `Jump` is followed by the code of its join.
+type AliveEnv = ae_program: MProgram, ae_whole: KeptWhole, ae_facts: VarFacts, ae_joins: KeyMap Int [(Label, Alive)]
+
+fn :: alive named MProgram KeptWhole MFn => MFn
+      alive named p whole f =  f with mfn_body = first of pair (alive body (AliveEnv p whole (var facts f) MapEmpty) (mfn_body f))
+
+fn :: alive body AliveEnv MBody => MBody Alive
+      alive body env b =  b ->
+        | Let q t r rest =>
+          after, later = alive body env rest
+          (Let q t (kept named env later r) after, atoms alive (ae_facts env) (Alive (places removed (al_named later) q) (places removed (al_held later) q)) (rhs atoms r))
+        | Join l ps code rest =>
+          inside, entering = alive body env code
+          names = ps map (pt => place of held pt)
+          after, alive = alive body (env with ae_joins = key map grouped (ae_joins env) (label key l) (l, names fold (acc v => Alive (places removed (al_named acc) v) (places removed (al_held acc) v)) entering)) rest
+          (Join l ps inside after, alive)
+        | Switch a cases fallback =>
+          arms = cases map (c => alive case env c)
+          rests = (maybe list fallback) map (x => alive body env x)
+          lives = (arms map (x => second of pair x)) :: (rests map (x => second of pair x))
+          (Switch a (arms map (x => first of pair x)) (first given (rests map (x => first of pair x))), lives fold (acc s => both alive acc s) (atoms alive (ae_facts env) (none alive) [a]))
+        | Jump l xs => (b, atoms alive (ae_facts env) (joined alive env l) xs)
+        | otherwise => (b, atoms alive (ae_facts env) (none alive) (site atoms b))
+
+fn :: alive case AliveEnv MCase => MCase Alive
+      alive case env (MCase t code) =
+        inside, alive = alive body env code
+        (MCase t inside, alive)
+
+fn :: first given [MBody] => Maybe MBody
+      first given [] =  Nothing
+      first given (b:_) =  Some b
+
+fn :: none alive => Alive
+      none alive =  Alive (places none) (places none)
+
+fn :: both alive Alive Alive => Alive
+      both alive a b =  Alive (places joined (al_named a) (al_named b)) (places joined (al_held a) (al_held b))
+
+fn :: joined alive AliveEnv Label => Alive
+      joined alive env l =  ((key map group (ae_joins env) (label key l)) filter (ls => first of pair ls == l)) ->
+        | ((_, s):_) => s
+        | [] => none alive
+
+fn :: atoms alive VarFacts Alive [MAtom] => Alive
+      atoms alive vf s xs =  Alive (xs fold (acc a => atom place added acc a) (al_named s)) (uses of vf (al_held s) xs)
+
+-- A call with the places whose value the body keeps past it.
+fn :: kept named AliveEnv Alive MRhs => MRhs
+      kept named env later r =  r ->
+        | Call (Declared m) xs => Call (Declared (lent by m ((with places xs) filter (jx => (is alive env later xs jx) and (may lend (ae_program env) (ae_whole env) m (place index jx)))))) xs
+        | otherwise => r
+
+-- A value that is read after the call or at another place of it, itself or through a value read from it;
+-- or a part of a value that is itself read there, which then cannot give the part up.
+fn :: is alive AliveEnv Alive [MAtom] (Int, MAtom) => Bool
+      is alive env later xs (j, Var q) =
+        beside = ((with places xs) filter (kx => place index kx != j)) map (kx => place item kx)
+        around = atoms alive (ae_facts env) later beside
+        (places has (al_held around) q) or (whole alive (ae_facts env) (al_named around) (source of (ae_facts env) q))
+      is alive _ _ _ _ =  False
+
+fn :: whole alive VarFacts Places (Maybe MPlace) => Bool
+      whole alive _ _ Nothing =  False
+      whole alive vf named (Some v) =  (places has named v) or (whole alive vf named (source of vf v))

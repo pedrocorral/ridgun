@@ -17,6 +17,7 @@ import common.map
 import common.compose
 import common.diag
 import front.meaning.types
+import front.meaning.core
 import front.meaning.sigs
 import front.meaning.declare
 import front.check.unify
@@ -87,26 +88,38 @@ fn :: fork asked Known Solve Constraint Meta Fork [Type] [Type] => Solve
       fork asked _ s c p f [] (o:os) =  waits on s c (o:os) (_ => fork unknown f) p
       fork asked kn s c p f (t:ts) open =  (find s t) ->
         | TMeta m => fork asked kn s c p f ts ([TMeta m] :: open)
+        | TTensor _ _ _ and asks nothing f => fork asked kn s c p f ts open
         | TTensor _ _ (RankMeta m) => held too (wait on s m c) c
         | TTensor k el sh => fork tensor s c p f k el sh
         | TError => errors through s (fork result f)
+        | TLeftOut => fork nothing kn s c p f ts open
         | TCon _ _ => fork asked kn s c p f ts open
         | TFun _ _ => fork asked kn s c p f ts open
         | TTuple _ => fork asked kn s c p f ts open
         | TVar _ => fork asked kn s c p f ts open
-        | TLeftOut => fork asked kn s c p f ts open
+
+-- Of the type of no value: a local whose statement named none holds nothing, which is what a name may
+-- ask of it.
+fn :: fork nothing Known Solve Constraint Meta Fork [Type] [Type] => Solve
+      fork nothing kn s c p f ts open =  f ->
+        | ForkName HoldsNothing _ mx _ => meaning taken (meant s p True) mx
+        | otherwise => fork asked kn s c p f ts open
+
+fn :: asks nothing Fork => Bool
+      asks nothing (ForkName HoldsNothing _ _ _) =  True
+      asks nothing _ =  False
 
 fn :: fork unknown Fork => String
       fork unknown f =  f ->
         | ForkMap _ => "the collection of a map is not known"
         | ForkLetters _ => "the value of a left side with letters is not known: whether it makes a tensor is the type's (FR-COMP-031 point 16)"
-        | ForkName _ _ _ => "the type of this name is not known: a name a left side with letters binds reads a tensor only when its value is one (FR-COMP-031 point 16)"
+        | ForkName _ _ _ _ => "the type of this name is not known: a name a left side with letters binds reads a tensor only when its value is one (FR-COMP-031 point 16)"
 
 fn :: fork result Fork => Type
       fork result f =  f ->
         | ForkMap mf => mf_res mf
         | ForkLetters lr => lr_res lr
-        | ForkName res _ _ => res
+        | ForkName _ res _ _ => res
 
 -- Of a tensor: a map along its axes; the value of a left side with letters with its axes in the
 -- order of the letters of the result; a name, its meaning as a tensor.
@@ -114,14 +127,14 @@ fn :: fork tensor Solve Constraint Meta Fork Sym Type Shape => Solve
       fork tensor s c p f ts el sh =  f ->
         | ForkMap mf => map tensor s c p mf ts el sh
         | ForkLetters lr => letters tensor (meant s p True) p lr ts el sh
-        | ForkName _ mx _ => meaning taken (meant s p True) mx
+        | ForkName _ _ mx _ => meaning taken (meant s p True) mx
 
 -- Of no tensor: the map of a list; the value as it is; a name, its meaning as no tensor.
 fn :: fork other Known Solve Constraint Meta Fork => Solve
       fork other kn s c p f =  f ->
         | ForkMap mf => narrow kn s c p (mf_cands mf) (mf_argps mf) (mf_args mf) (mf_res mf) (one or many (mf_cands mf))
         | ForkLetters lr => equate (meant s p False) p (lr_res lr) (lr_had lr) AsResult
-        | ForkName _ _ my => meaning taken (meant s p False) my
+        | ForkName _ _ _ my => meaning taken (meant s p False) my
 
 -- The meaning kept: its constraints to solve, the places of its nodes, and what reading it said.
 fn :: meaning taken Solve Meant => Solve
@@ -146,7 +159,13 @@ fn :: letters tensor Solve Meta Letters Sym Type Shape => Solve
 fn :: dims ordered Solve Letters [Dim] => [Dim]
       dims ordered s lr ds =
         stated = (lr_reads lr) fold (acc o => sizes stated s acc o) []
-        (lr_result lr) map (k => read dim (letter dim k stated) (list nth or ds (letter place (lr_value lr) k 0) DimRun))
+        (lr_result lr) map (k => read dim (letter dim k stated) (axis dim ds (letter place (lr_value lr) k)))
+
+-- The size of the axis at a place: one the run knows when the value gives its letter no axis, or the
+-- type of the value does not hold that axis.
+fn :: axis dim [Dim] (Maybe Int) => Dim
+      axis dim _ Nothing =  DimRun
+      axis dim ds (Some k) =  list nth or ds k DimRun
 
 -- The size a read writes at a letter, else the one the value gives.
 fn :: read dim Dim Dim => Dim
@@ -1501,7 +1520,7 @@ fn :: fork left Known Solve Meta Fork => Solve
         | otherwise => f ->
           | ForkMap mf => open choice kn s p (mf_cands mf) (mf_args mf) (mf_res mf) (one or many (mf_cands mf))
           | ForkLetters lr => errors through (said at s p (fork unknown f)) (lr_res lr)
-          | ForkName res _ _ => errors through (said at s p (fork unknown f)) res
+          | ForkName _ res _ _ => errors through (said at s p (fork unknown f)) res
 
 fn :: open choice Known Solve Meta [Candidate] [Type] Type Fit => Solve
       open choice kn s p cs args res fit =

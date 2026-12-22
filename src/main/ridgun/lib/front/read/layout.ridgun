@@ -450,14 +450,14 @@ fn :: fault Levels Token String => Levels
 fn :: mark role Levels Token => Maybe Role
       mark role st t =  (mark row of (tok_kind t)) ->
         | Some k => key map find (lv_roles st) k
-        | Nothing and (tok_kind t) == TWord => word role (bytes of (lv_src st) t) body words
+        | Nothing and (tok_kind t) == TWord => word role (lv_src st) t body words
         | Nothing => Nothing
 
-fn :: word role String [(String, Role)] => Maybe Role
-      word role _ [] =  Nothing
-      word role w ((s, r):rest) =
-        | w == s => Some r
-        | otherwise => word role w rest
+fn :: word role String Token [(String, Role)] => Maybe Role
+      word role _ _ [] =  Nothing
+      word role src t ((w, r):rest) =
+        | is written src t w => Some r
+        | otherwise => word role src t rest
 
 fn :: starts option Levels Token Int => Bool
       starts option st t m =  (option of (mark role st t)) == (Some m)

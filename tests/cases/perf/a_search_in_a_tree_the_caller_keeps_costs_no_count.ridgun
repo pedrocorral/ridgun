@@ -1,0 +1,54 @@
+-- @tests TS-COMP-047
+-- aspect: speed
+-- case: a search in a tree of a thousand names that the caller keeps takes about the time of the comparisons of names it makes: ten for each search, three times that is allowed, plus 30 ms. Up to 1.1.68.169 each level of the search gave a holder to the parts of the tree there and took them back
+-- source: FR-COMP-047 point 7; FINDINGS E643
+-- yardstick: ten turns of a function that compares two texts of the length of the names, twice, as each level of the search does, for each search; the texts change at each turn
+-- expect-output:
+--   searches: ok
+
+type Names = Empty | At Names String [Int] Names
+
+fn :: put in Names String Int => Names
+      put in Empty k v =  At Empty k [v] Empty
+      put in (At l h w r) k v =
+        | k < h => At (put in l k v) h w r
+        | h < k => At l h w (put in r k v)
+        | otherwise => At l h (w :: [v]) r
+
+fn :: held at Names String => [Int]
+      held at Empty _ =  []
+      held at (At l h w r) k =
+        | k < h => held at l k
+        | h < k => held at r k
+        | otherwise => w
+
+fn :: grown Int Names => Names
+      grown n m =
+        | n == 0 => m
+        | otherwise => grown (n - 1) (put in m "name {(n * 387) % 1009}" n)
+
+fn :: searched Int Names String String Int => Int
+      searched n m a b acc =
+        | n == 0 => acc
+        | otherwise => searched (n - 1) m b a (acc + (list len (held at m a)))
+
+fn :: compared Int String String Int => Int
+      compared n a b acc =
+        | n == 0 => acc
+        | a < b => compared (n - 1) b a (acc + 2)
+        | b < a => compared (n - 1) b a (acc + 1)
+        | otherwise => compared (n - 1) b a (acc xor n)
+
+fn :: main => ()
+      main =
+        m = grown 1008 Empty
+        a = "name {str to int "777"}"
+        b = "name {str to int "123"}"
+        t0 = sys time ns
+        x = searched 1000000 m a b 0
+        t1 = sys time ns
+        y = compared 10000000 a b 0
+        t2 = sys time ns
+        echo "measure: {t1 - t0} ns, yardstick {t2 - t1} ns ({x}, {y})"
+        | (t1 - t0) <= (3 * (t2 - t1)) + 30000000 => echo "searches: ok"
+        | otherwise => echo "searches: too slow"
