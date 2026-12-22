@@ -14,6 +14,7 @@
 # header after them (`-- max-rss-mb:`, `-- expect-exit:`) is not output: up to 1.0.81 it was
 # taken as a line the program must print, and a case with such a header failed here while
 # its program was right.
+# The measures a timed case prints are taken out first (tests/measures.sh), as in every other runner.
 # Every process has a bound of memory and of time; the work folder is in the cache folder of
 # the user, not in /tmp (memory on many systems), and is removed at the end.
 # Run from the repository root: sh tests/runtime/run-arch-functions.sh
@@ -30,6 +31,7 @@ failed=0
 # One run of the program $1 for the case $2 on the path $3, compared with what it promises.
 compared() {
   if [ "$3" = "${3%portable)}" ]; then timeout 120 "$1" > "$tmp/got" 2>&1 || true; else RIDGUN_CPU=2 timeout 120 "$1" > "$tmp/got" 2>&1 || true; fi
+  sh tests/measures.sh "$tmp/got" "$2 $3"
   if cmp -s "$tmp/want" "$tmp/got"; then
     echo "ok    $2 $3"
   else

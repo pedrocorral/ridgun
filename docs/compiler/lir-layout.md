@@ -235,18 +235,18 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `number taken` | layout.ridgun | 2867 | A number of the kind asked: one given back, else a new one. |
 | `slot count of` | layout.ridgun | 2872 | — |
 | `stmts met` | layout.ridgun | 2878 | The statements in their order, each one point further. |
-| `move noted` | layout.ridgun | 2918 | A move, noted at its point for `move joined`. |
+| `move noted` | layout.ridgun | 2919 | A move, noted at its point for `move joined`. |
 | `stmt met` | layout.ridgun | 2883 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; the body of a `Repeat` as a region. |
-| `repeat met` | layout.ridgun | 2906 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. |
-| `innermost met` | layout.ridgun | 2912 | The slots met in the innermost open region. |
-| `result met` | layout.ridgun | 2921 | — |
-| `slots read` | layout.ridgun | 2925 | — |
-| `operand met` | layout.ridgun | 2928 | — |
-| `slot met` | layout.ridgun | 2936 | Slot k met at the point of the walk, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
-| `first met` | layout.ridgun | 2939 | — |
-| `region spanned` | layout.ridgun | 2946 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
-| `head live` | layout.ridgun | 2949 | — |
-| `widened` | layout.ridgun | 2954 | — |
+| `repeat met` | layout.ridgun | 2907 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. A slot met only in it is met in every repeat around it too: one marked in the inner region alone had its number given to a word of the other way of the outer loop, and the next turn read that word (FINDINGS E628). |
+| `innermost met` | layout.ridgun | 2913 | The slots met in the innermost open region. |
+| `result met` | layout.ridgun | 2922 | — |
+| `slots read` | layout.ridgun | 2926 | — |
+| `operand met` | layout.ridgun | 2929 | — |
+| `slot met` | layout.ridgun | 2937 | Slot k met at the point of the walk, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
+| `first met` | layout.ridgun | 2940 | — |
+| `region spanned` | layout.ridgun | 2947 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
+| `head live` | layout.ridgun | 2950 | — |
+| `widened` | layout.ridgun | 2955 | — |
 | `lifted of` | layout.ridgun | 141 | — |
 | `left of` | layout.ridgun | 144 | — |
 

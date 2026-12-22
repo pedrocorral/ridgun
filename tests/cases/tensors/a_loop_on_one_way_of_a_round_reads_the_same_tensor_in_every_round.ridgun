@@ -1,0 +1,39 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, memory
+-- case: a loop over tensors on one of two ways of a function that calls itself reads a tensor and a number nothing else of the function reads, while the other way works out words of its own: every round reads the same tensor and the same number, for a loop that gives a sum and for one that writes in place, and the rounds ask the heap for nothing that stays
+-- source: FR-COMP-031 point 6; docs/compiler/lir-layout.md (`repeat met`)
+-- expect-output:
+--   20938 79926 [31, 38, 45, 52]
+
+-- the tensor and the number `by` are read only in the inner loop, on one of two ways
+fn :: rounds Tensor[Int * n] Int Int Int => Int
+      rounds t by k acc =
+        | k <= 0 => acc
+        | k % 2 == 0 =>
+          s = tensor sum (t_i * by)
+          rounds t by (k - 1) (acc + s)
+        | otherwise =>
+          a = acc * 3 + k
+          b = (a % 1000) + k * 7
+          c = a - b
+          rounds t by (k - 1) ((a + b * c) % 100003)
+
+fn :: writes Tensor[Int * 4] Tensor[Int * 4] Int Int Int => Int
+      writes t u by k acc =
+        | k <= 0 => acc
+        | k % 3 == 0 =>
+          t_i = t_i + u_i * by
+          writes t u by (k - 1) acc
+        | otherwise =>
+          a = acc * 5 + k
+          b = (a % 997) + k * 11
+          c = a - b
+          writes t u by (k - 1) ((a * b + c) % 100019)
+
+fn :: main => ()
+      main =
+        t = tensor from list [1, 2, 3, 4]
+        u = tensor from list [5, 6, 7, 8]
+        r = rounds t 3 9 1
+        w = writes t u 2 10 1
+        echo "{r} {w} {tensor to list t}"

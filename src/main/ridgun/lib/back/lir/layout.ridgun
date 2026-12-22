@@ -2903,10 +2903,11 @@ fn :: stmt met LStmt Spans => Spans
 
 -- The body of a repeat, with a region of its own open around it, from the point of the repeat to the
 -- last point of its body.
+-- A slot met only in it is met in every repeat around it too.
 fn :: repeat met [LStmt] Spans => Spans
       repeat met body sn =
         walked = stmts met body (sn with sn_open = [MapEmpty] :: (sn_open sn))
-        walked with sn_open = sn_open sn, sn_closed = [Region (sn_point sn) (sn_point walked) (innermost met (sn_open walked))] :: (sn_closed walked)
+        walked with sn_open = list drop (sn_open walked) 1, sn_closed = [Region (sn_point sn) (sn_point walked) (innermost met (sn_open walked))] :: (sn_closed walked)
 
 -- The slots met in the innermost open region.
 fn :: innermost met [KeyMap Int Bool] => KeyMap Int Bool

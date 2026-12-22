@@ -3,6 +3,7 @@
 -- Stage 9 (back/lir) by its dump: M in, L out, with what the verifiers of M and of L say.
 --   result:     a part that may change is read with one more holder (E377, `held words`);
 --   memory:     that holder is let go after the last read: the text the field holds stays alive;
+--               a word read only in a loop inside another keeps its slot through the outer loop;
 --   neighbours: a loop over a tensor lays with no fault of L; `nothing on offer` is a word of the
 --               record of the thread, read with no entry (e57, e58); a part given up is read once
 --               (e60, e61); an operation of two known words is its value, the value computed as the
@@ -270,6 +271,30 @@ fn :: loops apart checked => Int
         c = (check (key map has (hd_in kept) 2 and hd_out kept == [2]) "a slot set before a loop that sets it on one way only is handed in and back") + (check (not (key map has (hd_in unset) 2) and hd_out unset == []) "a slot nothing set before a loop that sets it on one way only is handed neither in nor back")
         a + b + c
 
+-- A word set before a loop and read only in a loop inside it, on one of two ways: the other way sets
+-- words of its own, and takes the walk back to the start, so none of them may have the number of the
+-- first (`repeat met`). The number of s1 is the one the inner loop reads; no other statement sets it.
+fn :: nested read checked => Int
+      nested read checked =
+        el = ElemWord 8 True
+        inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 1) 0) (Imm 0) AnyBlock), Leave (LLabel 3)]]
+        other = [Set 3 (Plain (Imm 7)), Set 4 (Plain (FromSlot 3)), Set 5 (Plain (Imm 8)), Store (LAddr (FromSlot 0) 0) (FromSlot 4), Store (LAddr (FromSlot 0) 8) (FromSlot 5)]
+        body = [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Repeat (LLabel 2) [If (Cond IsEq (FromSlot 0) (Imm 1)) [inner] other, Again (LLabel 2)]]
+        shared = slots shared (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 True) MapEmpty body Nothing)
+        (check (list len (lfn_body shared) == 2 and list len (sets of 1 (lfn_body shared)) == 1) "a word read only in a loop inside another keeps its number through the whole of the outer loop") + (check (lfn_slots shared == 4) "the words of the other way share the numbers that are free: {lfn_slots shared} slots")
+
+-- The statements that set slot k, at any depth.
+fn :: sets of Int [LStmt] => [Int]
+      sets of k ss =  ss fold (acc s => acc :: (set at k s)) []
+
+fn :: set at Int LStmt => [Int]
+      set at k s =  s ->
+        | Set j _ and j == k => [j]
+        | If _ yes no => (sets of k yes) :: (sets of k no)
+        | Block _ body => sets of k body
+        | Repeat _ body => sets of k body
+        | otherwise => []
+
 -- The slots set by the first statements of a function, as `FrameBlock` sets one.
 fn :: tk sets LFn => [Int]
       tk sets f =  (lfn_body f) fold (acc s => acc :: (frame slot s)) []
@@ -432,7 +457,7 @@ fn :: main => ()
         e109 = check ((product at " beside ") < (product last at "repeat b")) "the read of a_ik stands before the loop of j, which does not move it (16 R14)"
         e110 = shows "9" small product " made " "the element of the product folded is read and written in the block the loop makes (16 R9)"
         e111 = check ((product last at "repeat b") > 0) "the product is a loop"
-        e112 = loops apart checked
+        e112 = (loops apart checked) + (nested read checked)
         e113 = shows "9" (small bumped) "fixed tested [" "an Int of a group past 63 bits gives its word by a read of its block after the test that told it one (lane word)"
         e114 = lacks "9" (small bumped) "rt element_word" "no entry of the runtime is called for the number of an operation on lanes: a call would empty the registers of lanes"
         e94 = clean "9" (small counted) "the count of the elements of a packed tensor and of a tensor of words, read in place before a write, after a copy and for a sum, laid with every slot set on each path and its labels apart from those of the loop (elements counted)"

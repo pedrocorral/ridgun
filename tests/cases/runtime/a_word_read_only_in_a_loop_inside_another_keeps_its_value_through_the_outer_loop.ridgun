@@ -1,0 +1,45 @@
+-- @tests TS-COMP-010
+-- aspect: result, context, targets, errors
+-- case: a function that calls itself opened inside another that calls itself: a word set before both loops (a tensor, a number, the field of a record) and read in the inner one alone keeps its value through the rounds of the outer one that go the other way, with 0, 1 and many rounds
+-- source: FR-COMP-010; docs/compiler/lir-layout.md (`repeat met`)
+-- expect-output:
+--   1 1 56760 18103
+
+-- two loops one inside the other, both written as functions that call themselves; `t` and `by` are read
+-- in the inner one alone
+fn :: across Tensor[Int * n] Int Int Int => Int
+      across t by j acc =
+        | j < 0 => acc
+        | otherwise => across t by (j - 1) (acc + t_(j) * by)
+
+fn :: down Tensor[Int * n] Int Int Int Int => Int
+      down t by last k acc =
+        | k <= 0 => acc
+        | k % 2 == 0 => down t by last (k - 1) (across t by last acc)
+        | otherwise =>
+          a = acc * 5 + k
+          b = (a % 997) + k * 11
+          c = a - b
+          d = (b * c) % 7919
+          down t by last (k - 1) ((a * b + c * d) % 100019)
+
+type Row =
+      ro_at: Int
+      ro_by: Int
+      ro_next: [Int]
+
+-- the fields of a record read before the loops and used in the inner one alone
+fn :: along Row Int Int => Int
+      along r k acc =
+        | k <= 0 => acc
+        | k % 2 == 0 => along r (k - 1) ((ro_next r) fold (s x => (s + x * (ro_by r)) % 100019) acc)
+        | otherwise =>
+          a = acc * 5 + k
+          b = (a % 997) + k * 11
+          c = a - b
+          along r (k - 1) ((a * b + c) % 100019)
+
+fn :: main => ()
+      main =
+        t = tensor from list [1, 2, 3, 4]
+        echo (down t 3 3 0 1) (along (Row 1 7 [4, 5, 6]) 0 1) (down t 3 3 9 1) (along (Row 1 7 [4, 5, 6]) 9 1)

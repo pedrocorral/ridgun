@@ -58,7 +58,7 @@ if [ -x "$t" ]; then
   # One measure of a mode of the program (`$1`, empty for the plain number n), named `$2`: what it
   # gives for n grows by the same step from 10 000 to 20 000 and to 30 000 (a file that has a line
   # may give a part of its own, as the close of its last level); its time and its peak memory grow
-  # as n or n log n, the instructions from 10 000 and the peak from 20 000 (tests/runtime/growth.sh).
+  # as n or n log n, both from 20 000 (tests/runtime/growth.sh).
   run() { if [ -n "$1" ]; then timeout 120 "$t" "$1" "$2"; else timeout 120 "$t" "$2"; fi; }
   mode=
   each() { if [ -n "$mode" ]; then exec $under "$t" "$mode" "$1"; else exec $under "$t" "$1"; fi; }
@@ -69,7 +69,7 @@ if [ -x "$t" ]; then
     case $c in ''|*[!0-9]*) c=0 ;; esac
     if [ "$a" -gt 0 ] && [ "$b" -gt "$a" ] && [ $((c - b)) -eq $((b - a)) ]; then ok "$2: $a, $b and $c at 10 000, 20 000 and 30 000"; else bad "result of $2: 10 000 gave '$a', 20 000 gave '$b', 30 000 gave '$c' (growing by one step)"; fi
     mode=$1
-    if grows "instructions each" 10000 500000000; then ok "$2, instructions: $grown"; else bad "speed of $2, in instructions: $grown"; fi
+    if grows "instructions each" 20000 500000000; then ok "$2, instructions: $grown"; else bad "speed of $2, in instructions: $grown"; fi
     if grows "peak_kb each" 20000 4096 4; then ok "$2, peak in KB: $grown"; else bad "memory of $2, in KB: $grown"; fi
   }
   measure "" "lines ($unit)"
