@@ -1,0 +1,72 @@
+-- @tests TS-VM-005
+-- aspect: memory, speed
+-- case: an agent answers one request that needs 1 GB and then one that needs 1 KB every 50 ms: no wait reaches the grace, and one second after the large one its memory has gone back; from then on it asks the system for no page
+-- source: FR-VM-005 AC-13
+-- expect-output:
+--   answered: 1073741824
+--   answered: 20480
+--   given back: True
+--   answered: 20480
+--   pages asked: 0
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 40000
+
+fn :: main => ()
+      main =
+        a = agent worked
+        n0 = ask 0 to a
+        sys sleep ms 300
+        before = resident kb
+        echo "answered:" (ask 1024 to a)
+        echo "answered:" (requests a 0 20 0)
+        echo "given back:" ((resident kb) <= before + 5120)
+        taken = pages taken
+        echo "answered:" (requests a 0 20 0)
+        echo "pages asked:" (((pages taken) - taken) / 256)
+
+fn :: requests (Agent Int Int) Int Int Int => Int
+      requests a i n acc =
+        | i >= n => acc
+        | otherwise =>
+          sys sleep ms 50
+          requests a (i + 1) n (acc + (ask 0 to a))
+
+-- The bytes of n texts of 1 MB made and dropped; of one of 1 KB for 0.
+fn :: worked Int => Int
+      worked 0 =  str len (grown 10 "x")
+      worked n =  total (made 0 n)
+
+fn :: made Int Int => [String]
+      made i n =
+        | i >= n => []
+        | otherwise => [grown 20 "x"] :: (made (i + 1) n)
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)
+
+fn :: total [String] => Int
+      total xs =  xs fold (acc s => acc + (str len s)) 0
+
+-- The pages of memory the system counts for the program, in KB; 0 where it does not say.
+fn :: resident kb => Int
+      resident kb =  4 * (number at 1 (read file "/proc/self/statm"))
+
+-- The number in place k of a line of words, 0 where there is none.
+fn :: number at Int String => Int
+      number at k s =  word at s 0 0 k
+
+fn :: word at String Int Int Int => Int
+      word at s from i k =
+        | i < (str len s) and (str slice s i (i + 1)) != " " => word at s from (i + 1) k
+        | k == 0 => read number (str slice s from i)
+        | i >= (str len s) => 0
+        | otherwise => word at s (i + 1) (i + 1) (k - 1)
+
+fn :: read number String => Int
+      read number "" =  0
+      read number t =  str to int t
+
+-- The pages the system has given the program so far (minor faults); 0 where it does not say.
+fn :: pages taken => Int
+      pages taken =  number at 9 (read file "/proc/self/stat")

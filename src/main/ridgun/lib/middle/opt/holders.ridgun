@@ -245,7 +245,8 @@ fn :: added holders MRhs => [MAtom]
 -- A variable bound to a value made here, or to the new result of a function, has one holder; so
 -- has the block a value of one holder gave up, and each place the values of a loop of one holder
 -- hand their parts to: every value a loop gives is new, a tensor it made or renewed or a fold
--- (FR-COMP-047 point 14: a round that joins loops of several outputs asks no holder).
+-- (FR-COMP-047 point 14: a round that joins loops of several outputs asks no holder). A tensor with
+-- the axes a type writes (`MadeShaped`) is the one given, or has its data.
 fn :: sole born SoleEnv Places MPlace MRhs => Places
       sole born env s q r =  r ->
         | Make _ _ => places add s q
@@ -253,6 +254,7 @@ fn :: sole born SoleEnv Places MPlace MRhs => Places
         | MakeList _ => places add s q
         | Closure _ _ => places add s q
         | Reuse _ _ _ _ => places add s q
+        | TensorMade _ (MadeShaped _) _ => s
         | TensorMade _ _ _ => places add s q
         | Loop _ => places add s q
         | Call (Declared m) _ and fresh name env m => places add s q

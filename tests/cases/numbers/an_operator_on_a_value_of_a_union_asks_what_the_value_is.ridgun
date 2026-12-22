@@ -1,0 +1,25 @@
+-- @tests TS-COMP-030
+-- aspect: result, context
+-- case: `==` and `!=` on values whose type is a union: a whole number, a large one, a Real, a text and a constructor of no part, each against each, are asked what they are
+-- source: FR-COMP-030; FR-COMP-005
+-- expect-output:
+--   True False False False False
+--   False True False False False
+--   False False True False False
+--   False False False True False
+--   False False False False True
+--   False True
+
+type Cell = Empty | Int | Real | String
+
+fn :: cells => [Cell]
+      cells =  [held 7, held 4611686018427387904, held 1.5, held "ab", held Empty]
+
+fn :: held Cell => Cell
+      held c =  c
+
+fn :: main => ()
+      main =
+        cs = cells
+        cs map (a => str join (cs map (b => "{a == b}")) " ") -> map (l => echo l)
+        echo ((held 7) != (held 7)) ((held 1.5) != (held "ab"))

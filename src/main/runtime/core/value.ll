@@ -13,7 +13,7 @@
 ;   2  List: [2][value vector header][index of the first element]
 ;   3  Tuple: [3 | parts << 8][part 0][part 1] ...
 ;   4  Constructor: [4 | parts << 8 | place << 32][address of the text of its name][part 0] ...
-;   5  Tensor: [5 | kind << 32][shape header][data header] (tensor.ll, rg_t_kind)
+;   5  Tensor: [5 | axes << 8 | kind << 32][address of its data][size of each axis] (tensor.ll)
 ;   6  Function value: [6 | captured << 8 | parameters waited << 32][code][captured 0] ...
 ;   7  Job handle (agents.ll), 8 channel (agents.ll): [kind][w1][w2]
 ; A vector header is four words {cap, data, len, rc}. cap = 0 with data /= 0
@@ -24,6 +24,7 @@
 ; object and drops its parts.
 ; ============================================================
 
+declare void @rg_data_drop(i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare i64 @rg_alloc_size(i64)
@@ -376,10 +377,8 @@ pbody:
   %i1 = add i64 %i, 1
   br label %ploop
 tensor:
-  %sh = call i64 @rg_w1(i64 %v)
-  %dh = call i64 @rg_w2(i64 %v)
-  call void @rg_vrelease(i64 %sh, i1 false)
-  call void @rg_vrelease(i64 %dh, i1 false)
+  %data = call i64 @rg_w1(i64 %v)
+  call void @rg_data_drop(i64 %data)
   br label %free
 job:
   %jc = call i64 @rg_w1(i64 %v)

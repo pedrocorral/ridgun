@@ -93,6 +93,12 @@ type Why = AsArgument Int | AsResult | AsArm | AsElement | AsCondition | AsField
 -- else (each operand of `echo` has a type of its own), else the rest's type for each.
 type Candidate = cand_sym: Sym, cand_params: [Type], cand_rest: Maybe Type, cand_rests: [Type], cand_result: Type, cand_inst: [Inst], cand_sets: [(Type, [Type])]
 
+-- The type of a candidate as a value: a function of its parameters, or its result when it has none.
+fn :: ref type Candidate => Type
+      ref type c =  (cand_params c) ->
+        | [] => cand_result c
+        | ps => TFun ps (cand_result c)
+
 -- What a variable of a signature stands for at a place: a type, or a size (a variable written only
 -- among the dimensions of a tensor).
 type Inst = InstType Type | InstSize Dim

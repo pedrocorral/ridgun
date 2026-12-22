@@ -29,7 +29,7 @@ The one description of each target (ADR-0032 rule 4): its name, its LLVM triple 
 | `mask held` | 120 | — |
 | `level within` | 125 | The widest level a set of features holds (16 R18: the loops of a version are written for it): the versions are in order, the widest last. |
 | `linux x86 layout` | 130 | The LLVM data layout text of Linux x86-64. |
-| `linux x86` | 134 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
+| `linux x86` | 130 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
 | `x86 rows in flight` | 142 | The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the processor when as many are under way as the cycles an instruction of groups takes (4 at most) times how many it runs at once (2). AES-256 in counter mode, rows in flight 1, 2, 4 and 8, three runs each: 4 096 bytes 2 039-2 124, 1 747-1 906, 1 381-1 395 and 1 271-1 306 ns (OpenSSL 383); 65 536 bytes 33 282-34 088, 28 548-29 093, 21 700-22 326 and 20 184-21 107 ns (OpenSSL 5 911). |
 | `linux x86 encoder` | 146 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
 | `wasm wasi` | 151 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
@@ -69,7 +69,7 @@ When you change a function, change its row.
 | `scalar rows` | target.ridgun | 72 | The rows each generator has (06, loops): LLVM every one, on the types of the machine; the encoder and the WebAssembly writer those of Reals, which have no expansion into words. Every other row is written as word operations first, by the one expansion of back/lir/expansion. |
 | `real rows` | target.ridgun | 78 | — |
 | `x86 versions` | target.ridgun | 84 | The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2), AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has. Registers: 16 of 16 bytes, 16 of 32, 32 of 64. |
-| `x86 rows in flight` | target.ridgun | 141 | The rows x86-64 keeps in flight (16 R18): an instruction of groups takes 4 cycles at most and the processor runs 2 at once, so 8 rows are needed to keep it busy. |
+| `x86 rows in flight` | target.ridgun | 142 | The rows x86-64 keeps in flight (16 R18): an instruction of groups takes 4 cycles at most and the processor runs 2 at once, so 8 rows are needed to keep it busy. |
 | `level mask` | target.ridgun | 88 | The bit of word 0 that says the code of level k may run. |
 | `variants mask` | target.ridgun | 92 | The bit of word 0 that says the variants of `arch` functions may run. |
 | `instruction needs` | target.ridgun | 99 | What instructions need of the processor: that variants may run, and the feature of each with the level that holds it (ASSUMPTIONS A185), the bits of one word joined. One home for the needs of a variant: stage 8 reads its instructions in M to choose a version of a round (16 R18), the writer of LLVM in L to choose at start. |

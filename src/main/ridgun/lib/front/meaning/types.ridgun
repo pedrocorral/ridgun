@@ -12,6 +12,7 @@
 module :: types
 
 import common.id
+import common.compose
 import common.map
 import common.builtins
 
@@ -58,6 +59,18 @@ type Shape = Ranked [Dim] | AnyRank | RankMeta Meta
 fn :: shape of sizes [Dim] => Shape
       shape of sizes [] =  AnyRank
       shape of sizes ds =  Ranked ds
+
+-- Whether sizes write rows: more than one, each after the first known. A tensor of one axis given
+-- where they are written is the rows of its elements (FR-COMP-034 point 13).
+fn :: rows sized [Dim] => Bool
+      rows sized ds =  (list len ds) >= 2 and (list every (list drop ds 1) (d => known size d))
+
+fn :: known size Dim => Bool
+      known size d =  d ->
+        | DimSize _ => True
+        | DimVar _ => False
+        | DimMeta _ => False
+        | DimRun => False
 
 -- The sizes a shape gives, one for each axis; none when its rank is not known.
 fn :: shape dims Shape => [Dim]

@@ -13,6 +13,7 @@
 import common.map
 import common.names
 import common.repr
+import common.compose
 module :: builtins
 
 -- A type as the registry writes it, in words stage 5 reads into its types (front/meaning/sigs,
@@ -40,7 +41,7 @@ type Piece = PieceWord String | PieceOperand Take | PiecePacked | PieceRest
 -- The template of a row: the words of its name, then an operand for each take (as `fn ::`); a piece
 -- for each word and operand, in order (as `op ::`: `[A] map (A => B)` is an operand, a word, an
 -- operand); or no words and an operand for each take, for a form of the grammar that no name calls.
-type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take]
+type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take] | OperatorRow String [Take]
 
 -- How a row is carried out: by its entry of the runtime; by an operation of the table of scalar
 -- operations (`ScalarOp`), on words and on the elements of tensors, else by its entry; as a map,
@@ -164,19 +165,106 @@ fn :: borrows Int => [Take]
 
 -- Every row of the registry, in order: row k is the k-th (a symbol whose body is row k reads it
 -- here). The built-in functions, the operators that are calls, the functions that take the rest, the
--- operators that act on the world, the instructions of the processors, the forms of the grammar.
+-- operators that act on the world, the instructions of the processors, the forms of the grammar, the
+-- regions, what leaves an agent, the operators on operands of one type.
 fn :: registry rows => [Builtin]
-      registry rows =  builtin fn rows :: ((called operators) map (o => operator row o)) :: rest fn rows :: world op rows :: cpu instruction rows :: ((form rows) map (f => form row f)) :: region fn rows :: leaving rows
+      registry rows =  builtin fn rows :: ((called operators) map (o => operator row o)) :: rest fn rows :: world op rows :: cpu instruction rows :: ((form rows) map (f => form row f)) :: region fn rows :: leaving rows :: typed rows
 
 -- ── Where the runtime library says a value leaves an agent (ADR-0041 decision 5) ──
 -- The protocol of agents moves the state, the mail and the reply through the agent's own channels,
 -- and the lowering copies nothing in the runtime library (`lowers library`): what enters an agent
 -- is copied at the call of the program. What leaves one is copied where the library says so: the
 -- reply, before the new state goes back; the state given to `agent state`, before it goes back. The
--- row acts, so no stage moves it past the send that follows it. Last of the registry, so no row
--- before it changes its number.
+-- row acts, so no stage moves it past the send that follows it.
 fn :: leaving rows => [Builtin]
       leaving rows =  [Builtin "pra_crossed" (NameThen (borrows 1)) [(WFun [WVar "A"] (WVar "A"))] ByCopy acts]
+
+-- ── The rows of an operator (03, M; FR-COMP-030) ──
+-- An operator that is an operation of the table has one row for each pair of types it takes whose
+-- values are not tensors: stage 5 chooses the types of its operands and its result, and writes the
+-- row of those types on the node, so nothing after it asks which operation is meant. An operator
+-- written for every type (`==`) has the row of each type of the language and, for a place whose type
+-- is a variable or a declared type, the row the operator is read by, the only one that asks the
+-- values at run time what they are. An operation on tensors is a loop over their elements (06).
+fn :: typed rows => [Builtin]
+      typed rows =  called operators fold (acc o => acc :: (rows over o)) []
+
+fn :: rows over Operator => [Builtin]
+      rows over o =  (carried scalar (op_carried o)) ->
+        | Some _ =>
+          named = ((op_types o) fold (acc f => acc :: (types without variable f)) []) map (f => (typed name (operands written f) (op_spelling o), f))
+          names = named fold (acc nf => put once acc (first of pair nf)) []
+          names map (n => typed row o n ((named filter (nf => (first of pair nf) == n)) map (nf => second of pair nf)))
+        | Nothing => []
+
+-- The row of an operator of a name, for every type whose values that name is of: a comparison of two
+-- characters and of two texts is one row.
+fn :: typed row Operator String [RowType] => Builtin
+      typed row o name fs =  Builtin name (OperatorRow (op_spelling o) (op_takes o)) fs (op_carried o) computes
+
+-- The name of the row of an operator for operands of the types given: their words, then the
+-- operator (`Int_Int_+`). It names the entry of the runtime and the row in a dump.
+fn :: typed name [RowType] String => String
+      typed name ts op =  str join ((ts fold (acc t => acc :: (word of operand t)) []) :: [op]) "_"
+
+-- The types whose values are no tensor that an operator takes, each with the word of what its
+-- values are when the program runs: a character is a text of one, so its rows are those of texts.
+fn :: plain types => [(String, RowType)]
+      plain types =  [("Int", WInt), ("Real", WReal), ("String", WChar), ("String", WString), ("Bool", WBool)]
+
+fn :: word of operand RowType => [String]
+      word of operand t =  ((plain types) filter (wt => (second of pair wt) == t)) map (wt => first of pair wt)
+
+fn :: operands written RowType => [RowType]
+      operands written (WFun ts _) =  ts
+      operands written _ =  []
+
+-- A type of an operator on types that are no variable and no tensor: itself; one with a variable, the
+-- same type with each of the types of the language for the variable.
+fn :: types without variable RowType => [RowType]
+      types without variable f =  f ->
+        | WFun ts r and list any ts (t => is row variable t) => (plain types) map (wt => WFun (ts map (t => given at t (second of pair wt))) (given at r (second of pair wt)))
+        | WFun ts _ and list every ts (t => word of operand t != []) => [f]
+        | otherwise => []
+
+fn :: is row variable RowType => Bool
+      is row variable (WVar _) =  True
+      is row variable _ =  False
+
+-- Type t with u for the variable it is; t itself when it is none.
+fn :: given at RowType RowType => RowType
+      given at (WVar _) u =  u
+      given at t _ =  t
+
+-- What the operands of a row of an operation are: two whole numbers, two truth values, two Reals, two
+-- texts (a character is a text of one), or values the row asks at run time.
+type RowOver = OverInts | OverTruths | OverReals | OverTexts | OverAny
+
+fn :: row over Int => RowOver
+      row over k =  (registry row k) ->
+        | Some b => operands over (bi_types b)
+        | Nothing => OverAny
+
+fn :: operands over [RowType] => RowOver
+      operands over ts =  (ts map (f => first operand over f)) ->
+        | (o:rest) and list every rest (x => x == o) => o
+        | otherwise => OverAny
+
+fn :: first operand over RowType => RowOver
+      first operand over f =  f ->
+        | WFun (WInt:_) _ => OverInts
+        | WFun (WChar:_) _ => OverTexts
+        | WFun (WBool:_) _ => OverTruths
+        | WFun (WReal:_) _ => OverReals
+        | WFun (WString:_) _ => OverTexts
+        | otherwise => OverAny
+
+-- The row of the operation row k is, over operands of what `over` says, when it is one whose
+-- operands are asked at run time: where the build knows what they are, it is that operation.
+fn :: row told Int RowOver => Maybe Int
+      row told k over =  (row over k, row scalar k) ->
+        | (OverAny, Some o) => row of scalar (o, over) rows of scalars
+        | otherwise => Nothing
 
 idem :: rows numbered => KeyMap Int Builtin
         rows numbered =  key map of places (registry rows)
@@ -185,12 +273,22 @@ idem :: rows numbered => KeyMap Int Builtin
 fn :: registry row Int => Maybe Builtin
       registry row k =  key map find rows numbered k
 
+-- How a program writes a row: an operator is written alike for operands of any type; any other row by
+-- its name.
+fn :: row spelled Builtin => String
+      row spelled b =  (bi_template b) ->
+        | OperatorRow w _ => w
+        | NameThen _ => bi_name b
+        | Pieces _ => bi_name b
+        | Unnamed _ => bi_name b
+
 -- How a row takes each of its operands, in order: a packed hole is one value, read; the rest is
 -- taken as a tuple, read.
 fn :: template takes Template => [Take]
       template takes t =  t ->
         | NameThen ts => ts
         | Unnamed ts => ts
+        | OperatorRow _ ts => ts
         | Pieces ps => ps fold (acc p => acc :: (piece take p)) []
 
 fn :: piece take Piece => [Take]
@@ -473,28 +571,27 @@ fn :: left decides ScalarOp => Maybe Bool
         | SClMulHi => Nothing
         | SOrder _ => Nothing
 
--- The row of the registry of two operands carried out by scalar operation o: the first, as the
--- registry is numbered (`rows numbered`). A stage that writes an operation of its own on words
--- (16 R18, the test of a turn) names it so, never by its spelling.
+-- The row of the registry of scalar operation o on whole numbers. A stage that writes an operation of
+-- its own on words (16 R18, the test of a turn) names it so, never by its spelling.
 fn :: row carrying ScalarOp => Maybe Int
-      row carrying o =  row of scalar o rows of scalars
+      row carrying o =  row of scalar (o, OverInts) rows of scalars
 
-fn :: row of scalar ScalarOp [(ScalarOp, Int)] => Maybe Int
+fn :: row of scalar (ScalarOp, RowOver) [((ScalarOp, RowOver), Int)] => Maybe Int
       row of scalar _ [] =  Nothing
-      row of scalar o ((x, k):rest) =
-        | x == o => Some k
-        | otherwise => row of scalar o rest
+      row of scalar ov ((x, k):rest) =
+        | x == ov => Some k
+        | otherwise => row of scalar ov rest
 
--- Each scalar operation that carries out a row of two operands, with the number of that row: worked
--- out once, for the optimiser asks it at every loop.
-idem :: rows of scalars => [(ScalarOp, Int)]
+-- Each scalar operation with what its operands are, and the number of its row: worked out once, for
+-- the optimiser asks it at every loop.
+idem :: rows of scalars => [((ScalarOp, RowOver), Int)]
         rows of scalars =  scalars numbered (registry rows) 0 []
 
-fn :: scalars numbered [Builtin] Int [(ScalarOp, Int)] => [(ScalarOp, Int)]
+fn :: scalars numbered [Builtin] Int [((ScalarOp, RowOver), Int)] => [((ScalarOp, RowOver), Int)]
       scalars numbered [] _ acc =  list reverse acc
-      scalars numbered (b:rest) k acc =  (carried scalar (bi_carried b), list len (template takes (bi_template b))) ->
-        | (Some o, 2) => scalars numbered rest (k + 1) ([(o, k)] :: acc)
-        | otherwise => scalars numbered rest (k + 1) acc
+      scalars numbered (b:rest) k acc =  (carried scalar (bi_carried b)) ->
+        | Some o => scalars numbered rest (k + 1) ([((o, operands over (bi_types b)), k)] :: acc)
+        | Nothing => scalars numbered rest (k + 1) acc
 
 -- The row of the table of scalar operations registry row k is carried out by, when it is one.
 fn :: row scalar Int => Maybe ScalarOp
@@ -1041,6 +1138,7 @@ fn :: template words Template => [String]
         | Pieces ps => ps fold (acc p => acc :: (piece word p)) []
         | NameThen _ => []
         | Unnamed _ => []
+        | OperatorRow _ _ => []
 
 fn :: piece word Piece => [String]
       piece word p =  p ->

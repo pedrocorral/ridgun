@@ -1091,37 +1091,6 @@ out:
   ret i64 %r
 }
 
-; ── trunc ────────────────────────────────────────────────────
-; llc lowers @llvm.trunc.f64 to a call of `trunc` on x86-64 without SSE4.1.
-; The runtime has no C library: truncation on the bits of the double
-; (exponent e: the low 52 - e bits of the fraction are cleared).
-define double @trunc(double %x) {
-entry:
-  %b = bitcast double %x to i64
-  %ex = lshr i64 %b, 52
-  %e11 = and i64 %ex, 2047
-  %e = sub i64 %e11, 1023
-  %small = icmp slt i64 %e, 0
-  br i1 %small, label %tozero, label %check
-tozero:
-  %sign = and i64 %b, -9223372036854775808
-  %z = bitcast i64 %sign to double
-  ret double %z
-check:
-  %big = icmp sge i64 %e, 52
-  br i1 %big, label %same, label %cut
-same:
-  ret double %x
-cut:
-  %sh = sub i64 52, %e
-  %one = shl i64 1, %sh
-  %low = sub i64 %one, 1
-  %mask = xor i64 %low, -1
-  %r = and i64 %b, %mask
-  %d = bitcast i64 %r to double
-  ret double %d
-}
-
 ; ── Threads (ADR-0014) ───────────────────────────────────────
 define i64 @__rg_pal_thread_spawn(i64 %entry, i64 %arg, i64 %stack_top, i64 %alive, i64 %record) {
   %r = call i64 @__rg_clone_thread(i64 %entry, i64 %arg, i64 %stack_top, i64 %alive, i64 %record)

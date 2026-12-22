@@ -58,7 +58,7 @@ Stage 11 for wasm32 (FR-COMP-026): the module of the program is the module of th
 | `runtime short` | 309 | — |
 | `exported fn` | 314 | The index of a function the runtime exports, by its name: the runtime gives `rg_wasm_run`, which sets it up, runs the program and waits for the work offered; the module exports it as `ridgun_main`. |
 | `exported global index` | 321 | The index of a global the runtime exports. |
-| `exported global` | 328 | The value of a global the runtime exports by a name: the address of its datum. |
+| `exported global` | 321 | The value of a global the runtime exports by a name: the address of its datum. |
 | `data places` | 337 | The data of the program from an address: each entry at a multiple of 8, by its symbol. |
 | `data placed from` | 340 | The address of one more entry of the pool. |
 | `data size` | 346 | The bytes of an entry of the pool. |

@@ -1276,7 +1276,7 @@ fn :: group held WordsHeld Type => MType
 -- read once), and the value of the node is the tensor made of them.
 fn :: row read LEnv TExpr TExpr [TAxis] [MAtom] => Maybe NodeMade
       row read env e x axes atoms =  (group lanes env (tx_ty e), dims of type (tx_ty x), list len axes, atoms) ->
-        | (Lanes el n, (d:(DimSize m):[]), 2, (t:r:[])) and m == n and one index then kept axes => Some (table row read e (Lanes el n) el d m t r)
+        | (Lanes el n, (d:(DimSize m):[]), 2, (t:r:[])) and m == n and one index then kept axes => Some (table row read e (Lanes el n) el d t r)
         | otherwise => Nothing
 
 -- A row of a table written with a group, the mirror of `row read`: of a table of two axes whose
@@ -1285,15 +1285,15 @@ fn :: row read LEnv TExpr TExpr [TAxis] [MAtom] => Maybe NodeMade
 -- read once).
 fn :: group row write LEnv TExpr TExpr [TAxis] TExpr [MAtom] => Maybe NodeMade
       group row write env e x axes v atoms =  (group lanes env (tx_ty v), dims of type (tx_ty x), list len axes, atoms) ->
-        | (Lanes el n, (d:(DimSize m):[]), 2, (t:r:g:[])) and m == n and one index then kept axes => Some (table row stored e (Lanes el n) d m t r g)
+        | (Lanes el n, (d:(DimSize m):[]), 2, (t:r:g:[])) and m == n and one index then kept axes => Some (table row stored e (Lanes el n) d t r g)
         | otherwise => Nothing
 
-fn :: table row stored TExpr MType Dim Int MAtom MAtom MAtom => NodeMade
-      table row stored e lt d m t r g =
+fn :: table row stored TExpr MType Dim MAtom MAtom MAtom => NodeMade
+      table row stored e lt d t r g =
         q = OfStep (tx_id e) 0
         (d) ->
           | DimSize nrows => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 1])] (OnLanes LanesWritten [t, r, Num nrows, Var q])
-          | otherwise => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 1]), (ShapeOf q 0, WordInt, Shape (RowCount m) t)] (OnLanes LanesWritten [t, r, Var (ShapeOf q 0), Var q])
+          | otherwise => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 1]), (ShapeOf q 0, WordInt, Shape (AxisSize 0) t)] (OnLanes LanesWritten [t, r, Var (ShapeOf q 0), Var q])
 
 fn :: one index then kept [TAxis] => Bool
       one index then kept axes =  axes ->
@@ -1301,12 +1301,12 @@ fn :: one index then kept [TAxis] => Bool
         | ((TAxisNamed _ _):(TAxisKept _ Nothing):[]) => True
         | otherwise => False
 
-fn :: table row read TExpr MType MElem Dim Int MAtom MAtom => NodeMade
-      table row read e lt el d m t r =
+fn :: table row read TExpr MType MElem Dim MAtom MAtom => NodeMade
+      table row read e lt el d t r =
         q = OfStep (tx_id e) 0
         (d) ->
           | DimSize nrows => NodeMade [(q, lt, OnLanes LanesRead [t, r, Num nrows])] (TensorMade el MadeLanes [Var q])
-          | otherwise => NodeMade [(ShapeOf q 0, WordInt, Shape (RowCount m) t), (q, lt, OnLanes LanesRead [t, r, Var (ShapeOf q 0)])] (TensorMade el MadeLanes [Var q])
+          | otherwise => NodeMade [(ShapeOf q 0, WordInt, Shape (AxisSize 0) t), (q, lt, OnLanes LanesRead [t, r, Var (ShapeOf q 0)])] (TensorMade el MadeLanes [Var q])
 
 -- The count of the elements of tensor x of type t: the product of its sizes when its type writes
 -- them all, else read once into place k.
@@ -1707,7 +1707,7 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
         | TELambda _ _ => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) ((taken from around e) map (p => place atom env p)))
         | TETuple _ => bare (MakeTuple atoms)
         | TEList _ => bare (MakeList atoms)
-        | TERecord s fields => bare (Make s (record order env s fields atoms))
+        | TERecord s fields => bare (record rhs env s fields atoms)
         | TEUpdate x fields => bare (update rhs env (tx_id e) x fields atoms)
         | TEFieldOf x fd => (atoms) ->
           | (a:_) => bare (field read env (tx_ty x) fd a)
@@ -1992,7 +1992,8 @@ fn :: accumulated MElem => MElem
 fn :: loop closed LEnv MPlace [Int] LoopMade [LoopOut] => NodeMade
       loop closed env q ls lm outs =
         measured = (with places ls) map (al => letter sized q (lm_reads lm) al)
-        extents = measured map (sa => second of pair sa)
+        sizes = measured fold (acc m => acc :: (maybe list m)) []
+        extents = sizes map (sa => second of pair sa)
         sources = ls map (l => (lm_reads lm) fold (acc r => first at acc l r) Nothing)
         tensors = reads once (lm_reads lm)
         probes = (with places tensors) fold (acc jr => acc :: (read checked env q ls extents sources (list len ls) (list len tensors) jr)) []
@@ -2000,17 +2001,17 @@ fn :: loop closed LEnv MPlace [Int] LoopMade [LoopOut] => NodeMade
         wrong = (lm_faults lm) :: clashes :: ((with places measured) fold (acc js => acc :: (letter unread (place index js) (place item js))) [])
         (wrong) ->
           | (f:_) => bare (Unlowered f)
-          | [] => NodeMade ((measured fold (acc sa => acc :: (first of pair sa)) []) :: probes :: (lm_counts lm)) (Loop (MLoop extents (int range 0 (list len ls) []) (lm_steps lm) outs))
+          | [] => NodeMade ((sizes fold (acc sa => acc :: (first of pair sa)) []) :: probes :: (lm_counts lm)) (Loop (MLoop extents (int range 0 (list len ls) []) (lm_steps lm) outs))
 
 -- The size of letter l, at place a of the letters: the count of a range it is read over, a number a
 -- type writes, or the size of the axis of the first tensor read at it, read before the loop into the
--- place of the loop's axis a.
-fn :: letter sized MPlace [(MAtom, [ReadAt], Type)] (Int, Int) => [(MPlace, MType, MRhs)] MAtom
+-- place of the loop's axis a; none for a letter no tensor is read at.
+fn :: letter sized MPlace [(MAtom, [ReadAt], Type)] (Int, Int) => Maybe ([(MPlace, MType, MRhs)], MAtom)
       letter sized q rd (a, l) =  (ranges of l rd, rd fold (acc r => written at acc l r) Nothing, rd fold (acc r => first at acc l r) Nothing) ->
-        | (((b, c):_), _, _) => ([(ShapeOf q a, WordInt, carried row SSub [c, b])], Var (ShapeOf q a))
-        | ([], Some n, _) => ([], Num n)
-        | ([], Nothing, Some (t, k)) => ([(ShapeOf q a, WordInt, Shape k t)], Var (ShapeOf q a))
-        | ([], Nothing, Nothing) => ([], NoValue)
+        | (((b, c):_), _, _) => Some ([(ShapeOf q a, WordInt, carried row SSub [c, b])], Var (ShapeOf q a))
+        | ([], Some n, _) => Some ([], Num n)
+        | ([], Nothing, Some (t, k)) => Some ([(ShapeOf q a, WordInt, Shape k t)], Var (ShapeOf q a))
+        | ([], Nothing, Nothing) => Nothing
 
 -- The ranges letter l is read over, each once.
 fn :: ranges of Int [(MAtom, [ReadAt], Type)] => [(MAtom, MAtom)]
@@ -2030,9 +2031,9 @@ fn :: range kept [(MAtom, MAtom)] (MAtom, MAtom) => [(MAtom, MAtom)]
         | otherwise => acc :: [bc]
 
 -- A letter no tensor is read at has no size.
-fn :: letter unread Int ([(MPlace, MType, MRhs)], MAtom) => [String]
-      letter unread a (_, NoValue) =  ["the letter at place {a} of an element-wise expression reads no tensor"]
-      letter unread _ _ =  []
+fn :: letter unread Int (Maybe ([(MPlace, MType, MRhs)], MAtom)) => [String]
+      letter unread a Nothing =  ["the letter at place {a} of an element-wise expression reads no tensor"]
+      letter unread _ (Some _) =  []
 
 -- The axis of a read at letter l plainly, the whole of its index.
 fn :: letter axis [ReadAt] Int Int => Maybe Int
@@ -2053,16 +2054,9 @@ fn :: written at (Maybe Int) Int (MAtom, [ReadAt], Type) => Maybe Int
 -- The first tensor read at letter l plainly, with the axis it is read at there.
 fn :: first at (Maybe (MAtom, ShapeAsk)) Int (MAtom, [ReadAt], Type) => Maybe (MAtom, ShapeAsk)
       first at (Some r) _ _ =  Some r
-      first at Nothing l (a, ats, t) =  (letter axis ats l 0) ->
-        | Some j => Some (a, axis size asked (dims of type t) j)
+      first at Nothing l (a, ats, _) =  (letter axis ats l 0) ->
+        | Some j => Some (a, AxisSize j)
         | Nothing => Nothing
-
--- What is asked for the size of axis j of a tensor of the sizes ds its type writes: the count of its
--- rows for the first axis when the type writes every other (`ShapeAsk`), else the axis where it lies.
-fn :: axis size asked [Dim] Int => ShapeAsk
-      axis size asked ds j =  (j, row elements (ds map (d => size asked d))) ->
-        | (0, Some p) => RowCount p
-        | otherwise => AxisSize j
 
 -- Each tensor read at its letters once.
 fn :: reads once [(MAtom, [ReadAt], Type)] => [(MAtom, [ReadAt], Type)]
@@ -2114,7 +2108,7 @@ fn :: axis given MAtom [Dim] [MAtom] [Maybe (MAtom, ShapeAsk)] [Int] (Int, Int) 
         p = letter place ls r 0
         (list nth or ds k DimRun, list nth or zs p NoValue) ->
           | (DimSize n, Num m) => n == m
-          | otherwise => (list nth or from p Nothing) == (Some (a, axis size asked ds k))
+          | otherwise => (list nth or from p Nothing) == (Some (a, AxisSize k))
 
 -- The value a node of a body gives at each element: a step, or the atom of a leaf.
 fn :: loop made LEnv [Int] TExpr LoopMade => LoopArg LoopMade
@@ -2301,9 +2295,9 @@ fn :: takes parts MapResult Type => Bool
 -- than it has.
 fn :: axes widened Int [MAxis] => [MAxis]
       axes widened n axes =
-        | list len axes == 0 => (int range 0 n []) map (j => KeptAxis True Nothing 0)
+        | list len axes == 0 => (int range 0 n []) map (j => KeptAxis True Nothing Nothing)
         | list len axes >= n => axes
-        | otherwise => axes :: ((int range (list len axes) n []) map (j => KeptAxis False Nothing 0))
+        | otherwise => axes :: ((int range (list len axes) n []) map (j => KeptAxis False Nothing Nothing))
 
 -- The region of tensor t a map of node n goes over (16 R16): for each axis written, fixed at its
 -- index, or gone along or given whole from its first place for its count, the count of a range
@@ -2321,8 +2315,8 @@ fn :: axis laid Int MAtom RegionLaid (Int, MAxis) => RegionLaid
         a ->
           | AtIndex i => RegionLaid ((rl_ways rl) :: [FixedOne]) ((rl_parts rl) :: [i]) ((rl_lets rl) :: [(k, WordUnit, Shape (RangeWithin j i (Num 1)) t)])
           | KeptAxis g (Some (lo, hi)) _ => RegionLaid ((rl_ways rl) :: [way of range g]) ((rl_parts rl) :: [lo, Var c]) ((rl_lets rl) :: [(c, WordInt, carried row SSub [hi, lo]), (k, WordUnit, Shape (RangeWithin j lo (Var c)) t)])
-          | KeptAxis g Nothing d and d > 0 => RegionLaid ((rl_ways rl) :: [way of axis g]) ((rl_parts rl) :: [Num 0, Num d]) (rl_lets rl)
-          | KeptAxis g Nothing _ => RegionLaid ((rl_ways rl) :: [way of axis g]) ((rl_parts rl) :: [Num 0, Var c]) ((rl_lets rl) :: [(c, WordInt, Shape (AxisSize j) t)])
+          | KeptAxis g Nothing (Some d) => RegionLaid ((rl_ways rl) :: [way of axis g]) ((rl_parts rl) :: [Num 0, Num d]) (rl_lets rl)
+          | KeptAxis g Nothing Nothing => RegionLaid ((rl_ways rl) :: [way of axis g]) ((rl_parts rl) :: [Num 0, Var c]) ((rl_lets rl) :: [(c, WordInt, Shape (AxisSize j) t)])
 
 -- The way of an axis kept whole, gone along (True) or given; of a range of one, a part gone along.
 fn :: way of axis Bool => AxisWay
@@ -2409,14 +2403,14 @@ fn :: contraction of Rows Sym [TExpr] => Maybe [[Int]]
 -- the type of an `@` does (ASSUMPTIONS A192), which the operator of the runtime reads on the values.
 fn :: ranked contraction Rows Sym [TExpr] => Maybe [[Int]]
       ranked contraction r s xs =  ((row word r s) == Some contraction word, xs map (x => rank known (tx_ty x))) ->
-        | (True, (a:b:[])) and a > 0 and b > 0 => Some [int range 0 a [], [a - 1] :: (int range a (a + b - 1) [])]
+        | (True, ((Some a):(Some b):[])) => Some [int range 0 a [], [a - 1] :: (int range a (a + b - 1) [])]
         | otherwise => Nothing
 
--- The number of axes the type of a tensor writes, 0 when it writes none.
-fn :: rank known Type => Int
+-- The number of axes the type of a tensor writes, when it writes any.
+fn :: rank known Type => Maybe Int
       rank known t =  t ->
-        | TTensor _ _ sh => list len (shape dims sh)
-        | otherwise => 0
+        | TTensor _ _ sh and list len (shape dims sh) > 0 => Some (list len (shape dims sh))
+        | otherwise => Nothing
 
 -- The operands of a chain of `@`: the operands of each `@` in it, from the left.
 fn :: contracted Rows Sym [TExpr] => [TExpr]
@@ -2545,11 +2539,14 @@ fn :: indexed rhs LEnv TExpr [Int] TExpr [MAtom] => NodeMade
           | Nothing => bare (Use v)
         | otherwise => bare (Unlowered "a value with letters is lowered with {list len atoms} atoms")
 
--- A tensor checked to have the shape its type writes (`TESized`, FR-COMP-031 point 15): its value
--- after the check, which stops the program when it has other axes or an axis of another size. A size
--- the type does not write is not asked.
+-- A tensor given where its type writes axes (`TESized`, FR-COMP-031 point 15). Where the type writes
+-- rows, more than one axis and the size of each after the first, it is the tensor with those axes, a
+-- new one on the same data when the one given has one axis (`MadeShaped`, FR-COMP-034 point 13).
+-- Else it is the tensor itself after a check of its axes, which stops the program when it has others
+-- or one of another size. A size the type does not write is not asked.
 fn :: sized rhs LEnv TExpr [MAtom] => NodeMade
       sized rhs env e (v:[]) =  (tx_ty e) ->
+        | TTensor _ _ sh and rows sized (shape dims sh) => bare (TensorMade (element of type env (tx_ty e)) (MadeShaped ((shape dims sh) map (d => declared size d))) [v])
         | TTensor _ _ sh => NodeMade [(ShapeOf (node place e) 0, WordUnit, Shape (SizesAre (element of type env (tx_ty e)) ((shape dims sh) map (d => size asked d))) v)] (Use v)
         | otherwise => bare (Unlowered "a tensor checked for its sizes has a type that is no tensor")
       sized rhs _ _ _ =  bare (Unlowered "a tensor checked for its sizes is lowered with other than one value")
@@ -2567,15 +2564,14 @@ fn :: transposed LEnv MPlace MElem Type [Int] [Int] MAtom => NodeMade
         | otherwise => (loop closed env q ls (LoopMade [StepRead v el AtElement] [] [(v, ls map (l => OnLetter l), t)] [] q []) [LoopOut (MOut Fresh (AtAxes (letters placed ls rs)) Nothing) el (ArgStep 0)])
 
 -- The axes of a tensor read, written or mapped, each kept one with the size its type declares for it
--- (0 when it declares none), so that the runtime reads a tensor of one dimension as the table of rows
--- its type declares (FR-COMP-034 point 13). The axes of a tensor of values, which does not carry its
+-- when it declares one. The axes of a tensor of values, which does not carry its
 -- rank, are all given: those after the ones written are kept whole, as the runtime keeps them for a
 -- numeric tensor.
 fn :: axes padded LEnv TExpr [MAxis] => [MAxis]
       axes padded env x axes =
         ds = dims of type (tx_ty x)
         given = (element of type env (tx_ty x)) ->
-          | ElemCounted _ and list len ds > list len axes => axes :: ((int range 0 ((list len ds) - (list len axes)) []) map (k => KeptAxis False Nothing 0))
+          | ElemCounted _ and list len ds > list len axes => axes :: ((int range 0 ((list len ds) - (list len axes)) []) map (k => KeptAxis False Nothing Nothing))
           | otherwise => axes
         (with places given) map (ja => axis sized ds ja)
 
@@ -2584,12 +2580,12 @@ fn :: axis sized [Dim] (Int, MAxis) => MAxis
         | KeptAxis g r _ => KeptAxis g r (declared size (list nth or ds j DimRun))
         | AtIndex i => AtIndex i
 
-fn :: declared size Dim => Int
+fn :: declared size Dim => Maybe Int
       declared size d =  d ->
-        | DimSize n => n
-        | DimVar _ => 0
-        | DimMeta _ => 0
-        | DimRun => 0
+        | DimSize n => Some n
+        | DimVar _ => Nothing
+        | DimMeta _ => Nothing
+        | DimRun => Nothing
 
 fn :: dims of type Type => [Dim]
       dims of type t =  t ->
@@ -2645,15 +2641,15 @@ fn :: map axes LEnv TExpr TExpr [MAxis] => [MAxis]
 fn :: whole axes TExpr => [MAxis]
       whole axes c =
         ds = dims of type (tx_ty c)
-        (with places (ds map (d => KeptAxis True Nothing 0))) map (ja => axis sized ds ja)
+        (with places (ds map (d => KeptAxis True Nothing Nothing))) map (ja => axis sized ds ja)
 
 -- The axes of M, each with the atoms of its index or its range, read in order from the atoms.
 fn :: axes in m [TAxis] [MAtom] => [MAxis]
       axes in m [] _ =  []
       axes in m ((TAxisAt _):more) (i:rest) =  [AtIndex i] :: (axes in m more rest)
       axes in m ((TAxisNamed _ _):more) (i:rest) =  [AtIndex i] :: (axes in m more rest)
-      axes in m ((TAxisKept g (Some _)):more) (a:b:rest) =  [KeptAxis (goes along g) (Some (a, b)) 0] :: (axes in m more rest)
-      axes in m ((TAxisKept g Nothing):more) rest =  [KeptAxis (goes along g) Nothing 0] :: (axes in m more rest)
+      axes in m ((TAxisKept g (Some _)):more) (a:b:rest) =  [KeptAxis (goes along g) (Some (a, b)) Nothing] :: (axes in m more rest)
+      axes in m ((TAxisKept g Nothing):more) rest =  [KeptAxis (goes along g) Nothing Nothing] :: (axes in m more rest)
       axes in m _ _ =  []
 
 -- Whether a map goes along an axis kept: gone along or running with a letter.
@@ -2772,8 +2768,12 @@ fn :: declared sigs LEnv Sym => [Sig]
 fn :: record of type LEnv Sym => Maybe (Sym, [Sym])
       record of type env t =  key map find (le_records env) (sym number t)
 
-fn :: record order LEnv Sym [TField] [MAtom] => [MAtom]
-      record order env s fields atoms =  (record fields of ctor env s) map (fd => field atom fields atoms fd)
+-- The atoms of a record, in the order of its fields: each that of the field given with its name, which
+-- the atoms follow one for one (stage 6 refuses a record made without one of its fields).
+fn :: record rhs LEnv Sym [TField] [MAtom] => MRhs
+      record rhs env s fields atoms =  (all given ((record fields of ctor env s) map (fd => atom for field fields atoms fd))) ->
+        | Some placed => Make s placed
+        | Nothing => Unlowered "a record is made without one of its fields"
 
 -- The fields of the record a constructor makes, in order.
 fn :: record fields of ctor LEnv Sym => [Sym]
@@ -2785,13 +2785,6 @@ fn :: record fields of ctor LEnv Sym => [Sym]
           | OwnerNone => []
           | OwnerNamed _ _ => []
         | Nothing => []
-
--- The atom of field fd among the fields given, which the atoms follow one for one; a field not
--- given is unit (stage 6 refuses a record made without one of its fields).
-fn :: field atom [TField] [MAtom] Sym => MAtom
-      field atom fields atoms fd =  (atom for field fields atoms fd) ->
-        | Some a => a
-        | Nothing => NoValue
 
 fn :: atom for field [TField] [MAtom] Sym => Maybe MAtom
       atom for field (x:xs) (a:rest) fd =

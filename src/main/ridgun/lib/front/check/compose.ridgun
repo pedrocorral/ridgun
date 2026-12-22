@@ -38,7 +38,21 @@ import front.read.lexer
 
 -- The typed core of every function, with what each said.
 fn :: type program Rows Signed [NFn] => Out [TFn]
-      type program r sd fs =  (known of r sd) then (kn => fs each (f => checked in r (type function kn (row name r) (s => scalar of r s) (c => contraction called r c) f)) -> gather)
+      type program r sd fs =
+        asked = RowsAsked (s => scalar of r s) (operators typed r sd)
+        (known of r sd) then (kn => fs each (f => checked in r (type function kn (row name r) asked (c => contraction called r c) f)) -> gather)
+
+-- The rows of each operator, by the symbol the operator is read by: each with its type, as its row
+-- signs it (`typed rows`).
+fn :: operators typed Rows Signed => KeyMap Int [(Sym, Type)]
+      operators typed r sd =  (called operators) fold (m o => rows noted sd m (rows of operator r o)) MapEmpty
+
+fn :: rows noted Signed (KeyMap Int [(Sym, Type)]) (Maybe (Sym, [Sym])) => KeyMap Int [(Sym, Type)]
+      rows noted sd m (Some (s, ys)) =  key map put m (sym number s) (ys fold (acc y => acc :: (row signed sd y)) [])
+      rows noted _ m Nothing =  m
+
+fn :: row signed Signed Sym => [(Sym, Type)]
+      row signed sd y =  (row sigs sd y) map (g => (y, TFun (sig_params g) (sig_result g)))
 
 -- Whether a call is one of `@`, the product of the algebra of indices.
 fn :: contraction called Rows Callee => Bool
@@ -48,14 +62,14 @@ fn :: contraction called Rows Callee => Bool
 fn :: checked in Rows (Out TFn) => Out TFn
       checked in r o =  faults ((diags o) map (x => held by "function '{name words r (tfn_sym (value o))}'" x)) (value o)
 
-fn :: type function Known (Sym => String) (Sym => Maybe ScalarOp) (Callee => Bool) NFn => Out TFn
-      type function kn name scalar contracts f =
+fn :: type function Known (Sym => String) RowsAsked (Callee => Bool) NFn => Out TFn
+      type function kn name asked contracts f =
         nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
         al = read algebras contracts (_ => Nothing) (nfn_body f)
         lr = letter reads (nfn_body f)
         cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn al lr nw)) []) :: (mutable equations (nodes map (nw => first of pair nw)))
         s = solved kn cs (fresh solve ((kn_makers kn) map (mk => mk_type mk)) (fn spans kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
-        t written s scalar (read algebras contracts (k => meta find (sv_meant s) (At k 0)) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
+        t written s asked (read algebras contracts (k => meta find (sv_meant s) (At k 0)) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
 
 -- ── Stage 6, the checks (12) ──
 -- What the checks say of the program, and what each function does: the marks first, then each check

@@ -390,11 +390,6 @@ fn :: narrow ref Solve Constraint Meta [Candidate] Type => Solve
           | (one:[]) => equate ((s with sv_chosen = meta put (sv_chosen s) p one, sv_picked = (sv_picked s) + 1) with sv_woken = woken put (sv_woken s) ((cand_sets one) map (us => set constraint p us))) p t (ref type one) AsApplied
           | many => waits on s c [t] (x => "several declarations of this name fit a value of type {type text x t}: {cands text x many}") p
 
-fn :: ref type Candidate => Type
-      ref type c =  (cand_params c) ->
-        | [] => cand_result c
-        | ps => TFun ps (cand_result c)
-
 -- A constraint that cannot act waits on each unknown it reads; with none, what it says is said. The
 -- text is worked out only then: a constraint waits many times for each time it has something to say.
 fn :: waits on Solve Constraint [Type] (Solve => String) Meta => Solve
@@ -1033,7 +1028,7 @@ fn :: value held Known Solve Constraint Meta Type Type Place Why => Solve
         | (TMeta _, TCon d ws) and list any (followed kn d ws) (w => is union kn s w) => held on s c [had, want]
         | (TCon e hs, TCon d ws) and e == d and hs != ws and (follow flags kn d) != [] => arguments held kn s p hs ws (follow flags kn d) why
         | (h, w) and part untold kn s h w => held on s c [had, want]
-        | (h, w) and (flat as rows s h w) != Nothing => (flat as rows s h w) -> (x => maybe or x s)
+        | (h, w) and (flat as rows s h w) != Nothing => (flat as rows s h w) -> (x => checked shape (maybe or x s) p want)
         | (TTensor _ _ hs, TTensor wc we ws) and shape gained s hs ws => value joined (checked shape s p want) p had (TTensor wc we (shape held s hs ws)) why
         | otherwise => value joined s p had want why
 
@@ -1043,7 +1038,7 @@ fn :: value held Known Solve Constraint Meta Type Type Place Why => Solve
 fn :: flat as rows Solve Type Type => Maybe Solve
       flat as rows s had want =  (find s had) ->
         | TTensor c e (Ranked (_:[])) => (find s want) ->
-          | TTensor d f (Ranked ds) and c == d and (list len ds) >= 2 and (last size ds) => joined s e f
+          | TTensor d f (Ranked ds) and c == d and (rows sized ds) => joined s e f
           | TCon _ _ => Nothing
           | TFun _ _ => Nothing
           | TTuple _ => Nothing
@@ -1182,15 +1177,6 @@ fn :: tensor untold Known Solve Type Type => Bool
       tensor untold kn s had want =  (find s had, find s want) ->
         | (TTensor _ _ hs, TTensor _ _ ws) and shape gained s hs ws => True
         | (h, w) => shape untold kn s h w
-
-fn :: last size [Dim] => Bool
-      last size (d:[]) =  d ->
-        | DimSize _ => True
-        | DimVar _ => False
-        | DimMeta _ => False
-        | DimRun => False
-      last size (_:ds) =  last size ds
-      last size [] =  False
 
 fn :: maybe or (Maybe A) A => A
       maybe or (Some x) _ =  x

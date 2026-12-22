@@ -1,0 +1,10 @@
+-- @tests TS-COMP-030
+-- aspect: errors
+-- case: an operator between a whole tensor and a number does not build, and the message writes the operator as the program does
+-- source: FR-COMP-030 point 5
+-- expect-build-error: operator + between a tensor and a number needs subscripts, as in a_i + n
+
+fn :: main => ()
+      main =
+        t = tensor from list [1, 2, 3]
+        echo (tensor to list (t + 1))

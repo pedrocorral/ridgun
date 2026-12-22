@@ -7,6 +7,10 @@
 ; constructor by its name, or (Name f1 f2) with fields.
 ; ============================================================
 
+declare i64 @rg_t_data(i64)
+declare i64 @rg_t_dims(i64)
+declare i64 @rg_t_len(i64)
+declare i64 @rg_t_rank(i64)
 declare i64 @rg_u8_to_words(i64)
 declare i64 @rg_t_kind(i64)
 declare i64 @rg_alloc(i64)
@@ -19,9 +23,6 @@ declare void @rg_stb(i64, i64)
 declare i1 @rg_is_heap(i64)
 declare i64 @rg_tag(i64)
 declare i64 @rg_w1(i64)
-declare i64 @rg_w2(i64)
-declare i64 @rg_vdata(i64)
-declare i64 @rg_vlen(i64)
 declare i64 @rg_parts_n(i64)
 declare i64 @rg_part(i64, i64)
 declare i64 @rg_ctor_name(i64)
@@ -524,7 +525,7 @@ out:
 
 ; A numeric tensor: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words as
 ; the kind of the tensor says (rg_t_kind, FINDINGS A52): Ints, Reals, or the
-; elements of a packed tensor (B, H, W), each as an Int. The same text at any
+; elements of 1, 2 or 4 bytes (B, H, W), each as an Int. The same text at any
 ; depth: alone, in a List, a tuple, a constructor, a text. Up to 1.1.55 the
 ; words were turned into Reals by value, so a tensor of Ints showed 2.0 and a
 ; tensor of Reals the bits of its words, wherever the lowering did not wrap it
@@ -548,22 +549,22 @@ words:
 define void @rg_buf_tensor_words(i64 %b, i64 %v, i1 %real) {
 entry:
   call void @rg_buf_lit(i64 %b, ptr @rg_s_tshape, i64 14)
-  %sh = call i64 @rg_w1(i64 %v)
-  call void @rg_buf_words(i64 %b, i64 %sh, i1 false)
+  %r = call i64 @rg_t_rank(i64 %v)
+  %sd = call i64 @rg_t_dims(i64 %v)
+  call void @rg_buf_words(i64 %b, i64 %sd, i64 %r, i1 false)
   call void @rg_buf_lit(i64 %b, ptr @rg_s_tdata, i64 9)
-  %dh = call i64 @rg_w2(i64 %v)
-  call void @rg_buf_words(i64 %b, i64 %dh, i1 %real)
+  %n = call i64 @rg_t_len(i64 %v)
+  %d = call i64 @rg_t_data(i64 %v)
+  call void @rg_buf_words(i64 %b, i64 %d, i64 %n, i1 %real)
   call void @rg_buf_byte(i64 %b, i64 93)
   call void @rg_buf_byte(i64 %b, i64 41)
   ret void
 }
 
-; The raw words of a vector, separated by ", ": as Ints, or (real) as the
+; The n raw words at d, separated by ", ": as Ints, or (real) as the
 ; bits of Reals.
-define void @rg_buf_words(i64 %b, i64 %h, i1 %real) {
+define void @rg_buf_words(i64 %b, i64 %d, i64 %n, i1 %real) {
 entry:
-  %n = call i64 @rg_vlen(i64 %h)
-  %d = call i64 @rg_vdata(i64 %h)
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %next ]

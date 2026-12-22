@@ -70,11 +70,11 @@ fn :: is idem Rows TFn => Bool
 -- Every other value is counted.
 fn :: words of Rows Signed => WordsHeld
       words of r sd =
-        held = [("Int", WordInt), ("Char", WordInt), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
+        held = [("Int", WordInt), ("Bool", WordBool)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
         elems = [("Int", ElemWord 8 True), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
         falses = (ctors named r sd "False") filter (c => (prim of r "Bool") == Some (TCon (Sym (key map get (signed_owners sd) (sym number c) 0)) []))
-        defaults = ([("String", Use (Text "")), ("Char", Use (Num 0))] :: (falses map (c => ("Bool", Make c [])))) fold (acc wd => word row r acc wd) []
-        told = [("Int", KindInt), ("Char", KindInt), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => word row r acc wk) []
+        defaults = ([("String", Use (Text "")), ("Char", Use (Text (char from code 0)))] :: (falses map (c => ("Bool", Make c [])))) fold (acc wd => word row r acc wd) []
+        told = [("Int", KindInt), ("Char", KindText), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => word row r acc wk) []
         mutable = mutable types r sd
         tensors = kinds held r sd (k => False) (t => numbers tensor elems t)
         wide = kinds held r sd (k => False) (t => wide part elems t)

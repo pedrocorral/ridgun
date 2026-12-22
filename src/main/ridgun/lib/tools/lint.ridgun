@@ -274,6 +274,7 @@ fn :: fn names [Builtin] (KeyMap String Bool) => KeyMap String Bool
         | NameThen _ => fn names rest (text map put acc (bi_name b) True)
         | Pieces _ => fn names rest acc
         | Unnamed _ => fn names rest acc
+        | OperatorRow _ _ => fn names rest acc
 
 fn :: names set [String] (KeyMap String Bool) => KeyMap String Bool
       names set [] acc =  acc

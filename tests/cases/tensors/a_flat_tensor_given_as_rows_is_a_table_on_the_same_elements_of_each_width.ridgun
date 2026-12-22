@@ -1,0 +1,51 @@
+-- @tests TS-COMP-034 TS-COMP-070
+-- aspect: result
+-- case: a tensor of one axis given where the type writes rows is a table on the same elements, with no copy: an element at two indices, a column and a map along the rows read them, and an element written through the table is seen through the tensor it was given from, for elements of 1, 2, 4 and 8 bytes and for Real
+-- source: tests/cases/tensors
+-- expect-output:
+--   17 [12, 16] [14, 18]
+--   18 11 18 11
+--   4352 [3072, 4096] [3584, 4608]
+--   4608 2816 4608 2816
+--   1114112 [786432, 1048576] [917504, 1179648]
+--   1179648 720896 1179648 720896
+--   17 [12, 16] [14, 18]
+--   18 11 18 11
+--   7.5 [2.5, 6.5] [4.5, 8.5]
+--   8.5 1.5 8.5 1.5
+
+fn :: element Tensor[V * n * 4] Int Int => V
+      element t a b =  t_(a, b)
+
+fn :: column Tensor[V * n * 4] => Tensor[V * n]
+      column t =
+        s_i = t_(i, 1)
+        s
+
+fn :: ends Tensor[V * n * 4] => [V]
+      ends t =  tensor to list (t_(, arg) map (r => r_(3)))
+
+fn :: swapped Tensor[V * n * 4] => Tensor[V * n * 4]
+      swapped t =
+        a = t_(0, 0)
+        t_(0, 0) = t_(1, 3)
+        t_(1, 3) = a
+        t
+
+fn :: told Tensor[V] => ()
+      told t =
+        echo "{element t 1 2} {tensor to list (column t)} {ends t}"
+        s = swapped t
+        echo "{element s 0 0} {element s 1 3} {t_(0)} {t_(7)}"
+
+fn :: main => ()
+      main =
+        t = tensor from list [11, 12, 13, 14, 15, 16, 17, 18]
+        a_i = t_i as U8
+        told a
+        b_i = 256 * t_i as U16
+        told b
+        c_i = 65536 * t_i as U32
+        told c
+        told t
+        told (tensor from list [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5])

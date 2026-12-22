@@ -1,0 +1,16 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a tensor of 6 elements given where the type writes rows of 4 stops the program where it is given, before the function reads an element of it, though what the function reads first lies inside its elements
+-- source: tests/cases/tensors
+-- expect-exit: 1
+-- expect-output:
+--   12
+--   runtime error: a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them
+
+fn :: first Tensor[Int * n * 4] => Int
+      first t =  t_(0, 1)
+
+fn :: main => ()
+      main =
+        echo (first (tensor from list [11, 12, 13, 14]))
+        echo (first (tensor from list [1, 2, 3, 4, 5, 6]))

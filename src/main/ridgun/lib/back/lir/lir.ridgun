@@ -858,8 +858,7 @@ type LoopsTaken = ap_fn: LFn, ap_loops: [LFn]
 -- nothing again of the statements inside it and each statement is met once (FR-COMP-047 point 11):
 -- as made, whether they write an element (`lf_elems`) and hold a loop that writes elements
 -- (`lf_loop`); as written, the least depth of a statement that binds a label one of them leaves or
--- goes back to (`lf_reach`, `Nothing` for none, -1 for a label bound by no statement around it,
--- which the verifier of L refuses), whether one returns (`lf_returns`) and whether one touches a
+-- goes back to (`lf_reach`), whether one returns (`lf_returns`) and whether one touches a
 -- slot of lanes (`lf_lanes`).
 type LoopFacts = lf_elems: Bool, lf_loop: Bool, lf_reach: Maybe Int, lf_returns: Bool, lf_lanes: Bool
 

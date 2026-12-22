@@ -45,12 +45,14 @@ fn :: news joined MFn => MBody
 
 -- The tensors a body makes anew, each a block of its own that no other tensor of the body can be: a
 -- tensor made, and what a loop gives (a new tensor, or a block renewed, which the tensor it renews
--- no longer names), at its place or at a part of its tuple of outputs.
+-- no longer names), at its place or at a part of its tuple of outputs. One given the axes a type
+-- writes may be the one given, or have its data (`MadeShaped`).
 fn :: blocks made MBody => Places
       blocks made b =  places added places none (m sites b (x => block made here x))
 
 fn :: block made here MBody => [MPlace]
       block made here b =  b ->
+        | Let _ _ (TensorMade _ (MadeShaped _) _) _ => []
         | Let q _ (TensorMade _ _ _) _ => [q]
         | Let q _ (Loop _) _ => [q]
         | Let q _ (PartOf (InTuple _) _ _ (Var (LoopsOf _))) _ => [q]
@@ -76,9 +78,9 @@ fn :: sizes carried (KeyMap Int [(MPlace, [Maybe MAtom])]) MBody => MBody
         | Let q t (Shape (AxisSize j) (Var g)) rest => (axis learned spaces g j) ->
           | Some z => sizes carried spaces (atoms mapped rest (a => size given q z a))
           | Nothing => Let q t (Shape (AxisSize j) (Var g)) (sizes carried spaces rest)
-        | Let q t (Shape (RowCount p) (Var g)) rest => (rows learned spaces g p) ->
-          | Some z => sizes carried spaces (atoms mapped rest (a => size given q z a))
-          | Nothing => Let q t (Shape (RowCount p) (Var g)) (sizes carried spaces rest)
+        | Let q t (TensorMade el (MadeShaped ns) ((Var g):[])) rest => (ns map (n => size of number n)) ->
+          | xs and sizes held spaces g xs => Let q t (Use (Var g)) (sizes carried (sizes learned spaces q (sizes of spaces g)) rest)
+          | xs => Let q t (TensorMade el (MadeShaped ns) [Var g]) (sizes carried (sizes learned spaces q xs) rest)
         | Let _ _ (Shape (SizesAre _ xs) (Var g)) rest and sizes held spaces g xs => sizes carried spaces rest
         | Let q t (Shape (SizesAre el xs) (Var g)) rest => Let q t (Shape (SizesAre el xs) (Var g)) (sizes carried (sizes learned spaces g xs) rest)
         | otherwise => m map kids b (x => sizes carried spaces x)
@@ -87,19 +89,19 @@ fn :: sizes carried (KeyMap Int [(MPlace, [Maybe MAtom])]) MBody => MBody
 fn :: pair learned (KeyMap Int [(MPlace, [Maybe MAtom])]) (MPlace, [MAtom]) => KeyMap Int [(MPlace, [Maybe MAtom])]
       pair learned spaces (g, zs) =  sizes learned spaces g (zs map (z => Some z))
 
--- What the body knows of the size of axis j of tensor g. A tensor known as rows of p elements may lie
--- on one axis (`ShapeAsk`): the size known of its first axis is its count of rows (`rows learned`),
--- and is not given for the axis where it lies.
+-- What the body knows of the size of axis j of tensor g.
 fn :: axis learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace Int => Maybe MAtom
-      axis learned spaces g j =  (found at place spaces g) ->
-        | Some zs and (j > 0 or (row elements zs) == Nothing) => list nth or zs j Nothing
-        | otherwise => Nothing
+      axis learned spaces g j =  list nth or (sizes of spaces g) j Nothing
 
--- What the body knows of the count of the rows of p elements of tensor g.
-fn :: rows learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace Int => Maybe MAtom
-      rows learned spaces g p =  (found at place spaces g) ->
-        | Some zs and (row elements zs) == (Some p) => list nth or zs 0 Nothing
-        | otherwise => Nothing
+-- What the body knows of the sizes of tensor g, none when it knows nothing of it.
+fn :: sizes of (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace => [Maybe MAtom]
+      sizes of spaces g =  (found at place spaces g) ->
+        | Some zs => zs
+        | Nothing => []
+
+fn :: size of number (Maybe Int) => Maybe MAtom
+      size of number (Some n) =  Some (Num n)
+      size of number Nothing =  Nothing
 
 -- Whether the body knows that tensor g has as many axes as xs, each of the size asked of it.
 fn :: sizes held (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace [Maybe MAtom] => Bool

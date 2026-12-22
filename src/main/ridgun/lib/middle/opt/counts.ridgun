@@ -274,7 +274,8 @@ fn :: stored position MElem => Position
         | ElemReal => OnlyRead
 
 -- The places of a tensor made: its items, the value it is filled with and the list it is made of
--- are stored (`stored position`); the sizes are read.
+-- are stored (`stored position`); the sizes are read; a tensor given other axes is taken, whatever it
+-- holds.
 fn :: made positions MElem MMake [MAtom] => [(MAtom, Position)]
       made positions el m xs =  m ->
         | MadeLiteral _ => xs map (a => (a, stored position el))
@@ -283,6 +284,7 @@ fn :: made positions MElem MMake [MAtom] => [(MAtom, Position)]
         | MadeOfList => xs map (a => (a, stored position el))
         | MadeLanes => read only xs
         | MadeAlong => read only xs
+        | MadeShaped _ => xs map (a => (a, Kept))
 
 -- A loop reads every tensor and number it is given, also a tensor it writes in place (lent to it,
 -- FR-COMP-031 AC-31), and keeps the tensor whose block it renews (as `Reuse`).

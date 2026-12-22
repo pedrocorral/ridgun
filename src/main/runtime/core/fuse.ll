@@ -1,45 +1,14 @@
 ; ============================================================
 ; src/main/runtime/core/fuse.ll
-; The elements of a numeric tensor by their size (bytes.ll): a packed tensor (elements of 1, 2 or
-; 4 bytes, lg 0 to 2) or a tensor of 64-bit words (lg 3). Up to stage 9 this file also held the
+; The elements of a numeric tensor by their size: 1, 2 or 4 bytes (lg 0 to 2) or a 64-bit word (lg 3). Up to stage 9 this file also held the
 ; interpreter of fused element-wise programs; the new line computes an element-wise expression in
 ; the program itself, so only the accessors are left.
 ; ============================================================
 
 declare i1 @rg_has_tag(i64, i64)
 declare void @rg_fatal(ptr, i64) noreturn
-declare i64 @rg_t_len(i64)
-declare i64 @rg_t_data(i64)
-declare i64 @rg_u8_count(i64)
-declare i64 @rg_u8_bytes(i64)
 
 @rg_msg_fuse_t = private constant [37 x i8] c"element-wise expression: not a tensor"
-
-; The number of elements of tensor t (lg < 3: a packed tensor).
-define i64 @rg_fuse_len(i64 %t, i64 %lg) {
-entry:
-  %packed = icmp ult i64 %lg, 3
-  br i1 %packed, label %pk, label %wd
-pk:
-  %n = call i64 @rg_u8_count(i64 %t)
-  ret i64 %n
-wd:
-  %m = call i64 @rg_t_len(i64 %t)
-  ret i64 %m
-}
-
-; The address of the first element.
-define i64 @rg_fuse_data(i64 %t, i64 %lg) {
-entry:
-  %packed = icmp ult i64 %lg, 3
-  br i1 %packed, label %pk, label %wd
-pk:
-  %a = call i64 @rg_u8_bytes(i64 %t)
-  ret i64 %a
-wd:
-  %d = call i64 @rg_t_data(i64 %t)
-  ret i64 %d
-}
 
 ; The tensor in a leaf slot, checked; stops when the value is not a tensor.
 define i64 @rg_fuse_leaf(i64 %v) {

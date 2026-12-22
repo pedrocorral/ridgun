@@ -1,0 +1,29 @@
+-- @tests TS-COMP-034 TS-COMP-070
+-- aspect: result
+-- case: a tensor of one axis given where the type writes rows (`Tensor[U8 * n * 4]`, FR-COMP-034 point 13) has as many rows as rows of 4 elements: a loop over its letters makes a table of 2 rows, the same tensor read before and after as one axis keeps its 8 elements, and a table of two axes gives the same
+-- source: tests/cases/tensors
+-- expect-output:
+--   [66, 67, 68, 69, 70, 71, 72, 73]
+--   [67, 68, 69, 70, 71, 72, 73, 74]
+--   [70, 71, 72, 73]
+--   [73, 74, 75, 76]
+--   [69, 70, 71, 72]
+
+fn :: raised Tensor[U8 * n * 4] => Tensor[U8 * n * 4]
+      raised t =  t_ij + 1
+
+fn :: row Tensor[U8 * n * 4] Int => Tensor[U8 * 4]
+      row t at =  t_(at,)
+
+fn :: main => ()
+      main =
+        t = tensor from str "ABCDEFGH"
+        before_i = t_i + 1
+        rows = raised t
+        after_i = t_i + 2
+        again = raised (raised (raised rows))
+        echo "{tensor to list before}"
+        echo "{tensor to list after}"
+        echo "{tensor to list rows_(1,)}"
+        echo "{tensor to list again_(1,)}"
+        echo "{tensor to list (row t 1)}"

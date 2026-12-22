@@ -1,0 +1,39 @@
+-- @tests TS-COMP-030
+-- aspect: result, neighbours, targets
+-- case: two characters read from a tensor, a list, a tuple, a record and a function for any type are compared by each of the six comparisons; a character is a text of one, compared as texts are
+-- source: FR-COMP-030; the rows of an operator by its types
+-- expect-output:
+--   False True True True False False
+--   True False False False True True
+--   True True False
+--   True False
+--   [a, b, c, d]
+
+type Key = key_of: Char, key_at: Int
+
+fn :: first of [A] => A
+      first of xs =  xs[0]
+
+fn :: put in [Char] Char => [Char]
+      put in [] c =  [c]
+      put in (x:xs) c =
+        | c <= x => [c, x] :: xs
+        | otherwise => [x] :: (put in xs c)
+
+fn :: main => ()
+      main =
+        t = Tensor[Char * 4] with 'a'
+        t_(1) = 'b'
+        t_(2) = 'd'
+        t_(3) = 'c'
+        a = t_(0)
+        b = t_(1)
+        echo (a == b) (a != b) (a < b) (a <= b) (a > b) (a >= b)
+        xs = [b, t_(1)]
+        echo (xs[0] == xs[1]) (xs[0] != xs[1]) (xs[0] < xs[1]) (xs[0] > xs[1]) (xs[0] <= xs[1]) (xs[0] >= xs[1])
+        p = (b, 1)
+        z, one = p
+        echo ((first of xs) == 'b') (z == (first of xs)) (z == a)
+        k = Key b 1
+        echo ((key_of k) == z) ((key_of k) < a)
+        echo ([t_(2), t_(0), t_(3), t_(1)] fold (acc c => put in acc c) [])

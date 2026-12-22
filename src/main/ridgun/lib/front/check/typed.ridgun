@@ -55,10 +55,14 @@ type TPat = tp_at: Span, tp_ty: Type, tp_is: TPKind
 
 type TPKind = TPWild | TPBind Local | TPLit Literal | TPCtor Sym [Inst] [TPat] | TPTuple [TPat] | TPCons TPat TPat | TPEmpty | TPAs Local TPat | TPTensor Sym [TPat] | TPError
 
+-- What the typed core asks of the table of rows: the scalar operation a symbol is carried out by, and
+-- the rows of each operator, each with the type of its operands and its result.
+type RowsAsked = ra_scalar: (Sym => Maybe ScalarOp), ra_typed: KeyMap Int [(Sym, Type)]
+
 -- ── T written from the answer (11 §6, `written node`) ──
 -- The function of T with what solving said and what the verifier finds: each node of N with its type,
 -- the symbol chosen with its instantiation, and around it the conversions the answer has for it.
-fn :: t written Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NFn Bool => Out TFn
+fn :: t written Solve RowsAsked (KeyMap Int Algebra) NFn Bool => Out TFn
       t written s sc al f broken =
         body = written node s sc al (nfn_body f)
         lts = (int range 0 (nfn_locals f) []) fold (acc l => key map put acc l (resolved s (local type (Local l)))) MapEmpty
@@ -78,7 +82,7 @@ fn :: signature said Bool Span => [Span]
       signature said True at =  [at]
       signature said False _ =  []
 
-fn :: written node Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => TExpr
+fn :: written node Solve RowsAsked (KeyMap Int Algebra) NExpr => TExpr
       written node s sc al n =
         p = At (nx_id n) 0
         kind = written kind s sc al n
@@ -86,7 +90,7 @@ fn :: written node Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => T
 
 -- ── Element-wise expressions (06, loops; FR-COMP-031) ──
 -- A node is an element-wise expression when it is an operation of the table of scalar operations
--- (`sc` names the row of a symbol) whose value is a tensor, the width of one (`as U8`), a read of a
+-- (`ra_scalar` names the row of a symbol) whose value is a tensor, the width of one (`as U8`), a read of a
 -- tensor at the place one gives (`t_(x_i)`), or a write of a tensor at its letters (`a_i = e`, point
 -- 16) or at the place one gives (`q_(p_i) = v`, point 14), and an operand of it goes over elements:
 -- a read with a letter for each axis it reads (`a_ij`), or an element-wise expression; every other
@@ -94,14 +98,14 @@ fn :: written node Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => T
 -- it are opened into its body, and its letters are those of its read with the most letters, of which
 -- every other read has some, in any order (point 2; FR-COMP-010 point 2, one rule of indices). Any
 -- other combination is not one: the operation takes its operands as whole tensors.
-fn :: each wrapped (Sym => Maybe ScalarOp) TExpr => TExpr
+fn :: each wrapped RowsAsked TExpr => TExpr
       each wrapped sc e =  (each body sc e) ->
         | Some body => eached e (TExpr (tx_at e) (tx_id e) (tx_ty e) body)
         | Nothing => e
 
-fn :: each body (Sym => Maybe ScalarOp) TExpr => Maybe TKind
+fn :: each body RowsAsked TExpr => Maybe TKind
       each body sc e =  (tx_is e) ->
-        | TECall s inst args and is tensor type (tx_ty e) and is scalar row (sc s) and list any args (a => goes over a) and list every args (a => one or each a) => Some (TECall s inst (args map (a => opened each a)))
+        | TECall s inst args and is tensor type (tx_ty e) and is scalar row ((ra_scalar sc) s) and list any args (a => goes over a) and list every args (a => one or each a) => Some (TECall s inst (args map (a => opened each a)))
         | TEWidth x and goes over x => Some (TEWidth (opened each x))
         | TERead t ((TAxisAt i):[]) u and goes over i => Some (TERead t [TAxisAt (opened each i)] u)
         | TEWrite t axes v and (lettered axes axes []) != Nothing and one or each v => Some (TEWrite t axes (opened each v))
@@ -349,7 +353,23 @@ fn :: index placed TAxis => [TExpr]
       index placed (TAxisNamed _ i) =  [i]
       index placed (TAxisKept _ _) =  []
 
-fn :: written kind Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => TKind
+-- The symbol chosen, or its row for the types it was chosen with, the operands and the result, when
+-- it is an operator with one for them (03, M; `typed rows`).
+fn :: row chosen Solve RowsAsked Candidate => Sym
+      row chosen s sc c =  (key map group (ra_typed sc) (sym number (cand_sym c))) ->
+        | [] => cand_sym c
+        | rows => (rows filter (yt => (second of pair yt) == (whole function (resolved s (ref type c))))) ->
+          | ((y, _):_) => y
+          | [] => cand_sym c
+
+-- A function type with every operand it takes: one that gives a function of the rest takes those too.
+fn :: whole function Type => Type
+      whole function (TFun ps r) =  (whole function r) ->
+        | TFun qs z => TFun (ps :: qs) z
+        | otherwise => TFun ps r
+      whole function t =  t
+
+fn :: written kind Solve RowsAsked (KeyMap Int Algebra) NExpr => TKind
       written kind s sc al n =
         p = At (nx_id n) 0
         tops = top pats n
@@ -357,10 +377,10 @@ fn :: written kind Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NExpr => T
           | NLit l => TELit l
           | NVar l => TELocal l
           | NRef _ => (meta find (sv_chosen s) p) ->
-            | Some c => TERef (cand_sym c) ((cand_inst c) map (i => resolved inst s i))
+            | Some c => TERef (row chosen s sc c) ((cand_inst c) map (i => resolved inst s i))
             | Nothing => TEError []
           | NCall _ args => (meta find (sv_chosen s) p) ->
-            | Some c => TECall (cand_sym c) ((cand_inst c) map (i => resolved inst s i)) (args map (a => written node s sc al a))
+            | Some c => TECall (row chosen s sc c) ((cand_inst c) map (i => resolved inst s i)) (args map (a => written node s sc al a))
             | Nothing => TEError (args map (a => written node s sc al a))
           | NApply f args => TEApply (written node s sc al f) (args map (a => written node s sc al a))
           | NLambda _ b => TELambda (tops map (kp => written pat s (nx_id n) kp)) (written node s sc al b)
@@ -448,29 +468,29 @@ fn :: field chosen Solve Meta FieldRef => Sym
         | Some c => cand_sym c
         | Nothing => field named fr
 
-fn :: written updates Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) Int [NField] Int [TField] => [TField]
+fn :: written updates Solve RowsAsked (KeyMap Int Algebra) Int [NField] Int [TField] => [TField]
       written updates _ _ _ _ [] _ acc =  list reverse acc
       written updates s sc al n (f:fs) j acc =  written updates s sc al n fs (j + 1) ([TField (field chosen s (Within n j 0) (nfield_ref f)) (written node s sc al (nfield_value f))] :: acc)
 
-fn :: written axis Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) NAxis => TAxis
+fn :: written axis Solve RowsAsked (KeyMap Int Algebra) NAxis => TAxis
       written axis s sc al (AxisAt e) =  TAxisAt (written node s sc al e)
       written axis s sc al (AxisKept l (Some r)) =  TAxisKept l (Some (TRange (written node s sc al (range_from r)) (written node s sc al (range_to r))))
       written axis _ _ _ (AxisKept l Nothing) =  TAxisKept l Nothing
       written axis s sc al (AxisNamed lt e) =  TAxisNamed lt (written node s sc al e)
 
 -- The arms of a match, their patterns side by side in the numbering of the node.
-fn :: written arms Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
+fn :: written arms Solve RowsAsked (KeyMap Int Algebra) Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
       written arms _ _ _ _ _ [] _ acc =  list reverse acc
       written arms s sc al n k (a:arms) tops acc =
         mine = list take tops (list len (narm_pats a))
         cond = maybe written s sc al (narm_cond a)
         written arms s sc al n k arms (list drop tops (list len (narm_pats a))) ([TArm (mine map (kp => written pat s n kp)) cond (written node s sc al (narm_result a))] :: acc)
 
-fn :: maybe written Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) (Maybe NExpr) => Maybe TExpr
+fn :: maybe written Solve RowsAsked (KeyMap Int Algebra) (Maybe NExpr) => Maybe TExpr
       maybe written s sc al (Some e) =  Some (written node s sc al e)
       maybe written _ _ _ Nothing =  Nothing
 
-fn :: written binds Solve (Sym => Maybe ScalarOp) (KeyMap Int Algebra) Int [NBind] [(Int, NPat)] [TBind] => [TBind]
+fn :: written binds Solve RowsAsked (KeyMap Int Algebra) Int [NBind] [(Int, NPat)] [TBind] => [TBind]
       written binds s sc al n (b:bs) (t:ts) acc =  written binds s sc al n bs ts ([TBind (written pat s n t) (written node s sc al (nbind_value b))] :: acc)
       written binds _ _ _ _ _ _ acc =  list reverse acc
 

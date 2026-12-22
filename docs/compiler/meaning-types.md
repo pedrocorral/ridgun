@@ -12,6 +12,8 @@ The types of the language as the compiler holds them (03 §3): `Type`, `Dim`, `S
 | `Dim` | 50 | A dimension of a tensor: a size, variable k of the signature (`Tensor[U32 * n]`), an unknown size, solved at stage 5 as a type is (05, Shapes), or a size the program knows only when it runs (what stage 5 leaves of an unknown size nothing fixes). |  |
 | `Shape` | 55 | The shape of a tensor (05, Shapes): one size for each of its axes; `AnyRank`, that of a type that writes no sizes (`Tensor[U8]`): how many axes there are is not known; or a shape stage 5 has not found yet, which it solves as an unknown type. No list of no sizes stands for either of the last two. |  |
 | `shape of sizes` | 58 | The shape a list of written sizes says: with none written, any rank. |  |
+| `rows sized` | 65 | Whether sizes write rows: more than one, each after the first known. A tensor of one axis given where they are written is the rows of its elements (FR-COMP-034 point 13). |  |
+| `known size` | 68 | — |  |
 | `shape dims` | 63 | The sizes a shape gives, one for each axis; none when its rank is not known. |  |
 | `shape mapped` | 69 | — |  |
 | `Sig` | 79 | A signature: the types of the parameters, the type of a last parameter that takes all that follows (`T...`), the result (several results are one tuple), the number of its variables, and the types a variable may be when the registry writes that its place is one of several types (a variable with no set may be any type). |  |

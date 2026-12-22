@@ -22,6 +22,12 @@
 @rg_msg_shapes = private constant [42 x i8] c"element-wise expression: the shapes differ"
 @rg_msg_nl1 = private constant [1 x i8] c"\0A"
 
+declare i64 @rg_text_compare(i64, i64)
+declare i1 @rg_text_equal(i64, i64)
+declare void @rg_rc_inc(i64)
+declare i64 @rg_t_len(i64)
+declare i64 @rg_t_lg(i64)
+declare i64 @rg_t_on(i64, i64, i64)
 declare void @rg_vset_len(i64, i64)
 declare i64 @rg_vlen(i64)
 declare i64 @rg_vdata(i64)
@@ -29,7 +35,6 @@ declare i1 @rg_can_grow(i64, i64)
 declare i1 @rg_can_prepend(i64, i64)
 declare i64 @rg_vrc(i64)
 declare i64 @rg_rc(i64)
-declare double @llvm.trunc.f64(double)
 
 ; The helpers of the other files (and of the PAL) the entries call.
 declare i64 @__rg_pal_arch_value()
@@ -65,7 +70,6 @@ declare i64 @rg_chan_receive_ms(i64, i64)
 declare i64 @rg_chan_try(i64)
 declare i64 @rg_char(i64)
 declare i64 @rg_clone(i64)
-declare i64 @rg_compare(i64, i64)
 declare void @rg_record_count(i64)
 declare i64 @rg_records_total(i64)
 declare i1 @rg_contains(i64, i64)
@@ -77,7 +81,6 @@ declare i64 @rg_deadline()
 declare i64 @rg_dir_names(i64)
 declare i64 @rg_drop(i64)
 declare i64 @rg_contract(i64, i64)
-declare i64 @rg_elementwise(i64, i64)
 declare i64 @rg_env_has(i64)
 declare i64 @rg_env_put(i64, i64)
 declare i64 @rg_env_text(i64)
@@ -85,15 +88,9 @@ declare i1 @rg_equal(i64, i64)
 declare void @rg_fatal(ptr, i64)
 declare i64 @rg_fd_range_b(i64, i64, i64)
 declare void @rg_free(i64)
-declare i64 @rg_fuse_data(i64, i64)
 declare i64 @rg_fuse_get(i64, i64, i64)
-declare i64 @rg_fuse_len(i64, i64)
 declare void @rg_fuse_put(i64, i64, i64, i64)
-declare i64 @rg_g_bytes(i64, i64)
-declare i64 @rg_g_new(i64, i64)
 declare i64 @rg_get_words_b(i64)
-declare i64 @rg_grp_as(i64, i64, i64)
-declare i64 @rg_grp_pick(i64, i64, i64, i64, i64)
 declare i1 @rg_has_tag(i64, i64)
 declare i64 @rg_idem_hit_value()
 declare i64 @rg_idem_keep(i64)
@@ -103,7 +100,6 @@ declare i64 @rg_int(i64)
 declare i64 @rg_int_of(i64)
 declare i64 @rg_interleave(i64, i64)
 declare i1 @rg_is_heap(i64)
-declare i1 @rg_is_int(i64)
 declare i1 @rg_is_tuple(i64)
 declare i64 @rg_item(i64, i64)
 declare i64 @rg_repr_closure_code_offset()
@@ -148,7 +144,6 @@ declare i64 @rg_repr_false()
 declare i64 @rg_repr_immortal_bit()
 declare i64 @rg_repr_list_tag()
 declare i64 @rg_repr_tensor_tag()
-declare i64 @rg_repr_text_tag()
 declare i64 @rg_repr_true()
 declare i64 @rg_repr_tuple_tag()
 declare i64 @rg_repr_unit()
@@ -172,7 +167,6 @@ declare void @rg_timeout_exit()
 declare i64 @rg_tuple_new(i64)
 declare i64 @rg_u8_from(i64, i64)
 declare i64 @rg_u8_from_list(i64)
-declare i64 @rg_u8_rank(i64)
 declare i64 @rg_value_str(i64)
 declare void @rg_vretain(i64)
 declare i64 @rg_w1(i64)
@@ -195,24 +189,8 @@ define internal i64 @rg_truth(i1 %c) {
   ret i64 %r
 }
 
-; 1 when v is a truth value.
-define internal i1 @rg_is_truth(i64 %v) {
-  %t = call i64 @rg_repr_true()
-  %f = call i64 @rg_repr_false()
-  %it = icmp eq i64 %v, %t
-  %if = icmp eq i64 %v, %f
-  %r = or i1 %it, %if
-  ret i1 %r
-}
-
 define internal i1 @rg_is_list(i64 %v) {
   %k = call i64 @rg_repr_list_tag()
-  %r = call i1 @rg_has_tag(i64 %v, i64 %k)
-  ret i1 %r
-}
-
-define internal i1 @rg_is_text(i64 %v) {
-  %k = call i64 @rg_repr_text_tag()
   %r = call i1 @rg_has_tag(i64 %v, i64 %k)
   ret i1 %r
 }
@@ -386,7 +364,7 @@ entry:
   %isl = call i1 @rg_is_list(i64 %t)
   br i1 %isl, label %walk, label %num
 num:
-  %r = call i64 @rg_tn_rank(i64 %t)
+  %r = call i64 @rg_t_rank(i64 %t)
   %ri = call i64 @rg_int(i64 %r)
   ret i64 %ri
 walk:
@@ -422,7 +400,7 @@ entry:
   %isl = call i1 @rg_is_list(i64 %t)
   br i1 %isl, label %walk, label %num
 num:
-  %r = call i64 @rg_tn_rank(i64 %t)
+  %r = call i64 @rg_t_rank(i64 %t)
   %in = icmp ult i64 %k, %r
   br i1 %in, label %dim, label %bad
 dim:
@@ -492,7 +470,7 @@ define i64 @rg_run_stops(i64 %s) {
 
 ; ── Tensors ──────────────────────────────────────────────────
 ; A numeric tensor is the block of tensor.ll: its elements are 64-bit words (kind 1 Ints, kind 2
-; the bits of Reals) or packed (kinds 3, 4 and 5: U8, U16 and U32, bytes.ll). A tensor of values
+; the bits of Reals) or of 1, 2 or 4 bytes (kinds 3, 4 and 5: U8, U16 and U32, bytes.ll). A tensor of values
 ; is a List of its rows, Lists in Lists as deep as it has axes (the GenTensor of
 ; docs/etc/gentensor.md, to any rank).
 ;
@@ -508,43 +486,11 @@ define i64 @rg_run_stops(i64 %s) {
 ; tensor of the axes kept. A write sets the element, or each element of the region: from the
 ; elements of a tensor given, in their order, or to one value given.
 
-; The size in bytes, as a power of two, of the elements of numeric tensor t (3: words).
-define internal i64 @rg_tn_lg(i64 %t) {
-  %k = call i64 @rg_t_kind(i64 %t)
-  %pk = icmp uge i64 %k, 3
-  %lg0 = sub i64 %k, 3
-  %lg = select i1 %pk, i64 %lg0, i64 3
-  ret i64 %lg
-}
-
-define internal i64 @rg_tn_rank(i64 %t) {
-entry:
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %pk = icmp ult i64 %lg, 3
-  br i1 %pk, label %packed, label %words
-packed:
-  %r1 = call i64 @rg_u8_rank(i64 %t)
-  ret i64 %r1
-words:
-  %r2 = call i64 @rg_t_rank(i64 %t)
-  ret i64 %r2
-}
-
 ; The size of axis i of numeric tensor t.
 define internal i64 @rg_tn_dim(i64 %t, i64 %i) {
-entry:
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %pk = icmp ult i64 %lg, 3
-  br i1 %pk, label %packed, label %words
-packed:
-  %d = call i64 @rg_t_data(i64 %t)
-  %i1 = add i64 %i, 1
-  %z1 = call i64 @rg_word_at(i64 %d, i64 %i1)
-  ret i64 %z1
-words:
-  %dd = call i64 @rg_t_dims(i64 %t)
-  %z2 = call i64 @rg_word_at(i64 %dd, i64 %i)
-  ret i64 %z2
+  %d = call i64 @rg_t_dims(i64 %t)
+  %z = call i64 @rg_word_at(i64 %d, i64 %i)
+  ret i64 %z
 }
 
 ; Word w cut to the width of element kind ek (zero or sign extended); words and Reals pass.
@@ -655,21 +601,6 @@ int:
   ret i64 %i
 }
 
-; The word of value v as an element of numeric tensor t.
-define internal i64 @rg_tn_word(i64 %t, i64 %v) {
-entry:
-  %k = call i64 @rg_t_kind(i64 %t)
-  %isr = icmp eq i64 %k, 2
-  br i1 %isr, label %real, label %int
-real:
-  %x = call double @rg_num_of(i64 %v)
-  %w = bitcast double %x to i64
-  ret i64 %w
-int:
-  %i = call i64 @rg_int_of(i64 %v)
-  ret i64 %i
-}
-
 ; A new numeric tensor of element kind ek, of rank axes of the sizes at dims, every element 0.
 define internal i64 @rg_ek_make(i64 %ek, i64 %rank, i64 %dims) {
 entry:
@@ -693,7 +624,7 @@ words:
 ; A new numeric tensor that holds its elements as t does, of rank axes of the sizes at dims.
 define internal i64 @rg_tn_like(i64 %t, i64 %rank, i64 %dims) {
 entry:
-  %lg = call i64 @rg_tn_lg(i64 %t)
+  %lg = call i64 @rg_t_lg(i64 %t)
   %pk = icmp ult i64 %lg, 3
   br i1 %pk, label %packed, label %words
 packed:
@@ -737,10 +668,9 @@ oob:
   unreachable
 }
 
-; The region of numeric tensor t laid over r axes (`rg_tn_laid`) that the axes ax name, written at
-; reg: r first places, then r counts, then r flags (1: the axis is kept), then r words for the sizes
-; of the axes kept (`rg_tn_kept_dims`), then the r sizes it is laid over. Gives the number of axes
-; kept.
+; The region of numeric tensor t, of r axes, that the axes ax name, written at reg: r first places,
+; then r counts, then r flags (1: the axis is kept), then r words for the sizes of the axes kept
+; (`rg_tn_kept_dims`), then the r sizes of t. Gives the number of axes kept.
 define internal i64 @rg_tn_region(i64 %t, i64 %ax, i64 %reg, i64 %r) {
 entry:
   %lop = alloca i64, align 8
@@ -757,7 +687,7 @@ loop:
   %more = icmp ult i64 %i, %r
   br i1 %more, label %body, label %done
 body:
-  %dim = call i64 @rg_tn_laid_dim(i64 %t, i64 %ax, i64 %r, i64 %i)
+  %dim = call i64 @rg_tn_dim(i64 %t, i64 %i)
   %r32 = shl i64 %r, 5
   %shape0 = add i64 %reg, %r32
   %so = shl i64 %i, 3
@@ -883,103 +813,12 @@ done:
   ret i64 %off
 }
 
-; The rank a region of numeric tensor t at the axes ax is laid over: the rank of t; or, when t has
-; one axis and ax gives more, as many as ax gives (FR-COMP-034 point 13): the axes after the first
-; are each kept with the size its type declares (the fourth part of an axis kept), and the first is
-; what is left, the size of t divided by their product. A tensor that is not whole rows of those
-; sizes stops the program; an axis after the first with no size declared leaves the rank of t.
-@rg_msg_rows = private constant [112 x i8] c"a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them"
-define internal i64 @rg_tn_laid(i64 %t, i64 %ax) {
-entry:
-  %r = call i64 @rg_tn_rank(i64 %t)
-  %na = call i64 @rg_parts_n(i64 %ax)
-  %one = icmp eq i64 %r, 1
-  %more = icmp ugt i64 %na, 1
-  %flat = and i1 %one, %more
-  br i1 %flat, label %rows, label %own
-own:
-  ret i64 %r
-rows:
-  %p = call i64 @rg_tn_row_size(i64 %ax, i64 %na)
-  %none = icmp eq i64 %p, 0
-  br i1 %none, label %own, label %check
-check:
-  %n = call i64 @rg_tn_dim(i64 %t, i64 0)
-  %left = urem i64 %n, %p
-  %whole = icmp eq i64 %left, 0
-  br i1 %whole, label %laid, label %bad
-laid:
-  ret i64 %na
-bad:
-  call void @rg_fatal(ptr @rg_msg_rows, i64 112)
-  unreachable
-}
-
-; The product of the sizes declared for the axes after the first of the n axes ax; 0 when one of
-; them is no axis kept with a size.
-define internal i64 @rg_tn_row_size(i64 %ax, i64 %n) {
-entry:
-  br label %loop
-loop:
-  %i = phi i64 [ 1, %entry ], [ %i1, %ok ]
-  %p = phi i64 [ 1, %entry ], [ %p1, %ok ]
-  %more = icmp ult i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %a = call i64 @rg_part(i64 %ax, i64 %i)
-  %isk = call i1 @rg_is_tuple(i64 %a)
-  br i1 %isk, label %kept, label %none
-kept:
-  %np = call i64 @rg_parts_n(i64 %a)
-  %four = icmp eq i64 %np, 4
-  br i1 %four, label %sized, label %none
-sized:
-  %zv = call i64 @rg_part(i64 %a, i64 3)
-  %z = call i64 @rg_int_of(i64 %zv)
-  %pos = icmp sgt i64 %z, 0
-  br i1 %pos, label %ok, label %none
-ok:
-  %p1 = mul i64 %p, %z
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  ret i64 %p
-none:
-  ret i64 0
-}
-
-; The size of axis i of numeric tensor t laid over r axes at the axes ax: its own; for a tensor of
-; one axis laid over more, the size declared for an axis after the first, and for the first the
-; size of t divided by the product of those.
-define internal i64 @rg_tn_laid_dim(i64 %t, i64 %ax, i64 %r, i64 %i) {
-entry:
-  %own = call i64 @rg_tn_rank(i64 %t)
-  %same = icmp eq i64 %own, %r
-  br i1 %same, label %mine, label %rows
-mine:
-  %d = call i64 @rg_tn_dim(i64 %t, i64 %i)
-  ret i64 %d
-rows:
-  %first = icmp eq i64 %i, 0
-  br i1 %first, label %lead, label %row
-lead:
-  %n = call i64 @rg_tn_dim(i64 %t, i64 0)
-  %p = call i64 @rg_tn_row_size(i64 %ax, i64 %r)
-  %q = udiv i64 %n, %p
-  ret i64 %q
-row:
-  %a = call i64 @rg_part(i64 %ax, i64 %i)
-  %zv = call i64 @rg_part(i64 %a, i64 3)
-  %z = call i64 @rg_int_of(i64 %zv)
-  ret i64 %z
-}
-
 ; A read of numeric tensor t at the axes ax, for element kind ek.
 define internal i64 @rg_tn_get(i64 %ek, i64 %t, i64 %ax) {
 entry:
-  %r = call i64 @rg_tn_laid(i64 %t, i64 %ax)
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %src = call i64 @rg_fuse_data(i64 %t, i64 %lg)
+  %r = call i64 @rg_t_rank(i64 %t)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %src = call i64 @rg_t_data(i64 %t)
   %r1 = add i64 %r, 1
   %bytes = mul i64 %r1, 40
   %reg = call i64 @rg_alloc(i64 %bytes)
@@ -997,7 +836,7 @@ sub:
   %dims = add i64 %reg, %r24
   call void @rg_tn_kept_dims(i64 %reg, i64 %r, i64 %dims)
   %res = call i64 @rg_tn_like(i64 %t, i64 %nk, i64 %dims)
-  %dst = call i64 @rg_fuse_data(i64 %res, i64 %lg)
+  %dst = call i64 @rg_t_data(i64 %res)
   %total = call i64 @rg_tn_total(i64 %reg, i64 %r)
   br label %loop
 loop:
@@ -1018,9 +857,9 @@ done:
 ; A write into numeric tensor t (in place) at the axes ax of v, for element kind ek.
 define internal void @rg_tn_set(i64 %ek, i64 %t, i64 %ax, i64 %v) {
 entry:
-  %r = call i64 @rg_tn_laid(i64 %t, i64 %ax)
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %dst = call i64 @rg_fuse_data(i64 %t, i64 %lg)
+  %r = call i64 @rg_t_rank(i64 %t)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %dst = call i64 @rg_t_data(i64 %t)
   %r1 = add i64 %r, 1
   %bytes = mul i64 %r1, 40
   %reg = call i64 @rg_alloc(i64 %bytes)
@@ -1041,9 +880,9 @@ obody:
   %q1 = add i64 %q, 1
   br label %oloop
 from:
-  %vlg = call i64 @rg_tn_lg(i64 %v)
-  %vd = call i64 @rg_fuse_data(i64 %v, i64 %vlg)
-  %vn = call i64 @rg_fuse_len(i64 %v, i64 %vlg)
+  %vlg = call i64 @rg_t_lg(i64 %v)
+  %vd = call i64 @rg_t_data(i64 %v)
+  %vn = call i64 @rg_t_len(i64 %v)
   %isr = icmp eq i64 %ek, 8
   br label %floop
 floop:
@@ -1299,9 +1138,9 @@ vlist:
   br label %out
 num:
   %t = call i64 @rg_ek_make(i64 %ek, i64 %r, i64 %dims)
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %d = call i64 @rg_fuse_data(i64 %t, i64 %lg)
-  %n = call i64 @rg_fuse_len(i64 %t, i64 %lg)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %d = call i64 @rg_t_data(i64 %t)
+  %n = call i64 @rg_t_len(i64 %t)
   %fw = call i64 @rg_ek_put(i64 %ek, i64 %fill)
   %hasi = icmp ne i64 %items, 0
   br i1 %hasi, label %cnt, label %el
@@ -1758,13 +1597,13 @@ vbody:
 vdone:
   ret void
 num:
-  %r = call i64 @rg_tn_rank(i64 %y)
+  %r = call i64 @rg_t_rank(i64 %y)
   %same = icmp eq i64 %r, %fr
   br i1 %same, label %elems, label %bad
 elems:
-  %lg = call i64 @rg_tn_lg(i64 %y)
-  %src = call i64 @rg_fuse_data(i64 %y, i64 %lg)
-  %ne = call i64 @rg_fuse_len(i64 %y, i64 %lg)
+  %lg = call i64 @rg_t_lg(i64 %y)
+  %src = call i64 @rg_t_data(i64 %y)
+  %ne = call i64 @rg_t_len(i64 %y)
   br label %nloop
 nloop:
   %e = phi i64 [ 0, %elems ], [ %e1, %nput ]
@@ -1847,147 +1686,15 @@ int:
 }
 
 ; ── Operators ────────────────────────────────────────────────
-; As the operators of the old runtime: on two Ints the 64-bit operation (`/` and `%` by 0 give 0; `%` by -1
-; gives 0; a shift or rotation counts modulo 64, `shr` is logical); on numbers with a Real the
-; operation of Reals (`%` the remainder of the division cut to an integer); on truth values
-; `and`, `or` and `xor` of truths; on a numeric tensor the operation on each element (tensor.ll's
-; `rg_elementwise`, with a tensor or a number); `+` joins two texts or two lists. Any other pair
-; stops the run. The operation is a number (tensor.ll's `rg_word_op`): 0 +, 1 -, 2 *, 3 /, 4 %,
-; 11 and, 12 or, 13 xor, 17 shl, 18 shr, 19 rotr, 20 rotl, 21 mulhi, 22 clmul, 23 clmulhi.
+; An operation on two Ints is at 64 bits: `/` and `%` by 0 give 0, `%` by -1 gives 0, a shift or a
+; rotation counts modulo 64, `shr` is logical. The operation is a number (tensor.ll's `rg_word_op`):
+; 0 +, 1 -, 2 *, 3 /, 4 %, 11 and, 12 or, 13 xor, 17 shl, 18 shr, 19 rotr, 20 rotl, 21 mulhi,
+; 22 clmul, 23 clmulhi.
 
+; A product of tensors given what is no tensor stops the run.
 define internal void @rg_op_wrong() noreturn {
   call void @rg_fatal(ptr @rg_msg_optype, i64 32)
   unreachable
-}
-
-; The operation op on a and b (both borrowed), numbers or a numeric tensor first.
-define internal i64 @rg_op2(i64 %op, i64 %a, i64 %b) {
-entry:
-  %k = call i64 @rg_num_kind2(i64 %a, i64 %b)
-  switch i64 %k, label %other [ i64 1, label %ints
-                                i64 2, label %reals ]
-ints:
-  %x = call i64 @rg_int_of(i64 %a)
-  %y = call i64 @rg_int_of(i64 %b)
-  %w = call i64 @rg_word_op(i64 %op, i64 %x, i64 %y)
-  %r = call i64 @rg_box_int(i64 %w)
-  ret i64 %r
-reals:
-  %fx = call double @rg_num_of(i64 %a)
-  %fy = call double @rg_num_of(i64 %b)
-  switch i64 %op, label %wrong [ i64 0, label %fadd
-                                 i64 1, label %fsub
-                                 i64 2, label %fmul
-                                 i64 3, label %fdiv
-                                 i64 4, label %frem ]
-fadd:
-  %f0 = fadd double %fx, %fy
-  br label %freal
-fsub:
-  %f1 = fsub double %fx, %fy
-  br label %freal
-fmul:
-  %f2 = fmul double %fx, %fy
-  br label %freal
-fdiv:
-  %f3 = fdiv double %fx, %fy
-  br label %freal
-frem:
-  %fq = fdiv double %fx, %fy
-  %fqt = call double @llvm.trunc.f64(double %fq)
-  %fqy = fmul double %fqt, %fy
-  %f4 = fsub double %fx, %fqy
-  br label %freal
-freal:
-  %f = phi double [ %f0, %fadd ], [ %f1, %fsub ], [ %f2, %fmul ], [ %f3, %fdiv ], [ %f4, %frem ]
-  %rf = call i64 @rg_real(double %f)
-  ret i64 %rf
-other:
-  %ta = call i1 @rg_is_tensor(i64 %a)
-  br i1 %ta, label %tensor, label %wrong
-tensor:
-  %kind = call i64 @rg_t_kind(i64 %a)
-  %isr = icmp eq i64 %kind, 2
-  %low = icmp ult i64 %op, 4
-  %rop = and i1 %isr, %low
-  %op100 = add i64 %op, 100
-  %eop = select i1 %rop, i64 %op100, i64 %op
-  %slots = alloca [3 x i64], align 8
-  %s0 = getelementptr inbounds [3 x i64], ptr %slots, i64 0, i64 0
-  store i64 %a, ptr %s0, align 8
-  %s1 = getelementptr inbounds [3 x i64], ptr %slots, i64 0, i64 1
-  store i64 %b, ptr %s1, align 8
-  %opw = call i64 @rg_int(i64 %eop)
-  %s2 = getelementptr inbounds [3 x i64], ptr %slots, i64 0, i64 2
-  store i64 %opw, ptr %s2, align 8
-  %sa = ptrtoint ptr %slots to i64
-  %t = call i64 @rg_elementwise(i64 %sa, i64 3)
-  ret i64 %t
-wrong:
-  call void @rg_op_wrong()
-  unreachable
-}
-
-; and, or, xor: of truths, else as rg_op2.
-define internal i64 @rg_logic(i64 %op, i64 %a, i64 %b) {
-entry:
-  %ta = call i1 @rg_is_truth(i64 %a)
-  %tb = call i1 @rg_is_truth(i64 %b)
-  %both = and i1 %ta, %tb
-  br i1 %both, label %truth, label %words
-truth:
-  %t = call i64 @rg_repr_true()
-  %x = icmp eq i64 %a, %t
-  %y = icmp eq i64 %b, %t
-  %and = and i1 %x, %y
-  %or = or i1 %x, %y
-  %xor = xor i1 %x, %y
-  %isand = icmp eq i64 %op, 11
-  %isor = icmp eq i64 %op, 12
-  %c0 = select i1 %isor, i1 %or, i1 %xor
-  %c = select i1 %isand, i1 %and, i1 %c0
-  %r = call i64 @rg_truth(i1 %c)
-  ret i64 %r
-words:
-  %w = call i64 @rg_op2(i64 %op, i64 %a, i64 %b)
-  ret i64 %w
-}
-
-; The order of a and b for the comparison pred (0 >, 1 <, 2 >=, 3 <=): Reals as Reals (a NaN is
-; in no order), anything else by `rg_compare`.
-define internal i64 @rg_order(i64 %pred, i64 %a, i64 %b) {
-entry:
-  %k = call i64 @rg_num_kind2(i64 %a, i64 %b)
-  %isr = icmp eq i64 %k, 2
-  br i1 %isr, label %reals, label %any
-reals:
-  %x = call double @rg_num_of(i64 %a)
-  %y = call double @rg_num_of(i64 %b)
-  %gt = fcmp ogt double %x, %y
-  %lt = fcmp olt double %x, %y
-  %ge = fcmp oge double %x, %y
-  %le = fcmp ole double %x, %y
-  br label %pick
-any:
-  %c = call i64 @rg_compare(i64 %a, i64 %b)
-  %cgt = icmp sgt i64 %c, 0
-  %clt = icmp slt i64 %c, 0
-  %cge = icmp sge i64 %c, 0
-  %cle = icmp sle i64 %c, 0
-  br label %pick
-pick:
-  %pgt = phi i1 [ %gt, %reals ], [ %cgt, %any ]
-  %plt = phi i1 [ %lt, %reals ], [ %clt, %any ]
-  %pge = phi i1 [ %ge, %reals ], [ %cge, %any ]
-  %ple = phi i1 [ %le, %reals ], [ %cle, %any ]
-  %is0 = icmp eq i64 %pred, 0
-  %is1 = icmp eq i64 %pred, 1
-  %is2 = icmp eq i64 %pred, 2
-  %s2 = select i1 %is2, i1 %pge, i1 %ple
-  %s1 = select i1 %is1, i1 %plt, i1 %s2
-  %s0 = select i1 %is0, i1 %pgt, i1 %s1
-  %r = call i64 @rg_truth(i1 %s0)
-  ret i64 %r
 }
 
 ; Equality: Reals as Reals (0.0 = -0.0, a NaN equals nothing), anything else by structure.
@@ -2006,45 +1713,6 @@ any:
   ret i1 %s
 }
 
-define i64 @rg_and(i64 %a, i64 %b) {
-  %r = call i64 @rg_logic(i64 11, i64 %a, i64 %b)
-  ret i64 %r
-}
-
-define i64 @rg_or(i64 %a, i64 %b) {
-  %r = call i64 @rg_logic(i64 12, i64 %a, i64 %b)
-  ret i64 %r
-}
-
-define i64 @rg_xor(i64 %a, i64 %b) {
-  %r = call i64 @rg_logic(i64 13, i64 %a, i64 %b)
-  ret i64 %r
-}
-
-; not: the other truth, or the Int of the bits inverted.
-define i64 @rg_not(i64 %a) {
-entry:
-  %ta = call i1 @rg_is_truth(i64 %a)
-  br i1 %ta, label %truth, label %int
-truth:
-  %t = call i64 @rg_repr_true()
-  %x = icmp eq i64 %a, %t
-  %nx = xor i1 %x, true
-  %r = call i64 @rg_truth(i1 %nx)
-  ret i64 %r
-int:
-  %isi = call i1 @rg_is_int(i64 %a)
-  br i1 %isi, label %bits, label %wrong
-bits:
-  %n = call i64 @rg_int_of(i64 %a)
-  %m = xor i64 %n, -1
-  %b = call i64 @rg_box_int(i64 %m)
-  ret i64 %b
-wrong:
-  call void @rg_op_wrong()
-  unreachable
-}
-
 ; ==
 define i64 @rg_x3dx3d(i64 %a, i64 %b) {
   %e = call i1 @rg_same_value(i64 %a, i64 %b)
@@ -2060,109 +1728,225 @@ define i64 @rg_x21x3d(i64 %a, i64 %b) {
   ret i64 %r
 }
 
-; >
-define i64 @rg_x3e(i64 %a, i64 %b) {
-  %r = call i64 @rg_order(i64 0, i64 %a, i64 %b)
+; ── The operators, one entry for each pair of types (common/builtins, `typed rows`) ──
+; The code of a program does the operation on two Ints both in a word where the result is a word; it
+; calls these for the rest: an operand or a result outside a word. A row of two truth values, of two
+; characters or of two Reals has no entry: its code does all of it.
+
+; The operation op on two Ints (tensor.ll's `rg_word_op` says the numbers): at 64 bits, the result
+; in a word when it fits.
+define internal i64 @rg_int_op(i64 %op, i64 %a, i64 %b) {
+  %x = call i64 @rg_int_of(i64 %a)
+  %y = call i64 @rg_int_of(i64 %b)
+  %w = call i64 @rg_word_op(i64 %op, i64 %x, i64 %y)
+  %r = call i64 @rg_box_int(i64 %w)
   ret i64 %r
 }
 
-; <
-define i64 @rg_x3c(i64 %a, i64 %b) {
-  %r = call i64 @rg_order(i64 1, i64 %a, i64 %b)
-  ret i64 %r
-}
-
-; >=
-define i64 @rg_x3ex3d(i64 %a, i64 %b) {
-  %r = call i64 @rg_order(i64 2, i64 %a, i64 %b)
-  ret i64 %r
-}
-
-; <=
-define i64 @rg_x3cx3d(i64 %a, i64 %b) {
-  %r = call i64 @rg_order(i64 3, i64 %a, i64 %b)
-  ret i64 %r
-}
-
-; + (a taken): numbers and tensors as rg_op2; two texts or two lists joined, in a's block when a
-; is held alone and has room.
-define i64 @rg_x2b(i64 %a, i64 %b) {
-entry:
-  %st = call i1 @rg_is_text(i64 %a)
-  br i1 %st, label %text, label %notext
-text:
-  %bt = call i64 @rg_clone(i64 %b)
-  %rt = call i64 @rg_text_concat(i64 %a, i64 %bt)
-  ret i64 %rt
-notext:
-  %sl = call i1 @rg_is_list(i64 %a)
-  br i1 %sl, label %list, label %num
-list:
-  %bl = call i64 @rg_clone(i64 %b)
-  %rl = call i64 @rg_list_concat(i64 %a, i64 %bl)
-  ret i64 %rl
-num:
-  %r = call i64 @rg_op2(i64 0, i64 %a, i64 %b)
+; + on two Ints (a taken).
+define i64 @rg_Int_Int_x2b(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 0, i64 %a, i64 %b)
   %d = call i64 @rg_drop(i64 %a)
   ret i64 %r
 }
 
-; -
-define i64 @rg_x2d(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 1, i64 %a, i64 %b)
+; - on two Ints.
+define i64 @rg_Int_Int_x2d(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 1, i64 %a, i64 %b)
   ret i64 %r
 }
 
-; *
-define i64 @rg_x2a(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 2, i64 %a, i64 %b)
+; * on two Ints.
+define i64 @rg_Int_Int_x2a(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 2, i64 %a, i64 %b)
   ret i64 %r
 }
 
-; /
-define i64 @rg_x2f(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 3, i64 %a, i64 %b)
+; / on two Ints.
+define i64 @rg_Int_Int_x2f(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 3, i64 %a, i64 %b)
   ret i64 %r
 }
 
-; %
-define i64 @rg_x25(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 4, i64 %a, i64 %b)
+; % on two Ints.
+define i64 @rg_Int_Int_x25(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 4, i64 %a, i64 %b)
   ret i64 %r
 }
 
-define i64 @rg_shl(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 17, i64 %a, i64 %b)
+; and on two Ints.
+define i64 @rg_Int_Int_and(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 11, i64 %a, i64 %b)
   ret i64 %r
 }
 
-define i64 @rg_shr(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 18, i64 %a, i64 %b)
+; or on two Ints.
+define i64 @rg_Int_Int_or(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 12, i64 %a, i64 %b)
   ret i64 %r
 }
 
-define i64 @rg_rotr(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 19, i64 %a, i64 %b)
+; xor on two Ints.
+define i64 @rg_Int_Int_xor(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 13, i64 %a, i64 %b)
   ret i64 %r
 }
 
-define i64 @rg_rotl(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 20, i64 %a, i64 %b)
+; shl on two Ints.
+define i64 @rg_Int_Int_shl(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 17, i64 %a, i64 %b)
   ret i64 %r
 }
 
-define i64 @rg_mulhi(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 21, i64 %a, i64 %b)
+; shr on two Ints.
+define i64 @rg_Int_Int_shr(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 18, i64 %a, i64 %b)
   ret i64 %r
 }
 
-define i64 @rg_clmul(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 22, i64 %a, i64 %b)
+; rotr on two Ints.
+define i64 @rg_Int_Int_rotr(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 19, i64 %a, i64 %b)
   ret i64 %r
 }
 
-define i64 @rg_clmulhi(i64 %a, i64 %b) {
-  %r = call i64 @rg_op2(i64 23, i64 %a, i64 %b)
+; rotl on two Ints.
+define i64 @rg_Int_Int_rotl(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 20, i64 %a, i64 %b)
+  ret i64 %r
+}
+
+; mulhi on two Ints.
+define i64 @rg_Int_Int_mulhi(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 21, i64 %a, i64 %b)
+  ret i64 %r
+}
+
+; clmul on two Ints.
+define i64 @rg_Int_Int_clmul(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 22, i64 %a, i64 %b)
+  ret i64 %r
+}
+
+; clmulhi on two Ints.
+define i64 @rg_Int_Int_clmulhi(i64 %a, i64 %b) {
+  %r = call i64 @rg_int_op(i64 23, i64 %a, i64 %b)
+  ret i64 %r
+}
+
+; not on an Int: its bits inverted.
+define i64 @rg_Int_not(i64 %a) {
+  %n = call i64 @rg_int_of(i64 %a)
+  %m = xor i64 %n, -1
+  %r = call i64 @rg_box_int(i64 %m)
+  ret i64 %r
+}
+
+; == on two Ints.
+define i64 @rg_Int_Int_x3dx3d(i64 %a, i64 %b) {
+  %x = call i64 @rg_int_of(i64 %a)
+  %y = call i64 @rg_int_of(i64 %b)
+  %c = icmp eq i64 %x, %y
+  %r = call i64 @rg_truth(i1 %c)
+  ret i64 %r
+}
+
+; != on two Ints.
+define i64 @rg_Int_Int_x21x3d(i64 %a, i64 %b) {
+  %x = call i64 @rg_int_of(i64 %a)
+  %y = call i64 @rg_int_of(i64 %b)
+  %c = icmp ne i64 %x, %y
+  %r = call i64 @rg_truth(i1 %c)
+  ret i64 %r
+}
+
+; > on two Ints.
+define i64 @rg_Int_Int_x3e(i64 %a, i64 %b) {
+  %x = call i64 @rg_int_of(i64 %a)
+  %y = call i64 @rg_int_of(i64 %b)
+  %c = icmp sgt i64 %x, %y
+  %r = call i64 @rg_truth(i1 %c)
+  ret i64 %r
+}
+
+; < on two Ints.
+define i64 @rg_Int_Int_x3c(i64 %a, i64 %b) {
+  %x = call i64 @rg_int_of(i64 %a)
+  %y = call i64 @rg_int_of(i64 %b)
+  %c = icmp slt i64 %x, %y
+  %r = call i64 @rg_truth(i1 %c)
+  ret i64 %r
+}
+
+; >= on two Ints.
+define i64 @rg_Int_Int_x3ex3d(i64 %a, i64 %b) {
+  %x = call i64 @rg_int_of(i64 %a)
+  %y = call i64 @rg_int_of(i64 %b)
+  %c = icmp sge i64 %x, %y
+  %r = call i64 @rg_truth(i1 %c)
+  ret i64 %r
+}
+
+; <= on two Ints.
+define i64 @rg_Int_Int_x3cx3d(i64 %a, i64 %b) {
+  %x = call i64 @rg_int_of(i64 %a)
+  %y = call i64 @rg_int_of(i64 %b)
+  %c = icmp sle i64 %x, %y
+  %r = call i64 @rg_truth(i1 %c)
+  ret i64 %r
+}
+
+; == on two texts.
+define i64 @rg_String_String_x3dx3d(i64 %a, i64 %b) {
+  %e = call i1 @rg_text_equal(i64 %a, i64 %b)
+  %r = call i64 @rg_truth(i1 %e)
+  ret i64 %r
+}
+
+; != on two texts.
+define i64 @rg_String_String_x21x3d(i64 %a, i64 %b) {
+  %e = call i1 @rg_text_equal(i64 %a, i64 %b)
+  %ne = xor i1 %e, true
+  %r = call i64 @rg_truth(i1 %ne)
+  ret i64 %r
+}
+
+; > on two texts.
+define i64 @rg_String_String_x3e(i64 %a, i64 %b) {
+  %c = call i64 @rg_text_compare(i64 %a, i64 %b)
+  %h = icmp sgt i64 %c, 0
+  %r = call i64 @rg_truth(i1 %h)
+  ret i64 %r
+}
+
+; < on two texts.
+define i64 @rg_String_String_x3c(i64 %a, i64 %b) {
+  %c = call i64 @rg_text_compare(i64 %a, i64 %b)
+  %h = icmp slt i64 %c, 0
+  %r = call i64 @rg_truth(i1 %h)
+  ret i64 %r
+}
+
+; >= on two texts.
+define i64 @rg_String_String_x3ex3d(i64 %a, i64 %b) {
+  %c = call i64 @rg_text_compare(i64 %a, i64 %b)
+  %h = icmp sge i64 %c, 0
+  %r = call i64 @rg_truth(i1 %h)
+  ret i64 %r
+}
+
+; <= on two texts.
+define i64 @rg_String_String_x3cx3d(i64 %a, i64 %b) {
+  %c = call i64 @rg_text_compare(i64 %a, i64 %b)
+  %h = icmp sle i64 %c, 0
+  %r = call i64 @rg_truth(i1 %h)
+  ret i64 %r
+}
+
+; + on two texts (a taken): joined, in a's block when a is held alone and has room.
+define i64 @rg_String_String_x2b(i64 %a, i64 %b) {
+  %bt = call i64 @rg_clone(i64 %b)
+  %r = call i64 @rg_text_concat(i64 %a, i64 %bt)
   ret i64 %r
 }
 
@@ -2249,8 +2033,8 @@ entry:
   %both = and i1 %ta, %tb
   br i1 %both, label %ranks, label %wrong
 ranks:
-  %ra = call i64 @rg_tn_rank(i64 %a)
-  %rb = call i64 @rg_tn_rank(i64 %b)
+  %ra = call i64 @rg_t_rank(i64 %a)
+  %rb = call i64 @rg_t_rank(i64 %b)
   %a2 = icmp eq i64 %ra, 2
   %b2 = icmp eq i64 %rb, 2
   %mm0 = ptrtoint ptr @rg_es_mm to i64
@@ -2453,7 +2237,7 @@ done:
 ; A new numeric tensor of the axes and the elements of numeric tensor t (borrowed).
 define internal i64 @rg_tensor_copy(i64 %t) {
 entry:
-  %rank = call i64 @rg_tn_rank(i64 %t)
+  %rank = call i64 @rg_t_rank(i64 %t)
   %bytes = shl i64 %rank, 3
   %room = add i64 %bytes, 8
   %dims = call i64 @rg_alloc(i64 %room)
@@ -2470,10 +2254,10 @@ put:
 made:
   %r = call i64 @rg_tn_like(i64 %t, i64 %rank, i64 %dims)
   call void @rg_free(i64 %dims)
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %n = call i64 @rg_fuse_len(i64 %t, i64 %lg)
-  %src = call i64 @rg_fuse_data(i64 %t, i64 %lg)
-  %dst = call i64 @rg_fuse_data(i64 %r, i64 %lg)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %n = call i64 @rg_t_len(i64 %t)
+  %src = call i64 @rg_t_data(i64 %t)
+  %dst = call i64 @rg_t_data(i64 %r)
   %nb = shl i64 %n, %lg
   call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
   ret i64 %r
@@ -2741,8 +2525,8 @@ nums:
   call void @rg_word_set(i64 %dims, i64 0, i64 %n)
   %t = call i64 @rg_ek_make(i64 %ek, i64 1, i64 %dims)
   call void @rg_free(i64 %dims)
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %d = call i64 @rg_fuse_data(i64 %t, i64 %lg)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %d = call i64 @rg_t_data(i64 %t)
   br label %loop
 loop:
   %i = phi i64 [ 0, %nums ], [ %i1, %body ]
@@ -2769,9 +2553,9 @@ same:
   %c = call i64 @rg_clone(i64 %t)
   ret i64 %c
 num:
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %d = call i64 @rg_fuse_data(i64 %t, i64 %lg)
-  %n = call i64 @rg_fuse_len(i64 %t, i64 %lg)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %d = call i64 @rg_t_data(i64 %t)
+  %n = call i64 @rg_t_len(i64 %t)
   %out = call i64 @rg_list_alloc(i64 %n, i64 %n)
   br label %loop
 loop:
@@ -2801,9 +2585,9 @@ conv:
   br label %go
 go:
   %t = phi i64 [ %t0, %entry ], [ %tl, %conv ]
-  %lg = call i64 @rg_tn_lg(i64 %t)
-  %d = call i64 @rg_fuse_data(i64 %t, i64 %lg)
-  %n = call i64 @rg_fuse_len(i64 %t, i64 %lg)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %d = call i64 @rg_t_data(i64 %t)
+  %n = call i64 @rg_t_len(i64 %t)
   %k = call i64 @rg_t_kind(i64 %t)
   %isr = icmp eq i64 %k, 2
   %issum = icmp eq i64 %how, 0
@@ -2996,7 +2780,7 @@ entry:
 first:
   %a = call i64 @rg_list_at(i64 %xs, i64 0)
   %t = call i64 @rg_ld(i64 %a)
-  %lg0 = call i64 @rg_tn_lg(i64 %t)
+  %lg0 = call i64 @rg_t_lg(i64 %t)
   br label %go
 go:
   %lg = phi i64 [ 3, %entry ], [ %lg0, %first ]
@@ -3524,7 +3308,7 @@ define i64 @rg_cpu_word(i64 %w) {
 ; tensor like (ek, t): a new numeric tensor of element kind ek, every element 0, with the axes of t.
 define i64 @rg_tensor_like(i64 %ek, i64 %t) {
 entry:
-  %rank = call i64 @rg_tn_rank(i64 %t)
+  %rank = call i64 @rg_t_rank(i64 %t)
   %bytes = shl i64 %rank, 3
   %room = add i64 %bytes, 8
   %dims = call i64 @rg_alloc(i64 %room)
@@ -3559,13 +3343,6 @@ define i64 @rg_element_value(i64 %ek, i64 %w) {
 ; shapes differ (): the tensors of an element-wise expression have other axes; the run stops.
 define i64 @rg_shapes_differ() {
   call void @rg_fatal(ptr @rg_msg_shapes, i64 42)
-  unreachable
-}
-
-; rows not whole (): a tensor of one axis read as rows of the sizes its type writes is not whole
-; rows of them (FR-COMP-034 point 13); the run stops.
-define i64 @rg_rows_not_whole() {
-  call void @rg_fatal(ptr @rg_msg_rows, i64 112)
   unreachable
 }
 
@@ -4162,34 +3939,34 @@ define weak i64 @rg_cpu_pmull(i64 %op0, i64 %op1) {
 }
 
 ; values sized (v, sizes): stops the program when v, a tensor whose elements are values or of a kind
-; its reader does not know, has not the axes of the tuple sizes: as many, each of its size, unit where
-; none is asked. A tensor of values is a List of its rows, Lists in Lists as deep as it has axes; a
-; numeric tensor holds its axes, and one axis that is whole rows of the sizes after the first is
-; those rows (FR-COMP-034 point 13).
+; its reader does not know, has not the axes of the tuple sizes (`rg_tensor_fits`).
 define i64 @rg_values_sized(i64 %v, i64 %sizes) {
 entry:
-  %n = call i64 @rg_parts_n(i64 %sizes)
-  %num = call i1 @rg_has_tag(i64 %v, i64 5)
-  br i1 %num, label %tensor, label %list
-list:
-  %ok = call i1 @rg_list_sized(i64 %v, i64 %sizes, i64 0, i64 %n)
+  %ok = call i1 @rg_tensor_fits(i64 %v, i64 %sizes)
   br i1 %ok, label %good, label %differ
-tensor:
-  %r = call i64 @rg_tn_rank(i64 %v)
-  %same = icmp eq i64 %r, %n
-  br i1 %same, label %axis, label %flat
-axis:
-  %i = phi i64 [ 0, %tensor ], [ %i1, %next ]
-  %more = icmp ult i64 %i, %n
-  br i1 %more, label %held, label %good
-held:
-  %d = call i64 @rg_tn_dim(i64 %v, i64 %i)
-  %w = call i1 @rg_size_asked(i64 %sizes, i64 %i, i64 %d)
-  br i1 %w, label %next, label %differ
-next:
-  %i1 = add i64 %i, 1
-  br label %axis
+good:
+  ret i64 0
+differ:
+  %sd = call i64 @rg_shapes_differ()
+  ret i64 0
+}
+
+; tensor shaped (v, sizes): the tensor v, whose holder it takes, with the axes of the tuple sizes: v
+; itself when it has them; a new tensor on the same data when v has one axis that is whole rows of the
+; sizes after the first (FR-COMP-034 point 13), each of them asked; else the program stops.
+@rg_msg_rows = private constant [112 x i8] c"a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them"
+define i64 @rg_tensor_shaped(i64 %v, i64 %sizes) {
+entry:
+  %ok = call i1 @rg_tensor_fits(i64 %v, i64 %sizes)
+  br i1 %ok, label %own, label %other
+own:
+  ret i64 %v
+other:
+  %num = call i1 @rg_has_tag(i64 %v, i64 5)
+  br i1 %num, label %flat, label %differ
 flat:
+  %n = call i64 @rg_parts_n(i64 %sizes)
+  %r = call i64 @rg_t_rank(i64 %v)
   %one = icmp eq i64 %r, 1
   %deep = icmp ugt i64 %n, 1
   %rows = and i1 %one, %deep
@@ -4212,22 +3989,74 @@ sized:
 whole:
   %len = call i64 @rg_tn_dim(i64 %v, i64 0)
   %pos = icmp sgt i64 %p, 0
-  br i1 %pos, label %left, label %differ
+  br i1 %pos, label %left, label %uneven
 left:
   %rest = urem i64 %len, %p
   %q = udiv i64 %len, %p
   %w0 = icmp eq i64 %rest, 0
   %f0 = call i1 @rg_size_asked(i64 %sizes, i64 0, i64 %q)
   %fit = and i1 %w0, %f0
-  br i1 %fit, label %good, label %uneven
+  br i1 %fit, label %lay, label %uneven
+lay:
+  %d = call i64 @rg_t_data(i64 %v)
+  %da = sub i64 %d, 8
+  call void @rg_rc_inc(i64 %da)
+  %k = call i64 @rg_t_kind(i64 %v)
+  %t = call i64 @rg_t_on(i64 %n, i64 %d, i64 %k)
+  %td = call i64 @rg_t_dims(i64 %t)
+  call void @rg_word_set(i64 %td, i64 0, i64 %q)
+  br label %axis
+axis:
+  %i = phi i64 [ 1, %lay ], [ %i1, %put ]
+  %im = icmp ult i64 %i, %n
+  br i1 %im, label %put, label %laid
+put:
+  %av = call i64 @rg_part(i64 %sizes, i64 %i)
+  %az = call i64 @rg_int_of(i64 %av)
+  call void @rg_word_set(i64 %td, i64 %i, i64 %az)
+  %i1 = add i64 %i, 1
+  br label %axis
+laid:
+  %gone = call i64 @rg_drop(i64 %v)
+  ret i64 %t
 uneven:
-  %nw = call i64 @rg_rows_not_whole()
-  ret i64 0
-good:
-  ret i64 0
+  call void @rg_fatal(ptr @rg_msg_rows, i64 112)
+  unreachable
 differ:
   %sd = call i64 @rg_shapes_differ()
   ret i64 0
+}
+
+; Whether tensor v has the axes of the tuple sizes: as many, each of its size, unit where none is
+; asked. A tensor of values is a List of its rows, Lists in Lists as deep as it has axes; a numeric
+; tensor holds the sizes of its axes.
+define internal i1 @rg_tensor_fits(i64 %v, i64 %sizes) {
+entry:
+  %n = call i64 @rg_parts_n(i64 %sizes)
+  %num = call i1 @rg_has_tag(i64 %v, i64 5)
+  br i1 %num, label %tensor, label %list
+list:
+  %ok = call i1 @rg_list_sized(i64 %v, i64 %sizes, i64 0, i64 %n)
+  ret i1 %ok
+tensor:
+  %r = call i64 @rg_t_rank(i64 %v)
+  %same = icmp eq i64 %r, %n
+  br i1 %same, label %axis, label %no
+axis:
+  %i = phi i64 [ 0, %tensor ], [ %i1, %next ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %held, label %yes
+held:
+  %d = call i64 @rg_tn_dim(i64 %v, i64 %i)
+  %w = call i1 @rg_size_asked(i64 %sizes, i64 %i, i64 %d)
+  br i1 %w, label %next, label %no
+next:
+  %i1 = add i64 %i, 1
+  br label %axis
+yes:
+  ret i1 true
+no:
+  ret i1 false
 }
 
 ; Whether size d is the one asked of axis i of the tuple sizes: any, where none is asked.

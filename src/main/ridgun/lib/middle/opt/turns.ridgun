@@ -494,7 +494,6 @@ fn :: shape known ShapeAsk RowKnown => RowKnown
       shape known a t =  (a, t) ->
         | (AxisSize _, KnownAtom x) => KnownShape a x
         | (ElementCount, KnownAtom x) => KnownShape a x
-        | (RowCount _, KnownAtom x) => KnownShape a x
         | otherwise => Unknown
 
 fn :: moved known (Maybe ScalarOp) RowKnown Int => RowKnown
@@ -986,7 +985,7 @@ fn :: wide form Widening LaneOp [MAtom] MType => Bool
         | LanesLooked => in every row (value of w (list nth or xs 0 NoValue)) and in every row (value of w (list nth or xs 1 NoValue))
         | LanesCpu r => list every xs (x => words alike (value of w x)) and cpu form w r t
         | LanesRead => False
-        | LanesPicked ps => list every xs (x => (lanes a row w x) != Nothing) and list every ps (q => q < ((xs map (x => lanes or none w x)) fold (acc k => acc + k) 0))
+        | LanesPicked ps => picks inside (lanes of rows w xs) ps
         | LanesGiven => False
         | LanesWritten => False
 
@@ -1037,7 +1036,9 @@ fn :: wide written Widening TurnLine LaneOp [MAtom] MElem Int => Widening
 -- other wide operation is done at each lane, or reads bytes as lanes, and stays as it is.
 fn :: op widened Widening LaneOp [MAtom] => LaneOp
       op widened w o xs =  o ->
-        | LanesPicked ps => LanesPicked (rows picked (wd_rows w) (xs map (x => lanes or none w x)) ps)
+        | LanesPicked ps => (lanes of rows w xs) ->
+          | Some ns => LanesPicked (rows picked (wd_rows w) ns ps)
+          | Nothing => o
         | otherwise => o
 
 -- The lanes a row has of an operand of a lane operation: those of its row side by side, or those of
@@ -1048,10 +1049,14 @@ fn :: lanes a row Widening MAtom => Maybe Int
         | InEveryRow _ (Some (_, n)) => Some n
         | otherwise => Nothing
 
-fn :: lanes or none Widening MAtom => Int
-      lanes or none w x =  (lanes a row w x) ->
-        | Some n => n
-        | Nothing => 0
+-- The lanes a row has of each operand; none when one of them has no lanes.
+fn :: lanes of rows Widening [MAtom] => Maybe [Int]
+      lanes of rows w xs =  all given (xs map (x => lanes a row w x))
+
+-- Whether every position of a pick is a lane of its operands, which have ns lanes a row.
+fn :: picks inside (Maybe [Int]) [Int] => Bool
+      picks inside Nothing _ =  False
+      picks inside (Some ns) ps =  list every ps (q => q < (ns fold (acc k => acc + k) 0))
 
 -- The positions of a pick on g rows side by side: for row j, a position q of the row's operands (of
 -- ns lanes a row each, one after the other) is q's place in its operand, in row j of that operand's

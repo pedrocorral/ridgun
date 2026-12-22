@@ -1,0 +1,37 @@
+-- @tests TS-COMP-030
+-- aspect: context, neighbours
+-- case: a character held by a union with a whole number is told from the number by a match; the character an element has when none is given is the one of code 0, not the number 0; a match on a character reads it
+-- source: spec.md "Tensors" (initial values); ADR-0039 (unions); FR-COMP-030
+-- expect-output:
+--   number letter number
+--   True False True
+--   vowel vowel other
+--   [z, z]
+
+type Mark = Int | Char
+
+fn :: held Mark => Mark
+      held m =  m
+
+fn :: kind of Mark => String
+      kind of m =  m ->
+        | Int n => "number"
+        | Char c => "letter"
+
+fn :: sort of Char => String
+      sort of c =  c ->
+        | 'a' => "vowel"
+        | 'e' => "vowel"
+        | otherwise => "other"
+
+fn :: main => ()
+      main =
+        t = Tensor[Char * 3] with 'e'
+        t_(0) = 'a'
+        t_(2) = 'b'
+        echo (kind of (held 65)) (kind of (held t_(0))) (kind of (held 0))
+        empty = Tensor[Char * 2]
+        echo (empty_(0) == empty_(1)) (empty_(0) == '0') (empty_(0) < ' ')
+        echo (sort of t_(0)) (sort of t_(1)) (sort of t_(2))
+        z = Tensor[Char * 2] with 'z'
+        echo z

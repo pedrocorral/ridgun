@@ -81,7 +81,7 @@ fn :: atom known InView MAtom => MAtom
 -- One walk from the start of each path: every identity that holds on the path is applied.
 fn :: known values MProgram (Sym => Int) InView MBody => MBody
       known values p arity iv b =  b ->
-        | Let q t r rest => known let p arity (held given iv [(q, t)]) q t (rhs mapped r (a => atom known iv a)) rest
+        | Let q t r rest => known let p arity (held given iv [(q, t)]) q t (row over words iv (rhs mapped r (a => atom known iv a))) rest
         | Join l ps code rest => (jumps to iv l) ->
           | 0 => known values p arity iv rest
           | 1 => known values p arity (iv with iv_once = key map grouped (iv_once iv) (label key l) (l, (ps, code))) rest
@@ -147,6 +147,22 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | Dec _ => Let q t r (known values p arity iv rest)
         | Reuse _ _ _ _ => Let q t r (known values p arity iv rest)
         | Unpack _ _ _ _ _ => Let q t r (known values p arity iv rest)
+
+-- An operation whose row asks its operands at run time what they are, on operands the build knows
+-- all to be whole numbers, or all truth values: the row of that operation for them (03, M). A function
+-- written for any type leaves such a row where it is opened for a type.
+fn :: row over words InView MRhs => MRhs
+      row over words iv r =  r ->
+        | Prim (RowOp k ts) (x:xs) => (row told k (words held iv ([x] :: xs))) ->
+          | Some j => Prim (RowOp j ts) ([x] :: xs)
+          | Nothing => r
+        | otherwise => r
+
+fn :: words held InView [MAtom] => RowOver
+      words held iv xs =
+        | list every xs (x => (atom held (iv_held iv) x) == Some WordInt) => OverInts
+        | list every xs (x => (atom held (iv_held iv) x) == Some WordBool) => OverTruths
+        | otherwise => OverAny
 
 -- The truth value of row k on xs when the build knows it: a comparison of two whole numbers, or of
 -- one whole number held in a word with itself (a Real is never compared with itself here: a Real
@@ -684,7 +700,6 @@ fn :: asks nothing of the run ShapeAsk => Bool
       asks nothing of the run k =  k ->
         | AxisSize _ => True
         | ElementCount => True
-        | RowCount _ => True
         | SizesAre _ _ => False
         | AxisIs _ _ => False
         | RangeWithin _ _ _ => False

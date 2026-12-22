@@ -56,7 +56,8 @@ declare i1 @__rg_pal_has_threads()
 ; 376 the values let go at their last holder, 384 those with a holder left (entries.ll)
 ; 392 bytes unused, the oldest and the newest free region, the newest of those not needed since the
 ;     older of its two periods began, the bytes it will have asked when that one ends, the newest of
-;     those not needed since the younger began (heap.ll)
+;     those not needed since the younger began; 440 the nanoseconds the thread has waited since the
+;     younger began (heap.ll)
 ; 512 the free lists (to 896); 1024 the counts kept by the regions open (tensor.ll), to the end of
 ;     the page
 @rg_records = global i64 0
@@ -127,6 +128,11 @@ define ptr @rg_rec_period_ends(i64 %s) alwaysinline {
 define ptr @rg_rec_unneeded_lately(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 432
+  ret ptr %p
+}
+define ptr @rg_rec_waited(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 440
   ret ptr %p
 }
 define ptr @rg_rec_state(i64 %s) alwaysinline {
@@ -422,6 +428,7 @@ done:
 ; holds it is short.
 declare void @rg_heap_rest()
 declare void @rg_heap_wake()
+declare void @rg_heap_waited(i64)
 declare i1 @rg_heap_large()
 declare i64 @rg_heap_grace_ns()
 declare i64 @__rg_pal_poll(i64, i64, i64)
@@ -450,9 +457,10 @@ time:
   ret i64 0
 }
 
-; The same wait, in two parts when it may last longer than the grace and the heap of the thread is
-; large: when nothing came in the grace, the heap gives back what is unused, and the thread waits for
-; what is left. The clock is read only then, to count the time that took.
+; The same wait, for a thread whose heap is large counted on the clock and, when it may last longer
+; than the grace, in two parts. What came within the grace adds the time it took to come to the waits
+; of the period. When nothing came, the heap gives back what is unused, and the thread waits for what
+; is left. A thread whose heap is not large reads no clock.
 define internal i64 @rg_idle(i64 %kind, i64 %a, i64 %b, i64 %ns) {
 entry:
   %grace = call i64 @rg_heap_grace_ns()
@@ -460,25 +468,28 @@ entry:
   %past = icmp sgt i64 %ns, %grace
   %long = or i1 %free, %past
   %large = call i1 @rg_heap_large()
-  %two = and i1 %long, %large
-  br i1 %two, label %first, label %one
+  br i1 %large, label %first, label %one
 one:
   %r1 = call i64 @rg_wait_once(i64 %kind, i64 %a, i64 %b, i64 %ns)
   ret i64 %r1
 first:
-  %r2 = call i64 @rg_wait_once(i64 %kind, i64 %a, i64 %b, i64 %grace)
+  %most = select i1 %long, i64 %grace, i64 %ns
+  %t0 = call i64 @__rg_pal_clock_ns(i64 0)
+  %r2 = call i64 @rg_wait_once(i64 %kind, i64 %a, i64 %b, i64 %most)
   %word = icmp eq i64 %kind, 0
   %none = select i1 %word, i64 -110, i64 0
   %nothing = icmp eq i64 %r2, %none
-  br i1 %nothing, label %rest, label %came
+  %past1 = and i1 %nothing, %long
+  br i1 %past1, label %rest, label %came
 came:
+  %t1 = call i64 @__rg_pal_clock_ns(i64 0)
+  %waited = sub i64 %t1, %t0
+  call void @rg_heap_waited(i64 %waited)
   ret i64 %r2
 rest:
-  %t0 = call i64 @__rg_pal_clock_ns(i64 0)
   call void @rg_heap_rest()
-  %t1 = call i64 @__rg_pal_clock_ns(i64 0)
-  %took = sub i64 %t1, %t0
-  %gone = add i64 %grace, %took
+  %t2 = call i64 @__rg_pal_clock_ns(i64 0)
+  %gone = sub i64 %t2, %t0
   %left0 = sub i64 %ns, %gone
   %some = icmp sgt i64 %left0, 0
   %left1 = select i1 %some, i64 %left0, i64 0

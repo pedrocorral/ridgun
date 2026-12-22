@@ -85,7 +85,7 @@ op :: A until stable (A => A) by (A => Int) => A
         | otherwise            => y until stable step by size
 
 -- The list with y at its end, when it does not hold y yet.
-fn :: put once [Int] Int => [Int]
+fn :: put once [A] A => [A]
       put once xs y =
         | list contains xs y => xs
         | otherwise => xs :: [y]

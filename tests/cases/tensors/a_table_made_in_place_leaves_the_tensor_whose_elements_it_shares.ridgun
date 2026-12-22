@@ -1,0 +1,36 @@
+-- @tests TS-COMP-034 TS-COMP-070
+-- aspect: memory
+-- case: a table on the elements of a tensor of one axis has a block of its own that nobody else holds, and its elements have two holders: a function that makes its result of the table makes it apart, and the tensor given keeps its elements; given as its last use, the elements have one holder and the result is the same
+-- source: tests/cases/tensors
+-- expect-output:
+--   [2, 3, 4, 5, 6, 7, 8, 9]
+--   [102, 103, 104, 105]
+--   [1, 2, 3, 4, 5, 6, 7, 8]
+--   [104, 105, 106, 107]
+--   [301.5, 302.5]
+--   [1.5, 2.5, 3.5, 4.5]
+
+fn :: raised Tensor[Int * n * 4] Int => Tensor[Int * n * 4]
+      raised t by =  t_ij + by
+
+fn :: rounds Tensor[Int * n * 4] Int => Tensor[Int * n * 4]
+      rounds t 0 =  t
+      rounds t k =  rounds (raised t 1) (k - 1)
+
+fn :: scaled Tensor[Real * n * 2] => Tensor[Real * n * 2]
+      scaled t =  t_ij + 300.0
+
+fn :: main => ()
+      main =
+        t = tensor from list [1, 2, 3, 4, 5, 6, 7, 8]
+        a_i = t_i + 1
+        r = rounds t 101
+        echo "{tensor to list a}"
+        echo "{tensor to list r_(0,)}"
+        echo "{tensor to list t}"
+        last = rounds (tensor from list [1, 2, 3, 4, 5, 6, 7, 8]) 99
+        echo "{tensor to list last_(1,)}"
+        x = tensor from list [1.5, 2.5, 3.5, 4.5]
+        y = scaled x
+        echo "{tensor to list y_(0,)}"
+        echo "{tensor to list x}"

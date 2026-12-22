@@ -9,6 +9,7 @@
 ; result outside 63 bits is a boxed Int. Comparisons give True / False.
 ; ============================================================
 
+declare i1 @rg_t_equal(i64, i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
@@ -25,7 +26,6 @@ declare void @rg_vretain(i64)
 declare i64 @rg_vlen(i64)
 declare i64 @rg_vrc(i64)
 declare void @rg_vset_len(i64, i64)
-declare i64 @rg_vec_item(i64, i64)
 declare i64 @rg_parts_n(i64)
 declare i64 @rg_repr_ctor_tag()
 declare i64 @rg_repr_tuple_tag()
@@ -179,6 +179,54 @@ reals:
 
 ; ── Equality and order ───────────────────────────────────────
 
+; Whether texts a and b are the same bytes.
+define i1 @rg_text_equal(i64 %a, i64 %b) {
+entry:
+  %la = call i64 @rg_slen(i64 %a)
+  %lb = call i64 @rg_slen(i64 %b)
+  %leq = icmp eq i64 %la, %lb
+  br i1 %leq, label %bytes, label %no
+bytes:
+  %da = call i64 @rg_str_data(i64 %a)
+  %db = call i64 @rg_str_data(i64 %b)
+  %r = call i1 @rg_bytes_eq(i64 %da, i64 %db, i64 %la)
+  ret i1 %r
+no:
+  ret i1 false
+}
+
+; The order of texts a and b by their bytes, then by length: negative, 0 or positive.
+define i64 @rg_text_compare(i64 %a, i64 %b) {
+entry:
+  %la = call i64 @rg_slen(i64 %a)
+  %lb = call i64 @rg_slen(i64 %b)
+  %da = call i64 @rg_str_data(i64 %a)
+  %db = call i64 @rg_str_data(i64 %b)
+  %short = icmp slt i64 %la, %lb
+  %m = select i1 %short, i64 %la, i64 %lb
+  br label %sloop
+sloop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %snext ]
+  %smore = icmp slt i64 %i, %m
+  br i1 %smore, label %sbody, label %slen
+sbody:
+  %pa = add i64 %da, %i
+  %pb = add i64 %db, %i
+  %ca = call i64 @rg_ldb(i64 %pa)
+  %cb = call i64 @rg_ldb(i64 %pb)
+  %d = sub i64 %ca, %cb
+  %dz = icmp eq i64 %d, 0
+  br i1 %dz, label %snext, label %sdiff
+snext:
+  %i1 = add i64 %i, 1
+  br label %sloop
+sdiff:
+  ret i64 %d
+slen:
+  %ld = sub i64 %la, %lb
+  ret i64 %ld
+}
+
 ; Structural equality of two values (both left alone).
 define i1 @rg_equal(i64 %a, i64 %b) {
 entry:
@@ -216,14 +264,7 @@ num:
   %neq = and i1 %weq, %peq
   ret i1 %neq
 str:
-  %la = call i64 @rg_slen(i64 %a)
-  %lb = call i64 @rg_slen(i64 %b)
-  %leq = icmp eq i64 %la, %lb
-  br i1 %leq, label %sbytes, label %no
-sbytes:
-  %da = call i64 @rg_str_data(i64 %a)
-  %db = call i64 @rg_str_data(i64 %b)
-  %r = call i1 @rg_bytes_eq(i64 %da, i64 %db, i64 %la)
+  %r = call i1 @rg_text_equal(i64 %a, i64 %b)
   ret i1 %r
 list:
   %na = call i64 @rg_llen(i64 %a)
@@ -256,14 +297,7 @@ afields:
   %r3 = call i1 @rg_parts_equal(i64 %a, i64 %b)
   ret i1 %r3
 tensor:
-  %sha = call i64 @rg_w1(i64 %a)
-  %shb = call i64 @rg_w1(i64 %b)
-  %s_eq = call i1 @rg_words_equal(i64 %sha, i64 %shb)
-  br i1 %s_eq, label %tdata, label %no
-tdata:
-  %dha = call i64 @rg_w2(i64 %a)
-  %dhb = call i64 @rg_w2(i64 %b)
-  %r4 = call i1 @rg_words_equal(i64 %dha, i64 %dhb)
+  %r4 = call i1 @rg_t_equal(i64 %a, i64 %b)
   ret i1 %r4
 yes:
   ret i1 true
@@ -290,31 +324,6 @@ body:
   %va = call i64 @rg_part(i64 %a, i64 %i)
   %vb = call i64 @rg_part(i64 %b, i64 %i)
   %e = call i1 @rg_equal(i64 %va, i64 %vb)
-  br i1 %e, label %next, label %no
-next:
-  %i1 = add i64 %i, 1
-  br label %loop
-yes:
-  ret i1 true
-no:
-  ret i1 false
-}
-
-; Two raw word vectors with equal words.
-define i1 @rg_words_equal(i64 %ha, i64 %hb) {
-entry:
-  %na = call i64 @rg_vlen(i64 %ha)
-  %nb = call i64 @rg_vlen(i64 %hb)
-  %eqn = icmp eq i64 %na, %nb
-  br i1 %eqn, label %loop, label %no
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %more = icmp slt i64 %i, %na
-  br i1 %more, label %body, label %yes
-body:
-  %va = call i64 @rg_vec_item(i64 %ha, i64 %i)
-  %vb = call i64 @rg_vec_item(i64 %hb, i64 %i)
-  %e = icmp eq i64 %va, %vb
   br i1 %e, label %next, label %no
 next:
   %i1 = add i64 %i, 1
@@ -390,33 +399,8 @@ strs:
   %ss = and i1 %sa, %sb
   br i1 %ss, label %str, label %lists
 str:
-  %la = call i64 @rg_slen(i64 %a)
-  %lb = call i64 @rg_slen(i64 %b)
-  %da = call i64 @rg_str_data(i64 %a)
-  %db = call i64 @rg_str_data(i64 %b)
-  %short = icmp slt i64 %la, %lb
-  %m = select i1 %short, i64 %la, i64 %lb
-  br label %sloop
-sloop:
-  %i = phi i64 [ 0, %str ], [ %i1, %snext ]
-  %smore = icmp slt i64 %i, %m
-  br i1 %smore, label %sbody, label %slen
-sbody:
-  %pa = add i64 %da, %i
-  %pb = add i64 %db, %i
-  %ca = call i64 @rg_ldb(i64 %pa)
-  %cb = call i64 @rg_ldb(i64 %pb)
-  %d = sub i64 %ca, %cb
-  %dz = icmp eq i64 %d, 0
-  br i1 %dz, label %snext, label %sdiff
-snext:
-  %i1 = add i64 %i, 1
-  br label %sloop
-sdiff:
-  ret i64 %d
-slen:
-  %ld = sub i64 %la, %lb
-  ret i64 %ld
+  %to = call i64 @rg_text_compare(i64 %a, i64 %b)
+  ret i64 %to
 lists:
   %qa = call i1 @rg_has_tag(i64 %a, i64 2)
   %qb = call i1 @rg_has_tag(i64 %b, i64 2)

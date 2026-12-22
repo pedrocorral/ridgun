@@ -85,11 +85,9 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 |---|---|---|---|
 | `int tag shift` | repr.ridgun | 31 | The places the value of an Int is moved up by in its word: the word shifted down by them, with its sign, is the value. |
 | `number bits offset` | repr.ridgun | 192 | — |
-| `tensor axes offset` | repr.ridgun | 210 | A numeric tensor (core/tensor.ll): the address of the vector of its axes at `tensor axes offset`, of the vector of its data at `tensor data offset`; the kind of its elements in the bits of its header from `alternative shift`. The `packed kinds` kinds from `packed kind first` pack their elements (1, 2 or 4 bytes): the first word of the data holds the number of axes in its low bits (`packed rank mask`), the size of each axis follows a word each, then the elements. Any other kind holds a word for each element, and the sizes of its axes in their own vector. |
-| `tensor data offset` | repr.ridgun | 213 | The offset of the address of the vector of the data of a numeric tensor. |
-| `packed kind first` | repr.ridgun | 216 | The first kind of tensor that packs its elements (1 byte). |
-| `packed kinds` | repr.ridgun | 219 | How many kinds pack their elements: 1, 2 and 4 bytes. |
-| `packed rank mask` | repr.ridgun | 222 | The bits of the first word of packed data that hold the number of axes. |
+| `tensor data offset` | repr.ridgun | 208 | The offset of the address of the vector of the data of a numeric tensor. |
+| `tensor sizes offset` | 211 | — |  |
+| `parts mask` | 215 | The number of parts a header holds, once it is moved down by `parts shift`. |  |
 
 ## The place of the value of an Int in its word
 

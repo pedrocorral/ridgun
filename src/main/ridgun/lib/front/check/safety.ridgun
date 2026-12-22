@@ -152,7 +152,7 @@ fn :: captured said Safety FlowEnv TExpr => String
 -- A call as it is written: the words of its declaration, or the word of a form of the language.
 fn :: call said Safety Sym => String
       call said sf s =  (decl at (sf_rows sf) s) ->
-        | Some (Decl _ [] _ _ _ _ _ (WrittenRow b) _) => bi_name b
+        | Some (Decl _ [] _ _ _ _ _ (WrittenRow b) _) => row spelled b
         | otherwise => str join (slot words (words of sym (sf_rows sf) s) []) " "
 
 fn :: local name Safety FlowEnv Int => String

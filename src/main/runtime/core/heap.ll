@@ -64,6 +64,7 @@ declare ptr @rg_rec_newest(i64)
 declare ptr @rg_rec_remote_bytes(i64)
 declare ptr @rg_rec_unneeded(i64)
 declare ptr @rg_rec_unneeded_lately(i64)
+declare ptr @rg_rec_waited(i64)
 declare ptr @rg_rec_period_ends(i64)
 declare ptr @rg_rec_rested(i64)
 declare ptr @rg_rec_run_tail(i64)
@@ -156,8 +157,10 @@ define i64 @rg_heap_grace_ns() alwaysinline {
 }
 
 ; ── Periods ──────────────────────────────────────────────────
-; A PERIOD of a slot ends when it has asked for as many bytes as it held when the period began: long
-; enough for every region in use to be used, whatever the size of the program. A region free from the
+; A PERIOD of a slot ends when it has asked for as many bytes as it held when the period began, or
+; when its waits since then add up to the grace: long enough for every region in use to be used,
+; whatever the size of the program, and no longer for a thread that gets a small piece of work now and
+; then, whose bytes would take hours to reach a peak. A region free from the
 ; beginning of a period to its end is not needed and goes back (point 3). Two periods run at once, one
 ; half a period behind the other, so a region stays at most one period and a half after its last use;
 ; with one, a region used just after a period began would stay for nearly two.
@@ -204,6 +207,8 @@ define internal void @rg_period_begins(i64 %s, i64 %n) {
   %up = call ptr @rg_rec_unneeded(i64 %s)
   store i64 %younger, ptr %up, align 8
   store i64 %newest, ptr %yp, align 8
+  %wp = call ptr @rg_rec_waited(i64 %s)
+  store i64 0, ptr %wp, align 8
   ret void
 }
 
@@ -212,13 +217,39 @@ define internal void @rg_period_begins(i64 %s, i64 %n) {
 define internal i64 @rg_period_over(i64 %s, i64 %n) noinline {
   %lp = call ptr @rg_rec_period_left(i64 %s)
   call void @rg_word_add(ptr %lp, i64 %n)
+  call void @rg_period_closes(i64 %s, i64 %n)
+  %r = call i64 @rg_alloc(i64 %n)
+  ret i64 %r
+}
+
+; A period of slot s ends and the next begins, with room for a request of n bytes.
+define internal void @rg_period_closes(i64 %s, i64 %n) {
   call void @rg_remote_take(i64 %s)
   %chunk = call i64 @rg_heap_chunk()
   call void @rg_others_seen(i64 %s, i64 %chunk)
   call void @rg_heap_trim(i64 %s, i64 %chunk, i1 true)
   call void @rg_period_begins(i64 %s, i64 %n)
-  %r = call i64 @rg_alloc(i64 %n)
-  ret i64 %r
+  ret void
+}
+
+; The thread has waited ns nanoseconds and has work again. The waits of half a period, as its bytes
+; are, are half the grace; at their end no block waits in a ring, where it would hold its run.
+define void @rg_heap_waited(i64 %ns) {
+entry:
+  %s = call i64 @rg_slot()
+  %wp = call ptr @rg_rec_waited(i64 %s)
+  call void @rg_word_add(ptr %wp, i64 %ns)
+  %w = load i64, ptr %wp, align 8
+  %grace = call i64 @rg_heap_grace_ns()
+  %half = lshr i64 %grace, 1
+  %over = icmp sge i64 %w, %half
+  br i1 %over, label %close, label %done
+close:
+  call void @rg_rings_flush(i64 %s)
+  call void @rg_period_closes(i64 %s, i64 0)
+  br label %done
+done:
+  ret void
 }
 
 ; The size of a region of class c (18 to 46).

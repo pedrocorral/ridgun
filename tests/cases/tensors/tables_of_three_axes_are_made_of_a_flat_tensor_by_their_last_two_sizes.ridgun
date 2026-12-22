@@ -1,0 +1,31 @@
+-- @tests TS-COMP-034
+-- aspect: neighbours
+-- case: rows of two axes: a tensor of 12 elements given where the type writes n * 2 * 3 has 2 of them, its elements in their order; an empty tensor has none; a table that has the axes already is given as it is, and one table equals another made apart with the same elements
+-- source: tests/cases/tensors
+-- expect-output:
+--   12 [10, 11, 12] 2
+--   0
+--   True False
+
+fn :: corner Tensor[Int * n * 2 * 3] => Int
+      corner t =  t_(1, 1, 2)
+
+fn :: plane Tensor[Int * n * 2 * 3] => Tensor[Int * 3]
+      plane t =  t_(1, 1,)
+
+fn :: count Tensor[Int * n * 2 * 3] => Int
+      count t =
+        s_i = t_(i, 0, 0)
+        list len (tensor to list s)
+
+fn :: same Tensor[Int * n * 3] => Tensor[Int * n * 3]
+      same t =  t
+
+fn :: main => ()
+      main =
+        t = tensor from list [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        echo "{corner t} {tensor to list (plane t)} {count t}"
+        echo (count (tensor from list (list drop [1] 1)))
+        a = same t
+        b = same (same (tensor from list [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))
+        echo "{a == b} {t == a}"

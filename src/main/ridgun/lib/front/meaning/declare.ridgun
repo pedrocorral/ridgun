@@ -12,6 +12,7 @@ import common.span
 import common.map
 import common.diag
 import common.names
+import common.compose
 import common.builtins
 import front.read.surface
 import front.read.lexer
@@ -40,7 +41,7 @@ fn :: written builtin Written => Maybe Builtin
         | WrittenModule => Nothing
         | WrittenAlias _ => Nothing
 
--- The name of the row a declaration is written by, when it is one.
+-- The name of the row a declaration is of, when it is of one.
 fn :: written name Written => Maybe String
       written name w =  (written builtin w) ->
         | Some b => Some (bi_name b)
@@ -56,10 +57,12 @@ fn :: decl kind is Rows Sym SymKind => Bool
         | Some d => (decl_kind d) == k
         | Nothing => False
 
--- The name of the row a symbol is declared by, when it is one.
+-- How a program writes the row a symbol is declared by, when it is of one.
 fn :: row word Rows Sym => Maybe String
       row word r s =  (decl at r s) ->
-        | Some d => written name (decl_written d)
+        | Some d => (written builtin (decl_written d)) ->
+          | Some b => Some (row spelled b)
+          | Nothing => Nothing
         | Nothing => Nothing
 
 -- The owner of a constructor or a field: a type of the table; the type `expand type` names, found
@@ -549,6 +552,7 @@ fn :: registry decl Rows Int Builtin => Rows
         | NameThen ts => registry fn row r k b ((slots of words (list reverse (ident words list (bi_name b))) []) :: (operand holes (list len ts) []))
         | Pieces ps => registry fn row r k b (ps map (p => piece slot p))
         | Unnamed _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
+        | OperatorRow _ _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
 
 -- The key of a row a text with code is built of: of a kind no declaration of a source has.
 fn :: form row key FormRow => String
@@ -620,6 +624,14 @@ fn :: operator slots Operator => Maybe [Slot]
         | not (is call (op_join o)) => Nothing
         | op_join o == JoinPrefix => Some [Word (op_spelling o), Hole]
         | otherwise => Some [Hole, Word (op_spelling o), Hole]
+
+-- The symbol an operator is read by, and the symbol of each of its rows (`rows over`, common/builtins).
+fn :: rows of operator Rows Operator => Maybe (Sym, [Sym])
+      rows of operator r o =  (operator slots o) ->
+        | Some slots => (decl keyed r (declared key "f" (Sym 0) slots)) ->
+          | Some s => Some (s, (rows over o) fold (acc b => acc :: (maybe list (decl keyed r (form key (bi_name b))))) [])
+          | Nothing => Nothing
+        | Nothing => Nothing
 
 -- Whether a template is an operator's: one word, the spelling of an operator, placed as the template
 -- of that operator places it. The built-in `_ + _` is, and so is an overload `op :: Vec + Vec`;

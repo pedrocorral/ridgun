@@ -201,26 +201,19 @@ fn :: list vector offset => Int
 fn :: list start offset => Int
       list start offset =  2 * word bytes
 
--- A numeric tensor (core/tensor.ll): the address of the vector of its axes at `tensor axes offset`,
--- of the vector of its data at `tensor data offset`; the kind of its elements in the bits of its
--- header from `alternative shift`. The `packed kinds` kinds from `packed kind first` pack their
--- elements (1, 2 or 4 bytes): the first word of the data holds the number of axes in its low bits
--- (`packed rank mask`), the size of each axis follows a word each, then the elements. Any other kind
--- holds a word for each element, and the sizes of its axes in their own vector.
-fn :: tensor axes offset => Int
-      tensor axes offset =  word bytes
-
+-- A numeric tensor (core/tensor.ll): the address of its data at `tensor data offset`, the size of each
+-- of its axes a word each from `tensor sizes offset`, as many as its header has parts; the kind of its
+-- elements in the bits of its header from `alternative shift`. The data is a counted block of its own,
+-- its elements side by side from the address, each as wide as its kind; several tensors may hold it.
 fn :: tensor data offset => Int
-      tensor data offset =  2 * word bytes
+      tensor data offset =  word bytes
 
-fn :: packed kind first => Int
-      packed kind first =  3
+fn :: tensor sizes offset => Int
+      tensor sizes offset =  2 * word bytes
 
-fn :: packed kinds => Int
-      packed kinds =  3
-
-fn :: packed rank mask => Int
-      packed rank mask =  (word bit 32) - 1
+-- The number of parts a header holds, once it is moved down by `parts shift`.
+fn :: parts mask => Int
+      parts mask =  (word bit (mutable shift - parts shift)) - 1
 
 fn :: vector items offset => Int
       vector items offset =  word bytes
