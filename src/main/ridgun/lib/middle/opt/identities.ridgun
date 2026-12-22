@@ -5,7 +5,9 @@
 -- one jump reaches is its code at that jump; a part of a value built in view is the atom it was
 -- built with; a choice on a value built in view is its arm; a function value built in view and
 -- given all its arguments is a call; a value built from all the parts of a value, in order, by the
--- constructor it is known to have, is that value; a row carried out by an operation of words, given
+-- constructor it is known to have, is that value, and so is a tuple of all the parts of a tuple and a
+-- list of the first item and the rest of a list; a list made only to be joined to another is not made:
+-- its items are put on the other (`ListGrown`); a row carried out by an operation of words, given
 -- whole numbers, is the number it gives when that number is a word; two tensors asked whether they
 -- are apart (`Apart`) that are one atom are not; the lanes of a group read back
 -- from the tensor made of them are those lanes; a value nobody reads, made by an operation that
@@ -32,14 +34,14 @@ import middle.opt.callgraph
 -- number of jumps to each label (counted once for each round, in one walk), how each variable
 -- bound so far is held, the variables a statement of the function may change or share
 -- (`changed places`), and the truth value of each comparison the build knows (`compared`, and an
--- `Apart` of one atom twice).
-type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_truth: KeyMap Int [(MPlace, Bool)]
+-- `Apart` of one atom twice), and the lists one statement alone reads, to join them to another.
+type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, PartShape, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_truth: KeyMap Int [(MPlace, Bool)], iv_joined: Places
 
 fn :: simplified program MProgram (Sym => Int) => MProgram
       simplified program p arity =  (fns of p) fold (q f => with fn q (simplify function p arity f)) (MProgram MapEmpty 0 MapEmpty (mp_roots p))
 
 fn :: simplify function MProgram (Sym => Int) MFn => MFn
-      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) MapEmpty) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
+      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) MapEmpty (lists joined once (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
 
 -- A parameter of a join or a copy bound to the atom given for it.
 fn :: param let MBody ((MPlace, MType), MAtom) => MBody
@@ -109,10 +111,15 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | Make s xs => (rebuilt from iv arity s xs) ->
           | Some x => atom placed p arity iv q t (Var x) rest
           | Nothing => Let q t r (known values p arity ((iv with iv_made = put at place (iv_made iv) q r) with iv_ctor = put at place (iv_ctor iv) q s) rest)
-        | MakeTuple _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | MakeTuple xs => (tuple rebuilt iv xs) ->
+          | Some x => atom placed p arity iv q t (Var x) rest
+          | Nothing => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
         | Closure _ _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
         | PartOf _ _ _ _ => Let q t r (known values p arity iv rest)
         | Call c xs => last call q t c xs (known values p arity iv rest)
+        | Prim (RowOp k _) _ and (row list k) != Nothing => list let p arity iv q t (lists written iv k r) rest
+        | Prim (ListGrown e tk) (l:xs) => list let p arity iv q t (list put iv e tk l xs) rest
+        | Prim (ListGrown _ _) [] => Let q t r (known values p arity iv rest)
         | Prim (RowOp k _) xs => (folded k xs, region known iv k xs, compared iv k xs) ->
           | (Some n, _, _) => atom placed p arity iv q t (Num n) rest
           | (Nothing, Some a, _) => atom placed p arity iv q t a rest
@@ -121,7 +128,7 @@ fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | Prim (FeaturesHeld _) _ => Let q t r (known values p arity iv rest)
         | Prim Apart (a:b:[]) and (a == b) => Let q t r (known values p arity (iv with iv_truth = put at place (iv_truth iv) q False) rest)
         | Prim Apart _ => Let q t r (known values p arity iv rest)
-        | MakeList _ => Let q t r (known values p arity iv rest)
+        | MakeList _ => list let p arity iv q t r rest
         | SetPart _ _ _ => Let q t r (known values p arity iv rest)
         | TensorRead _ _ _ => Let q t r (known values p arity iv rest)
         | TensorWrite _ _ _ _ => Let q t r (known values p arity iv rest)
@@ -199,6 +206,7 @@ fn :: folded Int [MAtom] => Maybe Int
           | CountRead _ => Nothing
           | InBytes _ => Nothing
           | OnRegion _ => Nothing
+          | OnLists _ => Nothing
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing
 
@@ -248,12 +256,12 @@ fn :: atoms given InView [MPlace] [MAtom] => InView
       atoms given iv (q:qs) (a:xs) =  atoms given (iv with iv_atom = put at place (iv_atom iv) q a) qs xs
       atoms given iv _ [] =  iv
 
--- A part of a constructor read is in view by the value and the number it was read from.
+-- A part read is in view by the value it was read from, the shape of that value and its number.
 fn :: part noted InView PartShape MPlace MPlace Int => InView
       part noted iv sh q x k =  sh ->
-        | InCtor _ _ => iv with iv_part = put at place (iv_part iv) q (x, k)
-        | InTuple _ => iv
-        | InList => iv
+        | InCtor _ _ => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
+        | InTuple _ => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
+        | InList => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
         | InTensor => iv
 
 -- Part k of a value built in view by a constructor or as a tuple: the atom it was built with.
@@ -276,7 +284,9 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
           | Call _ _ => Nothing
           | Prim _ _ => Nothing
           | Loop _ => Nothing
-          | MakeList _ => Nothing
+          | MakeList xs => (sh, xs) ->
+            | (InList, (a:_)) and k == 0 => Some a
+            | otherwise => Nothing
           | PartOf _ _ _ _ => Nothing
           | SetPart _ _ _ => Nothing
           | Closure _ _ => Nothing
@@ -315,7 +325,7 @@ fn :: takes all MProgram MName Int => Bool
 fn :: rebuilt from InView (Sym => Int) Sym [MAtom] => Maybe MPlace
       rebuilt from iv arity s xs =  (xs) ->
         | ((Var p0):_) => (found at place (iv_part iv) p0) ->
-          | Some (x, 0) and all parts of iv x xs 0 and list len xs == arity s and (found at place (iv_ctor iv) x) == Some s => Some x
+          | Some (x, _, 0) and all parts of iv x xs 0 and list len xs == arity s and (found at place (iv_ctor iv) x) == Some s => Some x
           | Some _ => Nothing
           | Nothing => Nothing
         | otherwise => Nothing
@@ -323,9 +333,112 @@ fn :: rebuilt from InView (Sym => Int) Sym [MAtom] => Maybe MPlace
 fn :: all parts of InView MPlace [MAtom] Int => Bool
       all parts of _ _ [] _ =  True
       all parts of iv x ((Var q):rest) j =
-        | (found at place (iv_part iv) q) == Some (x, j) => all parts of iv x rest (j + 1)
+        | is part iv q x j => all parts of iv x rest (j + 1)
         | otherwise => False
       all parts of _ _ _ _ =  False
+
+-- Whether q was read as part j of x.
+fn :: is part InView MPlace MPlace Int => Bool
+      is part iv q x j =  (found at place (iv_part iv) q) ->
+        | Some (y, _, i) => y == x and i == j
+        | Nothing => False
+
+-- A tuple of all the parts of one tuple, in order: that tuple. The shape a part was read from says
+-- of how many parts it is.
+fn :: tuple rebuilt InView [MAtom] => Maybe MPlace
+      tuple rebuilt iv xs =  (xs) ->
+        | ((Var p0):_) => (found at place (iv_part iv) p0) ->
+          | Some (x, (InTuple n), 0) and n == list len xs and all parts of iv x xs 0 => Some x
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- ── Lists put together (16 R6) ──
+-- A row on lists written with no list made only to be taken apart: two lists whose items are in view
+-- are one list of them; items in view before a list, or after it, are put on it (`ListGrown`); a
+-- list joined to one with no item is itself.
+fn :: lists written InView Int MRhs => MRhs
+      lists written iv k r =  (row list k, r) ->
+        | (Some ListsJoined, Prim (RowOp _ (ta:tb:[])) (a:b:[])) => (items in view iv a, items in view iv b) ->
+          | (Some xs, _) => list put iv AtFront tb b xs
+          | (Nothing, Some ys) => list put iv AtBack ta a ys
+          | (Nothing, Nothing) => r
+        | (Some ItemPut, Prim (RowOp _ (_:t:[])) (x:xs:[])) => list put iv AtFront t xs [x]
+        | otherwise => r
+
+-- The items of a list made in view that nothing but this join reads. A list read elsewhere too stays
+-- a list: its items written again at each reader would make a program grow with its readers, and a
+-- list joined to itself, line after line, double at each.
+fn :: items in view InView MAtom => Maybe [MAtom]
+      items in view iv a =  a ->
+        | Var x and places has (iv_joined iv) x => (found at place (iv_made iv) x) ->
+          | Some (MakeList xs) => Some xs
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The places read once in a body, as a list joined to another. The reads are those written, before
+-- any place is read as another, so a place another stands for, or a part given back, is read by the
+-- statement that says so and is none of these until the next round.
+fn :: lists joined once MBody => Places
+      lists joined once b =
+        reads = (m sites b (x => list reads x)) fold (acc qn => read weighed acc qn) MapEmpty
+        (m sites b (x => list reads x)) fold (acc qn => joined once added reads acc (first of pair qn)) places none
+
+fn :: read weighed (KeyMap Int [(MPlace, Int)]) (MPlace, Int) => KeyMap Int [(MPlace, Int)]
+      read weighed acc (q, n) =  (found at place acc q) ->
+        | Some m => put at place acc q (m + n)
+        | Nothing => put at place acc q n
+
+fn :: joined once added (KeyMap Int [(MPlace, Int)]) Places MPlace => Places
+      joined once added reads acc q =
+        | (found at place reads q) == Some 1 => places add acc q
+        | otherwise => acc
+
+-- The places a statement reads: 1 for a list it joins or puts items on, 2 for any other read.
+fn :: list reads MBody => [(MPlace, Int)]
+      list reads b =  b ->
+        | Let _ _ (Prim (RowOp k _) (x:y:[])) _ => (row list k) ->
+          | Some ListsJoined => (weighed read 1 x) :: (weighed read 1 y)
+          | Some ItemPut => (weighed read 2 x) :: (weighed read 1 y)
+          | Nothing => (weighed read 2 x) :: (weighed read 2 y)
+        | Let _ _ (Prim (ListGrown _ _) (l:xs)) _ => (weighed read 1 l) :: (flat (xs map (x => weighed read 2 x)))
+        | otherwise => flat ((site atoms b) map (x => weighed read 2 x))
+
+fn :: weighed read Int MAtom => [(MPlace, Int)]
+      weighed read n a =  a ->
+        | Var q => [(q, n)]
+        | otherwise => []
+
+-- Items xs put on list l, which the operation takes as t says: one list of all of them when those of
+-- l are in view.
+fn :: list put InView ListEnd CallTake MAtom [MAtom] => MRhs
+      list put iv e t l xs =  (items in view iv l, e, xs) ->
+        | (Some ys, AtFront, _) => MakeList (xs :: ys)
+        | (Some ys, AtBack, _) => MakeList (ys :: xs)
+        | (Nothing, AtBack, []) => Use l
+        | (Nothing, AtBack, _) => Prim (ListGrown AtBack t) ([l] :: xs)
+        | (Nothing, AtFront, _) => put again iv t l (list reverse xs)
+
+-- Items put before list l, the last one first: an item that was the first of the list l is the rest
+-- of gives that list back, for any number of items; the others are put on what that leaves.
+fn :: put again InView CallTake MAtom [MAtom] => MRhs
+      put again iv t l back =  (l, back) ->
+        | (_, []) => Use l
+        | (Var r, ((Var x):more)) => (rest of list iv r) ->
+          | Some v and is part iv x v 0 => put again iv t (Var v) more
+          | otherwise => Prim (ListGrown AtFront t) ([l] :: (list reverse back))
+        | otherwise => Prim (ListGrown AtFront t) ([l] :: (list reverse back))
+
+-- The list a place is the rest of, when it was read so on this path.
+fn :: rest of list InView MPlace => Maybe MPlace
+      rest of list iv r =  (found at place (iv_part iv) r) ->
+        | Some (v, InList, 1) => Some v
+        | otherwise => Nothing
+
+fn :: list let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
+      list let p arity iv q t r rest =  r ->
+        | Use a => atom placed p arity iv q t a rest
+        | MakeList _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | otherwise => Let q t r (known values p arity iv rest)
 
 -- A choice on a value whose constructor is known on this path, among cases that each test a
 -- constructor, is its arm; so is a choice on a truth value the build knows among cases that each
@@ -498,6 +611,7 @@ fn :: cannot act MRhs => Bool
         | Prim (RowOp k _) xs => row cannot act k or numbers scalar k xs
         | Prim (FeaturesHeld _) _ => True
         | Prim Apart _ => True
+        | Prim (ListGrown _ _) _ => True
         | SetPart _ _ _ => False
         | TensorRead _ _ _ => False
         | TensorWrite _ _ _ _ => False

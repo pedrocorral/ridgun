@@ -209,6 +209,8 @@ fn :: takes holder SoleEnv (MAtom, Position) => Bool
         | EntryTakes => True
         | ByMode m j => param owned (se_program env) (se_modes env) m j
         | RuntimeKeeps => True
+        | GivesRest => False
+        | LentFirst => False
         | OnlyRead => False
 
 -- The atoms an operation gives one holder more: that of an `Inc`, and those given to an entry of the
@@ -333,6 +335,8 @@ fn :: sole call fact SoleEnv Places (MAtom, Position) => [(MName, Int, Bool)]
         | EntryTakes => []
         | ByMode _ _ => []
         | RuntimeKeeps => []
+        | GivesRest => []
+        | LentFirst => []
         | OnlyRead => []
 
 fn :: sole atom Places MAtom => Bool

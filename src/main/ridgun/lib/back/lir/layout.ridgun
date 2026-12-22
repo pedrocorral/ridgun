@@ -765,6 +765,8 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Prim (FeaturesHeld m) _ => (feature words m (slot or next dst n), n + 1)
         | Prim Apart (a:b:[]) => (apart words (operand of ly fs a) (operand of ly fs b) (slot or next dst n), n + 1)
         | Prim Apart _ => ([Fault "a test of two tensors apart is not given two"], n)
+        | Prim (ListGrown e t) (l:xs) => grown words ly fs n e t l xs dst
+        | Prim (ListGrown _ _) [] => ([Fault "items are put on no list"], n)
         | Loop lp => loop words ly fs n lp dst
         | Make s xs => make words ly fs n s xs dst
         | MakeTuple xs => block words n (header word tuple heap tag (list len xs) 0) [] (tuple words (list len xs)) (k => tuple part offset k) (words of atoms ly fs xs) dst
@@ -1135,13 +1137,21 @@ fn :: parts let go LOperand Int Int => [LStmt]
 -- one holder, each other part loses its holder and the block is freed, or given to the value made
 -- next; with more, each part taken gets one more holder, the value loses one, and no block is given
 -- (0). `Asked` tests the count once. The shape gives the parts by number, so nothing loops at run
--- time; a list or a tensor gives up no block of parts, and the verifier stops at the fault.
+-- time. A list with one holder gives up its first item and is then the list after it (`RestTaken`);
+-- a tensor gives up no parts, and the verifier stops at the fault.
 fn :: unpack words LayEnv FnSlots Int Holders MAtom PartShape [Int] (Maybe Int) => [LStmt] Int
       unpack words ly fs n h x sh ks dst =  sh ->
         | InCtor k r => given up words (operand of ly fs x) n h k (j => ctor part offset j) (Fixed r) ks dst
         | InTuple k => given up words (operand of ly fs x) n h k (j => tuple part offset j) (Fixed AfterTest) ks dst
-        | InList => ([Fault "a list gives up its parts as a block"], n)
+        | InList => ([CallRt (entry number RestTaken) [operand of ly fs x, Imm (first given ks)] dst], n)
         | InTensor => ([Fault "a tensor gives up its parts as a block"], n)
+
+-- What `RestTaken` is told of the first item of the list: 1 when it was given to a place, 0 when
+-- nothing takes it and the entry lets it go.
+fn :: first given [Int] => Int
+      first given ks =
+        | list contains ks 0 => 1
+        | otherwise => 0
 
 fn :: given up words LOperand Int Holders Int (Int => Int) Hold [Int] (Maybe Int) => [LStmt] Int
       given up words v n h k at fixed ks dst =
@@ -2219,6 +2229,25 @@ fn :: row words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt]
           | Some o and given and list contains (real ops) o and list every kinds (t => t == Counted) => real words slow freed o ops m d
           | Some _ => lent before lends (entry words ly fs m e xs dst)
           | Nothing => lent before lends (entry words ly fs m e xs dst)
+
+-- Items put on a list, one entry for each: before it, the last item first, so the list has them in
+-- the order written; after it, in that order. The list given to the first call is lent when the code
+-- keeps its own holder; each call after takes the list the one before it gave.
+fn :: grown words LayEnv FnSlots Int ListEnd CallTake MAtom [MAtom] (Maybe Int) => [LStmt] Int
+      grown words ly fs n e t l xs dst =
+        lends, m = lent incs ly fs n (taken atoms [l] [t] OperandLent)
+        d = slot or next dst m
+        entry, items = (e) ->
+          | AtFront => (ItemBefore, list reverse xs)
+          | AtBack => (ItemAfter, xs)
+        puts = (with places items) map (jx => CallRt (entry number entry) [grown from (place index jx) (operand of ly fs l) d, operand of ly fs (place item jx)] (Some d))
+        (lends :: puts, m + 1)
+
+-- The list the j-th item is put on: the one given, then the one the call before left in slot d.
+fn :: grown from Int LOperand Int => LOperand
+      grown from j l d =
+        | j == 0 => l
+        | otherwise => FromSlot d
 
 -- The atoms a call takes as `c` says.
 fn :: taken atoms [MAtom] [CallTake] CallTake => [MAtom]

@@ -223,12 +223,12 @@ fn :: lanes checked => Int
 fn :: runtime exported => Int
       runtime exported =  (module sections rt module bytes) ->
         | SectionsGot ss => (runtime of ss) ->
-          | RuntimeGot wr => entries absent wr (((plain layout calls) map (c => entry_name (entry row c))) :: (((registry rows) filter (b => bi_carried b == ByEntry)) map (b => bi_name b)))
+          | RuntimeGot wr => absent entries wr (((plain layout calls) map (c => entry_name (entry row c))) :: (((registry rows) filter (b => bi_carried b == ByEntry)) map (b => bi_name b)))
           | RuntimeFault why => assert true False "the runtime of wasm32 is read: {why}"
         | SectionsFault why => assert true False "the module of the runtime of wasm32 is read: {why}"
 
-fn :: entries absent WasmRuntime [String] => Int
-      entries absent wr sought =
+fn :: absent entries WasmRuntime [String] => Int
+      absent entries wr sought =
         lacking = sought filter (n => (exported fn wr (entry symbol n)) == Nothing)
         assert true (lacking == []) "every entry of the layout and every row run by an entry is exported by the runtime of wasm32; not: {str join lacking ", "}"
 

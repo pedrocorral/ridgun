@@ -1,0 +1,57 @@
+-- @tests TS-COMP-011
+-- aspect: result, memory
+-- case: one list matched by patterns of two and three items in the arms of two choices, one inside the other: the parts are given up on one path and read from the list on another, and each path counts its own
+-- source: docs/compiler/optimiser.md, one place, one statement; FINDINGS E589
+-- expect-output:
+--   [(Some 12), (Some 8), (Some 7), Nothing]
+--   [(Some (Scal [4, 3] [] [])), Nothing, (Some (Scal [4] [(4, 6)] [])), (Some (Scal [] [] [3])), Nothing]
+
+type Atom = Var Int | Num Int | Text String
+
+fn :: row at Int [Atom] => Maybe Int
+      row at k xs =  (k, xs) ->
+        | (1, ((Var r):(Var c):[])) and c == 7 => Some (r + c)
+        | (2, ((Var r):(Var c):v:[])) and c == 7 => Some (r + (size of v))
+        | otherwise => (k, xs) ->
+          | (3, ((Var c):(Num 1):[])) and c == 7 => Some c
+          | otherwise => Nothing
+
+fn :: size of Atom => Int
+      size of (Var n) =  n
+      size of (Num n) =  n * 2
+      size of (Text s) =  str len s
+
+type Region = rs_at: Maybe Int, rs_kind: Int
+type Scal = sc_used: [Int], sc_writes: [(Int, Int)], sc_next: [Int]
+
+fn :: found [(Int, Region)] Int => Maybe Region
+      found [] _ =  Nothing
+      found ((k, r):rest) q =
+        | k == q => Some r
+        | otherwise => found rest q
+
+fn :: round row Scal [(Int, Region)] Int [Atom] => Maybe Scal
+      round row sc rows k xs =  (k, xs) ->
+        | (1, ((Var r):(Var c):[])) and c == 9 => (found rows r) ->
+          | Some rs => (rs_at rs, rs_kind rs) ->
+            | (Some at, 2) => Some (sc with sc_used = (sc_used sc) :: [r, at])
+            | otherwise => Nothing
+          | Nothing => Nothing
+        | (2, ((Var r):(Var c):v:[])) and c == 9 => (found rows r, arg v) ->
+          | (Some rs, Some x) and (rs_at rs) != Nothing => Some ((sc with sc_used = (sc_used sc) :: [r]) with sc_writes = (sc_writes sc) :: [(r, x)])
+          | otherwise => Nothing
+        | otherwise => (k, xs) ->
+          | (3, ((Var c):(Num 1):[])) and c == 9 => Some (sc with sc_next = (sc_next sc) :: [k])
+          | otherwise => Nothing
+
+fn :: arg Atom => Maybe Int
+      arg (Num n) =  Some n
+      arg (Var _) =  Nothing
+      arg (Text _) =  Nothing
+
+fn :: main => ()
+      main =
+        echo ([row at 1 [Var 5, Var 7], row at 2 [Var 5, Var 7, Text "abc"], row at 3 [Var 7, Num 1], row at 3 [Num 1]])
+        sc = Scal [] [] []
+        rows = [(4, Region (Some 3) 2), (5, Region Nothing 2)]
+        echo ([round row sc rows 1 [Var 4, Var 9], round row sc rows 1 [Var 5, Var 9], round row sc rows 2 [Var 4, Var 9, Num 6], round row sc rows 3 [Var 9, Num 1], round row sc rows 3 [Var 9]])

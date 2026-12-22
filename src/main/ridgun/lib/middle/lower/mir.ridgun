@@ -177,8 +177,12 @@ type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | Lan
 -- the words the start found, which never change (`FeaturesHeld`: one load, a mask and a compare,
 -- the choice of a version, 16 R18 and R9); or whether two tensors are apart, not one block (`Apart`:
 -- the two values compared once, before a loop joined from loops that read and write them, 06
--- Joining; known at build time of a block the body made, 16 R13).
-type PrimOp = RowOp Int [CallTake] | FeaturesHeld FeatureMask | Apart
+-- Joining; known at build time of a block the body made, 16 R13); or items put on the list that is
+-- its first operand, before its first item or after its last, in the order written (`ListGrown`, 16
+-- R6: a list of those items is not made), with how the operation takes the list.
+type PrimOp = RowOp Int [CallTake] | FeaturesHeld FeatureMask | Apart | ListGrown ListEnd CallTake
+
+type ListEnd = AtFront | AtBack
 
 -- How a call of a row takes an operand: it reads it (`OperandRead`), its entry takes the holder the
 -- code gives it (`OperandGiven`), or its entry takes a holder made where the entry is called while
@@ -1010,6 +1014,8 @@ fn :: rhs text (Sym => String) MRhs => String
         | Prim (RowOp k ts) xs => "prim{k}{reused text ts 0} [{atoms text xs}]"
         | Prim (FeaturesHeld m) _ => "features held {mask_word m} {mask_bits m}"
         | Prim Apart xs => "apart [{atoms text xs}]"
+        | Prim (ListGrown AtFront t) xs => "list front{reused text [t] 0} [{atoms text xs}]"
+        | Prim (ListGrown AtBack t) xs => "list back{reused text [t] 0} [{atoms text xs}]"
         | Loop lp => loop text lp
         | Make s xs => "make {name s} [{atoms text xs}]"
         | MakeTuple xs => "tuple [{atoms text xs}]"

@@ -135,6 +135,9 @@ fn :: l fault place LFn => Int
 fn :: small rounded => String
       small rounded =  lines ["fn :: grow Int [Int] => [Int]", "      grow i acc =", "        | i > 0 => grow (i - 1) ([i] :: acc)", "        | otherwise => acc", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (grow n [])"]
 
+fn :: small listed => String
+      small listed =  lines ["fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo [n, n]"]
+
 fn :: small fielded => String
       small fielded =  lines ["type Op = Op (Int => Int)", "", "fn :: run Op Int => Int", "      run (Op f) x =  f x", "", "fn :: ops Int => [Op]", "      ops n =  [Op (y => y + n), Op (y => y * n)]", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo ((ops n) map (o => run o 3))"]
 
@@ -323,8 +326,8 @@ fn :: main => ()
         e2 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: size of Counter => Int", "      size of c =  str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (size of c)"]) "a mut part read"
         e3 = clean "9" (lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]) "a loop laid"
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
-        e5 = shows "9" (small rounded) "fn grow _ _/checked/round (2 of 7, addresses p1 p5 p6) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of); here the round of the round as it is (16 R19)"
-        e6 = shows "9" (small rounded) "s0 = s4; s1 = s6; again b0" "the self call sets the parameters it changes straight from values that read no parameter, and starts again (tail words)"
+        e5 = shows "9" (small rounded) "fn grow _ _/checked/round (2 of 6, addresses p1 p5) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of); here the round of the round as it is (16 R19)"
+        e6 = shows "9" (small rounded) "s0 = s4; s1 = s5; again b0" "the self call sets the parameters it changes straight from values that read no parameter, and starts again (tail words)"
         e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (rt value_inc [s2]) else (); tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
         e9 = shows "9" (small readonce) "(s4 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
@@ -332,7 +335,7 @@ fn :: main => ()
         e11 = shows "9" (small rebuilt) "s4 = &pool2; s3 = s4; leave b1" "a constructor of no part is a block of the pool (make words)"
         e12 = shows "9" (small rebuilt) "pool2 = block 85899345924 name pool1" "the pool holds the block of a constructor of no part with its name (pooled)"
         e13 = shows "9" (small rebuilt) "[s3 + 8] := &pool3; [s3 + 16] := s0" "a constructor of parts is a block of its header, the address of its name and its parts (make words)"
-        e14 = shows "9" (small rounded) "s5 = rt list_new [1]; s2 = fixed [s5 + 8]; s2 = fixed [s2 + 8]; [s2 + 0] := s0" "a list made with its length, each element written in its vector (list words)"
+        e14 = shows "9" (small listed) "s2 = rt list_new [2]; s1 = fixed [s2 + 8]; s1 = fixed [s1 + 8]; [s1 + 0] := s0; [s1 + 8] := s0" "a list made with its length, each element written in its vector (list words)"
         e15 = shows "9" (small fielded) "s9 = fixed [s8 + 16]" "a part that cannot change is a word read where it lies (part words, hold of)"
         e16 = shows "9" (small opened) "s2 = and s3 1; if s2 == 0 (rt value_dec [s3]) else ()" "an Int lets a holder go through the entry only when it is a block (count words)"
         e17 = shows "9" (small opened) "s2 = rt block_new [2]; [s2 + 0] := 259; [s2 + 8] := s3; s0 = rt echo [s2]; rt block_free [s2]" "the operands an entry takes as the rest are one tuple, freed after the call (rest words)"

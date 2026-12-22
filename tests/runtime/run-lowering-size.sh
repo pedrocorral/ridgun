@@ -164,12 +164,27 @@ shape() {
   fi
 }
 
-shape "statements of a block" gen_block 1000 8000 2000
+# beside <file> <shape and its arguments>: the shape in a process of its own, what it says in the
+# file. Three run at a time: what is counted is the instructions and the memory of one compiler, which
+# the ones beside it do not change.
+beside() { lane=$1; shift; (shape "$@"; exit "$failed") > "$tmp/$lane.said" 2>&1 & }
+
+# said <file>...: what each lane said, in the order given; a lane with no word is a failure.
+said() {
+  for lane in "$@"; do
+    cat "$tmp/$lane.said"
+    if [ ! -s "$tmp/$lane.said" ] || grep -q "^FAIL" "$tmp/$lane.said"; then failed=1; fi
+  done
+}
+
+beside block "statements of a block" gen_block 1000 8000 2000
 # 12 000 and 24 000 fields. Up to 1.0.68 the second took 6.2 s against 1.6 s: the string pool
 # and the binds of the type checker copied their list for each name (docs/compiler/FINDINGS.md
 # B26).
-shape "record fields" gen_fields 12000 12000 3
-shape "calls of a block" gen_calls 800 3200 1282400
+beside fields "record fields" gen_fields 12000 12000 3
+beside calls "calls of a block" gen_calls 800 3200 1282400
+wait
+said block fields calls
 
 # The peak resident memory of the compiler in the build of the block of 1600 calls.
 calls_build() { cd "$tmp" && RIDGUN_NO_CACHE=1 exec $under "$ridgunc" build gen_calls1600.ridgun -o large3 --quiet; }
@@ -185,11 +200,13 @@ fi
 # In 1.1.68.32 and 1.1.68.33 the moves counted the arguments of a call again for every call around
 # it: a call nested 4000 deep lowered in 2205 ms against 602 ms for 2000 (66 and 58 ms with
 # 1.1.68.31), which a bound of 3 times plus 300 ms let pass at 1000 and 2000 (FINDINGS B38).
-shape "a chain of ::" gen_chain 2000 2000 4001
-shape "a call nested deep" gen_nest 2000 2000 4001
+beside chain "a chain of ::" gen_chain 2000 2000 4001
+beside nest "a call nested deep" gen_nest 2000 2000 4001
 # Up to 1.1.68.84 the count of a guard was its whole text, taken again at every guard around it:
 # a body of guards nested d deep cost d times its size (FINDINGS E119).
-shape "guards nested deep" gen_guards 20 30 201
+beside guards "guards nested deep" gen_guards 20 30 201
+wait
+said chain nest guards
 
 cat > "$tmp/branches.ridgun" <<'SHEND'
 fn :: g [Int] Int => Int

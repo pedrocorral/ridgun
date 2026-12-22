@@ -665,3 +665,4 @@ fn :: row body Int Builtin => Body
         | CountRead _ => BodyRow k
         | InBytes _ => BodyRow k
         | OnRegion _ => BodyRow k
+        | OnLists _ => BodyRow k

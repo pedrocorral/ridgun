@@ -57,7 +57,11 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take]
 -- as words copied between the bytes of a `Tensor[U8]` and a tensor of words of that width, in a byte
 -- order (`InBytes`, FR-COMP-031 point 12): the layout reads and writes the bytes, and the entry is
 -- called only where those words do not decide.
-type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind | InBytes BytesRow | OnRegion RegionRow
+type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind | InBytes BytesRow | OnRegion RegionRow | OnLists ListRow
+
+-- What a row does with lists, so that the build may write it without a list made only to be taken
+-- apart (16 R6): two lists joined, or an item put before a list.
+type ListRow = ListsJoined | ItemPut
 
 -- Words of a width in bytes, read from the bytes or written to them, the first byte the high one
 -- (`BigFirst`) or the low one.
@@ -512,6 +516,7 @@ fn :: carried scalar Carried => Maybe ScalarOp
         | CountRead _ => Nothing
         | InBytes _ => Nothing
         | OnRegion _ => Nothing
+        | OnLists _ => Nothing
 
 -- The fold registry row k is, when it is one.
 fn :: row reduce Int => Maybe ReduceOp
@@ -533,6 +538,7 @@ fn :: carried reduce Carried => Maybe ReduceOp
         | CountRead _ => Nothing
         | InBytes _ => Nothing
         | OnRegion _ => Nothing
+        | OnLists _ => Nothing
 
 -- The offset of the word of the record of the calling thread that registry row k reads, when it is
 -- carried so (`NoneInRecord`).
@@ -551,6 +557,7 @@ fn :: row record Int => Maybe Int
           | CountRead _ => Nothing
           | InBytes _ => Nothing
           | OnRegion _ => Nothing
+          | OnLists _ => Nothing
         | Nothing => Nothing
 
 -- The words registry row k copies between bytes and a tensor, when it is carried so (`InBytes`).
@@ -569,6 +576,7 @@ fn :: row bytes Int => Maybe BytesRow
           | ByLanes _ => Nothing
           | CountRead _ => Nothing
           | OnRegion _ => Nothing
+          | OnLists _ => Nothing
         | Nothing => Nothing
 
 -- What registry row k does with a region, when it is carried so (`OnRegion`).
@@ -587,6 +595,26 @@ fn :: row region Int => Maybe RegionRow
           | ByLanes _ => Nothing
           | CountRead _ => Nothing
           | InBytes _ => Nothing
+          | OnLists _ => Nothing
+        | Nothing => Nothing
+
+-- What registry row k does with lists, when it is carried so (`OnLists`).
+fn :: row list Int => Maybe ListRow
+      row list k =  (registry row k) ->
+        | Some b => (bi_carried b) ->
+          | OnLists r => Some r
+          | ByEntry => Nothing
+          | ByWords _ => Nothing
+          | MapsTensor _ => Nothing
+          | Folds _ => Nothing
+          | MakesTensor => Nothing
+          | ByLibrary _ => Nothing
+          | NoneInRecord _ => Nothing
+          | ByCopy => Nothing
+          | ByLanes _ => Nothing
+          | CountRead _ => Nothing
+          | InBytes _ => Nothing
+          | OnRegion _ => Nothing
         | Nothing => Nothing
 
 -- What registry row k counts in place, when it is carried so (`CountRead`).
@@ -596,6 +624,7 @@ fn :: row count Int => Maybe CountKind
           | CountRead c => Some c
           | InBytes _ => Nothing
           | OnRegion _ => Nothing
+          | OnLists _ => Nothing
           | ByEntry => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
@@ -624,6 +653,7 @@ fn :: row makes tensor Int => Bool
           | CountRead _ => False
           | InBytes _ => False
           | OnRegion _ => False
+          | OnLists _ => False
         | Nothing => False
 
 -- What registry row k is on lanes, when it is carried so (`ByLanes`).
@@ -646,6 +676,7 @@ fn :: carried lanes Carried => Maybe LaneRow
         | CountRead _ => Nothing
         | InBytes _ => Nothing
         | OnRegion _ => Nothing
+        | OnLists _ => Nothing
 
 -- Whether operand j of registry row k is a group, read by its elements, and not an immediate (a
 -- number at its place, `operand word`).
@@ -677,6 +708,7 @@ fn :: row copies Int => Bool
           | CountRead _ => False
           | InBytes _ => False
           | OnRegion _ => False
+          | OnLists _ => False
         | Nothing => False
 
 -- The calls of the runtime library that carry registry row k; none for a row its entry carries.
@@ -695,6 +727,7 @@ fn :: row library calls Int => [LibraryCall]
           | CountRead _ => []
           | InBytes _ => []
           | OnRegion _ => []
+          | OnLists _ => []
         | Nothing => []
 
 -- Every row of the table.
@@ -713,7 +746,7 @@ type ReduceOp = ReduceSum | ReduceMin | ReduceMax
 
 type OrderKind = OrderEq | OrderNe | OrderLt | OrderGt | OrderLe | OrderGe
 
-type Operator = op_spelling: String, op_written: OpWritten, op_level: Int, op_join: OpJoin, op_fast: Maybe ScalarOp, op_takes: [Take], op_types: [RowType]
+type Operator = op_spelling: String, op_written: OpWritten, op_level: Int, op_join: OpJoin, op_carried: Carried, op_takes: [Take], op_types: [RowType]
 
 -- The operators that are calls, each with a row of the registry. The pipe and `as` are forms of the
 -- language, not calls, and have none.
@@ -738,19 +771,14 @@ fn :: operator row Operator => Builtin
         pieces = (op_join o == JoinPrefix) ->
           | True => [word] :: operands
           | False => infix pieces word operands
-        Builtin (op_spelling o) (Pieces pieces) (op_types o) (scalar carried (op_fast o)) computes
+        Builtin (op_spelling o) (Pieces pieces) (op_types o) (op_carried o) computes
 
 fn :: infix pieces Piece [Piece] => [Piece]
       infix pieces w [] =  [w]
       infix pieces w (p:ps) =  [p, w] :: ps
 
-fn :: scalar carried (Maybe ScalarOp) => Carried
-      scalar carried f =  f ->
-        | Some o => ByWords o
-        | Nothing => ByEntry
-
 fn :: operators => [Operator]
-      operators =  [Operator "->" ByMark 0 JoinPipe Nothing [] [], Operator "and" ByWord 1 JoinLeft (Some SAnd) (borrows 2) ((same over [WBool, WInt]) :: (tensor over (element types))), Operator "or" ByWord 1 JoinLeft (Some SOr) (borrows 2) ((same over [WBool, WInt]) :: (tensor over (element types))), Operator "xor" ByWord 1 JoinLeft (Some SXor) (borrows 2) ((same over [WBool, WInt]) :: (tensor over (element types))), Operator "not" ByWord 2 JoinPrefix (Some SNot) (borrows 1) (one over [WBool, WInt]), Operator "==" ByMark 3 JoinNone (Some (SOrder OrderEq)) (borrows 2) [any two], Operator "!=" ByMark 3 JoinNone (Some (SOrder OrderNe)) (borrows 2) [any two], Operator ">" ByMark 3 JoinNone (Some (SOrder OrderGt)) (borrows 2) (ordered over [WInt, WReal, WChar, WString]), Operator "<" ByMark 3 JoinNone (Some (SOrder OrderLt)) (borrows 2) (ordered over [WInt, WReal, WChar, WString]), Operator ">=" ByMark 3 JoinNone (Some (SOrder OrderGe)) (borrows 2) (ordered over [WInt, WReal, WChar, WString]), Operator "<=" ByMark 3 JoinNone (Some (SOrder OrderLe)) (borrows 2) (ordered over [WInt, WReal, WChar, WString]), Operator "+" ByMark 4 JoinLeft (Some SAdd) [Reused, Borrowed] ((same over [WInt, WReal, WString]) :: (tensor over (numbers read))), Operator "-" ByMark 4 JoinLeft (Some SSub) (borrows 2) ((same over [WInt, WReal]) :: (tensor over (numbers read))), Operator "::" ByMark 4 JoinLeft Nothing [Reused, Reused] [WFun [WList (WVar "A"), WList (WVar "A")] (WList (WVar "A"))], Operator ":" ByMark 4 JoinRight Nothing [Borrowed, Reused] [WFun [WVar "A", WList (WVar "A")] (WList (WVar "A"))], Operator "*" ByMark 5 JoinLeft (Some SMul) (borrows 2) ((same over [WInt, WReal]) :: (tensor over (numbers read))), Operator "/" ByMark 5 JoinLeft (Some SDiv) (borrows 2) ((same over [WInt, WReal]) :: (tensor over (numbers read))), Operator "%" ByMark 5 JoinLeft (Some SRem) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "@" ByMark 5 JoinLeft Nothing (borrows 2) (contraction types (numbers read)), Operator "shl" ByWord 5 JoinLeft (Some SShl) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "shr" ByWord 5 JoinLeft (Some SShr) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "rotl" ByWord 5 JoinLeft (Some SRotl) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "rotr" ByWord 5 JoinLeft (Some SRotr) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "mulhi" ByWord 5 JoinLeft (Some SMulHi) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "clmul" ByWord 5 JoinLeft (Some SClMul) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "clmulhi" ByWord 5 JoinLeft (Some SClMulHi) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "as" ByWord 5 JoinTyped Nothing [] []]
+      operators =  [Operator "->" ByMark 0 JoinPipe ByEntry [] [], Operator "and" ByWord 1 JoinLeft (ByWords SAnd) (borrows 2) ((same over [WBool, WInt]) :: (tensor over (element types))), Operator "or" ByWord 1 JoinLeft (ByWords SOr) (borrows 2) ((same over [WBool, WInt]) :: (tensor over (element types))), Operator "xor" ByWord 1 JoinLeft (ByWords SXor) (borrows 2) ((same over [WBool, WInt]) :: (tensor over (element types))), Operator "not" ByWord 2 JoinPrefix (ByWords SNot) (borrows 1) (one over [WBool, WInt]), Operator "==" ByMark 3 JoinNone (ByWords (SOrder OrderEq)) (borrows 2) [any two], Operator "!=" ByMark 3 JoinNone (ByWords (SOrder OrderNe)) (borrows 2) [any two], Operator ">" ByMark 3 JoinNone (ByWords (SOrder OrderGt)) (borrows 2) (ordered over [WInt, WReal, WChar, WString]), Operator "<" ByMark 3 JoinNone (ByWords (SOrder OrderLt)) (borrows 2) (ordered over [WInt, WReal, WChar, WString]), Operator ">=" ByMark 3 JoinNone (ByWords (SOrder OrderGe)) (borrows 2) (ordered over [WInt, WReal, WChar, WString]), Operator "<=" ByMark 3 JoinNone (ByWords (SOrder OrderLe)) (borrows 2) (ordered over [WInt, WReal, WChar, WString]), Operator "+" ByMark 4 JoinLeft (ByWords SAdd) [Reused, Borrowed] ((same over [WInt, WReal, WString]) :: (tensor over (numbers read))), Operator "-" ByMark 4 JoinLeft (ByWords SSub) (borrows 2) ((same over [WInt, WReal]) :: (tensor over (numbers read))), Operator "::" ByMark 4 JoinLeft (OnLists ListsJoined) [Reused, Reused] [WFun [WList (WVar "A"), WList (WVar "A")] (WList (WVar "A"))], Operator ":" ByMark 4 JoinRight (OnLists ItemPut) [Borrowed, Reused] [WFun [WVar "A", WList (WVar "A")] (WList (WVar "A"))], Operator "*" ByMark 5 JoinLeft (ByWords SMul) (borrows 2) ((same over [WInt, WReal]) :: (tensor over (numbers read))), Operator "/" ByMark 5 JoinLeft (ByWords SDiv) (borrows 2) ((same over [WInt, WReal]) :: (tensor over (numbers read))), Operator "%" ByMark 5 JoinLeft (ByWords SRem) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "@" ByMark 5 JoinLeft ByEntry (borrows 2) (contraction types (numbers read)), Operator "shl" ByWord 5 JoinLeft (ByWords SShl) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "shr" ByWord 5 JoinLeft (ByWords SShr) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "rotl" ByWord 5 JoinLeft (ByWords SRotl) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "rotr" ByWord 5 JoinLeft (ByWords SRotr) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "mulhi" ByWord 5 JoinLeft (ByWords SMulHi) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "clmul" ByWord 5 JoinLeft (ByWords SClMul) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "clmulhi" ByWord 5 JoinLeft (ByWords SClMulHi) (borrows 2) ((same over [WInt]) :: (tensor over (element types))), Operator "as" ByWord 5 JoinTyped ByEntry [] []]
 
 -- The types of the operators (FR-COMP-030, FR-COMP-031), in the row of each: a type for each kind of
 -- operands it takes, as the registry writes the type of a built-in. Stage 5 chooses

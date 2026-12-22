@@ -1,0 +1,55 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: lists written before and after another (`[a, b] :: xs`, `xs :: [a, b]`, `x : xs`), put again from their own parts, joined to themselves and with no item, give the items in the order written, and every list held elsewhere stays as it was
+-- source: docs/compiler/optimiser.md, lists put together; FINDINGS E586, E587
+-- expect-output:
+--   [1, 2, 3, 2, 3, 4, 3, 4, 5]
+--   [a, 2, x, 1, x]
+--   [7, 8, 9] [7, 8, 9] [4]
+--   ((1, 2, 3), (1, 2))
+--   [1, 2, 1, 2, 1, 2, 1, 2, 5, 1, 2, 1, 2, 1, 2, 1, 2]
+--   [[7, 8, 9], [7, 8, 9], [1]] [7, 8, 9]
+--   [1, 7, 8, 9] [2] [7, 8, 9]
+--   [7, 8, 9] [1, 2, 3, 4] [1, 7, 8, 9, 2] [7, 8, 9]
+--   [a, b, c]
+
+fn :: spun Int [Int] => [Int]
+      spun 0 acc =  acc
+      spun n acc =  spun (n - 1) ([n, n + 1, n + 2] :: acc)
+
+fn :: ended Int [String] => [String]
+      ended 0 acc =  acc
+      ended n acc =  ended (n - 1) (acc :: ["{n}", "x"])
+
+fn :: again [Int] => [Int]
+      again (x:y:xs) =  [x, y] :: xs
+      again xs =  xs
+
+fn :: swapped (Int, Int, Int) => ((Int, Int, Int), (Int, Int))
+      swapped (a, b, c) =  ((a, b, c), (a, b))
+
+fn :: doubled [Int] => [Int]
+      doubled a =
+        b = [1, 2]
+        c = b :: b
+        d = c :: c
+        (d :: a) :: d
+
+fn :: nested [[Int]] [Int] => [[Int]]
+      nested ls l =  [l, l] :: ls
+
+fn :: put on Int [Int] => [Int]
+      put on x xs =  x : xs
+
+fn :: main => ()
+      main =
+        echo (spun 3 [])
+        echo (ended 2 ["a"])
+        ls = [7, 8, 9]
+        echo "{again ls} {ls} {again [4]}"
+        echo (swapped (1, 2, 3))
+        echo (doubled [5])
+        echo "{nested [[1]] ls} {ls}"
+        echo "{put on 1 ls} {put on 2 []} {ls}"
+        echo "{([] :: ls) :: []} {[1] :: [2] :: [3, 4]} {[1] :: ls :: [2]} {ls}"
+        echo (["a"] :: (["b"] :: ["c"]))

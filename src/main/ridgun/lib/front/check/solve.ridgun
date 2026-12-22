@@ -51,7 +51,7 @@ fn :: forked Known Solve Constraint Meta Type Fork => Solve
         | meta find (sv_chosen s) p != Nothing => s
         | meta find (sv_meant s) p != Nothing => s
         | otherwise => (find s t) ->
-          | TMeta _ => waits on s c [t] (fork unknown f) p
+          | TMeta _ => waits on s c [t] (_ => fork unknown f) p
           | TTensor ts el ds => fork tensor s c p f ts el ds
           | TError => errors through s (fork result f)
           | TCon _ _ => fork other kn s c p f
@@ -162,7 +162,7 @@ fn :: map gives Solve Constraint Meta MapForm Sym [Dim] Type => Solve
         res = mf_res mf
         (find s (mf_gives mf), mf_result mf) ->
           | (_, FoldedFrom k) => equate (equate (map chosen s p mf) p (mf_gives mf) (list nth or (mf_args mf) k TError) AsResult) p res (mf_gives mf) AsResult
-          | (TMeta _, _) => waits on s c [mf_gives mf] "what the function of a map gives is not known" p
+          | (TMeta _, _) => waits on s c [mf_gives mf] (_ => "what the function of a map gives is not known") p
           | (TError, _) => errors through (map chosen s p mf) res
           | (TTensor _ e rd, IntoNew) => equate (map chosen s p mf) p res (TTensor ts e (outer :: rd)) AsResult
           | (r, IntoNew) => equate (map chosen s p mf) p res (TTensor ts r outer) AsResult
@@ -185,7 +185,7 @@ fn :: narrow Known Solve Constraint Meta [Candidate] [Meta] [Type] Type Fit => S
         | otherwise => (cs filter (x => fits kn s x args res fit)) ->
           | [] => waits on operands s c p cs args res
           | (one:[]) => listed elements kn (chosen as s p one argps args res fit) p one args res
-          | many => waits on s c ([res] :: args) "several declarations of this name fit {texts of types s args}: {cands text s many}" p
+          | many => waits on s c ([res] :: args) (x => "several declarations of this name fit {texts of types x args}: {cands text x many}") p
 
 fn :: waits on operands Solve Constraint Meta [Candidate] [Type] Type => Solve
       waits on operands s c p cs args res =  (args fold (acc t => acc :: (free metas s t)) []) ->
@@ -226,9 +226,9 @@ fn :: listed elements Known Solve Meta Candidate [Type] Type => Solve
 fn :: elements of Known Solve Constraint Meta Type Type => Solve
       elements of kn s c p t res =  (find s t) ->
         | TTensor _ el _ =>
-          | is meta s el => waits on s c [el] "the elements of this tensor are not known" p
+          | is meta s el => waits on s c [el] (_ => "the elements of this tensor are not known") p
           | otherwise => equate s p res (TCon (kn_list kn) [read as kn s el]) AsResult
-        | TMeta _ => waits on s c [t] "the tensor listed is not known" p
+        | TMeta _ => waits on s c [t] (_ => "the tensor listed is not known") p
         | TError => s
         | TCon _ _ => said at s p "the elements of a tensor are listed, and this is {type text s t}"
         | TFun _ _ => said at s p "the elements of a tensor are listed, and this is {type text s t}"
@@ -339,17 +339,18 @@ fn :: narrow ref Solve Constraint Meta [Candidate] Type => Solve
         | otherwise => (cs filter (x => (cand_rest x) == Nothing and (joined s t (ref type x)) != Nothing)) ->
           | [] => said at s p "no declaration of this name is a value of type {type text s t}; it may be {cands text s cs}"
           | (one:[]) => equate ((s with sv_chosen = meta put (sv_chosen s) p one, sv_picked = (sv_picked s) + 1) with sv_woken = woken put (sv_woken s) ((cand_sets one) map (us => set constraint p us))) p t (ref type one) AsApplied
-          | many => waits on s c [t] "several declarations of this name fit a value of type {type text s t}: {cands text s many}" p
+          | many => waits on s c [t] (x => "several declarations of this name fit a value of type {type text x t}: {cands text x many}") p
 
 fn :: ref type Candidate => Type
       ref type c =  (cand_params c) ->
         | [] => cand_result c
         | ps => TFun ps (cand_result c)
 
--- A constraint that cannot act waits on each unknown it reads; with none, what it says is said.
-fn :: waits on Solve Constraint [Type] String Meta => Solve
-      waits on s c ts text p =  (ts fold (acc t => acc :: (free metas s t)) []) ->
-        | [] => said at s p text
+-- A constraint that cannot act waits on each unknown it reads; with none, what it says is said. The
+-- text is worked out only then: a constraint waits many times for each time it has something to say.
+fn :: waits on Solve Constraint [Type] (Solve => String) Meta => Solve
+      waits on s c ts words p =  (ts fold (acc t => acc :: (free metas s t)) []) ->
+        | [] => said at s p (words s)
         | ms => ms fold (acc m => wait on acc m c) s
 
 fn :: cands text Solve [Candidate] => String
@@ -370,7 +371,7 @@ fn :: cand text Solve Candidate => String
 -- dimensions as indices (`open one`).
 fn :: read of Known Solve Constraint Meta Access Sym Type Type [Index] Type => Solve
       read of kn s c p acc ts t whole idx res =  (find s t, idx fold (acc i => acc :: (index unknowns s i)) []) ->
-        | (TMeta _, _) => held too (waits on s c [t] "the tensor read is not known" p) c
+        | (TMeta _, _) => held too (waits on s c [t] (_ => "the tensor read is not known") p) c
         | (_, (_:_)) => idx fold (acc i => wait index acc c i) s
         | (TTensor tc el [], []) => read in kn (equate s p t whole AsIndex) c p acc ts (tensor element whole) (tensor dims whole) idx res
         | (TTensor tc el ds, []) => read in kn (equate s p t (TTensor ts el ds) AsIndex) c p acc ts el ds idx res
@@ -505,7 +506,7 @@ fn :: several of Known Solve Constraint Meta Access Type Type Type => Solve
         | otherwise => several of kn s c p AccessWrite t el res
       several of kn s c p AccessWrite t el res =  (find s res) ->
         | TTensor _ _ _ => equate s p res t AsIndex
-        | TMeta _ => waits on s c [res] "the value written is not known" p
+        | TMeta _ => waits on s c [res] (_ => "the value written is not known") p
         | TCon _ _ => element read kn s c p el res
         | TError => s
         | TFun _ _ => equate s p res t AsIndex
@@ -516,7 +517,7 @@ fn :: several of Known Solve Constraint Meta Access Type Type Type => Solve
 -- unknown waits.
 fn :: element read Known Solve Constraint Meta Type Type => Solve
       element read kn s c p el res =
-        | is meta s el => waits on s c [el] "the elements of this tensor are not known" p
+        | is meta s el => waits on s c [el] (_ => "the elements of this tensor are not known") p
         | otherwise => equate s p res (read as kn s el) AsIndex
 
 fn :: read as Known Solve Type => Type
@@ -534,7 +535,7 @@ fn :: widened Known Solve Constraint Meta Type Type Type => Solve
       widened kn s c p v w res =  (find s v) ->
         | TTensor ts el ds and is whole kn s el => equate s p res (TTensor ts w ds) AsWritten
         | TCon _ _ and is whole kn s v => equate s p res w AsWritten
-        | TMeta _ => waits on s c [v] "the value given a width is not known" p
+        | TMeta _ => waits on s c [v] (_ => "the value given a width is not known") p
         | TError => equate s p res TError AsWritten
         | TTensor _ _ _ => no width s p v
         | TCon _ _ => no width s p v
@@ -738,7 +739,7 @@ fn :: applied Known Solve Constraint Meta Type [Meta] [Type] Type => Solve
         | rests on fault s ([f] :: ts) => errors through s res
         | otherwise => (find s f) ->
           | TFun params r => applied to kn s p params r ps ts res
-          | TMeta _ => held too (waits on s c [f] "the function given these arguments is not known" p) c
+          | TMeta _ => held too (waits on s c [f] (_ => "the function given these arguments is not known") p) c
           | TError => equate s p res TError AsApplied
           | TCon _ _ => given to no function s c p f ts res
           | TTuple _ => given to no function s c p f ts res
@@ -814,7 +815,7 @@ fn :: arguments at Solve [Meta] [Type] [Type] Int => Solve
 fn :: make agent Known Solve Constraint Meta Maker [Meta] [Type] Type Type => Solve
       make agent kn s c p mk (sp:rps) (step:rest) out res =  (find s step) ->
         | TFun params r => agent of kn (s with sv_chosen = meta put (sv_chosen s) p (Candidate (mk_sym mk) [] Nothing [] res [] []), sv_picked = (sv_picked s) + 1) p mk params r sp rps rest out res
-        | TMeta _ => waits on s c [step] "the step of this agent is not known" p
+        | TMeta _ => waits on s c [step] (_ => "the step of this agent is not known") p
         | TError => equate s p res TError AsResult
         | TCon _ _ => step missing s p step
         | TTuple _ => step missing s p step
@@ -878,7 +879,7 @@ fn :: answers of Solve Constraint Meta Meta Type Type Type => Solve
       answers of s c p sp r st out =  (resolved s r, resolved s st) ->
         | (a, b) and a == b => equate (state twice s sp) p out b AsResult
         | (TTuple (a:(y:[])), b) and a == b => equate s p out y AsResult
-        | (a, b) and ((free metas s a) :: (free metas s b)) != [] => waits on s c [a, b] "what this agent answers is not known: write the type of its step" p
+        | (a, b) and ((free metas s a) :: (free metas s b)) != [] => waits on s c [a, b] (_ => "what this agent answers is not known: write the type of its step") p
         | (a, b) => (joined s a b) ->
           | Some s1 => equate (state twice s1 sp) p out b AsResult
           | Nothing => second answer s p a b out
@@ -911,7 +912,7 @@ fn :: field of Known Solve Constraint Meta [Sym] Type Type => Solve
             | (f:[]) => field chosen kn s p f args res
             | [] and fs == [] => s
             | otherwise => said at s p "a value of type {type text s r} has no field {str join (fs map (f => (namer_sym (sv_namer s)) f)) " or "}"
-          | TMeta _ => waits on s c [r] "the record of this field is not known" p
+          | TMeta _ => waits on s c [r] (_ => "the record of this field is not known") p
           | TError => s
           | other => said at s p "a field of a value of type {type text s other}, which is no record"
 

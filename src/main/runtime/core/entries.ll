@@ -22,6 +22,13 @@
 @rg_msg_shapes = private constant [42 x i8] c"element-wise expression: the shapes differ"
 @rg_msg_nl1 = private constant [1 x i8] c"\0A"
 
+declare void @rg_vset_len(i64, i64)
+declare i64 @rg_vlen(i64)
+declare i64 @rg_vdata(i64)
+declare i1 @rg_can_grow(i64, i64)
+declare i1 @rg_can_prepend(i64, i64)
+declare i64 @rg_vrc(i64)
+declare i64 @rg_rc(i64)
 declare double @llvm.trunc.f64(double)
 
 ; The helpers of the other files (and of the PAL) the entries call.
@@ -311,6 +318,60 @@ rest:
 empty:
   %e = call i64 @rg_list_alloc(i64 0, i64 0)
   ret i64 %e
+}
+
+; list rest taken (xs, given): the list after the first item of xs, which the caller gives up; given
+; is 1 when the first item goes to the caller, 0 when it is let go. A list with one holder is that
+; list itself, its start one item on: with a vector of its own the item moves out and its place is
+; left empty; with a vector other lists hold, the item given gets a holder more. A list others hold,
+; and one whose last item this is, gives a list of its own (`rg_list_from_item`).
+define i64 @rg_list_rest_taken(i64 %xs, i64 %given) {
+entry:
+  %n = call i64 @rg_llen(i64 %xs)
+  %more = icmp sgt i64 %n, 1
+  %first = icmp ne i64 %given, 0
+  %at = call i64 @rg_list_at(i64 %xs, i64 0)
+  br i1 %more, label %held, label %apart
+held:
+  %rc = call i64 @rg_rc(i64 %xs)
+  %one = icmp sle i64 %rc, 1
+  br i1 %one, label %own, label %apart
+own:
+  %h = call i64 @rg_w1(i64 %xs)
+  %vrc = call i64 @rg_vrc(i64 %h)
+  %vone = icmp sle i64 %vrc, 1
+  br i1 %vone, label %moved, label %kept
+moved:
+  br i1 %first, label %emptied, label %let_go
+let_go:
+  %v = call i64 @rg_ld(i64 %at)
+  %dv = call i64 @rg_drop(i64 %v)
+  br label %emptied
+emptied:
+  call void @rg_st(i64 %at, i64 0)
+  br label %on
+kept:
+  br i1 %first, label %counted, label %on
+counted:
+  %k = call i64 @rg_ld(i64 %at)
+  %ck = call i64 @rg_clone(i64 %k)
+  br label %on
+on:
+  %s = call i64 @rg_w2(i64 %xs)
+  %s1 = add i64 %s, 1
+  %w2 = add i64 %xs, 16
+  call void @rg_st(i64 %w2, i64 %s1)
+  ret i64 %xs
+apart:
+  br i1 %first, label %shared, label %other
+shared:
+  %a = call i64 @rg_ld(i64 %at)
+  %ca = call i64 @rg_clone(i64 %a)
+  br label %other
+other:
+  %r = call i64 @rg_list_from_item(i64 %xs, i64 1)
+  %dx = call i64 @rg_drop(i64 %xs)
+  ret i64 %r
 }
 
 ; values equal (a, b): True when the two values of one type are equal by structure.
@@ -2115,13 +2176,65 @@ define i64 @rg_x3ax3a(i64 %a, i64 %b) {
   ret i64 %r
 }
 
-; : (xs taken): x, then the items of list xs.
-define i64 @rg_x3a(i64 %x, i64 %xs) {
+; list item before (xs, x): the list of x, then the items of xs, both given: in the vector of xs,
+; before its start, when xs is held alone and has room there, else as the list of x joined to xs.
+define i64 @rg_list_item_before(i64 %xs, i64 %x) {
+entry:
+  %room = call i1 @rg_can_prepend(i64 %xs, i64 1)
+  br i1 %room, label %put, label %join
+put:
+  %h = call i64 @rg_w1(i64 %xs)
+  %d = call i64 @rg_vdata(i64 %h)
+  %s = call i64 @rg_w2(i64 %xs)
+  %s1 = sub i64 %s, 1
+  %off = shl i64 %s1, 3
+  %at = add i64 %d, %off
+  %old = call i64 @rg_ld(i64 %at)
+  %do = call i64 @rg_drop(i64 %old)
+  call void @rg_st(i64 %at, i64 %x)
+  %w2 = add i64 %xs, 16
+  call void @rg_st(i64 %w2, i64 %s1)
+  ret i64 %xs
+join:
+  %one = call i64 @rg_list_of_item(i64 %x)
+  %r = call i64 @rg_list_concat(i64 %one, i64 %xs)
+  ret i64 %r
+}
+
+; list item after (xs, x): the items of xs, then x, both given: in the vector of xs, after its end,
+; when xs is held alone and has room there, else as xs joined to the list of x.
+define i64 @rg_list_item_after(i64 %xs, i64 %x) {
+entry:
+  %room = call i1 @rg_can_grow(i64 %xs, i64 1)
+  br i1 %room, label %put, label %join
+put:
+  %h = call i64 @rg_w1(i64 %xs)
+  %d = call i64 @rg_vdata(i64 %h)
+  %n = call i64 @rg_vlen(i64 %h)
+  %off = shl i64 %n, 3
+  %at = add i64 %d, %off
+  call void @rg_st(i64 %at, i64 %x)
+  %n1 = add i64 %n, 1
+  call void @rg_vset_len(i64 %h, i64 %n1)
+  ret i64 %xs
+join:
+  %one = call i64 @rg_list_of_item(i64 %x)
+  %r = call i64 @rg_list_concat(i64 %xs, i64 %one)
+  ret i64 %r
+}
+
+; The list of one item, which is given.
+define internal i64 @rg_list_of_item(i64 %x) {
   %one = call i64 @rg_list_alloc(i64 1, i64 1)
   %a = call i64 @rg_list_at(i64 %one, i64 0)
+  call void @rg_st(i64 %a, i64 %x)
+  ret i64 %one
+}
+
+; : (xs taken): x, then the items of list xs.
+define i64 @rg_x3a(i64 %x, i64 %xs) {
   %xc = call i64 @rg_clone(i64 %x)
-  call void @rg_st(i64 %a, i64 %xc)
-  %r = call i64 @rg_list_concat(i64 %one, i64 %xs)
+  %r = call i64 @rg_list_item_before(i64 %xs, i64 %xc)
   ret i64 %r
 }
 
