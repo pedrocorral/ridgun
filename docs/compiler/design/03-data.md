@@ -65,7 +65,7 @@ type Type = TCon Sym [Type]            -- Int, String, [A] (the list symbol), Ma
 - A signature is parsed into `Sig` once, at stage 3. No stage holds a type as text. A type name that
   is not found is a `Diag` there and `TError` in the `Sig`.
 - The built-in types are symbols too, so `unify` has six cases and no list of names.
-- A union (`type AppErr = ChanErr | FileErr`, ADR-0039) is a type symbol with members; a value of a
+- A union (`type AppErr = ReplyErr | FileErr`, ADR-0039) is a type symbol with members; a value of a
   member becomes a value of the union through a node `Inject`, written by stage 5.
 - What is *not* a type: "one of these types" (today `TyOneOf`) is a waiting constraint of stage 5;
   "variadic" is the `rest` of a `Sig`; "unknown" is a `TMeta` or `TError`.
