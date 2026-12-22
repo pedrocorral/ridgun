@@ -4,7 +4,7 @@ title: An `idem ::` function runs its body once for each different arguments
 status: implemented
 priority: should
 created: 2026-11-21
-updated: 2026-12-13
+updated: 2026-12-22
 depends_on: []
 related:
   - FR-COMP-009
@@ -34,7 +34,7 @@ verified_by: [TS-COMP-035]
    When `main` ends, the messages of each sink agent given by such a function are handled before
    the program ends. The agent declared last is handled first.
 3. **Arguments are compared by value**: numbers, texts, lists, tuples and values of a type, as
-   `==` compares them. A parameter that is a function, an agent or a channel stops the build.
+   `==` compares them. A parameter that is a function or an agent stops the build.
 4. **Threads.** Calls with the same arguments from several threads run the body once. The other
    calls wait for the result.
 5. **A call of itself with the arguments it is computing** would never end, so the program stops

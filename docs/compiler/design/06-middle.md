@@ -67,7 +67,8 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
 
 ### Agents, parallel lines, scopes
 - The protocol of agents (FR-COMP-009: mailbox, modes, replies) is written **once**, as functions of
-  the runtime library (Ridgun over the channel entries of the runtime). The lowering emits calls of
+  the runtime library (Ridgun over the queue entries of the runtime, which serve agents and nothing
+  else: the language has no channel, FR-COMP-009 point 5). The lowering emits calls of
   them (`agent new`, `send`, `ask`, `receive`, `stop`) with the step function as a closure. What crosses is copied as ADR-0041 says, by the type of the value.
 - Whether a step may run on the caller's thread is decided by the mark `waits` of the step function.
 - `Par binds result`: order the binds by their dependencies; each group of independent binds is one

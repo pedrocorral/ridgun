@@ -4,7 +4,7 @@ title: The compiler is pure Ridgun and writes native executables for x86-64 and 
 status: implemented
 priority: must
 created: 2026-10-21
-updated: 2026-12-13
+updated: 2026-12-22
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
@@ -49,7 +49,7 @@ what the build may use; which file does it is the design's matter (ADR-0048).
    patterns, guards, parallel lines, mutable names, tail calls and the handling of memory
    (FR-COMP-002) are instructions of the target in the file. So is everything the language provides
    at run time: numbers, texts, lists, tuples, records, tensors and their operations, the collection
-   operators and their parallel forms, channels and agents, shared values, regions, and the calls of
+   operators and their parallel forms, agents, shared values, regions, and the calls of
    the system. The file needs no library beside it.
 5. **Tail calls in constant memory.** A call in tail position (the last expression of a body, of a
    block, of a guard branch) runs in constant stack and memory for any number of rounds: a function

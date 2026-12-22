@@ -1,6 +1,6 @@
 ---
 id: FR-COMP-009
-title: Native Agent Model (`agent`, `send ... to`, `receive from`, `try receive from`, `stop`) and Retirement of Legacy `spawn`/`join`
+title: Native Agent Model (`agent`, `send ... to`, `receive from`, `try receive from`, `receive from timeout`, `stop`); no `spawn`/`join`, no channels
 status: implemented
 priority: must
 created: 2026-10-22
@@ -11,7 +11,7 @@ depends_on:
   - FR-COMP-008
 verified_by: [TS-COMP-009]
 ---
-# FR-COMP-009 — Agents (`agent`, `send ... to`, `receive from`, `stop`); no `spawn`/`join`
+# FR-COMP-009 — Agents (`agent`, `send ... to`, `receive from`, `stop`); no `spawn`/`join`, no channels
 
 Until 2026-12-13 this text named the parts of the compiler and of the runtime that do each thing.
 It now says what a program does and what it costs (ADR-0048).
@@ -65,7 +65,8 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
      when it comes. The step is not cancelled: the agent finishes it, and the next message waits
      behind it as before.
 
-3. **Taking a reply (`receive from`, `try receive from`), and asking (`ask`).**
+3. **Taking a reply (`receive from`, `try receive from`, `receive from timeout`), and asking
+   (`ask`).**
    - `receive from <reply>` waits until the reply is in its place and gives it, with its type `R`.
    - `try receive from <reply>` does not wait. It gives `Some r` (`Maybe R`) when the reply is in
      its place, and `Nothing` when it is not.
@@ -78,14 +79,18 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
      for the old rule never builds and does something else.
    - Several replies in the order of their messages: keep the places in a list and take each
      (`sent = ms map (m => send m to ag)`, then `sent map (r => receive from r)`).
-   - A limit of time needs nothing more: whoever stops waiting lets the place go, and the late
-     reply is freed (point 2). With what the language has today the wait is written with
-     `try receive from` and a pause. **Not decided by the owner:** a `receive` that waits no
-     longer than the deadline of a `with timeout` block (FR-COMP-007) and says that no reply
-     came; and what a program is given, in place of the run-time error of today, when the agent
-     is stopped before it replies.
-   - A value passed through a `Channel` is another thing and does not change: a channel is a
-     pipe, what goes in comes out in order, and whoever takes from it takes the next value.
+   - `receive from timeout <reply> <n>` waits for the reply no longer than `n` ms (the owner,
+     2026-12-22). It gives `Ok r` when the reply is in its place within that time, at once when
+     it is there already, and `Err Timeout` when the time passes first: its type is
+     `Result R ChanErr` (FR-COMP-045 point 8). The wait is a sleep, not a loop of questions: the
+     thread that waits uses no processor, and it wakes when the reply comes or the time ends.
+     The place is not let go by the time passing: its holder may take the reply later, by any of
+     the three forms. Whoever lets the place go after `Err Timeout` has the late reply freed
+     (point 2). The place of a message that will never be handled (point 4) gives `Err Timeout`
+     after `n` ms.
+   - **Not decided by the owner:** what a program is given, in place of the run-time error of
+     today, when `receive from` waits on a place whose agent is stopped before it replies; and
+     whether `ChanErr` keeps its name now that the language has no channel.
 
 4. **The end of an agent (`stop`, `agent alive`).**
    - `stop <agent>` (a line of its own, or an expression) ends `<agent>` and closes its queue of messages. It
@@ -95,7 +100,14 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
    - `agent alive <agent>` gives `True` (`Bool`) while the agent is active, and `False` after
      `stop <agent>`.
 
-5. **The type `Agent`; no `spawn`/`join`, `global ::`, `context ::`, `shared ::` or `atomic`.**
+5. **The type `Agent`; no `spawn`/`join`, `global ::`, `context ::`, `shared ::` or `atomic`;
+   no channels.**
+   - The language has no channel (the owner, 2026-12-22). `new channel`, `new bounded channel`,
+     `send ... through` and the type `Channel` do not build, and the message says how the same is
+     written with an agent: a value handed on is `send v to ag`, with `ag` a sink agent (point 7)
+     or an agent whose step does the work; a sender that must wait is `ask`, or a sink with
+     `mailbox N block`. No part of the prelude, of the runtime or of a built program holds a
+     queue that is not the queue of an agent.
    - A signature writes the type `Agent` alone, or with its types: `Agent In Out` /
      `(Agent In Out)`.
    - The type of an agent holds what it takes, what it gives and what it keeps: `(Agent In Out S)`.
@@ -123,7 +135,7 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
      on several cores. `ridgunc check` prints the strategy of each function.
 
 7. **Sink agents (`agent sink`), the agent of a program (`idem ::`, FR-COMP-035), what a program
-   reads of an agent, and `Channel` and `Agent` values with several senders.**
+   reads of an agent, and `Agent` values with several senders.**
    - **Local sink agent (`agent sink`)**:
      `ag = agent sink step_fn [init_state] [, mailbox N drop|block] [, drain D]` makes a sink
      agent: the sender sends and forgets, and gets no reply. The agent handles its messages in
@@ -147,10 +159,10 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
        moment, so a test reads the same state at each run.
      - `with agent <global_ag> = <replacement_ag> do <body>` is not in the language: a test gives
        its spy agent to the function it tests.
-   - **`Channel` and `Agent` values with several senders**: a name that holds a `Channel`, an
-     `Agent` or a `SinkAgent` can be used in several `send ... to` or `send ... through` calls
-     (many senders to one agent, one sender to many worker agents), and the build accepts each
-     use. A value sent through a channel or to an agent crosses as ADR-0041 says: its tensors
+   - **`Agent` values with several senders**: a name that holds an `Agent` or a `SinkAgent` can
+     be used in several `send ... to` calls (many senders to one agent, one sender to many
+     worker agents), and the build accepts each use. A value sent to an agent crosses as
+     ADR-0041 says: its tensors
      are copied, the rest is shared, and the sender keeps its own and may use it after.
 
 ## Rationale
@@ -162,6 +174,12 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
   other agent sees, and `receive from` written in line. From Akka Typed: the type of a message
   checked at build time. From Ridgun: the state freed at a known moment by `RMM1`/`RMM2`, with no
   garbage collector.
+- **One way to pass a value between threads.** A channel is the queue of an agent with no agent:
+  no state, and nobody who handles what comes. What it does, an agent does: a value handed on is
+  a `send` to a sink, a sender held back is `ask` or a sink with `mailbox N block`, and work
+  shared out to several workers is `||map` or an agent that hands it on. Two forms for one thing
+  are two rules to learn and two paths to keep right, and the one with no owner of its values
+  is where a value goes to whoever takes next.
 - **Stacks of threads (AC-5).** Not chosen: smaller stacks, since 64 MiB is the depth a recursive
   step may reach; huge pages off for the whole process, since the heap fills its pages as it cuts
   blocks from them.
@@ -196,11 +214,11 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
    - A stack of a thread is sparse: the system backs it with small pages (on Linux, with
      `MADV_NOHUGEPAGE`), so a stack makes resident only the pages it touches. An agent with a
      recursive step asked 50 000 times runs on one thread and peaks at 5.4 MB.
-6. **AC-6 (sink agents, the agent of an `idem ::` function, and shared `Channel`/`Agent`
+6. **AC-6 (sink agents, the agent of an `idem ::` function, and shared `Agent`
    values)**: a local `agent sink` and the agent of an `idem ::` function handle messages that
    get no reply. They hold to `mailbox N drop` (read with
    `agent dropped`) and answer `agent flush` and `agent state`. `receive from`,
-   `try receive from` and `ask` on them do not build. A `Channel` or an `Agent` can be shared by
+   `try receive from` and `ask` on them do not build. An `Agent` can be shared by
    several worker agents, and the build gives no false `UseAfterChannelSendError`. `agent ::` and
    `with agent` are not in the language.
 7. **AC-7 (a late reply answers no other question)**: given an agent whose step takes
@@ -223,6 +241,19 @@ thread forms `spawn` and `join`. An agent is made from an ordinary function or o
     `tests/cases/perf` that ask an agent take at most 1.05 times their time before this rule.
 13. **AC-13 (taken twice)**: `receive from r` twice, and `try receive from r` after it, give the
     same value.
+14. **AC-14 (a reply waited for with a limit of time)**: given an agent whose step takes 200 ms
+    and `r = send m to ag`, when the program runs `receive from timeout r 50`, then it gives
+    `Err Timeout` after 50 ms and before 100 ms, and the thread that waited used less than 1 ms
+    of processor; `receive from r` after it gives the reply of `m`; `receive from timeout r 50`
+    after the reply has come gives `Ok` of it at once. Given a place whose agent was stopped
+    before it handled the message, `receive from timeout` on it gives `Err Timeout` after its
+    time. When the place is let go after `Err Timeout` and the run ends, no block is alive that
+    the program did not keep.
+15. **AC-15 (no channels)**: `new channel`, `new bounded channel 4`, `send 1 through ch` and a
+    signature that writes `Channel` each stop the build, with a message that shows the form with
+    an agent. `receive from timeout` of anything that is not a place of a reply does not build.
+    No source of the prelude or of the runtime has an entry or a type for a channel, and the
+    cases of `tests/` hold none but the cases of this point.
 
 ## Deviations of the installed compiler
 Checked on 1.1.68, 2026-12-13. The text above is the rule; these are the places where the
@@ -275,3 +306,12 @@ compiler does not follow it.
   is); the runtime numbering the questions with no change of the text (who "the asker" is cannot
   be said for parallel lines); a limit inside the agent only (an agent that hangs then hangs
   whoever asks).
+- 2026-12-22 (the owner): the language has no channel, and `receive from timeout` waits for a
+  reply (point 3, point 5, AC-14, AC-15). Why: a channel gives nothing that an agent does not
+  give; it came from the languages of channels (CSP, Go) beside the model of agents the language
+  chose, and in this repository nothing used one but its own tests. The one idea kept is the wait
+  with a limit of time, which a reply lacked: without it a limit was a loop of `try receive from`
+  and a pause in every program. Not chosen: both forms kept (two ways for one thing); channels
+  kept and the limit added to a reply too (the same, and the limit would have two homes). The
+  type of the result stays `Result R ChanErr` as FR-COMP-045 has it; whether `ChanErr` keeps its
+  name is not decided.

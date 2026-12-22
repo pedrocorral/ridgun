@@ -4,7 +4,7 @@ title: A `mut` field is written in place by its module and never reaches two thr
 status: approved
 priority: should
 created: 2026-12-04
-updated: 2026-12-13
+updated: 2026-12-22
 depends_on: [FR-COMP-025, FR-COMP-032]
 related: [ADR-0024, ADR-0020, FR-COMP-020, FR-COMP-035]
 verified_by: [TS-COMP-037]
@@ -54,7 +54,7 @@ op :: MyStruct add stuff Int => ()
    branches that write one tensor do not compile, and branches that only read it do.
 
 ## Agents and `idem ::`
-1. A mutable value cannot be sent to an agent or a channel. A tensor sent to an agent is copied:
+1. A mutable value cannot be sent to an agent. A tensor sent to an agent is copied:
    this requirement does not change it.
 2. An `idem ::` function cannot take or give a mutable value. Its result is shared by all threads.
 

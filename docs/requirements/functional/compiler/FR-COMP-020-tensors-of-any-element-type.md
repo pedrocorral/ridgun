@@ -6,7 +6,7 @@ domain: compiler
 status: approved
 priority: must
 created: 2026-11-07
-updated: 2026-12-16
+updated: 2026-12-22
 depends_on:
   - FR-COMP-018
 related: [FR-COMP-019, ADR-0041]
@@ -111,7 +111,7 @@ its form in memory and its speed.
     `||` lines stand under a header expression. When they stand in the middle of a block the
     program builds and stops when it runs ("field index out of range").
 13. **Sending tensors.**
-    - A tensor sent to an agent (`send`, `ask`), sent through a channel (`send ... through`) or
+    - A tensor sent to an agent (`send`, `ask`) or
       given as the initial state of an agent is a copy. The receiver never gets the tensor of the
       sender, so a write on one side never reaches the other.
     - This holds for every value that crosses to another agent, the reply included, and at any

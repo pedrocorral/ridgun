@@ -4,7 +4,7 @@ title: User-Defined Generic Types, Lexical Closures, and Production Regression H
 status: implemented
 priority: must
 created: 2026-10-26
-updated: 2026-12-13
+updated: 2026-12-22
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
@@ -136,7 +136,6 @@ a runtime that is built once and kept.
      function (`apply f r`) is called as a function value, and no record of the heap is damaged.
    - The operators `<`, `>`, `<=`, `>=` compare two `String` values in the order of a dictionary,
      as well as two `Int` values.
-   - The type annotation `Channel` agrees with the channel that `new channel` gives.
    - `||map` and `||filter` with a lambda that captures outer names handle the elements of the
      list in parallel, on worker threads.
    - `and` and `or` stop early: the right operand is not evaluated when the left operand decides
