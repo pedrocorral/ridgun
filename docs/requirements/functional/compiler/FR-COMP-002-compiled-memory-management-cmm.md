@@ -21,8 +21,8 @@ what follows, and the traces of AC2 are unchanged (ADR-0048 point 7).
 ## Statement
 `ridgunc` SHALL manage the memory of every program with no tracing collector. When each value is
 freed is fixed by the program, and is the same in every run.
-1. **What is counted.** `Int`, `Real`, `Bool` and `()` are words: they have no count and are never
-   freed. A `Real` is the 64 bits of its number, held in a register like an `Int`: an operation on
+1. **What is counted.** `Int`, `Real`, `Bool`, `Char` and `()` are words: they have no count and
+   are never freed. A `Real` is the 64 bits of its number, held in a register like an `Int`: an operation on
    reals asks the heap for nothing. Only where the code does not know the type of what it holds
    (an element of a list, a part of a tuple, a place of a type variable) is a `Real` kept in a
    block there, as an `Int` too large for a word is. A list, a tuple, a record or constructor value, a tensor and a text are heap values; each
@@ -86,3 +86,7 @@ Each of the two values is freed once, at the earliest point where no live name h
   times, with no list, no tuple and no type variable, when the blocks asked of the heap are
   counted, then there are none. Not met by the compiler of 2026-12-22, nor by the one before the
   rewrite: every such operation made a block.
+- AC6 (a character is a word; the requirements session, 2026-12-22, by the owner's rule of that
+  day that a known defect is work of 1.2.0): given four million reads of a `Tensor[Char * 4]`,
+  each compared with a literal character, when the instructions are counted, then a turn takes
+  at most 20 (it took about 187), and no entry of the runtime is called in the loop.

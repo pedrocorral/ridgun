@@ -62,6 +62,17 @@ A function says, in the same way, for each of its parameters and for its result 
 a real: constant data of the function, which a function value reaches with one load; no block
 of a function value grows for it. It is read only by a call that does not know the type of the
 function it calls (03 section 7), and by nothing else.
+**A `Char` is a word** (the design session, 2026-12-22, by the owner's rule of that day on
+defects, 17 section 1; FINDINGS E631). A character is its number in a word with a mark of its
+own, which no `Int`, `Bool`, unit or address has. So it says by itself what it is: it is never
+counted, it lies as it is in a list, a tuple, a place of any type and a tensor, and it needs no
+crossing and no copy of a function. Two characters are compared as two words. A text of one is
+made of it only where a text is asked: where it is written out, and where it is joined to a
+text. `common/repr` holds the mark.
+Before, a character was a text of one: a counted block, with a holder taken and let go at each
+read and the entry of the texts called at each comparison, about 187 instructions to read one
+from a tensor and compare it (measured on 2026-12-22), where a few do. No block was made for
+it, so it cost time and not memory.
 In L a real is a word. The rows of the selection table for the arithmetic of reals are the ones
 a `Loop` over reals already uses: there is one set of them, inside a loop and outside. Which
 register holds a real is the choice of the generator.
