@@ -4,7 +4,7 @@ title: An element-wise expression on tensors is one loop over machine words
 status: implemented
 priority: must
 created: 2026-11-19
-updated: 2026-12-18
+updated: 2026-12-22
 depends_on: [FR-COMP-020, FR-COMP-022, FR-COMP-030]
 related: [ADR-0013, ADR-0020]
 verified_by: [TS-COMP-031]
@@ -142,14 +142,21 @@ verified_by: [TS-COMP-031]
     - Consecutive statements of this and of the binding form, on tensors of one element type, same
       subscripts, are one loop (point 6). A later one of the run reads the new elements of `a`.
     - A name with letters after its last `_`, on the left of `=` or after `->`, makes or writes
-      a tensor when the value is a tensor: `b_ji = a_ij` and `a_ij -> b_ji` make the tensor `b`,
-      whether a tensor `b` is in scope or not (FR-COMP-010 point 2, the algebra of indices). When
-      the value is no tensor it is a name like any other: `sum_sq = 0`.
+      a tensor when the value is a tensor: `b_ji = a_ij` and `a_ij -> b_ji` make the tensor `b`
+      (FR-COMP-010 point 2, the algebra of indices); `b_ji = a_ij` whether a tensor `b` is in
+      scope or not, `a_ij -> b_ji` when none is (next line). When the value is no tensor it is a
+      name like any other: `sum_sq = 0`.
+    - **After `->`, a tensor that is in scope is neither written nor made again: it does not
+      build.** `a_i * 3 -> a_i`, with a tensor `a` in scope, is an error at compile time. The
+      message names `a`, says it is already a tensor, and gives the write: `a_i = a_i * 3`. So
+      the elements of a tensor are written in one way, the `=` of this point, and `-> b_ji` only
+      makes a new tensor (the owner, 2026-12-22).
     - **Deviation of the installed compiler** (1.1.68): with two indexes (`w_ij = w_ij + 5`) the
       other holders and the caller do not see the write (FR-COMP-010, deviations).
 15. **Errors.** At compile time: tensors of different element types, a tensor of a type that is not
     a number, a `Real` tensor with an `Int` number or with an operator other than `+ - * /`,
-    subscripts that do not fit. At run time: tensors whose shapes differ stop the program with
+    subscripts that do not fit, a tensor in scope named with a subscript after `->` (point 16).
+    At run time: tensors whose shapes differ stop the program with
     `runtime error: element-wise expression: the shapes differ` (1.1.68: not `[2, 3]` and `[3, 2]`).
 
 ## Rationale
@@ -258,6 +265,9 @@ columns, images, hashes and counting.
 36. **AC-36**: an element-wise expression reads the tensor a function with no parameters gives
     (`a_i + seed_i`) with the elements of the result of that function, and calls the function once
     for each place it is written.
+38. **AC-38**: with a tensor `a` in scope, `a_i * 3 -> a_i` does not build; the message names
+    `a` and gives `a_i = a_i * 3`. With no tensor `b` in scope, `a_ij -> b_ji` builds and makes
+    `b`, as before.
 37. **AC-37**: statements are done one after the other, and the right side of a write is its value
     before the write, also when one tensor is given under two names: a statement that writes it in
     place and reads it by index under the other name gives every element from the elements as they
@@ -306,3 +316,6 @@ columns, images, hashes and counting.
   owner, 2026-12-17), and the compiler reads any.
 - 2026-12-18 (the owner's decision): point 16 said that `r_ij = …` with no tensor `r` in scope
   binds a name `r_ij`. The type of the value decides now: a tensor makes the tensor `r`.
+- 2026-12-22 (the owner's decision): `e -> a_i` with a tensor `a` in scope does not build (point
+  16, AC-38). Before, neither reader wrote the tensor nor refused: each made a new name in
+  silence (FINDINGS E214). No case used it.
