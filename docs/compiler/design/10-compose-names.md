@@ -142,6 +142,8 @@ fn :: read call Head [Part] Env => Out NExpr
 | `word pattern` | the locals; a word and its place | the locals with it bound, and the pattern; a diagnostic if this pattern already bound it | decides whether a word is a constructor (the kind of S did) |
 | `literal pattern` | a literal of S | the pattern | converts between number types (stage 5 does) |
 | `cut at marks` | the items of a row; the table of marks | the mark tree, by the levels and sides of the table; a diagnostic for a mark without its operand | reads a word; knows any declared name |
+| `word operator first` (in the reading of a run) | an item, the items after it, the scope | the operator, where the item spells a word operator of the table and no reading from it takes its word (04, "Reading one row", point 1) | takes a word that a reading of a name takes |
+| `join operators` | the operands and the operators of a row, marks and words | one tree, by the levels and the joins of the table; a diagnostic for two operators of one level that join neither way | names an operator: the table is its only source |
 | `classify` | the locals; one part | `Bare w is-local` for a bare word not in parentheses, `Value` for all else | asks the scope; opens a group |
 | `best reading` | the readings from the first item; the items | the one with the most words; `First` when there is none and the first item is a value; a diagnostic that names both templates when two with the most words differ; a diagnostic that names the template when all its words are here in other places | prefers by tier, by order of declaration, or by kind of name |
 | `operator callee` | an operator; the scope | the symbols declared for it, as a `Callee` | chooses among them (stage 5 does, by types) |

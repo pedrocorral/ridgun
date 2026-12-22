@@ -6,7 +6,7 @@ domain: compiler
 status: approved
 priority: should
 created: 2026-11-14
-updated: 2026-12-13
+updated: 2026-12-22
 depends_on: [FR-COMP-004, FR-COMP-015]
 related: [ADR-0008, ADR-0011, ADR-0013]
 verified_by: [src/test/ridgun/test wasm.ridgun, src/test/ridgun/test wasm backend.ridgun]
@@ -33,8 +33,8 @@ to keep its cache (FR-COMP-004 point 2).
 - **Host:** the code that runs the module and implements its imports: a WASI engine, or JavaScript
   in a browser. The test host is `tests/wasm/wasi-host.c` (wasm2c and cc;
   `tests/wasm/run-wasm.sh`).
-- **Frame:** the slots of one call of a lowered function, 8 bytes each, on a shadow stack in
-  linear memory.
+- **Frame:** the slots of one call of a lowered function, 8 bytes each. They are locals of its
+  wasm function, kept by the engine that runs the module.
 
 ## Requirements
 1. **Module writer.**
@@ -48,15 +48,18 @@ to keep its cache (FR-COMP-004 point 2).
 2. **Values and addresses.** Ridgun values are `i64`. Memory addresses are `i32` (one linear
    memory).
 3. **Control flow.**
-   - Every lowered function becomes one wasm function. Jumps to its labels go through a `loop`
-     and a `br_table` over the blocks of the function.
-   - A lowered function takes the address of its arguments (`i32`) and returns the value (`i64`).
-   - Its frame comes from a shadow stack of 8 MiB at the start of linear memory (before the data
-     of the runtime and the constant data). The stack grows down. A call that would pass the
-     bottom of the stack stops the program (the address wraps below 0 and the access traps).
-   - A tail call to another function is a `return_call`. The arguments move to the base of a
-     frame of the size the callee needs, whose top is the top of the caller's frame; the runtime
-     does this move. So tail calls between two or more functions run in constant stack.
+   - Every lowered function becomes one wasm function. Its control is the structured control of
+     wasm (`block`, `loop`, `if`), as the compiler holds it; nothing is rebuilt from jumps.
+   - A lowered function takes its arguments by value (`i64` each) and returns the value (`i64`).
+     A call through a function value goes by the place of the function in the table of the
+     module.
+   - A call that is not a tail call uses the stack of the engine. A recursion too deep for it
+     stops the program: the engine traps.
+   - A tail call, to the same function or to another, is a `return_call`. So tail calls between
+     two or more functions run in constant stack.
+   How this is built is the design's to say (`docs/compiler/design/07-back.md`), not this
+   requirement's. Until 2026-12-22 this point described the back end before: jumps through a
+   `loop` and a `br_table`, arguments by address, frames on a stack of 8 MiB in linear memory.
 4. **Runtime.**
    - The runtime is wasm functions in the same module, one for each entry that the runtime of
      the native targets has, with the same arguments and result.
@@ -115,20 +118,24 @@ to keep its cache (FR-COMP-004 point 2).
   the Linux build computes.
 
 ## Known limitations
-- **Recursion depth.** A call that is not a tail call keeps its frame on the 8 MiB shadow stack,
-  so wasm32 reaches fewer nested calls than the native targets. Example:
-  `ordered (a:b:rest) = (a <= b) and (ordered (b:rest))` (not a tail call, because of `and`) runs
-  on 100 000 elements on every target. On 200 000 it stops on wasm32 ("Out-of-bounds access in
-  linear memory"), while the native targets reach 1 000 000. Tail calls (to the same function and
-  to other functions) run in constant stack on every target and are not limited.
-- A larger shadow stack would close the gap. It would also reserve more memory when the module
-  starts, in the browser too. So the size stays 8 MiB. Programs that recurse deeply on wasm32
-  should use tail calls.
-- The size is fixed when the wasm32 runtime is built (the option `-z stack-size` of its link).
-  The module takes the top of the stack from the global `__stack_pointer` of the runtime.
+- **Recursion depth.** A call that is not a tail call uses the stack of the engine, so the number
+  of nested calls wasm32 reaches is the engine's, and may be fewer than on the native targets.
+  Example: `ordered (a:b:rest) = (a <= b) and (ordered (b:rest))` (not a tail call, because of
+  `and`). With the back end before, whose frames were on a stack of 8 MiB, it ran on 100 000
+  elements and stopped on 200 000, while the native targets reach 1 000 000; the depth with the
+  stack of the engine is not measured here. Tail calls (to the same function and to other
+  functions) run in constant stack on every target and are not limited. Programs that recurse
+  deeply on wasm32 should use tail calls.
+- Where the functions of the runtime keep a stack of their own in linear memory, its size is
+  fixed when the wasm32 runtime is built (the option `-z stack-size` of its link). No frame of a
+  lowered function is on it.
 
 ## History
 - 2026-11-16: the shadow stack stays 8 MiB (decided; the reason is in "Known limitations").
+- 2026-12-22: point 3 and "Known limitations" say what the program does, not how the back end
+  before did it (FINDINGS E318, ASSUMPTIONS A147; the owner's yes). The frames of lowered
+  functions are no longer in linear memory, so the decision of 2026-11-16 has nothing left to
+  size.
 - 2026-12-01: a case that needs processes or sockets carries `-- needs-processes` or
   `-- needs-network`, and the runner does not run it on `wasm32` (point 7).
 - 2026-12-09: `sys os` and `sys arch` answer `Wasi` and `Wasm32`; a case whose output names the

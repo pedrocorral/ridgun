@@ -129,11 +129,18 @@ the build, and is the first node.
 own names; the modules imported directly; the closure of `export` (a search over the graph of modules
 with a seen set); the built-ins. Each tier is one trie (below) holding the templates of its modules;
 an alias (`import … as m`) is a separate map `m → Trie` (ADR-0028).
+The templates are one value beside the scopes, not a copy in each scope: a walk is given both, and
+a name written with its module chooses among that module's declarations only. At 3c that value
+holds the templates of the types alone: the template of a type is its name, whole at 3b.
 
 **3d. Signatures.** Each `SType` is resolved in the scope of its file into a `Type`: a name is looked
 up among the type symbols by the tiers; a type variable is what the language says one is; the result
 is the `Sig` of the symbol. A name not found is a `Diag` and `TError`. This is the only place where a
 written type is read.
+Every row that is not a type enters the templates here, with the template of its signature, each
+once. It cannot enter at 3c: a template has a hole for each parameter, and how many parameters
+`fn :: tree of Out SFile` has depends on the parameters of `Out`, known only when 3d finds `Out`
+in the scope. A template made before would read `tree of x` as two holes (FINDINGS E97).
 
 **Cost:** linear in the size of the sources plus the edges of the import graph.
 **Replaces:** `ModCtx` and its 14 fields; the five collision tables; `"module.name"` keys; the alias
@@ -152,8 +159,14 @@ So the same symbol is also entered under its **subject form**: the first `Hole` 
 (`_ add to _`, `_ map _`), marked `subject`. A constructor is a template too (`Some _`).
 
 ### Reading one row
-1. **Marks first.** A `Mark` is never a word of a name. The row is cut at its marks by their levels
-   (precedence climbing over the table of marks; `->` is the lowest). What lies between two marks is a
+1. **Operators first.** Every operator is a row of one table (`operators`, `common/builtins`): its
+   spelling, written with a mark or as a word, its level, how it joins. The lexer and this stage
+   read the same table. A `Mark` is never a word of a name. A word operator is a `Word` of S
+   (03 §4) and is an operator only where no reading of the names from its place takes it as a
+   word: `mask xor 6 3` reads the name, `a xor b` has no such name. The operators of the row,
+   marks and words, are then joined by their levels (`->` is the lowest); a word operator stands
+   below the marks of comparison, so `x == 1 and y == 2` is two comparisons joined (FINDINGS
+   E102). What lies between two marks is a
    *segment*. Each mark becomes a call of the operator's symbol (or `Among` its declared symbols).
 2. **A segment is a call.** `segment(i)` walks the tries from item `i`. At a trie node, the next item
    may go two ways:

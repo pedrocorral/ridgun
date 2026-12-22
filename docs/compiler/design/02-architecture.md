@@ -56,7 +56,7 @@ A folder imports only `common/` and folders to its left in this line. The check 
 `ridgunc lint` reads the import lines and refuses a cycle or an import to the right (01 §9).
 
 ```
-common ◀ front/read ◀ front/meaning ◀ front/check ◀ middle/lower ◀ middle/opt ◀ back/lir ◀ back/gen ◀ back/out ◀ driver
+common ◀ front/read ◀ front/meaning ◀ front/check ◀ middle/lower ◀ middle/opt ◀ back/lir ◀ back/runtime ◀ back/gen ◀ back/out ◀ driver
                  ▲                                                                                              
                tools  (formatter, structure, values: import common and front/read only, plus front/meaning for `values`)
 ```
@@ -72,7 +72,7 @@ common ◀ front/read ◀ front/meaning ◀ front/check ◀ middle/lower ◀ mid
 | `back/lir/` | `lir` (L), `layout`, `verify`, `print` | `to words : M, Target => L` |
 | `back/gen/` | `asm` (labels, fixups), `x86_64/`, `arm64/`, `wasm/`, `llvm/` (each: `select`, `encode`) | `generate : L, Target => Object` |
 | `back/out/` | `object`, `elf`, `macho`, `pe`, `wasm module` | `write : Object, Target => Bytes` |
-| `back/runtime/` | generated files only; `entries` (the table of runtime symbols) | data |
+| `back/runtime/` | generated files only; `entries` (the table of runtime symbols). It imports `common` alone and is read by `back/gen` and `back/out`, so it stands before `back/gen` in the line (FINDINGS E61) | data |
 | `driver/` | `pipeline`, `cache`, `jobs`, `cli`, `report` | the commands of `ridgunc` |
 | `tools/` | `format`, `structure`, `values` | each a command |
 
@@ -101,7 +101,11 @@ A library (`--lib`) stops after stage 6 and writes the bundle; `--so` and a prog
 roots given to `reach`. There is one pipeline (FINDINGS E7).
 
 ## Diagnostics
-`Diag = { severity, code, span, text, notes: [(span, text)] }`. One type for every stage.
+`Diag = { severity, code, span, holder, text, notes: [(span, text)] }`. One type for every stage.
+The severity of an error holds its kind (`Error kind`: syntax, visibility, type and the others of
+ADR-0035), and `holder` is what holds the error as the program writes it (`function 'f'`,
+`type 'T'`; empty for none). ADR-0035 prints `type error at FILE:LINE:COLUMN in function 'f':
+text`; the kind and the holder are facts of the diagnostic, not words of its text (FINDINGS E58).
 - An error of the program is a `Diag`. A state the compiler should never reach is an internal error:
   `ice stage span text`, which stops the build and names the stage and the place. Nothing else.
 - No fallback value. Not `0` for an unknown slot, not `""` for an unknown type, not unit for an unknown

@@ -52,7 +52,7 @@ type Rows     = the table of symbols being made, with the diagnostics of two dec
 | 1 | `until stable … by` | the lexer's loop (the measure is the place in the bytes) |
 | 1 | `fold`, `each`, `flat`, `gather`, `beside`, `then`, `give`, `faults` | layout over the lines; the symbols over the items; the scopes |
 | 1 | `common/graph`: **`closure from`** (everything reached from some roots, the neighbours given by a function) | the graph of files; the closure of `export`. `reach` of stage 8 is the same part |
-| 1 | The walk family: `map tree` | a written type into a `Type` |
+| 1 | none: a recursion of its own (`one type`, `pieces`, `run type`), see below the tree | a written type into a `Type` |
 | 2 | The table of marks | the lexer's operators, longest first |
 | 2 | The trie of templates, with `add` | every tier of every scope |
 | 2 | S with its printer; the symbols; `Type` and `Sig` | the outputs |
@@ -70,8 +70,8 @@ lex                                until stable: take token, by the place → to
    └─ word token L · name token L · number token L · mark token L · bracket token L · space L ·
       new line L · comment token L · open text L · text part L · code open L · code close L · close text L
 
-layout                             line: lines of L → fold line step → close all L
-└─ line step                       line: close left L → meet L → fold the tokens of the line: token step L
+layout                             line: lines of L → fold line laid → close all L
+└─ line laid                       line: close left L → meet L → fold the tokens of the line: token laid L
 
 parse file                         many: item
 ├─ item                            choose on Cursor.item start
@@ -91,8 +91,21 @@ declare                            line: files → symbols → declared
 ├─ symbols                         line: the items of every file → fold declare item L, from builtin rows L
 └─ declared                        beside the scopes, then: signatures
    ├─ scope of (each file)         beside: own tier L · direct tier L · exported tier L (closure from) · builtin tier L
-   └─ signatures                   each written signature: resolve signature (map tree: resolve type name L) → gather
+   └─ signatures                   each written signature: resolve signature (one type ⟲ · pieces ⟲ · run type: resolve type name L) → gather
 ```
+The leaves of the layout were `line step` and `token step` until 2026-12-22: 01 F5 refuses a name
+whose last word is `step` (FINDINGS E71). `token laid` has two leaves under it, `flat token laid`
+and `mark laid`.
+
+A written type is not read by the walk family. The walk family visits one node at a time and
+gives a tree of the same kind; a written type is a row of names side by side (`Map K V`), and
+which names are the arguments of which is a fact of the row: the number of parameters of each
+declared type cuts it (FR-COMP-013 point 1), and the variables of the signature are counted as
+they are met. So 3d reads it by a recursion over the written type: `one type` for a type that
+stands alone, `pieces` for a row cut by the parameters of its names, `run type` for a row that
+makes one type, with the variables passed along. Here the walk and the work are in the same
+functions: law 6 is set aside at this one place, for law 1 (the cut is a fact of the row, not of
+a node), and the reason stands here as 01 asks (FINDINGS E100).
 
 ## 5. The combiners, as compiled
 ```ridgun
@@ -100,7 +113,7 @@ fn :: lex [Int] => Out [Token]
       lex bytes =  start lex bytes until stable take token by at -> tokens of
 
 fn :: layout [Token] => Out [Token]
-      layout ts      =  lines of ts -> fold (st line => line step st line) no levels -> close all
+      layout ts      =  lines of ts -> fold (st line => line laid st line) no levels -> close all
 
 fn :: clause item Cursor => Parsed SItem
       clause item p =
@@ -134,7 +147,7 @@ constructor of its node. It holds no test: what may start, and where to restart,
 | `lines of` | the tokens | the lines, each with the column of its first token | — |
 | `close left` | the levels, a line | a `Close` for each level the line is left of | — |
 | `meet` | the levels, a line | `Next` when the line stands at the column of the level in hand; for options, only when it starts with `\|`, else the list is closed first (FR-COMP-041 point 4) | opens a level |
-| `token step` | the levels, a token | a level opened after a token that asks for a body, or for the first `\|` of a list, at the column of its line; a group pushed; its closer popping what was opened inside | reads a column inside a group |
+| `token laid` | the levels, a token | a level opened after a token that asks for a body, or for the first `\|` of a list, at the column of its line; a group pushed; its closer popping what was opened inside | reads a column inside a group |
 | `close all` | the levels | every level closed; the tokens and the diagnostics | — |
 | the `Cursor` questions | the place | which rule can start here | consume a token |
 | the literal, word, name, mark atoms | the place | the node of one token | join two words into a name; apply an operator (stage 4 does) |

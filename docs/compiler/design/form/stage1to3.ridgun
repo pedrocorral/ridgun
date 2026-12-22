@@ -52,18 +52,18 @@ fn :: close left Levels Line => Levels
       close left st     _    =  st
 fn :: meet Levels Line => Levels
       meet st     _    =  st
-fn :: token step Levels Token => Levels
-      token step st     _     =  st
+fn :: token laid Levels Token => Levels
+      token laid st     _     =  st
 fn :: close all Levels => Out [Token]
       close all (Levels _ out bad) =  faults bad out
 fn :: line tokens Line    => [Token]
       line tokens (Line _ ts) =  ts
 
 fn :: layout [Token] => Out [Token]
-      layout ts      =  lines of ts -> fold (st line => line step st line) no levels -> close all
+      layout ts      =  lines of ts -> fold (st line => line laid st line) no levels -> close all
 
-fn :: line step Levels Line => Levels
-      line step st     line =  close left st line -> meet line -> (s => (line tokens line) fold (x t => token step x t) s)
+fn :: line laid Levels Line => Levels
+      line laid st     line =  close left st line -> meet line -> (s => (line tokens line) fold (x t => token laid x t) s)
 
 -- ===== stage 2: the parser =====
 type Cursor        = Cursor [Token] Int [Diag]

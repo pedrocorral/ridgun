@@ -57,7 +57,7 @@ type Attrs   = exported: Bool, opaque: Bool, idem: Bool, arch: Bool, mut: Bool, 
 type Type = TCon Sym [Type]            -- Int, String, [A] (the list symbol), Maybe Int, a record, a union
           | TFun [Type] Type
           | TTuple [Type]
-          | TTensor Type Shape
+          | TTensor Sym Type Shape     -- which tensor it is (its own row: `Tensor`, `Tensor_GPU`), its element, its shape (05)
           | TVar Int                   -- variable k of the signature in hand: fixed in the body
           | TMeta Meta                 -- an unknown, solved by unify
           | TError                     -- the type of an Error node: equal to every type, silently
@@ -79,13 +79,21 @@ type SItem = Import .. | Module .. | Signature words_and_types | Clause [SExpr] 
            | Agent .. | SItemError Diag                      -- each with its span
 type SExpr = at: Span, is: SKind
 type SKind = Lit Literal | Text [TextPart]            -- a text with its `{code}` parts, each an SExpr
-           | Word String | Mark Operator              -- a lower-case word; `+`, `==`, `and`, `->`, `as`
+           | Word String | Mark Operator              -- a lower-case word; `+`, `==`, `->`, `as`
            | Row [SExpr]                              -- items side by side: the spine
            | Paren SExpr | Tuple [SExpr] | List [SExpr] | Lambda [SExpr] SExpr | Mask [Bool]
            | Index SExpr [SExpr] | Sub SExpr String   -- `m[i, j]`, `a_ij`
            | Block [SExpr] | Guards [SArm] | Alts [SArm] | Par [SExpr]
            | Bind SExpr SExpr | With SExpr [SField] | Quota SQuota SExpr | SError Diag
+           | Agent AgentKind [SExpr] [SinkOption]      -- `agent f s`, `agent sink f s` with its options (FR-COMP-009)
 ```
+- A word operator (`and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`) is a `Word` in S, not
+  a `Mark`: a name may hold it (`env get or`, docs/lang/spec.md), and stage 4 says where it is an
+  operator (04, "Reading one row"; FINDINGS E102).
+- The agent form is a node of its own: the parser reads its kind, its operands up to the first
+  mark and its options, and says a wrong option itself (an option that is a diagnostic). In N it
+  is the call of a row of forms that no written name reaches, with its options as literals among
+  the operands (FINDINGS E221).
 - S has no call, no variable, no constructor: a `Word` is not yet a name. Patterns are `SExpr` too
   (a pattern is told from an expression by where it stands), so the parser needs no table.
 - Comments keep their span in `SFile.comments`; the formatter puts them back by span.
