@@ -29,7 +29,7 @@ type LendEnv = le_program: MProgram, le_modes: Modes, le_whole: KeptWhole
 
 -- What is read after a point: the variables read there by their own name, and those with every value
 -- they are read from, which they keep alive.
-type Alive = al_named: Places, al_held: Places
+type Alive = al_named: Ahead, al_held: Ahead
 
 -- The program with each call that keeps a value lending it: first each call of a value its body reads
 -- after is named so, which no mode changes; then, by the modes, the calls given a value their own
@@ -51,7 +51,8 @@ fn :: lent code LendEnv MName => Maybe MFn
 fn :: calls named LendEnv MFn => MFn
       calls named env f =
         vf = var facts f
-        taken = (with places (fn modes (le_program env) (le_modes env) (code named (mfn_name f)))) map (io => (place item io) and not (list contains (lent params (mfn_name f)) (place index io)))
+        own = (list take (with places (fn modes (le_program env) (le_modes env) (code named (mfn_name f)))) (vf_count vf)) map (io => (place item io) and not (list contains (lent params (mfn_name f)) (place index io)))
+        taken = ways held vf f own
         f with mfn_body = calls mapped (mfn_body f) (m xs => called by env vf taken m xs)
 
 -- A body with the name of each call of a function of the program as `f` says, given what it is given.
@@ -86,21 +87,21 @@ fn :: may lend MProgram KeptWhole MName Int => Bool
 -- ── The values read after a call ──
 -- One walk from the end of each path, as that of the holders (middle/opt/counts, `counted body`): a
 -- `Jump` is followed by the code of its join.
-type AliveEnv = ae_program: MProgram, ae_whole: KeptWhole, ae_facts: VarFacts, ae_joins: KeyMap Int [(Label, Alive)]
+type AliveEnv = ae_program: MProgram, ae_whole: KeptWhole, ae_facts: VarFacts, ae_named: KeyMap Int [(Label, Ahead)], ae_held: KeyMap Int [(Label, Ahead)]
 
 fn :: alive named MProgram KeptWhole MFn => MFn
-      alive named p whole f =  f with mfn_body = first of pair (alive body (AliveEnv p whole (var facts f) MapEmpty) (mfn_body f))
+      alive named p whole f =  f with mfn_body = first of pair (alive body (AliveEnv p whole (var facts f) MapEmpty MapEmpty) (mfn_body f))
 
 fn :: alive body AliveEnv MBody => MBody Alive
       alive body env b =  b ->
         | Let q t r rest =>
           after, later = alive body env rest
-          (Let q t (kept named env later r) after, atoms alive (ae_facts env) (Alive (places removed (al_named later) q) (places removed (al_held later) q)) (rhs atoms r))
+          (Let q t (kept named env later r) after, atoms alive (ae_facts env) (alive without later q) (rhs atoms r))
         | Join l ps code rest =>
           inside, entering = alive body env code
-          names = ps map (pt => place of held pt)
-          after, alive = alive body (env with ae_joins = key map grouped (ae_joins env) (label key l) (l, names fold (acc v => Alive (places removed (al_named acc) v) (places removed (al_held acc) v)) entering)) rest
-          (Join l ps inside after, alive)
+          into = ps fold (acc pt => alive without acc (place of held pt)) entering
+          after, alive = alive body ((env with ae_named = key map grouped (ae_named env) (label key l) (l, al_named into)) with ae_held = key map grouped (ae_held env) (label key l) (l, al_held into)) rest
+          (Join l ps inside after, Alive (ahead past (al_named alive) l (al_named into)) (ahead past (al_held alive) l (al_held into)))
         | Switch a cases fallback =>
           arms = cases map (c => alive case env c)
           rests = (maybe list fallback) map (x => alive body env x)
@@ -119,18 +120,20 @@ fn :: first given [MBody] => Maybe MBody
       first given (b:_) =  Some b
 
 fn :: none alive => Alive
-      none alive =  Alive (places none) (places none)
+      none alive =  Alive (ahead none) (ahead none)
 
 fn :: both alive Alive Alive => Alive
-      both alive a b =  Alive (places joined (al_named a) (al_named b)) (places joined (al_held a) (al_held b))
+      both alive a b =  Alive (ahead joined (al_named a) (al_named b)) (ahead joined (al_held a) (al_held b))
+
+-- Before a statement that binds q.
+fn :: alive without Alive MPlace => Alive
+      alive without a q =  Alive (ahead without (al_named a) q) (ahead without (al_held a) q)
 
 fn :: joined alive AliveEnv Label => Alive
-      joined alive env l =  ((key map group (ae_joins env) (label key l)) filter (ls => first of pair ls == l)) ->
-        | ((_, s):_) => s
-        | [] => none alive
+      joined alive env l =  Alive (jump ahead (ae_named env) l) (jump ahead (ae_held env) l)
 
 fn :: atoms alive VarFacts Alive [MAtom] => Alive
-      atoms alive vf s xs =  Alive (xs fold (acc a => atom place added acc a) (al_named s)) (uses of vf (al_held s) xs)
+      atoms alive vf s xs =  Alive (ahead reading (al_named s) xs) ((al_held s) with ahd_read = uses of vf (ahd_read (al_held s)) xs)
 
 -- A call with the places whose value the body keeps past it.
 fn :: kept named AliveEnv Alive MRhs => MRhs
@@ -144,9 +147,9 @@ fn :: is alive AliveEnv Alive [MAtom] (Int, MAtom) => Bool
       is alive env later xs (j, Var q) =
         beside = ((with places xs) filter (kx => place index kx != j)) map (kx => place item kx)
         around = atoms alive (ae_facts env) later beside
-        (places has (al_held around) q) or (whole alive (ae_facts env) (al_named around) (source of (ae_facts env) q))
+        (ahead has (ae_held env) (al_held around) q) or (whole alive env (al_named around) (source of (ae_facts env) q))
       is alive _ _ _ _ =  False
 
-fn :: whole alive VarFacts Places (Maybe MPlace) => Bool
+fn :: whole alive AliveEnv Ahead (Maybe MPlace) => Bool
       whole alive _ _ Nothing =  False
-      whole alive vf named (Some v) =  (places has named v) or (whole alive vf named (source of vf v))
+      whole alive env named (Some v) =  (ahead has (ae_named env) named v) or (whole alive env named (source of (ae_facts env) v))

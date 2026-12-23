@@ -678,13 +678,18 @@ fn :: pra posted M (PraAgent M R S) (Reply R) Bool => Reply R
         place
 
 -- The reply to a message, waited for in its place at once: the step runs on this thread when it may
--- not wait (`pra run`). A message the agent drops (stopped, or its `mailbox N drop` full) closes the
--- place, and the program stops with the reason.
-fn :: pra ask to M (PraAgent M R S) => R
-      pra ask to m a =  receive from (pra posted m a (reply made) True)
+-- not wait (`pra run`). A message whose step will never begin closes the place, and the program stops
+-- with the place of the `ask` in the source, `at`.
+fn :: pra ask to M (PraAgent M R S) String => R
+      pra ask to m a at =  reply taken (pra posted m a (reply made) True) at
 
-fn :: pra ask (PraAgent M R S) M => R
-      pra ask a m =  pra ask to m a
+fn :: pra ask (PraAgent M R S) M String => R
+      pra ask a m at =  pra ask to m a at
+
+-- The reply in its place, waited for (`receive from`); `at` is the place of the `receive` in the
+-- source, which the program stops with when the reply will never come.
+fn :: pra received (Reply R) String => R
+      pra received p at =  reply taken p at
 
 -- A message given to an agent: for `mailbox N block`, a free place first, the sender waiting for
 -- one; then counted as dropped when the agent is stopped or its `mailbox N drop` is full, else into
@@ -709,24 +714,27 @@ fn :: pra waited (PraAgent M R S) (PraItem M R) () => ()
 
 fn :: pra taken (PraAgent M R S) (PraItem M R) PraCount => ()
       pra taken a item c =
-        | not (prc_alive c) => pra refused a item c "a message to an agent that was stopped (stop): no reply will come"
-        | pra full a c => pra refused a item c "a message to an agent whose mailbox N drop is full: the message was dropped"
+        | (not (prc_alive c)) or (pra full a c) => pra refused a item c
         | prc_running c => pra queued a item c
         | otherwise => pra started a item c
 
 fn :: pra full (PraAgent M R S) PraCount => Bool
       pra full a c =  ((pra_cap a) > 0) and ((prc_queued c) >= (pra_cap a))
 
--- A message dropped: counted, its free place given back, and who waits for its reply told why.
-fn :: pra refused (PraAgent M R S) (PraItem M R) PraCount String => ()
-      pra refused a item c why =
+-- A message dropped, by an agent that was stopped or a sink whose `mailbox N drop` is full: counted,
+-- its free place given back, and the place of its reply closed. A sink gives no replies, so a place is
+-- closed by a stop and by nothing else (FR-COMP-009 point 2).
+fn :: pra refused (PraAgent M R S) (PraItem M R) PraCount => ()
+      pra refused a item c =
         pra queue put (c with prc_dropped = (prc_dropped c) + 1) (pra_count a)
         pra unroomed a
-        pra unasked item why
+        pra unanswered item
 
-fn :: pra unasked (PraItem M R) String => ()
-      pra unasked (PraAsked _ place _) why =  pra close place why
-      pra unasked (PraSent _) _ =  ()
+-- The step of this message will never begin: the place of its reply is closed, and whoever waits for
+-- it is woken.
+fn :: pra unanswered (PraItem M R) => ()
+      pra unanswered (PraAsked _ place _) =  reply closed place
+      pra unanswered (PraSent _) =  ()
 
 -- A place of `mailbox N block` given back.
 fn :: pra unroomed (PraAgent M R S) => ()
@@ -909,8 +917,8 @@ fn :: pra put back (PraAgent M R S) PraCount => PraCount
         c
 
 -- A stop: the agent takes no message more, its queues are closed, and its state and the messages
--- that wait are let go at once (FR-COMP-009 point 4); who waits for the reply to one of
--- them is told so in its place, a sender that waits for a place of `mailbox N block` gets one and finds the agent stopped.
+-- that wait are let go at once (FR-COMP-009 point 4); the place of the reply to each of
+-- them is closed; a sender that waits for a place of `mailbox N block` gets one and finds the agent stopped.
 fn :: pra stop (PraAgent M R S) => ()
       pra stop a =  pra stopped a (pra queue taken (pra_count a))
 
@@ -933,5 +941,5 @@ fn :: pra emptied (PraAgent M R S) Int => ()
 fn :: pra less (PraAgent M R S) Int (PraItem M R) => Int
       pra less a n item =
         pra unroomed a
-        pra unasked item "an agent was stopped (stop) before it handled this message: no reply will come"
+        pra unanswered item
         n - 1

@@ -118,7 +118,37 @@ fn :: ordered group (K K => Bool) (KeyMap K [V]) K => [V]
         | Some vs => vs
         | Nothing => []
 
+-- `split` parts a map at a key: what is under it, the value it has, what is over it.
+fn :: ordered split (K K => Bool) (KeyMap K V) K => (KeyMap K V) (Maybe V) (KeyMap K V)
+      ordered split _ MapEmpty _ =  (MapEmpty, Nothing, MapEmpty)
+      ordered split before (MapNode _ k v l r) s =
+        | s == k => (l, Some v, r)
+        | before s k =>
+          under, mine, over = ordered split before l s
+          (under, mine, key map between k v over r)
+        | otherwise =>
+          under, mine, over = ordered split before r s
+          (key map between k v l under, mine, over)
+
+-- `union` puts two maps together, the value of a key both have made of the two by `both`, that of the
+-- first given first. The second is parted at the top of the first, and each side joined with its own; a
+-- side with nothing gives the other as it is. So a map of m keys and one of n cost m log (n / m),
+-- whichever is given first: to put the keys of one in the other costs the keys of the one walked, and
+-- the reader would have to know which is the small one.
+fn :: ordered union (K K => Bool) (V V => V) (KeyMap K V) (KeyMap K V) => KeyMap K V
+      ordered union _ _ MapEmpty b =  b
+      ordered union _ _ a MapEmpty =  a
+      ordered union before both (MapNode _ k v l r) b =
+        under, mine, over = ordered split before b k
+        here = (mine) ->
+          | Some w => both v w
+          | Nothing => v
+        key map between k here (ordered union before both l under) (ordered union before both r over)
+
 -- ── A table by number ───────────────────────────────────────────────
+
+fn :: key map union (KeyMap Int V) (KeyMap Int V) (V V => V) => KeyMap Int V
+      key map union a b both =  ordered union (number before) both a b
 
 fn :: key map find (KeyMap Int V) Int => Maybe V
       key map find m k =  ordered find (number before) m k
@@ -239,6 +269,15 @@ fn :: key map level by Int K V (KeyMap K V) (KeyMap K V) => KeyMap K V
 fn :: key map level K V (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map level k v l r =  key map level by ((key map height l) - (key map height r)) k v l r
 
+-- A node over two sides of any heights, every key of the one under k and of the other over it: where
+-- the higher side comes down to the height of the other, the node goes in, and the sides above it are
+-- kept level. It costs the difference of the heights.
+fn :: key map between K V (KeyMap K V) (KeyMap K V) => KeyMap K V
+      key map between k v l r =  ((key map height l) - (key map height r), l, r) ->
+        | (d, MapNode _ lk lv ll lr, _) and d > 1 => key map level lk lv ll (key map between k v lr r)
+        | (d, _, MapNode _ rk rv rl rr) and d < (-1) => key map level rk rv (key map between k v l rl) rr
+        | otherwise => key map node k v l r
+
 -- The two sides of a node taken out, as one tree: the first pair of the right side is the node over
 -- the left side and the rest of the right one.
 fn :: key map sides (KeyMap K V) (KeyMap K V) => KeyMap K V
@@ -253,6 +292,13 @@ fn :: key map least K V (KeyMap K V) (KeyMap K V) => K V (KeyMap K V)
       key map least k v (MapNode _ lk lv ll lr) r =
         nk, nv, rest = key map least lk lv ll lr
         (nk, nv, key map level k v rest r)
+
+-- What the least key of a map holds, and the map without that key; nothing of a map with no key.
+fn :: key map shifted (KeyMap K V) => Maybe (V, KeyMap K V)
+      key map shifted MapEmpty =  Nothing
+      key map shifted (MapNode _ k v l r) =
+        _, held, rest = key map least k v l r
+        Some (held, rest)
 
 -- ── Writing ─────────────────────────────────────────────────────────
 

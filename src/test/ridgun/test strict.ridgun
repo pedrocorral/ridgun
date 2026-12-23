@@ -68,7 +68,7 @@ fn :: unit checks => ()
         e6 = same (said "arch :: mix_up Int => Int\n        mix_up a =  a\n\nidem :: keep_it Int => Int\n        keep_it a =  a\n") ["8 function 'mix_up': strict mode: '_' is forb", "57 function 'keep_it': strict mode: '_' is forb"] "`arch ::` and `idem ::` signatures"
         e7 = same (said "fn :: u Int => ()\n      u n =  ()\n\nfn :: l Int => [Int, Int]\n      l n =  [(n, n)]\n\nfn :: g Int => (Box Int) Int\n      g n =  (Box n) n\n\nfn :: h (Int => Int) => (Int => Int)\n      h f =  f\n\nfn :: m Int => Maybe (Int, Int)\n      m n =  Some (n, n)\n") [] "`()`, a list of tuples, types side by side, a function type and a tuple as the argument of a type are no fault"
         e8 = same (said "type Box A = Box A\n\nfn :: two words Int => Int\n      two words n =  n\n") [] "a type and a right signature give nothing"
-        e9 = same (said "fn :: first two Int => (Int, Int) Int\n      first two n =  (n, n) n\n") ["23 function 'first two': strict mode: tuple outpu"] "a tuple written first among the results"
+        e9 = same (said "fn :: first two Int => (Int, Int) Int\n      first two n =  (n, n) n\n") [] "a tuple that is one of two results is a value of its own, in the first place too"
         n = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
         | n == 0 => echo "[PASS] test strict"
         | otherwise => echo "[FAIL] test strict: {n} check(s)"

@@ -44,6 +44,7 @@ Small files written by the script, each with the output and status it must give;
 | AC-14 | context, speed, memory | every source of `front/meaning`; 4 000 to 12 000 and 20 000 to 60 000 lines | status 0; the instructions and the peak of stage 3b grow by two steps, as AC-8 and AC-9 |
 | AC-15 | result | `dump --stage 3c` of an entry that imports a module; `dump --stage 3b` of the same | the scope of the section of the entry: its own module, the module it imports, the prelude and the built-ins, the words of its modules; each row of 3b with its section, then the sections with their imports; the refusal names the stages that have a dump |
 | AC-16 | result | `dump --stage 3d` of an entry that imports a module | the signature of each row of the two files: its template with a hole for each parameter, its types, the type each constructor belongs to; the refusal names the stages `2, 3b, 3c, 3d` (TS-COMP-065 AC-8) |
+| AC-17 | neighbours | `dump --stage repr` of a program of one line, and `src/main/runtime/core/repr.ll` | the same bytes: the runtime is built with the numbers and the forms of constructors the compiler writes a program with. A type added to the registry and not to the file gave a runtime that names its constructors by other numbers, and no group read the two together |
 
 Not covered here: the dumps of the stages after 2 (each step of 08 adds its row to `stage dumps`);
 the targets (the command prints text, built on the host); `ridgunc lint` (TS-COMP-060).

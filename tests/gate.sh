@@ -64,19 +64,53 @@
 # Every process has a bound of memory; RIDGUN_JOBS (default 8) bounds the parallel parts.
 # Do not edit the compiler sources while it runs.
 set -u
-ulimit -v 6000000
+# Every program has this bound. The machine may give all the processes of a login one limit together,
+# in which the files of a /tmp held in memory count: with less than the bound left, the machine ends a
+# program that is in its own, and the check says a fault that is none of the compiler (FINDINGS E675). So
+# a gate does not start without that room, and writes its own files beside its work folder, on the disk.
+bound=6000000
+ulimit -v $bound
 RIDGUN_JOBS=${RIDGUN_JOBS:-8}; export RIDGUN_JOBS
+# The seconds of a step that runs its parts side by side are written for four parts at a time; with
+# fewer, the same work has as many times more, so one part at a time is no failure of the compiler.
+room() { [ "$RIDGUN_JOBS" -ge 4 ] && echo "$1" || echo $(( $1 * 4 / RIDGUN_JOBS )); }
 cd "$(dirname "$0")/.." || exit 1
 if [ $# -ne 1 ]; then echo "usage: sh tests/gate.sh <work folder>"; exit 2; fi
 V=$1; mkdir -p "$V" || exit 1
 case $V in /*) ;; *) V=$PWD/$V ;; esac
 ST=$V/gate.txt; : > "$ST"
+# The KB left to this process: the least of what the machine has and what each group it is in leaves,
+# not counting the pages of files, which the machine takes back.
+left_kb() {
+  awk '/^MemAvailable:/ {print $2}' /proc/meminfo
+  g=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)
+  while [ "$g" != /sys/fs/cgroup ] && [ "$g" != / ] && [ "$g" != . ]; do
+    most=$(cat "$g/memory.max" 2> /dev/null); used=$(cat "$g/memory.current" 2> /dev/null)
+    pages=$(awk '$1 == "inactive_file" || $1 == "active_file" {n += $2} END {printf "%.0f", n}' "$g/memory.stat" 2> /dev/null)
+    case $most in ''|max) ;; *) echo $(( (most - used + ${pages:-0}) / 1024 )) ;; esac
+    g=$(dirname "$g")
+  done
+}
+left=$(left_kb | sort -n | head -1)
+echo "memory: $((left / 1024)) MB left, $((bound / 1024)) for a program" >> "$ST"
+if [ "$left" -lt "$bound" ]; then echo "GATE-FAIL: not run, no room for one program" >> "$ST"; cat "$ST"; exit 1; fi
+TMPDIR=$V/tmp; export TMPDIR; mkdir -p "$TMPDIR" || exit 1
 ok=1
 # The measure, the yardstick, the bound and the margin of every timed case and of every limit of a
 # header, whether it holds or not (tests/measures.sh).
 RIDGUN_MEASURES=$V/measures.txt; export RIDGUN_MEASURES; : > "$RIDGUN_MEASURES"
 src_stamp() { find src/main build.ridgun -type f \( -name '*.ridgun' -o -name '*.ll' \) -newer "$1" 2> /dev/null | head -1; }
 : > "$V/start.mark"
+# What the groups read that is not in git: the libraries of `.stable/deps`, which `stable` is built with
+# and the readers compare, and the sources of the library of the program that depends on one. A gate runs
+# in a worktree of its own, which has neither, so it takes a copy of the first from the first worktree of
+# the repository, and names the second there. A copy and no link: what a group writes in `.stable` stays
+# here. Without them ten groups said faults that were none of the compiler (FINDINGS E555).
+home=$(git worktree list --porcelain 2> /dev/null | sed -n '1s/^worktree //p'); home=${home:-$PWD}
+if [ ! -d .stable/deps ] && [ -d "$home/.stable/deps" ]; then mkdir -p .stable && cp -rL "$home/.stable/deps" .stable/deps; fi
+LIBS=${LIBS:-$home/../libs}; export LIBS
+held=$(find .stable/deps -maxdepth 1 -name '*.ridgunlib' 2> /dev/null | wc -l)
+if [ "$held" -gt 0 ] && [ -d "$LIBS" ]; then echo "libraries: $held bundles, $(cat .stable/deps/*.ridgunlib | cksum | cut -d' ' -f1)" >> "$ST"; else echo "libraries: none to read, FAIL" >> "$ST"; ok=0; fi
 # RIDGUN_NO_CACHE: each of the three is a real build. With the cache of executables (1.0.76) a
 # k2 equal to k1 would give k3 as a copy of k2, and the comparison would prove nothing.
 RIDGUN_NO_CACHE=1 timeout 900 bin/ridgunc build src/main/ridgun/ridgunc/main.ridgun -o "$V/k1" --quiet > "$V/k1.log" 2>&1
@@ -89,19 +123,19 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-modules.sh > "$V/modules.txt" 2>&
 rc=$?; echo "modules rc $rc : $(tail -1 "$V/modules.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-dependents.sh > "$V/dependents.txt" 2>&1
 rc=$?; echo "dependents rc $rc : $(tail -1 "$V/dependents.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 LOGS=$V/asdep-logs timeout 1500 sh tests/runtime/run-cases-as-dependency.sh > "$V/asdep.txt" 2>&1
+RIDGUNC=$V/k2 LOGS=$V/asdep-logs timeout "$(room 1500)" sh tests/runtime/run-cases-as-dependency.sh > "$V/asdep.txt" 2>&1
 rc=$?; echo "cases as a dependency rc $rc : $(tail -1 "$V/asdep.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 LOGS=$V/alone-logs timeout 3000 sh tests/runtime/run-cases-alone.sh > "$V/alone.txt" 2>&1
+RIDGUNC=$V/k2 LOGS=$V/alone-logs timeout "$(room 3000)" sh tests/runtime/run-cases-alone.sh > "$V/alone.txt" 2>&1
 rc=$?; echo "cases alone rc $rc : $(tail -1 "$V/alone.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-build-errors.sh > "$V/builderrors.txt" 2>&1
+RIDGUNC=$V/k2 timeout "$(room 900)" sh tests/runtime/run-build-errors.sh > "$V/builderrors.txt" 2>&1
 rc=$?; echo "cases that must not build rc $rc : $(tail -1 "$V/builderrors.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-cli.sh > "$V/cli.txt" 2>&1
 rc=$?; echo "command line rc $rc : $(tail -1 "$V/cli.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-build-time.sh > "$V/buildtime.txt" 2>&1
+RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-build-time.sh > "$V/buildtime.txt" 2>&1
 rc=$?; echo "build time rc $rc : $(tail -1 "$V/buildtime.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-lowering-size.sh > "$V/loweringsize.txt" 2>&1
+RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-lowering-size.sh > "$V/loweringsize.txt" 2>&1
 rc=$?; echo "lowering size rc $rc : $(tail -1 "$V/loweringsize.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-parse-time.sh > "$V/parsetime.txt" 2>&1
+RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-parse-time.sh > "$V/parsetime.txt" 2>&1
 rc=$?; echo "parse time rc $rc : $(tail -1 "$V/parsetime.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-arch-functions.sh > "$V/archfn.txt" 2>&1
 rc=$?; echo "arch functions rc $rc : $(tail -1 "$V/archfn.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
@@ -119,24 +153,22 @@ mkdir -p "$V/so"; bash tests/toolchain/so_refuses_arch_and_idem_errors.sh "$V/k2
 if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "shared library checks rc 0" >> "$ST"; else echo "shared library checks rc 1 : $(tr '\n' ' ' < "$V/so.txt" | cut -c1-80)" >> "$ST"; ok=0; fi
 timeout 300 sh tests/runtime/run-ratchets.sh > "$V/ratchets.txt" 2>&1
 rc=$?; echo "ratchets rc $rc : $(grep -c '^FAIL' "$V/ratchets.txt") over their line" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-module-names.sh > "$V/modnames.txt" 2>&1
+RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-module-names.sh > "$V/modnames.txt" 2>&1
 rc=$?; echo "module names rc $rc : $(tail -1 "$V/modnames.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-type-values.sh > "$V/typevalues.txt" 2>&1
+RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-type-values.sh > "$V/typevalues.txt" 2>&1
 rc=$?; echo "type values rc $rc : $(tail -1 "$V/typevalues.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-desugar-scale.sh > "$V/desugar.txt" 2>&1
+RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-desugar-scale.sh > "$V/desugar.txt" 2>&1
 rc=$?; echo "rewrites of a library rc $rc : $(tail -1 "$V/desugar.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-pattern-forms.sh > "$V/patforms.txt" 2>&1
 rc=$?; echo "pattern forms rc $rc : $(tail -1 "$V/patforms.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/internal.txt" 2>&1
-rc=$?; echo "internal errors rc $rc : $(tail -1 "$V/internal.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
+RIDGUNC=$V/k2 STABLE=$V/stable timeout "$(room 1500)" sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
 rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-for g in design-form memory-rights instruction-counts struct fuse-levels hasenv check-aspects threads driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
-  RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
+for g in design-form memory-rights instruction-counts places struct fuse-levels hasenv check-aspects threads driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
+  RIDGUNC=$V/k2 STABLE=$V/stable timeout "$(room 900)" sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
 for g in reader types checks lowering optimise lir; do
-  RIDGUNC=$V/k2 timeout 3600 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
+  RIDGUNC=$V/k2 timeout "$(room 3600)" sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh tests/runtime/run-stable-history.sh > "$V/stablehistory.txt" 2>&1

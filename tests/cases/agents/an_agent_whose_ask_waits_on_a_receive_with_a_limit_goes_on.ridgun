@@ -1,7 +1,7 @@
 -- @tests TS-COMP-009
 -- aspect: result, neighbours
 -- needs-threads
--- case: the step of one agent asks a second, whose step waits 300 ms for a reply that will never come: every thread waits, but one with a limit, so the program goes on; the receive gives `Err Timeout`, the second answers and so does the first
+-- case: the step of one agent asks a second, whose step waits 300 ms for the reply to a message it sent to its own agent, which waits behind that step: every thread waits, but one with a limit, so the program goes on; the receive gives `Err Timeout`, the second answers and so does the first
 -- source: FR-COMP-009 point 6; ASSUMPTIONS A177
 -- expect-output:
 --   -1
@@ -16,22 +16,14 @@ idem :: second => Agent Int Int ()
 fn :: forward Int => Int
       forward n =  ask n to second
 
-fn :: waited Result Int ChanErr => Int
+fn :: waited Result Int ReplyErr => Int
       waited (Ok v) =  v
       waited (Err Timeout) =  0 - 1
+      waited (Err Stopped) =  0 - 2
 
 fn :: waiting Int => Int
-      waiting n =  waited (receive from timeout (never) 300)
-
--- The place of a message no step will ever handle: its agent was stopped before it.
-fn :: never => Reply Int
-      never =
-        ag = agent same
-        stop ag
-        send 1 to ag
-
-fn :: same Int => Int
-      same n =  n
+      waiting 0 =  0
+      waiting _ =  waited (receive from timeout (send 0 to second) 300)
 
 fn :: main => ()
       main =  echo (ask 1 to first)

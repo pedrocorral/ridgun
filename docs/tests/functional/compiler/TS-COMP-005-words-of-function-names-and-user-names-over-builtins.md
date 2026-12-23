@@ -18,6 +18,8 @@ automated_in:
   - src/test/ridgun/test core language.ridgun
   - src/test/ridgun/test lib and plugins.ridgun
   - tests/cases/adts/expand_and_merge.ridgun
+  - tests/cases/adts/clauses_written_again_for_a_name_that_ends_in_on_and_a_value_are_joined.ridgun
+  - tests/cases/adts/a_variant_no_declaration_of_an_operator_on_a_value_takes_does_not_build.ridgun
   - tests/cases/adts/expand_record.ridgun
   - tests/cases/adts/shared_constructors.ridgun
   - tests/cases/adts/type_name_variants.ridgun
@@ -97,6 +99,8 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 
 - `tests/cases/adts/shared_constructors.ridgun` → FR-COMP-005 AC-1.
 - `tests/cases/adts/expand_and_merge.ridgun` → FR-COMP-005 AC-2, AC-3.
+- `tests/cases/adts/clauses_written_again_for_a_name_that_ends_in_on_and_a_value_are_joined.ridgun` → FR-COMP-005 AC-3: the clauses of a second `op ::` whose name has the word `on` join the first; `on` names a processor in a clause of `arch` alone.
+- `tests/cases/adts/a_variant_no_declaration_of_an_operator_on_a_value_takes_does_not_build.ridgun` → FR-COMP-005 AC-3 with ADR-0040: the variant no declaration takes is said.
 - `tests/cases/adts/expand_record.ridgun` → FR-COMP-005 AC-2.
 - `tests/cases/adts/type_name_variants.ridgun` → FR-COMP-005 AC-4.
 - `tests/cases/names/space_fn_called_with_underscore_fails.ridgun` → FR-COMP-005 statement point 5 (a space is not `_`); AC-5 does not state it.

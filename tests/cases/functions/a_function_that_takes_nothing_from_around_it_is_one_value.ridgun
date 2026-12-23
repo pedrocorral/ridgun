@@ -1,0 +1,42 @@
+-- @tests TS-COMP-071
+-- aspect: result, memory, context, neighbours
+-- case: functions that take nothing from around them, kept in a list and in a record, made a million times beside one that takes a value: each gives what it says, each time, and a value used after its list is let go is still there
+-- source: FR-COMP-047 points 1 and 5; FINDINGS E679
+-- expect-output:
+--   83333
+--   8 14
+--   9
+-- max-ms: 3000
+-- max-rss-mb: 16
+
+type Step = step_name: String, step_of: (Int => Int)
+
+fn :: chosen Int => [(Int => Int)]
+      chosen k =
+        | k % 2 == 0 => [(x => x + 1), (x => x * 2)]
+        | otherwise => [(x => x * 2), (x => x + k)]
+
+fn :: turned Int Int => Int
+      turned n acc =
+        | n <= 0 => acc
+        | otherwise => turned (n - 1) ((chosen n) fold (a f => (f a) % 1000003) acc)
+
+fn :: doubled Int => Int
+      doubled x =  x * 2
+
+fn :: taken Step Int => Int
+      taken s x =  (step_of s) x
+
+fn :: first held [(Int => Int)] => (Int => Int)
+      first held (f:_) =  f
+      first held [] =  doubled
+
+fn :: main => ()
+      main =
+        echo (turned 1000000 1)
+        steps = [(Step "more" (x => x + 1)), (Step "twice" (doubled))]
+        a = steps fold (acc s => taken s acc) 3
+        b = steps fold (acc s => taken s acc) 6
+        echo a b
+        f = first held (chosen 2)
+        echo (f 8)

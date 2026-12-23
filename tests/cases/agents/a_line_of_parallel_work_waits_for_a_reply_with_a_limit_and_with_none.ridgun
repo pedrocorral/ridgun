@@ -27,6 +27,6 @@ fn :: last waits (Agent Int Int ()) => String
         || receive from (send 10 to ag) -> b
         "{a} {b}"
 
-fn :: in time (Result Int ChanErr) => Int
+fn :: in time (Result Int ReplyErr) => Int
       in time (Ok n) =  n
       in time (Err _) =  0

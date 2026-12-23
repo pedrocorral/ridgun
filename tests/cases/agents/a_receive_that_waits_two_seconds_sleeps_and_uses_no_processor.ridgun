@@ -1,32 +1,54 @@
 -- @tests TS-COMP-009
 -- aspect: speed, result
 -- needs-threads
--- case: in a program with threads, a receive with a limit of 2 s of a reply that will never come sleeps on its place until the limit and gives `Err Timeout`: the wait costs no processor (it polled every millisecond before)
+-- case: in a program with threads, a receive with a limit of 2 s of a reply that comes later sleeps on its place until the limit and gives `Err Timeout`: the thread that waited has used less than 1 ms of processor in them, as the system counts it (the first sleep makes the system close its count of what the thread did before)
 -- source: FR-COMP-009 points 3 and 6, AC-14 (the thread that waits sleeps)
 -- expect-output:
 --   timeout
--- max-cpu-ms: 100
--- max-ms: 3000
+--   processor: ok
+-- max-ms: 4000
 
 fn :: hold Int => ()
       hold n =  sys sleep ms n
 
-fn :: reply said Result Int ChanErr => String
+fn :: reply said Result Int ReplyErr => String
       reply said (Ok v) =  "ok {v}"
       reply said (Err Timeout) =  "timeout"
+      reply said (Err Stopped) =  "stopped"
 
--- The place of a message no step will ever handle: its agent was stopped before it.
-fn :: never => Reply Int
-      never =
-        ag = agent same
-        stop ag
-        send 1 to ag
+-- The place of a reply that comes after the limit: the step of its message takes 2 200 ms.
+fn :: busy => Reply Int
+      busy =  send 2200 to (agent slow)
 
-fn :: same Int => Int
-      same n =  n
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms n -> ()
+        n
+
+-- The nanoseconds of processor the calling thread has used: the first number of the line.
+fn :: processor ns => Int
+      processor ns =  str to int (first word (read file "/proc/thread-self/schedstat") 0)
+
+fn :: first word String Int => String
+      first word line i =
+        | i >= str len line => line
+        | (str slice line i (i + 1)) == " " => str slice line 0 i
+        | otherwise => first word line (i + 1)
+
+fn :: verdict Int => String
+      verdict used =
+        | used < 1000000 => "processor: ok"
+        | otherwise => "processor: {used} ns, the bound 1000000 ns"
 
 fn :: main => ()
       main =
         s = agent sink hold
         send 10 to s
-        echo (reply said (receive from timeout (never) 2000))
+        r = busy
+        sys sleep ms 1 -> ()
+        before = processor ns
+        got = receive from timeout r 2000
+        used = (processor ns) - before
+        echo (reply said got)
+        echo "measure: {used} ns of processor in a wait of 2 s, bound 1000000 ns"
+        echo (verdict used)

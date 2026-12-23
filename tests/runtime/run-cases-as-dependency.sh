@@ -70,7 +70,7 @@ why_not() {
 # One run of the program: its output in got, its status in st, its wall time, CPU and peak memory.
 run_once() {
   t0=$(date +%s%N)
-  RIDGUN_CASE="$name (as a dependency)" bash "$root/tests/run_case.sh" "$w" 30 "$w/got" "$w/time" "$w/rss" ./prog; st=$?
+  RIDGUN_CASE="$name (as a dependency)" bash "$root/tests/run_case.sh" "$w" "$secs" "$w/got" "$w/time" "$w/rss" ./prog; st=$?
   ms=$(( ($(date +%s%N) - t0) / 1000000 ))
   read -r u s < "$w/time"; cpu=$((u + s)); read -r rss < "$w/rss"
 }
@@ -119,7 +119,8 @@ for g in "$@"; do
     fi
     { echo "module :: caselib"; echo; grep -v '^-- ' "$w/lib.txt"; } > "$w/.stable/deps/caselib.ridgunlib"
     { echo "import caselib"; echo; cat "$w/main.txt"; } > "$w/main.ridgun"
-    sed -n '/^-- expect-output:/,/^$/p' "$src" | sed -e '1d' -e '/^$/d' -e '/^-- [a-z-]*:/,$d' -e 's/^--   //' -e 's/^--$//' > "$w/want"
+    # the lines after `-- expect-output:` up to the first that is no line of output (`--   text` or `--`)
+    awk 'on && !/^--(   |$)/ { exit } on { print } /^-- expect-output:/ { on = 1 }' "$src" | sed -e 's/^--   //' -e 's/^--$//' > "$w/want"
     log=$logs/$(echo "$name" | tr '/' '_').log
     if ! (cd "$w" && timeout 120 "$ridgunc" build main.ridgun -o prog $tflag --quiet > build.log 2>&1); then
       failed=$((failed + 1))
@@ -129,6 +130,8 @@ for g in "$@"; do
       continue
     fi
     max_ms=$(limit max-ms); max_cpu=$(limit max-cpu-ms); max_rss=$(limit max-rss-mb)
+    # a case may run as long as its header lets it, and 30 s where that says less or nothing
+    secs=30; [ -n "$max_ms" ] && [ $((max_ms / 1000)) -gt 30 ] && secs=$((max_ms / 1000))
     run_once; b_ms=$ms; b_cpu=$cpu; b_rss=$rss; tries=1
     while [ "$tries" -lt 3 ] && { ! cmp -s "$w/want" "$w/got" && grep -q "time ns" "$src" && [ "$st" -eq 0 ] || { [ -n "$max_ms" ] && [ "$b_ms" -gt "$max_ms" ]; } || { [ -n "$max_cpu" ] && [ "$b_cpu" -gt "$max_cpu" ]; }; }; do
       run_once; tries=$((tries + 1)); b_ms=$(least "$ms" "$b_ms"); b_cpu=$(least "$cpu" "$b_cpu"); [ "$rss" -gt "$b_rss" ] && b_rss=$rss
@@ -138,7 +141,7 @@ for g in "$@"; do
       passed=$((passed + 1))
     else
       failed=$((failed + 1))
-      echo "FAIL  $name: prints another text as a dependency, or ends with status $st (124: the 30 s ran out; over 128: a signal)${over:+; over its limits:$over}"
+      echo "FAIL  $name: prints another text as a dependency, or ends with status $st (124: the $secs s ran out; over 128: a signal)${over:+; over its limits:$over}"
       diff "$w/want" "$w/got" | head -8
       { echo "--- status"; echo "$st"; echo "--- want"; cat "$w/want"; echo "--- got (output and errors)"; cat "$w/got"; } > "$log"
     fi

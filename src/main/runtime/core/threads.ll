@@ -36,15 +36,14 @@ declare i1 @__rg_pal_has_threads()
 @rg_mt = global i32 0
 
 ; The record of a thread, in bytes. The first line is written when the record is made; the second
-; only by other threads (the remote list of its shard, heap.ll); the third by the threads that give
-; a worker its work (agents.ll); the rest only by the thread itself. The free lists of its shard,
+; only by other threads (the remote list of its shard, heap.ll); the third by the threads that call a
+; worker (agents.ll); the rest only by the thread itself. The free lists of its shard,
 ; one word for each class (0 to 47), start at byte 512.
 ;   0 next record     8 alive (i32; the system clears it when the thread has ended)
 ;  12 worker (i32: 1 a thread `rg_thread_start` started, 0 the first thread)
 ; the words of its heap others share (heap.ll): 64 the large blocks they freed, 72 the bytes of the
 ;     small ones they freed, 80 whether it has waited past its grace (i32: they read it)
-; 128 state (i32: 0 ended, 1 idle, 2 busy, 3 being started)
-; 132 flag (i32)     136 box (the cell the worker must run)
+; 128 state (i32: 0 ended, 1 idle, 2 called or busy, 3 being started): an idle worker sleeps on it
 ; 144 the lock of its offers; 152 its oldest offer, 160 its newest, 168 how many (agents.ll)
 ; 192 bump, bump end, what is left of its period, live blocks, small bump, small bump end, current run, all
 ;     runs, bytes held, run tail, run tail end, fresh runs, fresh end, small reserved, hot rings,
@@ -138,16 +137,6 @@ define ptr @rg_rec_waited(i64 %s) alwaysinline {
 define ptr @rg_rec_state(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 128
-  ret ptr %p
-}
-define ptr @rg_rec_flag(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 132
-  ret ptr %p
-}
-define ptr @rg_rec_box(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 136
   ret ptr %p
 }
 define ptr @rg_rec_bump(i64 %s) alwaysinline {
@@ -546,7 +535,7 @@ read:
 ; The threads a program has besides the first, for the text of a refusal (agents.ll). What can still
 ; act, in one word so the rule of a wait that cannot end (agents.ll) reads both counts at one moment:
 ; the low half counts the threads awake, those that hold work of the program and are not asleep in a
-; wait with no limit (the first thread at the start, and a thread from the moment it is started);
+; wait with no limit (the first thread at the start, and a worker while it holds a cell);
 ; the high half counts the cells offered that no thread has begun. Neither half comes near 2^32: a
 ; thread and a cell each hold memory of their own.
 @rg_threads = global i64 0
@@ -587,7 +576,7 @@ none:
   ret i64 0
 }
 
-; rg_thread_start (entry, arg): runs entry(arg) on a new thread, counted awake, on the region of a
+; rg_thread_start (entry, arg): runs entry(arg) on a new thread, on the region of a
 ; worker that has ended or on a new one; gives its slot. When the system gives no region or no thread, the program
 ; stops and says how many threads wait (`rg_threads_refused`); on a target of one thread (the PAL
 ; says so) it gives -1 and the caller runs the work itself.
@@ -619,7 +608,6 @@ start:
   %ap = getelementptr inbounds i8, ptr %rp, i64 8
   store atomic i32 1, ptr %ap seq_cst, align 4
   store atomic i32 1, ptr @rg_mt seq_cst, align 4
-  %aw = atomicrmw add ptr @rg_live, i64 1 acq_rel
   %selfp = getelementptr inbounds i8, ptr %rp, i64 336
   store i64 %reg, ptr %selfp, align 8
   %rsize = call i64 @__rg_pal_span()

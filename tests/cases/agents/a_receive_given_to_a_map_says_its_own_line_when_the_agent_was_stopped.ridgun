@@ -1,0 +1,22 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context, targets
+-- case: the place said is that of the `receive`, also inside a function given to `map`, in a function called from another, and after characters of several bytes on its line; the replies before the closed one are taken
+-- source: FR-COMP-009 point 3, AC-16
+-- expect-output:
+--   [2, 4]
+--   runtime error: main.ridgun:14:54: the agent was stopped before it replied
+-- expect-exit: 1
+
+fn :: double Int => Int
+      double n =  n * 2
+
+fn :: taken [Reply Int] => [Int]
+      taken rs =  rs map (r => (str len "é€") * 0 + (receive from r))
+
+fn :: main => ()
+      main =
+        ag = agent double
+        sent = [1, 2] map (n => send n to ag)
+        echo (taken sent)
+        stop ag
+        echo (taken (sent :: [send 3 to ag]))

@@ -1,38 +1,31 @@
 -- @tests TS-COMP-009
--- aspect: result, targets, neighbours
--- case: `receive from timeout` gives `Err Timeout` once the time asked has passed and no sooner, from the place of a message no step will handle, where `receive from` would stop the program; `Ok` of a reply that is there, at once and as often as it is asked, also with a limit of 0 and by each of the three forms
+-- aspect: result, neighbours
+-- needs-threads
+-- case: `receive from timeout` gives `Err Timeout` once the time asked has passed and no sooner, from the place of a reply that waits, whose reply is taken later from the same place; `Ok` of a reply that is there, at once and as often as it is asked, also with a limit of 0 and by each of the three forms
 -- source: FR-COMP-009 point 3, AC-14
 -- expect-output:
 --   (Err Timeout)
 --   waited the time: True
 --   not too long: True
---   7
---   (Ok 7)
---   (Ok 7)
---   (Some 7)
---   (Err Timeout)
+--   300
+--   (Ok 300)
+--   (Ok 300)
+--   (Some 300)
 
--- The place of a message no step will ever handle: its agent was stopped before it.
-fn :: never => Reply Int
-      never =
-        ag = agent same
-        stop ag
-        send 1 to ag
-
-fn :: same Int => Int
-      same n =  n
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms n -> ()
+        n
 
 fn :: main => ()
       main =
-        gone = never
+        r = send 300 to (agent slow)
         t0 = sys time ms
-        echo (receive from timeout gone 80)
+        echo (receive from timeout r 80)
         t1 = sys time ms
         echo "waited the time:" ((t1 - t0) >= 79)
-        echo "not too long:" ((t1 - t0) < 1000)
-        r = send 7 to (agent same)
+        echo "not too long:" ((t1 - t0) < 250)
         echo (receive from r)
         echo (receive from timeout r 1000)
         echo (receive from timeout r 0)
         echo (try receive from r)
-        echo (receive from timeout gone 0)

@@ -13,7 +13,7 @@ fn :: moved Pos Int => Pos
         | k % 2 == 0 => p
         | otherwise => Pos ((pos_x p) + 1) ((pos_y p) + k % 2)
 
-fn :: walked Int Pos Int => (Int, Int)
+fn :: walked Int Pos Int => Int Int
       walked 0 p t =  (t + (pos_x p), pos_y p)
       walked k p t =
         q = moved (moved (moved p k) (k + 1)) (k + 1)

@@ -735,7 +735,7 @@ type Pair A B   = fst: A, snd: B
 - A type with parameters is written alone, for any value of it (`fn :: count Box => Int`), or with as many arguments as its parameters (`Box Int`, `Pair String Int`); any other number stops the build at the declaration that writes it (`FR-COMP-013`). Beside another type, a type with its arguments is in parentheses: `=> (Box Int) Int`.
 - Constructors (`Ok 42`, `Ok "hello"`, `Page [1, 2] 2`), pattern matching, field accessors (`items p`, `total p`), and functional record updates (`p with total = 10`) instantiate fresh type variables at each call site.
 - `type Maybe A = Some A | Nothing` is pre-registered as a built-in polymorphic ADT when not already declared by the user, so `try receive from r` returns `Some v` or `Nothing` without requiring boilerplate declarations (`FR-COMP-013`).
-- `type Result T E = Ok T | Err E`, `type Timeout = Timeout` and `type ChanErr = Timeout` are built in the same way (ADR-0039 rule 7): `receive from timeout ch n` gives a `Result T ChanErr`. A built-in type is the last tier of every scope (ADR-0031 rule 1): a module that declares its own `Ok`, `Err`, `Timeout` or `Some` uses its own where it writes the name alone, and writes the built-in one with its type (`Result.Ok`, `Timeout.Timeout`, `Maybe.Some`).
+- `type Result T E = Ok T | Err E`, `type Timeout = Timeout`, `type Stopped = Stopped` and `type ReplyErr = Timeout | Stopped` are built in the same way (ADR-0039 rule 7): `receive from timeout r n` gives a `Result T ReplyErr`. A built-in type is the last tier of every scope (ADR-0031 rule 1): a module that declares its own `Ok`, `Err`, `Timeout`, `Stopped` or `Some` uses its own where it writes the name alone, and writes the built-in one with its type (`Result.Ok`, `Timeout.Timeout`, `Maybe.Some`).
 
 #### Unions of Declared Types (`FR-COMP-045`, ADR-0039)
 
@@ -744,10 +744,11 @@ A member of a sum type written as the name alone of a declared type that the mod
 ```ridgun
 type NotFound = NotFound String
 type FileErr  = NotFound
-type AppErr   = ChanErr | FileErr
+type AppErr   = ReplyErr | FileErr
 
 fn :: cause AppErr       => String
       cause Timeout      =  "timeout"
+      cause Stopped      =  "stopped"
       cause (NotFound p) =  "not found {p}"
 
 fn :: show Result Int AppErr => String
@@ -755,8 +756,8 @@ fn :: show Result Int AppErr => String
       show (Err e) =  "err " + (cause e)
 ```
 
-- A value of a member holds where its union is expected: a parameter, a result, a field, an operand of a constructor. Not the other way: an `AppErr` given where a `ChanErr` is expected does not build.
-- A type parameter that stands only in the fields of the constructors, not in a function type, follows its member: `Result Int ChanErr` (what `receive from timeout` gives) holds where `Result Int AppErr` is expected. Lists and tuples follow the same way.
+- A value of a member holds where its union is expected: a parameter, a result, a field, an operand of a constructor. Not the other way: an `AppErr` given where a `ReplyErr` is expected does not build.
+- A type parameter that stands only in the fields of the constructors, not in a function type, follows its member: `Result Int ReplyErr` (what `receive from timeout` gives) holds where `Result Int AppErr` is expected. Lists and tuples follow the same way.
 - Only named: a signature does not write `A | B`, and values of two types that meet where no declared type is expected (alternatives that give a local) stop the build with "two types that must be one".
 - A member with the name of the type it declares is its constructor (`type Timeout = Timeout`). A member written with its module (`type L = m.T`) alone is an alias of that type (`FR-COMP-012`).
 - These do not build, with an error at the declaration: a member that is a type with parameters, a union with type parameters, a union that holds itself through its members, and a union with two constructors of one name and number of fields from two types (a value keeps only the name of its constructor and its number of fields).
@@ -1088,9 +1089,9 @@ Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `Si
 | `send <msg> to <sink>` | `In (SinkAgent In S) => ()` | Enqueue a message to a sink agent, which gives no reply |
 | `ask <msg> to <ag>` | `In (Agent In Out) => Out` | Send a message and wait for its reply: `receive from (send <msg> to <ag>)` |
 | `ask <ag> <msg...>` | `(Agent In Out) In => Out` | The same, the agent first (FR-COMP-009 point 2). A function or operator of the program that fits is called instead of a form: `ask "abc" 1` with a declared `ask String Int => Int` calls it |
-| `receive from <reply>` | `(Reply Out) => Out` | Wait until the reply is in its place and return it. It stays there: taken twice, it gives the same value twice. On an agent it does not build: write `r = send m to ag` and `receive from r`, or `ask m to ag` |
-| `try receive from <reply>` | `(Reply Out) => Maybe Out` | Do not wait: `Some v` when the reply is in its place, `Nothing` when it is not |
-| `receive from timeout <reply> <n>` | `(Reply Out) Int => Result Out ChanErr` | Wait for the reply no longer than `n` ms: `Ok v` when it is in its place within that time, at once when it is there already, else `Err Timeout` (`FR-COMP-045`). The thread that waits sleeps. The place keeps its message: its holder may take the reply later, by any of the three forms |
+| `receive from <reply>` | `(Reply Out) => Out` | Wait until the reply is in its place and return it. When the agent is stopped before it begins the message, the reply will never come, and the program stops at once with the place of the `receive` (`runtime error: main.ridgun:12:9: the agent was stopped before it replied`); `ask` does the same. It stays there: taken twice, it gives the same value twice. On an agent it does not build: write `r = send m to ag` and `receive from r`, or `ask m to ag` |
+| `try receive from <reply>` | `(Reply Out) => Maybe Out` | Do not wait: `Some v` when the reply is in its place, `Nothing` when it is not, whether it may still come or never will |
+| `receive from timeout <reply> <n>` | `(Reply Out) Int => Result Out ReplyErr` | Wait for the reply no longer than `n` ms: `Ok v` when it is in its place within that time, at once when it is there already; `Err Stopped` as soon as the agent is stopped before it begins the message, at once when it was already, since the reply will never come; `Err Timeout` when the time passes first (`FR-COMP-045`). With `n` of 0 it does not wait, and says which of the three it is. The thread that waits sleeps. The place keeps its message: its holder may take the reply later, by any of the three forms |
 | `stop <ag>` / `agent alive <ag>` | `Agent => ()` / `Agent => Bool` | Gracefully stop an agent or check if it is still running |
 | `agent flush <ag>` / `agent state <ag>` / `agent dropped <ag>` | Inspection & testing | Drain pending messages, read current state, or read dropped count |
 

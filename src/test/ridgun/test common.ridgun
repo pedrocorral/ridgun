@@ -14,7 +14,7 @@
 --   built-in types: the types with parameters, the type and the fields of each constructor, the
 --               names of the types that are not primitive, all from the declarations; a constructor
 --               of a primitive type (`True`) has fields and no declared type; a member (`Timeout`
---               of `ChanErr`) is no constructor of the union; a name that is none gives nothing.
+--               of `ReplyErr`) is no constructor of the union; a name that is none gives nothing.
 --   faults closed in E318-E402: the walks by places and side by side of common/compose, no item
 --               made up (E321); a map kept by an order it is given, the greater key first (E323); how
 --               a row takes each operand, a packed hole one operand read (E335); the first value of
@@ -49,6 +49,18 @@ fn :: put all (KeyMap Int String) [Int] => KeyMap Int String
       put all m [] =  m
       put all m (k:ks) =  put all (key map put m k ("v" + (int to str k))) ks
 
+-- The value of a key in one map, if it has it, before that in another.
+fn :: texts of key (Maybe String) String => String
+      texts of key (Some a) b =  a + b
+      texts of key Nothing b =  b
+
+-- Whether the two sides of every node differ by one at most, and every node says its height.
+fn :: is level (KeyMap Int V) => Bool
+      is level MapEmpty =  True
+      is level (MapNode ht _ _ l r) =
+        d = (key map height l) - (key map height r)
+        ht == (1 + (key map taller (key map height l) (key map height r))) and d <= 1 and d >= (-1) and (is level l) and (is level r)
+
 fn :: count from Int Int [Int] => [Int]
       count from k n acc =
         | k >= n => list reverse acc
@@ -71,6 +83,9 @@ fn :: sorted parts [[Int]] => [[Int]]
 
 -- With a number n: the speed run of tests/runtime/run-common.sh, a map of n keys and the
 -- components of a cycle of n nodes; without: the unit checks.
+fn :: node walked (Int, Int, Int) => Int
+      node walked (_, n, _) =  n
+
 fn :: main => ()
       main =  (cli args) ->
         | (_:n:_) => speed run (str to int n)
@@ -169,9 +184,9 @@ fn :: unit checks => ()
         e31 = assert true (generic runtime types == [("PraQueue", 1), ("Reply", 1), ("Block", 1), ("Region", 1), ("Maybe", 1), ("Result", 2), ("Agent", 2), ("SinkAgent", 2)]) "the built-in types with parameters, in the order of their declarations"
         e32 = assert true ((builtin ctor type "Some") == (Some "Maybe") and (builtin ctor type "Ok") == (Some "Result") and (builtin ctor type "Wasm32") == (Some "SysArch") and (builtin ctor type "True") == Nothing and (builtin ctor type "U8") == Nothing and (builtin ctor type "Nope") == Nothing) "the type of a constructor of a declared built-in type, and nothing for the rest"
         e33 = assert true ((table fields "Some") == (Some 1) and (table fields "Nothing") == (Some 0) and (table fields "Err") == (Some 1) and (table fields "True") == Nothing and (table fields "Nope") == Nothing) "the fields of a declared built-in constructor, and nothing for a name of no declared built-in type"
-        e34 = assert true ((is runtime type "Reply") and not (is runtime type "Channel") and (is runtime type "ChanErr") and (is runtime type "SinkAgent") and (is runtime type "Unit") and (is runtime type "Any") and not (is runtime type "Int") and not (is runtime type "Nope")) "every declared built-in type and every undeclared one is a runtime type; a primitive one and a name that is none are not"
+        e34 = assert true ((is runtime type "Reply") and not (is runtime type "Channel") and (is runtime type "ReplyErr") and (is runtime type "Stopped") and not (is runtime type "ChanErr") and (is runtime type "SinkAgent") and (is runtime type "Unit") and (is runtime type "Any") and not (is runtime type "Int") and not (is runtime type "Nope")) "every declared built-in type and every undeclared one is a runtime type; a primitive one and a name that is none are not"
         e35 = assert true ((is builtin ctor "U8") and (is builtin ctor "True") and not (is builtin ctor "Nope")) "a primitive type and the constructors of `Bool` are built-in constructors"
-        e36 = assert true ((builtin ctor type "Timeout") == (Some "Timeout") and (table fields "Timeout") == (Some 0)) "a member of a union (`Timeout` of `ChanErr`) is no constructor of the union: `Timeout` is the constructor of its own type"
+        e36 = assert true ((builtin ctor type "Timeout") == (Some "Timeout") and (table fields "Timeout") == (Some 0)) "a member of a union (`Timeout` of `ReplyErr`) is no constructor of the union: `Timeout` is the constructor of its own type"
         e37 = assert true (every ctor known builtin typedefs) "each constructor of each declared built-in type has its type and its fields, from the one list"
         -- the table of operators (common/builtins)
         e38 = assert true ((operators filter (o => (op_written o) == ByMark and not (list contains mark spellings (op_spelling o)))) == [] and (operators filter (o => (op_written o) == ByWord and list contains mark spellings (op_spelling o))) == []) "every operator written with a mark is a mark of the lexer, and no word operator is"
@@ -216,7 +231,26 @@ fn :: unit checks => ()
         e69 = assert true ((instruction on OnX64 "pclmulqdq") -> | Some i => (operand word i 2) == WInt and (operand word i 0) == (WVar "A") and ((instr_needs i) map (n => need feature n)) == [CpuFeature 1 1 (Some 3) "+pclmul"] | Nothing => False) "the immediate of pclmulqdq is an Int, its groups the type of its result, and it needs PCLMULQDQ"
         e70 = assert true ((processor by word "x64") == (Some OnX64) and (processor by word "mips") == Nothing and (variant processors) == ["x64", "arm64"] and (instruction on OnArm64 "aesenc") == Nothing) "the processors by their words, and an instruction of one processor is not one of the other"
         e71 = assert true ((feat_level (need feature NeedPclmul)) == (Some 3) and (feat_level (need feature NeedAes)) == Nothing and (feat_level (need feature NeedSha)) == Nothing and (row lanes 0) == Nothing) "pclmul belongs to level 3, as the versions of the loops of level 3 hold it; AES-NI and SHA to no level; a row that is no operation on groups is carried on no lanes"
-        report (e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
+        -- a graph where 1 leads to 2 and 3, and each to 4: the walk knows the sum of the nodes made before
+        nexts = (n => edges in [(1, [2, 3]), (2, [4]), (3, [4])] n)
+        walked = closure learning [1, 5] (n => n) (a b => a < b) (i n known => Learnt (i, n, known) (known + n)) (v => nexts (node walked v)) (key map put MapEmpty 5 True) 10 100
+        e76 = assert true (((learnt_value walked) map (v => node walked v)) == [1, 2, 4, 3]) "a walk that learns makes each node once, in the order it is first reached, and none of those seen before (closure learning)"
+        e77 = assert true ((learnt_value walked) == [(10, 1, 100), (11, 2, 101), (12, 4, 103), (13, 3, 107)] and (learnt_state walked) == 110) "each node is made with its number, from the count given, and what was learnt from those before it"
+        e78 = assert true ((keyed place (place key (Span (File 3) 70 90))) == (Span (File 3) 70 70) and (place key (Span (File 1) 5 6)) != (place key (Span (File 2) 5 6))) "the key of a place gives back its file and its byte, and one byte of two files is two keys (keyed place)"
+        -- two maps put together
+        evens = put all MapEmpty ((count from 0 1000 []) map (k => 2 * k))
+        thirds = put all MapEmpty ((count from 0 1000 []) map (k => 3 * k))
+        united = key map union evens thirds (a b => a + b)
+        singly = (key map pairs thirds) fold (acc kv => key map put acc (first of pair kv) (texts of key (key map find evens (first of pair kv)) (second of pair kv))) evens
+        few = put all MapEmpty [5000, 7, 9000]
+        e79 = assert true ((key map pairs united) == (key map pairs singly) and (key map get united 6 "") == "v6v6" and (key map get united 4 "") == "v4" and (key map get united 9 "") == "v9") "the union of two maps has every key once, in order, with the value the two give (key map union)"
+        e80 = assert true ((is level united) and (is level (key map union big few (a b => a))) and (is level (key map union few big (a b => a)))) "a union is a level tree, the small map given first or second (key map between)"
+        e81 = assert true ((key map pairs (key map union MapEmpty m (a b => a))) == (key map pairs m) and (key map pairs (key map union m MapEmpty (a b => a))) == (key map pairs m)) "a map and none is that map"
+        ua, ub, uc = ordered split (number before) big 1000
+        e82 = assert true ((key map size ua 0) == 1000 and ub == (Some "v1000") and (key map size uc 0) == 3095 and (is level ua) and (is level uc)) "a map is parted at a key in two level maps and the value of the key (ordered split)"
+        ud, ue, uf = ordered split (number before) m 4
+        e83 = assert true ((key map pairs ud) == [(1, "v1"), (3, "v3")] and ue == Nothing and (key map size uf 0) == 3) "a key the map has not parts it with no value"
+        report (e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
 -- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
 -- processor gives.

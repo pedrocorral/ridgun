@@ -11,12 +11,15 @@ module :: compose
 
 import common.id
 import common.span
+import common.diag
 import common.compose
 import common.map
 import common.builtins
 import front.meaning.types
 import front.meaning.symbols
 import front.meaning.declare
+import front.meaning.files
+import front.meaning.reached
 import front.meaning.sigs
 import front.check.typed
 import front.check.matrix
@@ -27,14 +30,35 @@ import middle.lower.mprogram
 import middle.lower.reals
 import middle.lower.lowering
 
-fn :: lower program Rows Signed Facts [TFn] [MName] => MProgram
-      lower program r sd facts fs roots =
+fn :: lower program [Loaded] Rows Signed Facts [TFn] [MName] => MProgram
+      lower program files r sd facts fs roots =
         cat = catalog of r sd
         records = record layouts r sd
         ws = words of r sd
         g = program graph r fs
-        ms = fs fold (acc f => acc :: (lowered fn r sd cat records ws (step waits g facts f) f)) []
+        sources = sources told r files fs
+        ms = fs fold (acc f => acc :: (lowered fn r sd cat records ws (CallsTold (step waits g facts f) sources) f)) []
         crossed program (program of ms roots (real parts sd ws))
+
+-- The files that hold a call told its place, each as a diagnostic names it. Only those are read for
+-- where their lines start: a program that waits for no reply reads none.
+fn :: sources told Rows [Loaded] [TFn] => KeyMap Int SourceText
+      sources told r files fs =
+        held = fs fold (acc f => (t sites (tfn_body f) (e => told here r e)) fold (m n => key map put m n True) acc) MapEmpty
+        (files filter (l => key map has held (file number (loaded_file l)))) fold (m l => key map put m (file number (loaded_file l)) (source text (loaded_path l) (loaded_text l))) MapEmpty
+
+-- The file of a node that names a row whose function of the library is told the place of the call.
+fn :: told here Rows TExpr => [Int]
+      told here r e =  (tx_is e) ->
+        | TECall s _ _ => file asked r s e
+        | TERef s _ => file asked r s e
+        | otherwise => []
+
+-- The file of node e, a call of row s, when the library function that carries the row is told its place.
+fn :: file asked Rows Sym TExpr => [Int]
+      file asked r s e =
+        | list any (library of sym r s) (c => lc_told c) => [file number (span_file (tx_at e))]
+        | otherwise => []
 
 -- For each constructor with a part whose type is written `Real`, by its number, whether each of its
 -- parts is one (03 §7): a part of a variable's type is a value.
@@ -53,10 +77,10 @@ fn :: parts noted (KeyMap Int [Bool]) Int [Bool] => KeyMap Int [Bool]
         | otherwise => acc
 
 -- Every function of M one function of T gives: its units, the wrapper of an `idem` function, and
--- the function values its nodes make. `waits`: for each node that makes an agent, whether its step
--- may wait (stage 6).
-fn :: lowered fn Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld (KeyMap Int Bool) TFn => [MFn]
-      lowered fn r sd cat records ws waits f =  ((units of ws f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws waits f u)) :: (idem wrappers ws f (is idem r f)) :: (value units r sd ws f) :: (t sites (tfn_body f) (e => partial unit ws f e)) :: (t sites (tfn_body f) (e => reference unit r sd cat records ws waits f e)) :: (t sites (tfn_body f) (e => pack unit r sd cat records ws waits f e))
+-- the function values its nodes make. `told`: what its calls of the runtime library are told besides
+-- their operands.
+fn :: lowered fn Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld CallsTold TFn => [MFn]
+      lowered fn r sd cat records ws told f =  ((units of ws f (is idem r f) (variant places r f)) map (u => lower unit r sd cat records ws told f u)) :: (idem wrappers ws f (is idem r f)) :: (value units r sd ws f) :: (t sites (tfn_body f) (e => partial unit ws f e)) :: (t sites (tfn_body f) (e => reference unit r sd cat records ws told f e)) :: (t sites (tfn_body f) (e => pack unit r sd cat records ws told f e))
 
 -- An `idem` function has its wrapper beside its code (FR-COMP-035).
 fn :: idem wrappers WordsHeld TFn Bool => [MFn]
@@ -83,8 +107,7 @@ fn :: is idem Rows TFn => Bool
 
 -- How M holds the values of each type (07, `repr`): the types whose values are one word; the
 -- numeric types, the elements of a tensor of numbers, each with its width and sign (a tensor of any
--- other element holds counted values, docs/lang/spec.md "Tensors"); the kinds that tell a member of
--- a union; the default value of an element of a tensor made with none given ("Initial values"); the
+-- other element holds counted values, docs/lang/spec.md "Tensors"); the default value of an element of a tensor made with none given ("Initial values"); the
 -- declared types that are mutable, that hold numeric tensors, and that hold what the runtime cannot
 -- tell from a list (the copies of ADR-0041 and FR-COMP-037); the type of the regions of tensors.
 -- Every other value is counted.
@@ -94,11 +117,10 @@ fn :: words of Rows Signed => WordsHeld
         elems = [("Int", ElemWord 8 True), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
         truths = flat ([("True", True), ("False", False)] map (wb => (ctors named r sd (first of pair wb)) map (c => (c, second of pair wb)))) filter (cb => (prim of r "Bool") == Some (TCon (Sym (key map get (signed_owners sd) (sym number (first of pair cb)) 0)) []))
         defaults = [("String", Use (Text "")), ("Char", Use (Glyph 0)), ("Bool", Use (Truth False))] fold (acc wd => word row r acc wd) []
-        told = [("Int", KindInt), ("Char", KindChar), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => word row r acc wk) []
         mutable = mutable types r sd
         tensors = kinds held r sd (k => False) (t => numbers tensor elems t)
         wide = kinds held r sd (k => False) (t => wide part elems t)
-        WordsHeld held elems told defaults mutable tensors wide (type of word r "Region") truths
+        WordsHeld held elems defaults mutable tensors wide (type of word r "Region") truths
 
 fn :: word row Rows [(Type, A)] (String, A) => [(Type, A)]
       word row r acc (w, h) =  (prim of r w) ->

@@ -35,10 +35,10 @@ fn :: recursion shape MFn => [ParamRole]
       recursion shape f =
         calls = self calls f
         made = (m sites (mfn_body f) (b => let made b)) fold (acc qr => put at place acc (made place qr) (made rhs qr)) MapEmpty
-        (with places (mfn_params f)) map (iqt => role at f made calls iqt)
+        (with places (mfn_params f)) map (iqt => role at made calls iqt)
 
-fn :: role at MFn (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] (Int, (MPlace, MType)) => ParamRole
-      role at f made calls (i, qt) =
+fn :: role at (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] (Int, (MPlace, MType)) => ParamRole
+      role at made calls (i, qt) =
         q = place of held qt
         | list every calls (xs => (list at xs i) == (Some (Var q))) => Same
         | list every calls (xs => list holds at xs i (x => counted from made qt x)) => Counter

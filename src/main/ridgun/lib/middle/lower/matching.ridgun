@@ -12,6 +12,7 @@ module :: matching
 
 import common.id
 import common.span
+import common.map
 import common.compose
 import front.meaning.types
 import front.meaning.core
@@ -37,6 +38,7 @@ fn :: whole pattern TPat => Bool
         | TPCons _ _ => False
         | TPEmpty => False
         | TPTensor _ _ => False
+        | TPAmong _ _ _ => False
         | TPError => False
 
 -- ── The locals the patterns of a way bind ──
@@ -61,6 +63,7 @@ fn :: whole binds TPat MAtom => [(Int, MAtom)]
         | TPCons _ _ => []
         | TPEmpty => []
         | TPTensor _ _ => []
+        | TPAmong _ _ _ => []
         | TPError => []
 
 fn :: pattern binds TPat MAtom => [(Int, MAtom)]
@@ -78,11 +81,13 @@ fn :: bound atom TPat MAtom => [(Int, MAtom)]
         | TPAs (Local l) _ => [(l, a)]
         | otherwise => []
 
--- The parts of a pattern, each with the part of the atom it binds: the pattern under a name, the
--- parts of a pattern with a head in the parts of the value with that head.
+-- The parts of a pattern, each with the part of the atom it binds: the pattern under a name and the one
+-- of a member that takes every value of its type read the value itself (ADR-0039), the parts of a
+-- pattern with a head the parts of the value with that head.
 fn :: parts handed TPat MAtom => [(TPat, MAtom)]
       parts handed p a =  (tp_is p) ->
         | TPAs _ q => [(q, a)]
+        | TPAmong _ _ q => [(q, a)]
         | otherwise => (head of p) ->
           | Some h => (with places (pat parts p)) map (jp => (place item jp, part atom a h (place index jp)))
           | Nothing => []
@@ -96,7 +101,8 @@ fn :: part atom MAtom Head Int => MAtom
 -- The column tested is one the first row tests: the leftmost that every row tests, else the
 -- leftmost. A head that is every value of the column's type (a tuple, the one constructor of its
 -- type, the rank a tensor's type fixes) has its parts read with no test; any other heads are one
--- case each, with the rows that do not test the column for the values no head names.
+-- case each, those no row tells apart one case for all (`heads alike`), with the rows that do not test
+-- the column for the values no head names.
 -- `NoColumn`: a row tests a column the values matched do not have, which is a fault of this stage.
 type Decision = Leaf Int | Guard Int Decision | Test MAtom [(Head, MTest, [Type], Decision)] (Maybe Decision) | Expand MAtom Head [Type] Decision | NoArm | NoColumn
 
@@ -138,33 +144,56 @@ fn :: row reached Catalog Row [Row] [MAtom] => Decision
 fn :: column test Catalog [Row] MAtom [MAtom] => Decision
       column test cat rows a rest =
         g = by head rows
-        heads = gp_heads g
+        kinds = heads alike g (gp_heads g)
         ty = tested type rows
         whole = universe cat ty
-        (heads filter (h => untested whole h)) ->
-          | (h:_) => Expand a h (part types h g) (decision of cat (specialise h g) ((atoms of parts a h) :: rest))
-          | [] and heads == [] => decision of cat (default rows g) rest
-          | [] => Test a (heads fold (acc h => head case cat g ty a rest acc h) []) (default of cat g ty rest)
+        (kinds filter (x => untested whole x)) ->
+          | (x:_) => Expand a (head told x) (parts told x g) (decision under cat g a rest x)
+          | [] and kinds == [] => decision of cat (default rows g) rest
+          | [] => Test a (kinds fold (acc x => head case cat g ty a rest acc x) []) (default of cat g ty rest)
 
-fn :: head case Catalog Grouped Type MAtom [MAtom] [(Head, MTest, [Type], Decision)] matrix.Head => [(Head, MTest, [Type], Decision)]
-      head case cat g ty a rest acc h =  (head test cat ty h) ->
-        | Some t => acc :: [(h, t, part types h g, decision of cat (specialise h g) ((atoms of parts a h) :: rest))]
+fn :: head case Catalog Grouped Type MAtom [MAtom] [(Head, MTest, [Type], Decision)] HeadsAlike => [(Head, MTest, [Type], Decision)]
+      head case cat g ty a rest acc x =  (head test cat ty (head told x)) ->
+        | Some t => acc :: [(head told x, t, parts told x g, decision under cat g a rest x)]
         | Nothing => acc
+
+-- What goes on once the value is told to have one of the heads x stands for.
+fn :: decision under Catalog Grouped MAtom [MAtom] HeadsAlike => Decision
+      decision under cat g a rest x =  decision of cat (specialise (hal_first x) g) ((atoms of parts a (hal_first x)) :: rest)
+
+-- The head a case tells: the one a row writes, with its parts, or all those the same rows take among
+-- others, of which no part is read.
+fn :: head told HeadsAlike => Head
+      head told x =
+        | (hal_rows x) == [] => hal_first x
+        | otherwise => HeadAmong (flat ((hal_all x) map (h => ctors of head h)))
+
+fn :: parts told HeadsAlike Grouped => [Type]
+      parts told x g =
+        | (hal_rows x) == [] => part types (hal_first x) g
+        | otherwise => []
 
 fn :: atoms of parts MAtom Head => [MAtom]
       atoms of parts a h =  (int range 0 (arity of h) []) map (j => part atom a h j)
 
--- A head the value surely has: one M has no test for, or the only head of the values of its type.
-fn :: untested Universe matrix.Head => Bool
-      untested whole h =  (head tested h, whole) ->
+-- Heads one of which the value surely has: one M has no test for, or every head of the values of its
+-- type.
+fn :: untested Universe HeadsAlike => Bool
+      untested whole x =  (head tested (hal_first x), whole) ->
         | (False, _) => True
-        | (True, Closed (only:[])) => only == h
-        | (True, Closed _) => False
+        | (True, Closed (h:hs)) => list len (hal_all x) == (list len hs) + 1 and list contains (hal_all x) h
+        | (True, Closed []) => False
         | (True, Open) => False
 
--- What M tests for a head of a value of type t; a tuple is tested by nothing.
+-- What M tests for a head of a value of type t; a tuple is tested by nothing. A value of a union is
+-- told by its constructor among those of every member, a member that stands for its type and several
+-- heads by what tells their values (`kind of heads`).
 fn :: head test Catalog Type matrix.Head => Maybe MTest
-      head test _ _ (HeadCtor s _) =  Some (OnCtor s)
+      head test cat t (HeadCtor s _) =  (holds members cat t, key map has (cat_held cat) (sym number s)) ->
+        | (_, True) => Some (OnMember (kind of heads cat [s]))
+        | (True, False) => Some (OnCtor s OfUnion)
+        | (False, False) => Some (OnCtor s OfItsType)
+      head test cat _ (HeadAmong cs) =  Some (OnMember (kind of heads cat (cs map (c => first of pair c))))
       head test _ _ (HeadLit l) =  Some (literal test l)
       head test _ _ HeadCons =  Some (OnEmpty False)
       head test _ _ HeadEmpty =  Some (OnEmpty True)
@@ -179,6 +208,7 @@ fn :: head tested matrix.Head => Bool
       head tested HeadCons =  True
       head tested HeadEmpty =  True
       head tested (HeadRank _) =  True
+      head tested (HeadAmong _) =  True
 
 -- The levels of lists of the element type of a tensor type: `Tensor[[Int]]` has one.
 fn :: element levels Catalog Type => Int

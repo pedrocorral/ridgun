@@ -240,12 +240,12 @@ fn :: underscore diags [SSlot] String => [Diag]
 
 -- The results as written are types side by side; whether `Maybe (K, V)` is one type with its argument
 -- is known in stage 3. What the signature writes says two faults: one group of parentheses with
--- something inside, alone; a first result that is a tuple with commas (the outputs written as one
--- tuple). `=> ()` is the empty group, the type `()`; a tuple after the first type is an argument
--- or a value of its own, which the types say.
+-- something inside, alone; a tuple with commas, alone (the outputs written as one tuple). `=> ()` is
+-- the empty group, the type `()`; a tuple beside another type is a value of its own or an argument,
+-- in the first place as in any other.
 fn :: result diags [SType] String => [Diag]
       result diags ((SType at (SGroupOf (_:_))):[]) name =  [fault at at name ("strict mode: the output of '" + name + "' is written in parentheses: write it without them (e.g. '=> Int Int', not '=> (Int Int)'; '=> Page Int', not '=> (Page Int)')")]
-      result diags ((SType at (STupleOf _)):_) name =  [fault at at name ("strict mode: tuple output in '" + name + "' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'")]
+      result diags ((SType at (STupleOf _)):[]) name =  [fault at at name ("strict mode: tuple output in '" + name + "' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'")]
       result diags _ _ =  []
 
 -- ── A value a line drops (FR-COMP-040 point 3) ──

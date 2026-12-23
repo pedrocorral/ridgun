@@ -1,18 +1,19 @@
 -- @tests TS-COMP-045
 -- aspect: errors
--- case: a member holds where its union is expected, not the other way: an `AppErr` given where a `ChanErr` is expected does not build
+-- case: a member holds where its union is expected, not the other way: an `AppErr` given where a `ReplyErr` is expected does not build
 -- source: FR-COMP-045 point 3; ADR-0039 rule 4
--- expect-build-error: main.ridgun:18:31 in function 'main': no declaration of this name gives one of ChanErr, Timeout
+-- expect-build-error: main.ridgun:19:31 in function 'main': the result: two types that must be one: one of ReplyErr, Timeout, Stopped and AppErr
 
 type NotFound = NotFound String
 type FileErr = NotFound
-type AppErr = ChanErr | FileErr
+type AppErr = ReplyErr | FileErr
 
 fn :: wait err => AppErr
       wait err =  Timeout
 
-fn :: only chan ChanErr => String
-      only chan Timeout =  "t"
+fn :: only late ReplyErr => String
+      only late Timeout =  "t"
+      only late Stopped =  "s"
 
 fn :: main => ()
-      main =  echo (only chan wait err)
+      main =  echo (only late wait err)

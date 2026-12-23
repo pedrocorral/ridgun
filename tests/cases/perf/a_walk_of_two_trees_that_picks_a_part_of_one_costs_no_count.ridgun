@@ -1,0 +1,71 @@
+-- @tests TS-COMP-047
+-- aspect: speed
+-- case: a function that walks two trees the caller keeps, and goes on with a part of one or of the other that a function picks, takes about the time of as many steps that count nothing: ten for each walk on each tree, three times that is allowed, plus 30 ms. A walk that holds the part picked anew at each step, with the parts beside it, goes past it
+-- source: FR-COMP-047 point 7; FINDINGS E649, E689
+-- yardstick: for each walk, two walks of ten steps through a table of numbers: a step compares the two texts twice, and reads from the table, by which is the less, where the next one stands
+-- expect-output:
+--   walks: ok
+
+type Names = Empty | At Names String Int Names
+
+fn :: put in Names String Int => Names
+      put in Empty k v =  At Empty k v Empty
+      put in (At l h w r) k v =
+        | k < h => At (put in l k v) h w r
+        | h < k => At l h w (put in r k v)
+        | otherwise => At l h v r
+
+fn :: below Names Names Bool => Names
+      below l _ True =  l
+      below _ r False =  r
+
+fn :: walked Names Names String Int => Int
+      walked Empty _ _ acc =  acc
+      walked _ Empty _ acc =  acc
+      walked (At l h v r) (At p s w q) k acc =  walked (below l r (k < h)) (below p q (k < s)) k (acc + v + w)
+
+fn :: grown Int Names => Names
+      grown n m =
+        | n == 0 => m
+        | otherwise => grown (n - 1) (put in m "name {(n * 387) % 1009}" n)
+
+fn :: rounds Int Names Names String String Int => Int
+      rounds n m o a b acc =
+        | n == 0 => acc
+        | otherwise => rounds (n - 1) m o b a (acc + (walked m o a 0))
+
+fn :: stepped Tensor[Int * n] String String Int Int => Int
+      stepped next a b at steps =
+        | steps == 0 => at
+        | a < b => stepped next a b (next_(2 * at)) (steps - 1)
+        | b < a => stepped next a b (next_(2 * at + 1)) (steps - 1)
+        | otherwise => at
+
+fn :: walks Int Tensor[Int * n] String String Int => Int
+      walks n next a b acc =
+        | n == 0 => acc
+        | otherwise => walks (n - 1) next b a (acc + (stepped next a b (n and 1023) 10))
+
+fn :: table filled Tensor[Int * n] Int => ()
+      table filled next k =
+        | k <= 0 => ()
+        | otherwise =>
+          next_(k - 1) = (k * 387) % 1009
+          table filled next (k - 1)
+
+fn :: main => ()
+      main =
+        m = grown 1008 Empty
+        o = grown 1007 Empty
+        a = "name {str to int "777"}"
+        b = "name {str to int "123"}"
+        next = Tensor[Int * 2048]
+        table filled next 2048
+        t0 = sys time ns
+        x = rounds 500000 m o a b 0
+        t1 = sys time ns
+        y = walks 1000000 next a b 0
+        t2 = sys time ns
+        echo "measure: {t1 - t0} ns, yardstick {t2 - t1} ns, bound {(3 * (t2 - t1)) + 30000000} ns ({x}, {y})"
+        | (t1 - t0) <= (3 * (t2 - t1)) + 30000000 => echo "walks: ok"
+        | otherwise => echo "walks: too slow"

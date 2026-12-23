@@ -14,6 +14,14 @@
 
 module :: repr
 
+import common.id
+
+-- What tells a value among those of a union (ADR-0039: a value of a member is a value of the union as
+-- it is, with no block around it): an `Int`, a truth value, a character, a text, a `Real`, a value of
+-- one of the constructors named, or of any of several kinds. `KindUntold`: a type no test tells, which
+-- stage 6 refuses in a union (`members untold`) and layout refuses again.
+type MemberKind = KindInt | KindBool | KindChar | KindText | KindReal | KindCtors [Sym] | KindOf [MemberKind] | KindUntold
+
 -- 2^k.
 fn :: word bit Int => Int
       word bit 0 =  1

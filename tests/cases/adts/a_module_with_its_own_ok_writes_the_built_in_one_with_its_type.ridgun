@@ -2,8 +2,9 @@
 -- aspect: neighbours, result
 -- case: a module that declares its own `Ok` uses its own where it writes `Ok`, and writes the built-in constructors with their type (`Result.Ok`, `Timeout.Timeout`) to match what `receive from timeout` gives
 -- source: FR-COMP-045 point 7, AC-6; ADR-0039 rule 7; ADR-0031 rule 1
+-- needs-threads
 -- expect-output:
---   mine 3 bad timed out
+--   mine 3 bad timed out stopped
 --   got 9
 
 type Res = Ok Int | Bad
@@ -16,9 +17,19 @@ fn :: show Res => String
       show (Ok n) =  "mine {n}"
       show Bad =  "bad"
 
-fn :: said Result Int ChanErr => String
+fn :: said Result Int ReplyErr => String
       said (Result.Ok v) =  "got {v}"
       said (Result.Err Timeout.Timeout) =  "timed out"
+      said (Result.Err Stopped) =  "stopped"
+
+-- The place of a reply that waits: the step of its message takes 100 ms.
+fn :: busy => Reply Int
+      busy =  send 100 to (agent slow)
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms n -> ()
+        n
 
 -- The place of a message no step will ever handle: its agent was stopped before it.
 fn :: never => Reply Int
@@ -32,6 +43,6 @@ fn :: same Int => Int
 
 fn :: main => ()
       main =
-        echo (show (mine 3)) (show (mine 0)) (said (receive from timeout (never) 5))
+        echo (show (mine 3)) (show (mine 0)) (said (receive from timeout busy 0)) (said (receive from timeout never 5000))
         r = send 9 to (agent same)
         echo (said (receive from timeout r 5000))

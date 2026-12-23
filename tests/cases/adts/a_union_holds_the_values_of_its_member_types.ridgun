@@ -1,26 +1,32 @@
 -- @tests TS-COMP-045
 -- aspect: result, targets
--- case: a union of declared types (`AppErr = ChanErr | FileErr`, `FileErr = NotFound`) holds a `Timeout` and a `NotFound` with nothing around them, also through a member that is a union, and a match over it takes the constructors of the members; a value prints as its constructor
+-- case: a union of declared types (`AppErr = ReplyErr | FileErr`, `FileErr = NotFound`) holds a `Timeout`, a `Stopped` and a `NotFound` with nothing around them, also through a member that is a union, and a match over it takes the constructors of the members; a value prints as its constructor
 -- source: FR-COMP-045 points 1, 2 and 5, AC-1; ADR-0039 rules 1, 2 and 5
 -- expect-output:
 --   timeout not found x
 --   Timeout (NotFound y)
+--   stopped Stopped
 
 type NotFound = NotFound String
 type FileErr = NotFound
-type AppErr = ChanErr | FileErr
+type AppErr = ReplyErr | FileErr
 
 fn :: wait err => AppErr
       wait err =  Timeout
+
+fn :: ended => AppErr
+      ended =  Stopped
 
 fn :: open err String => AppErr
       open err p =  NotFound p
 
 fn :: cause AppErr => String
       cause Timeout =  "timeout"
+      cause Stopped =  "stopped"
       cause (NotFound p) =  "not found {p}"
 
 fn :: main => ()
       main =
         echo (cause wait err) (cause (open err "x"))
         echo wait err (open err "y")
+        echo (cause ended) ended

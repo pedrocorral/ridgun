@@ -55,15 +55,15 @@ fn :: line name ParLine => Out SExpr
 fn :: woven [ParLine] [NPat] => [NPat]
       woven [] _ =  []
       woven (q:qs) ps =  (par_to q, ps) ->
-        | (ParPlace e, _) => [NPat (sx_at e) (PBind (Local (span_from (sx_at e))))] :: (woven qs ps)
+        | (ParPlace e, _) => [NPat (sx_at e) (PBind (Local (place key (sx_at e))))] :: (woven qs ps)
         | (_, (p:rest)) => [p] :: (woven qs rest)
         | (_, []) => []
 
 fn :: line pat ParLine => NPat
-      line pat q =  NPat (sx_at (par_value q)) (PBind (Local (span_from (sx_at (par_value q)))))
+      line pat q =  NPat (sx_at (par_value q)) (PBind (Local (place key (sx_at (par_value q)))))
 
 fn :: line var ParLine => NExpr
-      line var q =  NExpr (sx_at (par_value q)) 0 (NVar (Local (span_from (sx_at (par_value q)))))
+      line var q =  NExpr (sx_at (par_value q)) 0 (NVar (Local (place key (sx_at (par_value q)))))
 
 fn :: line target ParLine => SExpr
       line target q =  (par_to q) ->

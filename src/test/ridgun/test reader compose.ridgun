@@ -248,7 +248,7 @@ fn :: clause read String String => String
 
 fn :: clause print Program String Decl [Clause] => String
       clause print pg text d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
-        | Some sc => arm print (prog_rows pg) (k => word at place text (span_from (decl_span d)) k) (read clause d tp l e (env at pg sc no locals))
+        | Some sc => arm print (prog_rows pg) (k => word at place text (span_from (decl_span d)) (span_from (keyed place k))) (read clause d tp l e (env at pg sc no locals))
         | Nothing => "no section"
       clause print _ _ _ [] =  "no clause"
 

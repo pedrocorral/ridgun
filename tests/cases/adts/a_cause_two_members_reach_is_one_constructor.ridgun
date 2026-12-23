@@ -1,0 +1,64 @@
+-- @tests TS-COMP-045
+-- aspect: result, context, targets
+-- case: `Timeout` and `Stopped` reach `AppErr` through `NetErr` and through `ReplyErr`, and `Int` reaches `Any` through two members: a clause takes the value whichever member it came through, a member written whole takes the constructors no clause before it takes, and a value goes through an outer union, an agent and a list the same
+-- source: FR-COMP-045 points 2 and 5, ADR-0039 rule 5; FINDINGS E678
+-- expect-output:
+--   timeout stopped refused 7
+--   reply reply net
+--   seven number timeout refused other
+--   stopped
+
+type Refused = Refused Int
+type NetErr = ReplyErr | Refused
+type AppErr = NetErr | ReplyErr
+type Low = Int | Refused
+type Any = Low | AppErr | String | Int
+
+fn :: cut net Int => NetErr
+      cut net n =
+        | n == 0 => Timeout
+        | n == 1 => Stopped
+        | otherwise => Refused n
+
+fn :: cut app Int => AppErr
+      cut app n =  cut net n
+
+fn :: cut reply => AppErr
+      cut reply =  Timeout
+
+fn :: said AppErr => String
+      said Timeout =  "timeout"
+      said Stopped =  "stopped"
+      said (Refused n) =  "refused {n}"
+
+fn :: whose AppErr => String
+      whose (ReplyErr _) =  "reply"
+      whose (NetErr _) =  "net"
+
+fn :: any low Low => Any
+      any low x =  x
+
+fn :: any app AppErr => Any
+      any app x =  x
+
+fn :: any text String => Any
+      any text x =  x
+
+fn :: told Any => String
+      told 7 =  "seven"
+      told (String _) =  "other"
+      told Timeout =  "timeout"
+      told Stopped =  "stopped"
+      told (Refused _) =  "refused"
+      told _ =  "number"
+
+fn :: same AppErr => AppErr
+      same e =  e
+
+fn :: main => ()
+      main =
+        echo (said cut reply) (said (cut app 1)) (said (cut app 7))
+        echo (whose (cut app 0)) (whose cut reply) (whose (cut app 2))
+        xs = [(any low 7), (any low 8), (any app (cut app 0)), (any app (cut app 5)), (any text "a")]
+        echo (str join (xs map (x => told x)) " ")
+        echo (said (ask (cut app 1) to (agent same)))

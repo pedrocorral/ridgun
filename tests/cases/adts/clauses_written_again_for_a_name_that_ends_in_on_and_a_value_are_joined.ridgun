@@ -1,0 +1,27 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: the clauses of a second `op ::` whose name has the word `on` before its last operand join the first ones: `on` names a processor in a clause of `arch` alone
+-- source: FR-COMP-005 point 3
+-- expect-output:
+--   stop 1
+--   go 7
+--   wait 9
+--   say hi 2
+
+type Order = Stop | Go Int
+expand type Order = Wait Int | Say String
+
+op :: carried Order on Int => String
+      carried Stop on place = "stop {place}"
+      carried (Go n) on place = "go {n + place}"
+
+op :: carried Order on Int => String
+      carried (Wait n) on place = "wait {n + place}"
+      carried (Say s) on place = "say {s} {place}"
+
+fn :: main => ()
+      main =
+        echo (carried Stop on 1)
+        echo (carried (Go 5) on 2)
+        echo (carried (Wait 6) on 3)
+        echo (carried (Say "hi") on 2)

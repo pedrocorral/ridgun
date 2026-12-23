@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a text captured by alternatives is a text inside them: using it as a number stops the build (before 1.1.0 the captured name had no type and passed)
 -- source: FR-COMP-038 "Alternatives as a function" 4
--- expect-build-error: main.ridgun:9:25 in function 'wrong': argument 2: two types that must be one: String and Int
+-- expect-build-error: main.ridgun:9:21 in function 'wrong': no declaration of this name takes Int, String and gives Int
 
 fn :: wrong (Maybe Int) String => Int
       wrong m s =  m ->

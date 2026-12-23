@@ -1,6 +1,6 @@
 ---
 id: ADR-0039
-title: Errors are values of declared types, grouped by named unions of declared types; receive from timeout gives Result T ChanErr
+title: Errors are values of declared types, grouped by named unions of declared types; receive from timeout gives Result T ReplyErr
 status: accepted
 date: 2026-12-11
 supersedes: [the result `TyUnknown` of `receive from timeout` (FINDINGS A80, since 1.1.32)]
@@ -16,6 +16,13 @@ affects:
   - FINDINGS A80
 ---
 # ADR-0039 — Errors are declared types, grouped by named unions
+
+**Changed on 2026-12-22 by the owner** (FR-COMP-009 points 2 to 4, AC-16): the built-in union is
+`type ReplyErr = Timeout | Stopped`, with `type Stopped = Stopped`, and `ChanErr` is not in the
+language. `receive from timeout r n` waits for the reply in the place `r` and gives `Result T ReplyErr`:
+`Err Stopped` when the agent was stopped before it began the message. Why: the language has no channel
+for the old name to mean, and a stopped agent is a second cause, which is what a union of causes is
+for. Every rule below stands as it is, and reads `ReplyErr` where it was written with `ChanErr`.
 
 ## Context
 `receive from timeout ch n` gives `Ok v` or `Err Timeout` at run time (1.1.43 prints `(Err Timeout)`
@@ -150,6 +157,6 @@ Option 5, with these limits.
 
 ## Progress
 - 1.1.46 (2026-12-11): implemented as above. Cases: tests/cases/adts (14) and
-  tests/cases/agents/receive_from_timeout_gives_a_result_of_chan_err (TS-COMP-045). FINDINGS A80
+  tests/cases/agents/receive_from_timeout_gives_a_result_of_reply_err (TS-COMP-045). FINDINGS A80
   and A143 fixed. Found on the way: FINDINGS A144 (the check of n sum types each matched by a
   function grows faster than n, without unions too).

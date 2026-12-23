@@ -6,6 +6,8 @@ covers: [FR-COMP-002, FR-COMP-047]
 status: automated
 automated_in:
   - tests/runtime/run-lir.sh
+  - src/test/ridgun/test laid words.ridgun
+  - tests/cases/functions/a_function_that_takes_nothing_from_around_it_is_one_value.ridgun
 ---
 # TS-COMP-071 — The layout of stage 9
 
@@ -31,7 +33,8 @@ stages up to 6 and the faults of the verifiers of M and of L.
   `repeat` again; a join is a block its jumps leave.
 - AC-5 (result): a function value is a block of its header, the address of the second entry of its
   function and what it took; applying it loads that address and calls it with the value first; the
-  second entry reads what the value took and calls the function last (16 R8, ASSUMPTIONS A143).
+  second entry reads what the value took and calls the function last (16 R8, ASSUMPTIONS A143). A value
+  that took nothing is one block of the pool, as a constructor with no part is (FINDINGS E679).
 - AC-6 (result): a row of the registry whose last parameter takes the rest takes its operands as one
   tuple, freed after the call (ASSUMPTIONS A141).
 - AC-7 (errors): a program stage 5 refuses is said once, status 1; layout adds nothing.

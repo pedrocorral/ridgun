@@ -35,7 +35,7 @@ fn :: pour (Agent Int Int Int) Int => ()
         | n <= 0 => ()
         | otherwise => pour (sent a n) (n - 1)
 
-fn :: sent (Agent Int Int Int) Int => (Agent Int Int Int)
+fn :: sent (Agent Int Int Int) Int => Agent Int Int Int
       sent a n =
         send n to a
         a

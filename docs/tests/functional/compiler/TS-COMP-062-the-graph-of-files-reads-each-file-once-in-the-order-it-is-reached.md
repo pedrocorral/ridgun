@@ -45,6 +45,12 @@ The build does not read through it yet: the checks give it a world made of a map
   does not list is said of an import the packages hide (FINDINGS E90).
 - AC-12: for every source of tests/cases, src/test/ridgun and src/main/ridgun, read from the root of
   the repository, the graph reads the files the loader of the build reads.
+- AC-14 (ADR-0030 point 7): a bundle records, for each file, its project, its path in it and the
+  digest of its text. A file reached by two bundles, or by a bundle and the disk of its project, in
+  any order, is read once, and every import of it names it by the path it was first reached by; one
+  path in two projects is two files, also inside one bundle; a file of no project is known by its
+  place. A file reached with two texts, and a path that names two files, each stop the build with one
+  message that names both places. `tests/runtime/run-modules.sh` has the same with real bundles.
 - AC-9: both targets pass the unit checks.
 - AC-10: a chain of 1 000, 2 000 and 3 000 files reads n + 2 files; the instructions (the same n) and
   the peak (60 000, 120 000 and 180 000) grow as n (tests/runtime/growth.sh).

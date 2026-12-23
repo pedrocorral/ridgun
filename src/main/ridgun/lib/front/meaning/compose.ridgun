@@ -66,7 +66,7 @@ fn :: read function Rows (KeyMap Int Scope) (KeyMap Int Trie) Signed Sym FormSym
         | (Some sc, Some st) =>
           env = Env r st sc no locals (rows_marks r) (Sight r (signed_types sd) sc l) (clause vars (key map find (signed_rows sd) k)) ts
           tp = slots of row d (key map find (signed_rows sd) k)
-          (clauses written items 0 (decl_span d) []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a)) -> gather -> then (arms => duplicates said (str join (slot words (decl_words d) []) " ") arms) -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d))) -> held in d
+          (clauses written items 0 (decl_span d) []) each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a)) -> gather -> then (arms => duplicates said (str join (slot words (decl_words d) []) " ") (at => bundle notes r at) arms) -> give (arms => number locals (function of clauses (Sym k) (param places (key map find (signed_places sd) k)) (arms merged arms) (decl_span d))) -> held in d
         | otherwise => faults [ice "compose" (decl_span d) "a row of a function names a section with no scope"] (NFn (Sym k) [] (NExpr (decl_span d) 0 NError) 0 MapEmpty)
 
 -- What the reading of a function says is said in that function: a type error with no holder gets
@@ -131,15 +131,15 @@ fn :: read block [SExpr] Span Env => Out NExpr
 -- writes gives `()`.
 fn :: read last SExpr Statement Env => Out NExpr
       read last s (Binds p v) env =  (assign form (left spelled p) (env_locals env)) ->
-        | Fresh and not (all places p env) => faults [unread binding (sx_at s)] (NExpr (sx_at s) 0 NError)
+        | Fresh and not (all places p) => faults [unread binding (sx_at s)] (NExpr (sx_at s) 0 NError)
         | NewMutable _ _ => faults [unread binding (sx_at s)] (NExpr (sx_at s) 0 NError)
         | otherwise => read bound (left spelled p) True v [] (sx_at s) env
       read last _ (Gives e) env =  read expr e env
       read last _ (EndsInPipe _ _ whole) env =  read expr whole env
 
 -- A left side of places alone (`v_(0), v_(5) = …`): it writes them, and binds no name.
-fn :: all places SExpr Env => Bool
-      all places p env =  (tuple written (unwrapped p)) ->
+fn :: all places SExpr => Bool
+      all places p =  (tuple written (unwrapped p)) ->
         | Some es => (list len (es filter (q => not (place written q)))) == 0
         | Nothing => False
 
@@ -246,8 +246,8 @@ fn :: meaning by types Span (Choice A) (A => Meaning) => Meaning
 -- so the answers share one value and its type; the local of the word then holds it or nothing.
 fn :: local bound SExpr String (Choice Giving) NExpr [SExpr] Span Env => Out NExpr
       local bound p w g x ss at env =
-        place = span_from (sx_at p)
-        after write ss at (env with locals env (names after (env_locals env) w place g)) give (r => let given p place g x (said by types (sx_at p) g (k => word said p w at (ss == []) k) r))
+        spot = place key (sx_at p)
+        after write ss at (env with locals env (names given below (env_locals env) w spot g)) give (r => let given p spot g x (said by types (sx_at p) g (k => word said p w at (ss == []) k) r))
 
 fn :: let given SExpr Int (Choice Giving) NExpr NExpr => NExpr
       let given p place g x rest =
@@ -270,8 +270,8 @@ fn :: set there Span NExpr Giving => NExpr
 fn :: done there Span NKind => NExpr
       done there at k =  NExpr at 0 (NDone (NExpr at 0 k))
 
-fn :: names after Locals String Int (Choice Giving) => Locals
-      names after ls w place g =  (word letters w) ->
+fn :: names given below Locals String Int (Choice Giving) => Locals
+      names given below ls w place g =  (word letters w) ->
         | Some (h, _) => after lettered ls h w place g
         | Nothing => after given ls w place g
 
@@ -306,7 +306,7 @@ fn :: mutable bound SExpr String Span SExpr [SExpr] Span Env => Out NExpr
         e = sub written w (SExpr wat (SWord w))
         (mutable gives w v env) ->
           | Sure GivesElements => element refused p e v ss at env
-          | g => mutable checked w wat then (_ => read expr v env) then (x => read block ss at (env with locals env (bind mutable (env_locals env) w (span_from wat))) give (r => NExpr (sx_at p) 0 (NLetMut (Local (span_from wat)) x (said by types wat g (k => mutable settled e k) r))))
+          | g => mutable checked w wat then (_ => read expr v env) then (x => read block ss at (env with locals env (bind mutable (env_locals env) w (place key wat))) give (r => NExpr (sx_at p) 0 (NLetMut (Local (place key wat)) x (said by types wat g (k => mutable settled e k) r))))
 
 fn :: mutable gives String SExpr Env => Choice Giving
       mutable gives w v env =  choice then (word reads (env_locals env) w) (r => mutable give r (elements given w True v env))
@@ -434,7 +434,7 @@ fn :: let parts SExpr Env => Out Bound
 
 fn :: let item SExpr Binding Env => Out Bound
       let item q b env =
-        | place written q => plain (Bound (NPat (sx_at q) (PBind (Local (span_from (sx_at q))))) b)
+        | place written q => plain (Bound (NPat (sx_at q) (PBind (Local (place key (sx_at q))))) b)
         | otherwise => left pattern q b env
 
 -- A part of the left of `=`: a name or a pattern that takes every value of its type (docs/lang/spec.md,
@@ -610,7 +610,13 @@ fn :: bound as Bound Bound => Out Bound
         here = binding_here (bound_by b)
         there = binding_here (bound_by x)
         own = (key map pairs here) fold (m wl => local paired m (text map find there (first of pair wl)) (second of pair wl)) MapEmpty
-        faults ((names lacking here there x) :: (names lacking there here b)) (x with bound_pat = pattern renamed own (bound_pat x))
+        lacks = (names lacking here there x) :: (names lacking there here b)
+        faults lacks (x with bound_pat = way said lacks (pattern renamed own (bound_pat x)))
+
+-- A pattern of which something was said is one in error, with the pattern written under it.
+fn :: way said [Diag] NPat => NPat
+      way said [] p =  p
+      way said (_:_) p =  NPat (np_at p) (PError [p])
 
 fn :: local paired (KeyMap Int Local) (Maybe Local) Local => KeyMap Int Local
       local paired m (Some (Local k)) l =  key map put m k l
@@ -621,13 +627,6 @@ fn :: names lacking (KeyMap String Local) (KeyMap String Local) Bound => [Diag]
       names lacking given has x =
         | pattern in error (bound_pat x) => []
         | otherwise => ((key map pairs given) filter (wl => not (text map has has (first of pair wl)))) map (wl => error at ErrSyntax (np_at (bound_pat x)) "" "this pattern does not give '{first of pair wl}', which another pattern of the alternative gives: patterns joined by `or` give the same names, for the result reads them whichever matched (FR-COMP-038)")
-
-fn :: pattern in error NPat => Bool
-      pattern in error p =  (gathered [p] (q => pattern kids q) (q => errors of pattern q)) != []
-
-fn :: errors of pattern NPat => [Span]
-      errors of pattern (NPat at (PError _)) =  [at]
-      errors of pattern _ =  []
 
 -- ── Lambdas ───────────────────────────────────────────────────
 
@@ -657,7 +656,7 @@ fn :: read parameter SExpr Binding Span Env => Out Bound
 -- (FR-COMP-038, alternatives as a function); its local is at the place of the parentheses.
 fn :: read options value [SArm] Span Env => Out NExpr
       read options value arms at env =
-        v = Local (span_from at)
+        v = Local (place key at)
         read alternatives arms (NExpr at 0 (NVar v)) at env give (m => NExpr at 0 (NLambda [NPat at (PBind v)] m))
 
 -- A text with code (FR-COMP-025): the join of its parts in one pass (ADR-0022), a piece its text, a
@@ -1164,7 +1163,7 @@ fn :: read rest call Reading Int Lookup Part [Part] [Item] Env => Out Segment
         lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => ((fills r) filter (f => not (is rest f))) each (f => read fill f (lookup_trie lk) placed at env) -> gather -> then (fixed => operands from (list drop ps (i - 1)) (list drop is (i - 1)) [] env then (o => rest operands at c fixed o env)))
 
 fn :: rest operands Span Callee [NExpr] Operands Env => Out Segment
-      rest operands at c fixed (Operands ops parts items) env =  made call (spans of (fixed :: ops) at) c (fixed :: ops) env give (v => Segment v parts items)
+      rest operands at c fixed (Operands ops parts items) env =  made call (spans from at (fixed :: ops)) c (fixed :: ops) env give (v => Segment v parts items)
 
 -- A hole filled by one part, a value or a local; by a name written whole, of no operand or as a
 -- function; or by a call, a name with its operands or a value taken by the name after it.

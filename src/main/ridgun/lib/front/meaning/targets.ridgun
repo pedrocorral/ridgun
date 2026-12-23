@@ -60,7 +60,7 @@ fn :: opening Span => Span
 
 fn :: writes before [PlaceWrite] NExpr => NExpr
       writes before [] r =  r
-      writes before ((PlaceWrite at ax):ws) r =  NExpr at 0 (NThen (NExpr at 0 (NWrite (axed_tensor ax) (axed_axes ax) (NExpr at 0 (NVar (Local (span_from at)))))) (writes before ws r))
+      writes before ((PlaceWrite at ax):ws) r =  NExpr at 0 (NThen (NExpr at 0 (NWrite (axed_tensor ax) (axed_axes ax) (NExpr at 0 (NVar (Local (place key at)))))) (writes before ws r))
 
 fn :: rebound String Span => Diag
       rebound w at =  error at ErrSyntax at "" "'{w}' is bound already: a name takes a new value only after `mut {w} = …` (docs/lang/spec.md, immutable by default)"

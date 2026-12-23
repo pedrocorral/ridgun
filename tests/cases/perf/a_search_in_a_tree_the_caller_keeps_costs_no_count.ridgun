@@ -1,8 +1,8 @@
 -- @tests TS-COMP-047
 -- aspect: speed
--- case: a search in a tree of a thousand names that the caller keeps takes about the time of the comparisons of names it makes: ten for each search, three times that is allowed, plus 30 ms. Up to 1.1.68.169 each level of the search gave a holder to the parts of the tree there and took them back
--- source: FR-COMP-047 point 7; FINDINGS E643
--- yardstick: ten turns of a function that compares two texts of the length of the names, twice, as each level of the search does, for each search; the texts change at each turn
+-- case: a search in a tree of a thousand names that the caller keeps takes about the time of a walk of ten steps that counts nothing: three times that is allowed, plus 30 ms. A search that gives a holder to the parts of the tree at each level, and takes them back, goes past it
+-- source: FR-COMP-047 point 7; FINDINGS E643, E689
+-- yardstick: for each search, a walk of ten steps through a table of numbers: a step compares the two texts as a level of the search does, and reads from the table, by which is the less, where the next one stands. Half of the walks are done and their time counted twice, so that most of the instructions of the program are those of the searches (run-instruction-counts.sh)
 -- expect-output:
 --   searches: ok
 
@@ -32,23 +32,37 @@ fn :: searched Int Names String String Int => Int
         | n == 0 => acc
         | otherwise => searched (n - 1) m b a (acc + (list len (held at m a)))
 
-fn :: compared Int String String Int => Int
-      compared n a b acc =
+fn :: walked Tensor[Int * n] String String Int Int => Int
+      walked next a b at steps =
+        | steps == 0 => at
+        | a < b => walked next a b (next_(2 * at)) (steps - 1)
+        | b < a => walked next a b (next_(2 * at + 1)) (steps - 1)
+        | otherwise => at
+
+fn :: walks Int Tensor[Int * n] String String Int => Int
+      walks n next a b acc =
         | n == 0 => acc
-        | a < b => compared (n - 1) b a (acc + 2)
-        | b < a => compared (n - 1) b a (acc + 1)
-        | otherwise => compared (n - 1) b a (acc xor n)
+        | otherwise => walks (n - 1) next b a (acc + (walked next a b (n and 1023) 10))
+
+fn :: table filled Tensor[Int * n] Int => ()
+      table filled next k =
+        | k <= 0 => ()
+        | otherwise =>
+          next_(k - 1) = (k * 387) % 1009
+          table filled next (k - 1)
 
 fn :: main => ()
       main =
         m = grown 1008 Empty
         a = "name {str to int "777"}"
         b = "name {str to int "123"}"
+        next = Tensor[Int * 2048]
+        table filled next 2048
         t0 = sys time ns
         x = searched 1000000 m a b 0
         t1 = sys time ns
-        y = compared 10000000 a b 0
+        y = walks 500000 next a b 0
         t2 = sys time ns
-        echo "measure: {t1 - t0} ns, yardstick {t2 - t1} ns ({x}, {y})"
-        | (t1 - t0) <= (3 * (t2 - t1)) + 30000000 => echo "searches: ok"
+        echo "measure: {t1 - t0} ns, yardstick {2 * (t2 - t1)} ns, bound {(6 * (t2 - t1)) + 30000000} ns ({x}, {y})"
+        | (t1 - t0) <= (6 * (t2 - t1)) + 30000000 => echo "searches: ok"
         | otherwise => echo "searches: too slow"

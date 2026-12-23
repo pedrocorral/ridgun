@@ -31,9 +31,8 @@ fn :: laid out Rows Signed Catalog MProgram => Words
       laid out r sd cat p =  to words p (ctor facts r sd cat (mp_parts p)) (runtime entries r sd)
 
 -- What layout reads of each constructor: the text of its name, its number in the program, its
--- parts, the word of a constructor of a primitive type, whether its type is mutable, and whether its
--- type is a union with members, and which of its parts are reals; nothing for a symbol that is no constructor of a type of the
--- program. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are
+-- parts, the word of a constructor of a primitive type, whether its type is mutable, and which of its
+-- parts are reals; nothing for a symbol that is no constructor of a type of the program. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are
 -- declared: a value of a constructor is told from the values of every other type (a value of a
 -- member of a union is the value itself, ADR-0039), the constructors of one type keep their order,
 -- and the types every program has, numbered first, number theirs alike in every program, as the
@@ -42,21 +41,13 @@ fn :: ctor facts Rows Signed Catalog (KeyMap Int [Bool]) => (Sym => Maybe CtorFa
       ctor facts r sd cat parts =
         places = numbers of ((key map pairs (cat_variants cat)) fold (acc tv => ctors numbered acc tv) (MapEmpty, 0))
         mutable = mutable types r sd
-        unions = (key map pairs (signed_members sd)) fold (acc mb => union noted sd acc mb) MapEmpty
-        (s => ctor fact r cat places (owned in sd mutable s) (owned in sd unions s) (marks found parts s) s)
+        (s => ctor fact r cat places (owned in sd mutable s) (marks found parts s) s)
 
 -- Whether each part of a constructor is a real, from those with one; none for any other.
 fn :: marks found (KeyMap Int [Bool]) Sym => [Bool]
       marks found parts s =  (key map find parts (sym number s)) ->
         | Some reals => reals
         | Nothing => []
-
--- The types with a member, from one constructor and whether it is one.
-fn :: union noted Signed (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
-      union noted sd acc (m, True) =  (key map find (signed_owners sd) m) ->
-        | Some u => key map put acc u True
-        | Nothing => acc
-      union noted _ acc (_, False) =  acc
 
 -- Whether the type a constructor is of is in the table; False for a symbol of no type.
 fn :: owned in Signed (KeyMap Int A) Sym => Bool
@@ -73,9 +64,9 @@ fn :: ctor numbered (KeyMap Int Int, Int) Int => (KeyMap Int Int) Int
 fn :: numbers of (KeyMap Int Int, Int) => KeyMap Int Int
       numbers of (m, _) =  m
 
-fn :: ctor fact Rows Catalog (KeyMap Int Int) Bool Bool [Bool] Sym => Maybe CtorFact
-      ctor fact r cat places changes bare reals s =  (decl at r s, key map find places (sym number s), key map find (cat_arity cat) (sym number s)) ->
-        | (Some d, Some k, Some parts) => Some (CtorFact (slots as text (decl_words d)) k parts (truth word (decl_written d)) changes bare reals)
+fn :: ctor fact Rows Catalog (KeyMap Int Int) Bool [Bool] Sym => Maybe CtorFact
+      ctor fact r cat places changes reals s =  (decl at r s, key map find places (sym number s), key map find (cat_arity cat) (sym number s)) ->
+        | (Some d, Some k, Some parts) => Some (CtorFact (slots as text (decl_words d)) k parts (truth word (decl_written d)) changes reals)
         | otherwise => Nothing
 
 fn :: truth word Written => Maybe Int
@@ -111,7 +102,7 @@ fn :: laid parts LFn => [LFn]
 fn :: laid text Rows Signed Words (Sym => String) => String
       laid text r sd ws name =
         t = runtime entries r sd
-        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) f)) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text (place item ki)}"))) (char from code 10)
+        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) f)) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)
 
 -- ── Names that do not move (ADR-0015 rule 2) ──
 -- LLVM builds a part again only when its text changes, so the symbol of a function and of an entry
@@ -123,10 +114,10 @@ fn :: laid text Rows Signed Words (Sym => String) => String
 -- refused (`link faults`), never one symbol for two things.
 fn :: names linked Rows Words => Words
       names linked r ws =
-        pool = pool numbers ws
         keys = module keys r
+        pool = pool numbers r keys ws
         to = (l => link renamed r keys pool l)
-        Words ((words_fns ws) map (f => l named to f)) ((words_pool ws) map (kp => (pool number (pool content pool (place item kp)), pool renamed pool (place item kp))))
+        Words ((words_fns ws) map (f => l named to f)) ((words_pool ws) map (kp => (pool number (pool content r keys pool (place item kp)), pool renamed r keys pool (place item kp))))
 
 fn :: link renamed Rows (KeyMap Int String) (KeyMap Int Int) LinkName => LinkName
       link renamed r keys pool l =  l ->
@@ -156,9 +147,11 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | ApartOf g => ApartOf (mname renamed r keys g)
         | LentOf g js => LentOf (mname renamed r keys g) js
 
--- A form points at the entry of the text of its name, a block of a constructor at that of its form.
-fn :: pool renamed (KeyMap Int Int) PoolItem => PoolItem
-      pool renamed pool p =  p ->
+-- A form points at the entry of the text of its name, a block of a constructor at that of its form, a
+-- block of a function at the function.
+fn :: pool renamed Rows (KeyMap Int String) (KeyMap Int Int) PoolItem => PoolItem
+      pool renamed r keys pool p =  p ->
+        | PoolValue h m => PoolValue h (mname renamed r keys m)
         | PoolCtor h j => PoolCtor h (renumbered entry pool j)
         | PoolForm j ms => PoolForm (renumbered entry pool j) ms
         | PoolText _ => p
@@ -219,12 +212,12 @@ fn :: written key Written => String
 
 -- What an entry of the pool holds, whole, the entries it points at by their link numbers, which the
 -- pool holds before it (`pooled`).
-fn :: pool content (KeyMap Int Int) PoolItem => String
-      pool content numbers p =  pool words (pool renamed numbers p)
+fn :: pool content Rows (KeyMap Int String) (KeyMap Int Int) PoolItem => String
+      pool content r keys numbers p =  pool words (pool renamed r keys numbers p)
 
 -- Each entry of the pool, by its place, with its link number.
-fn :: pool numbers Words => KeyMap Int Int
-      pool numbers ws =  (words_pool ws) fold (acc kp => key map put acc (place index kp) (pool number (pool content acc (place item kp)))) MapEmpty
+fn :: pool numbers Rows (KeyMap Int String) Words => KeyMap Int Int
+      pool numbers r keys ws =  (words_pool ws) fold (acc kp => key map put acc (place index kp) (pool number (pool content r keys acc (place item kp)))) MapEmpty
 
 -- The number of an entry of the pool in its link name: the hash of its content.
 fn :: pool number String => Int
@@ -243,8 +236,8 @@ fn :: link faults Rows Words => [Diag]
         keys = module keys r
         syms = fns fold (acc kd => met acc (sym number (link sym r keys (Sym (place index kd)))) (place index kd) (sym link text r keys (Sym (place index kd))) [decl_span (place item kd)]) (MapEmpty, [])
         first = (list take decls 1) map (kd => decl_span (place item kd))
-        numbers = pool numbers ws
-        items = (words_pool ws) fold (acc kp => met acc (pool number (pool content numbers (place item kp))) 0 (pool content numbers (place item kp)) first) (MapEmpty, [])
+        numbers = pool numbers r keys ws
+        items = (words_pool ws) fold (acc kp => met acc (pool number (pool content r keys numbers (place item kp))) 0 (pool content r keys numbers (place item kp)) first) (MapEmpty, [])
         (second of pair syms) :: (second of pair items)
 
 -- What a link number names, kept the first time; a second thing of the same number is a fault at

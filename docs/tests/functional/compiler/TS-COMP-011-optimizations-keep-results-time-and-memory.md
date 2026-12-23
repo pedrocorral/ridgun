@@ -187,3 +187,6 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 - `src/test/ridgun/test llvm codegen.ridgun` → FR-COMP-011 AC-2, partly, and beyond the criteria: points of the Statement of FR-COMP-011 (OPT-008, OPT-011, OPT-013, OPT-014) and OPT-019. It carries `@implements FR-COMP-004`, `FR-COMP-010` and `FR-COMP-011`; the line `@tests TS-COMP-011` was added on 2026-11-25.
 - `tests/cases/perf/list_append_and_prepend.ridgun` → a list built at either end is linear; a proposal, and its `source:` line names no requirement.
 - `tests/cases/functions/function_of_one_parameter_given_two_arguments.ridgun` → the same rule as the `function_value_...` cases of this TS (`adder 5 10`); it names no requirement.
+
+## Short parallel ranges (FINDINGS E650)
+- `tests/cases/parallel/short_ranges_end_whether_the_workers_sleep_look_or_run.ridgun` → thirteen thousand ranges of one to nine pieces give what `map` gives and all end, met by workers asleep, looking for work and running; two long lines run at once with every worker asleep.

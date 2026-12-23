@@ -51,7 +51,7 @@ Stage 10 by LLVM (07): L to the IR as data (`LlModule`), one printer. Each funct
 | `ll val` | 554 | The LLVM value of an operand: a slot, a number or the address of a symbol. |
 | `program start` | 562 | The start the runtime calls (C, no operand): it makes every choice of the program, cs, each once, then calls the program's `main`. |
 | `start held` | 567 | The module that holds `main`, with the start: the choices of the program cs, those another module holds declared. |
-| `ll module` | 579 | The module of some functions of the words, with the data and the functions given beside them: what it uses and does not define is declared, the runtime's entries by their table and the program's functions by their number of parameters; lanes cross each call in the widths made once for the program (`call widths`), never once for each module. |
+| `ll module` | 579 | The module of some functions of the words, with the data and the functions given beside them: what its functions and its data name and it does not define is declared, the runtime's entries by their table and the program's functions by their number of parameters; lanes cross each call in the widths cw, made once for the program (`call widths`). |
 | `known symbols` | 592 | Every symbol the program may use, with how it is declared. |
 | `entry declared` | 598 | Adds the external declaration of an entry of the runtime to a table by its symbol. |
 | `declared once` | 605 | The symbols used and not held, each declared once, in the order first used. A symbol nothing declares is left to the link, which names it. |

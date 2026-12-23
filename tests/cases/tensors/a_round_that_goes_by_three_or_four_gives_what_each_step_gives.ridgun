@@ -1,0 +1,75 @@
+-- @tests TS-COMP-047
+-- aspect: result, neighbours
+-- case: a round whose number goes up or down by three or four, and which reads and writes beside it, gives what its steps give one by one: when the way is whole steps, when a part of a step is left, when there is none, when the test is `<`, `<=` or `!=`, and when one of its reads has a test of its own
+-- source: FR-COMP-047 points 1 and 2; FR-COMP-007 (numbers of any size); FINDINGS E648
+-- expect-output:
+--   [4, 176, 225, 33, 81, 87]
+--   [4, 176, 225, 33, 81, 87]
+--   0
+--   12 15 9 12 0
+--   12 5 0
+--   22 18 7 0
+--   16 2 20 0
+--   100 51 0
+--   4611686018427387906
+
+-- Six bits a character, four for three bytes.
+fn :: unpacked Tensor[U8 * n] Int Tensor[U8 * m] Int Int => Tensor[U8 * n]
+      unpacked into k t i end =
+        | i >= end => into
+        | otherwise =>
+          a = t_(i) - 48
+          b = t_(i + 1) - 48
+          c = t_(i + 2) - 48
+          d = t_(i + 3) - 48
+          into_(k) = (a shl 2) or (b shr 4)
+          into_(k + 1) = ((b and 15) shl 4) or (c shr 2)
+          into_(k + 2) = ((c and 3) shl 6) or d
+          unpacked into (k + 3) t (i + 4) end
+
+fn :: below Tensor[Int * n] Int Int Int => Int
+      below t i end acc =
+        | i < end => below t (i + 3) end (acc + t_(i))
+        | otherwise => acc
+
+fn :: up to Tensor[Int * n] Int Int Int => Int
+      up to t i end acc =
+        | i <= end => up to t (i + 3) end (acc + t_(i))
+        | otherwise => acc
+
+fn :: down Tensor[Int * n] Int Int => Int
+      down t i acc =
+        | i < 1 => acc
+        | otherwise => down t (i - 4) (acc + t_(i) + t_(i - 1))
+
+fn :: two by two Tensor[Int * n] Int Int Int => Int
+      two by two t i end acc =
+        | i != end => two by two t (i + 2) end (acc + t_(i))
+        | otherwise => acc
+
+-- The item after is read only where there is one.
+fn :: pairs Tensor[Int * n] Int Int Int => Int
+      pairs t i end acc =
+        | i >= end => acc
+        | (i + 1) < end => pairs t (i + 2) end (acc + t_(i) * t_(i + 1))
+        | otherwise => pairs t (i + 2) end (acc + t_(i))
+
+-- A number that leaves the words by steps of three.
+fn :: far Int Int => Int
+      far i end =
+        | i >= end => i
+        | otherwise => far (i + 3) end
+
+fn :: main => ()
+      main =
+        coded = tensor from str "1;3Q8E5G"
+        echo (tensor to list (unpacked (Tensor[U8 * 6]) 0 coded 0 8))
+        echo (tensor to list (unpacked (Tensor[U8 * 6]) 0 (tensor from str "1;3Q8E5G") 0 (str to int "6")))
+        echo (tensor sum (unpacked (Tensor[U8 * 6]) 0 coded 0 0))
+        t = tensor from list [1, 2, 3, 4, 5, 6, 7, 8]
+        echo (below t 0 8 0) (below t 1 8 0) (below t 2 8 0) (below t 0 7 0) (below t 9 8 0)
+        echo (up to t 0 6 0) (up to t 0 5 0) (up to t 3 2 0)
+        echo (down t 7 0) (down t 6 0) (down t 3 0) (down t 0 0)
+        echo (two by two t 0 8 0) (two by two t 1 3 0) (two by two t 1 9 0) (two by two t 4 4 0)
+        echo (pairs t 0 8 0) (pairs (tensor from list [1, 2, 3, 4, 5, 6, 7]) 0 7 0) (pairs t 8 8 0)
+        echo (far ((1 shl 62) - 4) ((1 shl 62) + 1))

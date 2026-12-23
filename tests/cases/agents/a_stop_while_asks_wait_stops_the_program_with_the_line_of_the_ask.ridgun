@@ -1,0 +1,28 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- needs-threads
+-- case: two sinks ask an agent whose step sleeps 300 ms; 100 ms later the agent is stopped while one ask is in its step and the other waits in its mailbox: the stop lets the waiting one go and closes its place, so its asker wakes and the program stops with the place of the `ask` in the source and why, before the first step ends
+-- source: FR-COMP-009 points 2, 3 and 4, AC-16 (a closed place stops the program with the line and the reason)
+-- expect-output:
+--   runtime error: main.ridgun:17:27: the agent was stopped before it replied
+-- expect-exit: 1
+-- max-ms: 1500
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms 300
+        n
+
+fn :: asking (Agent Int Int ()) Int => ()
+      asking a n =  echo (ask n to a)
+
+fn :: main => ()
+      main =
+        a = agent slow
+        b1 = agent sink (asking a)
+        b2 = agent sink (asking a)
+        send 1 to b1
+        send 2 to b2
+        sys sleep ms 100
+        stop a
+        sys sleep ms 1000

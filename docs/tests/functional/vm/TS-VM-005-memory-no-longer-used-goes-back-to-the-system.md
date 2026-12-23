@@ -14,6 +14,7 @@ automated_in:
   - tests/cases/runtime/an_agent_with_work_within_its_grace_keeps_its_memory.ridgun
   - tests/cases/runtime/a_peak_goes_back_while_the_work_goes_on.ridgun
   - tests/cases/runtime/a_server_after_a_large_request_holds_what_its_small_ones_use.ridgun
+  - tests/cases/runtime/small_requests_after_a_large_one_let_its_memory_go_back.ridgun
 ---
 # TS-VM-005 — Memory no longer used goes back to the system
 
@@ -33,9 +34,16 @@ the requirement writes, not a number measured. What a program asks of the system
 | 7 | An agent with a request every 50 ms asks for no page after the first; its memory goes back when the requests stop | AC-11 | `an_agent_with_work_within_its_grace_keeps_its_memory` |
 | 8 | After a peak, work with no wait brings the memory down to what that work needs | AC-12 | `a_peak_goes_back_while_the_work_goes_on` |
 | 9 | An agent that answered one large request and then a thousand small ones holds what the small ones use | AC-3 | `a_server_after_a_large_request_holds_what_its_small_ones_use` |
+| 10 | An agent that answered one large request and then a small one every 50 ms, so that no wait reaches the grace, holds what the small ones use one second later, and asks for no page after that | AC-13 | `small_requests_after_a_large_one_let_its_memory_go_back` |
 
 The rows on what the system holds run on x86-64; on WebAssembly nothing goes back (point 7), and rows 4 and 5 run
 there. The time (AC-6, AC-10) is held by the group `tests/cases/perf`.
+
+AC-3 and AC-11 do not pull apart. Memory goes back at the end of a period, and what goes back is what was not used
+in it. In AC-11 every request needs the 100 MB again, so each period uses them and nothing goes back while the
+requests go on. In AC-3 and AC-13 no small request uses the memory of the large one, so it goes back at the end of
+the first period with none of it used: by the bytes asked when the work has no wait (AC-3), by the waits added up when
+it has many short ones (AC-13).
 
 What these cases do not say:
 - `ask` may run the agent on the thread of the caller; then its memory is the caller's, and goes back when the caller

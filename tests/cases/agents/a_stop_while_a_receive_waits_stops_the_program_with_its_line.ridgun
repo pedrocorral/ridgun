@@ -1,0 +1,31 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- needs-threads
+-- case: `receive from` waits, with no limit, for the reply to a message that waits behind a step of 1 500 ms; the agent is stopped 50 ms later by a sink: the program stops at once, before the step ends, with the place of the `receive` in the source and why
+-- source: FR-COMP-009 points 2, 3 and 4, AC-16
+-- expect-output:
+--   waiting
+--   runtime error: main.ridgun:30:13: the agent was stopped before it replied
+-- expect-exit: 1
+-- max-ms: 1000
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms n -> ()
+        n
+
+fn :: stopping (Agent Int Int ()) Int => ()
+      stopping ag n =
+        sys sleep ms n -> ()
+        stop ag
+
+fn :: main => ()
+      main =
+        ag = agent slow
+        send 1500 to ag
+        r = send 1 to ag
+        ender = agent sink (stopping ag)
+        send 50 to ender
+        echo "waiting"
+        n = receive from r
+        echo n

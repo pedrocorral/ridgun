@@ -29,9 +29,8 @@ type LinkData = ld_name: String, ld_words: [LinkWord], ld_bytes: String
 -- entry `rg_apply0` of its PAL, which calls by the program's rule.
 type LinkConv = TailConv | CConv
 
--- The symbol of code or data of L. A name of M is written as a code: a letter for its constructor,
--- its numbers each closed by a dot, then the names it holds, so two names never give one symbol; no
--- symbol of the runtime holds a dot (`entry symbol`). Loop k of a function is its symbol and `w{k}.`
+-- The symbol of code or data of L. A name of M is written as its code (`mname code`), one for each
+-- name, so two names never give one symbol; no symbol of the runtime holds a dot (`entry symbol`). Loop k of a function is its symbol and `w{k}.`
 -- (no code of a name starts with `w`).
 fn :: symbol of link LinkName => String
       symbol of link l =  l ->
@@ -40,26 +39,6 @@ fn :: symbol of link LinkName => String
         | LoopIn g k => (symbol of link g) + "w{k}."
         | PoolLink k => "rg_pool.{k}"
         | Unlaid _ => "rg_unlaid"
-
-fn :: mname code MName => String
-      mname code m =  m ->
-        | OfSym s => "o{sym number s}."
-        | LambdaIn s n => "l{sym number s}.{n}."
-        | PackedIn s n => "p{sym number s}.{n}."
-        | IdemCode s => "c{sym number s}."
-        | VariantOf s k _ _ => "v{sym number s}.{k}."
-        | ForFunction g j h n => "f{j}.{n}." + (mname code g) + (mname code h)
-        | RoundOf g => "r" + (mname code g)
-        | ValueOf g => "w" + (mname code g)
-        | VersionOf g fs => "u" + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
-        | RowOf g => "t" + (mname code g)
-        | RowsOf g fs n => "g{n}." + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
-        | BoundedOf g => "b" + (mname code g)
-        | CheckedOf g => "y" + (mname code g)
-        | ApartOf g => "a" + (mname code g)
-        | LentOf g js => "n" + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
-        | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{fixed code (second of pair kp)}")) "_") + "." + (mname code g)
-        | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 
 -- The bytes after the start of the data where the value lies: a block of the pool lies after its
 -- count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it);
@@ -97,6 +76,7 @@ fn :: pool item data (Int, PoolItem) => LinkData
           | PoolNumber n => LinkData name [held, WordIs boxed int mark, WordIs n, WordIs 0] ""
           | PoolForm j ms => LinkData name ([held, WordAt (symbol of link (PoolLink j)) (link offset (PoolLink j)), WordIs (list len ms)] :: (ms map (m => WordIs m))) ""
           | PoolCtor h j => LinkData name [held, WordIs h, WordAt (symbol of link (PoolLink j)) (link offset (PoolLink j))] ""
+          | PoolValue h m => LinkData name [held, WordIs h, WordAt (symbol of link (ClosureLink m)) (link offset (ClosureLink m))] ""
 
 -- The data of the pool.
 fn :: pool data Words => [LinkData]

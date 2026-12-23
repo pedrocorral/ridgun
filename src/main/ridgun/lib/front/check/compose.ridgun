@@ -15,6 +15,7 @@ import common.map
 import common.diag
 import common.compose
 import common.builtins
+import common.repr
 import front.meaning.symbols
 import front.meaning.types
 import front.meaning.declare
@@ -70,7 +71,7 @@ fn :: type function Known (Sym => String) RowsAsked (Callee => Bool) NFn => Out 
         al = read algebras contracts (_ => Nothing) (nfn_body f)
         lr = letter reads (nfn_body f)
         cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn al lr nw)) []) :: (mutable equations (nodes map (nw => first of pair nw)))
-        s = solved kn cs (same name equations (nodes map (nw => first of pair nw))) (fresh solve ((kn_makers kn) map (mk => mk_type mk)) (fn spans kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
+        s = solved kn cs (same name equations (nodes map (nw => first of pair nw))) (fresh solve ((kn_makers kn) map (mk => mk_type mk)) (kn_notes kn) (fn sites kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
         t written s asked (read algebras contracts (k => meta find (sv_meant s) (At k 0)) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
 
 -- ── Stage 6, the checks (12) ──
@@ -87,7 +88,7 @@ fn :: check program Rows Signed (KeyMap Int String) [TFn] => Out Facts
         said = (t => type as text (Namer (row name r) (k => "v{k}") (_ => "_")) t)
         holder = (f => naming_fn (naming of r texts f))
         local = (f l => local written texts f l)
-        faults ((diags facts) :: (declaration rules r sd name) :: (opaque rules r sd name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local (x => source shown texts x) fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (fs fold (acc f => acc :: (function faults r cat (value facts) (naming of r texts f) f)) [])) (value facts)
+        faults ((diags facts) :: (declaration rules r sd cat name) :: (opaque rules r sd cat name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local (x => source shown texts x) fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (fs fold (acc f => acc :: (function faults r cat (value facts) (naming of r texts f) f)) [])) (value facts)
 
 -- The strict rules (12, `strict program`, its own entry): over the files of the program that no
 -- library brought, how each writes its signatures and its bodies (S); over their functions, the
@@ -121,9 +122,14 @@ fn :: source shown (KeyMap Int String) TExpr => String
 
 -- A local by the word written where it is bound.
 fn :: local written (KeyMap Int String) TFn Local => String
-      local written texts f (Local l) =  (key map find texts (file number (span_file (tx_at (tfn_body f)))), key map find (tfn_places f) l) ->
-        | (Some text, Some at) => word from text at at
-        | otherwise => "l{l}"
+      local written texts f (Local l) =  (key map find (tfn_places f) l) ->
+        | Some k => word at place texts (keyed place k) l
+        | Nothing => "l{l}"
+
+fn :: word at place (KeyMap Int String) Span Int => String
+      word at place texts sp l =  (key map find texts (file number (span_file sp))) ->
+        | Some text => word from text (span_from sp) (span_from sp)
+        | Nothing => "l{l}"
 
 fn :: word from String Int Int => String
       word from text from at =
@@ -131,9 +137,17 @@ fn :: word from String Int Int => String
         | otherwise => str slice text from at
 
 -- What the matrix knows of the types: the variants each type declares, the parts of each, what
--- each member of a union holds, the type of lists.
+-- each member of a union holds, the type of lists, and what tells whole the values of a type the
+-- registry holds as a word or a block of its own.
 fn :: catalog of Rows Signed => Catalog
-      catalog of r sd =  Catalog (variants by type r sd) (arities of sd) (held by member sd) (maybe sym (list type of r))
+      catalog of r sd =  Catalog (variants by type r sd) (arities of sd) (held by member sd) (maybe sym (list type of r)) (kinds of types r)
+
+fn :: kinds of types Rows => KeyMap Int MemberKind
+      kinds of types r =  [("Int", KindInt), ("Char", KindChar), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => type told acc (type of word r (first of pair wk)) (second of pair wk)) MapEmpty
+
+fn :: type told (KeyMap Int MemberKind) (Maybe Sym) MemberKind => KeyMap Int MemberKind
+      type told acc (Some s) k =  key map put acc (sym number s) k
+      type told acc Nothing _ =  acc
 
 -- The type of lists, for the catalog; a table without it is refused as an internal error by
 -- `known of`, before any program is read with it.
@@ -199,7 +213,7 @@ fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) (NE
 
 -- One meaning of a name, held: its constraints, the places of its nodes, what reading it said.
 fn :: meaning held Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NExpr Meaning Want => Meant
-      meaning held kn al lr named m w =  Meant (meaning equations kn al lr named (mg_node m) w) (meta pairs ((spanned nodes (mg_node m)) fold (acc x => node spans x acc) no metas)) (mg_said m)
+      meaning held kn al lr named m w =  Meant (meaning equations kn al lr named (mg_node m) w) (meta pairs ((spanned nodes (mg_node m)) fold (acc x => node sites x acc) no metas)) (mg_said m)
 
 -- The nodes whose places are known at once: every node but those of a meaning of a name, whose
 -- places are known when that meaning is kept.
@@ -217,19 +231,27 @@ fn :: meaning equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) 
       meaning equations kn al lr named x w =  [Eq (At (nx_id named) 0) (node type named) (node type x) AsBound] :: ((n hand down x w (m v => kid wants kn m v)) fold (acc mv => acc :: (node equations kn al lr mv)) [])
 
 -- The places of every node and pattern, of every local, and of every variable of a type written
--- alone in the signature, with their spans.
-fn :: fn spans Known NFn => MetaMap Span
-      fn spans kn f =
-        nodal = (spanned nodes (nfn_body f)) fold (acc x => node spans x acc) no metas
-        locals = (int range 0 (nfn_locals f) []) fold (acc l => meta put acc (OfLocal (Local l)) (nx_at (nfn_body f))) nodal
-        (body alone kn f) fold (acc k => meta put acc (OfAlone k) (nx_at (nfn_body f))) locals
+-- alone in the signature, with their spans and their types.
+fn :: fn sites Known NFn => MetaMap Site
+      fn sites kn f =
+        nodal = (spanned nodes (nfn_body f)) fold (acc x => node sites x acc) no metas
+        locals = (int range 0 (nfn_locals f) []) fold (acc l => own site f acc (OfLocal (Local l))) nodal
+        (body alone kn f) fold (acc k => own site f acc (OfAlone k)) locals
+
+-- A place with an unknown of its own and none written for it: it stands where the body does.
+fn :: own site NFn (MetaMap Site) Meta => MetaMap Site
+      own site f mm m =  meta put mm m (Site (nx_at (nfn_body f)) (TMeta m))
 
 -- ── Solving (11 §5) ──
--- The constraints `cs`, then those that compare types the first give (`alike`): they are met when the
--- types the first give are known, so what does not fit is said where the two types meet. The types
--- found are the same in any order; only the constraint that says a fault depends on it.
+-- The constraints `cs` are all woken at the start, each at its node, so the first time one is met and
+-- every other time go by one order (`woken put`): what a value is, and all that follows from it, is
+-- known before a use further on is met. Met in a line of their own first, a use told a name its type
+-- while the value still waited, and the fault was said at the value. Then those that compare types
+-- the first give (`alike`): they are met when the types the first give are known, so what does not fit
+-- is said where the two types meet. The types found are the same in any order; only the constraint
+-- that says a fault depends on it.
 fn :: solved Known [Constraint] [Constraint] Solve => Solve
-      solved kn cs alike s0 =  cs fold (s c => constraint met kn s c) s0 -> run kn -> met last kn alike -> settle kn -> leftover kn
+      solved kn cs alike s0 =  (s0 with sv_woken = woken put (sv_woken s0) cs) -> run kn -> met last kn alike -> settle kn -> leftover kn
 
 fn :: met last Solve Known [Constraint] => Solve
       met last s kn alike =  alike fold (q c => constraint met kn q c) s
@@ -246,7 +268,8 @@ fn :: flow Solve Known => Solve
 fn :: run Solve Known => Solve
       run s kn =  s until stable (x => x -> round kn) by progress
 
--- A round (11-compose-types): the constraints woken are taken and each is run, until none is left.
+-- A round (11-compose-types): the constraints woken at the least node are taken and each is run,
+-- until none is left.
 -- A held constraint waits on its unknowns, so only a binding that can change its verdict runs it
 -- again: the work of a function is its constraints and its bindings, never rounds times constraints
 -- held. A constraint woken is a fact not yet read, so a round never ends with one.
@@ -258,8 +281,8 @@ fn :: round Solve Known => Solve
 -- ── What the stage reads of the symbols ──
 fn :: known of Rows Signed => Out Known
       known of r sd =  (list type of r, type of word r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
-        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r))
-        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] r MapEmpty)
+        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r) (met notes r))
+        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] r MapEmpty [])
 
 -- The rows of `listed groups`, each with the place of the list that gives the size of its group.
 fn :: lists of Rows => [(Sym, Int)]
@@ -294,6 +317,15 @@ fn :: width lane Rows Type RowType => Maybe Type
 
 fn :: pick rows Rows (String, Int) => [(Sym, Int)]
       pick rows r (w, i) =  (rows written r w) map (s => (s, i))
+
+-- The notes of the registry whose two types are rows of the program (`type notes`).
+fn :: met notes Rows => [MetNote]
+      met notes r =  (type notes) fold (acc gaw => acc :: (met note r gaw)) []
+
+fn :: met note Rows (String, String, String) => [MetNote]
+      met note r (given, asked, words) =  (type of word r given, type of word r asked) ->
+        | (Some g, Some a) => [MetNote g a words]
+        | otherwise => []
 
 -- The agent forms of the registry, each with its row and the type of what it makes.
 fn :: makers of Rows => [Maker]
@@ -348,8 +380,9 @@ fn :: prim or error (Maybe Type) => Type
       prim or error (Some t) =  t
       prim or error Nothing =  TError
 
+-- The members of each union, in the order they are declared (`grouped` puts each before those it has).
 fn :: members by union Signed => KeyMap Int [Int]
-      members by union sd =  (key map pairs (signed_members sd)) fold (acc kb => member of union sd acc kb) MapEmpty
+      members by union sd =  (list reverse (key map pairs (signed_members sd))) fold (acc kb => member of union sd acc kb) MapEmpty
 
 fn :: member of union Signed (KeyMap Int [Int]) (Int, Bool) => KeyMap Int [Int]
       member of union sd acc (k, _) =  (key map find (signed_owners sd) k) ->
@@ -368,7 +401,7 @@ fn :: held type Signed (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
 
 -- For each type some constructor makes, whether each of its parameters follows a member: a
 -- parameter that stands only in the fields of the constructors, and inside no function type, does
--- (ADR-0039 rule 4: `Result T ChanErr` holds where `Result T AppErr` is expected). A type no
+-- (ADR-0039 rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected). A type no
 -- constructor makes (`Agent`) has none.
 fn :: follows by type Signed => KeyMap Int [Bool]
       follows by type sd =  (key map pairs (signed_owners sd)) fold (acc kt => ctor follows sd acc kt) MapEmpty
@@ -436,9 +469,15 @@ fn :: row if written String [Sym] (Int, Decl) => [Sym]
         | (written name (decl_written d)) == Some w => acc :: [Sym k]
         | otherwise => acc
 
--- A symbol by the words of its row, for the diagnostics and the dump.
+-- A symbol by the words of its row, for the diagnostics and the dump; a row of the registry that has
+-- no words of its own, an operator on given types, by the name of the row (`Int_Int_+`).
 fn :: name words Rows Sym => String
-      name words r s =  str join (slot words (words of sym r s) []) " "
+      name words r s =  named by row r s (ws => str join (slot words ws []) " ")
 
 fn :: row name Rows Sym => String
-      row name r s =  slots as text (words of sym r s)
+      row name r s =  named by row r s (ws => slots as text ws)
+
+fn :: named by row Rows Sym ([Slot] => String) => String
+      named by row r s said =  (words of sym r s, decl at r s) ->
+        | ([], Some d) => str join (maybe list (written name (decl_written d))) ""
+        | (ws, _) => said ws

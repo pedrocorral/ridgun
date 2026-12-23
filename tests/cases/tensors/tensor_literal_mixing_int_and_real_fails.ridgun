@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: a tensor literal that mixes Int and Real elements is a compile error, because a tensor holds one element type
 -- source: spec.md "Tensors" (element typing); FR-COMP-020 §2
--- expect-build-error: main.ridgun:9:24 in function 'main': the elements of a list: two types that must be one: Real and Int
+-- expect-build-error: main.ridgun:9:24 in function 'main': a value of type Int where one of these types is asked: Real
 
 fn :: main => ()
       main =

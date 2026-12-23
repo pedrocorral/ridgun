@@ -41,8 +41,9 @@ faults of the two verifiers of M: the form of M, and the holders of every value 
 - AC-9 (speed, memory): a program of n functions, each a choice over a type of three constructors,
   n from 1 000 to 4 000: the instructions and the peak grow as n or n log n (FR-COMP-047 points 11
   to 13). So do the instructions for one long body: a list of n sums of one parameter, each alive to
-  the end, n from 1 000 to 4 000 (FINDINGS E618: a table of places kept every value a place was
-  ever given).
+  the end, n from 2 000 to 8 000 (FINDINGS E618: a table of places kept every value a place was
+  ever given; E663: each way of a choice held what is read after the choice, place by place); and for n pairs built on
+  two ways and taken apart after them, one after the other, n from 500 to 2 000 (FINDINGS E666).
 
 - AC-10 (result, targets): the programs whose M stage 8 rewrites most (copies for function values,
   rounds, blocks given from one value to the next) give the same values on every target the case

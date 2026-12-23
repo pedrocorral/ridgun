@@ -1,0 +1,27 @@
+-- @tests TS-COMP-009
+-- aspect: memory, speed
+-- case: 200 000 messages are sent to a stopped agent, the place of each asked with a limit of 5 s and let go: each says `Err Stopped` at once and leaves nothing, so the program stays small and ends soon
+-- source: FR-COMP-009 points 2 and 3, AC-14 (no block is alive that the program did not keep), AC-16
+-- expect-output:
+--   200000
+-- max-ms: 5000
+-- max-rss-mb: 32
+
+fn :: same [Int] => [Int]
+      same xs =  xs
+
+fn :: stopped (Agent [Int] [Int] ()) Int Int => Int
+      stopped ag n k =
+        | n == 0 => k
+        | otherwise => stopped ag (n - 1) (k + (counted (receive from timeout (send [n, n + 1] to ag) 5000)))
+
+fn :: counted (Result [Int] ReplyErr) => Int
+      counted (Err Stopped) =  1
+      counted (Err Timeout) =  0
+      counted (Ok _) =  0
+
+fn :: main => ()
+      main =
+        ag = agent same
+        stop ag
+        echo (stopped ag 200000 0)

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-047
+-- aspect: speed, result, memory
+-- case: 10 000 000 turns each read a byte of 16 and a table of 256 at that byte: every place is inside by what the types write, so a turn is the two reads and the sum (tests/runtime/run-instruction-counts.sh holds the instructions a turn)
+-- source: FR-COMP-047 points 1 and 14; FINDINGS E513
+-- expect-output:
+--   75000000
+-- max-ms: 2000
+-- max-rss-mb: 16
+
+fn :: walked Tensor[U8 * 256] Tensor[U8 * 16] Int Int => Int
+      walked t s n acc =
+        | n <= 0 => acc
+        | otherwise => walked t s (n - 1) (acc + t_(s_(n and 15)))
+
+fn :: filled Tensor[U8 * n] Int => ()
+      filled t k =
+        | k <= 0 => ()
+        | otherwise =>
+          t_(k - 1) = k - 1
+          filled t (k - 1)
+
+fn :: main => ()
+      main =
+        t = Tensor[U8 * 256]
+        filled t 256
+        s = Tensor[U8 * 16]
+        filled s 16
+        echo (walked t s 10000000 0)

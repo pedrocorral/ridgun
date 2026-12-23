@@ -1,0 +1,40 @@
+-- @tests TS-COMP-045
+-- aspect: result, targets
+-- case: `receive from timeout` gives a `Result Int ReplyErr`: a function over that type takes `Err Timeout` from the place of a reply that waits, `Err Stopped` from one that will never come and `Ok 5` from one that comes
+-- source: FR-COMP-045 point 8, AC-4; ADR-0039 rule 8; FINDINGS A80
+-- needs-threads
+-- expect-output:
+--   timed out
+--   stopped
+--   got 5
+
+fn :: say Result Int ReplyErr => String
+      say (Ok v) =  "got {v}"
+      say (Err Timeout) =  "timed out"
+      say (Err Stopped) =  "stopped"
+
+-- The place of a reply that waits: the step of its message takes 100 ms.
+fn :: busy => Reply Int
+      busy =  send 100 to (agent slow)
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms n -> ()
+        n
+
+-- The place of a message no step will ever handle: its agent was stopped before it.
+fn :: never => Reply Int
+      never =
+        ag = agent same
+        stop ag
+        send 1 to ag
+
+fn :: same Int => Int
+      same n =  n
+
+fn :: main => ()
+      main =
+        echo (say (receive from timeout busy 0))
+        echo (say (receive from timeout never 5000))
+        r = send 5 to (agent same)
+        echo (say (receive from timeout r 5000))

@@ -97,12 +97,14 @@ fn :: open all MProgram (Sym => Int) => MProgram
 -- Every function with its holders: the parts of each value read first, so that the last use of a
 -- value is where it can give them up; each call that keeps a value lending it; then the modes of the
 -- parameters read from the whole program, the holders by them, and the values the build knows to
--- have one holder (16 R13).
+-- have one holder (16 R13). The modes stay with the program: the code is written by them, and the
+-- verifier reads it by them.
 fn :: owned program MProgram (Sym => Int) => MProgram
       owned program p arity =
         q = calls lent (program again p ((fns of p) map (f => f with mfn_body = reads first (mfn_body f)))) arity
         ms = modes of q (f => rooms of arity f)
-        known owners (program again q ((fns of q) map (f => (own function q ms arity f)))) ms
+        done = known owners (program again q ((fns of q) map (f => (own function q ms arity f)))) ms
+        done with mp_modes = modes table ms
 
 -- The names a run of the entry starts from: its `main`, or, for a library, every exported function.
 fn :: entry roots Rows => [MName]
@@ -142,9 +144,11 @@ fn :: ctor parts Catalog Sym => Int
 
 -- What the verifiers of M find in the program stage 8 gives: the form of every function, how it holds
 -- each real, who calls a function that knows what its entry asked, and the holders of every value on
--- every path. A
--- parameter owned for its block (`rooms of`) is let go or used again in the code, which says so.
+-- every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code:
+-- why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its
+-- parts are given up, so a second reading could only guess; and one table read for the function that
+-- calls and the one called finds each place where the code of either does not do what was decided.
 fn :: optimised faults MProgram (Sym => String) (Sym => Span) => [Diag]
       optimised faults p name place =
-        ms = modes of p (f => [])
-        (fns of p) fold (acc f => acc :: (m faults "mir" name place f ((verify m f) :: (real faults p f) :: (known callers p f))) :: (m faults "own" name place f ((owned faults p ms f) :: (mode faults p ms f)))) []
+        ms = Modes (mp_modes p)
+        (fns of p) fold (acc f => acc :: (m faults "mir" name place f ((verify m f) :: (real faults p f) :: (known callers p f))) :: (m faults "own" name place f ((owned faults p ms f) :: (mode faults p f)))) []

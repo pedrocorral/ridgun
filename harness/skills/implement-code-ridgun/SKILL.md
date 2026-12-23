@@ -252,7 +252,7 @@ Ridgun achieves deterministic memory management with **zero Garbage Collector pa
   - Operations:
     - Asynchronous send: `send msg to ag`, `msg -> send to ag`, or multi-argument `send a b to ag`.
     - Synchronous request-reply (`send` + `receive`): `ask msg to ag`, `ask ag msg`, or pipeline `msg -> ask to ag -> res` (compile-time error on `SinkAgent`).
-    - Replies: `r = send msg to ag` gives the place of the reply to that message (`Reply R`); `receive from r` waits for it, `try receive from r` does not wait (`Some res | Nothing`), `receive from timeout r ms` waits no longer than `ms` (`Ok res | Err Timeout`). `receive from` an agent is a compile-time error.
+    - Replies: `r = send msg to ag` gives the place of the reply to that message (`Reply R`); `receive from r` waits for it, `try receive from r` does not wait (`Some res | Nothing`), `receive from timeout r ms` waits no longer than `ms` (`Ok res`, `Err Timeout` when the time passes, `Err Stopped` as soon as the agent is stopped before it began the message; the type is `Result R ReplyErr`). After such a stop `receive from` and `ask` stop the program with their line. `receive from` an agent is a compile-time error.
     - Lifecycle: `stop ag`, `agent alive ag` (`Bool`).
     - Sink observability & test redirection (`v0.9.30`): `agent dropped ag => Int`, `agent flush ag => ()`, `agent state ag => S`, and `with agent <global_ag> = <replacement_ag> do <body>`.
   - Legacy `spawn` and `join` are retired: use `||` / `||map` / `||filter` for computational fork-join parallelism and `agent` for decoupled stateful/service processes.

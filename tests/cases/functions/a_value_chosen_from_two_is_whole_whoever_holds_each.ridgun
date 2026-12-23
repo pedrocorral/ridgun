@@ -1,0 +1,93 @@
+-- @tests TS-COMP-002
+-- aspect: result, memory, neighbours, context
+-- case: a function goes on with one of two values, each held by the caller, a part of a value the caller holds, made just before, or a value written in the program; it reads it, gives it back, keeps a part of it, or changes it. Every value the caller still holds is whole after, and nothing is lost over a hundred thousand rounds
+-- source: FR-COMP-047 point 7 (every parameter the callee does not keep is borrowed); spec.md "Memory"; FINDINGS E649
+-- expect-output:
+--   10 3
+--   left 10 right 3
+--   made 12
+--   leaf 0
+--   [1, 2, 9] [1, 2] [5]
+--   [5, 9] [1, 2] [5]
+--   900000 10 3
+-- max-rss-mb: 24
+
+type Tree = Leaf | Node Tree String [Int] Tree
+
+fn :: weighed Tree => Int
+      weighed Leaf =  0
+      weighed (Node l _ ns r) =  (weighed l) + (ns fold (a n => a + n) 0) + (weighed r)
+
+fn :: name of Tree => String
+      name of Leaf =  "leaf"
+      name of (Node _ t _ _) =  t
+
+-- One of two values the caller holds, only read.
+fn :: read one Tree Tree Bool => Int
+      read one a b first =
+        t = first ->
+          | True => a
+          | False => b
+        (weighed t) + (str len (name of t)) - (str len (name of t))
+
+-- One of two, given back.
+fn :: chosen Tree Tree Bool => Tree
+      chosen a b first =
+        t = first ->
+          | True => a
+          | False => b
+        n = str len (name of t)
+        | n > 100 => Leaf
+        | otherwise => t
+
+-- A value held by the caller, one made here, or one written in the program.
+fn :: held or made Tree Int => String
+      held or made a k =
+        t = k ->
+          | 0 => a
+          | 1 => Node a "made" [k, k] Leaf
+          | otherwise => Leaf
+        "{name of t} {weighed t}"
+
+-- The list of one of two values, with one item more.
+fn :: longer Tree Tree Bool => [Int]
+      longer a b first =
+        t = first ->
+          | True => a
+          | False => b
+        t ->
+          | Leaf => []
+          | Node _ _ ns _ => ns :: [9]
+
+fn :: items of Tree => [Int]
+      items of Leaf =  []
+      items of (Node _ _ ns _) =  ns
+
+fn :: rounds Int Tree Tree Int => Int
+      rounds n a b acc =
+        | n == 0 => acc
+        | otherwise =>
+          t = chosen a b (n % 2 == 0)
+          s = held or made a (n % 3)
+          rounds (n - 1) a b (acc + (list len (longer a b (n % 2 == 1))) - (list len (items of t)) + (named once s) + (read one a b True) - 3)
+
+fn :: named once String => Int
+      named once s =
+        | (str len s) > 0 => 1
+        | otherwise => 0
+
+fn :: main => ()
+      main =
+        k = str to int "1"
+        a = Node (Node Leaf "in" [k + 6] Leaf) "left" [k, k + 1] Leaf
+        b = Node Leaf "right" [k + 2] Leaf
+        c = Node Leaf "five" [k + 4] Leaf
+        echo "{read one a b True} {read one a b False}"
+        x = chosen a b True
+        y = chosen a b False
+        echo "{name of x} {weighed x} {name of y} {weighed y}"
+        echo (held or made a 1)
+        echo (held or made a 2)
+        echo "{longer a c True} {items of a} {items of c}"
+        echo "{longer a c False} {items of a} {items of c}"
+        echo "{rounds 100000 a b 0} {weighed a} {weighed b}"

@@ -130,7 +130,7 @@ fn :: par write faults Kinds TFn String (Local => String) [Int] TExpr => [Diag]
 fn :: par element fault Kinds TFn String (Local => String) Span TExpr => [Diag]
       par element fault ks f holder named at t =  (type held f t) ->
         | TTensor _ el _ => (tx_is t) ->
-          | TELocal l and is known el and not (is number ks el) => [error at ErrType at holder "parallel writes into tensor '{named l}' of {(kinds_type ks) el} are not supported: its elements are not numbers (FR-COMP-020 point 11)"]
+          | TELocal l and may hold others (t => is number ks t) el => [error at ErrType at holder "parallel writes into tensor '{named l}' of {(kinds_type ks) el} are not supported: its elements are not numbers (FR-COMP-020 point 11)"]
           | TELit _ => []
           | TELocal _ => []
           | TERef _ _ => []
@@ -179,6 +179,14 @@ fn :: is number Kinds Type => Bool
 fn :: is whole Kinds Type => Bool
       is whole ks (TCon s []) =  list contains (kinds_whole ks) s
       is whole _ _ =  False
+
+-- Whether elements of this type may be others than those an operation takes: a variable of the function
+-- stands for any type, so what works over numbers does not take it (FR-COMP-020 point 7). A type
+-- stage 5 could not find is said there.
+fn :: may hold others (Type => Bool) Type => Bool
+      may hold others _ (TMeta _) =  False
+      may hold others _ TError =  False
+      may hold others taken el =  not (taken el)
 
 -- A type whose values have a default: a number, a character, a text, a truth value, a list.
 fn :: has default Kinds Type => Bool
@@ -255,7 +263,7 @@ fn :: tensor place fault String TAxis => [Diag]
 -- An axis taken at a tensor of indices takes them whole numbers.
 fn :: index fault Kinds String TAxis => [Diag]
       index fault ks holder (TAxisAt i) =  (tx_ty i) ->
-        | TTensor _ el _ and is known el and not (is whole ks el) => [said at holder i "an element-wise index needs tensors of integers, got a tensor of {(kinds_type ks) el}"]
+        | TTensor _ el _ and may hold others (t => is whole ks t) el => [said at holder i "an element-wise index needs tensors of integers, got a tensor of {(kinds_type ks) el}"]
         | TCon _ _ => []
         | TFun _ _ => []
         | TTuple _ => []
@@ -358,7 +366,7 @@ fn :: index here Rows String TExpr => [Diag]
 fn :: order fault Kinds String [Int] TExpr => [Diag]
       order fault ks holder rs x =  (tx_ty x) ->
         | TTensor _ el _ => (value axes letters x) ->
-          | Some ls and ls != rs and is known el and not (is number ks el) => [said at holder x "a tensor of {(kinds_type ks) el} is written with its axes in the order of its letters only when that is their order: a new order of the axes is made over numbers (FR-COMP-010 point 2)"]
+          | Some ls and ls != rs and may hold others (t => is number ks t) el => [said at holder x "a tensor of {(kinds_type ks) el} is written with its axes in the order of its letters only when that is their order: a new order of the axes is made over numbers (FR-COMP-010 point 2)"]
           | Some _ => []
           | Nothing => []
         | TCon _ _ => []
@@ -677,8 +685,8 @@ fn :: bound subscript TFn String (KeyMap String Type) String String Local => [Di
         | Some _ => []
         | Nothing => []
 
--- Where a local is bound: its place in the function's file.
+-- Where a local is bound; the whole body for one of no place.
 fn :: local place TFn Local => Span
       local place f (Local l) =  (key map find (tfn_places f) l) ->
-        | Some at => Span (span_file (tx_at (tfn_body f))) at at
+        | Some k => keyed place k
         | Nothing => tx_at (tfn_body f)

@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: `receive from` an agent does not build, and the message shows how a reply is taken
 -- source: FR-COMP-009 point 3, AC-11
--- expect-build-error: main.ridgun:14:15 in function 'main': no declaration of this name takes Agent Int Int ()
+-- expect-build-error: main.ridgun:14:28 in function 'main': the value given: two types that must be one: Agent Int Int () and Reply _; a reply comes to the place of its message
 
 fn :: twice Int => Int
       twice n =  n * 2

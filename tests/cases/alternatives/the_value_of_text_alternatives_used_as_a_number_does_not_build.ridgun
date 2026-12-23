@@ -2,7 +2,7 @@
 -- aspect: context
 -- case: the value of text alternatives is a text where it is used: multiplying it by a number stops the build (up to 1.1.20 it had no type and built)
 -- source: FR-COMP-038 "Alternatives as a function" 5
--- expect-build-error: main.ridgun:12:9 in function 'steps': argument 1: two types that must be one: String and Int
+-- expect-build-error: main.ridgun:12:9 in function 'steps': no declaration of this name takes String, Int and gives Int
 
 fn :: steps Bool => Int
       steps p =

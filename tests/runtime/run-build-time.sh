@@ -153,7 +153,7 @@ timeout 600 "$ridgunc" build bad.ridgun -o bad --quiet > be.log 2>&1; rce=$?
 if [ "$rce" -ne 0 ] && grep -q "step3000" be.log && [ ! -e bad ]; then echo "ok    build in parts: a type error in one function stops the build and names it"; else echo "FAIL  build in parts: the build with a type error ended with status $rce: $(head -c 200 be.log)"; failed=1; fi
 
 # ── Unions of declared types (ADR-0039, FR-COMP-045; 1.1.46) ──
-# speed, memory, result. n unions of two levels (`Pw = Pu | Pc | ChanErr`, `Pu = Pa | Pb`), each
+# speed, memory, result. n unions of two levels (`Pw = Pu | Pc | ReplyErr`, `Pu = Pa | Pb`), each
 # matched by one function, against the same functions over n sum types with the same constructors.
 # The members, their constructors, their limits and the parameters that follow are made once, by
 # maps (`typedef map`, `with members`). `ridgunc check` of the unions grows by the rule of
@@ -166,11 +166,11 @@ gen_unions() {
     for (i = 0; i < n; i++) {
       if (plain == "") {
         print "type Pa" i " = Pa" i " Int"; print "type Pb" i " = Pb" i; print "type Pc" i " = Pc" i " String"
-        print "type Pu" i " = Pa" i " | Pb" i; print "type Pw" i " = Pu" i " | Pc" i " | ChanErr"
-      } else { print "type Pw" i " = Pa" i " Int | Pb" i " | Pc" i " String | Late" i }
+        print "type Pu" i " = Pa" i " | Pb" i; print "type Pw" i " = Pu" i " | Pc" i " | ReplyErr"
+      } else { print "type Pw" i " = Pa" i " Int | Pb" i " | Pc" i " String | Late" i " | Gone" i }
       print ""; print "fn :: w" i " Pw" i " => Int"; print "      w" i " (Pa" i " k) =  k"; print "      w" i " Pb" i " =  1"
       print "      w" i " (Pc" i " s) =  str len s"
-      if (plain == "") print "      w" i " Timeout =  0"; else print "      w" i " Late" i " =  0"
+      if (plain == "") { print "      w" i " Timeout =  0"; print "      w" i " Stopped =  0" } else { print "      w" i " Late" i " =  0"; print "      w" i " Gone" i " =  0" }
       print ""
     }
     print "fn :: main => ()"; print "      main ="; print "        t0 = 0"

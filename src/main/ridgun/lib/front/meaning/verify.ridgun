@@ -161,18 +161,19 @@ fn :: check arms VEnv Seen [NArm] => Seen
       check arms env st ((NArm ways c r):arms) =  check arms env (leave st (check node env (check cond env (bind ways env st ways) c) r)) arms
 
 -- The ways to take an arm: one or more, the first binds the locals of the arm, and each other binds
--- the same.
+-- the same; none is compared when one is in error, for what it binds was said not to be known.
 fn :: bind ways VEnv Seen [[NPat]] => Seen
       bind ways _ st [] =  seen fault st no place "an arm has no pattern"
       bind ways env st (ps:others) =
         one = bind pats env st ps
-        others fold (acc qs => bound alike env st one acc qs) one
+        said = list any (flat ([ps] :: others)) (p => pattern in error p)
+        others fold (acc qs => bound alike env st one said acc qs) one
 
 -- A way after the first, checked from where the arm stands: what it binds is what the first bound.
-fn :: bound alike VEnv Seen Seen Seen [NPat] => Seen
-      bound alike env st one acc ps =
+fn :: bound alike VEnv Seen Seen Bool Seen [NPat] => Seen
+      bound alike env st one said acc ps =
         other = bind pats env ((st with seen_bad = seen_bad acc) with seen_ids = seen_ids acc) ps
-        (newly bound st one) == (newly bound st other) ->
+        (said or ((newly bound st one) == (newly bound st other))) ->
           | True => acc with seen_bad = seen_bad other
           | False => seen fault (acc with seen_bad = seen_bad other) (pats place ps) "two patterns of one arm do not bind the same locals"
 

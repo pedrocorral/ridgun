@@ -1,25 +1,26 @@
 -- @tests TS-COMP-045
 -- aspect: result
--- case: the `Result Int ChanErr` that `receive from timeout` gives holds where a `Result Int AppErr` is expected, since the parameter `E` of `Result` stands only in a field; a `ChanErr` holds where an `AppErr` is expected
+-- case: the `Result Int ReplyErr` that `receive from timeout` gives holds where a `Result Int AppErr` is expected, since the parameter `E` of `Result` stands only in a field; a `ReplyErr` holds where an `AppErr` is expected
 -- source: FR-COMP-045 point 3, AC-2; ADR-0039 rule 4
 -- expect-output:
---   err timeout
+--   err stopped
 --   ok 5
 --   timeout
 
 type NotFound = NotFound String
 type FileErr = NotFound
-type AppErr = ChanErr | FileErr
+type AppErr = ReplyErr | FileErr
 
 fn :: cause AppErr => String
       cause Timeout =  "timeout"
+      cause Stopped =  "stopped"
       cause (NotFound p) =  "not found {p}"
 
 fn :: show Result Int AppErr => String
       show (Ok v) =  "ok {v}"
       show (Err e) =  "err " + (cause e)
 
-fn :: late => ChanErr
+fn :: late => ReplyErr
       late =  Timeout
 
 -- The place of a message no step will ever handle: its agent was stopped before it.
@@ -34,7 +35,7 @@ fn :: same Int => Int
 
 fn :: main => ()
       main =
-        echo (show (receive from timeout (never) 10))
+        echo (show (receive from timeout never 5000))
         r = send 5 to (agent same)
         echo (show (receive from timeout r 5000))
         echo (cause late)

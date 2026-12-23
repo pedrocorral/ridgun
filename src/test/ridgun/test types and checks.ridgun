@@ -119,7 +119,7 @@ fn :: refuses String String String String => Int
 
 -- Stage 5 by value: a state with nothing settled, two types written here, and whether two types join.
 fn :: settled none => Solve
-      settled none =  fresh solve [] no metas (Namer (s => "s") (k => "v") (m => "m"))
+      settled none =  fresh solve [] [] no metas (Namer (s => "s") (k => "v") (m => "m"))
 
 -- A tensor of four Ints; a read of the tensor in local 1 at letter 1; a function of no locals.
 fn :: four words => Type
@@ -195,11 +195,11 @@ fn :: main => ()
         e8 = shows "3b" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "alias of http.Config section" "E325: the constructor of the alias"
         e9 = clean "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "E336: an alias of the constructor of a record"
         e10 = shows "4" (case text "names/an_alias_of_a_type_of_another_module_is_its_constructor_too") "(let l0 (call Config#" "E336: the alias takes the two fields of the record"
-        e11 = refuses "5" spreadop "two types that must be one: (Int, Int) and Int" "E328: one operand for two parameters"
+        e11 = refuses "5" spreadop "no declaration of this name takes Int and gives Int; it may be 'add _ _', which takes Int, Int and gives Int" "E328: one operand for two parameters"
         e12 = shows "5" spreadok "(call add _ _ (spread (var l0)^7: (Int, Int))^7: (Int, Int))" "E328: a tuple spread over the parameters"
         e13 = shows "5" tolist "(call tensor to list _[U8, Int] (var l0)^9: Tensor[U8 * 2])^8: [Int]" "E343: the elements of a tensor of bytes read as Int; the local read keeps the shape it is known to have where a tensor of any rank is asked (E514)"
         e14 = shows "5" tolist "(call tensor to list _[Real, Real] (var l1)^11: Tensor[Real * 2])^10: [Real]" "E343: the elements of a tensor of Reals"
-        e15 = shows "5" (case text "adts/a_union_holds_the_values_of_its_member_types") "(arm (ChanErr (Timeout (Timeout ): Timeout): ChanErr): AppErr =>" "E348: a pattern of a member inside the constructors of the members"
+        e15 = shows "5" (case text "adts/a_union_holds_the_values_of_its_member_types") "(arm (ReplyErr (Timeout (Timeout ): Timeout): ReplyErr): AppErr =>" "E348: a pattern of a member inside the constructors of the members"
         e16 = clean "5" (case text "alternatives/alternatives_in_parentheses_are_a_function") "E355: alternatives in parentheses"
         e17 = shows "5" (case text "alternatives/alternatives_in_parentheses_are_a_function") "(var l3)^8: Int))^5: Int)^4: ((Maybe Int) => Int)" "E355: the result of a lambda is the type of its body"
         e18 = clean "5" (case text "alternatives/alternatives_add_to_a_list_they_captured") "E355: alternatives that capture a list"
@@ -232,7 +232,7 @@ fn :: main => ()
         e45 = refuses "5" fieldless "a value of type Qt has no field px" "field of: no field"
         e46 = refuses "5" recordless "a field of a value of type (Int, Int), which is no record" "field of: no record"
         e47 = refuses "5" dimsoff "the letters of the result name 3 dimensions of a tensor of 2" "the letters of the result"
-        e48 = refuses "5" dimsoff "the type of this name is not known" "fork unknown"
+        e48 = check ((list len (said of (stage of "5" dimsoff))) == 1 and (list any (said of (stage of "5" dimsoff)) (t => str contains t "the letters of the result name 3 dimensions of a tensor of 2"))) "a left side with a letter too many is said once, at its cause: the name it binds, read below, says nothing more (fork name)"
         e49 = refuses "5" (case text "tensors/elements_of_a_tensor_parameter_without_element_type_are_not_computed") "the types here do not tell which declaration this name is" "open choice"
         e50 = refuses "5" (case text "agents/agent_state_needs_a_type_that_says_what_the_agent_keeps") "the type of this is not determined: write it" "still waits"
         e51 = refuses "5" (case text "tensors/tensor_with_wrong_value_type_fails") "a value of type Real where one of these types is asked: Int" "in set"
@@ -344,6 +344,30 @@ fn :: main => ()
         e145 = refuses "5" (rankless + "fn :: given [Tensor[U8]] => [Tensor[U8 * 4]]\n      given ts =  ts\n\nfn :: main => ()\n      main =  echo (list len (given []))\n") "a tensor inside this value ([Tensor[U8]])" "a list reached through a local waits until its own type is known (E592, part untold)"
         e146 = clean "5" (rankless + "fn :: total [Tensor[U8 * 4]] Int => Int\n      total [] n =  n\n      total (t:ts) n =  total ts (n + t_(3))\n\nfn :: main => ()\n      main =\n        xs = []\n        ys = [1, 2] map (k => Tensor[U8 * 4] with k)\n        a = loose Tensor[U8 * 4]\n        echo (total xs 0) (total ys 0) (total [Tensor[U8 * 4]] 0) (a_(0))\n") "an empty list, a list a map makes and one written, whose shapes are told"
         e147 = check ((letter place [7, 9] 9) == (Some 1) and (letter place [7, 9] 8) == Nothing and (letter place [] 7) == Nothing) "a letter has a place among the letters it is one of, and none among others (`letter place`)"
-        fails = e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
+        twoplaces = woken put (woken put MapEmpty [In (At 7 0) whole int []]) [In (At 3 0) whole int [], In (At 3 1) whole int []]
+        e148 = check (list len (first of pair (take woken ((settled none) with sv_woken = twoplaces))) == 2) "of the rules woken those of the least node are taken first, whichever woke first (`woken put`, FR-COMP-009 AC-11)"
+        fromagent = lines ["fn :: twice Int => Int", "      twice n =  n * 2", "", "fn :: main => ()", "      main =", "        ag = agent twice", "        echo (receive from ag)"]
+        wronggiven = lines ["fn :: twice Int => Int", "      twice n =  n * 2", "", "fn :: main => ()", "      main =", "        s = \"a\"", "        echo (twice s)"]
+        wrongresult = lines ["fn :: twice Int => Int", "      twice n =  n * 2", "", "fn :: named String => String", "      named s =  s", "", "fn :: main => ()", "      main =  echo (named (twice 2))"]
+        e158 = check ((said of (stage of "5" wronggiven)) == ["the value given: two types that must be one: String and Int"]) "a value that does not fit the one declaration of a name is said once, where it stands (`sole declaration`): {str join (said of (stage of "5" wronggiven)) " | "}"
+        e159 = check ((list len (said of (stage of "5" fromagent))) == 1 and (list len (said of (stage of "5" wrongresult))) == 1) "so is an agent given for a place, and a result asked as another type: {str join (said of (stage of "5" wrongresult)) " | "}"
+        e149 = refuses "5" fromagent "the value given: two types that must be one: Agent Int Int () and Reply _; a reply comes to the place of its message" "a name has the type of its value before a use asks another: the conflict is said at the use, with the forms that take a reply (FR-COMP-009 AC-11)"
+        turnedv = lines ["fn :: turned Tensor[V * n * m] => Tensor[V * m * n]", "      turned a =", "        b_ji = a_ij", "        b", "", "fn :: main => ()", "      main =  echo (turned (Tensor [[1, 2], [3, 4]]))"]
+        e150 = refuses "6" turnedv "is written with its axes in the order of its letters only when that is their order" "tensors: nor of elements of any type, which may be no numbers (may hold others)"
+        samev = lines ["fn :: copied Tensor[V * n * m] => Tensor[V * n * m]", "      copied a =", "        b_ij = a_ij", "        b", "", "fn :: main => ()", "      main =  echo (copied (Tensor [[1, 2], [3, 4]]))"]
+        e151 = clean "6" samev "tensors: a value of any type in the order of its own letters is the value"
+        bytes = lines ["type Piece = U8 | String", "", "fn :: same Piece => Piece", "      same p =  p", "", "fn :: main => ()", "      main =  echo (same \"a\")"]
+        e152 = clean "6" bytes "a word of a size names an Int wherever it is no element of a tensor, so a member written `U8` is told as an Int (members untold)"
+        twice = lines ["type NetErr = ReplyErr | Refused Int", "type AppErr = NetErr | ReplyErr", "", "fn :: said AppErr => Int", "      said Timeout =  1", "      said (Refused n) =  n", "", "fn :: main => ()", "      main =  echo (said Timeout)"]
+        e153 = refuses "6" twice "no clause takes the value 'Stopped'" "a cause two members reach is one constructor, and one left out is said (leaves)"
+        whole = lines ["type NetErr = ReplyErr | Refused Int", "type AppErr = NetErr | ReplyErr", "", "fn :: said AppErr => Int", "      said (ReplyErr _) =  1", "      said (NetErr _) =  2", "", "fn :: main => ()", "      main =  echo (said Timeout)"]
+        e154 = clean "6" whole "members written whole take their constructors, the later one those the first leaves (heads alike)"
+        never = lines ["type NetErr = ReplyErr | Refused Int", "type AppErr = NetErr | ReplyErr", "", "fn :: said AppErr => Int", "      said (NetErr _) =  2", "      said (ReplyErr _) =  1", "", "fn :: main => ()", "      main =  echo (said Timeout)"]
+        e155 = refuses "6" never "is never reached" "a member whose constructors an earlier one takes is never reached (useful)"
+        both = lines ["type Refused = Refused Int", "type NetErr = ReplyErr | Refused", "type AppErr = NetErr | ReplyErr", "fn :: said AppErr => String", "      said (ReplyErr _) =  \"reply\"", "      said (NetErr _) =  \"net\"", "fn :: cut => AppErr", "      cut =  Timeout", "fn :: main => ()", "      main =  echo (said cut)"]
+        e156 = clean "5" both "a member two unions of the type hold is one, whichever of them a pattern reaches it through (other causes)"
+        pairs = lines ["fn :: swapped (Int, Int, Int) => (Int, Int, Int) (Int, Int)", "      swapped (a, b, c) =  ((a, b, c), (a, b))", "fn :: main => ()", "      main =  echo (swapped (1, 2, 3))"]
+        e157 = clean "6s" pairs "strict: a tuple beside another result is a value of its own, which no other writing says (result diags)"
+        fails = e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
         | fails == 0 => echo "[PASS] test types and checks"
         | otherwise => echo "[FAIL] test types and checks: {fails}"

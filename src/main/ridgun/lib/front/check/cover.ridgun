@@ -187,7 +187,8 @@ fn :: witnesses text Catalog Naming [Witness] => String
       witnesses text cat nm ws =  str join (ws map (w => witness text cat (naming_sym nm) w)) " "
 
 -- Values of the columns that no row takes, one for each column, or nothing (algorithm I). When
--- the first column holds every head of its type, each head is tried with the rows that go on;
+-- the first column holds every head of its type, each head is tried with the rows that go on, one for
+-- those no row tells apart (`heads alike`);
 -- else the rows of a name go on, and the value is a head the column does not hold.
 fn :: missing Catalog [Row] [Type] => Maybe [Witness]
       missing cat rows [] =  rows ->
@@ -196,7 +197,7 @@ fn :: missing Catalog [Row] [Type] => Maybe [Witness]
       missing cat rows (t:rest) =
         g = by head rows
         (universe cat t) ->
-          | Closed all and list every all (h => head held g h) => missing of heads cat g rest all
+          | Closed all and list every all (h => head held g h) => missing of heads cat g rest ((heads alike g all) map (x => hal_first x))
           | otherwise => (missing cat (default rows g) rest) ->
             | Some ws => Some ([absent or any (universe cat t) g] :: ws)
             | Nothing => Nothing
@@ -314,14 +315,22 @@ fn :: is wild TPat => Bool
       is wild _ =  False
 
 -- Whether some value of the columns is taken by the patterns and by none of the rows (algorithm
--- U). A head in the pattern goes on with the rows of that head; a name tries every head of a
--- closed type the column holds whole, else goes on with the rows of a name.
+-- U). A head in the pattern goes on with the rows of that head; several heads try each the column
+-- holds, and the rows of a name for one it does not hold; a name tries every head of a closed type the
+-- column holds whole, else goes on with the rows of a name.
 fn :: useful Catalog Grouped [TPat] [Type] => Bool
       useful cat g [] _ =  (gp_heads g) == [] and (gp_names g) == []
       useful cat g (q:qs) (t:ts) =  (head of q) ->
+        | Some (HeadAmong cs) =>
+          met = (heads among cs) filter (h => head held g h)
+          ((list len met) < (list len cs) and useful cat (by head (default rows g)) qs ts) or list any (heads alike g met) (x => useful under cat g q qs ts (hal_first x))
         | Some h => useful cat (by head (specialise h g)) ((pat parts q) :: qs) (((pat parts q) map (p => tp_ty p)) :: ts)
         | Nothing => (universe cat t) ->
-          | Closed all and (gp_heads g) != [] and list every all (h => head held g h) => list any all (h => useful cat (by head (specialise h g)) (((int range 0 (arity of h) []) map (_ => any of q)) :: qs) ((part types h g) :: ts))
+          | Closed all and (gp_heads g) != [] and list every all (h => head held g h) => list any (heads alike g all) (x => useful under cat g q qs ts (hal_first x))
           | Closed _ => useful cat (by head (default rows g)) qs ts
           | Open => useful cat (by head (default rows g)) qs ts
       useful _ _ (_:_) [] =  False
+
+-- The same, for the values with head h of a column whose pattern q reads no part of it.
+fn :: useful under Catalog Grouped TPat [TPat] [Type] Head => Bool
+      useful under cat g q qs ts h =  useful cat (by head (specialise h g)) ((parts unread h q) :: qs) ((part types h g) :: ts)

@@ -1,0 +1,27 @@
+-- @tests TS-COMP-011
+-- aspect: result, context, neighbours, targets
+-- case: a function of any type holds a `Real` as its second type and folds a list of lists: the state of the fold is the second type of `fold`, and is a list. The state stays a list, in the last call and in a call before it, and the real comes back; the same with a text in place of the real
+-- source: FINDINGS E683; 03 §7, 16 R17
+-- expect-output:
+--   [1, 2, 3] 2.5
+--   [4, 5, 6]
+--   [1, 2, 3] s
+--   7.5 [1.5, 2.5, 3.5]
+
+fn :: beside [[Int]] A B => [Int] B
+      beside xss _ b =
+        all = xss fold (acc xs => acc :: xs) []
+        (all, b)
+
+fn :: joined [[Int]] A B => [Int]
+      joined xss _ _ =  xss fold (acc xs => acc :: xs) []
+
+fn :: main => ()
+      main =
+        xs, r = beside [[1], [2, 3]] 7 2.5
+        echo xs r
+        echo (joined [[4], [5, 6]] 7 0.5)
+        ys, s = beside [[1], [2, 3]] 7 "s"
+        echo ys s
+        reals = [[1.5], [2.5, 3.5]] fold (acc xs => acc :: xs) []
+        echo (reals fold (acc x => acc + x) 0.0) reals

@@ -25,7 +25,7 @@ fn :: again [Int] => [Int]
       again (x:y:xs) =  [x, y] :: xs
       again xs =  xs
 
-fn :: swapped (Int, Int, Int) => ((Int, Int, Int), (Int, Int))
+fn :: swapped (Int, Int, Int) => (Int, Int, Int) (Int, Int)
       swapped (a, b, c) =  ((a, b, c), (a, b))
 
 fn :: doubled [Int] => [Int]

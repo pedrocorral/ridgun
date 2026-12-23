@@ -33,6 +33,10 @@ type Diag = diag_severity: Severity, diag_code: String, diag_span: Span, diag_ho
 -- character (`follow bytes`), so the column counts characters (a letter of several bytes is one).
 type SourceText = source_path: String, source_starts: KeyMap Int Int, source_follows: KeyMap Int Int
 
+-- A file as a diagnostic names it, of its path and its text.
+fn :: source text String String => SourceText
+      source text path src =  SourceText path (line starts src) (follow bytes src)
+
 -- An error of the program.
 fn :: error at ErrKind Span String String => Diag
       error at kind at holder msg =  Diag (Error kind) "" at holder msg []

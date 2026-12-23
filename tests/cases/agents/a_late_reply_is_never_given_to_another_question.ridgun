@@ -1,17 +1,22 @@
 -- @tests TS-COMP-009
 -- aspect: result, neighbours
 -- needs-threads
--- case: a question whose asker stops waiting leaves its reply to nobody: the next question is given its own. An agent takes n milliseconds and gives n; 3 000 times a message is sent, its reply is looked for once and let go, and another is asked
+-- case: a question whose asker stops waiting leaves its reply to nobody: the next question is given its own. An agent gives n after n % 3 milliseconds, and 5 000 after 50; 3 000 times a message is sent, its reply is looked for once and let go, and another is asked
 -- source: FR-COMP-009 points 2 and 3, AC-7
 -- expect-output:
 --   0
 --   1
--- max-ms: 60000
+-- max-ms: 20000
 
 fn :: slow Int => Int
       slow n =
-        sys sleep ms (n / 100) -> ()
+        sys sleep ms (pause n) -> ()
         n
+
+fn :: pause Int => Int
+      pause n =
+        | n == 5000 => 50
+        | otherwise => n % 3
 
 fn :: main => ()
       main =

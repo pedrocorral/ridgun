@@ -990,7 +990,7 @@ fn :: word pattern Binding String Span => Out Bound
 fn :: bound word Binding String Span => Out Bound
       bound word b w at =
         | text map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at (PError [])) b)
-        | otherwise => plain (Bound (NPat at (PBind (Local (span_from at)))) (Binding (bind local (binding_locals b) w (span_from at)) (text map put (binding_here b) w (Local (span_from at))) (binding_place b)))
+        | otherwise => plain (Bound (NPat at (PBind (Local (place key at)))) (Binding (bind local (binding_locals b) w (place key at)) (text map put (binding_here b) w (Local (place key at))) (binding_place b)))
 
 -- A literal of S where a pattern stands: the pattern of that value.
 fn :: literal pattern Span SLiteral => Out NPat

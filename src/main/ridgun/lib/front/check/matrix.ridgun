@@ -16,6 +16,7 @@ import common.id
 import common.span
 import common.map
 import common.compose
+import common.repr
 import front.meaning.types
 import front.meaning.core
 import front.check.typed
@@ -28,15 +29,18 @@ type Row = row_pats: [TPat], row_cond: Bool, row_number: Int, row_arm: Int, row_
 -- What a pattern tests first: a constructor with the number of its parts, a tuple of n, the two
 -- shapes of a list, a literal, a tensor of a rank (a tensor pattern that writes no size takes every
 -- tensor; a tensor type that writes its sizes has that one rank, FR-COMP-046 point 2).
-type Head = HeadCtor Sym Int | HeadTuple Int | HeadCons | HeadEmpty | HeadLit Literal | HeadRank Int
+-- `HeadAmong`: a value of any of the constructors given, each with the number of its parts, of which
+-- the pattern reads no part (`TPAmong`): the rows of it stand under each of them.
+type Head = HeadCtor Sym Int | HeadTuple Int | HeadCons | HeadEmpty | HeadLit Literal | HeadRank Int | HeadAmong [(Sym, Int)]
 
 -- The values of a type: a closed set of heads, or an open one (literals, ranks of tensors, a
 -- variable of the signature) that only a row of names covers.
 type Universe = Closed [Head] | Open
 
 -- What the matrix knows of the types of the program: the variants each type declares (last first), the number
--- of parts of each, the members of a union with the type each holds, and the type of lists.
-type Catalog = cat_variants: KeyMap Int [Int], cat_arity: KeyMap Int Int, cat_held: KeyMap Int Type, cat_list: Sym
+-- of parts of each, the members of a union with the type each holds, the type of lists, and the types
+-- whose values one test tells whole, each with what tells it.
+type Catalog = cat_variants: KeyMap Int [Int], cat_arity: KeyMap Int Int, cat_held: KeyMap Int Type, cat_list: Sym, cat_told: KeyMap Int MemberKind
 
 -- The rows by the head of their first column: for each head the rows that have it, each with its
 -- place, the last first; the rows of a name with theirs, in their order; the heads in the order of
@@ -48,13 +52,52 @@ type Grouped = gp_by: KeyMap Head [(Int, Row)], gp_names: [(Int, Row)], gp_heads
 -- A value no row takes, written as a pattern.
 type Witness = WitAny | WitCtor Sym [Witness] | WitTuple [Witness] | WitCons Witness Witness | WitEmpty | WitLit Literal | WitRank Int
 
--- ── Heads ──
--- The heads of a union are its own variants, its members among them. A constructor written where a
--- union is matched belongs to a member, or to a member of a member (ADR-0039): it is read inside the
--- members that reach it, so a pattern of a member and one of what the member holds test one head.
+-- ── The heads of a type (ADR-0039 rule 5) ──
+-- A value of a member is a value of the union as it is, so a match tells which constructor the value
+-- has, and not through which member it came. The heads of a union are the constructors it declares
+-- and those of the types its members reach, each once through however many members, and one member
+-- for each type reached that one test tells whole. The heads of any other type are its constructors.
+-- The constructors met so far with their numbers of parts, the last first, and the types they were read of: a type is read once, so a
+-- union that holds itself ends, and a cause two members reach is one head.
+type HeadsMet = hmt_heads: [(Sym, Int)], hmt_types: KeyMap Int Bool
+
+fn :: leaves Catalog Int => [(Sym, Int)]
+      leaves cat u =  list reverse (hmt_heads (ctors met cat (HeadsMet [] MapEmpty) u))
+
+fn :: ctors met Catalog HeadsMet Int => HeadsMet
+      ctors met cat m u =
+        | key map has (hmt_types m) u => m
+        | otherwise => (list reverse (key map group (cat_variants cat) u)) fold (acc v => variant met cat acc v) (m with hmt_types = key map put (hmt_types m) u True)
+
+fn :: variant met Catalog HeadsMet Int => HeadsMet
+      variant met cat m v =  (key map find (cat_held cat) v) ->
+        | Some (TCon (Sym h) _) and opens in union cat h => ctors met cat m h
+        | Some (TCon (Sym h) _) and key map has (hmt_types m) h => m
+        | Some (TCon (Sym h) _) => HeadsMet ([(Sym v, 1)] :: (hmt_heads m)) (key map put (hmt_types m) h True)
+        | Some _ => m with hmt_heads = [(Sym v, 1)] :: (hmt_heads m)
+        | Nothing => m with hmt_heads = [(Sym v, key map get (cat_arity cat) v 0)] :: (hmt_heads m)
+
+-- Whether a union reads a type by its constructors: it has some, and no one test tells it whole.
+fn :: opens in union Catalog Int => Bool
+      opens in union cat h =  (key map group (cat_variants cat) h) != [] and not (key map has (cat_told cat) h)
+
+fn :: holds members Catalog Type => Bool
+      holds members cat t =  t ->
+        | TCon (Sym u) _ => list any (key map group (cat_variants cat) u) (v => key map has (cat_held cat) v)
+        | TFun _ _ => False
+        | TTuple _ => False
+        | TTensor _ _ _ => False
+        | TVar _ => False
+        | TLeftOut => False
+        | TMeta _ => False
+        | TError => False
+
+-- ── Patterns by head ──
+-- A pattern written with members, or with a constructor a member reaches, as a pattern of the heads of
+-- the type matched, its parts so too.
 fn :: plain pat Catalog TPat => TPat
       plain pat cat (TPat at ty k) =  k ->
-        | TPCtor c is ps => lifted cat at ty (TPat at ty (TPCtor c is (ps map (p => plain pat cat p))))
+        | TPCtor c is ps => seated cat ty (TPat at ty (TPCtor c is (ps map (p => plain pat cat p))))
         | TPAs l p => TPat at ty (TPAs l (plain pat cat p))
         | TPTuple ps => TPat at ty (TPTuple (ps map (p => plain pat cat p)))
         | TPCons h t => TPat at ty (TPCons (plain pat cat h) (plain pat cat t))
@@ -63,30 +106,63 @@ fn :: plain pat Catalog TPat => TPat
         | TPBind _ => TPat at ty k
         | TPLit _ => TPat at ty k
         | TPEmpty => TPat at ty k
+        | TPAmong _ _ _ => TPat at ty k
         | TPError => TPat at ty k
 
--- A constructor pattern on a value of type `ty`: as it is when `ty` declares it; else inside the
--- member of `ty` whose type reaches it.
-fn :: lifted Catalog Span Type TPat => TPat
-      lifted cat at ty p =  (ty, tp_is p) ->
-        | (TCon (Sym u) _, TPCtor c _ _) and not (list contains (key map group (cat_variants cat) u) (sym number c)) => (member reaching cat u c []) ->
-          | Some (m, h) => TPat at ty (TPCtor (Sym m) [] [lifted cat at h (TPat at h (tp_is p))])
-          | Nothing => p
+fn :: seated Catalog Type TPat => TPat
+      seated cat ty p =  ty ->
+        | TCon (Sym u) _ and holds members cat ty => seated among cat ty (leaves cat u) p
         | otherwise => p
 
--- The member of the union `u` whose type declares `c`, or holds a member that does, with that type.
-fn :: member reaching Catalog Int Sym [Int] => Maybe (Int, Type)
-      member reaching cat u c seen =
-        | list contains seen u => Nothing
-        | otherwise => (key map group (cat_variants cat) u) fold (found m => first reaching cat c ([u] :: seen) found m) Nothing
+-- A plain pattern as a pattern of a union of the heads hs. A member read by its constructors is the
+-- pattern of the value it holds; when that writes no head, it takes every head of the member's type
+-- (`TPAmong`). Any other member is the head that stands for its type. A constructor of a type one test
+-- tells whole (`True`) is read in the member that holds that type.
+fn :: seated among Catalog Type [(Sym, Int)] TPat => TPat
+      seated among cat ty hs (TPat at _ k) =  k ->
+        | TPAs l q => TPat at ty (TPAs l (seated among cat ty hs q))
+        | TPAmong m cs q => TPat at ty (TPAmong m (cs map (c => seat of ctor cat hs c)) q)
+        | TPCtor c is ps => (key map find (cat_held cat) (sym number c), ps) ->
+          | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h and (head of q) == Nothing => TPat at ty (TPAmong c ((leaves cat h) map (x => seat of ctor cat hs x)) q)
+          | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h => seated among cat ty hs q
+          | (Some _, _) => TPat at ty (TPCtor (first of pair (seat of ctor cat hs (c, 1))) is ps)
+          | (Nothing, _) => (flat (hs map (x => member with cat c x))) ->
+            | ((m, h):_) => TPat at ty (TPCtor m [] [TPat at h k])
+            | [] => TPat at ty k
+        | otherwise => TPat at ty k
 
-fn :: first reaching Catalog Sym [Int] (Maybe (Int, Type)) Int => Maybe (Int, Type)
-      first reaching _ _ _ (Some x) _ =  Some x
-      first reaching cat c seen Nothing m =  (key map find (cat_held cat) m) ->
-        | Some (TCon (Sym h) hs) and (list contains (key map group (cat_variants cat) h) (sym number c)) => Some (m, TCon (Sym h) hs)
-        | Some (TCon (Sym h) hs) and (member reaching cat h c seen) != Nothing => Some (m, TCon (Sym h) hs)
-        | Some _ => Nothing
-        | Nothing => Nothing
+-- The head that stands in hs for a constructor: itself, or, for a member, the one of the same type.
+fn :: seat of ctor Catalog [(Sym, Int)] (Sym, Int) => Sym Int
+      seat of ctor cat hs (c, n) =  (key map find (cat_held cat) (sym number c)) ->
+        | Some t => (hs filter (x => key map find (cat_held cat) (sym number (first of pair x)) == Some t)) ->
+          | (x:_) => x
+          | [] => (c, n)
+        | Nothing => (c, n)
+
+-- A head that is a member of the type of constructor c, a type one test tells whole, with that type.
+fn :: member with Catalog Sym (Sym, Int) => [(Sym, Type)]
+      member with cat c (m, _) =  (key map find (cat_held cat) (sym number m)) ->
+        | Some (TCon (Sym h) hs) and key map has (cat_told cat) h and list contains (key map group (cat_variants cat) h) (sym number c) => [(m, TCon (Sym h) hs)]
+        | Some _ => []
+        | Nothing => []
+
+-- What tells a value of any of these heads from the other values of its union.
+fn :: kind of heads Catalog [Sym] => MemberKind
+      kind of heads cat cs =
+        own = cs filter (c => not (key map has (cat_held cat) (sym number c)))
+        held = (flat (cs map (c => maybe list (key map find (cat_held cat) (sym number c))))) map (t => kind of type cat t)
+        (own, held) ->
+          | (_, []) => KindCtors own
+          | ([], (k:[])) => k
+          | ([], _) => KindOf held
+          | otherwise => KindOf ([KindCtors own] :: held)
+
+fn :: kind of type Catalog Type => MemberKind
+      kind of type cat t =  t ->
+        | TCon (Sym h) _ => (key map find (cat_told cat) h) ->
+          | Some k => k
+          | Nothing => KindUntold
+        | otherwise => KindUntold
 
 fn :: head of TPat => Maybe Head
       head of (TPat _ _ k) =  k ->
@@ -100,6 +176,7 @@ fn :: head of TPat => Maybe Head
         | TPEmpty => Some HeadEmpty
         | TPTensor _ [] => Nothing
         | TPTensor _ ps => Some (HeadRank (list len ps))
+        | TPAmong _ cs _ => Some (HeadAmong cs)
         | TPError => Nothing
 
 fn :: arity of Head => Int
@@ -109,6 +186,7 @@ fn :: arity of Head => Int
       arity of HeadEmpty =  0
       arity of (HeadLit _) =  0
       arity of (HeadRank r) =  r
+      arity of (HeadAmong _) =  0
 
 -- The parts a pattern with this head gives, in order.
 fn :: pat parts TPat => [TPat]
@@ -122,6 +200,7 @@ fn :: pat parts TPat => [TPat]
         | TPBind _ => []
         | TPLit _ => []
         | TPEmpty => []
+        | TPAmong _ _ _ => []
         | TPError => []
 
 -- A pattern that takes every value of a part.
@@ -132,11 +211,62 @@ fn :: any of TPat => TPat
 fn :: by head [Row] => Grouped
       by head rows =  (with places rows) fold (acc ir => row put acc ir) (Grouped MapEmpty [] [])
 
+-- A row of several heads stands under each of them.
 fn :: row put Grouped (Int, Row) => Grouped
       row put g (i, r) =  (first head r) ->
-        | Some h and head held g h => g with gp_by = ordered grouped (a b => head before a b) (gp_by g) h (i, r)
-        | Some h => Grouped (ordered grouped (a b => head before a b) (gp_by g) h (i, r)) (gp_names g) ((gp_heads g) :: [h])
+        | Some (HeadAmong cs) => (heads among cs) fold (acc h => row under acc h (i, r)) g
+        | Some h => row under g h (i, r)
         | Nothing => g with gp_names = (gp_names g) :: [(i, r)]
+
+fn :: row under Grouped Head (Int, Row) => Grouped
+      row under g h ir =
+        | head held g h => g with gp_by = ordered grouped (a b => head before a b) (gp_by g) h ir
+        | otherwise => Grouped (ordered grouped (a b => head before a b) (gp_by g) h ir) (gp_names g) ((gp_heads g) :: [h])
+
+-- The constructors a head stands for, each with its number of parts.
+fn :: ctors of head Head => [(Sym, Int)]
+      ctors of head h =  h ->
+        | HeadCtor c n => [(c, n)]
+        | HeadAmong cs => cs
+        | HeadTuple _ => []
+        | HeadEmpty => []
+        | HeadCons => []
+        | HeadLit _ => []
+        | HeadRank _ => []
+
+fn :: heads among [(Sym, Int)] => [Head]
+      heads among cs =  cs map (c => HeadCtor (first of pair c) (second of pair c))
+
+-- ── Heads the rows do not tell apart ──
+-- The heads of a column told as one: a head some row writes is alone; heads that rows only take among
+-- others are one as long as the same rows take them, so what goes on with one goes on with all. The
+-- first stands for them; the places of the rows that take them, none for a head a row writes.
+type HeadsAlike = hal_first: Head, hal_all: [Head], hal_rows: [Int]
+
+fn :: heads alike Grouped [Head] => [HeadsAlike]
+      heads alike g hs =
+        alone = (hs filter (h => head written g h)) map (h => HeadsAlike h [h] [])
+        alone :: ((hs filter (h => not (head written g h))) fold (acc h => alike joined acc h (rows taking g h)) [])
+
+fn :: alike joined [HeadsAlike] Head [Int] => [HeadsAlike]
+      alike joined acc h rs =
+        | list any acc (x => (hal_rows x) == rs) => acc map (x => alike grown x h rs)
+        | otherwise => acc :: [HeadsAlike h [h] rs]
+
+fn :: alike grown HeadsAlike Head [Int] => HeadsAlike
+      alike grown x h rs =
+        | (hal_rows x) == rs => x with hal_all = (hal_all x) :: [h]
+        | otherwise => x
+
+-- Whether the pattern of some row of the column is the head itself.
+fn :: head written Grouped Head => Bool
+      head written g h =  list any (rows of head g h) (ir => first head (row of place ir) == Some h)
+
+fn :: rows taking Grouped Head => [Int]
+      rows taking g h =  (rows of head g h) map (ir => first of pair ir)
+
+fn :: rows of head Grouped Head => [(Int, Row)]
+      rows of head g h =  ordered group (a b => head before a b) (gp_by g) h
 
 -- Whether a row of the column has the head.
 fn :: head held Grouped Head => Bool
@@ -155,6 +285,7 @@ fn :: head rank Head => Int
       head rank HeadEmpty =  3
       head rank (HeadLit _) =  4
       head rank (HeadRank _) =  5
+      head rank (HeadAmong _) =  6
 
 -- Two heads of one kind.
 fn :: head within Head Head => Bool
@@ -197,17 +328,23 @@ fn :: row of place (Int, Row) => Row
 
 -- ── Specialise and default ──
 -- The rows that go on when the first column holds the head: a row with that head gives its parts
--- as new columns; a row of a name gives a name for each part; a row with another head stops. Only
--- the rows of the head and the rows of a name are read, in the order of their places.
+-- as new columns; a row of a name, or of several heads with this one, gives a name for each part; a row
+-- with another head stops. Only the rows of the head and the rows of a name are read, in the order of
+-- their places.
 fn :: specialise Head Grouped => [Row]
-      specialise h g =  (rows by place (list reverse (ordered group (a b => head before a b) (gp_by g) h)) (gp_names g) []) fold (acc r => acc :: (row special h r)) []
+      specialise h g =  (rows by place (list reverse (rows of head g h)) (gp_names g) []) fold (acc r => acc :: (row special h r)) []
 
 fn :: row special Head Row => [Row]
       row special h (Row (p:ps) c k a w) =  (head of p) ->
         | Some g and g == h => [Row ((pat parts p) :: ps) c k a w]
+        | Some (HeadAmong _) => [Row ((parts unread h p) :: ps) c k a w]
         | Some _ => []
-        | Nothing => [Row (((int range 0 (arity of h) []) map (_ => any of p)) :: ps) c k a w]
+        | Nothing => [Row ((parts unread h p) :: ps) c k a w]
       row special _ (Row [] _ _ _ _) =  []
+
+-- A name for each part of a head, for a pattern that reads none of them.
+fn :: parts unread Head TPat => [TPat]
+      parts unread h p =  (int range 0 (arity of h) []) map (_ => any of p)
 
 -- The rows that go on when the first column holds a value no head of the column names: the rows
 -- of a name, without that column.
@@ -220,11 +357,12 @@ fn :: row default Row => [Row]
         | Nothing => [Row ps c k a w]
       row default (Row [] _ _ _ _) =  []
 
--- The types of the parts of a head, read from the first row whose pattern has it.
+-- The types of the parts of a head, read from the first row whose pattern is it; a head no row writes
+-- has its parts read by none.
 fn :: part types Head Grouped => [Type]
-      part types h g =  (list reverse (ordered group (a b => head before a b) (gp_by g) h)) ->
+      part types h g =  ((list reverse (rows of head g h)) filter (ir => first head (row of place ir) == Some h)) ->
         | ((_, (Row (p:_) _ _ _ _)):_) => (pat parts p) map (x => tp_ty x)
-        | otherwise => []
+        | otherwise => (int range 0 (arity of h) []) map (_ => TLeftOut)
 
 fn :: first head Row => Maybe Head
       first head (Row (p:_) _ _ _ _) =  head of p
@@ -236,7 +374,7 @@ fn :: universe Catalog Type => Universe
         | TCon l _ and l == (cat_list cat) => Closed [HeadEmpty, HeadCons]
         | TCon (Sym u) _ => (leaves cat u) ->
           | [] => Open
-          | hs => Closed hs
+          | cs => Closed (heads among cs)
         | TTuple ts => Closed [HeadTuple (list len ts)]
         | TTensor _ _ (Ranked ds) => Closed [HeadRank (list len ds)]
         | TTensor _ _ _ => Open
@@ -245,10 +383,6 @@ fn :: universe Catalog Type => Universe
         | TLeftOut => Open
         | TMeta _ => Open
         | TError => Open
-
--- The constructors of a type, in the order they were declared; a member is one, of one part.
-fn :: leaves Catalog Int => [Head]
-      leaves cat u =  (list reverse (key map group (cat_variants cat) u)) map (v => HeadCtor (Sym v) (key map get (cat_arity cat) v 0))
 
 -- A head of a closed set that the column does not hold; for an open set, a literal or a rank that
 -- no head of the column is.
@@ -269,6 +403,7 @@ fn :: is literal head Head => Bool
       is literal head HeadCons =  False
       is literal head HeadEmpty =  False
       is literal head (HeadRank _) =  False
+      is literal head (HeadAmong _) =  False
 
 fn :: is rank head Head => Bool
       is rank head (HeadRank _) =  True
@@ -277,6 +412,7 @@ fn :: is rank head Head => Bool
       is rank head HeadCons =  False
       is rank head HeadEmpty =  False
       is rank head (HeadLit _) =  False
+      is rank head (HeadAmong _) =  False
 
 -- A literal of the kind of those written that none of them is: the least whole number from 0, a
 -- text of letters `a` as long as none written, the first character from `a` on.
@@ -296,6 +432,7 @@ fn :: literal of Head => Literal
       literal of HeadCons =  LitInt 0
       literal of HeadEmpty =  LitInt 0
       literal of (HeadRank _) =  LitInt 0
+      literal of (HeadAmong _) =  LitInt 0
 
 fn :: int of Head => [Int]
       int of (HeadLit (LitInt n)) =  [n]
@@ -333,6 +470,7 @@ fn :: witness of head Head [Witness] => Witness
       witness of head HeadEmpty _ =  WitEmpty
       witness of head (HeadLit l) _ =  WitLit l
       witness of head (HeadRank r) _ =  WitRank r
+      witness of head (HeadAmong _) _ =  WitAny
 
 -- ── Written as text ──
 -- A value no row takes, as a pattern: a constructor with parts in parentheses, a tuple, the parts
@@ -359,7 +497,7 @@ fn :: tail text Catalog (Sym => String) Witness => String
 fn :: held witness Catalog Int Witness => Witness
       held witness cat m WitAny =  (key map find (cat_held cat) m) ->
         | Some (TCon (Sym h) _) => (leaves cat h) ->
-          | (first:_) => witness of head first ((int range 0 (arity of first) []) map (_ => WitAny))
+          | ((c, n):_) => witness of head (HeadCtor c n) ((int range 0 n []) map (_ => WitAny))
           | [] => WitAny
         | Some _ => WitAny
         | Nothing => WitAny
@@ -389,6 +527,8 @@ fn :: pattern written (Sym => String) (Local => String) Bool TPat => String
         | TPAs l (TPat _ _ (TPTensor _ ps)) => tensor written name local ps (local l)
         | TPAs l p => (local l) + " as " + (pattern written name local True p)
         | TPTensor _ ps => tensor written name local ps "_"
+        | TPAmong m _ p and inner => "(" + (name m) + " " + (pattern written name local True p) + ")"
+        | TPAmong m _ p => (name m) + " " + (pattern written name local True p)
         | TPError => "_"
 
 fn :: tensor written (Sym => String) (Local => String) [TPat] String => String

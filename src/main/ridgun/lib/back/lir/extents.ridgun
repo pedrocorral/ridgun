@@ -1,0 +1,202 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/extents.ridgun
+-- What the whole numbers of a function can be: for a place that holds an `Int`, the lowest and the
+-- highest number it has on any run, when the build can tell. An `Int` is a word, or a block of a number
+-- of any size; a place with an extent is a word on every run, so the layout asks nothing of it: no test
+-- of its tag, no path to a big number, no holder. An extent comes from where the number does: a number
+-- written, a parameter the entry of a bounded round asked (16 R19), an element of a tensor of bytes, a
+-- size; and it goes through each operation by what the operation does to the ends. A result that could
+-- pass the ends of a word has none.
+-- Not chosen: a set of places known words, each operation with a rule of its own for when it stays one.
+-- A set says that a byte is a word and not that it is below 256, so nothing could be said of a byte
+-- times four, and each step of a walk over bytes would keep its test.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: extents
+
+import common.id
+import common.map
+import common.compose
+import common.builtins
+import middle.lower.mir
+
+-- The lowest and the highest number a place has.
+type Extent = ext_low: Int, ext_high: Int
+
+-- What the layout knows of the numbers of a function: what the entry of a bounded round asked, the
+-- numbers beside those it asked (`numbers beside`), and the extent of each place that has one.
+type NumberFacts = nf_asked: [Known], nf_beside: KeyMap Int [(MPlace, (MPlace, Int))], nf_extents: KeyMap Int [(MPlace, Extent)]
+
+-- The facts of a function, its statements read in the order they run: a place is bound before it is
+-- read, so one walk is enough. A parameter of a join takes a value on each way in and has none.
+fn :: facts told MFn => NumberFacts
+      facts told f =
+        ks = mfn_known f
+        begun = NumberFacts ks (numbers beside (ks map (k => known place k)) (mfn_body f)) (ks fold (acc k => word asked acc k) MapEmpty)
+        (m sites (mfn_body f) (b => [b])) fold (acc b => extent noted acc b) begun
+
+-- A parameter asked a word is `word margin` from both ends of the words.
+fn :: word asked (KeyMap Int [(MPlace, Extent)]) Known => KeyMap Int [(MPlace, Extent)]
+      word asked acc k =  k ->
+        | StaysWord q => put at place acc q (Extent (word margin - words end) (words end - 1 - word margin))
+        | otherwise => acc
+
+-- The first number above the words, 2 to the 62: a word is from its negative to one below it.
+fn :: words end => Int
+      words end =  4611686018427387904
+
+fn :: extent noted NumberFacts MBody => NumberFacts
+      extent noted nf b =  b ->
+        | Let q WordInt r _ => (extent given nf r) ->
+          | Some e => nf with nf_extents = put at place (nf_extents nf) q e
+          | Nothing => nf
+        | otherwise => nf
+
+fn :: extent of NumberFacts MAtom => Maybe Extent
+      extent of nf a =  a ->
+        | Num i => in words i i
+        | Var q => found at place (nf_extents nf) q
+        | otherwise => Nothing
+
+-- Whether an atom is a word on every run.
+fn :: known word NumberFacts MAtom => Bool
+      known word nf a =  (extent of nf a) != Nothing
+
+-- Whether place a on axis j of tensor x is inside its size in every round (16 R19, `PlaceInside`).
+fn :: place inside NumberFacts MAtom MAtom Int => Bool
+      place inside nf (Var q) (Var x) j =  (found at place (nf_beside nf) q) ->
+        | Some (p, c) => list contains (nf_asked nf) (PlaceInside p c x j)
+        | Nothing => False
+      place inside _ _ _ _ =  False
+
+-- Whether every number place a can be is a place of an axis of the size a type writes: an element of a
+-- tensor of bytes on an axis of 256, a number written.
+fn :: within size NumberFacts MAtom (Maybe Int) => Bool
+      within size nf a (Some z) =  (extent of nf a) ->
+        | Some e => (ext_low e) >= 0 and (ext_high e) < z
+        | Nothing => False
+      within size _ _ Nothing =  False
+
+-- The extent of the `Int` a right side gives.
+fn :: extent given NumberFacts MRhs => Maybe Extent
+      extent given nf r =  r ->
+        | Use a => extent of nf a
+        | Shape (AxisSize _) _ => Some (Extent 0 (words end - 1))
+        | Shape ElementCount _ => Some (Extent 0 (words end - 1))
+        | TensorRead el _ _ => element extent el
+        | AtWidth el _ => element extent el
+        | Prim (RowOp k _) (a:b:[]) and (row over k) == OverInts => pair extent nf (row scalar k) a b
+        | otherwise => Nothing
+
+-- The numbers of an element of fewer bytes than a word; one of eight bytes may be past the words.
+fn :: element extent MElem => Maybe Extent
+      element extent el =  el ->
+        | ElemWord b True and b < 8 => Some (Extent (0 - (two power (8 * b - 1))) ((two power (8 * b - 1)) - 1))
+        | ElemWord b False and b < 8 => Some (Extent 0 ((two power (8 * b)) - 1))
+        | otherwise => Nothing
+
+-- Whether an element of kind el holds every number of an extent, as it is.
+fn :: element holds MElem Extent => Bool
+      element holds el e =  (el, element extent el) ->
+        | (_, Some whole) => (ext_low e) >= (ext_low whole) and (ext_high e) <= (ext_high whole)
+        | (ElemWord _ True, Nothing) => True
+        | (ElemWord _ False, Nothing) => (ext_low e) >= 0
+        | otherwise => False
+
+-- The extent of an operation on two whole numbers: of a sum or a difference the entry asked, the
+-- words; of any other, what the ends of the two give.
+fn :: pair extent NumberFacts (Maybe ScalarOp) MAtom MAtom => Maybe Extent
+      pair extent nf o a b =  (o, extent of nf a, extent of nf b) ->
+        | (Some op, _, _) and sum asked (nf_asked nf) op a b => Some (Extent (0 - words end) (words end - 1))
+        | (Some op, Some x, Some y) => ends worked op x y
+        | otherwise => Nothing
+
+-- Whether the entry asked the sum or the difference of a number and a word (`SumStaysWord`).
+fn :: sum asked [Known] ScalarOp MAtom MAtom => Bool
+      sum asked ks SAdd (Var x) (Var y) =  (list contains ks (SumStaysWord x y)) or (list contains ks (SumStaysWord y x))
+      sum asked ks SSub (Var x) (Var y) =  list contains ks (SumStaysWord x y)
+      sum asked _ _ _ _ =  False
+
+-- What an operation makes of the ends of its operands, by the table of scalar operations: each is as
+-- the operation of 64 bits gives it, so one that wraps, or reads the bits of a number below 0 as a
+-- number, has no extent. A count of a shift is a number written, below the bits of a word.
+fn :: ends worked ScalarOp Extent Extent => Maybe Extent
+      ends worked o x y =  o ->
+        | SAdd => in words ((ext_low x) + (ext_low y)) ((ext_high x) + (ext_high y))
+        | SSub => in words ((ext_low x) - (ext_high y)) ((ext_high x) - (ext_low y))
+        | SMul => corners [(ext_low x) * (ext_low y), (ext_low x) * (ext_high y), (ext_high x) * (ext_low y), (ext_high x) * (ext_high y)]
+        | SAnd => Some (bits both x y)
+        | SOr => Some (bits either x y)
+        | SXor => Some (bits either x y)
+        | SDiv and is fixed y and (ext_low y) != 0 => corners [(ext_low x) / (ext_low y), (ext_high x) / (ext_low y)]
+        | SRem and is fixed y and (ext_low y) != 0 => Some (rest extent x (size without sign (ext_low y)))
+        | SShl and is shift y => in words ((ext_low x) * (two power (ext_low y))) ((ext_high x) * (two power (ext_low y)))
+        | SShr and is shift y and (ext_low x) >= 0 => Some (Extent ((ext_low x) / (two power (ext_low y))) ((ext_high x) / (two power (ext_low y))))
+        | otherwise => Nothing
+
+fn :: is fixed Extent => Bool
+      is fixed e =  (ext_low e) == (ext_high e)
+
+fn :: is shift Extent => Bool
+      is shift e =  (is fixed e) and (ext_low e) >= 0 and (ext_low e) < 62
+
+-- An extent, when both its ends are words.
+fn :: in words Int Int => Maybe Extent
+      in words low high =
+        | low >= (0 - words end) and high < words end => Some (Extent low high)
+        | otherwise => Nothing
+
+-- The extent from the least to the greatest of some numbers.
+fn :: corners [Int] => Maybe Extent
+      corners [] =  Nothing
+      corners (n:ns) =
+        e = ns fold (acc k => Extent (lesser (ext_low acc) k) (greater (ext_high acc) k)) (Extent n n)
+        in words (ext_low e) (ext_high e)
+
+fn :: lesser Int Int => Int
+      lesser a b =
+        | a < b => a
+        | otherwise => b
+
+fn :: greater Int Int => Int
+      greater a b =
+        | a > b => a
+        | otherwise => b
+
+fn :: size without sign Int => Int
+      size without sign n =
+        | n < 0 => 0 - n
+        | otherwise => n
+
+-- What is left of a division by a number of size n: it has the sign of the number divided, and is
+-- nearer to 0 than n and than that number.
+fn :: rest extent Extent Int => Extent
+      rest extent x n =  Extent (greater (lesser (ext_low x) 0) (1 - n)) (lesser (greater (ext_high x) 0) (n - 1))
+
+-- The bits two numbers share: none above those of one that is not below 0.
+fn :: bits both Extent Extent => Extent
+      bits both x y =  ((ext_low x) >= 0, (ext_low y) >= 0) ->
+        | (True, True) => Extent 0 (lesser (ext_high x) (ext_high y))
+        | (True, False) => Extent 0 (ext_high x)
+        | (False, True) => Extent 0 (ext_high y)
+        | (False, False) => bits either x y
+
+-- The bits of either of two numbers: every number of as many bits as the longest end has, and those
+-- below 0 when an operand may be.
+fn :: bits either Extent Extent => Extent
+      bits either x y =
+        low = lesser (ext_low x) (ext_low y)
+        most = greater (greater (ext_high x) (ext_high y)) (0 - 1 - low)
+        above = power above most 1
+        | low >= 0 => Extent 0 (above - 1)
+        | otherwise => Extent (0 - above) (above - 1)
+
+-- The least power of two above n, from p up.
+fn :: power above Int Int => Int
+      power above n p =
+        | p > n => p
+        | otherwise => power above n (2 * p)
+
+fn :: two power Int => Int
+      two power n =  1 shl n

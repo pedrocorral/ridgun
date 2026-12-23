@@ -1,11 +1,11 @@
 -- @tests TS-COMP-009
 -- aspect: errors, result, neighbours
--- case: after a stop a reply already in its place is still given, as often as it is taken; the place of a message sent after the stop gets no reply, and `receive from` it stops the program with a text that names the stop
--- source: FR-COMP-009 point 4 (a stop closes the queues of the agent)
+-- case: after a stop a reply already in its place is still given, as often as it is taken; the place of a message sent after the stop is closed, and `receive from` it stops the program with the place of the `receive` in the source and why
+-- source: FR-COMP-009 points 2, 3 and 4, AC-16 (a closed place stops the program with the line and the reason)
 -- expect-output:
 --   2
 --   2
---   runtime error: a message to an agent that was stopped (stop): no reply will come
+--   runtime error: main.ridgun:23:15: the agent was stopped before it replied
 -- expect-exit: 1
 
 fn :: double Int => Int

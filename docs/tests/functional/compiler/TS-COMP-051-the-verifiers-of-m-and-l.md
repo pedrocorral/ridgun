@@ -5,7 +5,7 @@ level: functional
 covers: [FR-COMP-047]
 status: automated
 automated_in:
-  - tests/runtime/run-internal-errors.sh
+  - src/test/ridgun/test laid words.ridgun
 ---
 # TS-COMP-051 — The verifiers of M and L
 
@@ -15,7 +15,8 @@ status 70 and writes nothing. No source program can ask for such a fault, so the
 verifier of L a function written by hand.
 
 ## Preconditions / fixtures
-- `bin/ridgunc`; run `sh tests/runtime/run-internal-errors.sh` from the repository root.
+- The unit tests of `test laid words` (`labels once`, `left to`), which `tests/runtime/run-units.sh`
+  builds with the compiler, beside every other unit that writes a function of L.
 
 ## Expected results (map to acceptance criteria)
 | AC | Aspect | Check | Expected |

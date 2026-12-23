@@ -11,7 +11,7 @@
 
 type Reading = rd_value: Real, rd_name: String
 
-fn :: totals Real Real => (Real, Real)
+fn :: totals Real Real => Real Real
       totals s m =  (s + m, s + m)
 
 fn :: asked times Int (Agent Real Real Real) Real => Real
@@ -21,7 +21,7 @@ fn :: asked times Int (Agent Real Real Real) Real => Real
 fn :: poke (Agent Int Real) Int => Real
       poke a n =  ask n to a
 
-fn :: larger Reading Reading => (Reading, Reading)
+fn :: larger Reading Reading => Reading Reading
       larger s m =
         | (rd_value m) > (rd_value s) => (m, m)
         | otherwise => (s, s)

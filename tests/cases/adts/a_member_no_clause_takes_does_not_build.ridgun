@@ -1,15 +1,16 @@
 -- @tests TS-COMP-046
 -- aspect: errors
--- case: a function over the union `AppErr` (its members `ChanErr` and `FileErr` reach `Timeout` and `NotFound`) with a clause for `Timeout` only stops the build and names `(NotFound _)`; up to 1.1.55 it built, as FR-COMP-045 AC-7 said, and `NotFound` stopped the program at run time
+-- case: a function over the union `AppErr` (its members `ReplyErr` and `FileErr` reach `Timeout`, `Stopped` and `NotFound`) with clauses for the first two only stops the build and names `(NotFound _)`; up to 1.1.55 it built, as FR-COMP-045 AC-7 said, and `NotFound` stopped the program at run time
 -- source: FR-COMP-046 point 2, AC-3, AC-7; ADR-0040 (supersedes ADR-0039 rule 5, last sentence, and FR-COMP-045 AC-7)
 -- expect-build-error: main.ridgun:11:1 in function 'cause': the clauses do not take every value: no clause takes the value '(NotFound _)'
 
 type NotFound = NotFound String
 type FileErr = NotFound
-type AppErr = ChanErr | FileErr
+type AppErr = ReplyErr | FileErr
 
 fn :: cause AppErr => String
       cause Timeout =  "timeout"
+      cause Stopped =  "stopped"
 
 fn :: open err String => AppErr
       open err p =  NotFound p

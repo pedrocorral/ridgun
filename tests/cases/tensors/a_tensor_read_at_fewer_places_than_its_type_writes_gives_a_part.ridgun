@@ -1,0 +1,34 @@
+-- @tests TS-COMP-022
+-- aspect: result, neighbours, targets
+-- case: a table of two axes read at one place gives its row and at two an element, with the row known at the build and only at run; a tensor of no rank written, matched by its rank, is read at one and at two places; an element of each is written and read back
+-- source: FR-COMP-022 points 1, 2; FR-COMP-020; FR-COMP-047 point 14; FINDINGS E513
+-- expect-output:
+--   7 0 7
+--   1 7 9
+--   12
+--   3 7 9
+--   5
+
+fn :: seen Tensor[U8] => Int
+      seen (Tensor[U8 * r * c] m) =  m_(1, 2) + 5
+      seen (Tensor[U8 * n] v) =  v_(1) + 5
+      seen _ =  0
+
+fn :: main => ()
+      main =
+        k = str to int "1"
+        m = Tensor[U8 * 2 * 3] with 1
+        m_(k, 2) = 7
+        m_(0, 0) = 0
+        row = m_(1)
+        first = m_(k - 1)
+        echo row_(2) first_(0) m_(1, 2)
+        m_(k, k) = 9
+        echo m_(k, 0) m_(k, 2) m_(k, 1)
+        echo (seen m)
+        v = Tensor[U8 * 3] with 3
+        v_(1) = 7
+        v_(k + 1) = 9
+        echo v_(0) v_(1) v_(2)
+        v_(1) = 0
+        echo (seen v)

@@ -123,14 +123,14 @@ fn :: place patterns [Int] Int Int Span [NPat] => [NPat]
 fn :: taken place [Int] Int Int Span => NPat
       taken place [] _ _ at =  NPat at PWild
       taken place (k:ks) j i at =
-        | k == j => NPat at (PBind (Local ((span_from at) + 1 + i)))
+        | k == j => NPat at (PBind (Local ((place key at) + 1 + i)))
         | otherwise => taken place ks j (i + 1) at
 
 fn :: first taken [Int] Int Int Span => Local
       first taken (k:ks) j i at =
-        | k == j => Local ((span_from at) + 1 + i)
+        | k == j => Local ((place key at) + 1 + i)
         | otherwise => first taken ks j (i + 1) at
-      first taken [] _ i at =  Local ((span_from at) + 1 + i)
+      first taken [] _ i at =  Local ((place key at) + 1 + i)
 
 fn :: mask of Part => Maybe ([Bool], Span)
       mask of (InS (SExpr at (SMask bs))) =  Some (bs, at)
@@ -142,7 +142,7 @@ fn :: mask of Part => Maybe ([Bool], Span)
 -- numbered by the place k + 1 after the start of the mask, inside it, where nothing else binds.
 fn :: masked NExpr [Bool] Span => NExpr
       masked v bs at =
-        places = mask places bs (span_from at + 1) []
+        places = mask places bs ((place key at) + 1) []
         kept = (places filter (p => place_keeps p)) map (p => NExpr at 0 (NVar (place_local p)))
         pats = places map (p => mask pat p at)
         NExpr at 0 (NMatch [v] [NArm [[NPat at (PTuple pats)]] Nothing (kept value kept at)])

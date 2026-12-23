@@ -23,6 +23,7 @@ mkdir -p "$base" || exit 1
 tmp=$(mktemp -d "$base/patforms.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
+. "$root/tests/runtime/growth.sh"
 
 # expected <case>: the lines after `-- expect-output:`, without the comment and its indent.
 expected() { awk '/^-- expect-output:/{p=1;next} p&&/^-- /{sub(/^--   /,"");sub(/^-- /,"");print;next} p{exit}' "$1"; }
@@ -70,20 +71,18 @@ fn :: main => ()
 SRC
 if RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/rot.ridgun" -o "$tmp/rot" --quiet > "$tmp/rot.log" 2>&1; then
   start=$(date +%s%N)
-  "$tmp/rot" > "$tmp/rot.out" 2>&1 &
-  pid=$!
-  top=0
-  while kill -0 "$pid" 2> /dev/null; do
-    v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
-    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
-    sleep 0.01
-  done
-  wait "$pid"; rc=$?
+  "$tmp/rot" > "$tmp/rot.out" 2>&1; rc=$?
   ms=$(( ($(date +%s%N) - start) / 1000000 ))
   out=$(tr '\n' ' ' < "$tmp/rot.out")
   if [ "$rc" -eq 0 ] && [ "$out" = "200000 0 " ]; then echo "ok    pattern forms, result: the list given back has 200000 numbers from 0"; else echo "FAIL  pattern forms, result: rc $rc, printed '$out'"; failed=1; fi
   if [ "$ms" -le 2000 ]; then echo "ok    pattern forms, speed: 20000 calls on 200000 numbers in $ms ms"; else echo "FAIL  pattern forms, speed: $ms ms, over 2000 ms (the node is copied)"; failed=1; fi
-  if [ "$top" -gt 0 ] && [ "$top" -le 65536 ]; then echo "ok    pattern forms, memory: peak $top KB"; else echo "FAIL  pattern forms, memory: peak $top KB, over 65536 KB or not read"; failed=1; fi
+  # the peak is the one the system counted: a run of 15 ms is over before a look at it from outside
+  rot() { exec $under "$tmp/rot"; }
+  top=$(peak_kb rot 0)
+  case $top in
+    ''|*[!0-9]*) echo "FAIL  pattern forms, memory: the peak was not read: $top"; failed=1 ;;
+    *) if [ "$top" -le 65536 ]; then echo "ok    pattern forms, memory: peak $top KB"; else echo "FAIL  pattern forms, memory: peak $top KB, over 65536 KB"; failed=1; fi ;;
+  esac
 else
   echo "FAIL  pattern forms: the program of the rebuilt list does not build: $(head -c 300 "$tmp/rot.log")"; failed=1
 fi

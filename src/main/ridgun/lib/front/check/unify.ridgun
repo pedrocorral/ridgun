@@ -151,9 +151,13 @@ type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Ty
 -- is asked of it, a tensor or nothing; the type of the node; its meaning when it holds that, and when not).
 type Fork = ForkMap MapForm | ForkLetters Letters | ForkName Held Type Meant Meant
 
+-- A place written in the source: where it stands, and the type there, which is its own unknown or, for
+-- a variable read, the one of its local (`node type`).
+type Site = si_span: Span, si_type: Type
+
 -- One meaning of a name, held until the type of its local is known: what each of its nodes must
 -- hold, the places of its nodes, and what reading it said (ASSUMPTIONS A158).
-type Meant = mt_rules: [Constraint], mt_spans: [(Meta, Span)], mt_said: [Diag]
+type Meant = mt_rules: [Constraint], mt_sites: [(Meta, Site)], mt_said: [Diag]
 
 -- The value of a left side with letters: the letters of the result, those of the axes of the value
 -- in their order (none when it is read at no letters), the type of the value and that of the node.
@@ -205,39 +209,36 @@ type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool | S
 -- constraints waiting on each unknown; those woken by a binding, to be run again; those set aside
 -- for the end of the function (`release`); the values given where a type writes the shape of a tensor; the
 -- unknowns two types are one through, whose shape no later value changes alone (`is marked`); what was
--- read of the shape of a type (`shape read`); the types of agents; the candidate chosen for each place; the conversion of
+-- read of the shape of a type (`shape read`); the types of agents; what is said where two built-in types meet; the candidate chosen for each place; the conversion of
 -- each place; the meaning written of each place that waited on whether a type is a tensor (True:
--- of a tensor); the span of each place, for the diagnostics; what was said; how many unknowns are
+-- of a tensor); each place written, with its span and its type (`Site`); what was said; how many unknowns are
 -- bound and how many choices, meanings and conversions were written: the measure of every loop of 11. The
 -- unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and
 -- a smaller set joins a larger, so a chain from any unknown to its root has at most log n links.
-type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_ranks: MetaMap Shape, sv_sets: MetaMap [Type], sv_waiting: MetaMap [Constraint], sv_woken: Woken, sv_held: MetaMap [Constraint], sv_shaped: MetaMap [Constraint], sv_marked: MetaMap Bool, sv_reads: MetaMap [ShapeRead], sv_agents: [Sym], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_spans: MetaMap Span, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
+type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_ranks: MetaMap Shape, sv_sets: MetaMap [Type], sv_waiting: MetaMap [Constraint], sv_woken: KeyMap Int [Constraint], sv_held: MetaMap [Constraint], sv_shaped: MetaMap [Constraint], sv_marked: MetaMap Bool, sv_reads: MetaMap [ShapeRead], sv_agents: [Sym], sv_notes: [MetNote], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_sites: MetaMap Site, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
 
--- The constraints woken and not yet run, in the order they woke: each batch at its number. A batch
--- goes in at log n whoever else holds the state; a list grown at its end would be copied whole each
--- time a choice keeps the state it tried, the square of the bindings of a function.
-type Woken = wk_batches: KeyMap Int [Constraint], wk_next: Int
+-- What the registry says where a type of the symbol given meets one of the symbol asked (`type notes`).
+type MetNote = mno_given: Sym, mno_asked: Sym, mno_words: String
 
-fn :: no woken => Woken
-      no woken =  Woken MapEmpty 0
+-- The constraints woken and not yet run, under the node each stands at, the newest first. The least
+-- node is taken first, and the nodes are numbered as the program is written, a value before what
+-- reads it: so a name has the type of its value before a use asks another of it, and a conflict is
+-- said at the use, whichever of the two woke first. The types found are the same in any order.
+fn :: woken put (KeyMap Int [Constraint]) [Constraint] => KeyMap Int [Constraint]
+      woken put w cs =  cs fold (m c => key map grouped m (place node (constraint place c)) c) w
 
-fn :: woken put Woken [Constraint] => Woken
-      woken put w cs =  cs ->
-        | [] => w
-        | (_:_) => Woken (key map put (wk_batches w) (wk_next w) cs) ((wk_next w) + 1)
-
--- The constraints woken, in the order they woke.
-fn :: woken list Woken => [Constraint]
-      woken list w =  flat ((key map pairs (wk_batches w)) map (kc => woken batch kc))
-
-fn :: woken batch (Int, [Constraint]) => [Constraint]
-      woken batch (_, cs) =  cs
+-- The node a place stands at; the type of a local and a variable written alone stand before every one.
+fn :: place node Meta => Int
+      place node (At n _) =  n
+      place node (Within n _ _) =  n
+      place node (OfLocal _) =  (-1)
+      place node (OfAlone _) =  (-1)
 
 -- A type whose shape a constraint read, what it was then, and the type that was made of it.
 type ShapeRead = sr_type: Type, sr_then: Type, sr_made: Type
 
-fn :: fresh solve [Sym] (MetaMap Span) Namer => Solve
-      fresh solve agents sp nm =  Solve no metas no metas no metas no metas no metas no metas no woken no metas no metas no metas no metas agents no metas no metas no metas sp nm [] 0 0
+fn :: fresh solve [Sym] [MetNote] (MetaMap Site) Namer => Solve
+      fresh solve agents notes sp nm =  Solve no metas no metas no metas no metas no metas no metas MapEmpty no metas no metas no metas no metas agents notes no metas no metas no metas sp nm [] 0 0
 
 -- How much is settled: the unknowns bound, the choices made and the constraints set aside or
 -- said. It grows with each step that does work, so a loop on it ends.
@@ -557,7 +558,7 @@ fn :: equated Solve Meta Type Type Why => Solve
       equated s n a b why =  (joined s a b) ->
         | Some s2 => s2
         | Nothing and rests on fault s [a, b] => errors through (errors through s a) b
-        | Nothing => errors through (errors through (said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}{form note s a b}") a) b
+        | Nothing => errors through (errors through (said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}{meeting note s a b}") a) b
 
 -- ── What several values are known to be (05, Shapes; A187) ──
 -- What one type says of a shape and another does not: a rank not known, a size known at run, the last
@@ -716,6 +717,17 @@ fn :: noted at Solve Constraint => [Constraint]
 fn :: is noted Solve Constraint => Bool
       is noted s c =  list contains (noted at s c) c
 
+-- What is said beside a type given and a type asked that do not meet: the two forms of a lambda, or
+-- how what is asked is written.
+fn :: meeting note Solve Type Type => String
+      meeting note s given asked =  (form note s given asked) + (type note s given asked)
+
+-- What the registry says of a value of one built-in type given where one of another is asked.
+fn :: type note Solve Type Type => String
+      type note s given asked =  (find s given, find s asked) ->
+        | (TCon g _, TCon a _) => str join (((sv_notes s) filter (n => (mno_given n) == g and (mno_asked n) == a)) map (n => "; " + (mno_words n))) ""
+        | otherwise => ""
+
 -- Two function types of which one takes one value and the other several: the note that tells a
 -- lambda of several parameters from one that takes a tuple apart (FR-COMP-013 point 2), or nothing.
 -- The note names both forms, since the types do not say which side the lambda is.
@@ -793,9 +805,12 @@ fn :: constraint place Constraint => Meta
 fn :: wait on Solve Meta Constraint => Solve
       wait on s m c =  s with sv_waiting = meta put (sv_waiting s) m ((key or empty (meta find (sv_waiting s) m)) :: [c])
 
--- The constraints woken since the last round, and the solution without them.
+-- The constraints woken at the least node that has any, in the order they woke, and the solution
+-- without them; none when none is woken.
 fn :: take woken Solve => [Constraint] Solve
-      take woken s =  (woken list (sv_woken s), s with sv_woken = no woken)
+      take woken s =  (key map shifted (sv_woken s)) ->
+        | Some (cs, rest) => (list reverse cs, s with sv_woken = rest)
+        | Nothing => ([], s)
 
 -- A diagnostic at the span of a place.
 -- A diagnostic at a place, said once: a constraint woken again says nothing new.
@@ -807,8 +822,8 @@ fn :: said at Solve Meta String => Solve
 
 -- The span of a place: written for a node and a pattern; a place a node asks for has its node's.
 fn :: place span Solve Meta => Span
-      place span s m =  (meta find (sv_spans s) m, m) ->
-        | (Some sp, _) => sp
+      place span s m =  (meta find (sv_sites s) m, m) ->
+        | (Some st, _) => si_span st
         | (Nothing, Within n _ _) => place span s (At n 0)
         | (Nothing, At _ _) => no span
         | (Nothing, OfLocal _) => no span

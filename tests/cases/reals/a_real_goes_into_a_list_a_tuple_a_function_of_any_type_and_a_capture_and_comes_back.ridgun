@@ -22,7 +22,7 @@ fn :: same A => A
 fn :: twice of (A => A) A => A
       twice of f x =  f (f x)
 
-fn :: swapped (A, B) => (B, A)
+fn :: swapped (A, B) => B A
       swapped (a, b) =  (b, a)
 
 fn :: kept (Maybe A) A => A

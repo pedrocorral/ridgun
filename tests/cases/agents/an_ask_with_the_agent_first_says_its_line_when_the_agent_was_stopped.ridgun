@@ -1,0 +1,19 @@
+-- @tests TS-COMP-009
+-- aspect: errors, targets, neighbours
+-- case: `ask a m` with the agent first, to an agent stopped before, stops the program with the place of that `ask` in the source, as `ask m to a` does; the ask before the stop gave its reply
+-- source: FR-COMP-009 points 2, 3 and 4, AC-16
+-- expect-output:
+--   8
+--   runtime error: main.ridgun:18:13: the agent was stopped before it replied
+-- expect-exit: 1
+
+fn :: double Int => Int
+      double n =  n * 2
+
+fn :: main => ()
+      main =
+        a = agent double
+        echo (ask a 4)
+        stop a
+        n = ask a 5
+        echo n

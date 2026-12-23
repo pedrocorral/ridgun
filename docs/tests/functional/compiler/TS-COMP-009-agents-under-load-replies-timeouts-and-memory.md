@@ -67,7 +67,7 @@ automated_in:
 | `tests/cases/agents/agent_replies_with_ask.ridgun` | The same with `ask`: 0 wrong answers, within 10 s. |
 | `tests/cases/agents/answers_reach_the_asker_with_send_and_ask_mixed.ridgun` | The main thread sends 300 messages and takes each reply from the place of its message with `try receive from`, while 8 client agents `ask` the same agent with a state: 0 wrong answers for the clients and for the main thread, and 300 answers for the main thread, within 20 s. |
 | `tests/cases/agents/hang_agents_sys_poll.ridgun` | 8 agents at once each start an inner agent that calls `sys poll`. All end with the right values within 5 s: no deadlock. |
-| `tests/cases/agents/receive_from_timeout_gives_ok_or_err_timeout.ridgun` | AC-14: `receive from timeout` gives `Err Timeout` once the time has passed and no sooner, from the place of a message a stopped agent will never handle, and `Ok` of a reply that is there, at once, as often as it is asked, also with a limit of 0. |
+| `tests/cases/agents/receive_from_timeout_gives_ok_or_err_timeout.ridgun` | AC-14: `receive from timeout` gives `Err Timeout` once the time has passed and no sooner, from the place of a reply that waits behind its step, and `Ok` of a reply that is there, at once, as often as it is asked, also with a limit of 0. |
 | `tests/cases/agents/a_reply_that_comes_after_its_limit_is_taken_later_from_its_place.ridgun` | AC-14: a step of 200 ms and a limit of 50: `Err Timeout` between 50 and 100 ms; the reply is taken later from its place; a place let go after `Err Timeout` leaves no block. |
 | `tests/cases/agents/no_new_channel.ridgun`, `no_new_bounded_channel.ridgun`, `no_send_through_a_channel.ridgun`, `no_type_channel_in_a_signature.ridgun`, `no_receive_from_timeout_of_a_value_that_is_no_reply.ridgun` | AC-15: each of the four forms stops the build with the form that is written with an agent; a value that is no place of a reply is refused. |
 | `tests/cases/agents/rg108_send_same_string_twice.ridgun` | An immutable `String` parameter is sent to two agents in the same function, and the build passes (register item RG-108). |
@@ -150,3 +150,14 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 
 ## A message of a declared type made elsewhere (1.1.50, FINDINGS A149)
 `agents/a_message_of_a_declared_type_made_elsewhere_reaches_the_agent`: a `Pair` made by another function, whose constructor `main` does not name, is sent to an agent and answered (7, 11) on both back ends. The check of tensors in messages reads the declaration of the type (TS-COMP-020).
+
+## The processor a wait uses (AC-14)
+`tests/cases/agents/a_receive_that_waits_two_seconds_sleeps_and_uses_no_processor.ridgun` bounds the processor time of the thread that waits at 1 ms, as the criterion says, read from the system for that thread alone. It bounded the whole program at 100 ms before, which a wait that wakes a hundred times a second passes.
+
+## A place is waiting, answered or closed (AC-16, 2026-12-22)
+- `agents/a_stop_wakes_a_receive_with_a_limit_which_says_stopped` → `Err Stopped` less than 100 ms after the stop; the step in work ends and its reply comes; the closed place read by each form.
+- `agents/a_limit_of_zero_says_whether_a_reply_waits_is_there_or_will_never_come` → the three states read with a limit of 0 and by `try receive from`, on every target.
+- `agents/a_stop_while_a_receive_waits_stops_the_program_with_its_line`, `agents/receive_from_a_stopped_agent_gives_the_replies_left_then_stops_the_program`, `agents/a_stop_while_asks_wait_stops_the_program_with_the_line_of_the_ask`, `agents/an_ask_to_a_stopped_agent_stops_the_program_with_the_line_of_the_ask`, `agents/an_ask_with_the_agent_first_says_its_line_when_the_agent_was_stopped`, `agents/a_receive_given_to_a_map_says_its_own_line_when_the_agent_was_stopped` → the program stops at once, with the place of the `receive` or the `ask` and why.
+- `agents/two_hundred_thousand_closed_places_leave_no_memory_behind` → memory and time of closed places.
+- `tests/runtime/threads.ll` T8 → the runtime alone: an answered place is neither closed nor answered again, a closed one is not answered.
+- `src/test/ridgun/test lowering.ridgun` → the call of the library is given the place of the `receive` and of the `ask`.

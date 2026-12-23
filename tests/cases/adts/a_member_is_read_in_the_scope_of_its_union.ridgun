@@ -17,13 +17,14 @@ module :: main
 
 import io
 
-type AppErr = ChanErr | NotFound
+type AppErr = ReplyErr | NotFound
 type Gone = Gone Int
 type Later = Timeout
 expand type Later = Gone
 
 fn :: cause AppErr => String
       cause Timeout =  "timeout"
+      cause Stopped =  "stopped"
       cause (NotFound p) =  "missing {p}"
 
 fn :: say Later => String

@@ -19,6 +19,7 @@ import common.diag
 import common.compose
 import common.builtins
 import common.repr
+import common.target
 import middle.lower.mir
 
 -- The name of code or data in the output file, made into text at stage 10 (`link name`): a
@@ -137,9 +138,10 @@ type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
 -- word (a number block), the form of a constructor (the entry of the text of its name and its words of
--- marks, common/repr), or a value of a constructor with no part, which is a block never let go (its
--- header and the entry of the form of its constructor).
-type PoolItem = PoolText String | PoolReal String | PoolNumber Int | PoolForm Int [Int] | PoolCtor Int Int
+-- marks, common/repr), or a value that holds no part, which is a block never let go: of a constructor
+-- (its header and the entry of the form of its constructor), or of a function that takes nothing from
+-- around it (its header and the function, whose second entry is its code).
+type PoolItem = PoolText String | PoolReal String | PoolNumber Int | PoolForm Int [Int] | PoolCtor Int Int | PoolValue Int MName
 
 -- What an entry of the pool holds, whole, as a text: its kind and every byte or word, an entry it
 -- points at by its number. Two entries of one text are one entry.
@@ -150,6 +152,29 @@ fn :: pool words PoolItem => String
         | PoolNumber n => "n{n}"
         | PoolCtor h j => "c{h}.{j}"
         | PoolForm j ms => "m" + (str join ((ms :: [j]) map (w => "{w}")) ".")
+        | PoolValue h m => "f{h}." + (mname code m)
+
+-- A name of M as a code, one for each name: a letter for its constructor, its numbers each closed by a
+-- dot, then the codes of the names it holds.
+fn :: mname code MName => String
+      mname code m =  m ->
+        | OfSym s => "o{sym number s}."
+        | LambdaIn s n => "l{sym number s}.{n}."
+        | PackedIn s n => "p{sym number s}.{n}."
+        | IdemCode s => "c{sym number s}."
+        | VariantOf s k _ _ => "v{sym number s}.{k}."
+        | ForFunction g j h n => "f{j}.{n}." + (mname code g) + (mname code h)
+        | RoundOf g => "r" + (mname code g)
+        | ValueOf g => "w" + (mname code g)
+        | VersionOf g fs => "u" + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
+        | RowOf g => "t" + (mname code g)
+        | RowsOf g fs n => "g{n}." + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
+        | BoundedOf g => "b" + (mname code g)
+        | CheckedOf g => "y" + (mname code g)
+        | ApartOf g => "a" + (mname code g)
+        | LentOf g js => "n" + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
+        | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{fixed code (second of pair kp)}")) "_") + "." + (mname code g)
+        | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 
 -- What stage 9 gives (14 §2): the functions and the pool.
 type Words = words_fns: [LFn], words_pool: [(Int, PoolItem)]
@@ -532,8 +557,9 @@ fn :: cond op text CondOp => String
         | IsGe => ">="
         | IsBelow => "<u"
 
-fn :: pool text PoolItem => String
-      pool text p =  p ->
+fn :: pool text (Sym => String) PoolItem => String
+      pool text name p =  p ->
+        | PoolValue h m => "block {h} code {mname text name m}/value"
         | PoolText t => "text {str len t} bytes"
         | PoolReal r => "real {r}"
         | PoolNumber n => "number {n}"

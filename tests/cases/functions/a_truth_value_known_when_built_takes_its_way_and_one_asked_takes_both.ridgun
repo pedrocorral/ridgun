@@ -23,10 +23,9 @@ fn :: chosen Bool => String
         | otherwise => "no"
 
 fn :: pair Bool Bool => String
-      pair a b =  (a, b) ->
-        | (True, True) => "both"
-        | (False, False) => "none"
-        | otherwise => "one"
+      pair True True =  "both"
+      pair False False =  "none"
+      pair _ _ =  "one"
 
 fn :: over Int => Bool
       over n =  n > 3

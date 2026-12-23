@@ -59,7 +59,8 @@ type Vars = vars_named: KeyMap String Int, vars_next: Int, vars_closed: Bool, va
 -- (said where it was read).
 type Head = HeadVar Int | HeadType Sym Int Int | HeadNone
 
--- A type of a row as cut, and whether it was written as a name with its arguments.
+-- A type of a row as cut, whether it was written as a name with its arguments, and its place
+-- (`place key`).
 type Piece = piece_type: Type, piece_applied: Bool, piece_at: Int
 
 -- A part of the row of a signature before `=>`: a word of the name, or the types side by side
@@ -339,7 +340,7 @@ fn :: other signature Sight Signature SItem SItem => [Diag]
         | (sign_words (cut_sig (value tw))) == (sign_words mdx) and (sign_sig (cut_sig (value tw))) == (sign_sig mdx) => diags tw
         | otherwise => (diags tw) :: [(error at ErrType (item_at it) "" "this signature writes other types than the first of '{slots as text (sign_words mdx)}': the clauses of one function are joined under one signature (FR-COMP-005 point 3)") with diag_notes = [Note (item_at ld) "the first signature is here"]]
 
--- A signature read from its row, and the place in the text of each of its parameters: that of the
+-- A signature read from its row, and the place (`place key`) of each of its parameters: that of the
 -- first type of its piece (FR-COMP-013 point 1), where stage 4 binds the parameter.
 type Cut = cut_sig: Signature, cut_places: [Int]
 
@@ -512,7 +513,7 @@ fn :: final hole (Maybe SType) => [Slot]
 
 fn :: rest place (Maybe SType) => [Int]
       rest place Nothing =  []
-      rest place (Some t) =  [span_from (st_at t)]
+      rest place (Some t) =  [place key (st_at t)]
 
 fn :: place of types [SType] => Span
       place of types [] =  Span (File 0) 0 0
@@ -821,21 +822,21 @@ fn :: pieces Sight Vars [SType] Bool [Piece] => [Piece] Vars
           headed pieces sg af st ws hd tl entire acc
         | otherwise =>
           t, af = one type sg vs st
-          pieces sg af tl entire ([Piece t False (span_from (st_at st))] :: acc)
+          pieces sg af tl entire ([Piece t False (place key (st_at st))] :: acc)
 
 fn :: headed pieces Sight Vars SType [String] Head [SType] Bool [Piece] => [Piece] Vars
       headed pieces sg vs st ws (HeadType t least most) tl entire acc =
         | most == 0 or (list len tl) == 0 =>
           tyx, af = alone applied sg vs t least
-          pieces sg af tl entire ([Piece tyx False (span_from (st_at st))] :: acc)
-        | least > (list len tl) => (list reverse ([Piece TError True (span_from (st_at st))] :: acc), said vs (too few args (st_at st) ws least (list len tl)))
+          pieces sg af tl entire ([Piece tyx False (place key (st_at st))] :: acc)
+        | least > (list len tl) => (list reverse ([Piece TError True (place key (st_at st))] :: acc), said vs (too few args (st_at st) ws least (list len tl)))
         | otherwise =>
           tk = args taken least most (list len tl) (entire and (list len acc) == 0)
           given, af = alone types sg vs (list take tl tk) []
           tyx, fin = applied sg af t given
-          pieces sg fin (list drop tl tk) entire ([Piece tyx True (span_from (st_at st))] :: acc)
-      headed pieces sg vs st _ (HeadVar k) tl entire acc =  pieces sg vs tl entire ([Piece (TVar k) False (span_from (st_at st))] :: acc)
-      headed pieces sg vs st _ HeadNone tl entire acc =  pieces sg vs tl entire ([Piece TError False (span_from (st_at st))] :: acc)
+          pieces sg fin (list drop tl tk) entire ([Piece tyx True (place key (st_at st))] :: acc)
+      headed pieces sg vs st _ (HeadVar k) tl entire acc =  pieces sg vs tl entire ([Piece (TVar k) False (place key (st_at st))] :: acc)
+      headed pieces sg vs st _ HeadNone tl entire acc =  pieces sg vs tl entire ([Piece TError False (place key (st_at st))] :: acc)
 
 -- How many of the r types after a name it takes: its parameters; the ones it may leave out too
 -- (FR-COMP-009 point 5: `(Agent In Out S)`) only when the name and its types are all of one type,
@@ -849,7 +850,7 @@ fn :: alone pieces Sight Vars [SType] [Piece] => [Piece] Vars
       alone pieces _ vs [] acc =  (list reverse acc, vs)
       alone pieces sg vs (st:tl) acc =
         t, af = one type sg vs st
-        alone pieces sg af tl ([Piece t False (span_from (st_at st))] :: acc)
+        alone pieces sg af tl ([Piece t False (place key (st_at st))] :: acc)
 
 fn :: alone types Sight Vars [SType] [Type] => [Type] Vars
       alone types _ vs [] acc =  (list reverse acc, vs)

@@ -99,7 +99,7 @@ PYEND
 # (the prelude's constructors come first), so the lines read the headers and check their arithmetic.
 header_of() { sed 's/.*+ 0] := \([0-9]*\);.*/\1/'; }
 vout=$(dumped "$tmp/values.ridgun")
-hdot=$(echo "$vout" | sed -n 's/^pool[0-9]* = block \([0-9]*\) name pool[0-9]*$/\1/p' | head -1)
+hdot=$(echo "$vout" | sed -n 's/^pool[0-9]* = block \([0-9]*\) form pool[0-9]*$/\1/p' | head -1)
 hbox=$(echo "$vout" | grep -oE 's[0-9]+ = rt block_new \[4\]; \[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 5; \[s[0-9]+ \+ 24\] := 7;' | head -1 | header_of)
 hpair=$(echo "$vout" | grep -oE '\[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 11; \[s[0-9]+ \+ 24\] := 13;' | head -1 | header_of)
 hdot=${hdot:-0}; hbox=${hbox:-0}; hpair=${hpair:-0}
@@ -110,7 +110,7 @@ else
   bad "a value of a constructor is a block of its header, the address of its name and its parts: headers Dot $hdot, Box $hbox, Pair $hpair"
 fi
 shows "a constructor with no part is a block of the pool, a truth value a word, a big Int a number of the pool" "$tmp/values.ridgun" \
-  '^pool[0-9]+ = block [0-9]+ name pool[0-9]+$' 's[0-9]+ = 6; s[0-9]+ = rt text_of_value \[s[0-9]+\]' \
+  '^pool[0-9]+ = block [0-9]+ form pool[0-9]+$' 's[0-9]+ = rt text_of_value \[6\]' \
   '^pool[0-9]+ = number 4611686018427387904$' 'rt text_of_value \[&pool[0-9]+\]'
 # area is opened into total (design 06: a function in no cycle of the graph of calls), so the
 # choice lies in total and reads the item the list gave, which it lets go.
@@ -118,9 +118,9 @@ shows "a choice on the constructor of a block reads its number once, the last ca
   "block b1 \\(s[0-9]+ = fixed \\[s([0-9]+) \\+ 0\\]; s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $dot \\(rt value_dec \\[s\\1\\]; s[0-9]+ = 1; leave b1\\) else \\(s[0-9]+ = fixed tested \\[s\\1 \\+ 16\\]; s[0-9]+ = fixed tested \\[s\\1 \\+ 24\\];" \
   "!if s[0-9]+ == $box \\("
 shows "a sum and a product of two Ints are written in place with their test of 63 bits, else the entry of the row" "$tmp/values.ridgun" \
-  'if s[0-9]+ < 0 \(s[0-9]+ = rt \+ \[s1 s[0-9]+\]\) else \(s[0-9]+ = s[0-9]+\)' \
+  'if s[0-9]+ < 0 \(s[0-9]+ = rt Int_Int_\+ \[s1 s[0-9]+\]\) else \(s[0-9]+ = s[0-9]+\)' \
   'add s[0-9]+ 2147483648; s[0-9]+ = shr s[0-9]+ 32; s[0-9]+ = add s[0-9]+ 2147483648; s[0-9]+ = shr s[0-9]+ 32; s[0-9]+ = or s[0-9]+ s[0-9]+;' \
-  'if s[0-9]+ == 0 \(s[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = mul s[0-9]+ s[0-9]+; s[0-9]+ = add s[0-9]+ 1\) else \(s[0-9]+ = rt \* \[s[0-9]+ s[0-9]+\]\)'
+  'if s[0-9]+ == 0 \(s[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = mul s[0-9]+ s[0-9]+; s[0-9]+ = add s[0-9]+ 1\) else \(s[0-9]+ = rt Int_Int_\* \[s[0-9]+ s[0-9]+\]\)'
 shows "a function that calls itself last sets its parameters and starts again; a join is a block its jumps leave" "$tmp/values.ridgun" \
   '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' 's0 = s[0-9]+; s1 = s[0-9]+; again b0\)' 'leave b1'
 # The frame of total is under half the values it sets, the line the first form of this check drew
@@ -133,9 +133,9 @@ if [ -n "$frame" ] && [ $((frame * 2)) -lt "$sets" ] && echo "$vout" | grep -qE 
 else
   bad "the slots are shared by their live ranges, the parameters in their places: a frame of '$frame' for $sets values set"
 fi
-shows "a row that takes the rest of its operands takes one tuple, freed after the call" "$tmp/values.ridgun" \
-  '\[s[0-9]+ \+ 0\] := 259; \[s[0-9]+ \+ 8\] := s[0-9]+; s[0-9]+ = rt echo \[s[0-9]+\]; rt block_free \[s[0-9]+\]' \
-  's[0-9]+ = rt text_join \[s[0-9]+\]; rt block_free \[s[0-9]+\]'
+shows "a row that takes the rest of its operands takes one tuple, in a block of the frame" "$tmp/values.ridgun" \
+  's0 = frame block 8;' '\[s0 \+ 0\] := 259; \[s0 \+ 8\] := s[0-9]+; s[0-9]+ = rt echo \[s0\]; rt value_dec \[s[0-9]+\]' \
+  's[0-9]+ = s0; \[s[0-9]+ \+ 0\] := 1795;.*s[0-9]+ = rt text_join \[s[0-9]+\]; rt value_dec' '!rt block_free'
 
 cat > "$tmp/through.ridgun" <<'PYEND'
 fn :: through all [(Int => Int)] Int => Int
@@ -152,7 +152,7 @@ PYEND
 # applied where the list holds it; its second entry gives what it took a holder by the rule of every
 # holder added (an `Int` only when it is a block, so a test of its low bit), which the function takes.
 shows "a function value is a block of the address of its second entry and what it took; applying it calls that address" "$tmp/through.ridgun" \
-  '\[s0 \+ 0\] := 4294967558; \[s0 \+ 8\] := &main/lambda[0-9]+/value; \[s0 \+ 16\] := 15;' \
+  '\[s[0-9]+ \+ 0\] := 4294967558; \[s[0-9]+ \+ 8\] := &main/lambda[0-9]+/value; \[s[0-9]+ \+ 16\] := 15;' \
   's[0-9]+ = fixed \[s([0-9]+) \+ 8\]; s[0-9]+ = call at s[0-9]+ \[s\1 s1\]' \
   '^fn main/lambda[0-9]+/value \(2 of 4, addresses p0\) = s2 = fixed \[s0 \+ 16\]; s3 = and s2 1; if s3 == 0 \(rt value_inc \[s2\]\) else \(\); tail main/lambda[0-9]+ \[s2 s1\]$' \
   '^fn main/lambda[0-9]+/value \(2 of 2, addresses p0\) = tail main/lambda[0-9]+ \[s1\]$'

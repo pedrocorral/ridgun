@@ -93,8 +93,9 @@ type Last = LastNone | LastSig Sym | LastBroken
 -- The table being made: the rows by number, the number of the next; each declaration by its key
 -- (its kind, its module and its template, `declared key`); the types of the registry, by their word; the module in hand and the signature in
 -- hand; the diagnostics; the spellings of the marks, by which an operator is a template; the
--- sections by number, the section in hand, the last made, and the head of the file in hand.
-type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_types: KeyMap String Sym, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String, rows_sections: KeyMap Int Section, rows_section: Int, rows_head: Int
+-- sections by number, the section in hand, the last made, and the head of the file in hand; the bundle
+-- of each file held by one that records no project for it, by the number of the file.
+type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_types: KeyMap String Sym, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String, rows_sections: KeyMap Int Section, rows_section: Int, rows_head: Int, rows_unnamed: KeyMap Int String
 
 -- ── The line ──────────────────────────────────────────────────
 
@@ -103,7 +104,20 @@ fn :: rows of files [Loaded] => Rows
       rows of files ls =  ls fold (r l => file r l) (builtin rows)
 
 fn :: file Rows Loaded => Rows
-      file r l =  (sfile_items (loaded_tree l)) fold (q i => item q i) (start file r l)
+      file r l =  (sfile_items (loaded_tree l)) fold (q i => item q i) (start file (bundle noted r l) l)
+
+fn :: bundle noted Rows Loaded => Rows
+      bundle noted r l =  (loaded_unnamed l) ->
+        | Some b => r with rows_unnamed = key map put (rows_unnamed r) (file number (loaded_file l)) b
+        | Nothing => r
+
+-- What is known of the file of a declaration written again: that a bundle holds it and records no
+-- project for it, so it is known by its place alone, and a second bundle that holds it holds another
+-- file (ADR-0030 point 7).
+fn :: bundle notes Rows Span => [Note]
+      bundle notes r at =  (key map find (rows_unnamed r) (file number (span_file at))) ->
+        | Some b => [Note at ("the bundle '{b}' holds this file and records no project for it: " + "when it is the file of the other definition, build the bundle again in a project (a `build.ridgun` with a name), and the file is read once")]
+        | Nothing => []
 
 -- An item into the rows: its symbols, or the clause it is, joined to the signature before it.
 fn :: item Rows SItem => Rows
@@ -119,7 +133,7 @@ fn :: item Rows SItem => Rows
 -- ── The table ─────────────────────────────────────────────────
 
 fn :: empty rows => Rows
-      empty rows =  Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty) (key map put MapEmpty 0 (Section (File 0) (Sym 0) False [] [] 0)) 0 0
+      empty rows =  Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty) (key map put MapEmpty 0 (Section (File 0) (Sym 0) False [] [] 0)) 0 0 MapEmpty
 
 -- ── Sections ──────────────────────────────────────────────────
 
@@ -224,10 +238,10 @@ fn :: keep key Rows String => Rows
       keep key r key =  r with rows_keys = text map put (rows_keys r) key (rows_next r)
 
 -- The function of the prelude a library call names: the words of its name, then a hole for each
--- operand, as its signature declares it.
+-- operand and one for the place of the call when it is told it, as its signature declares it.
 fn :: library fn Rows LibraryCall => Maybe Sym
       library fn r c =  (decl keyed r (module key (ModNamed prelude module))) ->
-        | Some m => decl keyed r (declared key "f" m (((lc_fn c) map (w => Word w)) :: ((int range 0 (lc_operands c) []) map (_ => Hole))))
+        | Some m => decl keyed r (declared key "f" m (((lc_fn c) map (w => Word w)) :: ((int range 0 (library params c) []) map (_ => Hole))))
         | Nothing => Nothing
 
 -- ── Modules ───────────────────────────────────────────────────
@@ -335,7 +349,7 @@ fn :: signature row Rows SItem SigKind [SItem] [Slot] String => Rows
 
 fn :: join signature Rows Sym SItem [SItem] => Rows
       join signature r s item nested =  (decl at r s) ->
-        | Some d => (replace decl r s (d with decl_written = written with (decl_written d) item, decl_attrs = (decl_attrs d) with attr_variants = (attr_variants (decl_attrs d)) :: (arch variants nested []))) with rows_last = LastSig s
+        | Some d => (replace decl r s (d with decl_written = written with (decl_written d) item, decl_attrs = attrs joined (decl_attrs d) nested)) with rows_last = LastSig s
         | Nothing => rows said r (ice "declare" (item_at item) "the key of a function names no row")
 
 -- A clause at the level of the file joins the signature before it.
@@ -369,6 +383,13 @@ fn :: kind attrs SigKind [SItem] => Attrs
       kind attrs KindIdem _ =  (no attrs) with attr_idem = True
       kind attrs KindArch nested =  (no attrs) with attr_arch = True, attr_variants = arch variants nested []
       kind attrs _ _ =  no attrs
+
+-- The facts of a function with the clauses of a signature written again for it: a processor is named
+-- by a clause of an `arch` function alone; in any other, `on` is a word of its template.
+fn :: attrs joined Attrs [SItem] => Attrs
+      attrs joined a nested =
+        | attr_arch a => a with attr_variants = (attr_variants a) :: (arch variants nested [])
+        | otherwise => a
 
 -- The clauses written for one processor: `twice a on x64 = …` is the variant `x64`, by 1;
 -- `twice a on x64 by 4 = …`, by 4.
@@ -486,7 +507,7 @@ fn :: syms from Int Int [Sym] => [Sym]
 -- ADR-0031 rule 6: a second declaration of one type in one module, said at it, naming the first.
 fn :: second type Rows Span String Sym => Diag
       second type r sp name first =  (decl at r first) ->
-        | Some d => (error at ErrType sp "type '{name}'" "the type '{name}' is declared twice in this module (ADR-0031 rule 6)") with diag_notes = [Note (decl_span d) "the first declaration is here"]
+        | Some d => (error at ErrType sp "type '{name}'" "the type '{name}' is declared twice in this module (ADR-0031 rule 6)") with diag_notes = [Note (decl_span d) "the first declaration is here"] :: (bundle notes r (decl_span d)) :: (bundle notes r sp)
         | Nothing => ice "declare" sp "the key of a type names no row"
 
 fn :: is expand [String] => Bool

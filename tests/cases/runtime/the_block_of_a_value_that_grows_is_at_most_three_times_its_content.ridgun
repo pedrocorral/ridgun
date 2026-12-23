@@ -1,0 +1,52 @@
+-- @tests TS-VM-004
+-- aspect: memory
+-- case: 256 texts of 1 MB, then 256 lists of 131 072 numbers, each made by joining a value to itself, are held at once: the addresses the program takes for them are at most three times their bytes
+-- source: FINDINGS E659, ADR-0022
+-- expect-output:
+--   texts: 268435456 at most three times: True
+--   lists: 33554432 at most three times: True
+--   held: 268435456 33554432
+-- targets: x86_64-linux x86_64-elf
+
+fn :: main => ()
+      main =
+        a = pages held
+        texts = texts made 0 256
+        echo "texts: {bytes of texts} at most three times: {(pages held) - a <= 200704}"
+        b = pages held
+        lists = lists made 0 256
+        echo "lists: {items of lists} at most three times: {(pages held) - b <= 200704}"
+        echo "held:" (bytes of texts) (items of lists)
+
+fn :: bytes of [String] => Int
+      bytes of xs =  xs fold (acc s => acc + (str len s)) 0
+
+fn :: items of [[Int]] => Int
+      items of xs =  xs fold (acc l => acc + (list len l)) 0
+
+fn :: texts made Int Int => [String]
+      texts made i n =
+        | i >= n => []
+        | otherwise => [text grown 20 "x"] :: (texts made (i + 1) n)
+
+fn :: text grown Int String => String
+      text grown 0 s =  s
+      text grown k s =  text grown (k - 1) (s + s)
+
+fn :: lists made Int Int => [[Int]]
+      lists made i n =
+        | i >= n => []
+        | otherwise => [list grown 17 [i]] :: (lists made (i + 1) n)
+
+fn :: list grown Int [Int] => [Int]
+      list grown 0 xs =  xs
+      list grown k xs =  list grown (k - 1) (xs :: xs)
+
+-- The addresses the program holds, in pages of 4 KB: the first number the system gives.
+fn :: pages held => Int
+      pages held =  first number (read file "/proc/self/statm") 0
+
+fn :: first number String Int => Int
+      first number s i =
+        | (str slice s i (i + 1)) == " " => str to int (str slice s 0 i)
+        | otherwise => first number s (i + 1)

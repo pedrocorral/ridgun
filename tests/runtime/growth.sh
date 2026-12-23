@@ -15,7 +15,10 @@
 # stairs grow as the sizes do (the same probe: 115 116, 210 476 and 387 112 KB at 2 000, 4 000 and
 # 8 000, steps of 1.85). Time has no stairs; the rule is one for both. The first step must be at
 # least the floor given, so that the work of n stands well above what any run does whatever its
-# size; under it the check fails saying so, and the sizes are raised, not the bound.
+# size; under it the sizes are raised, not the bound: n doubles until the first step stands over the
+# floor, four times at most, and each time only the sizes past those measured are run. N is where to
+# begin. Why not a size written higher by hand: it is a fact of how fast the compiler was on the day
+# it was written, and each gain of speed made checks fail that measured nothing wrong.
 # Why not two sizes against a bound such as `2n < 3 times n + 300 ms`: with a cost of starting and
 # a slack, a cost that grows as the square passes (146 ms for 10 000 lines allows 738 ms, and the
 # square gives 584). Why not the cost at 0 taken from n and 2n: a program given nothing runs in a
@@ -24,7 +27,8 @@
 #                        COST is a command that prints the cost of a size (the words of COST, then
 #                        the size); sets `grown` to what was measured; status 0 when it holds. PER
 #                        is the number of sizes measured in each doubling, 1 when not given: the
-#                        sizes are n 2^(i/PER) for i from 0 to 2 PER, and each step, from n to 2n and
+#                        sizes are n 2^(i/PER) for i from 0 to 2 PER, n being N or the first
+#                        doubling of it that gives a first step of FLOOR, and each step, from n to 2n and
 #                        from 2n to 4n, is the rise of the line fitted by least squares to the sizes
 #                        of its half (with PER 1 the two sizes of the half: the difference, the rule
 #                        above as it reads). The instructions are measured with PER 1, the same in
@@ -104,27 +108,32 @@
 back_ends="x86_64-linux x86_64-elf"
 
 grows() {
-  per=${4:-1}
-  sizes=$(awk -v n="$2" -v p="$per" 'BEGIN { for (i = 0; i <= 2 * p; i++) printf "%d ", int(n * 2 ^ (i / p) + 0.5) }')
-  vals=""; grown=""
-  for m in $sizes; do
-    g=$($1 "$m")
-    case $g in ''|*[!0-9]*) grown="${grown}$g at $m: a run gave no measure"; return 1 ;; esac
-    vals="$vals $g"; grown="${grown}$g at $m, "
+  per=${4:-1}; from=$2; raised=0; vals=""; grown=""
+  while :; do
+    sizes=$(awk -v n="$from" -v p="$per" 'BEGIN { for (i = 0; i <= 2 * p; i++) printf "%d ", int(n * 2 ^ (i / p) + 0.5) }')
+    known=$(echo $vals | wc -w); at=0
+    for m in $sizes; do
+      at=$((at + 1)); [ "$at" -gt "$known" ] || continue
+      g=$($1 "$m")
+      case $g in ''|*[!0-9]*) grown="${grown}$g at $m: a run gave no measure"; return 1 ;; esac
+      vals="$vals $g"; grown="${grown}$g at $m, "
+    done
+    steps=$(echo "$sizes|$vals" | awk -F'|' -v p="$per" '
+      function rise(a, b,   k, sx, sy, sxx, sxy, c) {
+        c = 0; sx = 0; sy = 0; sxx = 0; sxy = 0
+        for (k = a; k <= b; k++) { sx += x[k]; sy += y[k]; sxx += x[k] * x[k]; sxy += x[k] * y[k]; c++ }
+        return (c * sxy - sx * sy) / (c * sxx - sx * sx) * (x[b] - x[a])
+      }
+      { split($1, xs, " "); split($2, ys, " "); for (k = 1; k <= 2 * p + 1; k++) { x[k - 1] = xs[k]; y[k - 1] = ys[k] }
+        printf "%d %d", rise(0, p), rise(p, 2 * p) }')
+    d1=${steps% *}; d2=${steps#* }
+    [ "$d1" -lt "$3" ] && [ "$raised" -lt 4 ] || break
+    # The sizes that double again: those measured are the first ones of the next round.
+    raised=$((raised + 1)); from=$((from * 2)); vals=$(echo $vals | cut -d' ' -f$((per + 1))-)
   done
-  grown=${grown%, }
-  steps=$(echo "$sizes|$vals" | awk -F'|' -v p="$per" -v n="$2" '
-    function rise(a, b,   k, sx, sy, sxx, sxy, c) {
-      c = 0; sx = 0; sy = 0; sxx = 0; sxy = 0
-      for (k = a; k <= b; k++) { sx += x[k]; sy += y[k]; sxx += x[k] * x[k]; sxy += x[k] * y[k]; c++ }
-      return (c * sxy - sx * sy) / (c * sxx - sx * sx) * (x[b] - x[a])
-    }
-    { split($1, xs, " "); split($2, ys, " "); for (k = 1; k <= 2 * p + 1; k++) { x[k - 1] = xs[k]; y[k - 1] = ys[k] }
-      printf "%d %d", rise(0, p), rise(p, 2 * p) }')
-  d1=${steps% *}; d2=${steps#* }
-  grown="$grown (steps $d1 and $d2)"
+  grown="${grown%, } (steps $d1 and $d2)"
   if [ "$d1" -lt "$3" ]; then
-    grown="$grown: the first step is under $3, too small to stand above what any run does"
+    grown="$grown: the first step is under $3 at 16 times the size given, too small to stand above what any run does"
     return 1
   fi
   [ $((10 * d2)) -lt $((24 * d1)) ] || { grown="$grown: the second step is not under 2.4 times the first"; return 1; }

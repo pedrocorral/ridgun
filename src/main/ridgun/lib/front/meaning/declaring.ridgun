@@ -101,17 +101,19 @@ type DeclaredArm = arm_decl: Int, arm_sig: Span, arm_read: NArm
 -- map when the next declaration starts, so each clause costs log n. The arms of one declaration
 -- follow each other (`clauses written`), so a declaration refused skips only its own; what it named
 -- is not taken, so that one fault is said once and the declarations after it are judged as written.
-fn :: duplicates said String [DeclaredArm] => Out [DeclaredArm]
-      duplicates said name arms =  faults (declarations joined name arms 0 MapEmpty [] []) arms
+-- `told` says what is known of the file of a place.
+fn :: duplicates said String (Span => [Note]) [DeclaredArm] => Out [DeclaredArm]
+      duplicates said _ _ [] =  plain []
+      duplicates said name told (a:arms) =  faults (declarations joined (at => duplicate fn name told (arm_sig a) at) (a:arms) 0 MapEmpty [] []) (a:arms)
 
-fn :: declarations joined String [DeclaredArm] Int (KeyMap Int Bool) [Callee] [Diag] => [Diag]
+fn :: declarations joined (Span => Diag) [DeclaredArm] Int (KeyMap Int Bool) [Callee] [Diag] => [Diag]
       declarations joined _ [] _ _ _ acc =  list reverse acc
-      declarations joined name ((DeclaredArm e at a):rest) d prior group acc =
-        | e != d => declarations joined name ([DeclaredArm e at a] :: rest) e (group fold (ctors taken with) prior) [] acc
+      declarations joined refused ((DeclaredArm e at a):rest) d prior group acc =
+        | e != d => declarations joined refused ([DeclaredArm e at a] :: rest) e (group fold (ctors taken with) prior) [] acc
         | otherwise => (arm ctor a, e) ->
-          | (_, 0) => declarations joined name rest d prior (arm ctors a group) acc
-          | (Some c, _) and not (ctor taken earlier prior c) => declarations joined name rest d prior ([c] :: group) acc
-          | otherwise => declarations joined name (arms after decl e rest) d prior [] ([duplicate fn name at] :: acc)
+          | (_, 0) => declarations joined refused rest d prior (arm ctors a group) acc
+          | (Some c, _) and not (ctor taken earlier prior c) => declarations joined refused rest d prior ([c] :: group) acc
+          | otherwise => declarations joined refused (arms after decl e rest) d prior [] ([refused at] :: acc)
 
 -- The arms that follow those of declaration `e`.
 fn :: arms after decl Int [DeclaredArm] => [DeclaredArm]
@@ -120,8 +122,9 @@ fn :: arms after decl Int [DeclaredArm] => [DeclaredArm]
         | f == e => arms after decl e rest
         | otherwise => [DeclaredArm f at a] :: rest
 
-fn :: duplicate fn String Span => Diag
-      duplicate fn name at =  error at ErrType at "function '{name}'" "duplicate function definition '{name}': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)"
+-- The second definition of a function, with the place of the first and what is known of the two files.
+fn :: duplicate fn String (Span => [Note]) Span Span => Diag
+      duplicate fn name told first at =  (error at ErrType at "function '{name}'" "duplicate function definition '{name}': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)") with diag_notes = [Note first "the first definition is here"] :: (told first) :: (told at)
 
 -- The first constructor the patterns of an arm take, if any.
 fn :: arm ctor NArm => Maybe Callee

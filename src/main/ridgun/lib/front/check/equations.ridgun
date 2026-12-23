@@ -32,8 +32,8 @@ import front.check.unify
 -- constructors of those names (`scope wraps`); the rows of the built-in that lists the elements of
 -- a tensor (`elements listed`);
 -- the members of each union, by the union; the types some member holds; how each map of the
--- registry maps (`kn_maps`).
-type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_sized_by: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping
+-- registry maps (`kn_maps`); what it says where two built-in types meet.
+type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_sized_by: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping, kn_notes: [MetNote]
 
 -- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
 type Want = Returned Type | Wanted Type | Free
@@ -99,8 +99,12 @@ fn :: lone letter NAxis => Bool
       lone letter (AxisNamed _ _) =  False
 
 -- ── The places ──
+-- The type of a node. A variable read has the type of its local: they are one unknown, so nothing
+-- has to say that they are equal, and what does not fit is said at the use, by what asks it there.
 fn :: node type NExpr => Type
-      node type n =  TMeta (At (nx_id n) 0)
+      node type n =  (nx_is n) ->
+        | NVar l => local type l
+        | otherwise => TMeta (At (nx_id n) 0)
 
 fn :: local type Local => Type
       local type l =  TMeta (OfLocal l)
@@ -177,7 +181,11 @@ fn :: callee syms of Callee => [Sym]
 -- its variables made unknowns of the place, numbered one after another so no two candidates share
 -- one.
 fn :: candidates Known Int Int Int Callee => [Candidate]
-      candidates kn n k argc c =  (callee syms of c) fold (acc s => acc :: (sym sigs kn s)) [] -> made candidates n k argc 0 []
+      candidates kn n k argc c =  made candidates (callee sigs kn c) n k argc 0 []
+
+-- Each signature a callee may be of, with its symbol.
+fn :: callee sigs Known Callee => [(Sym, Sig)]
+      callee sigs kn c =  (callee syms of c) fold (acc s => acc :: (sym sigs kn s)) []
 
 fn :: sym sigs Known Sym => [(Sym, Sig)]
       sym sigs kn s =  (row sigs (kn_signed kn) s) map (g => (s, result decided kn s g))
@@ -467,11 +475,15 @@ fn :: one call wants [NExpr] [Candidate] => [Want]
           | Nothing => args map (_ => Free)
         | otherwise => args map (_ => Free)
 
--- The candidates of a call; an agent form has none: its rule reads its operands.
+-- The candidates of a call of one signature, the only one that hands its parameters down: a call of
+-- several has its candidates made once, where its constraint is stated. An agent form has none: its
+-- rule reads its operands.
 fn :: callee cands Known NExpr Callee [NExpr] => [Candidate]
       callee cands kn n c args =  (maker of kn c) ->
         | Some _ => []
-        | Nothing => candidates kn (nx_id n) 0 (list len args) c
+        | Nothing => (callee sigs kn c) ->
+          | (one:[]) => made candidates [one] (nx_id n) 0 (list len args) 0 []
+          | otherwise => []
 
 fn :: lambda want Want NExpr => Want
       lambda want (Returned (TFun _ r)) _ =  Returned r
@@ -551,21 +563,19 @@ fn :: value equations NExpr Want => [Constraint]
 -- A local that is set holds several values, the first and each one set: its type is where they meet.
 -- One never set again is its one value.
 fn :: mutable equations [NExpr] => [Constraint]
-      mutable equations nodes =  (key map pairs (nodes fold (acc n => mutable given acc n) MapEmpty)) map (lv => mutable equation (first of pair lv) (second of pair lv))
+      mutable equations nodes =  (key map pairs (nodes fold (acc n => (may mean n) fold (t m => mutable given t m) acc) MapEmpty)) map (lv => mutable equation (first of pair lv) (second of pair lv))
 
 fn :: mutable given (KeyMap Int [(Meta, Type)]) NExpr => KeyMap Int [(Meta, Type)]
       mutable given acc n =  (nx_is n) ->
         | NLetMut (Local l) v _ => key map grouped acc l (At (nx_id v) 0, node type v)
-        | NSet (Local l) v => key map grouped acc l (At (nx_id v) 0, set type v)
-        | NByType _ _ x y => mutable given (mutable given acc (mg_node x)) (mg_node y)
+        | NSet (Local l) v => key map grouped acc l (At (nx_id v) 0, node type v)
         | otherwise => acc
 
--- The type of a value set. A statement whose word the types decide sets it from a local, and only the
--- meaning kept has the types of its nodes: the local has its type in both.
-fn :: set type NExpr => Type
-      set type v =  (nx_is v) ->
-        | NVar l => local type l
-        | otherwise => node type v
+-- The nodes a node may stand for: the two readings of one the types decide, else the node itself.
+fn :: may mean NExpr => [NExpr]
+      may mean n =  (nx_is n) ->
+        | NByType _ _ x y => (may mean (mg_node x)) :: (may mean (mg_node y))
+        | otherwise => [n]
 
 fn :: mutable equation Int [(Meta, Type)] => Constraint
       mutable equation l ((p, t):[]) =  Eq p (local type (Local l)) t AsBound
@@ -579,7 +589,7 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NEx
         tops = top pats n
         (nx_is n) ->
           | NLit l => literal equations kn p me l
-          | NVar l => [Eq p me (local type l) AsBound]
+          | NVar _ => []
           | NRef c => [ChooseRef p (candidates kn (nx_id n) 0 0 c) me]
           | NCall c args => call equations kn lr n c args
           | NApply f args => [Apply p (node type f) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) me]
@@ -1071,11 +1081,12 @@ fn :: cons equations Known Meta Type [Type] => [Constraint]
       cons equations kn p me (h:(t:[])) =  [Eq p me (TCon (kn_list kn) [h]) AsPattern, Eq p t me AsPattern]
       cons equations _ p me _ =  [Eq p me TError AsPattern]
 
--- ── The spans of the places ──
--- Each place of a node and of its patterns with the span written there, for the diagnostics. A
--- place a node asks for has the span of the node (`said at`).
-fn :: node spans NExpr (MetaMap Span) => MetaMap Span
-      node spans n mm =  (all pats n) fold (acc kp => pat span (nx_id n) acc kp) (meta put mm (At (nx_id n) 0) (nx_at n))
+-- ── The places written ──
+-- Each place of a node and of its patterns, with the span written there, for the diagnostics, and its
+-- type, which must be known at the end (`free at`). A place a node asks for has the span of the
+-- node (`said at`).
+fn :: node sites NExpr (MetaMap Site) => MetaMap Site
+      node sites n mm =  (all pats n) fold (acc kp => pat site (nx_id n) acc kp) (meta put mm (At (nx_id n) 0) (Site (nx_at n) (node type n)))
 
-fn :: pat span Int (MetaMap Span) (Int, NPat) => MetaMap Span
-      pat span n mm (k, p) =  meta put mm (At n k) (np_at p)
+fn :: pat site Int (MetaMap Site) (Int, NPat) => MetaMap Site
+      pat site n mm (k, p) =  meta put mm (numbered place n (k, p)) (Site (np_at p) (numbered type n (k, p)))

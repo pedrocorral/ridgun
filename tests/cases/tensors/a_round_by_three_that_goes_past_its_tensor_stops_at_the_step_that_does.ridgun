@@ -1,0 +1,25 @@
+-- @tests TS-COMP-047
+-- aspect: errors, result
+-- case: a round that writes three places each step into a tensor that lacks the last one stops at that write with the message of any index outside, after every step before it was done and shown
+-- source: FR-COMP-047; design 16 R19 (the round as it is); FINDINGS E648
+-- expect-output:
+--   0
+--   3
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: filled Tensor[U8 * n] Int Int => ()
+      filled t k end =
+        | k >= end => ()
+        | otherwise =>
+          t_(k) = k
+          t_(k + 1) = k + 1
+          t_(k + 2) = k + 2
+          echo k
+          filled t (k + 3) end
+
+fn :: main => ()
+      main =
+        t = Tensor[U8 * 8]
+        filled t 0 (str to int "9")
+        echo "not reached"

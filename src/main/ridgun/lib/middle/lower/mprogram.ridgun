@@ -17,12 +17,16 @@ import middle.lower.mir
 -- The functions in their order, by number; the numbers of each key of a name (`mname key`); the
 -- names a run starts from: `main` for a program, the exports for a library; and, for each constructor
 -- with a part whose type is written `Real`, by its symbol, whether each of its parts is one (03 §7).
-type MProgram = mp_fns: KeyMap Int MFn, mp_count: Int, mp_names: KeyMap Int [(MName, Int)], mp_roots: [MName], mp_parts: KeyMap Int [Bool]
+-- And how each function takes what it is given, by its number (`mp_modes`): for each of its parameters,
+-- then for each parameter of its joins in the order of its text, whether it is owned. `own` decides
+-- it and writes the holders by it (middle/opt/counts, `modes of`); before that it is empty.
+type MProgram = mp_fns: KeyMap Int MFn, mp_count: Int, mp_names: KeyMap Int [(MName, Int)], mp_roots: [MName], mp_parts: KeyMap Int [Bool], mp_modes: KeyMap Int [Bool]
 
 fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
-      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts)
+      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty)
 
--- The program p with the functions given for its own: its roots and its constructors stay.
+-- The program p with the functions given for its own: its roots and its constructors stay. How they
+-- take their parameters is not known: they are other functions.
 fn :: program again MProgram [MFn] => MProgram
       program again p fs =  program of fs (mp_roots p) (mp_parts p)
 
@@ -41,7 +45,7 @@ fn :: real marks MProgram Sym => [Bool]
 fn :: with fn MProgram MFn => MProgram
       with fn p f =
         k = mp_count p
-        MProgram (key map put (mp_fns p) k f) (k + 1) (key map grouped (mp_names p) (mname key (mfn_name f)) (mfn_name f, k)) (mp_roots p) (mp_parts p)
+        p with mp_fns = key map put (mp_fns p) k f, mp_count = k + 1, mp_names = key map grouped (mp_names p) (mname key (mfn_name f)) (mfn_name f, k)
 
 fn :: mname key MName => Int
       mname key m =  m ->

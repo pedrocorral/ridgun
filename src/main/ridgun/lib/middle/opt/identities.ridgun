@@ -504,8 +504,8 @@ fn :: list let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
         | MakeList _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
         | otherwise => Let q t r (known values p arity iv rest)
 
--- A choice on a value whose constructor is known on this path, among cases that each test a
--- constructor, is its arm; so is a choice on a truth value the build knows among cases that each
+-- A choice on a value whose constructor is known on this path, among cases that each answer for it, is
+-- its arm; so is a choice on a truth value the build knows among cases that each
 -- test a truth value; a case of another test says nothing the known fact answers, so
 -- the choice stays. The cases of M cover every value, so the last case of a
 -- choice with nothing for the rest is that rest: it needs no test, and a choice left with one way
@@ -514,7 +514,7 @@ fn :: list let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
 -- choice on one truth value knows the other.
 fn :: known switch MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
       known switch p arity iv a cases fallback =  (ctor in view iv a, a) ->
-        | (Some s, _) and list every cases (c => tests ctor (mcase_test c)) => (case chosen cases fallback s) ->
+        | (Some s, _) and list every cases (c => (ctor answer s (mcase_test c)) != Nothing) => (case chosen cases fallback s) ->
           | Some code => known values p arity iv code
           | Nothing => ways out p arity iv a cases fallback
         | (_, Truth b) => (truth chosen cases fallback b) ->
@@ -532,17 +532,32 @@ fn :: truth chosen [MCase] (Maybe MBody) Bool => Maybe MBody
           | (False, got) => got
         | otherwise => Nothing
 
-fn :: tests ctor MTest => Bool
-      tests ctor t =  t ->
-        | OnCtor _ => True
-        | OnInt _ => False
-        | OnReal _ => False
-        | OnText _ => False
-        | OnGlyph _ => False
-        | OnBool _ => False
-        | OnEmpty _ => False
-        | OnRank _ _ => False
-        | OnMember _ => False
+-- What a test answers for a value of constructor s; none for a test that says nothing of it.
+fn :: ctor answer Sym MTest => Maybe Bool
+      ctor answer s t =  t ->
+        | OnCtor c _ => Some (c == s)
+        | OnMember k => kind answer s k
+        | OnInt _ => Nothing
+        | OnReal _ => Nothing
+        | OnText _ => Nothing
+        | OnGlyph _ => Nothing
+        | OnBool _ => Nothing
+        | OnEmpty _ => Nothing
+        | OnRank _ _ => Nothing
+
+-- Whether a value of constructor s is of a kind: only of one that names it.
+fn :: kind answer Sym MemberKind => Maybe Bool
+      kind answer s k =  k ->
+        | KindCtors cs => Some (list contains cs s)
+        | KindOf ks => (all given (ks map (x => kind answer s x))) ->
+          | Some bs => Some (list contains bs True)
+          | Nothing => Nothing
+        | KindInt => Some False
+        | KindBool => Some False
+        | KindChar => Some False
+        | KindText => Some False
+        | KindReal => Some False
+        | KindUntold => Nothing
 
 fn :: ways out MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
       ways out p arity iv a cases fallback =  (list reverse cases, fallback) ->
@@ -575,14 +590,13 @@ fn :: ctor in view InView MAtom => Maybe Sym
 
 fn :: case chosen [MCase] (Maybe MBody) Sym => Maybe MBody
       case chosen [] fallback _ =  fallback
-      case chosen ((MCase (OnCtor c) code):rest) fallback s =
-        | c == s => Some code
+      case chosen ((MCase t code):rest) fallback s =
+        | (ctor answer s t) == Some True => Some code
         | otherwise => case chosen rest fallback s
-      case chosen (_:rest) fallback s =  case chosen rest fallback s
 
 fn :: known case MProgram (Sym => Int) InView MAtom MCase => MCase
       known case p arity iv a (MCase t code) =  (a, t) ->
-        | (Var x, OnCtor s) => MCase t (known values p arity (iv with iv_ctor = put at place (iv_ctor iv) x s) code)
+        | (Var x, OnCtor s _) => MCase t (known values p arity (iv with iv_ctor = put at place (iv_ctor iv) x s) code)
         | (Var x, OnBool b) => MCase t (known values p arity (truth noted iv x b) code)
         | otherwise => MCase t (known values p arity iv code)
 

@@ -32,10 +32,10 @@
 ;      holds, leak nothing once rg_work_settle returns; lines run together from
 ;      a job on a worker all run, on a free processor or on that worker
 ;      (FR-COMP-047 point 15)
-;   T8 receive with a limit (rg_queue_receive_ms) on an empty queue waits
-;      about the time asked and gives Err Timeout; with an item it gives Ok at
-;      once; an item another thread sends during the wait ends it before the
-;      limit
+;   T8 the place of a reply (rg_reply_made) is waiting, answered or closed: a wait with a limit
+;      (rg_reply_taken_within) gives Err Timeout after about the time asked, Ok as soon as another
+;      thread answers, Err Stopped as soon as another thread closes it, and with 0 says which at
+;      once; an answered place is neither closed nor answered again, a closed one is not answered
 ;   TA large blocks of the main thread freed by four threads at once come back
 ;      to the main thread: 200 rounds of 64 blocks take no new memory
 ;   TB a thread that ends leaves the top of its stack mapped: a thread started
@@ -112,11 +112,15 @@ declare i64 @rg_pra_queue_made()
 declare i64 @rg_pra_queue_put(i64, i64)
 declare i64 @rg_pra_queue_taken(i64)
 declare i64 @rg_pra_queue_tried(i64)
-declare i64 @rg_queue_receive_ms(i64, i64)
+declare i64 @rg_reply_made()
+declare i64 @rg_reply_put(i64, i64)
+declare i64 @rg_reply_closed(i64)
+declare i64 @rg_reply_taken_within(i64, i64)
 declare i64 @rg_ctor_Some()
 declare i64 @rg_ctor_Ok()
 declare i64 @rg_ctor_Err()
 declare i64 @rg_ctor_alone_Timeout()
+declare i64 @rg_ctor_alone_Stopped()
 declare i64 @__rg_pal_futex_wait(i64, i64, i64)
 declare i64 @__rg_pal_futex_wake(i64, i64)
 declare void @__rg_pal_yield()
@@ -1408,13 +1412,69 @@ settle:
 }
 
 ; ── T8 ───────────────────────────────────────────────────────
-; Word 0: the queue. Thread 0 sleeps 20 ms, then sends Int 9 to it.
-define void @t8_sender(i64 %id) {
+; Word 0: a place of a reply. Thread 0 sleeps 20 ms, then answers it with Int 9, or closes it.
+define void @t8_answers(i64 %id) {
   call void @__rg_pal_sleep_ns(i64 20000000)
-  %chp = call ptr @word(i64 0)
-  %ch = load i64, ptr %chp, align 8
-  %s = call i64 @rg_pra_queue_put(i64 19, i64 %ch)
+  %pp = call ptr @word(i64 0)
+  %p = load i64, ptr %pp, align 8
+  %s = call i64 @rg_reply_put(i64 19, i64 %p)
   ret void
+}
+
+define void @t8_closes(i64 %id) {
+  call void @__rg_pal_sleep_ns(i64 20000000)
+  %pp = call ptr @word(i64 0)
+  %p = load i64, ptr %pp, align 8
+  %s = call i64 @rg_reply_closed(i64 %p)
+  ret void
+}
+
+; A new place of a reply, kept in word 0.
+define internal i64 @t8_place() {
+  %p = call i64 @rg_reply_made()
+  %pp = call ptr @word(i64 0)
+  store i64 %p, ptr %pp, align 8
+  ret i64 %p
+}
+
+; r is Err why.
+define internal i1 @is_err_of(i64 %r, i64 %why) {
+  %err = call i64 @rg_ctor_Err()
+  %iserr = call i1 @is_ctor(i64 %r, i64 %err)
+  %p = call i64 @rg_part(i64 %r, i64 0)
+  %same = icmp eq i64 %p, %why
+  %b = and i1 %iserr, %same
+  ret i1 %b
+}
+
+; What place p gives within ms milliseconds is Ok 9 (kind 1), Err Timeout (0) or Err Stopped (2), and the
+; wait lasts from least to most nanoseconds.
+define internal i1 @t8_gives(i64 %p, i64 %ms, i64 %kind, i64 %least, i64 %most) {
+entry:
+  %t0 = call i64 @now_ns()
+  %r = call i64 @rg_reply_taken_within(i64 %p, i64 %ms)
+  %t1 = call i64 @now_ns()
+  %el = sub i64 %t1, %t0
+  %long = icmp sge i64 %el, %least
+  %short = icmp slt i64 %el, %most
+  %tmo = call i64 @rg_ctor_alone_Timeout()
+  %stp = call i64 @rg_ctor_alone_Stopped()
+  %late = icmp eq i64 %kind, 0
+  %why = select i1 %late, i64 %tmo, i64 %stp
+  %answered = icmp eq i64 %kind, 1
+  br i1 %answered, label %ok, label %no
+ok:
+  %isok = call i1 @is_ok_of(i64 %r, i64 19)
+  br label %out
+no:
+  %isno = call i1 @is_err_of(i64 %r, i64 %why)
+  br label %out
+out:
+  %said = phi i1 [ %isok, %ok ], [ %isno, %no ]
+  %d = call i64 @rg_value_dec(i64 %r)
+  %b1 = and i1 %said, %long
+  %b2 = and i1 %b1, %short
+  ret i1 %b2
 }
 
 ; r is Ok v for the Int v.
@@ -1431,51 +1491,39 @@ define internal i1 @t8() {
 entry:
   call void @reset()
   %live0 = call i64 @rg_live_total()
-  %ch = call i64 @rg_pra_queue_made()
-  %chp = call ptr @word(i64 0)
-  store i64 %ch, ptr %chp, align 8
-  ; 60 ms on an empty queue: Err Timeout after about 60 ms
-  %t0 = call i64 @now_ns()
-  %r0 = call i64 @rg_queue_receive_ms(i64 %ch, i64 60)
-  %t1 = call i64 @now_ns()
-  %el0 = sub i64 %t1, %t0
-  %long = icmp sge i64 %el0, 50000000
-  %short = icmp slt i64 %el0, 1000000000
-  %err = call i64 @rg_ctor_Err()
-  %iserr = call i1 @is_ctor(i64 %r0, i64 %err)
-  %why = call i64 @rg_part(i64 %r0, i64 0)
-  %tmo = call i64 @rg_ctor_alone_Timeout()
-  %istmo = icmp eq i64 %why, %tmo
-  %d0 = call i64 @rg_value_dec(i64 %r0)
-  ; an item in the queue: Ok at once, far from the limit of 1 s
-  %sent = call i64 @rg_pra_queue_put(i64 15, i64 %ch)
-  %t2 = call i64 @now_ns()
-  %r1 = call i64 @rg_queue_receive_ms(i64 %ch, i64 1000)
-  %t3 = call i64 @now_ns()
-  %el1 = sub i64 %t3, %t2
-  %soon1 = icmp slt i64 %el1, 500000000
-  %ok1 = call i1 @is_ok_of(i64 %r1, i64 15)
-  %d1 = call i64 @rg_value_dec(i64 %r1)
-  ; an item sent by another thread 20 ms into a wait of 2 s ends the wait
-  call void @team_go(i64 ptrtoint (ptr @t8_sender to i64), i64 1)
-  %t4 = call i64 @now_ns()
-  %r2 = call i64 @rg_queue_receive_ms(i64 %ch, i64 2000)
-  %t5 = call i64 @now_ns()
+  ; a place that waits: Err Timeout after about the time asked, and at once with a limit of 0
+  %p1 = call i64 @t8_place()
+  %w1 = call i1 @t8_gives(i64 %p1, i64 60, i64 0, i64 50000000, i64 1000000000)
+  %w2 = call i1 @t8_gives(i64 %p1, i64 0, i64 0, i64 0, i64 50000000)
+  ; answered by another thread 20 ms into a wait of 2 s: the wait ends, and the reply stays
+  call void @team_go(i64 ptrtoint (ptr @t8_answers to i64), i64 1)
+  %w3 = call i1 @t8_gives(i64 %p1, i64 2000, i64 1, i64 0, i64 1000000000)
   call void @team_wait()
-  %el2 = sub i64 %t5, %t4
-  %soon2 = icmp slt i64 %el2, 1000000000
-  %ok2 = call i1 @is_ok_of(i64 %r2, i64 19)
-  %d2 = call i64 @rg_value_dec(i64 %r2)
-  %dc = call i64 @rg_value_dec(i64 %ch)
+  %w4 = call i1 @t8_gives(i64 %p1, i64 0, i64 1, i64 0, i64 50000000)
+  ; an answered place is never closed, nor answered again
+  %c1 = call i64 @rg_reply_closed(i64 %p1)
+  %c2 = call i64 @rg_reply_put(i64 21, i64 %p1)
+  %w5 = call i1 @t8_gives(i64 %p1, i64 1000, i64 1, i64 0, i64 500000000)
+  %d1 = call i64 @rg_value_dec(i64 %p1)
+  ; closed by another thread 20 ms into a wait of 2 s: Err Stopped then, and at once afterwards
+  %p2 = call i64 @t8_place()
+  call void @team_go(i64 ptrtoint (ptr @t8_closes to i64), i64 1)
+  %w6 = call i1 @t8_gives(i64 %p2, i64 2000, i64 2, i64 0, i64 1000000000)
+  call void @team_wait()
+  %w7 = call i1 @t8_gives(i64 %p2, i64 0, i64 2, i64 0, i64 50000000)
+  ; a closed place is never answered: what is put there is let go
+  %c3 = call i64 @rg_reply_put(i64 19, i64 %p2)
+  %w8 = call i1 @t8_gives(i64 %p2, i64 1000, i64 2, i64 0, i64 500000000)
+  %d2 = call i64 @rg_value_dec(i64 %p2)
   %live1 = call i64 @rg_live_total()
   %liveok = icmp eq i64 %live0, %live1
-  %a1 = and i1 %long, %short
-  %a2 = and i1 %a1, %iserr
-  %a3 = and i1 %a2, %istmo
-  %a4 = and i1 %a3, %soon1
-  %a5 = and i1 %a4, %ok1
-  %a6 = and i1 %a5, %soon2
-  %a7 = and i1 %a6, %ok2
+  %a1 = and i1 %w1, %w2
+  %a2 = and i1 %a1, %w3
+  %a3 = and i1 %a2, %w4
+  %a4 = and i1 %a3, %w5
+  %a5 = and i1 %a4, %w6
+  %a6 = and i1 %a5, %w7
+  %a7 = and i1 %a6, %w8
   %a8 = and i1 %a7, %liveok
   ret i1 %a8
 }

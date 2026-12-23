@@ -1,8 +1,8 @@
 -- @tests TS-COMP-045
 -- aspect: errors
--- case: clauses over a union of unions that leave out a member type do not build, and the value said is of the member left out (FINDINGS E480)
+-- case: clauses over a union of unions that leave out a member type do not build, and the value said is of the first constructor no clause takes, through however many members it is reached (FINDINGS E480, E678)
 -- source: ADR-0039, ADR-0040
--- expect-build-error: main.ridgun:13:1 in function 'dark': the clauses do not take every value: no clause takes the value '(Pearl _)'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)
+-- expect-build-error: main.ridgun:13:1 in function 'dark': the clauses do not take every value: no clause takes the value '(Ruby _)'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)
 
 type Ruby = Ruby Int
 type Coal = Coal

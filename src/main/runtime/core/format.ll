@@ -17,6 +17,7 @@ declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_alloc_size(i64)
+declare i64 @rg_grown_size(i64, i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare void @rg_stb(i64, i64)
@@ -70,10 +71,10 @@ entry:
   %fits = icmp sle i64 %need, %c
   br i1 %fits, label %ok, label %grow
 grow:
-  %c2 = shl i64 %c, 1
-  %big = icmp sgt i64 %need, %c2
-  %nc0 = select i1 %big, i64 %need, i64 %c2
-  %nsz = add i64 %nc0, 24
+  %gsz = call i64 @rg_grown_size(i64 %c, i64 24)
+  %asz = add i64 %need, 24
+  %big = icmp sgt i64 %asz, %gsz
+  %nsz = select i1 %big, i64 %asz, i64 %gsz
   %nd = call i64 @rg_alloc(i64 %nsz)
   %os = add i64 %d, 24
   %ns = add i64 %nd, 24

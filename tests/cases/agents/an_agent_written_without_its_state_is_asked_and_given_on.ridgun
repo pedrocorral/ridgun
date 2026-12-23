@@ -12,7 +12,7 @@ fn :: asked twice (Agent Int Int) Int => Int Int
         y = ask (n + 1) to a
         (x, y)
 
-fn :: summing Int => (Agent Int Int)
+fn :: summing Int => Agent Int Int
       summing n =  agent (s x => (s + x, s + x)) n
 
 fn :: main => ()

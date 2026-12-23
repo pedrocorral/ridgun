@@ -1,13 +1,13 @@
 ---
 id: TS-COMP-045
-title: Unions of declared types; receive from timeout gives Result T ChanErr
+title: Unions of declared types; receive from timeout gives Result T ReplyErr
 level: functional
 covers: [FR-COMP-045]
 status: automated
 automated_in:
   - tests/cases/adts/
   - tests/cases/mutfields/ (the two cases of unions)
-  - tests/cases/agents/receive_from_timeout_gives_a_result_of_chan_err.ridgun
+  - tests/cases/agents/receive_from_timeout_gives_a_result_of_reply_err.ridgun
   - tests/runtime/run-build-time.sh
 ---
 # TS-COMP-045 — Unions of declared types
@@ -23,7 +23,7 @@ Each case is one program with its expected output, exit status or build error.
 - AC-1 → `a_union_holds_the_values_of_its_member_types` (result, targets).
 - AC-2 → `a_result_of_a_member_holds_where_a_result_of_its_union_is_expected` (result).
 - AC-3 → `alternatives_of_two_member_types_without_a_declared_type_do_not_build` (errors).
-- AC-4 → `agents/receive_from_timeout_gives_a_result_of_chan_err` (result, targets); the printed values
+- AC-4 → `agents/receive_from_timeout_gives_a_result_of_reply_err` (result, targets); the printed values
   of `agents/receive_from_timeout_gives_ok_or_err_timeout` stay as they were.
 - AC-5 → `a_member_with_type_parameters_does_not_build` (the place of the union),
   `a_union_that_holds_itself_does_not_build`, `a_union_with_type_parameters_does_not_build` (errors).
@@ -36,6 +36,9 @@ Each case is one program with its expected output, exit status or build error.
 - Point 1, the scope: `a_member_is_read_in_the_scope_of_its_union` (context: a member of an imported
   module; a value of a union to an agent and back; `expand type` adds a member);
   `a_type_whose_constructor_has_its_name_builds` (FINDINGS A143).
+- Point 5, a cause two members reach: `a_cause_two_members_reach_is_one_constructor` (result, context,
+  targets), and e153 to e155 of "test types and checks" (errors); a member no test tells is refused at the
+  union, e152 (FINDINGS E678).
 - Point 3, one way only: `a_union_value_does_not_hold_where_a_member_is_expected`,
   `a_result_of_a_union_does_not_hold_where_a_result_of_a_member_is_expected` (errors).
 - Speed and memory → tests/runtime/run-build-time.sh, block "Unions of declared types": 800 unions
@@ -50,3 +53,8 @@ Each case is one program with its expected output, exit status or build error.
 ## Not covered
 - WebAssembly: the cases run on LLVM and on the pure x86-64 encoder; a union has nothing of its own to
   lower (a value keeps the constructor of its member), so the wasm32 back end gets the same native IR.
+
+## The causes of a reply that does not come (2026-12-22)
+- `adts/a_program_stopped_with_a_field_hides_the_built_in_stopped` → AC-8: the built-in is written `Stopped.Stopped` (neighbours).
+- `agents/no_type_chan_err_in_a_signature` → AC-9: `ChanErr` is no type (errors).
+- `adts/a_member_no_clause_takes_does_not_build`, `adts/a_union_holds_the_values_of_its_member_types` and the other cases of `AppErr` take `Stopped` beside `Timeout`.

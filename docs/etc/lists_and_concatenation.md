@@ -20,7 +20,7 @@ Several List objects can hold the same vector with different start indexes.
 | `acc :: [x]` | `rg_list_concat` (`binop.ll`): when `acc` and its vector have one holder and the vector has room after its end, `x` is written there | constant, amortised |
 | `[x] :: acc` | `rg_list_concat`: when `acc` and its vector have one holder and there is room **before** its start index, `x` is written there (`rg_can_prepend`) | constant, amortised |
 | `[x] :: rest` when `rest` has other holders and `x` is the item that sits just before `rest` in its vector (1 to 4 items) | `rg_is_put_back` (`binop.ll`, from 1.0.64): a new List object on **the same vector**, one step back | constant; nothing is copied |
-| `a :: b`, any other case | a **new vector** with all the items of `a` and of `b`, with twice the room | the length of `a` plus the length of `b` |
+| `a :: b`, any other case | a **new vector** with all the items of `a` and of `b`, with room for at least half as many again: the whole of the block it is given (`rg_grown_size`, `heap.ll`) | the length of `a` plus the length of `b` |
 
 "One holder" is the whole rule. `rg_can_grow` and `rg_can_prepend` ask two counts: the List object (`rg_rc <= 1`) and the vector (`rg_vrc <= 1`). If either is higher, `::` copies.
 

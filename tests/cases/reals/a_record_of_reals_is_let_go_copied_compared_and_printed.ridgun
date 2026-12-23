@@ -16,7 +16,7 @@ type Mixed = mx_a: Real, mx_name: String, mx_b: Real, mx_list: [Int]
 
 type Shape = Sole Real | Nested Shape Real
 
-fn :: kept twice Shape => (Shape, Shape)
+fn :: kept twice Shape => Shape Shape
       kept twice s =  (s, s)
 
 fn :: turned Int Mixed Int => Int

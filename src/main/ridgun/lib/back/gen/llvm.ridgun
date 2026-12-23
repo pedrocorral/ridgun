@@ -573,7 +573,7 @@ fn :: start held LlModule LinkName [String] => LlModule
 -- ── Modules ──
 
 -- The module of some functions of the words, with the data and the functions given beside them:
--- what it uses and does not define is declared, the runtime's entries by their table and the
+-- what its functions and its data name and it does not define is declared, the runtime's entries by their table and the
 -- program's functions by their number of parameters; lanes cross each call in the widths cw, made
 -- once for the program (`call widths`).
 fn :: ll module Entries RTarget Words CallWidths [LFn] [LinkData] => LlModule
@@ -581,7 +581,7 @@ fn :: ll module Entries RTarget Words CallWidths [LFn] [LinkData] => LlModule
         alts = variants found (words_fns ws)
         wrote = fs fold (acc f => both written acc (fn written t tg alts f)) (LlWritten [] [])
         made = lw_fns wrote
-        syms = made fold (acc f => acc :: (fn symbols f)) []
+        syms = (made fold (acc f => acc :: (fn symbols f)) []) :: (data fold (acc d => acc :: (val symbols ((ld_words d) map (w => LlKnown w)))) [])
         defined = made fold (acc f => text map put acc (llf_name f) True) MapEmpty
         slotted = (lw_chosen wrote) fold (acc z => text map put acc (chosen slot z) True) defined
         held = data fold (acc d => text map put acc (ld_name d) True) slotted

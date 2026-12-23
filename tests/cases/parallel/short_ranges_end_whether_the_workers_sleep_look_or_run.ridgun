@@ -1,0 +1,56 @@
+-- @tests TS-COMP-011
+-- aspect: result, context
+-- needs-threads
+-- case: ten thousand ranges of one to nine pieces, one after another, give what `map` gives and all end: at once, so a worker still looks for work when the next range offers its half; and with a pause of 1 ms before some, so every worker sleeps when it does. A piece here and there takes a million steps, so workers are met running too
+-- source: docs/compiler/design 16 R15 (a free worker takes what is on offer); FINDINGS E650
+-- expect-output:
+--   at once: 0 differ
+--   after a pause: 0 differ
+--   two long lines: at once
+-- max-ms: 60000
+
+fn :: worked Int => Int
+      worked x =
+        | x % 997 == 0 => turned 1000000 x
+        | otherwise => x * 2 + 1
+
+fn :: turned Int Int => Int
+      turned n acc =
+        | n == 0 => acc
+        | otherwise => turned (n - 1) ((acc xor n) + (n and 3))
+
+fn :: upto Int Int [Int] => [Int]
+      upto i n acc =
+        | i >= n => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
+
+-- The ranges from k down to 1 whose results differ from those of `map`.
+fn :: ranges Int Bool Int => Int
+      ranges k pause bad =
+        | k == 0 => bad
+        | otherwise =>
+          xs = upto k (k + 1 + (k % 9)) []
+          rested pause k
+          | (xs ||map worked) == (xs map worked) => ranges (k - 1) pause bad
+          | otherwise => ranges (k - 1) pause (bad + 1)
+
+fn :: rested Bool Int => ()
+      rested pause k =
+        | pause and k % 10 == 0 => sys sleep ms 1
+        | otherwise => ()
+
+fn :: nap Int => Int
+      nap ms =
+        sys sleep ms ms
+        ms
+
+fn :: main => ()
+      main =
+        echo "at once: {ranges 10000 False 0} differ"
+        echo "after a pause: {ranges 3000 True 0} differ"
+        sys sleep ms 5 -> ()
+        t0 = sys time ms
+        naps = [300, 301] ||map nap
+        t1 = sys time ms
+        | (t1 - t0) < 500 and naps == [300, 301] => echo "two long lines: at once"
+        | otherwise => echo "two long lines: {t1 - t0} ms"

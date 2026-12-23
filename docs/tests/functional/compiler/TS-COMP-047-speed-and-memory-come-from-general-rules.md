@@ -42,3 +42,16 @@ What the installed compiler (1.1.68) does with these today, checked on 2026-12-1
 `map` (AC-12); a write of every element with two indexes is not seen by a second name or by the
 caller (AC-13); a step written under alternatives gets no line from `ridgunc steps`, and an
 expression of tensors of two types is refused at 21 (AC-11).
+
+## Rounds that go by more than one, and values chosen from two (FINDINGS E648, E649)
+- `tests/cases/tensors/a_round_that_goes_by_three_or_four_gives_what_each_step_gives.ridgun` → points 1 and 2: the way in whole steps, with a part of a step left, and none; `<`, `<=` and `!=`; up and down; a read with a test of its own; a number that leaves the words.
+- `tests/cases/tensors/a_round_by_three_that_goes_past_its_tensor_stops_at_the_step_that_does.ridgun` → the round as it is, when a place is outside: every step before the one that stops is done.
+- `tests/cases/perf/bytes_unpacked_by_threes_cost_their_reads_shifts_and_writes.ridgun` → the time, against a counted sum.
+- `tests/cases/perf/a_walk_of_two_trees_that_picks_a_part_of_one_costs_no_count.ridgun` and `tests/cases/functions/a_value_chosen_from_two_is_whole_whoever_holds_each.ridgun` → point 7: a value that is one of two lent values is lent, and is whole when one of the two is held.
+- `src/test/ridgun/test laid words.ridgun` (e115 to e124) → the ends of a number through each operation, by value.
+
+## What a type writes of a tensor is not asked at run (points 1 and 14, FINDINGS E513, 2026-12-22)
+- `tensors/a_table_read_at_bytes_stops_only_where_an_index_can_leave_it` → a table of 256 read at bytes, one of 16 stopped at the first byte outside it (result, errors, targets).
+- `tensors/a_tensor_read_at_fewer_places_than_its_type_writes_gives_a_part` → a row and an element of a table, and a tensor of no rank written (result, neighbours, targets).
+- `perf/a_table_of_bytes_read_at_a_byte_asks_nothing`, with its line in `run-instruction-counts.sh` → the instructions of a turn (speed, memory).
+- `src/test/ridgun/test laid words.ridgun`, e92, e97, e125 to e128 → the header is not read, no index inside its axis is checked, and M says the sizes.

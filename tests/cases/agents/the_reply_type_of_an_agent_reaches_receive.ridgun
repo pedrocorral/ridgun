@@ -2,7 +2,7 @@
 -- aspect: errors
 -- case: a send to an `Agent Int String` gives a `Reply String`, and `receive from` the `String`: given where an `Int` is expected it stops the build
 -- source: ADR-0029 point 2 (TASK-0116 step 4, Agent and SinkAgent)
--- expect-build-error: main.ridgun:17:35 in function 'main': argument 1: two types that must be one: Reply String and Reply Int
+-- expect-build-error: main.ridgun:17:35 in function 'main': the value given: two types that must be one: Reply String and Reply Int
 
 fn :: shout Int => String
       shout n =  "n" + (int to str n)

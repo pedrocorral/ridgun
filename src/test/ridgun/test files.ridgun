@@ -16,8 +16,12 @@
 --               answer it once the world files of the project are read, and their files come after; an
 --               empty file is a file: it is read, and the search does not go on to a later
 --               candidate of that name; an empty build.ridgun makes a project; outside a project
---               a package is found in the home folder of the world (`.omni/lib`);
---   errors:     an import two packages have, at the import, also when the file of one is empty; a bundle that holds no file; a file
+--               a package is found in the home folder of the world (`.omni/lib`); a file two bundles
+--               hold is read once, by the project they record, whatever folder each lies in; so is
+--               a file reached by a bundle and on the disk of that project; two files of one path in
+--               two projects are two; what a bundle writes is read back as the files it was made of;
+--               a bundle that records no project leaves its file known by its place;
+--   errors:     a file two bundles hold with two texts, said once with both; an import two packages have, at the import, also when the file of one is empty; a bundle that holds no file; a file
 --               that does not read gives the diagnostics of S;
 --   targets:    tests/runtime/run-files.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: a chain of n files, each importing the next; prints the number of files read
@@ -121,6 +125,52 @@ fn :: chain file text Int Int => String
 fn :: chain files Int => Int
       chain files n =  list len (value (load sources (rg world (p => chain text n p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" "import f1\n"))
 
+-- The text of a `build.ridgun` of a project of a name.
+fn :: project build String => String
+      project build name =  "fn :: project name => String\n      project name =  \"" + name + "\"\n"
+
+-- The bundle of the file at a path of a world: the file and those no library brought, as `build --lib`
+-- writes it.
+fn :: bundled String [(String, String)] => String
+      bundled path pairs =
+        m = map of pairs MapEmpty
+        bundle v2 text "-- RIDGUNLIB2\n" path (value (load sources (rg world (p => text map find m (normal path p)) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" path (text at m path)))
+
+-- Files known by their project (ADR-0030 point 7): what is wrong, by number.
+fn :: project checks => Int
+      project checks =
+        aaa = "module :: aaa\nfn :: twice Int => Int\n      twice x =  x + x\n"
+        bbb = "module :: bbb\nimport lib/aaa\n"
+        here = [("/p/build.ridgun", project build "both"), ("bbb.ridgun", bbb), ("lib/aaa.ridgun", aaa)]
+        whole = bundled "bbb.ridgun" here
+        part = bundled "lib/aaa.ridgun" here
+        a = check (str contains part "-- PROJECT both\n-- FILE lib/aaa.ridgun\n-- AS lib/aaa.ridgun\n-- DIGEST ") "a bundle records the project, the file of it each file is, and the digest: {part}"
+        b = check (str contains whole (bbb + "\n-- FILE lib/aaa.ridgun\n-- AS lib/aaa.ridgun\n") and str contains whole "-- IMPORT lib/aaa\n-- AT lib/aaa.ridgun\n") "the project is recorded once for the files of it, and each import with its file: {whole}"
+        met = run [("main.ridgun", "import kit1\nimport kit2\n"), ("kit1.ridgunlib", whole), ("kit2.ridgunlib", part)]
+        c = same ((read of met) :: (said met)) ["0 <prelude>", "1 main.ridgun", "2 kit1/bbb.ridgun", "3 kit1/lib/aaa.ridgun"] "a file two bundles of one project hold is read once"
+        d = same ((imports at met 1) :: (imports at met 2)) ["0 kit1 -> kit1/bbb.ridgun", "12 kit2 -> kit1/lib/aaa.ridgun", "14 lib/aaa -> kit1/lib/aaa.ridgun"] "an import names the file by the path it was entered by"
+        old = bundled "lib/aaa.ridgun" [("/p/build.ridgun", project build "both"), ("lib/aaa.ridgun", aaa + "\n")]
+        torn = run [("main.ridgun", "import kit1\nimport kit2\nimport kit2\n"), ("kit1.ridgunlib", whole), ("kit2.ridgunlib", old)]
+        e = same (said torn) ["1:12 the file 'lib/aaa.ridgun' of the project 'both' is reached in two places with two texts, the bundle 'kit1.ridgunlib' and the bundle 'kit2.ridgunlib': one of the two was made from another text of it, and is to be built or copied again (ADR-0030 point 7)"] "a file with two texts stops the build, said once"
+        far = run [("main.ridgun", "import kit1\nimport x/lib/aaa\n"), ("kit1.ridgunlib", whole), ("x/lib/aaa.ridgun", aaa), ("/p/x/build.ridgun", project build "both")]
+        f = same ((read of far) :: (said far)) ["0 <prelude>", "1 main.ridgun", "2 kit1/bbb.ridgun", "3 kit1/lib/aaa.ridgun"] "a file of a bundle and the same file on the disk of its project are one"
+        near = run [("main.ridgun", "import x/lib/aaa\nimport kit1\n"), ("kit1.ridgunlib", whole), ("x/lib/aaa.ridgun", aaa), ("/p/x/build.ridgun", project build "both")]
+        g = same ((read of near) :: (said near)) ["0 <prelude>", "1 main.ridgun", "2 x/lib/aaa.ridgun", "3 kit1/bbb.ridgun"] "and in the other order"
+        other = run [("main.ridgun", "import kit1\nimport x/lib/aaa\n"), ("kit1.ridgunlib", whole), ("x/lib/aaa.ridgun", aaa), ("/p/x/build.ridgun", project build "other")]
+        h = same ((read of other) :: (said other)) ["0 <prelude>", "1 main.ridgun", "2 kit1/bbb.ridgun", "3 kit1/lib/aaa.ridgun", "4 x/lib/aaa.ridgun"] "one path in two projects is two files"
+        lone1 = bundled "bbb.ridgun" [("bbb.ridgun", bbb), ("lib/aaa.ridgun", aaa)]
+        lone = run [("main.ridgun", "import kit1\nimport kit2\n"), ("kit1.ridgunlib", lone1), ("kit2.ridgunlib", lone1)]
+        i = same ((read of lone) :: (said lone) :: ((value lone) map (l => str join (maybe list (loaded_unnamed l)) ""))) ["0 <prelude>", "1 main.ridgun", "2 kit1/bbb.ridgun", "3 kit1/lib/aaa.ridgun", "4 kit2/bbb.ridgun", "5 kit2/lib/aaa.ridgun", "", "", "kit1.ridgunlib", "kit1.ridgunlib", "kit2.ridgunlib", "kit2.ridgunlib"] "a bundle of no project leaves its files known by their place, and each knows its bundle"
+        j = check (not (str contains lone1 "-- PROJECT ") and not (str contains lone1 "-- AS ")) "a bundle of no project records none"
+        ccc = "module :: ccc\nfn :: thrice Int => Int\n      thrice x =  x * 3\n"
+        mixed = bundled "bbb.ridgun" [("/p/build.ridgun", project build "both"), ("bbb.ridgun", "module :: bbb\nimport x/lib/ccc\nimport lib/aaa\n"), ("lib/aaa.ridgun", aaa), ("/p/x/build.ridgun", project build "other"), ("x/lib/ccc.ridgun", ccc)]
+        k = check (str contains mixed "-- PROJECT other\n-- FILE x/lib/ccc.ridgun\n-- AS lib/ccc.ridgun\n" and str contains mixed "-- PROJECT both\n-- FILE lib/aaa.ridgun\n-- AS lib/aaa.ridgun\n") "a bundle of files of two projects says the project where it changes: {mixed}"
+        own = run [("main.ridgun", "import kit1\nimport y/lib/ccc\n"), ("kit1.ridgunlib", mixed), ("y/lib/ccc.ridgun", ccc), ("/p/y/build.ridgun", project build "other")]
+        l = same ((read of own) :: (said own)) ["0 <prelude>", "1 main.ridgun", "2 kit1/bbb.ridgun", "3 kit1/x/lib/ccc.ridgun", "4 kit1/lib/aaa.ridgun"] "each file of such a bundle is known by its own project"
+        twice = run [("main.ridgun", "import kit1\nimport kit1/lib/aaa\n"), ("kit1.ridgunlib", whole), ("kit1/lib/aaa.ridgun", aaa)]
+        m = same (said twice) ["1:0 the path 'kit1/lib/aaa.ridgun' names two files, the file 'lib/aaa.ridgun' of the project 'both' and another that lies there or that a bundle holds: move or build again one of the two (ADR-0030 point 7)"] "a path that names a file of a bundle and another on the disk stops the build"
+        a + b + c + d + e + f + g + h + i + j + k + l + m
+
 fn :: unit checks => ()
       unit checks =
         one = run [("main.ridgun", "fn :: main => ()\n      main =  echo 1\n")]
@@ -166,7 +216,7 @@ fn :: unit checks => ()
         x = same (said half) ["1:0 import 'util' is ambiguous: the packages 'pk1' and 'pk2' both have it; write the package first, as in 'import pk1.util'"] "an import two packages have, when the file of one is empty"
         home = run in [("main.ridgun", "import hlib\n"), ("/home/u/.omni/lib/hlib.ridgun", "fn :: h => Int\n      h =  1\n")] []
         y = same ((read of home) :: (said home)) ["0 <prelude>", "1 main.ridgun", "2 /home/u/.omni/lib/hlib.ridgun"] "outside a project a package is found in the home folder of the world"
-        n = a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y
+        n = a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y + project checks
         | n == 0 => echo "[PASS] test files"
         | otherwise => echo "[FAIL] test files: {n} check(s)"
 

@@ -22,6 +22,9 @@
 #              a type declared twice at stage 3b is said with a note at the first, status 1, and a
 #              file that is not there is refused with status 2; a row of a type holds its form,
 #              `Tensor` and `Tensor_GPU` of the registry shaped, a `type Tensor` of the program plain;
+#              the numbers and the forms of the constructors the runtime is built with
+#              (src/main/runtime/core/repr.ll) are, byte for byte, those the compiler writes a
+#              program with (`dump --stage repr`);
 #   speed:     n lines of items are dumped (stage 2, 3b, 4) in time that grows as n, from n = 4 000
 #              (tests/runtime/growth.sh: the instructions at n, 2n and 4n, the second step under 2.4
 #              times the first); 10 000 lines more give as many items more; one body that grows,
@@ -141,6 +144,11 @@ if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a stage with no dump is refuse
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump a.ridgun 2>&1); rc=$?
 case $got in *'ridgunc dump --stage <n> <file.ridgun>'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a line without its stage is refused with the form of the command, status 2"; else bad "no stage: status $rc, got '$got'"; fi
+
+# neighbours: the table the runtime is built with
+printf 'fn :: main => ()\n      main =  echo 1\n' > "$tmp/one.ridgun"
+(cd "$tmp" && timeout 60 "$ridgunc" dump --stage repr one.ridgun) > "$tmp/repr.ll" 2> "$tmp/repr.err"; rc=$?
+if [ "$rc" -eq 0 ] && first=$(diff src/main/runtime/core/repr.ll "$tmp/repr.ll" 2>&1); then ok "core/repr.ll of the runtime is the table this compiler writes"; else bad "core/repr.ll is not what 'dump --stage repr' writes (status $rc): $(printf '%s' "$first" | head -3 | cut -c1-200) $(head -c 200 "$tmp/repr.err")"; fi
 
 # context
 n=0; bads=""

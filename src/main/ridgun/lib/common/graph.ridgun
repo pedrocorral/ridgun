@@ -134,12 +134,21 @@ fn :: closure from [N] (N => K) (K K => Bool) (Int N => V) (V => [N]) => [V]
 
 -- The same walk past nodes made before: their keys are seen, and the numbers go on from `count`.
 fn :: closure beyond [N] (N => K) (K K => Bool) (Int N => V) (V => [N]) (KeyMap K Bool) Int => [V]
-      closure beyond roots key before make next seen count =  list reverse (reach from roots key before make next seen count [])
+      closure beyond roots key before make next seen count =  learnt_value (closure learning roots key before (i n s => Learnt (make i n) s) next seen count ())
 
-fn :: reach from [N] (N => K) (K K => Bool) (Int N => V) (V => [N]) (KeyMap K Bool) Int [V] => [V]
-      reach from [] _ _ _ _ _ _ acc =  acc
-      reach from (n:ns) key before make next seen count acc =
-        | ordered has before seen (key n) => reach from ns key before make next seen count acc
+-- What a walk made, and what it knows after it.
+type Learnt V S = learnt_value: V, learnt_state: S
+
+-- The same walk, each node made with what the walk learnt from those before it.
+fn :: closure learning [N] (N => K) (K K => Bool) (Int N S => Learnt V S) (V => [N]) (KeyMap K Bool) Int S => Learnt [V] S
+      closure learning roots key before make next seen count st =
+        got = reach from roots key before make next seen count [] st
+        Learnt (list reverse (learnt_value got)) (learnt_state got)
+
+fn :: reach from [N] (N => K) (K K => Bool) (Int N S => Learnt V S) (V => [N]) (KeyMap K Bool) Int [V] S => Learnt [V] S
+      reach from [] _ _ _ _ _ _ acc st =  Learnt acc st
+      reach from (n:ns) key before make next seen count acc st =
+        | ordered has before seen (key n) => reach from ns key before make next seen count acc st
         | otherwise =>
-          v = make count n
-          reach from ((next v) :: ns) key before make next (ordered with before seen (key n) True) (count + 1) ([v] :: acc)
+          made = make count n st
+          reach from ((next (learnt_value made)) :: ns) key before make next (ordered with before seen (key n) True) (count + 1) ([learnt_value made] :: acc) (learnt_state made)

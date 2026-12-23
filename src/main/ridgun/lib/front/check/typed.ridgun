@@ -53,7 +53,10 @@ type TRange = trange_from: TExpr, trange_to: TExpr
 
 type TPat = tp_at: Span, tp_ty: Type, tp_is: TPKind
 
-type TPKind = TPWild | TPBind Local | TPLit Literal | TPCtor Sym [Inst] [TPat] | TPTuple [TPat] | TPCons TPat TPat | TPEmpty | TPAs Local TPat | TPTensor Sym [TPat] | TPError
+-- `TPAmong`: a member of a union written with a pattern that takes every value of the member's type,
+-- as the constructors those values may have, each with the number of its parts, and that pattern.
+-- Stage 6 and the lowering write it when they read a match by heads (`plain pat`); T never holds it.
+type TPKind = TPWild | TPBind Local | TPLit Literal | TPCtor Sym [Inst] [TPat] | TPTuple [TPat] | TPCons TPat TPat | TPEmpty | TPAs Local TPat | TPTensor Sym [TPat] | TPAmong Sym [(Sym, Int)] TPat | TPError
 
 -- What the typed core asks of the table of rows: the scalar operation a symbol is carried out by, and
 -- the rows of each operator, each with the type of its operands and its result, and whether a symbol
@@ -684,6 +687,7 @@ fn :: p kids TPat => [TPat]
         | TPTuple ps => ps
         | TPCons h t => [h, t]
         | TPAs _ p => [p]
+        | TPAmong _ _ p => [p]
         | TPTensor _ ps => ps
         | TPWild => []
         | TPBind _ => []
@@ -823,6 +827,7 @@ fn :: pat kind text (Sym => String) TPKind => String
         | TPEmpty => "[]"
         | TPAs (Local l) p => "(l{l} as {pat text name p})"
         | TPTensor s ps => "({name s} {pats text name ps})"
+        | TPAmong s _ p => "({name s} {pat text name p})"
         | TPError => "error"
 
 fn :: literal text Literal => String
@@ -1019,6 +1024,7 @@ fn :: pat inst TPat => [Type]
         | TPEmpty => []
         | TPAs _ _ => []
         | TPTensor _ _ => []
+        | TPAmong _ _ _ => []
         | TPError => []
 
 fn :: type faults Span Type [Span] => [Diag]

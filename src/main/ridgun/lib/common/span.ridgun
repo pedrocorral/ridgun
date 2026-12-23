@@ -31,6 +31,10 @@ fn :: lies inside Span Span => Bool
 fn :: place key Span => Int
       place key (Span (File n) from _) =  (n * 4294967296) + from
 
+-- The place of a number `place key` gave: a point, with no end.
+fn :: keyed place Int => Span
+      keyed place k =  Span (File (k / 4294967296)) (k % 4294967296) (k % 4294967296)
+
 -- The byte where each line of a text starts, with the number of the line from 1: byte 0 starts
 -- line 1, and each byte after a newline the next line. A map by the byte, so that the line of a
 -- byte is one search (`key map at most`) and not a walk over the lines before it: the walk made

@@ -20,9 +20,10 @@ import common.compose
 import common.builtins
 import front.meaning.types
 
--- A function: its symbol, its parameters, its body, the number of its locals, and the place in its
--- file where each local is bound, by its number (a word written, or the place stage 4 made it at), so
--- that what speaks of a local can name it from the source.
+-- A function: its symbol, its parameters, its body, the number of its locals, and the place where
+-- each local is bound, by its number (`place key`: a word written, or the place stage 4 made it at), so
+-- that what speaks of a local can name it from the source. A place holds its file: the clauses of one
+-- function may stand in several files of its module, and a byte alone would make one local of two.
 type NFn = nfn_sym: Sym, nfn_params: [Local], nfn_body: NExpr, nfn_locals: Int, nfn_places: KeyMap Int Int
 
 type NExpr = nx_at: Span, nx_id: Int, nx_is: NKind
@@ -324,7 +325,7 @@ fn :: function of clauses Sym [Local] [NArm] Span => NFn
 
 -- ── Dense numbers ─────────────────────────────────────────────
 
--- The locals met so far, by their places, with the number each was given; the place of each number;
+-- The locals met so far, by their places (`place key`), with the number each was given; the place of each number;
 -- the next number of a local and of a node.
 type Numbering = num_of: KeyMap Int Int, num_places: KeyMap Int Int, num_locals: Int, num_nodes: Int
 
@@ -520,6 +521,14 @@ fn :: pattern kids NPat => [NPat]
         | PLit _ => []
         | PEmpty => []
         | PError ps => ps
+
+-- Whether a pattern, or one in it, is in error: what it binds was not read whole.
+fn :: pattern in error NPat => Bool
+      pattern in error p =  (gathered [p] (q => pattern kids q) (q => errors of pattern q)) != []
+
+fn :: errors of pattern NPat => [Span]
+      errors of pattern (NPat at (PError _)) =  [at]
+      errors of pattern _ =  []
 
 -- A pattern with each local it binds that has another in the table replaced by it.
 fn :: pattern renamed (KeyMap Int Local) NPat => NPat

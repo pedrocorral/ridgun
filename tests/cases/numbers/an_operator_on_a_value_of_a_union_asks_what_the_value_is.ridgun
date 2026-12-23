@@ -21,5 +21,5 @@ fn :: held Cell => Cell
 fn :: main => ()
       main =
         cs = cells
-        cs map (a => str join (cs map (b => "{a == b}")) " ") -> map (l => echo l)
+        cs map (a => str join (cs map (b => "{a == b}")) " ") -> map (l => echo l) -> ()
         echo ((held 7) != (held 7)) ((held 1.5) != (held "ab"))

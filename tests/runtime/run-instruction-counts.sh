@@ -4,15 +4,19 @@
 # The instructions a turn of a program costs, as the processor counts them (growth.sh, ASSUMPTIONS
 # A35): the same in every run, so a cost that rises by one instruction for each block is seen, which
 # no time on the clock shows. The table below is the only list: a program of tests/cases, the turns
-# it does, and the most instructions a turn may cost built by LLVM (x86_64-linux) and by the encoder
-# (x86_64-elf). The start of a program counts too; it is under 0.2 of an instruction a turn here.
+# it does, the most a requirement allows a turn on every target (- when none says a number), and the
+# line drawn from the measure for LLVM (x86_64-linux) and for the encoder (x86_64-elf), which keeps what
+# was gained. The lower of the two is the bound: a line from a measure never lets pass what a
+# requirement refuses (FINDINGS E688). The start of a program counts too; it is under 0.2 of an instruction a turn here.
 #   records, tuples: a block of two values made, kept and let go. A block with no real asks once
 #   whether it has one, a tuple never: 3 and 0 instructions more than when no block held a real.
 #   reals: a sum of reals in a loop, with no block made.
-#   characters: a character read from a tensor and compared with one written, at most 20 by LLVM
-#   (FR-COMP-002 AC-6), with no entry of the runtime called in the round.
-#   searches: a turn is one search of a tree of 1 008 names that the caller keeps, with ten
-#   comparisons of two names beside it; and one search of one or two trees of numbers, kept by the
+#   characters: a character read from a tensor and compared with one written, at most 20
+#   on every target (FR-COMP-002 AC-6), with no entry of the runtime called in the round.
+#   tables: a byte read, and a table of 256 read at it: no place, rank or size is asked, as the types
+#   write them.
+#   searches: a turn is one search of a tree of 1 008 names that the caller keeps, with half
+#   a walk of ten steps beside it, the yardstick of its time; and one search of one or two trees of numbers, kept by the
 #   caller or searched at their last use. A search of a kept tree counts nothing at a level.
 # Run from the repository root:  sh tests/runtime/run-instruction-counts.sh   RIDGUNC=/path
 set -u
@@ -28,19 +32,21 @@ trap 'rm -rf "$tmp"' EXIT
 failed=0
 
 cat > "$tmp/table.txt" << 'TABLE'
-perf/a_million_records_of_two_fields_kept 1000000 264.2 321.2
-perf/a_million_tuples_of_two_numbers_kept 1000000 260.2 315.2
-perf/a_sum_of_reals_in_a_loop_keeps_no_real 3000000 4.1 38.1
-perf/four_million_characters_of_a_tensor_compared 4000000 17.1 127.1
-perf/a_search_in_a_tree_the_caller_keeps_costs_no_count 1000000 2200 3370
-perf/two_trees_searched_together_and_one_at_its_last_use 2500000 1590 3100
+perf/a_million_records_of_two_fields_kept 1000000 - 264.2 321.2
+perf/a_million_tuples_of_two_numbers_kept 1000000 - 260.2 315.2
+perf/a_sum_of_reals_in_a_loop_keeps_no_real 3000000 - 4.1 38.1
+perf/four_million_characters_of_a_tensor_compared 4000000 20 17.1 127.1
+perf/a_table_of_bytes_read_at_a_byte_asks_nothing 10000000 - 14.1 90.1
+perf/a_search_in_a_tree_the_caller_keeps_costs_no_count 1000000 - 2200 3370
+perf/two_trees_searched_together_and_one_at_its_last_use 2500000 - 1590 3100
 TABLE
 
 run_built() { exec $under "$tmp/$1"; }
 
-while read -r name turns llvm elf; do
+while read -r name turns asked llvm elf; do
   for target in $back_ends; do
     case $target in x86_64-linux) most=$llvm ;; *) most=$elf ;; esac
+    most=$(awk -v m="$most" -v a="$asked" 'BEGIN { print (a != "-" && a + 0 < m + 0) ? a : m }')
     if ! RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "tests/cases/$name.ridgun" -o "$tmp/x" --quiet --target "$target" > "$tmp/log" 2>&1; then
       echo "FAIL  $name ($target) does not build: $(head -c 300 "$tmp/log")"; failed=1; continue
     fi

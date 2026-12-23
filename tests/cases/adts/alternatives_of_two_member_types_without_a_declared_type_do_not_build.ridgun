@@ -1,18 +1,18 @@
 -- @tests TS-COMP-045
 -- aspect: errors
--- case: alternatives that give a `ChanErr` and a `FileErr` where no declared type is expected do not build, though both are members of `AppErr`: the compiler never makes a union
+-- case: alternatives that give a `ReplyErr` and a `FileErr` where no declared type is expected do not build, though both are members of `AppErr`: the compiler never makes a union
 -- source: FR-COMP-045 point 4, AC-3; ADR-0039 rule 3
--- expect-build-error: main.ridgun:18:78 in function 'main': the result: two types that must be one: FileErr and ChanErr
+-- expect-build-error: main.ridgun:18:78 in function 'main': the result: two types that must be one: FileErr and ReplyErr
 
 type NotFound = NotFound String
 type FileErr = NotFound
-type AppErr = ChanErr | FileErr
+type AppErr = ReplyErr | FileErr
 
-fn :: chan e => ChanErr
-      chan e =  Timeout
+fn :: wait e => ReplyErr
+      wait e =  Timeout
 
 fn :: file e => FileErr
       file e =  NotFound "y"
 
 fn :: main => ()
-      main =  echo ([True, False] map (b => b -> | True => chan e | False => file e))
+      main =  echo ([True, False] map (b => b -> | True => wait e | False => file e))

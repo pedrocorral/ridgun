@@ -129,16 +129,17 @@ fn :: fork tensor Solve Constraint Meta Fork Sym Type Shape => Solve
         | ForkLetters lr => letters tensor (meant s p True) p lr ts el sh
         | ForkName _ _ mx _ => meaning taken (meant s p True) mx
 
--- Of no tensor: the map of a list; the value as it is; a name, its meaning as no tensor.
+-- Of no tensor: the map of a list, whose operands no place told their types (`call wants`), so the
+-- choice relates them; the value as it is; a name, its meaning as no tensor.
 fn :: fork other Known Solve Constraint Meta Fork => Solve
       fork other kn s c p f =  f ->
-        | ForkMap mf => narrow kn s c p (mf_cands mf) (mf_argps mf) (mf_args mf) (mf_res mf) (one or many (mf_cands mf))
+        | ForkMap mf => narrow kn s c p (mf_cands mf) (mf_argps mf) (mf_args mf) (mf_res mf) FitMember
         | ForkLetters lr => equate (meant s p False) p (lr_res lr) (lr_had lr) AsResult
         | ForkName _ _ _ my => meaning taken (meant s p False) my
 
 -- The meaning kept: its constraints to solve, the places of its nodes, and what reading it said.
 fn :: meaning taken Solve Meant => Solve
-      meaning taken s m =  s with sv_woken = woken put (sv_woken s) (mt_rules m), sv_spans = (mt_spans m) fold (acc ps => meta put acc (first of pair ps) (second of pair ps)) (sv_spans s), sv_said = (sv_said s) :: ((mt_said m) filter (d => not (list contains (sv_said s) d)))
+      meaning taken s m =  s with sv_woken = woken put (sv_woken s) (mt_rules m), sv_sites = (mt_sites m) fold (acc ps => meta put acc (first of pair ps) (second of pair ps)) (sv_sites s), sv_said = (sv_said s) :: ((mt_said m) filter (d => not (list contains (sv_said s) d)))
 
 fn :: meant Solve Meta Bool => Solve
       meant s p tensor =  s with sv_meant = meta put (sv_meant s) p tensor, sv_picked = (sv_picked s) + 1
@@ -252,51 +253,79 @@ fn :: map chosen Solve Meta MapForm => Solve
 -- chosen. None: the constraint waits on the unknowns of the operands, so that what is said names
 -- their types; with none to wait on, said. Several: the constraint waits on the unknowns of the
 -- operands and the result; with none to wait on, said. An operand or a result that is an error
--- was said where it was made: the choice says nothing more, and gives an error.
+-- was said where it was made: the choice says nothing more, and gives an error. A call of one
+-- declaration that takes as many operands chooses nothing: it is of that declaration, and what does
+-- not fit is said once, where it stands, by the operand or by the result (`sole declaration`).
 fn :: narrow Known Solve Constraint Meta [Candidate] [Meta] [Type] Type Fit => Solve
       narrow kn s c p cs argps args res fit =
         | meta find (sv_chosen s) p != Nothing => s
         | list any ([res] :: args) (t => (find s t) == TError) => (free metas s res) fold (acc m => error bound acc m) s
-        | otherwise => (cs filter (x => fits kn s x args res fit)) ->
-          | [] => waits on operands kn s c p cs args res
-          | (one:[]) => listed elements kn (chosen as s p one argps args res fit) p one args res
-          | many => waits on s c ([res] :: args) (x => "several declarations of this name fit {texts of types x args}: {cands text x many}") p
+        | otherwise => (first fitting kn s cs args res fit) ->
+          | Nothing => (sole declaration cs (list len args)) ->
+            | Some one => chosen as s p one argps args res fit
+            | Nothing => waits on operands s c p cs args res
+          | Some (one, rest) and (first fitting kn s (other causes kn s one rest res fit) args res fit) == Nothing => listed elements kn (chosen as s p one argps args res fit) p one args res
+          | Some _ => waits on s c ([res] :: args) (x => "several declarations of this name fit {texts of types x args}: {cands text x (cs filter (y => fits kn x y args res fit))}") p
 
-fn :: waits on operands Known Solve Constraint Meta [Candidate] [Type] Type => Solve
-      waits on operands kn s c p cs args res =  (args fold (acc t => acc :: (free metas s t)) []) ->
-        | [] => none fits kn s p cs args res
+-- The declaration of a name that has one, a constructor in a pattern too, when it takes as many
+-- operands as are given: those are told their types where they stand (`FitWanted`, `one call wants`)
+-- or related by the choice (`relate operands`), so what does not fit is said there. Of a name of
+-- several no operand can say it, so the choice does (`none fits`).
+fn :: sole declaration [Candidate] Int => Maybe Candidate
+      sole declaration (one:[]) n =  (operand types one n) ->
+        | Some ts and (list len ts) == n => Some one
+        | Some _ => Nothing
+        | Nothing => Nothing
+      sole declaration _ _ =  Nothing
+
+-- The candidates that say something else than `one`. In a pattern, two constructors that hold the same
+-- member of two unions say one thing of a value of a type known: it is of that member, whichever of
+-- the unions brings it (FR-COMP-045 point 5), so they are one candidate. Of a type not known yet they
+-- are not: one may be of a union the type has no part in.
+fn :: other causes Known Solve Candidate [Candidate] Type Fit => [Candidate]
+      other causes kn s one rest res fit =
+        | fit == FitPattern and not (is meta s res) => rest filter (x => not (one member kn one x))
+        | otherwise => rest
+
+fn :: one member Known Candidate Candidate => Bool
+      one member kn a b =
+        told = signed_members (kn_signed kn)
+        (key map has told (sym number (cand_sym a))) and (key map has told (sym number (cand_sym b))) and ((cand_params a) map (t => type head t)) == ((cand_params b) map (t => type head t))
+
+-- The first of the candidates that fits, and those after it. Whether none, one or more than one fit
+-- is all a choice asks, so it stops at the second: a call tried before its operands are known, which
+-- every row fits, costs two tries and not one for each row. The whole list is made for the words of a
+-- diagnostic alone.
+fn :: first fitting Known Solve [Candidate] [Type] Type Fit => Maybe (Candidate, [Candidate])
+      first fitting _ _ [] _ _ _ =  Nothing
+      first fitting kn s (x:rest) args res fit =
+        | fits kn s x args res fit => Some (x, rest)
+        | otherwise => first fitting kn s rest args res fit
+
+fn :: waits on operands Solve Constraint Meta [Candidate] [Type] Type => Solve
+      waits on operands s c p cs args res =  (args fold (acc t => acc :: (free metas s t)) []) ->
+        | [] => none fits s p cs args res
         | ms => ms fold (acc m => wait on acc m c) s
 
 -- No declaration fits: said once, with the candidates and the types found; what the place gives is
 -- the type of an error, so nothing more is said of it.
-fn :: none fits Known Solve Meta [Candidate] [Type] Type => Solve
-      none fits kn s p cs args res =
+fn :: none fits Solve Meta [Candidate] [Type] Type => Solve
+      none fits s p cs args res =
         | rests on fault s args => errors through s res
-        | otherwise => errors through (said at s p "no declaration of this name {asked text s args res}; it may be {cands text s cs}{forms note kn s cs args}") res
+        | otherwise => errors through (said at s p "no declaration of this name {asked text s args res}; it may be {cands text s cs}{forms note s cs args}") res
 
 -- The note of the two forms of a lambda, when an operand of a function type meets a parameter of
 -- some candidate whose function takes one value where it takes several, or the other way; or what the
 -- registry says of the two built-in types that meet (`type notes`).
-fn :: forms note Known Solve [Candidate] [Type] => String
-      forms note kn s cs args =  (cs fold (acc c => acc :: (candidate notes kn s c args)) []) ->
+fn :: forms note Solve [Candidate] [Type] => String
+      forms note s cs args =  (cs fold (acc c => acc :: (candidate notes s c args)) []) ->
         | (n:_) => n
         | [] => ""
 
-fn :: candidate notes Known Solve Candidate [Type] => [String]
-      candidate notes kn s c args =  (operand types c (list len args)) ->
-        | Some ts => ((operand pairs args ts) map (at => (form note s (first of pair at) (second of pair at)) + (type note kn s (first of pair at) (second of pair at)))) filter (n => n != "")
+fn :: candidate notes Solve Candidate [Type] => [String]
+      candidate notes s c args =  (operand types c (list len args)) ->
+        | Some ts => ((operand pairs args ts) map (at => meeting note s (first of pair at) (second of pair at))) filter (n => n != "")
         | Nothing => []
-
--- What the registry says of a value of one built-in type given where one of another is asked.
-fn :: type note Known Solve Type Type => String
-      type note kn s given asked =  (find s given, find s asked) ->
-        | (TCon g _, TCon a _) => str join ((type notes) map (n => note between (kn_rows kn) g a n)) ""
-        | otherwise => ""
-
-fn :: note between Rows Sym Sym (String, String, String) => String
-      note between r g a (given, asked, words) =
-        | type of word r given == Some g and type of word r asked == Some a => "; {words}"
-        | otherwise => ""
 
 -- What a place asks of a declaration: the types it takes, when it takes some, and what it gives.
 fn :: asked text Solve [Type] Type => String
@@ -327,6 +356,7 @@ fn :: elements of Known Solve Constraint Meta Type Type => Solve
 
 fn :: fits Known Solve Candidate [Type] Type Fit => Bool
       fits kn s c args res fit =  (operand types c (list len args)) ->
+        | Some ts and list any (operand pairs args ts) (at => heads apart kn s (first of pair at) (second of pair at)) => False
         | Some ts and (list len ts) == (list len args) => (result fit kn s res (cand_result c) fit) ->
           | Some s1 => (operands fit kn s1 args ts) ->
             | Some s2 => sets fit s2 (cand_sets c)
@@ -334,6 +364,17 @@ fn :: fits Known Solve Candidate [Type] Type Fit => Bool
           | Nothing => False
         | Some _ => False
         | Nothing => False
+
+-- Whether no binding makes operand a one the parameter t takes: both have a head, the heads differ,
+-- and t is no union, whose members have heads of their own. It is asked of every operand before the
+-- first is joined: a head once known never changes, so a candidate it refuses would be refused by
+-- `operands fit`, after the tables of the solution were written for it (an operator on numbers has
+-- some forty rows, and the operands of a place fit one or two).
+fn :: heads apart Known Solve Type Type => Bool
+      heads apart kn s a t =
+        given = type head (find s a)
+        asked = type head (find s t)
+        given != NoHead and asked != NoHead and given != asked and not (is union kn s t)
 
 -- The result of a candidate is the node's; a pattern's may be of a member of the type matched.
 fn :: result fit Known Solve Type Type Fit => Maybe Solve
@@ -1460,9 +1501,9 @@ fn :: leftover Solve Known => Solve
       leftover s kn =
         s1 = (meta pairs (sv_waiting s)) fold (acc mc => waits left kn acc mc) s
         s2 = (held all s1) fold (acc c => held left acc c) (s1 with sv_held = no metas, sv_waiting = no metas)
-        sa = (meta pairs (sv_spans s2)) fold (acc ps => alone left acc ps) (whole types s2)
-        s3 = (meta pairs (sv_spans sa)) fold (acc ps => free at acc ps) sa
-        s4 = (meta pairs (sv_spans s3)) fold (acc ps => unheld at acc ps) s3
+        sa = (meta pairs (sv_sites s2)) fold (acc ps => alone left acc ps) (whole types s2)
+        s3 = (meta pairs (sv_sites sa)) fold (acc ps => free at acc ps) sa
+        s4 = (meta pairs (sv_sites s3)) fold (acc ps => unheld at acc ps) s3
         kept shapes kn ((meta pairs (sv_chosen s4)) fold (acc pc => unheld chosen acc pc) s4)
 
 -- What a chosen declaration's variable stands for, when nothing fixes it: a type of no value, or a
@@ -1480,8 +1521,8 @@ fn :: unheld in Solve Type => Solve
         s1 = (free metas s t) fold (acc m => left out acc m) (ranks untold s (free ranks s t))
         (free sizes s1 t) fold (acc m => run size acc m) s1
 
-fn :: unheld at Solve (Meta, Span) => Solve
-      unheld at s (p, _) =  unheld in s (TMeta p)
+fn :: unheld at Solve (Meta, Site) => Solve
+      unheld at s (_, st) =  unheld in s (si_type st)
 
 fn :: left out Solve Meta => Solve
       left out s m =  s with sv_binds = meta put (sv_binds s) m TLeftOut, sv_bound = (sv_bound s) + 1
@@ -1518,7 +1559,7 @@ fn :: fork left Known Solve Meta Fork => Solve
         | meta find (sv_chosen s) p != Nothing => s
         | meta find (sv_meant s) p != Nothing => s
         | otherwise => f ->
-          | ForkMap mf => open choice kn s p (mf_cands mf) (mf_args mf) (mf_res mf) (one or many (mf_cands mf))
+          | ForkMap mf => open choice kn s p (mf_cands mf) (mf_args mf) (mf_res mf) FitMember
           | ForkLetters lr => errors through (said at s p (fork unknown f)) (lr_res lr)
           | ForkName _ res _ _ => errors through (said at s p (fork unknown f)) res
 
@@ -1526,7 +1567,7 @@ fn :: open choice Known Solve Meta [Candidate] [Type] Type Fit => Solve
       open choice kn s p cs args res fit =
         | meta find (sv_chosen s) p != Nothing => s
         | rests on fault s ([res] :: args) => errors through s res
-        | (cs filter (x => fits kn s x args res fit)) == [] => none fits kn s p cs args res
+        | (cs filter (x => fits kn s x args res fit)) == [] => none fits s p cs args res
         | otherwise => undecided s p res args
 
 -- A place still open at the end: what it gives rests on a fault said before when what it takes
@@ -1539,7 +1580,7 @@ fn :: undecided Solve Meta Type [Type] => Solve
         | otherwise => s
 
 -- A variable of a type written alone that the body did not fix is that variable (ASSUMPTIONS A128).
-fn :: alone left Solve (Meta, Span) => Solve
+fn :: alone left Solve (Meta, Site) => Solve
       alone left s (OfAlone k, _) =  (find s (TMeta (OfAlone k))) ->
         | TMeta m => (bind s m (TVar k)) ->
           | Some s1 => s1
@@ -1555,8 +1596,8 @@ fn :: alone left Solve (Meta, Span) => Solve
       alone left s (Within _ _ _, _) =  s
       alone left s (OfLocal _, _) =  s
 
-fn :: free at Solve (Meta, Span) => Solve
-      free at s (p, _) =  (whole meta (resolved s (TMeta p))) ->
+fn :: free at Solve (Meta, Site) => Solve
+      free at s (p, st) =  (whole meta (resolved s (si_type st))) ->
         | [] => s
         | ms => ms fold (acc m => error bound acc m) (said at s p "the type of this is not determined: write it")
 

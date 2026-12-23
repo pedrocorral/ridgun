@@ -39,6 +39,7 @@ declare i64 @rg_str_data(i64)
 declare i64 @rg_slen(i64)
 declare i64 @rg_str_alloc(i64, i64)
 declare i64 @rg_str_cap(i64)
+declare i64 @rg_grown_size(i64, i64)
 declare void @rg_str_set_len(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_llen(i64)
@@ -576,7 +577,8 @@ inplace:
   ret i64 %a
 fresh:
   %tot = add i64 %la, %lb
-  %cap = shl i64 %tot, 1
+  %sz = call i64 @rg_grown_size(i64 %tot, i64 24)
+  %cap = sub i64 %sz, 24
   %o = call i64 @rg_str_alloc(i64 %tot, i64 %cap)
   %d = call i64 @rg_str_data(i64 %o)
   %da2 = call i64 @rg_str_data(i64 %a)
@@ -713,8 +715,8 @@ no:
 ; work costs nothing for it. Appending to a List held only here with room
 ; after its end writes in place; so does prepending to a List held only
 ; here with room before its start. A List held by others whose vector has the items of a just
-; before its start is that vector one step back (rg_is_put_back). Otherwise a new List with twice the
-; room: the room goes after the items when a is the longer side (an
+; before its start is that vector one step back (rg_is_put_back). Otherwise a new List with room to
+; grow (rg_grown_size): the room goes after the items when a is the longer side (an
 ; append), before them when b is (a prepend), so either accumulator
 ; (`acc :: [x]` or `[x] :: acc`) runs in amortised constant time.
 define i64 @rg_list_concat(i64 %a, i64 %b) {
@@ -776,9 +778,12 @@ prepend:
   ret i64 %b
 fresh:
   %tot = add i64 %la, %lb
-  %cap0 = shl i64 %tot, 1
-  %small = icmp slt i64 %cap0, 4
-  %cap = select i1 %small, i64 4, i64 %cap0
+  ; a list of one or two items is given the block of three: a list that starts is one that grows
+  %small = icmp slt i64 %tot, 3
+  %base = select i1 %small, i64 3, i64 %tot
+  %held = shl i64 %base, 3
+  %sz = call i64 @rg_grown_size(i64 %held, i64 0)
+  %cap = lshr i64 %sz, 3
   %pre = icmp slt i64 %la, %lb
   br i1 %pre, label %back, label %ahead
 ahead:

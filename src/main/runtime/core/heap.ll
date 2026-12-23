@@ -1476,6 +1476,22 @@ define i64 @rg_alloc_size(i64 %p) {
   ret i64 %u
 }
 
+; The bytes to ask for the block of a value that grows, whose content takes n bytes now after `head`
+; bytes of its own: the smallest block with room for half as much content again, whole. Every value
+; that grows (a text, a list, a buffer, a queue) asks here and has all the room of its block, so one
+; that grows item by item is copied a number of times that is constant for each item, and its block is
+; at most three times its content. The size of a block goes up by steps of up to twice, so a value that
+; asked for twice its content itself had a block of up to four times it.
+define i64 @rg_grown_size(i64 %n, i64 %head) {
+  %half = lshr i64 %n, 1
+  %more = add i64 %n, %half
+  %want = add i64 %more, %head
+  %c = call i64 @rg_class(i64 %want)
+  %size = call i64 @rg_block_size(i64 %c)
+  %u = sub i64 %size, 8
+  ret i64 %u
+}
+
 ; Copy (overlapping regions too) and fill, for any target (no libc). They
 ; are "no-builtins" so LLVM does not turn their loops into memcpy calls.
 define void @rg_copy(i64 %dst, i64 %src, i64 %n) #0 {

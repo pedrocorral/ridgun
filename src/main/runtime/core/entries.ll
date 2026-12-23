@@ -64,7 +64,7 @@ declare i1 @rg_bytes_of(i64, ptr, ptr)
 declare i64 @rg_queue_new()
 declare void @rg_queue_give(i64, i64)
 declare i64 @rg_queue_receive(i64)
-declare i64 @rg_queue_receive_ms(i64, i64)
+declare i64 @rg_reply_taken_within(i64, i64)
 declare i64 @rg_queue_try(i64)
 declare i64 @rg_char(i64)
 declare i64 @rg_clone(i64)
@@ -3196,12 +3196,9 @@ define i64 @rg_pra_queue_tried(i64 %q) {
   ret i64 %r
 }
 
-; receive from (p): the reply in its place p, waiting for it.
-define i64 @rg_receive_from(i64 %p) {
-  %r = call i64 @rg_queue_receive(i64 %p)
-  ret i64 %r
-}
-
+; reply taken (p, at): the reply in its place p, waiting for it; `at` is the place of the `receive` or
+; the `ask` in the source, which the program stops with when the reply will never come.
+; (Its entry is the function of agents.ll: it takes and gives values as they are.)
 ; try receive from (p): `Some` of the reply, `Nothing` when it is not in its place.
 define i64 @rg_try_receive_from(i64 %p) {
   %r = call i64 @rg_queue_try(i64 %p)
@@ -3209,10 +3206,10 @@ define i64 @rg_try_receive_from(i64 %p) {
 }
 
 ; receive from timeout (p, ms): `Ok` of the reply when it is in its place within ms milliseconds,
-; else `Err Timeout`.
+; `Err Stopped` as soon as the place is closed, `Err Timeout` when the time passes first.
 define i64 @rg_receive_from_timeout(i64 %p, i64 %msv) {
   %ms = call i64 @rg_int_of(i64 %msv)
-  %r = call i64 @rg_queue_receive_ms(i64 %p, i64 %ms)
+  %r = call i64 @rg_reply_taken_within(i64 %p, i64 %ms)
   ret i64 %r
 }
 

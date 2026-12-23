@@ -1,0 +1,18 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: two declarations of one `op ::` with the word `on` lack a variant that `expand type` adds: the one that lacks is said, and no other
+-- source: FR-COMP-005 point 3, ADR-0040
+-- expect-build-error: no clause takes the arguments '(Say _) _'
+
+type Order = Stop | Go Int
+expand type Order = Wait Int | Say String
+
+op :: carried Order on Int => String
+      carried Stop on place = "stop {place}"
+      carried (Go n) on place = "go {n + place}"
+
+op :: carried Order on Int => String
+      carried (Wait n) on place = "wait {n + place}"
+
+fn :: main => ()
+      main =  echo (carried (Wait 6) on 3)

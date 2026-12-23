@@ -5,6 +5,7 @@ level: functional
 covers: [FR-VM-004]
 status: automated
 automated_in:
+  - tests/cases/runtime/the_block_of_a_value_that_grows_is_at_most_three_times_its_content.ridgun
   - tests/cases/parallel/four_agents_make_and_drop_texts_of_mixed_lengths.ridgun
   - tests/runtime/run-memory-of-texts.sh
   - tests/cases/perf/a_million_lists_of_two_numbers_kept.ridgun

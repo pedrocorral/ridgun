@@ -1,0 +1,12 @@
+-- @tests TS-COMP-045
+-- aspect: errors
+-- case: the language has no channel, and no type `ChanErr`: a signature that names it stops the build; the error of a reply is `ReplyErr`
+-- source: FR-COMP-009 point 3, AC-16; FR-COMP-045 point 8
+-- expect-build-error: main.ridgun:7:23 in type 'ChanErr': no type 'ChanErr' in the scope of this file
+
+fn :: said Result Int ChanErr => String
+      said (Ok n) =  "{n}"
+      said (Err _) =  "late"
+
+fn :: main => ()
+      main =  echo "built"

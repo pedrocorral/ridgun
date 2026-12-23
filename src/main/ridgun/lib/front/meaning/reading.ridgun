@@ -144,6 +144,11 @@ fn :: spans of [NExpr] Span => Span
       spans of [] at =  at
       spans of (v:vs) _ =  place from (nx_at v) to (nx_at (list last or vs v))
 
+-- What a call takes in the source, from its head, whose span is given, to its last operand.
+fn :: spans from Span [NExpr] => Span
+      spans from head [] =  head
+      spans from head (v:vs) =  place from head to (nx_at (list last or vs v))
+
 -- A template as the diagnostics write it.
 fn :: end named TrieEnd Trie Env => String
       end named e t env =  str join ((seen ends t e) map (p => sym template (env_rows env) (placed_sym p))) " / "

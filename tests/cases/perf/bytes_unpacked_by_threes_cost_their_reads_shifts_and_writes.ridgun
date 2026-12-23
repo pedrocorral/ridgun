@@ -1,0 +1,42 @@
+-- @tests TS-COMP-047
+-- aspect: speed
+-- case: three bytes made of four characters at each step of a round that goes by four over a text of four million, in the time of the yardstick plus 30 ms. Up to 1.1.68.171 each operation of the step asked whether its operands were words, and each read and write its bound: 115 instructions a byte
+-- source: FR-COMP-047 points 1 and 2; FINDINGS E648
+-- yardstick: twenty-four turns, for each step, of a round that adds the bits of its counter to a sum
+-- expect-output:
+--   bytes: ok
+
+fn :: unpacked Tensor[U8 * n] Int Tensor[U8 * m] Int Int => Tensor[U8 * n]
+      unpacked into k t i end =
+        | i >= end => into
+        | otherwise =>
+          a = t_(i) - 48
+          b = t_(i + 1) - 48
+          c = t_(i + 2) - 48
+          d = t_(i + 3) - 48
+          into_(k) = (a shl 2) or (b shr 4)
+          into_(k + 1) = ((b and 15) shl 4) or (c shr 2)
+          into_(k + 2) = ((c and 3) shl 6) or d
+          unpacked into (k + 3) t (i + 4) end
+
+fn :: doubled Int String => String
+      doubled 0 s =  s
+      doubled n s =  doubled (n - 1) (s + s)
+
+fn :: mixed Int Int => Int
+      mixed n acc =
+        | n == 0 => acc
+        | otherwise => mixed (n - 1) ((acc xor n) + (n and 7))
+
+fn :: main => ()
+      main =
+        text = tensor from str (doubled 19 "1;3Q8E5G")
+        into = Tensor[U8 * 3145728]
+        t0 = sys time ns
+        done = unpacked into 0 text 0 4194304
+        t1 = sys time ns
+        x = mixed 25165824 0
+        t2 = sys time ns
+        echo "measure: {t1 - t0} ns, yardstick {t2 - t1} ns, bound {(t2 - t1) + 30000000} ns ({done_(3145727)}, {x})"
+        | (t1 - t0) <= (t2 - t1) + 30000000 => echo "bytes: ok"
+        | otherwise => echo "bytes: too slow"

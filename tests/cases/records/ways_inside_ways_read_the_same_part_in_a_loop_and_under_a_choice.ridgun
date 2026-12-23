@@ -22,7 +22,7 @@ fn :: grown Shape Int => Shape
         | Dot a => Dot (a + 1)
         | Box a b => Box b a
 
-fn :: turned (Int, Int) Int => (Int, Int)
+fn :: turned (Int, Int) Int => Int Int
       turned ab k =  ab ->
         | (a, b) and a < k => (b, a + k)
         | otherwise => ab

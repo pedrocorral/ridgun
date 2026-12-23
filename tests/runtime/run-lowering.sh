@@ -92,14 +92,14 @@ fn :: main => ()
         echo (area (Square 2.0)) (sign 5) (last 4)
 PYEND
 shows "clauses are one decision tree whose arms are joins" "$tmp/shapes.ridgun" \
-  'switch l0 \(Circle => \(let l0\.c[0-9]+\.0: counted = part 0 tested l0; jump arm[0-9]+\.0 \[l0\.c[0-9]+\.0\]\) Square => ' \
+  'switch l0 \(Circle => \(let l0\.c[0-9]+\.0: real = part 0 tested l0; jump arm[0-9]+\.0 \[l0\.c[0-9]+\.0\]\) Square => ' \
   'Dot => \(jump arm[0-9]+\.2 \[\]\)\)'
 shows "a guard that fails goes on to the line below" "$tmp/shapes.ridgun" \
-  'switch n[0-9]+ \(true => \(jump arm[0-9]+\.0 \[\]\) else => \(let n[0-9]+: bool = prim[0-9]+ \[l[0-9]+ 0\]; switch'
-shows "a call in the last place is a tail call" "$tmp/shapes.ridgun" 'tail pick _ _ \[l1 n[0-9]+\]'
+  'switch n[0-9]+ \(true => \(jump arm[0-9]+\.0 \[\]\) else => \(let n[0-9]+: bool = prim Int_Int_== \[l[0-9]+ 0\]; switch'
+shows "a call in the last place is a tail call" "$tmp/shapes.ridgun" 'tail pick _ _ \[l1 true\]'
 shows "context: a mut local set in the arms reaches the code after the choice" "$tmp/shapes.ridgun" \
-  'join exit[0-9]+\(n[0-9]+: unit j[0-9]+\.l[0-9]+: int\) = \(let n[0-9]+: int = prim[0-9]+ \[j[0-9]+\.l[0-9]+ 2\]' \
-  'jump exit[0-9]+ \[n[0-9]+ n[0-9]+\]'
+  'join exit[0-9]+\(j[0-9]+\.l[0-9]+: int\) = \(let n[0-9]+: int = prim Int_Int_\* \[j[0-9]+\.l[0-9]+ 2\]' \
+  'jump exit[0-9]+ \[n[0-9]+\]'
 shows "context: a call that is not the last is bound" "$tmp/shapes.ridgun" 'let n[0-9]+: int = call sign _ \[5\]'
 shows "a call whose value is given back at once is a tail call" tests/cases/names/pipe_into_local_vs_record_field_and_unary_fn.ridgun \
   '^fn run local target _ \(l0: int\) int = join arm0\.0\(l1: int\) = \(tail bump _ \[l1\]\)' '!= call [^;]*; ret '
@@ -132,7 +132,7 @@ fn :: main => ()
         echo (a + b)
 PYEND
 shows "a lambda takes the locals it reads first" "$tmp/lambda.ridgun" \
-  'closure main/lambda[0-9]+ \[10\]' '^fn main/lambda[0-9]+ \(l0: int l1: int\) int = let n[0-9]+: int = prim[0-9]+ (takes [0-9]+ )?\[l1 l0\]; ret n[0-9]+$'
+  'closure main/lambda[0-9]+ \[10\]' '^fn main/lambda[0-9]+ \(l0: int l1: int\) int = let n[0-9]+: int = prim Int_Int_\+ (takes [0-9]+ )?\[l1 l0\]; ret n[0-9]+$'
 shows "a pattern of a Let takes the value apart before the rest" "$tmp/lambda.ridgun" \
   'join bind[0-9]+\(l[0-9]+: int l[0-9]+: int\) = .* in let n[0-9]+\.0: int = part 0 tuple n[0-9]+; let n[0-9]+\.1: int = part 1 tuple n[0-9]+; jump bind[0-9]+'
 shows "a record made again keeps its parts in the order of its fields and expansions" tests/cases/adts/expand_record.ridgun \
@@ -146,8 +146,8 @@ shows "a function value given more arguments than its type has is applied to its
   'let s[0-9]+\.1: counted = call value n[0-9]+ \[3\]; let n[0-9]+: int = call value s[0-9]+\.1 \[4\]' \
   'let n[0-9]+: int = call value n[0-9]+ \[\]' '!call value n[0-9]+ \[3 4\]'
 shows "an idem function has its wrapper, an arch function a unit for its variant, which takes and gives its group as lanes (A189)" tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun \
-  '^fn squares \(\) counted = let s[0-9]+\.0: bool = call entry158 \[[0-9]+\]; switch s[0-9]+\.0 \(true => \(tail entry160 \[\]\)' \
-  'call squares/code \[\]; tail entry159 \[s[0-9]+\.2 [0-9]+\]' '^fn squares/code \(\) counted = ' '^fn twice _/variant0 \(in\(l0\): lanes 4 u32\) lanes 4 u32 = '
+  '^fn squares \(\) counted = let s[0-9]+\.1: counted = closure squares/code \[\]; let s[0-9]+\.0: bool = call entry158 \[s[0-9]+\.1\]; switch s[0-9]+\.0 \(true => \(tail entry160 \[\]\)' \
+  'call squares/code \[\]; tail entry159 \[s[0-9]+\.2\]' '^fn squares/code \(\) counted = ' '^fn twice _/variant0 \(in\(l0\): lanes 4 u32\) lanes 4 u32 = '
 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"

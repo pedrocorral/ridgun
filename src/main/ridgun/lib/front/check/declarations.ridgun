@@ -4,7 +4,7 @@
 -- signature of one symbol and nothing else. The rules of a union (FR-COMP-045 point 1 and point 6,
 -- ADR-0039 rules 1 and 6): a union has no type parameter; a member is a type with none; a union
 -- does not hold itself through its members; two constructors a value of the union may be in do not
--- share a name and a number of fields. The rule of an opaque type (FR-COMP-025): its constructors,
+-- share a name and a number of fields; a member is a type whose values something tells. The rule of an opaque type (FR-COMP-025): its constructors,
 -- its fields, `with` on it and `expand type` of it belong to the module that declares it. A function
 -- declared with its signature has a clause.
 -- @implements FR-COMP-045
@@ -18,20 +18,22 @@ import common.span
 import common.map
 import common.diag
 import common.compose
+import common.repr
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
 import front.meaning.sigs
 import front.check.typed
+import front.check.matrix
 
 -- What the rules read: the rows, the signatures, the members of each union by its symbol with the
 -- type each holds, and the name of a symbol.
-type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_ctors: KeyMap Int [Int], un_name: (Sym => String)
+type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_ctors: KeyMap Int [Int], un_catalog: Catalog, un_name: (Sym => String)
 
 -- The faults of every declaration of the program.
-fn :: declaration rules Rows Signed (Sym => String) => [Diag]
-      declaration rules r sd name =
-        u = Unions r sd (members by union sd) (ctors by type r sd) name
+fn :: declaration rules Rows Signed Catalog (Sym => String) => [Diag]
+      declaration rules r sd cat name =
+        u = Unions r sd (members by union sd) (ctors by type r sd) cat name
         (key map pairs (un_members u)) fold (acc km => acc :: (union faults u km)) []
 
 -- The constructors of each type, in the order of their numbers: read once, so that a rule of one
@@ -58,7 +60,7 @@ fn :: member put Signed (KeyMap Int [(Int, Type)]) (Int, Bool) => KeyMap Int [(I
 
 -- ── The rules of one union ──
 fn :: union faults Unions (Int, [(Int, Type)]) => [Diag]
-      union faults u (t, ms) =  (union params u t) :: (members with params u t ms) :: (holds itself u t) :: (constructors shared u t)
+      union faults u (t, ms) =  (union params u t) :: (members with params u t ms) :: (holds itself u t) :: (constructors shared u t) :: (members untold u t)
 
 fn :: said at Unions Int String => Diag
       said at u t text =  error at ErrType (decl place (un_rows u) (Sym t)) "type '{(un_name u) (Sym t)}'" text
@@ -154,6 +156,15 @@ fn :: fields of Unions Int => Int
         | Some g => list len (sig_params (sign_sig g))
         | Nothing => 0
 
+-- A member of a type with no constructor of the program that no test tells (a type of the
+-- runtime; `U8` out of a tensor is `Int`, which one test tells): a value of it could not be told from those of another member. A union with one head
+-- only tells nothing, so it may hold one.
+fn :: members untold Unions Int => [Diag]
+      members untold u t =
+        hs = leaves (un_catalog u) t
+        | list len hs < 2 => []
+        | otherwise => (hs filter (h => (kind of heads (un_catalog u) [first of pair h]) == KindUntold)) map (h => said at u t "the union '{(un_name u) (Sym t)}' has the member '{(un_name u) (first of pair h)}', a type whose values nothing tells from those of its other members: give it a constructor of its own that holds it")
+
 -- ── A signature with no clause ──
 -- A function the program declares with its signature and no clause below it: its match has no arm.
 fn :: clauseless rules Rows (Sym => String) [TFn] => [Diag]
@@ -200,9 +211,9 @@ fn :: clauseless Rows (Sym => String) TFn => [Diag]
 -- ── Opaque types ──
 -- A constructor or a field of an opaque type, used by a function of another module; an `expand
 -- type` of it declared in another module.
-fn :: opaque rules Rows Signed (Sym => String) [TFn] => [Diag]
-      opaque rules r sd name fs =
-        u = Unions r sd MapEmpty MapEmpty name
+fn :: opaque rules Rows Signed Catalog (Sym => String) [TFn] => [Diag]
+      opaque rules r sd cat name fs =
+        u = Unions r sd MapEmpty MapEmpty cat name
         (expanded outside u) :: (fs fold (acc f => acc :: (t sites (tfn_body f) (e => opaque use u f e)) :: (pat sites u f)) [])
 
 fn :: expanded outside Unions => [Diag]

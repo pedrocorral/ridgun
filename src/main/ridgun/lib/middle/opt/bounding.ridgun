@@ -1,24 +1,30 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/bounding.ridgun
 -- `bounded rounds` (16 R19): what the count of a round bounds is asked once, before the round. A
--- round whose count is known at its entry (a counter that goes by one to a stop its test asks, as a
+-- round whose count is known at its entry (a counter that goes by a number written to a stop its test asks, as a
 -- turn reads it, `count left`, in every call of the round its body has; a state may go round beside
 -- it), and some of whose steps can stop, or leave the word for a big
--- number, only by a parameter that moves by one, asks the condition of each such step once, at the
+-- number, only by a parameter that moves so, asks the condition of each such step once, at the
 -- first and at the last value the parameter takes, as truth values that never stop. The function
 -- becomes that entry: when every condition holds it runs the bounded copy (`BoundedOf`), whose
 -- `known` says what the entry asked; else the checked copy (`CheckedOf`), the round as it is, which
 -- stops, or goes on with big numbers, at the round where it does today. The layout and the back end
 -- write no test of a step that `known` says passes.
--- The steps (16 R19): the parameter, moved by one, a word (`StaysWord`); a place at the parameter on
--- an axis of a tensor that stays (`PlaceInside`); its sum or difference with a word that stays
--- (`SumStaysWord`). A step whose condition reads the data of the row stays a step that can stop; a
+-- The steps (16 R19): the parameter, and each number beside it, a word (`StaysWord`); a place at the
+-- parameter, or beside it, on an axis of a tensor that stays (`PlaceInside`); its sum or difference
+-- with a word that stays (`SumStaysWord`).
+-- R19 is written of a parameter that moves by one and of a place at it. What it rests on is that the
+-- first and the last value of the parameter are its extremes, which holds of one that moves by any
+-- number written; and a place some numbers beside it is inside when those extremes, moved so, are. So a
+-- walk by three or four (the bytes of a text, the words of a block) is bounded by the one rule
+-- (ASSUMPTIONS A206). A step whose condition reads the data of the row stays a step that can stop; a
 -- round with no count, or with no such step, is not copied.
 -- @implements FR-COMP-047
 -- ============================================================
 
 module :: bounding
 
+import common.map
 import common.compose
 import common.builtins
 import common.repr
@@ -66,7 +72,7 @@ fn :: round copy MName [Fact] MFn => MFn
 
 -- The round as a turn reads it (statements, a test, one arm that calls the round), the rounds left a
 -- count, and a fact to ask. The arm may choose again, and call the round at the end of each choice: the
--- counter is a number every one of those calls moves by one. Each parameter is the same, a number that
+-- counter is a number every one of those calls moves by the same. Each parameter is the same, a number that
 -- moves, or a state the body replaces (06, `recursion shape`): a state has no step and no fact, as R19
 -- bounds a round by its counter whatever else goes round in it.
 fn :: bounds found MFn => Maybe Bounds
@@ -76,7 +82,7 @@ fn :: bounds found MFn => Maybe Bounds
             made = m sites go (b => line at b)
             moved = (with places (mfn_params f)) map (jq => (place item jq, (m sites go (b => round called (mfn_name f) b)) map (xs => step at param (before :: made) jq xs)))
             (count left f (RoundParts before t cases made) (steps given moved (ks => step of all ks))) ->
-              | Some left => Some (Bounds (steps given moved (ks => step within ks)) left (facts of f (steps given moved (ks => step within ks)) made))
+              | Some left => Some (Bounds (steps given moved (ks => step within ks)) left (facts of f (steps given moved (ks => step within ks)) made (every round before go)))
               | Nothing => Nothing
           | Nothing => Nothing
         | otherwise => Nothing
@@ -109,46 +115,68 @@ fn :: step of all [Maybe RowStep] => Maybe RowStep
         | otherwise => Nothing
 
 -- The step of the calls that move it, the others giving it back the same: it then takes values
--- between its first and that moved by one in every round, which is what a fact asks of it.
+-- between its first and that moved by the step in every round, which is what a fact asks of it.
 fn :: step within [Maybe RowStep] => Maybe RowStep
       step within ks =  (list any ks (k => k == Nothing), ks filter (k => k != (Some StaysSame))) ->
         | (True, _) => Nothing
         | (False, []) => Some StaysSame
         | (False, ms) => step of all ms
 
+-- The statements every round runs, each with whether the last one, which does not call the round, runs
+-- it too: those before the test, and those the arm that calls the round starts with.
+fn :: every round [TurnLine] MBody => [(TurnLine, Bool)]
+      every round before go =  (before map (l => (l, True))) :: ((first of pair (lines before go [])) map (l => (l, False)))
+
 -- The facts of a round: each number that moves stays a word; then, for each statement of the
 -- body, a place at such a number on an axis of a tensor that stays, and its sum or difference with a
--- word that stays. A fact asked by several steps is asked once, up to the count when one of them runs
+-- word that stays; then the places beside such a number that every round reads or writes. A place
+-- beside it that only some rounds reach has as a rule a test of its own before it (the next item, if
+-- there is one): asked at the last value it fails, and the round would keep every test for one that
+-- never stops it. A fact asked by several steps is asked once, up to the count when one of them runs
 -- in the last round.
-fn :: facts of MFn [((MPlace, MType), RowStep)] [TurnLine] => [Fact]
-      facts of f ps made =
-        moving = (ps filter (qs => moves by one (second of pair qs))) map (qs => place of held (first of pair qs))
+fn :: facts of MFn [((MPlace, MType), RowStep)] [TurnLine] [(TurnLine, Bool)] => [Fact]
+      facts of f ps made always =
+        moving = (ps filter (qs => is moved (second of pair qs))) map (qs => place of held (first of pair qs))
+        near = numbers beside moving (mfn_body f)
         staying = (ps filter (qs => (second of pair qs) == StaysSame)) map (qs => first of pair qs)
         inner = places added places none (made map (l => line_place l))
         ends = moving map (q => Fact (StaysWord q) True)
-        spotted = m sites (mfn_body f) (b => step facts moving staying inner b)
-        (list reverse ((ends :: spotted) fold (acc x => fact merged acc x) []))
+        spotted = (m sites (mfn_body f) (b => step facts near staying inner b)) filter (x => at the number (fact_known x))
+        besides = flat (always map (lb => (rhs facts near staying (line_rhs (first of pair lb))) map (k => Fact k (second of pair lb))))
+        (list reverse ((ends :: spotted :: besides) fold (acc x => fact merged acc x) []))
 
-fn :: moves by one RowStep => Bool
-      moves by one s =  s ->
-        | MovesByOne _ _ => True
+fn :: is moved RowStep => Bool
+      is moved s =  s ->
+        | MovesBy _ _ _ => True
         | StaysSame => False
+
+-- Whether a fact is of the number itself, not of one beside it.
+fn :: at the number Known => Bool
+      at the number k =  k ->
+        | PlaceInside _ c _ _ => c == 0
+        | StaysWord _ => True
+        | SumStaysWord _ _ => True
 
 -- The facts one statement asks, each marked as running in the last round unless the arm that calls
 -- the round has it.
-fn :: step facts [MPlace] [(MPlace, MType)] Places MBody => [Fact]
-      step facts moving staying inner b =  b ->
-        | Let q _ r _ => (rhs facts moving staying r) map (k => Fact k (not (places has inner q)))
+fn :: step facts (KeyMap Int [(MPlace, (MPlace, Int))]) [(MPlace, MType)] Places MBody => [Fact]
+      step facts near staying inner b =  b ->
+        | Let q _ r _ => (rhs facts near staying r) map (k => Fact k (not (places has inner q)))
         | otherwise => []
 
-fn :: rhs facts [MPlace] [(MPlace, MType)] MRhs => [Known]
-      rhs facts moving staying r =  r ->
-        | TensorRead _ (Var t) axes and is staying staying t => flat ((with places axes) map (ja => axis fact moving t ja))
-        | TensorWrite _ (Var t) axes _ and is staying staying t => flat ((with places axes) map (ja => axis fact moving t ja))
-        | OnLanes LanesRead ((Var t):(Var q):_) and is staying staying t and list contains moving q => [PlaceInside q t 0]
-        | OnLanes LanesWritten ((Var t):(Var q):_) and is staying staying t and list contains moving q => [PlaceInside q t 0]
-        | Prim (RowOp k _) ((Var a):(Var b):[]) => sum facts moving staying (row scalar k) a b
+-- The facts a right side asks, by the numbers beside those that move (`numbers beside`).
+fn :: rhs facts (KeyMap Int [(MPlace, (MPlace, Int))]) [(MPlace, MType)] MRhs => [Known]
+      rhs facts near staying r =  r ->
+        | TensorRead _ (Var t) axes and is staying staying t => flat ((with places (axes_said axes)) map (ja => axis fact near t ja))
+        | TensorWrite _ (Var t) axes _ and is staying staying t => flat ((with places (axes_said axes)) map (ja => axis fact near t ja))
+        | OnLanes LanesRead ((Var t):(Var q):_) and is staying staying t => place fact near t q 0
+        | OnLanes LanesWritten ((Var t):(Var q):_) and is staying staying t => place fact near t q 0
+        | Prim (RowOp k _) ((Var a):(Var b):[]) => sum facts staying (row scalar k) a (number itself near a) b (number itself near b)
         | otherwise => []
+
+-- Whether a place is one of the numbers that move, itself.
+fn :: number itself (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace => Bool
+      number itself near q =  (found at place near q) == (Some (q, 0))
 
 fn :: is staying [(MPlace, MType)] MPlace => Bool
       is staying staying t =  list any staying (qt => (place of held qt) == t)
@@ -156,16 +184,21 @@ fn :: is staying [(MPlace, MType)] MPlace => Bool
 fn :: word staying [(MPlace, MType)] MPlace => Bool
       word staying staying s =  list any staying (qt => (place of held qt) == s and (second of pair qt) == WordInt)
 
--- A place at a number that moves by one on axis j of tensor t.
-fn :: axis fact [MPlace] MPlace (Int, MAxis) => [Known]
-      axis fact moving t ja =  (second of pair ja) ->
-        | AtIndex (Var q) and list contains moving q => [PlaceInside q t (first of pair ja)]
+-- A place at a number that moves, or beside one, on axis j of tensor t.
+fn :: axis fact (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace (Int, MAxis) => [Known]
+      axis fact near t ja =  (second of pair ja) ->
+        | AtIndex (Var q) _ => place fact near t q (first of pair ja)
         | otherwise => []
 
--- A sum of a number that moves by one and a word that stays, either way round; its difference, the
+fn :: place fact (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace MPlace Int => [Known]
+      place fact near t q j =  (found at place near q) ->
+        | Some (p, c) => [PlaceInside p c t j]
+        | Nothing => []
+
+-- A sum of a number that moves and a word that stays, either way round; its difference, the
 -- number first (the word less the number may be one past the words).
-fn :: sum facts [MPlace] [(MPlace, MType)] (Maybe ScalarOp) MPlace MPlace => [Known]
-      sum facts moving staying o a b =  (o, list contains moving a, list contains moving b) ->
+fn :: sum facts [(MPlace, MType)] (Maybe ScalarOp) MPlace Bool MPlace Bool => [Known]
+      sum facts staying o a amoves b bmoves =  (o, amoves, bmoves) ->
         | (Some SAdd, True, False) and word staying staying b => [SumStaysWord a b]
         | (Some SAdd, False, True) and word staying staying a => [SumStaysWord b a]
         | (Some SSub, True, False) and word staying staying b => [SumStaysWord a b]
@@ -187,7 +220,7 @@ fn :: last joined Fact Fact => Fact
 -- The entry: the rounds left, asked not below 0 (else the first and the last value of a number would
 -- change places), then each fact at the first and the last value of its number, in order; each test
 -- leads on when it holds, and to the checked copy when it does not; past them all, the bounded copy.
--- Places from the free site of the round: three for the count, then sixteen for each fact.
+-- Places from the free site of the round: four for the count, then sixteen for each fact.
 fn :: entry asked MFn Bounds => MFn
       entry asked f bd =
         s = free site f
@@ -195,16 +228,22 @@ fn :: entry asked MFn Bounds => MFn
         fallback = InlinedLabel s (ExitOf 0)
         root = left_place (bd_left bd)
         n = Inlined (s + 1) root
-        asks = (order asked (bd_left bd) root (s + 2) OrderGe (Var n) (Num 0)) :: flat ((with places (bd_facts bd)) map (jx => fact asks bd n root (s + 3 + (16 * (first of pair jx))) (second of pair jx)))
+        asks = (order asked (bd_left bd) root (s + 2) OrderGe (Var n) (Num 0)) :: flat ((with places (bd_facts bd)) map (jx => fact asks bd n root (s + 4 + (16 * (first of pair jx))) (second of pair jx)))
         sure = TailCall (Declared (BoundedOf (mfn_name f))) args
         chained = (list reverse asks) fold (acc a => lines body (ask_lines a) (Switch (ask_holds a) [MCase (OnBool True) acc] (Some (Jump fallback [])))) sure
-        f with mfn_body = Join fallback [] (TailCall (Declared (CheckedOf (mfn_name f))) args) (lines body (rows counted (bd_left bd) (Inlined s root) n) chained)
+        f with mfn_body = Join fallback [] (TailCall (Declared (CheckedOf (mfn_name f))) args) (lines body (rows counted (bd_left bd) (Inlined s root) (Inlined (s + 3) root) n) chained)
 
--- The rounds left into place n (d its own): the number less the value it goes to, and the slack of
--- the comparison (one when it holds at the value itself).
-fn :: rows counted RowsLeft MPlace MPlace => [TurnLine]
-      rows counted left d n =  (row carrying SSub, row carrying SAdd) ->
-        | (Some sub, Some add) => [TurnLine d WordInt (Prim (RowOp sub (left_takes left)) [left_from left, left_less left]), TurnLine n WordInt (Prim (RowOp add (left_takes left)) [Var d, Num (left_slack left)])]
+-- The rounds left into place n (d and e its own): the way from the number to the value it goes to, with
+-- the slack of the comparison (one when it holds at the value itself), in steps of the number, a part
+-- of a step being one.
+fn :: rows counted RowsLeft MPlace MPlace MPlace => [TurnLine]
+      rows counted left d e n =  (row carrying SSub, row carrying SAdd, row carrying SDiv) ->
+        | (Some sub, Some add, Some div) =>
+          way = TurnLine d WordInt (Prim (RowOp sub (left_takes left)) [left_from left, left_less left])
+          rounded = (q => TurnLine q WordInt (Prim (RowOp add (left_takes left)) [Var d, Num ((left_slack left) + (left_step left) - 1)]))
+          (left_step left) ->
+            | 1 => [way, rounded n]
+            | otherwise => [way, rounded e, TurnLine n WordInt (Prim (RowOp div (left_takes left)) [Var e, Num (left_step left)])]
         | otherwise => []
 
 -- The asks of one fact, from site s: the last value of its number (`number ends`, sites s and s + 1),
@@ -213,15 +252,25 @@ fn :: fact asks Bounds MPlace MPlace Int Fact => [TurnAsk]
       fact asks bd n root s x =  (number ends bd n root s (known place (fact_known x)) (fact_last x)) ->
         | (ls, lo, hi, cs) => lines first ls (condition asks (bd_left bd) root (s + 2) (fact_known x) lo hi cs)
 
--- The condition of a fact at the lowest and the highest value of its number: both words one away from
--- the ends of the words (so the number moved by one either way, in any round, is a word); both inside
--- the size of the axis; the sum and the difference of each with the word, words. Sites from s: four,
--- three, twelve.
+-- The condition of a fact at the lowest and the highest value of its number: both words as far from
+-- the ends of the words as a number beside one may be (`word margin`); both, moved as the place is,
+-- inside the size of the axis; the sum and the difference of each with the word, words. Sites from s:
+-- four, four, twelve.
 fn :: condition asks RowsLeft MPlace Int Known MAtom MAtom [CallTake] => [TurnAsk]
       condition asks left root s k lo hi cs =  k ->
-        | StaysWord _ => (word asks left root s 1 lo) :: (word asks left root (s + 2) 1 hi)
-        | PlaceInside _ t j => lines first [TurnLine (Inlined s root) WordInt (Shape (AxisSize j) (Var t))] ((order asked left root (s + 1) OrderGe lo (Num 0)) :: (order asked left root (s + 2) OrderLt hi (Var (Inlined s root))))
+        | StaysWord _ => (word asks left root s word margin lo) :: (word asks left root (s + 2) word margin hi)
+        | PlaceInside _ c t j =>
+          size = TurnLine (Inlined s root) WordInt (Shape (AxisSize j) (Var t))
+          last, high = number changed SAdd cs hi c 0 (Inlined (s + 3) root)
+          lines first ([size] :: last) ((order asked left root (s + 1) OrderGe lo (Num (0 - c))) :: (order asked left root (s + 2) OrderLt high (Var (Inlined s root))))
         | SumStaysWord _ w => (summed asks left root s SAdd lo hi w cs) :: (summed asks left root (s + 6) SSub lo hi w cs)
+
+-- Operation o of a number and one written, at place q, and the atom that has it: the number itself, with
+-- no statement, where the one written changes nothing (`none`: 0 of a sum, 1 of a product).
+fn :: number changed ScalarOp [CallTake] MAtom Int Int MPlace => [TurnLine] MAtom
+      number changed o cs a c none q =  (c == none, row carrying o) ->
+        | (False, Some r) => ([TurnLine q WordInt (Prim (RowOp r cs) [a, Num c])], Var q)
+        | otherwise => ([], a)
 
 -- Statements before the first ask; none when there is no ask, as nothing then reads them.
 fn :: lines first [TurnLine] [TurnAsk] => [TurnAsk]
@@ -231,16 +280,17 @@ fn :: lines first [TurnLine] [TurnAsk] => [TurnAsk]
 
 -- The statements of the last value of number q, and its lowest and its highest value, with how its
 -- row takes its operands: q moved by its step times the rounds left (one less when no step of the
--- fact runs in the last round), at sites s and s + 1.
+-- fact runs in the last round), at sites s, s + 1 and s + 14.
 fn :: number ends Bounds MPlace MPlace Int MPlace Bool => [TurnLine] MAtom MAtom [CallTake]
       number ends bd n root s q final =  ((bd_steps bd) filter (qs => (place of held (first of pair qs)) == q)) ->
-        | ((_, MovesByOne k cs):_) =>
+        | ((_, MovesBy k cs pace):_) =>
           e = Inlined s root
           z = Inlined (s + 1) root
           span = (final, row carrying SSub) ->
             | (False, Some sub) => [TurnLine e WordInt (Prim (RowOp sub cs) [Var n, Num 1])]
             | otherwise => [TurnLine e WordInt (Use (Var n))]
-          got = span :: [TurnLine z WordInt (Prim (RowOp k cs) [Var q, Var e])]
+          way, far = number changed SMul cs (Var e) pace 1 (Inlined (s + 14) root)
+          got = span :: way :: [TurnLine z WordInt (Prim (RowOp k cs) [Var q, far])]
           (row scalar k) ->
             | Some SAdd => (got, Var q, Var z, cs)
             | otherwise => (got, Var z, Var q, cs)

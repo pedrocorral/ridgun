@@ -2,7 +2,7 @@
 -- aspect: errors, neighbours
 -- case: a send to a sink agent gives `()`: `receive from` it does not build
 -- source: FR-COMP-009 points 3 and 7
--- expect-build-error: no declaration of this name takes ()
+-- expect-build-error: main.ridgun:14:28 in function 'main': the value given: two types that must be one: () and Reply _
 
 fn :: shown Int => ()
       shown n =  echo n

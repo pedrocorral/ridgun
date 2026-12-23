@@ -82,13 +82,21 @@ fn :: held for ask PlaceKind => PlaceKind
         | IsValue => IsValue
         | IsKindOf v => IsKindOf v
 
+-- A name says the kinds the call gives to variables of the callee; one it does not say stands for
+-- values, so no variable of the callee is ever read as one of the caller (16 R17).
 fn :: declared sig MProgram MName Int => MSig
       declared sig p m n =  (fn named p m, m) ->
-        | (Some f, _) => MSig ((mfn_params f) map (pt => place kind (second of pair pt))) (place kind (mfn_result f))
-        | (Nothing, ForKinds g ks) =>
-          sig = declared sig p g n
-          MSig ((msig_takes sig) map (k => kind given ks k)) (kind given ks (msig_gives sig))
+        | (Some f, _) => kinds in sig [] (sig held f)
+        | (Nothing, ForKinds g ks) => (fn named p g) ->
+          | Some f => kinds in sig ks (sig held f)
+          | Nothing => values sig n
         | (Nothing, _) => values sig n
+
+fn :: sig held MFn => MSig
+      sig held f =  MSig ((mfn_params f) map (pt => place kind (second of pair pt))) (place kind (mfn_result f))
+
+fn :: kinds in sig [(Int, MKind)] MSig => MSig
+      kinds in sig ks sig =  MSig ((msig_takes sig) map (k => kind given ks k)) (kind given ks (msig_gives sig))
 
 -- How a place of the callee's variable v holds a real, for the kinds a call names: as the variable of
 -- the caller that stands for it, a real when the type is, else a value.
@@ -278,7 +286,7 @@ fn :: crossed body MProgram CrossView MBody => MBody
           with crossings v [x] (_ => Ret x)
         | TailCall c xs =>
           ys = atoms crossed v (msig_takes (call sig p c (list len xs))) xs
-          with crossings v ys (w => tail crossed p w c ys)
+          with crossings v ys (w => tail crossed w c ys)
         | Stop _ => b
 
 fn :: differs CrossView PlaceKind MAtom => Bool
@@ -303,8 +311,8 @@ fn :: given crossed MProgram CrossView MPlace MType MRhs MBody => MBody
 
 -- A call in the last place gives what its caller gives. The runtime gives a value: where the caller
 -- gives a real, the real is read after the call, which calls nothing of the program again.
-fn :: tail crossed MProgram CrossView MCallee [MAtom] => MBody
-      tail crossed p v c xs =  (c, cr_result v) ->
+fn :: tail crossed CrossView MCallee [MAtom] => MBody
+      tail crossed v c xs =  (c, cr_result v) ->
         | (Entry _, RealWord) => given last v c xs IsReal
         | (Entry _, Standing k) => given last v c xs (IsKindOf k)
         | otherwise => TailCall c xs

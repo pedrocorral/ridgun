@@ -102,7 +102,7 @@ fn :: file rooted line RTarget FrontLine Facts => MProgram
 fn :: rooted line RTarget FrontLine Facts [MName] => MProgram
       rooted line tg tl facts roots =
         cat = catalog of (fl_rows tl) (fl_signed tl)
-        optimise (lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl) roots) (s => ctor parts cat s) tg
+        optimise (lower program (fl_files tl) (fl_rows tl) (fl_signed tl) facts (fl_fns tl) roots) (s => ctor parts cat s) tg
 
 -- Stage 9 of the program stage 8 gave.
 fn :: laid line FrontLine MProgram => Words

@@ -16,6 +16,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ulimit -v 6000000
 bad=0
+# a `stable` named and not there was not built, which its own line of the gate says
+if [ -n "${STABLE:-}" ] && [ ! -f "$STABLE" ]; then echo "not run: the parts of stable, which was not built"; STABLE=; fi
 ok() { echo "PASS $1"; }
 no() { echo "FAIL $1"; bad=1; }
 cat > "$tmp/parts.py" <<'PY'
@@ -45,7 +47,7 @@ programs() {
   done
 }
 programs > "$tmp/list"
-xargs -a "$tmp/list" -P 3 -I{} sh -c '
+xargs -a "$tmp/list" -P "${RIDGUN_JOBS:-3}" -I{} sh -c '
   n=$(basename "$(dirname "$1")")
   timeout 60 "$2" build "$1" -o "$3/$n.llvm" --quiet > "$3/$n.llvm.said" 2>&1
   timeout 60 "$2" build "$1" -o "$3/$n.encoder" --target x86_64-elf --quiet > "$3/$n.encoder.said" 2>&1' sh {} "$ridgunc" "$tmp"

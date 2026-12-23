@@ -1,0 +1,49 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, context, neighbours
+-- needs-threads
+-- case: an agent is in a step of 200 ms and a second message waits behind it; one line of parallel work waits for the second reply with a limit of 5 s and the other stops the agent 20 ms later: the wait ends less than 100 ms after the stop with `Err Stopped`. The step in work ends and its reply comes. Of the closed place a limit of 0 gives `Err Stopped` and `try receive from` `Nothing`, and a message sent after the stop gives `Err Stopped` at once
+-- source: FR-COMP-009 points 2, 3 and 4, AC-16
+-- expect-output:
+--   (Err Stopped)
+--   soon: True
+--   (Ok 200)
+--   (Err Stopped) Nothing
+--   (Err Stopped)
+--   at once: True
+-- max-ms: 3000
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms n -> ()
+        n
+
+-- The time the agent was stopped at, 20 ms from now.
+fn :: stopping (Agent Int Int ()) => Int
+      stopping ag =
+        sys sleep ms 20 -> ()
+        t = sys time ms
+        stop ag
+        t
+
+-- What the wait gave, and the time it ended.
+fn :: ended (Reply Int) => (Result Int ReplyErr, Int)
+      ended r =
+        got = receive from timeout r 5000
+        (got, sys time ms)
+
+fn :: main => ()
+      main =
+        ag = agent slow
+        r1 = send 200 to ag
+        sys sleep ms 20 -> ()
+        r2 = send 1 to ag
+        || ended r2 -> told
+        || stopping ag -> t1
+        got, t2 = told
+        echo got
+        echo "soon:" ((t2 - t1) < 100)
+        echo (receive from timeout r1 5000)
+        echo (receive from timeout r2 0) (try receive from r2)
+        t3 = sys time ms
+        echo (receive from timeout (send 2 to ag) 5000)
+        echo "at once:" (((sys time ms) - t3) < 100)

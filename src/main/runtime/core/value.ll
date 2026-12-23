@@ -131,6 +131,21 @@ define i64 @rg_bool(i1 %c) alwaysinline {
 @rg_msg_rterr = private constant [15 x i8] c"runtime error: "
 @rg_msg_nl = private constant [1 x i8] c"\0A"
 
+; fatal at (at, its length, why, its length): writes "runtime error: ", the place in the source, why and
+; a newline to standard error, and ends the program with status 1.
+define void @rg_fatal_at(ptr %at, i64 %alen, ptr %why, i64 %wlen) noreturn {
+  %pre = ptrtoint ptr @rg_msg_rterr to i64
+  %w1 = call i64 @__rg_pal_write(i64 2, i64 %pre, i64 15)
+  %a = ptrtoint ptr %at to i64
+  %w2 = call i64 @__rg_pal_write(i64 2, i64 %a, i64 %alen)
+  %y = ptrtoint ptr %why to i64
+  %w3 = call i64 @__rg_pal_write(i64 2, i64 %y, i64 %wlen)
+  %nl = ptrtoint ptr @rg_msg_nl to i64
+  %w4 = call i64 @__rg_pal_write(i64 2, i64 %nl, i64 1)
+  call void @__rg_pal_exit(i64 1)
+  unreachable
+}
+
 ; fatal (message, length): writes "runtime error: <message>" to standard
 ; error, then a newline, and ends the program with status 1.
 define void @rg_fatal(ptr %msg, i64 %len) noreturn {
@@ -393,7 +408,7 @@ vals:
   call void @rg_vrelease(i64 %vh, i1 true)
   br label %free
 queue:
-  ; a queue: its items, and the text it was closed with (0 while open)
+  ; a queue: its items, and the text it was closed with (0 while open, and in the place of a reply)
   %ch = call i64 @rg_w1(i64 %v)
   call void @rg_vrelease(i64 %ch, i1 true)
   %ta = add i64 %v, 40

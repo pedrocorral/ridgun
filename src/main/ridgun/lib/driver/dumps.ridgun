@@ -194,7 +194,7 @@ fn :: lowered dump RgWorld String String => Dumped
 
 fn :: lowered out FrontLine Facts [Diag] => Out String
       lowered out tl facts prior =
-        p = lower program (fl_rows tl) (fl_signed tl) facts (fl_fns tl) []
+        p = lower program (fl_files tl) (fl_rows tl) (fl_signed tl) facts (fl_fns tl) []
         ms = fns of p
         named = (x => row name (fl_rows tl) x)
         faults (prior :: (ms fold (acc u => acc :: (m faults "mir" named (x => decl place (fl_rows tl) x) u ((verify m u) :: (real faults p u)))) [])) (str join (ms map (u => printed m named u)) (char from code 10))

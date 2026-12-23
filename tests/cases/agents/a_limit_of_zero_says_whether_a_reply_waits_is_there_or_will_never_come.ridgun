@@ -1,0 +1,29 @@
+-- @tests TS-COMP-009
+-- aspect: result, targets, neighbours
+-- case: `receive from timeout r 0` does not wait and says which state the place is in: `Err Timeout` of a reply whose step takes 100 ms, `Ok` once it came, `Err Stopped` of a message sent to a stopped agent; `try receive from` gives a reply that is there, and `Nothing` of one that waits and of one that will never come. A reply already in its place stays there after the stop
+-- source: FR-COMP-009 points 2 and 3, AC-16
+-- needs-threads
+-- expect-output:
+--   (Err Timeout) Nothing
+--   (Ok 100) (Some 100)
+--   (Ok 100) (Some 100)
+--   (Err Stopped) Nothing
+--   (Err Stopped) False 1
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms n -> ()
+        n
+
+fn :: main => ()
+      main =
+        ag = agent slow
+        r = send 100 to ag
+        echo (receive from timeout r 0) (try receive from r)
+        receive from r -> ()
+        echo (receive from timeout r 0) (try receive from r)
+        stop ag
+        echo (receive from timeout r 0) (try receive from r)
+        late = send 1 to ag
+        echo (receive from timeout late 0) (try receive from late)
+        echo (receive from timeout late 5000) (agent alive ag) (agent dropped ag)

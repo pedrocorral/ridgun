@@ -1991,6 +1991,50 @@ else
   echo "FAIL  $name: printed '$(./prog2 2>&1)', expected 'y from beside'"; cat build2.log; failed=1
 fi
 
+# result, context: a file two bundles hold is the file of its project (ADR-0030 point 7): `bbb` imports
+# `aaa` of its own project, each is a bundle, and a program imports both. Up to 1.1.68.171 the file had a
+# path under the folder of each bundle and was read twice: "duplicate function definition 'twice'" and an
+# internal error (FINDINGS E651).
+new a_file_two_bundles_of_one_project_hold_is_one_file
+mkdir -p p/src use/.stable/deps
+printf 'fn :: project name => String\n      project name =  "both"\n' > p/build.ridgun
+printf 'module :: aaa\n\nfn :: twice Int => Int\n      twice x =  x + x\n' > p/src/aaa.ridgun
+printf 'module :: bbb\n\nimport aaa\n\nfn :: four Int => Int\n      four x =  aaa twice (aaa twice x)\n' > p/src/bbb.ridgun
+# bundle_of <module>: the bundle of a file of the project `p`, among the packages of the program.
+bundle_of() { (cd "$tmp/$1/p" && "$ridgunc" build --lib "src/$2.ridgun" -o "$tmp/$1/use/.stable/deps/$2.ridgunlib" --quiet > lib.log 2>&1) || { echo "FAIL  $name: the bundle of $2 did not build"; cat "$tmp/$1/p/lib.log"; failed=1; }; }
+bundle_of $name aaa; bundle_of $name bbb
+two=$name
+cd use || exit 1
+printf 'import aaa\nimport bbb\n\nfn :: main => ()\n      main =  echo (aaa twice 1) (bbb four 1)\n' > main.ridgun
+runs "2 4"
+name=a_file_two_bundles_of_one_project_hold_is_one_file_in_the_other_order
+printf 'import bbb\nimport aaa\n\nfn :: main => ()\n      main =  echo (aaa twice 1) (bbb four 1)\n' > main.ridgun
+runs "2 4"
+# errors: one of the two bundles was built from another text of the file.
+name=a_file_two_bundles_hold_with_two_texts_stops_the_build
+printf 'module :: aaa\n\nfn :: twice Int => Int\n      twice x =  2 * x\n' > ../p/src/aaa.ridgun
+bundle_of $two aaa
+refuses "the file 'src/aaa.ridgun' of the project 'both' is reached in two places with two texts, the bundle '.stable/deps/bbb.ridgunlib' and the bundle '.stable/deps/aaa.ridgunlib'"
+# errors: bundles of no project leave the file known by its place; the second definition is said with
+# both places and what to do, and is no internal error.
+name=a_file_two_bundles_of_no_project_hold_is_said_with_its_two_places
+rm ../p/build.ridgun
+bundle_of $two aaa; bundle_of $two bbb
+refuses "duplicate function definition 'twice"
+if grep -qF 'internal error' build.log || ! grep -qF 'the first definition is here' build.log || ! grep -qF 'records no project for it' build.log; then
+  echo "FAIL  $name: the two places are not said, or an internal error is"; cat build.log; failed=1
+fi
+
+# result, context: the clauses of one function in two files of its module (FR-COMP-005 point 3), whose
+# names are bound at one byte of each file: a name is known by its file and its byte. Up to 1.1.68.171
+# the two were one local: an internal error, "local 1 is bound twice in the function" (FINDINGS E651).
+new clauses_of_one_function_in_two_files_bind_their_own_names
+printf 'module :: kinds\n\ntype Shade = Light Int | Dark Int\n' > kinds.ridgun
+printf 'module :: tones\n\nimport kinds\n\nfn :: tone Shade => Int\n      tone (Light n) =  n + 1\n' > tones1.ridgun
+printf 'module :: tones\n\nimport kinds\n\nfn :: tone Shade => Int\n      tone (Dark  n) =  n * 10\n' > tones2.ridgun
+printf 'import kinds\nimport tones1\nimport tones2\n\nfn :: main => ()\n      main =  echo (tone (Light 1)) (tone (Dark 2))\n' > main.ridgun
+runs "2 20"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

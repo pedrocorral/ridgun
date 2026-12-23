@@ -25,7 +25,8 @@ if [ "${1:-}" = "--one" ]; then # --one TARGET CASE
   tmp=$(mktemp -d "$base/alone.XXXXXX") || exit 2
   trap 'rm -rf "$tmp"' EXIT
   no() { echo "FAIL  $t $name: $1"; { echo "$1"; echo "--- want"; cat "$tmp/want"; echo "--- got"; head -c 20000 "$tmp/got"; } > "$logs/$t.$(echo "$name" | tr '/' '_').log" 2> /dev/null; exit 0; }
-  sed -n '/^-- expect-output:/,/^$/p' "$f" | sed -e '1d' -e '/^$/d' -e '/^-- [a-z-]*:/,$d' -e 's/^--   //' -e 's/^--$//' > "$tmp/want"
+  # the lines after `-- expect-output:` up to the first that is no line of output (`--   text` or `--`)
+  awk 'on && !/^--(   |$)/ { exit } on { print } /^-- expect-output:/ { on = 1 }' "$f" | sed -e 's/^--   //' -e 's/^--$//' > "$tmp/want"
   ! grep -qE '^-- expect-output: +[^ ]' "$f" || no "its header has a text on the line of expect-output, where no reader looks for it"
   want=$(sed -n 's/^-- expect-exit: *//p' "$f" | head -1); want=${want:-0}
   (ulimit -v 6000000; timeout 120 "$ridgunc" build "$f" -o "$tmp/p" --target "$t" --quiet) > "$tmp/got" 2>&1 || no "does not build"

@@ -104,25 +104,31 @@ define i64 @rg_ctor_Timeout() alwaysinline { ret i64 55834574852 }
 define i64 @rg_ctor_form_Timeout() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Timeout to i64) }
 @rg_alone_Timeout = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 55834574852, i64 0 }>, align 8
 define i64 @rg_ctor_alone_Timeout() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Timeout, i64 8) to i64) }
+@rg_name_Stopped = constant <{ i64, i64, i64, [7 x i8] }> <{ i64 4611686018427387904, i64 1, i64 7, [7 x i8] c"Stopped" }>, align 8
+@rg_form_Stopped = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
+define i64 @rg_ctor_Stopped() alwaysinline { ret i64 60129542148 }
+define i64 @rg_ctor_form_Stopped() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Stopped to i64) }
+@rg_alone_Stopped = global <{ i64, i64, i64 }> <{ i64 4611686018427387904, i64 60129542148, i64 0 }>, align 8
+define i64 @rg_ctor_alone_Stopped() alwaysinline { ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_Stopped, i64 8) to i64) }
 @rg_name_Tensor = constant <{ i64, i64, i64, [6 x i8] }> <{ i64 4611686018427387904, i64 1, i64 6, [6 x i8] c"Tensor" }>, align 8
 @rg_form_Tensor = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
-define i64 @rg_ctor_Tensor() alwaysinline { ret i64 64424509700 }
+define i64 @rg_ctor_Tensor() alwaysinline { ret i64 73014444292 }
 define i64 @rg_ctor_form_Tensor() alwaysinline { ret i64 ptrtoint (ptr @rg_form_Tensor to i64) }
 @rg_name_PraAgent = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraAgent" }>, align 8
 @rg_form_PraAgent = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
-define i64 @rg_ctor_PraAgent() alwaysinline { ret i64 68719478532 }
+define i64 @rg_ctor_PraAgent() alwaysinline { ret i64 77309413124 }
 define i64 @rg_ctor_form_PraAgent() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraAgent to i64) }
 @rg_name_PraCount = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraCount" }>, align 8
 @rg_form_PraCount = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
-define i64 @rg_ctor_PraCount() alwaysinline { ret i64 73014445572 }
+define i64 @rg_ctor_PraCount() alwaysinline { ret i64 81604380164 }
 define i64 @rg_ctor_form_PraCount() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraCount to i64) }
 @rg_name_PraSent = constant <{ i64, i64, i64, [7 x i8] }> <{ i64 4611686018427387904, i64 1, i64 7, [7 x i8] c"PraSent" }>, align 8
 @rg_form_PraSent = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
-define i64 @rg_ctor_PraSent() alwaysinline { ret i64 77309411588 }
+define i64 @rg_ctor_PraSent() alwaysinline { ret i64 85899346180 }
 define i64 @rg_ctor_form_PraSent() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraSent to i64) }
 @rg_name_PraAsked = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraAsked" }>, align 8
 @rg_form_PraAsked = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
-define i64 @rg_ctor_PraAsked() alwaysinline { ret i64 81604379396 }
+define i64 @rg_ctor_PraAsked() alwaysinline { ret i64 90194313988 }
 define i64 @rg_ctor_form_PraAsked() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraAsked to i64) }
 
 define void @rg_repr_init() {
@@ -147,6 +153,8 @@ define void @rg_repr_init() {
   store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Err, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Err, i64 0), align 8
   store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Timeout, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Timeout, i64 0), align 8
   store i64 ptrtoint (ptr @rg_form_Timeout to i64), ptr getelementptr (i8, ptr @rg_alone_Timeout, i64 16), align 8
+  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Stopped, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Stopped, i64 0), align 8
+  store i64 ptrtoint (ptr @rg_form_Stopped to i64), ptr getelementptr (i8, ptr @rg_alone_Stopped, i64 16), align 8
   store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_Tensor, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_Tensor, i64 0), align 8
   store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_PraAgent, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_PraAgent, i64 0), align 8
   store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_PraCount, i64 8) to i64), ptr getelementptr (i8, ptr @rg_form_PraCount, i64 0), align 8

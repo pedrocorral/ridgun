@@ -74,7 +74,7 @@ fn :: little => Kept
 
 fn :: main => ()
       main =  little -> ()
-' 'fn little () = (match [] (arm  => (scope (lit 65536)^2: Int (call _ + _ (lit 1)^4: Int (lit 2)^5: Int)^3: Int)^1: Kept))^0: Kept'
+' 'fn little () = (match [] (arm  => (scope (lit 65536)^2: Int (call Int_Int_+ (lit 1)^4: Int (lit 2)^5: Int)^3: Int)^1: Kept))^0: Kept'
 
 golden "types written alone in a signature" 'type Box T = Full T | Empty
 
@@ -99,7 +99,7 @@ fn :: by rank Tensor[Int] => Int
 
 fn :: main => ()
       main =  echo (by rank (Tensor[Int * 4]))
-' 'fn row of _ (l0: Tensor[Real * 2 * 3]) = (match [(var l0)^1: Tensor[Real * 2 * 3]] (arm l1: Tensor[Real * 2 * 3] => (read (var l1)^3: Tensor[Real * 2 * 3] (lit 1)^4: Int)^2: Tensor[Real * 3]))^0: Tensor[Real * 3]' 'fn by rank _ (l0: Tensor[Int]) = (match [(var l0)^1: Tensor[Int]] (arm (l1 as (Tensor l2: Int l3: Int): Tensor[Int]): Tensor[Int] => (call _ * _ (var l2)^3: Int (var l3)^4: Int)^2: Int) (arm (l4 as (Tensor l5: Int): Tensor[Int]): Tensor[Int] => (var l5)^5: Int) (arm _: Tensor[Int] => (lit 0)^6: Int))^0: Int'
+' 'fn row of _ (l0: Tensor[Real * 2 * 3]) = (match [(var l0)^1: Tensor[Real * 2 * 3]] (arm l1: Tensor[Real * 2 * 3] => (read (var l1)^3: Tensor[Real * 2 * 3] (lit 1)^4: Int)^2: Tensor[Real * 3]))^0: Tensor[Real * 3]' 'fn by rank _ (l0: Tensor[Int]) = (match [(var l0)^1: Tensor[Int]] (arm (l1 as (Tensor l2: Int l3: Int): Tensor[Int]): Tensor[Int] => (call Int_Int_* (var l2)^3: Int (var l3)^4: Int)^2: Int) (arm (l4 as (Tensor l5: Int): Tensor[Int]): Tensor[Int] => (var l5)^5: Int) (arm _: Tensor[Int] => (lit 0)^6: Int))^0: Int'
 
 golden "an Int where a type that embeds it is asked" 'type Num = Int Int | Real Real
 
@@ -139,7 +139,7 @@ refused "more indices than dimensions, said once" 'fn :: main => ()
 
 refused "a variable of the signature at an operator, by its letter, the outer sum silent" 'fn :: add three A A A => A
       add three a b c =  a + b + c
-' 'no declaration of this name takes A, A and gives _' 1
+' 'no declaration of this name takes A, A; it may be' 1
 
 refused "a one-character text where a Char tensor is filled, then a longer one" 'fn :: main => ()
       main =
@@ -169,13 +169,18 @@ chain_of() {
 # `grows`: a shape whose stages got cheaper starts larger, the floor and the bound of the second step
 # stay. A list of literals starts at 8 000: at 4 000 its first step fell to 1.4e9 once a join with an
 # empty side stopped copying the other side (FINDINGS E475).
+# The memory is measured from four times that size, where the runs take seconds (growth.sh): the heap
+# keeps what is free for up to a period and a half (FR-VM-005), so the peak of a run of half a second
+# holds a part of what an earlier stage let go, more or less of it by where the period ends. A chain
+# of 8 000, 16 000, 32 000 and 64 000 values takes 122, 208, 406 and 800 MB: 1.70, 1.95 and 1.97 times
+# for each doubling (FINDINGS E570).
 for sized in "list_of 8000" "clauses_of 4000" "chain_of 4000"; do
   shape=${sized% *}; start=${sized#* }
   $shape 4000 > "$tmp/once.ridgun"
   if dumped "$tmp/once.ridgun" | tail -1 | grep -qx 'rc=0'; then ok "$shape 4 000: no diagnostic"; else bad "$shape 4 000: $(dumped "$tmp/once.ridgun" | grep 'error at' | head -c 300)"; fi
   each() { $shape "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 5 "$tmp/each.ridgun"; }
   if grows "instructions each" "$start" 2000000000; then ok "$shape instructions: $grown"; else bad "$shape speed, in instructions: $grown"; fi
-  if grows "peak_kb each" "$start" 4096 4; then ok "$shape peak in KB: $grown"; else bad "$shape memory, in KB: $grown"; fi
+  if grows "peak_kb each" $((4 * start)) 4096 2; then ok "$shape peak in KB: $grown"; else bad "$shape memory, in KB: $grown"; fi
 done
 
 [ "$failed" -eq 0 ] && echo "ok    the types of stage 5"

@@ -1,5 +1,6 @@
 -- @tests TS-COMP-002
 -- aspect: result, targets
+-- needs-threads
 -- case: characters of one, two, three and four bytes in UTF-8, in a list, a tuple, a record, a constructor, a function for any type and a message of an agent, are written out as themselves, compared, put in order by their numbers and matched
 -- source: FR-COMP-002 point 1, AC-6; docs/compiler/design/07
 -- expect-output:
@@ -12,7 +13,6 @@
 --   the euro, a letter, another
 --   is € and 😀
 --   é
--- needs-threads
 
 type Mark = mark_of: Char, mark_at: Int
 

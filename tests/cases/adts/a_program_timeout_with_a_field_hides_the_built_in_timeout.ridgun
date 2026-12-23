@@ -2,6 +2,7 @@
 -- aspect: neighbours, result
 -- case: a type of the program with a constructor `Timeout Int` hides the built-in `Timeout`, which the program then writes `Timeout.Timeout` (1.1.46 before this rule: "'Timeout' is not a function")
 -- source: FR-COMP-045 point 7; ADR-0039 rule 7; ADR-0031 rule 1
+-- needs-threads
 -- expect-output:
 --   late 3 done timeout Timeout
 
@@ -11,20 +12,20 @@ fn :: show Status => String
       show Done =  "done"
       show (Timeout n) =  "late {n}"
 
-fn :: reply said Result Int ChanErr => String
+fn :: reply said Result Int ReplyErr => String
       reply said (Ok v) =  "ok {v}"
       reply said (Err Timeout.Timeout) =  "timeout"
+      reply said (Err Stopped) =  "stopped"
 
--- The place of a message no step will ever handle: its agent was stopped before it.
-fn :: never => Reply Int
-      never =
-        ag = agent same
-        stop ag
-        send 1 to ag
+-- The place of a reply that waits: the step of its message takes 100 ms.
+fn :: busy => Reply Int
+      busy =  send 100 to (agent slow)
 
-fn :: same Int => Int
-      same n =  n
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms n -> ()
+        n
 
 fn :: main => ()
       main =
-        echo (show (Timeout 3)) (show Done) (reply said (receive from timeout (never) 5)) Timeout.Timeout
+        echo (show (Timeout 3)) (show Done) (reply said (receive from timeout busy 0)) Timeout.Timeout

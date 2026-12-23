@@ -1,0 +1,31 @@
+-- @tests TS-COMP-045
+-- aspect: neighbours, result, targets
+-- case: a type of the program with a constructor `Stopped Int` hides the built-in `Stopped`, which the program then writes `Stopped.Stopped`
+-- source: FR-COMP-045 points 7 and 8; ADR-0039 rule 7; ADR-0031 rule 1
+-- expect-output:
+--   at 3 moving stopped Stopped
+
+type Train = Moving | Stopped Int
+
+fn :: show Train => String
+      show Moving =  "moving"
+      show (Stopped n) =  "at {n}"
+
+fn :: reply said Result Int ReplyErr => String
+      reply said (Ok v) =  "ok {v}"
+      reply said (Err Timeout) =  "timeout"
+      reply said (Err Stopped.Stopped) =  "stopped"
+
+-- The place of a message no step will ever handle: its agent was stopped before it.
+fn :: never => Reply Int
+      never =
+        ag = agent same
+        stop ag
+        send 1 to ag
+
+fn :: same Int => Int
+      same n =  n
+
+fn :: main => ()
+      main =
+        echo (show (Stopped 3)) (show Moving) (reply said (receive from timeout never 5000)) Stopped.Stopped
