@@ -15,6 +15,7 @@ import common.id
 import common.span
 import common.diag
 import common.map
+import common.names
 import front.read.token
 import front.read.lexer
 
@@ -152,7 +153,7 @@ fn :: is the word Cursor Token String => Bool
 
 -- True when the token is a name, or a word that is a name written with its module (`d.Config`).
 fn :: stands for a type Cursor Token => Bool
-      stands for a type p t =  (tok_kind t) == TName or ((tok_kind t) == TWord and names a type (cur_src p) t)
+      stands for a type p t =  (tok_kind t) == TName or ((tok_kind t) == TWord and spells a type (cur_src p) t)
 
 -- The bytes of the token in hand; "" after the last.
 fn :: hand text Cursor => String
@@ -194,9 +195,6 @@ fn :: is end kind TokKind => Bool
 
 fn :: is group closer TokKind => Bool
       is group closer k =  (nest of k) == ClosesGroup
-
-fn :: is group opener TokKind => Bool
-      is group opener k =  (nest of k) == OpensGroup
 
 -- ── The operations ──
 
@@ -276,7 +274,7 @@ fn :: what came Cursor => String String
 
 -- The source ends with a line break: its last line ends before the file does.
 fn :: source ends a line Cursor => Bool
-      source ends a line p =  (str len (cur_src p)) > 0 and (str char at (cur_src p) ((str len (cur_src p)) - 1)) == 10
+      source ends a line p =  text ends (cur_src p) "\n"
 
 -- A token the layout made: the next line, the cut of a group, a part it opens or closes.
 fn :: line ended TokKind => Bool

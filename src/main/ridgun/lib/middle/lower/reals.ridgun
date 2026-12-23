@@ -263,14 +263,14 @@ fn :: crossed place MAtom => [(PlaceKind, MPlace)]
 -- The body `after` with each place its atoms cross to bound before it, unless it is seen from here.
 fn :: with crossings CrossView [MAtom] (CrossView => MBody) => MBody
       with crossings v xs after =
-        news = (flat (xs map (x => crossed place x))) fold (acc kq => new crossing v acc kq) []
+        news = (once by (flat (xs map (x => crossed place x))) (kq => kq) (kq => mplace key (second of pair kq))) filter (kq => new crossing v kq)
         inside = v with cr_seen = news fold (acc kq => put at place acc (Crossed (first of pair kq) Nothing (second of pair kq)) (crossing place v (first of pair kq) (second of pair kq))) (cr_seen v)
         (list reverse news) fold (inner kq => Let (crossing place v (first of pair kq) (second of pair kq)) (kind held (first of pair kq)) (crossing made v (first of pair kq) (second of pair kq)) inner) (after inside)
 
-fn :: new crossing CrossView [(PlaceKind, MPlace)] (PlaceKind, MPlace) => [(PlaceKind, MPlace)]
-      new crossing v acc (k, q) =  (found at place (cr_seen v) (Crossed k Nothing q)) ->
-        | Some _ => acc
-        | Nothing => put once acc (k, q)
+fn :: new crossing CrossView (PlaceKind, MPlace) => Bool
+      new crossing v (k, q) =  (found at place (cr_seen v) (Crossed k Nothing q)) ->
+        | Some _ => False
+        | Nothing => True
 
 fn :: atoms crossed CrossView [PlaceKind] [MAtom] => [MAtom]
       atoms crossed v ks xs =  (zipped ks xs) map (ka => atom crossed v (first of pair ka) (second of pair ka))

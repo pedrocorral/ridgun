@@ -71,18 +71,10 @@ fn :: lines [String] => String
 fn :: case text String => String
       case text name =  read file "tests/cases/{name}.ridgun"
 
--- An error, a stop of the build or an internal error; a warning is none.
-fn :: grave Diag => Bool
-      grave d =  (diag_severity d) ->
-        | Error _ => True
-        | Breaks => True
-        | Warning => False
-        | Internal _ => True
-
 fn :: said of (Out String) => [String]
-      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+      said of o =  (diags o) map (d => diag_text d)
 
--- Stage k of src says nothing grave.
+-- Stage k of src says nothing.
 fn :: clean String String String => Int
       clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
 
@@ -94,7 +86,7 @@ fn :: shows String String String String => Int
 fn :: lacks String String String String => Int
       lacks k src piece what =  check (not (str contains (value (stage of k src)) piece)) "{what}: stage {k} prints '{piece}'"
 
--- Stage k of src says a grave diagnostic whose text holds piece.
+-- Stage k of src says a diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
 
@@ -197,6 +189,9 @@ fn :: main => ()
         e52 = shows "7" tupled "let n4: counted = tuple [l2 l3]; join arm3.1(l4: counted)" "with values: a pattern that names several values makes their tuple first"
         e53 = shows "7" partial "let n3: counted = closure twice _/lambda3 [l1 1]; tail value n3 [2]" "partial unit: a function value given fewer arguments"
         e54 = shows "7" partial "fn twice _/lambda3 (s3.0: counted s3.1: int s3.2: int) int = tail value s3.0 [s3.1 s3.2]" "partial unit: the unit applies the function to all of them"
+        patterned = lines ["fn :: main => ()", "      main =", "        ps, _ = [5, 6] fold ((done i) x => (done :: [(x, i)], i + 1)) ([], 0)", "        echo ps"]
+        e184 = clean "7" patterned "lambda parts: a pattern and a name in one lambda, each name one definition on the way (E741)"
+        e185 = clean "7" (case text "functions/a_lambda_of_patterns_and_names_has_each_name_once") "lambda parts: a name before, after and between patterns"
         e55 = shows "7" bumped "let n7: tensor i64 = call ptm given of parts _ _ _/kinds 0=i64 [s7.1 n10 s7.2]" "written back: a function that gives unit has the elements given back"
         e56 = shows "7" bumped "tensor i64 zeros [2 2]" "made of form: a tensor made of zeros"
         e57 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "tensor i64 literal 2x3 [1 2 3 4 5 6]" "made of form: a tensor made of a literal"
@@ -229,6 +224,6 @@ fn :: main => ()
         told = lines ["fn :: same Int => Int", "      same n =  n", "", "fn :: main => ()", "      main =", "        a = agent same", "        || send 1 to a -> _", "        || send 2 to a -> _", "        || ask 3 to a -> x", "        echo x"]
         e182 = shows "7" told "call pra send _ _/kinds 0=i64, 1=i64 [1 " "line asked: a `send` in a line of a group whose reply nobody takes is the call that makes no place for it (E682)"
         e183 = lacks "7" told "call pra sent _ _/kinds 0=i64, 1=i64 [1 " "line asked: and no call makes one for it"
-        fails = e182 + e183 + e179 + e180 + e181 + e177 + e178 + e175 + e176 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
+        fails = e184 + e185 + e182 + e183 + e179 + e180 + e181 + e177 + e178 + e175 + e176 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

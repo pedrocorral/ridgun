@@ -11,6 +11,7 @@
 module :: structure
 
 import common.map
+import common.names
 
 
 import common.id
@@ -67,17 +68,11 @@ type StructState = StructState (KeyMap Int Bool) [Int]
 -- whether a second branch meets it too.
 type StructOwners = StructOwners (KeyMap Int Int) (KeyMap Int Bool)
 
-fn :: struct cut lines String [Int] Int Int [String] => [String]
-      struct cut lines text [] i start acc =
-        | start < i => list reverse ([str slice text start i] :: acc)
-        | otherwise => list reverse acc
-      struct cut lines text (b:bs) i start acc =
-        | b == 10 => struct cut lines text bs (i + 1) (i + 1) ([str slice text start i] :: acc)
-        | otherwise => struct cut lines text bs (i + 1) start acc
-
 -- The lines of a text, without their line breaks; a last line with no break is a line.
 fn :: struct lines of String => [String]
-      struct lines of text =  struct cut lines text (tensor to list (tensor from str text)) 0 0 []
+      struct lines of text =  (list reverse (text parts 10 text)) ->
+        | ("":before) => list reverse before
+        | parts => list reverse parts
 
 -- The line of a byte of the text.
 fn :: struct line at (KeyMap Int Int) Int => Int
@@ -463,7 +458,7 @@ fn :: struct name of StructCalls Int => String
 
 -- The functions named by the prefix: the prefix itself, or the prefix and a space.
 fn :: struct in part String String => Bool
-      struct in part prefix w =  (w == prefix) or (str starts with w (prefix + " "))
+      struct in part prefix w =  (w == prefix) or (text after head w (prefix + " ")) != Nothing
 
 fn :: struct seed [Int] StructCalls String (KeyMap Int Bool) => KeyMap Int Bool
       struct seed [] _ _ acc =  acc

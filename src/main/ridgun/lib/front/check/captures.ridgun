@@ -67,29 +67,23 @@ fn :: flows settled FlowKinds CallGraph Int => Out Flows
         | Nothing => faults [ice "captures" nowhere "the components of the call graph broke their own rule"] (Flows MapEmpty False)
 
 fn :: flow kinds Rows Signed => FlowKinds
-      flow kinds r sd =  FlowKinds r (mutable types r sd) (carrying types r sd MapEmpty)
+      flow kinds r sd =  FlowKinds r (mutable types r sd) (kinds held r sd [] (k => False) (t => carrying leaf t))
 
--- The declared types that hold a function, in a part or in an element of a tensor: an element of a
--- declared type is asked of the types already known, until none is new.
-fn :: carrying types Rows Signed (KeyMap Int Bool) => KeyMap Int Bool
-      carrying types r sd known =
-        next = kinds held r sd (k => False) (t => carrying leaf known t)
-        | (key map size next 0) == (key map size known 0) => next
-        | otherwise => carrying types r sd next
-
-fn :: carrying leaf (KeyMap Int Bool) Type => Bool
-      carrying leaf known t =  t ->
-        | TFun _ _ => True
-        | TVar _ => True
-        | TTensor _ e _ => holds part known (x => carrying leaf known x) e
-        | otherwise => False
+-- What a leaf of a type rests on for holding a function: a function is one, a parameter may be, and a tensor
+-- holds what its elements do.
+fn :: carrying leaf Type => KindRests
+      carrying leaf t =  t ->
+        | TFun _ _ => kind here True
+        | TVar _ => kind here True
+        | TTensor _ e _ => kind rests (x => carrying leaf x) e
+        | otherwise => kind here False
 
 -- Whether a value of a type may hold a function: one of a type that is a parameter may.
 fn :: may carry FlowKinds Type => Bool
-      may carry ks t =  holds part (fk_carries ks) (x => carrying leaf (fk_carries ks) x) t
+      may carry ks t =  holds part (fk_carries ks) (x => carrying leaf x) t
 
 fn :: changes held FlowKinds Type => Bool
-      changes held ks t =  holds part (fk_mutable ks) (x => False) t
+      changes held ks t =  holds part (fk_mutable ks) (x => kind here False) t
 
 fn :: component flow CallGraph (KeyMap Int Flow) [Int] => Int
       component flow g t nodes =  nodes fold (n k => n + (flow size (flow at place g t k))) 0
@@ -399,11 +393,11 @@ fn :: given when [HeldFrom] [HeldFrom] => [HeldFrom]
 fn :: may change Flows [HeldFrom] => Bool
       may change w xs =  list contains xs CapturedHere or (flows_kept w and list contains xs KeptAside)
 
--- The locals a tree reads and does not bind.
+-- The locals a tree reads and does not bind, each once.
 fn :: free locals TExpr => [Int]
       free locals e =
-        bound = bound in e
-        (t sites e (x => local read x)) filter (l => not (list contains bound l))
+        inside = (bound in e) fold (m l => key map put m l True) MapEmpty
+        once by ((t sites e (x => local read x)) filter (l => not (key map has inside l))) (l => l) (l => l)
 
 fn :: local read TExpr => [Int]
       local read (TExpr _ _ _ (TELocal (Local l))) =  [l]

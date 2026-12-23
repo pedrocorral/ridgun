@@ -12,6 +12,7 @@
 module :: select
 
 import common.compose
+import common.extremes
 import common.map
 import common.target
 import middle.lower.mir
@@ -58,7 +59,7 @@ fn :: frame of LFn [Int] => Frame
       frame of f kept =
         hs = lfn_homes f
         saved = kept filter (r => list contains hs (InReg ForWord r))
-        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => higher of acc n) 0)
+        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0)
 
 fn :: in frame Home => Bool
       in frame h =  h ->
@@ -73,7 +74,20 @@ fn :: call site LStmt => [Bool]
         | CallFn _ _ _ => [True]
         | CallPtr _ _ _ => [True]
         | TailTo l _ and link conv l == CConv => [True]
-        | otherwise => []
+        | TailTo _ _ => []
+        | TailPtr _ _ => []
+        | Set _ _ => []
+        | Store _ _ => []
+        | StoreElem _ _ _ _ _ => []
+        | StoreLanes _ _ => []
+        | Block _ _ => []
+        | Repeat _ _ => []
+        | If _ _ _ => []
+        | Leave _ => []
+        | Again _ => []
+        | Return _ => []
+        | Trap _ => []
+        | Fault _ => []
 
 fn :: count handed LStmt => [Int]
       count handed s =  s ->

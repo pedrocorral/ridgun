@@ -383,29 +383,24 @@ fn :: callee key MCallee => Int
 fn :: atoms key [MAtom] => Int
       atoms key xs =  xs fold (acc a => hashed [acc, atom key a]) 23
 
-fn :: atom key MAtom => Int
-      atom key a =  a ->
-        | Var q => hashed [1, mplace key q]
-        | Num n => hashed [2, n]
-        | Fraction t => hashed [3, str len t]
-        | RealBlock t => hashed [7, str len t]
-        | Text t => hashed [4, str len t]
-        | Glyph c => hashed [5, c]
-        | Truth True => 8
-        | Truth False => 9
-        | NoValue => 6
-
 -- A function that knows what its entry asked (16 R19) is called only by functions that know the
 -- same (itself, its one-row copy) and by one other, its entry: a fact of the program, read from its
--- calls, so that a pass calling a bounded round from a place that asked nothing is refused.
-fn :: known callers MProgram MFn => [String]
-      known callers p f =  (mfn_known f) ->
-        | [] => []
-        | otherwise => callers asked otherwise (((fns of p) filter (g => knows otherwise f g)) fold (acc g => put once acc (code named (mfn_name g))) [])
+-- calls, so that a pass calling a bounded round from a place that asked nothing is refused. `told`:
+-- the callers of every such function that know something else (`callers otherwise`).
+fn :: known callers (KeyMap Int [(MName, MName)]) MFn => [String]
+      known callers told f =
+        mine = ((key map group told (mname key (mfn_name f))) filter (mg => (first of pair mg) == (mfn_name f))) map (mg => second of pair mg)
+        callers asked otherwise (once by mine (g => g) (g => mname key g))
 
--- Whether g calls f and knows something other than f knows.
-fn :: knows otherwise MFn MFn => Bool
-      knows otherwise f g =  (not ((mfn_known g) == (mfn_known f))) and (list contains (callees (mfn_body g)) (mfn_name f))
+-- Each function that knows what its entry asked with each function that calls it and knows something
+-- else, read once from the calls of the program and found by the name of the one called.
+fn :: callers otherwise MProgram => KeyMap Int [(MName, MName)]
+      callers otherwise p =  (fns of p) fold (acc g => (callees (mfn_body g)) fold (inner m => caller otherwise p g inner m) acc) MapEmpty
+
+fn :: caller otherwise MProgram MFn (KeyMap Int [(MName, MName)]) MName => KeyMap Int [(MName, MName)]
+      caller otherwise p g acc m =  (fn named p m) ->
+        | Some f and (mfn_known f) != [] and (mfn_known f) != (mfn_known g) => key map grouped acc (mname key m) (m, code named (mfn_name g))
+        | otherwise => acc
 
 fn :: callers asked otherwise [MName] => [String]
       callers asked otherwise gs =

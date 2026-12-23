@@ -19,15 +19,14 @@
 ;   T4 blocks made by one thread and freed by another keep their contents and
 ;      the live count returns to its start (rg_block, rg_block_release)
 ;   T5 worker threads are kept and reused: 50 rounds of 8 lines run together
-;      (`together`: rg_offer, rg_finish), the 7 jobs of a round held until all 7 run at once;
-;      every round gives its values and runs its jobs on the 7 worker slots of
-;      the first round, so no thread is started while a worker is idle and no
-;      idle worker ends while no more than eight are idle
+;      (`together`: rg_offer, rg_finish), the 8 lines of a round held until all 8 run at once;
+;      every round gives its values and runs its 7 jobs on 7 workers, and after the
+;      first round there are no more threads: none is started while a worker is idle
 ;   T6 a queue with 4 producers (rg_pra_queue_put) and 4 consumers, two that
 ;      wait (rg_pra_queue_taken) and two that poll (rg_pra_queue_tried): nothing lost,
 ;      nothing twice, FIFO per producer, the live count back at its start
-;   T7 jobs on worker threads: 40 lines run together give 2 * x and some ran on
-;      a worker; the main thread has nothing on offer before it offers and
+;   T7 jobs on worker threads: 40 lines run together give 2 * x and one of them runs on
+;      a worker while the first thread waits for it; the main thread has nothing on offer before it offers and
 ;      once the work has settled (the count of offers in its record, read as a program reads it); 20 pieces of work offered (rg_offer), whose results nobody
 ;      holds, leak nothing once rg_work_settle returns; lines run together from
 ;      a job on a worker all run, on a free processor or on that worker
@@ -254,7 +253,9 @@ back:
   br label %wait
 }
 
-; Starts the eight threads; 1 when each got a slot.
+; Starts the eight threads; 1 when each got a slot. The runtime counts a worker awake while it holds a
+; cell; these threads hold work of the test and no cell, so the thread that starts one counts it awake
+; first, and a wait of one of them with no limit takes back a count that was given.
 define internal i1 @team_start() {
 entry:
   br label %loop
@@ -263,6 +264,7 @@ loop:
   %m = icmp slt i64 %i, 8
   br i1 %m, label %go, label %done
 go:
+  %aw = atomicrmw add ptr @rg_live, i64 1 acq_rel
   %k = call i64 @rg_thread_start(i64 ptrtoint (ptr @team_main to i64), i64 %i)
   %sp = getelementptr inbounds [8 x i64], ptr @team_slots, i64 0, i64 %i
   store i64 %k, ptr %sp, align 8
@@ -728,10 +730,11 @@ define internal i1 @t4() {
 }
 
 ; ── T5 ───────────────────────────────────────────────────────
-; Line i of round r captures Int (8 r + i). Line 0 runs on the main thread;
-; lines 1-7 are jobs: each counts itself in word 30 and waits until the seven
-; are running (at most 5 s; a job that waits longer counts in word 31), so the
-; seven run on seven threads at once. Word 20 + i: the slot of line i.
+; Line i of round r captures Int (8 r + i). Line 0 runs on the main thread,
+; lines 1-7 are jobs. Each line counts itself in word 30 and waits until the
+; eight are running (at most 5 s; a line that waits longer counts in word 31), so
+; they run on eight threads at once: the main thread waits too, or it would take a
+; job back and run it. Word 20 + i: the slot of line i.
 define tailcc i64 @t5_line(i64 %f) {
 entry:
   %xv = call i64 @rg_part(i64 %f, i64 0)
@@ -741,16 +744,13 @@ entry:
   %wi = add i64 %i, 20
   %sp = call ptr @word(i64 %wi)
   store i64 %s, ptr %sp, align 8
-  %first = icmp eq i64 %i, 0
-  br i1 %first, label %give, label %arrive
-arrive:
   %ap = call ptr @word(i64 30)
   %o = atomicrmw add ptr %ap, i64 1 acq_rel
   %t0 = call i64 @now_ns()
   br label %wait
 wait:
   %n = load atomic i64, ptr %ap acquire, align 8
-  %all = icmp sge i64 %n, 7
+  %all = icmp sge i64 %n, 8
   br i1 %all, label %give, label %late
 late:
   %t = call i64 @now_ns()
@@ -770,16 +770,25 @@ give:
   ret i64 %r
 }
 
-; 1 when lines 1-7 of round r ran on seven slots, none the main thread's: in
-; round 0 the seven are kept in words 41-47; in every later round each of the
-; seven is one of those.
+; 1 when lines 1-7 of round r ran on seven slots, none the main thread's, and no thread was started
+; for them after round 0: word 41 keeps how many threads there were then. A worker is idle before the
+; waiter of its job wakes, so a round finds the seven of the one before.
 define internal i1 @t5_slots(i64 %r) {
 entry:
   %main = load i64, ptr @main_slot, align 8
+  %threads = load atomic i64, ptr @rg_threads acquire, align 8
+  %kp = call ptr @word(i64 41)
   %first = icmp eq i64 %r, 0
+  br i1 %first, label %keep, label %known
+keep:
+  store i64 %threads, ptr %kp, align 8
   br label %loop
+known:
+  %kept = load i64, ptr %kp, align 8
+  %more = icmp sgt i64 %threads, %kept
+  br i1 %more, label %no, label %loop
 loop:
-  %i = phi i64 [ 1, %entry ], [ %i1, %next ]
+  %i = phi i64 [ 1, %keep ], [ 1, %known ], [ %i1, %next ]
   %m = icmp slt i64 %i, 8
   br i1 %m, label %body, label %yes
 body:
@@ -790,17 +799,7 @@ body:
   %before = sub i64 %i, 1
   %fresh = call i1 @slot_unseen(i64 %s, i64 21, i64 %before)
   %good = and i1 %fresh, %worker
-  br i1 %good, label %kept, label %no
-kept:
-  br i1 %first, label %keep, label %known
-keep:
-  %ki = add i64 %i, 40
-  %kp = call ptr @word(i64 %ki)
-  store i64 %s, ptr %kp, align 8
-  br label %next
-known:
-  %unknown = call i1 @slot_unseen(i64 %s, i64 41, i64 7)
-  br i1 %unknown, label %no, label %next
+  br i1 %good, label %next, label %no
 next:
   %i1 = add i64 %i, 1
   br label %loop
@@ -996,13 +995,12 @@ entry:
 
 ; ── TB ──────────────────────────────────────────────
 ; Word 52: the mark of the thread that ran last. A thread of the test counts itself out of the
-; threads and the awake ones (the low half of `rg_live`) and sets the state of its record to 0, as a
-; worker that ends does, writes its mark and ends.
+; threads and sets the state of its record to 0, as a worker that ends does, writes its mark and ends.
+; It holds no cell, so it was never counted awake.
 @rg_threads = external global i64
 @rg_live = external global i64
 
 define void @tb_line(i64 %x) {
-  %a = atomicrmw sub ptr @rg_live, i64 1 acq_rel
   %t = atomicrmw sub ptr @rg_threads, i64 1 acq_rel
   %k = call i64 @rg_slot()
   %reg = shl i64 %k, 12
@@ -1254,26 +1252,47 @@ done:
 ; work offered that ran; word 11: the slot of the outer job; words 12-14: the
 ; slots of the lines it runs together, each written when its line ran.
 
-; Line x: busies itself a little, counts itself and gives Int 2 x.
+; The first thread waits until word i is written, at most 5 s: what writes it can only run on a worker.
+define internal void @t7_written(i64 %i) {
+entry:
+  %t0 = call i64 @now_ns()
+  %p = call ptr @word(i64 %i)
+  br label %look
+look:
+  %v = load atomic i64, ptr %p acquire, align 8
+  %there = icmp ne i64 %v, 0
+  br i1 %there, label %done, label %time
+time:
+  %t = call i64 @now_ns()
+  %d = sub i64 %t, %t0
+  %late = icmp sgt i64 %d, 5000000000
+  br i1 %late, label %done, label %rest
+rest:
+  call void @__rg_pal_sleep_ns(i64 50000)
+  br label %look
+done:
+  ret void
+}
+
+; Line x: counts itself and gives Int 2 x. A line of the first thread waits until one has run on a
+; worker: the thread that offers a line may take it back before a worker comes, so without the wait how
+; many run on a worker is the system's to say.
 define tailcc i64 @t7_double(i64 %f) {
 entry:
   %xv = call i64 @rg_part(i64 %f, i64 0)
   %x = call i64 @int_of(i64 %xv)
-  br label %busy
-busy:
-  %i = phi i64 [ 0, %entry ], [ %i1, %busy ]
-  %acc = phi i64 [ 0, %entry ], [ %acc1, %busy ]
-  %acc1 = add i64 %acc, %i
-  %i1 = add i64 %i, 1
-  %more = icmp slt i64 %i1, 20000
-  br i1 %more, label %busy, label %count
-count:
   %slot = call i64 @rg_slot()
   %main = load i64, ptr @main_slot, align 8
   %onw = icmp ne i64 %slot, %main
-  %inc = zext i1 %onw to i64
+  br i1 %onw, label %worker, label %first
+worker:
   %w9 = call ptr @word(i64 9)
-  %o9 = atomicrmw add ptr %w9, i64 %inc monotonic
+  %o9 = atomicrmw add ptr %w9, i64 1 release
+  br label %count
+first:
+  call void @t7_written(i64 9)
+  br label %count
+count:
   %w8 = call ptr @word(i64 8)
   %o8 = atomicrmw add ptr %w8, i64 1 monotonic
   %d = shl i64 %x, 1
@@ -1305,7 +1324,7 @@ define tailcc i64 @t7_inner(i64 %f) {
 define tailcc i64 @t7_outer(i64 %f) {
   %s = call i64 @rg_slot()
   %p = call ptr @word(i64 11)
-  store i64 %s, ptr %p, align 8
+  store atomic i64 %s, ptr %p release, align 8
   %t = call i64 @closures(i64 ptrtoint (ptr @t7_inner to i64), i64 3, i64 0)
   %out = call i64 @together(i64 %t)
   %dt = call i64 @rg_value_dec(i64 %t)
@@ -1313,7 +1332,9 @@ define tailcc i64 @t7_outer(i64 %f) {
   ret i64 1
 }
 
-define tailcc i64 @t7_nothing(i64 %f) {
+; The line beside it: waits until the outer job has begun, so another thread runs that one.
+define tailcc i64 @t7_beside(i64 %f) {
+  call void @t7_written(i64 11)
   ret i64 1
 }
 
@@ -1375,7 +1396,7 @@ settle:
   %nt = call i64 @rg_tuple_new(i64 2)
   %na = call i64 @rg_parts_at(i64 %nt)
   %np0 = inttoptr i64 %na to ptr
-  %f0 = call i64 @closure(i64 ptrtoint (ptr @t7_nothing to i64), i64 1)
+  %f0 = call i64 @closure(i64 ptrtoint (ptr @t7_beside to i64), i64 1)
   store i64 %f0, ptr %np0, align 8
   %np1 = getelementptr inbounds i64, ptr %np0, i64 1
   %f1 = call i64 @closure(i64 ptrtoint (ptr @t7_outer to i64), i64 1)

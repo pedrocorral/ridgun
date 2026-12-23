@@ -1206,10 +1206,6 @@ define i1 @__rg_pal_has_threads() alwaysinline {
   ret i1 false
 }
 
-define i64 @__rg_pal_thread_id() {
-  ret i64 1
-}
-
 define void @__rg_pal_yield() {
   ret void
 }

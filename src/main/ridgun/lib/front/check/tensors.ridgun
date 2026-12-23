@@ -41,7 +41,7 @@ type Kinds = kinds_rows: Rows, kinds_number: [Sym], kinds_whole: [Sym], kinds_de
 
 fn :: tensor faults Rows (Type => String) (TFn => String) (TFn Local => String) (TExpr => String) [TFn] => [Diag]
       tensor faults r said holder local shown fs =
-        ks = Kinds r (named types r number type words) (named types r whole number words) (named types r defaulted type words) (list type of r) (type of word r gpu tensor word) said
+        ks = Kinds r (named types r number type words) (named types r whole number words) (named types r (words of defaulted types)) (list type of r) (type of word r gpu tensor word) said
         fs fold (acc f => acc :: (function tensor faults ks f (over ids of (tfn_body f)) (holder f) (l => local f l)) :: (subscript names f (holder f) (l => local f l) shown (scope of f (l => local f l) (tfn_params f) MapEmpty) (tfn_body f)) :: (arg faults r (holder f) (tfn_body f)) :: (index faults r (holder f) (tfn_body f))) []
 
 fn :: named types Rows [String] => [Sym]
@@ -57,7 +57,7 @@ fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr =>
         | TETensor form _ => form faults ks holder e form
         | TERead _ axes _ => read faults ks holder axes
         | TECall s _ args => call faults ks f ov holder e s args
-        | TEPar binds r => par write faults ks f holder named (p sites (binds map (b => tbind_pat b)) (q => pat bound q)) r
+        | TEPar binds r => par write faults ks f holder named ((p sites (binds map (b => tbind_pat b)) (q => pat bound q)) fold (m l => key map put m l True) MapEmpty) r
         | TEIndexed rs x => order fault ks holder rs x
         | TELit _ => []
         | TELocal _ => []
@@ -90,10 +90,10 @@ fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr =>
 -- The elements the lines of a `||` write, after them and before the rest (stage 4, `writes
 -- before`): of a tensor of numbers only, until a rule makes two tasks that change one value safe
 -- (FR-COMP-020 point 11).
-fn :: par write faults Kinds TFn String (Local => String) [Int] TExpr => [Diag]
+fn :: par write faults Kinds TFn String (Local => String) (KeyMap Int Bool) TExpr => [Diag]
       par write faults ks f holder named bound e =  (tx_is e) ->
-        | TEThen (TExpr at _ _ (TEWrite t _ (TExpr _ _ _ (TELocal (Local l))))) rest and list contains bound l => (par element fault ks f holder named at t) :: (par write faults ks f holder named bound rest)
-        | TEThen (TExpr at _ _ (TEEach _ (TExpr _ _ _ (TEWrite t _ (TExpr _ _ _ (TELocal (Local l))))))) rest and list contains bound l => (par element fault ks f holder named at t) :: (par write faults ks f holder named bound rest)
+        | TEThen (TExpr at _ _ (TEWrite t _ (TExpr _ _ _ (TELocal (Local l))))) rest and key map has bound l => (par element fault ks f holder named at t) :: (par write faults ks f holder named bound rest)
+        | TEThen (TExpr at _ _ (TEEach _ (TExpr _ _ _ (TEWrite t _ (TExpr _ _ _ (TELocal (Local l))))))) rest and key map has bound l => (par element fault ks f holder named at t) :: (par write faults ks f holder named bound rest)
         | TELit _ => []
         | TELocal _ => []
         | TERef _ _ => []

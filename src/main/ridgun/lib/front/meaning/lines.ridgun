@@ -79,7 +79,7 @@ fn :: par binds [NPat] [NExpr] [NBind] => [NBind]
 fn :: par places said [ParLine] => Out ()
       par places said pls =
         placed = (pls filter (q => is placed q)) map (q => line target q)
-        faults ((placed fold (acc e => acc :: (places unnumbered e)) []) :: (twice written placed [])) ()
+        faults ((placed fold (acc e => acc :: (places unnumbered e)) []) :: (twice written placed MapEmpty)) ()
 
 fn :: places unnumbered SExpr => [Diag]
       places unnumbered (SExpr at (SSub _ (SubLetters _))) =  [unnumbered at at]
@@ -99,16 +99,17 @@ fn :: literal number SExpr => Maybe Int
       literal number _ =  Nothing
 
 -- A tensor word and its numbers, for each place; one written again by a later line is said there.
-fn :: twice written [SExpr] [(String, [Int])] => [Diag]
+fn :: twice written [SExpr] (KeyMap String Bool) => [Diag]
       twice written [] _ =  []
       twice written (e:es) seen =  (element written e) ->
-        | Some k and list contains seen k => [error at ErrSyntax (sx_at e) "" "two lines of this `||` write the element {element text k}: each line writes an element no other line writes"] :: (twice written es seen)
-        | Some k => twice written es ([k] :: seen)
+        | Some k and text map has seen k => [error at ErrSyntax (sx_at e) "" "two lines of this `||` write the element {k}: each line writes an element no other line writes"] :: (twice written es seen)
+        | Some k => twice written es (text map put seen k True)
         | Nothing => twice written es seen
 
-fn :: element written SExpr => Maybe (String, [Int])
+-- The element a place writes, as a text that says one element and no other; none when a number is not known.
+fn :: element written SExpr => Maybe String
       element written e =  (written tensor e, (written indices e) map (i => literal number (unwrapped i))) ->
-        | (Some w, (n:rest)) and list every (n:rest) (x => x != Nothing) => Some (w, (n:rest) fold (acc x => acc :: (maybe list x)) [])
+        | (Some w, (n:rest)) and list every (n:rest) (x => x != Nothing) => Some (element told w ((n:rest) fold (acc x => acc :: (maybe list x)) []))
         | otherwise => Nothing
 
 fn :: written tensor SExpr => Maybe String
@@ -116,8 +117,8 @@ fn :: written tensor SExpr => Maybe String
       written tensor (SExpr _ (SSub t _)) =  word spelled t
       written tensor _ =  Nothing
 
-fn :: element text (String, [Int]) => String
-      element text (w, ns) =  "[" + (str join (ns map (n => int to str n)) ", ") + "] of '{w}'"
+fn :: element told String [Int] => String
+      element told w ns =  "[" + (str join (ns map (n => int to str n)) ", ") + "] of '{w}'"
 
 fn :: no par name Span => Diag
       no par name at =  error at ErrSyntax at "" "a line of `||` is a value and the name it binds: `e -> name`"

@@ -81,7 +81,8 @@ fn :: d item kind [String] (Span => String) SItemKind [String] => [String]
         | STypeDecl words name params parts =>
           named = put (str join (words :: ["type", name] :: params) " ") (put "{{" acc)
           put "}" (d parts marks at parts "" (put " = " named))
-        | SImport path alias => put ("{{import " + (str join path ".") + " as " + alias + "}") acc
+        | SImport path (Some alias) => put ("{{import " + (str join path ".") + " as " + alias + "}") acc
+        | SImport path Nothing => put ("{{import " + (str join path ".") + "}") acc
         | SExport path => put ("{{export " + (str join path ".") + "}") acc
         | SModule ws => put ("{{module " + (str join ws " ") + "}") acc
         | SItemError _ => put "{{!}" acc

@@ -165,3 +165,8 @@ each row as gone, with its version.
   of two types that meet where no declared type is expected are one type or an error (ADR-0039 rule
   3), and a member is not an embedding (`embeds`), which `unify` reads both ways. The checker asks
   `holds` at the 15 places where a declared type is expected and `agree` at the others.
+- Done in 1.1.68.175 (2026-12-23), by `grep` of the inventory over src/main/ridgun/lib: `RType`, `TyVar` and the
+  texts that stood for an unknown, `types compatible`, `specialize hof return`, `first known type`, `check arith
+  binop` and the texts `adt:` and `prim:` are not there. One solution decides where two types meet
+  (`front/check/unify`, `front/check/solve`); the facts for the lowering are the types on the nodes of T. Point 9,
+  the registry, was decided by ADR-0033.

@@ -370,10 +370,10 @@ fn :: no path Cursor => Parsed String
         r = recover p "a path"
         Parsed "" (rest r)
 
-fn :: alias of Cursor => Parsed String
+fn :: alias of Cursor => Parsed (Maybe String)
       alias of p =
-        | at word p "as" and next is p (k => k == TWord) => Parsed (hand text (take p)) (take (take p))
-        | otherwise => Parsed "" p
+        | at word p "as" and next is p (k => k == TWord) => Parsed (Some (hand text (take p))) (take (take p))
+        | otherwise => Parsed Nothing p
 
 -- `export` and the path it names, read as the path of an import (`export m`, `export web/router`,
 -- `export "m"`): the module it offers is the one an import of its module names so (stage 3c).

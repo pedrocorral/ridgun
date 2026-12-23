@@ -10,6 +10,7 @@ import common.id
 import common.span
 import common.diag
 import common.compose
+import common.names
 import common.builtins
 import front.read.surface
 import front.read.compose
@@ -153,26 +154,18 @@ fn :: list literal [SExpr] [FileLiteral] => Maybe FileLiteral
 -- A literal as the lexer reads it back: a backslash, a double quote, a newline, a tab and a carriage
 -- return by their escapes, a brace doubled.
 fn :: file literal text FileLiteral => String
-      file literal text (LitText s) =  "\"" + (escaped text from s 0 (str len s) "") + "\""
+      file literal text (LitText s) =  "\"" + (escaped text s) + "\""
       file literal text (LitInt n) =  int to str n
       file literal text (LitBool True) =  "True"
       file literal text (LitBool False) =  "False"
       file literal text (LitList xs) =  "[" + (str join (xs map (x => file literal text x)) ", ") + "]"
 
-fn :: escaped text from String Int Int String => String
-      escaped text from s i n acc =
-        | i >= n => acc
-        | otherwise => escaped text from s (i + 1) n (acc + (escaped char (str char at s i) (str slice s i (i + 1))))
+fn :: escaped text String => String
+      escaped text s =  written escapes fold (acc cw => chars replaced acc (first of pair cw) (second of pair cw)) s
 
-fn :: escaped char Int String => String
-      escaped char 92 _ =  "\\\\"
-      escaped char 34 _ =  "\\\""
-      escaped char 10 _ =  "\\n"
-      escaped char 9 _ =  "\\t"
-      escaped char 13 _ =  "\\r"
-      escaped char 123 _ =  "{{{{"
-      escaped char 125 _ =  "}}}}"
-      escaped char _ c =  c
+-- The bytes a literal writes by an escape, each with it; the backslash first, since the others write one.
+fn :: written escapes => [(Int, String)]
+      written escapes =  [(92, "\\\\"), (34, "\\\""), (10, "\\n"), (9, "\\t"), (13, "\\r"), (123, "{{{{"), (125, "}}}}")]
 
 -- The value of the declaration named `name` (its words apart).
 fn :: file value named String [RFileValue] => Maybe FileLiteral

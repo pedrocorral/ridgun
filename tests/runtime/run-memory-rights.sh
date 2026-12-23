@@ -52,13 +52,13 @@ xargs -a "$tmp/list" -P "${RIDGUN_JOBS:-3}" -I{} sh -c '
   timeout 60 "$2" build "$1" -o "$3/$n.llvm" --quiet > "$3/$n.llvm.said" 2>&1
   timeout 60 "$2" build "$1" -o "$3/$n.encoder" --target x86_64-elf --quiet > "$3/$n.encoder.said" 2>&1' sh {} "$ridgunc" "$tmp"
 built=$(ls "$tmp"/*.llvm "$tmp"/*.encoder 2>/dev/null)
-[ "$(echo "$built" | wc -l)" -ge 40 ] || no "programs: only $(echo "$built" | wc -l) of the groups were built"
+[ "$(printf '%s\n' "$built" | wc -l)" -ge 40 ] || no "programs: only $(printf '%s\n' "$built" | wc -l) of the groups were built"
 # shellcheck disable=SC2086
 python3 -I "$tmp/parts.py" "$ridgunc" ${STABLE:+"$STABLE"} $built > "$tmp/parts.txt" || bad=1
 cat "$tmp/parts.txt"
 grep -q '^FAIL' "$tmp/parts.txt" && bad=1
 said=$(cat "$tmp"/*.said)
-if [ -z "$said" ]; then ok "linker: the builds print nothing"; else no "linker: a build prints: $(echo "$said" | head -3)"; fi
+if [ -z "$said" ]; then ok "linker: the builds print nothing"; else no "linker: a build prints: $(printf '%s\n' "$said" | head -3)"; fi
 if grep -rn 'no-warn' src/main/ridgun --include=*.ridgun | grep -v x86rt > "$tmp/quiet"; then no "linker: an option silences it: $(head -1 "$tmp/quiet")"; else ok "linker: no option silences it"; fi
 # a byte written where a program may not
 sh src/main/runtime/build-linux-x86_64.sh "$tmp/rt.o" > /dev/null && llc -O2 -filetype=obj tests/runtime/rights.ll -o "$tmp/rights.o" || no "writes: the program is not built"

@@ -16,7 +16,8 @@
 --               answer it once the world files of the project are read, and their files come after; an
 --               empty file is a file: it is read, and the search does not go on to a later
 --               candidate of that name; an empty build.ridgun makes a project; outside a project
---               a package is found in the home folder of the world (`.omni/lib`); a file two bundles
+--               a package is found in the home folder of the world (`.omni/lib`), and a file a bundle
+--               holds finds the packages beside its bundle before those; a file two bundles
 --               hold is read once, by the project they record, whatever folder each lies in; so is
 --               a file reached by a bundle and on the disk of that project; two files of one path in
 --               two projects are two; what a bundle writes is read back as the files it was made of;
@@ -61,8 +62,8 @@ fn :: dirs of [(String, [String])] (KeyMap String [String]) => KeyMap String [St
       dirs of ((d, es):ds) acc =  dirs of ds (text map put acc d es)
 
 -- A world whose files are the pairs (an empty text an empty file) and whose folders list the entries
--- given, outside a project (no build.ridgun); a path is read as written once (`normal path`: `./a`
--- is `a`), as on a disk; the entry is `main.ridgun`.
+-- given, outside a project (no build.ridgun); a path that is not written once names no file here, as a
+-- disk finds none through a `..` after a folder that is not there; the entry is `main.ridgun`.
 fn :: run in [(String, String)] [(String, [String])] => Out [Loaded]
       run in pairs dirs =  run built pairs dirs Nothing
 
@@ -71,7 +72,7 @@ fn :: run built [(String, String)] [(String, [String])] (Maybe String) => Out [L
       run built pairs dirs build =
         m = map of pairs MapEmpty
         d = dirs of dirs MapEmpty
-        load sources (rg world (p => text map find m (normal path p)) (x => list at d (normal path x)) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
+        load sources (rg world (p => text map find m p) (x => list at d x) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
 
 fn :: run [(String, String)] => Out [Loaded]
       run pairs =  run in pairs []
@@ -134,7 +135,7 @@ fn :: project build String => String
 fn :: bundled String [(String, String)] => String
       bundled path pairs =
         m = map of pairs MapEmpty
-        bundle v2 text "-- RIDGUNLIB2\n" path (value (load sources (rg world (p => text map find m (normal path p)) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" path (text at m path)))
+        bundle v2 text "-- RIDGUNLIB2\n" path (value (load sources (rg world (p => text map find m p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" path (text at m path)))
 
 -- Files known by their project (ADR-0030 point 7): what is wrong, by number.
 fn :: project checks => Int
@@ -216,7 +217,14 @@ fn :: unit checks => ()
         x = same (said half) ["1:0 import 'util' is ambiguous: the packages 'pk1' and 'pk2' both have it; write the package first, as in 'import pk1.util'"] "an import two packages have, when the file of one is empty"
         home = run in [("main.ridgun", "import hlib\n"), ("/home/u/.omni/lib/hlib.ridgun", "fn :: h => Int\n      h =  1\n")] []
         y = same ((read of home) :: (said home)) ["0 <prelude>", "1 main.ridgun", "2 /home/u/.omni/lib/hlib.ridgun"] "outside a project a package is found in the home folder of the world"
-        n = a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y + project checks
+        ends = [bundle folder "/p/kit/target/bundles/kit.ridgunlib", bundle folder "target/kit.ridgunlib", bundle folder "/target/kit.ridgunlib", bundle folder "deps/kit.ridgunlib", bundle folder "kit.rglib"]
+        z = same ends ["/p/kit", ".", "", "deps/kit", "kit"] "the folder whose files a bundle holds: the one its build folder is in, the root of the disk among them, else the one of its name"
+        ways = [normal path "/a/./b//../c", normal path "../a/..", normal path "a/../../b", strip module ext ".ridgun", strip module ext "x/y.ridgun", file folder "/x.ridgun", file folder "x.ridgun", file folder "a/b/x.ridgun"]
+        ab = same ways ["/a/c", "..", "../b", ".ridgun", "x/y", "", ".", "a/b"] "a path written once, its name without its extension, and its folder"
+        disk = map of [("/q/.stable/deps/upper.ridgunlib", "-- RIDGUNLIB2\n-- FILE upper.ridgun\n-- TEXT 13\nimport lower\n\n"), ("/q/.stable/deps/lower.ridgun", "fn :: w => Int\n      w =  1\n"), ("/home/u/.omni/lib/lower.ridgun", "fn :: w => Int\n      w =  2\n")] MapEmpty
+        away = load sources (rg world (p => text map find disk p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "/q/src/main/app.ridgun" "import upper\n"
+        ac = same ((read of away) :: (said away) :: (imports at away 2)) ["0 <prelude>", "1 /q/src/main/app.ridgun", "2 /q/.stable/deps/upper/upper.ridgun", "3 /q/.stable/deps/lower.ridgun", "0 lower -> /q/.stable/deps/lower.ridgun"] "a file of a package of a project, built from another folder, finds the packages of that project and not those of the home folder"
+        n = z + ab + ac + a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y + project checks
         | n == 0 => echo "[PASS] test files"
         | otherwise => echo "[FAIL] test files: {n} check(s)"
 

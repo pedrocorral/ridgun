@@ -47,17 +47,17 @@ golden() {
   name=$1; printf '%s' "$2" > "$tmp/g.ridgun"; shift 2
   out=$(dumped "$tmp/g.ridgun")
   miss=""
-  for want in "$@"; do echo "$out" | grep -qxF "$want" || miss="$miss | $want"; done
-  echo "$out" | tail -1 | grep -qx 'rc=0' || miss="$miss | status 0"
-  if [ -z "$miss" ]; then ok "$name"; else bad "$name: missing$miss; got: $(echo "$out" | grep -v '^fn [a-z ]* _' | head -c 600)"; fi
+  for want in "$@"; do printf '%s\n' "$out" | grep -qxF "$want" || miss="$miss | $want"; done
+  printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' || miss="$miss | status 0"
+  if [ -z "$miss" ]; then ok "$name"; else bad "$name: missing$miss; got: $(printf '%s\n' "$out" | grep -v '^fn [a-z ]* _' | head -c 600)"; fi
 }
 
 # refused <name> <source> <diagnostic> <count>: said that many times, status 1.
 refused() {
   printf '%s' "$2" > "$tmp/r.ridgun"
   out=$(dumped "$tmp/r.ridgun")
-  n=$(echo "$out" | grep -cF "$3")
-  if [ "$n" -eq "$4" ] && echo "$out" | tail -1 | grep -qx 'rc=1'; then ok "$1"; else bad "$1: '$3' said $n times, $(echo "$out" | tail -1); $(echo "$out" | grep 'error at' | head -c 400)"; fi
+  n=$(printf '%s\n' "$out" | grep -cF "$3")
+  if [ "$n" -eq "$4" ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1'; then ok "$1"; else bad "$1: '$3' said $n times, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error at' | head -c 400)"; fi
 }
 
 golden "a list bound to a name" 'fn :: main => ()
@@ -205,6 +205,19 @@ for sized in "list_of 8000" "clauses_of 4000" "chain_of 4000" "sum_of 2000" "low
   if grows "instructions each" "$start" 2000000000; then ok "$shape instructions: $grown"; else bad "$shape speed, in instructions: $grown"; fi
   if grows "peak_kb each" $((4 * start)) 4096 2; then ok "$shape peak in KB: $grown"; else bad "$shape memory, in KB: $grown"; fi
 done
+
+# What one operation holds at the peak, beside what a name does: an operator has some thirty rows, and a stage
+# that writes them for each operation before it reads any grows as the program and still holds thirty times what
+# it needs (FINDINGS E667: 38 KB for each `+`, five times the peak of as many names). No growth sees it, so the two
+# are asked of one size.
+named_of() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 1; i <= n; i++) printf "        s%d = k\n", i; printf "        s1\n\nfn :: main => ()\n      main =  echo (run 1)\n" }'; }
+added_of() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 1; i <= n; i++) printf "        s%d = k + %d\n", i, i; printf "        s1\n\nfn :: main => ()\n      main =  echo (run 1)\n" }'; }
+each() { $shape "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 5 "$tmp/each.ridgun"; }
+shape=named_of; names=$(peak_kb each 12800); shape=added_of; sums=$(peak_kb each 12800)
+case "$names$sums" in
+  *[!0-9]*|'') bad "the peak of 12 800 names and of as many sums gave '$names' and '$sums'" ;;
+  *) if [ "$sums" -lt $((2 * names)) ]; then ok "12 800 sums hold under twice what as many names do at the peak, in KB: $sums and $names"; else bad "12 800 sums hold twice what as many names do at the peak, or more, in KB: $sums and $names"; fi ;;
+esac
 
 [ "$failed" -eq 0 ] && echo "ok    the types of stage 5"
 exit $failed

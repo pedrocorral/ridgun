@@ -18,6 +18,8 @@ import common.compose
 import common.builtins
 import common.repr
 import common.target
+import common.extremes
+import front.meaning.core
 import front.check.matrix
 
 -- Where a value lives: the node of T that makes it, a local of the function, part k of the value
@@ -470,6 +472,20 @@ fn :: beside noted (KeyMap Int [(MPlace, (MPlace, Int))]) (MPlace, MRhs) => KeyM
 -- size of the set.
 type Places = Places (KeyMap Int [MPlace])
 
+-- The number a thing a round knows is found by.
+fn :: key of known Known => Int
+      key of known k =  k ->
+        | StaysWord q => hashed [36, mplace key q]
+        | PlaceInside q c t j => hashed [37, mplace key q, c, mplace key t, j]
+        | SumStaysWord a b => hashed [38, mplace key a, mplace key b]
+
+-- What a round knows, to be found.
+fn :: knowns found [Known] => MetItems Known
+      knowns found ks =  ks fold (acc k => placed put acc (key of known k) k) none placed
+
+fn :: knows so (MetItems Known) Known => Bool
+      knows so ks k =  was placed ks (key of known k) k
+
 fn :: mplace key MPlace => Int
       mplace key p =  p ->
         | OfNode n => hashed [1, n]
@@ -503,6 +519,19 @@ fn :: mplace key MPlace => Int
         | Unread => 9
         | EndValue => 10
 
+-- The number an atom is found by in a table.
+fn :: atom key MAtom => Int
+      atom key a =  a ->
+        | Var q => hashed [1, mplace key q]
+        | Num n => hashed [2, n]
+        | Fraction t => hashed [3, text hashed t]
+        | RealBlock t => hashed [7, text hashed t]
+        | Text t => hashed [4, text hashed t]
+        | Glyph c => hashed [5, c]
+        | Truth True => 8
+        | Truth False => 9
+        | NoValue => 6
+
 -- The head a part place names, as a number of the key and as a mark of its text.
 fn :: head key Head => Int
       head key h =  h ->
@@ -510,7 +539,7 @@ fn :: head key Head => Int
         | HeadTuple n => hashed [2, n]
         | HeadCons => 3
         | HeadEmpty => 4
-        | HeadLit _ => 5
+        | HeadLit l => hashed [5, literal key l]
         | HeadRank r => hashed [6, r]
         | HeadAmong cs => hashed ([7] :: (cs map (c => sym number (first of pair c))))
 
@@ -526,6 +555,19 @@ fn :: head mark Head => String
 
 fn :: hashed [Int] => Int
       hashed xs =  xs fold (h x => (h * 1000003 + x) % 1073741789) 17
+
+-- The number a text is found by: a hash of every byte of it. Its length would give one number to all the
+-- texts of one length, and a program of n constants of one length would search a list of n for each.
+fn :: text hashed String => Int
+      text hashed t =  (siphash13 range "ridgun atom key." t 0 (str len t)) % 1073741789
+
+fn :: literal key Literal => Int
+      literal key l =  l ->
+        | LitInt n => hashed [1, n]
+        | LitReal t => hashed [2, text hashed t]
+        | LitRaw t => hashed [3, text hashed t]
+        | LitText t => hashed [4, text hashed t]
+        | LitChar c => hashed [5, c]
 
 -- The key of the join whose code a place is bound in, or of none.
 fn :: join key (Maybe Label) => Int
@@ -599,6 +641,27 @@ fn :: put at place (KeyMap Int [(MPlace, V)]) MPlace V => KeyMap Int [(MPlace, V
       put at place m p v =
         k = mplace key p
         key map put m k ([(p, v)] :: ((key map group m k) filter (pv => place of pair pv != p)))
+
+-- The table without a place.
+fn :: gone at place (KeyMap Int [(MPlace, V)]) MPlace => KeyMap Int [(MPlace, V)]
+      gone at place m p =  key map row put m (mplace key p) ((key map group m (mplace key p)) filter (pv => place of pair pv != p))
+
+-- A table of lists by place with one more item put first in the list of x, where the list stands: a
+-- value read n times is n items, and none is copied for the next (`key map grown`).
+fn :: listed put (KeyMap Int [(MPlace, [V])]) MPlace V => KeyMap Int [(MPlace, [V])]
+      listed put table x r =  key map grown table (mplace key x) [(x, [r])] (bucket => in bucket bucket x r)
+
+-- The lists of the places of one key, few: two places seldom share one.
+fn :: in bucket [(MPlace, [V])] MPlace V => [(MPlace, [V])]
+      in bucket [] x r =  [(x, [r])]
+      in bucket ((q, rs):others) x r =
+        | q == x => [(q, [r] :: rs)] :: others
+        | otherwise => [(q, rs)] :: (in bucket others x r)
+
+fn :: listed at (KeyMap Int [(MPlace, [V])]) MPlace => [V]
+      listed at table x =  (found at place table x) ->
+        | Some rs => rs
+        | Nothing => []
 
 fn :: place of pair (MPlace, V) => MPlace
       place of pair (p, _) =  p
@@ -692,11 +755,17 @@ fn :: other kid (MBody => MBody) (Maybe MBody) => Maybe MBody
 
 -- The body with each atom it reads given to `f`: a value put in place of a variable.
 fn :: atoms mapped MBody (MAtom => MAtom) => MBody
-      atoms mapped b f =  b ->
-        | Let p t r rest => Let p t (rhs mapped r f) (atoms mapped rest f)
-        | Join l ps code rest => Join l ps (atoms mapped code f) (atoms mapped rest f)
+      atoms mapped b f =  m map kids (site mapped b f) (x => atoms mapped x f)
+
+-- One statement with each atom it reads itself given to `f`, the bodies inside it as they are: a walk that
+-- learns values as it goes down puts them into each statement as it comes to it, and never into the rest of
+-- the body once for each value learned.
+fn :: site mapped MBody (MAtom => MAtom) => MBody
+      site mapped b f =  b ->
+        | Let p t r rest => Let p t (rhs mapped r f) rest
+        | Join _ _ _ _ => b
         | Jump l xs => Jump l (xs map (a => f a))
-        | Switch a cases other => Switch (f a) (cases map (c => MCase (mcase_test c) (atoms mapped (mcase_body c) f))) (other kid (x => atoms mapped x f) other)
+        | Switch a cases other => Switch (f a) cases other
         | Ret a => Ret (f a)
         | TailCall c xs => TailCall (callee mapped c f) (xs map (a => f a))
         | Stop why => Stop why
@@ -916,12 +985,7 @@ fn :: tails written MBody => MBody
 -- as its body (a copy of `specialise` has parameters under a site): a copy put in the body takes
 -- it, so its places are new.
 fn :: free site MFn => Int
-      free site f =  ((mfn_params f) fold (acc pt => acc :: (place site (place of pair pt))) (m sites (mfn_body f) (x => sites of form x))) fold (acc k => higher of acc (k + 1)) 0
-
-fn :: higher of Int Int => Int
-      higher of a b =
-        | a < b => b
-        | otherwise => a
+      free site f =  ((mfn_params f) fold (acc pt => acc :: (place site (place of pair pt))) (m sites (mfn_body f) (x => sites of form x))) fold (acc k => greater of acc (k + 1)) 0
 
 fn :: sites of form MBody => [Int]
       sites of form b =  b ->
@@ -989,6 +1053,10 @@ fn :: let made MBody => [(MPlace, MRhs)]
       let made (Let q _ r _) =  [(q, r)]
       let made _ =  []
 
+-- The value each place of a body is bound to, found by the place.
+fn :: lets by place MBody => KeyMap Int [(MPlace, MRhs)]
+      lets by place b =  (m sites b (x => let made x)) fold (acc qr => put at place acc (made place qr) (made rhs qr)) MapEmpty
+
 fn :: made place (MPlace, MRhs) => MPlace
       made place (q, _) =  q
 
@@ -1029,8 +1097,8 @@ fn :: known places Known => [MPlace]
 -- of it; a fact of a parameter the copy took apart or replaced says nothing of the copy (16 R19).
 fn :: known kept [Known] [(MPlace, MType)] => [Known]
       known kept ks ps =
-        named = ps map (pt => first of pair pt)
-        ks filter (k => not (list any (known places k) (q => not (list contains named q))))
+        named = places added (places none) (ps map (pt => first of pair pt))
+        ks filter (k => list every (known places k) (q => places has named q))
 
 -- A function that knows what its entry asked (16 R19) calls itself only with each parameter it knows
 -- itself, or moved by a number from itself: what the entry asked at the first and the last value of
@@ -1038,11 +1106,11 @@ fn :: known kept [Known] [(MPlace, MType)] => [Known]
 -- the program, read from its calls (`known callers`).
 fn :: known faults MFn => [String]
       known faults f =
-        lets = m sites (mfn_body f) (b => let made b)
+        lets = lets by place (mfn_body f)
         asked = (mfn_known f) map (k => known place k)
         flat ((self calls f) map (xs => flat ((with places (mfn_params f)) map (ip => moved fault asked lets xs ip))))
 
-fn :: moved fault [MPlace] [(MPlace, MRhs)] [MAtom] (Int, (MPlace, MType)) => [String]
+fn :: moved fault [MPlace] (KeyMap Int [(MPlace, MRhs)]) [MAtom] (Int, (MPlace, MType)) => [String]
       moved fault asked lets xs (i, (q, _)) =
         | not (list contains asked q) => []
         | otherwise => (list at xs i) ->
@@ -1050,9 +1118,9 @@ fn :: moved fault [MPlace] [(MPlace, MRhs)] [MAtom] (Int, (MPlace, MType)) => [S
           | Some (Var r) and moved by number lets q r => []
           | otherwise => ["{mplace text q}, which the function knows (16 R19), is not moved by a number in a call of itself"]
 
-fn :: moved by number [(MPlace, MRhs)] MPlace MPlace => Bool
-      moved by number lets q r =  ((lets filter (qr => (made place qr) == r)) map (qr => made rhs qr)) ->
-        | ((Prim (RowOp _ _) ((Var a):(Num _):[])):_) => a == q
+fn :: moved by number (KeyMap Int [(MPlace, MRhs)]) MPlace MPlace => Bool
+      moved by number lets q r =  (found at place lets r) ->
+        | Some (Prim (RowOp _ _) ((Var a):(Num _):[])) => a == q
         | otherwise => False
 
 -- What a bounded round knows, as its printer writes it after its result; nothing when it knows nothing.
@@ -1889,24 +1957,6 @@ fn :: index sized MLoop Int => [String]
       index sized lp k =
         | list holds at (loop_space lp) k (z => z != NoValue) => []
         | otherwise => ["index {k} of a loop has no size"]
-
-fn :: step place LoopStep => [LoopPlace]
-      step place st =  st ->
-        | StepRead _ _ at => [at]
-        | StepOp _ _ _ => []
-        | StepCut _ _ => []
-
-fn :: out place LoopOut => [LoopPlace]
-      out place (LoopOut o _ _) =  o ->
-        | MOut Fresh at _ => [at]
-        | MOut (Into _ _) at _ => [at]
-        | otherwise => []
-
-fn :: place wholly LoopPlace Int => Bool
-      place wholly at k =  at ->
-        | AtAxes ps => list any ps (pa => pa == WholeOf k)
-        | AtElement => True
-        | AtValue _ _ => False
 
 fn :: index of place PlaceAxis => [Int]
       index of place pa =  pa ->

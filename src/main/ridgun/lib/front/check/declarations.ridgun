@@ -19,6 +19,7 @@ import common.map
 import common.diag
 import common.compose
 import common.repr
+import common.extremes
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
@@ -27,13 +28,14 @@ import front.check.typed
 import front.check.matrix
 
 -- What the rules read: the rows, the signatures, the members of each union by its symbol with the
--- type each holds, and the name of a symbol.
-type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_ctors: KeyMap Int [Int], un_catalog: Catalog, un_name: (Sym => String)
+-- type each holds, the name of a symbol, and the ways round of the unions that hold themselves.
+type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_ctors: KeyMap Int [Int], un_catalog: Catalog, un_name: (Sym => String), un_rounds: KeyMap Int [Int]
 
 -- The faults of every declaration of the program.
 fn :: declaration rules Rows Signed Catalog (Sym => String) => [Diag]
       declaration rules r sd cat name =
-        u = Unions r sd (members by union sd) (ctors by type r sd) cat name
+        members = members by union sd
+        u = Unions r sd members (ctors by type r sd) cat name (union rounds members)
         (key map pairs (un_members u)) fold (acc km => acc :: (union faults u km)) []
 
 -- The constructors of each type, in the order of their numbers: read once, so that a rule of one
@@ -85,54 +87,86 @@ fn :: member with params Unions Int (Int, Type) => [Diag]
       member with params u t (m, TCon _ (_:_)) =  [said at u t "the member '{(un_name u) (Sym m)}' of the union '{(un_name u) (Sym t)}' is a type with parameters"]
       member with params _ _ _ =  []
 
--- A union that holds itself through its members has no value: said at the first union of the way
--- round, the one declared first.
+-- A union that holds itself through its members has no value: said once for each way round, at the
+-- union of it declared first.
 fn :: holds itself Unions Int => [Diag]
-      holds itself u t =  (way round u t t [t]) ->
-        | Some way and (way filter (x => x < t)) == [] => [said at u t "the union '{(un_name u) (Sym t)}' holds itself through its members: {str join ((list reverse way) map (x => (un_name u) (Sym x))) ", "}"]
-        | Some _ => []
+      holds itself u t =  (key map find (un_rounds u) t) ->
+        | Some way => [said at u t "the union '{(un_name u) (Sym t)}' holds itself through its members: {str join (way map (x => (un_name u) (Sym x))) ", "}"]
         | Nothing => []
 
--- The unions met from `at` back to `t`, the last first, or nothing when no member leads back.
-fn :: way round Unions Int Int [Int] => Maybe [Int]
-      way round u t at way =  (key map group (un_members u) at) fold (found m => way through u t way found m) Nothing
+-- The walk of the unions through their members: the unions on the way to the one it is at, the last
+-- first; where it stands with each union met; and the ways round found, by the union each is said at.
+-- A union is entered once and each member followed once, however many ways lead to it.
+type RoundsMet = rmt_way: [Int], rmt_seen: KeyMap Int UnionMet, rmt_found: KeyMap Int [Int]
 
-fn :: way through Unions Int [Int] (Maybe [Int]) (Int, Type) => Maybe [Int]
-      way through _ _ _ (Some w) _ =  Some w
-      way through u t way Nothing (_, TCon (Sym h) _) =
-        | h == t => Some ([h] :: way)
-        | list contains way h => Nothing
-        | key map has (un_members u) h => way round u t h ([h] :: way)
-        | otherwise => Nothing
-      way through _ _ _ Nothing _ =  Nothing
+type UnionMet = OnTheWay | WalkedWhole
+
+fn :: union rounds (KeyMap Int [(Int, Type)]) => KeyMap Int [Int]
+      union rounds members =  rmt_found ((key map pairs members) fold (m tv => union entered members m (first of pair tv)) (RoundsMet [] MapEmpty MapEmpty))
+
+-- A union met again on the way to itself closes a way round.
+fn :: union entered (KeyMap Int [(Int, Type)]) RoundsMet Int => RoundsMet
+      union entered members m t =  (key map find (rmt_seen m) t) ->
+        | Some OnTheWay => m with rmt_found = round put (rmt_found m) (way since (rmt_way m) t [])
+        | Some WalkedWhole => m
+        | Nothing =>
+          open = RoundsMet ([t] :: (rmt_way m)) (key map put (rmt_seen m) t OnTheWay) (rmt_found m)
+          inside = (key map group members t) fold (acc kt => member entered members acc (second of pair kt)) open
+          RoundsMet (rmt_way m) (key map put (rmt_seen inside) t WalkedWhole) (rmt_found inside)
+
+fn :: member entered (KeyMap Int [(Int, Type)]) RoundsMet Type => RoundsMet
+      member entered members m t =  t ->
+        | TCon (Sym h) _ and key map has members h => union entered members m h
+        | otherwise => m
+
+-- The unions of the way from t on, in their order.
+fn :: way since [Int] Int [Int] => [Int]
+      way since [] _ acc =  acc
+      way since (x:rest) t acc =
+        | x == t => [x] :: acc
+        | otherwise => way since rest t ([x] :: acc)
+
+-- A way round under the least of its unions, the one declared first, from it back to it.
+fn :: round put (KeyMap Int [Int]) [Int] => KeyMap Int [Int]
+      round put found [] =  found
+      round put found (x:xs) =
+        least = xs fold (a b => lesser of a b) x
+        before, from = split at least least (x:xs) []
+        key map put first found least (from :: before :: [least])
+
+fn :: split at least Int [Int] [Int] => [Int] [Int]
+      split at least _ [] acc =  (list reverse acc, [])
+      split at least k (x:xs) acc =
+        | x == k => (list reverse acc, (x:xs))
+        | otherwise => split at least k xs ([x] :: acc)
 
 -- Two constructors a value of the union may be in, of one name and one number of fields: a value
 -- keeps only these, so the two could not be told apart (FR-COMP-045 point 6).
 fn :: constructors shared Unions Int => [Diag]
       constructors shared u t =
-        all = reached constructors u t
-        all fold (acc c => acc :: (shared with u t all c)) []
+        all = flat ((leaves (un_catalog u) t) map (h => ctors standing u (sym number (first of pair h))))
+        named = (list reverse all) fold (m c => ctor under name u m c) MapEmpty
+        all fold (acc c => acc :: (shared with u t named c)) []
 
--- The constructors of the union and of every type its members reach, each with the type that
--- declares it, in the order of their numbers; a union already on the way is not entered again.
-fn :: reached constructors Unions Int => [(Int, Int)]
-      reached constructors u t =  hand down (ctors handed u t [t]) (k w => ctors under u k w) (k w => ctor alone u k w)
+-- The constructors a head of the union stands for, each with the type that declares it: itself, or, for
+-- a type held whole, those of that type.
+fn :: ctors standing Unions Int => [(Int, Int)]
+      ctors standing u k =  (member type u k) ->
+        | Some h => own ctors u h
+        | Nothing => (maybe list (key map find (signed_owners (un_signed u)) k)) map (o => (k, o))
 
--- The constructors of a type, each handed its type and the unions on the way to it.
-fn :: ctors handed Unions Int [Int] => [(Int, (Int, [Int]))]
-      ctors handed u t way =  (key map group (un_ctors u) t) map (k => (k, (t, way)))
+-- The constructors of a type that are no member, each with that type.
+fn :: own ctors Unions Int => [(Int, Int)]
+      own ctors u o =  ((key map group (un_ctors u) o) filter (k => (member type u k) == Nothing)) map (k => (k, o))
 
--- Under a member, the constructors of the union it holds, when that union is not on the way.
-fn :: ctors under Unions Int (Int, [Int]) => [(Int, (Int, [Int]))]
-      ctors under u k (_, way) =  (member type u k) ->
-        | Some h and not (list contains way h) => ctors handed u h ([h] :: way)
-        | otherwise => []
+-- The constructors met by what a value of them shows: the name, and the number of fields.
+fn :: ctor under name Unions (KeyMap String [(Int, Int)]) (Int, Int) => KeyMap String [(Int, Int)]
+      ctor under name u m (k, o) =  (fields of u k) ->
+        | Some n => text map grouped m (shown as u k n) (k, o)
+        | Nothing => m
 
--- A constructor that is no member, with the type that declares it.
-fn :: ctor alone Unions Int (Int, [Int]) => [(Int, Int)]
-      ctor alone u k (o, _) =  (member type u k) ->
-        | Some _ => []
-        | Nothing => [(k, o)]
+fn :: shown as Unions Int Int => String
+      shown as u k n =  "{(un_name u) (Sym k)}/{int to str n}"
 
 -- The type a member holds, when `k` is a member.
 fn :: member type Unions Int => Maybe Int
@@ -143,18 +177,21 @@ fn :: member type Unions Int => Maybe Int
         | otherwise => Nothing
 
 -- A constructor and one after it of the same name and number of fields, declared by another type.
-fn :: shared with Unions Int [(Int, Int)] (Int, Int) => [Diag]
-      shared with u t all (k, o) =  (all filter (x => same shape u (k, o) x)) ->
-        | ((_, o2):_) => [said at u t "the union '{(un_name u) (Sym t)}' holds two constructors '{(un_name u) (Sym k)}' with {int to str (fields of u k)} field(s), of '{(un_name u) (Sym o)}' and of '{(un_name u) (Sym o2)}'"]
+fn :: shared with Unions Int (KeyMap String [(Int, Int)]) (Int, Int) => [Diag]
+      shared with u t named (k, o) =  (fields of u k) ->
+        | Some n => shared of n u t (k, o) ((text map group named (shown as u k n)) filter (x => (first of pair x) > k and (second of pair x) != o))
+        | Nothing => []
+
+fn :: shared of Int Unions Int (Int, Int) [(Int, Int)] => [Diag]
+      shared of n u t (k, o) met =  met ->
+        | ((_, o2):_) => [said at u t "the union '{(un_name u) (Sym t)}' holds two constructors '{(un_name u) (Sym k)}' with {int to str n} field(s), of '{(un_name u) (Sym o)}' and of '{(un_name u) (Sym o2)}'"]
         | [] => []
 
-fn :: same shape Unions (Int, Int) (Int, Int) => Bool
-      same shape u (k, o) (k2, o2) =  k2 > k and o2 != o and (un_name u) (Sym k) == (un_name u) (Sym k2) and (fields of u k) == (fields of u k2)
-
-fn :: fields of Unions Int => Int
+-- How many fields a constructor has, when it has a signature.
+fn :: fields of Unions Int => Maybe Int
       fields of u k =  (key map find (signed_rows (un_signed u)) k) ->
-        | Some g => list len (sig_params (sign_sig g))
-        | Nothing => 0
+        | Some g => Some (list len (sig_params (sign_sig g)))
+        | Nothing => Nothing
 
 -- A member of a type with no constructor of the program that no test tells (a type of the
 -- runtime; `U8` out of a tensor is `Int`, which one test tells): a value of it could not be told from those of another member. A union with one head
@@ -213,7 +250,7 @@ fn :: clauseless Rows (Sym => String) TFn => [Diag]
 -- type` of it declared in another module.
 fn :: opaque rules Rows Signed Catalog (Sym => String) [TFn] => [Diag]
       opaque rules r sd cat name fs =
-        u = Unions r sd MapEmpty MapEmpty cat name
+        u = Unions r sd MapEmpty MapEmpty cat name MapEmpty
         (expanded outside u) :: (fs fold (acc f => acc :: (t sites (tfn_body f) (e => opaque use u f e)) :: (pat sites u f)) [])
 
 fn :: expanded outside Unions => [Diag]

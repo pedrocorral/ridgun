@@ -34,6 +34,7 @@ fn :: constraint solved Known Solve Constraint => Solve
         | Elements p t res => elements of kn s c p t res
         | Choose p cs argps args res fit => narrow kn s c p cs argps args res fit
         | ChooseRef p cs t => narrow ref s c p cs t
+        | ChooseOf p o argps args res => constraint solved kn s (offer opened kn p o argps args res)
         | HasField p fs r res v => field of kn s c p fs r res v
         | Member p had want place why => hold kn s c p had want place why
         | Read p acc ts t whole idx res => read of kn s c p acc ts t whole idx res
@@ -87,6 +88,7 @@ fn :: read shapes of Constraint => [(Type, Type)]
         | In _ _ _ => []
         | Choose _ _ _ _ _ _ => []
         | ChooseRef _ _ _ => []
+        | ChooseOf _ _ _ _ _ => []
         | Member _ _ _ _ _ => []
         | MakeAgent _ _ _ _ _ _ => []
         | Answers _ _ _ _ _ => []
@@ -1171,7 +1173,7 @@ fn :: hold Known Solve Constraint Meta Type Type Place Why => Solve
 fn :: value held Known Solve Constraint Meta Type Type Place Why => Solve
       value held kn s c p had want place why =  (find s had, find s want) ->
         | (h, w) and not (is meta s h) and part untold kn s h w => held on (inputs met s p h w why) c [had, want]
-        | (h, TCon u ws) and (members of kn u) != [] => hold union kn s c p h u ws why
+        | (h, TCon u ws) and has members kn u => hold union kn s c p h u ws why
         | (TMeta _, w) and w == (kn_unit kn) and place == AtResult => held on s c [had, want]
         | (h, w) and w == (kn_unit kn) and place == AtResult and h != (kn_unit kn) and h != TError => s with sv_converts = meta put (sv_converts s) p Drop, sv_picked = (sv_picked s) + 1
         | (h, TMeta _) and (place == AtResult or (is held kn h)) => held on s c [had, want]
@@ -1280,7 +1282,7 @@ type PutAt = pl_at: Meta, pl_had: Type, pl_want: Type
 fn :: made one Known Solve Constraint => [PutAt]
       made one kn s c =  c ->
         | Eq p a b _ => [(PutAt p b a)]
-        | Apply p f _ ts res => (given after kn s f (list len ts)) ->
+        | Apply p f _ ts res => (params filled kn s f (list len ts)) ->
           | Some (_, r) => [(PutAt p r res)]
           | Nothing => []
         | HasField p fs r res Nothing => maybe list (part at field kn s p fs r) -> flows to p res
@@ -1295,14 +1297,14 @@ fn :: values put Known Solve Constraint => [PutAt]
       values put kn s c =  c ->
         | Member p had want _ _ => [(PutAt p had want)]
         | Meet _ res vs _ => vs map (qt => PutAt (first of pair qt) (second of pair qt) res)
-        | Apply _ f ps ts _ => (given after kn s f (list len ts)) ->
+        | Apply _ f ps ts _ => (params filled kn s f (list len ts)) ->
           | Some (ws, _) => (zipped ps (zipped ts ws)) map (ptw => PutAt (first of pair ptw) (first of pair (second of pair ptw)) (second of pair (second of pair ptw)))
           | Nothing => []
         | otherwise => []
 
 -- The parameters n arguments fill, and what the function gives after them.
-fn :: given after Known Solve Type Int => Maybe ([Type], Type)
-      given after kn s f n =  (find s f) ->
+fn :: params filled Known Solve Type Int => Maybe ([Type], Type)
+      params filled kn s f n =  (find s f) ->
         | TFun [] r => after params kn s [kn_unit kn] r n
         | TFun ps r => after params kn s ps r n
         | otherwise => Nothing
@@ -1311,7 +1313,7 @@ fn :: after params Known Solve [Type] Type Int => Maybe ([Type], Type)
       after params kn s ps r n =
         | n == (list len ps) => Some (ps, r)
         | n < (list len ps) => Some (list take ps n, TFun (list drop ps n) r)
-        | otherwise => (given after kn s r (n - (list len ps))) ->
+        | otherwise => (params filled kn s r (n - (list len ps))) ->
           | Some (qs, g) => Some (ps :: qs, g)
           | Nothing => Nothing
 
@@ -1387,7 +1389,7 @@ fn :: shape untold Known Solve Type Type => Bool
         | (TTuple hs, TTuple ws) => list any (zipped hs ws) (hw => tensor untold kn s (first of pair hw) (second of pair hw))
         | (TFun hs r, TFun ws q) => (list any (zipped hs ws) (hw => tensor untold kn s (second of pair hw) (first of pair hw))) or (tensor untold kn s r q)
         | (TTensor _ e _, TTensor _ f _) => tensor untold kn s e f
-        | (h, TCon u ws) and (members of kn u) != [] => (member path kn s (TCon u ws) h) ->
+        | (h, TCon u ws) and has members kn u => (member path kn s (TCon u ws) h) ->
           | Some (_, t) => tensor untold kn s h t
           | Nothing => False
         | otherwise => False
@@ -1435,7 +1437,7 @@ fn :: argument held Known Solve Meta Type Type Why => Solve
 
 fn :: is union Known Solve Type => Bool
       is union kn s t =  (find s t) ->
-        | TCon u _ => (members of kn u) != []
+        | TCon u _ => has members kn u
         | TFun _ _ => False
         | TTuple _ => False
         | TTensor _ _ _ => False
@@ -1448,14 +1450,14 @@ fn :: is union Known Solve Type => Bool
 -- it; an unknown had is one of the union and its members, and waits; any other is equal.
 fn :: hold union Known Solve Constraint Meta Type Sym [Type] Why => Solve
       hold union kn s c p h u ws why =  h ->
-        | TMeta _ => held on (in set s p h ([TCon u ws] :: (member types kn s u ws []))) c [h]
+        | TMeta _ => held on (in set s p h ([TCon u ws] :: (member types kn u ws))) c [h]
         | TCon v _ and v == u => value joined s p h (TCon u ws) why
         | other => (member path kn s (TCon u ws) other) ->
           | Some (path, t) => value joined (s with sv_converts = meta put (sv_converts s) p (Inject path other), sv_picked = (sv_picked s) + 1) p other t why
           | Nothing => value joined s p other (TCon u ws) why
 
-fn :: members of Known Sym => [Int]
-      members of kn (Sym u) =  key map group (kn_members kn) u
+fn :: has members Known Sym => Bool
+      has members kn (Sym u) =  key map has (kn_members kn) u
 
 fn :: is held Known Type => Bool
       is held kn (TCon (Sym t) _) =  key map has (kn_held kn) t
@@ -1469,24 +1471,19 @@ fn :: is held Known Type => Bool
 
 -- The types the members of a union hold, the variables of the union its arguments, and through a
 -- member that is a union, the types its members hold; a union met again is not entered.
-fn :: member types Known Solve Sym [Type] [Int] => [Type]
-      member types kn s (Sym u) ws seen =
-        | list has int seen u => []
-        | otherwise => (members of kn (Sym u)) fold (acc k => acc :: (held through kn s ws k ([u] :: seen))) []
+fn :: member types Known Sym [Type] => [Type]
+      member types kn u ws =  list reverse (second of pair (reach types kn (MapEmpty, []) u ws))
 
-fn :: held through Known Solve [Type] Int [Int] => [Type]
-      held through kn s ws k seen =  (held of kn ws k) fold (acc t => acc :: [t] :: (inner members kn s t seen)) []
+-- The unions entered and the types met, the last first.
+fn :: reach types Known (KeyMap Int Bool, [Type]) Sym [Type] => (KeyMap Int Bool) [Type]
+      reach types kn (seen, met) (Sym u) ws =  (key map has seen u, key map find (kn_members kn) u) ->
+        | (False, Some ms) => (um_all ms) fold (acc k => (held of kn ws k) fold (inner t => reach type kn inner t) acc) (key map put seen u True, met)
+        | otherwise => (seen, met)
 
-fn :: inner members Known Solve Type [Int] => [Type]
-      inner members kn s t seen =  (find s t) ->
-        | TCon v vs => member types kn s v vs seen
-        | TFun _ _ => []
-        | TTuple _ => []
-        | TTensor _ _ _ => []
-        | TVar _ => []
-        | TLeftOut => []
-        | TMeta _ => []
-        | TError => []
+fn :: reach type Known (KeyMap Int Bool, [Type]) Type => (KeyMap Int Bool) [Type]
+      reach type kn (seen, met) t =  t ->
+        | TCon v vs => reach types kn (seen, [t] :: met) v vs
+        | otherwise => (seen, [t] :: met)
 
 fn :: held of Known [Type] Int => [Type]
       held of kn ws k =  (row sigs (kn_signed kn) (Sym k)) ->
@@ -1494,33 +1491,43 @@ fn :: held of Known [Type] Int => [Type]
         | otherwise => []
 
 -- The members a value of type h is made a value of the union through, the inner first, with the
--- type the innermost member holds; nothing when h is no member. A union met again is not entered.
+-- type the innermost member holds; nothing when h is no member. A union that holds the type itself
+-- says it (`um_held`); else the unions it holds are asked, each entered once however many members lead
+-- to it. Which way is taken changes nothing: a value of a member is a value of the union as it is
+-- (ADR-0039 rule 5).
 fn :: member path Known Solve Type Type => Maybe ([(Sym, Type)], Type)
-      member path kn s want h =  path through kn s want h []
+      member path kn s want h =  (find s want, find s h) ->
+        | (TCon u ws, TCon (Sym t) _) => wse_found (way sought kn t (WaySought MapEmpty Nothing) u ws)
+        | otherwise => Nothing
 
-fn :: path through Known Solve Type Type [Int] => Maybe ([(Sym, Type)], Type)
-      path through kn s want h seen =  (find s want) ->
-        | TCon (Sym u) ws and not (list has int seen u) => first path kn s (members of kn (Sym u)) (TCon (Sym u) ws) ws h ([u] :: seen)
-        | TCon _ _ => Nothing
-        | TFun _ _ => Nothing
-        | TTuple _ => Nothing
-        | TTensor _ _ _ => Nothing
-        | TVar _ => Nothing
-        | TLeftOut => Nothing
-        | TMeta _ => Nothing
-        | TError => Nothing
+-- The search of the member that leads to a type: the unions entered, and the way once it is found.
+type WaySought = wse_seen: KeyMap Int Bool, wse_found: Maybe ([(Sym, Type)], Type)
 
-fn :: first path Known Solve [Int] Type [Type] Type [Int] => Maybe ([(Sym, Type)], Type)
-      first path _ _ [] _ _ _ _ =  Nothing
-      first path kn s (k:ks) union ws h seen =  (held of kn ws k) ->
-        | (t:[]) and same head s t h => Some ([(Sym k, union)], t)
-        | (t:[]) => (path through kn s t h seen) ->
-          | Some (inner, ti) => Some (inner :: [(Sym k, union)], ti)
-          | Nothing => first path kn s ks union ws h seen
-        | otherwise => first path kn s ks union ws h seen
+fn :: way sought Known Int WaySought Sym [Type] => WaySought
+      way sought kn t st (Sym u) ws =  (key map has (wse_seen st) u, key map find (kn_members kn) u) ->
+        | (False, Some ms) =>
+          entered = WaySought (key map put (wse_seen st) u True) Nothing
+          (key map find (um_held ms) t) ->
+            | Some k => entered with wse_found = way ended (held of kn ws k) (Sym k, TCon (Sym u) ws)
+            | Nothing => (um_unions ms) fold (acc k => way inside kn t (TCon (Sym u) ws) acc k (held of kn ws k)) entered
+        | otherwise => st
 
-fn :: list has int [Int] Int => Bool
-      list has int xs x =  list any xs (y => y == x)
+fn :: way ended [Type] (Sym, Type) => Maybe ([(Sym, Type)], Type)
+      way ended held step =  held ->
+        | (t:[]) => Some ([step], t)
+        | otherwise => Nothing
+
+-- The way on through member k, a union, when none was found before it.
+fn :: way inside Known Int Type WaySought Int [Type] => WaySought
+      way inside kn t union st k held =  (wse_found st, held) ->
+        | (Nothing, (TCon v vs:[])) =>
+          inner = way sought kn t st v vs
+          inner with wse_found = way longer (wse_found inner) (Sym k, union)
+        | otherwise => st
+
+fn :: way longer (Maybe ([(Sym, Type)], Type)) (Sym, Type) => Maybe ([(Sym, Type)], Type)
+      way longer (Some (path, t)) step =  Some (path :: [step], t)
+      way longer Nothing _ =  Nothing
 
 -- ── The end of a function ──
 -- Every held `Member` whose wanted type is unknown becomes an equation: where no declared type is
@@ -1556,6 +1563,7 @@ fn :: released Known Solve Constraint => Bool
         | Elements _ _ _ => False
         | Choose _ _ _ _ _ _ => False
         | ChooseRef _ _ _ => False
+        | ChooseOf _ _ _ _ _ => False
         | HasField _ _ _ _ _ => False
         | Read _ _ _ t _ idx _ => (ranks waited s t idx) != []
         | MakeAgent _ _ _ _ _ _ => False
@@ -1644,6 +1652,7 @@ fn :: still waits Known Solve Constraint => Solve
       still waits kn s c =  c ->
         | Choose p cs _ args res fit => open choice kn s p cs args res fit
         | ChooseRef p _ t => undecided s p t []
+        | ChooseOf p o argps args res => still waits kn s (offer opened kn p o argps args res)
         | HasField p _ r res _ => undecided s p res [r]
         | Read p acc _ t whole _ res => access left s p acc t whole res
         | MakeAgent p _ _ args _ res => undecided s p res args
@@ -1768,6 +1777,7 @@ fn :: held left Solve Constraint => Solve
         | Elements _ _ _ => s
         | Choose _ _ _ _ _ _ => s
         | ChooseRef _ _ _ => s
+        | ChooseOf _ _ _ _ _ => s
         | HasField _ _ _ _ _ => s
         | Read _ _ _ _ _ _ _ => s
         | MakeAgent _ _ _ _ _ _ => s

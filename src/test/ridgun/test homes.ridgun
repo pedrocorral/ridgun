@@ -80,7 +80,7 @@ fn :: main => ()
         e2 = check ((home of 1 over) == (Some (InFrame 0)) and housing faults (few) over == []) "one read once across it lies in the frame: {str join (housing faults (few) over) "; "}"
         ends = homed (few) (small fn 2 3 [CallRt 3 [s0, s1] (Some 2), Return s2])
         e3 = check ((home of 0 ends) == (Some (InReg ForWord 7)) and (home of 1 ends) == (Some (InReg ForWord 6)) and (home of 2 ends) == (Some (InReg ForWord 7))) "a slot whose life ends at a call takes a register the call changes, and its result one of them again"
-        summed = homed (few) (small fn 3 5 [Repeat (LLabel 1) [If (Cond IsGe s1 (Imm 9)) [Return s2] [], Set 3 (LoadElem ElemReal (LAddr s0 8) s1 AnyBlock), Set 4 (Scalar SAdd ElemReal s2 s3), Set 2 (Plain (FromSlot 4)), Set 1 (Op Add s1 (Imm 1)), Again (LLabel 1)]])
+        summed = homed (few) (small fn 3 5 [Repeat (LLabel 1) [If (Cond IsGe s1 (Imm 9)) [Return s2] [], Set 3 (LoadElem ElemReal (LAddr s0 8) s1 AnyBlock), Set 4 (OnReals RealAdd s2 s3), Set 2 (Plain (FromSlot 4)), Set 1 (Op Add s1 (Imm 1)), Again (LLabel 1)]])
         e4 = check ((home of 2 summed) == (Some (InReg ForReal 2)) and (home of 0 summed) == (Some (InReg ForWord 7)) and (home of 1 summed) == (Some (InReg ForWord 6))) "a sum of Reals lies in a register of Reals, the tensor and the index in words"
         e5 = check (list len (lfn_body summed) == 1 and moves left summed == 0) "the sum is made in place: no move of a slot into another is left"
         down = homed (few) (small fn 1 2 [Repeat (LLabel 1) [If (Cond IsLe s0 (Imm 0)) [Return s0] [], Set 1 (Op Sub s0 (Imm 1)), Set 0 (Plain s1), Again (LLabel 1)]])

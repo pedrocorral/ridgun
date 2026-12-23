@@ -58,6 +58,7 @@ import middle.opt.counts
 import middle.opt.callgraph
 import middle.opt.chosen
 import middle.opt.parted
+import middle.opt.bounding
 import middle.opt.turns
 import middle.opt.loops
 import middle.opt.identities
@@ -91,16 +92,8 @@ fn :: lines [String] => String
 fn :: case text String => String
       case text name =  read file "tests/cases/{name}.ridgun"
 
--- An error, a stop of the build or an internal error; a warning is none.
-fn :: grave Diag => Bool
-      grave d =  (diag_severity d) ->
-        | Error _ => True
-        | Breaks => True
-        | Warning => False
-        | Internal _ => True
-
 fn :: said of (Out String) => [String]
-      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+      said of o =  (diags o) map (d => diag_text d)
 
 -- A function that reads part 0 of its owned parameter (local 1), then runs `after`; its count
 -- environment; the read itself as a statement of a run.
@@ -150,7 +143,7 @@ fn :: held change MBody => Change
         | PartOf _ _ ch _ => ch
         | otherwise => CannotChange
 
--- Stage k of src says nothing grave.
+-- Stage k of src says nothing.
 fn :: clean String String String => Int
       clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
 
@@ -196,7 +189,7 @@ fn :: comes before String String String [String] String => Int
         at = ps map (x => place in text l x 0)
         check ((str len l) > 0 and list every (int range 1 (list len at) []) (j => (list nth or at (j - 1) 0) < (list nth or at j 0) and (list nth or at j 0) < (str len l))) "{what}: stage {k} does not write {str join ps " then "} in that order in '{name}'"
 
--- Stage k of src says a grave diagnostic whose text holds piece.
+-- Stage k of src says a diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
 
@@ -529,8 +522,8 @@ fn :: main => ()
         e142 = shows "8" (case text "tensors/a_round_that_counts_down_and_writes_at_a_place_asks_its_bounds_once") " known [word " "a round its count bounds has a bounded copy that knows each number moved by one a word (16 R19, `bounded rounds`)"
         e143 = shows "8" (case text "tensors/a_round_that_counts_down_and_writes_at_a_place_asks_its_bounds_once") "fill _ _ _/checked" "and the round as it is, run when a condition its entry asks does not hold (16 R19)"
         e144 = shows "8" (case text "tensors/a_round_that_counts_down_and_writes_at_a_place_asks_its_bounds_once") " l1 inside l0 axis 0" "the place of the write at a number that moves by one is known inside the axis of the tensor that stays (16 R19, `PlaceInside`)"
-        e145 = check ((known callers (program of [bounded by hand, caller by hand 4] [] MapEmpty) bounded by hand) == []) "a function that knows what its entry asked, called by itself and by its entry, is right (16 R19, `known callers`)"
-        e146 = check ((list len (known callers (program of [bounded by hand, caller by hand 4, caller by hand 5] [] MapEmpty) bounded by hand)) == 1) "a function that knows what its entry asked, called by two functions that know nothing, is said (16 R19, `known callers`)"
+        e145 = check ((known callers (callers otherwise (program of [bounded by hand, caller by hand 4] [] MapEmpty)) bounded by hand) == []) "a function that knows what its entry asked, called by itself and by its entry, is right (16 R19, `known callers`)"
+        e146 = check ((list len (known callers (callers otherwise (program of [bounded by hand, caller by hand 4, caller by hand 5] [] MapEmpty)) bounded by hand)) == 1) "a function that knows what its entry asked, called by two functions that know nothing, is said (16 R19, `known callers`)"
         e147 = check (calls known (program of [bounded by hand, caller by hand 4] [] MapEmpty) (caller by hand 4)) "the entry of a bounded round calls a function that knows: `inline` does not open it (16 R19, `calls known`)"
         e148 = check (not (calls known (program of [bounded by hand, caller by hand 4] [] MapEmpty) (joined fn (InLocal 0) (InLocal 1)))) "a function that calls none that knows may be opened (`calls known`)"
         e149 = lacks "8" twonames "apart [" "a function given one tensor twice asks no test of the two apart: one atom twice is not apart, and the arm of the joined loop is reached by no path (`known let`)"
@@ -663,9 +656,48 @@ fn :: main => ()
         paced = case text "tensors/a_round_so_long_that_the_way_of_a_faster_number_wraps_stops_at_the_end_of_its_tensor"
         e255 = shows "8" paced "576460752303423488" "the entry of a round with a number that goes eight places a round asks at most 2 to the 62 by 8 rounds, so no last value wraps (16 R19, `few rounds asked`)"
         e256 = lacks "8" wide "/checked/row" "the round as it is, run when its entry refuses, takes no turn of several rows: the places of a turn are sums of words (16 R18, `numbers known words`)"
-        fails = e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        nine = Var (InLocal 9)
+        freed = (n rest => Let Unread WordUnit (Dec (Var (InLocal n))) rest)
+        makes = Let (InLocal 4) Counted (Make (Sym 8) [nine]) (Let (InLocal 5) Counted (Make (Sym 7) [nine, nine]) (Ret (Var (InLocal 5))))
+        spare = Let (InLocal 1) Counted (Make (Sym 7) [nine, nine]) (Let (InLocal 2) Counted (Make (Sym 8) [nine]) (Let (InLocal 3) Counted (Make (Sym 8) [nine]) (freed 1 (freed 2 (freed 3 makes)))))
+        e258 = check ((m sites (run reused MapEmpty spare) (b => block taken b)) == [(InLocal 4, BlockOf (InLocal 2)), (InLocal 5, BlockOf (InLocal 1))]) "each value made takes a block of its own number of parts, whatever others wait (run reused)"
+        e259 = check ((list len (m sites (run reused MapEmpty spare) (b => plain let go b))) == 1) "a value let go when every value still to be made has its block is let go as it was (block wanted)"
+        askedtwice = facts once [Fact (StaysWord (InLocal 1)) False, Fact (PlaceInside (InLocal 1) 0 (InLocal 2) 0) False, Fact (StaysWord (InLocal 1)) True]
+        e260 = check ((askedtwice map (x => fact_last x)) == [True, False] and (list at (askedtwice map (x => fact_known x)) 0) == (Some (StaysWord (InLocal 1)))) "a fact asked by two statements is asked once, up to the count when one of them runs in the last round (facts once)"
+        eight = ElemWord 1 False
+        zerosof = (n rest => Let (InLocal n) Counted (TensorMade eight MadeZeros [Num 4]) rest)
+        fills = (n rest => Let (InLocal (n + 10)) WordUnit (Loop (MLoop [Num 4] [0] [StepRead (Var (InLocal 9)) eight AtElement] [LoopOut (MOut (Into (Var (InLocal n)) []) (AtAxes [WholeOf 0]) Nothing) eight (ArgStep 0)])) rest)
+        finals = Ret (Var (InLocal 1))
+        seen = LoopsView (places none) MapEmpty
+        e261 = check ((list len (m sites (fresh body seen (zerosof 1 (zerosof 2 (fills 1 (fills 2 finals))))) (b => zeros made b))) == 0) "zeros made one after the other, each written whole by a loop of its own, are both made by their loops (fresh body)"
+        between = zerosof 1 (Let (InLocal 5) WordInt (Shape (AxisSize 0) (Var (InLocal 1))) (fills 1 finals))
+        e262 = check ((list len (m sites (fresh body seen between) (b => zeros made b))) == 1) "zeros something reads before the loop writes them stay (fresh body)"
+        loopread = fresh body (LoopsView (places add places none (InLocal 11)) MapEmpty) (zerosof 1 (fills 1 finals))
+        e263 = check ((list len (m sites loopread (b => zeros made b))) == 0 and (found at place (lets by place loopread) (InLocal 11)) == (Some (Use NoValue))) "a loop whose value is read gives the tensor, and its own value, unit, after it (fresh body)"
+        unbroken = "fn :: main => ()\n      main =\n        k = list len (cli args)\n        a = [k] :: [k + 1] :: ([k + 2] :: [7]) :: [8]\n        echo a\n"
+        e264 = prints count "8" unbroken "= list [" 1 "a chain of joined lists is written once, as one list of all its items (`iv_items`)"
+        e265 = lacks "8" unbroken "= list back" "and no item is put on a list of the chain"
+        rejoined = "fn :: main => ()\n      main =\n        k = list len (cli args)\n        a = [k] :: [k + 1]\n        b = a :: [k + 2]\n        echo (list len a)\n        echo b\n"
+        e266 = prints count "8" rejoined "= list [" 1 "a list of the chain something else reads is written as a list, its items not again in the one after it"
+        fails = e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
+
+-- The place of a value made in a block given, with the block.
+fn :: block taken MBody => [(MPlace, MPlace)]
+      block taken b =  b ->
+        | Let q _ (Reuse _ (Var x) _ _) _ => [(q, x)]
+        | otherwise => []
+
+fn :: zeros made MBody => [MPlace]
+      zeros made b =  b ->
+        | Let q _ (TensorMade _ MadeZeros _) _ => [q]
+        | otherwise => []
+
+fn :: plain let go MBody => [MPlace]
+      plain let go b =  b ->
+        | Let _ _ (Dec (Var x)) _ => [x]
+        | otherwise => []
 
 -- A division by the row of the registry that carries it: a word never stops, a tensor may.
 fn :: division judged => Bool

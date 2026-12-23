@@ -26,7 +26,7 @@ fn :: stopping (Agent Int Int ()) => Int
         t
 
 -- What the wait gave, and the time it ended.
-fn :: ended (Reply Int) => (Result Int ReplyErr, Int)
+fn :: ended (Reply Int) => (Result Int ReplyErr) Int
       ended r =
         got = receive from timeout r 5000
         (got, sys time ms)

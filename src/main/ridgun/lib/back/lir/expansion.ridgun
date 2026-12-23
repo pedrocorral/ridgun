@@ -2,17 +2,18 @@
 -- src/main/ridgun/lib/back/lir/expansion.ridgun
 -- The one expansion of the table of scalar operations into word operations (06, loops; FR-COMP-031
 -- points 3 and 9): what each row means at an element kind, written with the operations on words
--- every generator has. A generator gives the rows it writes with instructions of its own
--- (common/target, `scalar rows`); `scalars expanded` writes every other `Scalar` of a function of L
--- as words, in slots after those of the function, before the generator reads it.
+-- every generator has. For a generator with no instructions of its own for them (common/target,
+-- `writes widths`) `scalars expanded` writes every `Scalar` of a function of L as words, in slots after
+-- those of the function, before the generator reads it.
 -- The meaning, once: an element is a whole number of 2^k bytes extended to 64 bits, or the bits of a
 -- `Real`. `+ - * and or xor not shl` work on 64 bits and the result is cut back to the width (with
 -- its sign when the kind has one); a count of a shift or a rotation is taken modulo the width; `shr`,
 -- `rotl` and `rotr` read the bits of the width as they lie (`shr` is logical); `mulhi` is the high
 -- half of the product of the two numbers taken as unsigned, at the width; `clmul` and `clmulhi` the
 -- low and the high half of the product with no carries; `/` and `%` are signed on 64 bits, by 0 they
--- give 0, by -1 the negation and 0; a comparison is signed. The rows of Reals have no expansion: a
--- generator that lacks one is an internal error here.
+-- give 0, by -1 the negation and 0; a comparison is signed. The operations on Reals (`OnReals`) have
+-- no expansion: every generator writes each. `element worked` is where a row of the table and a kind of
+-- element, which M says apart, become one of the two, or an internal error.
 -- @implements FR-COMP-031
 -- ============================================================
 
@@ -23,6 +24,7 @@ import common.compose
 import common.repr
 import common.builtins
 import common.target
+import common.extremes
 import middle.lower.mir
 import back.lir.lir
 import back.runtime.entries
@@ -31,11 +33,27 @@ import back.runtime.entries
 type Taken = tk_slots: Int, tk_label: Int
 
 -- A function of L as generator g reads it: its lanes as g holds them (common/target `lanes held`),
--- then every row of the table of scalar operations g does not write itself as words.
+-- then the operations on whole numbers of a width as words, when g does not write them itself.
 fn :: written for Generator LFn => LFn
-      written for g f =  (lanes held g) ->
-        | InVectors => scalars expanded (scalar rows g) f
-        | InWordSlots => scalars expanded (scalar rows g) (lanes expanded f)
+      written for g f =
+        held = lanes as held g f
+        (writes widths g) ->
+          | True => held
+          | False => scalars expanded held
+
+fn :: lanes as held Generator LFn => LFn
+      lanes as held g f =  (lanes held g) ->
+        | InVectors => f
+        | InWordSlots => lanes expanded f
+
+-- Row o of the table of scalar operations on two elements of a kind, into slot d.
+fn :: element worked ScalarOp MElem Int LOperand LOperand => [LStmt]
+      element worked o el d a b =  el ->
+        | ElemWord n s => [Set d (Scalar o n s a b)]
+        | ElemReal => (real row o) ->
+          | Some r => [Set d (OnReals r a b)]
+          | Nothing => [Fault "`{scalar op text o}` is no operation on Reals"]
+        | ElemCounted _ => [Fault "`{scalar op text o}` is no operation on counted values"]
 
 -- ── Lanes as words (ASSUMPTIONS A186) ──
 -- For a generator that holds lanes as words: each slot of lanes becomes one word slot for each
@@ -73,7 +91,7 @@ fn :: lanes expanded LFn => LFn
 fn :: lane temps (KeyMap Int (MElem, Int)) [LStmt] => Int
       lane temps lz ss =  (key map pairs lz) ->
         | [] => 0
-        | (_:_) => 2 + ((l sites ss (s => operands handed lz s)) fold (acc n => larger of acc n) 0)
+        | (_:_) => 2 + ((l sites ss (s => operands handed lz s)) fold (acc n => greater of acc n) 0)
 
 -- The slots a statement hands lanes in: one for each operand of a call one of whose operands is
 -- lanes; one for lanes given back.
@@ -201,8 +219,8 @@ fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]
           | (LanesAs, (g:[])) => (lane kind ws g) ->
             | Some (from, _) => flat (ks map (i => (width read ws g (kind bits from) (8 * bytes) i t) :: (cut words el (FromSlot t) (lane slot hr i))))
             | Nothing => [Fault "a conversion of widths of what holds no lanes"]
-          | (LanesEach r, (a:b:[])) => ks map (i => Set (lane slot hr i) (Scalar r el (lane at ws a i) (lane at ws b i)))
-          | (LanesEach r, (a:[])) => ks map (i => Set (lane slot hr i) (Scalar r el (lane at ws a i) (Imm 0)))
+          | (LanesEach r, (a:b:[])) => flat (ks map (i => element worked r el (lane slot hr i) (lane at ws a i) (lane at ws b i)))
+          | (LanesEach r, (a:[])) => flat (ks map (i => element worked r el (lane slot hr i) (lane at ws a i) (Imm 0)))
           | (LanesCut, (a:[])) => flat (ks map (i => cut words el (lane at ws a i) (lane slot hr i)))
           | (LanesGiven, _) => flat ((with places xs) map (ix => cut words el (place item ix) (lane slot hr (place index ix))))
           | (LanesCpu _, _) => [Fault "an instruction of a processor for a generator that holds lanes as words"]
@@ -237,18 +255,13 @@ fn :: width read LaneSlots LOperand Int Int Int Int => [LStmt]
           r = w / from
           (unsigned bits from (lane at ws g (i * r)) t) :: (flat ((int range 1 r []) map (k => (unsigned bits from (lane at ws g (i * r + k)) (t + 1)) :: [Set (t + 1) (worded ShiftLeft (FromSlot (t + 1)) (Imm (k * from))), Set t (worded BitOr (FromSlot t) (FromSlot (t + 1)))])))
 
--- A function of L with every `Scalar` the rows do not have written as words.
-fn :: scalars expanded [ScalarRow] LFn => LFn
-      scalars expanded rows f =
+-- A function of L with every `Scalar` written as words.
+fn :: scalars expanded LFn => LFn
+      scalars expanded f =
         base = lfn_slots f
         start = Taken 0 (1 + (label top (lfn_body f)))
-        done = stmts expanded rows base start (lfn_body f)
+        done = stmts expanded base start (lfn_body f)
         (f with lfn_body = walked body done) with lfn_slots = base + (tk_slots (walked taken done))
-
-fn :: larger of Int Int => Int
-      larger of a b =
-        | a > b => a
-        | otherwise => b
 
 fn :: walked body ([LStmt], Taken) => [LStmt]
       walked body (ss, _) =  ss
@@ -258,7 +271,7 @@ fn :: walked taken ([LStmt], Taken) => Taken
 
 -- The highest label of the statements (0 when there is none).
 fn :: label top [LStmt] => Int
-      label top ss =  (l sites ss (s => label of s)) fold (acc l => larger of acc l) 0
+      label top ss =  (l sites ss (s => label of s)) fold (acc l => greater of acc l) 0
 
 fn :: label of LStmt => [Int]
       label of s =  s ->
@@ -280,24 +293,24 @@ fn :: label of LStmt => [Int]
         | Trap _ => []
         | Fault _ => []
 
-fn :: stmts expanded [ScalarRow] Int Taken [LStmt] => [LStmt] Taken
-      stmts expanded rows base tk ss =  ss fold (acc s => stmt joined acc (stmt expanded rows base (walked taken acc) s)) ([], tk)
+fn :: stmts expanded Int Taken [LStmt] => [LStmt] Taken
+      stmts expanded base tk ss =  ss fold (acc s => stmt joined acc (stmt expanded base (walked taken acc) s)) ([], tk)
 
 fn :: stmt joined ([LStmt], Taken) ([LStmt], Taken) => [LStmt] Taken
       stmt joined (before, _) (next, tk) =  (before :: next, tk)
 
-fn :: stmt expanded [ScalarRow] Int Taken LStmt => [LStmt] Taken
-      stmt expanded rows base tk s =  s ->
-        | Set d (Scalar o el a b) and not (row had rows o el) => row written o el d a b base tk
+fn :: stmt expanded Int Taken LStmt => [LStmt] Taken
+      stmt expanded base tk s =  s ->
+        | Set d (Scalar o n s a b) => row written o n s d a b base tk
         | Block l ss =>
-          inner = stmts expanded rows base tk ss
+          inner = stmts expanded base tk ss
           ([Block l (walked body inner)], walked taken inner)
         | Repeat l ss =>
-          inner = stmts expanded rows base tk ss
+          inner = stmts expanded base tk ss
           ([Repeat l (walked body inner)], walked taken inner)
         | If c yes no =>
-          first = stmts expanded rows base tk yes
-          second = stmts expanded rows base (walked taken first) no
+          first = stmts expanded base tk yes
+          second = stmts expanded base (walked taken first) no
           ([If c (walked body first) (walked body second)], walked taken second)
         | Set _ _ => ([s], tk)
         | Store _ _ => ([s], tk)
@@ -314,13 +327,6 @@ fn :: stmt expanded [ScalarRow] Int Taken LStmt => [LStmt] Taken
         | Trap _ => ([s], tk)
         | Fault _ => ([s], tk)
 
--- Whether the generator writes the row of operation o at kind el itself.
-fn :: row had [ScalarRow] ScalarOp MElem => Bool
-      row had rows o el =  el ->
-        | ElemReal => list contains rows (ScalarRow o OnReals)
-        | ElemWord _ _ => list contains rows (ScalarRow o OnWords)
-        | ElemCounted _ => False
-
 -- The bits of an element kind of whole numbers.
 fn :: kind bits MElem => Int
       kind bits el =  el ->
@@ -331,36 +337,34 @@ fn :: kind bits MElem => Int
 fn :: width mask Int => Int
       width mask w =  (word bit w) - 1
 
--- `Scalar o el a b` into slot d, in words: the work in the slots from base, then d.
-fn :: row written ScalarOp MElem Int LOperand LOperand Int Taken => [LStmt] Taken
-      row written o el d a b base tk =
-        w = kind bits el
+-- `Scalar o n s a b` into slot d, in words: the work in the slots from base, then d.
+fn :: row written ScalarOp Int Bool Int LOperand LOperand Int Taken => [LStmt] Taken
+      row written o n s d a b base tk =
+        w = 8 * n
         t = base
-        el ->
-          | ElemReal => ([Fault "the generator has no instruction for {scalar op text o} of Reals"], tk)
-          | ElemCounted _ => ([Fault "an operation of the table of scalar operations on counted values"], tk)
-          | ElemWord _ _ => o ->
-            | SAdd => used (fitted el t [Set t (worded Add a b)] d) 1 tk
-            | SSub => used (fitted el t [Set t (worded Sub a b)] d) 1 tk
-            | SMul => used (fitted el t [Set t (worded Mul a b)] d) 1 tk
-            | SAnd => used (fitted el t [Set t (worded BitAnd a b)] d) 1 tk
-            | SOr => used (fitted el t [Set t (worded BitOr a b)] d) 1 tk
-            | SXor => used (fitted el t [Set t (worded BitXor a b)] d) 1 tk
-            | SNot => used (fitted el t [Set t (worded BitXor a (Imm (-1)))] d) 1 tk
-            | SShl => used (fitted el t [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftLeft a (FromSlot t))] d) 1 tk
-            | SShr => used (fitted el t ((unsigned bits w a (t + 1)) :: [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftRight (FromSlot (t + 1)) (FromSlot t))]) d) 2 tk
-            | SRotl => used (fitted el t (rotated w ShiftLeft ShiftRight a b t) d) 4 tk
-            | SRotr => used (fitted el t (rotated w ShiftRight ShiftLeft a b t) d) 4 tk
-            | SMulHi => used (fitted el t (high product w a b t) d) 9 tk
-            | SClMul => carryless el d a b t tk False
-            | SClMulHi => carryless el d a b t tk True
-            | SDiv => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (worded Sub (Imm 0) a)] [Set t (worded Quot a b)]]] d) 1 tk
-            | SRem => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (Plain (Imm 0))] [Set t (worded Rem a b)]]] d) 1 tk
-            | SOrder k => ([Set d (Compared (order cond k) a b)], tk)
+        el = ElemWord n s
+        o ->
+          | SAdd => used (fitted el t [Set t (worded Add a b)] d) 1 tk
+          | SSub => used (fitted el t [Set t (worded Sub a b)] d) 1 tk
+          | SMul => used (fitted el t [Set t (worded Mul a b)] d) 1 tk
+          | SAnd => used (fitted el t [Set t (worded BitAnd a b)] d) 1 tk
+          | SOr => used (fitted el t [Set t (worded BitOr a b)] d) 1 tk
+          | SXor => used (fitted el t [Set t (worded BitXor a b)] d) 1 tk
+          | SNot => used (fitted el t [Set t (worded BitXor a (Imm (-1)))] d) 1 tk
+          | SShl => used (fitted el t [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftLeft a (FromSlot t))] d) 1 tk
+          | SShr => used (fitted el t ((unsigned bits w a (t + 1)) :: [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftRight (FromSlot (t + 1)) (FromSlot t))]) d) 2 tk
+          | SRotl => used (fitted el t (rotated w ShiftLeft ShiftRight a b t) d) 4 tk
+          | SRotr => used (fitted el t (rotated w ShiftRight ShiftLeft a b t) d) 4 tk
+          | SMulHi => used (fitted el t (high product w a b t) d) 9 tk
+          | SClMul => carryless el d a b t tk False
+          | SClMulHi => carryless el d a b t tk True
+          | SDiv => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (worded Sub (Imm 0) a)] [Set t (worded Quot a b)]]] d) 1 tk
+          | SRem => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (Plain (Imm 0))] [Set t (worded Rem a b)]]] d) 1 tk
+          | SOrder k => ([Set d (Compared (order cond k) a b)], tk)
 
 -- The statements of an expansion that used n slots.
 fn :: used [LStmt] Int Taken => [LStmt] Taken
-      used ss n tk =  (ss, tk with tk_slots = larger of (tk_slots tk) n)
+      used ss n tk =  (ss, tk with tk_slots = greater of (tk_slots tk) n)
 
 -- The comparison of words of an order of the table.
 fn :: order cond OrderKind => CondOp
@@ -437,7 +441,7 @@ fn :: carryless MElem Int LOperand LOperand Int Taken Bool => [LStmt] Taken
         body = [If (Cond IsGe (FromSlot i) (Imm w)) [Leave out] [], Set x (worded ShiftRight (FromSlot ub) (FromSlot i)), Set x (worded BitAnd (FromSlot x) (Imm 1)), If (Cond IsNe (FromSlot x) (Imm 0)) added [], Set i (worded Add (FromSlot i) (Imm 1)), Again round]
         start = (unsigned bits w a ua) :: (unsigned bits w b ub) :: [Set t (Plain (Imm 0)), Set hi (Plain (Imm 0)), Set i (Plain (Imm 0)), Block out [Repeat round body]]
         kept = carry half high t hi
-        (start :: (cut words el (FromSlot kept) d), Taken (larger of (tk_slots tk) 6) ((tk_label tk) + 2))
+        (start :: (cut words el (FromSlot kept) d), Taken (greater of (tk_slots tk) 6) ((tk_label tk) + 2))
 
 fn :: carry half Bool Int Int => Int
       carry half True _ hi =  hi

@@ -225,9 +225,9 @@ stop_same() {
   if [ "$prc" -ne 0 ] && [ -s p.err ] && [ "$prc" -eq "$vrc" ] && cmp -s p.err v.err && cmp -s p.out v.out; then ok "$3: the stop of one row a turn, with and without the variant"; else bad "$3: portable rc $prc '$(head -c 200 p.err)', variant rc $vrc '$(head -c 200 v.err)'"; fi
 }
 if timeout 300 "$ridgunc" build stops.ridgun -o stops --quiet > sbuild.txt 2>&1; then
-  stop_same stops sizes "a write past the rows of a tensor of 8 rows, the turn asking the sizes"
+  stop_same stops sizes "a write past the rows of a tensor of 8 rows, which the entry of the round refuses"
   stop_same stops parts "a read at a place the data of row 5 of 10 gives, past the tensor, a step of the row done row after row"
-  if timeout 300 "$ridgunc" dump --stage 8 stops.ridgun > stops8.txt 2>&1 && grep -q "fn mark rows _ _ _ _ _ _/for 0:1/bounded/row" stops8.txt && grep -q "fn mark rows _ _ _ _ _ _/for 0:1/checked/row" stops8.txt && grep -q ": lanes 16 u32 = lanes each add \[" stops8.txt; then ok "the round of two sizes takes its turns in the copy that knows its bounds and in the one that checks them (16 R19), the sizes asked by the test of the turn"; else bad "the round of two sizes has no turn: $(grep -c 'lanes 16 u32' stops8.txt) wide lines"; fi
+  if timeout 300 "$ridgunc" dump --stage 8 stops.ridgun > stops8.txt 2>&1 && grep -q "fn mark rows _ _ _ _ _ _/for 0:1/bounded/row" stops8.txt && ! grep -q "fn mark rows _ _ _ _ _ _/for 0:1/checked/row" stops8.txt && grep -q ": lanes 16 u32 = lanes each add \[" stops8.txt; then ok "the round of two sizes takes its turns in the copy that knows its bounds (16 R19), and in the one that checks them goes one row a turn"; else bad "the round of two sizes: $(grep -c 'lanes 16 u32' stops8.txt) wide lines, its rounds: $(grep '^fn mark rows' stops8.txt | cut -d' ' -f2-20 | head -8 | tr '\n' ';')"; fi
 else bad "the program of stops does not build: $(head -c 300 sbuild.txt)"; fi
 sed 's/SIZE/256/g' looks.ridgun > looks256.ridgun
 sed 's/SIZE/16/g' looks.ridgun > looks16.ridgun

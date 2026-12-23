@@ -25,10 +25,10 @@ type SItem = item_at: Span, item_is: SItemKind
 -- items nested in it by layout (its clauses; the variants of `arch`). `SClause`: the row left of `=`, as written, and the body.
 -- A clause at the level of the file belongs to the signature before it (stage 3). `STypeDecl`: the
 -- words before `type` (`opaque`, `expand`), the name, its parameters, and the parts after `=`.
--- `SImport`: the words of the path (`common.map` is ["common", "map"]) and the name after `as`
--- ("" without one). `SExport`: the words of the path after `export`, read as the path of an import
+-- `SImport`: the words of the path (`common.map` is ["common", "map"]) and the name after `as`,
+-- when one is written. `SExport`: the words of the path after `export`, read as the path of an import
 -- is (FR-COMP-032 point 2: written as in the import). `SModule`: the words after `module ::`.
-type SItemKind = SSignature SigKind [SSlot] [SType] [SItem] | SClause SExpr SExpr | STypeDecl [String] String [String] [SPart] | SImport [String] String | SExport [String] | SModule [String] | SItemError Diag
+type SItemKind = SSignature SigKind [SSlot] [SType] [SItem] | SClause SExpr SExpr | STypeDecl [String] String [String] [SPart] | SImport [String] (Maybe String) | SExport [String] | SModule [String] | SItemError Diag
 
 -- The kind of a signature: `fn ::`, `op ::`, `arch ::`, `idem ::`, or none written (`f Int => Int`).
 type SigKind = KindFn | KindOp | KindArch | KindIdem | KindNone

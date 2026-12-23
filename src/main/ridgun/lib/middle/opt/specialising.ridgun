@@ -212,12 +212,9 @@ fn :: slot open Slots Int Int => Bool
 fn :: param uses of MProgram Int => [[ParamUse]]
       param uses of p k =  (fn at p k) ->
         | Some f =>
-          seen = m sites (mfn_body f) (x => form uses x)
-          (mfn_params f) map (pt => uses at place seen pt)
+          seen = (list reverse (m sites (mfn_body f) (x => form uses x))) fold (acc au => listed put acc (used place au) (use of pair au)) MapEmpty
+          (mfn_params f) map (pt => listed at seen (place of held pt))
         | Nothing => []
-
-fn :: uses at place [(MPlace, ParamUse)] (MPlace, MType) => [ParamUse]
-      uses at place seen (q, _) =  (seen filter (au => used place au == q)) map (au => use of pair au)
 
 fn :: used place (MPlace, ParamUse) => MPlace
       used place (q, _) =  q
@@ -363,7 +360,9 @@ fn :: sent other [Sent] => Maybe MBody
 fn :: call sent MProgram Slots SiteView MName [MAtom] => Maybe (CopyAsk, [MAtom])
       call sent p s sv m xs =  (known slot p s (sw_built sv) m xs 0, known forms p sv m xs) ->
         | (Some found, _) => Some found
-        | (Nothing, (f:fs)) => Some (CopyAsk m (FixedForms ((f:fs) map (jw => form of given jw))), (zipped (int range 0 (list len xs) []) xs) fold (acc jx => acc :: (argument given (f:fs) jx)) [])
+        | (Nothing, (f:fs)) =>
+          given = (f:fs) fold (m jf => key map put m (first of pair jf) (second of pair jf)) MapEmpty
+          Some (CopyAsk m (FixedForms ((f:fs) map (jw => form of given jw))), (with places xs) fold (acc jx => acc :: (argument given given jx)) [])
         | (Nothing, []) => Nothing
 
 -- The regions made in view a call of m gives to a parameter of m of a region type: by the place of
@@ -386,10 +385,10 @@ fn :: form of given (Int, ([AxisWay], [MAtom])) => Int [AxisWay]
       form of given (j, (ws, _)) =  (j, ws)
 
 -- Argument j of a call sent to a copy for forms: the atoms of the region given there, else itself.
-fn :: argument given [(Int, ([AxisWay], [MAtom]))] (Int, MAtom) => [MAtom]
-      argument given fs (j, x) =  (fs filter (jf => (first of pair jf) == j)) ->
-        | ((_, (_, atoms)):_) => atoms
-        | [] => [x]
+fn :: argument given (KeyMap Int ([AxisWay], [MAtom])) (Int, MAtom) => [MAtom]
+      argument given fs (j, x) =  (key map find fs j) ->
+        | Some (_, atoms) => atoms
+        | Nothing => [x]
 
 -- The first argument that gives a slot of m a function value built in view: the copy asked for, and
 -- the arguments of the copy (what the value took from around it, in the place of the value). A
@@ -441,24 +440,20 @@ fn :: copy for MProgram CopyAsk MFn => Maybe MFn
 -- place of the parameter, so the body reads it as before (16 R16).
 fn :: forms copy MName [(Int, [AxisWay])] MFn => MFn
       forms copy name fs g =
-        numbered = zipped (int range 0 (list len (mfn_params g)) []) (mfn_params g)
-        params = numbered fold (acc jp => acc :: (form params fs jp)) []
-        body = (list reverse numbered) fold (inner jp => region remade fs jp inner) (mfn_body g)
+        numbered = with places (mfn_params g)
+        fixed = fs fold (m jw => key map put m (first of pair jw) (second of pair jw)) MapEmpty
+        params = numbered fold (acc jp => acc :: (form params fixed jp)) []
+        body = (list reverse numbered) fold (inner jp => region remade fixed jp inner) (mfn_body g)
         MFn name params (mfn_result g) body (mfn_operation g) (known kept (mfn_known g) params)
 
--- The form a copy fixes for parameter j, if any.
-fn :: form at [(Int, [AxisWay])] Int => Maybe [AxisWay]
-      form at fs j =  (fs filter (jw => (first of pair jw) == j)) ->
-        | ((_, ws):_) => Some ws
-        | [] => Nothing
-
-fn :: form params [(Int, [AxisWay])] (Int, (MPlace, MType)) => [(MPlace, MType)]
-      form params fs (j, (q, t)) =  (form at fs j, t) ->
+-- The parameters in the place of parameter j, `fs` the forms a copy fixes by the number of the parameter.
+fn :: form params (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) => [(MPlace, MType)]
+      form params fs (j, (q, t)) =  (key map find fs j, t) ->
         | (Some ws, RegionOf el) => [(RegionPart q 0, TensorOf el)] :: ((int range 1 ((way parts ws) + 1) []) map (i => (RegionPart q i, WordInt)))
         | otherwise => [(q, t)]
 
-fn :: region remade [(Int, [AxisWay])] (Int, (MPlace, MType)) MBody => MBody
-      region remade fs (j, (q, t)) b =  (form at fs j, t) ->
+fn :: region remade (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) MBody => MBody
+      region remade fs (j, (q, t)) b =  (key map find fs j, t) ->
         | (Some ws, RegionOf el) => Let q t (RegionMade el ws True (Var (RegionPart q 0)) ((int range 1 ((way parts ws) + 1) []) map (i => Var (RegionPart q i)))) b
         | otherwise => b
 

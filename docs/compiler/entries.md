@@ -10,36 +10,34 @@ Law 3: layout, the verifier of L and, from step 5, the runtime read one table. T
 
 | Function | File | Line | What it does |
 |---|---|---|---|
-| `EntryKind` | entries.ridgun | 31 | What an operand or a result of an entry is: a word (any value of the language), or the address of a block the entry made or takes. |
-| `EntryRow` | entries.ridgun | 36 | An entry: its name, the kinds of its operands (the last one the rest of them as one tuple when `entry_rest`), the kind of its result. What a row of the registry does (waits, acts, stops) is its row's (`RowDoes`), read there, never copied here. |
-| `Entries` | entries.ridgun | 40 | The table: the runtime entries layout, the calls of the compiler from `own base`, the rows of the registry from `registry base`. |
-| type `LayoutCall` | entries.ridgun | 61 | The entries layout calls itself: blocks and holders, lists, comparisons, the stop of a run, a new tensor of zeros of the sizes of a tuple of `Int`s (`tensor_sized`, the sizes of the space of a loop), the word of the features of the processor, a tensor of zeros with the axes of another, the word and the value of an element, the two stops of a loop and the stop of rows not whole, a tensor of a list, and the five entries of the regions of 16 R16 (a region made, a tensor of zeros of its axes gone along, the results stacked at its places, an element of a region of values read and written); for each kind of element, six. |
-| `entry number` | entries.ridgun | 68 | The number of an entry in the table, by a match that names every constructor: the twenty-six of every program first, then six for each kind of element. |
-| `elem entry` | entries.ridgun | 103 | The number of entry j of the six of a kind of element. |
-| `entry row` | entries.ridgun | 108 | The row of an entry: its name, as stage 10 writes the symbol, the kinds of its operands and of its result. |
-| `plain layout calls` | entries.ridgun | 144 | The entries of the table that are not one for each kind of element, in the order of their numbers. |
-| `layout calls` | entries.ridgun | 148 | Every entry layout calls; the table puts each at its `entry number`, so the order of this list decides nothing. |
-| `element kinds` | entries.ridgun | 152 | The kinds of the elements of a tensor (M's `MElem`). |
-| `element word` | entries.ridgun | 155 | The word of an element type in the name of an entry: `u8`, `i32`, and so on. |
-| `own base` | entries.ridgun | 164 | The number after the last entry of layout: the calls of the compiler start there. |
-| `registry base` | entries.ridgun | 168 | The number after the last call of the compiler: the registry starts there. |
-| `max of` | entries.ridgun | 171 | The larger of two numbers. |
-| `own rows` | entries.ridgun | 176 | The entries of the calls the compiler makes itself, by number, from their rows (`own call row`). |
-| `own row` | entries.ridgun | 179 | One call the compiler makes itself added to the entries: its spelling, and k words or one tuple by the operands of its row. |
-| `kinds of` | entries.ridgun | 183 | k words, or one tuple when k is not fixed (`Nothing`). |
-| `runtime entries` | entries.ridgun | 189 | ── The table ── |
-| `entry put` | entries.ridgun | 196 | A declaration whose body is a row of the registry gives that row its entry: its name, a word for each parameter and one for the rest. |
-| `row entry` | entries.ridgun | 202 | The entry of a row of the registry: its operands and result from its signature. |
+| `EntryKind` | entries.ridgun | 33 | What an operand or a result of an entry is: a word (any value of the language), or the address of a block the entry made or takes. |
+| `EntryRow` | entries.ridgun | 38 | An entry: its name, the kinds of its operands (the last one the rest of them as one tuple when `entry_rest`), the kind of its result. What a row of the registry does (waits, acts, stops) is its row's (`RowDoes`), read there, never copied here. |
+| `Entries` | entries.ridgun | 42 | The table: the runtime entries layout, the calls of the compiler from `own base`, the rows of the registry from `registry base`. |
+| type `LayoutCall` | entries.ridgun | 67 | The entries layout calls itself: blocks and holders, lists, comparisons, the stop of a run, a new tensor of zeros of the sizes of a tuple of `Int`s (`tensor_sized`, the sizes of the space of a loop), the word of the features of the processor, a tensor of zeros with the axes of another, the word and the value of an element, the two stops of a loop and the stop of rows not whole, a tensor of a list, and the five entries of the regions of 16 R16 (a region made, a tensor of zeros of its axes gone along, the results stacked at its places, an element of a region of values read and written); for each kind of element, six. |
+| `entry number` | entries.ridgun | 71 | The number of an entry in the table, by a match that names every constructor: the twenty-six of every program first, then six for each kind of element. |
+| `elem entry` | entries.ridgun | 106 | The number of entry j of the six of a kind of element. |
+| `entry row` | entries.ridgun | 111 | The row of an entry: its name, as stage 10 writes the symbol, the kinds of its operands and of its result. |
+| `plain layout calls` | entries.ridgun | 147 | The entries of the table that are not one for each kind of element, in the order of their numbers. |
+| `layout calls` | entries.ridgun | 151 | Every entry layout calls; the table puts each at its `entry number`, so the order of this list decides nothing. |
+| `element kinds` | entries.ridgun | 155 | The kinds of the elements of a tensor (M's `MElem`). |
+| `element word` | entries.ridgun | 158 | The word of an element type in the name of an entry: `u8`, `i32`, and so on. |
+| `own base` | entries.ridgun | 167 | The number after the last entry of layout: the calls of the compiler start there. |
+| `registry base` | entries.ridgun | 171 | The number after the last call of the compiler: the registry starts there. |
+| `own rows` | entries.ridgun | 174 | The entries of the calls the compiler makes itself, by number, from their rows (`own call row`). |
+| `own row` | entries.ridgun | 177 | One call the compiler makes itself added to the entries: its spelling, and k words or one tuple by the operands of its row. |
+| `kinds of` | entries.ridgun | 181 | k words, or one tuple when k is not fixed (`Nothing`). |
+| `runtime entries` | entries.ridgun | 187 | ── The table ── |
+| `entry put` | entries.ridgun | 194 | A declaration whose body is a row of the registry gives that row its entry: its name, a word for each parameter and one for the rest. |
+| `row entry` | entries.ridgun | 200 | The entry of a row of the registry: its operands and result from its signature. |
 | `written row name` | front/meaning/dump.ridgun | 162 | The name a row is written with in the registry (`written name`), else its spelling; read here from its one home, which the lack check reads too (E407). |
-| `row sig` | entries.ridgun | 213 | The signature of a row: its own, or the first of its choices (an operator has one for each kind of operands; all take as many). |
-| `operands of` | entries.ridgun | 221 | The number of operands entry e takes, if the table has it; layout says a call of an entry the table lacks as a fault at the call. |
-| `entry name of` | entries.ridgun | 226 | The name of an entry by its number. |
-| `takes rest` | entries.ridgun | 232 | Whether entry e takes the rest of its operands as one tuple, after the others. |
-| `entry symbol` | entries.ridgun | 239 | The symbol of an entry in the runtime: `rg_` and its name, each character that is not a letter, a digit or `_` written `x` and its two hex digits (`_ + _` is `rg_x2b`, `//map` is `rg_x7cx7cmap`). |
-| `symbol part` | entries.ridgun | 242 | One character of a name in a symbol: a letter, digit or underscore as it is, any other `x` and its two hex digits. |
-| `hex digit text` | entries.ridgun | 247 | The text of one hex digit. |
-| `table text` | entries.ridgun | 252 | One line for each entry by its number: the number, the symbol, the operands (`...` when the last takes the rest), the operand taken, and whether it gives a value. |
-| `entry line` | entries.ridgun | 255 | One line of the table of entries: number, symbol, operands, result. |
+| `row sig` | entries.ridgun | 211 | The signature of a row: its own, or the first of its choices (an operator has one for each kind of operands; all take as many). |
+| `operands of` | entries.ridgun | 219 | The number of operands entry e takes, if the table has it; layout says a call of an entry the table lacks as a fault at the call. |
+| `entry name of` | entries.ridgun | 224 | The name of an entry by its number. |
+| `takes rest` | entries.ridgun | 230 | Whether entry e takes the rest of its operands as one tuple, after the others. |
+| `entry symbol` | entries.ridgun | 237 | The symbol of an entry in the runtime: `rg_` and its name, each character that is not a letter, a digit or `_` written `x` and its two hex digits (`_ + _` is `rg_x2b`, `//map` is `rg_x7cx7cmap`). |
+| `symbol part` | entries.ridgun | 240 | One character of a name in a symbol: a letter, digit or underscore as it is, any other `x` and its two hex digits. |
+| `table text` | entries.ridgun | 247 | One line for each entry by its number: the number, the symbol, the operands (`...` when the last takes the rest), the operand taken, and whether it gives a value. |
+| `entry line` | entries.ridgun | 250 | One line of the table of entries: number, symbol, operands, result. |
 
 ## The entries of the loops over elements (06, loops; FR-COMP-031)
 

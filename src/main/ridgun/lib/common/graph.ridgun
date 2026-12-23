@@ -11,6 +11,7 @@
 module :: graph
 
 import common.map
+import common.extremes
 
 -- What the walk knows of a node it has met. A node not in the map is not visited yet: that is a
 -- case of the walk, not a missing value. `Open i`: visited with the number i, and on the stack.
@@ -94,14 +95,9 @@ fn :: follow edges [Int] (Int => [Int]) Int GraphWalk => GraphWalk Int
       follow edges (u:us) edges low w =  (key map find (tj_visits w) u) ->
         | Nothing =>
           after, ulow = strong from u edges w
-          follow edges us edges (lower of low ulow) after
-        | Some (Open ui) => follow edges us edges (lower of low ui) w
+          follow edges us edges (lesser of low ulow) after
+        | Some (Open ui) => follow edges us edges (lesser of low ui) w
         | Some Done => follow edges us edges low w
-
-fn :: lower of Int Int => Int
-      lower of a b =
-        | b < a => b
-        | otherwise => a
 
 -- The nodes at the positions from the top of the stack down to `from` are a component.
 fn :: close from Int GraphWalk => GraphWalk

@@ -174,18 +174,21 @@ fn :: branch taken Safety FlowEnv String TBind => [Diag]
 -- number that is no line has none.
 fn :: par cycles Safety FlowEnv String TExpr [TBind] => [Diag]
       par cycles sf env holder e binds =
-        waiting = key map of places (binds map (b => waited lines binds b))
+        bound = (with places binds) fold (acc jb => binder lines acc jb) MapEmpty
+        waiting = key map of places (binds map (b => waited lines bound b))
         binders = key map of places (binds map (b => pat binds (tbind_pat b)))
         waits = (k => key map group waiting k)
         (components (list len binds) waits) ->
           | Some parts => (parts filter (p => in cycle waits p)) map (p => cycle said sf env holder e binders p)
           | Nothing => [ice "safety" (tx_at e) "the components of the lines of a `||` broke their own rule"]
 
--- The lines whose names the value of a line reads.
-fn :: waited lines [TBind] TBind => [Int]
-      waited lines binds b =
-        used = free locals (tbind_value b)
-        ((with places binds) filter (jb => list any (pat binds (tbind_pat (place item jb))) (l => list contains used l))) map (jb => place index jb)
+-- The line that binds each local, with the names of one more line.
+fn :: binder lines (KeyMap Int Int) (Int, TBind) => KeyMap Int Int
+      binder lines acc (j, b) =  (pat binds (tbind_pat b)) fold (m l => key map put m l j) acc
+
+-- The lines whose names the value of a line reads, each once.
+fn :: waited lines (KeyMap Int Int) TBind => [Int]
+      waited lines by b =  once by (flat ((free locals (tbind_value b)) map (l => maybe list (key map find by l)))) (j => j) (j => j)
 
 fn :: in cycle (Int => [Int]) [Int] => Bool
       in cycle waits (k:[]) =  list contains (waits k) k

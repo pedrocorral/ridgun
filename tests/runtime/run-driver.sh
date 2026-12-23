@@ -94,7 +94,9 @@ if [ -x "$t" ]; then
   . "$repo/tests/runtime/growth.sh"
   each() { exec $under "$t" ir "$1"; }
   if grows "instructions each" 2000 50000000; then ok "the IR of n functions, instructions: $grown"; else bad "speed of the IR of n functions, in instructions: $grown"; fi
-  if grows "peak_kb each" 4000 4096 4; then ok "the IR of n functions, peak in KB: $grown"; else bad "memory of the IR of n functions, in KB: $grown"; fi
+  # The floor is 8 MB, what a run holds whatever its size (some 6 MB) and no less: at 4 000 functions, 7.6 MB of
+  # their own, the first step is short by what the start had ready, and the next reads as 2.5 times it.
+  if grows "peak_kb each" 4000 8192 4; then ok "the IR of n functions, peak in KB: $grown"; else bad "memory of the IR of n functions, in KB: $grown"; fi
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the driver holds"

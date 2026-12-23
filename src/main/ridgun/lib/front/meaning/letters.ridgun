@@ -12,6 +12,7 @@ module :: letters
 import common.id
 import common.span
 import common.map
+import common.names
 import common.diag
 import common.compose
 import common.builtins
@@ -86,7 +87,7 @@ fn :: sub named SExpr Env => SExpr
       sub named e _ =  e
 
 fn :: in scope String Env => Bool
-      in scope w env =  (has local (env_locals env) w) or (names a word (env_trie env) w)
+      in scope w env =  (has local (env_locals env) w) or (starts a name (env_trie env) w)
 
 fn :: named subscript String String Env => Maybe String
       named subscript full h env =
@@ -130,7 +131,7 @@ fn :: is index place SExpr Env => Bool
 -- A tensor of the scope by its word (FR-COMP-031 point 16, "a tensor in scope"): a local, or a name
 -- that is that word alone; a name of more words that begins with it (`first word _`) is none.
 fn :: tensor in scope String Env => Bool
-      tensor in scope w env =  (has local (env_locals env) w) or (names alone (env_trie env) [w])
+      tensor in scope w env =  (has local (env_locals env) w) or (is a name alone (env_trie env) [w])
 
 -- A place that is one letter alone: its code.
 fn :: letter alone SExpr => Maybe Int
@@ -162,6 +163,6 @@ fn :: letter axis String Span => Out NAxis
 -- The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra
 -- se puede usar"); two places with one letter are one axis. Any other word names none.
 fn :: letter number String => Maybe Int
-      letter number w =
-        | (str len w) == 1 and is letter (str char at w 0) => Some (str char at w 0)
+      letter number w =  (text bytes w) ->
+        | (c:[]) and is letter c => Some c
         | otherwise => Nothing

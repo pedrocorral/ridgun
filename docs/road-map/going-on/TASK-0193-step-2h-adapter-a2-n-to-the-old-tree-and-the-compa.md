@@ -30,12 +30,13 @@ Adapter A2 (08 step 2): `N → RProgram`, the one function that still knows the 
 - 2026-12-16 (1.1.68.108): two names of A2 renamed (E156, seen by the check of 1.1.68.106). The comparison run, first whole count with 1.1.68.107: of 913 sources 296 give one tree, 222 differ, 58 the old reader refuses, 337 stages 3 and 4 refuse; the bounds of run-compare.sh are 222 and 337. run-compare.sh also measures a chain of n modules. Stages 1 to 4 and A2 take 41 s over the compiler where the old reader takes 10.5 s (E157). Next: the differences that are A2's (applied types, a constructor with no values, `U8`, a type written without its parameters, tuples of alternatives), then the rename of ADR-0028 step 2 (E105).
 - 2026-12-16 (1.1.68.109): A2 gives constructors with no value, union members, the option type, a type written without its parameters and packed elements as the old reader does; stage 4 spreads alternatives on a tuple written in place (FR-COMP-038 point 9, E158). Of the 222 sources that differed, 185 still do. Next: FR-COMP-038 point 12 (alternatives on the parameters as clauses), then the remaining groups.
 - 2026-12-16 (1.1.68.110): FR-COMP-038 Alternatives 12 through the one rule: the half of it that reads the old tree moved from desugar.ridgun to alternatives.ridgun (`param clauses`), called by desugar and by A2. Of the 222 sources that differed, 159 still do. The refused path of stage 4 measured (E157): it grows as n and costs no more than an accepted reading; its growth cases are in run-compare.sh.
+- 2026-12-23: the adapter, the old tree and the comparison run are gone (08 step 6 deletes `driver/adapters`): the old checker and lowering the adapter served were replaced, so nothing reads the old tree and there is no second reader to compare with. The items of the plan are not ticked, for they ask for files that must not exist. What the comparison was to prove is held by the golden tests of stages 1 to 4 and by the cases of `tests/cases`. The task closes with the gate of the end of the rewrite.
 ## Files changed (keep current)
 - src/main/ridgun/lib/driver/adapters/a2.ridgun, oldtree.ridgun; src/test/ridgun/test compare.ridgun; front/meaning/core.ridgun (`nfn_places`); front/meaning/compose.ridgun (clause order, `arms merged`); tests/runtime/run-compare.sh, compare-trees.py; tests/gate.sh; docs/compiler/adapters.md
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions
-1. Read the context files; then the first item of the plan.
+1. The gate at the end of the rewrite; then close.
 ## Decisions / open questions
 - The design (docs/compiler/design) is the owner's: it is read and followed, never edited. Where it seems wrong, the case goes to FINDINGS.
 - The measure of growth is the rule of tests/runtime/growth.sh (ASSUMPTIONS A35).

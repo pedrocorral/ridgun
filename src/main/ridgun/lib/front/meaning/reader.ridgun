@@ -471,13 +471,13 @@ fn :: no reading Item [Item] Trie Span (TrieEnd => String) => Out Lead
       no reading (Bare w False) later t at named =
         | unbindable w => faults [error at ErrVisibility at "" (nothing named w "a value")] NoLead
         | otherwise =>
-          hint = (removed name said ([w] :: (later map (i => bare word i)))) + (out of place (other order (Bare w False) later t named) later t) + (going on w later t) + (spaced name w t)
+          hint = (removed name said ([w] :: (flat (later map (i => maybe list (bare word i)))))) + (out of place (other order (Bare w False) later t named) later t) + (going on w later t) + (spaced name w t)
           faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here{hint}"] NoLead
 
--- The word an item is, when it may be a word of a name and is no local; no text for any other.
-fn :: bare word Item => String
-      bare word (Bare x False) =  x
-      bare word _ =  ""
+-- The word an item is, when it may be a word of a name and is no local.
+fn :: bare word Item => Maybe String
+      bare word (Bare x False) =  Some x
+      bare word _ =  Nothing
 
 -- Where the reading fails after the head: at the first word that is no name of the scope and no
 -- local. A word of no name at all is said so; a word some name has, with the words of names all in the
@@ -503,8 +503,8 @@ fn :: named anywhere Trie String => Bool
 -- A word written with `_` whose parts are the words of a name of the scope: a name is written with
 -- spaces between its words.
 fn :: spaced name String Trie => String
-      spaced name w t =  (list reverse (ident words list w)) ->
-        | (a:(b:more)) and (path end (trie_templates t) names root (([a, b] :: more) map (x => Word x))) != Nothing => "; a name is written with spaces between its words: '" + (str join ([a, b] :: more) " ") + "'"
+      spaced name w t =  (ident words w) ->
+        | (a:(b:more)) and (path end (trie_templates t) root of names (([a, b] :: more) map (x => Word x))) != Nothing => "; a name is written with spaces between its words: '" + (str join ([a, b] :: more) " ") + "'"
         | otherwise => ""
 
 -- The words that go on from `w` in the names of the scope, when the word after it is none of them.
@@ -515,13 +515,6 @@ fn :: going on String [Item] Trie => String
         | otherwise => ""
       going on _ _ _ =  ""
 
--- Each text once, in its first place: a symbol has two forms in the trie.
-fn :: first of each [String] [String] => [String]
-      first of each [] seen =  list reverse seen
-      first of each (x:xs) seen =
-        | list len (seen filter (s => s == x)) > 0 => first of each xs seen
-        | otherwise => first of each xs ([x] :: seen)
-
 -- The names whose words are all in the segment from a word, in another order (design 10 §6).
 fn :: other order Item [Item] Trie (TrieEnd => String) => String
       other order (Bare w l) later t named =  order names ((ends of words t w ([Bare w l] :: later)) map (e => named e))
@@ -531,7 +524,7 @@ fn :: other order Item [Item] Trie (TrieEnd => String) => String
 fn :: order names [String] => String
       order names [] =  ""
       order names ns =
-        names = str join (first of each ns []) "', of '"
+        names = str join (texts once ns) "', of '"
         "; the words of '{names}' are all here: a name is read with its words in the order of its declaration and an operand at each `_`"
 
 -- ── Operator callee ───────────────────────────────────────────

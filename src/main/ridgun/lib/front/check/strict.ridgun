@@ -19,6 +19,7 @@ import common.id
 import common.builtins
 import common.span
 import common.map
+import common.names
 import common.diag
 import common.compose
 import front.read.surface
@@ -73,7 +74,9 @@ fn :: lone kind ([Span], [Int]) => [Int]
       lone kind (_, piped) =  piped
 
 fn :: lone faults String ([Span], [Int]) [Int] => [Diag]
-      lone faults name (lones, _) piped =  (list reverse lones) map (sp => lone fault name sp (list contains piped (span_from sp)))
+      lone faults name (lones, _) piped =
+        starts = piped fold (m k => key map put m k True) MapEmpty
+        (list reverse lones) map (sp => lone fault name sp (key map has starts (span_from sp)))
 
 fn :: lone fault String Span Bool => Diag
       lone fault name sp True =  fault at sp name "strict mode: alternatives whose only alternative is `| otherwise => e` always give e: write e alone"
@@ -124,7 +127,7 @@ fn :: lone names [SExpr] => Maybe [String]
       lone names es =  all given (es map (e => param of e))
 
 fn :: as clauses fault (Maybe [ClauseGroup]) SExpr String => [Diag]
-      as clauses fault (Some _) rhs name =  [fault at (sx_at rhs) name ("strict mode: the alternatives of `" + name + "` take its parameters as they are: write them as clauses of the function, one clause for each pattern (`stable format` does it) (FR-COMP-038)")]
+      as clauses fault (Some _) rhs name =  [fault at (sx_at rhs) name ("strict mode: the alternatives of `" + name + "` take its parameters as they are: write them as clauses of the function, one clause for each pattern (FR-COMP-038)")]
       as clauses fault Nothing _ _ =  []
 
 fn :: lhs parts SExpr => [SExpr]
@@ -143,7 +146,7 @@ fn :: clause params [SSlot] [SExpr] [SExpr] => [SExpr]
 -- A name written alone; `_` and any other part are none.
 fn :: param of SExpr => Maybe String
       param of e =  (word spelled (unwrapped e)) ->
-        | Some w and w != "_" => Some w
+        | Some w and w != wildcard word => Some w
         | Some _ => Nothing
         | Nothing => Nothing
 
@@ -172,7 +175,7 @@ fn :: spread on Int SArm => Bool
 fn :: pattern spread Int SExpr => Bool
       pattern spread n p =  (parts of tuple (unwrapped p)) ->
         | Some ps => (list len ps) == n
-        | Nothing => is otherwise p or (word spelled (unwrapped p)) == Some "_"
+        | Nothing => is otherwise p or (word spelled (unwrapped p)) == Some wildcard word
 
 -- The shape of each alternative (front/meaning/alternatives): a slot for each element, whether a
 -- condition guards it, and the words its condition and its result use (more words than names is safe:
@@ -203,7 +206,7 @@ fn :: slots in order ([AlternativeSlot], [String]) => [AlternativeSlot] [String]
 
 fn :: slot written SExpr String ([AlternativeSlot], [String]) => [AlternativeSlot] [String]
       slot written q src (slots, seen) =  (word spelled (unwrapped q)) ->
-        | Some "_" => ([SlotWild] :: slots, seen)
+        | Some w and w == wildcard word => ([SlotWild] :: slots, seen)
         | Some w => ([SlotName w] :: slots, seen)
         | Nothing =>
           k, after = slot number seen (source at src (sx_at q))
@@ -237,7 +240,7 @@ fn :: fault at Span String String => Diag
 fn :: underscore diags [SSlot] String => [Diag]
       underscore diags [] _ =  []
       underscore diags ((SlotWord at w):ss) name =
-        | str contains w "_" => [fault at at name ("strict mode: '_' is forbidden in fn/op declaration '" + name + "' (token '" + w + "'); use spaces instead")] :: (underscore diags ss name)
+        | (first place of 95 w) != Nothing => [fault at at name ("strict mode: '_' is forbidden in fn/op declaration '" + name + "' (token '" + w + "'); use spaces instead")] :: (underscore diags ss name)
         | otherwise => underscore diags ss name
       underscore diags ((SlotNumber _ _):ss) name =  underscore diags ss name
       underscore diags ((SlotMark _ _):ss) name =  underscore diags ss name

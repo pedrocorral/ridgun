@@ -17,8 +17,10 @@ module :: entries
 
 import common.id
 import common.map
+import common.names
 import common.compose
 import common.builtins
+import common.extremes
 import middle.lower.mir
 import front.meaning.types
 import front.meaning.symbols
@@ -167,12 +169,7 @@ fn :: own base => Int
 
 -- The number after the last call of the compiler: the registry starts there.
 fn :: registry base => Int
-      registry base =  own base + 1 + (own calls fold (acc c => max of acc (own number c)) 0)
-
-fn :: max of Int Int => Int
-      max of a b =
-        | a > b => a
-        | otherwise => b
+      registry base =  own base + 1 + (own calls fold (acc c => greater of acc (own number c)) 0)
 
 fn :: own rows => KeyMap Int EntryRow
       own rows =  own calls fold (acc c => own row acc (own call row c)) MapEmpty
@@ -238,15 +235,12 @@ fn :: takes rest Entries Int => Bool
 -- The symbol of an entry in the runtime: `rg_` and its name, each character that is not a letter, a
 -- digit or `_` written `x` and its two hex digits (`_ + _` is `rg_x2b`).
 fn :: entry symbol String => String
-      entry symbol name =  "rg_" + (str join ((int range 0 (str len name) []) map (i => symbol part (str char at name i))) "")
+      entry symbol name =  "rg_" + (str join ((text bytes name) map (b => symbol part b)) "")
 
 fn :: symbol part Int => String
       symbol part c =
         | (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95 => char from code c
-        | otherwise => "x" + (hex digit text (c / 16)) + (hex digit text (c % 16))
-
-fn :: hex digit text Int => String
-      hex digit text d =  str slice "0123456789abcdef" d (d + 1)
+        | otherwise => "x" + (byte in hex c)
 
 -- One line for each entry by its number: the number, the symbol, the operands (`...` when the last
 -- takes the rest), and whether it gives a value.

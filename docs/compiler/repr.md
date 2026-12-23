@@ -32,21 +32,21 @@ Every value is a 64-bit word: an Int n is 2n + 1, a Bool 2 or 6, Unit 0, any oth
 | `tuple heap tag` | 132 | — |
 | `parts shift` | 141 | — |
 | `kind mask` | 145 | The bits of a header below its parts: the kind of the block. |
-| `ctor words` | 182 | The words of a block of each kind with n parts, and the offset of part k. |
-| `ctor form offset` | repr.ridgun | 189 | A block of a constructor points at the form of its constructor, data of the program: the address of the text of its name, how many words of marks follow, and those words (`kinds packed`), a mark for each part, in their order: whether the part is a real, held in its 64 bits. A constructor with no such part has no words, so its blocks are walked with no mark to read. |
-| `form name offset` | repr.ridgun | 192 | — |
-| `form count offset` | repr.ridgun | 195 | — |
-| `form marks offset` | repr.ridgun | 198 | — |
-| `kinds a word` | repr.ridgun | 203 | Marks packed in words, `kinds a word` in each, the first in the low bit of the first; mark b is in word `kinds word of b`, where `kinds bit of b` alone is set. |
-| `kinds word of` | repr.ridgun | 206 | — |
-| `kinds bit of` | repr.ridgun | 209 | — |
-| `kinds packed` | repr.ridgun | 212 | — |
-| `kinds sum` | repr.ridgun | 216 | — |
-| `code kinds offset` | repr.ridgun | 226 | The code of a function value says of its result (mark 0) and of each parameter it waits for (mark j + 1 for parameter j) whether it is a real. Its words lie just before the code: word w at this offset from it. A target whose functions have no address keeps them as rows of constant memory, in the order of its table: word w of the function in place k of rows of n words is word `kinds row word k n w` from the first. |
-| `kinds row word` | repr.ridgun | 229 | — |
-| `tuple words` | 235 | — |
-| `closure words` | 241 | — |
-| `text length offset` | 250 | — |
+| `ctor words` | 179 | The words of a block of each kind with n parts, and the offset of part k. |
+| `ctor form offset` | repr.ridgun | 186 | A block of a constructor points at the form of its constructor, data of the program: the address of the text of its name, how many words of marks follow, and those words (`kinds packed`), a mark for each part, in their order: whether the part is a real, held in its 64 bits. A constructor with no such part has no words, so its blocks are walked with no mark to read. |
+| `form name offset` | repr.ridgun | 189 | — |
+| `form count offset` | repr.ridgun | 192 | — |
+| `form marks offset` | repr.ridgun | 195 | — |
+| `kinds a word` | repr.ridgun | 200 | Marks packed in words, `kinds a word` in each, the first in the low bit of the first; mark b is in word `kinds word of b`, where `kinds bit of b` alone is set. |
+| `kinds word of` | repr.ridgun | 203 | — |
+| `kinds bit of` | repr.ridgun | 206 | — |
+| `kinds packed` | repr.ridgun | 209 | — |
+| `kinds sum` | repr.ridgun | 213 | — |
+| `code kinds offset` | repr.ridgun | 223 | The code of a function value says of its result (mark 0) and of each parameter it waits for (mark j + 1 for parameter j) whether it is a real. Its words lie just before the code: word w at this offset from it. A target whose functions have no address keeps them as rows of constant memory, in the order of its table: word w of the function in place k of rows of n words is word `kinds row word k n w` from the first. |
+| `kinds row word` | repr.ridgun | 226 | — |
+| `tuple words` | 232 | — |
+| `closure words` | 238 | — |
+| `text length offset` | 247 | — |
 
 ## Every test of "an address, or not", with the mark of a character (2026-12-23)
 A character is `8c + 4` (`char word`): its low three bits are 4, so they are never all clear. There are two questions, each with one home where code is made and one in the runtime.
@@ -93,24 +93,23 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 | `mutable shift` | 154 | The bit of the header of a value of a constructor set when its type is mutable (FR-COMP-037): the copy of a value in its mutable parts makes such a value again (`value_copied`). The number of parts is the bits from `parts shift` up to it. |
 | `copy tensors bit` | 161 | What the copy of a value copies (`value_copied`, src/main/runtime/core): each numeric tensor; every list (a tensor of other elements is one at run time); each value of a constructor of a mutable type. A block that holds a part copied is made again; any other part is shared (ADR-0041, FR-COMP-037). |
 | `copy lists bit` | 164 | — |
-| `copy mutable bit` | 167 | — |
-| `header word` | 170 | The header of a block of a kind, its parts and its place. |  |
-| `ctor header word` | 174 | The header of a value of a constructor of n parts at place alt, mutable or not. |
-| `immortal bit` | 178 | The bit of the count of a block that is never let go. |  |
+| `header word` | 167 | The header of a block of a kind, its parts and its place. |  |
+| `ctor header word` | 171 | The header of a value of a constructor of n parts at place alt, mutable or not. |
+| `immortal bit` | 175 | The bit of the count of a block that is never let go. |  |
 | `ctor words`, `ctor name offset`, `ctor part offset` | 106 | The words of a value of a constructor with n parts, the offset of its name, of part k. |  |
-| `ctor part offset` | 232 | The offset of part k of a constructor in its block. | — |
+| `ctor part offset` | 229 | The offset of part k of a constructor in its block. | — |
 | `tuple words`, `tuple part offset` | 115 | The words of a tuple, the offset of part k. |  |
-| `tuple part offset` | 238 | The offset of part k of a tuple in its block. | — |
+| `tuple part offset` | 235 | The offset of part k of a tuple in its block. | — |
 | `closure words`, `closure code offset`, `closure part offset` | 121 | The words of a function value, the offset of its code, of what it took. |  |
-| `closure code offset` | 244 | The offset of the second entry of a function value in its block. | — |
-| `closure part offset` | 247 | The offset of value k a function value holds in its block. | — |
+| `closure code offset` | 241 | The offset of the second entry of a function value in its block. | — |
+| `closure part offset` | 244 | The offset of value k a function value holds in its block. | — |
 | `text length offset`, `list vector offset`, `list start offset`, `vector items offset`, `vector length offset` | 130 | The words of a text, a list and its vector that layout reads. |  |
-| `real mark` | 255 | A number block: its first word says which number it holds, the second holds it (the bits of a `Real`, or an `Int` outside the 63 bits of a word), the third is 0. | — |
-| `boxed int mark` | 261 | The header of the block of an `Int` past 63 bits. | — |
-| `list vector offset` | 264 | The offset of the vector of a list in its block. | — |
-| `list start offset` | 267 | The offset of the first place of a list in its vector. | — |
-| `vector items offset` | 284 | The offset of the items of a vector in its block. | — |
-| `vector length offset` | 287 | The offset of the length of a vector in its block. | — |
+| `real mark` | 252 | A number block: its first word says which number it holds, the second holds it (the bits of a `Real`, or an `Int` outside the 63 bits of a word), the third is 0. | — |
+| `boxed int mark` | 258 | The header of the block of an `Int` past 63 bits. | — |
+| `list vector offset` | 261 | The offset of the vector of a list in its block. | — |
+| `list start offset` | 264 | The offset of the first place of a list in its vector. | — |
+| `vector items offset` | 281 | The offset of the items of a vector in its block. | — |
+| `vector length offset` | 284 | The offset of the length of a vector in its block. | — |
 
 ## The bits of a number block
 
@@ -119,10 +118,10 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 | Function or type | File | Line | What it does |
 |---|---|---|---|
 | `int tag shift` | repr.ridgun | 41 | The places the value of an Int is moved up by in its word: the word shifted down by them, with its sign, is the value. |
-| `number bits offset` | repr.ridgun | 258 | — |
-| `tensor data offset` | repr.ridgun | 274 | The offset of the address of the vector of the data of a numeric tensor. |
-| `tensor sizes offset` | 277 | — |  |
-| `parts mask` | 281 | The number of parts a header holds, once it is moved down by `parts shift`. |  |
+| `number bits offset` | repr.ridgun | 255 | — |
+| `tensor data offset` | repr.ridgun | 271 | The offset of the address of the vector of the data of a numeric tensor. |
+| `tensor sizes offset` | 274 | — |  |
+| `parts mask` | 278 | The number of parts a header holds, once it is moved down by `parts shift`. |  |
 
 ## The place of the value of an Int in its word
 

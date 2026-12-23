@@ -114,9 +114,21 @@ type Fit = FitWanted | FitMember | FitPattern
 -- language, so its constructor here is `AtResult`.
 type Place = AtResult | AtOperand
 
+-- What a callee offers at a place, not read yet: the callee as N names it, the numbers its unknowns are made
+-- of (node, and place in the node), and what asks. The signatures are the callee's, one for the program: an
+-- operator has a row for each pair of types it takes, some thirty, and a function of n operations that held
+-- them written for each place from the start would hold them n times, to keep one of each.
+type Offer = of_callee: Callee, of_node: Int, of_place: Int, of_asks: Asking
+
+-- What asks a callee: a call; an operation on elements read at letters, whose shape is told apart; a
+-- pattern; a name given as a value.
+type Asking = AskedCall | AskedOnElements | AskedPattern | AskedName
+
 -- What must hold between types (11 §2). `Eq`: two types are one, at node n. `In`: a type is one of
 -- a set. `Choose`: node n is a call of one of the candidates, with the nodes of its arguments, their
--- types and its result; `ChooseRef` the same for a name given as a value, its type a function. `HasField`:
+-- types and its result; `ChooseRef` the same for a name given as a value, its type a function. `ChooseOf`:
+-- a choice nobody has read yet, by the callee and its place (`Offer`), before the arguments and the result
+-- (`offer opened` writes its candidates when it is first met). `HasField`:
 -- node n reads one of the fields of a record, of the record's type, giving the field's type; or
 -- writes it, with the value at the node given: a value where the type of the field is wanted.
 -- `Member`: a value of the type had, at node n, stands where the type wanted is asked (ADR-0039).
@@ -139,7 +151,7 @@ type Place = AtResult | AtOperand
 -- one every operand of a size at it writes, and the result has those sizes in the order of its letters.
 -- `Meet`: node n has one type made of several values (the arms of a choice, the elements of a list
 -- or a tensor), each at its own node: the meet of their types, once each is known (A187).
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta [Type] Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [LetterReads] Type | Meet Meta Type [(Meta, Type)] Why
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | ChooseOf Meta Offer [Meta] [Type] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta [Type] Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [LetterReads] Type | Meet Meta Type [(Meta, Type)] Why
 
 -- What a node that waits on whether a type is a tensor is in each case, one rule with this as its
 -- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the
@@ -723,9 +735,6 @@ fn :: bears shape Solve Type => Bool
 fn :: shape noted Solve Constraint => Solve
       shape noted s c =  s with sv_shaped = constraint kept (sv_shaped s) c
 
-fn :: is noted Solve Constraint => Bool
-      is noted s c =  is in set (sv_shaped s) c
-
 -- What is said beside a type given and a type asked that do not meet: the two forms of a lambda, or
 -- how what is asked is written.
 fn :: meeting note Solve Type Type => String
@@ -798,6 +807,7 @@ fn :: constraint place Constraint => Meta
         | Elements p _ _ => p
         | Choose p _ _ _ _ _ => p
         | ChooseRef p _ _ => p
+        | ChooseOf p _ _ _ _ => p
         | HasField p _ _ _ _ => p
         | Member p _ _ _ _ => p
         | Read p _ _ _ _ _ _ => p

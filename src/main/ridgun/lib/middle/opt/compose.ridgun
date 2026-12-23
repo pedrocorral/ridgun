@@ -147,4 +147,5 @@ fn :: export of row (Int, Decl) => [MName]
 fn :: optimised faults MProgram (Sym => String) (Sym => Span) => [Diag]
       optimised faults p name place =
         ms = Modes (mp_modes p)
-        (fns of p) fold (acc f => acc :: (m faults "mir" name place f ((verify m f) :: (real faults p f) :: (known callers p f))) :: (m faults "own" name place f ((owned faults p ms f) :: (mode faults p f)))) []
+        told = callers otherwise p
+        (fns of p) fold (acc f => acc :: (m faults "mir" name place f ((verify m f) :: (real faults p f) :: (known callers told f))) :: (m faults "own" name place f ((owned faults p ms f) :: (mode faults p f)))) []

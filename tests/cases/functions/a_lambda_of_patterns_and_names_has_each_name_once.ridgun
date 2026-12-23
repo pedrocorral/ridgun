@@ -1,0 +1,36 @@
+-- @tests TS-COMP-013
+-- aspect: result, context, neighbours
+-- case: a lambda whose parameters are some patterns and some names, in every order: a name before a tuple, after it, between two; a name beside `_`; a name a lambda inside takes; texts, which are counted, as names and as parts. Each name is one definition on the way to the body, and `ridgunc check` finds no fault in any stage
+-- source: FR-COMP-013; FINDINGS E741
+-- expect-output:
+--   [(1, 0), (2, 1), (1, 2)]
+--   [(1, 0), (2, 1), (1, 2)]
+--   28
+--   [11, 12, 21, 22]
+--   a0b1
+--   ab
+
+fn :: numbered [Int] => [(Int, Int)]
+      numbered xs =
+        pairs, _ = xs fold ((done i) x => (done :: [(x, i)], i + 1)) ([], 0)
+        pairs
+
+fn :: between (Int, Int) Int (Int, Int) => Int
+      between (a, b) n (c, d) =  a + b + n * (c + d)
+
+fn :: joined [(String, Int)] => String
+      joined xs =  xs fold (acc (t n) => acc + t + (int to str n)) ""
+
+fn :: over [Int] (Int [Int] => [Int]) => [Int]
+      over xs f =  xs fold (acc x => acc :: (f x [1, 2])) []
+
+fn :: main => ()
+      main =
+        echo (numbered [1, 2, 1])
+        turned, _ = [1, 2, 1] fold ((done, i) x => (done :: [(x, i)], i + 1)) ([], 0)
+        echo turned
+        echo ([(1, 2), (3, 4)] fold (acc (a b) => acc + (between (a, b) 2 (acc, a))) 0)
+        echo (over [1, 2] (x ys => ys map (y => x * 10 + y)))
+        echo (joined [("a", 0), ("b", 1)])
+        kept, _ = ["a", "b"] fold ((all _) t => (all + t, t)) ("", "")
+        echo kept

@@ -88,7 +88,7 @@ fn :: flat names [[String]] => [String]
 fn :: ir size Int => Int
       ir size n =
         fs = lone fns n
-        str len (module text (ll module (Entries MapEmpty 0) (linux x86) (Words fs []) (call widths (linux x86) fs) fs []))
+        str len (module text (ll module (whole told (Entries MapEmpty 0) (linux x86) (Words fs [])) fs []))
 
 fn :: main => ()
       main =  (cli args) ->
@@ -98,19 +98,19 @@ fn :: main => ()
 fn :: unit checks => ()
       unit checks =
         -- options
-        e1 = assert true ((keep_ir_at (BuildOptions "k.ll" "" "")) == "k.ll") "a kept IR names its file"
-        e2 = assert true ((keep_ir_at (BuildOptions "" "/c" "/c/execache")) == "") "without RIDGUN_KEEP_IR no IR is kept"
-        e3 = assert true ((whole kept True "/c") == "" and (whole kept False "/c") == "/c/execache" and (whole kept False "") == "") "a timed build is no copy from the cache of executables; a build that keeps nothing has none"
-        e4 = assert true ((asked cache dir "k" "" "/c") == "" and (asked cache dir "" "1" "/c") == "" and (asked cache dir "" "" "/c") == "/c") "no cache with a kept IR or with RIDGUN_NO_CACHE; a timed build keeps the cache of objects"
-        e5 = assert true ((keep_ir_at (BuildOptions "k" "d" "e")) == "k" and (cache_root (BuildOptions "k" "d" "e")) == "d" and (exe_dir (BuildOptions "k" "d" "e")) == "e") "each option is read from its own place"
+        e1 = assert true ((keep_ir_at (BuildOptions (Some "k.ll") Nothing Nothing)) == (Some "k.ll")) "a kept IR names its file"
+        e2 = assert true ((keep_ir_at (BuildOptions Nothing (Some "/c") (Some "/c/execache"))) == Nothing) "without RIDGUN_KEEP_IR no IR is kept"
+        e3 = assert true ((whole kept True (Some "/c")) == Nothing and (whole kept False (Some "/c")) == (Some "/c/execache") and (whole kept False Nothing) == Nothing) "a timed build is no copy from the cache of executables; a build that keeps nothing has none"
+        e4 = assert true ((asked cache dir (Some "k") Nothing (Some "/c")) == Nothing and (asked cache dir Nothing (Some "1") (Some "/c")) == Nothing and (asked cache dir Nothing Nothing (Some "/c")) == (Some "/c")) "no cache with a kept IR or with RIDGUN_NO_CACHE; a timed build keeps the cache of objects"
+        e5 = assert true ((keep_ir_at (BuildOptions (Some "k") (Some "d") (Some "e"))) == (Some "k") and (cache_root (BuildOptions (Some "k") (Some "d") (Some "e"))) == (Some "d") and (exe_dir (BuildOptions (Some "k") (Some "d") (Some "e"))) == (Some "e")) "each option is read from its own place"
         -- the cache of executables
-        e6 = assert true ((caches of "/x" "/h") == "/x/ridgun" and (caches of "" "/h") == "/h/.cache/ridgun" and (caches of "" "") == "" and (kept in "/x/ridgun" "objcache") == "/x/ridgun/objcache" and (kept in "" "objcache") == "" and (kept in "" "execache") == "") "the folder is under XDG_CACHE_HOME, else under HOME, else none; a build that keeps nothing has neither cache"
+        e6 = assert true ((caches of (Some "/x") (Some "/h")) == (Some "/x/ridgun") and (caches of Nothing (Some "/h")) == (Some "/h/.cache/ridgun") and (caches of Nothing Nothing) == Nothing and (kept in (Some "/x/ridgun") "objcache") == (Some "/x/ridgun/objcache") and (kept in Nothing "objcache") == Nothing) "the folder is under XDG_CACHE_HOME, else under HOME, else none; a build that keeps nothing has neither cache"
         n1 = exe cache name "/c" "exe" "src" "x86_64-linux" True
-        e7 = assert true (n1 != "" and n1 == (exe cache name "/c" "exe" "src" "x86_64-linux" True)) "the same build has the same name"
+        e7 = assert true (n1 != Nothing and n1 == (exe cache name "/c" "exe" "src" "x86_64-linux" True)) "the same build has the same name"
         e8 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" False) and n1 != (exe cache name "/c" "exe" "src2" "x86_64-linux" True) and n1 != (exe cache name "/c" "exe2" "src" "x86_64-linux" True) and n1 != (exe cache name "/c" "exe" "src" "x86_64-elf" True)) "the tools, the source, the compiler and the target are part of the name"
-        e9 = assert true ((exe cache name "" "exe" "src" "t" True) == "" and (exe cache name "/c" "" "src" "t" True) == "" and (exe cache name "/c" "exe" "" "t" True) == "") "no folder, no compiler bytes or no source: no cache"
-        e10 = assert true ((str starts with n1 "/c/") and (str slice n1 ((str len n1) - 18) (str len n1)) == ".x86_64-linux.llvm") "the name is in the folder and ends with the target and the tools"
-        e11 = assert true ((not (exe cache copy "" "/nowhere/x")) and (exe cache keep "" "x" 3) == 3 and (exe cache keep "/nowhere/c" "x" 1) == 1) "nothing is copied or kept without a name, or for a failed build"
+        e9 = assert true ((exe cache name "/c" "" "src" "t" True) == Nothing and (exe cache name "/c" "exe" "" "t" True) == Nothing) "no compiler bytes or no source: no cache"
+        e10 = assert true (list any (maybe list n1) (p => (str starts with p "/c/") and (str slice p ((str len p) - 18) (str len p)) == ".x86_64-linux.llvm")) "the name is in the folder and ends with the target and the tools"
+        e11 = assert true ((not (exe cache copy Nothing "/nowhere/x")) and (exe cache keep Nothing "x" 3) == 3 and (exe cache keep (Some "/nowhere/c") "x" 1) == 1) "nothing is copied or kept without a name, or for a failed build"
         -- the peak memory
         e12 = assert true ((timing.hwm kb "Name:\tridgunc\nVmPeak:\t  900 kB\nVmHWM:\t  1234 kB\nVmRSS:\t 1000 kB\n") == (Some 1234)) "the peak is the number of the VmHWM line, not of the lines around it"
         e13 = assert true ((timing.hwm kb "VmHWM:  77 kB") == (Some 77)) "a VmHWM line first and without a line break is read"

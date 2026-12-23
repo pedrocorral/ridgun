@@ -39,7 +39,7 @@ fn :: is ridgunc script String => Bool
       is ridgunc script p =  (path ends with file p "ridgunc.ridgun") or (path ends with file p "ridgunc/main.ridgun") or (path ends with file p "ridgunc.rg") or (path ends with file p "ridgunc/main.rg")
 
 fn :: path ends with file String String => Bool
-      path ends with file p f =  p == f or (ends with suffix p ("/" + f))
+      path ends with file p f =  p == f or (text ends p ("/" + f))
 
 fn :: strip script prefix [String]     => [String]
       strip script prefix []           =  []
@@ -91,21 +91,32 @@ fn :: run cli help => ()
 fn :: host os => SysOs
       host os =  sys os
 
--- The processor ridgunc runs on, as a triple names it. It was always "x86_64", also in a
--- ridgunc built for ARM64.
+-- The processor ridgunc runs on, as a triple names it.
 fn :: host cpu SysArch => String
-      host cpu Arm64 = "aarch64"
-      host cpu _     = "x86_64"
+      host cpu Arm64 =  "aarch64"
+      host cpu X86_64 =  "x86_64"
+      host cpu Wasm32 =  "wasm32"
 
 fn :: host triple SysOs => String
-      host triple Windows = (host cpu (sys arch)) + "-pc-windows"
-      host triple MacOS = (host cpu (sys arch)) + "-apple-darwin"
-      host triple _ = (host cpu (sys arch)) + "-unknown-linux-gnu"
+      host triple Windows =  (host cpu (sys arch)) + "-pc-windows"
+      host triple MacOS =  (host cpu (sys arch)) + "-apple-darwin"
+      host triple Linux =  (host cpu (sys arch)) + "-unknown-linux-gnu"
+      host triple Wasi =  (host cpu (sys arch)) + "-wasi"
 
 fn :: run cli version => ()
       run cli version =
         echo "ridgunc {toolchain version} (self-hosted Ridgun compiler, {host triple (host os)})"
 
+
+-- A command that cannot do what it is asked: why, on one line, and the status it ends with (1: what it
+-- was given to read stops it; 2: its line cannot be read).
+fn :: refused String String Int => ()
+      refused command why status =
+        echo ("[ridgunc " + command + "] Error: " + why)
+        sys exit status
+
+fn :: no source text String String => ()
+      no source text command path =  refused command ("empty or missing source file: " + path) 1
 
 -- ── `ridgunc run` ──
 
@@ -140,13 +151,11 @@ fn :: run cli check Bool String => ()
       run cli check strict input_path =  run cli check text strict input_path (read file input_path)
 
 fn :: run cli check text Bool String String => ()
-      run cli check text _ input_path "" =
-        echo "[ridgunc check] Error: empty or missing source file: {input_path}"
-        sys exit 1
+      run cli check text _ input_path "" =  no source text "check" input_path
       run cli check text strict input_path text =
         tl = front line (disk world) input_path text
         checked = checked line tl strict
-        check said input_path tl (diags checked) (diags said tl (diags checked))
+        check said input_path tl (diags checked) (diags said (front sources tl) (diags checked))
 
 fn :: check said String FrontLine [Diag] Int => ()
       check said input_path tl _ 0 =
@@ -155,7 +164,7 @@ fn :: check said String FrontLine [Diag] Int => ()
           echo ("[ridgunc check] " + input_path + ": " + (int to str (list len (fl_fns tl))) + " function(s)")
           echo "[ridgunc check] Type checking & static analysis passed — 0 error(s)."
       check said input_path _ ds status =
-        echo ("[ridgunc check] " + input_path + ": " + (int to str (list len (ds filter (d => stops build d)))) + " error(s) found.")
+        echo ("[ridgunc check] " + input_path + ": " + (int to str (list len ds)) + " error(s) found.")
         sys exit status
 
 -- ── `ridgunc steps` (FR-COMP-036 point 8) ──
@@ -167,17 +176,11 @@ fn :: run cli steps String => ()
       run cli steps input_path =  run cli steps text input_path (read file input_path)
 
 fn :: run cli steps text String String => ()
-      run cli steps text input_path "" =
-        echo ("[ridgunc steps] Error: empty or missing source file: " + (steps path text input_path))
-        sys exit 1
+      run cli steps text input_path "" =  no source text "steps" input_path
       run cli steps text input_path text =
         tl = front line (disk world) input_path text
         checked = checked line tl False
-        steps said input_path tl (value checked) (diags said tl (diags checked))
-
-fn :: steps path text String => String
-      steps path text "" =  "(no file given: ridgunc steps <file.ridgun>)"
-      steps path text input_path =  input_path
+        steps said input_path tl (value checked) (diags said (front sources tl) (diags checked))
 
 fn :: steps said String FrontLine Facts Int => ()
       steps said input_path tl facts 0 =  print steps lines input_path ((told costs (optimised line (linux x86) tl facts) (file rooted line (linux x86) tl facts)) map (rc => step line (x => name words (fl_rows tl) x) (x => row name (fl_rows tl) x) rc))
@@ -255,53 +258,43 @@ fn :: run cli struct part of String StructCalls [Loaded] => ()
 -- files are numbered from `first`.
 fn :: struct said Int [(String, String)] (Out [String]) => ()
       struct said first sources o =
-        | any stops (diags o) =>
+        | diags o != [] =>
           say each (report.lines (source table sources first MapEmpty) (diags o))
           sys exit 1
         | otherwise => say each (value o)
 
 fn :: run cli struct part loaded String String String => ()
-      run cli struct part loaded input_path _ "" =
-        echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
-        sys exit 1
+      run cli struct part loaded input_path _ "" =  no source text "struct" input_path
       run cli struct part loaded input_path prefix text =  run cli struct part read prefix (read by stages (disk world) input_path text)
 
 fn :: run cli struct part read String (Out ReadN) => ()
       run cli struct part read prefix rn =
-        | any stops (diags rn) => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
+        | diags rn != [] => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
         | otherwise => run cli struct part of prefix (struct calls of (value rn)) (readn_files (value rn))
 
 -- `ridgunc struct <file> --part <prefix>`: the measures of a part of the program of the file
 -- (FR-TOOL-005 rule 6, ADR-0026). Writes no file. Exit status 0.
 fn :: run cli struct part String String => ()
-      run cli struct part _ "" =
-        echo "[ridgunc struct] Error: --part needs a prefix: ridgunc struct <file.ridgun> --part <prefix>"
-        sys exit 1
       run cli struct part input_path prefix =  run cli struct part loaded input_path prefix (read file input_path)
 
 fn :: run cli struct text String String => ()
-      run cli struct text input_path "" =
-        echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
-        sys exit 1
+      run cli struct text input_path "" =  no source text "struct" input_path
       run cli struct text input_path text =  run cli struct read input_path text (struct file blocks text)
 
 -- The blocks of the file read to S, then the program read by stages 1 to 4 for its calls.
 fn :: run cli struct read String String (Out StructFile) => ()
       run cli struct read input_path text o =
-        | any stops (diags o) => struct said 1 [(input_path, text)] (o give (_ => []))
+        | diags o != [] => struct said 1 [(input_path, text)] (o give (_ => []))
         | otherwise => struct by n (value o) (read by stages (disk world) input_path text)
 
 fn :: struct by n StructFile (Out ReadN) => ()
       struct by n sf rn =
-        | any stops (diags rn) => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
+        | diags rn != [] => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
         | otherwise => say each (struct proposal sf (struct calls of (value rn)))
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
 -- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
 fn :: run cli struct String => ()
-      run cli struct "" =
-        echo "[ridgunc struct] Error: no file given: ridgunc struct <file.ridgun>"
-        sys exit 1
       run cli struct input_path =  run cli struct text input_path (read file input_path)
 
 -- ── `ridgunc values` ──
@@ -313,21 +306,16 @@ fn :: run cli struct String => ()
 -- when it is given (`stable` reads them there: `sys exec` gives it the status of a program, not what
 -- it prints), else to standard output; no other file is written. A file that does not read stops it
 -- with each diagnostic and status 1.
-fn :: run cli values String String => ()
-      run cli values "" _ =
-        echo "[ridgunc values] Error: no file given: ridgunc values <file> [-o <out>]"
-        sys exit 1
+fn :: run cli values String (Maybe String) => ()
       run cli values path out =  values of file path (disk text path) out
 
-fn :: values of file String (Maybe String) String => ()
-      values of file path Nothing _ =
-        echo ("[ridgunc values] Error: no file '" + path + "'")
-        sys exit 1
+fn :: values of file String (Maybe String) (Maybe String) => ()
+      values of file path Nothing _ =  refused "values" ("no file '" + path + "'") 1
       values of file path (Some src) out =  values report path src (file values src) out
 
-fn :: values report String String [RFileValue] String => ()
+fn :: values report String String [RFileValue] (Maybe String) => ()
       values report path src vals out =  (vals fold (acc v => acc :: (value fault v)) []) ->
-        | [] => values written (str join (vals map (v => file value line path src v)) "\n") out
+        | [] => values written (str join (flat (vals map (v => file value line path src v))) "\n") out
         | errs =>
           say each (report.lines (source table [(path, src)] 1 MapEmpty) errs)
           sys exit 1
@@ -338,17 +326,18 @@ fn :: value fault RFileValue => [Diag]
         | FileValue _ _ _ _ => []
         | FileCode _ _ _ => []
 
-fn :: values written String String => ()
-      values written "" "" =  ()
-      values written text "" =  echo text
-      values written "" out =  write file out "" -> ()
-      values written text out =  write file out (text + "\n") -> ()
+fn :: values written String (Maybe String) => ()
+      values written "" Nothing =  ()
+      values written text Nothing =  echo text
+      values written "" (Some out) =  write file out "" -> ()
+      values written text (Some out) =  write file out (text + "\n") -> ()
 
-fn :: file value line String String RFileValue => String
+-- The line of a value; none for an error, which `values report` says before any line.
+fn :: file value line String String RFileValue => [String]
       file value line path src v =  v ->
-        | FileValue name e s t => (int to str s) + "-" + (int to str t) + " " + name + " = " + (file literal text e)
-        | FileCode name s t => (int to str s) + "-" + (int to str t) + " " + name + " is code at " + (code place path src s)
-        | FileValueError _ => ""
+        | FileValue name e s t => [(int to str s) + "-" + (int to str t) + " " + name + " = " + (file literal text e)]
+        | FileCode name s t => [(int to str s) + "-" + (int to str t) + " " + name + " is code at " + (code place path src s)]
+        | FileValueError _ => []
 
 -- The place of a byte of a file as the diagnostics write it: the path, the line and the column.
 fn :: code place String String Int => String
@@ -370,15 +359,9 @@ fn :: say so status String String Int => ()
         echo "[ridgunc build --so] Failed to build {output_so} (exit code {code})"
         sys exit 1
 
-fn :: ends with suffix String String => Bool
-      ends with suffix s suf =
-        slen = str len s
-        suflen = str len suf
-        slen >= suflen and (str slice s (slen - suflen) slen) == suf
-
 fn :: is shared lib suffix String => Bool
       is shared lib suffix path   =
-        (ends with suffix path ".so") or (ends with suffix path ".dylib") or (ends with suffix path ".dll")
+        (text ends path ".so") or (text ends path ".dylib") or (text ends path ".dll")
 
 fn :: say rglib status String String Int => ()
       say rglib status input_path output_lib 0 =
@@ -418,48 +401,49 @@ fn :: run cli build target Bool String String String => ()
         status = build program (build options) strict input_path output_bin target
         say build status input_path output_bin status
 
--- The words of `build`, read in any order.
-type BuildWords = bw_kind: String, bw_target: String, bw_input: String, bw_output: String, bw_error: String
+-- The two kinds of library `build` writes: the bundle of the sources, and the shared library.
+type LibKind = LibBundle | LibShared
+
+-- The words of `build`, read in any order, each when it was given; with no kind of library it builds a
+-- program. `bw_error`: why the line cannot be read.
+type BuildWords = bw_kind: Maybe LibKind, bw_target: Maybe String, bw_input: Maybe String, bw_output: Maybe String, bw_error: Maybe String
 
 fn :: read build words [String] BuildWords => BuildWords
       read build words [] w =  w
-      read build words ("--lib":rest) w =  read build words rest (build kind w "lib")
-      read build words ("--so":rest) w =  read build words rest (build kind w "so")
-      read build words ("--target":t:rest) w =  read build words rest (w with bw_target = t)
-      read build words ("-o":out:rest) w =  read build words rest (w with bw_output = out)
-      read build words (word:rest) w =
-        | str starts with word "-" => w with bw_error = (build word error word)
-        | (bw_input w) != "" => w with bw_error = ("two files to build: '" + (bw_input w) + "' and '" + word + "'")
-        | otherwise => read build words rest (w with bw_input = word)
+      read build words ("--lib":rest) w =  read build words rest (build kind w LibBundle)
+      read build words ("--so":rest) w =  read build words rest (build kind w LibShared)
+      read build words ("--target":t:rest) w =  read build words rest (w with bw_target = Some t)
+      read build words ("-o":out:rest) w =  read build words rest (w with bw_output = Some out)
+      read build words (word:rest) w =  (bw_input w) ->
+        | otherwise and (first byte word) == Some 45 => w with bw_error = Some (build word error word)
+        | Some other => w with bw_error = Some ("two files to build: '" + other + "' and '" + word + "'")
+        | Nothing => read build words rest (w with bw_input = Some word)
 
-fn :: build kind BuildWords String => BuildWords
+fn :: build kind BuildWords LibKind => BuildWords
       build kind w k =
-        | (bw_kind w) == "" or (bw_kind w) == k => w with bw_kind = k
-        | otherwise => w with bw_error = "--lib and --so are two kinds of library: give one"
+        | (bw_kind w) == Nothing or (bw_kind w) == Some k => w with bw_kind = Some k
+        | otherwise => w with bw_error = Some "--lib and --so are two kinds of library: give one"
 
 fn :: build word error String => String
       build word error "--target" =  "'--target' needs the name of a target, as in '--target arm64-linux'"
       build word error "-o" =  "'-o' needs the name of the file to write"
       build word error word =  "unknown option '" + word + "': the options of build are --lib, --so, --target <target>, -o <file>, --strict, --quiet and --timings"
 
-fn :: given or String String => String
-      given or "" d =  d
-      given or v _ =  v
+fn :: given or (Maybe String) String => String
+      given or Nothing d =  d
+      given or (Some v) _ =  v
 
 fn :: run cli build words Bool BuildWords => ()
-      run cli build words strict w =
-        input = bw_input w
-        | (bw_error w) != "" => refuse build (bw_error w)
-        | input == "" => refuse build "give the file to build, as in 'ridgunc build main.ridgun -o main'"
-        | (bw_kind w) == "lib" => run cli build lib strict input (given or (bw_output w) (strip rg ext input)) (given or (bw_target w) "x86_64-linux")
-        | (bw_kind w) == "so" => run cli build so input (given or (bw_output w) ((strip rg ext input) + ".so")) (given or (bw_target w) "x86_64-linux")
-        | otherwise => run cli build target strict input (given or (bw_output w) "a.out") (given or (bw_target w) "x86_64-linux")
+      run cli build words strict w =  (bw_error w, bw_input w) ->
+        | (Some why, _) => refused "build" why 2
+        | (Nothing, Nothing) => refused "build" "give the file to build, as in 'ridgunc build main.ridgun -o main'" 2
+        | (Nothing, Some input) => build by kind (bw_kind w) strict input w
 
--- A line of build that cannot be read ends with status 2, as an unknown command does.
-fn :: refuse build String => ()
-      refuse build msg =
-        echo ("[ridgunc build] Error: " + msg)
-        sys exit 2
+fn :: build by kind (Maybe LibKind) Bool String BuildWords => ()
+      build by kind kind strict input w =  kind ->
+        | Some LibBundle => run cli build lib strict input (given or (bw_output w) (strip rg ext input)) (given or (bw_target w) "x86_64-linux")
+        | Some LibShared => run cli build so input (given or (bw_output w) ((strip rg ext input) + ".so")) (given or (bw_target w) "x86_64-linux")
+        | Nothing => run cli build target strict input (given or (bw_output w) "a.out") (given or (bw_target w) "x86_64-linux")
 
 fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _           []              =  run cli help
@@ -473,19 +457,19 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli strict_mode ("run":input_path:run_args) = run cli run strict_mode input_path run_args
       dispatch cli strict_mode ("check":input_path:_) = run cli check strict_mode input_path
       dispatch cli _ ("steps":input_path:_) = run cli steps input_path
-      dispatch cli _ ("steps":[]) = run cli steps text "" ""
+      dispatch cli _ ("steps":[]) = refused "steps" "no file given: ridgunc steps <file.ridgun>" 1
       dispatch cli _ ("struct":input_path:"--part":prefix:_) = run cli struct part input_path prefix
-      dispatch cli _ ("struct":input_path:"--part":[]) = run cli struct part input_path ""
+      dispatch cli _ ("struct":_:"--part":[]) = refused "struct" "--part needs a prefix: ridgunc struct <file.ridgun> --part <prefix>" 1
       dispatch cli _ ("struct":input_path:_) = run cli struct input_path
-      dispatch cli _ ("struct":[]) = run cli struct ""
-      dispatch cli _ ("values":input_path:"-o":out_path:_) = run cli values input_path out_path
-      dispatch cli _ ("values":input_path:_) = run cli values input_path ""
-      dispatch cli _ ("values":[]) = run cli values "" ""
+      dispatch cli _ ("struct":[]) = refused "struct" "no file given: ridgunc struct <file.ridgun>" 1
+      dispatch cli _ ("values":input_path:"-o":out_path:_) = run cli values input_path (Some out_path)
+      dispatch cli _ ("values":input_path:_) = run cli values input_path Nothing
+      dispatch cli _ ("values":[]) = refused "values" "no file given: ridgunc values <file> [-o <out>]" 1
       dispatch cli _ ("dump":"--stage":stage:input_path:_) = run cli dump stage input_path
-      dispatch cli _ ("dump":_) = run cli dump usage
+      dispatch cli _ ("dump":_) = refused "dump" "ridgunc dump --stage <n> <file.ridgun>" 2
       dispatch cli _ ("lint":"--root":root:paths) = run cli lint root paths
-      dispatch cli _ ("lint":_) = run cli lint usage
-      dispatch cli strict_mode ("build":words) = run cli build words strict_mode (read build words words (BuildWords "" "" "" "" ""))
+      dispatch cli _ ("lint":_) = refused "lint" "ridgunc lint --root <dir> <file.ridgun>..." 2
+      dispatch cli strict_mode ("build":words) = run cli build words strict_mode (read build words words (BuildWords Nothing Nothing Nothing Nothing Nothing))
       dispatch cli _           (word:_)        =
         -- a word that is no command: say so and end with status 2
         echo ("ridgunc: unknown command '" + word + "'")
@@ -512,13 +496,7 @@ fn :: run cli dump String String => ()
         | Some printer => show dump (reading of printer (disk world) input_path)
         | Nothing =>
           names = str join (dumped stages stage dumps) ", "
-          echo "[ridgunc dump] Error: stage {stage} has no dump; the stages that have one: {names}"
-          sys exit 2
-
-fn :: run cli dump usage => ()
-      run cli dump usage =
-        echo "[ridgunc dump] Error: ridgunc dump --stage <n> <file.ridgun>"
-        sys exit 2
+          refused "dump" "stage {stage} has no dump; the stages that have one: {names}" 2
 
 -- The entry read from the world and given to the printer; nothing when it is not there.
 fn :: reading of (RgWorld String String => Dumped) RgWorld String => Maybe Dumped
@@ -531,11 +509,9 @@ fn :: show dump (Maybe Dumped) => ()
         o = dumped_out d
         echo (value o)
         say each (report.lines (source table (dumped_files d) (dumped_from d) MapEmpty) (diags o))
-        | any stops (diags o) => sys exit 1
+        | diags o != [] => sys exit 1
         | otherwise => ()
-      show dump Nothing =
-        echo "[ridgunc dump] Error: the file is not there"
-        sys exit 2
+      show dump Nothing =  refused "dump" "the file is not there" 2
 
 -- ── `ridgunc lint --root DIR FILES` (01 §9) ─────────────────
 
@@ -547,13 +523,8 @@ fn :: run cli lint String [String] => ()
         got = read for lint root sources 1 [] []
         found = (diags got) :: (rule faults (value got))
         say each (report.lines (source table sources 1 MapEmpty) found)
-        | any stops found => sys exit 1
+        | found != [] => sys exit 1
         | otherwise => ()
-
-fn :: run cli lint usage => ()
-      run cli lint usage =
-        echo "[ridgunc lint] Error: ridgunc lint --root <dir> <file.ridgun>..."
-        sys exit 2
 
 fn :: read sources [String] [(String, String)] => [(String, String)]
       read sources [] acc =  list reverse acc

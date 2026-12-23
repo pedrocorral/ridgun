@@ -4,6 +4,7 @@
 -- stays level for names that come in order, backwards, or alike, that a map kept before an
 -- addition is not changed by it, and that a name it already has makes no new node.
 import common.map
+import common.extremes
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -27,7 +28,7 @@ fn :: missing Int (KeyMap String Int) Int => Int
 fn :: is level (KeyMap String Int) => Bool
       is level MapEmpty =  True
       is level (MapNode ht _ _ l r) =
-        | ht != 1 + (key map taller (key map height l) (key map height r)) => False
+        | ht != 1 + (greater of (key map height l) (key map height r)) => False
         | ((key map height l) - (key map height r)) > 1 => False
         | ((key map height r) - (key map height l)) > 1 => False
         | otherwise => (is level l) and (is level r)

@@ -7,7 +7,7 @@
 # It reads $tmp (a folder of the run) and $ridgunc, and is run from the repository root.
 
 # every_case <kb> <stage> <hidden> <builds|refused>: into $n the cases asked and into $faults those
-# with a fault, a line each. `builds`: the cases that must build give status 0 and no internal
+# with a fault, a line each: its status and what it says as an error, wherever in the dump that is. `builds`: the cases that must build give status 0 and no internal
 # error; `refused`: those that want a build error give its text. Lines that match <hidden> are the
 # dump itself and are not shown in a fault. Stage 6s is stage 6 for a case marked `-- no-strict`.
 every_case() {
@@ -16,7 +16,6 @@ every_case() {
     else grep -q 'expect-build-error' "$f" && continue
       grep -q "^$f	" tests/runtime/declare-decided.txt && continue
     fi
-    case " ${open_cases:-} " in *" $f "*) continue ;; esac
     echo "$f"
   done > "$tmp/every.list"
   cat > "$tmp/every.one" <<'ONE'
@@ -26,11 +25,11 @@ if [ "$stage" = 6s ] && grep -q -- '-- no-strict' "$f"; then stage=6; fi
 out=$(timeout 30 "$ridgunc" dump --stage "$stage" "$f" 2>&1; echo "rc=$?")
 if [ "$kind" = refused ]; then
   want=$(grep -m1 'expect-build-error:' "$f" | sed 's/.*expect-build-error: //')
-  got=$(echo "$out" | grep -v "$hidden" | sed 's#tests/cases/[a-z0-9_-]*/[a-z0-9_]*\.ridgun#main.ridgun#')
-  if echo "$got" | grep -qF -- "$want"; then echo "held $f"
-  else echo "fault $f: wants '$want'; got $(echo "$got" | grep 'error' | head -1 | cut -c1-300)"; fi
-elif echo "$out" | tail -1 | grep -qx 'rc=0' && ! echo "$out" | grep -q 'internal error'; then echo "held $f"
-else echo "fault $f: $(echo "$out" | grep -v "$hidden" | head -2 | tr '\n' ' ' | cut -c1-300)"
+  got=$(printf '%s\n' "$out" | grep -v "$hidden" | sed 's#tests/cases/[a-z0-9_-]*/[a-z0-9_]*\.ridgun#main.ridgun#')
+  if printf '%s\n' "$got" | grep -qF -- "$want"; then echo "held $f"
+  else echo "fault $f: wants '$want'; got $(printf '%s\n' "$got" | grep 'error' | head -1 | cut -c1-300)"; fi
+elif printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then echo "held $f"
+else echo "fault $f: $(printf '%s\n' "$out" | tail -1), $(printf '%s\n' "$out" | grep -aE 'internal error|error at' | head -2 | tr '\n' ' ' | cut -c1-600)"
 fi
 ONE
   xargs -P "${RIDGUN_JOBS:-4}" -I{} sh "$tmp/every.one" {} "$ridgunc" "$1" "$2" "$3" "$4" < "$tmp/every.list" > "$tmp/every.answers"

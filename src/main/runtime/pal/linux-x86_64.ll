@@ -1097,11 +1097,6 @@ define i64 @__rg_pal_thread_spawn(i64 %entry, i64 %arg, i64 %stack_top, i64 %ali
   ret i64 %r
 }
 
-define i64 @__rg_pal_thread_id() {
-  %r = call i64 @rg_sys(i64 186, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0)
-  ret i64 %r
-}
-
 define void @__rg_pal_yield() {
   %r = call i64 @rg_sys(i64 24, i64 0, i64 0, i64 0, i64 0, i64 0, i64 0)
   ret void

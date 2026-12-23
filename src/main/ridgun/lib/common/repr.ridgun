@@ -164,9 +164,6 @@ fn :: copy tensors bit => Int
 fn :: copy lists bit => Int
       copy lists bit =  2
 
-fn :: copy mutable bit => Int
-      copy mutable bit =  4
-
 fn :: header word Int Int Int => Int
       header word kind parts alt =  kind + (parts * (word bit parts shift)) + (alt * (word bit alternative shift))
 

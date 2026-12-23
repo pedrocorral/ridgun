@@ -19,6 +19,8 @@
 
 module :: keymap
 
+import common.extremes
+
 
 type KeyMap K V = MapEmpty | MapNode Int K V (KeyMap K V) (KeyMap K V)
 
@@ -212,9 +214,6 @@ fn :: key map counted by (KeyMap Int Int) Int Int => KeyMap Int Int
 fn :: text map find (KeyMap String V) String => Maybe V
       text map find m k =  ordered find (text before) m k
 
-fn :: text map at most (KeyMap String V) String => Maybe (String, V)
-      text map at most m k =  ordered at most (text before) m k
-
 fn :: text map has (KeyMap String V) String => Bool
       text map has m k =  ordered has (text before) m k
 
@@ -248,14 +247,9 @@ fn :: key map height (KeyMap K V) => Int
       key map height MapEmpty =  0
       key map height (MapNode ht _ _ _ _) =  ht
 
-fn :: key map taller Int Int => Int
-      key map taller a b =
-        | a > b => a
-        | otherwise => b
-
 -- A node over two sides that are level with each other.
 fn :: key map node K V (KeyMap K V) (KeyMap K V) => KeyMap K V
-      key map node k v l r =  MapNode (1 + (key map taller (key map height l) (key map height r))) k v l r
+      key map node k v l r =  MapNode (1 + (greater of (key map height l) (key map height r))) k v l r
 
 -- The left side is two higher. When its inner side is the higher one, that inner node
 -- becomes the top; otherwise the left node does.
@@ -350,22 +344,46 @@ fn :: placed items (MetItems A) => [A]
 -- Item x, found by number k: put last, unless it was met before.
 fn :: placed put (MetItems A) Int A => MetItems A
       placed put p k x =
-        | (place met p k x) < (plc_count p) => p
+        | was placed p k x => p
         | otherwise => MetItems ([x] :: (plc_met p)) (key map grouped (plc_at p) k (x, plc_count p)) ((plc_count p) + 1)
 
--- The place of item x, found by number k; that of one not met is the count of those met.
-fn :: place met (MetItems A) Int A => Int
-      place met p k x =  place among (key map group (plc_at p) k) x (plc_count p)
+fn :: was placed (MetItems A) Int A => Bool
+      was placed p k x =  (placed at p k x) ->
+        | Some _ => True
+        | Nothing => False
 
--- The place of the item found by number k, where a number names one item; the count of those met when
--- it names none.
-fn :: place of number (MetItems A) Int => Int
+-- The place of the item found by number k, where a number names one item, when it was met.
+fn :: place of number (MetItems A) Int => Maybe Int
       place of number p k =  (key map group (plc_at p) k) ->
-        | ((_, i):_) => i
-        | [] => plc_count p
+        | ((_, i):_) => Some i
+        | [] => Nothing
 
-fn :: place among [(A, Int)] A Int => Int
-      place among [] _ none =  none
-      place among ((y, i):rest) x none =
-        | y == x => i
-        | otherwise => place among rest x none
+-- The place of item x, found by number k, when it was met.
+fn :: placed at (MetItems A) Int A => Maybe Int
+      placed at p k x =  ((key map group (plc_at p) k) filter ((y, _) => y == x)) ->
+        | ((_, i):_) => Some i
+        | [] => Nothing
+
+-- The items of a list each once, the first of those of which one thing is told, in their order: what is
+-- told of an item is found by its number, so n items take n searches of a map and never a walk of those
+-- kept before.
+fn :: once by [A] (A => B) (B => Int) => [A]
+      once by xs told number =
+        _, kept = xs fold (acc x => once met acc x (told x) number) (none placed, [])
+        list reverse kept
+
+-- Each text of a list once, where it first is.
+fn :: texts once [String] => [String]
+      texts once xs =
+        _, kept = xs fold (acc x => text met acc x) (MapEmpty, [])
+        list reverse kept
+
+fn :: text met (KeyMap String Bool, [String]) String => (KeyMap String Bool) [String]
+      text met (met, kept) x =
+        | text map has met x => (met, kept)
+        | otherwise => (text map put met x True, [x] :: kept)
+
+fn :: once met (MetItems B, [A]) A B (B => Int) => (MetItems B) [A]
+      once met (met, kept) x b number =
+        | was placed met (number b) b => (met, kept)
+        | otherwise => (placed put met (number b) b, [x] :: kept)

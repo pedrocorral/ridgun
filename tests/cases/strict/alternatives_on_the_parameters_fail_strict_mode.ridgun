@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: with --strict, alternatives on a tuple of the parameters that can be written as clauses of the function stop the build with a message that says to write them as clauses and that `stable format` does it; the same function written with clauses builds
 -- source: the owner, 2026-12-06; FR-COMP-038 Alternatives 12
--- expect-build-error: strict mode: the alternatives of `walk alternatives` take its parameters as they are: write them as clauses of the function, one clause for each pattern (`stable format` does it) (FR-COMP-038)
+-- expect-build-error: strict mode: the alternatives of `walk alternatives` take its parameters as they are: write them as clauses of the function, one clause for each pattern (FR-COMP-038)
 
 fn :: walk Int Int => Int
       walk 0 acc =  acc

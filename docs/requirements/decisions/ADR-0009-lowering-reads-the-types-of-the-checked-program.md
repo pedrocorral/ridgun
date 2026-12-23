@@ -105,3 +105,11 @@ Not patches (internal nodes or analysis results): the tensor helper nodes of the
   be converted wrongly. Not checked.
 - Run-time shape tests in the Ridgun sources of the standard library (`__rg_gt_is_gen`,
   `__rg_gt_is_list`). Not checked.
+
+## Done
+In 1.1.68.175 (2026-12-23), by `grep` of the inventory over src/main/ridgun/lib, src/main/ridgun/ridgunc and
+src/main/runtime: none of the marks, fact strings, name tests or run-time shape tests of its rows is there. The
+lowering reads T (`front/check/typed`), where every node has its type; a type it needs and does not find is an
+internal error of the stage. The files the rows name (`typecheck`, `compiler`, `ast`) are gone. The open questions
+of 2026-12-08 went with them: a field is found by the record type of its argument, a literal by the type of its
+elements, and the prelude is read and checked as any module.

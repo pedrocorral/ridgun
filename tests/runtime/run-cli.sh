@@ -59,6 +59,39 @@ cp main.ridgun myridgunc.ridgun
 timeout 120 "$ridgunc" run myridgunc.ridgun > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && ! grep -q "^Usage:" out.txt && [ -s out.txt ]; then ok "a program named myridgunc.ridgun runs"; else bad "myridgunc.ridgun: status $rc, $(head -c 200 out.txt)"; fi
 
+# errors: every command refuses in one form, `[ridgunc <command>] Error: <why>`, on one line: with
+# status 1 what it was given to read, with status 2 a line that cannot be read
+refuses() { # refuses <status> <text> <words of the line>...
+  want=$1; why=$2; shift 2
+  timeout 120 "$ridgunc" "$@" > out.txt 2>&1; rc=$?
+  if [ "$rc" -eq "$want" ] && [ "$(wc -l < out.txt)" -eq 1 ] && grep -qF "[ridgunc $1] Error: $why" out.txt; then ok "refused with status $want: $*"; else bad "$*: status $rc, $(head -c 200 out.txt)"; fi
+}
+: > empty.ridgun
+refuses 1 "empty or missing source file: gone.ridgun" check gone.ridgun
+refuses 1 "empty or missing source file: empty.ridgun" check empty.ridgun
+refuses 1 "empty or missing source file: gone.ridgun" struct gone.ridgun
+refuses 1 "--part needs a prefix" struct main.ridgun --part
+refuses 1 "no file given" struct
+refuses 1 "no file given" values
+refuses 1 "no file 'gone.ridgun'" values gone.ridgun
+refuses 2 "stage nine has no dump; the stages that have one: " dump --stage nine main.ridgun
+refuses 2 "the file is not there" dump --stage 2 gone.ridgun
+refuses 2 "ridgunc dump --stage <n> <file.ridgun>" dump main.ridgun
+refuses 2 "ridgunc lint --root <dir> <file.ridgun>..." lint main.ridgun
+refuses 2 "give the file to build" build
+refuses 2 "give the file to build" build -o x
+refuses 2 "--lib and --so are two kinds of library" build --lib --so main.ridgun
+refuses 2 "'-o' needs the name of the file to write" build main.ridgun -o
+refuses 2 "'--target' needs the name of a target" build main.ridgun --target
+# result: `values` writes a text as a literal the reader reads back: each escape, a brace doubled
+lit='"a\\b \"c\" \n\t\r {{d}} \\n"'
+printf 'fn :: mark => String\n      mark =  %s\n' "$lit" > vals.ridgun
+timeout 120 "$ridgunc" values vals.ridgun > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(sed -n 's/^[0-9]*-[0-9]* mark = //p' out.txt)" = "$lit" ]; then ok "values writes a text by its escapes, as it was written"; else bad "values of a text with escapes: status $rc, $(head -c 200 out.txt)"; fi
+# result: a word given twice in the same sense is one word
+rm -f lib.ridgunlib; timeout 120 "$ridgunc" build --lib --lib main.ridgun -o lib.ridgunlib --quiet > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ -s lib.ridgunlib ]; then ok "--lib twice is --lib"; else bad "--lib twice: status $rc, $(head -c 200 out.txt)"; fi
+
 # errors: `check` stops on what stops the build (up to 1.0.80 it passed a processor operation
 # with a parameter the build refuses, and an `idem ::` function the build refuses)
 cat > badop.ridgun <<'EOF'

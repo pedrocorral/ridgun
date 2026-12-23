@@ -88,36 +88,52 @@ fn :: strict rules Bool FrontLine Facts => [Diag]
       strict rules True tl facts =  writing checks (fl_rows tl) (fl_texts tl) (fl_files tl) facts (fl_fns tl)
       strict rules False _ _ =  []
 
+-- What the stages after stage 7 read of a program besides its code: the declarations, their signatures,
+-- and the path and text of each file, which a diagnostic names. The trees of the files and the typed
+-- functions are read by the lowering alone, so a build keeps this from there on and lets the two go
+-- before stage 8 works, and no stage pays for the memory of the ones before it.
+type LineKept = lk_rows: Rows, lk_signed: Signed, lk_sources: [(String, String)]
+
+fn :: line kept FrontLine => LineKept
+      line kept tl =  LineKept (fl_rows tl) (fl_signed tl) (front sources tl)
+
+-- Stage 7: M of every function the roots given reach.
+fn :: lowered line FrontLine Facts [MName] => MProgram
+      lowered line tl facts roots =  lower program (fl_files tl) (fl_rows tl) (fl_signed tl) facts (fl_fns tl) roots
+
+-- Stage 7 from the roots of the entry, those of a build.
+fn :: entry lowered FrontLine Facts => MProgram
+      entry lowered tl facts =  lowered line tl facts (entry roots (fl_rows tl))
+
 -- Stages 7 and 8: M of every function the roots of the program reach, as stage 8 gives it for the
 -- target.
 fn :: optimised line RTarget FrontLine Facts => MProgram
-      optimised line tg tl facts =  rooted line tg tl facts (entry roots (fl_rows tl))
+      optimised line tg tl facts =  optimise (entry lowered tl facts) tg
 
 -- Stages 7 and 8 from every function of the file, as `ridgunc steps` reads them.
 fn :: file rooted line RTarget FrontLine Facts => MProgram
-      file rooted line tg tl facts =  rooted line tg tl facts (file roots (fl_rows tl))
-
--- Stages 7 and 8 from the roots given: those of the entry for a build, every function of the file
--- for `ridgunc steps`.
-fn :: rooted line RTarget FrontLine Facts [MName] => MProgram
-      rooted line tg tl facts roots =  optimise (lower program (fl_files tl) (fl_rows tl) (fl_signed tl) facts (fl_fns tl) roots) tg
+      file rooted line tg tl facts =  optimise (lowered line tl facts (file roots (fl_rows tl))) tg
 
 -- Stage 9 of the program stage 8 gave.
-fn :: laid line FrontLine MProgram => Words
-      laid line tl p =  laid out (fl_rows tl) (fl_signed tl) (catalog of (fl_rows tl) (fl_signed tl)) p
+fn :: laid line LineKept MProgram => Words
+      laid line lk p =  laid out (lk_rows lk) (lk_signed lk) (catalog of (lk_rows lk) (lk_signed lk)) p
 
 -- What the back end gets of a program the checks let through: its words, the table of the runtime
 -- entries, the function the program starts at (none for a library), and the faults the verifiers
 -- of M and L find (each an internal error).
 type WordsLine = wl_words: Words, wl_entries: Entries, wl_main: Maybe LinkName, wl_faults: [Diag]
 
-fn :: words line RTarget FrontLine Facts => WordsLine
-      words line tg tl facts =
-        p = optimised line tg tl facts
-        named = (x => row name (fl_rows tl) x)
-        placed = (x => decl place (fl_rows tl) x)
-        ws = laid line tl p
-        WordsLine (names linked (fl_rows tl) ws) (runtime entries (fl_rows tl) (fl_signed tl)) (main link (fl_rows tl)) ((optimised faults p named placed) :: (laid faults (fl_rows tl) (fl_signed tl) ws named placed) :: (link faults (fl_rows tl) ws))
+-- Stages 8 and 9 of the program stage 7 gave. M is verified before it is laid out, which is the last
+-- thing that reads it.
+fn :: words line RTarget LineKept MProgram => WordsLine
+      words line tg lk low =
+        p = optimise low tg
+        r = lk_rows lk
+        named = (x => row name r x)
+        placed = (x => decl place r x)
+        broken = optimised faults p named placed
+        ws = laid line lk p
+        WordsLine (names linked r ws) (runtime entries r (lk_signed lk)) (main link r) (broken :: (laid faults r (lk_signed lk) ws named placed) :: (link faults r ws))
 
 fn :: main link Rows => Maybe LinkName
       main link r =  (main of r) ->

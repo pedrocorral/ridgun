@@ -24,8 +24,13 @@ module :: builtins
 type RowType = WInt | WReal | WChar | WString | WBool | WUnit | WList RowType | WTuple [RowType] | WTensor RowType [String] | WRest RowType | WFun [RowType] RowType | WVar String | WNamed String [RowType] | WOneOf [RowType] | WAny
 
 -- A built-in type: its name, its type parameters and its constructors; a constructor with the types
--- of its parts, or a type it holds as one of its members (`ReplyErr` holds `Timeout`).
-type TypeRow = TypeRow String [String] [CtorRow]
+-- of its parts, or a type it holds as one of its members (`ReplyErr` holds `Timeout`); and where what
+-- it stands for lives.
+type TypeRow = TypeRow String [String] [CtorRow] TypeLives
+-- Where what a value stands for lives: in the value, or between threads (an agent, a sink, its queue,
+-- the place of a reply, the parts of a work on offer). A value of the second kind has no text and is
+-- not compared by value, so an `idem` function does not take it.
+type TypeLives = InValues | OnThreads
 type CtorRow = CtorRow String [RowType] | MemberRow String
 
 -- How a row takes each of its operands (16 R3): it reads it and leaves it to the caller (`Borrowed`),
@@ -319,7 +324,7 @@ fn :: text fn rows => [Builtin]
 
 -- Tensors, bytes, sorting and hashes.
 fn :: tensor fn rows => [Builtin]
-      tensor fn rows =  [Builtin "tensor_from_list" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] (WTensor (WVar "A") []))] MakesTensor computes, Builtin "sort_by_ints" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WInt] (WList (WVar "A")))] ByEntry computes, Builtin "sort_by_texts" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WString] (WList (WVar "A")))] ByEntry computes, Builtin "tensor_to_list" (NameThen (borrows 1)) [(WFun [WTensor (WVar "A") []] (WList (WVar "B")))] ByEntry computes, Builtin "tensor_sum" (NameThen (borrows 1)) (number reads) (Folds ReduceSum) computes, Builtin "tensor_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] u8 tensor ty), (WFun [WTensor (WNamed "U16" []) []] u8 tensor ty), (WFun [WTensor (WNamed "U32" []) []] u8 tensor ty)] ByEntry computes, Builtin "tensor_put_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U16") []] WUnit)] (InBytes (BytesRow BytesWritten 2 LittleFirst)) acts, Builtin "tensor_put_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U32") []] WUnit)] (InBytes (BytesRow BytesWritten 4 LittleFirst)) acts, Builtin "tensor_put_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] (InBytes (BytesRow BytesWritten 8 LittleFirst)) acts, Builtin "tensor_put_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U16") []] WUnit)] (InBytes (BytesRow BytesWritten 2 BigFirst)) acts, Builtin "tensor_put_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WVar "U32") []] WUnit)] (InBytes (BytesRow BytesWritten 4 BigFirst)) acts, Builtin "tensor_put_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] (InBytes (BytesRow BytesWritten 8 BigFirst)) acts, Builtin "tensor_get_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U16") []))] (InBytes (BytesRow BytesRead 2 LittleFirst)) computes, Builtin "tensor_get_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U32") []))] (InBytes (BytesRow BytesRead 4 LittleFirst)) computes, Builtin "tensor_get_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] (InBytes (BytesRow BytesRead 8 LittleFirst)) computes, Builtin "tensor_get_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U16") []))] (InBytes (BytesRow BytesRead 2 BigFirst)) computes, Builtin "tensor_get_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WVar "U32") []))] (InBytes (BytesRow BytesRead 4 BigFirst)) computes, Builtin "tensor_get_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] (InBytes (BytesRow BytesRead 8 BigFirst)) computes, Builtin "tensor_u16_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WVar "U16") []))] ByEntry computes, Builtin "tensor_u32_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WVar "U32") []))] ByEntry computes, Builtin "tensor_interleave" (NameThen (borrows 1)) [(WFun [WList (WTensor (WVar "A") [])] (WTensor (WVar "A") []))] ByEntry computes, Builtin "tensor_min" (NameThen (borrows 1)) (number reads) (Folds ReduceMin) computes, Builtin "tensor_max" (NameThen (borrows 1)) (number reads) (Folds ReduceMax) computes, Builtin "crc32_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WInt, WInt, WInt] WInt)] ByEntry computes, Builtin "siphash13_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "group_pick" (NameThen (borrows 2)) [(WFun [WTensor (WVar "A") [wildcard word], WList WInt] (WTensor (WVar "A") [wildcard word]))] (ByLanes RowPicked) computes, Builtin "group_pick_two" (NameThen (borrows 3)) [(WFun [WTensor (WVar "A") [wildcard word], WTensor (WVar "A") [wildcard word], WList WInt] (WTensor (WVar "A") [wildcard word]))] (ByLanes RowPicked) computes, Builtin "siphash13_range_low" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "tensor_from_str" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry computes, Builtin "tensor_u8_from_list" (NameThen (borrows 1)) [(WFun [WList WInt] u8 tensor ty)] ByEntry computes, Builtin "tensor_to_str" (NameThen (borrows 1)) [(WFun [u8 tensor ty] WString)] ByEntry computes] :: (group widths map (wt => group as row wt)) :: (group widths map (wt => group made row wt))
+      tensor fn rows =  [Builtin "tensor_from_list" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] (WTensor (WVar "A") []))] MakesTensor computes, Builtin "sort_by_ints" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WInt] (WList (WVar "A")))] ByEntry computes, Builtin "sort_by_texts" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WString] (WList (WVar "A")))] ByEntry computes, Builtin "tensor_to_list" (NameThen (borrows 1)) [(WFun [WTensor (WVar "A") []] (WList (WVar "B")))] ByEntry computes, Builtin "tensor_sum" (NameThen (borrows 1)) (number reads) (Folds ReduceSum) computes, Builtin "tensor_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] u8 tensor ty), (WFun [WTensor (WNamed "U16" []) []] u8 tensor ty), (WFun [WTensor (WNamed "U32" []) []] u8 tensor ty)] ByEntry computes, Builtin "tensor_put_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U16" []) []] WUnit)] (InBytes (BytesRow BytesWritten 2 LittleFirst)) acts, Builtin "tensor_put_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U32" []) []] WUnit)] (InBytes (BytesRow BytesWritten 4 LittleFirst)) acts, Builtin "tensor_put_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] (InBytes (BytesRow BytesWritten 8 LittleFirst)) acts, Builtin "tensor_put_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U16" []) []] WUnit)] (InBytes (BytesRow BytesWritten 2 BigFirst)) acts, Builtin "tensor_put_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U32" []) []] WUnit)] (InBytes (BytesRow BytesWritten 4 BigFirst)) acts, Builtin "tensor_put_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] (InBytes (BytesRow BytesWritten 8 BigFirst)) acts, Builtin "tensor_get_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U16" []) []))] (InBytes (BytesRow BytesRead 2 LittleFirst)) computes, Builtin "tensor_get_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U32" []) []))] (InBytes (BytesRow BytesRead 4 LittleFirst)) computes, Builtin "tensor_get_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] (InBytes (BytesRow BytesRead 8 LittleFirst)) computes, Builtin "tensor_get_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U16" []) []))] (InBytes (BytesRow BytesRead 2 BigFirst)) computes, Builtin "tensor_get_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U32" []) []))] (InBytes (BytesRow BytesRead 4 BigFirst)) computes, Builtin "tensor_get_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] (InBytes (BytesRow BytesRead 8 BigFirst)) computes, Builtin "tensor_u16_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WNamed "U16" []) []))] ByEntry computes, Builtin "tensor_u32_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WNamed "U32" []) []))] ByEntry computes, Builtin "tensor_interleave" (NameThen (borrows 1)) [(WFun [WList (WTensor (WVar "A") [])] (WTensor (WVar "A") []))] ByEntry computes, Builtin "tensor_min" (NameThen (borrows 1)) (number reads) (Folds ReduceMin) computes, Builtin "tensor_max" (NameThen (borrows 1)) (number reads) (Folds ReduceMax) computes, Builtin "crc32_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WInt, WInt, WInt] WInt)] ByEntry computes, Builtin "siphash13_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "group_pick" (NameThen (borrows 2)) [(WFun [WTensor (WVar "A") [wildcard word], WList WInt] (WTensor (WVar "A") [wildcard word]))] (ByLanes RowPicked) computes, Builtin "group_pick_two" (NameThen (borrows 3)) [(WFun [WTensor (WVar "A") [wildcard word], WTensor (WVar "A") [wildcard word], WList WInt] (WTensor (WVar "A") [wildcard word]))] (ByLanes RowPicked) computes, Builtin "siphash13_range_low" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "tensor_from_str" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry computes, Builtin "tensor_u8_from_list" (NameThen (borrows 1)) [(WFun [WList WInt] u8 tensor ty)] ByEntry computes, Builtin "tensor_to_str" (NameThen (borrows 1)) [(WFun [u8 tensor ty] WString)] ByEntry computes] :: (group widths map (wt => group as row wt)) :: (group widths map (wt => group made row wt))
 
 -- Files, processes, the clock and the command line.
 fn :: system fn rows => [Builtin]
@@ -839,17 +844,6 @@ fn :: row library calls Int => [LibraryCall]
           | OnLists _ => []
         | Nothing => []
 
--- Every row of the table.
-fn :: scalar ops => [ScalarOp]
-      scalar ops =  [SAdd, SSub, SMul, SDiv, SRem, SAnd, SOr, SXor, SNot, SShl, SShr, SRotl, SRotr, SMulHi, SClMul, SClMulHi] :: ((order kinds) map (k => SOrder k))
-
--- The rows of Reals (FR-COMP-031 point 3): `+ - * /` and the comparisons.
-fn :: real ops => [ScalarOp]
-      real ops =  [SAdd, SSub, SMul, SDiv] :: ((order kinds) map (k => SOrder k))
-
-fn :: order kinds => [OrderKind]
-      order kinds =  [OrderEq, OrderNe, OrderLt, OrderGt, OrderLe, OrderGe]
-
 -- One number from all the elements: their sum, the smallest, the largest (0 when there is none).
 type ReduceOp = ReduceSum | ReduceMin | ReduceMax
 
@@ -929,26 +923,7 @@ fn :: contraction types [(RowType, RowType)] => [RowType]
       contraction types ets =  (ets filter (en => not (is byte element en))) map (en => contraction row en)
 
 fn :: is byte element (RowType, RowType) => Bool
-      is byte element (e, _) =  (named word e) == (named word u8 elem ty)
-
--- The word a type of the registry is named by: a variable's letter, a name with its arguments.
--- The registry writes a named type both ways (`WVar "U8"`, `WNamed "U8" []`), as one word.
-fn :: named word RowType => Maybe String
-      named word (WVar w) =  Some w
-      named word (WNamed w _) =  Some w
-      named word WInt =  Nothing
-      named word WReal =  Nothing
-      named word WChar =  Nothing
-      named word WString =  Nothing
-      named word WBool =  Nothing
-      named word WUnit =  Nothing
-      named word (WList _) =  Nothing
-      named word (WTuple _) =  Nothing
-      named word (WTensor _ _) =  Nothing
-      named word (WRest _) =  Nothing
-      named word (WFun _ _) =  Nothing
-      named word (WOneOf _) =  Nothing
-      named word WAny =  Nothing
+      is byte element (e, _) =  e == u8 elem ty
 
 fn :: contraction row (RowType, RowType) => RowType
       contraction row (e, _) =  WFun [WTensor e [], WTensor e []] (WTensor e [])
@@ -974,8 +949,8 @@ fn :: whole number words => [String]
 fn :: number type words => [String]
       number type words =  whole number words :: ["Real", "Float"]
 
-fn :: defaulted type words => [String]
-      defaulted type words =  number type words :: ["Char", "String", "Bool"]
+fn :: words of defaulted types => [String]
+      words of defaulted types =  number type words :: ["Char", "String", "Bool"]
 
 -- The word of the tensor of a graphics processor: it holds numbers only (FR-COMP-018).
 fn :: gpu tensor word => String
@@ -1025,11 +1000,6 @@ fn :: group widths => [(String, RowType)]
 -- Shapes), and the sizes that differ (a pick, another width) are said by `picked size` and `Regroup`.
 fn :: group as row (String, RowType) => Builtin
       group as row (w, t) =  Builtin (group as name w) (NameThen (borrows 1)) [WFun [WTensor (WVar "A") [wildcard word]] (WTensor t [wildcard word])] (ByLanes RowWidth) computes
-
--- The rows that see a group as one of elements of another width (`group as u64`): the bytes of the
--- group they give are the bytes of the group they take.
-fn :: group conversions => [String]
-      group conversions =  group widths map (wt => group as name (pair word wt))
 
 fn :: group as name String => String
       group as name w =  "group_as_" + w
@@ -1081,11 +1051,6 @@ fn :: wildcard word => String
 -- pattern that matches any value (docs/lang/spec.md, guards; FR-COMP-046).
 fn :: otherwise word => String
       otherwise word =  "otherwise"
-
--- The mark between the two ends of a range of an axis, in a place of a subscript (`m_(a..b, c)`,
--- FR-COMP-010 point 2): no operator, so anywhere else it is a mark no operator reads.
-fn :: range mark => String
-      range mark =  ".."
 
 -- The word before a local whose value a later statement may change: `mut x = e` (docs/lang/spec.md,
 -- immutable by default).
@@ -1146,12 +1111,8 @@ fn :: grammar marks => [String]
 
 fn :: spelled with marks [Builtin] => [String]
       spelled with marks rows =
-        firsts = symbol marks map (m => leading byte m)
-        (rows fold (acc b => acc :: (template words (bi_template b))) []) filter (w => (str len w) > 0 and list contains firsts (leading byte w))
-
--- The first byte of a text that has one.
-fn :: leading byte String => Int
-      leading byte w =  str char at w 0
+        firsts = symbol marks map (m => first byte m)
+        (rows fold (acc b => acc :: (template words (bi_template b))) []) filter (w => list contains firsts (first byte w))
 
 -- The words a template writes: those of its pieces; a name's words are joined in its name.
 fn :: template words Template => [String]
@@ -1177,23 +1138,13 @@ fn :: comment start => String
 fn :: check fn rows => [Builtin]
       check fn rows =  [Builtin "cmm_live_blocks" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "cmm_cond_spared" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "cmm_cond_freed" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "cmm_same_ptr" (NameThen (borrows 2)) [(WFun [WVar "A", WVar "A"] WBool)] ByEntry acts]
 
--- The types of numbers, texts, characters and truth.
-fn :: is prim type String   => Bool
-      is prim type s =  name set has prim type set s
-
 -- The primitive types, by name.
 fn :: prim type names => [String]
       prim type names =  ["Int", "U8", "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Usize", "Real", "Float", "String", "Char", "Bool"]
 
-idem :: prim type set => KeyMap String Bool
-        prim type set =  name set of prim type names MapEmpty
-
-fn :: is runtime type String  => Bool
-      is runtime type s =  text map has runtime type set s
-
--- The built-in types with a declaration: their parameters, their constructors and members. The one
--- home of these facts: the checker binds them as the types of the program, and the predicates of
--- the registry read them (`runtime type set`, `generic runtime types`, `builtin ctor table`).
+-- The built-in types with a declaration: their parameters, their constructors and members, where what
+-- they stand for lives. The one home of these facts: stage 3b makes a row of each, as of the types of
+-- the program.
 -- The queue of an agent is a declared type without constructors: a value of its own type, made by
 -- `pra queue made` in the protocol of agents and by nothing else. `Offered` is the handle `offer` gives and `finish` takes, and
 -- `Block` the block of the results of parallel pieces, places written by `place written` (16 R15);
@@ -1202,7 +1153,7 @@ fn :: is runtime type String  => Bool
 -- the place of the reply to one message (`reply ty`).
 idem :: builtin typedefs => [TypeRow]
         builtin typedefs =
-          [TypeRow agent queue word ["A"] [], TypeRow reply type word ["A"] [], TypeRow "Offered" [] [], TypeRow "Block" ["A"] [], TypeRow "Region" ["A"] [], TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []], TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []], TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]], TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]], TypeRow "Timeout" [] [CtorRow "Timeout" []], TypeRow "Stopped" [] [CtorRow "Stopped" []], TypeRow "ReplyErr" [] [MemberRow "Timeout", MemberRow "Stopped"], TypeRow "Agent" ["A", "B"] [], TypeRow "SinkAgent" ["A", "B"] []]
+          [TypeRow agent queue word ["A"] [] OnThreads, TypeRow reply type word ["A"] [] OnThreads, TypeRow "Offered" [] [] OnThreads, TypeRow "Block" ["A"] [] OnThreads, TypeRow "Region" ["A"] [] OnThreads, TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []] InValues, TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []] InValues, TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]] InValues, TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]] InValues, TypeRow "Timeout" [] [CtorRow "Timeout" []] InValues, TypeRow "Stopped" [] [CtorRow "Stopped" []] InValues, TypeRow "ReplyErr" [] [MemberRow "Timeout", MemberRow "Stopped"] InValues, TypeRow "Agent" ["A", "B"] [] OnThreads, TypeRow "SinkAgent" ["A", "B"] [] OnThreads]
 
 -- The word of the row of the type of lists: `[A]` is that type applied to `A` (03 §3). No source
 -- writes it as a name: a list type is written with `[`.
@@ -1213,39 +1164,19 @@ fn :: list type word => String
 fn :: tensor type word => String
       tensor type word =  "Tensor"
 
--- The built-in types the runtime gives with no declaration: known by their name only.
 -- The constructors of the undeclared built-in types, as the variants of their types; read by stage
 -- 4 alone: `Tensor _`, the literal of a tensor, the list of its values (FR-COMP-020 point 3). A tensor
 -- type of another name gets one when a text of the language gives it a literal.
 fn :: undeclared ctors => [TypeRow]
-      undeclared ctors =  [TypeRow tensor type word [] [CtorRow tensor type word [WAny]]]
+      undeclared ctors =  [TypeRow tensor type word [] [CtorRow tensor type word [WAny]] InValues]
 
 -- The types with constructors of the registry: those declared and the constructors of the undeclared.
 idem :: registry typedefs => [TypeRow]
         registry typedefs =  (builtin typedefs) :: undeclared ctors
 
+-- The built-in types the runtime gives with no declaration: known by their name only.
 fn :: undeclared runtime types => [String]
       undeclared runtime types =  ["Unit", "Actor", "Tensor", "Tensor_GPU", "Byte", "Ptr", "Fd", "Socket", "Pid", "Any"]
-
--- The names of the built-in types that are not primitive: the declared ones and the undeclared ones.
-idem :: runtime type set => KeyMap String Bool
-        runtime type set =  name set of ((builtin typedefs) map (d => declared type name d)) (name set of undeclared runtime types MapEmpty)
-
-fn :: declared type name TypeRow => String
-      declared type name (TypeRow n _ _) =  n
-
--- The built-in types that take types, with the number they take: a parameter list reads `Maybe
--- Int` and `Agent Int String` as one type each, as it reads a type of the program with
--- parameters. `Agent` counts the two a program writes, what it takes and what it gives: what it
--- keeps, its third (`agent ty`), is written in parentheses only (`(Agent Int Int [Int])`), so
--- `ask twice Agent Int Int Int` stays four parameters.
-fn :: generic runtime types => [(String, Int)]
-      generic runtime types =  generic of typedefs builtin typedefs []
-
-fn :: generic of typedefs [TypeRow] [(String, Int)] => [(String, Int)]
-      generic of typedefs [] acc =  list reverse acc
-      generic of typedefs ((TypeRow _ [] _):ds) acc =  generic of typedefs ds acc
-      generic of typedefs ((TypeRow n ps _):ds) acc =  generic of typedefs ds ([(n, list len ps)] :: acc)
 
 -- The last parameters of a built-in type that a written type may leave out, after those of its
 -- declaration: what an agent keeps (`Agent In Out`, its state; `agent ty`). Such a type holds an
@@ -1261,43 +1192,16 @@ fn :: left out kept Int (String, Int) String => Int
         | t == w => k
         | otherwise => n
 
--- The types of values that live on another thread: an agent, a sink, its queue, the place of a reply. A
--- value of one is not compared by value (an `idem` function does not take it).
+-- The words of the types whose values stand for what lives between threads.
+idem :: thread types => KeyMap String Bool
+        thread types =  (builtin typedefs) fold (acc d => type living acc d) MapEmpty
+
+fn :: type living (KeyMap String Bool) TypeRow => KeyMap String Bool
+      type living acc (TypeRow n _ _ OnThreads) =  text map put acc n True
+      type living acc (TypeRow _ _ _ InValues) =  acc
+
 fn :: is thread type String => Bool
-      is thread type "Agent" =  True
-      is thread type "SinkAgent" =  True
-      is thread type "Offered" =  True
-      is thread type "Block" =  True
-      is thread type "Region" =  True
-      is thread type w =  w == reply type word or w == agent queue word
-
--- The built-in constructors: a primitive type used as a conversion (`U8 x`), the truths,
--- `Some` and `Nothing` of `Maybe`, `Ok` and `Err` of `Result`, `Timeout` and `Stopped` (ADR-0039 rule 7), and the
--- values of `SysOs` and `SysArch`.
-fn :: is builtin ctor String => Bool
-      is builtin ctor c =  is prim type c or text map has builtin ctor table c or list len ((prim ctor rows) filter (p => prim ctor named p c)) > 0
-
--- The built-in type of a built-in constructor with a type declaration (`builtin typedefs`); nothing
--- for the rest (`True` and `False`, a primitive type used as a conversion, a name that is none).
-fn :: builtin ctor type String => Maybe String
-      builtin ctor type c =  (text map find builtin ctor table c) ->
-        | Some k => Some (bctor_type k)
-        | Nothing => Nothing
-
--- A constructor of a declared built-in type: its type and the number of its fields.
-type BuiltinCtor = bctor_type: String, bctor_fields: Int
-
-idem :: builtin ctor table => KeyMap String BuiltinCtor
-        builtin ctor table =  ctors of typedefs builtin typedefs MapEmpty
-
-fn :: ctors of typedefs [TypeRow] (KeyMap String BuiltinCtor) => KeyMap String BuiltinCtor
-      ctors of typedefs [] acc =  acc
-      ctors of typedefs ((TypeRow n _ vs):ds) acc =  ctors of typedefs ds (variant ctors n vs acc)
-
-fn :: variant ctors String [CtorRow] (KeyMap String BuiltinCtor) => KeyMap String BuiltinCtor
-      variant ctors _ [] acc =  acc
-      variant ctors t ((CtorRow c tys):vs) acc =  variant ctors t vs (text map put acc c (BuiltinCtor t (list len tys)))
-      variant ctors t ((MemberRow _):vs) acc =  variant ctors t vs acc
+      is thread type w =  text map has thread types w
 
 -- The constructors of a primitive type: `True` and `False` of `Bool`, with no field, each with the
 -- truth it stands for (layout holds it as that word of `common/repr`).
@@ -1321,7 +1225,7 @@ fn :: prim ctor named PrimCtor String => Bool
 -- each, and stage 5 chooses the one its argument meets.
 -- Types the rows of the built-ins are written with.
 fn :: u8 elem ty => RowType
-      u8 elem ty =  WVar "U8"
+      u8 elem ty =  WNamed "U8" []
 
 fn :: u8 tensor ty => RowType
       u8 tensor ty =  WTensor u8 elem ty []
@@ -1332,11 +1236,6 @@ fn :: make option type RowType     => RowType
 -- The word of the option type of the prelude (`Maybe T`).
 fn :: option type word => String
       option type word =  "Maybe"
-
--- The words of the integer types: each one is an `Int` where a type is written.
-fn :: is int type name String => Bool
-      is int type name s      =
-        s == "Int" or s == "Byte" or s == "U8" or s == "U16" or s == "U32" or s == "U64" or s == "I8" or s == "I16" or s == "I32" or s == "I64" or s == "Usize"
 
 -- ── The rows a text with code is built of ──
 -- The rows a form of the grammar is built of, called by their rows, found once; no name reaches
@@ -1551,29 +1450,24 @@ fn :: quota kind of String => Maybe ScopeKind
 -- built-ins are the last tier), so a program's own `type Real` stays its own. In the element place
 -- of a tensor `U8` and `Byte` are the packed byte, `U16` and `U32` their own widths (FR-COMP-022).
 fn :: decl type word String => RowType
-      decl type word w =
-        | is int type name w => WInt
-        | w == "Real" or w == "Float" => WReal
-        | w == "Char" => WChar
-        | w == "String" => WString
-        | w == "Bool" => WBool
-        | w == "Unit" => WUnit
-        | w == "Actor" => WVar "Agent"
-        | w == "Tensor" or w == "Tensor_GPU" => WTensor WAny []
-        | otherwise => WVar w
+      decl type word w =  (text map find type words w) ->
+        | Some t => t
+        | Nothing => WVar w
+
+-- Each word with a meaning, once.
+idem :: type words => KeyMap String RowType
+        type words =
+          whole = ["Int", "Byte", "U8", "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Usize"] map (w => (w, WInt))
+          rest = [("Real", WReal), ("Float", WReal), ("Char", WChar), ("String", WString), ("Bool", WBool), ("Unit", WUnit), ("Actor", WVar "Agent"), ("Tensor", WTensor WAny []), ("Tensor_GPU", WTensor WAny [])]
+          (whole :: rest) fold (acc wt => text map put acc (first of pair wt) (second of pair wt)) MapEmpty
 
 -- The word of an element type that has a meaning of its own in that place, and that meaning.
-fn :: is packed elem word String => Bool
-      is packed elem word "U8" =  True
-      is packed elem word "Byte" =  True
-      is packed elem word "U16" =  True
-      is packed elem word "U32" =  True
-      is packed elem word _ =  False
-
-fn :: decl elem word String => RowType
-      decl elem word "U8" =  u8 elem ty
-      decl elem word "Byte" =  u8 elem ty
-      decl elem word w =  WVar w
+fn :: packed elem String => Maybe RowType
+      packed elem "U8" =  Some u8 elem ty
+      packed elem "Byte" =  Some u8 elem ty
+      packed elem "U16" =  Some (WNamed "U16" [])
+      packed elem "U32" =  Some (WNamed "U32" [])
+      packed elem _ =  Nothing
 
 -- The type of an agent: what it takes, what it gives and what it keeps (its state; `()` for an
 -- agent made without one, whose `agent state` is `()`). `agent state` gives the third (FR-COMP-009

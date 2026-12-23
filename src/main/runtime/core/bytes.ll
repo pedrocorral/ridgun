@@ -936,9 +936,6 @@ full:
 }
 
 ; ── Groups (FR-COMP-034, ADR-0017): the portable definitions ──
-@rg_msg_grp_idx = private constant [40 x i8] c"group pick: an index is out of the group"
-@rg_msg_grp_kind = private constant [50 x i8] c"group pick two: the groups have different elements"
-@rg_msg_grp_as = private constant [58 x i8] c"group as: the bytes are not a whole number of the elements"
 
 ; A group is a packed tensor (elements of 1, 2 or 4 bytes) or, with elements of
 ; 8 bytes, a numeric tensor of one dimension: its data are the 64-bit words.

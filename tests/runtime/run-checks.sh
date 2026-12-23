@@ -43,15 +43,15 @@ dumped() { (ulimit -v 2000000; timeout 30 "$ridgunc" dump --stage "$1" "$2" 2>&1
 refused() {
   printf '%s' "$3" > "$tmp/r.ridgun"
   out=$(dumped "$2" "$tmp/r.ridgun")
-  n=$(echo "$out" | grep -cF "$4")
-  if [ "$n" -eq "$5" ] && echo "$out" | tail -1 | grep -qx 'rc=1'; then ok "$1"; else bad "$1: '$4' said $n times, $(echo "$out" | tail -1); $(echo "$out" | grep 'error at' | head -c 400)"; fi
+  n=$(printf '%s\n' "$out" | grep -cF "$4")
+  if [ "$n" -eq "$5" ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1'; then ok "$1"; else bad "$1: '$4' said $n times, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error at' | head -c 400)"; fi
 }
 
 # clean <name> <stage> <source>: no diagnostic, status 0.
 clean() {
   printf '%s' "$3" > "$tmp/c.ridgun"
   out=$(dumped "$2" "$tmp/c.ridgun")
-  if echo "$out" | tail -1 | grep -qx 'rc=0'; then ok "$1"; else bad "$1: $(echo "$out" | grep -v '^fn ' | head -c 400)"; fi
+  if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0'; then ok "$1"; else bad "$1: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 400)"; fi
 }
 
 dropping='fn :: save String => String
@@ -93,11 +93,10 @@ fn :: main => ()
 # result: the cases of a `mut` name used after a send, and of values sent as one message.
 for f in tests/cases/agents/every_form_of_ask_and_send_reaches_its_agent.ridgun tests/cases/agents/stateless_fifo.ridgun $(grep -l 'FINDINGS E280' tests/cases/agents/*.ridgun); do
   out=$(dumped 6s "$f")
-  if echo "$out" | tail -1 | grep -qx 'rc=0'; then ok "$f gives no diagnostic"; else bad "$f: $(echo "$out" | grep -v '^fn ' | head -c 400)"; fi
+  if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0'; then ok "$f gives no diagnostic"; else bad "$f: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 400)"; fi
 done
 
 # neighbours: the cases that want a build error, then the cases that build.
-open_cases="tests/cases/tensors/an_expression_of_more_than_twenty_tensors_of_other_types_fails.ridgun"
 every_case 2000000 6s '^fn ' refused
 if [ -z "$faults" ]; then ok "the $n cases that want a build error get it at stage 6"; else bad "cases that do not get their build error:$faults"; fi
 every_case 2000000 6s '^fn ' builds

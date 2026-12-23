@@ -461,8 +461,8 @@ fn :: starts its line String Int => Bool
 
 -- True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a
 -- name written with its module. A word has a letter after each of its points (`word end`).
-fn :: names a type String Token => Bool
-      names a type src t =  last part capital src (span_from (tok_span t)) ((span_to (tok_span t)) - 1)
+fn :: spells a type String Token => Bool
+      spells a type src t =  last part capital src (span_from (tok_span t)) ((span_to (tok_span t)) - 1)
 
 fn :: last part capital String Int Int => Bool
       last part capital src from i =
@@ -518,3 +518,9 @@ fn :: is letter Int => Bool
 
 fn :: is word byte Int => Bool
       is word byte b =  (is letter b) or (is digit b)
+
+-- The word a text writes from a place on: its bytes up to the first that is none of a word.
+fn :: word in text String Int Int => String
+      word in text src from at =
+        | at < (str len src) and is word byte (str char at src at) => word in text src from (at + 1)
+        | otherwise => str slice src from at

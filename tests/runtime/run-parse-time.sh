@@ -478,11 +478,14 @@ EOF
 
 # gen_pkg <n> <dir>: the package `kit` in <dir>/.stable/deps (its bundle, made by the compiler under
 # test, and its folder), and N modules that each import `kit` and `kit/server/srv`; `main` imports them.
+# The package is a project with a name of its own, as every package is: its bundle and its folder hold
+# one file by that name (ADR-0030 point 7), wherever each lies.
 gen_pkg() {
   mkdir -p "$2/kitsrc/src/main/ridgun/lib/kit/base" "$2/kitsrc/src/main/ridgun/lib/kit/server" "$2/.stable/deps"
   printf 'module :: kit\n\nimport kit/base/words\nimport kit/server/srv\n\nexport kit/base/words\nexport kit/server/srv\n\nfn :: greet String => String\n      greet s =  "hello " + (shout s)\n' > "$2/kitsrc/src/main/ridgun/lib/kit.ridgun"
   printf 'module :: kit\n\nfn :: shout String => String\n      shout s =  s + "!"\n' > "$2/kitsrc/src/main/ridgun/lib/kit/base/words.ridgun"
   printf 'module :: kit\n\nimport kit/base/words\n\nfn :: serve name String => String\n      serve name s =  "serving " + (shout s)\n' > "$2/kitsrc/src/main/ridgun/lib/kit/server/srv.ridgun"
+  printf 'fn :: project name => String\n      project name =  "kit"\n' > "$2/kitsrc/build.ridgun"
   printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["kit"]\n' > "$2/build.ridgun"
   (cd "$2/kitsrc" && timeout 300 "$ridgunc" build --lib src/main/ridgun/lib/kit.ridgun -o "../.stable/deps/kit.ridgunlib" --quiet > ../lib.log 2>&1)
   cp -r "$2/kitsrc" "$2/.stable/deps/kit"

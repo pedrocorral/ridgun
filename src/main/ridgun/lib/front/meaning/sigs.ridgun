@@ -26,6 +26,7 @@ import common.map
 import common.diag
 import common.builtins
 import common.compose
+import common.graph
 import front.read.surface
 import front.read.lexer
 import front.meaning.symbols
@@ -683,7 +684,7 @@ fn :: registry ctor Sight Int Decl Belongs String Signed => Out Signed
 -- with none, or for `True` and `False`, the variants of the primitive type `Bool` (`prim ctor rows`).
 fn :: variant fields [TypeRow] String String => [RowType]
       variant fields [] _ _ =  []
-      variant fields ((TypeRow n _ vs):ds) w c =
+      variant fields ((TypeRow n _ vs _):ds) w c =
         | n == w => fields of variant vs c
         | otherwise => variant fields ds w c
 
@@ -1046,16 +1047,14 @@ fn :: tensor of (Maybe (Sym, Type)) [Dim] => Type
       tensor of Nothing _ =  TError
 
 fn :: element type Sight Vars Span [SType] => Type Vars
-      element type sg vs sp elem =  elem ->
-        | ((SType _ (SNamed (w:[]))):[]) and is packed elem word w => packed type sg vs sp (decl elem word w)
-        | otherwise => run type sg vs sp elem
+      element type sg vs sp elem =  (packed meant elem) ->
+        | Some meant => registry type sg vs meant
+        | Nothing => run type sg vs sp elem
 
 -- A packed element is the row of its width, not `Int` (FR-COMP-022).
-fn :: packed type Sight Vars Span RowType => Type Vars
-      packed type sg vs sp (WVar w) =  (type of word (sight_rows sg) w) ->
-        | Some t => (TCon t [], vs)
-        | Nothing => (TError, said vs (ice "sigs" sp "the registry has no row of the element '{w}'"))
-      packed type sg vs sp _ =  (TError, said vs (ice "sigs" sp "the registry gives a packed element no word of its own"))
+fn :: packed meant [SType] => Maybe RowType
+      packed meant ((SType _ (SNamed (w:[]))):[]) =  packed elem w
+      packed meant _ =  Nothing
 
 fn :: dims of Vars [SExpr] [Dim] => [Dim] Vars
       dims of vs [] acc =  (list reverse acc, vs)
@@ -1192,30 +1191,41 @@ fn :: var number Vars String => Int Vars
         | Nothing => (vars_next vs, vs with vars_named = text map put (vars_named vs) w (vars_next vs), vars_next = (vars_next vs) + 1)
 
 -- ── The declared types that hold a kind of part (FR-COMP-037, ADR-0041) ──
+-- What says whether a type holds a kind of part: whether it holds one as it is written, and the types it
+-- names, by number, any of which may hold one.
+type KindRests = kdr_here: Bool, kdr_named: [Int]
+
+fn :: kind here Bool => KindRests
+      kind here b =  KindRests b []
+
 -- A declared type holds a kind of part when a row of it is marked (`seed`: a `mut` field) or when a
--- part one of its rows puts in it holds that kind: grown until no type joins. A parameter of a
+-- part one of its rows puts in it holds that kind. What each row rests on is read once, and the kind goes
+-- from each type that holds it to those that name it (`own`: the built-in types that are of the kind), each
+-- type once: a chain of types costs its length, in whatever order they are written. A parameter of a
 -- declared type holds nothing there; the arguments a use gives it are read at the use.
-fn :: kinds held Rows Signed (Sym => Bool) (Type => Bool) => KeyMap Int Bool
-      kinds held r sd seed leaf =  holding grown r sd seed leaf MapEmpty
+fn :: kinds held Rows Signed [Int] (Sym => Bool) (Type => KindRests) => KeyMap Int Bool
+      kinds held r sd own seed leaf =
+        rests = (key map pairs (signed_owners sd)) map (kt => row rests r sd seed leaf kt)
+        above = rests fold (acc tk => naming noted acc tk) MapEmpty
+        begun = own :: ((rests filter (tk => kdr_here (second of pair tk))) map (tk => first of pair tk))
+        (closure from begun (t => t) (number before) (_ t => t) (t => key map group above t)) fold (m t => key map put m t True) MapEmpty
 
-fn :: holding grown Rows Signed (Sym => Bool) (Type => Bool) (KeyMap Int Bool) => KeyMap Int Bool
-      holding grown r sd seed leaf known =
-        next = (key map pairs (signed_owners sd)) fold (acc ko => part holding r sd seed leaf acc ko) known
-        | (key map size next 0) == (key map size known 0) => next
-        | otherwise => holding grown r sd seed leaf next
+-- What the row k of type t puts in it, and what that rests on.
+fn :: row rests Rows Signed (Sym => Bool) (Type => KindRests) (Int, Int) => Int KindRests
+      row rests r sd seed leaf (k, t) =
+        parts = (maybe list (key map find (signed_rows sd) k)) fold (acc g => acc :: (owner parts r (Sym k) (sign_sig g))) []
+        (t, parts fold (acc x => rests joined acc (kind rests (y => declared leaf leaf y) x)) (kind here (seed (Sym k))))
 
-fn :: part holding Rows Signed (Sym => Bool) (Type => Bool) (KeyMap Int Bool) (Int, Int) => KeyMap Int Bool
-      part holding r sd seed leaf known (k, t) =
-        | seed (Sym k) => key map put known t True
-        | otherwise => (key map find (signed_rows sd) k) ->
-          | Some g and list any (owner parts r (Sym k) (sign_sig g)) (x => holds part known (y => declared leaf leaf y) x) => key map put known t True
-          | Some _ => known
-          | Nothing => known
+fn :: naming noted (KeyMap Int [Int]) (Int, KindRests) => KeyMap Int [Int]
+      naming noted acc (t, k) =  (kdr_named k) fold (m c => key map grouped m c t) acc
+
+fn :: rests joined KindRests KindRests => KindRests
+      rests joined a b =  KindRests ((kdr_here a) or (kdr_here b)) ((kdr_named b) :: (kdr_named a))
 
 -- A leaf inside a declared type: a parameter of the type is none.
-fn :: declared leaf (Type => Bool) Type => Bool
+fn :: declared leaf (Type => KindRests) Type => KindRests
       declared leaf leaf t =  t ->
-        | TVar _ => False
+        | TVar _ => kind here False
         | otherwise => leaf t
 
 -- The types a row puts in its owner: the type of a field (what reading it gives), the parts of a
@@ -1225,21 +1235,27 @@ fn :: owner parts Rows Sym Sig => [Type]
         | decl kind is r k IsField => [sig_result g]
         | otherwise => sig_params g
 
--- A type that holds a part of the kind: a declared type that does, a list, a tuple or the arguments
--- of a type that hold one, or a leaf the kind names (a function, a tensor, a parameter).
-fn :: holds part (KeyMap Int Bool) (Type => Bool) Type => Bool
-      holds part known leaf t =  t ->
-        | TCon (Sym c) args => (key map has known c) or list any args (x => holds part known leaf x)
-        | TTuple ts => list any ts (x => holds part known leaf x)
+-- Whether a type holds a part of the kind, `known` the types that do.
+fn :: holds part (KeyMap Int Bool) (Type => KindRests) Type => Bool
+      holds part known leaf t =
+        k = kind rests leaf t
+        kdr_here k or list any (kdr_named k) (c => key map has known c)
+
+-- What a type rests on for a kind of part: the type it names, a list, a tuple and the arguments of a type
+-- what those inside do, and any other (a function, a tensor, a parameter) what the kind says of it.
+fn :: kind rests (Type => KindRests) Type => KindRests
+      kind rests leaf t =  t ->
+        | TCon (Sym c) args => args fold (acc x => rests joined acc (kind rests leaf x)) (KindRests False [c])
+        | TTuple ts => ts fold (acc x => rests joined acc (kind rests leaf x)) (kind here False)
         | TFun _ _ => leaf t
         | TTensor _ _ _ => leaf t
         | TVar _ => leaf t
         | TLeftOut => leaf t
-        | TMeta _ => False
-        | TError => False
+        | TMeta _ => kind here False
+        | TError => kind here False
 
 -- The declared types a `mut` field or a part of a mutable type makes mutable (FR-COMP-037). A
 -- function holds what it captured, which its type does not say; a tensor keeps its own rule (point 6).
 fn :: mutable types Rows Signed => KeyMap Int Bool
-      mutable types r sd =  kinds held r sd (k => attr_mut (decl attrs r k)) (t => False)
+      mutable types r sd =  kinds held r sd [] (k => attr_mut (decl attrs r k)) (t => kind here False)
 

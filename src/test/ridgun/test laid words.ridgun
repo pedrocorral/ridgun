@@ -29,7 +29,7 @@
 -- `loops apart`, `laid parts`); the table of the entries, a row of its own for each call the
 -- compiler makes (E339) and nothing a row does written by hand (E392, E334); a field written in
 -- place read, stored at its place and the value read let go, with no call of the runtime (E449,
--- `written words`); the axes of each tensor of a loop asked once (E450, `place once`); a group held
+-- `written words`); the axes of each tensor of a loop asked once (E450, `tensors by rows`); a group held
 -- as lanes (ASSUMPTIONS A186, E501): an `Int` added to the lanes of a group read from its block past
 -- 63 bits, with no entry of the runtime; a small loop over a group made of operations on lanes (M,
 -- `laned program`), a look-up by the bytes of a group bounded by the 256 its type writes, the lanes
@@ -83,18 +83,10 @@ fn :: lines [String] => String
 fn :: case text String => String
       case text name =  read file "tests/cases/{name}.ridgun"
 
--- An error, a stop of the build or an internal error; a warning is none.
-fn :: grave Diag => Bool
-      grave d =  (diag_severity d) ->
-        | Error _ => True
-        | Breaks => True
-        | Warning => False
-        | Internal _ => True
-
 fn :: said of (Out String) => [String]
-      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+      said of o =  (diags o) map (d => diag_text d)
 
--- Stage k of src says nothing grave.
+-- Stage k of src says nothing.
 fn :: clean String String String => Int
       clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
 
@@ -132,7 +124,7 @@ fn :: place in text String String Int => Int
         | (str slice t i (i + (str len p))) == p => i
         | otherwise => place in text t p (i + 1)
 
--- Stage k of src says a grave diagnostic whose text holds piece.
+-- Stage k of src says a diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
 
@@ -261,6 +253,14 @@ fn :: labels once => Int
         armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing [] [])
         (check (twice == ["b3 is the label of two statements of the function"]) "a label bound by two statements is a fault of L: {str join twice " | "}") + (check (apart == []) "labels bound once each are no fault: {str join apart " | "}") + (check (armed == ["b5 is the label of two statements of the function"]) "a label bound in both arms of an If is bound twice: {str join armed " | "}") + (left to 3 [] "a Leave to the Block around it is no fault") + (left to 9 ["L of 'ghost fn'"] "a Leave to a label no Block around it has is one fault, said with the name of the function")
 
+-- What a path has set where others meet it: slot 2 is set on both ways out of a block, slot 3 on one of
+-- them, slot 1 before the block; a slot read after it that one way out has not set is a fault.
+fn :: slots after ways => Int
+      slots after ways =
+        ways = [Block (LLabel 3) [If (Cond IsEq (FromSlot 0) (Imm 1)) [Set 2 (Plain (Imm 5)), Set 3 (Plain (Imm 6)), Leave (LLabel 3)] [Set 2 (Plain (Imm 7))]]]
+        read = (k => verify l (e => no operands e) (LFn (Unlaid "ways") 1 4 MapEmpty MapEmpty ([Set 1 (Plain (Imm 4))] :: ways :: [Return (FromSlot k)]) Nothing [] []))
+        (check ((read 1) == [] and (read 2) == []) "a slot set before a block, and one set on every way out of it, are set after it") + (check ((read 3) == ["s3 is read on a path that has not set it"]) "a slot one way out of a block has not set is not set after it: {str join (read 3) " | "}")
+
 -- A function whose only `Block`, labelled 3, holds a `Leave` to k: what the verifier says of it, each
 -- diagnostic cut to the words given.
 fn :: left to Int [String] String => Int
@@ -296,7 +296,7 @@ fn :: loops apart checked => Int
         unset = slots handed nest some (key map put zero 1 True)
         a = (check (found == []) "the functions of a nest taken out as written are no fault of L: {str join found " | "}") + (check (list len (ap_loops parts) == 1) "a nest taken out as written is one function of a loop") + (check (list any old (t => str contains t "s4 is read and the frame has 4 slots")) "a function of a loop that holds the call of another, past its frame, is refused by the rule of the size of the frame: {str join old " | "}")
         b = (check (handed == [0]) "the call of the nest hands in only the slot it reads before it sets it: {str join (handed map (k => int to str k)) " "}") + (check (list contains (tk sets (ap_fn parts)) 3) "the caller sets the slot of its block of words at its start (frame block)")
-        c = (check (key map has (hd_in kept) 2 and hd_out kept == [2]) "a slot set before a loop that sets it on one way only is handed in and back") + (check (not (key map has (hd_in unset) 2) and hd_out unset == []) "a slot nothing set before a loop that sets it on one way only is handed neither in nor back")
+        c = (check (key map has (hd_in kept) 2 and ((key map pairs (hd_out kept)) map (kb => set key kb)) == [2]) "a slot set before a loop that sets it on one way only is handed in and back") + (check (not (key map has (hd_in unset) 2) and (key map pairs (hd_out unset)) == []) "a slot nothing set before a loop that sets it on one way only is handed neither in nor back")
         a + b + c
 
 -- A word set before a loop and read only in a loop inside it, on one of two ways: the other way sets
@@ -451,9 +451,9 @@ fn :: main => ()
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= tested [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
-        e54 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 8]" 2 "a tensor written where it is read has its axes read once, in place, before the loop of each copy, the bounded one and the round as it is (16 R19), and the arm that reads one element of it reads them from that slot (element read words; loads moved, 16 R14): for the size of its one axis, which is the size of the loop, so it is not checked against itself, and not again for the read or the write (E450, place once; E389, axis size; E503, axis given)"
-        e55 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s1 + 8]" 2 "the other tensor read has its axes read once, in place, before the loop of each copy (place once; loads moved, 16 R14)"
-        e56 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 16]" 2 "the tensor read and written has the word of its data read once before the loop of each copy, for the read, the write and the arm that reads one element of it (element read words; place once; E389, data address; loads moved, 16 R14)"
+        e54 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 8]" 2 "a tensor written where it is read has its axes read once, in place, before the loop of each copy, the bounded one and the round as it is (16 R19), and the arm that reads one element of it reads them from that slot (element read words; loads moved, 16 R14): for the size of its one axis, which is the size of the loop, so it is not checked against itself, and not again for the read or the write (E450, tensors by rows; E389, axis size; E503, axis given)"
+        e55 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s1 + 8]" 2 "the other tensor read has its axes read once, in place, before the loop of each copy (tensors by rows; loads moved, 16 R14)"
+        e56 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 16]" 2 "the tensor read and written has the word of its data read once before the loop of each copy, for the read, the write and the arm that reads one element of it (element read words; tensors by rows; E389, data address; loads moved, 16 R14)"
         e57 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]) "record here" "`nothing on offer` is laid as the address of the record of the calling thread (16 R15)"
         e58 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]) " + 168]" "then the word of the record that counts the offers, with no entry called"
         e59 = lacks "9" (small fielded) "rt map [" "no entry of the runtime maps a list"
@@ -536,6 +536,6 @@ fn :: main => ()
         listed = "fn :: chosen Int => [(Int => Int)]\n      chosen k =  [(x => x + 1), (x => x + k)]\n\nfn :: main => ()\n      main =  echo ((chosen 2) fold (acc f => f acc) 3)\n"
         e129 = prints times "9" listed " code " 1 "a function that takes nothing from around it is one entry of the pool, and one that takes a value is none (value pooled)"
         e130 = prints times "9" listed "/value; " 1 "only the one that takes a value is made as a block, with the address of its code (rhs words)"
-        fails = e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
+        fails = (slots after ways) + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

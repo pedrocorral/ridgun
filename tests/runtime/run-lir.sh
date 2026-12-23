@@ -55,13 +55,13 @@ dumped() { (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 9 "$1" 2>&1; e
 # starts with ! must match no line.
 shows() {
   name=$1; out=$(dumped "$2"); shift 2
-  if ! echo "$out" | tail -1 | grep -qx 'rc=0' || echo "$out" | grep -q 'internal error'; then
-    bad "$name: $(echo "$out" | grep -v '^fn ' | head -c 400)"; return
+  if ! printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' || printf '%s\n' "$out" | grep -q 'internal error'; then
+    bad "$name: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 400)"; return
   fi
   for re in "$@"; do
     case $re in
-      !*) if echo "$out" | grep -qE -- "${re#!}"; then bad "$name: a line matches '${re#!}'"; return; fi ;;
-      *) echo "$out" | grep -qE -- "$re" || { bad "$name: no line matches '$re'"; return; } ;;
+      !*) if printf '%s\n' "$out" | grep -qE -- "${re#!}"; then bad "$name: a line matches '${re#!}'"; return; fi ;;
+      *) printf '%s\n' "$out" | grep -qE -- "$re" || { bad "$name: no line matches '$re'"; return; } ;;
     esac
   done
   ok "$name"
@@ -99,9 +99,9 @@ PYEND
 # (the prelude's constructors come first), so the lines read the headers and check their arithmetic.
 header_of() { sed 's/.*+ 0] := \([0-9]*\);.*/\1/'; }
 vout=$(dumped "$tmp/values.ridgun")
-hdot=$(echo "$vout" | sed -n 's/^pool[0-9]* = block \([0-9]*\) form pool[0-9]*$/\1/p' | head -1)
-hbox=$(echo "$vout" | grep -oE 's[0-9]+ = rt block_new \[4\]; \[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 5; \[s[0-9]+ \+ 24\] := 7;' | head -1 | header_of)
-hpair=$(echo "$vout" | grep -oE '\[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 11; \[s[0-9]+ \+ 24\] := 13;' | head -1 | header_of)
+hdot=$(printf '%s\n' "$vout" | sed -n 's/^pool[0-9]* = block \([0-9]*\) form pool[0-9]*$/\1/p' | head -1)
+hbox=$(printf '%s\n' "$vout" | grep -oE 's[0-9]+ = rt block_new \[4\]; \[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 5; \[s[0-9]+ \+ 24\] := 7;' | head -1 | header_of)
+hpair=$(printf '%s\n' "$vout" | grep -oE '\[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 11; \[s[0-9]+ \+ 24\] := 13;' | head -1 | header_of)
 hdot=${hdot:-0}; hbox=${hbox:-0}; hpair=${hpair:-0}
 dot=$((hdot >> 32)); box=$((hbox >> 32))
 if [ $((hbox & 4294967295)) -eq 516 ] && [ $((hpair & 4294967295)) -eq 516 ] && [ $((hdot & 4294967295)) -eq 4 ] && [ "$dot" -gt 0 ] && [ "$box" -eq $((dot + 1)) ] && [ $((hpair >> 32)) -ne "$box" ] && [ $((hpair >> 32)) -ne "$dot" ]; then
@@ -125,10 +125,10 @@ shows "a function that calls itself last sets its parameters and starts again; a
   '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' '\(s1 = rt Int_Int_\+ \[s1 s[0-9]+\]\) else \(s1 = s[0-9]+\);.* s0 = s[0-9]+; again b0\)' 'leave b1'
 # The frame of total is under half the values it sets, the line the first form of this check drew
 # (22 values and temporaries, under 10 slots): the slots are shared by their live ranges.
-tline=$(echo "$vout" | grep '^fn total _ _ ')
-frame=$(echo "$tline" | sed -n 's/^fn total _ _ (2 of \([0-9]*\), addresses p0 .*/\1/p')
-sets=$(echo "$tline" | grep -oE '(= |; |\()s[0-9]+ = ' | wc -l)
-if [ -n "$frame" ] && [ $((frame * 2)) -lt "$sets" ] && echo "$vout" | grep -qE '^fn main \(0 of [0-9]+, '; then
+tline=$(printf '%s\n' "$vout" | grep '^fn total _ _ ')
+frame=$(printf '%s\n' "$tline" | sed -n 's/^fn total _ _ (2 of \([0-9]*\), addresses p0 .*/\1/p')
+sets=$(printf '%s\n' "$tline" | grep -oE '(= |; |\()s[0-9]+ = ' | wc -l)
+if [ -n "$frame" ] && [ $((frame * 2)) -lt "$sets" ] && printf '%s\n' "$vout" | grep -qE '^fn main \(0 of [0-9]+, '; then
   ok "the slots are shared by their live ranges, the parameters in their places"
 else
   bad "the slots are shared by their live ranges, the parameters in their places: a frame of '$frame' for $sets values set"
@@ -194,8 +194,8 @@ shows "a word read before any test of a repeat from a parameter it does not set 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"
 out=$(dumped "$tmp/e.ridgun")
-n=$(echo "$out" | grep -c 'error at')
-if [ "$n" -eq 1 ] && echo "$out" | tail -1 | grep -qx 'rc=1' && ! echo "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(echo "$out" | tail -1); $(echo "$out" | grep 'error' | head -c 400)"; fi
+n=$(printf '%s\n' "$out" | grep -c 'error at')
+if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error' | head -c 400)"; fi
 
 # neighbours: every case that builds.
 every_case 3000000 9 '^fn \|^pool' builds
@@ -207,7 +207,7 @@ choices_of() {
 }
 choices_of 1000 > "$tmp/many.ridgun"
 out=$(dumped "$tmp/many.ridgun")
-if echo "$out" | tail -1 | grep -qx 'rc=0' && ! echo "$out" | grep -q 'internal error'; then ok "choices_of 1 000: L with no fault"; else bad "choices_of 1 000: $(echo "$out" | grep -v '^fn \|^pool' | head -c 300)"; fi
+if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "choices_of 1 000: L with no fault"; else bad "choices_of 1 000: $(printf '%s\n' "$out" | grep -v '^fn \|^pool' | head -c 300)"; fi
 each() { choices_of "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 9 "$tmp/each.ridgun"; }
 if grows "instructions each" 1000 2000000000; then ok "choices_of instructions: $grown"; else bad "choices_of speed, in instructions: $grown"; fi
 if grows "peak_kb each" 1000 4096 4; then ok "choices_of peak in KB: $grown"; else bad "choices_of memory, in KB: $grown"; fi

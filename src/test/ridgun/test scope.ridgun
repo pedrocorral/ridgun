@@ -68,7 +68,7 @@ type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_templates: Temp
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
-        loaded = load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
+        loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
         r = rows of files (value loaded)
         s = scopes of (value loaded) r
         sd = signatures of r (value s)

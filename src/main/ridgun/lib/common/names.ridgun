@@ -1,13 +1,15 @@
 -- ════════════════════════════════════════════════════════════════════
--- names.ridgun — names: sets of names, places of names, names in order, the parts of a name
+-- names.ridgun — names: sets of names, places of names, a text taken apart
 -- ════════════════════════════════════════════════════════════════════
 -- The map they stand on is common/map (`KeyMap String V`).
 
 module :: names
 
 import common.map
+import common.compose
+import common.extremes
 
--- ── Sets of names, places of names, names in order ──────────────────
+-- ── Sets of names, places of names ──────────────────────────────────
 -- One place for each of these (ADR-0018 note of 1.1.51).
 
 -- A set of names is the map of each of its names to True.
@@ -22,24 +24,10 @@ fn :: name set of [String] (KeyMap String Bool) => KeyMap String Bool
       name set of [] acc =  acc
       name set of (n:ns) acc =  name set of ns (name set add acc n)
 
--- Each name of a set put into another; a set has no order to keep.
-fn :: name set union (KeyMap String Bool) (KeyMap String Bool) => KeyMap String Bool
-      name set union MapEmpty acc =  acc
-      name set union (MapNode _ k _ l r) acc =  name set union r (name set union l (name set add acc k))
-
--- Whether a name of the list is in the set; whether all of them are.
+-- Whether a name of the list is in the set.
 fn :: any name in [String] (KeyMap String Bool) => Bool
       any name in [] _ =  False
       any name in (n:ns) set =  (name set has set n) or (any name in ns set)
-
-fn :: all names in [String] (KeyMap String Bool) => Bool
-      all names in [] _ =  True
-      all names in (n:ns) set =  (name set has set n) and (all names in ns set)
-
--- Whether two sets have a name in common: each name of the first is asked of the second.
-fn :: name set meets (KeyMap String Bool) (KeyMap String Bool) => Bool
-      name set meets MapEmpty _ =  False
-      name set meets (MapNode _ k _ l r) other =  (name set has other k) or (name set meets l other) or (name set meets r other)
 
 -- The place of each name of a list, counted from `i`: the first place of a name written twice,
 -- the one a walk of the list finds.
@@ -47,51 +35,9 @@ fn :: name places [String] Int (KeyMap String Int) => KeyMap String Int
       name places [] _ acc =  acc
       name places (n:ns) i acc =  name places ns (i + 1) (text map put first acc n i)
 
--- A set of names with the number of its names: two sets meet by a walk of the smaller, each of its
--- names asked of the other, and the counts say which is smaller at once. The set is the map of
--- names to True as above, not a second tree.
-type RNameSet = NameSet Int (KeyMap String Bool)
-
-fn :: name count add RNameSet String => RNameSet
-      name count add (NameSet n s) x =
-        | name set has s x => NameSet n s
-        | otherwise => NameSet (n + 1) (name set add s x)
-
--- Each name of a list put into a set with its count.
-fn :: name count set [String] RNameSet => RNameSet
-      name count set [] acc =  acc
-      name count set (x:xs) acc =  name count set xs (name count add acc x)
-
--- The names of a set, in the order of the texts.
-fn :: name set members (KeyMap String Bool) [String] => [String]
-      name set members MapEmpty acc =  acc
-      name set members (MapNode _ k _ l r) acc =  name set members l ([k] :: (name set members r acc))
-
--- The names of a set that the set `inside` has.
-fn :: name set members in (KeyMap String Bool) (KeyMap String Bool) [String] => [String]
-      name set members in MapEmpty _ acc =  acc
-      name set members in (MapNode _ k _ l r) inside acc =
-        | name set has inside k => name set members in l inside ([k] :: (name set members in r inside acc))
-        | otherwise => name set members in l inside (name set members in r inside acc)
-
--- Names in the order they came, each once, with the set of them beside: the list for what is
--- said or walked in that order, the set for the question whether a name is there.
-type RNameSeq = NameSeq [String] (KeyMap String Bool)
-
--- The name goes at the end, when the set does not have it yet.
-fn :: name seq add RNameSeq String => RNameSeq
-      name seq add (NameSeq xs set) n =
-        | name set has set n => NameSeq xs set
-        | otherwise => NameSeq (xs :: [n]) (name set add set n)
-
-fn :: name seq add list RNameSeq [String] => RNameSeq
-      name seq add list s [] =  s
-      name seq add list s (n:ns) =  name seq add list (name seq add s n) ns
-
 -- ── The words of a name (ADR-0045 step 2) ─────────────────────
--- A name is the text `module.base` until names are symbols (ADR-0047 decision 3). These read its
--- parts and write the key of a module; every phase uses them, so they are here and not in the phase
--- that wrote them first (the parser, the module pass, the loader of modules).
+-- Inside the compiler a name is a number (`Sym`, ADR-0047 decision 3). These read the texts at its
+-- edges: the path of a module and of its file, the words of a row of the registry, the words of a line.
 
 -- The place of the last character of code c in s, if there is one.
 fn :: last place of Int String => Maybe Int
@@ -113,41 +59,6 @@ fn :: place from start Int String Int => Maybe Int
         | (str char at s i) == c => Some i
         | otherwise => place from start c s (i + 1)
 
--- A name the program writes, as the reader of the build keys it: a `_` written in a word is `__U__`
--- (`encode literal underscores`), the space between two words is `_` (`fuse loop` is `fuse_loop`,
--- `a_b c` is `a__U__b_c`).
-fn :: key of written String => String
-      key of written s =  key of written from s 0 0 ""
-
--- `run` is where the characters not yet copied start.
-fn :: key of written from String Int Int String => String
-      key of written from s pos run acc =
-        | pos >= (str len s) => acc + (str slice s run pos)
-        | (str char at s pos) == 95 => key of written from s (pos + 1) (pos + 1) (acc + (str slice s run pos) + "__U__")
-        | (str char at s pos) == 32 => key of written from s (pos + 1) (pos + 1) (acc + (str slice s run pos) + "_")
-        | otherwise => key of written from s (pos + 1) run acc
-
-fn :: written name from String Int String => String
-      written name from name i acc =
-        | i >= (str len name) => acc
-        | (i + 5) <= (str len name) and (str slice name i (i + 5)) == "__U__" => written name from name (i + 5) (acc + "_")
-        | (str char at name i) == 95 => written name from name (i + 1) (acc + " ")
-        | otherwise => written name from name (i + 1) (acc + (str slice name i (i + 1)))
-
-fn :: encode literal underscores String => String
-      encode literal underscores s =
-        | not (str contains s "_") => s
-        | (str starts with s "__") or (str starts with s ":") => s
-        | otherwise => encode literal underscores loop s 0 (str len s) 0 ""
-
--- `run` is where the characters not yet copied start: they are copied in one piece at each `_`
--- and at the end.
-fn :: encode literal underscores loop String Int Int Int String => String
-      encode literal underscores loop s pos len run acc =
-        | pos >= len => acc + (str slice s run len)
-        | (str char at s pos) == 95 => encode literal underscores loop s (pos + 1) len (pos + 1) (acc + (str slice s run pos) + "__U__")
-        | otherwise => encode literal underscores loop s (pos + 1) len run acc
-
 -- A text with each character of code `c` written as `by` (`import a.b` is `a/b`; a submodule
 -- `pub/internals` is shown `pub internals`).
 fn :: chars replaced String Int String => String
@@ -159,10 +70,65 @@ fn :: chars replaced loop String Int String Int Int String => String
         | (str char at s pos) == c => chars replaced loop s c by (pos + 1) len (acc + by)
         | otherwise => chars replaced loop s c by (pos + 1) len (acc + (str slice s pos (pos + 1)))
 
--- A text, or `fallback` when the text is empty.
-fn :: default if empty String String => String
-      default if empty "" fallback = fallback
-      default if empty val _ = val
+-- The bytes of a text, in order.
+fn :: text bytes String => [Int]
+      text bytes s =  (int range 0 (str len s) []) map (i => str char at s i)
+
+-- Whether a text ends with `tail`.
+fn :: text ends String String => Bool
+      text ends s tail =
+        from = (str len s) - (str len tail)
+        from >= 0 and (str slice s from (str len s)) == tail
+
+-- What stands before the end of a text, when it ends with `tail`.
+fn :: text without tail String String => Maybe String
+      text without tail s tail =
+        | text ends s tail => Some (str slice s 0 ((str len s) - (str len tail)))
+        | otherwise => Nothing
+
+-- What stands after the start of a text, when it starts with `head`.
+fn :: text after head String String => Maybe String
+      text after head s head =
+        | str starts with s head => Some (str slice s (str len head) (str len s))
+        | otherwise => Nothing
+
+-- A text parted at the first byte of code c, and at the last: what stands before it and what stands
+-- after it, when it has one.
+fn :: split at first Int String => Maybe (String, String)
+      split at first c s =  split at place s (first place of c s)
+
+fn :: split at last Int String => Maybe (String, String)
+      split at last c s =  split at place s (last place of c s)
+
+fn :: split at place String (Maybe Int) => Maybe (String, String)
+      split at place s (Some i) =  Some (str slice s 0 i, str slice s (i + 1) (str len s))
+      split at place _ Nothing =  Nothing
+
+-- The parts of a text between its bytes of code c, the empty ones too.
+fn :: text parts Int String => [String]
+      text parts c s =  parts from c s (str len s) 0 0 []
+
+fn :: parts from Int String Int Int Int [String] => [String]
+      parts from c s len start pos acc =
+        | pos >= len => list reverse ([str slice s start len] :: acc)
+        | (str char at s pos) == c => parts from c s len (pos + 1) (pos + 1) ([str slice s start pos] :: acc)
+        | otherwise => parts from c s len start (pos + 1) acc
+
+-- The first byte of a text that has one.
+fn :: first byte String => Maybe Int
+      first byte "" =  Nothing
+      first byte s =  Some (str char at s 0)
+
+-- The n bytes of a text from a place on, or those there are.
+fn :: bytes taken String Int Int => String
+      bytes taken s from n =  str slice s from (lesser of (from + n) (str len s))
+
+-- A byte as its two hex digits.
+fn :: byte in hex Int => String
+      byte in hex b =  (hex digit text (b / 16)) + (hex digit text (b % 16))
+
+fn :: hex digit text Int => String
+      hex digit text d =  str slice "0123456789abcdef" d (d + 1)
 
 fn :: join str tree [String] => String
       join str tree []       =  ""
@@ -174,21 +140,9 @@ fn :: join str pairs [String] [String] => [String]
       join str pairs (a:[]) acc = list reverse ([a] :: acc)
       join str pairs (a:b:rest) acc = join str pairs rest ([a + b] :: acc)
 
--- The words of a name written with `_` between them (`str_len`), the last word first.
-fn :: split ident words list String Int Int Int [String] => [String]
-      split ident words list s start pos len acc =
-        | pos >= len and start >= len => acc
-        | pos >= len => [str slice s start len] :: acc
-        | (str char at s pos) == 95 and pos > start =>
-          split ident words list s (pos + 1) (pos + 1) len ([str slice s start pos] :: acc)
-        | (str char at s pos) == 95 =>
-          split ident words list s (pos + 1) (pos + 1) len acc
-        | otherwise =>
-          split ident words list s start (pos + 1) len acc
-
-fn :: ident words list String => [String]
-      ident words list "" = []
-      ident words list s = split ident words list s 0 0 (str len s) []
+-- The words of a name written with `_` between them (`str_len`), in their order.
+fn :: ident words String => [String]
+      ident words s =  (text parts 95 s) filter (w => w != "")
 
 -- The end of the line that holds byte `pos`: the byte of its newline, else the end of the text.
 fn :: line end at String Int Int => Int
@@ -196,6 +150,10 @@ fn :: line end at String Int Int => Int
         | pos >= len => len
         | (str char at s pos) == 10 => pos
         | otherwise => line end at s (pos + 1) len
+
+-- The line that holds byte `pos`, from that byte on, without its newline.
+fn :: line written String Int Int => String
+      line written s pos len =  str slice s pos (line end at s pos len)
 
 -- A text without the spaces, tabs and carriage returns at its ends.
 fn :: blank trimmed String => String

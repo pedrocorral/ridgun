@@ -20,6 +20,7 @@ import common.compose
 import common.builtins
 import common.repr
 import common.target
+import common.extremes
 import middle.lower.mir
 
 -- The name of code or data in the output file, made into text at stage 10 (`link name`): a
@@ -55,9 +56,12 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 -- address of the record of the calling thread (`RecordHere`: one instruction of the target), word w of
 -- what the code of a function value says of its result and its parameters (`KindsOf`, common/repr).
 -- An element is a word: a whole number of the kind extended to 64 bits (with zeros, or with its sign
--- when the kind has one), the bits of a `Real`. `Scalar` reads its operands as elements of the kind
--- and gives one (a comparison 1 or 0); a unary operation reads its first. A generator writes the rows
--- its table has (common/target, `scalar rows`); back/lir/expansion writes the others as words first.
+-- when the kind has one), the bits of a `Real`. `Scalar o n s` reads its operands as whole numbers of
+-- n bytes, with a sign or without, and gives one (a comparison 1 or 0); a unary operation reads its
+-- first. For a generator that has no such instructions (common/target, `writes widths`)
+-- back/lir/expansion writes it as operations on words first. `OnReals` reads the bits of two Reals and
+-- gives those of one (an order 1 or 0): it says one of the operations Reals have, so no generator is
+-- asked for one they have not.
 -- `OnLanes`: an operation on the lanes of groups (middle/lower/mir `LaneOp`, ASSUMPTIONS A186), into
 -- a slot that holds lanes (`lfn_lanes`), one lane read into a word; a group is a slot that holds
 -- lanes, a word in an operand of a row at each lane is the same in every lane, an element read is
@@ -73,7 +77,31 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 -- function makes, which nobody else holds (`fresh`); or any block but that one.
 type Reach = AnyBlock | MadeBy Int | BesideMade Int
 
-type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr LOperand Reach | Scalar ScalarOp MElem LOperand LOperand | RecordHere | KindsOf LOperand Int | FrameBlock Int | OnLanes LaneOp [LOperand]
+-- What two Reals can be asked (FR-COMP-031 point 3).
+type RealRow = RealAdd | RealSub | RealMul | RealDiv | RealOrder OrderKind
+
+-- The operation on Reals a row of the table of scalar operations is, when it is one.
+fn :: real row ScalarOp => Maybe RealRow
+      real row o =  o ->
+        | SAdd => Some RealAdd
+        | SSub => Some RealSub
+        | SMul => Some RealMul
+        | SDiv => Some RealDiv
+        | SOrder k => Some (RealOrder k)
+        | SRem => Nothing
+        | SAnd => Nothing
+        | SOr => Nothing
+        | SXor => Nothing
+        | SNot => Nothing
+        | SShl => Nothing
+        | SShr => Nothing
+        | SRotl => Nothing
+        | SRotr => Nothing
+        | SMulHi => Nothing
+        | SClMul => Nothing
+        | SClMulHi => Nothing
+
+type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr LOperand Reach | Scalar ScalarOp Int Bool LOperand LOperand | OnReals RealRow LOperand LOperand | RecordHere | KindsOf LOperand Int | FrameBlock Int | OnLanes LaneOp [LOperand]
 
 -- An operation on two words, as every stage that writes L makes it: when both words are known, its
 -- value, computed by the build as the machine computes it (an `Int` of Ridgun is the same word: 64
@@ -251,7 +279,7 @@ fn :: frame shared LFn => LFn
 
 -- The words of the widest block of the frame a function sets; 0 for none.
 fn :: frame words LFn => Int
-      frame words f =  (l sites (lfn_body f) (s => frame asked s)) fold (acc n => higher of acc n) 0
+      frame words f =  (l sites (lfn_body f) (s => frame asked s)) fold (acc n => greater of acc n) 0
 
 fn :: frame asked LStmt => [Int]
       frame asked s =  s ->
@@ -296,7 +324,8 @@ fn :: expr slots LExpr => [Int]
         | Load _ a => addr slots a
         | Compared _ a b => (operand slots a) :: (operand slots b)
         | LoadElem _ a i _ => (addr slots a) :: (operand slots i)
-        | Scalar _ _ a b => (operand slots a) :: (operand slots b)
+        | Scalar _ _ _ a b => (operand slots a) :: (operand slots b)
+        | OnReals _ a b => (operand slots a) :: (operand slots b)
         | RecordHere => []
         | KindsOf a _ => operand slots a
         | FrameBlock _ => []
@@ -374,7 +403,8 @@ fn :: expr named (LinkName => LinkName) LExpr => LExpr
         | Load h a => Load h (addr named to a)
         | Compared c a b => Compared c (operand named to a) (operand named to b)
         | LoadElem el a i r => LoadElem el (addr named to a) (operand named to i) r
-        | Scalar op el a b => Scalar op el (operand named to a) (operand named to b)
+        | Scalar o n s a b => Scalar o n s (operand named to a) (operand named to b)
+        | OnReals r a b => OnReals r (operand named to a) (operand named to b)
         | RecordHere => RecordHere
         | KindsOf a w => KindsOf (operand named to a) w
         | FrameBlock n => FrameBlock n
@@ -467,7 +497,8 @@ fn :: expr text (Sym => String) LExpr => String
         | Load (Changing AfterTest) a => "tested {addr text name a}"
         | Compared c a b => "{operand text name a} {cond op text c} {operand text name b}"
         | LoadElem el a i r => "{elem text el} {elem addr text name a i}{reach text r}"
-        | Scalar o el a b => "{scalar op text o} {elem text el} {operand text name a} {operand text name b}"
+        | Scalar o n s a b => "{scalar op text o} {elem text (ElemWord n s)} {operand text name a} {operand text name b}"
+        | OnReals r a b => "{scalar op text (real scalar r)} {elem text ElemReal} {operand text name a} {operand text name b}"
         | RecordHere => "record here"
         | KindsOf a w => "kinds of {operand text name a} word {w}"
         | FrameBlock n => "frame block {n}"
@@ -489,6 +520,15 @@ fn :: word op text WordOp => String
         | ShiftRightSigned => "sar"
         | Quot => "quot"
         | Rem => "rem"
+
+-- The row of the table an operation on Reals is.
+fn :: real scalar RealRow => ScalarOp
+      real scalar r =  r ->
+        | RealAdd => SAdd
+        | RealSub => SSub
+        | RealMul => SMul
+        | RealDiv => SDiv
+        | RealOrder k => SOrder k
 
 fn :: scalar op text ScalarOp => String
       scalar op text o =  o ->
@@ -541,20 +581,26 @@ fn :: pool text (Sym => String) PoolItem => String
 -- operands its row takes. What a path holds is the set of slots set on it; an `If` goes on with the
 -- slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body
 -- sets when it ends. A path that ends (`Return`, `TailTo`, `TailPtr`, `Trap`, `Leave`, `Again`) holds every slot.
--- `ls_added`: the slots set since the arm of the `If` the walk is in began, so that an `If` compares
--- only what its arms set and costs that, not every slot of the path. Every label is bound by one
+-- A path keeps the slots it set in their order (`SetPath`), so where paths meet only what they set
+-- since they parted is compared, and it costs that, not every slot of the path. Every label is bound by one
 -- statement of its function (`ls_labels`, the labels bound so far on the walk, both arms of each
 -- `If` included): a back end names a block by its label. `ls_unset`: every slot read on a path that
 -- has not set it, the slots a statement needs from what runs before it (`slots handed`).
--- `ls_before`: the slots set before each statement met, by its number in the order the walk meets
--- them (`ls_count` the next), which is the order `loops apart` meets them in.
-type LSeen = ls_set: KeyMap Int Bool, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [KeyMap Int Bool], ls_added: KeyMap Int Bool, ls_labels: KeyMap Int Bool, ls_unset: KeyMap Int Bool, ls_before: KeyMap Int (KeyMap Int Bool), ls_count: Int
+-- `ls_before`: the slots set before each statement that holds others, by its number in the order the walk
+-- meets all of them (`ls_count` the next), which is the order `loops apart` meets them in. Only such a
+-- statement can hold a loop, so a run of n statements keeps no set for each of them.
+type LSeen = ls_path: SetPath, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [SetPath], ls_labels: KeyMap Int Bool, ls_unset: KeyMap Int Bool, ls_before: KeyMap Int (KeyMap Int Bool), ls_count: Int
 
-type LScope = lc_fn: LFn, lc_operands: (Int => Maybe Int), lc_blocks: [Int], lc_repeats: [Int]
+-- A path of a function: the slots set on it, the same in the order it set them, the last first, and how many.
+type SetPath = sph_set: KeyMap Int Bool, sph_trail: [Int], sph_count: Int
+
+-- What is around a statement: its function, the operands of each entry of the runtime, and the labels of
+-- the `Block`s and of the `Repeat`s it is in.
+type LScope = lc_fn: LFn, lc_operands: (Int => Maybe Int), lc_blocks: KeyMap Int Bool, lc_repeats: KeyMap Int Bool
 
 fn :: verify l (Int => Maybe Int) LFn => [String]
       verify l operands f =
-        seen = stmts seen (LScope f operands [] []) (seen from (params set f)) (lfn_body f)
+        seen = stmts seen (LScope f operands MapEmpty MapEmpty) (seen from (params set f)) (lfn_body f)
         list reverse (ls_faults seen)
 
 -- The slots a function holds at its start: its parameters.
@@ -563,7 +609,7 @@ fn :: params set LFn => KeyMap Int Bool
 
 -- A walk that starts with the slots of `start` set.
 fn :: seen from (KeyMap Int Bool) => LSeen
-      seen from start =  LSeen start False [] MapEmpty start MapEmpty MapEmpty MapEmpty 0
+      seen from start =  LSeen (SetPath start [] 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0
 
 -- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
 -- its function comes from; a function named as data of the pool is itself the fault.
@@ -578,9 +624,15 @@ fn :: l faults (Sym => String) (Sym => Span) LFn [String] => [Diag]
 fn :: stmts seen LScope LSeen [LStmt] => LSeen
       stmts seen sc st ss =  ss fold (acc s => stmt seen sc acc s) st
 
--- A statement met: the slots set before it noted under its number, then the statement walked.
+-- A statement met, given its number, then walked.
 fn :: stmt seen LScope LSeen LStmt => LSeen
-      stmt seen sc st s =  stmt walked sc ((st with ls_before = key map put (ls_before st) (ls_count st) (ls_set st)) with ls_count = (ls_count st) + 1) s
+      stmt seen sc st s =  stmt walked sc ((st with ls_before = slots noted st s) with ls_count = (ls_count st) + 1) s
+
+-- The slots set before each statement that holds others, with those before s when it is one.
+fn :: slots noted LSeen LStmt => KeyMap Int (KeyMap Int Bool)
+      slots noted st s =  (l kids s) ->
+        | [] => ls_before st
+        | (_:_) => key map put (ls_before st) (ls_count st) (sph_set (ls_path st))
 
 fn :: stmt walked LScope LSeen LStmt => LSeen
       stmt walked sc st s =  s ->
@@ -592,11 +644,11 @@ fn :: stmt walked LScope LSeen LStmt => LSeen
         | CallFn _ xs r => result given sc (operands read sc st xs) r
         | CallPtr g xs r => result given sc (operands read sc st ([g] :: xs)) r
         | Block (LLabel l) ss => block seen sc (label bound st l) l ss
-        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = [l] :: (lc_repeats sc)) (label bound st l) ss
+        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = key map put (lc_repeats sc) l True) (label bound st l) ss
         | If c yes no =>
           read = operands read sc st (cond reads c)
-          first = stmts seen sc (read with ls_added = MapEmpty) yes
-          arms met read first (stmts seen sc (((first with ls_set = ls_set read) with ls_ends = ls_ends read) with ls_added = MapEmpty) no)
+          first = stmts seen sc read yes
+          arms met read first (stmts seen sc (first with ls_path = ls_path read, ls_ends = ls_ends read) no)
         | Leave (LLabel l) => path ended (leave noted sc st l)
         | Again (LLabel l) => path ended (named in st (lc_repeats sc) l "again")
         | Return v => path ended (return checked sc (operands read sc st [v]) v)
@@ -607,25 +659,24 @@ fn :: stmt walked LScope LSeen LStmt => LSeen
 
 fn :: block seen LScope LSeen Int [LStmt] => LSeen
       block seen sc st l ss =
-        inside = stmts seen (sc with lc_blocks = [l] :: (lc_blocks sc)) (st with ls_leaves = key map put (ls_leaves st) l []) ss
+        inside = stmts seen (sc with lc_blocks = key map put (lc_blocks sc) l True) (st with ls_leaves = key map put (ls_leaves st) l []) ss
         outs = (key map group (ls_leaves inside) l) :: (falls out inside)
-        met = sets met outs
-        ((inside with ls_set = met) with ls_ends = (list len outs == 0)) with ls_added = added onto (ls_added st) (set past met (ls_set st))
+        inside with ls_path = paths met (ls_path st) outs, ls_ends = (list len outs == 0)
 
 -- A path that reaches the end of a block goes on after it.
-fn :: falls out LSeen => [KeyMap Int Bool]
+fn :: falls out LSeen => [SetPath]
       falls out st =
         | ls_ends st => []
-        | otherwise => [ls_set st]
+        | otherwise => [ls_path st]
 
 fn :: leave noted LScope LSeen Int => LSeen
       leave noted sc st l =
         named = named in st (lc_blocks sc) l "leave"
-        named with ls_leaves = key map grouped (ls_leaves named) l (ls_set st)
+        named with ls_leaves = key map grouped (ls_leaves named) l (ls_path st)
 
-fn :: named in LSeen [Int] Int String => LSeen
+fn :: named in LSeen (KeyMap Int Bool) Int String => LSeen
       named in st around l word =
-        | list contains around l => st
+        | key map has around l => st
         | otherwise => st with ls_faults = ["{word} b{l} is in no statement of that label around it"] :: (ls_faults st)
 
 fn :: path ended LSeen => LSeen
@@ -637,28 +688,41 @@ fn :: label bound LSeen Int => LSeen
         | key map has (ls_labels st) l => st with ls_faults = ["b{l} is the label of two statements of the function"] :: (ls_faults st)
         | otherwise => st with ls_labels = key map put (ls_labels st) l True
 
--- The slots set before the `If` (`read`) and those both arms added; an arm that ended adds nothing.
--- The second arm started from what the first found, so it holds the faults and the ways out of both.
+-- What goes on after an `If`: the slots both arms set; an arm that ended adds nothing. The second arm
+-- started from what the first found, so it holds the faults and the ways out of both.
 fn :: arms met LSeen LSeen LSeen => LSeen
       arms met read a b =
-        | ls_ends a => b with ls_added = added onto (ls_added read) (ls_added b)
-        | ls_ends b => ((b with ls_set = ls_set a) with ls_ends = False) with ls_added = added onto (ls_added read) (ls_added a)
-        | otherwise =>
-          common = both set (ls_added a) (ls_added b)
-          (b with ls_set = added onto (ls_set read) common) with ls_added = added onto (ls_added read) common
+        | ls_ends a => b
+        | ls_ends b => b with ls_path = ls_path a, ls_ends = False
+        | otherwise => b with ls_path = paths met (ls_path read) [ls_path a, ls_path b]
+
+-- The path that goes on where paths meet that parted at `base`: base with the slots every one of them
+-- set since. They are looked for among those of the path that set the fewest.
+fn :: paths met SetPath [SetPath] => SetPath
+      paths met base outs =  (outs fold (acc p => shorter path acc p) Nothing) ->
+        | Some p => ((set since p base) filter (k => list every outs (q => key map has (sph_set q) k))) fold (acc k => path setting acc k) base
+        | Nothing => base
+
+fn :: shorter path (Maybe SetPath) SetPath => Maybe SetPath
+      shorter path Nothing p =  Some p
+      shorter path (Some a) p =
+        | (sph_count p) < (sph_count a) => Some p
+        | otherwise => Some a
+
+-- The slots path p set after `base`, a path it goes on from.
+fn :: set since SetPath SetPath => [Int]
+      set since p base =  list take (sph_trail p) ((sph_count p) - (sph_count base))
+
+fn :: path setting SetPath Int => SetPath
+      path setting p k =
+        | key map has (sph_set p) k => p
+        | otherwise => SetPath (key map put (sph_set p) k True) ([k] :: (sph_trail p)) ((sph_count p) + 1)
 
 -- The slots of one set put into another.
 fn :: added onto (KeyMap Int Bool) (KeyMap Int Bool) => KeyMap Int Bool
       added onto base more =  (key map pairs more) fold (acc kv => key map put acc (set key kv) True) base
 
--- The slots of a set that another does not hold.
-fn :: set past (KeyMap Int Bool) (KeyMap Int Bool) => KeyMap Int Bool
-      set past m before =  ((key map pairs m) filter (kv => not (key map has before (set key kv)))) fold (acc kv => key map put acc (set key kv) True) MapEmpty
-
-fn :: sets met [KeyMap Int Bool] => KeyMap Int Bool
-      sets met [] =  MapEmpty
-      sets met (s:rest) =  rest fold (acc t => both set acc t) s
-
+-- The slots of a set that another holds too.
 fn :: both set (KeyMap Int Bool) (KeyMap Int Bool) => KeyMap Int Bool
       both set a b =  ((key map pairs a) filter (kv => key map has b (set key kv))) fold (acc kv => key map put acc (set key kv) True) MapEmpty
 
@@ -672,7 +736,7 @@ fn :: operand read LScope LSeen LOperand => LSeen
       operand read sc st x =  x ->
         | FromSlot k and k < 0 => st with ls_faults = ["a place of M is read that has no slot"] :: (ls_faults st)
         | FromSlot k and k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is read and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
-        | FromSlot k and not (ls_ends st) and not (key map has (ls_set st) k) => (st with ls_faults = ["s{k} is read on a path that has not set it"] :: (ls_faults st)) with ls_unset = key map put (ls_unset st) k True
+        | FromSlot k and not (ls_ends st) and not (key map has (sph_set (ls_path st)) k) => (st with ls_faults = ["s{k} is read on a path that has not set it"] :: (ls_faults st)) with ls_unset = key map put (ls_unset st) k True
         | FromSlot _ => st
         | Imm _ => st
         | AddrOf (Unlaid w) => st with ls_faults = ["layout could not lay {w}"] :: (ls_faults st)
@@ -682,7 +746,7 @@ fn :: slot given LScope LSeen Int => LSeen
       slot given sc st k =
         | k < 0 => st with ls_faults = ["a place of M is set that has no slot"] :: (ls_faults st)
         | k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is set and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
-        | otherwise => (st with ls_set = key map put (ls_set st) k True) with ls_added = key map put (ls_added st) k True
+        | otherwise => st with ls_path = path setting (ls_path st) k
 
 fn :: result given LScope LSeen (Maybe Int) => LSeen
       result given sc st (Some k) =  slot given sc st k
@@ -706,7 +770,8 @@ fn :: expr reads LExpr => [LOperand]
         | Load _ a => [addr base a]
         | Compared _ a b => [a, b]
         | LoadElem _ a i _ => [addr base a, i]
-        | Scalar _ _ a b => [a, b]
+        | Scalar _ _ _ a b => [a, b]
+        | OnReals _ a b => [a, b]
         | RecordHere => []
         | KindsOf a _ => [a]
         | FrameBlock _ => []
@@ -809,7 +874,8 @@ fn :: expr renamed LExpr (Int => Int) => LExpr
         | Load h a => Load h (addr renamed a to)
         | Compared c a b => Compared c (operand renamed a to) (operand renamed b to)
         | LoadElem el a i r => LoadElem el (addr renamed a to) (operand renamed i to) r
-        | Scalar o el a b => Scalar o el (operand renamed a to) (operand renamed b to)
+        | Scalar o n s a b => Scalar o n s (operand renamed a to) (operand renamed b to)
+        | OnReals r a b => OnReals r (operand renamed a to) (operand renamed b to)
         | RecordHere => RecordHere
         | KindsOf a w => KindsOf (operand renamed a to) w
         | FrameBlock n => FrameBlock n
@@ -844,7 +910,15 @@ fn :: path goes on [LStmt] => Bool
           | Trap _ => False
           | Fault _ => False
           | If _ yes no => path goes on yes or path goes on no
-          | otherwise => True
+          | Block _ _ => True
+          | Repeat _ _ => True
+          | Set _ _ => True
+          | Store _ _ => True
+          | StoreElem _ _ _ _ _ => True
+          | StoreLanes _ _ => True
+          | CallRt _ _ _ => True
+          | CallFn _ _ _ => True
+          | CallPtr _ _ _ => True
 
 -- Whether statements hold a loop over the elements of tensors.
 fn :: holds loop [LStmt] => Bool
@@ -892,15 +966,15 @@ type LoopsTaken = ap_fn: LFn, ap_loops: [LFn]
 type LoopFacts = lf_elems: Bool, lf_loop: Bool, lf_reach: Maybe Int, lf_returns: Bool, lf_lanes: Bool
 
 -- The walk that takes loops out: the functions of the loops, the words of the widest call, the
--- number of the next statement met (as the verifier numbers them), the slots set before each
--- (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label
+-- number of the next statement met (as the verifier numbers them), the slots set before each that holds
+-- others (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label
 -- around it, and what it knows of the statements met so far in that list. The statements made are
 -- not in it: they go with it, apart, so that each is put after those before it in place.
 type Taking = tk_loops: [LFn], tk_words: Int, tk_count: Int, tk_before: KeyMap Int (KeyMap Int Bool), tk_depth: Int, tk_labels: KeyMap Int Int, tk_facts: LoopFacts
 
 fn :: loops apart LFn => LoopsTaken
       loops apart f =
-        seen = stmts seen (LScope f (e => Nothing) [] []) (seen from (params set f)) (lfn_body f)
+        seen = stmts seen (LScope f (e => Nothing) MapEmpty MapEmpty) (seen from (params set f)) (lfn_body f)
         body, done = stmts apart f (Taking [] 0 0 (ls_before seen) 0 MapEmpty (loop facts none)) (lfn_body f)
         LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: body) (lfn_gives f) (lfn_kinds f) (lfn_homes f)) (tk_loops done)
 
@@ -950,14 +1024,9 @@ fn :: statement settled LFn [LStmt] Taking Taking LStmt LStmt LoopFacts => [LStm
           | (True, Some before) =>
             k = list len (tk_loops tk)
             ways = slots handed f whole before
-            (done :: (loop call f k ways), Taking ((tk_loops tk) :: [loop fn f k ways whole]) (wider (tk_words tk) (list len (block places ways))) (tk_count after) (tk_before tk) (tk_depth tk) (tk_labels tk) (loop facts joined (tk_facts tk) ((own with lf_elems = False) with lf_loop = False)))
+            (done :: (loop call f k ways), Taking ((tk_loops tk) :: [loop fn f k ways whole]) (greater of (tk_words tk) (list len (block places ways))) (tk_count after) (tk_before tk) (tk_depth tk) (tk_labels tk) (loop facts joined (tk_facts tk) ((own with lf_elems = False) with lf_loop = False)))
           | (True, Nothing) => (done :: [Fault "a statement that holds a loop has no number of the walk of the verifier"], onward)
           | otherwise => (done :: [made], onward)
-
-fn :: wider Int Int => Int
-      wider a b =
-        | a > b => a
-        | otherwise => b
 
 -- Whether a statement of depth d can run as a function of its own, by what the walk knows of it: it
 -- returns from nothing, every label it leaves or goes back to is bound by it or by a statement
@@ -1032,19 +1101,19 @@ fn :: return site LStmt => [Bool]
 -- in, the slots it reads on a path that has not set them (walked from nothing set by the rules of
 -- the verifier), and those set before it that it sets, which keep their value on a way that does
 -- not set them; out, of the slots it sets, those set on every way out when it starts with the
--- slots in, in order. The caller hands in no slot it has not set, the function of the loop writes
+-- slots in. The caller hands in no slot it has not set, the function of the loop writes
 -- back none it has not; a slot the statement sets on some ways only and nothing set before it, no
 -- statement after it reads (the verifier holds the function to that).
-type LoopWays = hd_in: KeyMap Int Bool, hd_out: [Int]
+type LoopWays = hd_in: KeyMap Int Bool, hd_out: KeyMap Int Bool
 
 fn :: slots handed LFn LStmt (KeyMap Int Bool) => LoopWays
       slots handed f s before =
-        sc = LScope f (e => Nothing) [] []
+        sc = LScope f (e => Nothing) MapEmpty MapEmpty
         sets = (l sites [s] (x => stmt sets x)) fold (acc k => key map put acc k True) MapEmpty
         needed = ls_unset (stmts seen sc (seen from MapEmpty) [s])
         ins = added onto needed (both set sets before)
         after = stmts seen sc (seen from ins) [s]
-        LoopWays ins ((key map pairs (both set (ls_set after) sets)) map (kb => set key kb))
+        LoopWays ins (both set (sph_set (ls_path after)) sets)
 
 -- The slots a statement sets itself (not those of the statements inside it).
 fn :: stmt sets LStmt => [Int]
@@ -1069,7 +1138,7 @@ fn :: stmt sets LStmt => [Int]
 
 -- The places of the block of words of a call of a loop: every slot handed in or out, in order.
 fn :: block places LoopWays => [(Int, Int)]
-      block places ways =  with places ((key map pairs (added onto (hd_in ways) ((hd_out ways) fold (acc k => key map put acc k True) MapEmpty))) map (kb => set key kb))
+      block places ways =  with places ((key map pairs (added onto (hd_in ways) (hd_out ways))) map (kb => set key kb))
 
 -- In the caller: the slots handed in written into the block of words (its address in the slot after
 -- the others), the call of the loop, the slots handed out read back.
@@ -1077,7 +1146,7 @@ fn :: loop call LFn Int LoopWays => [LStmt]
       loop call f k ways =
         io = lfn_slots f
         held = block places ways
-        ((held filter (p => key map has (hd_in ways) (place item p))) map (p => Store (LAddr (FromSlot io) ((place index p) * word bytes)) (FromSlot (place item p)))) :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: ((held filter (p => list contains (hd_out ways) (place item p))) map (p => Set (place item p) (Load (Changing EveryValue) (LAddr (FromSlot io) ((place index p) * word bytes)))))
+        ((held filter (p => key map has (hd_in ways) (place item p))) map (p => Store (LAddr (FromSlot io) ((place index p) * word bytes)) (FromSlot (place item p)))) :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: ((held filter (p => key map has (hd_out ways) (place item p))) map (p => Set (place item p) (Load (Changing EveryValue) (LAddr (FromSlot io) ((place index p) * word bytes)))))
 
 -- The function of loop k: the block in its slot 0, each slot of the caller one higher; it reads the
 -- slots handed in and writes back those handed out.
@@ -1085,7 +1154,7 @@ fn :: loop fn LFn Int LoopWays LStmt => LFn
       loop fn f k ways s =
         held = block places ways
         reads = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Set ((place item p) + 1) (Load (Changing EveryValue) (LAddr (FromSlot 0) ((place index p) * word bytes))))
-        writes = (held filter (p => list contains (hd_out ways) (place item p))) map (p => Store (LAddr (FromSlot 0) ((place index p) * word bytes)) (FromSlot ((place item p) + 1)))
+        writes = (held filter (p => key map has (hd_out ways) (place item p))) map (p => Store (LAddr (FromSlot 0) ((place index p) * word bytes)) (FromSlot ((place item p) + 1)))
         LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt renamed s (j => j + 1)] :: writes :: [Return (Imm unit word)]) Nothing [] []
 
 fn :: holds elements [LStmt] => Bool

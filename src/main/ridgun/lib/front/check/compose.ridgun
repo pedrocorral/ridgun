@@ -97,8 +97,8 @@ fn :: writing checks Rows (KeyMap Int String) [Loaded] Facts [TFn] => [Diag]
       writing checks r texts files facts all =
         said = (t => type as text (Namer (row name r) (k => "v{k}") (_ => "_")) t)
         own = files filter (l => not (loaded_lib l))
-        numbers = own map (l => loaded_file l)
-        mine = all filter (f => list contains numbers (span_file (tx_at (tfn_body f))))
+        numbers = own fold (m l => key map put m (file number (loaded_file l)) True) MapEmpty
+        mine = all filter (f => key map has numbers (file number (span_file (tx_at (tfn_body f)))))
         (own fold (acc l => acc :: (loaded faults (rows_marks r) l)) []) :: (mine fold (acc f => acc :: (dropped values r facts said (naming_fn (naming of r texts f)) f)) [])
 
 -- A signature that holds the type of an error: it was said where it was written, and the function
@@ -128,22 +128,15 @@ fn :: local written (KeyMap Int String) TFn Local => String
 
 fn :: word at place (KeyMap Int String) Span Int => String
       word at place texts sp l =  (key map find texts (file number (span_file sp))) ->
-        | Some text => word from text (span_from sp) (span_from sp)
+        | Some text => word in text text (span_from sp) (span_from sp)
         | Nothing => "l{l}"
-
-fn :: word from String Int Int => String
-      word from text from at =
-        | at < (str len text) and is word byte (str char at text at) => word from text from (at + 1)
-        | otherwise => str slice text from at
 
 -- What the matrix knows of the types: the variants each type declares, the parts of each, what
 -- each member of a union holds, the type of lists, and what tells whole the values of a type the
 -- registry holds as a word or a block of its own.
 fn :: catalog of Rows Signed => Catalog
       catalog of r sd =
-        named = variants by type r sd
-        byctor = (key map pairs named) fold (acc tv => (second of pair tv) fold (inner c => key map put inner (first of pair c) (second of pair c)) acc) MapEmpty
-        Catalog named byctor (list type of r) (kinds of types r)
+        catalog made (variants by type r sd) (list type of r) (kinds of types r)
 
 fn :: kinds of types Rows => KeyMap Int MemberKind
       kinds of types r =  [("Int", KindInt), ("Char", KindChar), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => type told acc (type of word r (first of pair wk)) (second of pair wk)) MapEmpty
@@ -265,7 +258,7 @@ fn :: round Solve Known => Solve
 -- ── What the stage reads of the symbols ──
 fn :: known of Rows Signed => Out Known
       known of r sd =  (list type of r, type of word r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
-        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members by union sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r) (met notes r))
+        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members told sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r) (met notes r))
         | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] r MapEmpty [])
 
 -- The rows of `listed groups`, each with the place of the list that gives the size of its group.
@@ -365,23 +358,31 @@ fn :: prim or error (Maybe Type) => Type
       prim or error Nothing =  TError
 
 -- The members of each union, in the order they are declared (`grouped` puts each before those it has).
-fn :: members by union Signed => KeyMap Int [Int]
-      members by union sd =  (list reverse (key map pairs (signed_members sd))) fold (acc kb => member of union sd acc kb) MapEmpty
+fn :: members told Signed => KeyMap Int UnionMembers
+      members told sd =
+        by = (list reverse (key map pairs (signed_members sd))) fold (acc kb => member of union sd acc kb) MapEmpty
+        (key map pairs by) fold (acc um => key map put acc (first of pair um) (union told sd by (second of pair um))) MapEmpty
 
 fn :: member of union Signed (KeyMap Int [Int]) (Int, Bool) => KeyMap Int [Int]
       member of union sd acc (k, _) =  (key map find (signed_owners sd) k) ->
         | Some u => key map grouped acc u k
         | Nothing => acc
 
-fn :: held types Signed => KeyMap Int Bool
-      held types sd =  (key map pairs (signed_members sd)) fold (acc kb => held type sd acc kb) MapEmpty
+fn :: union told Signed (KeyMap Int [Int]) [Int] => UnionMembers
+      union told sd by ms =
+        held = ms fold (acc k => (type of member sd k) fold (inner t => key map put first inner t k) acc) MapEmpty
+        UnionMembers held (ms filter (k => list any (type of member sd k) (t => key map has by t))) ms
 
-fn :: held type Signed (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
-      held type sd acc (k, _) =  (key map find (signed_rows sd) k) ->
+-- The type a member holds, by its number: none for one with no signature.
+fn :: type of member Signed Int => [Int]
+      type of member sd k =  (key map find (signed_rows sd) k) ->
         | Some sgn => (sig_params (sign_sig sgn)) ->
-          | ((TCon (Sym t) _):[]) => key map put acc t True
-          | otherwise => acc
-        | Nothing => acc
+          | ((TCon (Sym t) _):[]) => [t]
+          | otherwise => []
+        | Nothing => []
+
+fn :: held types Signed => KeyMap Int Bool
+      held types sd =  (key map pairs (signed_members sd)) fold (acc kb => (type of member sd (first of pair kb)) fold (inner t => key map put inner t True) acc) MapEmpty
 
 -- For each type some constructor makes, whether each of its parameters follows a member: a
 -- parameter that stands only in the fields of the constructors, and inside no function type, does

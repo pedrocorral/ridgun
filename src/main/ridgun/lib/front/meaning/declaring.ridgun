@@ -163,22 +163,19 @@ fn :: ctors taken with (KeyMap Int Bool) Callee => KeyMap Int Bool
 -- that take every value, so that its constructors are matched before the default. The arms of one
 -- declaration stay as written: an arm that follows one taking every value is never reached, and is
 -- said so (FR-COMP-046 point 5).
+-- So the arms with given shapes stand in the order written, then those that take every value, the last
+-- declaration first: one walk, however many declarations there are.
 fn :: arms merged [DeclaredArm] => [NArm]
-      arms merged [] =  []
-      arms merged ((DeclaredArm d _ a):rest) =  merge groups rest d [a] []
+      arms merged arms =
+        | of one declaration arms => arms map (x => arm_read x)
+        | otherwise =>
+          wide = (arms filter (x => arm takes all (arm_read x))) fold (m x => key map grouped m (arm_decl x) (arm_read x)) MapEmpty
+          given = (arms filter (x => not (arm takes all (arm_read x)))) map (x => arm_read x)
+          given :: (flat ((list reverse (key map pairs wide)) map (dw => list reverse (second of pair dw))))
 
--- The arms of declaration `d` so far, the last first, and the arms merged before it.
-fn :: merge groups [DeclaredArm] Int [NArm] [NArm] => [NArm]
-      merge groups [] _ group done =  merged with done (list reverse group)
-      merge groups ((DeclaredArm e _ a):rest) d group done =
-        | e == d => merge groups rest d ([a] :: group) done
-        | otherwise => merge groups rest e [a] (merged with done (list reverse group))
-
--- The arms merged so far joined by those of the next declaration: the given shapes of the first,
--- those of the next, then the next's arms that take every value, then the first's.
-fn :: merged with [NArm] [NArm] => [NArm]
-      merged with [] next =  next
-      merged with done next =  (done filter (a => not (arm takes all a))) :: (next filter (a => not (arm takes all a))) :: (next filter (a => arm takes all a)) :: (done filter (a => arm takes all a))
+fn :: of one declaration [DeclaredArm] => Bool
+      of one declaration [] =  True
+      of one declaration (a:rest) =  list every rest (x => (arm_decl x) == (arm_decl a))
 
 -- An arm with no condition and no guards, a way of which has a new local or `_` for every value.
 fn :: arm takes all NArm => Bool

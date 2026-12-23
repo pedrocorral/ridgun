@@ -73,8 +73,8 @@ type Owner = OwnerNone | OwnerSym Sym | OwnerNamed Span String
 -- section it is declared in, whose scope reads it (3c).
 type Decl = decl_kind: SymKind, decl_words: [Slot], decl_module: Sym, decl_owner: Owner, decl_body: Body, decl_attrs: Attrs, decl_span: Span, decl_written: Written, decl_section: Int
 
--- An import line of a section: its place, the words of its path, its alias ("" without one).
-type Brought = brought_at: Span, brought_words: [String], brought_alias: String
+-- An import line of a section: its place, the words of its path, its alias, when it has one.
+type Brought = brought_at: Span, brought_words: [String], brought_alias: Maybe String
 
 -- An export line of a section: its place and the words of the path it names.
 type Offered = offered_at: Span, offered_words: [String]
@@ -581,7 +581,7 @@ fn :: registry decls [Builtin] Int Rows => Rows
 -- reaches it; stage 4 finds it by its key, once.
 fn :: registry decl Rows Int Builtin => Rows
       registry decl r k b =  (bi_template b) ->
-        | NameThen ts => registry fn row r k b ((slots of words (list reverse (ident words list (bi_name b))) []) :: (operand holes (list len ts) []))
+        | NameThen ts => registry fn row r k b ((slots of words (ident words (bi_name b)) []) :: (operand holes (list len ts) []))
         | Pieces ps => registry fn row r k b (ps map (p => piece slot p))
         | Unnamed _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
         | OperatorRow _ _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
@@ -627,7 +627,7 @@ fn :: builtin type row Rows String [String] => Rows
       builtin type row r name params =  add decl (r with rows_types = text map put (rows_types r) name (Sym (rows_next r))) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name) (registry form name)) (rows_section r))
 
 fn :: builtin typedef Rows TypeRow => Rows
-      builtin typedef r (TypeRow name params variants) =
+      builtin typedef r (TypeRow name params variants _) =
         t = Sym (rows_next r)
         variants fold (q v => builtin variant q t v) (builtin type row r name params)
 
@@ -639,7 +639,7 @@ fn :: builtin variant Rows Sym CtorRow => Rows
 
 -- The constructors of an undeclared built-in type, owned by its row (`undeclared ctors`).
 fn :: undeclared ctor Rows TypeRow => Rows
-      undeclared ctor r (TypeRow name _ variants) =  (type of word r name) ->
+      undeclared ctor r (TypeRow name _ variants _) =  (type of word r name) ->
         | Some t => variants fold (q v => builtin variant q t v) r
         | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type '{name}'")
 

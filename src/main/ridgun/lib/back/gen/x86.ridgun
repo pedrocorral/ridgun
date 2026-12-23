@@ -19,10 +19,12 @@ module :: x86
 
 import common.compose
 import common.map
+import common.names
 import common.graph
 import common.builtins
 import common.target
 import common.repr
+import common.extremes
 import middle.lower.mir
 import back.lir.lir
 import back.lir.homes
@@ -305,16 +307,8 @@ fn :: element placed Frame MElem LAddr LOperand => [X86Ins] X86At
         found, r = word read fr (rcx) i
         (at, i) ->
           | (AtWord b off, Imm v) and is held sized (off + v * (element bytes el)) => (before, AtWord b (off + v * (element bytes el)))
-          | (AtWord b off, _) => (before :: found, AtPlace b r (elem shift el) off)
-          | otherwise => (before :: found :: [LeaFrom (rax) at], AtPlace (rax) r (elem shift el) 0)
-
--- How far an index is shifted for the bytes of an element, which are one, two, four or eight.
-fn :: elem shift MElem => Int
-      elem shift el =  (element bytes el) ->
-        | 1 => 0
-        | 2 => 1
-        | 4 => 2
-        | otherwise => 3
+          | (AtWord b off, _) => (before :: found, AtPlace b r (width rank (element bytes el)) off)
+          | otherwise => (before :: found :: [LeaFrom (rax) at], AtPlace (rax) r (width rank (element bytes el)) 0)
 
 -- A Real into register x of Reals; one in a register of Reals or in memory as a place, else in `spare`.
 fn :: real into Frame Int LOperand => [X86Ins]
@@ -385,8 +379,8 @@ fn :: set code Frame Int LExpr => [X86Ins]
           | LoadElem el a i _ =>
             before, p = element placed fr el a i
             before :: (loaded fr k d p (element bytes el) (elem signed el))
-          | Scalar o ElemReal a b => real set fr k d o a b
-          | Scalar _ _ _ _ => [Trap]
+          | OnReals r a b => real set fr k d r a b
+          | Scalar _ _ _ _ _ => [Trap]
           | RecordHere => [LoadRecord d] :: (home given fr k d)
           | KindsOf g w =>
             before, p = address placed fr (rax) (LAddr g (code kinds offset w))
@@ -539,40 +533,27 @@ fn :: condition said Int Bool => Int
       condition said cc True =  cc
       condition said cc False =  cc xor 1
 
--- The rows of the table of scalar operations the encoder has (common/target: those of Reals), by
--- SSE2. A comparison is False when either Real is not a number: `==` needs equal and ordered, `!=`
--- either; `>` and `>=` are "above" and "above or equal", which no unordered pair is, and `<`, `<=`
--- are those with the operands the other way round. No other row reaches here: back/lir/expansion wrote
--- them as words.
-type RealWay = InReal Int | InOrder Int | InTurned Int | InTwo Int Int Int | NoReal
+-- The operations on Reals, by SSE2. A comparison is False when either Real is not a number: `==` needs
+-- equal and ordered, `!=` either; `>` and `>=` are "above" and "above or equal", which no unordered
+-- pair is, and `<`, `<=` are those with the operands the other way round. The operations on whole
+-- numbers of a width never reach here: back/lir/expansion wrote them as words.
+type RealWay = InReal Int | InOrder Int | InTurned Int | InTwo Int Int Int
 
-fn :: real way ScalarOp => RealWay
-      real way o =  o ->
-        | SAdd => InReal 0x58
-        | SSub => InReal 0x5C
-        | SMul => InReal 0x59
-        | SDiv => InReal 0x5E
-        | SOrder OrderEq => InTwo 4 11 4
-        | SOrder OrderNe => InTwo 5 10 1
-        | SOrder OrderGt => InOrder 7
-        | SOrder OrderGe => InOrder 3
-        | SOrder OrderLt => InTurned 7
-        | SOrder OrderLe => InTurned 3
-        | SRem => NoReal
-        | SAnd => NoReal
-        | SOr => NoReal
-        | SXor => NoReal
-        | SNot => NoReal
-        | SShl => NoReal
-        | SShr => NoReal
-        | SRotl => NoReal
-        | SRotr => NoReal
-        | SMulHi => NoReal
-        | SClMul => NoReal
-        | SClMulHi => NoReal
+fn :: real way RealRow => RealWay
+      real way r =  r ->
+        | RealAdd => InReal 0x58
+        | RealSub => InReal 0x5C
+        | RealMul => InReal 0x59
+        | RealDiv => InReal 0x5E
+        | RealOrder OrderEq => InTwo 4 11 4
+        | RealOrder OrderNe => InTwo 5 10 1
+        | RealOrder OrderGt => InOrder 7
+        | RealOrder OrderGe => InOrder 3
+        | RealOrder OrderLt => InTurned 7
+        | RealOrder OrderLe => InTurned 3
 
-fn :: real set Frame Int Int ScalarOp LOperand LOperand => [X86Ins]
-      real set fr k d o a b =  (real way o) ->
+fn :: real set Frame Int Int RealRow LOperand LOperand => [X86Ins]
+      real set fr k d r a b =  (real way r) ->
         | InReal n => (real register fr k a b) ->
           | Some x =>
             before, p = real placed fr 1 b
@@ -581,7 +562,6 @@ fn :: real set Frame Int Int ScalarOp LOperand LOperand => [X86Ins]
         | InOrder cc => (reals compared fr a b) :: [SetCond cc d] :: (home given fr k d)
         | InTurned cc => (reals compared fr b a) :: [SetCond cc d] :: (home given fr k d)
         | InTwo one two joined => (reals compared fr a b) :: [SetCond one (rax), SetCond two (rcx), Alu joined (rax) (InR (rcx))] :: (home given fr k (rax))
-        | NoReal => [Trap]
 
 -- The register of Reals an operation works in: that of the slot, unless the second operand lies there
 -- and the first does not; else xmm0, as for a slot whose home is no register of Reals. A slot with no
@@ -743,7 +723,7 @@ fn :: jump code Frame Callee [LOperand] => [X86Ins]
         k = stack args (fr_params fr)
         m = stack args n
         dest = 8 + (stack area k) - (stack area m)
-        top = lower of (0 - (frame bytes fr) - 16) dest
+        top = lesser of (0 - (frame bytes fr) - 16) dest
         low = top - 8 * (n + 2)
         written = (with places xs) fold (acc ix => acc :: (memory given fr (AtWord (rbp) (low + 8 * (place index ix))) 8 (rax) (place item ix))) []
         reach = moves code fr (code asked fr c (r10))
@@ -776,7 +756,7 @@ fn :: start code LinkName => [X86Ins]
 -- name of each function and of each entry of the pool. What the assembler could not write is said.
 fn :: native program object Entries Words LinkName => ObjectRead
       native program object t ws m =
-        fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), lfn_kinds f, function assembled t (housed ByEncoder f)))) :: [("rg_program_main", [], assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
+        fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), lfn_kinds f, function assembled t (housed ByEncoder f)))) :: [(start symbol, [], assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
         made = fns fold (acc nf => code appended acc nf) (CodeMade [] 0 [] [] [])
         held = (pool data ws) fold (acc d => data appended acc d) (CodeMade [] 0 [] [] [])
         secs = [ObjSection CodeSec (1 shl code line bits) (bytes of list (list concat (cm_chunks made))), ObjSection DataSec 8 (bytes of list (list concat (cm_chunks held)))]
@@ -823,7 +803,7 @@ fn :: data appended CodeMade LinkData => CodeMade
         gap = (int range (cm_len cm) here []) map (_ => 0)
         words = (ld_words d) fold (acc w => acc :: (word bytes of w)) []
         refs = (with places (ld_words d)) fold (acc iw => acc :: (word ref of (here + 8 * (place index iw)) (place item iw))) []
-        chars = (int range 0 (str len (ld_bytes d)) []) map (i => str char at (ld_bytes d) i)
+        chars = text bytes (ld_bytes d)
         body = words :: chars
         CodeMade ((cm_chunks cm) :: [gap, body]) (here + (list len body)) ((cm_names cm) :: [(here, ld_name d)]) ((cm_refs cm) :: refs) (cm_faults cm)
 

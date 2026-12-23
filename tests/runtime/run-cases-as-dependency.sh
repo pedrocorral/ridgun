@@ -121,7 +121,7 @@ for g in "$@"; do
     { echo "import caselib"; echo; cat "$w/main.txt"; } > "$w/main.ridgun"
     # the lines after `-- expect-output:` up to the first that is no line of output (`--   text` or `--`)
     awk 'on && !/^--(   |$)/ { exit } on { print } /^-- expect-output:/ { on = 1 }' "$src" | sed -e 's/^--   //' -e 's/^--$//' > "$w/want"
-    log=$logs/$(echo "$name" | tr '/' '_').log
+    log=$logs/$(printf '%s\n' "$name" | tr '/' '_').log
     if ! (cd "$w" && timeout 120 "$ridgunc" build main.ridgun -o prog $tflag --quiet > build.log 2>&1); then
       failed=$((failed + 1))
       echo "FAIL  $name: does not build as a dependency"

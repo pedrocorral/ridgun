@@ -31,15 +31,20 @@ if need gjs scanner; then
     if diff -u "tests/editors/expected/$n.txt" "$t/$n.txt"; then ok "classes of $n"; else fail "classes of $n"; fi
   done
 
-  # the names of the compiler: one list in the compiler, copied in both scanners
-  # the rows of the built-in functions: the families `builtin fn rows` joins
-  fams=$(sed -n 's/^      builtin fn rows =  //p' src/main/ridgun/lib/common/builtins.ridgun | sed 's/ :: /|/g')
-  [ -n "$fams" ] && grep -E "^      ($fams) =" src/main/ridgun/lib/common/builtins.ridgun |
-    grep -o 'Builtin "[a-z_0-9]*"' | cut -d'"' -f2 | sort -u > "$t/compiler.lst"
+  # the names of the compiler: one list in the compiler (every row `Builtin "name"` of the registry whose
+  # name is a word), copied in both scanners. Neither side has a name the other lacks, but the words of a
+  # form of the language that no row holds alone.
+  forms="agent_of receive send to try_receive"
+  grep -o 'Builtin "[a-z_0-9]*"' src/main/ridgun/lib/common/builtins.ridgun | cut -d'"' -f2 | sort -u > "$t/compiler.lst"
   [ "$(wc -l < "$t/compiler.lst")" -gt 100 ] || fail "builtins: the list of the compiler was not found"
   for f in editors/vscode/ridgun-scan.js editors/emacs/ridgun-scan.el; do
-    missing=$(while read -r b; do grep -Eq "(^|[ '\"])$b([ '\"]|$)" "$f" || printf '%s ' "$b"; done < "$t/compiler.lst")
-    if [ -z "$missing" ]; then ok "builtins of $f"; else fail "builtins of $f lack: $missing"; fi
+    awk '/BUILTINS = |ridgun-scan--builtins$/ { on = 1 } on { print } on && /agent_of/ { exit }' "$f" |
+      sed 's,//.*,,; s/^.*BUILTINS = //; s/(defconst [^ ]*//; s/(split-string//; s/(concat//; s/\.split.*//' |
+      grep -o '[a-z_0-9]*' | sort -u > "$t/editor.lst"
+    printf '%s\n' $forms | sort -u - "$t/compiler.lst" > "$t/wanted.lst"
+    lack=$(comm -13 "$t/editor.lst" "$t/wanted.lst" | tr '\n' ' ')
+    more=$(comm -23 "$t/editor.lst" "$t/wanted.lst" | tr '\n' ' ')
+    if [ -z "$lack$more" ]; then ok "builtins of $f"; else fail "builtins of $f lack: $lack; have, and the compiler has not: $more"; fi
   done
 fi
 

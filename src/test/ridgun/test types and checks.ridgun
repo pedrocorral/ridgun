@@ -94,18 +94,10 @@ fn :: lines [String] => String
 fn :: case text String => String
       case text name =  read file "tests/cases/{name}.ridgun"
 
--- An error, a stop of the build or an internal error; a warning is none.
-fn :: grave Diag => Bool
-      grave d =  (diag_severity d) ->
-        | Error _ => True
-        | Breaks => True
-        | Warning => False
-        | Internal _ => True
-
 fn :: said of (Out String) => [String]
-      said of o =  ((diags o) filter (d => grave d)) map (d => diag_text d)
+      said of o =  (diags o) map (d => diag_text d)
 
--- Stage k of src says nothing grave.
+-- Stage k of src says nothing.
 fn :: clean String String String => Int
       clean k src what =  check (said of (stage of k src) == []) "{what}: stage {k} said {str join (said of (stage of k src)) " | "}"
 
@@ -113,7 +105,7 @@ fn :: clean String String String => Int
 fn :: shows String String String String => Int
       shows k src piece what =  check (str contains (value (stage of k src)) piece) "{what}: stage {k} does not print '{piece}'"
 
--- Stage k of src says a grave diagnostic whose text holds piece.
+-- Stage k of src says a diagnostic whose text holds piece.
 fn :: refuses String String String String => Int
       refuses k src piece what =  check (list any (said of (stage of k src)) (t => str contains t piece)) "{what}: stage {k} does not say '{piece}'"
 
@@ -371,8 +363,8 @@ fn :: main => ()
         written = lines ["fn :: f Int => Int", "      f n =  n", "", "fn :: f Int => Int", "      f n =  n + 1", "", "fn :: main => ()", "      main =  echo (f 1)"]
         e160 = check ((list len (said of (stage of "6" written))) == 1) "a declaration written again and refused is said once, and its clauses are no part of the function (`duplicates said`): {str join (said of (stage of "6" written)) " | "}"
         e157 = clean "6s" pairs "strict: a tuple beside another result is a value of its own (result diags)"
-        shapes = Catalog (key map put (key map put MapEmpty 1 [(12, CtorParts 0), (11, CtorParts 2)]) 2 [(22, CtorHolds (TCon (Sym 1) [])), (21, CtorHolds whole int)]) (key map put (key map put (key map put (key map put MapEmpty 11 (CtorParts 2)) 12 (CtorParts 0)) 21 (CtorHolds whole int)) 22 (CtorHolds (TCon (Sym 1) []))) Nothing MapEmpty
-        e161 = check ((leaves shapes 2) == [(Sym 21, 1), (Sym 11, 2), (Sym 12, 0)]) "the heads of a union: a member that is no union of its own is one head of one part, and the constructors of the type another member holds, each with its number of parts (variant met)"
+        shapes = catalog made (key map put (key map put MapEmpty 1 [(12, CtorParts 0), (11, CtorParts 2)]) 2 [(22, CtorHolds (TCon (Sym 1) [])), (21, CtorHolds whole int)]) Nothing MapEmpty
+        e161 = check ((leaves shapes 2) == [(Sym 21, 1), (Sym 11, 2), (Sym 12, 0)]) "the heads of a union: a member that is no union of its own is one head of one part, and the constructors of the type another member holds, each with its number of parts (variant heads)"
         e162 = check ((holds members shapes (TCon (Sym 2) [])) and not (holds members shapes (TCon (Sym 1) [])) and (held in member shapes 21) == (Some whole int) and (held in member shapes 11) == Nothing and (held in member shapes 99) == Nothing) "what a constructor is, is said by its one entry: the type a member holds, none for one of parts (held in member)"
         loose = TExpr no span 9 whole int (TELocal (Local 3))
         e163 = check ((list len (untyped local empty fn loose)) == 1 and (untyped local (empty fn with tfn_local_types = key map put MapEmpty 3 whole int) loose) == []) "a local read that the function gives no type is an internal error of T, and one with a type is none (untyped local)"
@@ -393,6 +385,22 @@ fn :: main => ()
         lowers = lowered to twowaits (OfAlone 2) whole int
         e171 = check (list len (first of pair (take woken lowers)) == 1 and (find lowers (TMeta (OfAlone 2))) == whole int) "a type that comes down wakes what reads it (`lowered to`)"
         e172 = check (list len (first of pair (take woken (lowered to twowaits (OfAlone 3) whole int))) == 0) "what does not read a type is not asked again when it comes down"
-        fails = e170 + e171 + e172 + e164 + e165 + e166 + e167 + e168 + e169 + e163 + e162 + e161 + e160 + e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
+        asks = ["", "idem :: once Outer => Int", "      once o =  ou_n o", "", "fn :: main => ()", "      main =  echo 1"]
+        inwards = ["type Outer = ou_in: Middle, ou_n: Int", "type Middle = md_in: [Inner], md_n: Int"]
+        e173 = refuses "6" (lines (inwards :: ["type Inner = mut in_n: Int"] :: asks)) "cannot take or give a value with a mut field" "a mut field two types down is held by the outer type, written before the one it holds (kinds held)"
+        e174 = refuses "6" (lines (["type Inner = mut in_n: Int"] :: (list reverse inwards) :: asks)) "cannot take or give a value with a mut field" "and written after it"
+        e175 = clean "6" (lines (inwards :: ["type Inner = in_n: Int"] :: asks)) "a type that holds others with no mut field holds none"
+        e176 = refuses "6" (lines (inwards :: ["type Inner = in_n: (Int => Int)"] :: asks)) "cannot be compared by value" "a function two types down cannot be compared (textless types)"
+        around = ["type Outer = Bud Cell | Fork Outer Outer", "", "idem :: once Outer => Int", "      once (Bud _) =  1", "      once (Fork a b) =  (once a) + (once b)", "", "fn :: main => ()", "      main =  echo 1"]
+        e177 = refuses "6" (lines (["type Cell = mut ce_n: Int"] :: around)) "cannot take or give a value with a mut field" "a type that holds itself holds what its other parts hold"
+        e178 = clean "6" (lines (["type Cell = ce_n: Int"] :: around)) "and nothing when they hold nothing"
+        tier = (k => ["type U{int to str k} = U{int to str (k - 1)} | V{int to str (k - 1)}", "type V{int to str k} = U{int to str (k - 1)} | V{int to str (k - 1)}"])
+        fruit = ["type Fig = Fig Int", "type Kiwi = Kiwi Int", "type U0 = Fig | Kiwi", "type V0 = Fig | Kiwi"] :: (flat ((int range 1 41 []) map (k => tier k)))
+        e179 = clean "6" (lines (fruit :: ["fn :: told U40 => Int", "      told (Fig x) =  x", "      told (Kiwi x) =  x + 1", "", "fn :: main => ()", "      main =  echo (told (Fig 1))"])) "forty levels of two unions, each of the two below: 2 to the 40 ways lead down, and each union is entered once (union rounds, heads entered, way sought)"
+        e180 = refuses "6" (lines (fruit :: ["fn :: told U40 => Int", "      told (Fig x) =  x", "", "fn :: main => ()", "      main =  echo (told (Fig 1))"])) "Kiwi" "and the constructor no clause takes is said"
+        ring = ["type Outer = Ping | Fig", "type Fig = Fig Int", "type Ping = Pong", "type Pong = Ping", "", "fn :: main => ()", "      main =  echo 1"]
+        e181 = refuses "6" (lines ring) "the union 'Ping' holds itself through its members: Ping, Pong, Ping" "a way round reached from a union out of it is said at the first union of the way (round put)"
+        e182 = check (not (list any (said of (stage of "6" (lines ring))) (t => str contains t "union 'Outer' holds itself"))) "and not at the union that leads to it"
+        fails = e179 + e180 + e181 + e182 + e170 + e171 + e172 + e173 + e174 + e175 + e176 + e177 + e178 + e164 + e165 + e166 + e167 + e168 + e169 + e163 + e162 + e161 + e160 + e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
         | fails == 0 => echo "[PASS] test types and checks"
         | otherwise => echo "[FAIL] test types and checks: {fails}"

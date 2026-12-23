@@ -33,7 +33,11 @@ import front.check.unify
 -- a tensor (`elements listed`);
 -- the members of each union, by the union; the types some member holds; how each map of the
 -- registry maps (`kn_maps`); what it says where two built-in types meet.
-type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int [Int], kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_sized_by: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping, kn_notes: [MetNote]
+type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int UnionMembers, kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_sized_by: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping, kn_notes: [MetNote]
+
+-- The members of a union: the one that holds each type, by the number of the type; those that hold a
+-- union; and all of them, in the order they are declared.
+type UnionMembers = um_held: KeyMap Int Int, um_unions: [Int], um_all: [Int]
 
 -- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
 type Want = Returned Type | Wanted Type | Free
@@ -476,7 +480,7 @@ fn :: one call wants [NExpr] [Candidate] => [Want]
         | otherwise => args map (_ => Free)
 
 -- The candidates of a call of one signature, the only one that hands its parameters down: a call of
--- several has its candidates made once, where its constraint is stated. An agent form has none: its
+-- several has its candidates made once, where its constraint is first met. An agent form has none: its
 -- rule reads its operands.
 fn :: callee cands Known NExpr Callee [NExpr] => [Candidate]
       callee cands kn n c args =  (maker of kn c) ->
@@ -590,7 +594,7 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr
         (nx_is n) ->
           | NLit l => literal equations kn p me l
           | NVar _ => []
-          | NRef c => [ChooseRef p (candidates kn (nx_id n) 0 0 c) me]
+          | NRef c => [ChooseOf p (Offer c (nx_id n) 0 AskedName) [] [] me]
           | NCall c args => call equations kn lr n c args
           | NApply f args => [Apply p (node type f) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) me]
           | NLambda _ b => [Eq p me (TFun (tops map (x => numbered type (nx_id n) x)) (node type b)) AsApplied]
@@ -623,9 +627,8 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr
 fn :: scope equations Known NExpr ScopeKind NExpr => [Constraint]
       scope equations kn n sk b =  ((kn_wraps kn) filter (kw => wraps kind kw == sk)) ->
         | ((_, held, over):_) =>
-          kept = candidates kn (nx_id n) 1 1 held
-          lost = candidates kn (nx_id n) 2 0 over
-          [Choose (Within (nx_id n) 1 0) kept [At (nx_id b) 0] [node type b] (node type n) (one or many kept), Choose (Within (nx_id n) 2 0) lost [] [] (node type n) (one or many lost)]
+          kept = ChooseOf (Within (nx_id n) 1 0) (Offer held (nx_id n) 1 AskedCall) [At (nx_id b) 0] [node type b] (node type n)
+          [kept, ChooseOf (Within (nx_id n) 2 0) (Offer over (nx_id n) 2 AskedCall) [] [] (node type n)]
         | [] => []
 
 fn :: wraps kind (ScopeKind, Callee, Callee) => ScopeKind
@@ -648,10 +651,10 @@ fn :: literal equations Known Meta Type Literal => [Constraint]
 -- A call of a map that has its collection, its function and what it folds from among its operands: it
 -- waits on whether the collection is a tensor. Nothing for any other call, which is a choice of its
 -- declarations.
-fn :: map asked Known NExpr Callee [Candidate] [NExpr] => Maybe Constraint
-      map asked kn n c cands args =  (map of kn c) ->
+fn :: map asked Known NExpr Callee [NExpr] => Maybe Constraint
+      map asked kn n c args =  (map of kn c) ->
         | Some (s, mp) => (list at args (mapping_over mp), list at args (mapping_fn mp), map makes (mapping_gives mp) args) ->
-          | (Some over, Some f, Some made) => Some (OnTensor (At (nx_id n) 0) [node type over] (ForkMap (MapForm s cands (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n) made (At (nx_id over) 0) (mapping_fn mp) (node type f) (marks of over) (whole of over) (TMeta (Within (nx_id n) 2 0)))))
+          | (Some over, Some f, Some made) => Some (OnTensor (At (nx_id n) 0) [node type over] (ForkMap (MapForm s (candidates kn (nx_id n) 0 (list len args) c) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n) made (At (nx_id over) 0) (mapping_fn mp) (node type f) (marks of over) (whole of over) (TMeta (Within (nx_id n) 2 0)))))
           | otherwise => Nothing
         | Nothing => Nothing
 
@@ -669,13 +672,14 @@ fn :: call equations Known (KeyMap Int [LetterReads]) NExpr Callee [NExpr] => [C
         | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
         | Nothing =>
           reads = operation reads kn lr n c
-          cands = operation shapes (reads != []) n (candidates kn (nx_id n) 0 (list len args) c)
-          p = At (nx_id n) 0
-          argps = args map (a => At (nx_id a) 0)
-          types = args map (a => node type a)
-          (map asked kn n c cands args) ->
+          wanted = Offer c (nx_id n) 0 (call asks reads)
+          (map asked kn n c args) ->
             | Some e => [e]
-            | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (operation sized n reads)
+            | Nothing => [ChooseOf (At (nx_id n) 0) wanted (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (operation sized n reads)
+
+fn :: call asks [LetterReads] => Asking
+      call asks [] =  AskedCall
+      call asks _ =  AskedOnElements
 
 -- The reads at letters an operation on elements takes (`letter reads`); none of any other call.
 fn :: operation reads Known (KeyMap Int [LetterReads]) NExpr Callee => [LetterReads]
@@ -691,16 +695,25 @@ fn :: reads taken LetterReads => [LetterReads]
 fn :: is scalar Known Callee => Bool
       is scalar kn c =  list any (callee syms of c) (s => (scalar of (kn_rows kn) s) != Nothing)
 
+-- An offer read, when it is first met: the choice of its candidates, written for its place. The offers of a
+-- function are met one after the other, each narrowed to the one that fits as soon as its operands tell, so
+-- few are written at once.
 -- An operation on elements read at letters gives a tensor of the shape of its operands, which its row
 -- does not hold: the shape is an unknown of the node (`RankMeta`, one for all its rows), told by
 -- `OnLetters`.
-fn :: operation shapes Bool NExpr [Candidate] => [Candidate]
-      operation shapes False _ cs =  cs
-      operation shapes True n cs =  cs map (c => c with cand_result = shape told n (cand_result c))
+fn :: offer opened Known Meta Offer [Meta] [Type] Type => Constraint
+      offer opened kn p o argps args res =
+        n = of_node o
+        made = candidates kn n (of_place o) (list len args) (of_callee o)
+        (of_asks o) ->
+          | AskedCall => Choose p made argps args res (one or many made)
+          | AskedOnElements => Choose p (made map (c => c with cand_result = shape told n (cand_result c))) argps args res (one or many made)
+          | AskedPattern => Choose p made argps args res FitPattern
+          | AskedName => ChooseRef p made res
 
-fn :: shape told NExpr Type => Type
+fn :: shape told Int Type => Type
       shape told n t =  t ->
-        | TTensor s e AnyRank => TTensor s e (RankMeta (Within (nx_id n) 3 0))
+        | TTensor s e AnyRank => TTensor s e (RankMeta (Within n 3 0))
         | otherwise => t
 
 fn :: operation sized NExpr [LetterReads] => [Constraint]
@@ -1094,7 +1107,7 @@ fn :: pat equations Known Int (Int, NPat) Bool => [Constraint]
           | PLit (LitRaw _) => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
           | PLit (LitChar _) => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
           | PLit (LitText _) => [Member p (kn_string kn) me AtOperand AsPattern]
-          | PCtor c ps => [Choose p (candidates kn n k (list len ps) c) (parts map (x => numbered place n x)) (parts map (x => numbered type n x)) me FitPattern]
+          | PCtor c ps => [ChooseOf p (Offer c n k AskedPattern) (parts map (x => numbered place n x)) (parts map (x => numbered type n x)) me]
           | PTuple _ => [Eq p me (TTuple (parts map (x => numbered type n x))) AsPattern]
           | PCons _ _ => cons equations kn p me (parts map (x => numbered type n x))
           | PEmpty => [Eq p me (TCon (kn_list kn) [TMeta (Within n k 0)]) AsPattern]

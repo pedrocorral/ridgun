@@ -154,14 +154,14 @@ fn :: optimised out FrontLine Facts [Diag] => Out String
 
 -- The dumps of the stages after the front and stage 6 (7 and on) run their stage on a program
 -- those take, and give the diagnostics before it; a program they refuse gives its diagnostics and
--- no text, where the build stops (`stops build`), so the lowering never reads a node stage 5 could
+-- no text, where the build stops, so the lowering never reads a node stage 5 could
 -- not type. One combinator: the five dumps differ only in their stage (law 4).
 fn :: past front RgWorld String String (FrontLine Facts [Diag] => Out String) => Dumped
       past front w path src stage =
         tl = front line w path src
         said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
         prior = (fl_diags tl) :: (diags said)
-        | list any prior (d => stops build d) => Dumped 0 (front sources tl) (faults prior "")
+        | prior != [] => Dumped 0 (front sources tl) (faults prior "")
         | otherwise => Dumped 0 (front sources tl) (stage tl (value said) prior)
 
 -- Stage 9: L, the words of every function as layout gives them for the target a build takes when
@@ -173,7 +173,7 @@ fn :: laid out FrontLine Facts [Diag] => Out String
       laid out tl facts prior =
         p = optimised line (linux x86) tl facts
         named = (x => row name (fl_rows tl) x)
-        ws = laid line tl p
+        ws = laid line (line kept tl) p
         faults (prior :: (optimised faults p named (x => decl place (fl_rows tl) x)) :: (laid faults (fl_rows tl) (fl_signed tl) ws named (x => decl place (fl_rows tl) x))) (laid text (fl_rows tl) (fl_signed tl) ws named)
 
 -- The table of the entries of the runtime, one line for each (the build of the runtime checks that it
@@ -205,19 +205,20 @@ fn :: ir dump RgWorld String String => Dumped
 
 fn :: ir out FrontLine Facts [Diag] => Out String
       ir out tl facts prior =
-        wl = words line (linux x86) tl facts
+        wl = words line (linux x86) (line kept tl) (entry lowered tl facts)
         md = ir module wl
         faults (prior :: (wl_faults wl) :: ((module faults md) map (f => ice "llvm" (Span (File 0) 0 0) f))) (module text md)
 
 fn :: ir module WordsLine => LlModule
       ir module wl =
         ws = wl_words wl
-        main held (ll module (wl_entries wl) (linux x86) ws (call widths (linux x86) (words_fns ws)) (words_fns ws) (pool data ws)) (wl_main wl)
+        wh = whole told (wl_entries wl) (linux x86) ws
+        main held wh (ll module wh (words_fns ws) (pool data ws)) (wl_main wl)
 
 -- The one module of the dump, with the start when the program has a `main` (a library has none).
-fn :: main held LlModule (Maybe LinkName) => LlModule
-      main held md (Some m) =  start held md m (llm_chosen md)
-      main held md Nothing =  md
+fn :: main held LlWhole LlModule (Maybe LinkName) => LlModule
+      main held wh md (Some m) =  start held wh md m (llm_chosen md)
+      main held _ md Nothing =  md
 
 -- Stage 10 by the encoder: the instructions of each function.
 fn :: encoder dump RgWorld String String => Dumped
@@ -225,6 +226,6 @@ fn :: encoder dump RgWorld String String => Dumped
 
 fn :: encoder out FrontLine Facts [Diag] => Out String
       encoder out tl facts prior =
-        wl = words line (linux x86 encoder) tl facts
+        wl = words line (linux x86 encoder) (line kept tl) (entry lowered tl facts)
         faults (prior :: (wl_faults wl)) (native text (wl_entries wl) (wl_words wl))
 

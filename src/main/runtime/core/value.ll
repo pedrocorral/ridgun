@@ -505,15 +505,6 @@ done:
   ret void
 }
 
-; 1 when the block o is held by one holder only (a block of the pool never is).
-define i1 @rg_one_holder(i64 %o) {
-  %a = sub i64 %o, 8
-  %p = inttoptr i64 %a to ptr
-  %c = load atomic i64, ptr %p monotonic, align 8
-  %one = icmp eq i64 %c, 1
-  ret i1 %one
-}
-
 ; The number of parts of a tuple, a constructor or a function value: the bits of its header from
 ; parts_shift to mutable_shift.
 define i64 @rg_parts_n(i64 %o) {
@@ -888,15 +879,6 @@ define i64 @rg_llen(i64 %o) alwaysinline {
   %s = call i64 @rg_w2(i64 %o)
   %l = sub i64 %n, %s
   ret i64 %l
-}
-
-; Element i of a tuple or of the fields of an ADT (the vector in w1 or w2).
-define i64 @rg_vec_item(i64 %h, i64 %i) alwaysinline {
-  %d = call i64 @rg_vdata(i64 %h)
-  %off = shl i64 %i, 3
-  %a = add i64 %d, %off
-  %v = call i64 @rg_ld(i64 %a)
-  ret i64 %v
 }
 
 ; ── Reals ────────────────────────────────────────────────────

@@ -53,7 +53,7 @@ type Round = ro_sets: KeyMap Int Bool, ro_out: [LStmt]
 fn :: words settled LFn => LFn
       words settled f =
         known, after = stmts settled (Settling MapEmpty MapEmpty (lfn_slots f) Nothing) (lfn_body f) []
-        (f with lfn_body = needless dropped known) with lfn_slots = sg_next after
+        (f with lfn_body = needless dropped (lfn_params f) known) with lfn_slots = sg_next after
 
 -- ── The walk ──
 -- Statements by what is known before them. The arm an `If` surely takes stands in its place, and is
@@ -268,7 +268,8 @@ fn :: expr worth Settling LExpr => Given
           | AskedLeft d x y => GivenNew (Some (Extent 0 1)) (MadeTruth d x y)
         | LoadElem el _ _ _ => GivenNew (element extent el) MadeUntold
         | Load _ _ => GivenNew Nothing MadeUntold
-        | Scalar _ _ _ _ => GivenNew Nothing MadeUntold
+        | Scalar _ _ _ _ _ => GivenNew Nothing MadeUntold
+        | OnReals _ _ _ => GivenNew Nothing MadeUntold
         | RecordHere => GivenNew Nothing MadeUntold
         | KindsOf _ _ => GivenNew Nothing MadeUntold
         | FrameBlock _ => GivenNew Nothing MadeUntold
@@ -287,7 +288,8 @@ fn :: expr settled Settling LExpr => LExpr
         | LoadElem el a i r =>
           at, j = element settled st el a i
           LoadElem el at j r
-        | Scalar o el a b => Scalar o el (operand settled st a) (operand settled st b)
+        | Scalar o n s a b => Scalar o n s (operand settled st a) (operand settled st b)
+        | OnReals r a b => OnReals r (operand settled st a) (operand settled st b)
         | KindsOf a w => KindsOf (slot settled st a) w
         | RecordHere => e
         | FrameBlock _ => e
@@ -516,47 +518,93 @@ fn :: sure of Bool Bool => Maybe Bool
       sure of False False =  Nothing
 
 -- ── What no statement needs ──
--- What the walk that names each value set knows: the value each slot holds, by a number of its own; the
--- next number; the values each is made of; those read by a statement that does more than set a slot; the
--- slots set since the statements around the point began, each with its value; and the value of each set an
--- expression alone gives, the last first.
-type ValueWalk = vw_now: KeyMap Int Int, vw_next: Int, vw_made: KeyMap Int [Int], vw_asked: [Int], vw_set: [(Int, Int)], vw_given: [Int]
+-- Which slots cross the end of a statement that holds others. The statements stand at points, each before
+-- those inside it, as a walk of the tree meets them. A slot is named from its first point to its last; one
+-- set inside a statement and named only there holds nothing anybody reads after it, nor from one round of a
+-- `Repeat` to the next, since every path of L sets a slot before it reads it (the verifier, back/lir/lir);
+-- a parameter is set at the entry, point 0. So most slots of a function cross no end, and a slot set under n
+-- statements is met again only at the ends it crosses, never at the n.
+type SlotCross = cr_point: Int, cr_sets: [Int], cr_out: KeyMap Int [Int]
+
+fn :: slots crossing Int [LStmt] => KeyMap Int [Int]
+      slots crossing n ss =
+        given = (int range 0 n []) fold (acc k => named at point acc 0 k) MapEmpty
+        spans = (with places (l sites ss (s => [stmt slots s]))) fold (acc iks => (place item iks) fold (a k => named at point a (1 + (place index iks)) k) acc) given
+        cr_out (list crossed spans (SlotCross 0 [] MapEmpty) ss)
+
+-- Slot k named at a point past every one before it.
+fn :: named at point (KeyMap Int (Int, Int)) Int Int => KeyMap Int (Int, Int)
+      named at point spans p k =  (key map find spans k) ->
+        | Some (lo, _) => key map put spans k (lo, p)
+        | Nothing => key map put spans k (p, p)
+
+fn :: list crossed (KeyMap Int (Int, Int)) SlotCross [LStmt] => SlotCross
+      list crossed spans cr ss =  ss fold (acc s => stmt crossed spans acc s) cr
+
+fn :: stmt crossed (KeyMap Int (Int, Int)) SlotCross LStmt => SlotCross
+      stmt crossed spans cr s =
+        p = cr_point cr + 1
+        (l kids s) ->
+          | [] => cr with cr_point = p, cr_sets = (stmt sets s) :: (cr_sets cr)
+          | parts =>
+            inside = parts fold (acc ss => list crossed spans acc ss) (cr with cr_point = p, cr_sets = [])
+            out = (once by (cr_sets inside) (k => k) (k => k)) filter (k => named outside spans p (cr_point inside) k)
+            inside with cr_sets = out :: (cr_sets cr), cr_out = key map put (cr_out inside) p out
+
+-- Whether slot k is named at a point that is not past p and up to q.
+fn :: named outside (KeyMap Int (Int, Int)) Int Int Int => Bool
+      named outside spans p q k =  (key map find spans k) ->
+        | Some (lo, hi) => lo <= p or hi > q
+        | Nothing => False
+
+-- What the walk that names each value set knows: the point it is at and the slots that cross the end of
+-- each statement (`slots crossing`); the value each slot holds, by a number of its own; the next number;
+-- the values each is made of; those read by a statement that does more than set a slot; the slots set
+-- since the statements around the point began that a statement after them may read, each with its value;
+-- and the value of each set an expression alone gives, the last first.
+type ValueWalk = vw_point: Int, vw_out: KeyMap Int [Int], vw_now: KeyMap Int Int, vw_next: Int, vw_made: KeyMap Int [Int], vw_asked: [Int], vw_set: [(Int, Int)], vw_given: [Int]
+
+-- What a statement that holds others needs, once they are walked, of the walk before it: the value each
+-- slot holds, the slots set since the statements around it began, and the slots that cross its end. It is
+-- taken out before they are walked: the lists of the walk grow at their front, in place, while nobody else
+-- has them, and a walk kept whole for after would have each copied at the first value named inside.
+type Outside = ot_now: KeyMap Int Int, ot_set: [(Int, Int)], ot_out: [Int]
 
 -- The statements without the sets whose value nothing needs: a value is needed when a statement that does
 -- something reads it, or when a value that is needed is made of it. So a value that only makes itself
 -- again is not, nor one whose slot is set again before it is read. A choice left with nothing in either
 -- arm goes too.
-fn :: needless dropped [LStmt] => [LStmt]
-      needless dropped ss =
-        named = values named (ValueWalk MapEmpty 0 MapEmpty [] [] []) ss
+fn :: needless dropped Int [LStmt] => [LStmt]
+      needless dropped n ss =
+        named = values named (ValueWalk 0 (slots crossing n ss) MapEmpty 0 MapEmpty [] [] []) ss
         wanted = values needed (vw_made named) (vw_asked named) MapEmpty
         kept, _ = sets kept ss ((list reverse (vw_given named)) map (v => key map has wanted v))
         kept
 
 fn :: values named ValueWalk [LStmt] => ValueWalk
-      values named nm ss =  ss fold (acc s => value named acc s) nm
+      values named nm ss =  ss fold (acc s => value named (acc with vw_point = vw_point acc + 1) s) nm
 
 -- A `Block`, a `Repeat` or an `If` sets a slot on some of the paths through it: after it, and from the
--- start of a `Repeat`, the slot holds a value made of the one before it and of each one set inside.
+-- start of a `Repeat`, a slot that crosses its end holds a value made of the one before it and of each one
+-- set inside.
 fn :: value named ValueWalk LStmt => ValueWalk
       value named nm s =  s ->
         | Set k e and only gives e =>
-          after = value numbered nm k (values here nm (expr slots e))
-          after with vw_given = [vw_next nm] :: (vw_given nm)
+          from = values held (vw_now nm) (expr slots e)
+          value numbered (nm with vw_given = [vw_next nm] :: (vw_given nm)) k from
         | Block _ ss =>
-          inside = values named (nm with vw_set = []) ss
-          met = joins made nm (inside with vw_now = vw_now nm) ((vw_set inside) map (kv => place index kv))
-          joins fed nm met (vw_set inside) met
+          out = outside of nm
+          insides joined out (values named (nm with vw_set = []) ss)
         | If _ yes no =>
-          asked = values asked nm s
-          first = values named (asked with vw_set = []) yes
-          inside = values named (first with vw_now = vw_now nm) no
-          met = joins made nm (inside with vw_now = vw_now nm) ((vw_set inside) map (kv => place index kv))
-          joins fed nm met (vw_set inside) met
+          out = outside of nm
+          first = values named ((values asked nm s) with vw_set = []) yes
+          insides joined out (values named (first with vw_now = ot_now out) no)
         | Repeat _ ss =>
-          met = joins made nm nm (l sites ss (x => stmt sets x))
-          inside = values named (met with vw_set = []) ss
-          joins fed nm met (vw_set inside) inside
+          out = outside of nm
+          begun = joins made out nm
+          met = outside of begun
+          inside = values named (begun with vw_set = []) ss
+          joins fed out met (vw_set inside) inside
         | otherwise => (stmt sets s) fold (acc k => value numbered acc k []) (values asked nm s)
 
 -- Slot k given a new value, made of others.
@@ -566,23 +614,37 @@ fn :: value numbered ValueWalk Int [Int] => ValueWalk
         nm with vw_now = key map put (vw_now nm) k v, vw_next = v + 1, vw_made = key map put (vw_made nm) v from, vw_set = [(k, v)] :: (vw_set nm)
 
 -- The values slots hold; one no statement has set holds what the function was given.
-fn :: values here ValueWalk [Int] => [Int]
-      values here nm ks =  flat (ks map (k => maybe list (key map find (vw_now nm) k)))
+fn :: values held (KeyMap Int Int) [Int] => [Int]
+      values held now ks =  flat (ks map (k => maybe list (key map find now k)))
 
 fn :: values asked ValueWalk LStmt => ValueWalk
-      values asked nm s =  nm with vw_asked = (values here nm (flat ((stmt operands s) map (x => operand slots x)))) :: (vw_asked nm)
+      values asked nm s =
+        read = values held (vw_now nm) (flat ((stmt operands s) map (x => operand slots x)))
+        nm with vw_asked = read :: (vw_asked nm)
 
--- A new value for each slot of ks, once each, made of the one it held at `nm`; they alone are the slots set.
-fn :: joins made ValueWalk ValueWalk [Int] => ValueWalk
-      joins made nm at ks =  (key map pairs (ks fold (acc k => key map put acc k True) MapEmpty)) fold (acc kb => value numbered acc (place index kb) (values here nm [place index kb])) (at with vw_set = [])
+fn :: outside of ValueWalk => Outside
+      outside of nm =  Outside (vw_now nm) (vw_set nm) (key map group (vw_out nm) (vw_point nm))
 
--- The state after statements with the values `met` for the slots they set: each made of those set inside
--- too, and what each slot holds from there on.
-fn :: joins fed ValueWalk ValueWalk [(Int, Int)] ValueWalk => ValueWalk
-      joins fed nm met inside at =  at with vw_now = vw_now met, vw_set = (vw_set met) :: (vw_set nm), vw_made = inside fold (acc kv => join fed acc (vw_now met) kv) (vw_made at)
+-- The walk after a statement whose insides leave it at their end or by a jump, from the walk of those.
+fn :: insides joined Outside ValueWalk => ValueWalk
+      insides joined out inside =
+        made = joins made out inside
+        joins fed out (outside of made) (vw_set inside) made
 
-fn :: join fed (KeyMap Int [Int]) (KeyMap Int Int) (Int, Int) => KeyMap Int [Int]
-      join fed made now (k, v) =  (key map find now k) ->
+-- A new value for each slot that crosses the end of a statement, made of the one it held before it; they
+-- alone are the slots set.
+fn :: joins made Outside ValueWalk => ValueWalk
+      joins made out at =  (ot_out out) fold (acc k => value numbered acc k (values held (ot_now out) [k])) (at with vw_now = ot_now out, vw_set = [])
+
+-- The state after statements with the values `met` for the slots that cross their end: each made of those
+-- set inside too, and what each slot holds from there on.
+fn :: joins fed Outside Outside [(Int, Int)] ValueWalk => ValueWalk
+      joins fed out met inside at =
+        joined = (ot_set met) fold (acc kv => key map put acc (place index kv) (place item kv)) MapEmpty
+        at with vw_now = ot_now met, vw_set = (ot_set met) :: (ot_set out), vw_made = inside fold (acc kv => join fed joined acc kv) (vw_made at)
+
+fn :: join fed (KeyMap Int Int) (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int]
+      join fed joined made (k, v) =  (key map find joined k) ->
         | Some j => key map grouped made j v
         | Nothing => made
 
@@ -606,20 +668,39 @@ fn :: sets kept [LStmt] [Bool] => [LStmt] [Bool]
         (list reverse back, left)
 
 fn :: set kept ([LStmt], [Bool]) LStmt => [LStmt] [Bool]
-      set kept (back, wanted) s =  (s, wanted) ->
-        | (Set _ e, (False:left)) and only gives e => (back, left)
-        | (Set _ e, (_:left)) and only gives e => ([s] :: back, left)
-        | (Block l ss, _) =>
+      set kept (back, wanted) s =  s ->
+        | Set _ e and only gives e => result kept back wanted s
+        | Block l ss =>
           inner, left = sets kept ss wanted
           ([Block l inner] :: back, left)
-        | (Repeat l ss, _) =>
+        | Repeat l ss =>
           inner, left = sets kept ss wanted
           ([Repeat l inner] :: back, left)
-        | (If c yes no, _) =>
+        | If c yes no =>
           first, mid = sets kept yes wanted
           second, left = sets kept no mid
           (choice kept c first second back, left)
-        | otherwise => ([s] :: back, wanted)
+        | Set _ _ => ([s] :: back, wanted)
+        | Store _ _ => ([s] :: back, wanted)
+        | StoreElem _ _ _ _ _ => ([s] :: back, wanted)
+        | StoreLanes _ _ => ([s] :: back, wanted)
+        | CallRt _ _ _ => ([s] :: back, wanted)
+        | CallFn _ _ _ => ([s] :: back, wanted)
+        | CallPtr _ _ _ => ([s] :: back, wanted)
+        | Leave _ => ([s] :: back, wanted)
+        | Again _ => ([s] :: back, wanted)
+        | Return _ => ([s] :: back, wanted)
+        | TailTo _ _ => ([s] :: back, wanted)
+        | TailPtr _ _ => ([s] :: back, wanted)
+        | Trap _ => ([s] :: back, wanted)
+        | Fault _ => ([s] :: back, wanted)
+
+-- A statement that only gives a value, kept when the next answer says so.
+fn :: result kept [LStmt] [Bool] LStmt => [LStmt] [Bool]
+      result kept back wanted s =  wanted ->
+        | (False:left) => (back, left)
+        | (True:left) => ([s] :: back, left)
+        | [] => ([s] :: back, wanted)
 
 fn :: choice kept LCond [LStmt] [LStmt] [LStmt] => [LStmt]
       choice kept _ [] [] back =  back

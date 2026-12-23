@@ -40,6 +40,7 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 | `word token` | lexer.ridgun | 125 | A word: letters, digits and `_`, and a `.` before a letter (`m.name`). |  |
 | `word end` | lexer.ridgun | 128 | The end of a word: letters, digits, `_`, and a `.` followed by a letter. |  |
 | `word parts` | lexer.ridgun | 136 | The words of a word with dots (`front.read.lexer`), in order, without the dots: how S holds the path of an import (1.1.68.44). | `pieces between` at `.`. |
+| `WordClass` | lexer.ridgun | 143 | The class of a word by its spelling, its one home (ASSUMPTIONS A102, A103): a small word begins with a small letter or `_`; a capital word of one letter is a variable, of types where a type stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a type word, the name of a type or of a constructor, never a local. | |
 | `word class` | lexer.ridgun | 145 | The class of a word by its spelling, its one home (`WordClass`): a small word begins with a small letter or `_`; a capital word of one letter is a variable, of types where a type stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a type word, never a local. 3b, 3d and stage 4 read it; none counts letters again. | 1.1.68.100, ASSUMPTIONS A102, A103 |
 | `subscript parts` | lexer.ridgun | 157 | A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter after it, when that word is not empty and does not begin with `_` and every byte after the `_` is a letter of `axis letters` (`a_ij`, `M_ij`; `t_`, `m_` have none). The reading of the bytes of a word stays here, at stage 1a (01 §9: the text surgery of the lexer). | 1.1.68.98, ASSUMPTIONS A100; 1.1.68.150: every letter after the last `_` |
 | `subscript at` | lexer.ridgun | 160 | The word and its letters, given the place of its last `_`. |  |
@@ -92,8 +93,8 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 | `breaks between` | lexer.ridgun | 447 | The number of line breaks between two places of the source (the printer keeps the blank lines). |  |
 | `breaks from` | lexer.ridgun | 450 | The loop of `breaks between`. |  |
 | `starts its line` | lexer.ridgun | 457 | True when the byte at a place is the first of its line (the printer puts a comment that starts its line at column 0). |  |
-| `names a type` | lexer.ridgun | 464 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. | Read from its end; a word has a letter after each point, so there is no other case. |
-| `last part capital` | lexer.ridgun | 467 | The scan of `names a type`, from the last byte back to the first point. |  |
+| `spells a type` | lexer.ridgun | 464 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. | Read from its end; a word has a letter after each point, so there is no other case. |
+| `last part capital` | lexer.ridgun | 467 | The scan of `spells a type`, from the last byte back to the first point. |  |
 | `column of indent` | lexer.ridgun | 475 | The column of a byte of a line whose bytes before it are spaces and tabs: a tab moves to the next multiple of 8. | FR-COMP-041; the layout asks it for the column of a line (ASSUMPTIONS A10). |
 | `has byte` | lexer.ridgun | 482 | Whether the source has a byte at a place and it is the one given: past the end there is none to compare. | Never a number that stands for no byte. |
 | `byte fits` | lexer.ridgun | 486 | Whether the source has a byte at a place and it is of the kind a function tells. | As `has byte`. |
@@ -107,3 +108,4 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 | `is digit` | lexer.ridgun | 513 | A digit. |  |
 | `is letter` | lexer.ridgun | 516 | A small or capital letter or `_`. |  |
 | `is word byte` | lexer.ridgun | 519 | A byte that may go on a word: a letter, `_` or a digit. |  |
+| `word in text` | lexer.ridgun | 523 | The word a text writes from a place on: its bytes up to the first that is none of a word. |

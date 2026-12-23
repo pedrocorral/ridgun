@@ -14,7 +14,6 @@ The locals of stage 4 (10 §3; 1.1.68.73, 08 step 2f, TASK-0191): the words a ro
 | `told among` | 64 | — | 1.1.68.165 |
 | `told put` | 71 | — | 1.1.68.165 |
 | `one known` | 75 | What is known once one of some locals holds what was asked: which, when it is one alone. | 1.1.68.165 |
-| `assumed` | 51 | A choice where the answer for the locals ls is known: with a tensor among them, one that asks of the same local is answered when it is one alone; with none, those locals are asked no more. | 1.1.68.164 |
 | `each answer` | 80 | The answers a choice may give, in the order they are written. | 1.1.68.164 |
 | `answers before` | 83 | — | 1.1.68.164 |
 | `bind local` | 90 | The locals with a word bound at a place (the start of the word that binds it). | 1.1.68.73; 1.1.68.83: keeps the locals bound with `mut`; the place is bound in the block being read; 1.1.68.150: the numbers of the sequences kept |

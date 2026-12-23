@@ -144,6 +144,7 @@ S in a short form without its spans (T1 of 01 §7 for stage 2): the form in whic
 | `kind text` | dump.ridgun | 68 | The word of a kind as the dump writes it, nothing for a signature written without one. |  |
 | `d slots` | dump.ridgun | 88 | The slots of a signature. |  |
 | `d slot` | dump.ridgun | 92 | A word, a mark by its spelling, or a type. |  |
+| `d mark` | dump.ridgun | 101 | A mark by its spelling; by its number where the file gives none. | |
 | `d parts` | dump.ridgun | 99 | The parts of a type, told apart by ` \| `. |  |
 | `d part` | dump.ridgun | 103 | A variant or a field. |  |
 | `colon mark` | dump.ridgun | 108 | `:` when the field writes it. |  |

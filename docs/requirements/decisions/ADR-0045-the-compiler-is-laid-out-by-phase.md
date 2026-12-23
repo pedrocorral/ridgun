@@ -109,3 +109,8 @@ Each file keeps `module :: <its file name>`; an import names the path (`import f
     alone; its place in the line is the check's, and is open for the design owner (FINDINGS E61).
   - Cycles between files of one folder stay (`compiler` ↔ `moves`, `compiler` ↔ `cpuops`): step 0
     asks for none between folders, and step 4 replaces those files.
+- Done in 1.1.68.175 (2026-12-23): the folders are those of `docs/compiler/design/02-architecture.md`, which took the
+  place of the table above (ADR-0047): `common`, `front/read`, `front/meaning`, `front/check`, `middle/lower`,
+  `middle/opt`, `back/runtime`, `back/lir`, `back/gen`, `back/out`, `driver` and `tools`. No folder imports one to its
+  right and no module imports itself through others: `ridgunc lint`, rule S1, asks both in the gate. The files left
+  mixed by steps 1 and 2 (`parser`, `compiler`, `typecheck`, `resolve`, the fused loops) are deleted.

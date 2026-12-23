@@ -279,7 +279,7 @@ fn :: section scope Rows Known (Int, Section) => Out (Int, Scope)
         direct = named fold (acc nb => direct of acc nb) []
         offered = outlook union (direct map (m => outlook of k m))
         put = ([(sym number (section_module sec), TierOwn)] :: (direct map (m => (sym number m, TierDirect))) :: ((builtin modules r) map (m => (sym number m, TierBuiltin)))) fold (acc p => outlook put acc p) offered
-        words = named fold (acc nb => word put r acc nb) (module word put r MapEmpty (section_module sec) "")
+        words = named fold (acc nb => word put r acc nb) (module word put r MapEmpty (section_module sec) Nothing)
         said = (list take named (list len (section_brought sec))) fold (acc nb => brought said acc nb) []
         reach = (key map pairs words) fold (acc p => reach put k acc p) MapEmpty
         faults said (n, Scope (outlook_tiers put) (outlook_seen put) words (outlook_count put) reach)
@@ -327,11 +327,11 @@ fn :: word put Rows (KeyMap String Int) BroughtModule => KeyMap String Int
       word put r acc (BroughtModule b (NamedModule m) _) =  module word put r acc m (brought_alias b)
       word put _ acc _ =  acc
 
-fn :: module word put Rows (KeyMap String Int) Sym String => KeyMap String Int
-      module word put r acc (Sym m) "" =  (decl at r (Sym m)) ->
+fn :: module word put Rows (KeyMap String Int) Sym (Maybe String) => KeyMap String Int
+      module word put r acc (Sym m) Nothing =  (decl at r (Sym m)) ->
         | Some d => named word acc (decl_words d) m
         | Nothing => acc
-      module word put _ acc (Sym m) alias =  text map put acc alias m
+      module word put _ acc (Sym m) (Some alias) =  text map put acc alias m
 
 -- The words of a module name it; the module of the built-ins has none.
 fn :: named word (KeyMap String Int) [Slot] Int => KeyMap String Int

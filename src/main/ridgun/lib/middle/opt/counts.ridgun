@@ -611,39 +611,45 @@ fn :: rooms of MFn => [Int]
         vf = var facts f
         flat ((ry_params (roomy of vf MapEmpty MapEmpty (mfn_body f))) map (q => maybe list (direct param vf (Var q))))
 
-fn :: roomy of VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) (KeyMap Int [(Label, Ahead)]) MBody => Roomy
+fn :: roomy of VarFacts (KeyMap Int Places) (KeyMap Int [(Label, Ahead)]) MBody => Roomy
       roomy of vf sizes joins b =
         lets, last = let run b []
         known = lets fold (acc l => size read vf acc (rl_rhs l)) sizes
         (list reverse lets) fold (acc l => room made vf known joins acc l) (roomy kids vf known joins last)
 
-fn :: size read VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) MRhs => KeyMap Int [(MPlace, (Sym, Int))]
+-- The parameters taken apart so far, by the number of their parts.
+fn :: size read VarFacts (KeyMap Int Places) MRhs => KeyMap Int Places
       size read vf sizes r =  r ->
-        | PartOf (InCtor s n _) _ _ (Var q) and direct param vf (Var q) != Nothing => put at place sizes q (s, n)
+        | PartOf (InCtor _ n _) _ _ (Var q) => param sized vf sizes q n
         | otherwise => sizes
 
-fn :: room made VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) (KeyMap Int [(Label, Ahead)]) Roomy RunLet => Roomy
+fn :: param sized VarFacts (KeyMap Int Places) MPlace Int => KeyMap Int Places
+      param sized vf sizes q n =
+        | direct param vf (Var q) == Nothing => sizes
+        | otherwise => key map grown sizes n (places add (places none) q) (qs => places add qs q)
+
+fn :: case sized VarFacts (KeyMap Int Places) MAtom MTest => KeyMap Int Places
+      case sized vf sizes (Var q) (OnCtor _ n _) =  param sized vf sizes q n
+      case sized _ sizes _ _ =  sizes
+
+fn :: room made VarFacts (KeyMap Int Places) (KeyMap Int [(Label, Ahead)]) Roomy RunLet => Roomy
       room made vf known joins acc l =
         held = (rl_rhs l) ->
-          | Make _ (x:xs) => (sized params vf known ((list len xs) + 1)) filter (q => not (ahead has joins (ry_reads acc) q))
+          | Make _ (x:xs) => (flat ((maybe list (key map find known ((list len xs) + 1))) map (qs => places members qs))) filter (q => not (ahead has joins (ry_reads acc) q))
           | otherwise => []
         above = (read source l) ->
           | (_:_) => ry_reads acc
           | [] => ahead reading (ry_reads acc) (rhs atoms (rl_rhs l))
         Roomy above (held :: (ry_params acc))
 
--- The parameters taken apart as a constructor of n parts.
-fn :: sized params VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) Int => [MPlace]
-      sized params vf known n =  ((flat ((key map pairs known) map (kv => second of pair kv))) filter (qk => second of pair (second of pair qk) == n and direct param vf (Var (first of pair qk)) != Nothing)) map (qk => first of pair qk)
-
-fn :: roomy kids VarFacts (KeyMap Int [(MPlace, (Sym, Int))]) (KeyMap Int [(Label, Ahead)]) MBody => Roomy
+fn :: roomy kids VarFacts (KeyMap Int Places) (KeyMap Int [(Label, Ahead)]) MBody => Roomy
       roomy kids vf sizes joins b =  b ->
         | Join l _ code rest =>
           inside = roomy of vf sizes joins code
           after = roomy of vf sizes (key map grouped joins (label key l) (l, ry_reads inside)) rest
           Roomy (ahead past (ry_reads after) l (ry_reads inside)) ((ry_params inside) :: (ry_params after))
         | Switch a cases fallback =>
-          arms = cases map (c => roomy of vf (case known sizes a (mcase_test c)) joins (mcase_body c))
+          arms = cases map (c => roomy of vf (case sized vf sizes a (mcase_test c)) joins (mcase_body c))
           (arms :: ((maybe list fallback) map (x => roomy of vf sizes joins x))) fold (acc g => Roomy (ahead joined (ry_reads acc) (ry_reads g)) ((ry_params g) :: (ry_params acc))) (Roomy (ahead reading (ahead none) [a]) [])
         | Let _ _ _ _ => roomy of vf sizes joins b
         | Jump l _ => Roomy (ahead reading (jump ahead joins l) (site atoms b)) []
@@ -1138,71 +1144,58 @@ fn :: dec run MBody [MPlace] => [MPlace] MBody
 
 -- For each value let go after the operation whose parts got a holder before it, and that the
 -- operation reads nothing else of: one `Unpack`. What is left of the holders given and of the
--- values let go stays as it was.
+-- values let go stays as it was. The parts given a holder stand by the block each is of, so a value let
+-- go reads its own parts and not every place given one.
 fn :: unpacked VarFacts [MPlace] [MPlace] [MAtom] => [MPlace] [MRhs] [MPlace]
-      unpacked vf upped gone reads =  gone fold (acc x => unpack one vf reads acc x) (upped, [], [])
+      unpacked vf upped gone reads =
+        parts = (list reverse (with places upped)) fold (acc iv => part upped put vf acc iv) MapEmpty
+        done = gone fold (acc x => unpack one vf reads parts acc x) (UnpacksMade MapEmpty [] [])
+        (((with places upped) filter (iv => not (key map has (upm_taken done) (first of pair iv)))) map (iv => second of pair iv), upm_made done, upm_kept done)
 
-fn :: unpack one VarFacts [MAtom] ([MPlace], [MRhs], [MPlace]) MPlace => [MPlace] [MRhs] [MPlace]
-      unpack one vf reads (upped, unpacks, keptdecs) x =
-        pieces = one per part vf (upped filter (v => in block of vf x v)) []
-        shapes = pieces fold (acc v => acc :: (shape of part vf v)) []
-        (shapes) ->
-          | [] => (upped, unpacks, [x] :: keptdecs)
-          | (sh:_) and list every reads (a => read apart vf x pieces a) => (holders left upped pieces, [Unpack Asked (Var x) sh pieces (pieces fold (acc v => acc :: (number of part vf v)) [])] :: unpacks, keptdecs)
-          | (_:_) => (upped, unpacks, [x] :: keptdecs)
+-- The holders given that an `Unpack` stands for, by their number among those given: each part it takes
+-- stands for one, and a place given two keeps the other. Then the operations made and the values let go
+-- as they were, the last first.
+type UnpacksMade = upm_taken: KeyMap Int Bool, upm_made: [MRhs], upm_kept: [MPlace]
 
--- Whether a place given a holder is a part of the block of x.
-fn :: in block of VarFacts MPlace MPlace => Bool
-      in block of vf x v =  (part block of vf v) ->
-        | Some (BlockPart w _ _) => w == x
-        | Nothing => False
+-- A part of a block given a holder: its number among those given, its place, and what it is of the block.
+type PartUpped = pu_at: Int, pu_place: MPlace, pu_shape: PartShape, pu_part: Int
 
--- The number of a part among the parts of its block, and the shape of that block: one, or none for a
--- place that is no part of a block.
-fn :: number of part VarFacts MPlace => [Int]
-      number of part vf v =  (part block of vf v) ->
-        | Some (BlockPart _ _ j) => [j]
-        | Nothing => []
+fn :: part upped put VarFacts (KeyMap Int [(MPlace, [PartUpped])]) (Int, MPlace) => KeyMap Int [(MPlace, [PartUpped])]
+      part upped put vf acc (i, v) =  (part block of vf v) ->
+        | Some (BlockPart w sh j) => listed put acc w (PartUpped i v sh j)
+        | Nothing => acc
 
-fn :: shape of part VarFacts MPlace => [PartShape]
-      shape of part vf v =  (part block of vf v) ->
-        | Some (BlockPart _ sh _) => [sh]
-        | Nothing => []
-
--- One place for each part: an `Unpack` gives a part one holder, so a second place of the same part
--- keeps the holder it was given.
-fn :: one per part VarFacts [MPlace] [MPlace] => [MPlace]
-      one per part _ [] kept =  list reverse kept
-      one per part vf (v:rest) kept =
-        | list any kept (w => number of part vf w == number of part vf v) => one per part vf rest kept
-        | otherwise => one per part vf rest ([v] :: kept)
-
--- The holders given that an `Unpack` does not stand for: each part it takes stands for one, and a
--- place given two holders keeps the other.
-fn :: holders left [MPlace] [MPlace] => [MPlace]
-      holders left upped [] =  upped
-      holders left upped (p:rest) =  holders left (first removed upped p) rest
-
-fn :: first removed [MPlace] MPlace => [MPlace]
-      first removed [] _ =  []
-      first removed (v:rest) p =
-        | v == p => rest
-        | otherwise => [v] :: (first removed rest p)
+-- An `Unpack` gives a part one holder, so of two places of one part it takes the first.
+fn :: unpack one VarFacts [MAtom] (KeyMap Int [(MPlace, [PartUpped])]) UnpacksMade MPlace => UnpacksMade
+      unpack one vf reads parts acc x =
+        left = (listed at parts x) filter (pu => not (key map has (upm_taken acc) (pu_at pu)))
+        one = once by left (pu => pu_part pu) (j => j)
+        pieces = one map (pu => pu_place pu)
+        taken = places added (places none) pieces
+        one ->
+          | (pu:_) and list every reads (a => read apart vf x taken a) => UnpacksMade (one fold (m u => key map put m (pu_at u) True) (upm_taken acc)) ([Unpack Asked (Var x) (pu_shape pu) pieces (one map (u => pu_part u))] :: (upm_made acc)) (upm_kept acc)
+          | otherwise => acc with upm_kept = [x] :: (upm_kept acc)
 
 -- An atom the operation reads is apart from the value: not read from it, or read from one of the
 -- parts it gives up.
-fn :: read apart VarFacts MPlace [MPlace] MAtom => Bool
+fn :: read apart VarFacts MPlace Places MAtom => Bool
       read apart vf x pieces (Var w) =  chain apart vf x pieces w
       read apart _ _ _ _ =  True
 
-fn :: chain apart VarFacts MPlace [MPlace] MPlace => Bool
+fn :: chain apart VarFacts MPlace Places MPlace => Bool
       chain apart vf x pieces w =
         | w == x => False
-        | list contains pieces w => True
+        | places has pieces w => True
         | in block of vf x w and not (is counted vf w) => True
         | otherwise => (source of vf w) ->
           | Some v => chain apart vf x pieces v
           | Nothing => True
+
+-- Whether a place is a part of the block of x.
+fn :: in block of VarFacts MPlace MPlace => Bool
+      in block of vf x v =  (part block of vf v) ->
+        | Some (BlockPart w _ _) => w == x
+        | Nothing => False
 
 -- ── The block of a value at its last use given to a value of its size (06 own step 5) ──
 -- A value let go whose constructor is known (made here, a case of a choice on it, or taken apart as
@@ -1210,31 +1203,60 @@ fn :: chain apart VarFacts MPlace [MPlace] MPlace => Bool
 -- block when the operations that follow it, up to the next choice, join or end, make a constructor
 -- of that many parts: that value is made in it (`Reuse`). Else it is let go where it was, at its
 -- last use (FR-COMP-002 point 2): no block is kept past a point where no value can take it.
-fn :: reused (KeyMap Int [(MPlace, (Sym, Int))]) [(MPlace, Int)] MBody => MBody
-      reused sizes waiting b =  b ->
-        | Let Unread _ (Dec (Var x)) rest => (found at place sizes x) ->
-          | Some (s, n) and n > 0 and (makes ahead rest n) > (list len (waiting filter (xn => size of pair xn == n))) => Let (BlockOf x) BlockWord (Unpack Asked (Var x) (InCtor s n AfterTest) [] []) (reused sizes ([(BlockOf x, n)] :: waiting) rest)
-          | Some _ => Let Unread WordUnit (Dec (Var x)) (reused sizes waiting rest)
-          | Nothing => Let Unread WordUnit (Dec (Var x)) (reused sizes waiting rest)
-        | Let Unread _ (Unpack h (Var x) sh ps ks) rest => (size unpacked sizes x sh) ->
-          | Some n and n > 0 and (makes ahead rest n) > (list len (waiting filter (xn => size of pair xn == n))) => Let (BlockOf x) BlockWord (Unpack h (Var x) sh ps ks) (reused sizes ([(BlockOf x, n)] :: waiting) rest)
-          | Some _ => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused sizes waiting rest)
-          | Nothing => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused sizes waiting rest)
-        | Let q t (Make s xs) rest => (pending of size waiting (list len xs)) ->
-          | Some x => Let q t (Reuse Asked (Var x) s xs) (reused (put at place sizes q (s, list len xs)) (pending without waiting x) rest)
-          | Nothing => Let q t (Make s xs) (reused (put at place sizes q (s, list len xs)) waiting rest)
+fn :: run reused (KeyMap Int [(MPlace, (Sym, Int))]) MBody => MBody
+      run reused sizes b =  reused (BlocksGiven sizes (makes ahead b MapEmpty) MapEmpty MapEmpty 0) b
+
+-- What is known in a run of statements up to the next choice, join or end: the constructor and the
+-- parts of each value; how many values of each number of parts the run still makes; the blocks that
+-- wait for one of them, by the order they were given, and the orders by the number of parts, the last
+-- first; the next order. The values a run makes are counted once and each is taken off as it is
+-- passed, so a value let go asks one search and no walk of what follows it.
+type BlocksGiven = bkg_sizes: KeyMap Int [(MPlace, (Sym, Int))], bkg_ahead: KeyMap Int Int, bkg_waiting: KeyMap Int MPlace, bkg_of_size: KeyMap Int [Int], bkg_next: Int
+
+-- Whether a block of n parts is wanted: the run makes more values of n parts than blocks wait for.
+fn :: block wanted BlocksGiven Int => Bool
+      block wanted g n =  n > 0 and (key map count (bkg_ahead g) n) > (list len (key map group (bkg_of_size g) n))
+
+fn :: block waiting BlocksGiven MPlace Int => BlocksGiven
+      block waiting g x n =  g with bkg_waiting = key map put (bkg_waiting g) (bkg_next g) x, bkg_of_size = key map grouped (bkg_of_size g) n (bkg_next g), bkg_next = (bkg_next g) + 1
+
+-- The last block given of n parts, and what waits without it.
+fn :: block handed BlocksGiven Int => Maybe (MPlace, BlocksGiven)
+      block handed g n =  (key map group (bkg_of_size g) n) ->
+        | (i:older) => (key map find (bkg_waiting g) i) ->
+          | Some x => Some (x, (g with bkg_waiting = key map without (bkg_waiting g) i, bkg_of_size = key map row put (bkg_of_size g) n older))
+          | Nothing => Nothing
+        | [] => Nothing
+
+-- A value of constructor s with n parts made at q.
+fn :: value made BlocksGiven MPlace Sym Int => BlocksGiven
+      value made g q s n =  g with bkg_sizes = put at place (bkg_sizes g) q (s, n), bkg_ahead = key map counted by (bkg_ahead g) n (-1)
+
+fn :: reused BlocksGiven MBody => MBody
+      reused g b =  b ->
+        | Let Unread _ (Dec (Var x)) rest => (found at place (bkg_sizes g) x) ->
+          | Some (s, n) and block wanted g n => Let (BlockOf x) BlockWord (Unpack Asked (Var x) (InCtor s n AfterTest) [] []) (reused (block waiting g (BlockOf x) n) rest)
+          | Some _ => Let Unread WordUnit (Dec (Var x)) (reused g rest)
+          | Nothing => Let Unread WordUnit (Dec (Var x)) (reused g rest)
+        | Let Unread _ (Unpack h (Var x) sh ps ks) rest => (size unpacked (bkg_sizes g) x sh) ->
+          | Some n and block wanted g n => Let (BlockOf x) BlockWord (Unpack h (Var x) sh ps ks) (reused (block waiting g (BlockOf x) n) rest)
+          | Some _ => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused g rest)
+          | Nothing => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused g rest)
+        | Let q t (Make s xs) rest => (block handed g (list len xs)) ->
+          | Some (x, g1) => Let q t (Reuse Asked (Var x) s xs) (reused (value made g1 q s (list len xs)) rest)
+          | Nothing => Let q t (Make s xs) (reused (value made g q s (list len xs)) rest)
         | Let q t (Loop lp) rest =>
           gone, more = dec run rest []
           outs, spent = blocks renewed lp gone
           (spent) ->
-            | [] => Let q t (Loop lp) (reused sizes waiting rest)
-            | (_:_) => Let q t (Loop (lp with loop_outs = outs)) (reused sizes waiting (decs before (list reverse (gone filter (v => not (list contains spent v)))) more))
-        | Let q t r rest => Let q t r (reused sizes waiting rest)
-        | Join l ps code rest => pending let go waiting (Join l ps (reused sizes [] code) (reused sizes [] rest))
-        | Switch a cases fallback => pending let go waiting (Switch a (cases map (c => MCase (mcase_test c) (reused (case known sizes a (mcase_test c)) [] (mcase_body c)))) (other kid (x => reused sizes [] x) fallback))
-        | Jump _ _ => pending let go waiting b
-        | Ret _ => pending let go waiting b
-        | TailCall _ _ => pending let go waiting b
+            | [] => Let q t (Loop lp) (reused g rest)
+            | (_:_) => Let q t (Loop (lp with loop_outs = outs)) (reused g (decs before (list reverse (gone filter (v => not (list contains spent v)))) more))
+        | Let q t r rest => Let q t r (reused g rest)
+        | Join l ps code rest => waiting let go g (Join l ps (run reused (bkg_sizes g) code) (run reused (bkg_sizes g) rest))
+        | Switch a cases fallback => waiting let go g (Switch a (cases map (c => MCase (mcase_test c) (run reused (case known (bkg_sizes g) a (mcase_test c)) (mcase_body c)))) (other kid (x => run reused (bkg_sizes g) x) fallback))
+        | Jump _ _ => waiting let go g b
+        | Ret _ => waiting let go g b
+        | TailCall _ _ => waiting let go g b
         | Stop _ => b
 
 -- The number of parts of a value taken apart: known before, or the parts of the constructor its
@@ -1304,32 +1326,16 @@ fn :: renews Int (Maybe MElem) LoopOut => Bool
 fn :: renewed out MPlace LoopOut => LoopOut
       renewed out x (LoopOut _ k v) =  LoopOut (MOut (Renew Asked (Var x)) AtElement Nothing) k v
 
--- The constructors of n parts the operations make up to the next choice, join or end.
-fn :: makes ahead MBody Int => Int
-      makes ahead b n =  b ->
-        | Let _ _ (Make _ xs) rest and list len xs == n => 1 + (makes ahead rest n)
-        | Let _ _ _ rest => makes ahead rest n
-        | Join _ _ _ _ => 0
-        | Jump _ _ => 0
-        | Switch _ _ _ => 0
-        | Ret _ => 0
-        | TailCall _ _ => 0
-        | Stop _ => 0
+-- How many values of each number of parts the operations make up to the next choice, join or end.
+fn :: makes ahead MBody (KeyMap Int Int) => KeyMap Int Int
+      makes ahead b acc =  b ->
+        | Let _ _ (Make _ xs) rest => makes ahead rest (key map counted acc (list len xs))
+        | Let _ _ _ rest => makes ahead rest acc
+        | otherwise => acc
 
-fn :: size of pair (MPlace, Int) => Int
-      size of pair (_, n) =  n
-
-fn :: pending of size [(MPlace, Int)] Int => Maybe MPlace
-      pending of size [] _ =  Nothing
-      pending of size ((x, n):rest) k =
-        | n == k => Some x
-        | otherwise => pending of size rest k
-
-fn :: pending without [(MPlace, Int)] MPlace => [(MPlace, Int)]
-      pending without ps x =  ps filter (xn => place of pair xn != x)
-
-fn :: pending let go [(MPlace, Int)] MBody => MBody
-      pending let go ps b =  decs before (ps map (xn => place of pair xn)) b
+-- The blocks no value took are let go, the last given first.
+fn :: waiting let go BlocksGiven MBody => MBody
+      waiting let go g b =  decs before (list reverse ((key map pairs (bkg_waiting g)) map (kx => second of pair kx))) b
 
 -- ── Parts read first (16 R4) ──
 -- A part of a constructor or a tuple that cannot change is read right after the `Let` that binds
@@ -1423,7 +1429,7 @@ fn :: own function MProgram Modes MFn => MFn
       own function p ms f =
         done = counted function p ms f
         vf = var facts done
-        done with mfn_body = tails written (cancelled (reused MapEmpty [] (parts taken vf (mfn_body done))))
+        done with mfn_body = tails written (cancelled (run reused MapEmpty (parts taken vf (mfn_body done))))
 
 -- ── Parts given up at once (16 R4) ──
 -- A value with a holder of its own whose parts the run reads gives every counted part up in one
@@ -1450,7 +1456,7 @@ type PartRead = prd_place: MPlace, prd_part: Int, prd_counted: Bool, prd_let: Ru
 
 -- The values that give parts up, by the statement after which they do, with the numbers of those
 -- parts; and the place of each part given up, with that statement.
-type GivenAt = ga_points: KeyMap Int [(MPlace, [Int])], ga_parts: KeyMap Int [(MPlace, Int)]
+type GivenAt = ga_points: KeyMap Int [(MPlace, KeyMap Int Bool)], ga_parts: KeyMap Int [(MPlace, Int)]
 
 -- The last read of a place in the run: its statement, and whether that read gives the value away.
 type LastRead = lr_at: Int, lr_gives: Bool
@@ -1485,22 +1491,24 @@ fn :: parts given CountEnv MBody => GivenBody
 -- A run with each part read once, in the order it is met, the last first: a second read of a part of a
 -- value is the place of the first, so one value has one name, and its last read is that of the name.
 -- Two names of one value would give its parts up at the last read of one while the other reads it.
-type ReadOnce = ro_lets: [RunLet], ro_names: KeyMap Int [(MPlace, MPlace)], ro_seen: KeyMap Int [(MPlace, [RunLet])]
+type ReadOnce = ro_lets: [RunLet], ro_names: KeyMap Int [(MPlace, MPlace)], ro_seen: KeyMap Int [(MPlace, KeyMap Int RunLet)]
 
 fn :: each part once ReadOnce RunLet => ReadOnce
       each part once acc l =
         here = RunLet (rl_place l) (rl_type l) (rhs mapped (rl_rhs l) (a => atom named (ro_names acc) a))
-        (read source here) ->
-          | (x:_) => ((flat (maybe list (found at place (ro_seen acc) x))) filter (e => same part (rl_rhs e) (rl_rhs here))) ->
-            | (e:_) => acc with ro_names = put at place (ro_names acc) (rl_place l) (rl_place e)
-            | [] => (acc with ro_seen = listed put (ro_seen acc) x here) with ro_lets = [here] :: (ro_lets acc)
-          | [] => acc with ro_lets = [here] :: (ro_lets acc)
+        (part of value (rl_rhs here)) ->
+          | Some (BlockPart x _ j) =>
+            seen = parts seen (ro_seen acc) x
+            (key map find seen j) ->
+              | Some e => acc with ro_names = put at place (ro_names acc) (rl_place l) (rl_place e)
+              | Nothing => (acc with ro_seen = put at place (ro_seen acc) x (key map put seen j here)) with ro_lets = [here] :: (ro_lets acc)
+          | Nothing => acc with ro_lets = [here] :: (ro_lets acc)
 
--- Whether two reads of parts of one value read the same one.
-fn :: same part MRhs MRhs => Bool
-      same part a b =  (a, b) ->
-        | (PartOf _ j _ _, PartOf _ k _ _) => j == k
-        | otherwise => False
+-- The reads of parts of a value met so far, by the number of the part; none for a value of which none was.
+fn :: parts seen (KeyMap Int [(MPlace, KeyMap Int RunLet)]) MPlace => KeyMap Int RunLet
+      parts seen table x =  (found at place table x) ->
+        | Some t => t
+        | Nothing => MapEmpty
 
 -- The places read from a statement on, by those read after it.
 fn :: reads above Ahead RunLet => Ahead
@@ -1624,9 +1632,9 @@ fn :: value point CountEnv (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [(MPlac
         reach = seen fold (m r => later at m r) start
         held = parts to give rs reach
         (found at place lasts x) ->
-          | Some own and holds own env acc x and not (list any ([x] :: made) (q => ahead has (ce_joins env) after q)) and list len held > 0 => (lr_gives own) ->
+          | Some own and holds own env acc x and not (list any ([x] :: made) (q => ahead has (ce_joins env) after q)) and gives some held => (lr_gives own) ->
             | False => given at acc x rs reach held
-            | True => outliving point acc x rs start (lr_at own) reach (held filter (j => part outlives env lasts after rs (lr_at own) j))
+            | True => outliving point acc x rs start (lr_at own) reach (parts outliving env lasts after rs (lr_at own) held)
           | Some _ => acc
           | Nothing => acc
 
@@ -1634,13 +1642,17 @@ fn :: value point CountEnv (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [(MPlac
 -- constructor or a tuple, each one read. A list gives up its first item by becoming its rest, so it
 -- gives up something only where its rest is read, once, by that very statement; the rest of a list
 -- read after it is a list of its own, and so it was made.
-fn :: parts to give [PartRead] Int => [Int]
+fn :: parts to give [PartRead] Int => KeyMap Int Bool
       parts to give rs at =
-        counted = (rs filter (r => prd_counted r)) map (r => prd_part r)
+        counted = (rs filter (r => prd_counted r)) fold (m r => key map put m (prd_part r) True) MapEmpty
         (rs filter (r => in list r), rs filter (r => gives rest r)) ->
           | ([], _) => counted
           | (_, one:[]) and prd_at one == at => counted
-          | otherwise => []
+          | otherwise => MapEmpty
+
+fn :: gives some (KeyMap Int Bool) => Bool
+      gives some MapEmpty =  False
+      gives some _ =  True
 
 fn :: in list PartRead => Bool
       in list r =  list any (block read (prd_let r)) (vs => (second of pair vs) == InList)
@@ -1664,21 +1676,21 @@ fn :: holder point GivenAt MPlace => Int
 
 -- The value x gives the parts held up after statement `at`: the point, and the place of each part
 -- given up there.
-fn :: given at GivenAt MPlace [PartRead] Int [Int] => GivenAt
+fn :: given at GivenAt MPlace [PartRead] Int (KeyMap Int Bool) => GivenAt
       given at g x rs at held =
-        gone = (rs filter (r => prd_counted r and list contains held (prd_part r))) fold (acc r => put at place acc (prd_place r) at) (ga_parts g)
+        gone = (rs filter (r => prd_counted r and key map has held (prd_part r))) fold (acc r => put at place acc (prd_place r) at) (ga_parts g)
         GivenAt (key map grouped (ga_points g) at (x, held)) gone
 
 -- A value given away at statement `at` gives its parts up just before, when that is no earlier than
 -- the point where it took its holder (`start`).
-fn :: outliving point GivenAt MPlace [PartRead] Int Int Int [Int] => GivenAt
+fn :: outliving point GivenAt MPlace [PartRead] Int Int Int (KeyMap Int Bool) => GivenAt
       outliving point g x rs start at reach held =
-        | reach == at and at > start and list len held > 0 => given at g x rs (at - 1) held
+        | reach == at and at > start and gives some held => given at g x rs (at - 1) held
         | otherwise => g
 
--- Whether a place of part j is read at statement `at` of the run or later, or after the run.
-fn :: part outlives CountEnv (KeyMap Int [(MPlace, LastRead)]) Ahead [PartRead] Int Int => Bool
-      part outlives env lasts after rs at j =  list any (rs filter (r => prd_part r == j)) (r => read from env lasts after at (prd_place r))
+-- The parts held a place of which is read at statement `at` of the run or later, or after the run.
+fn :: parts outliving CountEnv (KeyMap Int [(MPlace, LastRead)]) Ahead [PartRead] Int (KeyMap Int Bool) => KeyMap Int Bool
+      parts outliving env lasts after rs at held =  (rs filter (r => key map has held (prd_part r) and read from env lasts after at (prd_place r))) fold (m r => key map put m (prd_part r) True) MapEmpty
 
 fn :: read from CountEnv (KeyMap Int [(MPlace, LastRead)]) Ahead Int MPlace => Bool
       read from env lasts after at q =
@@ -1705,9 +1717,9 @@ fn :: given let (KeyMap Int [(MPlace, [PartRead])]) GivenAt Giving (Int, RunLet)
         kept = [here] filter (_ => not (reads rest l and (found at place (ga_parts ga) (rl_place l)) == Some i))
         (list reverse (key map group (ga_points ga) i)) fold (acc xp => value given table (found at place (ga_parts ga) (place of pair xp)) acc xp) (Giving (kept :: (gv_lets g)) (gv_names g))
 
-fn :: value given (KeyMap Int [(MPlace, [PartRead])]) (Maybe Int) Giving (MPlace, [Int]) => Giving
+fn :: value given (KeyMap Int [(MPlace, [PartRead])]) (Maybe Int) Giving (MPlace, KeyMap Int Bool) => Giving
       value given table start g (x, held) =
-        chosen = (reads at table x) filter (r => prd_counted r and list contains held (prd_part r))
+        chosen = (reads at table x) filter (r => prd_counted r and key map has held (prd_part r))
         whole = atom named (gv_names g) (Var x)
         inside = chosen filter (r => not (gives rest r))
         again = inside map (r => part again g start whole r)
@@ -1762,23 +1774,6 @@ fn :: read noted VarFacts (KeyMap Int [(MPlace, [PartRead])]) (Int, RunLet) => K
       read noted vf acc (i, l) =  (part of value (rl_rhs l)) ->
         | Some (BlockPart x _ j) => listed put acc x (PartRead (rl_place l) j (is counted vf (rl_place l)) l i)
         | Nothing => acc
-
--- A table of lists by place with one more item put first in the list of x, where the list stands: a
--- value read n times is n items, and none is copied for the next (`key map grown`).
-fn :: listed put (KeyMap Int [(MPlace, [V])]) MPlace V => KeyMap Int [(MPlace, [V])]
-      listed put table x r =  key map grown table (mplace key x) [(x, [r])] (bucket => in bucket bucket x r)
-
--- The lists of the places of one key, few: two places seldom share one.
-fn :: in bucket [(MPlace, [V])] MPlace V => [(MPlace, [V])]
-      in bucket [] x r =  [(x, [r])]
-      in bucket ((q, rs):others) x r =
-        | q == x => [(q, [r] :: rs)] :: others
-        | otherwise => [(q, rs)] :: (in bucket others x r)
-
-fn :: listed at (KeyMap Int [(MPlace, [V])]) MPlace => [V]
-      listed at table x =  (found at place table x) ->
-        | Some rs => rs
-        | Nothing => []
 
 fn :: reads at (KeyMap Int [(MPlace, [PartRead])]) MPlace => [PartRead]
       reads at table x =  listed at table x

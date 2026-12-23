@@ -102,7 +102,7 @@ fn :: imported program String => Program
 fn :: program from String => Program
       program from text =
         m = text map put MapEmpty "main.ridgun" text
-        loaded = load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
+        loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
         r = rows of files (value loaded)
         sc = scopes of (value loaded) r
         sd = value (signatures of r (value sc))

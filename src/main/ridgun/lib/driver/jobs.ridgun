@@ -21,8 +21,8 @@ import common.target
 
 -- ── The tools ──
 
--- A tool: its name, and the file found for it on PATH ("" when none is).
-type Tool = tool_name: String, tool_file: String
+-- A tool: its name, and the file found for it on PATH, when one is.
+type Tool = tool_name: String, tool_file: Maybe String
 
 type Toolchain = tc_opt: Tool, tc_llc: Tool, tc_ld: Tool
 
@@ -34,10 +34,10 @@ fn :: found tools => Toolchain
 fn :: tool on path [String] String => Tool
       tool on path dirs name =  Tool name (first file (dirs map (d => d + "/" + name)))
 
-fn :: first file [String] => String
-      first file [] =  ""
+fn :: first file [String] => Maybe String
+      first file [] =  Nothing
       first file (c:rest) =
-        | is there c => c
+        | is there c => Some c
         | otherwise => first file rest
 
 fn :: is there String => Bool
@@ -47,7 +47,7 @@ fn :: is there String => Bool
 
 -- The tools of the list that are not on PATH.
 fn :: missing tools Toolchain => [String]
-      missing tools tc =  ([tc_opt tc, tc_llc tc, tc_ld tc] filter (t => tool_file t == "")) map (t => tool_name t)
+      missing tools tc =  ([tc_opt tc, tc_llc tc, tc_ld tc] filter (t => tool_file t == Nothing)) map (t => tool_name t)
 
 -- The folders of PATH, in order; an empty entry is no folder.
 fn :: path folders String => [String]
@@ -93,7 +93,11 @@ fn :: slash before String Int => Int
 
 -- What an object depends on beside its IR: the files of `opt` and `llc`, each its size and time.
 fn :: tools mark Toolchain => String
-      tools mark tc =  str join ([tc_opt tc, tc_llc tc] map (t => file mark (tool_file t))) "."
+      tools mark tc =  str join ([tc_opt tc, tc_llc tc] map (t => tool mark (tool_file t))) "."
+
+fn :: tool mark (Maybe String) => String
+      tool mark (Some file) =  file mark file
+      tool mark Nothing =  "gone"
 
 fn :: file mark String => String
       file mark p =  (end facts p 0) ->
@@ -101,10 +105,13 @@ fn :: file mark String => String
         | Nothing => "gone"
 
 -- The run of tools one after the other, each with its arguments; the status of the first that
--- fails, or 0. A tool is run with no environment: every path it reads is an argument.
+-- fails, or 0. A tool is run with no environment: every path it reads is an argument. One that is not
+-- there fails, with the status the shell gives a command not found.
 fn :: run tools [(Tool, [String])] => Int
       run tools [] =  0
-      run tools ((t, args):rest) =  tool status (sys exec (tool_file t) args []) rest
+      run tools ((t, args):rest) =  (tool_file t) ->
+        | Some file => tool status (sys exec file args []) rest
+        | Nothing => 127
 
 fn :: tool status Int [(Tool, [String])] => Int
       tool status 0 rest =  run tools rest
@@ -112,41 +119,40 @@ fn :: tool status Int [(Tool, [String])] => Int
 
 -- ── The work folder ──
 
--- A new folder of this build, made with mode 0700 and a name of 128 random bits; "" when none can
+-- A new folder of this build, made with mode 0700 and a name of 128 random bits; none when none can
 -- be made. `mkdir` fails on a path that is there, so no file present before is ever read.
-fn :: work folder => String
+fn :: work folder => Maybe String
       work folder =  random text ->
-        | "" => ""
-        | name =>
+        | Some name =>
           path = (temp base (sys getenv "TMPDIR")) + "/ridgun-" + name
           folder made path (sys mkdir path 448)
+        | Nothing => Nothing
 
 fn :: temp base String => String
       temp base "" =  "/tmp"
       temp base t =  t
 
-fn :: folder made String Int => String
-      folder made path 0 =  path
-      folder made _ _ =  ""
+fn :: folder made String Int => Maybe String
+      folder made path 0 =  Some path
+      folder made _ _ =  Nothing
 
--- 128 random bits of the system as text; "" when it does not give them all.
-fn :: random text => String
+-- 128 random bits of the system as text; none when it does not give them all.
+fn :: random text => Maybe String
       random text =
         fd = sys open "/dev/urandom" 0 0
-        | fd < 0 => ""
+        | fd < 0 => Nothing
         | otherwise =>
           buf = Tensor[U8 * 16]
           got = sys read into fd buf 0 16
           sys close fd -> ()
           random digits buf got
 
-fn :: random digits Tensor[U8] Int => String
-      random digits buf 16 =  join str tree ((tensor to list buf) map (b => (hex digit text (b / 16)) + (hex digit text (b % 16))))
-      random digits _ _ =  ""
+fn :: random digits Tensor[U8] Int => Maybe String
+      random digits buf 16 =  Some (join str tree ((tensor to list buf) map (b => byte in hex b)))
+      random digits _ _ =  Nothing
 
 -- The work folder and every file in it go.
 fn :: work removed String => ()
-      work removed "" =  ()
       work removed dir =
         (list dir dir) map (n => remove file (dir + "/" + n)) -> ()
         remove dir dir -> ()
@@ -161,32 +167,37 @@ fn :: part key String String => String
         (int to str (siphash13 range "ridgun part key!" all 0 (str len all))) + "-" + (int to str (siphash13 range "second part key." all 0 (str len all)))
 
 -- The object of part i with the IR `text`: from the cache, or made in the work folder by `opt` and
--- `llc` and then kept; "" when a tool failed.
-fn :: part object Toolchain String String String (Int, String) => String
-      part object tc mark dir cache (i, text) =  object found tc dir cache i text (cache + "/" + (part key mark text) + ".o")
+-- `llc` and then kept where there is a cache; none when a tool failed.
+fn :: part object Toolchain String String (Maybe String) (Int, String) => Maybe String
+      part object tc mark dir (Some cache) (i, text) =  object found tc dir cache i text (cache + "/" + (part key mark text) + ".o")
+      part object tc _ dir Nothing (i, text) =  object made tc dir i text
 
-fn :: object found Toolchain String String Int String String => String
+fn :: object found Toolchain String String Int String String => Maybe String
       object found tc dir cache i text kept =
-        | cache != "" and end facts kept 0 != Nothing =>
+        | end facts kept 0 != Nothing =>
           file touched kept
-          kept
-        | otherwise => object made tc dir cache i text kept
+          Some kept
+        | otherwise => object put away (object made tc dir i text) cache kept
 
-fn :: object made Toolchain String String Int String String => String
-      object made tc dir cache i text kept =
+fn :: object made Toolchain String Int String => Maybe String
+      object made tc dir i text =
         ll = dir + "/part{i}.ll"
         bc = dir + "/part{i}.bc"
         obj = dir + "/part{i}.o"
         write file ll text -> ()
         made = run tools [(tc_opt tc, ["-O2", ll, "-o", bc]), (tc_llc tc, ["-O2", "-filetype=obj", "-align-all-functions={code line bits}", bc, "-o", obj])]
-        object placed made obj cache kept
+        object placed made obj
 
-fn :: object placed Int String String String => String
-      object placed 0 obj "" _ =  obj
-      object placed 0 obj cache kept =
+fn :: object placed Int String => Maybe String
+      object placed 0 obj =  Some obj
+      object placed _ _ =  Nothing
+
+-- An object made is kept in the cache; none made leaves nothing there.
+fn :: object put away (Maybe String) String String => Maybe String
+      object put away (Some obj) cache kept =
         file put away obj cache kept
-        obj
-      object placed _ _ _ _ =  ""
+        Some obj
+      object put away Nothing _ _ =  Nothing
 
 -- A file put away in a folder of the cache: written under a name of this process and renamed, so no other
 -- build reads one half written.
@@ -211,7 +222,6 @@ fn :: file touched String => ()
 -- A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over
 -- 2 GiB every one not used in the last two hours goes.
 fn :: old files pruned String => ()
-      old files pruned "" =  ()
       old files pruned cache =
         now = sys wall time ms
         files = (list dir cache) map (n => cache + "/" + n)

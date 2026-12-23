@@ -17,9 +17,10 @@ import common.span
 -- The kind of an error of the program: of its writing, of what a name may see, of its types.
 type ErrKind = ErrSyntax | ErrVisibility | ErrType
 
--- `Internal`: an internal error of the stage named. `Breaks`: the source breaks a rule the compiler
+-- Every diagnostic stops the build: no stage gives a warning. `Internal`: an internal error of the stage
+-- named. `Breaks`: the source breaks a rule the compiler
 -- keeps for its own code (01 §9, read by `ridgunc lint`); `diag_code` names the rule.
-type Severity = Error ErrKind | Breaks | Warning | Internal String
+type Severity = Error ErrKind | Breaks | Internal String
 
 -- A place and what it adds to a diagnostic ("the other definition is here").
 type Note = Note Span String
@@ -41,9 +42,6 @@ fn :: source text String String => SourceText
 fn :: error at ErrKind Span String String => Diag
       error at kind at holder msg =  Diag (Error kind) "" at holder msg []
 
-fn :: warning at Span String => Diag
-      warning at at msg =  Diag Warning "" at "" msg []
-
 -- A diagnostic said inside what holds it (`function 'f'`): a type error that names no holder takes
 -- it; a syntax error and a visibility error say only their place (ADR-0035 point 5).
 fn :: held by String Diag => Diag
@@ -51,25 +49,13 @@ fn :: held by String Diag => Diag
         | (diag_holder x) == "" and (diag_severity x) == Error ErrType => x with diag_holder = h
         | otherwise => x
 
--- An internal error of a stage, at the place it was found.
 -- A rule of 01 §9 that the source breaks, at its place.
 fn :: breaks at String Span String => Diag
       breaks at rule at msg =  Diag Breaks rule at "" msg []
 
+-- An internal error of a stage, at the place it was found.
 fn :: ice String Span String => Diag
       ice stage at msg =  Diag (Internal stage) "" at "" msg []
-
--- The diagnostic with one more note.
-fn :: with note Diag Span String => Diag
-      with note d at msg =  d with diag_notes = (diag_notes d) :: [Note at msg]
-
--- Whether the build stops: an error or an internal error; a warning does not stop it.
-fn :: stops build Diag => Bool
-      stops build d =  (diag_severity d) ->
-        | Error _ => True
-        | Breaks => True
-        | Warning => False
-        | Internal _ => True
 
 -- The diagnostic as the build prints it (ADR-0035), one line for it and one for each note:
 --   `type error at FILE:LINE:COLUMN in function 'f': text`, the code after the severity when the
@@ -88,7 +74,6 @@ fn :: severity words Severity => String
       severity words (Error ErrVisibility) =  "visibility error"
       severity words (Error ErrType) =  "type error"
       severity words Breaks =  "breaks rule"
-      severity words Warning =  "warning"
       severity words (Internal stage) =  "internal error of the compiler in " + stage
 
 fn :: code words String => String

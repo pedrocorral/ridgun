@@ -161,7 +161,8 @@ fn :: expr code WasmNames LExpr => WasmCode
         | Load _ a => load code wn a
         | Compared c a b => code joined [operand code wn a, operand code wn b, code of [cond op code c, (op extend unsigned)]]
         | LoadElem el a i _ => elem memory op (element code wn el a i) (load elem code el)
-        | Scalar o el a b => code joined [operand code wn a, code of [0xBF], operand code wn b, code of [0xBF], code of (scalar code o el)]
+        | OnReals r a b => code joined [operand code wn a, code of [0xBF], operand code wn b, code of [0xBF], code of (real code r)]
+        | Scalar _ _ _ _ _ => code of [0x00]
         | KindsOf g w => memory op (code joined [operand code wn g, code of ([(op i64 const)] :: (sleb (8 * (wn_row wn))) :: [word op code Mul, (op i64 const)] :: (sleb (wn_marks wn)) :: [word op code Add, (op wrap)])], 8 * w) 0x29
         | RecordHere => addr code (symbol value wn (sole record)) (sole record) 0
         | FrameBlock n => code joined [stack moved wn (0 - (frame room n)), code of ([(op global get)] :: (uleb (wn_stack wn)) :: [(op extend unsigned)])]
@@ -194,39 +195,21 @@ fn :: store elem code MElem => Int
         | ElemReal => 0x37
         | ElemCounted _ => 0x37
 
--- The rows of the table of scalar operations wasm has (common/target: those of Reals): each operand
--- is read as an f64 (reinterpret, written after each operand), the result is given back as its bits,
--- a comparison as 1 or 0. No other row reaches here: back/lir/expansion wrote them as words.
-fn :: scalar code ScalarOp MElem => [Int]
-      scalar code o el =  el ->
-        | ElemReal => real code o
-        | ElemWord _ _ => [0x00]
-        | ElemCounted _ => [0x00]
-
-fn :: real code ScalarOp => [Int]
-      real code o =  o ->
-        | SAdd => [0xA0, 0xBD]
-        | SSub => [0xA1, 0xBD]
-        | SMul => [0xA2, 0xBD]
-        | SDiv => [0xA3, 0xBD]
-        | SOrder OrderEq => [0x61, (op extend unsigned)]
-        | SOrder OrderNe => [0x62, (op extend unsigned)]
-        | SOrder OrderLt => [0x63, (op extend unsigned)]
-        | SOrder OrderGt => [0x64, (op extend unsigned)]
-        | SOrder OrderLe => [0x65, (op extend unsigned)]
-        | SOrder OrderGe => [0x66, (op extend unsigned)]
-        | SRem => [0x00]
-        | SAnd => [0x00]
-        | SOr => [0x00]
-        | SXor => [0x00]
-        | SNot => [0x00]
-        | SShl => [0x00]
-        | SShr => [0x00]
-        | SRotl => [0x00]
-        | SRotr => [0x00]
-        | SMulHi => [0x00]
-        | SClMul => [0x00]
-        | SClMulHi => [0x00]
+-- The operations on Reals: each operand is read as an f64 (reinterpret, written after each operand), the
+-- result is given back as its bits, a comparison as 1 or 0. The operations on whole numbers of a width
+-- never reach here: back/lir/expansion wrote them as words.
+fn :: real code RealRow => [Int]
+      real code r =  r ->
+        | RealAdd => [0xA0, 0xBD]
+        | RealSub => [0xA1, 0xBD]
+        | RealMul => [0xA2, 0xBD]
+        | RealDiv => [0xA3, 0xBD]
+        | RealOrder OrderEq => [0x61, (op extend unsigned)]
+        | RealOrder OrderNe => [0x62, (op extend unsigned)]
+        | RealOrder OrderLt => [0x63, (op extend unsigned)]
+        | RealOrder OrderGt => [0x64, (op extend unsigned)]
+        | RealOrder OrderLe => [0x65, (op extend unsigned)]
+        | RealOrder OrderGe => [0x66, (op extend unsigned)]
 
 -- The arguments of a call, in order.
 fn :: args code WasmNames [LOperand] => WasmCode
@@ -252,12 +235,22 @@ fn :: named call WasmNames String [LOperand] Int => WasmCode
         | Some k => code joined [args code wn xs, code of ([opcode] :: (uleb k))]
         | Nothing => WasmCode [] [s]
 
--- The depth of a label among the open blocks, innermost first; an `If` opens a block with no label.
-fn :: label depth [Maybe Int] Int Int => Int
-      label depth [] _ d =  d
-      label depth (l:rest) want d =
-        | l == Some want => d
-        | otherwise => label depth rest want (d + 1)
+-- The blocks open around a statement: how many, and how many there were when each label opened its own;
+-- an `If` opens a block with no label.
+type OpenBlocks = opb_count: Int, opb_labels: KeyMap Int Int
+
+fn :: opened label OpenBlocks Int => OpenBlocks
+      opened label open l =  OpenBlocks ((opb_count open) + 1) (key map put (opb_labels open) l (opb_count open))
+
+fn :: opened choice OpenBlocks => OpenBlocks
+      opened choice open =  open with opb_count = (opb_count open) + 1
+
+-- A jump out of the block of a label, or back to its start: it names the block by how many are open
+-- inside it. A label no block around it opened is said as a name not found.
+fn :: leave code OpenBlocks Int => WasmCode
+      leave code open l =  (key map find (opb_labels open) l) ->
+        | Some k => code of ([0x0C] :: (uleb ((opb_count open) - 1 - k)))
+        | Nothing => WasmCode [] ["the label {int to str l} of a block"]
 
 -- The bytes the block of a frame of n words takes of the stack in memory, whose end stays a multiple
 -- of 16.
@@ -277,11 +270,11 @@ fn :: frame left WasmNames Int => WasmCode
         | otherwise => stack moved wn room
 
 -- `room`: the bytes the function took of the stack in memory.
-fn :: stmts code WasmNames Entries Int [Maybe Int] [LStmt] => WasmCode
+fn :: stmts code WasmNames Entries Int OpenBlocks [LStmt] => WasmCode
       stmts code wn t room open ss =  code joined (ss map (s => stmt code wn t room open s))
 
 -- The labels of L are numbers from 0; an arm of an `If` is -1, which no label is.
-fn :: stmt code WasmNames Entries Int [Maybe Int] LStmt => WasmCode
+fn :: stmt code WasmNames Entries Int OpenBlocks LStmt => WasmCode
       stmt code wn t room open s =  s ->
         | Set k e => code joined [expr code wn e, code of ([(op local set)] :: (uleb k))]
         | Store a v => store code wn (address code wn a) v
@@ -290,11 +283,11 @@ fn :: stmt code WasmNames Entries Int [Maybe Int] LStmt => WasmCode
         | CallRt e xs r => code joined [named call wn (entry symbol (entry name of t e)) xs 0x10, code of (result put r)]
         | CallFn l xs r => code joined [named call wn (symbol of link l) xs 0x10, code of (result put r)]
         | CallPtr g xs r => code joined [pointer call wn g xs 0x11, code of (result put r)]
-        | Block (LLabel l) ss => code joined [code of [0x02, 0x40], stmts code wn t room ([Some l] :: open) ss, code of [0x0B]]
-        | Repeat (LLabel l) ss => code joined [code of [0x03, 0x40], stmts code wn t room ([Some l] :: open) ss, code of [0x0B]]
-        | If (Cond c a b) yes no => code joined [operand code wn a, operand code wn b, code of [cond op code c, 0x04, 0x40], stmts code wn t room ([Nothing] :: open) yes, code of [0x05], stmts code wn t room ([Nothing] :: open) no, code of [0x0B]]
-        | Leave (LLabel l) => code of ([0x0C] :: (uleb (label depth open l 0)))
-        | Again (LLabel l) => code of ([0x0C] :: (uleb (label depth open l 0)))
+        | Block (LLabel l) ss => code joined [code of [0x02, 0x40], stmts code wn t room (opened label open l) ss, code of [0x0B]]
+        | Repeat (LLabel l) ss => code joined [code of [0x03, 0x40], stmts code wn t room (opened label open l) ss, code of [0x0B]]
+        | If (Cond c a b) yes no => code joined [operand code wn a, operand code wn b, code of [cond op code c, 0x04, 0x40], stmts code wn t room (opened choice open) yes, code of [0x05], stmts code wn t room (opened choice open) no, code of [0x0B]]
+        | Leave (LLabel l) => leave code open l
+        | Again (LLabel l) => leave code open l
         | Return v => code joined [frame left wn room, operand code wn v, code of [0x0F]]
         | TailTo l xs => code joined [frame left wn room, named call wn (symbol of link l) xs 0x12]
         | TailPtr g xs => code joined [frame left wn room, pointer call wn g xs 0x13]
@@ -315,7 +308,7 @@ fn :: function code WasmNames Entries LFn => WasmFn
         f = housed ByWasm given
         extra = (lfn_slots f) - (lfn_params f)
         decl = wasm locals extra
-        c = stmts code wn t (frame room (frame words f)) [] (lfn_body f)
+        c = stmts code wn t (frame room (frame words f)) (OpenBlocks 0 MapEmpty) (lfn_body f)
         | list len (wc_missing c) > 0 => WasmFault ((symbol of link (lfn_name f)) + " reaches what the module does not have: " + (str join (wc_missing c) ", "))
         | otherwise => WasmFn (symbol of link (lfn_name f)) (decl :: (wc_bytes c) :: [0x00, 0x0B])
 
@@ -327,5 +320,5 @@ fn :: wasm locals Int => [Int]
 -- The start the runtime calls (C, no operand): it calls `main` and gives its word.
 fn :: start function WasmNames LinkName => WasmFn
       start function wn m =  (text map find (wn_fns wn) (symbol of link m)) ->
-        | Some k => WasmFn "rg_program_main" ([0, 0x10] :: (uleb k) :: [0x0B])
+        | Some k => WasmFn (start symbol) ([0, 0x10] :: (uleb k) :: [0x0B])
         | Nothing => WasmFault ("the module has no " + (symbol of link m))

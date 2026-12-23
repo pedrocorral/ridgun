@@ -1,0 +1,89 @@
+-- @tests TS-COMP-045
+-- aspect: result, speed, targets
+-- case: thirty levels of two unions, each of the two of the level below, so that 2 to the 30 ways lead down: the program builds in a moment, a value goes to the top through a parameter and through a result, and a clause takes it by its constructor
+-- source: FR-COMP-045 points 1, 2 and 6, ADR-0039 rule 5; FR-COMP-047 point 6; FINDINGS E719
+-- expect-output:
+--   fig 1 kiwi 2
+--   fig 3 kiwi 4
+
+type Fig = Fig Int
+type Kiwi = Kiwi Int
+type U0 = Fig | Kiwi
+type V0 = Fig | Kiwi
+type U1 = U0 | V0
+type V1 = U0 | V0
+type U2 = U1 | V1
+type V2 = U1 | V1
+type U3 = U2 | V2
+type V3 = U2 | V2
+type U4 = U3 | V3
+type V4 = U3 | V3
+type U5 = U4 | V4
+type V5 = U4 | V4
+type U6 = U5 | V5
+type V6 = U5 | V5
+type U7 = U6 | V6
+type V7 = U6 | V6
+type U8 = U7 | V7
+type V8 = U7 | V7
+type U9 = U8 | V8
+type V9 = U8 | V8
+type U10 = U9 | V9
+type V10 = U9 | V9
+type U11 = U10 | V10
+type V11 = U10 | V10
+type U12 = U11 | V11
+type V12 = U11 | V11
+type U13 = U12 | V12
+type V13 = U12 | V12
+type U14 = U13 | V13
+type V14 = U13 | V13
+type U15 = U14 | V14
+type V15 = U14 | V14
+type U16 = U15 | V15
+type V16 = U15 | V15
+type U17 = U16 | V16
+type V17 = U16 | V16
+type U18 = U17 | V17
+type V18 = U17 | V17
+type U19 = U18 | V18
+type V19 = U18 | V18
+type U20 = U19 | V19
+type V20 = U19 | V19
+type U21 = U20 | V20
+type V21 = U20 | V20
+type U22 = U21 | V21
+type V22 = U21 | V21
+type U23 = U22 | V22
+type V23 = U22 | V22
+type U24 = U23 | V23
+type V24 = U23 | V23
+type U25 = U24 | V24
+type V25 = U24 | V24
+type U26 = U25 | V25
+type V26 = U25 | V25
+type U27 = U26 | V26
+type V27 = U26 | V26
+type U28 = U27 | V27
+type V28 = U27 | V27
+type U29 = U28 | V28
+type V29 = U28 | V28
+type U30 = U29 | V29
+type V30 = U29 | V29
+
+fn :: told U30 => String
+      told (Fig n) =  "fig {n}"
+      told (Kiwi n) =  "kiwi {n}"
+
+fn :: low Int => U0
+      low n =
+        | n % 2 == 1 => Fig n
+        | otherwise => Kiwi n
+
+fn :: up U0 => U30
+      up u =  u
+
+fn :: main => ()
+      main =
+        echo (told (low 1)) (told (low 2))
+        echo (told (up (low 3))) (told (up (low 4)))

@@ -204,6 +204,7 @@ A leaf of stage 4, the reader of names: What every reading of stage 4 reads (10 
 | `nth part` | 131 | The part k places from the first, or the last when the run is shorter: the end of `parts span`, walked. | 1.1.68.102 |
 | `first parts` | 137 | The first n parts. | 1.1.68.75 |
 | `spans of` | 143 | The place of values, from the first to the last. | 1.1.68.75 |
+| `spans from` | 148 | What a call takes in the source, from its head, whose span is given, to its last operand. | |
 | `end named` | 153 | A template as the diagnostics write it. | 1.1.68.75 |
 | `sym template` | 156 | The template of a row as the diagnostics write it. | 1.1.68.75 |
 | `literal` | 161 | A literal of S as a literal of N. | 1.1.68.75; 1.1.68.81: its diagnostic from `unsigned least` |
@@ -236,12 +237,11 @@ A leaf of stage 4, the reader of names: The written items of a section joined in
 | `callee candidates` | 149 | The symbols a callee may be: one, or those the scope did not choose among. | 1.1.68.141 |
 | `ctor taken earlier` | 155 | Whether an earlier declaration names a constructor the callee may be (any of its symbols in the map). | 1.1.68.141 (was `callee among`, a filter of a list) |
 | `ctors taken with` | 158 | The map of the constructors named, with the symbols of one callee put in. | 1.1.68.141 |
-| `arms merged` | 166 | The arms of a function written by several declarations (`DeclaredArm`), in the order of FR-COMP-005 point 3: later constructors before earlier catch-alls. | 1.1.68.107; 1.1.68.120 |
-| `merge groups` | 171 | The arms of one declaration so far and those merged before it, on `DeclaredArm`. | 1.1.68.107; 1.1.68.120 |
-| `merged with` | 179 | The arms merged so far joined by those of the next declaration: given shapes of the first, of the next, then the next's catch-alls, then the first's (the order of the old reader's `merge fn cases`). | 1.1.68.107 |
-| `arm takes all` | 184 | An arm with no condition and no guards whose every pattern is a new local or `_`. | 1.1.68.107 |
-| `has guards` | 189 | A result that is guards: a match of no value. | 1.1.68.107 |
-| `pat takes all` | 193 | A pattern that takes every value: a new local or `_`. | 1.1.68.107 |
+| `arms merged` | 168 | The arms of a function written in one declaration or in several, in the order they are tried: those of one stay as written; of several, the arms with given shapes in the order written, then those that take every value, the last declaration first. One walk. | 1.1.68.107; 1.1.68.120 |
+| `of one declaration` | 176 | Whether every arm is of one declaration: they then stand as written. | 1.1.68.175 |
+| `arm takes all` | 181 | An arm with no condition and no guards whose every pattern is a new local or `_`. | 1.1.68.107 |
+| `has guards` | 186 | A result that is guards: a match of no value. | 1.1.68.107 |
+| `pat takes all` | 190 | A pattern that takes every value: a new local or `_`. | 1.1.68.107 |
 
 ## `lib/front/meaning/letters.ridgun`
 
@@ -249,30 +249,30 @@ A leaf of stage 4, the reader of names: Names with letters (FR-COMP-010 point 2,
 
 | Function or type | Line | What it does | Notes |
 |---|---|---|---|
-| `unread binding` | 31 | The diagnostic of a last statement that binds a name no statement reads. | 1.1.68.83 |
-| `word letters` | 36 | The word before the last `_` of a word and the codes of the letters after it, when it is written as a subscript (`b_ji`). | 1.1.68.164 |
-| `lettered subscript` | 42 | A word written as a subscript, as that subscript. | 1.1.68.164 |
-| `letter codes` | 47 | — |
-| `named tensor` | 52 | A name after a shape form binds the tensor (`PAs`); `_` matches it without a name; any other pattern is said. |   |
-| `mutable written` | 57 | The diagnostic of `mut` before a subscript of a tensor in scope (FR-COMP-031 point 16). |   |
-| `sub spelling` | 61 | A subscript as written, for a diagnostic. |   |
-| `sub tensor word` | 65 | The word of the tensor of a subscript or an index, for a diagnostic. |   |
-| `sub as name` | 76 | The spelling of a subscript of letters that the scope reads as a name; a group of places is always a subscript. Its whole spelling is `sub full`. | FR-COMP-031 point 16 |
-| `sub named` | 82 | An item of a row that the scope reads as a name by its whole spelling is that word. | 1.1.68.164 |
-| `named subscript` | 91 | The rule of the scope: a name when the whole spelling is in scope, or when the word before the `_` is not. | FR-COMP-031 point 16; 1.1.68.152: the word before the `_` counts only as a tensor of the scope (`tensor in scope`) |
-| `held named` | 98 | The locals where one of ls holds what was asked. Of a tensor: the word before the `_` of w reads that local when it may read it, for one word names one tensor (FR-COMP-031 point 16). | 1.1.68.165 |
-| `reads elements` | 105 | Whether a value reads elements, by the types where they decide it: some node of it does. | 1.1.68.164 |
-| `either read` | 108 | — | 1.1.68.164 |
-| `node elements` | 114 | Whether a node reads elements: a subscript of letters where its whole spelling is no name, or one with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`). | 1.1.68.164 |
-| `is index place` | 124 | A place that is an index of the algebra (`place axis`): a letter alone that is no name of the scope, or a letter that runs over a range. | 1.1.68.164 |
-| `tensor in scope` | 132 | A tensor of the scope by its word (FR-COMP-031 point 16): a local, or a name that is that word alone; a name of more words that begins with it is none. | 1.1.68.152 |
-| `letter alone` | 136 | A place that is one letter alone: its code. |
-| `given axis` | 142 | An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said. |
-| `bound letter` | 148 | The left side of `i=a..b`: one letter of an axis alone; any other is said at it. |
-| `letter of word` | 153 | — |
-| `letter axis` | 157 | — |
-| `letter number` | 164 | The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17); any other word names none. | 1.1.68.150 |
-| `in scope` | 88 | — | |
+| `unread binding` | 32 | The diagnostic of a last statement that binds a name no statement reads. | 1.1.68.83 |
+| `word letters` | 37 | The word before the last `_` of a word and the codes of the letters after it, when it is written as a subscript (`b_ji`). | 1.1.68.164 |
+| `lettered subscript` | 43 | A word written as a subscript, as that subscript. | 1.1.68.164 |
+| `letter codes` | 48 | — |
+| `named tensor` | 53 | A name after a shape form binds the tensor (`PAs`); `_` matches it without a name; any other pattern is said. |   |
+| `mutable written` | 58 | The diagnostic of `mut` before a subscript of a tensor in scope (FR-COMP-031 point 16). |   |
+| `sub spelling` | 62 | A subscript as written, for a diagnostic. |   |
+| `sub tensor word` | 66 | The word of the tensor of a subscript or an index, for a diagnostic. |   |
+| `sub as name` | 77 | The spelling of a subscript of letters that the scope reads as a name; a group of places is always a subscript. Its whole spelling is `sub full`. | FR-COMP-031 point 16 |
+| `sub named` | 83 | An item of a row that the scope reads as a name by its whole spelling is that word. | 1.1.68.164 |
+| `named subscript` | 92 | The rule of the scope: a name when the whole spelling is in scope, or when the word before the `_` is not. | FR-COMP-031 point 16; 1.1.68.152: the word before the `_` counts only as a tensor of the scope (`tensor in scope`) |
+| `held named` | 99 | The locals where one of ls holds what was asked. Of a tensor: the word before the `_` of w reads that local when it may read it, for one word names one tensor (FR-COMP-031 point 16). | 1.1.68.165 |
+| `reads elements` | 106 | Whether a value reads elements, by the types where they decide it: some node of it does. | 1.1.68.164 |
+| `either read` | 109 | — | 1.1.68.164 |
+| `node elements` | 115 | Whether a node reads elements: a subscript of letters where its whole spelling is no name, or one with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`). | 1.1.68.164 |
+| `is index place` | 125 | A place that is an index of the algebra (`place axis`): a letter alone that is no name of the scope, or a letter that runs over a range. | 1.1.68.164 |
+| `tensor in scope` | 133 | A tensor of the scope by its word (FR-COMP-031 point 16): a local, or a name that is that word alone; a name of more words that begins with it is none. | 1.1.68.152 |
+| `letter alone` | 137 | A place that is one letter alone: its code. |
+| `given axis` | 143 | An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said. |
+| `bound letter` | 149 | The left side of `i=a..b`: one letter of an axis alone; any other is said at it. |
+| `letter of word` | 154 | — |
+| `letter axis` | 158 | — |
+| `letter number` | 165 | The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17); any other word names none. | 1.1.68.150 |
+| `in scope` | 89 | — | |
 ## `lib/front/meaning/shapes.ridgun`
 
 A leaf of stage 4, the reader of names: The shapes of values made and matched (spec.md "Tensors"; FR-COMP-020): calls of constructors, literals, the shapes of patterns of tensors and lists, a value made or whole. Each function decides or says a fault from what it reads; front/meaning/compose joins them.
@@ -334,15 +334,15 @@ A leaf of stage 4, the reader of names: The `||` lines (FR-COMP-009): the names 
 | `line pat` | 62 | The pattern of the local of a line with no name. | 1.1.68.83 |
 | `line var` | 65 | The local of a line with no name, as a value. | 1.1.68.83 |
 | `par binds` | 74 | The binds of `Par`: each pattern with its value. | 1.1.68.83 |
-| `no par name` | 122 | The diagnostic of a line of `||` with no name where one is needed. | 1.1.68.83 |
-| `written tensor` | 114 | — | |
+| `no par name` | 123 | The diagnostic of a line of `||` with no name where one is needed. | 1.1.68.83 |
+| `written tensor` | 115 | — | |
+| `element told` | 120 | The first name written twice of an element with its place, when there is one. | 1.1.68.175 |
 | `is placed` | 41 | — | |
 | `binds nothing` | 35 | — | |
 | `woven` | 55 | The patterns of the lines in their order: those read for the named lines, and a local at its place for a line that writes an element. | |
-| `element text` | 119 | — | |
 | `twice written` | 102 | A tensor word and its numbers, for each place; one written again by a later line is said there. | |
 | `unnumbered at` | 88 | — | |
-| `element written` | 109 | — | |
+| `element written` | 110 | — | |
 | `literal number` | 97 | — | |
 | `par places said` | 79 | The places the lines write: each written with numbers, and no two lines one element of one tensor. | |
 | `line target` | 68 | — | |
@@ -381,7 +381,7 @@ A leaf of stage 4, the reader of names: The agent form (FR-COMP-009): the words 
 | `unformed` | 54 | The items of a row with each agent form that a name takes made its words again, before the row is read. | 1.1.68.142 |
 | `agent words` | 61 | The words of a kind as items of S. | 1.1.68.142 |
 | `leading words` | 65 | The words at the head of the items. | 1.1.68.142 |
-| `agent fn count` | 70 | The number of words at the head that make the longest name written whole (`names whole`); 1 when none does. | 1.1.68.142 |
+| `agent fn count` | 70 | The number of words at the head that make the longest name written whole (`is a name whole`); 1 when none does. | 1.1.68.142 |
 | `agent options read` | 78 | The mailbox and the drain of a sink; an agent of a step has none. | 1.1.68.142 |
 | `sink settings` | 82 | The options of a sink in order, from the defaults of the registry; an option not read was said by the parser. | 1.1.68.142 |
 | `agent row sym` | 88 | The row of a kind. | 1.1.68.142 |
@@ -442,3 +442,20 @@ A leaf of stage 4, the reader of names: Paths of names (FR-COMP-014 point 1): th
 | `module unread` | 88 | The diagnostic of ADR-0028 rule 6: the module, that no name of it reads from what follows, and the hint given. | 1.1.68.75 |
 | `module path` | 101 | The path of a name written with the words of its module, at the first of the parts; none for a part with no dot and for a constructor after its type. | |
 | `module path of parts` | 95 | The path of a name written with the words of its module, at the first of the parts; none for a part with no dot and for a constructor after its type. | |
+
+## `lib/front/meaning/reached.ridgun` (87 lines)
+
+Which functions stage 4 reads (04): all those of a file this compiler has not checked yet, and of a file it has checked whole (`loaded_checked`) those the others reach: called, given as a value, or carrying a row of the registry that is called. A name that may mean several functions reaches each, as which one it means is said by stage 5; so what is read is never less than what is called, and the verifier of T refuses a call of a function that was not read (`ra_unread`). The rows of the functions with a line in a file not checked yet.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `functions asked` | 28 | The rows of the functions with a line in a file not checked yet. |
+| `read reached` | 34 | The rows asked and those they reach, each read once by `read`, in the order of the rows. |
+| `rows named` | 46 | The rows of the functions one function names. |
+| `syms led to` | 51 | The symbols one node leads to: those it names, the functions of the library that carry them, and for a group of `\|\|` lines the one that carries the group. |
+| `carriers` | 56 | The functions of the library some calls name. |
+| `unread sym` | 61 | Whether a symbol is a function written in a file, or a row carried by one, that is not among those read. |
+| `lines carried` | 66 | The call that carries a group of `\|\|` lines; none for another node. |
+| `library of sym` | 72 | The calls of the library that carry a symbol: for one that is a row of the registry, those of its row, and with fewer operands used than it gives (`lc_left`), those of that name too. |
+| `calls of body` | 77 | The calls of the row a symbol is, or none for a function written in a file. |
+| `left form` | 83 | The call of a row whose value nothing takes, when it is another function. |

@@ -66,9 +66,6 @@ fn :: whole binds TPat MAtom => [(Int, MAtom)]
         | TPAmong _ _ _ => []
         | TPError => []
 
-fn :: pattern binds TPat MAtom => [(Int, MAtom)]
-      pattern binds p a =  binds of [(p, a)]
-
 -- The locals the patterns of a list bind, each pattern matched to its atom, each part of a pattern
 -- handed the part of its atom.
 fn :: binds of [(TPat, MAtom)] => [(Int, MAtom)]

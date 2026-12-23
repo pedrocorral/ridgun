@@ -108,39 +108,23 @@ fn :: makes text Rows Sym => Bool
         | Nothing => False
 
 fn :: has no text Shown Type => Bool
-      has no text sh t =  t ->
-        | TFun _ _ => True
-        | TCon (Sym c) args => (no text of type (shown_rows sh) (shown_none sh) c) or list any args (x => has no text sh x)
-        | TTuple ts => list any ts (x => has no text sh x)
-        | TTensor _ _ _ => False
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
-        | TError => False
+      has no text sh t =  holds part (shown_none sh) (x => textless leaf x) t
 
-fn :: no text of type Rows (KeyMap Int Bool) Int => Bool
-      no text of type r none c =  (key map has none c) or (is thread type (type spelling r (Sym c)))
+fn :: textless leaf Type => KindRests
+      textless leaf t =  t ->
+        | TFun _ _ => kind here True
+        | otherwise => kind here False
 
--- The name a built-in type is spelled by in the registry.
-fn :: type spelling Rows Sym => String
+-- The name a built-in type is spelled by in the registry; a type of a source has none.
+fn :: type spelling Rows Sym => Maybe String
       type spelling r s =  (decl at r s) ->
-        | Some (Decl _ _ _ _ _ _ _ (WrittenType _ (Some w) _) _) => w
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => bi_name b
-        | Some _ => ""
-        | Nothing => ""
+        | Some (Decl _ _ _ _ _ _ _ (WrittenType _ (Some w) _) _) => Some w
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => Some (bi_name b)
+        | Some _ => Nothing
+        | Nothing => Nothing
 
--- The declared types a part of which has no text, at any depth: grown until no type joins.
+-- The types with no text: those of threads, and the declared types a part of which has none, at any depth.
 fn :: textless types Rows Signed => KeyMap Int Bool
-      textless types r sd =  textless grown r sd MapEmpty
-
-fn :: textless grown Rows Signed (KeyMap Int Bool) => KeyMap Int Bool
-      textless grown r sd none =
-        next = (key map pairs (signed_owners sd)) fold (acc ko => part without text r sd acc ko) none
-        | (key map size next 0) == (key map size none 0) => next
-        | otherwise => textless grown r sd next
-
-fn :: part without text Rows Signed (KeyMap Int Bool) (Int, Int) => KeyMap Int Bool
-      part without text r sd none (k, t) =  (key map find (signed_rows sd) k) ->
-        | Some g and list any (sig_params (sign_sig g)) (x => has no text (Shown r none (_ => "")) x) => key map put none t True
-        | Some _ => none
-        | Nothing => none
+      textless types r sd =
+        threads = ((key map pairs (rows_decls r)) map (kd => first of pair kd)) filter (k => list any (maybe list (type spelling r (Sym k))) (w => is thread type w))
+        kinds held r sd threads (k => False) (t => textless leaf t)

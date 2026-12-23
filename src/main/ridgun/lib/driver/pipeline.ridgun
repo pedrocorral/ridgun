@@ -38,6 +38,7 @@ import back.runtime.wasmrt
 import common.packed
 import back.runtime.x86rt
 import middle.lower.mir
+import middle.lower.mprogram
 import back.runtime.entries
 import driver.settings
 import driver.cache
@@ -79,15 +80,16 @@ fn :: read by stages RgWorld String String => Out ReadN
 fn :: loaded sources [Loaded] => [(String, String)]
       loaded sources files =  files map (l => (loaded_path l, loaded_text l))
 
--- What the line of diags said of a program, printed the same way, and the status.
-fn :: diags said FrontLine [Diag] => Int
-      diags said tl ds =
-        say each (report.lines (source table (front sources tl) 0 MapEmpty) ds)
+-- What the line of diags said of a program, by the path and text of its files, printed the same way, and
+-- the status.
+fn :: diags said [(String, String)] [Diag] => Int
+      diags said sources ds =
+        say each (report.lines (source table sources 0 MapEmpty) ds)
         stop status ds
 
 fn :: stop status [Diag] => Int
       stop status ds =
-        | any stops ds => 1
+        | ds != [] => 1
         | otherwise => 0
 
 -- The key of the cache of executables: all a build is made from but the compiler and the target, so two
@@ -97,7 +99,7 @@ fn :: stop status [Diag] => Int
 -- hide it.
 fn :: kept key Bool (Out [Loaded]) => Maybe String
       kept key strict got =
-        | any stops (diags got) => Nothing
+        | diags got != [] => Nothing
         | otherwise => Some ((mode mark strict) + (str join ((value got) map (l => file key text l)) ""))
 
 fn :: file key text Loaded => String
@@ -134,12 +136,11 @@ fn :: build source BuildOptions Bool RTarget String String String => Int
         | exe cache copy cached out => 0
         | otherwise => exe cache keep cached out (build loaded opts strict tg out got t1)
 
--- The file of the cache for this build (driver/cache), or "" when the build keeps none.
-fn :: exe cache path BuildOptions (Maybe String) String => String
-      exe cache path _ Nothing _ =  ""
-      exe cache path opts (Some key) name =
-        | (exe_dir opts) == "" => ""
-        | otherwise => exe cache name (exe_dir opts) (read file "/proc/self/exe") key name (list len (missing tools (found tools)) == 0)
+-- The file of the cache for this build (driver/cache); none when the build keeps none.
+fn :: exe cache path BuildOptions (Maybe String) String => Maybe String
+      exe cache path opts asked name =  (exe_dir opts, asked) ->
+        | (Some dir, Some key) => exe cache name dir (read file "/proc/self/exe") key name (list len (missing tools (found tools)) == 0)
+        | otherwise => Nothing
 
 fn :: build loaded BuildOptions Bool RTarget String (Out [Loaded]) Int => Int
       build loaded opts strict tg out got t0 =
@@ -148,22 +149,32 @@ fn :: build loaded BuildOptions Bool RTarget String (Out [Loaded]) Int => Int
         t1 = timing.now
         checked = checked line tl strict
         phase time "stage 6" t1 timing.now
-        build checked opts tg out tl (value checked) (diags said tl ((diags checked) :: (lacks of tg tl)))
+        build checked opts tg out tl (value checked) (diags said (front sources tl) ((diags checked) :: (lacks of tg tl)))
 
 fn :: build checked BuildOptions RTarget String FrontLine Facts Int => Int
       build checked opts tg out tl facts 0 =
         t0 = timing.now
-        wl = words line tg tl facts
-        phase time "stages 7 to 9" t0 timing.now
-        build words opts tg out tl wl
+        lk = line kept tl
+        low = entry lowered tl facts
+        phase time "stage 7" t0 timing.now
+        build lowered opts tg out lk low
       build checked _ _ _ _ _ status =  status
 
+-- Stages 8 and 9 of the program stage 7 gave, and the build of its words. Nothing here holds the trees of the
+-- files, the typed functions or the facts of the checks.
+fn :: build lowered BuildOptions RTarget String LineKept MProgram => Int
+      build lowered opts tg out lk low =
+        t0 = timing.now
+        wl = words line tg lk low
+        phase time "stages 8 and 9" t0 timing.now
+        build words opts tg out (lk_sources lk) wl
+
 -- The faults the verifiers of M and L found stop the build as internal errors (70).
-fn :: build words BuildOptions RTarget String FrontLine WordsLine => Int
-      build words opts tg out tl wl =  (wl_faults wl) ->
+fn :: build words BuildOptions RTarget String [(String, String)] WordsLine => Int
+      build words opts tg out sources wl =  (wl_faults wl) ->
         | [] => build started opts tg out wl (wl_main wl)
         | seen =>
-          diags said tl seen -> ()
+          diags said sources seen -> ()
           70
 
 fn :: build started BuildOptions RTarget String WordsLine (Maybe LinkName) => Int
@@ -294,15 +305,15 @@ fn :: build parts BuildOptions String Toolchain PartsMade => Int
 
 -- RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to
 -- read what a build made; the parts built are the same with it and without it.
-fn :: kept ir String [String] => ()
-      kept ir "" _ =  ()
-      kept ir path texts =  write file path (join str tree texts) -> ()
+fn :: kept ir (Maybe String) [String] => ()
+      kept ir Nothing _ =  ()
+      kept ir (Some path) texts =  write file path (join str tree texts) -> ()
 
-fn :: build in folder String Toolchain [String] String String => Int
-      build in folder _ _ _ _ "" =
+fn :: build in folder String Toolchain [String] (Maybe String) (Maybe String) => Int
+      build in folder _ _ _ _ Nothing =
         echo "[ridgunc build] Error: no work folder could be made"
         1
-      build in folder out tc texts cache dir =
+      build in folder out tc texts cache (Some dir) =
         t0 = timing.now
         stamp = tools mark tc
         objs = (with places texts) ||map (it => part object tc stamp dir cache it)
@@ -311,15 +322,19 @@ fn :: build in folder String Toolchain [String] String String => Int
         status = objects linked tc dir objs out
         phase time "link" t1 timing.now
         work removed dir
-        old files pruned cache
+        pruned where kept cache
         status
 
-fn :: objects linked Toolchain String [String] String => Int
-      objects linked tc dir objs out =
-        | list contains objs "" =>
+fn :: pruned where kept (Maybe String) => ()
+      pruned where kept (Some folder) =  old files pruned folder
+      pruned where kept Nothing =  ()
+
+fn :: objects linked Toolchain String [Maybe String] String => Int
+      objects linked tc dir made out =  (all given made) ->
+        | Some objs => linker status (linked tc dir objs out) out
+        | Nothing =>
           echo "[ridgunc llvm] Error: opt or llc failed on a part of the program"
           1
-        | otherwise => linker status (linked tc dir objs out) out
 
 fn :: linker status Int String => Int
       linker status 0 out =  chmod said (sys chmod out 493)
@@ -333,29 +348,29 @@ fn :: chmod said Int => Int
 
 -- ── The parts of a program ──
 
--- The IR of each part: the data of the pool first, then the parts of the functions; the part that
--- holds `main` holds the start the runtime calls, which makes the choices of every part. No text when
--- a function has a statement with no form (`module faults`), or when the walk of the graph of calls
--- broke its own rule.
+-- The IR of each part: the data of the pool first, with the start the runtime calls, which makes the
+-- choices of every part and calls `main`; then the parts of the functions, each written as soon as it is
+-- made, so one module is held at a time. No text when a function has a statement with no form (`module
+-- faults`), or when the walk of the graph of calls broke its own rule.
 fn :: part texts RTarget WordsLine LinkName => PartsMade
       part texts tg wl m =
         ws = wl_words wl
-        t = wl_entries wl
-        cw = call widths tg (words_fns ws)
-        pooled = module text (ll module t tg ws cw [] (pool data ws))
+        wh = whole told (wl_entries wl) tg ws
         (program parts (words_fns ws)) ->
           | Some groups =>
-            mods = groups map (g => ll module t tg ws cw g [])
-            cs = flat (mods map (md => llm_chosen md))
-            (flat (mods map (md => module faults md))) ->
-              | [] => PartTexts ([pooled] :: ((zipped groups mods) map (gm => module text (start beside gm m cs))))
+            made = groups map (g => part printed wh g)
+            (flat (made map (p => ptw_faults p))) ->
+              | [] => PartTexts ([module text (start held wh (ll module wh [] (pool data ws)) m (flat (made map (p => ptw_chosen p))))] :: (made map (p => ptw_text p)))
               | fs => PartFaults fs
           | Nothing => PartFaults ["the walk of the graph of calls of L broke its own rule"]
 
-fn :: start beside ([LFn], LlModule) LinkName [String] => LlModule
-      start beside (g, md) m cs =
-        | list contains (g map (f => symbol of link (lfn_name f))) (symbol of link m) => start held md m cs
-        | otherwise => md
+-- A part as text, the choices it holds, which the start makes, and the statements with no form in it.
+type PartWritten = ptw_text: String, ptw_chosen: [String], ptw_faults: [String]
+
+fn :: part printed LlWhole [LFn] => PartWritten
+      part printed wh g =
+        md = ll module wh g []
+        PartWritten (module text md) (llm_chosen md) (module faults md)
 
 -- The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees
 -- first, a recursive group never cut, packed in that order so callers stay with their callees.
@@ -454,7 +469,7 @@ fn :: shared source RTarget String String => Int
       shared source tg path src =
         tl = front of loaded (load sources (disk world) (embedded text) path src)
         checked = checked line tl False
-        shared refused tg (diags said tl ((diags checked) :: (lacks of tg tl)))
+        shared refused tg (diags said (front sources tl) ((diags checked) :: (lacks of tg tl)))
 
 fn :: shared refused RTarget Int => Int
       shared refused tg 0 =
@@ -474,7 +489,7 @@ fn :: rglib text Bool String String String => Int
       rglib text strict path out src =
         tl = front line (disk world) path src
         checked = checked line tl strict
-        rglib checked path out tl (diags said tl (diags checked))
+        rglib checked path out tl (diags said (front sources tl) (diags checked))
 
 -- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,
 -- `bundle v2 text`): the files no library brought, the file built first; its header counts the

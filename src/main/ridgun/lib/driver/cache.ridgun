@@ -23,31 +23,25 @@ fn :: exe cache tools Bool => String
       exe cache tools True =  ".llvm"
       exe cache tools False =  ".plain"
 
--- A mark of 0 is what the hash gives for a key or a range it does not take: no cache then,
--- or every program would have the same name.
 fn :: exe cache join String Int Int Int String Bool => String
-      exe cache join dir a b c target_arch tools =
-        | a == 0 or b == 0 or c == 0 => ""
-        | otherwise => dir + "/" + (int to str a) + "." + (int to str b) + "." + (int to str c) + "." + target_arch + (exe cache tools tools)
+      exe cache join dir a b c target_arch tools =  dir + "/" + (int to str a) + "." + (int to str b) + "." + (int to str c) + "." + target_arch + (exe cache tools tools)
 
 -- 64 bits of the text under a key of 16 bytes.
 fn :: exe cache mark String String => Int
       exe cache mark text key =  siphash13 range key text 0 (str len text)
 
--- The file of a build in the folder `dir`: "" without a folder, without the bytes of the
--- compiler or without a source.
-fn :: exe cache name String String String String Bool => String
-      exe cache name "" _ _ _ _ =  ""
-      exe cache name _ "" _ _ _ =  ""
-      exe cache name _ _ "" _ _ =  ""
+-- The file of a build in the folder `dir`: none without the bytes of the compiler or without a
+-- source, since every program would then have one name.
+fn :: exe cache name String String String String Bool => Maybe String
       exe cache name dir exe raw_src target_arch tools =
-        exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch tools
+        | exe == "" or raw_src == "" => Nothing
+        | otherwise => Some (exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch tools)
 
 -- True when the file `cached` of the cache is there and was copied whole to `output_bin`: it is
 -- marked as used now. A program running from `output_bin` keeps the file it has: the copy is a new one.
-fn :: exe cache copy String String => Bool
-      exe cache copy "" _ =  False
-      exe cache copy cached output_bin =  (file size cached) ->
+fn :: exe cache copy (Maybe String) String => Bool
+      exe cache copy Nothing _ =  False
+      exe cache copy (Some cached) output_bin =  (file size cached) ->
         | Nothing => False
         | Some 0 => False
         | Some size =>
@@ -64,9 +58,8 @@ fn :: file size String => Maybe Int
 
 -- After a build that gave 0: the executable is kept as `cached`, and the old files of the folder go.
 -- The status is given back.
-fn :: exe cache keep String String Int => Int
-      exe cache keep "" _ status =  status
-      exe cache keep cached output_bin 0 =
+fn :: exe cache keep (Maybe String) String Int => Int
+      exe cache keep (Some cached) output_bin 0 =
         folder = link folder cached
         file put away output_bin folder cached
         old files pruned folder

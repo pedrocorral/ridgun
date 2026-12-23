@@ -1,0 +1,17 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/extremes.ridgun
+-- The lesser and the greater of two numbers: the one home of a rule every stage asks (a height, a
+-- number of slots, the end of a text). It imports nothing, so any module may read it.
+-- ============================================================
+
+module :: extremes
+
+fn :: lesser of Int Int => Int
+      lesser of a b =
+        | b < a => b
+        | otherwise => a
+
+fn :: greater of Int Int => Int
+      greater of a b =
+        | a < b => b
+        | otherwise => a

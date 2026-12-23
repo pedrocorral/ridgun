@@ -34,6 +34,9 @@ equations of every function, solved (`front/check`), give T. The script reads T 
   chain of n values, a sum of n tensors read at a letter, and a chain of n values whose shape is
   lost at the first; n doubled twice: the instructions and the peak grow as n or n log n
   (FINDINGS E272, E570, E710; FR-COMP-047 points 11 to 13).
+- AC-5 (memory): 12 800 sums of a name and a number hold, at the peak, less than twice what 12 800
+  names do: what an operator offers is written when it is read, not once for each place from the
+  start (FINDINGS E667). The growth of AC-4 does not see it: thirty signatures for each sum grow as n.
 
 Not covered here: context and targets. Stage 5 reads no target; the stages after it and the build
 are covered by their own suites.

@@ -32,12 +32,15 @@ fn :: open bound => Int
 type Copy = cp_site: Int, cp_end: Maybe Label, cp_result: MType
 
 -- What the walk of one function reads: the program with the callees opened so far, the functions
--- that are in a cycle, and the set of features the function is written for, if it is a version.
-type OpenEnv = oe_program: MProgram, oe_cyclic: KeyMap Int Bool, oe_set: Maybe [FeatureMask]
+-- that are in a cycle, those of the functions gone through whose calls may be opened (`open noted`),
+-- and the set of features the function is written for, if it is a version. A function is gone through
+-- after those it calls, so whether it may be opened is worked out once, when its body is what a call
+-- would copy, and a call asks one search however large the function called.
+type OpenEnv = oe_program: MProgram, oe_cyclic: KeyMap Int Bool, oe_open: KeyMap Int Bool, oe_set: Maybe [FeatureMask]
 
 fn :: calls opened MProgram => MProgram
       calls opened p =  (call parts p) ->
-        | Some comps => oe_program (comps fold (acc comp => comp fold (e k => opened in e k) acc) (OpenEnv p (cyclic parts p comps) Nothing))
+        | Some comps => oe_program (comps fold (acc comp => comp fold (e k => opened in e k) acc) (OpenEnv p (cyclic parts p comps) MapEmpty Nothing))
         | Nothing => p
 
 -- A function is in a cycle when its component has more than one function or it calls itself.
@@ -55,8 +58,15 @@ fn :: opened in OpenEnv Int => OpenEnv
       opened in e k =  (fn at (oe_program e) k) ->
         | Some f =>
           code, _ = copies made (e with oe_set = set written for (mfn_name f)) (mfn_body f) (free site f)
-          e with oe_program = body replaced (oe_program e) k (f with mfn_body = code)
+          e with oe_program = body replaced (oe_program e) k (f with mfn_body = code), oe_open = open noted e k code (calls known (oe_program e) f)
         | Nothing => e
+
+-- The functions whose calls may be opened, with function k when it may: it is in no cycle, its body is
+-- small, and it is not the entry of a round that knows what was asked (16 R19).
+fn :: open noted OpenEnv Int MBody Bool => KeyMap Int Bool
+      open noted e k code asks =
+        | not asks and not (key map has (oe_cyclic e) k) and m size code <= (open bound) => key map put (oe_open e) k True
+        | otherwise => oe_open e
 
 -- One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites.
 fn :: copies made OpenEnv MBody Int => MBody Int
@@ -103,11 +113,8 @@ fn :: copies of other OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
 -- The function of a name, when a call of it may be opened.
 fn :: may open OpenEnv MName => Maybe MFn
       may open e m =  (number of (oe_program e) m) ->
-        | Some k => (fn at (oe_program e) k) ->
-          | Some g and not (key map has (oe_cyclic e) k) and not (run chooses e m) and m size (mfn_body g) <= (open bound) and not (calls known (oe_program e) g) => Some g
-          | Some _ => Nothing
-          | Nothing => Nothing
-        | Nothing => Nothing
+        | Some k and key map has (oe_open e) k and not (run chooses e m) => fn at (oe_program e) k
+        | otherwise => Nothing
 
 -- Whether the run chooses the code of a call of m: m has variants and, in a version, its set holds
 -- one of them (the call then goes to it, `versions`).

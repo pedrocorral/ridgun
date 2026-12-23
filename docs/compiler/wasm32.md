@@ -32,26 +32,28 @@ Stage 10 for wasm32 (FR-COMP-026): each function of L becomes one function code 
 | `load code` | 151 | A word read from memory. |
 | `memory op` | 154 | An instruction of memory after its address, with the alignment of a word and its offset. |
 | `expr code` | 157 | What a `Set` of L puts in its local. |
-| `elem memory op` | 172 | An element in memory: the alignment the instruction is told is that of one byte, which every element has. |
-| `load elem code` | 176 | The load of an element of a kind into an i64, extended with its sign or with zeros. |
-| `store elem code` | 188 | — |
-| `scalar code` | 200 | The rows of the table of scalar operations wasm has (common/target: those of Reals): each operand is read as an f64 (reinterpret, written after each operand), the result is given back as its bits, a comparison as 1 or 0. No other row reaches here: back/lir/expansion wrote them as words. |
-| `real code` | 206 | — |
-| `args code` | 232 | The arguments of a call, in order. |
-| `result put` | 236 | What a call gives: into its slot, or dropped. |
-| `pointer call` | 245 | A call of a function by its symbol: `call`, or `return_call` in the last place. A call through the code word g of the table (`call_indirect`, or `return_call_indirect` in the last place), of the type of functions of as many operands as given; a module with no such type is said, as what the function reaches and the module does not have. |
-| `named call` | 250 | A call of a function by its symbol: `call`, or `return_call` in the last place. |
-| `label depth` | 256 | The depth of a label among the open blocks, innermost first; a block or loop opens with its label (`Some l`), an `If` with none (`Nothing`). |
-| `frame room` | 264 | The bytes the block of a frame of n words takes of the stack in memory, whose end stays a multiple of 16. |
-| `stack moved` | 268 | The end of the stack in memory moved by a number of bytes. |
-| `frame left` | 274 | The room of the frame given back, at each way out of a function; no word for one that took none. |
-| `stmts code` | 280 | The statements of a list in order, inside the open blocks given. |
-| `stmt code` | 284 | The labels of L are numbers from 0; an arm of an `If` is -1, which no label is. |
-| `elem stored` | 304 | — |
-| `store code` | 307 | A word written to memory. |
-| `function code` | 313 | The body of a function: its slots after its parameters as i64 locals, its statements, and a stop at its end, which no path reaches (every path of L ends with a return, a call in the last place or a stop). |
-| `wasm locals` | 322 | The declaration of the locals after the parameters: one run of i64. |
-| `start function` | 328 | The start the runtime calls (C, no operand): it calls `main` and gives its word. |
+| `elem memory op` | 173 | An element in memory: the alignment the instruction is told is that of one byte, which every element has. |
+| `load elem code` | 177 | The load of an element of a kind into an i64, extended with its sign or with zeros. |
+| `store elem code` | 189 | — |
+| `real code` | 201 | The operations on Reals: each operand read as an f64, the result given back as its bits, a comparison as 1 or 0. |
+| `args code` | 215 | The arguments of a call, in order. |
+| `result put` | 219 | What a call gives: into its slot, or dropped. |
+| `pointer call` | 228 | A call of a function by its symbol: `call`, or `return_call` in the last place. A call through the code word g of the table (`call_indirect`, or `return_call_indirect` in the last place), of the type of functions of as many operands as given; a module with no such type is said, as what the function reaches and the module does not have. |
+| `named call` | 233 | A call of a function by its symbol: `call`, or `return_call` in the last place. |
+| `OpenBlocks` | 240 | The blocks open around a statement: how many, and how many there were when each label opened its own; an `If` opens a block with no label. |
+| `opened label` | 242 | The open blocks inside one more, which a label opens. |
+| `opened choice` | 245 | The open blocks inside one more, which an `If` opens: no label names it. |
+| `leave code` | 250 | A jump out of the block of a label, or back to its start: it names the block by how many are open inside it. A label no block around it opened is said as a name not found. |
+| `frame room` | 257 | The bytes the block of a frame of n words takes of the stack in memory, whose end stays a multiple of 16. |
+| `stack moved` | 261 | The end of the stack in memory moved by a number of bytes. |
+| `frame left` | 267 | The room of the frame given back, at each way out of a function; no word for one that took none. |
+| `stmts code` | 273 | The statements of a list in order, inside the open blocks given. |
+| `stmt code` | 277 | The labels of L are numbers from 0; an arm of an `If` is -1, which no label is. |
+| `elem stored` | 297 | — |
+| `store code` | 300 | A word written to memory. |
+| `function code` | 306 | The body of a function: its slots after its parameters as i64 locals, its statements, and a stop at its end, which no path reaches (every path of L ends with a return, a call in the last place or a stop). |
+| `wasm locals` | 315 | The declaration of the locals after the parameters: one run of i64. |
+| `start function` | 321 | The start the runtime calls (C, no operand): it calls `main` and gives its word. |
 
 When you change a function, change its row.
 
@@ -65,5 +67,3 @@ When you change a function, change its row.
 | `load elem code` | wasm32.ridgun | 151 | The load of an element of a kind into an i64, extended with its sign or with zeros. |
 | `store elem code` | wasm32.ridgun | 163 | — |
 | `elem stored` | wasm32.ridgun | 261 | — |
-| `scalar code` | wasm32.ridgun | 175 | The rows of the table of scalar operations wasm has (common/target: those of Reals): each operand is read as an f64 (reinterpret, written after each operand), the result is given back as its bits, a comparison as 1 or 0. No other row reaches here: back/lir/expansion wrote them as words. |
-| `real code` | wasm32.ridgun | 181 | — |

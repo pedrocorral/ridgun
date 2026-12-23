@@ -42,9 +42,14 @@ type Universe = Closed [Head] | Open
 type CtorIs = CtorHolds Type | CtorParts Int
 
 -- What the matrix knows of the types of the program: the constructors each type declares (last first),
--- each with what it is; the same by the number of the constructor; the type of lists; and the types
--- whose values one test tells whole, each with what tells it.
-type Catalog = cat_variants: KeyMap Int [(Int, CtorIs)], cat_ctors: KeyMap Int CtorIs, cat_list: Maybe Sym, cat_told: KeyMap Int MemberKind
+-- each with what it is; the same by the number of the constructor; the type of lists; the types
+-- whose values one test tells whole, each with what tells it; and the heads of each type, worked out once
+-- from the rest (`catalog made`), for every pattern of the type reads them.
+type Catalog = cat_variants: KeyMap Int [(Int, CtorIs)], cat_ctors: KeyMap Int CtorIs, cat_list: Maybe Sym, cat_told: KeyMap Int MemberKind, cat_heads: KeyMap Int TypeHeads
+
+-- The heads of a type, each with the number of its parts; the one that stands for a type held whole, by
+-- the number of that type; and whether the type has members.
+type TypeHeads = th_heads: [(Sym, Int)], th_seats: KeyMap Int (Sym, Int), th_members: Bool
 
 -- The rows by the head of their first column: for each head the rows that have it, each with its
 -- place, the last first; the rows of a name with theirs, in their order; the heads in the order of
@@ -61,26 +66,55 @@ type Witness = WitAny | WitCtor Sym [Witness] | WitTuple [Witness] | WitCons Wit
 -- has, and not through which member it came. The heads of a union are the constructors it declares
 -- and those of the types its members reach, each once through however many members, and one member
 -- for each type reached that one test tells whole. The heads of any other type are its constructors.
--- The constructors met so far with their numbers of parts, the last first, and the types they were
--- read of: a type is read once, so a union that holds itself ends, and a cause two members reach is
--- one head.
-type HeadsMet = hmt_heads: [(Sym, Int)], hmt_types: KeyMap Int Bool
-
 fn :: leaves Catalog Int => [(Sym, Int)]
-      leaves cat u =  list reverse (hmt_heads (ctors met cat (HeadsMet [] MapEmpty) u))
+      leaves cat u =  (key map find (cat_heads cat) u) ->
+        | Some th => th_heads th
+        | Nothing => []
 
-fn :: ctors met Catalog HeadsMet Int => HeadsMet
-      ctors met cat m u =
-        | key map has (hmt_types m) u => m
-        | otherwise => (list reverse (key map group (cat_variants cat) u)) fold (acc v => variant met cat acc v) (m with hmt_types = key map put (hmt_types m) u True)
+-- The catalog of the constructors each type declares, the type of lists and the types one test tells
+-- whole.
+fn :: catalog made (KeyMap Int [(Int, CtorIs)]) (Maybe Sym) (KeyMap Int MemberKind) => Catalog
+      catalog made named lists told =
+        byctor = (key map pairs named) fold (acc tv => (second of pair tv) fold (inner c => key map put inner (first of pair c) (second of pair c)) acc) MapEmpty
+        bare = Catalog named byctor lists told MapEmpty
+        bare with cat_heads = (key map pairs named) fold (acc tv => heads entered bare acc (first of pair tv)) MapEmpty
 
-fn :: variant met Catalog HeadsMet (Int, CtorIs) => HeadsMet
-      variant met cat m (v, what) =  what ->
-        | CtorHolds (TCon (Sym h) _) and opens in union cat h => ctors met cat m h
-        | CtorHolds (TCon (Sym h) _) and key map has (hmt_types m) h => m
-        | CtorHolds (TCon (Sym h) _) => HeadsMet ([(Sym v, 1)] :: (hmt_heads m)) (key map put (hmt_types m) h True)
-        | CtorHolds _ => m with hmt_heads = [(Sym v, 1)] :: (hmt_heads m)
-        | CtorParts n => m with hmt_heads = [(Sym v, n)] :: (hmt_heads m)
+-- The heads of a type, after those of the unions its members hold: each is made once and read by every
+-- union over it. A type on the way has none yet, so a union that holds itself, which stage 6 refuses, ends.
+fn :: heads entered Catalog (KeyMap Int TypeHeads) Int => KeyMap Int TypeHeads
+      heads entered cat acc u =
+        | key map has acc u => acc
+        | otherwise =>
+          variants = list reverse (key map group (cat_variants cat) u)
+          below = variants fold (m v => heads under cat m (second of pair v)) (key map put acc u (TypeHeads [] MapEmpty False))
+          met = once by (flat (variants map (v => variant heads cat below v))) (h => head stands cat (first of pair h)) (n => n)
+          key map put below u (TypeHeads met (met fold (m h => seat put cat m h) MapEmpty) (list any variants (c => holds value (second of pair c))))
+
+fn :: heads under Catalog (KeyMap Int TypeHeads) CtorIs => KeyMap Int TypeHeads
+      heads under cat acc what =  what ->
+        | CtorHolds (TCon (Sym h) _) and opens in union cat h => heads entered cat acc h
+        | otherwise => acc
+
+-- The heads a constructor of a type gives it: those of the union it holds, else itself.
+fn :: variant heads Catalog (KeyMap Int TypeHeads) (Int, CtorIs) => [(Sym, Int)]
+      variant heads cat below (v, what) =  what ->
+        | CtorHolds (TCon (Sym h) _) and opens in union cat h => (key map find below h) ->
+          | Some th => th_heads th
+          | Nothing => []
+        | otherwise => [(Sym v, ctor width what)]
+
+-- What a head stands for, by its number: the type a member holds, else the constructor itself. Two
+-- members of one type are one head.
+fn :: head stands Catalog Sym => Int
+      head stands cat (Sym k) =  (held in member cat k) ->
+        | Some (TCon (Sym h) _) => h
+        | otherwise => k
+
+-- A head that is a member stands for the type it holds.
+fn :: seat put Catalog (KeyMap Int (Sym, Int)) (Sym, Int) => KeyMap Int (Sym, Int)
+      seat put cat acc (c, n) =  (held in member cat (sym number c)) ->
+        | Some (TCon (Sym h) _) => key map put first acc h (c, n)
+        | otherwise => acc
 
 -- The type a constructor holds, when it is a member of a union.
 fn :: held in member Catalog Int => Maybe Type
@@ -104,7 +138,9 @@ fn :: opens in union Catalog Int => Bool
 
 fn :: holds members Catalog Type => Bool
       holds members cat t =  t ->
-        | TCon (Sym u) _ => list any (key map group (cat_variants cat) u) (c => holds value (second of pair c))
+        | TCon (Sym u) _ => (key map find (cat_heads cat) u) ->
+          | Some th => th_members th
+          | Nothing => False
         | TFun _ _ => False
         | TTuple _ => False
         | TTensor _ _ _ => False
@@ -132,14 +168,16 @@ fn :: plain pat Catalog TPat => TPat
 
 fn :: seated Catalog Type TPat => TPat
       seated cat ty p =  ty ->
-        | TCon (Sym u) _ and holds members cat ty => seated among cat ty (leaves cat u) p
+        | TCon (Sym u) _ => (key map find (cat_heads cat) u) ->
+          | Some th and th_members th => seated among cat ty (th_seats th) p
+          | otherwise => p
         | otherwise => p
 
--- A plain pattern as a pattern of a union of the heads hs. A member read by its constructors is the
--- pattern of the value it holds; when that writes no head, it takes every head of the member's type
--- (`TPAmong`). Any other member is the head that stands for its type. A constructor of a type one test
--- tells whole (`True`) is read in the member that holds that type.
-fn :: seated among Catalog Type [(Sym, Int)] TPat => TPat
+-- A plain pattern as a pattern of a union, hs the heads that stand for the types it holds. A member read
+-- by its constructors is the pattern of the value it holds; when that writes no head, it takes every head
+-- of the member's type (`TPAmong`). Any other member is the head that stands for its type. A constructor
+-- of a type one test tells whole (`True`) is read in the member that holds that type.
+fn :: seated among Catalog Type (KeyMap Int (Sym, Int)) TPat => TPat
       seated among cat ty hs (TPat at _ k) =  k ->
         | TPAs l q => TPat at ty (TPAs l (seated among cat ty hs q))
         | TPAmong m cs q => TPat at ty (TPAmong m (cs map (c => seat of ctor cat hs c)) q)
@@ -147,25 +185,31 @@ fn :: seated among Catalog Type [(Sym, Int)] TPat => TPat
           | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h and (head of q) == Nothing => TPat at ty (TPAmong c ((leaves cat h) map (x => seat of ctor cat hs x)) q)
           | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h => seated among cat ty hs q
           | (Some _, _) => TPat at ty (TPCtor (first of pair (seat of ctor cat hs (c, 1))) is ps)
-          | (Nothing, _) => (flat (hs map (x => member with cat c x))) ->
-            | ((m, h):_) => TPat at ty (TPCtor m [] [TPat at h k])
-            | [] => TPat at ty k
+          | (Nothing, _) => (member with cat c hs) ->
+            | Some (m, h) => TPat at ty (TPCtor m [] [TPat at (TCon (Sym h) []) k])
+            | Nothing => TPat at ty k
         | otherwise => TPat at ty k
 
--- The head that stands in hs for a constructor: itself, or, for a member, the one of the same type.
-fn :: seat of ctor Catalog [(Sym, Int)] (Sym, Int) => Sym Int
+-- The head that stands for a constructor: itself, or, for a member, the one of the type it holds.
+fn :: seat of ctor Catalog (KeyMap Int (Sym, Int)) (Sym, Int) => Sym Int
       seat of ctor cat hs (c, n) =  (held in member cat (sym number c)) ->
-        | Some t => (hs filter (x => held in member cat (sym number (first of pair x)) == Some t)) ->
-          | (x:_) => x
-          | [] => (c, n)
-        | Nothing => (c, n)
+        | Some (TCon (Sym h) _) => (key map find hs h) ->
+          | Some x => x
+          | Nothing => (c, n)
+        | otherwise => (c, n)
 
--- A head that is a member of the type of constructor c, a type one test tells whole, with that type.
-fn :: member with Catalog Sym (Sym, Int) => [(Sym, Type)]
-      member with cat c (m, _) =  (held in member cat (sym number m)) ->
-        | Some (TCon (Sym h) hs) and key map has (cat_told cat) h and list any (key map group (cat_variants cat) h) (x => first of pair x == sym number c) => [(m, TCon (Sym h) hs)]
-        | Some _ => []
-        | Nothing => []
+-- The head that stands for the type of constructor c, a type one test tells whole, with that type: the
+-- types told so are a few of the language, whatever the program declares.
+fn :: member with Catalog Sym (KeyMap Int (Sym, Int)) => Maybe (Sym, Int)
+      member with cat c hs =
+        owners = (key map pairs (cat_told cat)) filter (hk => list any (key map group (cat_variants cat) (first of pair hk)) (x => first of pair x == sym number c))
+        owners fold (found hk => member seat hs found (first of pair hk)) Nothing
+
+fn :: member seat (KeyMap Int (Sym, Int)) (Maybe (Sym, Int)) Int => Maybe (Sym, Int)
+      member seat _ (Some found) _ =  Some found
+      member seat hs Nothing h =  (key map find hs h) ->
+        | Some (m, _) => Some (m, h)
+        | Nothing => Nothing
 
 -- What tells a value of any of these heads from the other values of its union.
 fn :: kind of heads Catalog [Sym] => MemberKind
@@ -267,17 +311,21 @@ type HeadsAlike = hal_first: Head, hal_all: [Head], hal_rows: [Int]
 fn :: heads alike Grouped [Head] => [HeadsAlike]
       heads alike g hs =
         alone = (hs filter (h => head written g h)) map (h => HeadsAlike h [h] [])
-        alone :: ((hs filter (h => not (head written g h))) fold (acc h => alike joined acc h (rows taking g h)) [])
+        among = hs filter (h => not (head written g h))
+        by = (list reverse among) fold (acc h => ordered grouped (a b => places before a b) acc (rows taking g h) h) MapEmpty
+        alone :: (among fold (acc h => acc :: (led alike by (rows taking g h) h)) [])
 
-fn :: alike joined [HeadsAlike] Head [Int] => [HeadsAlike]
-      alike joined acc h rs =
-        | list any acc (x => (hal_rows x) == rs) => acc map (x => alike grown x h rs)
-        | otherwise => acc :: [HeadsAlike h [h] rs]
+-- The heads the same rows take, told once: at the first of them.
+fn :: led alike (KeyMap [Int] [Head]) [Int] Head => [HeadsAlike]
+      led alike by rs h =  (ordered group (a b => places before a b) by rs) ->
+        | (x:all) and x == h => [HeadsAlike h (x : all) rs]
+        | otherwise => []
 
-fn :: alike grown HeadsAlike Head [Int] => HeadsAlike
-      alike grown x h rs =
-        | (hal_rows x) == rs => x with hal_all = (hal_all x) :: [h]
-        | otherwise => x
+-- An order of lists of places, for the table of the heads by the rows that take them.
+fn :: places before [Int] [Int] => Bool
+      places before _ [] =  False
+      places before [] _ =  True
+      places before (a:rest) (b:others) =  a < b or (a == b and places before rest others)
 
 -- Whether the pattern of some row of the column is the head itself.
 fn :: head written Grouped Head => Bool

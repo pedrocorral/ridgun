@@ -8,6 +8,8 @@
 #                 status, have an import, a module or an export (up to 2026-12-22 no group of the gate ran them)
 # It asks what the case prints and its exit status. The limits of time and memory of a header are asked
 # by run-cases-as-dependency.sh on x86_64-linux, whose bounds they are; a line `measure: ` is taken out.
+# The case is built as tests/run.ridgun builds it, alone and as main.ridgun: a program that stops says
+# the file and the line of its source, and the text the case promises names that file.
 # A case that is not run is said with its reason and counted; a target that cannot be run here is
 # "not run", never a pass.
 #   RIDGUNC=<compiler> sh tests/runtime/run-cases-alone.sh [CASE...]      default: every case
@@ -21,15 +23,16 @@ logs=${LOGS:-$base/cases-alone-logs}
 mkdir -p "$base" "$logs" || exit 2
 
 if [ "${1:-}" = "--one" ]; then # --one TARGET CASE
-  t=$2; f=$PWD/$3; name=$(echo "$3" | sed 's|^tests/cases/||;s|\.ridgun$||')
+  t=$2; f=$PWD/$3; name=$(printf '%s\n' "$3" | sed 's|^tests/cases/||;s|\.ridgun$||')
   tmp=$(mktemp -d "$base/alone.XXXXXX") || exit 2
   trap 'rm -rf "$tmp"' EXIT
-  no() { echo "FAIL  $t $name: $1"; { echo "$1"; echo "--- want"; cat "$tmp/want"; echo "--- got"; head -c 20000 "$tmp/got"; } > "$logs/$t.$(echo "$name" | tr '/' '_').log" 2> /dev/null; exit 0; }
+  no() { echo "FAIL  $t $name: $1"; { echo "$1"; echo "--- want"; cat "$tmp/want"; echo "--- got"; head -c 20000 "$tmp/got"; } > "$logs/$t.$(printf '%s\n' "$name" | tr '/' '_').log" 2> /dev/null; exit 0; }
   # the lines after `-- expect-output:` up to the first that is no line of output (`--   text` or `--`)
   awk 'on && !/^--(   |$)/ { exit } on { print } /^-- expect-output:/ { on = 1 }' "$f" | sed -e 's/^--   //' -e 's/^--$//' > "$tmp/want"
   ! grep -qE '^-- expect-output: +[^ ]' "$f" || no "its header has a text on the line of expect-output, where no reader looks for it"
   want=$(sed -n 's/^-- expect-exit: *//p' "$f" | head -1); want=${want:-0}
-  (ulimit -v 6000000; timeout 120 "$ridgunc" build "$f" -o "$tmp/p" --target "$t" --quiet) > "$tmp/got" 2>&1 || no "does not build"
+  cp "$f" "$tmp/main.ridgun"
+  (cd "$tmp" && ulimit -v 6000000 && timeout 120 "$ridgunc" build main.ridgun -o p --target "$t" --quiet) > "$tmp/got" 2>&1 || no "does not build"
   if [ "$t" = wasm32 ]; then
     mv "$tmp/p" "$tmp/p.wasm"; timeout 300 sh tests/wasm/host-build.sh "$tmp/p.wasm" "$tmp/p" > "$tmp/got" 2>&1 || no "the host does not build it"
   fi

@@ -16,6 +16,7 @@ import common.span
 import common.diag
 import common.map
 import common.compose
+import common.extremes
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.core
@@ -90,18 +91,13 @@ fn :: use field VEnv Span Seen FieldRef => Seen
 fn :: count node Span Int Seen => Seen
       count node at id st =
         s = numbered at id st
-        s with seen_ids = key map put (seen_ids s) id True, seen_nodes = (seen_nodes s) + 1, seen_top = larger of (seen_top s) id
+        s with seen_ids = key map put (seen_ids s) id True, seen_nodes = (seen_nodes s) + 1, seen_top = greater of (seen_top s) id
 
 fn :: numbered Span Int Seen => Seen
       numbered at id st =
         | id < 0 => seen fault st at "node number {id} is below 0"
         | key map has (seen_ids st) id => seen fault st at "node number {id} is given twice"
         | otherwise => st
-
-fn :: larger of Int Int => Int
-      larger of a b =
-        | a < b => b
-        | otherwise => a
 
 -- The locals bound inside a part of the body reach only that part: the walk goes on with the locals
 -- it had before it.

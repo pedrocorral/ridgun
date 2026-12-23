@@ -14,11 +14,10 @@
 -- where the parameter was. Written as alternatives, the alternatives were a second function and every call went
 -- through both (1.5 to 1.65 times the time of the clauses, 1.1.4); as clauses it is one function.
 --
--- The rule is read from a description of the alternatives (AlternativeShape), not from the tree of the parser:
--- strict mode builds the description from S, `stable format` from the text, and both take the
--- same decision (FR-COMP-038 Alternatives 12):
---   - `--strict` refuses alternatives that can be written as clauses (`alternative clause groups`);
---   - `stable format` writes them as clauses (`alternative clause groups`).
+-- The rule is read from a description of the alternatives (AlternativeShape), not from a tree: strict
+-- mode builds the description from S and refuses alternatives that can be written as clauses
+-- (`alternative clause groups`, FR-COMP-038 Alternatives 12). `stable format` changes spaces and line
+-- breaks and nothing else (04, What the tools read), so it does not write them.
 --
 -- The alternatives are clauses only when nothing can change:
 --   1. the elements of the tuple are parameters of the clause, each once;
@@ -38,8 +37,7 @@ import common.names
 
 -- What a pattern of the tuple is at one position: a name, `_`, or another pattern: its number, to tell
 -- two patterns apart, and the names it binds. The number is given in the order the patterns are met
--- (`slot number`): equal patterns have one number. Each tool reads its patterns its own way, the
--- compiler as nodes and `stable format` as texts, and numbers them with `slot number`.
+-- (`slot number`): equal patterns have one number.
 type AlternativeSlot = SlotName String | SlotWild | SlotOther Int [String]
 
 -- The place of a value among the values met, counted from i, if it was met.
@@ -121,11 +119,12 @@ fn :: written groups [AlternativeShape] [[ClausePick]] Int [ClauseGroup] => Mayb
 
 -- ── Conditions 1 and 2 ──────────────────────────────────────────────
 
+-- Each element is a parameter, and none is written twice. Both are names: a part that is `_` or a pattern
+-- has none, and the rule is not asked then.
 fn :: elems are params (KeyMap String Bool) [String] (KeyMap String Bool) => Bool
       elems are params _ [] _ =  True
       elems are params params (e:es) seen =
-        | e == "" or e == "_" or (text map has seen e) => False
-        | text map has params e => elems are params params es (text map put first seen e True)
+        | text map has params e and not (text map has seen e) => elems are params params es (text map put first seen e True)
         | otherwise => False
 
 fn :: slots take all [AlternativeSlot] => Bool
@@ -160,10 +159,9 @@ fn :: picks checked [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (
 fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (KeyMap String Bool) => Maybe [ClausePick]
       checked picks [] _ [] acc _ =  Some acc
       checked picks (p:ps) slots ((Some k):ms) acc names =
-        fresh = (p, k) ->
-          | ("_", PickParam) => []
-          | (_, PickParam) => [p]
-          | (_, (PickAlternative j)) => slot names (slot at slots j) []
+        fresh = k ->
+          | PickParam => [p]
+          | PickAlternative j => slot names (slot at slots j) []
         picks checked ps slots ms (acc :: [k]) names fresh
       checked picks _ _ _ _ _ =  Nothing
 

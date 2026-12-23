@@ -6,78 +6,79 @@ The home of each slot (07, the home of a slot): the last pass over a function of
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `Spans` | 47 | The walk: the point it is at, the span of each slot so far (its first and last point), for each repeat open around the point (the innermost first) the slots met in it with whether each was read there first (True) or set, the repeats closed, the moves; the points of the calls; the reads of each slot and what one read counts at the depth of the walk; the last point each slot was named at, the point of the last jump, and the point the innermost list of statements started after. |
-| `Move` | 52 | A move `k = j` of one slot into another, at its point of the walk, and the point after which the value k held before it is needed by nobody: past the last statement that names k, the last jump, and the start of the list the move is in (`old value over`). |
-| `Knit` | 55 | The spans once the moves are joined, the slot each joined slot goes with, and how many others go with a slot. |
-| `Region` | 59 | A repeat: its first and last points, and the slots met in it, each with whether it was read there before it was set. |
-| `Paint` | 62 | The number each slot takes, and the kind of each number (`home kind`). |
-| `Lived` | 66 | A slot with the first and the last point of its span: what is asked of a span is asked of a slot that has one, never of a number that may have none. |
-| `Homing` | 70 | What the choice of a home reads: the registers offered, the points of the calls, the reads of each slot, and the slots a register of Reals holds. |
-| `HeldReg` | 73 | A register that holds a slot, to the end of its span. |
-| `RegSweep` | 77 | The registers held at the point of the sweep, the home of each slot that has one so far, and the kept registers the function uses, which it saves. |
-| `homed` | 81 | The function with a home for each slot, its slots numbered again: the parameters, the words of the frame, then those of the registers, each a number of its own. |
-| `numbers housed` | 108 | The home of each number, from 0: a parameter its register or a word of the frame, the words of the frame in their order, then the registers of the slots `held`. `given` is by the slots as the walk met them: a parameter, one of the first n, is the only one whose number is still its own. |
-| `home listed` | 114 | The homes so far, the last first, and the words of the frame among them. |
-| `housed` | 121 | A function written for a generator, its slots in the homes that generator offers. One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). |
-| `reals held` | 129 | The slots a register of Reals holds: those an operation on Reals gives or reads and none on words reads. Nothing is asked where no register is offered. |
-| `real noted` | 136 | — |
-| `real uses` | 142 | The slots a statement gives a Real or reads as one. |
-| `real given` | 150 | An order of two Reals gives a truth, every other operation a Real. |
-| `word uses` | 156 | The slots a statement reads as words: an address, a place, what an operation on words takes. |
-| `home kind` | 173 | The kind of a home: where registers are offered, a word (0) or a Real (1), as the registers are; where none is, what the slots of the tools are typed by (`slot kind`). |
-| `register given` | 182 | A slot at the start of its span: the registers of slots whose spans ended are free. It takes the first that is open to it (`registers open`), else that of the slot read least, if it is read more. |
-| `file for slot` | 192 | The file of the kind a slot asks; none where no register is offered. |
-| `kind of register` | 197 | — |
-| `registers open` | 205 | The free registers a slot may take, the one to take first: those a call changes, when no call is in its span; those a call keeps the function saves already; and a kept one not saved yet, when the slot is read more often than the two statements that save it and give it back. |
-| `lost open` | 211 | — |
-| `crosses call` | 218 | Whether a call stands inside the span of a slot: past its start and before its end. What a call reads ends at its first point, what it gives starts at its second. |
-| `register taken` | 223 | — |
-| `saved with` | 228 | — |
-| `register changed` | 234 | No register is open: of the slots that hold one this slot could take, the one read least gives it and goes to the frame, when it is read less than this one; else this one does. |
-| `read least` | 245 | Of two slots that hold a register, the one read less; of two read alike, the lower number. |
-| `housing faults` | 255 | What the homes of a function break: two slots alive at once in one register, a slot alive across a call in a register the call may change, a register the target does not offer for its kind. |
-| `home checked` | 261 | — |
-| `register faults` | 273 | — |
-| `spans walked` | 281 | — |
-| `spans lived` | 284 | — |
-| `slots by start` | 288 | The slots with their spans, in the order the spans start. |
-| `slot lived` | 293 | — |
-| `aliased slot` | 298 | The slot a slot goes with once the moves are joined (`move joined`), which goes with no other: of two joined the one more go with stays, so the way to it is short. |
-| `painted slot` | 304 | The number a slot is painted with; a slot no span holds, which no statement reads, keeps its own. |
-| `move joined` | 315 | A move `k = j` joins the two slots, of one kind and one of them no parameter, when the life of j ends at it and what k held before is needed by nobody once j is set (`mv_over`): the value made in j is made in k at once, and the move is `s = s` (`self moves dropped`). So `t = k - 1; k = t` counts down in place, and a chain of moves takes one home. The span of the two is from the first point of either to the last. The moves come in the order of their points, so a slot joined is joined before any move out of it. Time: the short ways to the two slots, and a put for each. |
-| `slots joined` | 324 | Two slots made one: a parameter stays itself; of two others, the one more slots go with. |
-| `span given` | 332 | The span of the slot `a` taken into the one of `b`. |
-| `span taken in` | 338 | The span of slot k made to hold the points from `lo` to `hi`. |
-| `span unjoined` | 342 | The span of a slot not joined to another. |
-| `self moves dropped` | 348 | A move of a slot into itself, left by the moves joined, is no statement. |
-| `self move kept` | 351 | — |
-| `slot kind` | 359 | The kind of a slot of a tool: a word (0), an address (1), or the lanes of one kind of element and one number of lanes, each such pair a kind of its own (2 and on); two slots share a number only when they are of one kind. |
-| `lanes painted` | 366 | A slot that holds lanes marks the number it took with its lanes. |
-| `ptr painted` | 372 | A slot that holds an address marks the number it took; a slot no statement names took none. |
-| `Spare` | 378 | The numbers given back, by their kind (`home kind`), and the next new number. |
-| `Sweep` | 381 | The slots not yet past, in the order their spans end, and the numbers free. |
-| `Granted` | 384 | A number taken and the numbers free after it. |
-| `scan painted` | 391 | The slots in the order their spans start. Before each, the slots whose spans ended before its start give their numbers back; it takes a number given back of its own kind, else a new one. Any number free there is right, and taken in this order the numbers are as many as the spans open at once (intervals coloured in the order they start): time n log n for the two sorts and the maps, memory one span and one number for each slot. |
-| `given back` | 403 | The slots whose spans end before point lo give their numbers back, each to the numbers free of its kind. Each began before lo, so it took its number already. |
-| `number freed` | 408 | — |
-| `number taken` | 412 | A number of the kind asked: one given back, else a new one. |
-| `slot count of` | 417 | — |
-| `stmts met` | 424 | The statements of a list in their order, each two points further: what it reads is met at the first, what it sets at the second. |
-| `stmt met` | 431 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; the body of a `Repeat` as a region. |
-| `repeat met` | 455 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. A slot met only in it is met in every repeat around it too. |
-| `weight inside` | 461 | What a read counts one repeat deeper: eight times more, and past eight repeats no more. |
-| `innermost met` | 467 | The slots met in the innermost open region. |
-| `move noted` | 473 | A move, noted at its point for `move joined`, before the slot it sets is met. |
-| `old value over` | 479 | The point after which nobody needs the value slot k holds before a move into it: the last that names k, the last jump, which could take a path to a statement that reads it, and the start of the list the move is in, past which another branch may read it. |
-| `call met` | 487 | A call: what it reads, its point, the slot of its result. |
-| `slots read` | 495 | — |
-| `operand met` | 498 | — |
-| `slot set` | 504 | — |
-| `slot met` | 509 | Slot k met at a point, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
-| `first met` | 512 | — |
-| `region spanned` | 519 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
-| `head live` | 522 | — |
-| `span widened` | 528 | — |
+| `Spans` | 48 | The walk: the point it is at, the span of each slot so far (its first and last point), for each repeat open around the point (the innermost first) the slots met in it with whether each was read there first (True) or set, the repeats closed, the moves; the points of the calls; the reads of each slot and what one read counts at the depth of the walk; the last point each slot was named at, the point of the last jump, and the point the innermost list of statements started after. |
+| `Move` | 53 | A move `k = j` of one slot into another, at its point of the walk, and the point after which the value k held before it is needed by nobody: past the last statement that names k, the last jump, and the start of the list the move is in (`old value over`). |
+| `Knit` | 56 | The spans once the moves are joined, the slot each joined slot goes with, and how many others go with a slot. |
+| `Region` | 60 | A repeat: its first and last points, and the slots met in it, each with whether it was read there before it was set. |
+| `Paint` | 63 | The number each slot takes, and the kind of each number (`home kind`). |
+| `Lived` | 67 | A slot with the first and the last point of its span: what is asked of a span is asked of a slot that has one, never of a number that may have none. |
+| `Homing` | 71 | What the choice of a home reads: the registers offered, the points of the calls, the reads of each slot, and the slots a register of Reals holds. |
+| `HeldReg` | 74 | A register that holds a slot, to the end of its span. |
+| `RegSweep` | 78 | The registers held at the point of the sweep, the home of each slot that has one so far, and the kept registers the function uses, which it saves. |
+| `homed` | 82 | The function with a home for each slot, its slots numbered again: the parameters, the words of the frame, then those of the registers, each a number of its own. |
+| `numbers housed` | 109 | The home of each number, from 0: a parameter its register or a word of the frame, the words of the frame in their order, then the registers of the slots `held`. `given` is by the slots as the walk met them: a parameter, one of the first n, is the only one whose number is still its own. |
+| `home listed` | 115 | The homes so far, the last first, and the words of the frame among them. |
+| `housed` | 122 | A function written for a generator, its slots in the homes that generator offers. One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). One that offers registers has no tool after it, so what its words are worth is settled first (back/lir/settled). |
+| `reals held` | 130 | The slots a register of Reals holds: those an operation on Reals gives or reads and none on words reads. Nothing is asked where no register is offered. |
+| `real noted` | 137 | — |
+| `real uses` | 143 | The slots a statement gives a Real or reads as one. |
+| `real given` | 151 | An order of two Reals gives a truth, every other operation a Real. |
+| `word uses` | 160 | The slots a statement reads as words: an address, a place, what an operation on words takes. |
+| `expr words` | 181 | The slots an expression reads as words. |
+| `home kind` | 192 | The kind of a home: where registers are offered, a word (0) or a Real (1), as the registers are; where none is, what the slots of the tools are typed by (`slot kind`). |
+| `register given` | 201 | A slot at the start of its span: the registers of slots whose spans ended are free. It takes the first that is open to it (`registers open`), else that of the slot read least, if it is read more. |
+| `file for slot` | 211 | The file of the kind a slot asks; none where no register is offered. |
+| `kind of register` | 216 | — |
+| `registers open` | 224 | The free registers a slot may take, the one to take first: those a call changes, when no call is in its span; those a call keeps the function saves already; and a kept one not saved yet, when the slot is read more often than the two statements that save it and give it back. |
+| `lost open` | 230 | — |
+| `crosses call` | 237 | Whether a call stands inside the span of a slot: past its start and before its end. What a call reads ends at its first point, what it gives starts at its second. |
+| `register taken` | 242 | — |
+| `saved with` | 247 | — |
+| `register changed` | 253 | No register is open: of the slots that hold one this slot could take, the one read least gives it and goes to the frame, when it is read less than this one; else this one does. |
+| `read least` | 264 | Of two slots that hold a register, the one read less; of two read alike, the lower number. |
+| `housing faults` | 274 | What the homes of a function break: two slots alive at once in one register, a slot alive across a call in a register the call may change, a register the target does not offer for its kind. |
+| `home checked` | 280 | — |
+| `register faults` | 292 | — |
+| `spans walked` | 300 | — |
+| `spans lived` | 303 | — |
+| `slots by start` | 307 | The slots with their spans, in the order the spans start. |
+| `slot lived` | 312 | — |
+| `aliased slot` | 317 | The slot a slot goes with once the moves are joined (`move joined`), which goes with no other: of two joined the one more go with stays, so the way to it is short. |
+| `painted slot` | 323 | The number a slot is painted with; a slot no span holds, which no statement reads, keeps its own. |
+| `move joined` | 334 | A move `k = j` joins the two slots, of one kind and one of them no parameter, when the life of j ends at it and what k held before is needed by nobody once j is set (`mv_over`): the value made in j is made in k at once, and the move is `s = s` (`self moves dropped`). So `t = k - 1; k = t` counts down in place, and a chain of moves takes one home. The span of the two is from the first point of either to the last. The moves come in the order of their points, so a slot joined is joined before any move out of it. Time: the short ways to the two slots, and a put for each. |
+| `slots joined` | 343 | Two slots made one: a parameter stays itself; of two others, the one more slots go with. |
+| `span given` | 351 | The span of the slot `a` taken into the one of `b`. |
+| `span taken in` | 357 | The span of slot k made to hold the points from `lo` to `hi`. |
+| `span unjoined` | 361 | The span of a slot not joined to another. |
+| `self moves dropped` | 367 | A move of a slot into itself, left by the moves joined, is no statement. |
+| `self move kept` | 370 | — |
+| `slot kind` | 378 | The kind of a slot of a tool: a word (0), an address (1), or the lanes of one kind of element and one number of lanes, each such pair a kind of its own (2 and on); two slots share a number only when they are of one kind. |
+| `lanes painted` | 385 | A slot that holds lanes marks the number it took with its lanes. |
+| `ptr painted` | 391 | A slot that holds an address marks the number it took; a slot no statement names took none. |
+| `Spare` | 397 | The numbers given back, by their kind (`home kind`), and the next new number. |
+| `Sweep` | 400 | The slots not yet past, in the order their spans end, and the numbers free. |
+| `Granted` | 403 | A number taken and the numbers free after it. |
+| `scan painted` | 410 | The slots in the order their spans start. Before each, the slots whose spans ended before its start give their numbers back; it takes a number given back of its own kind, else a new one. Any number free there is right, and taken in this order the numbers are as many as the spans open at once (intervals coloured in the order they start): time n log n for the two sorts and the maps, memory one span and one number for each slot. |
+| `given back` | 422 | The slots whose spans end before point lo give their numbers back, each to the numbers free of its kind. Each began before lo, so it took its number already. |
+| `number freed` | 427 | — |
+| `number taken` | 431 | A number of the kind asked: one given back, else a new one. |
+| `slot count of` | 436 | — |
+| `stmts met` | 443 | The statements of a list in their order, each two points further: what it reads is met at the first, what it sets at the second. |
+| `stmt met` | 451 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; the body of a `Repeat` as a region. |
+| `repeat met` | 475 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. A slot met only in it is met in every repeat around it too. |
+| `weight inside` | 483 | What a read counts one repeat deeper: eight times more, and past eight repeats no more. |
+| `innermost met` | 489 | The slots met in the innermost open region. |
+| `move noted` | 495 | A move, noted at its point for `move joined`, before the slot it sets is met. |
+| `old value over` | 501 | The point after which nobody needs the value slot k holds before a move into it: the last that names k, the last jump, which could take a path to a statement that reads it, and the start of the list the move is in, past which another branch may read it. |
+| `call met` | 509 | A call: what it reads, its point, the slot of its result. |
+| `slots read` | 517 | — |
+| `operand met` | 520 | — |
+| `slot set` | 526 | — |
+| `slot met` | 531 | Slot k met at a point, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
+| `first met` | 534 | — |
+| `region spanned` | 541 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
+| `head live` | 544 | — |
+| `span widened` | 550 | — |
 
 When you change a function, change its row.
 

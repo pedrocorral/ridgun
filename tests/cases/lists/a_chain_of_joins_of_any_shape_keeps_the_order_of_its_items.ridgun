@@ -1,0 +1,45 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: lists written and joined in a chain, from the left, from the right, two chains joined, a chain put before a list and after it, and a chain read by two joins and by something else, give the items in the order written
+-- source: docs/compiler/optimiser.md, lists put together; FINDINGS E734
+-- expect-output:
+--   [4, 5, 6, 7]
+--   [4, 5, 6, 7]
+--   [4, 5, 6, 7, 8]
+--   [4, 5, 1, 2] [1, 2, 4, 5] [9, 4, 1, 2, 5]
+--   [4, 5, 4, 5, 6] [6, 4, 5] 2 [4, 5]
+--   [4, 5, 6] [4, 5]
+--   [4]
+
+fn :: hidden Int => Int
+      hidden n =
+        | n > 3 => n
+        | otherwise => hidden (n + 1)
+
+fn :: around Int [Int] => String
+      around k xs =
+        "{[k] :: [k + 1] :: xs} {xs :: [k] :: [k + 1]} {([9] :: [k]) :: xs :: [k + 1]}"
+
+fn :: shared Int => String
+      shared k =
+        a = [k] :: [k + 1]
+        b = a :: a :: [k + 2]
+        c = [k + 2] :: a
+        "{b} {c} {list len a} {a}"
+
+fn :: chosen Int => String
+      chosen k =
+        a = [k] :: [k + 1]
+        | k > 3 => "{a :: [k + 2]} {[k] :: [k + 1]}"
+        | otherwise => "{[k] :: a}"
+
+fn :: main => ()
+      main =
+        k = hidden 0
+        echo ([k] :: [k + 1] :: [k + 2] :: [k + 3])
+        echo ([k] :: ([k + 1] :: ([k + 2] :: [k + 3])))
+        echo (([k] :: [k + 1]) :: ([k + 2] :: ([k + 3] :: [k + 4])))
+        echo (around k [1, 2])
+        echo (shared k)
+        echo (chosen k)
+        echo (([] :: [k]) :: [])

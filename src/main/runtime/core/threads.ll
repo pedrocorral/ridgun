@@ -230,13 +230,6 @@ define ptr @rg_rec_idem_hit(i64 %s) alwaysinline {
   ret ptr %p
 }
 
-; 1 once a worker has started.
-define i1 @rg_is_mt() alwaysinline {
-  %mt = load i32, ptr @rg_mt, align 4
-  %r = icmp ne i32 %mt, 0
-  ret i1 %r
-}
-
 ; The record at address r joins the list of records.
 define internal void @rg_record_join(i64 %r) {
 entry:

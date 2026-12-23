@@ -113,8 +113,8 @@ fn :: printed section Rows Int Section => String
       printed section r k (Section (File f) m lined brought offered _) =  "section {k} @{f} in " + (printed sym r m) + (printed flag lined " lined") + (str join ((list reverse brought) map (b => printed brought b)) "") + (str join ((list reverse offered) map (x => printed offered x)) "")
 
 fn :: printed brought Brought => String
-      printed brought (Brought (Span _ from _) words "") =  " import " + (str join words ".") + " @{from}"
-      printed brought (Brought (Span _ from _) words alias) =  " import " + (str join words ".") + " as " + alias + " @{from}"
+      printed brought (Brought (Span _ from _) words Nothing) =  " import " + (str join words ".") + " @{from}"
+      printed brought (Brought (Span _ from _) words (Some alias)) =  " import " + (str join words ".") + " as " + alias + " @{from}"
 
 fn :: printed offered Offered => String
       printed offered (Offered (Span _ from _) words) =  " export " + (str join words ".") + " @{from}"

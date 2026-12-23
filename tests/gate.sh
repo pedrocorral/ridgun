@@ -168,7 +168,7 @@ for g in design-form memory-rights instruction-counts places struct fuse-levels 
   RIDGUNC=$V/k2 STABLE=$V/stable timeout "$(room 900)" sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
-for g in reader types checks lowering optimise lir; do
+for g in reader types checks lowering optimise lir growth; do
   RIDGUNC=$V/k2 timeout "$(room 3600)" sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done

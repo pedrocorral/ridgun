@@ -34,15 +34,24 @@ import middle.opt.callgraph
 -- that cannot change was read from, the joins one jump reaches, with their parameters and code, the
 -- number of jumps to each label (counted once for each round, in one walk), how each variable
 -- bound so far is held, the variables a statement of the function may change or share
--- (`changed places`), and the lists one statement alone reads, to join them to another. A comparison
+-- (`changed places`), the lists one statement alone reads, to join them to another (`iv_joined`), and
+-- the items of each of those built so far (`iv_items`). A comparison
 -- the build knows (`compared`, and an `Apart` of one atom twice) is its truth value, an atom like any.
-type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, PartShape, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_joined: Places
+type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, PartShape, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_joined: Places, iv_items: KeyMap Int [(MPlace, ItemsSeen)]
+
+-- The items of a list in view, in order: those written, or those of one list and then those of
+-- another. A list joined to another holds the two as they stand, so a chain of n joins is n nodes; its
+-- items are written in a row once, where the list made is read by something else than a join.
+type ItemsSeen = TheItems [MAtom] | ItemsThen ItemsSeen ItemsSeen
+
+-- What lists put together are: a list whose items are all in view, or a right side of M.
+type ListWritten = AllItems ItemsSeen | AsWritten MRhs
 
 fn :: simplified program MProgram => MProgram
       simplified program p =  program again p ((fns of p) map (f => (simplify function p f)))
 
 fn :: simplify function MProgram MFn => MFn
-      simplify function p f =  f until stable (g => g with mfn_body = unused values (known values p (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) (lists joined once (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
+      simplify function p f =  f until stable (g => g with mfn_body = unused values (known values p (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) (lists joined once (mfn_body g)) MapEmpty) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
 
 -- A parameter of a join or a copy bound to the atom given for it.
 fn :: param let MBody ((MPlace, MType), MAtom) => MBody
@@ -119,8 +128,8 @@ fn :: known let MProgram InView MPlace MType MRhs MBody => MBody
         | Closure _ _ => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
         | PartOf _ _ _ _ => Let q t r (known values p iv rest)
         | Call c xs => last call q t c xs (known values p iv rest)
-        | Prim (RowOp k _) _ and (row list k) != Nothing => list let p iv q t (lists written iv k r) rest
-        | Prim (ListGrown e tk) (l:xs) => list let p iv q t (list put iv e tk l xs) rest
+        | Prim (RowOp k _) _ and (row list k) != Nothing => list let p iv q t r (lists written iv k r) rest
+        | Prim (ListGrown e tk) (l:xs) => list let p iv q t r (list put iv e tk l (TheItems xs)) rest
         | Prim (ListGrown _ _) [] => Let q t r (known values p iv rest)
         | Prim (RowOp k _) xs => (folded k xs, region known iv k xs, compared iv k xs) ->
           | (Some n, _, _) => atom placed p iv q t (Num n) rest
@@ -134,7 +143,7 @@ fn :: known let MProgram InView MPlace MType MRhs MBody => MBody
         | Prim (FeaturesHeld _) _ => Let q t r (known values p iv rest)
         | Prim Apart (a:b:[]) and (a == b) => atom placed p iv q t (Truth False) rest
         | Prim Apart _ => Let q t r (known values p iv rest)
-        | MakeList _ => list let p iv q t r rest
+        | MakeList xs => list let p iv q t r (AllItems (TheItems xs)) rest
         | SetPart _ _ _ _ => Let q t r (known values p iv rest)
         | TensorRead _ _ _ => Let q t r (known values p iv rest)
         | TensorWrite _ _ _ _ => Let q t r (known values p iv rest)
@@ -420,24 +429,36 @@ fn :: tuple rebuilt InView [MAtom] => Maybe MPlace
 -- A row on lists written with no list made only to be taken apart: two lists whose items are in view
 -- are one list of them; items in view before a list, or after it, are put on it (`ListGrown`); a
 -- list joined to one with no item is itself.
-fn :: lists written InView Int MRhs => MRhs
+fn :: lists written InView Int MRhs => ListWritten
       lists written iv k r =  (row list k, r) ->
         | (Some ListsJoined, Prim (RowOp _ (ta:tb:[])) (a:b:[])) => (items in view iv a, items in view iv b) ->
           | (Some xs, _) => list put iv AtFront tb b xs
           | (Nothing, Some ys) => list put iv AtBack ta a ys
-          | (Nothing, Nothing) => r
-        | (Some ItemPut, Prim (RowOp _ (_:t:[])) (x:xs:[])) => list put iv AtFront t xs [x]
-        | otherwise => r
+          | (Nothing, Nothing) => AsWritten r
+        | (Some ItemPut, Prim (RowOp _ (_:t:[])) (x:xs:[])) => list put iv AtFront t xs (TheItems [x])
+        | otherwise => AsWritten r
 
 -- The items of a list made in view that nothing but this join reads. A list read elsewhere too stays
 -- a list: its items written again at each reader would make a program grow with its readers, and a
 -- list joined to itself, line after line, double at each.
-fn :: items in view InView MAtom => Maybe [MAtom]
+fn :: items in view InView MAtom => Maybe ItemsSeen
       items in view iv a =  a ->
-        | Var x and places has (iv_joined iv) x => (found at place (iv_made iv) x) ->
-          | Some (MakeList xs) => Some xs
-          | otherwise => Nothing
+        | Var x => found at place (iv_items iv) x
         | otherwise => Nothing
+
+-- The items of a list in view, in a row.
+fn :: items told ItemsSeen => [MAtom]
+      items told s =  gathered [s] (x => items under x) (x => items here x)
+
+fn :: items under ItemsSeen => [ItemsSeen]
+      items under s =  s ->
+        | TheItems _ => []
+        | ItemsThen a b => [a, b]
+
+fn :: items here ItemsSeen => [MAtom]
+      items here s =  s ->
+        | TheItems xs => xs
+        | ItemsThen _ _ => []
 
 -- The places read once in a body, as a list joined to another. The reads are those written, before
 -- any place is read as another, so a place another stands for, or a part given back, is read by the
@@ -474,13 +495,14 @@ fn :: weighed read Int MAtom => [(MPlace, Int)]
 
 -- Items xs put on list l, which the operation takes as t says: one list of all of them when those of
 -- l are in view.
-fn :: list put InView ListEnd CallTake MAtom [MAtom] => MRhs
-      list put iv e t l xs =  (items in view iv l, e, xs) ->
-        | (Some ys, AtFront, _) => MakeList (xs :: ys)
-        | (Some ys, AtBack, _) => MakeList (ys :: xs)
-        | (Nothing, AtBack, []) => Use l
-        | (Nothing, AtBack, _) => Prim (ListGrown AtBack t) ([l] :: xs)
-        | (Nothing, AtFront, _) => put again iv t l (list reverse xs)
+fn :: list put InView ListEnd CallTake MAtom ItemsSeen => ListWritten
+      list put iv e t l s =  (items in view iv l, e) ->
+        | (Some ys, AtFront) => AllItems (ItemsThen s ys)
+        | (Some ys, AtBack) => AllItems (ItemsThen ys s)
+        | (Nothing, AtBack) => (items told s) ->
+          | [] => AsWritten (Use l)
+          | xs => AsWritten (Prim (ListGrown AtBack t) ([l] :: xs))
+        | (Nothing, AtFront) => AsWritten (put again iv t l (list reverse (items told s)))
 
 -- Items put before list l, the last one first: an item that was the first of the list l is the rest
 -- of gives that list back, for any number of items; the others are put on what that leaves.
@@ -498,11 +520,17 @@ fn :: rest of list InView MPlace => Maybe MPlace
         | Some (v, InList, 1) => Some v
         | otherwise => Nothing
 
-fn :: list let MProgram InView MPlace MType MRhs MBody => MBody
-      list let p iv q t r rest =  r ->
-        | Use a => atom placed p iv q t a rest
-        | MakeList _ => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
-        | otherwise => Let q t r (known values p iv rest)
+-- The list q, which r makes, by what it is with the lists in view. One that a join alone reads stays as
+-- r has it: the join takes its items from the view, and a list then read by nobody is not made
+-- (`unused values`). To write the items of each list of a chain would cost the square of its joins.
+fn :: list let MProgram InView MPlace MType MRhs ListWritten MBody => MBody
+      list let p iv q t r w rest =  w ->
+        | AsWritten (Use a) => atom placed p iv q t a rest
+        | AsWritten other => Let q t other (known values p iv rest)
+        | AllItems s and places has (iv_joined iv) q => Let q t r (known values p (iv with iv_items = put at place (iv_items iv) q s) rest)
+        | AllItems s =>
+          made = MakeList (items told s)
+          Let q t made (known values p (iv with iv_made = put at place (iv_made iv) q made) rest)
 
 -- A choice on a value whose constructor is known on this path, among cases that each answer for it, is
 -- its arm; so is a choice on a truth value the build knows among cases that each

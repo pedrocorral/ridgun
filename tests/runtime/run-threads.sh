@@ -21,7 +21,7 @@ done
 echo "$out"
 # The workers that run at once are one for each processor the process may use (design 16 R15): the
 # runtime reads the count from the system, and it must be what the system says.
-said=$(echo "$out" | sed -n 's/^processors //p')
+said=$(printf '%s\n' "$out" | sed -n 's/^processors //p')
 want=$(python3 -I -c 'import os; print(len(os.sched_getaffinity(0)))')
 [ "$said" = "$want" ] || { echo "the runtime reads $said processors, the system says $want"; exit 1; }
 echo "$rounds rounds passed"

@@ -11,40 +11,46 @@ import driver.cache
 
 -- The options of a build (a record, 03: a type of more than three parts has named fields):
 -- - keep_ir_at:    RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR of every part the build
---                  made, "" for none; it changes nothing that is built (08 principle 3);
--- - cache_root:    the folder of the caches, `$XDG_CACHE_HOME/ridgun` or `~/.cache/ridgun`; "" when
+--                  made, when one is asked; it changes nothing that is built (08 principle 3);
+-- - cache_root:    the folder of the caches, `$XDG_CACHE_HOME/ridgun` or `~/.cache/ridgun`; none when
 --                  the build keeps nothing (with RIDGUN_KEEP_IR, with RIDGUN_NO_CACHE). The cache of
 --                  objects is its folder `objcache` (`kept in`);
--- - exe_dir:       the folder of the cache of executables, `execache` under cache_root; "" as well
+-- - exe_dir:       the folder of the cache of executables, `execache` under cache_root; none as well
 --                  with `--timings`, since a program copied from the cache has no phases to time.
 --                  A timed build keeps the cache of objects: how few parts a change builds again is
 --                  what it measures (tests/runtime/run-build-time.sh).
-type BuildOptions = keep_ir_at: String, cache_root: String, exe_dir: String
+type BuildOptions = keep_ir_at: Maybe String, cache_root: Maybe String, exe_dir: Maybe String
 
 fn :: build options => BuildOptions
       build options =
-        keep = sys getenv "RIDGUN_KEEP_IR"
-        root = asked cache dir keep (sys getenv "RIDGUN_NO_CACHE") (caches of (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME"))
+        keep = variable given "RIDGUN_KEEP_IR"
+        root = asked cache dir keep (variable given "RIDGUN_NO_CACHE") (caches of (variable given "XDG_CACHE_HOME") (variable given "HOME"))
         BuildOptions keep root (whole kept timings on root)
 
--- The folder of the caches, or "" when the build asks for none.
-fn :: asked cache dir String String String => String
-      asked cache dir keep no_cache dir =
-        | keep != "" or no_cache != "" => ""
-        | otherwise => dir
+-- What a variable of the environment says; one that is not set and one set to nothing say nothing.
+fn :: variable given String => Maybe String
+      variable given name =  (sys getenv name) ->
+        | "" => Nothing
+        | text => Some text
+
+-- The folder of the caches; none when an IR is kept or no cache is asked.
+fn :: asked cache dir (Maybe String) (Maybe String) (Maybe String) => Maybe String
+      asked cache dir Nothing Nothing dir =  dir
+      asked cache dir (Some _) _ _ =  Nothing
+      asked cache dir Nothing (Some _) _ =  Nothing
 
 -- The folder of the cache of executables: none for a timed build, which must run to be timed.
-fn :: whole kept Bool String => String
-      whole kept True _ =  ""
+fn :: whole kept Bool (Maybe String) => Maybe String
+      whole kept True _ =  Nothing
       whole kept False root =  kept in root "execache"
 
 -- The folder of the caches of the user: under XDG_CACHE_HOME, else under HOME, else none.
-fn :: caches of String String => String
-      caches of "" "" =  ""
-      caches of "" home =  home + "/.cache/ridgun"
-      caches of xdg _ =  xdg + "/ridgun"
+fn :: caches of (Maybe String) (Maybe String) => Maybe String
+      caches of (Some xdg) _ =  Some (xdg + "/ridgun")
+      caches of Nothing (Some home) =  Some (home + "/.cache/ridgun")
+      caches of Nothing Nothing =  Nothing
 
--- The folder `sub` of the caches, or "" when the build keeps nothing.
-fn :: kept in String String => String
-      kept in "" _ =  ""
-      kept in root sub =  root + "/" + sub
+-- The folder `sub` of the caches; none when the build keeps nothing.
+fn :: kept in (Maybe String) String => Maybe String
+      kept in (Some root) sub =  Some (root + "/" + sub)
+      kept in Nothing _ =  Nothing

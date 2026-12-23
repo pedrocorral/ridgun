@@ -40,6 +40,10 @@ fn :: symbol of link LinkName => String
         | PoolLink k => "rg_pool.{k}"
         | Unlaid _ => "rg_unlaid"
 
+-- The symbol the runtime starts the program by; every generator writes that function.
+fn :: start symbol => String
+      start symbol =  "rg_program_main"
+
 -- The bytes after the start of the data where the value lies: a block of the pool lies after its
 -- count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it);
 -- its symbol names nothing, so a link given it refuses the program.

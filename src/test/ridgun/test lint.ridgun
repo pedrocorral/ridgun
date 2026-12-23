@@ -11,7 +11,8 @@
 --               place every clause leaves with `_`, a clause at the level of the file (F6); three
 --               kinds of a tree matched in clauses and in options with no walk (F7); a call of the
 --               function itself with `xs :: [n]` (A3); a text of 201 characters (D8); a part of
---               level 1 that imports a file of level 2 (F3);
+--               level 1 that imports a file of level 2 (F3); two functions that call only one another
+--               and no program calls, a name a longer one starts with (L7);
 --   neighbours: imports to the left, of common/, inside the folder, of no folder of the library;
 --               a call in driver/; a word of a system built-in inside a longer name
 --               (`x86 blob echo`); a file outside the library; a component of one module that does
@@ -20,7 +21,8 @@
 --               a value read in the code of a text (F6); every kind matched, a walk called (F7);
 --               `[n] :: xs`, the call of another function (A3); 200 characters, a table (D8); a part
 --               of level 1 that imports one of level 1, a file of level 2 that imports one of
---               level 2 (F3);
+--               level 2 (F3); a function given as a value, one called after `or`, a walk of a tree, one
+--               called by a function whose name starts with a hole, a library without a program (L7);
 --   errors:     the place of a file: under the root with and without its last `/`, a folder
 --               module, outside the root, not a source;
 --   context:    the compiler itself is read in tests/runtime/run-lint.sh.
@@ -105,7 +107,11 @@ fn :: main => ()
         e37 = same (found [(Some ["common", "a"], "fn :: x => String\n      x =  \"" + (letters 200) + "\"\nfn :: y => [String]\n      y =  [\"" + (letters 300) + "\"]\n")]) "" "D8: 200 characters; a table"
         e38 = same (found [(Some ["common", "graph"], "import common.diag\n")]) "F3@0 common/graph is of level 1 and imports common.diag, which is not (01 F3)" "F3: a part of level 1 that imports a file of level 2"
         e39 = same (found [(Some ["common", "graph"], "import common.map\n"), (Some ["common", "diag"], "import common.span\n")]) "" "F3: level 1 imports level 1; level 2 imports level 2"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39)
+        e40 = same (found [(Some ["common", "a"], "fn :: f Int => Int\n      f x =  g x\nfn :: g Int => Int\n      g x =  x\nfn :: h Int => Int\n      h x =  k x\nfn :: k Int => Int\n      k x =  h x\n"), (Nothing, "fn :: main => Int\n      main =  f 1\n")]) "L7@70 `h` is reached from no program: delete it (STONE law 7) | L7@106 `k` is reached from no program: delete it (STONE law 7)" "L7: two functions that call only one another; `g`, called by a function a program calls, stands"
+        e41 = same (found [(Some ["common", "a"], "fn :: f Int => Int\n      f x =  g x\nfn :: g Int => Int\n      g x =  x\nfn :: h Int => Int\n      h x =  k x\nfn :: k Int => Int\n      k x =  h x\n")]) "" "L7: a library given without a program"
+        e43 = same (found [(Some ["common", "a"], "fn :: twice Int => Int\n      twice x =  x\nfn :: held Int => Bool\n      held x =  x == 0\nfn :: map kids Int => Int\n      map kids x =  x\nfn :: Int plus Int => Int\n      x plus y =  low (x + y)\nfn :: low Int => Int\n      low x =  x\n"), (Nothing, "fn :: main => [Int]\n      main =  [1] map (twice) -> filter (x => x == 1 or held x)\n")]) "" "L7: a function given as a value, a call after `or`, a walk of a tree, a call in a function whose name starts with a hole"
+        e44 = same (found [(Some ["common", "a"], "f p =  True or read file p\n")]) "S2@15 `read file` acts on the world; only driver/ does (01 S2)" "S2: a call after an operator written as a word"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e43 + e44)
 
 -- A text of n letters.
 fn :: letters Int => String

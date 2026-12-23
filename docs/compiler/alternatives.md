@@ -18,8 +18,12 @@ Types declared here:
 
 | Function | What it does | Notes |
 |---|---|---|
+| `AlternativeSlot` | 41 | What a pattern of the tuple is at one position: a name, `_`, or another pattern: its number, to tell two patterns apart, and the names it binds. The number is given in the order the patterns are met (`slot number`): equal patterns have one number. |
 | `slot place` | The place of a value among the values met, counted from i, if it was met. | — |
 | `slot number` | The number of a value and the values met with it: a value met before keeps its number, a new one takes the next. Every value has a number, so a slot never needs one that names no pattern. | — |
+| `AlternativeShape` | 60 | One alternative: a slot for each element of the tuple, whether it has a condition (`and c`), and the names its condition and its result use. More names than are used is safe: it only keeps alternatives as they are. |
+| `ClausePick` | 64 | What a clause puts where a parameter was: the alternative's pattern at a position of the tuple, or the name of the parameter. |
+| `ClauseGroup` | 68 | A clause written by hand: what goes where each parameter was, the first alternative and the number of alternatives (more than one: guards, the last `\| otherwise =>`). |
 | `slots equal` | Whether two lists of slots are the same. | — |
 | `leading same slots` | How many shapes at the start have the slots given. | — |
 | `conds close` | Whether every shape but the last has a condition and the last has none. | — |

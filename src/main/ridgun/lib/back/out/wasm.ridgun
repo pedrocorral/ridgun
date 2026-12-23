@@ -14,8 +14,10 @@ module :: wasm
 
 import common.repr
 import common.map
+import common.names
 import common.compose
 import common.packed
+import common.extremes
 import back.lir.lir
 import back.gen.symbols
 import back.gen.wasm32
@@ -360,7 +362,7 @@ fn :: data bytes [LinkData] Int WasmNames [[Int]] [String] => [Int] [String]
         here = aligned up pos 8
         gap = (int range pos here []) map (_ => 0)
         words, missing = (ld_words d) fold (got w => word resolved wn got w) ([], lost)
-        chars = (int range 0 (str len (ld_bytes d)) []) map (i => str char at (ld_bytes d) i)
+        chars = text bytes (ld_bytes d)
         data bytes rest (here + (data size d)) wn ([chars, words, gap] :: acc) missing
 
 fn :: word resolved WasmNames ([Int], [String]) LinkWord => [Int] [String]
@@ -379,7 +381,7 @@ fn :: data segment Int [Int] => [Int]
       data segment at bs =  [0, 0x41] :: (sleb at) :: [0x0B] :: (uleb (list len bs)) :: bs
 
 fn :: export entry String Int => [Int]
-      export entry name k =  (uleb (str len name)) :: ((int range 0 (str len name) []) map (i => str char at name i)) :: [0] :: (uleb k)
+      export entry name k =  (uleb (str len name)) :: (text bytes name) :: [0] :: (uleb k)
 
 -- The module of the program: the runtime, its functions, the start, the data, and the two words.
 fn :: module of program Bytes Entries Words LinkName => WasmModule
@@ -404,12 +406,12 @@ fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int I
       module laid ss wr t ws m heap from code run record stack =
         fs = words_fns ws
         n = (list len fs) + 1
-        syms = (fs map (f => symbol of link (lfn_name f))) :: ["rg_program_main"]
+        syms = (fs map (f => symbol of link (lfn_name f))) :: [start symbol]
         own = (with places syms) fold (acc ks => text map put acc (place item ks) ((wr_fns wr) + (place index ks))) MapEmpty
         lowest = lm_least (wr_table wr)
         offered = (key map pairs (wr_exports wr)) fold (acc ne => runtime fn added acc ne) own
         slots = (with places syms) fold (acc ks => text map put acc (place item ks) (lowest + (place index ks))) MapEmpty
-        row = fs fold (acc f => wider of acc (list len (lfn_kinds f))) 0
+        row = fs fold (acc f => greater of acc (list len (lfn_kinds f))) 0
         shared = pool data ws
         pooled = shared :: [marks rows row fs]
         base = aligned up heap 16
@@ -441,7 +443,7 @@ fn :: runtime fn added (KeyMap String Int) (String, Export) => KeyMap String Int
 
 -- The most words a function takes or a call through a function value gives.
 fn :: widest arity Int LFn => Int
-      widest arity acc f =  (l sites (lfn_body f) (s => ptr call words s)) fold (inner k => wider of inner k) (wider of acc (lfn_params f))
+      widest arity acc f =  (l sites (lfn_body f) (s => ptr call words s)) fold (inner k => greater of inner k) (greater of acc (lfn_params f))
 
 fn :: ptr call words LStmt => [Int]
       ptr call words s =  s ->
@@ -463,11 +465,6 @@ fn :: ptr call words LStmt => [Int]
         | Trap _ => []
         | Fault _ => []
 
-fn :: wider of Int Int => Int
-      wider of a b =
-        | a >= b => a
-        | otherwise => b
-
 fn :: fn fault WasmFn => [String]
       fn fault w =  w ->
         | WasmFault s => [s]
@@ -487,7 +484,7 @@ fn :: memory fault WasmRuntime Int => [String]
 
 -- The pages of 64 KiB the memory starts with: enough for the data of the program.
 fn :: pages for Int Int => Int
-      pages for top least =  wider of least ((top + 65535) / 65536)
+      pages for top least =  greater of least ((top + 65535) / 65536)
 
 -- What the program adds: the widest arity of its types, its functions, the words of each, how many
 -- it has, the first place of its table, the index of its start, the index of the way in of the
@@ -567,4 +564,4 @@ fn :: code entry WasmFn => [Int]
 
 -- Limits with their least set: the pages or places a program needs, never fewer than the runtime's.
 fn :: limits least Limits Int => Limits
-      limits least l want =  Limits (lm_flag l) (wider of (lm_least l) want) (lm_most l) (lm_end l)
+      limits least l want =  Limits (lm_flag l) (greater of (lm_least l) want) (lm_most l) (lm_end l)

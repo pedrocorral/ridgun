@@ -54,9 +54,9 @@ type Kinds = kinds_tree: KeyMap String String, kinds_count: KeyMap String Int
 fn :: rule faults [(Maybe [String], SFile)] => [Diag]
       rule faults files =  run rules rule table files []
 
--- The rules, by the names 01 gives them.
+-- The rules, by the names 01 gives them; `L7` is law 7 of STONE.
 fn :: rule table => [(String, ([(Maybe [String], SFile)] => [Finding]))]
-      rule table =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source)]
+      rule table =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source), ("L7", all reached)]
 
 fn :: run rules [(String, ([(Maybe [String], SFile)] => [Finding]))] [(Maybe [String], SFile)] [Diag] => [Diag]
       run rules [] _ acc =  list reverse acc
@@ -381,12 +381,13 @@ fn :: row items Shape => [SExpr]
       row items (IsName _) =  []
       row items IsOther =  []
 
--- The calls of a row: each run of words that starts the row or follows a mark, with the place of
--- its first word. `open`: a call may start at the item in hand; `hand`: the call in hand, its words
+-- The calls of a row: each run of words that starts the row or follows a mark or an operator written
+-- as a word (`a and read file p`), with the place of its first word. `open`: a call may start at the item in hand; `hand`: the call in hand, its words
 -- last first.
 fn :: row calls [SExpr] Bool (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String])]
       row calls [] _ hand acc =  list reverse (call ended hand acc)
       row calls (x:rest) open hand acc =  (shape of x) ->
+        | IsWord w and (operator spelled w) != Nothing => row calls rest True Nothing (call ended hand acc)
         | IsWord w => row calls rest False (word joined open hand (sx_at x) w) (word ends open hand acc)
         | IsMark _ => row calls rest True Nothing (call ended hand acc)
         | IsRow _ => row calls rest False Nothing (call ended hand acc)
@@ -641,12 +642,12 @@ fn :: tree walks => [(String, [String])]
 
 -- A function that matches three or more kinds of a tree and not all of them treats the cases it
 -- writes and leaves the rest to the walk, so it calls a walk of the tree (01 F7, `walkers of`); one
--- that matches every kind is a walk of its own kind (`kids`, `shape of`). The kinds of a tree are read from its declaration
--- among the files given; a match is a constructor in the head of a clause or of an option.
+-- that matches every kind is a walk of its own kind (`kids`, `shape of`). The kinds of a tree are read
+-- from its declaration among the files given; a match is a constructor in the head of a clause or of an option.
 fn :: trees walked [(Maybe [String], SFile)] => [Finding]
       trees walked files =
         kinds = tree kinds files (tree names (tree walks) MapEmpty) (Kinds MapEmpty MapEmpty)
-        funs = files fold (acc (_, t) => acc :: (functions of (sfile_items t) [])) []
+        funs = files functions files
         walks = (tree walks) map ((t, table) => (t, walkers of t funs kinds (names set table MapEmpty)))
         functions walking funs kinds walks []
 
@@ -889,6 +890,58 @@ fn :: mark of Shape => Maybe Int
       mark of (IsRaw _) =  Nothing
       mark of (IsName _) =  Nothing
       mark of IsOther =  Nothing
+
+-- ── L7: no function stands that nothing calls ───────────────
+
+-- The functions of the library a program reaches are those its own functions call, those these call,
+-- and so on (`closure from`). A program is a file outside the root; with none among the files given
+-- the library is read alone, and what its users call is not known: nothing is said. Two kinds are held
+-- as reached, since what is written does not show their calls: a function whose name starts with a
+-- hole or a mark, and the walks of the trees (`tree walks`), which each tree has, called or not
+-- (03 §9). So functions that call only one another are found too.
+fn :: all reached [(Maybe [String], SFile)] => [Finding]
+      all reached files =
+        own = files functions (files filter ((place, _) => place != Nothing))
+        (files filter ((place, _) => place == Nothing)) ->
+          | [] => []
+          | programs => unreached own (reached names own (files functions programs))
+
+-- The functions of some files, in order.
+fn :: files functions [(Maybe [String], SFile)] => [Function]
+      files functions files =  files fold (acc (_, t) => acc :: (functions of (sfile_items t) [])) []
+
+fn :: unreached [Function] (KeyMap String Bool) => [Finding]
+      unreached own names =  (own filter (f => not (text map has names (function key f)))) map (f => Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "` is reached from no program: delete it (STONE law 7)"))
+
+-- The names of the functions of the library that are reached, joined as names are joined.
+fn :: reached names [Function] [Function] => KeyMap String Bool
+      reached names own programs =
+        named = own fold (acc f => text map grouped acc (function key f) f) MapEmpty
+        begun = names called (programs :: (text map group named "")) named
+        walks = names set (flat ((tree walks) map ((_, table) => table))) (text map put MapEmpty "" True)
+        (closure from begun (k => k) (a b => text before a b) (_ k => k) (k => names called (text map group named k) named)) fold (acc k => text map put acc k True) walks
+
+-- The functions of the table that the bodies of some functions name.
+fn :: names called [Function] (KeyMap String [Function]) => [String]
+      names called funs named =  funs fold (acc f => (fun_clauses f) fold (got (_, b) => fold tree b got (y => kids y) (seen x => names at x named seen)) acc) []
+
+fn :: names at SExpr (KeyMap String [Function]) [String] => [String]
+      names at x named acc =  (runs of x) fold (got ws => (maybe list (longest name ws "" named Nothing)) :: got) acc
+
+-- The calls a node writes, each as its words; a word alone, a function given as a value, is one.
+fn :: runs of SExpr => [[String]]
+      runs of x =  (word of (shape of x)) ->
+        | Some w => [[w]]
+        | Nothing => row words [] x
+
+-- The longest name of the table that a call's words begin with: `key map at most m k` calls
+-- `key map at most`, not `key map at`.
+fn :: longest name [String] String (KeyMap String [Function]) (Maybe String) => Maybe String
+      longest name [] _ _ best =  best
+      longest name (w:ws) joined named best =
+        full = joined name joined w
+        | text map has named full => longest name ws full named (Some full)
+        | otherwise => longest name ws full named best
 
 -- ── D8: the compiler writes no source ───────────────────────
 

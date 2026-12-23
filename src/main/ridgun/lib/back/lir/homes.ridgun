@@ -34,6 +34,7 @@ import common.compose
 import common.map
 import common.target
 import common.builtins
+import common.extremes
 import middle.lower.mir
 import back.lir.lir
 import back.lir.expansion
@@ -141,31 +142,49 @@ fn :: real noted (KeyMap Int Bool) (KeyMap Int Bool) Int => KeyMap Int Bool
 -- The slots a statement gives a Real or reads as one.
 fn :: real uses LStmt => [Int]
       real uses s =  s ->
-        | Set k (Scalar o ElemReal a b) => (real given o k) :: (operand slots a) :: (operand slots b)
+        | Set k (OnReals r a b) => (real given r k) :: (operand slots a) :: (operand slots b)
         | Set k (LoadElem ElemReal _ _ _) => [k]
         | StoreElem ElemReal _ _ v _ => operand slots v
         | otherwise => []
 
 -- An order of two Reals gives a truth, every other operation a Real.
-fn :: real given ScalarOp Int => [Int]
-      real given o k =  o ->
-        | SOrder _ => []
-        | otherwise => [k]
+fn :: real given RealRow Int => [Int]
+      real given r k =  r ->
+        | RealOrder _ => []
+        | RealAdd => [k]
+        | RealSub => [k]
+        | RealMul => [k]
+        | RealDiv => [k]
 
 -- The slots a statement reads as words: an address, a place, what an operation on words takes.
 fn :: word uses LStmt => [Int]
       word uses s =  s ->
-        | Set _ (Op _ a b) => (operand slots a) :: (operand slots b)
-        | Set _ (Load _ a) => addr slots a
-        | Set _ (Compared _ a b) => (operand slots a) :: (operand slots b)
-        | Set _ (LoadElem _ a i _) => (addr slots a) :: (operand slots i)
-        | Set _ (KindsOf a _) => operand slots a
+        | Set _ e => expr words e
         | Store a _ => addr slots a
         | StoreElem ElemReal a i _ _ => (addr slots a) :: (operand slots i)
         | StoreElem _ a i v _ => (addr slots a) :: (operand slots i) :: (operand slots v)
         | If c _ _ => flat ((cond reads c) map (x => operand slots x))
         | CallPtr g _ _ => operand slots g
         | TailPtr g _ => operand slots g
+        | StoreLanes _ _ => []
+        | CallRt _ _ _ => []
+        | CallFn _ _ _ => []
+        | TailTo _ _ => []
+        | Block _ _ => []
+        | Repeat _ _ => []
+        | Leave _ => []
+        | Again _ => []
+        | Return _ => []
+        | Trap _ => []
+        | Fault _ => []
+
+fn :: expr words LExpr => [Int]
+      expr words e =  e ->
+        | Op _ a b => (operand slots a) :: (operand slots b)
+        | Load _ a => addr slots a
+        | Compared _ a b => (operand slots a) :: (operand slots b)
+        | LoadElem _ a i _ => (addr slots a) :: (operand slots i)
+        | KindsOf a _ => operand slots a
         | otherwise => []
 
 -- The kind of a home: where registers are offered, a word (0) or a Real (1), as the registers are;
@@ -423,8 +442,9 @@ fn :: slot count of Int (Int, Int) => Int
 -- first, what it sets at the second.
 fn :: stmts met [LStmt] Spans => Spans
       stmts met ss sn =
+        outer = sn_list sn
         inside = ss fold (acc s => stmt met s (acc with sn_point = sn_point acc + 2)) (sn with sn_list = sn_point sn + 1)
-        inside with sn_list = sn_list sn
+        inside with sn_list = outer
 
 -- One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the
 -- other; the body of a `Repeat` as a region.
@@ -454,8 +474,10 @@ fn :: stmt met LStmt Spans => Spans
 -- A slot met only in it is met in every repeat around it too.
 fn :: repeat met [LStmt] Spans => Spans
       repeat met body sn =
+        weight = sn_weight sn
+        start = sn_point sn
         walked = stmts met body (sn with sn_open = [MapEmpty] :: (sn_open sn), sn_weight = weight inside (sn_weight sn))
-        walked with sn_open = list drop (sn_open walked) 1, sn_weight = sn_weight sn, sn_closed = [Region (sn_point sn) (sn_point walked + 1) (innermost met (sn_open walked))] :: (sn_closed walked)
+        walked with sn_open = list drop (sn_open walked) 1, sn_weight = weight, sn_closed = [Region start (sn_point walked + 1) (innermost met (sn_open walked))] :: (sn_closed walked)
 
 -- What a read counts one repeat deeper: eight times more, and past eight repeats no more.
 fn :: weight inside Int => Int
@@ -478,9 +500,9 @@ fn :: move noted Spans Int Int => Spans
 -- list the move is in, past which another branch may read it.
 fn :: old value over Spans Int => Int
       old value over sn k =
-        since = higher of (sn_jump sn) (sn_list sn)
+        since = greater of (sn_jump sn) (sn_list sn)
         (key map find (sn_last sn) k) ->
-          | Some at => higher of at since
+          | Some at => greater of at since
           | Nothing => since
 
 -- A call: what it reads, its point, the slot of its result.

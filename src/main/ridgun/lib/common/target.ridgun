@@ -48,10 +48,6 @@ type CpuVersion = ver_level: Int, ver_needs: [FeatureMask], ver_features: [Strin
 -- `turn width`; a target that runs no variant: one), and whether a program of it has threads.
 type RTarget = tg_name: String, tg_triple: String, tg_layout: String, tg_generators: [Generator], tg_lacks: [Lack], tg_versions: [CpuVersion], tg_processor: Maybe Processor, tg_part_bits: Int, tg_turn_rows: Int, tg_threads: Bool
 
--- What the operands of a row of the table of scalar operations are: whole numbers of any width, or
--- Reals.
-type ScalarOn = OnWords | OnReals
-
 -- How a generator holds the lanes of a group (ASSUMPTIONS A186): LLVM as one value of a vector
 -- type, its instructions on all the lanes at once; the encoder and the WebAssembly writer as one
 -- word for each lane, each operation on lanes written lane by lane (back/lir/expansion).
@@ -82,20 +78,15 @@ fn :: registers offered Generator => [RegFile]
         | ByEncoder => [RegFile ForWord [7, 6, 8, 9, 10, 11] [3, 12, 13, 14, 15] [0, 1, 2], RegFile ForReal [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] [] [0, 1]]
         | ByWasm => []
 
--- A row of the table of scalar operations a generator writes with instructions of its own.
-type ScalarRow = ScalarRow ScalarOp ScalarOn
-
--- The rows each generator has (06, loops): LLVM every one, on the types of the machine; the encoder
--- and the WebAssembly writer those of Reals, which have no expansion into words. Every other row
--- is written as word operations first, by the one expansion of back/lir/expansion.
-fn :: scalar rows Generator => [ScalarRow]
-      scalar rows g =  g ->
-        | ByLlvm => ((scalar ops) map (o => ScalarRow o OnWords)) :: (real rows)
-        | ByEncoder => real rows
-        | ByWasm => real rows
-
-fn :: real rows => [ScalarRow]
-      real rows =  (real ops) map (o => ScalarRow o OnReals)
+-- Whether a generator writes the operations of the table of scalar operations on whole numbers of a
+-- width with instructions of its own (06, loops): LLVM does, on the types of the machine. For the others
+-- back/lir/expansion writes them as operations on words first. Those on Reals (back/lir/lir `RealRow`)
+-- have no expansion, and every generator writes each.
+fn :: writes widths Generator => Bool
+      writes widths g =  g ->
+        | ByLlvm => True
+        | ByEncoder => False
+        | ByWasm => False
 
 -- The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2),
 -- AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has.

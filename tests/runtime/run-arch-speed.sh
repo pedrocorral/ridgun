@@ -254,7 +254,7 @@ want_sha=$(head -c 4000 /dev/zero | tr '\0' a | openssl dgst -sha256 -r | cut -d
 got_sha=$(timeout 60 "$W/sha" 1 2>&1)
 if [ "$got_sha" = "$want_sha" ]; then echo "ok    result: the digest of 4 000 bytes is that of OpenSSL"; else echo "FAIL  result: the digest of 4 000 bytes is '$got_sha', OpenSSL gives '$want_sha'"; fail=1; fi
 stream=$(head -c 4096 /dev/zero | openssl enc -aes-256-ctr -K 603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4 -iv f0f1f2f3f4f5f6f7f8f9fafb00000000 -nosalt | od -An -tx1 -v | tr -d ' \n')
-want_aes="$(echo "$stream" | cut -c1-32) $(echo "$stream" | cut -c8161-8192)"
+want_aes="$(printf '%s\n' "$stream" | cut -c1-32) $(printf '%s\n' "$stream" | cut -c8161-8192)"
 got_aes=$(timeout 60 "$W/aes" 1 2>&1)
 if [ "$got_aes" = "$want_aes" ]; then echo "ok    result: the first and the last block of the key stream of a page are those of OpenSSL"; else echo "FAIL  result: the key stream of a page gives '$got_aes', OpenSSL '$want_aes'"; fail=1; fi
 [ "$fail" = 0 ] || exit 1
@@ -312,8 +312,8 @@ ROUNDSMAIN
   echo "FAIL  portable: the program of four rounds does not build: $(head -c 600 "$W/rounds.build")"; exit 1; }
 awk '/^define .*\.portable\(/ { on = 1 } on && /call .*@rg_/ && !/@rg_[pv]_/ { n++; sub(/.*@/, ""); sub(/\(.*/, ""); names = names " " $0 } on && /^}/ { on = 0 } END { print n + 0 ":" names }' "$W/rounds.ll" > "$W/rounds.calls"
 names=$(cut -d: -f2 "$W/rounds.calls")
-made=$(echo "$names" | tr ' ' '\n' | grep -c '^rg_tensor_zeros_')
-other=$(echo "$names" | tr ' ' '\n' | grep -v '^$' | grep -cv '^rg_tensor_zeros_\|^rg_block_new$\|^rg_block_free$')
+made=$(printf '%s\n' "$names" | tr ' ' '\n' | grep -c '^rg_tensor_zeros_')
+other=$(printf '%s\n' "$names" | tr ' ' '\n' | grep -v '^$' | grep -cv '^rg_tensor_zeros_\|^rg_block_new$\|^rg_block_free$')
 if [ "$made" -le 2 ] && [ "$other" -eq 0 ]; then
   echo "ok    portable: four rounds of SHA call the runtime only to make the two groups and the pair they give back, none in a round:$names"
 else

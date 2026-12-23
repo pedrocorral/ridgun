@@ -20,13 +20,14 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 The migration is closed: the old types of `common/ast.ridgun` and `driver/adapters` deleted, `docs/compiler/*.md` one file for each new source file, the FINDINGS the types made impossible closed, the decisions this design completes marked done, every ratchet at its goal and a fixed check.
 ## Plan
-- [ ] Delete the old types and the adapters
-- [ ] Bring `docs/compiler/*.md` to the new files
-- [ ] Close the FINDINGS the types made impossible, each with the type that makes it so
-- [ ] Mark ADR-0009, 0029, 0032, 0033 and 0045 done, each by a `grep` of its inventory
-- [ ] Each ratchet at its goal; the script fails on any count over the goal
+- [x] Delete the old types and the adapters
+- [x] Bring `docs/compiler/*.md` to the new files
+- [x] Close the FINDINGS the types made impossible, each with the type that makes it so
+- [x] Mark ADR-0009, 0029, 0032, 0033 and 0045 done, each by a `grep` of its inventory
+- [x] Each ratchet at its goal; the script fails on any count over the goal
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0176.
+- 2026-12-23 (1.1.68.175): `common/ast.ridgun` and `driver/adapters` are in no commit since 1.1.68.158. Every function and type of the library has its row in `docs/compiler`, no row names one that is gone, and the index counts them from the sources. The five decisions are marked done. Forty functions no program reached are deleted, and rule L7 of `ridgunc lint` allows none (E729). The last counts of 01 §9 are at their goals (E732), and `run-ratchets.sh` allows none of its patterns outside their homes. Open: the FINDINGS the gate of that build closes.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

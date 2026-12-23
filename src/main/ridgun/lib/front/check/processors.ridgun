@@ -276,10 +276,10 @@ fn :: call lacked Rows (Sym => String) String RTarget TExpr => [Diag]
         | TEError _ => []
 
 fn :: row lacked Rows (Sym => String) String RTarget TExpr Sym => [Diag]
-      row lacked r spelled holder tg e s =  ((tg_lacks tg) filter (k => lacks entry k (entry spelling r s))) map (k => error at ErrType (tx_at e) holder ("'" + (spelled s) + "' is not available for the target " + (tg_name tg) + ": " + (lack reason k)))
+      row lacked r spelled holder tg e s =  ((tg_lacks tg) filter (k => list any (maybe list (entry spelling r s)) (w => lacks entry k w))) map (k => error at ErrType (tx_at e) holder ("'" + (spelled s) + "' is not available for the target " + (tg_name tg) + ": " + (lack reason k)))
 
 -- The name of the entry of a row, as the table of the entries names it (`written row name`).
-fn :: entry spelling Rows Sym => String
+fn :: entry spelling Rows Sym => Maybe String
       entry spelling r s =  (decl at r s) ->
-        | Some d => written row name d
-        | Nothing => ""
+        | Some d => Some (written row name d)
+        | Nothing => Nothing

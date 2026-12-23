@@ -8,7 +8,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `Owner` | 70 | The owner of a constructor or a field: a type of the table; the type `expand type` names, found by 3d in the scope of its file (it may be of another module, FR-COMP-005 point 2); none. |  |
 | `Decl` | 74 | A row of stage 3b: the symbol without its `Sig`, which 3d makes from what is written. |  |
 | `Last` | 91 | The signature the clauses after it join: none at the start of a file; one; or one that could not be read, whose clauses are skipped (its fault is said once, by the parser). |  |
-| `Brought` | 77 | An import line of a section: its place, the words of its path, its alias. | 1.1.68.67 |
+| `Brought` | 77 | An import line of a section: its place, the words of its path, its alias, when it has one. | 1.1.68.67 |
 | `Offered` | 80 | An export line of a section: its place and the words of the path it names. | 1.1.68.67 |
 | `Section` | 87 | A section of a file (ADR-0036 point 3): its file, its module, whether a `module ::` line opened it, its imports and exports, and its head, the first section of its file, whose imports hold in the whole file (ADR-0036 point 5); section 0 is that of the built-ins. A row knows its section (`decl_section`, A56). | 1.1.68.67 |
 | `open section` | 142 | A new section of a file, in the module in hand: at the start of each file, its head, and at each `module ::` line. | 1.1.68.67 |

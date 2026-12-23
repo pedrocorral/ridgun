@@ -38,11 +38,11 @@ fn :: agent named AgentKind [SExpr] [String] Env => Bool
 -- Whether a name begins with the words and the word that follows them, or with the words alone when
 -- they are more than one.
 fn :: names through Trie [String] [SExpr] => Bool
-      names through t ws ((SExpr _ (SWord w)):_) =  (names words t (ws :: [w])) or (named run t ws)
+      names through t ws ((SExpr _ (SWord w)):_) =  (begin a name t (ws :: [w])) or (named run t ws)
       names through t ws _ =  named run t ws
 
 fn :: named run Trie [String] => Bool
-      named run t ws =  (list len ws) > 1 and (names words t ws)
+      named run t ws =  (list len ws) > 1 and (begin a name t ws)
 
 -- Each run of words that ends where the words end, the whole first and none last.
 fn :: tails of [String] [[String]] => [[String]]
@@ -70,7 +70,7 @@ fn :: leading words [SExpr] [String] => [String]
 fn :: agent fn count Trie [String] Int => Int
       agent fn count t ws best =
         | (list len ws) <= best => best
-        | names whole t ws => list len ws
+        | is a name whole t ws => list len ws
         | otherwise => agent fn count t (first items ws ((list len ws) - 1) []) best
 
 -- The mailbox and the drain of a sink, its options read in order; an agent of a step has none. An

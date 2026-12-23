@@ -1513,11 +1513,15 @@ define void @rg_content_moved(i64 %n) {
 
 ; Copy (overlapping regions too) and fill, for any target (no libc). They
 ; are "no-builtins" so LLVM does not turn their loops into memcpy calls.
+; The copy goes from the last byte only when the end of the source lies in the
+; destination, which one subtraction without sign says; every other copy goes
+; from the first, many bytes at a time.
 define void @rg_copy(i64 %dst, i64 %src, i64 %n) #0 {
 entry:
   %d = inttoptr i64 %dst to ptr
   %s = inttoptr i64 %src to ptr
-  %back = icmp ugt i64 %dst, %src
+  %ahead = sub i64 %dst, %src
+  %back = icmp ult i64 %ahead, %n
   br i1 %back, label %bloop, label %loop
 bloop:
   %j = phi i64 [ %n, %entry ], [ %j1, %bbody ]

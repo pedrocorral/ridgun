@@ -140,7 +140,7 @@ fn :: variables read MFn => [VarRead]
         || m sites (mfn_body f) (b => body places b) -> inside
         || m sites (mfn_body f) (b => sigs asked b) -> asked
         found = elements :: (held reads AsHeldValue (sides :: inside)) :: (held reads InAskedCall asked)
-        found fold (acc r => put once acc r) []
+        once by found (r => r) (r => vrd_var r)
 
 fn :: variable read MElem => [VarRead]
       variable read el =  el ->

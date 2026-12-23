@@ -55,7 +55,7 @@ fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
 fn :: rows in [(String, String)] => Rows
       rows in pairs =
         m = map of pairs MapEmpty
-        rows of files (value (load sources (rg world (p => text map find m (normal path p)) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")))
+        rows of files (value (load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")))
 
 fn :: rows of String => Rows
       rows of src =  rows in [("main.ridgun", src)]

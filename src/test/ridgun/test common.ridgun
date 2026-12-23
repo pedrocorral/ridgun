@@ -30,8 +30,12 @@
 --               feature the runtime of its processor finds; those of x64 read groups of 16 bytes;
 --               an immediate is an operand of one byte, typed `Int`; a word after `on` names its
 --               processor or none; a feature says the level of the loops that holds it (A185).
+--   a text taken apart (common/names): parted at its first and its last byte of a code, without its
+--               end and after its start, in its parts, by the bytes of a place, by its line.
 --   targets:    tests/runtime/run-common.sh builds these checks for LLVM and for the x86-64 encoder.
 import common.map
+import common.names
+import common.extremes
 import common.id
 import common.span
 import common.diag
@@ -59,7 +63,7 @@ fn :: is level (KeyMap Int V) => Bool
       is level MapEmpty =  True
       is level (MapNode ht _ _ l r) =
         d = (key map height l) - (key map height r)
-        ht == (1 + (key map taller (key map height l) (key map height r))) and d <= 1 and d >= (-1) and (is level l) and (is level r)
+        ht == (1 + (greater of (key map height l) (key map height r))) and d <= 1 and d >= (-1) and (is level l) and (is level r)
 
 fn :: count from Int Int [Int] => [Int]
       count from k n acc =
@@ -141,9 +145,8 @@ fn :: unit checks => ()
         place = Span (File 1) 3 5
         e10 = assert true ((file number (span_file place)) == 1 and (span_from place) == 3 and (span_to place) == 5) "a span holds its file and its bytes"
         -- diagnostics
-        d = with note (error at ErrType place "function 'f'" "undefined variable 'x'") (Span (File 2) 0 1) "declared here"
-        e11 = assert true ((diag_text d) == "undefined variable 'x'" and (list len (diag_notes d)) == 1 and (stops build d)) "an error holds its text and its notes, and stops the build"
-        e12 = assert true ((stops build (ice "lower" place "no slot")) and not (stops build (warning at place "unused"))) "an internal error stops the build, a warning does not"
+        d = (error at ErrType place "function 'f'" "undefined variable 'x'") with diag_notes = [Note (Span (File 2) 0 1) "declared here"]
+        e11 = assert true ((diag_text d) == "undefined variable 'x'" and (list len (diag_notes d)) == 1) "an error holds its text and its notes"
         files = key map put (key map put MapEmpty 1 (SourceText "a.ridgun" starts (follow bytes "ab\ncd\n\nx"))) 2 (SourceText "b.ridgun" (line starts "") (follow bytes ""))
         e13 = assert true ((diag.lines files d) == ["type error at a.ridgun:2:1 in function 'f': undefined variable 'x'", "  note at b.ridgun:1:1: declared here"]) "an error prints as ADR-0035 says, with its notes"
         e19 = assert true ((diag.lines files (error at ErrSyntax (Span (File 1) 7 8) "" "unexpected end")) == ["syntax error at a.ridgun:4:1: unexpected end"]) "an error held by nothing has no holder"
@@ -180,14 +183,6 @@ fn :: unit checks => ()
         wide = line starts (lines text 5000 "")
         l5, c5 = line and column wide 24995
         e30 = assert true (l5 == 5000 and c5 == 1 and (key map size wide 0) == 5001) "the line of a byte deep in a text of 5000 lines"
-        -- the built-in types (common/builtins)
-        e31 = assert true (generic runtime types == [("PraQueue", 1), ("Reply", 1), ("Block", 1), ("Region", 1), ("Maybe", 1), ("Result", 2), ("Agent", 2), ("SinkAgent", 2)]) "the built-in types with parameters, in the order of their declarations"
-        e32 = assert true ((builtin ctor type "Some") == (Some "Maybe") and (builtin ctor type "Ok") == (Some "Result") and (builtin ctor type "Wasm32") == (Some "SysArch") and (builtin ctor type "True") == Nothing and (builtin ctor type "U8") == Nothing and (builtin ctor type "Nope") == Nothing) "the type of a constructor of a declared built-in type, and nothing for the rest"
-        e33 = assert true ((table fields "Some") == (Some 1) and (table fields "Nothing") == (Some 0) and (table fields "Err") == (Some 1) and (table fields "True") == Nothing and (table fields "Nope") == Nothing) "the fields of a declared built-in constructor, and nothing for a name of no declared built-in type"
-        e34 = assert true ((is runtime type "Reply") and not (is runtime type "Channel") and (is runtime type "ReplyErr") and (is runtime type "Stopped") and not (is runtime type "ChanErr") and (is runtime type "SinkAgent") and (is runtime type "Unit") and (is runtime type "Any") and not (is runtime type "Int") and not (is runtime type "Nope")) "every declared built-in type and every undeclared one is a runtime type; a primitive one and a name that is none are not"
-        e35 = assert true ((is builtin ctor "U8") and (is builtin ctor "True") and not (is builtin ctor "Nope")) "a primitive type and the constructors of `Bool` are built-in constructors"
-        e36 = assert true ((builtin ctor type "Timeout") == (Some "Timeout") and (table fields "Timeout") == (Some 0)) "a member of a union (`Timeout` of `ReplyErr`) is no constructor of the union: `Timeout` is the constructor of its own type"
-        e37 = assert true (every ctor known builtin typedefs) "each constructor of each declared built-in type has its type and its fields, from the one list"
         -- the table of operators (common/builtins)
         e38 = assert true ((operators filter (o => (op_written o) == ByMark and not (list contains mark spellings (op_spelling o)))) == [] and (operators filter (o => (op_written o) == ByWord and list contains mark spellings (op_spelling o))) == []) "every operator written with a mark is a mark of the lexer, and no word operator is"
         e39 = assert true ((key map size operators by spelling 0) == (list len operators) and (list len symbol marks) == 25 and (list contains symbol marks "->") and (list contains symbol marks "=>") and not (list contains symbol marks "and")) "one row for each spelling; the marks of the grammar and those of the operators are the 25 marks (`..` of the ranges since 1.1.68.99)"
@@ -201,7 +196,7 @@ fn :: unit checks => ()
         down = ordered with (a b => number before b a) (ordered with (a b => number before b a) (ordered with (a b => number before b a) MapEmpty 1 "a") 3 "c") 2 "b"
         e45 = assert true ((key map pairs down) == [(3, "c"), (2, "b"), (1, "a")]) "E323: a walk gives the keys in the order the map was given"
         e46 = assert true ((ordered find (a b => number before b a) down 2) == (Some "b") and (ordered find (a b => number before b a) down 4) == Nothing) "E323: a search by the order given finds what was put and nothing else"
-        e47 = assert true ((text map at most t "bb") == (Some ("b", 2)) and (text map at most t "0") == Nothing and (text map has t "c") and not (text map has t "d")) "the map by text: the entry at most a key, and whether it has a key"
+        e47 = assert true ((text map has t "c") and not (text map has t "d")) "the map by text: whether it has a key"
         e48 = assert true ((text map find (text map put first t "a" 9) "a") == (Some 1) and (text map find (text map put first t "d" 9) "d") == (Some 9)) "the map by text: put first keeps a value and adds a key not there"
         bunch = key map grouped (key map grouped (key map grouped MapEmpty 1 "x") 1 "y") 2 "z"
         e49 = assert true ((key map find bunch 1) == (Some ["y", "x"]) and (key map find bunch 2) == (Some ["z"]) and (text map find (text map grouped MapEmpty "k" 5) "k") == (Some [5])) "grouped puts a value first in the group of its key, and a key with no group starts one"
@@ -246,15 +241,21 @@ fn :: unit checks => ()
         e79 = assert true ((key map pairs united) == (key map pairs singly) and (key map find united 6) == (Some "v6v6") and (key map find united 4) == (Some "v4") and (key map find united 9) == (Some "v9")) "the union of two maps has every key once, in order, with the value the two give (key map union)"
         e80 = assert true ((is level united) and (is level (key map union big few (a b => a))) and (is level (key map union few big (a b => a)))) "a union is a level tree, the small map given first or second (key map between)"
         e81 = assert true ((key map pairs (key map union MapEmpty m (a b => a))) == (key map pairs m) and (key map pairs (key map union m MapEmpty (a b => a))) == (key map pairs m)) "a map and none is that map"
+        -- a text taken apart (common/names)
+        e95 = assert true ((split at first 47 "a/b/c") == (Some ("a", "b/c")) and (split at last 47 "a/b/c") == (Some ("a/b", "c")) and (split at first 47 "abc") == Nothing and (split at last 47 "/") == (Some ("", ""))) "a text parted at the first and at the last byte of a code; none when it has none"
+        e96 = assert true ((text without tail "a.ridgun" ".ridgun") == (Some "a") and (text without tail "a" "ba") == Nothing and (text without tail "a" "a") == (Some "") and (text after head "part x" "part ") == (Some "x") and (text after head "par" "part") == Nothing) "what stands before the end and after the start of a text, a text shorter than either among them"
+        e97 = assert true ((text parts 47 "/a//b") == ["", "a", "", "b"] and (text parts 47 "") == [""] and (ident words "_str__len_") == ["str", "len"] and (ident words "") == []) "the parts of a text between its marks, the empty ones too; the words of a name, none empty"
+        e98 = assert true ((bytes taken "abcdef" 2 3) == "cde" and (bytes taken "abc" 2 9) == "c" and (first byte "") == Nothing and (first byte "a") == (Some 97) and (line written "a\nbc\nd" 2 6) == "bc" and (line written "a\nbc" 2 4) == "bc") "bytes of a text by their place and their number, no more than there are; the line of a place"
+        e99 = assert true (((text bytes "\t~") map (b => byte in hex b)) == ["09", "7e"]) "a byte by its two hex digits"
         ua, ub, uc = ordered split (number before) big 1000
         e82 = assert true ((key map size ua 0) == 1000 and ub == (Some "v1000") and (key map size uc 0) == 3095 and (is level ua) and (is level uc)) "a map is parted at a key in two level maps and the value of the key (ordered split)"
         ud, ue, uf = ordered split (number before) m 4
         e83 = assert true ((key map pairs ud) == [(1, "v1"), (3, "v3")] and ue == Nothing and (key map size uf 0) == 3) "a key the map has not parts it with no value"
         kept = [7, 3, 7, 9, 3] fold (acc x => placed put acc x x) none placed
-        e84 = assert true ((placed items kept) == [7, 3, 9] and (placed count kept) == 3 and (place met kept 9 9) == 2 and (place met kept 4 4) == 3) "items kept once in the order they are met, each place found by its number, and past the last for one not met"
+        e84 = assert true ((placed items kept) == [7, 3, 9] and (placed count kept) == 3 and (placed at kept 9 9) == (Some 2) and (placed at kept 4 4) == Nothing) "items kept once in the order they are met, each place found by its number, and past the last for one not met"
         alike = [("a", 1), ("b", 1), ("a", 2)] fold (acc kv => placed put acc 5 kv) none placed
-        e85 = assert true ((placed count alike) == 3 and (place met alike 5 ("a", 2)) == 2) "two items found by one number are two items"
-        e86 = assert true ((place of number kept 9) == 2 and (place of number kept 4) == 3) "where a number names one item, the number alone finds its place, and past the last for one not met"
+        e85 = assert true ((placed count alike) == 3 and (placed at alike 5 ("a", 2)) == (Some 2)) "two items found by one number are two items"
+        e86 = assert true ((place of number kept 9) == (Some 2) and (place of number kept 4) == Nothing) "where a number names one item, the number alone finds its place, and none for one not met"
         nested = key map put under (key map put under (key map put under MapEmpty 1 2 "a") 1 3 "b") 1 2 "c"
         e87 = assert true ((key map pairs (key map table nested 1)) == [(2, "c"), (3, "b")] and (key map pairs (key map table nested 9)) == [] and (key map size nested 0) == 1) "a table of tables: a value put under two keys, and the empty table under a key with none"
         tallies = ["a", "b", "a"] fold (acc w => text map counted acc w) MapEmpty
@@ -265,7 +266,12 @@ fn :: unit checks => ()
         e90 = assert true ((list len (key map group crowded 7)) == 20000 and (list take (key map group crowded 7) 2) == [19999, 19998] and (list len (key map group crowded 0)) == 6667) "a group of twenty thousand values, the last put first"
         counted = key map grown (key map grown (key map grown MapEmpty 4 1 (n => n + 1)) 4 1 (n => n + 1)) 5 7 (n => 0)
         e91 = assert true ((key map pairs counted) == [(4, 2), (5, 7)]) "a value changed where it stands, and the first of a key the map has not (`key map grown`)"
-        report (e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
+        pairsonce = once by [("a", 1), ("b", 2), ("a", 3), ("c", 1)] (kv => second of pair kv) (n => n)
+        e92 = assert true (pairsonce == [("a", 1), ("b", 2), ("a", 3)]) "the first item of each thing told of them, in their order (`once by`)"
+        e93 = assert true ((once by [10, 21, 30, 41] (n => n % 2) (n => 0)) == [10, 21]) "two things told found by one number are two"
+        many = int range 0 20000 []
+        e94 = assert true ((list len (once by (many :: many) (n => n) (n => n))) == 20000) "forty thousand items, each kept once, in the steps of a search for each"
+        report (e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
 -- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
 -- processor gives.
@@ -296,22 +302,6 @@ fn :: level of String => Int
 fn :: join of String => Maybe OpJoin
       join of w =  (operator spelled w) ->
         | Some o => Some (op_join o)
-        | Nothing => Nothing
-
--- Each constructor of each declaration names its declaration and has as many fields as written.
-fn :: every ctor known [TypeRow] => Bool
-      every ctor known [] =  True
-      every ctor known ((TypeRow n _ vs):ds) =  (variants known n vs) and every ctor known ds
-
-fn :: variants known String [CtorRow] => Bool
-      variants known _ [] =  True
-      variants known n ((CtorRow c tys):vs) =  (builtin ctor type c) == (Some n) and (table fields c) == (Some (list len tys)) and variants known n vs
-      variants known n ((MemberRow _):vs) =  variants known n vs
-
--- The fields of a constructor of a declared built-in type, by the one table of them.
-fn :: table fields String => Maybe Int
-      table fields c =  (text map find builtin ctor table c) ->
-        | Some k => Some (bctor_fields k)
         | Nothing => Nothing
 
 -- n lines of `line\n`, five bytes each.

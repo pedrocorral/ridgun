@@ -25,7 +25,7 @@
 (defconst ridgun-scan--builtins
   (split-string
    (concat
-    "block_as_list block_made finish group_pick group_pick_two map_in_place nothing_on_offer offer place_written ask pra_crossed region_part_at region_part_written_at region_places region_read_at region_stacked region_tensor region_written_at reply_made reply_put pra_close pra_fault pra_queue_made pra_queue_put pra_queue_taken pra_queue_tried tensor_from_list tensor_to_list thread_here "
+    "block_as_list block_made finish group_pick group_pick_two map_in_place nothing_on_offer offer place_written ask pra_crossed region_part_at region_part_written_at region_places region_read_at region_stacked region_tensor region_written_at reply_closed reply_made reply_put reply_taken pra_close pra_fault pra_queue_made pra_queue_put pra_queue_taken pra_queue_tried tensor_from_list tensor_to_list thread_here "
     "cli_args stop agent_alive agent_dropped agent_flush "
     "agent_state send_to ask_to receive_from "
     "try_receive_from receive_from_timeout str_len list_len list_nth_or list_last_or list_drop sort_by_ints sort_by_texts "

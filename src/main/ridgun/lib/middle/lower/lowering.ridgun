@@ -21,6 +21,7 @@ import common.diag
 import common.compose
 import common.builtins
 import common.repr
+import common.extremes
 import front.meaning.types
 import front.meaning.core
 import front.meaning.symbols
@@ -270,7 +271,7 @@ fn :: depth of (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Int) Int => KeyM
         | otherwise =>
           deps = key map group wants j
           inner = deps fold (m i => deeper of wants (key map put path j True) m i) memo
-          key map put inner j (deps fold (d i => higher d (depth under inner i)) 0)
+          key map put inner j (deps fold (d i => greater of d (depth under inner i)) 0)
 
 -- One more than the depth of line i; a line still on the path, whose depth is being found, adds
 -- nothing.
@@ -283,11 +284,6 @@ fn :: deeper of (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Int) Int => Key
       deeper of wants path memo i =
         | key map has path i => memo
         | otherwise => depth of wants path memo i
-
-fn :: higher Int Int => Int
-      higher a b =
-        | a < b => b
-        | otherwise => a
 
 fn :: local as place Local => MPlace
       local as place (Local l) =  InLocal l
@@ -719,12 +715,15 @@ fn :: binds no code TPat => Bool
         | TPAmong _ _ _ => False
         | TPError => False
 
--- The parameters of a lambda written as patterns, taken apart before its body.
+-- The parameters of a lambda written as patterns, taken apart before its body: those whose pattern
+-- names more than the parameter itself. One that is a name is that local from the start: taken apart
+-- with the others it would be defined twice on the way to the body.
 fn :: lambda parts CodeUnit [TPat] LEnv => MBody
       lambda parts u pats env =
         taken = (list len (piece_params u)) - (list len pats)
         atoms = list drop ((piece_params u) map (pt => Var (first of pair pt))) taken
-        taken apart (piece_node u) atoms pats (ev => lower node (piece_code u) KRet ev) env
+        parted = (zipped atoms pats) filter ((_ p) => not (binds no code p))
+        taken apart (piece_node u) (parted map ((a _) => a)) (parted map ((_ p) => p)) (ev => lower node (piece_code u) KRet ev) env
 
 -- ── The knot ──
 fn :: lower node TExpr Goes LEnv => MBody
@@ -972,8 +971,8 @@ fn :: copied in Int Sent [(Int, (TExpr, MAtom))] [MAtom] LEnv ([MAtom] LEnv => M
 fn :: crossing way LEnv Type => Int
       crossing way env t =
         ws = le_words env
-        | holds part (words_wide ws) (x => wide part (words_elems ws) x) t => copy tensors bit + copy lists bit
-        | holds part (words_tensors ws) (x => numbers tensor (words_elems ws) x) t => copy tensors bit
+        | holds part (words_wide ws) (x => kind here (wide part (words_elems ws) x)) t => copy tensors bit + copy lists bit
+        | holds part (words_tensors ws) (x => kind here (numbers tensor (words_elems ws) x)) t => copy tensors bit
         | otherwise => 0
 
 -- Whether the function lowered is of the runtime library. The protocol of agents is written there
@@ -1026,7 +1025,7 @@ fn :: row does LEnv Sym => RowDoes
 fn :: fills copies LEnv TExpr => Bool
       fills copies env e =  (tx_is e) ->
         | TETensor (TensorFilled _ _) _ => (tx_ty e) ->
-          | TTensor _ el _ => holds part (words_mutable (le_words env)) (x => False) el
+          | TTensor _ el _ => holds part (words_mutable (le_words env)) (x => kind here False) el
           | TCon _ _ => False
           | TFun _ _ => False
           | TTuple _ => False
@@ -1125,16 +1124,15 @@ fn :: default type (Type, MRhs) => Type
 fn :: kept read TExpr [MAtom] LEnv (LEnv => MBody) => MBody
       kept read e xs env rest =  (tx_is e, tx_ty e, xs) ->
         | (TEUpdate _ fields, TCon t _, ((Var p):_)) => (record of type env t) ->
-          | Some (c, fs) => ((with places fs) filter (jf => not (given field fields (place item jf)))) fold (inner jf => kept part env (tx_id e) p c fs jf inner) (rest env)
+          | Some (c, fs) =>
+            given = fields fold (acc x => key map put acc (sym number (tfield_sym x)) True) MapEmpty
+            ((with places fs) filter (jf => not (key map has given (sym number (place item jf))))) fold (inner jf => kept part env (tx_id e) p c fs jf inner) (rest env)
           | Nothing => rest env
         | otherwise => rest env
 
 -- Part j of the record kept, read before it is made again, into a place of the update at node n.
 fn :: kept part LEnv Int MPlace Sym [Sym] (Int, Sym) MBody => MBody
       kept part env n p c fs (j, fd) inner =  Let (OfPart (UpdatedAt n) (HeadCtor c (list len fs)) j) (held as (le_words env) (field type env fd)) (PartOf (InCtor c (list len fs) EveryValue) j (field change env fd) (Var p)) inner
-
-fn :: given field [TField] Sym => Bool
-      given field fields fd =  list any fields (x => tfield_sym x == fd)
 
 -- The type a field holds, as its signature says.
 fn :: field type LEnv Sym => Type
@@ -2204,7 +2202,7 @@ fn :: letter sized MPlace [(MAtom, [ReadAt], Type)] (Int, Int) => Maybe ([(MPlac
 
 -- The ranges letter l is read over, each once.
 fn :: ranges of Int [(MAtom, [ReadAt], Type)] => [(MAtom, MAtom)]
-      ranges of l rd =  (flat (rd map (r => range read l r))) fold (acc bc => range kept acc bc) []
+      ranges of l rd =  once by (flat (rd map (r => range read l r))) (bc => bc) (bc => atom key (first of pair bc))
 
 fn :: range read Int (MAtom, [ReadAt], Type) => [(MAtom, MAtom)]
       range read l (_, ats, _) =  flat (ats map (x => range at l x))
@@ -2213,11 +2211,6 @@ fn :: range at Int ReadAt => [(MAtom, MAtom)]
       range at l x =  x ->
         | OnRange m b c and m == l => [(b, c)]
         | otherwise => []
-
-fn :: range kept [(MAtom, MAtom)] (MAtom, MAtom) => [(MAtom, MAtom)]
-      range kept acc bc =
-        | list contains acc bc => acc
-        | otherwise => acc :: [bc]
 
 -- A letter no tensor is read at has no size.
 fn :: letter unread Int (Maybe ([(MPlace, MType, MRhs)], MAtom)) => [String]
@@ -2249,15 +2242,7 @@ fn :: first at (Maybe (MAtom, ShapeAsk)) Int (MAtom, [ReadAt], Type) => Maybe (M
 
 -- Each tensor read at its letters once.
 fn :: reads once [(MAtom, [ReadAt], Type)] => [(MAtom, [ReadAt], Type)]
-      reads once rd =  rd fold (acc r => read kept acc r) []
-
-fn :: read kept [(MAtom, [ReadAt], Type)] (MAtom, [ReadAt], Type) => [(MAtom, [ReadAt], Type)]
-      read kept acc (a, ats, t) =
-        | list any acc (b => read same b a ats) => acc
-        | otherwise => acc :: [(a, ats, t)]
-
-fn :: read same (MAtom, [ReadAt], Type) MAtom [ReadAt] => Bool
-      read same (b, ss, _) a ats =  b == a and ss == ats
+      reads once rd =  once by rd ((a, ats, _) => (a, ats)) ((a, _) => atom key a)
 
 -- The letters of a read each of whose axes is at a single letter.
 fn :: letters alone [ReadAt] => Maybe [Int]
@@ -2701,7 +2686,7 @@ fn :: read letters TExpr => Maybe [Int]
 -- for any number of operands and letters; the runtime has no routine for it.
 fn :: product looped LEnv TExpr [[Int]] [Int] [Type] [MAtom] => NodeMade
       product looped env e groups rs ts atoms =
-        ls = ((flat groups) :: rs) fold (acc l => put once acc l) []
+        ls = once by ((flat groups) :: rs) (l => l) (l => l)
         kept = (rs) ->
           | [] => ls filter (l => (list len (groups filter (g => list contains g l))) == 1)
           | otherwise => rs
@@ -3143,14 +3128,14 @@ fn :: decided code TExpr MAtom TExpr Bool Goes LEnv => MBody
       decided code e v b z k env =  (k) ->
         | KBind rest =>
           n = tx_id e
-          muts = (t sites b (x => set local x)) fold (acc l => once acc l) []
+          muts = once by (t sites b (x => set local x)) (l => l) (l => l)
           exit = pathed (le_path env) (ExitOf n)
           params = [(OfNode n, held as (le_words env) (tx_ty e))] :: (joined muts n env muts)
           after = rest (Var (OfNode n)) (joined held n env muts)
           Join exit params after (decided arms v b z (KJump exit muts) env)
         | KLeft rest =>
           n = tx_id e
-          muts = (t sites b (x => set local x)) fold (acc l => once acc l) []
+          muts = once by (t sites b (x => set local x)) (l => l) (l => l)
           exit = pathed (le_path env) (ExitOf n)
           Join exit (joined muts n env muts) (rest (joined held n env muts)) (decided arms v b z (KPass exit muts) env)
         | KJump l muts => decided arms v b z (KJump l muts) env
@@ -3162,7 +3147,7 @@ fn :: decided arms MAtom TExpr Bool Goes LEnv => MBody
 
 -- The `mut` locals the arms of a choice set.
 fn :: set in arms [TArm] => [Int]
-      set in arms arms =  (arms fold (acc a => acc :: (t sites (tarm_result a) (x => set local x))) []) fold (acc l => once acc l) []
+      set in arms arms =  once by (arms fold (acc a => acc :: (t sites (tarm_result a) (x => set local x))) []) (l => l) (l => l)
 
 fn :: set local TExpr => [Int]
       set local x =  (tx_is x) ->
@@ -3198,11 +3183,6 @@ fn :: set local TExpr => [Int]
         | TEEach _ _ => []
         | TEIndexed _ _ => []
         | TEError _ => []
-
-fn :: once [Int] Int => [Int]
-      once acc l =
-        | list contains acc l => acc
-        | otherwise => acc :: [l]
 
 -- When one pattern over several values names what it matches, the values are made that tuple first.
 fn :: with values Int [MAtom] [TArm] Goes LEnv => MBody

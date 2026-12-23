@@ -193,3 +193,8 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 ## Short parallel ranges (FINDINGS E650)
 - `tests/cases/parallel/short_ranges_end_whether_the_workers_sleep_look_or_run.ridgun` → thirteen thousand ranges of one to nine pieces give what `map` gives and all end, met by workers asleep, looking for work and running; two long lines run at once with every worker asleep.
 - `tests/cases/parallel/two_hundred_thousand_ranges_of_eight_small_pieces_call_the_system_only_to_wake_a_thread.ridgun` → 200 000 ranges of eight pieces that do nearly nothing give the sum of the serial map in at most 330 ms (E705): the end of a piece calls the system only for a waiter that was counted.
+
+## Joined lists (FINDINGS E734)
+- `tests/cases/lists/a_chain_of_joins_of_any_shape_keeps_the_order_of_its_items.ridgun` → a chain of `::` from the left, from the right, of two chains, before and after a list, and read again by something else, gives its items in the order written, on the three targets.
+- `test optimiser.ridgun` e264 to e266 → the lists of such a chain are written once, as one list, and one read elsewhere is not written again in the next.
+- `tests/runtime/run-lowering-size.sh`, "a chain of ::" and "a call nested deep" → the peak of the compiler grows as the chain, on both back ends.

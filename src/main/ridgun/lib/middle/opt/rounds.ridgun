@@ -34,7 +34,7 @@ fn :: fused program MProgram => MProgram
 fn :: recursion shape MFn => [ParamRole]
       recursion shape f =
         calls = self calls f
-        made = (m sites (mfn_body f) (b => let made b)) fold (acc qr => put at place acc (made place qr) (made rhs qr)) MapEmpty
+        made = lets by place (mfn_body f)
         (with places (mfn_params f)) map (iqt => role at made calls iqt)
 
 fn :: role at (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] (Int, (MPlace, MType)) => ParamRole
@@ -110,8 +110,8 @@ fn :: state counted (ParamRole, (MPlace, MType)) => Bool
       state counted (State, (_, t)) =  on heap t
       state counted _ =  False
 
-fn :: same places MFn [ParamRole] => [MPlace]
-      same places f roles =  (paired roles roles (mfn_params f)) fold (acc rp => acc :: (same place rp)) []
+fn :: same places MFn [ParamRole] => Places
+      same places f roles =  (paired roles roles (mfn_params f)) fold (acc rp => places added acc (same place rp)) (places none)
 
 fn :: same place (ParamRole, (MPlace, MType)) => [MPlace]
       same place (Same, (q, _)) =  [q]
@@ -119,9 +119,9 @@ fn :: same place (ParamRole, (MPlace, MType)) => [MPlace]
 
 -- The parts read at the start of the body, before any choice, from parameters that stay the same
 -- or from parts read so: each round reads the same word, which cannot change.
-fn :: read once MBody [MPlace] [(MPlace, MType)] => [(MPlace, MType)]
+fn :: read once MBody Places [(MPlace, MType)] => [(MPlace, MType)]
       read once b kept acc =  b ->
-        | Let q t (PartOf _ _ CannotChange (Var x)) rest and list any kept (k => k == x) => read once rest ([q] :: kept) ([(q, t)] :: acc)
+        | Let q t (PartOf _ _ CannotChange (Var x)) rest and places has kept x => read once rest (places add kept q) ([(q, t)] :: acc)
         | Let _ _ _ rest => read once rest kept acc
         | Join _ _ _ _ => list reverse acc
         | Jump _ _ => list reverse acc
@@ -140,12 +140,12 @@ fn :: entry of MFn [(MPlace, MType)] => MFn
 fn :: round of MFn [(MPlace, MType)] => MFn
       round of f once =
         ps = (mfn_params f) :: once
-        MFn (RoundOf (mfn_name f)) ps (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) once)) (mfn_operation f) (known kept (mfn_known f) ps)
+        MFn (RoundOf (mfn_name f)) ps (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) (places added (places none) (once map (qt => place of held qt))))) (mfn_operation f) (known kept (mfn_known f) ps)
 
-fn :: without reads MBody [(MPlace, MType)] => MBody
-      without reads b once =  b ->
-        | Let q _ _ rest and list any once (qt => place of held qt == q) => without reads rest once
-        | Let q t r rest => Let q t r (without reads rest once)
+fn :: without reads MBody Places => MBody
+      without reads b taken =  b ->
+        | Let q _ _ rest and places has taken q => without reads rest taken
+        | Let q t r rest => Let q t r (without reads rest taken)
         | Join _ _ _ _ => b
         | Jump _ _ => b
         | Switch _ _ _ => b
@@ -167,29 +167,26 @@ fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
 
 -- The pairs a round is guarded for and gives back the same, each once: the places among the
 -- parameters of the tensor written and of the one it must be apart from.
-fn :: guards kept MFn [MPlace] => [(Int, Int)]
+fn :: guards kept MFn Places => [(Int, Int)]
       guards kept f same =
-        at = (with places (mfn_params f)) filter (jp => list any same (q => q == place of held (place item jp)))
-        (m sites (mfn_body f) (b => guards let at b)) fold (acc x => pair once acc x) []
+        kept = (with places (mfn_params f)) filter (jp => places has same (place of held (place item jp)))
+        at = kept fold (acc jp => put at place acc (place of held (place item jp)) (place index jp)) MapEmpty
+        once by (m sites (mfn_body f) (b => guards let at b)) (ij => ij) (ij => first of pair ij)
 
-fn :: guards let [(Int, (MPlace, MType))] MBody => [(Int, Int)]
+fn :: guards let (KeyMap Int [(MPlace, Int)]) MBody => [(Int, Int)]
       guards let at b =  b ->
         | Let _ _ (Loop lp) _ => flat ((loop_outs lp) map (o => guards out at o))
         | otherwise => []
 
-fn :: guards out [(Int, (MPlace, MType))] LoopOut => [(Int, Int)]
+fn :: guards out (KeyMap Int [(MPlace, Int)]) LoopOut => [(Int, Int)]
       guards out at (LoopOut o _ _) =  o ->
         | MOut (Into a gs) _ _ => flat ((param holding at a) map (i => ((flat (gs map (g => param holding at g))) filter (j => j != i)) map (j => (i, j))))
         | otherwise => []
 
 -- The place among the parameters of the one an atom is.
-fn :: param holding [(Int, (MPlace, MType))] MAtom => [Int]
-      param holding at a =  (at filter (jp => Var (place of held (place item jp)) == a)) map (jp => place index jp)
-
-fn :: pair once [(Int, Int)] (Int, Int) => [(Int, Int)]
-      pair once acc x =
-        | list any acc (y => y == x) => acc
-        | otherwise => acc :: [x]
+fn :: param holding (KeyMap Int [(MPlace, Int)]) MAtom => [Int]
+      param holding at (Var q) =  maybe list (found at place at q)
+      param holding _ _ =  []
 
 -- An entry and its round, with the copy of the round, named `to`, that has no guard for the pairs:
 -- the entry asks each pair at its start, where they are its parameters, and each of its calls of the
@@ -221,18 +218,21 @@ fn :: calls parted MName MName [MPlace] MBody => MBody
         | otherwise => m map kids b (x => calls parted r to asked x)
 
 -- The tensors of each pair, as the round names them.
-fn :: guards named [(MPlace, MType)] [(Int, Int)] => [(MAtom, MAtom)]
-      guards named ps pairs =  pairs map (ij => (param atom ps (first of pair ij), param atom ps (second of pair ij)))
+fn :: guards named [(MPlace, MType)] [(Int, Int)] => MetItems (MAtom, MAtom)
+      guards named ps pairs =  pairs fold (acc ij => guard named acc (param atom ps (first of pair ij)) (param atom ps (second of pair ij))) (none placed)
+
+fn :: guard named (MetItems (MAtom, MAtom)) MAtom MAtom => MetItems (MAtom, MAtom)
+      guard named acc a g =  placed put acc (atom key a) (a, g)
 
 -- A body whose loops make no tensor apart from one its pair says it is apart from.
-fn :: guards left [(MAtom, MAtom)] MBody => MBody
+fn :: guards left (MetItems (MAtom, MAtom)) MBody => MBody
       guards left known b =  b ->
         | Let q t (Loop lp) rest => Let q t (Loop (lp with loop_outs = (loop_outs lp) map (o => out parted known o))) (guards left known rest)
         | otherwise => m map kids b (x => guards left known x)
 
-fn :: out parted [(MAtom, MAtom)] LoopOut => LoopOut
+fn :: out parted (MetItems (MAtom, MAtom)) LoopOut => LoopOut
       out parted known (LoopOut o el x) =  o ->
-        | MOut (Into a gs) place r => LoopOut (MOut (Into a (gs filter (g => not (list any known (p => p == (a, g)))))) place r) el x
+        | MOut (Into a gs) place r => LoopOut (MOut (Into a (gs filter (g => not (was placed known (atom key a) (a, g))))) place r) el x
         | otherwise => LoopOut o el x
 
 -- ── Groups a round carries as lanes (FR-COMP-047 points 5 and 14, ASSUMPTIONS A186) ──
@@ -255,25 +255,27 @@ type TensorUse = tu_reaches: Bool, tu_read: Bool
 -- What handing the groups to a call of the round reads: the round, the groups carried, the value
 -- and the type of each variable of the body, and the variables a statement other than a call of the
 -- round may change or share.
-type HandEnv = he_round: MName, he_kept: [CarriedGroup], he_made: KeyMap Int [(MPlace, MRhs)], he_typed: KeyMap Int [(MPlace, MType)], he_changed: Places
+type HandEnv = he_round: MName, he_kept: KeyMap Int CarriedGroup, he_made: KeyMap Int [(MPlace, MRhs)], he_typed: KeyMap Int [(MPlace, MType)], he_changed: Places
 
 fn :: lanes carried MFn MFn => [MFn]
       lanes carried entry round =
         he = hand env (mfn_name round) [] (mfn_body round)
-        kept = (with places (mfn_params round)) fold (acc jp => acc :: (group param he round jp)) []
+        wholes = (m sites (mfn_body round) (x => whole read kind x)) fold (acc qk => listed put acc (first of pair qk) (second of pair qk)) MapEmpty
+        kept = (with places (mfn_params round)) fold (acc jp => acc :: (group param he round wholes jp)) []
+        laned = carried by kept
         | list len kept == 0 => [entry, round]
-        | otherwise => [entry with mfn_body = handed to round (mfn_name round) kept (mfn_body entry), round with mfn_params = (mfn_params round) map (qt => param laned kept qt), mfn_body = kept fold (b c => tensor where read c (whole reads laned (cr_place c) b)) (handed to round (mfn_name round) kept (mfn_body round))]
+        | otherwise => [entry with mfn_body = handed to round (mfn_name round) kept (mfn_body entry), round with mfn_params = (with places (mfn_params round)) map (jp => param laned laned jp), mfn_body = kept fold (b c => tensor where read c (whole reads laned (cr_place c) b)) (handed to round (mfn_name round) kept (mfn_body round))]
 
 fn :: hand env MName [CarriedGroup] MBody => HandEnv
       hand env rn kept b =
-        made = (m sites b (x => let made x)) fold (acc qr => put at place acc (made place qr) (made rhs qr)) MapEmpty
+        made = lets by place b
         typed = (m sites b (x => let typed x)) fold (acc qt => put at place acc (place of held qt) (held type of qt)) MapEmpty
-        HandEnv rn kept made typed (changed besides round rn b)
+        HandEnv rn (carried by kept) made typed (changed besides round rn b)
 
 -- A counted parameter the round reads as the whole lanes of one group, that every call of the round
 -- hands as a tensor made of such lanes, and that no path going on reads as a tensor.
-fn :: group param HandEnv MFn (Int, (MPlace, MType)) => [CarriedGroup]
-      group param he round (i, (q, t)) =  (t, group kind q (mfn_body round)) ->
+fn :: group param HandEnv MFn (KeyMap Int [(MPlace, [(MElem, Int)])]) (Int, (MPlace, MType)) => [CarriedGroup]
+      group param he round wholes (i, (q, t)) =  (t, group kind (listed at wholes q)) ->
         | (u, Some (el, n)) and on heap u => carried if (CarriedGroup i q el n) he round
         | otherwise => []
 
@@ -282,15 +284,16 @@ fn :: carried if CarriedGroup HandEnv MFn => [CarriedGroup]
         | list every (self calls round) (xs => list holds at xs (cr_index c) (x => (lanes at hand he c x) != Nothing)) and not (tu_read (going read (mfn_name round) c MapEmpty (mfn_body round))) => [c]
         | otherwise => []
 
--- The lanes of the whole reads of q, when all are the lanes of one group.
-fn :: group kind MPlace MBody => Maybe (MElem, Int)
-      group kind q b =  (m sites b (x => whole read kind q x)) ->
+-- The lanes of the whole reads of a tensor, when all are the lanes of one group.
+fn :: group kind [(MElem, Int)] => Maybe (MElem, Int)
+      group kind reads =  reads ->
         | (k:rest) and list every rest (x => x == k) => Some k
         | otherwise => Nothing
 
-fn :: whole read kind MPlace MBody => [(MElem, Int)]
-      whole read kind q b =  b ->
-        | Let _ (Lanes el n) (OnLanes LanesRead ((Var x):(Num 0):(Num 1):[])) _ and x == q => [(el, n)]
+-- The tensor a statement reads as the whole lanes of a group, with that group.
+fn :: whole read kind MBody => [(MPlace, (MElem, Int))]
+      whole read kind b =  b ->
+        | Let _ (Lanes el n) (OnLanes LanesRead ((Var x):(Num 0):(Num 1):[])) _ => [(x, (el, n))]
         | otherwise => []
 
 -- `joins` holds the joins the walk is inside whose code goes on to a call of the round.
@@ -321,10 +324,14 @@ fn :: tensor read CarriedGroup MRhs => Bool
         | OnLanes LanesRead ((Var x):(Num 0):(Num 1):[]) and x == cr_place c => False
         | otherwise => list any (rhs atoms r) (x => x == Var (cr_place c))
 
-fn :: param laned [CarriedGroup] (MPlace, MType) => MPlace MType
-      param laned kept (q, t) =  (kept filter (c => cr_place c == q)) ->
-        | (c:_) => (LanesIn q, Lanes (cr_elem c) (cr_lanes c))
-        | [] => (q, t)
+fn :: param laned (KeyMap Int CarriedGroup) (Int, (MPlace, MType)) => MPlace MType
+      param laned kept (j, (q, t)) =  (key map find kept j) ->
+        | Some c => (LanesIn q, Lanes (cr_elem c) (cr_lanes c))
+        | Nothing => (q, t)
+
+-- The groups a round carries by the number of the parameter each is.
+fn :: carried by [CarriedGroup] => KeyMap Int CarriedGroup
+      carried by kept =  kept fold (acc c => key map put acc (cr_index c) c) MapEmpty
 
 -- The whole reads of q are the lanes it is given as.
 fn :: whole reads laned MPlace MBody => MBody
@@ -340,14 +347,39 @@ fn :: lanes named MPlace MPlace MAtom => MAtom
 -- On each path, the tensor of the group made of its lanes before the first statement that reads it,
 -- or before a join whose code reads it, so the code and what jumps to it read one tensor.
 fn :: tensor where read CarriedGroup MBody => MBody
-      tensor where read c b =
-        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads c b => Let (cr_place c) (TensorOf (cr_elem c)) (TensorMade (cr_elem c) MadeLanes [Var (LanesIn (cr_place c))]) b
-        | otherwise => m map kids b (x => tensor where read c x)
+      tensor where read c b =  tensor put c (cdr_joins (codes reading (cr_place c) b MapEmpty)) b
 
-fn :: code reads CarriedGroup MBody => Bool
-      code reads c b =  b ->
-        | Join _ _ code _ => places has (places read code) (cr_place c)
+fn :: tensor put CarriedGroup (KeyMap Int [Label]) MBody => MBody
+      tensor put c joins b =
+        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads joins b => Let (cr_place c) (TensorOf (cr_elem c)) (TensorMade (cr_elem c) MadeLanes [Var (LanesIn (cr_place c))]) b
+        | otherwise => m map kids b (x => tensor put c joins x)
+
+fn :: code reads (KeyMap Int [Label]) MBody => Bool
+      code reads joins b =  b ->
+        | Join l _ _ _ => list contains (key map group joins (label key l)) l
         | otherwise => False
+
+-- Whether a body reads a place anywhere, and the joins met so far whose code does: found in one walk, so
+-- no code is read again for each join around it.
+type CodesReading = cdr_reads: Bool, cdr_joins: KeyMap Int [Label]
+
+fn :: codes reading MPlace MBody (KeyMap Int [Label]) => CodesReading
+      codes reading q b joins =  b ->
+        | Join l _ code rest =>
+          inside = codes reading q code joins
+          after = codes reading q rest (join noted l inside)
+          CodesReading (cdr_reads inside or cdr_reads after) (cdr_joins after)
+        | otherwise => (m kids b) fold (acc x => kid reading q acc x) (CodesReading (list any (site atoms b) (x => x == Var q)) joins)
+
+fn :: kid reading MPlace CodesReading MBody => CodesReading
+      kid reading q acc x =
+        here = codes reading q x (cdr_joins acc)
+        CodesReading (cdr_reads acc or cdr_reads here) (cdr_joins here)
+
+fn :: join noted Label CodesReading => KeyMap Int [Label]
+      join noted l inside =
+        | cdr_reads inside => key map grouped (cdr_joins inside) (label key l) l
+        | otherwise => cdr_joins inside
 
 -- The calls of the round in a body of the entry or of the round, each group handed as the lanes its
 -- tensor was made of (else read from it); then a tensor made of lanes that nothing reads now is not
@@ -384,15 +416,12 @@ fn :: calls handed HandEnv MBody => MBody
 -- A read of lanes before a call of the round: its place, its lanes, the read.
 type HandLet = hl_place: MPlace, hl_type: MType, hl_rhs: MRhs
 
-fn :: carried at HandEnv Int => [CarriedGroup]
-      carried at he j =  (he_kept he) filter (c => cr_index c == j)
-
 -- Argument j of a call of the round: a group it carries as the lanes its tensor was made of, else
 -- read from the tensor.
 fn :: group let HandEnv (Int, MAtom) => [HandLet]
-      group let he (j, a) =  (carried at he j) ->
-        | (c:_) => lanes read before c a (lanes at hand he c a)
-        | [] => []
+      group let he (j, a) =  (key map find (he_kept he) j) ->
+        | Some c => lanes read before c a (lanes at hand he c a)
+        | Nothing => []
 
 fn :: lanes read before CarriedGroup MAtom (Maybe MAtom) => [HandLet]
       lanes read before c a held =  held ->
@@ -400,11 +429,11 @@ fn :: lanes read before CarriedGroup MAtom (Maybe MAtom) => [HandLet]
         | Some _ => []
 
 fn :: group atom HandEnv (Int, MAtom) => MAtom
-      group atom he (j, a) =  (carried at he j) ->
-        | (c:_) => (lanes at hand he c a) ->
+      group atom he (j, a) =  (key map find (he_kept he) j) ->
+        | Some c => (lanes at hand he c a) ->
           | Some y => y
           | Nothing => Var (Handed Returned j)
-        | [] => a
+        | Nothing => a
 
 -- The lanes a tensor handed was made of, of the group carried, when nothing else changes or shares
 -- the tensor.
