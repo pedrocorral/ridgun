@@ -125,10 +125,13 @@ fn :: named crossing Safety FlowEnv String [TExpr] Int TExpr => [Diag]
 fn :: reference fault Safety FlowEnv String TExpr Sym [HeldFrom] => [Diag]
       reference fault sf env holder a s given =  ((fw_sends (flow of env s)) filter (x => is from param x)) fold (acc x => acc :: (handed fault sf env holder a s a (param type a x) (given when [x] given))) []
 
--- The type of the parameter a source names, at the use of a function.
+-- The type of the parameter a source names, at the use of a function; the error type, of which nothing
+-- is said twice, where the type of the function has no such parameter.
 fn :: param type TExpr HeldFrom => Type
       param type a x =  (tx_ty a, x) ->
-        | (TFun ps _, FromParam j applied _) => type given (TExpr nowhere 0 (list nth or ps j TError) (TEError [])) applied
+        | (TFun ps _, FromParam j applied _) => (list at ps j) ->
+          | Some t => type given (TExpr nowhere 0 t (TEError [])) applied
+          | Nothing => TError
         | otherwise => TError
 
 -- A value of a mutable type; else one that may hold a function that captured a value of such a type.

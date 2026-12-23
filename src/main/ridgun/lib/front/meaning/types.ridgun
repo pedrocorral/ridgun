@@ -84,6 +84,12 @@ fn :: shape dims Shape => [Dim]
         | AnyRank => []
         | RankMeta _ => []
 
+-- The size of the axis at a place; one the run knows where the type writes no axis there.
+fn :: dim at [Dim] Int => Dim
+      dim at ds k =  (list at ds k) ->
+        | Some d => d
+        | Nothing => DimRun
+
 fn :: shape mapped Shape (Dim => Dim) => Shape
       shape mapped sh f =  sh ->
         | Ranked ds => Ranked (ds map (d => f d))

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: a field of a record that one arm gives a tensor of 3 and the other one of 4 by 4: what is read has no rank known, and is checked where 4 by 4 is written
+-- source: FR-COMP-031 point 15; docs/compiler/design/05-check.md, Shapes
+-- expect-output:
+--   before
+--   runtime error: a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them
+-- expect-exit: 1
+
+type Holder A = held: A, name: String
+
+fn :: loose Tensor[U8] => Tensor[U8]
+      loose t =  t
+
+fn :: corner Tensor[U8 * 4 * 4] => Int
+      corner t =  t_(3, 3)
+
+fn :: by field Bool => Int
+      by field b =
+        h =
+          | b => Holder (Tensor[U8 * 4 * 4]) "written"
+          | otherwise => Holder (loose Tensor[U8 * 3]) "loose"
+        corner (held h)
+
+fn :: main => ()
+      main =
+        echo "before"
+        echo (by field False)

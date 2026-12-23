@@ -34,6 +34,8 @@ automated_in:
   - tests/cases/perf/a_branch_that_calls_its_own_function_keeps_its_list_growing_in_place.ridgun
   - tests/cases/variables/a_name_mentioned_again_further_out_in_one_expression_keeps_its_value.ridgun
   - tests/cases/perf/a_list_given_to_a_new_name_grows_in_place.ridgun
+  - tests/cases/perf/a_list_grown_by_a_function_value_that_holds_a_name_grows_in_place.ridgun
+  - tests/cases/parallel/two_hundred_thousand_ranges_of_eight_small_pieces_call_the_system_only_to_wake_a_thread.ridgun
   - tests/cases/agents/a_list_given_to_a_new_name_grows_in_place_in_an_agent.ridgun
   - tests/cases/agents/the_state_of_an_agent_grows_in_place.ridgun
   - tests/cases/agents/the_state_of_an_agent_made_by_a_generic_function_grows_in_place.ridgun
@@ -190,3 +192,4 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 
 ## Short parallel ranges (FINDINGS E650)
 - `tests/cases/parallel/short_ranges_end_whether_the_workers_sleep_look_or_run.ridgun` → thirteen thousand ranges of one to nine pieces give what `map` gives and all end, met by workers asleep, looking for work and running; two long lines run at once with every worker asleep.
+- `tests/cases/parallel/two_hundred_thousand_ranges_of_eight_small_pieces_call_the_system_only_to_wake_a_thread.ridgun` → 200 000 ranges of eight pieces that do nearly nothing give the sum of the serial map in at most 330 ms (E705): the end of a piece calls the system only for a waiter that was counted.

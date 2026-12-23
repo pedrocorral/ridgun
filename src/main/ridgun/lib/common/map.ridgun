@@ -93,12 +93,19 @@ fn :: ordered first (K K => Bool) (KeyMap K V) K V => KeyMap K V
         | ordered has before t k => t
         | otherwise => ordered with before t k v
 
--- `grouped` puts a value first in the group of its key; a key with no group starts one. A missing
--- key is no made-up value (01 §9): the group is found or begun.
+-- `grown` changes the value of a key where it stands: a key the map has not gets `first`. The value is
+-- taken out of its node on the way down, as `with` takes the one it changes, and not found first and
+-- put after: a list the map still held would be copied whole for each item put in it, a square in its size.
+fn :: ordered grown (K K => Bool) (KeyMap K V) K V (V => V) => KeyMap K V
+      ordered grown _ MapEmpty k first _ =  MapNode 1 k first MapEmpty MapEmpty
+      ordered grown before (MapNode ht nk nv l r) k first more =
+        | k == nk => MapNode ht nk (more nv) l r
+        | before k nk => key map level nk nv (ordered grown before l k first more) r
+        | otherwise => key map level nk nv l (ordered grown before r k first more)
+
+-- `grouped` puts a value first in the group of its key; a key with no group starts one.
 fn :: ordered grouped (K K => Bool) (KeyMap K [V]) K V => KeyMap K [V]
-      ordered grouped before t k v =  (ordered find before t k) ->
-        | Some vs => ordered with before t k ([v] :: vs)
-        | Nothing => ordered with before t k [v]
+      ordered grouped before t k v =  ordered grown before t k [v] (vs => [v] :: vs)
 
 -- The group of a key: the values put in it, none when none was. A table of groups holds the empty
 -- group for every key it has no entry of, so a key with no entry is no made-up value (01 §9) and the
@@ -166,6 +173,9 @@ fn :: key map put first (KeyMap Int V) Int V => KeyMap Int V
 
 fn :: key map grouped (KeyMap Int [V]) Int V => KeyMap Int [V]
       key map grouped m k v =  ordered grouped (number before) m k v
+
+fn :: key map grown (KeyMap Int V) Int V (V => V) => KeyMap Int V
+      key map grown m k first more =  ordered grown (number before) m k first more
 
 fn :: key map group (KeyMap Int [V]) Int => [V]
       key map group m k =  ordered group (number before) m k

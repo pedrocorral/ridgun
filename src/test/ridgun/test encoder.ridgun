@@ -32,7 +32,9 @@ import common.diag
 import common.compose
 import common.packed
 import front.meaning.files
+import back.lir.lir
 import back.gen.asm
+import back.gen.select
 import back.gen.x86
 import back.gen.symbols
 import back.gen.object
@@ -114,6 +116,9 @@ fn :: small product => String
 fn :: small offered => String
       small offered =  lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]
 
+fn :: small powered => String
+      small powered =  lines ["fn :: low Int Int => Int", "      low n acc =", "        | n < 0 - 20 => acc", "        | otherwise => low (n - 1) (acc + n % 8)", "", "fn :: main => ()", "      main =  echo (low 20 0)"]
+
 fn :: stages checked => Int
       stages checked =
         e1 = shows "10" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "%r42.e = tail call tailcc i64 %q42.e(i64 %v42.e.0, i64 %v42.e.1, i64 %v42.e.2, i64 %v42.e.3, i64 %v42.e.4, i64 %v42.e.5, i64 %v42.e.6, i64 %v42.e.7)" "a call in the last place through a value of seven arguments is tailcc (E341)"
@@ -128,9 +133,10 @@ fn :: stages checked => Int
         e10 = shows "10" (small offered) "= load i64, ptr addrspace(257) %q" "LLVM reads the record of the calling thread through fs, with no call (16 R15)"
         e11 = lacks "10" (small offered) "rg_nothing_on_offer" "no entry of the runtime is called for `nothing on offer`"
         e12 = shows "10e" (small offered) "mov rsi, fs:[336]" "the encoder reads the record of the calling thread through fs (16 R15)"
+        e18 = shows "10e" (small powered) "shift5 rax, 61" "a division by a power of two written is made of shifts, with no division of the machine"
         e13 = shows "10" (small product) ".w0..v4(i64 %a0) nounwind" "the nest of a product is taken out with the versions of the processor (loops apart)"
         e14 = lacks "10" (small product) ".w1..v" "the nest is one function of a loop: the inner loop goes with the loop that holds it"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e18
 
 -- Whether the kind of a relocation read is an address read through a word the link makes.
 fn :: got kind (Maybe RelKind) => Bool
@@ -174,8 +180,8 @@ fn :: instructions checked => Int
         e3 = assert true ((ins bytes (StoreTo (AtWord (rbp) (0 - 16)) (rcx))) == [0x48, 0x89, 0x4D, 0xF0]) "mov [rbp - 16], rcx"
         e4 = assert true ((ins bytes (MovImm (rax) 5)) == [0x40, 0xB8, 5, 0, 0, 0] and (ins bytes (MovImm (rax) (0 - 1))) == [0x48, 0xC7, 0xC0, 255, 255, 255, 255]) "mov eax, 5, which clears the high half; mov rax, -1"
         e5 = assert true ((ins bytes (PushReg (r11))) == [0x41, 0x53] and (ins bytes (CallReg (r11))) == [0x41, 0xFF, 0xD3]) "push r11, call r11"
-        e6 = assert true ((ins bytes Enter) == [0x55, 0x48, 0x89, 0xE5] and (ins bytes Leave) == [0xC9] and (ins bytes (Ret 0)) == [0xC3] and (ins bytes (Ret 8)) == [0xC2, 8, 0]) "the frame and the returns"
-        e7 = assert true ((ins bytes Trap) == [0x0F, 0x0B]) "a stop is ud2"
+        e6 = assert true ((ins bytes Enter) == [0x55, 0x48, 0x89, 0xE5] and (ins bytes x86.Leave) == [0xC9] and (ins bytes (Ret 0)) == [0xC3] and (ins bytes (Ret 8)) == [0xC2, 8, 0]) "the frame and the returns"
+        e7 = assert true ((ins bytes x86.Trap) == [0x0F, 0x0B]) "a stop is ud2"
         -- the program's own rule is LLVM's `tailcc`: llc gives `retq $8` with no stack argument and
         -- with one, `retq $24` with two, `retq $40` with four; a caller of either rule leaves the
         -- stack a multiple of 16 at the call and as it was after it
@@ -195,15 +201,20 @@ fn :: instructions checked => Int
 
 fn :: labels checked => Int
       labels checked =
-        back = assembled [PlaceLabel 1, Emit Leave, Emit (JumpTo 1)] (i => encoded ins i)
+        back = assembled [PlaceLabel 1, Emit x86.Leave, Emit (JumpTo 1)] (i => encoded ins i)
         e1 = assert true ((asm_bytes back) == [0xC9, 0xE9, 0xFA, 0xFF, 0xFF, 0xFF]) "a jump to a label behind it"
-        ahead = assembled [Emit (JumpTo 2), Emit Leave, PlaceLabel 2, Emit (Ret 0)] (i => encoded ins i)
+        ahead = assembled [Emit (JumpTo 2), Emit x86.Leave, PlaceLabel 2, Emit (Ret 0)] (i => encoded ins i)
         e2 = assert true ((asm_bytes ahead) == [0xE9, 1, 0, 0, 0, 0xC9, 0xC3]) "a jump to a label ahead of it"
-        call = assembled [Emit Leave, Emit (CallSym "f")] (i => encoded ins i)
+        call = assembled [Emit x86.Leave, Emit (CallSym "f")] (i => encoded ins i)
         e3 = assert true ((asm_bytes call) == [0xC9, 0xE8, 0, 0, 0, 0] and (asm_names call) == [NameRef 2 "f" (0 - 4)]) "a call of a name is left to the link"
         lost = assembled [Emit (JumpTo 9)] (i => encoded ins i)
         e4 = assert true (list len (asm_faults lost) == 1) "a label never placed is said"
-        e1 + e2 + e3 + e4
+        nowhere = assembled [Emit (NoHome 3), Emit x86.Leave] (i => encoded ins i)
+        e5 = assert true ((asm_faults nowhere) == ["an instruction reads or sets s3, which has no home"] and (asm_bytes nowhere) == [0xC9]) "a slot with no home has no bytes, and the function is refused with its number"
+        unhoused = Frame 0 [InFrame 0] 1 [] 0 TailConv False 0
+        e6 = assert true ((lies in unhoused (FromSlot 0)) == (LiesFrame 0) and (lies in unhoused (FromSlot 1)) == (LiesNowhere 1)) "a slot past the homes of its function is no word of the frame"
+        e7 = assert true ((home given unhoused 1 0) == [NoHome 1] and (word into unhoused 0 (FromSlot 1)) == [NoHome 1] and (plain set unhoused 1 (Imm 4)) == [NoHome 1] and (real register unhoused 1 (Imm 4) (Imm 5)) == Nothing) "it is neither read nor set anywhere"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7
 
 -- The bytes of an image from an address, the first byte of the image at `base`.
 fn :: image slice Bytes Int Int Int => [Int]

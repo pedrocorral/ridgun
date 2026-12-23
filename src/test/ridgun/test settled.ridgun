@@ -1,0 +1,81 @@
+-- ============================================================
+-- src/test/ridgun/test settled.ridgun
+-- @tests TS-COMP-075
+-- aspect: result, speed, neighbours, context
+-- What the words of a function are worth (back/lir/settled): statements of L in, statements out.
+-- ============================================================
+import common.compose
+import common.map
+import common.builtins
+import middle.lower.mir
+import back.lir.lir
+import back.lir.settled
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- The statements a function of n parameters and these statements is left with.
+fn :: left by Int [LStmt] => [LStmt]
+      left by n body =  lfn_body (words settled (LFn (Unlaid "small") n 9 MapEmpty MapEmpty body Nothing [] []))
+
+fn :: op at Int WordOp LOperand LOperand => LStmt
+      op at k o a b =  Set k (Op o a b)
+
+fn :: main => ()
+      main =
+        s0 = FromSlot 0
+        s1 = FromSlot 1
+        s2 = FromSlot 2
+        s3 = FromSlot 3
+        one = Imm 1
+        truth = [Set 2 (Compared IsGe s0 (Imm 9)), op at 2 ShiftLeft s2 (Imm 2), op at 2 BitOr s2 (Imm 2)]
+        e1 = check (left by 2 (truth :: [If (Cond IsEq s2 (Imm 6)) [Return s0] [Return s1]]) == [If (Cond IsGe s0 (Imm 9)) [Return s0] [Return s1]]) "a comparison made a value and compared with True is the comparison"
+        e2 = check (left by 2 (truth :: [If (Cond IsEq s2 (Imm 2)) [Return s0] [Return s1]]) == [If (Cond IsLt s0 (Imm 9)) [Return s0] [Return s1]]) "compared with False, the opposite one"
+        there = [op at 2 ShiftLeft s1 one, op at 2 BitOr s2 one, op at 3 ShiftRightSigned s2 one, Return s3]
+        rest = op at 1 Rem s0 (Imm 4)
+        e3 = check (left by 1 ([rest] :: there) == [rest, Return s1]) "a number tagged and untagged is the number, when it has the room"
+        word = Set 1 (Load (Changing EveryValue) (LAddr s0 8))
+        e4 = check (left by 1 ([word] :: there) == ([word] :: there)) "a word read from memory may have no room for a tag: it is shifted there and back"
+        quartered = [Set 1 (Plain (Imm 4)), If (Cond IsEq s1 (Imm 0)) [Set 2 (Plain (Imm 0))] [op at 2 Rem s0 s1], Return s2]
+        e5 = check (left by 1 quartered == [op at 2 Rem s0 (Imm 4), Return s2]) "a divisor written is not asked whether it is 0"
+        counted = [Set 1 (Plain (Imm 0)), Repeat (LLabel 1) [If (Cond IsGe s1 s0) [Return s1] [], op at 1 Add s1 one, Again (LLabel 1)]]
+        e6 = check (left by 1 counted == counted) "what a repeat sets is unknown from its start"
+        e7 = check (left by 2 [op at 2 ShiftLeft s1 (Imm 3), op at 3 Add s0 s2, Set 4 (Load (Changing EveryValue) (LAddr s3 16)), Return (FromSlot 4)] == [Set 4 (LoadElem (ElemWord 8 False) (LAddr s0 16) s1 AnyBlock), Return (FromSlot 4)]) "a word at an address made of another and an index is read at the two"
+        e8 = check (left by 2 [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) [op at 3 ShiftLeft s1 (Imm 3), op at 2 Add s2 s3, If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 1)]] == [Set 2 (Plain (Imm 0)), op at 9 ShiftLeft s1 (Imm 3), Repeat (LLabel 1) [op at 2 Add s2 (FromSlot 9), If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 1)]]) "an operation on what a repeat does not set is done before it"
+        e9 = check (left by 1 [op at 2 Add s0 one, Set 0 (Plain (Imm 5)), op at 3 Add s2 one, Store (LAddr s3 0) s0, Return s3] == [op at 2 Add s0 one, op at 3 Add s2 one, Store (LAddr s3 0) (Imm 5), Return s3]) "a value whose slot was set again is not read there"
+        masked = op at 1 BitAnd s0 (Imm 15)
+        e10 = check (left by 1 [masked, If (Cond IsBelow s1 (Imm 16)) [] [Trap 0], Return s1] == [masked, Return s1]) "a place below the size by its bits is not asked"
+        doubtful = [rest, If (Cond IsBelow s1 (Imm 4)) [] [Trap 0], Return s1]
+        e11 = check (left by 1 doubtful == doubtful) "the rest of a number that may be below 0 is asked"
+        e12 = check (left by 1 [op at 1 Add s0 one, op at 1 Add s1 one, CallRt 3 [s0] (Some 2), Return s0] == [CallRt 3 [s0] (Some 2), Return s0]) "a slot nothing needs is not set; a call is made"
+        e13 = check (left by 2 [If (Cond IsEq s0 one) [Set 2 (Plain (Imm 7))] [Set 2 (Plain s1)], Return s2] == [If (Cond IsEq s0 one) [Set 2 (Plain (Imm 7))] [Set 2 (Plain s1)], Return s2]) "a slot two arms set differently is worth neither after them"
+        round = (ss => [Repeat (LLabel 2) (ss :: [If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 2)])])
+        nested = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) ([Store (LAddr s0 0) s2] :: (round [op at 3 ShiftLeft s1 (Imm 3), op at 2 Add s2 s3]))]
+        outside = [Set 2 (Plain (Imm 0)), op at 9 ShiftLeft s1 (Imm 3), Repeat (LLabel 1) ([Store (LAddr s0 0) s2] :: (round [op at 2 Add s2 (FromSlot 9)]))]
+        e14 = check (left by 2 nested == outside) "it goes out of every repeat that does not change it"
+        between = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) ([op at 1 Add s1 s2] :: (round [op at 3 ShiftLeft s1 (Imm 3), op at 2 Add s2 s3]))]
+        stays = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) ([op at 1 Add s1 s2, op at 9 ShiftLeft s1 (Imm 3)] :: (round [op at 2 Add s2 (FromSlot 9)]))]
+        e15 = check (left by 2 between == stays) "and stays in the one that changes it"
+        divided = round [op at 3 Quot s0 s1, op at 2 Add s2 s3]
+        e16 = check (left by 3 divided == divided) "a division stays after the test of its divisor"
+        masks = [op at 1 BitAnd s0 (Imm 100), op at 2 Quot s1 (Imm 8), op at 3 Rem s1 (Imm 8), Store (LAddr s0 0) s2, Return s3]
+        shifts = [op at 1 BitAnd s0 (Imm 100), op at 2 ShiftRightSigned s1 (Imm 3), op at 3 BitAnd s1 (Imm 7), Store (LAddr s0 0) s2, Return s3]
+        e17 = check (left by 1 masks == shifts) "a number not below 0 divided by a power of two is shifted, and what is left is its low bits"
+        again = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) [op at 3 ShiftLeft s2 one, If (Cond IsLt s2 s0) [] [Trap 0], Set 3 (Load (Changing EveryValue) (LAddr s1 8)), op at 2 Add s2 s3, If (Cond IsEq s2 (Imm 9)) [Return s2] [], Again (LLabel 1)]]
+        once = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) [If (Cond IsLt s2 s0) [] [Trap 0], Set 3 (Load (Changing EveryValue) (LAddr s1 8)), op at 2 Add s2 s3, If (Cond IsEq s2 (Imm 9)) [Return s2] [], Again (LLabel 1)]]
+        e18 = check (left by 2 again == once) "a value whose slot is set again before it is read is not made, though the slot is needed"
+        carried = [Set 2 (Plain (Imm 0)), Set 3 (Plain (Imm 0)), Repeat (LLabel 1) [Store (LAddr s1 0) s3, Set 3 (Load (Changing EveryValue) (LAddr s1 8)), op at 2 Add s2 one, If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 1)]]
+        e19 = check (left by 2 carried == carried) "one read at the start of the next round is made"
+        leaving = [Set 2 (Plain (Imm 7)), Block (LLabel 1) [Set 2 (Load (Changing EveryValue) (LAddr s1 8)), If (Cond IsGe s2 s0) [Leave (LLabel 1)] [], Set 2 (Plain (Imm 5))], Return s2]
+        e20 = check (left by 2 leaving == leaving) "nor is one lost that a jump carries out of a block, or that the block may not have set"
+        e21 = check ((power place 8) == (Some 3) and (power place 1) == Nothing and (power place 0) == Nothing and (power place 12) == Nothing and (power place (0 - 8)) == Nothing) "a number that is no power of two above 1 has no place, and is not one of place 0 (`power place`)"
+        report (e21 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test settled"
+      report n =
+        echo "[FAIL] test settled: {n}"
+        sys exit 1

@@ -47,8 +47,13 @@ type Sent = sent_body: MBody, sent_asks: [CopyAsk]
 
 fn :: specialised program MProgram => MProgram
       specialised program p =  (call parts p) ->
-        | Some comps => specialised in p (comps fold (acc comp => comp fold (t k => key map put t k (list nth or comp 0 0)) acc) MapEmpty)
+        | Some comps => specialised in p (comps fold (acc comp => part numbered acc comp) MapEmpty)
         | Nothing => p
+
+-- Each function of one part of the graph of calls, under the first of the part.
+fn :: part numbered (KeyMap Int Int) [Int] => KeyMap Int Int
+      part numbered acc [] =  acc
+      part numbered acc (first:rest) =  ([first] :: rest) fold (t k => key map put t k first) acc
 
 -- The program with its copies, given the part of the graph of calls of each function (by the first
 -- function of the part): the functions that can reach each other.
@@ -201,7 +206,7 @@ fn :: row cleared at [Bool] Int Int => [Bool]
         | otherwise => [b] :: (row cleared at bs j (i + 1))
 
 fn :: slot open Slots Int Int => Bool
-      slot open (Slots t) k j =  list nth or (key map group t k) j False
+      slot open (Slots t) k j =  list holds at (key map group t k) j (b => b)
 
 -- For each parameter of function k, how it is read.
 fn :: param uses of MProgram Int => [[ParamUse]]

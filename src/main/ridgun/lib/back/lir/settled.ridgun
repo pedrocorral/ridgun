@@ -1,0 +1,626 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/settled.ridgun
+-- What the words of a function are worth, for a generator whose code no tool reads again (the encoder of
+-- x86-64): a pass of L between the words an operation is written in and the homes of the slots. Layout
+-- writes each step of M by itself: the truth of a comparison made a value and then compared, a number
+-- tagged and untagged, a division that asks its divisor. Read one after the other, most of it is known,
+-- and here it is worked out once, by what each word is and never by the shape of a statement.
+-- The walk gives each value a name of its own, the slot that held it and how many times that slot had
+-- been set, so what is known of a value never grows false: when its slot is set again the value has no
+-- slot, and a statement that would read it keeps the words it had. What a slot holds after an `If`, a
+-- `Block` or a `Repeat` is what it held before, unless one of its statements sets the slot; what a
+-- `Repeat` sets is unknown from its start, as `Again` comes back there.
+-- An operation on what a `Repeat` does not set is done once, before it (`steady now`), and at the end the
+-- values no statement needs are not made (`needless dropped`).
+-- Not chosen: a rule in layout for each pair of steps, which holds for the pair and not for the next one,
+-- and which LLVM and the engines of WebAssembly do by themselves; the same pass for their code, which
+-- would pay for it at every build and gain nothing.
+-- Time: a look into a map for each operand, and for a `Repeat` one for each slot set in it.
+-- @implements FR-COMP-047, FR-COMP-002
+-- ============================================================
+
+module :: settled
+
+import common.compose
+import common.map
+import common.builtins
+import middle.lower.mir
+import back.lir.lir
+import back.lir.extents
+
+-- What a word is worth: a number; the address of a name; or a value a slot held, by the slot and how
+-- many times it had been set, with what its numbers can be, when that is known, and how it was made.
+type Worth = IsNumber Int | IsNamed LOperand | IsHeld Int Int (Maybe Extent) Making
+
+-- How a value was made: by an operation on two values, by a comparison (1 or 0), or in a way nothing is
+-- told of: read from memory, given by a call, a parameter.
+type Making = MadeUntold | MadeOf WordOp Worth Worth | MadeTruth CondOp Worth Worth
+
+-- What an expression gives: a value there was, or a new one.
+type Given = GivenOld Worth | GivenNew (Maybe Extent) Making
+
+-- What a comparison says: the same on every run, or the comparison that is left of it.
+type Verdict = AskedSure Bool | AskedLeft CondOp Worth Worth
+
+-- What the walk knows at a point: the worth of each slot and how many times it had been set when it got
+-- it, how many times each slot is set so far, the next slot of none, and the innermost `Repeat` around
+-- the point, if one is.
+type Settling = sg_worth: KeyMap Int (Int, Worth), sg_sets: KeyMap Int Int, sg_next: Int, sg_round: Maybe Round
+
+-- A `Repeat` under the walk: the slots it sets, and the operations that go out of it, the last first.
+type Round = ro_sets: KeyMap Int Bool, ro_out: [LStmt]
+
+fn :: words settled LFn => LFn
+      words settled f =
+        known, after = stmts settled (Settling MapEmpty MapEmpty (lfn_slots f) Nothing) (lfn_body f) []
+        (f with lfn_body = needless dropped known) with lfn_slots = sg_next after
+
+-- ── The walk ──
+-- Statements by what is known before them. The arm an `If` surely takes stands in its place, and is
+-- walked with what follows it; where no path leaves that arm, nothing reaches what follows.
+fn :: stmts settled Settling [LStmt] [LStmt] => [LStmt] Settling
+      stmts settled st [] acc =  (list reverse acc, st)
+      stmts settled st (s:rest) acc =  (arm known st s) ->
+        | Some arm and path goes on arm => stmts settled st (arm :: rest) acc
+        | Some arm => stmts settled st arm acc
+        | Nothing =>
+          told, after = stmt settled st s
+          stmts settled after rest ((list reverse told) :: acc)
+
+fn :: arm known Settling LStmt => Maybe [LStmt]
+      arm known st s =  s ->
+        | If (Cond c a b) yes no => (verdict of c (operand worth st a) (operand worth st b)) ->
+          | AskedSure True => Some yes
+          | AskedSure False => Some no
+          | AskedLeft _ _ _ => Nothing
+        | otherwise => Nothing
+
+fn :: stmt settled Settling LStmt => [LStmt] Settling
+      stmt settled st s =  s ->
+        | Set k e => set settled st k e
+        | Store a v => ([Store (addr settled st a) (operand settled st v)], st)
+        | StoreElem el a i v r =>
+          base, index = element settled st el a i
+          ([StoreElem el base index (operand settled st v) r], st)
+        | StoreLanes a v => ([StoreLanes (addr settled st a) v], st)
+        | CallRt e xs r => ([CallRt e (xs map (x => operand settled st x)) r], result unknown st r)
+        | CallFn l xs r => ([CallFn l (xs map (x => operand settled st x)) r], result unknown st r)
+        | CallPtr g xs r => ([CallPtr (slot settled st g) (xs map (x => operand settled st x)) r], result unknown st r)
+        | Block l ss =>
+          inner, after = stmts settled st ss []
+          ([Block l inner], after with sg_worth = sg_worth st)
+        | Repeat l ss =>
+          ks = l sites ss (x => stmt sets x)
+          begun = (ks fold (acc k => slot unknown acc k) st) with sg_round = Some (Round (ks fold (acc k => key map put acc k True) MapEmpty) [])
+          inner, after = stmts settled begun ss []
+          before, left = went out (after with sg_round = sg_round st) (sg_round after)
+          (before :: [Repeat l inner], left with sg_worth = sg_worth st)
+        | If c yes no =>
+          first, mid = stmts settled st yes []
+          second, after = stmts settled (mid with sg_worth = sg_worth st) no []
+          ([If (cond settled st c) first second], after with sg_worth = sg_worth st)
+        | Leave _ => ([s], st)
+        | Again _ => ([s], st)
+        | Return v => ([Return (operand settled st v)], st)
+        | TailTo l xs => ([TailTo l (xs map (x => operand settled st x))], st)
+        | TailPtr g xs => ([TailPtr (slot settled st g) (xs map (x => operand settled st x))], st)
+        | Trap _ => ([s], st)
+        | Fault _ => ([s], st)
+
+-- Slot k set once more, to a value nothing is known of.
+fn :: slot unknown Settling Int => Settling
+      slot unknown st k =  st with sg_sets = key map counted (sg_sets st) k
+
+fn :: result unknown Settling (Maybe Int) => Settling
+      result unknown st r =  (result slots r) fold (acc k => slot unknown acc k) st
+
+-- A slot set: to a value there was, read from the slot or the number it is; else to the operation that
+-- is left of its own. A slot set to the value it holds is not set.
+fn :: set settled Settling Int LExpr => [LStmt] Settling
+      set settled st k e =  (expr worth st e) ->
+        | GivenOld w => (leaf now st w) ->
+          | Some (FromSlot j) and j == k => ([], st)
+          | Some x => ([Set k (Plain x)], slot worth st k w)
+          | Nothing => ([Set k (expr settled st e)], slot worth st k (held anew st k w))
+        | GivenNew ext made => (steady now st made) ->
+          | Some x =>
+            n = sg_next st
+            out = slot worth (goes out (st with sg_next = n + 1) (Set n x)) n (IsHeld n 1 ext made)
+            ([Set k (Plain (FromSlot n))], slot worth out k (IsHeld n 1 ext made))
+          | Nothing => ([Set k (expr kept (making left st made) (expr settled st e))], slot worth st k (IsHeld k (sets now st k + 1) ext made))
+
+-- How many times slot k is set so far.
+fn :: sets now Settling Int => Int
+      sets now st k =  key map count (sg_sets st) k
+
+fn :: slot worth Settling Int Worth => Settling
+      slot worth st k w =
+        after = slot unknown st k
+        after with sg_worth = key map put (sg_worth st) k (sets now after k, w)
+
+-- A value whose slot was set again, held from here by slot k.
+fn :: held anew Settling Int Worth => Worth
+      held anew st k w =  w ->
+        | IsHeld _ _ ext made => IsHeld k (sets now st k + 1) ext made
+        | otherwise => w
+
+fn :: expr kept (Maybe LExpr) LExpr => LExpr
+      expr kept (Some e) _ =  e
+      expr kept Nothing e =  e
+
+-- ── What a repeat does not change ──
+-- An operation of a `Repeat` on numbers and slots it does not set gives one word in every round, so it is
+-- done before it, into a slot of its own, and its place in the `Repeat` is a copy of that slot. A division
+-- stays: it stands after the test of its divisor.
+fn :: steady now Settling Making => Maybe LExpr
+      steady now st made =  (sg_round st, made) ->
+        | (Some ro, MadeOf o x y) and not (divides o) and (same each round st ro x) and (same each round st ro y) => making left st made
+        | otherwise => Nothing
+
+fn :: same each round Settling Round Worth => Bool
+      same each round st ro w =  (leaf now st w) ->
+        | Some x => list every (operand slots x) (j => not (key map has (ro_sets ro) j))
+        | Nothing => False
+
+fn :: divides WordOp => Bool
+      divides o =  o == Quot or o == Rem
+
+fn :: goes out Settling LStmt => Settling
+      goes out st s =  (sg_round st) ->
+        | Some ro => st with sg_round = Some (ro with ro_out = [s] :: (ro_out ro))
+        | Nothing => st
+
+-- The operations that went out of a `Repeat`, in their order, where it stands: each goes on out of the
+-- `Repeat` around, when that one sets none of its slots, or stays there as one of its statements.
+fn :: went out Settling (Maybe Round) => [LStmt] Settling
+      went out st Nothing =  ([], st)
+      went out st (Some ro) =
+        stay, after = (list reverse (ro_out ro)) fold (acc s => out again acc s) ([], st)
+        (list reverse stay, after)
+
+fn :: out again ([LStmt], Settling) LStmt => [LStmt] Settling
+      out again (stay, st) s =  (sg_round st) ->
+        | Some ro and (list every (flat ((stmt operands s) map (x => operand slots x))) (j => not (key map has (ro_sets ro) j))) => (stay, goes out st s)
+        | Some ro => ([s] :: stay, st with sg_round = Some (ro with ro_sets = (stmt sets s) fold (acc k => key map put acc k True) (ro_sets ro)))
+        | Nothing => ([s] :: stay, st)
+
+-- ── What an operand is worth ──
+fn :: operand worth Settling LOperand => Worth
+      operand worth st x =  x ->
+        | Imm n => IsNumber n
+        | AddrOf _ => IsNamed x
+        | FromSlot k => (key map find (sg_worth st) k) ->
+          | Some (at, w) and at == sets now st k => w
+          | otherwise => IsHeld k (sets now st k) Nothing MadeUntold
+
+-- The operand that holds a value here: none when its slot was set again.
+fn :: leaf now Settling Worth => Maybe LOperand
+      leaf now st w =  w ->
+        | IsNumber n => Some (Imm n)
+        | IsNamed x => Some x
+        | IsHeld k at _ _ and at == sets now st k => Some (FromSlot k)
+        | otherwise => Nothing
+
+fn :: operand settled Settling LOperand => LOperand
+      operand settled st x =  (leaf now st (operand worth st x)) ->
+        | Some y => y
+        | Nothing => x
+
+-- An operand read as an address: a slot stays one.
+fn :: slot settled Settling LOperand => LOperand
+      slot settled st x =  (operand settled st x) ->
+        | FromSlot j => FromSlot j
+        | otherwise => x
+
+-- An address some bytes past a value: past what that value was made of, when it was a sum with a number.
+fn :: addr settled Settling LAddr => LAddr
+      addr settled st (LAddr b off) =  (made how (operand worth st b)) ->
+        | MadeOf Add y (IsNumber c) and is near (off + c) => (leaf now st y) ->
+          | Some (FromSlot j) => LAddr (FromSlot j) (off + c)
+          | otherwise => LAddr (slot settled st b) off
+        | otherwise => LAddr (slot settled st b) off
+
+-- Whether an instruction can say a number of bytes past an address: 31 bits and a sign, on every machine
+-- this pass is for.
+fn :: is near Int => Bool
+      is near n =  n >= 0 - (two power 31) and n < two power 31
+
+fn :: made how Worth => Making
+      made how w =  w ->
+        | IsHeld _ _ _ made => made
+        | otherwise => MadeUntold
+
+-- The address of an element and its index: an address made of another and an index by the bytes of the
+-- element is read as the two, which one instruction adds.
+fn :: element settled Settling MElem LAddr LOperand => LAddr LOperand
+      element settled st el (LAddr b off) i =  (operand settled st i, made how (operand worth st b)) ->
+        | (Imm 0, MadeOf Add p q) => (base and index st el p q, base and index st el q p) ->
+          | (Some (x, j), _) => (LAddr x off, j)
+          | (_, Some (x, j)) => (LAddr x off, j)
+          | otherwise => (addr settled st (LAddr b off), Imm 0)
+        | (j, _) => (addr settled st (LAddr b off), j)
+
+fn :: base and index Settling MElem Worth Worth => Maybe (LOperand, LOperand)
+      base and index st el p q =  (leaf now st p, index of element st (element bytes el) q) ->
+        | (Some (FromSlot b), Some j) => Some (FromSlot b, j)
+        | otherwise => Nothing
+
+-- The slot whose value times the bytes of an element is q.
+fn :: index of element Settling Int Worth => Maybe LOperand
+      index of element st n q =  (n, made how q) ->
+        | (1, _) => slot now st q
+        | (_, MadeOf ShiftLeft j (IsNumber k)) and k >= 0 and k < 4 and n == 1 shl k => slot now st j
+        | otherwise => Nothing
+
+fn :: slot now Settling Worth => Maybe LOperand
+      slot now st w =  (leaf now st w) ->
+        | Some (FromSlot j) => Some (FromSlot j)
+        | otherwise => Nothing
+
+-- ── What an expression gives ──
+fn :: expr worth Settling LExpr => Given
+      expr worth st e =  e ->
+        | Plain x => GivenOld (operand worth st x)
+        | Op o a b => worked o (operand worth st a) (operand worth st b)
+        | Compared c a b => (verdict of c (operand worth st a) (operand worth st b)) ->
+          | AskedSure True => GivenOld (IsNumber 1)
+          | AskedSure False => GivenOld (IsNumber 0)
+          | AskedLeft d x y => GivenNew (Some (Extent 0 1)) (MadeTruth d x y)
+        | LoadElem el _ _ _ => GivenNew (element extent el) MadeUntold
+        | Load _ _ => GivenNew Nothing MadeUntold
+        | Scalar _ _ _ _ => GivenNew Nothing MadeUntold
+        | RecordHere => GivenNew Nothing MadeUntold
+        | KindsOf _ _ => GivenNew Nothing MadeUntold
+        | FrameBlock _ => GivenNew Nothing MadeUntold
+        | OnLanes _ _ => GivenNew Nothing MadeUntold
+
+-- The expression as it is written, each operand by what it is worth. A word read at an address made of
+-- another and an index is an element of eight bytes.
+fn :: expr settled Settling LExpr => LExpr
+      expr settled st e =  e ->
+        | Plain x => Plain (operand settled st x)
+        | Op o a b => worded o (operand settled st a) (operand settled st b)
+        | Compared c a b => Compared c (operand settled st a) (operand settled st b)
+        | Load h a => (element settled st (ElemWord 8 False) a (Imm 0)) ->
+          | (at, Imm _) => Load h at
+          | (at, j) => LoadElem (ElemWord 8 False) at j AnyBlock
+        | LoadElem el a i r =>
+          at, j = element settled st el a i
+          LoadElem el at j r
+        | Scalar o el a b => Scalar o el (operand settled st a) (operand settled st b)
+        | KindsOf a w => KindsOf (slot settled st a) w
+        | RecordHere => e
+        | FrameBlock _ => e
+        | OnLanes _ _ => e
+
+-- The expression that makes a value so, when what it is made of is held here.
+fn :: making left Settling Making => Maybe LExpr
+      making left st made =  made ->
+        | MadeOf o x y => (leaf now st x, leaf now st y) ->
+          | (Some a, Some b) => Some (worded o a b)
+          | otherwise => Nothing
+        | MadeTruth c x y => (leaf now st x, leaf now st y) ->
+          | (Some a, Some b) => Some (Compared c a b)
+          | otherwise => Nothing
+        | MadeUntold => Nothing
+
+-- ── Operations ──
+-- What an operation on two values gives: the number, when both are; a number second, where the two may
+-- change places; a difference with a number as a sum.
+fn :: worked WordOp Worth Worth => Given
+      worked o x y =  (x, y) ->
+        | (IsNumber a, IsNumber b) => (word value o a b) ->
+          | Some v => GivenOld (IsNumber v)
+          | Nothing => GivenNew Nothing (MadeOf o x y)
+        | (IsNumber _, _) and turns about o => worked o y x
+        | (_, IsNumber b) and o == Sub => by number Add x (0 - b)
+        | (_, IsNumber n) => by number o x n
+        | otherwise => new value o x y
+
+fn :: turns about WordOp => Bool
+      turns about o =  list contains [Add, Mul, BitAnd, BitOr, BitXor] o
+
+fn :: new value WordOp Worth Worth => Given
+      new value o x y =  GivenNew (word extent o x y) (MadeOf o x y)
+
+-- An operation of a value and a number, by how the value was made: two sums are one; bits put in and
+-- taken out again leave the value; so does a shift there and back of a value that has the room; a mask
+-- of bits a value has none past changes nothing. A division of a value not below 0 by a power of two is a
+-- shift, and what is left of it a mask.
+fn :: by number WordOp Worth Int => Given
+      by number o x n =
+        | n == 0 and list contains [Add, BitOr, BitXor, ShiftLeft, ShiftRight, ShiftRightSigned] o => GivenOld x
+        | n == 1 and o == Mul => GivenOld x
+        | otherwise => (o, made how x, power place n) ->
+          | (Mul, _, Some p) => by number ShiftLeft x p
+          | (Quot, _, Some p) and not below zero x => by number ShiftRightSigned x p
+          | (Rem, _, Some _) and not below zero x => by number BitAnd x (n - 1)
+          | (Add, MadeOf Add y (IsNumber c), _) => by number Add y (c + n)
+          | (Add, MadeOf BitOr y (IsNumber c), _) and c == 0 - n and put in zeros y c => GivenOld y
+          | (BitAnd, MadeOf BitOr _ (IsNumber c), _) and (c and n) == n => GivenOld (IsNumber n)
+          | (BitAnd, _, _) and mask keeps x n => GivenOld x
+          | (ShiftRightSigned, MadeOf BitOr y (IsNumber c), _) and is count n and c >= 0 and c < two power n => by number ShiftRightSigned y n
+          | (ShiftRightSigned, MadeOf ShiftLeft y (IsNumber m), _) and m == n and has room y n => GivenOld y
+          | otherwise => new value o x (IsNumber n)
+
+-- A shift by more than nothing that leaves a word some bits a number of the build can say.
+fn :: is count Int => Bool
+      is count n =  n > 0 and n < 62
+
+-- Whether the bits of c lie where x surely has none: below the place it was shifted to.
+fn :: put in zeros Worth Int => Bool
+      put in zeros x c =  (made how x) ->
+        | MadeOf ShiftLeft _ (IsNumber k) and is count k => c >= 0 and c < two power k
+        | otherwise => False
+
+-- Whether a value shifted n to the left is still its number: it has n bits to spare.
+fn :: has room Worth Int => Bool
+      has room x n =  (worth extent x) ->
+        | Some e and is count n => (ext_low e) >= 0 - (two power (63 - n)) and (ext_high e) < two power (63 - n)
+        | otherwise => False
+
+-- Whether a value is surely 0 or above it.
+fn :: not below zero Worth => Bool
+      not below zero x =  (worth extent x) ->
+        | Some e => ext_low e >= 0
+        | Nothing => False
+
+-- Whether a mask of the low bits holds every bit a value has.
+fn :: mask keeps Worth Int => Bool
+      mask keeps x n =  (worth extent x) ->
+        | Some e => n >= 0 and (n and (n + 1)) == 0 and (ext_low e) >= 0 and (ext_high e) <= n
+        | Nothing => False
+
+-- ── Extents ──
+fn :: worth extent Worth => Maybe Extent
+      worth extent w =  w ->
+        | IsNumber n => in words n n
+        | IsNamed _ => Nothing
+        | IsHeld _ _ ext _ => ext
+
+-- The extent of an operation on 64 bits: of a value nothing is known of, what the operation leaves
+-- whatever it was; else what it makes of the ends of the two (`ends worked`).
+fn :: word extent WordOp Worth Worth => Maybe Extent
+      word extent o x y =  (o, worth extent x, y) ->
+        | (ShiftRightSigned, Some e, IsNumber n) and is count n => Some (Extent (signed shift (ext_low e) n) (signed shift (ext_high e) n))
+        | (ShiftRightSigned, Nothing, IsNumber n) and is count n => Some (Extent (0 - (two power (63 - n))) ((two power (63 - n)) - 1))
+        | (ShiftRight, Nothing, IsNumber n) and is count n and n > 1 => Some (Extent 0 ((two power (64 - n)) - 1))
+        | (BitAnd, Nothing, IsNumber n) and n >= 0 and n < words end => Some (Extent 0 n)
+        | (Rem, Nothing, IsNumber n) and n > 0 and n < words end => Some (Extent (1 - n) (n - 1))
+        | (_, Some e, _) => (scalar of word o, worth extent y) ->
+          | (Some k, Some g) => ends worked k e g
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The operation of the table of scalar operations a word operation is; the shift that copies the sign
+-- is none.
+fn :: scalar of word WordOp => Maybe ScalarOp
+      scalar of word o =  o ->
+        | Add => Some SAdd
+        | Sub => Some SSub
+        | Mul => Some SMul
+        | BitAnd => Some SAnd
+        | BitOr => Some SOr
+        | BitXor => Some SXor
+        | ShiftLeft => Some SShl
+        | ShiftRight => Some SShr
+        | ShiftRightSigned => Nothing
+        | Quot => Some SDiv
+        | Rem => Some SRem
+
+-- ── Comparisons ──
+-- The comparison an `If` is left to ask, where its operands are held here; else the one it had.
+fn :: cond settled Settling LCond => LCond
+      cond settled st (Cond c a b) =
+        as_written = Cond c (operand settled st a) (operand settled st b)
+        (verdict of c (operand worth st a) (operand worth st b)) ->
+          | AskedLeft d x y => (leaf now st x, leaf now st y) ->
+            | (Some p, Some q) => Cond d p q
+            | otherwise => as_written
+          | AskedSure _ => as_written
+
+-- What a comparison of two values says; a number goes second, but under `IsBelow`, which has no other
+-- way round.
+fn :: verdict of CondOp Worth Worth => Verdict
+      verdict of c x y =  (x, y) ->
+        | (IsNumber a, IsNumber b) => AskedSure (numbers compared c a b)
+        | (IsNumber _, _) and c != IsBelow => verdict of (turned round c) y x
+        | (_, IsNumber n) and (c == IsEq or c == IsNe) => equal asked c x n
+        | otherwise => by ends c x y
+
+fn :: numbers compared CondOp Int Int => Bool
+      numbers compared c a b =  c ->
+        | IsEq => a == b
+        | IsNe => a != b
+        | IsLt => a < b
+        | IsLe => a <= b
+        | IsGt => a > b
+        | IsGe => a >= b
+        | IsBelow => (a xor lowest word) < (b xor lowest word)
+
+-- The least word: with its bit turned, words in the order they have as numbers without a sign are in the
+-- order they have with one.
+fn :: lowest word => Int
+      lowest word =  1 shl 63
+
+fn :: turned round CondOp => CondOp
+      turned round c =  c ->
+        | IsEq => IsEq
+        | IsNe => IsNe
+        | IsLt => IsGt
+        | IsLe => IsGe
+        | IsGt => IsLt
+        | IsGe => IsLe
+        | IsBelow => IsBelow
+
+-- The comparison that holds when c does not; `IsBelow` has none in L.
+fn :: opposite CondOp => Maybe CondOp
+      opposite c =  c ->
+        | IsEq => Some IsNe
+        | IsNe => Some IsEq
+        | IsLt => Some IsGe
+        | IsLe => Some IsGt
+        | IsGt => Some IsLe
+        | IsGe => Some IsLt
+        | IsBelow => Nothing
+
+-- Whether a value is a number, or is not, asked of what the value was made of: of a value shifted or
+-- with bits put in, the number those bits leave, and never when it has others there; of a truth, the
+-- comparison itself.
+fn :: equal asked CondOp Worth Int => Verdict
+      equal asked c x n =  (made how x) ->
+        | MadeOf BitOr y (IsNumber k) and put in zeros y k and same zeros y k n => verdict of c y (IsNumber (n - k))
+        | MadeOf BitOr y (IsNumber k) and put in zeros y k => AskedSure (c == IsNe)
+        | MadeOf ShiftLeft y (IsNumber k) and has room y k and (n and ((two power k) - 1)) == 0 => verdict of c y (IsNumber (signed shift n k))
+        | MadeOf ShiftLeft y (IsNumber k) and has room y k => AskedSure (c == IsNe)
+        | MadeOf Add y (IsNumber k) => verdict of c y (IsNumber (n - k))
+        | MadeTruth d a b and n == 1 => truth asked (c == IsEq) x d a b
+        | MadeTruth d a b and n == 0 => truth asked (c == IsNe) x d a b
+        | otherwise => by ends c x (IsNumber n)
+
+-- Whether the bits of n below the place y was shifted to are those of k.
+fn :: same zeros Worth Int Int => Bool
+      same zeros y k n =  (made how y) ->
+        | MadeOf ShiftLeft _ (IsNumber z) => (n and ((two power z) - 1)) == k
+        | otherwise => False
+
+-- Whether a comparison holds (`holds`), or does not, asked where its truth x was compared.
+fn :: truth asked Bool Worth CondOp Worth Worth => Verdict
+      truth asked holds x d a b =  (holds, opposite d) ->
+        | (True, _) => verdict of d a b
+        | (False, Some o) => verdict of o a b
+        | (False, Nothing) => AskedLeft IsEq x (IsNumber 0)
+
+-- What the ends of two values say of a comparison, when they say it for every number between them.
+fn :: by ends CondOp Worth Worth => Verdict
+      by ends c x y =  (worth extent x, worth extent y) ->
+        | (Some e, Some g) => (ends compared c e g) ->
+          | Some said => AskedSure said
+          | Nothing => AskedLeft c x y
+        | otherwise => AskedLeft c x y
+
+fn :: ends compared CondOp Extent Extent => Maybe Bool
+      ends compared c e g =  c ->
+        | IsLt => sure of (ext_high e < ext_low g) (ext_low e >= ext_high g)
+        | IsLe => sure of (ext_high e <= ext_low g) (ext_low e > ext_high g)
+        | IsGt => sure of (ext_low e > ext_high g) (ext_high e <= ext_low g)
+        | IsGe => sure of (ext_low e >= ext_high g) (ext_high e < ext_low g)
+        | IsEq => sure of False (ext_high e < ext_low g or ext_low e > ext_high g)
+        | IsNe => sure of (ext_high e < ext_low g or ext_low e > ext_high g) False
+        | IsBelow and ext_low e >= 0 and ext_low g >= 0 => sure of (ext_high e < ext_low g) (ext_low e >= ext_high g)
+        | IsBelow => Nothing
+
+fn :: sure of Bool Bool => Maybe Bool
+      sure of True _ =  Some True
+      sure of False True =  Some False
+      sure of False False =  Nothing
+
+-- ── What no statement needs ──
+-- What the walk that names each value set knows: the value each slot holds, by a number of its own; the
+-- next number; the values each is made of; those read by a statement that does more than set a slot; the
+-- slots set since the statements around the point began, each with its value; and the value of each set an
+-- expression alone gives, the last first.
+type ValueWalk = vw_now: KeyMap Int Int, vw_next: Int, vw_made: KeyMap Int [Int], vw_asked: [Int], vw_set: [(Int, Int)], vw_given: [Int]
+
+-- The statements without the sets whose value nothing needs: a value is needed when a statement that does
+-- something reads it, or when a value that is needed is made of it. So a value that only makes itself
+-- again is not, nor one whose slot is set again before it is read. A choice left with nothing in either
+-- arm goes too.
+fn :: needless dropped [LStmt] => [LStmt]
+      needless dropped ss =
+        named = values named (ValueWalk MapEmpty 0 MapEmpty [] [] []) ss
+        wanted = values needed (vw_made named) (vw_asked named) MapEmpty
+        kept, _ = sets kept ss ((list reverse (vw_given named)) map (v => key map has wanted v))
+        kept
+
+fn :: values named ValueWalk [LStmt] => ValueWalk
+      values named nm ss =  ss fold (acc s => value named acc s) nm
+
+-- A `Block`, a `Repeat` or an `If` sets a slot on some of the paths through it: after it, and from the
+-- start of a `Repeat`, the slot holds a value made of the one before it and of each one set inside.
+fn :: value named ValueWalk LStmt => ValueWalk
+      value named nm s =  s ->
+        | Set k e and only gives e =>
+          after = value numbered nm k (values here nm (expr slots e))
+          after with vw_given = [vw_next nm] :: (vw_given nm)
+        | Block _ ss =>
+          inside = values named (nm with vw_set = []) ss
+          met = joins made nm (inside with vw_now = vw_now nm) ((vw_set inside) map (kv => place index kv))
+          joins fed nm met (vw_set inside) met
+        | If _ yes no =>
+          asked = values asked nm s
+          first = values named (asked with vw_set = []) yes
+          inside = values named (first with vw_now = vw_now nm) no
+          met = joins made nm (inside with vw_now = vw_now nm) ((vw_set inside) map (kv => place index kv))
+          joins fed nm met (vw_set inside) met
+        | Repeat _ ss =>
+          met = joins made nm nm (l sites ss (x => stmt sets x))
+          inside = values named (met with vw_set = []) ss
+          joins fed nm met (vw_set inside) inside
+        | otherwise => (stmt sets s) fold (acc k => value numbered acc k []) (values asked nm s)
+
+-- Slot k given a new value, made of others.
+fn :: value numbered ValueWalk Int [Int] => ValueWalk
+      value numbered nm k from =
+        v = vw_next nm
+        nm with vw_now = key map put (vw_now nm) k v, vw_next = v + 1, vw_made = key map put (vw_made nm) v from, vw_set = [(k, v)] :: (vw_set nm)
+
+-- The values slots hold; one no statement has set holds what the function was given.
+fn :: values here ValueWalk [Int] => [Int]
+      values here nm ks =  flat (ks map (k => maybe list (key map find (vw_now nm) k)))
+
+fn :: values asked ValueWalk LStmt => ValueWalk
+      values asked nm s =  nm with vw_asked = (values here nm (flat ((stmt operands s) map (x => operand slots x)))) :: (vw_asked nm)
+
+-- A new value for each slot of ks, once each, made of the one it held at `nm`; they alone are the slots set.
+fn :: joins made ValueWalk ValueWalk [Int] => ValueWalk
+      joins made nm at ks =  (key map pairs (ks fold (acc k => key map put acc k True) MapEmpty)) fold (acc kb => value numbered acc (place index kb) (values here nm [place index kb])) (at with vw_set = [])
+
+-- The state after statements with the values `met` for the slots they set: each made of those set inside
+-- too, and what each slot holds from there on.
+fn :: joins fed ValueWalk ValueWalk [(Int, Int)] ValueWalk => ValueWalk
+      joins fed nm met inside at =  at with vw_now = vw_now met, vw_set = (vw_set met) :: (vw_set nm), vw_made = inside fold (acc kv => join fed acc (vw_now met) kv) (vw_made at)
+
+fn :: join fed (KeyMap Int [Int]) (KeyMap Int Int) (Int, Int) => KeyMap Int [Int]
+      join fed made now (k, v) =  (key map find now k) ->
+        | Some j => key map grouped made j v
+        | Nothing => made
+
+-- Whether an expression does nothing but give its value: an operation on lanes may stop the program.
+fn :: only gives LExpr => Bool
+      only gives e =  e ->
+        | OnLanes _ _ => False
+        | otherwise => True
+
+fn :: values needed (KeyMap Int [Int]) [Int] (KeyMap Int Bool) => KeyMap Int Bool
+      values needed _ [] seen =  seen
+      values needed made (v:rest) seen =
+        | key map has seen v => values needed made rest seen
+        | otherwise => values needed made ((key map group made v) :: rest) (key map put seen v True)
+
+-- The statements that stay, by whether each set an expression alone gives is needed, in the order of the
+-- walk; and what is left to say of the sets after them.
+fn :: sets kept [LStmt] [Bool] => [LStmt] [Bool]
+      sets kept ss wanted =
+        back, left = ss fold (acc s => set kept acc s) ([], wanted)
+        (list reverse back, left)
+
+fn :: set kept ([LStmt], [Bool]) LStmt => [LStmt] [Bool]
+      set kept (back, wanted) s =  (s, wanted) ->
+        | (Set _ e, (False:left)) and only gives e => (back, left)
+        | (Set _ e, (_:left)) and only gives e => ([s] :: back, left)
+        | (Block l ss, _) =>
+          inner, left = sets kept ss wanted
+          ([Block l inner] :: back, left)
+        | (Repeat l ss, _) =>
+          inner, left = sets kept ss wanted
+          ([Repeat l inner] :: back, left)
+        | (If c yes no, _) =>
+          first, mid = sets kept yes wanted
+          second, left = sets kept no mid
+          (choice kept c first second back, left)
+        | otherwise => ([s] :: back, wanted)
+
+fn :: choice kept LCond [LStmt] [LStmt] [LStmt] => [LStmt]
+      choice kept _ [] [] back =  back
+      choice kept c yes no back =  [If c yes no] :: back

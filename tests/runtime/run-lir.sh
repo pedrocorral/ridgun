@@ -122,7 +122,7 @@ shows "a sum and a product of two Ints are written in place with their test of 6
   'add s[0-9]+ 2147483648; s[0-9]+ = shr s[0-9]+ 32; s[0-9]+ = add s[0-9]+ 2147483648; s[0-9]+ = shr s[0-9]+ 32; s[0-9]+ = or s[0-9]+ s[0-9]+;' \
   'if s[0-9]+ == 0 \(s[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = mul s[0-9]+ s[0-9]+; s[0-9]+ = add s[0-9]+ 1\) else \(s[0-9]+ = rt Int_Int_\* \[s[0-9]+ s[0-9]+\]\)'
 shows "a function that calls itself last sets its parameters and starts again; a join is a block its jumps leave" "$tmp/values.ridgun" \
-  '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' 's0 = s[0-9]+; s1 = s[0-9]+; again b0\)' 'leave b1'
+  '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' '\(s1 = rt Int_Int_\+ \[s1 s[0-9]+\]\) else \(s1 = s[0-9]+\);.* s0 = s[0-9]+; again b0\)' 'leave b1'
 # The frame of total is under half the values it sets, the line the first form of this check drew
 # (22 values and temporaries, under 10 slots): the slots are shared by their live ranges.
 tline=$(echo "$vout" | grep '^fn total _ _ ')
@@ -189,7 +189,7 @@ hob=$(dumped "$tmp/once.ridgun" | grep -oE '\[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]
 odot=$(( (${hob:-0} >> 32) - 1 ))
 shows "a word read before any test of a repeat from a parameter it does not set is read once, one under a test is not" "$tmp/once.ridgun" \
   "^fn width _ _ _ \\(3 of [0-9]+, addresses p1\\) = s([0-9]+) = fixed \\[s1 \\+ 0\\]; repeat b0 \\(s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $odot \\(s[0-9]+ = and s0 1; if s[0-9]+ == 0 \\(rt value_dec \\[s0\\]\\) else \\(\\); return s2\\) else \\(s[0-9]+ = fixed tested \\[s1 \\+ 16\\];" \
-  's0 = s[0-9]+; s2 = s[0-9]+; again b0' '!s1 = s[0-9]+; s2 = s[0-9]+; again b0'
+  '\(s2 = rt Int_Int_\+ \[s2 s[0-9]+\]\) else \(s2 = s[0-9]+\); s0 = s[0-9]+; again b0' '!s1 = s[0-9]+; s2 = s[0-9]+; again b0'
 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"

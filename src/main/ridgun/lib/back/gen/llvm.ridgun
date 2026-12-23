@@ -1476,7 +1476,7 @@ fn :: pieces for Int Int Int => Int
 -- Piece q: the values q * m on, one a lane, into `%pc` p `.` q `.` c (`piece name`); the lanes past
 -- them are left poison, and a piece with none is poison.
 fn :: piece put String MElem Int [String] Int => String
-      piece put p el m vals q =  join str tree ((int range 0 (piece count m (list len vals) q) []) map (i => lane put p el m vals q i))
+      piece put p el m vals q =  join str tree ((with places (list take (list drop vals (q * m)) m)) map (iv => lane put p el m q iv))
 
 -- The values piece q holds, of d, m a piece.
 fn :: piece count Int Int Int => Int
@@ -1490,26 +1490,35 @@ fn :: piece name String Int Int => String
         | c == 0 => "poison"
         | otherwise => "%pc{p}.{q}.{c}"
 
-fn :: lane put String MElem Int [String] Int Int => String
-      lane put p el m vals q i =  "  %pc{p}.{q}.{i + 1} = insertelement {vector type (el, m)} {lane before p q i}, {elem type el} {list nth or vals (q * m + i) "poison"}, i32 {i}" + (char from code 10)
+fn :: lane put String MElem Int Int (Int, String) => String
+      lane put p el m q (i, v) =  "  %pc{p}.{q}.{i + 1} = insertelement {vector type (el, m)} {lane before p q i}, {elem type el} {v}, i32 {i}" + (char from code 10)
 
 fn :: lane before String Int Int => String
       lane before p q i =
         | i == 0 => "poison"
         | otherwise => "%pc{p}.{q}.{i}"
 
--- Vectors of w parts joined two by two until one is left: the text, and the name of the one.
+-- Vectors of w parts joined two by two until one is left: the text, and the name of the one; a vector
+-- of no part holds nothing given.
 fn :: halves joined String (MElem, Int) [String] Int => String String
-      halves joined p (el, w) names level =
-        | list len names <= 1 => ("", list nth or names 0 "poison")
+      halves joined p (el, w) names level =  names ->
+        | [] => ("", "poison")
+        | (one:[]) => ("", one)
         | otherwise =>
-          pairs = int range 0 ((list len names) / 2) []
-          joins = pairs map (i => half joined p (el, w) level i (list nth or names (2 * i) "poison") (list nth or names (2 * i + 1) "poison"))
-          above = halves joined p (el, 2 * w) (pairs map (i => "%pj{p}.{level}.{i}")) (level + 1)
+          pairs = with places (by twos names)
+          joins = pairs map (iab => half joined p (el, w) level iab)
+          above = halves joined p (el, 2 * w) (pairs map (iab => "%pj{p}.{level}.{place index iab}")) (level + 1)
           ((join str tree joins) + (first of pair above), second of pair above)
 
-fn :: half joined String (MElem, Int) Int Int String String => String
-      half joined p (el, w) level i a b =
+-- Names two by two; the last of an odd number is beside a vector that holds nothing.
+fn :: by twos [String] => [(String, String)]
+      by twos names =  names ->
+        | (a:b:rest) => [(a, b)] :: (by twos rest)
+        | (a:[]) => [(a, "poison")]
+        | [] => []
+
+fn :: half joined String (MElem, Int) Int (Int, (String, String)) => String
+      half joined p (el, w) level (i, (a, b)) =
         marks = (int range 0 (2 * w) []) map (k => int to str k)
         "  %pj{p}.{level}.{i} = shufflevector {vector type (el, w)} {a}, {vector type (el, w)} {b}, <{2 * w} x i32> <i32 " + (str join marks ", i32 ") + ">" + (char from code 10)
 

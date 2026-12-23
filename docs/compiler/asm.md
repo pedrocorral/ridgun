@@ -16,9 +16,9 @@ What every encoder shares: the items of a function (bytes and labels), one walk 
 | `assembled` | 40 | The items of a function to its bytes: every label placed in one walk, every jump to a label written after it, every reference to a name left to the link. Linear in the items. |
 | `byte left` | 51 | A byte of the code as it ends: the one written over it, or itself. |
 | `item placed` | 56 | One item added to the walk: its bytes, or the place of its label. |
-| `is label ref` | 64 | Whether a reference is to a label of the function. |
-| `label written` | 71 | The four bytes of a reference to a label: the label's place, plus the number added, less the place of the bytes; a reference by name is left to the link. |
-| `label lost` | 78 | The fault of a reference to a label no item places; a reference by name is none. |
-| `name ref of` | 84 | A reference to a name as the link takes it: its place, the name, the number to add. |
+| `is given here` | 65 | Whether what a reference names is in the function itself, where the assembler looks for it. |
+| `label written` | 73 | The four bytes of a reference to a label: the label's place, plus the number added, less the place of the bytes; a reference by name is left to the link. |
+| `ref lost` | 83 | What is said of a reference inside the function that nothing gives: a label never placed, a slot with no home. |
+| `name ref of` | 90 | A reference to a name as the link takes it: its place, the name, the number to add. |
 
 When you change a function, change its row.

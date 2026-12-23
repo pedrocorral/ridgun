@@ -38,24 +38,23 @@ Every phase reads the parts of a name (`module.base`) and writes the key of a mo
 | `place from end` | 100 | The same from place i towards the start. |  |
 | `first place of` | 107 | The place of the first character of code c in s, if there is one. |  |
 | `place from start` | 110 | The same from place i towards the end. |  |
-| `ident mod prefix` | 117 | The text before the last dot of a name: its module; "" when it has no dot. |  |
 | `key of written`, `key of written from` | 129 | A name as the program writes it made the key the reader of the build gives it: a `_` written in a word is `__U__`, the space between two words is `_`. | Added in 1.1.68.59 for `ridgunc struct`, which reads its blocks from S and meets the calls of the old tree by this key (ASSUMPTIONS A40). |
-| `key of written from` | 129 | `run` is where the characters not yet copied start. | — |
-| `written name from` | 136 | The name as written from a place: each `__U__` an underscore. | — |
+| `key of written from` | 123 | `run` is where the characters not yet copied start. | — |
+| `written name from` | 130 | The name as written from a place: each `__U__` an underscore. | — |
 | `written name of`, `written name from` | 140 | The key turned back into the name as written: `__U__` is `_`, `_` is a space. | Moved in 1.1.68.59 from `steps spaced` of ridgunc/main; `struct --part` used `struct swap`, which printed `__U__` as `  U  `. |
-| `encode literal underscores` | 143 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
-| `encode literal underscores loop` | 151 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
-| `chars replaced` | 159 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
-| `chars replaced loop` | 162 | The loop of `chars replaced`; one `acc + character` for each character. |  |
-| `default if empty` | 169 | Gives the second string when the first is `""`. |  |  |
-| `join str tree` | 173 | Texts joined two by two until one is left, so each byte is copied a number of times that grows with the logarithm of the count. | — |
-| `join str pairs` | 178 | Each two texts of a list joined. | — |
-| `split ident words list` | 184 | Cuts a name at each `_`; empty parts are dropped. | Moved from front/meaning/resolve in 1.1.68.65, so that stage 3b reads the words of a row of the registry from here. |
-| `ident words list` | 195 | The words of a name written with `_` between them, the last word first. |  |
-| `line end at` | 200 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
-| `blank trimmed` | 207 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
-| `blank trimmed lead` | 212 | The blanks at the start taken away. |  |
-| `blank trimmed trail` | 218 | The blanks at the end taken away. |  |
-| `is blank byte` | 224 | A space, a tab or a carriage return. |  |
+| `encode literal underscores` | 137 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
+| `encode literal underscores loop` | 145 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
+| `chars replaced` | 153 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
+| `chars replaced loop` | 156 | The loop of `chars replaced`; one `acc + character` for each character. |  |
+| `default if empty` | 163 | Gives the second string when the first is `""`. |  |  |
+| `join str tree` | 167 | Texts joined two by two until one is left, so each byte is copied a number of times that grows with the logarithm of the count. | — |
+| `join str pairs` | 172 | Each two texts of a list joined. | — |
+| `split ident words list` | 178 | Cuts a name at each `_`; empty parts are dropped. | Moved from front/meaning/resolve in 1.1.68.65, so that stage 3b reads the words of a row of the registry from here. |
+| `ident words list` | 189 | The words of a name written with `_` between them, the last word first. |  |
+| `line end at` | 194 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
+| `blank trimmed` | 201 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
+| `blank trimmed lead` | 206 | The blanks at the start taken away. |  |
+| `blank trimmed trail` | 212 | The blanks at the end taken away. |  |
+| `is blank byte` | 218 | A space, a tab or a carriage return. |  |
 
 Functions documented: 49

@@ -70,7 +70,7 @@ fn :: is type slot SSlot => Bool
 fn :: clause value (Maybe String) SExpr => [RFileValue]
       clause value Nothing _ =  []
       clause value (Some n) body =
-        at = sx_at body
+        at = sx_at (value expr body)
         (file literal of body) ->
           | Some lit => [FileValue n lit (span_from at) (span_to at)]
           | Nothing => [FileCode n (span_from at) (span_to at)]

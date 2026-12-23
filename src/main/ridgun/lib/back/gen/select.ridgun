@@ -81,9 +81,10 @@ fn :: count handed LStmt => [Int]
         | TailPtr _ xs => [list len xs]
         | otherwise => []
 
--- The home of slot k. A slot with none is a fault of back/lir/homes, which its verifier says.
-fn :: home at Frame Int => Home
-      home at fr k =  list nth or (fr_homes fr) k (InFrame k)
+-- The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses
+-- the function there, beside what the verifier of the homes says (back/lir/homes).
+fn :: home at Frame Int => Maybe Home
+      home at fr k =  list at (fr_homes fr) k
 
 -- The instructions of a function: its start, then its statements.
 fn :: selected fn (TargetCode T) Entries Frame LFn => [CodeItem T]
@@ -150,21 +151,6 @@ fn :: arm closed (TargetCode T) (Selected T) [LStmt] Int => Selected T
         | path goes on ss => emitted acc ((tc_jump tc) l)
         | otherwise => acc
 
--- Whether a path may reach the end of statements: their last one gives the way on.
-fn :: path goes on [LStmt] => Bool
-      path goes on ss =  (list at ss (list len ss - 1)) ->
-        | Nothing => True
-        | Some s => s ->
-          | Leave _ => False
-          | Again _ => False
-          | Return _ => False
-          | TailTo _ _ => False
-          | TailPtr _ _ => False
-          | Trap _ => False
-          | Fault _ => False
-          | If _ yes no => path goes on yes or path goes on no
-          | otherwise => True
-
 -- ── Moves done at once ──
 -- A word on its way into a register: from a register, or from anything else, which no move changes.
 type WordFrom = FromReg Int | FromElse LOperand
@@ -181,9 +167,8 @@ fn :: move asked Frame Int LOperand => RegMove
 fn :: word home Frame LOperand => Maybe Int
       word home fr x =  x ->
         | FromSlot k => (home at fr k) ->
-          | InReg ForWord r => Some r
-          | InReg ForReal _ => Nothing
-          | InFrame _ => Nothing
+          | Some (InReg ForWord r) => Some r
+          | otherwise => Nothing
         | Imm _ => Nothing
         | AddrOf _ => Nothing
 

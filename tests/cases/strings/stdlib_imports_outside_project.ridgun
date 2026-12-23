@@ -1,5 +1,5 @@
 -- @tests TS-COMP-006
--- case: standard library modules (str, io, posix, crypto) resolve outside project directories
+-- case: standard library modules (strlib, io, posix, crypto) resolve outside project directories
 -- source: FR-COMP-006; implement-code-ridgun §6
 -- uses-libs
 -- expect-output:
@@ -11,7 +11,7 @@
 --   exists: True
 --   sha256_len: 64
 
-import str
+import strlib
 import io
 import posix
 import crypto
@@ -22,10 +22,10 @@ fn :: b Bool => String
 
 fn :: main => ()
       main =
-        echo ("trimmed: " + (str trim "  hello  "))
-        echo ("replaced: " + (str replace "a_b_c" "_" "-"))
-        echo ("upper: " + (str to upper "ridgun"))
-        echo ("lower: " + (str to lower "RIDGUN"))
-        echo ("idx: " + (int to str (str index of "abcdef" "def")))
+        echo ("trimmed: " + (trim "  hello  "))
+        echo ("replaced: " + (replace "a_b_c" "_" "-"))
+        echo ("upper: " + (to upper "ridgun"))
+        echo ("lower: " + (to lower "RIDGUN"))
+        echo ("idx: " + (int to str (index of "abcdef" "def")))
         echo ("exists: " + (b (file exists ".")))
         echo ("sha256_len: " + (int to str (str len (sha256 hex "abc"))))

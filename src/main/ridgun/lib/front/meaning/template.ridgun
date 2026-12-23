@@ -236,9 +236,9 @@ fn :: edge of Templates Int Slot => Maybe Int
       edge of t n Rest =  node_rest (node of t n)
 
 fn :: ends put Ends Placed => Ends
-      ends put e p =  (key map find (ends_by e) (sym number (placed_module p))) ->
-        | Some ps => e with ends_by = key map put (ends_by e) (sym number (placed_module p)) ([p] :: ps)
-        | Nothing => Ends (key map put (ends_by e) (sym number (placed_module p)) [p]) ((ends_count e) + 1)
+      ends put e p =
+        | key map has (ends_by e) (sym number (placed_module p)) => e with ends_by = key map grouped (ends_by e) (sym number (placed_module p)) p
+        | otherwise => Ends (key map grouped (ends_by e) (sym number (placed_module p)) p) ((ends_count e) + 1)
 
 fn :: below with Below Int => Below
       below with b m =
@@ -473,7 +473,7 @@ fn :: own word Item [Item] Reading => Bool
 fn :: own word from Item [Item] [Fill] Int Int => Bool
       own word from it rest fs p stop =
         | p >= stop => False
-        | not (covered fs p) and (named item (item at it rest p)) => True
+        | not (covered fs p) and (named at it rest p) => True
         | otherwise => own word from it rest fs (p + 1) stop
 
 fn :: covered [Fill] Int => Bool
@@ -486,9 +486,10 @@ fn :: fill covers Fill Int => Bool
       fill covers (FillPack i k) p =  p >= i and p < i + k
       fill covers (FillCall i j _ _) p =  p >= i and p < j
 
-fn :: item at Item [Item] Int => Item
-      item at it _ 0 =  it
-      item at _ rest p =  list nth or rest (p - 1) Value
+-- Whether the item at place p is a name, of the first and those after it.
+fn :: named at Item [Item] Int => Bool
+      named at it _ 0 =  named item it
+      named at _ rest p =  list holds at rest (p - 1) (x => named item x)
 
 fn :: named item Item => Bool
       named item (Bare _ False) =  True

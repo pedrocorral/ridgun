@@ -792,7 +792,7 @@ fn :: carried lanes Carried => Maybe LaneRow
 fn :: row operand grouped Int Int => Bool
       row operand grouped k j =  (registry row k) ->
         | Some b => (bi_types b) ->
-          | ((WFun ps _):_) => grouped word (list nth or ps j WInt)
+          | ((WFun ps _):_) => list holds at ps j (w => grouped word w)
           | otherwise => False
         | Nothing => False
 

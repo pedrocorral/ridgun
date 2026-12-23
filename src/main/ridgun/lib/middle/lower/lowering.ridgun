@@ -902,7 +902,9 @@ fn :: library args Rows Sym [Type] => [Type]
       library args r b ys =  flat ((agent types filter (wp => type of word r (first of pair wp) == Some b)) map (wp => (second of pair wp) map (p => agent part p ys)))
 
 fn :: agent part AgentPart [Type] => Type
-      agent part (AgentParam k) ys =  list nth or ys k TLeftOut
+      agent part (AgentParam k) ys =  (list at ys k) ->
+        | Some t => t
+        | Nothing => TLeftOut
       agent part AgentUnit _ =  TTuple []
 
 fn :: all standing Rows [Type] [Type] => [(Int, Type)]
@@ -1879,9 +1881,9 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
         | TECall s _ xs and gives fewer env s (list len atoms) and not (value of own env s (given types xs)) => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) atoms)
         | TECall s is xs => (loop fold env s xs, mapped region (le_rows env) s xs) ->
           | (Some (op, x), _) => fold loop env e op x atoms
-          | (Nothing, Some (mp, x, axes)) => (atoms, list drop xs (mapping_fn mp)) ->
+          | (Nothing, Some (MapOver mp c x axes)) => (atoms, list drop xs (mapping_fn mp)) ->
             | ((g:t:is), (f:_)) => (firsts taken mp is) ->
-              | Some (fs, rest) => tensor mapped env e mp f x (map axes env (list nth or xs (mapping_over mp) x) x (axes in m axes rest)) g t fs
+              | Some (fs, rest) => tensor mapped env e mp f x (map axes env c x (axes in m axes rest)) g t fs
               | Nothing => bare (Unlowered "a fold of a tensor is lowered with no first value")
             | otherwise => bare (Unlowered "a map of a tensor is lowered with {list len atoms} atoms")
           | (Nothing, Nothing) => (contraction of (le_rows env) s xs, ranked contraction (le_rows env) s xs) ->
@@ -2233,7 +2235,7 @@ fn :: letter axis [ReadAt] Int Int => Maybe Int
 fn :: written at (Maybe Int) Int (MAtom, [ReadAt], Type) => Maybe Int
       written at (Some n) _ _ =  Some n
       written at Nothing l (_, ats, t) =  (letter axis ats l 0, t) ->
-        | (Some j, TTensor _ _ sh) => (list nth or (shape dims sh) j DimRun) ->
+        | (Some j, TTensor _ _ sh) => (dim at (shape dims sh) j) ->
           | DimSize n => Some n
           | otherwise => Nothing
         | otherwise => Nothing
@@ -2422,17 +2424,19 @@ fn :: at letters [Int] [Int] ([PlaceAxis] => NodeMade) => NodeMade
 -- tensor where it lies (`tensor mapped`): a read at axes is not made, and a whole tensor is the
 -- region of no axis written, each element. A map whose collection is no tensor (`xs map f` of a
 -- list) is a call of its row.
-fn :: mapped region Rows Sym [TExpr] => Maybe (Mapping, TExpr, [TAxis])
+type MapOver = mo_map: Mapping, mo_whole: TExpr, mo_tensor: TExpr, mo_axes: [TAxis]
+
+fn :: mapped region Rows Sym [TExpr] => Maybe MapOver
       mapped region r s xs =  (mapping of r s) ->
         | Some mp => (list drop xs (mapping_over mp)) ->
           | (c:_) => region of mp c
           | [] => Nothing
         | Nothing => Nothing
 
-fn :: region of Mapping TExpr => Maybe (Mapping, TExpr, [TAxis])
+fn :: region of Mapping TExpr => Maybe MapOver
       region of mp c =  (tx_is c, tx_ty c) ->
-        | (TERead x axes _, _) => Some (mp, x, axes)
-        | (_, TTensor _ _ _) => Some (mp, c, [])
+        | (TERead x axes _, _) => Some (MapOver mp c x axes)
+        | (_, TTensor _ _ _) => Some (MapOver mp c c [])
         | (_, TCon _ _) => Nothing
         | (_, TFun _ _) => Nothing
         | (_, TTuple _) => Nothing
@@ -2592,7 +2596,7 @@ fn :: result axes Type => Int
 -- parts of its axes where the read was.
 fn :: call operands Rows Sym [TExpr] => [TExpr]
       call operands r s args =  (mapped region r s args) ->
-        | Some (mp, x, axes) => (list drop args (mapping_fn mp)) ->
+        | Some (MapOver mp _ x axes) => (list drop args (mapping_fn mp)) ->
           | (g:_) => [g, x] :: (first parts mp args) :: (axes parts axes)
           | [] => args
         | Nothing => (contraction of r s args) ->
@@ -2817,8 +2821,8 @@ fn :: axes told LEnv TExpr [MAxis] => MAxes
 
 fn :: axis sized [Dim] (Int, MAxis) => MAxis
       axis sized ds (j, a) =  a ->
-        | KeptAxis g r _ => KeptAxis g r (declared size (list nth or ds j DimRun))
-        | AtIndex i _ => AtIndex i (declared size (list nth or ds j DimRun))
+        | KeptAxis g r _ => KeptAxis g r (declared size (dim at ds j))
+        | AtIndex i _ => AtIndex i (declared size (dim at ds j))
 
 fn :: declared size Dim => Maybe Int
       declared size d =  d ->

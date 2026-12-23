@@ -1,0 +1,30 @@
+-- @tests TS-COMP-075, TS-COMP-037
+-- aspect: result, neighbours, targets
+-- case: a mut part read in each round of a function that writes it, then in one that writes nothing
+-- source: FR-COMP-037, FR-COMP-047
+-- expect-output:
+--   70
+--   55
+--   11
+
+type Counter = mut total: Int, pace: Int
+
+fn :: writing Counter Int Int => Int
+      writing c i acc =
+        | i == 0 => acc
+        | i % 2 == 0 =>
+          c.total = (total c) + (pace c)
+          writing c (i - 1) (acc + (total c))
+        | otherwise => writing c (i - 1) (acc + (total c))
+
+fn :: reading Counter Int Int => Int
+      reading c i acc =
+        | i == 0 => acc
+        | otherwise => reading c (i - 1) (acc + (total c))
+
+fn :: main => ()
+      main =
+        c = Counter 1 2
+        echo (writing c 10 0)
+        echo (reading c 5 0)
+        echo (total c)

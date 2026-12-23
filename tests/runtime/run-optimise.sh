@@ -279,5 +279,12 @@ pairs_of 40 > "$tmp/pairs.ridgun"
 gone "n pairs built on two ways and taken apart after them are not made" "$tmp/pairs.ridgun" '= tuple \['
 each() { pairs_of "$1" > "$tmp/pairs.ridgun"; exec $under "$ridgunc" dump --stage 8 "$tmp/pairs.ridgun"; }
 if grows "instructions each" 500 1000000000; then ok "pairs_of instructions: $grown"; else bad "pairs_of speed, in instructions: $grown"; fi
+# one part of a value read once and held by n tuples: the values that hold it stand in one list of a table,
+# which grows where it stands (`listed put`, FINDINGS E712)
+kept_of() {
+  awk -v n="$1" 'BEGIN { printf "type Box = bx_a: [Int], bx_b: Int\n\nfn :: held Box => [([Int], Int)]\n      held b =\n        x = bx_a b\n        [(x, 0)"; for (i = 1; i < n; i++) printf ", (x, %d)", i; printf "]\n\nfn :: main => ()\n      main =  echo (list len (held (Box [list len (cli args)] 2)))\n" }'
+}
+each() { kept_of "$1" > "$tmp/kept.ridgun"; exec $under "$ridgunc" dump --stage 8 "$tmp/kept.ridgun"; }
+if grows "instructions each" 2000 1000000000; then ok "kept_of instructions: $grown"; else bad "kept_of speed, in instructions: $grown"; fi
 [ "$failed" -eq 0 ] && echo "ok    the optimiser of stage 8"
 exit $failed

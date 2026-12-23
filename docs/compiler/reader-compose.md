@@ -204,9 +204,9 @@ A leaf of stage 4, the reader of names: What every reading of stage 4 reads (10 
 | `nth part` | 131 | The part k places from the first, or the last when the run is shorter: the end of `parts span`, walked. | 1.1.68.102 |
 | `first parts` | 137 | The first n parts. | 1.1.68.75 |
 | `spans of` | 143 | The place of values, from the first to the last. | 1.1.68.75 |
-| `end named` | 148 | A template as the diagnostics write it. | 1.1.68.75 |
-| `sym template` | 151 | The template of a row as the diagnostics write it. | 1.1.68.75 |
-| `literal` | 156 | A literal of S as a literal of N. | 1.1.68.75; 1.1.68.81: its diagnostic from `unsigned least` |
+| `end named` | 153 | A template as the diagnostics write it. | 1.1.68.75 |
+| `sym template` | 156 | The template of a row as the diagnostics write it. | 1.1.68.75 |
+| `literal` | 161 | A literal of S as a literal of N. | 1.1.68.75; 1.1.68.81: its diagnostic from `unsigned least` |
 | `value slot` | 66 | A slot of a template that takes a value: a hole, or the rest. | |
 | type `ParTarget` | 53 | — | |
 ## `lib/front/meaning/declaring.ridgun` (188 lines)

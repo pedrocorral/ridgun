@@ -92,7 +92,9 @@ fn :: pair learned (KeyMap Int [(MPlace, [Maybe MAtom])]) (MPlace, [MAtom]) => K
 
 -- What the body knows of the size of axis j of tensor g.
 fn :: axis learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace Int => Maybe MAtom
-      axis learned spaces g j =  list nth or (sizes of spaces g) j Nothing
+      axis learned spaces g j =  (list at (sizes of spaces g) j) ->
+        | Some z => z
+        | Nothing => Nothing
 
 -- What the body knows of the sizes of tensor g, none when it knows nothing of it.
 fn :: sizes of (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace => [Maybe MAtom]

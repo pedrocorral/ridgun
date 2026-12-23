@@ -18,23 +18,22 @@ Stage 10, one table of selection (07): the statements of a function of L become 
 | `in frame` | 63 | — |
 | `call site` | 70 | A call the function goes on after: a call in the last place of a function of the C rule is one, as its frame cannot be handed on. |
 | `count handed` | 78 | — |
-| `home at` | 85 | The home of slot k. A slot with none is a fault of back/lir/homes, which its verifier says. |
-| `selected fn` | 89 | The instructions of a function: its start, then its statements. |
-| `stmts selected` | 94 | — |
-| `emitted` | 97 | — |
-| `placed label` | 100 | — |
-| `stmt selected` | 103 | — |
-| `if selected` | 126 | An `If`. An arm that is one jump, or nothing, is no code of its own: the test jumps where it goes. Else a jump to the second arm when the comparison does not hold, and one over it at the end of the first, unless no path reaches that end. |
-| `jump of` | 141 | Where the statements jump when they are one jump. |
-| `arm closed` | 148 | The jump over the second arm, when a path reaches the end of the first. |
-| `path goes on` | 154 | Whether a path may reach the end of statements: their last one gives the way on. |
-| `WordFrom` | 170 | A word on its way into a register: from a register, or from anything else, which no move changes. |
-| `RegMove` | 172 | — |
-| `move asked` | 175 | The operand of a call and the register its rule passes it in, as a move. |
-| `word home` | 181 | The register of words an operand lies in. |
-| `moves ordered` | 195 | The moves in an order in which none writes a register another still reads. One whose register no other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the register its first move writes is kept in `spare`, which those that read it read from then on. A ring opened is at its end before the next one is met, so one spare register is enough. Time: the square of the moves, which are no more than the registers of a calling rule. |
-| `moves taken` | 198 | — |
-| `spare read` | 204 | — |
+| `home at` | 86 | The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses the function there, beside what the verifier of the homes says (back/lir/homes). |
+| `selected fn` | 90 | The instructions of a function: its start, then its statements. |
+| `stmts selected` | 95 | — |
+| `emitted` | 98 | — |
+| `placed label` | 101 | — |
+| `stmt selected` | 104 | — |
+| `if selected` | 127 | An `If`. An arm that is one jump, or nothing, is no code of its own: the test jumps where it goes. Else a jump to the second arm when the comparison does not hold, and one over it at the end of the first, unless no path reaches that end. |
+| `jump of` | 142 | Where the statements jump when they are one jump. |
+| `arm closed` | 149 | The jump over the second arm, when a path reaches the end of the first. |
+| `WordFrom` | 156 | A word on its way into a register: from a register, or from anything else, which no move changes. |
+| `RegMove` | 158 | — |
+| `move asked` | 161 | The operand of a call and the register its rule passes it in, as a move. |
+| `word home` | 167 | The register of words an operand lies in. |
+| `moves ordered` | 180 | The moves in an order in which none writes a register another still reads. One whose register no other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the register its first move writes is kept in `spare`, which those that read it read from then on. A ring opened is at its end before the next one is met, so one spare register is enough. Time: the square of the moves, which are no more than the registers of a calling rule. |
+| `moves taken` | 183 | — |
+| `spare read` | 189 | — |
 
 When you change a function, change its row.
 

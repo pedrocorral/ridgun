@@ -797,7 +797,7 @@ fn :: given operands Segment Env => Out [Joined NExpr]
 
 fn :: applied run NExpr Operands Env => Out [Joined NExpr]
       applied run v (Operands ops parts items) env =
-        applied = apply (place from (nx_at v) to (nx_at (list last or ops v))) (Valued v) ops
+        applied = apply (place from (nx_at v) to (nx_at (last among v ops))) (Valued v) ops
         read run parts items env give (js => [Operand (nx_at applied) applied] :: js)
 
 fn :: operands from [Part] [Item] [NExpr] Env => Out Operands

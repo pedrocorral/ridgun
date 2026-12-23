@@ -19,7 +19,7 @@ import back.gen.object
 type CodeItem T = Emit T | PlaceLabel Int
 
 -- What a reference reaches: a label of the function, or a name the link gives an address.
-type CodeRef = RefLabel Int | RefName String
+type CodeRef = RefLabel Int | RefName String | RefLost Int
 
 -- A reference in the bytes of one instruction: where its four bytes start, what it reaches, the
 -- number added.
@@ -41,9 +41,9 @@ fn :: assembled [CodeItem T] (T => Encoded) => Assembled
       assembled items encode =
         w = items fold (acc it => item placed acc encode it) (AsmWalk [] 0 MapEmpty [])
         raw = (aw_chunks w) fold (acc c => acc :: c) []
-        labels = (aw_refs w) filter (r => is label ref (er_to r))
-        writes = labels fold (acc r => label written acc (aw_labels w) r) MapEmpty
-        unplaced = labels fold (acc r => acc :: (label lost (aw_labels w) r)) []
+        inside = (aw_refs w) filter (r => is given here (er_to r))
+        writes = inside fold (acc r => label written acc (aw_labels w) r) MapEmpty
+        unplaced = inside fold (acc r => acc :: (ref lost (aw_labels w) r)) []
         fixed = (with places raw) map (ib => byte left writes ib)
         Assembled fixed ((aw_refs w) fold (acc r => acc :: (name ref of r)) []) unplaced
 
@@ -61,9 +61,11 @@ fn :: item placed AsmWalk (T => Encoded) (CodeItem T) => AsmWalk
           moved = (enc_refs e) map (r => EncRef ((er_at r) + (aw_len w)) (er_to r) (er_addend r))
           AsmWalk ((aw_chunks w) :: [enc_bytes e]) ((aw_len w) + (list len (enc_bytes e))) (aw_labels w) ((aw_refs w) :: moved)
 
-fn :: is label ref CodeRef => Bool
-      is label ref c =  c ->
+-- Whether what a reference names is in the function itself, where the assembler looks for it.
+fn :: is given here CodeRef => Bool
+      is given here c =  c ->
         | RefLabel _ => True
+        | RefLost _ => True
         | RefName _ => False
 
 -- The four bytes of a reference to a label: the label's place, plus the number added, less the
@@ -74,14 +76,19 @@ fn :: label written (KeyMap Int Int) (KeyMap Int Int) EncRef => KeyMap Int Int
           | Some at => (with places (little bytes (at + (er_addend r) - (er_at r)) 4)) fold (inner ib => key map put inner ((er_at r) + (place index ib)) (place item ib)) acc
           | Nothing => acc
         | RefName _ => acc
+        | RefLost _ => acc
 
-fn :: label lost (KeyMap Int Int) EncRef => [String]
-      label lost placed r =  (er_to r) ->
+-- What is said of a reference inside the function that nothing gives: a label never placed, a slot with
+-- no home.
+fn :: ref lost (KeyMap Int Int) EncRef => [String]
+      ref lost placed r =  (er_to r) ->
         | RefLabel l and key map has placed l => []
         | RefLabel l => ["label {l} is referred to and never placed"]
+        | RefLost k => ["an instruction reads or sets s{k}, which has no home"]
         | RefName _ => []
 
 fn :: name ref of EncRef => [NameRef]
       name ref of r =  (er_to r) ->
         | RefName n => [NameRef (er_at r) n (er_addend r)]
         | RefLabel _ => []
+        | RefLost _ => []

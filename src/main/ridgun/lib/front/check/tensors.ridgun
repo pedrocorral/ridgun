@@ -612,17 +612,21 @@ fn :: over ids noted Bool Int (KeyMap Int Bool) => Bool (KeyMap Int Bool)
 fn :: product fault TFn String TExpr [TExpr] => [Diag]
       product fault f holder e args =
         ranks = (args filter (a => not (is subscripted a))) map (a => written rank (type held f a))
-        | (list len ranks) == 2 and list any ranks (k => k > 0 and k != 2) => [said at holder e "a matrix product (`@` without indices) takes two tensors of rank 2, got {str join (ranks map (k => int to str k)) " and "}"]
+        | (list len ranks) == 2 and list any ranks (k => k != Nothing and k != (Some 2)) => [said at holder e "a matrix product (`@` without indices) takes two tensors of rank 2, got {str join (ranks map (k => rank said k)) " and "}"]
         | otherwise => []
 
 fn :: is subscripted TExpr => Bool
       is subscripted (TExpr _ _ _ (TERead _ _ _)) =  True
       is subscripted _ =  False
 
--- The rank a tensor type writes, or 0 when it writes none.
-fn :: written rank Type => Int
-      written rank (TTensor _ _ sh) =  list len (shape dims sh)
-      written rank _ =  0
+-- The rank a tensor type writes, when it writes one.
+fn :: written rank Type => Maybe Int
+      written rank (TTensor _ _ (Ranked ds)) =  Some (list len ds)
+      written rank _ =  Nothing
+
+fn :: rank said (Maybe Int) => String
+      rank said (Some k) =  int to str k
+      rank said Nothing =  "one of a rank not written"
 
 fn :: group fault String TExpr [TExpr] => [Diag]
       group fault holder e args =  args ->

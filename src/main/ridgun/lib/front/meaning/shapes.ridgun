@@ -119,7 +119,7 @@ fn :: size pattern SExpr Binding => Out Bound
         | SizeOther => faults [error at ErrType (sx_at e) "" "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1)"] (Bound (NPat (sx_at e) (PError [])) b)
 
 fn :: place of run [SExpr] => Span
-      place of run (e:es) =  place from (sx_at e) to (sx_at (list last or es e))
+      place of run (e:es) =  place from (sx_at e) to (sx_at (last among e es))
       place of run [] =  nowhere
 
 fn :: shape written SExpr => Maybe SShape

@@ -37,9 +37,9 @@ type LOperand = FromSlot Int | Imm Int | AddrOf LinkName
 type LAddr = LAddr LOperand Int
 
 -- Whether a word read cannot change while the value it lies in lives (16 R9: a header, a length,
--- a part that is not `mut`), and where it lies (`Lying`: in every value the address can hold, or
--- only where a test chose its constructor), or may change.
-type Hold = Fixed Lying | Changing
+-- a part that is not `mut`), or may change, and where it lies (`Lying`: in every value the address can
+-- hold, or only where a test chose its constructor).
+type Hold = Fixed Lying | Changing Lying
 
 -- The operations on words: 64 bits, two's complement, wrapping; a shift takes the low six bits of
 -- its count. `Quot` and `Rem`: the quotient and the remainder of a division cut toward zero, of a
@@ -113,6 +113,16 @@ fn :: divided Int Int Bool => Maybe Int
         | b == 0 or b == 0 - 1 => Nothing
         | quotient => Some (a / b)
         | otherwise => Some (a % b)
+
+-- The place of the one bit of a number that is a power of two above 1; any other number has none.
+fn :: power place Int => Maybe Int
+      power place n =
+        | n > 1 and (n and (n - 1)) == 0 => Some (bits below n 0)
+        | otherwise => Nothing
+
+fn :: bits below Int Int => Int
+      bits below 1 k =  k
+      bits below n k =  bits below (n shr 1) (k + 1)
 
 -- What an `If` tests: a comparison of two words.
 type LCond = Cond CondOp LOperand LOperand
@@ -453,7 +463,8 @@ fn :: expr text (Sym => String) LExpr => String
         | Op o a b => "{word op text o} {operand text name a} {operand text name b}"
         | Load (Fixed EveryValue) a => "fixed {addr text name a}"
         | Load (Fixed AfterTest) a => "fixed tested {addr text name a}"
-        | Load Changing a => addr text name a
+        | Load (Changing EveryValue) a => addr text name a
+        | Load (Changing AfterTest) a => "tested {addr text name a}"
         | Compared c a b => "{operand text name a} {cond op text c} {operand text name b}"
         | LoadElem el a i r => "{elem text el} {elem addr text name a i}{reach text r}"
         | Scalar o el a b => "{scalar op text o} {elem text el} {operand text name a} {operand text name b}"
@@ -610,7 +621,7 @@ fn :: falls out LSeen => [KeyMap Int Bool]
 fn :: leave noted LScope LSeen Int => LSeen
       leave noted sc st l =
         named = named in st (lc_blocks sc) l "leave"
-        named with ls_leaves = key map put (ls_leaves named) l ([ls_set st] :: (key map group (ls_leaves named) l))
+        named with ls_leaves = key map grouped (ls_leaves named) l (ls_set st)
 
 fn :: named in LSeen [Int] Int String => LSeen
       named in st around l word =
@@ -819,6 +830,21 @@ fn :: operand renamed LOperand (Int => Int) => LOperand
 fn :: result renamed (Maybe Int) (Int => Int) => Maybe Int
       result renamed (Some k) to =  Some (to k)
       result renamed Nothing _ =  Nothing
+
+-- Whether a path may reach the end of statements: their last one gives the way on.
+fn :: path goes on [LStmt] => Bool
+      path goes on ss =  (list at ss (list len ss - 1)) ->
+        | Nothing => True
+        | Some s => s ->
+          | Leave _ => False
+          | Again _ => False
+          | Return _ => False
+          | TailTo _ _ => False
+          | TailPtr _ _ => False
+          | Trap _ => False
+          | Fault _ => False
+          | If _ yes no => path goes on yes or path goes on no
+          | otherwise => True
 
 -- Whether statements hold a loop over the elements of tensors.
 fn :: holds loop [LStmt] => Bool
@@ -1051,14 +1077,14 @@ fn :: loop call LFn Int LoopWays => [LStmt]
       loop call f k ways =
         io = lfn_slots f
         held = block places ways
-        ((held filter (p => key map has (hd_in ways) (place item p))) map (p => Store (LAddr (FromSlot io) ((place index p) * word bytes)) (FromSlot (place item p)))) :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: ((held filter (p => list contains (hd_out ways) (place item p))) map (p => Set (place item p) (Load Changing (LAddr (FromSlot io) ((place index p) * word bytes)))))
+        ((held filter (p => key map has (hd_in ways) (place item p))) map (p => Store (LAddr (FromSlot io) ((place index p) * word bytes)) (FromSlot (place item p)))) :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: ((held filter (p => list contains (hd_out ways) (place item p))) map (p => Set (place item p) (Load (Changing EveryValue) (LAddr (FromSlot io) ((place index p) * word bytes)))))
 
 -- The function of loop k: the block in its slot 0, each slot of the caller one higher; it reads the
 -- slots handed in and writes back those handed out.
 fn :: loop fn LFn Int LoopWays LStmt => LFn
       loop fn f k ways s =
         held = block places ways
-        reads = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Set ((place item p) + 1) (Load Changing (LAddr (FromSlot 0) ((place index p) * word bytes))))
+        reads = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Set ((place item p) + 1) (Load (Changing EveryValue) (LAddr (FromSlot 0) ((place index p) * word bytes))))
         writes = (held filter (p => list contains (hd_out ways) (place item p))) map (p => Store (LAddr (FromSlot 0) ((place index p) * word bytes)) (FromSlot ((place item p) + 1)))
         LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt renamed s (j => j + 1)] :: writes :: [Return (Imm unit word)]) Nothing [] []
 

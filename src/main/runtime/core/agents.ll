@@ -22,8 +22,9 @@
 ; (`finish`); its handle is a heap object [7, cell, result]. At most one worker for each processor
 ; the process may use runs work at once (`rg_run_claim`); a worker asleep in a wait lets its run go
 ; (`rg_wait_begin`), so the work offered runs on another worker meanwhile. A thread that finishes a
-; cell another thread took runs other work offered until that cell is done, and sleeps only when no
-; work is on offer. The threads asleep in waits have no bound here: a worker is made when one is
+; cell another thread took runs other work offered until that cell is done; with none on offer it looks
+; for as long as a sleep and a wake cost, and then sleeps. A cell that ends calls the system only when
+; a waiter was counted asleep (`rg_waiters_counted`). The threads asleep in waits have no bound here: a worker is made when one is
 ; needed (threads.ll).
 ;
 ; A thread is woken for work only when none is looking for it (`rg_looker_called`): one worker at a
@@ -415,12 +416,20 @@ done:
   ret void
 }
 
-; The thread that ends what word w counts counts every waiter awake again, before it wakes them.
-define internal void @rg_waiters_woken(i64 %w) {
+; The thread that ends what word w counts counts every waiter awake again, before it wakes them: 1 when
+; there is one to wake. A thread that joins after this reads its condition after it, finds the wait
+; over and does not sleep, so with none here nobody has to be woken and the system is not called.
+define internal i1 @rg_waiters_counted(i64 %w) {
+entry:
   %p = inttoptr i64 %w to ptr
   %n = atomicrmw xchg ptr %p, i64 0 seq_cst
+  %any = icmp ne i64 %n, 0
+  br i1 %any, label %some, label %done
+some:
   call void @rg_awake_add(i64 %n)
-  ret void
+  br label %done
+done:
+  ret i1 %any
 }
 
 ; The system gives no more threads: the program stops and says how many wait.
@@ -635,7 +644,9 @@ entry:
   %last = icmp eq i64 %o1, 1
   br i1 %last, label %wake, label %done
 wake:
-  call void @rg_waiters_woken(i64 ptrtoint (ptr @rg_settle_waiters to i64))
+  %any = call i1 @rg_waiters_counted(i64 ptrtoint (ptr @rg_settle_waiters to i64))
+  br i1 %any, label %tell, label %done
+tell:
   %q = atomicrmw add ptr @rg_settle_seq, i32 1 release
   %w = call i64 @__rg_pal_futex_wake(i64 ptrtoint (ptr @rg_settle_seq to i64), i64 2147483647)
   br label %done
@@ -649,7 +660,8 @@ done:
 ; joins after the count reads 5 or 1 when it looks (`rg_job_await`), so it never sleeps uncounted
 ; and never wakes by itself while another thread finds none awake. The state 1 is the last word
 ; written to the cell: from then on the holder of the handle may free it, so a thread that reads 5
-; waits the few steps to 1 before it frees; the wake after it gives the system only the address.
+; waits the few steps to 1 before it frees; the wake after it, when a waiter was counted, gives the
+; system only the address.
 define internal void @rg_job_publish(i64 %cell, i64 %result) {
 entry:
   %ra = add i64 %cell, 24
@@ -660,9 +672,13 @@ entry:
   br i1 %ok, label %wake, label %detached
 wake:
   %wa = add i64 %cell, 32
-  call void @rg_waiters_woken(i64 %wa)
+  %any = call i1 @rg_waiters_counted(i64 %wa)
   store atomic i64 1, ptr %sp release, align 8
+  br i1 %any, label %tell, label %done
+tell:
   %w = call i64 @__rg_pal_futex_wake(i64 %cell, i64 2147483647)
+  br label %done
+done:
   ret void
 detached:
   %d = call i64 @rg_drop(i64 %result)
@@ -1170,8 +1186,10 @@ entry:
 }
 
 ; finish (h): when no worker took the function of the handle h, it runs here; else the calling
-; thread runs other work offered until the worker that took it is done, and sleeps only when no work
-; is on offer. The handle is left to the caller (borrowed); the function gave ().
+; thread runs other work offered until the worker that took it is done. When no work is on offer it
+; looks, as a worker does (`rg_look_ns`), for as long as a sleep and a wake cost, and then sleeps: a
+; piece shorter than that ends before its waiter would have slept, and a long one costs the waiter no
+; more than twice the least. The handle is left to the caller (borrowed); the function gave ().
 define i64 @rg_finish(i64 %h) {
 entry:
   %cell = call i64 @rg_w1(i64 %h)
@@ -1198,20 +1216,33 @@ helped:
   call void @rg_unlock(i64 %lock)
   br label %help
 help:
+  ; %t0: when the thread began to look, 0 while it has found work each time
+  %t0 = phi i64 [ 0, %helped ], [ 0, %runq ], [ %from, %look ]
   %s1 = load atomic i64, ptr %sp acquire, align 8
   %done1 = icmp eq i64 %s1, 1
   br i1 %done1, label %end, label %other
 other:
   %q = call i64 @rg_offer_take()
   %none = icmp eq i64 %q, 0
-  br i1 %none, label %end, label %runq
+  br i1 %none, label %idle, label %runq
+idle:
+  %now = call i64 @__rg_pal_clock_ns(i64 0)
+  %first = icmp eq i64 %t0, 0
+  %from = select i1 %first, i64 %now, i64 %t0
+  %d = sub i64 %now, %from
+  %most = call i64 @rg_look_ns()
+  %over = icmp sge i64 %d, %most
+  br i1 %over, label %end, label %look
+look:
+  call void @__rg_pal_yield()
+  br label %help
 runq:
   call void @rg_offer_ran(i64 %q)
   br label %help
 end:
   %hc = call i64 @rg_clone(i64 %h)
   %v = call i64 @rg_job_await(i64 %hc)
-  %d = call i64 @rg_drop(i64 %v)
+  %dv = call i64 @rg_drop(i64 %v)
   ret i64 0
 }
 

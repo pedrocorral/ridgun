@@ -16,9 +16,10 @@
 #               Char is wanted, while one of one character fills it (FR-COMP-020 point 6); each
 #               with status 1;
 #   neighbours: every case of tests/cases that builds gives no diagnostic at stage 5, but those
-#               tests/runtime/declare-decided.txt holds;
-#   speed, memory: a list literal of n numbers, and a function of n clauses each matching a
-#               number, n = 4 000, 8 000 and 16 000: the instructions and the peak of the dump grow
+#               tests/runtime/declare-decided.txt holds, each of which still gives one;
+#   speed, memory: a list literal of n numbers, a function of n clauses each matching a number, a
+#               chain of n values and a sum of n tensors read at a letter, and a chain of n
+#               values whose shape is lost at the first, n in three steps: the instructions and the peak of the dump grow
 #               as n or n log n (05: near linear, union by size; FR-COMP-047 points 11 to 13).
 # Not covered here: context and targets (stage 5 reads no target; the stages after it, and the
 #   build, are covered by the suites of the build).
@@ -152,6 +153,16 @@ refused "a one-character text where a Char tensor is filled, then a longer one" 
 every_case 2000000 5 '^fn ' builds
 if [ -z "$faults" ]; then ok "the $n cases that build give no diagnostic at stage 5"; else bad "cases with a diagnostic at stage 5:$faults"; fi
 
+# neighbours: a source of declare-decided.txt is asked nothing by the checks of a stage, so a row stays
+# only while its source says something; one that says nothing more would hide the next fault.
+stale=""
+while IFS='	' read -r p why; do
+  case $p in ''|'#'*) continue ;; esac
+  [ -f "$p" ] && [ "$(dumped "$p" | tail -1)" = "rc=0" ] && stale="$stale $p"
+  [ -f "$p" ] || stale="$stale $p (no such file)"
+done < tests/runtime/declare-decided.txt
+if [ -z "$stale" ]; then ok "each source of declare-decided.txt still gives the diagnostic it is there for"; else bad "rows of declare-decided.txt to delete, their sources give no diagnostic:$stale"; fi
+
 # speed and memory
 list_of() {
   awk -v n="$1" 'BEGIN { printf "fn :: main => ()\n      main =\n        xs = ["; for (i = 0; i < n; i++) printf (i ? ", %d" : "%d"), i; printf "]\n        echo (list len xs)\n" }'
@@ -165,6 +176,18 @@ clauses_of() {
 chain_of() {
   awk -v n="$1" 'BEGIN { printf "fn :: pass A => A\n      pass x =  x\n\nfn :: main => ()\n      main =\n        x0 = []\n"; for (i = 1; i <= n; i++) printf "        x%d = pass x%d\n", i, i - 1; printf "        echo (list len (x%d :: [1]))\n", n }'
 }
+# A sum of n tensors read at one letter: every operation reads the letters of the values it takes, not of
+# every read under it (`LetterReads`).
+sum_of() {
+  awk -v n="$1" 'BEGIN { printf "fn :: total Tensor[Real * n] => Tensor[Real * n]\n      total a =  a_i"; for (i = 1; i < n; i++) printf " + a_i"; printf "\n\nfn :: main => ()\n      main =  echo (total (Tensor [1.0, 2.0]))\n" }'
+}
+# A chain of n values from one of two shapes, the last given where a shape is written, each value given
+# through two calls: what the first one's type loses goes from a name to its use and, in a call inside a call,
+# the other way, so no one order of the places takes it down the chain. Each place is asked again only when a
+# type it reads comes down (`shapes lowered`).
+lowered_of() {
+  awk -v n="$1" 'BEGIN { printf "fn :: pass A => A\n      pass x =  x\n\nfn :: loose Tensor[U8] => Tensor[U8]\n      loose t =  t\n\nfn :: corner Tensor[U8 * 4] => Int\n      corner t =  t_(3)\n\nfn :: main => ()\n      main =\n        f =\n          | (cli args) == [] => (i => Tensor[U8 * 4])\n          | otherwise => (i => loose Tensor[U8 * 4])\n        x0 = f 1\n"; for (i = 1; i <= n; i++) printf "        x%d = pass (pass x%d)\n", i, i - 1; printf "        echo (corner x%d)\n", n }'
+}
 # Each shape starts at the size where the first step of its instructions stands above the floor of
 # `grows`: a shape whose stages got cheaper starts larger, the floor and the bound of the second step
 # stay. A list of literals starts at 8 000: at 4 000 its first step fell to 1.4e9 once a join with an
@@ -174,7 +197,7 @@ chain_of() {
 # holds a part of what an earlier stage let go, more or less of it by where the period ends. A chain
 # of 8 000, 16 000, 32 000 and 64 000 values takes 122, 208, 406 and 800 MB: 1.70, 1.95 and 1.97 times
 # for each doubling (FINDINGS E570).
-for sized in "list_of 8000" "clauses_of 4000" "chain_of 4000"; do
+for sized in "list_of 8000" "clauses_of 4000" "chain_of 4000" "sum_of 2000" "lowered_of 2000"; do
   shape=${sized% *}; start=${sized#* }
   $shape 4000 > "$tmp/once.ridgun"
   if dumped "$tmp/once.ridgun" | tail -1 | grep -qx 'rc=0'; then ok "$shape 4 000: no diagnostic"; else bad "$shape 4 000: $(dumped "$tmp/once.ridgun" | grep 'error at' | head -c 300)"; fi

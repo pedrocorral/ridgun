@@ -33,7 +33,7 @@ fn :: program again MProgram [MFn] => MProgram
 -- How part k of a constructor holds a real: in its 64 bits where its type is written `Real`.
 fn :: part kind MProgram Sym Int => PlaceKind
       part kind p s k =
-        | list nth or (real marks p s) k False => IsReal
+        | list holds at (real marks p s) k (b => b) => IsReal
         | otherwise => IsValue
 
 -- Whether each part of a constructor is a real; a constructor `mp_parts` does not hold has none.

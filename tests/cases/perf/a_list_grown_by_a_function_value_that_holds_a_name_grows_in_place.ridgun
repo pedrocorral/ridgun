@@ -1,0 +1,26 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory
+-- case: a list grown one item at a time by a function value that holds a name of the place it was written in, called by a function that is given it, costs its length and not the square of it
+-- source: FR-COMP-047 points 12 and 13; FINDINGS E63
+-- expect-output:
+--   200000 200006
+--   200000 200006
+-- max-ms: 300
+
+fn :: walk Int Int ([Int] Int => [Int]) [Int] => [Int]
+      walk i n f acc =  (i >= n) ->
+        | True => acc
+        | False => walk (i + 1) n f (f acc i)
+
+fn :: upto Int [Int] => [Int]
+      upto 0 acc =  acc
+      upto n acc =  upto (n - 1) ([n - 1] :: acc)
+
+fn :: told [Int] => String
+      told xs =  "{list len xs} {(xs fold (acc x => x) 0) + 1}"
+
+fn :: main => ()
+      main =
+        by = list len (upto 6 [])
+        echo (told (walk 0 200000 (acc x => acc :: [x + by]) []))
+        echo (told ((upto 200000 []) fold (acc x => acc :: [x + by]) []))

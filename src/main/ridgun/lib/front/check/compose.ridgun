@@ -69,7 +69,7 @@ fn :: type function Known (Sym => String) RowsAsked (Callee => Bool) NFn => Out 
       type function kn name asked contracts f =
         nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
         al = read algebras contracts (_ => Nothing) (nfn_body f)
-        lr = letter reads (nfn_body f)
+        lr = letter reads kn (nfn_body f)
         cs = (signature equations kn f) :: (nodes fold (acc nw => acc :: (node equations kn al lr nw)) []) :: (mutable equations (nodes map (nw => first of pair nw)))
         s = solved kn cs (same name equations (nodes map (nw => first of pair nw))) (fresh solve ((kn_makers kn) map (mk => mk_type mk)) (kn_notes kn) (fn sites kn f) (Namer name (letter of (letters kn f)) (_ => "_")))
         t written s asked (read algebras contracts (k => meta find (sv_meant s) (At k 0)) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
@@ -186,7 +186,7 @@ fn :: letter of (KeyMap Int String) Int => String
 
 -- A name of two meanings waits on the type of its local, and holds the constraints of each meaning
 -- until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158).
-fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) (NExpr, Want) => [Constraint]
+fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) (NExpr, Want) => [Constraint]
       node equations kn al lr (n, w) =  (nx_is n) ->
         | NByType h ls x y => [OnTensor (At (nx_id n) 0) (ls map (l => local type l)) (ForkName h (node type n) (meaning held kn al lr n x w) (meaning held kn al lr n y w))]
         | otherwise =>
@@ -196,7 +196,7 @@ fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) (NE
           flows :: rules :: shapes
 
 -- One meaning of a name, held: its constraints, the places of its nodes, what reading it said.
-fn :: meaning held Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NExpr Meaning Want => Meant
+fn :: meaning held Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr Meaning Want => Meant
       meaning held kn al lr named m w =  Meant (meaning equations kn al lr named (mg_node m) w) (meta pairs ((spanned nodes (mg_node m)) fold (acc x => node sites x acc) no metas)) (mg_said m)
 
 -- The nodes whose places are known at once: every node but those of a meaning of a name, whose
@@ -211,7 +211,7 @@ fn :: spanned kids NExpr => [NExpr]
         | otherwise => n kids e
 
 -- The constraints of one meaning of a name: the node is it, and what each of its nodes must hold.
-fn :: meaning equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NExpr NExpr Want => [Constraint]
+fn :: meaning equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr NExpr Want => [Constraint]
       meaning equations kn al lr named x w =  [Eq (At (nx_id named) 0) (node type named) (node type x) AsBound] :: ((n hand down x w (m v => kid wants kn m v)) fold (acc mv => acc :: (node equations kn al lr mv)) [])
 
 -- The places of every node and pattern, of every local, and of every variable of a type written

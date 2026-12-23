@@ -1,0 +1,23 @@
+-- @tests TS-COMP-011
+-- aspect: speed, neighbours
+-- needs-threads
+-- case: 200 000 ranges of eight pieces that do nearly nothing, one after the other, give the sum the serial map gives, and none of their ends calls the system when no thread waits for it
+-- source: docs/compiler/design 16 R15 (pieces that cost little); FR-COMP-047 points 12 and 13; FINDINGS E705
+-- expect-output:
+--   160008000000
+--   160008000000
+-- max-ms: 330
+
+fn :: rounds Int [Int] Int => Int
+      rounds 0 _  acc =  acc
+      rounds n xs acc =  rounds (n - 1) xs (acc + ((xs ||map (x => x + n)) fold (a b => a + b) 0))
+
+fn :: plain rounds Int [Int] Int => Int
+      plain rounds 0 _  acc =  acc
+      plain rounds n xs acc =  plain rounds (n - 1) xs (acc + ((xs map (x => x + n)) fold (a b => a + b) 0))
+
+fn :: main => ()
+      main =
+        xs = [1, 2, 3, 4, 5, 6, 7, 8]
+        echo (rounds 200000 xs 0)
+        echo (plain rounds 200000 xs 0)

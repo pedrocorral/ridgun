@@ -48,12 +48,12 @@ fn :: ctor grouped Rows (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int]
 
 -- The members of each union: a constructor of the union that holds a type is one.
 fn :: members by union Signed => KeyMap Int [(Int, Type)]
-      members by union sd =  (key map pairs (signed_members sd)) fold (acc kb => member put sd acc kb) MapEmpty
+      members by union sd =  (list reverse (key map pairs (signed_members sd))) fold (acc kb => member put sd acc kb) MapEmpty
 
 fn :: member put Signed (KeyMap Int [(Int, Type)]) (Int, Bool) => KeyMap Int [(Int, Type)]
       member put sd acc (k, True) =  (key map find (signed_owners sd) k, key map find (signed_rows sd) k) ->
         | (Some u, Some g) => (sig_params (sign_sig g)) ->
-          | (t:_) => key map put acc u ((key map group acc u) :: [(k, t)])
+          | (t:_) => key map grouped acc u (k, t)
           | [] => acc
         | otherwise => acc
       member put _ acc (_, False) =  acc

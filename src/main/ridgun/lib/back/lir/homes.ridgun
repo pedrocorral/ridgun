@@ -37,6 +37,7 @@ import common.builtins
 import middle.lower.mir
 import back.lir.lir
 import back.lir.expansion
+import back.lir.settled
 
 -- The walk: the point it is at, the span of each slot so far (its first and last point), for each
 -- repeat open around the point (the innermost first) the slots met in it with whether each was read
@@ -115,9 +116,12 @@ fn :: home listed Int (KeyMap Int Home) ([Home], Int) Int => [Home] Int
         | Some h and k < n => ([h] :: hs, words)
         | otherwise => ([InFrame words] :: hs, words + 1)
 
--- A function written for a generator, its slots in the homes that generator offers.
+-- A function written for a generator, its slots in the homes that generator offers. One that offers
+-- registers has no tool after it, so what its words are worth is settled first (back/lir/settled).
 fn :: housed Generator LFn => LFn
-      housed g f =  homed (registers offered g) (written for g f)
+      housed g f =  (registers offered g) ->
+        | [] => homed [] (written for g f)
+        | files => homed files (words settled (written for g f))
 
 -- ── What the slots hold ──
 -- The slots a register of Reals holds: those an operation on Reals gives or reads and none on words

@@ -21,14 +21,25 @@ Tests: `src/test/ridgun/test common.ridgun` (TS-COMP-049, AC-13 to AC-16): each 
 | `all given`, `both given` | 85 | Every value of a list of `Maybe`, when each is given; else none. | — |
 | `maybe list` | 103 | The value a `Maybe` holds, as a list of none or one. | — |
 | `list at` | 109 | The item of a list at a place counted from 0, when the list has one there: a reader that may ask past the end says what it does then (law 5: no value stands in for one that is not there). | 1.1.68.165 |
-| `list holds at` | 117 | Whether a list has an item at a place and it is as `f` asks. | 1.1.68.165 |
-| `with places` | 125 | The items of a list each with its place from 0, in one pass: a walk that needs the place of an item reads it here, and never asks a list for the item at a place (law 5: no value stands in for one the list does not have). | — |
-| `places from` | 128 | The items of a list from a place, each with its place. | — |
-| `place index` | 132 | The place of an item with its place. | — |
-| `place item` | 135 | The item of an item with its place. | — |
-| `fold tree` | 146 | A state through every node of a tree, the node before the nodes under it, those in the order `kids` gives them. | Each node once; as deep as the tree. |
-| `gathered` | 151 | What `pick` gives of every node of the trees of a list, in the order of the walk: put in front of what was gathered (A3), each list of `pick` reversed, and the whole reversed once. | Each node once and each item twice: linear in the nodes and the items. Why not the list of each part joined to the list gathered (the shape it replaced, 51 places of `acc :: (` at cb3b28f2): such a join copies what the part gathered once for each node above it, a square in a deep tree (FINDINGS E475, E476, E498). Why not a work list with the parts put in front: each such join copies the work left, the same square in a wide tree. |
-| `hand down` | 156 | The same, each node with the value its parent handed it: `kids` gives the nodes under a node, each with the value it hands that node (`hand down` of 09 §2). | As `gathered`: the values handed are made once for each node. |
-| `zipped` | 167 | The items of two lists side by side, as many as the shorter has. | — |
-| `zipped onto` | 170 | One more pair of items put in front; the list is turned once at the end. | — |
-| `in braces` | 186 | A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR), written by their codes since a text of the source holds none. | — |
+| `last among` | 117 | The last of an item and those after it: there is always one. | 1.1.68.174 |
+| `last apart` | 123 | The items before the last, and the last, when the list has one. | 1.1.68.174 |
+| `list holds at` | 131 | Whether a list has an item at a place and it is as `f` asks. | 1.1.68.165 |
+| `with places` | 139 | The items of a list each with its place from 0, in one pass: a walk that needs the place of an item reads it here, and never asks a list for the item at a place (law 5: no value stands in for one the list does not have). | — |
+| `places from` | 142 | The items of a list from a place, each with its place. | — |
+| `place index` | 146 | The place of an item with its place. | — |
+| `place item` | 149 | The item of an item with its place. | — |
+| `fold tree` | 160 | A state through every node of a tree, the node before the nodes under it, those in the order `kids` gives them. | Each node once; as deep as the tree. |
+| `gathered` | 165 | What `pick` gives of every node of the trees of a list, in the order of the walk: put in front of what was gathered (A3), each list of `pick` reversed, and the whole reversed once. | Each node once and each item twice: linear in the nodes and the items. Why not the list of each part joined to the list gathered (the shape it replaced, 51 places of `acc :: (` at cb3b28f2): such a join copies what the part gathered once for each node above it, a square in a deep tree (FINDINGS E475, E476, E498). Why not a work list with the parts put in front: each such join copies the work left, the same square in a wide tree. |
+| `hand down` | 170 | The same, each node with the value its parent handed it: `kids` gives the nodes under a node, each with the value it hands that node (`hand down` of 09 §2). | As `gathered`: the values handed are made once for each node. |
+| `zipped` | 181 | The items of two lists side by side, as many as the shorter has. | — |
+| `zipped onto` | 184 | One more pair of items put in front; the list is turned once at the end. | — |
+| `in braces` | 200 | A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR), written by their codes since a text of the source holds none. | — |
+
+## A place a list may not have is asked with `list at` (1.1.68.174)
+`list nth or xs k v` and `list last or xs v` take a value to give where the list has no such place. In the compiler that value was made up in some fifty reads, as `key map get` had been in tables (map.md): the home of a slot with none was the word of the frame of its number, which is the word of another slot; the type of an operand a map does not have was the error type; the register past the last was `r?`. None of the fifty is left, and a ratchet counts them (tests/runtime/run-ratchets.sh, its line is 0). Each went by its data:
+  - a list that has a last item by how it is made is given as its first item and those after it, and `last among` has always one to give; a list that may be empty gives `last apart`, the items before the last and the last, or `Nothing`.
+  - a fact read by the number of an operand is read once, where the operands are, and held with what it is of: a map holds the place of its collection, the type of its function and that of its first value (`MapForm`, `MapMakes`), and a call that lacks one of them is no map but a choice of its declarations; the collection of a map of a tensor is in `MapOver`; the index of a level of a nest is beside its number.
+  - a list walked with a number is walked by its items: the lanes of a piece of a vector, the pieces two by two, the axes a map goes along.
+  - where a place that is not there has a meaning, one function says it: the size of an axis the type does not write is one the run knows (`dim at`), an argument the type of an agent leaves out is `TLeftOut`.
+  - a slot with no home lies nowhere: `home at` gives `Nothing`, what an instruction would need of it is the instruction `NoHome`, which has no bytes, and the assembler refuses the function with the number of the slot, as it does for a label never placed. The verifier of the homes says it too.
+Not chosen: `list at` with the same made-up value in its second arm, which is the same fault in more lines; a stop of the compiler inside the read, which has no function and no place to name.

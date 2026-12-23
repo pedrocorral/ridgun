@@ -1016,8 +1016,8 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | Prim (RealHeld _) _ => (r, incs)
         | Prim (RealRead _) _ => (r, incs)
         | Prim (ListGrown e t) (l:xs) =>
-          takes, owed = lent takes [l] [t] incs []
-          (Prim (ListGrown e (list nth or takes 0 t)) (l:xs), owed)
+          take, owed = lent take l t incs
+          (Prim (ListGrown e take) (l:xs), owed)
         | Prim (ListGrown _ _) [] => (r, incs)
         | Use _ => (r, incs)
         | Call _ _ => (r, incs)
@@ -1041,10 +1041,18 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | Reuse _ _ _ _ => (r, incs)
         | Unpack _ _ _ _ _ => (r, incs)
 
+-- How one operand is taken, and the holders still to add: one given that the code keeps is lent.
+fn :: lent take MAtom CallTake [MPlace] => CallTake [MPlace]
+      lent take x t incs =  (x, t) ->
+        | (Var v, OperandGiven) and list contains incs v => (OperandLent, without once incs v)
+        | otherwise => (t, incs)
+
+-- How the operands of a row are taken, in order, and the holders still to add.
 fn :: lent takes [MAtom] [CallTake] [MPlace] [CallTake] => [CallTake] [MPlace]
       lent takes xs ts incs acc =  (xs, ts) ->
-        | ((Var v:rest), (OperandGiven:more)) and list contains incs v => lent takes rest more (without once incs v) ([OperandLent] :: acc)
-        | ((_:rest), (t:more)) => lent takes rest more incs ([t] :: acc)
+        | ((x:rest), (t:more)) =>
+          take, owed = lent take x t incs
+          lent takes rest more owed ([take] :: acc)
         | (_, []) => (list reverse acc, incs)
         | ([], (_:_)) => ((list reverse acc) :: ts, incs)
 
@@ -1485,7 +1493,7 @@ fn :: each part once ReadOnce RunLet => ReadOnce
         (read source here) ->
           | (x:_) => ((flat (maybe list (found at place (ro_seen acc) x))) filter (e => same part (rl_rhs e) (rl_rhs here))) ->
             | (e:_) => acc with ro_names = put at place (ro_names acc) (rl_place l) (rl_place e)
-            | [] => (acc with ro_seen = key map put (ro_seen acc) (mplace key x) (listed put (key map group (ro_seen acc) (mplace key x)) x here)) with ro_lets = [here] :: (ro_lets acc)
+            | [] => (acc with ro_seen = listed put (ro_seen acc) x here) with ro_lets = [here] :: (ro_lets acc)
           | [] => acc with ro_lets = [here] :: (ro_lets acc)
 
 -- Whether two reads of parts of one value read the same one.
@@ -1559,7 +1567,7 @@ fn :: holders noted CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(M
 
 fn :: holder noted CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, [MPlace])]) MPlace (MAtom, Position) => KeyMap Int [(MPlace, [MPlace])]
       holder noted env table acc q (a, pos) =  a ->
-        | Var x and keeps value env pos and not (consumes env pos) and list len (reads at table x) > 0 => key map put acc (mplace key x) (listed put (key map group acc (mplace key x)) x q)
+        | Var x and keeps value env pos and not (consumes env pos) and list len (reads at table x) > 0 => listed put acc x q
         | Var _ => acc
         | Num _ => acc
         | Fraction _ => acc
@@ -1752,14 +1760,20 @@ fn :: read table VarFacts [(Int, RunLet)] => KeyMap Int [(MPlace, [PartRead])]
 
 fn :: read noted VarFacts (KeyMap Int [(MPlace, [PartRead])]) (Int, RunLet) => KeyMap Int [(MPlace, [PartRead])]
       read noted vf acc (i, l) =  (part of value (rl_rhs l)) ->
-        | Some (BlockPart x _ j) => key map put acc (mplace key x) (listed put (key map group acc (mplace key x)) x (PartRead (rl_place l) j (is counted vf (rl_place l)) l i))
+        | Some (BlockPart x _ j) => listed put acc x (PartRead (rl_place l) j (is counted vf (rl_place l)) l i)
         | Nothing => acc
 
--- A bucket of a table of lists by place with one more item put first in the list of x.
-fn :: listed put [(MPlace, [V])] MPlace V => [(MPlace, [V])]
-      listed put bucket x r =  (bucket filter (pv => place of pair pv == x)) ->
-        | ((_, rs):_) => [(x, [r] :: rs)] :: (bucket filter (pv => place of pair pv != x))
-        | [] => [(x, [r])] :: bucket
+-- A table of lists by place with one more item put first in the list of x, where the list stands: a
+-- value read n times is n items, and none is copied for the next (`key map grown`).
+fn :: listed put (KeyMap Int [(MPlace, [V])]) MPlace V => KeyMap Int [(MPlace, [V])]
+      listed put table x r =  key map grown table (mplace key x) [(x, [r])] (bucket => in bucket bucket x r)
+
+-- The lists of the places of one key, few: two places seldom share one.
+fn :: in bucket [(MPlace, [V])] MPlace V => [(MPlace, [V])]
+      in bucket [] x r =  [(x, [r])]
+      in bucket ((q, rs):others) x r =
+        | q == x => [(q, [r] :: rs)] :: others
+        | otherwise => [(q, rs)] :: (in bucket others x r)
 
 fn :: listed at (KeyMap Int [(MPlace, [V])]) MPlace => [V]
       listed at table x =  (found at place table x) ->

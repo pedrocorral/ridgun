@@ -37,11 +37,11 @@ failed=0
 cat > "$tmp/table.txt" << 'TABLE'
 perf/a_million_records_of_two_fields_kept 1000000 - 257.9 276.9
 perf/a_million_tuples_of_two_numbers_kept 1000000 - 253.9 270.9
-perf/a_sum_of_reals_in_a_loop_keeps_no_real 3000000 - 4.1 13.1
-perf/four_million_characters_of_a_tensor_compared 4000000 20 17.1 45.6
-perf/a_table_of_bytes_read_at_a_byte_asks_nothing 10000000 - 18.1 40.1
-perf/a_search_in_a_tree_the_caller_keeps_costs_no_count 1000000 - 1872.5 2204.3
-perf/two_trees_searched_together_and_one_at_its_last_use 2500000 - 1555.3 1956.9
+perf/a_sum_of_reals_in_a_loop_keeps_no_real 3000000 - 4.1 7.1
+perf/four_million_characters_of_a_tensor_compared 4000000 20 16.1 18.8
+perf/a_table_of_bytes_read_at_a_byte_asks_nothing 10000000 - 18.1 27.1
+perf/a_search_in_a_tree_the_caller_keeps_costs_no_count 1000000 - 1872.5 2127.7
+perf/two_trees_searched_together_and_one_at_its_last_use 2500000 - 1555.3 1938.7
 TABLE
 
 run_built() { exec $under "$tmp/$1"; }

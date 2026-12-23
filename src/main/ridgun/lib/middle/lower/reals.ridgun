@@ -116,7 +116,7 @@ fn :: kind given [(Int, MKind)] PlaceKind => PlaceKind
 -- `Real`; a row for several types takes values.
 fn :: registry ways Int Int => MSig
       registry ways k n =  (registry row k) ->
-        | Some b => MSig ((int range 0 n []) map (j => where real (bi_types b) (t => list nth or (fun words t) j WUnit))) (where real (bi_types b) (t => fun gives t))
+        | Some b => MSig ((int range 0 n []) map (j => where real (bi_types b) (t => list holds at (fun words t) j (w => w == WReal)))) (where real (bi_types b) (t => fun gives t == WReal))
         | Nothing => values sig n
 
 -- How a row takes and gives reals given its operands: one that reads or writes an element of a region
@@ -137,9 +137,9 @@ fn :: region elem CrossView [MAtom] => MElem
           | otherwise => ElemCounted Nothing
         | otherwise => ElemCounted Nothing
 
-fn :: where real [RowType] (RowType => RowType) => PlaceKind
-      where real ts part =
-        | list len ts > 0 and list every ts (t => (part t) == WReal) => IsReal
+fn :: where real [RowType] (RowType => Bool) => PlaceKind
+      where real ts says =
+        | list len ts > 0 and list every ts (t => says t) => IsReal
         | otherwise => IsValue
 
 fn :: fun words RowType => [RowType]
@@ -199,6 +199,12 @@ fn :: step wants LoopStep => [PlaceKind]
         | StepRead _ _ _ => (step atoms st) map (_ => IsValue)
         | StepCut _ _ => (step atoms st) map (_ => IsValue)
 
+-- How a loop holds the value it gives at place k; one it does not give is refused by the verifier of M.
+fn :: loop kind [PlaceKind] Int => PlaceKind
+      loop kind held k =  (list at held k) ->
+        | Some h => h
+        | Nothing => IsValue
+
 fn :: out wants LoopOut => [PlaceKind]
       out wants (LoopOut o el x) =  ((arg atoms x) map (_ => element place el)) :: ((mout atoms o) map (_ => IsValue))
 
@@ -212,7 +218,7 @@ fn :: rhs gives MProgram CrossView MRhs => PlaceKind
         | AtWidth el _ => element place el
         | Prim (RealRead k) _ => k
         | PartOf (InCtor s _ _) k _ _ => part kind p s k
-        | PartOf (InLoop held) k _ _ => list nth or held k IsValue
+        | PartOf (InLoop held) k _ _ => loop kind held k
         | TensorRead el _ _ => element place el
         | Loop lp => (loop_outs lp) ->
           | (o:[]) => out held o
@@ -374,7 +380,7 @@ fn :: body ways MProgram CrossView MBody [String] => [String]
 fn :: places unpacked MProgram CrossView MRhs => CrossView
       places unpacked p v r =  r ->
         | Unpack _ _ (InCtor s _ _) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (part kind p s (second of pair qk)))))
-        | Unpack _ _ (InLoop held) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (list nth or held (second of pair qk) IsValue))))
+        | Unpack _ _ (InLoop held) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (loop kind held (second of pair qk)))))
         | otherwise => v
 
 fn :: atoms told CrossView [PlaceKind] [MAtom] => [String]

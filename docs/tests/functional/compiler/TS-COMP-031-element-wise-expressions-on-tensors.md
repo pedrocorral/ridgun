@@ -49,6 +49,8 @@ automated_in:
   - tests/cases/perf/sixteen_writes_in_place_against_sixteen_new_names.ridgun
   - tests/cases/tensors/the_question_whether_written_tensors_are_apart_finds_a_shared_block_anywhere.ridgun
   - tests/runtime/run-fuse-levels.sh
+  - tests/cases/tensors/a_part_of_a_value_of_two_shapes_is_checked_where_a_shape_is_written.ridgun
+  - tests/cases/tensors/a_field_of_two_shapes_is_checked_where_a_rank_is_written.ridgun
 ---
 # TS-COMP-031 — Element-wise expressions on tensors
 
@@ -172,6 +174,8 @@ All paths are under `tests/cases/tensors/`.
 
 Not proven by an automated test of this TS (points of the Statement that no criterion and no case checks):
 - Point 5 (one pass, no call and no allocation per operator) and point 8 (three versions of the loop in the program): the cases compare results only.
+
+- FR-COMP-031 point 15 → a part of a value comes down with its type (FINDINGS E711): `a_part_of_a_value_of_two_shapes_is_checked_where_a_shape_is_written.ridgun` (a field, an element of a list, what a function gives), `a_field_of_two_shapes_is_checked_where_a_rank_is_written.ridgun` (the run stops where the rank is written) and `functions_of_a_choice_that_give_tensors_of_two_shapes_are_checked_where_a_rank_is_written.ridgun`.
 
 ## Not covered here (to avoid duplication)
 - see TS-COMP-030 for the value of each element-wise operator on `U64` and `Real` tensors against the scalar operator, and for `Real` special values.

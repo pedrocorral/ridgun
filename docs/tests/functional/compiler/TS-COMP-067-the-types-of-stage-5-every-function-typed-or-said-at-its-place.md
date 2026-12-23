@@ -30,9 +30,10 @@ equations of every function, solved (`front/check`), give T. The script reads T 
   wanted, while one of one character fills it (A130).
 - AC-3 (neighbours): every case of `tests/cases` that builds gives no diagnostic at stage 5, but
   those `tests/runtime/declare-decided.txt` holds.
-- AC-4 (speed, memory): a list literal of n numbers, and a function of n clauses each matching a
-  number, n from 4 000 to 16 000: the instructions and the peak grow as n or n log n
-  (FINDINGS E272; FR-COMP-047 points 11 to 13).
+- AC-4 (speed, memory): a list literal of n numbers, a function of n clauses each matching a number, a
+  chain of n values, a sum of n tensors read at a letter, and a chain of n values whose shape is
+  lost at the first; n doubled twice: the instructions and the peak grow as n or n log n
+  (FINDINGS E272, E570, E710; FR-COMP-047 points 11 to 13).
 
 Not covered here: context and targets. Stage 5 reads no target; the stages after it and the build
 are covered by their own suites.

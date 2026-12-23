@@ -285,7 +285,7 @@ timeout 120 stable info > code2.txt 2>&1; st=$?
 if [ "$st" -ne 0 ] && plain < code2.txt | grep -q "build.ridgun:2:23: the value of 'project name' is not a literal"; then ok "a project name that is code stops stable with its place"; else bad "a project name that is code did not stop stable (status $st)"; cat code2.txt; fi
 printf 'fn :: project name => String\n      project name =  "other"\n\ndependencies [String]\n' > build.ridgun
 timeout 120 stable info > parse.txt 2>&1; st=$?
-if [ "$st" -ne 0 ] && plain < parse.txt | grep -q '^\[ridgunc values\] Error: at build.ridgun:4:' && plain < parse.txt | grep -q 'build.ridgun cannot be read'; then ok "a build.ridgun that does not parse stops stable with the error of the parser"; else bad "a build.ridgun that does not parse did not stop stable (status $st)"; cat parse.txt; fi
+if [ "$st" -ne 0 ] && plain < parse.txt | grep -q '^syntax error at build.ridgun:4:' && plain < parse.txt | grep -q 'build.ridgun cannot be read'; then ok "a build.ridgun that does not parse stops stable with the error of the parser"; else bad "a build.ridgun that does not parse did not stop stable (status $st)"; cat parse.txt; fi
 cp "$tmp/build.before" build.ridgun
 # speed, memory: `ridgunc values` on a large file, `builtins.ridgun` of the compiler (1 200 lines,
 # the tables of the built-ins), in at most 5 s and 512 MB of peak memory

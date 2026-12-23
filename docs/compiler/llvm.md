@@ -165,21 +165,22 @@ Stage 10 by LLVM (07): L to the IR as data (`LlModule`), one printer. Each funct
 | `piece put` | 1478 | Piece q: the values q * m on, one a lane, into `%pc` p `.` q `.` m; a lane past them is poison. |
 | `lane put` | 1493 | — |
 | `lane before` | 1496 | — |
-| `halves joined` | 1502 | Vectors of w lanes joined two by two until one is left: the text, and the name of the one. |
-| `half joined` | 1511 | — |
-| `cpu text` | 1519 | An instruction of a processor: each group as the lanes the instruction reads (the same bytes, which stage 5 checked), each immediate the number written in the source, the intrinsic called, its value as the lanes of the slot. |
-| `cpu operand` | 1526 | — |
-| `address text` | 1714 | A word in memory: the address as a pointer, then the bytes after it. |
-| `element text` | 1707 | The address of the element at index i past the address: a step of elements of its kind from it (`getelementptr`), so LLVM follows the address of the data from one element to the next; the address itself at index 0. |
-| `arith text` | 1720 | An operation: a shift takes the low six bits of its count, so no count gives poison. |
-| `cond word` | 1736 | The LLVM comparison word of a condition. |
-| `call text` | 1748 | A call: the loads of its arguments (`crossing loads`) and of the code it reaches (operand after the arguments), the call, the slot that gets its result. |
-| `callee vals` | 1758 | The values a callee needs loaded: the pointer of a call by value, none by name. |
-| `code text` | 1764 | The code a call by value reaches: the word, operand j, as a pointer. |
-| `reached text` | 1769 | The text naming the callee: the symbol or the temporary holding the pointer. |
-| `result stored` | 1774 | Stores the result of a call into its slot, nothing when it has none. |
-| `end text` | 1788 | The LLVM text of the end of a block: branch, conditional branch, return (lanes in the function's own width), a last call (`last call text`), trap or unreachable. |
-| `last call text` | 1800 | A call that ends a function: a tail call, its operands in the callee's width, what it gives given back as it comes. `call widths` gives the two one width when that is lanes in parts; were it not so, LLVM would refuse the `ret`, whose type is the function's own. |
+| `halves joined` | 1503 | Vectors of w lanes joined two by two until one is left: the text, and the name of the one; a vector of no part holds nothing given. |
+| `by twos` | 1514 | Names two by two; the last of an odd number is beside a vector that holds nothing. |
+| `half joined` | 1520 | — |
+| `cpu text` | 1528 | An instruction of a processor: each group as the lanes the instruction reads (the same bytes, which stage 5 checked), each immediate the number written in the source, the intrinsic called, its value as the lanes of the slot. |
+| `cpu operand` | 1535 | — |
+| `address text` | 1723 | A word in memory: the address as a pointer, then the bytes after it. |
+| `element text` | 1716 | The address of the element at index i past the address: a step of elements of its kind from it (`getelementptr`), so LLVM follows the address of the data from one element to the next; the address itself at index 0. |
+| `arith text` | 1729 | An operation: a shift takes the low six bits of its count, so no count gives poison. |
+| `cond word` | 1745 | The LLVM comparison word of a condition. |
+| `call text` | 1757 | A call: the loads of its arguments (`crossing loads`) and of the code it reaches (operand after the arguments), the call, the slot that gets its result. |
+| `callee vals` | 1767 | The values a callee needs loaded: the pointer of a call by value, none by name. |
+| `code text` | 1773 | The code a call by value reaches: the word, operand j, as a pointer. |
+| `reached text` | 1778 | The text naming the callee: the symbol or the temporary holding the pointer. |
+| `result stored` | 1783 | Stores the result of a call into its slot, nothing when it has none. |
+| `end text` | 1797 | The LLVM text of the end of a block: branch, conditional branch, return (lanes in the function's own width), a last call (`last call text`), trap or unreachable. |
+| `last call text` | 1809 | A call that ends a function: a tail call, its operands in the callee's width, what it gives given back as it comes. `call widths` gives the two one width when that is lanes in parts; were it not so, LLVM would refuse the `ret`, whose type is the function's own. |
 
 When you change a function, change its row.
 

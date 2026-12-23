@@ -113,6 +113,20 @@ fn :: list at [A] Int => Maybe A
           | (x:_) => Some x
           | [] => Nothing
 
+-- The last of an item and those after it: there is always one.
+fn :: last among A [A] => A
+      last among x xs =  (list at xs ((list len xs) - 1)) ->
+        | Some z => z
+        | Nothing => x
+
+-- The items before the last, and the last, when the list has one.
+fn :: last apart [A] => Maybe ([A], A)
+      last apart xs =
+        n = (list len xs) - 1
+        (list at xs n) ->
+          | Some z => Some (list take xs n, z)
+          | Nothing => Nothing
+
 -- Whether a list has an item at a place and it is as `f` asks.
 fn :: list holds at [A] Int (A => Bool) => Bool
       list holds at xs k f =  (list at xs k) ->

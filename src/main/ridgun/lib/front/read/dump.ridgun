@@ -18,6 +18,7 @@
 
 module :: dump
 
+import common.compose
 import common.span
 import common.builtins
 import front.read.surface
@@ -93,8 +94,14 @@ fn :: d slot [String] (Span => String) SSlot [String] => [String]
       d slot marks at s acc =  s ->
         | SlotWord sp w => put (at sp) (put w acc)
         | SlotNumber sp v => put (at sp) (put (int to str v) acc)
-        | SlotMark sp k => put (at sp) (put (list nth or marks k "?") acc)
+        | SlotMark sp k => put (at sp) (d mark marks k acc)
         | SlotType t => d type marks at t acc
+
+-- A mark by its spelling; by its number where the file gives none.
+fn :: d mark [String] Int [String] => [String]
+      d mark marks k acc =  (list at marks k) ->
+        | Some w => put w acc
+        | Nothing => put "mark {k}" acc
 
 fn :: d parts [String] (Span => String) [SPart] String [String] => [String]
       d parts _ _ [] _ acc =  acc
@@ -164,7 +171,7 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SText parts => put "\"" (d text parts marks at parts (put "\"" acc))
         | SWord w => put w acc
         | SName n => put n (put "^" acc)
-        | SMark m => put (list nth or marks m "?") acc
+        | SMark m => d mark marks m acc
         | SRow items => put ")" (d exprs marks at items " " "" (put "(" acc))
         | SParen e => put ")" (d expr marks at e (put "P(" acc))
         | STuple es => put "]" (d exprs marks at es ", " "" (put "T[" acc))

@@ -1,0 +1,24 @@
+-- @tests TS-COMP-075
+-- aspect: result, targets, speed
+-- case: a round that works out again numbers of what it does not change, below zero, at zero and past a word
+-- source: FR-COMP-002 AC-6
+-- expect-output:
+--   -310
+--   637
+--   0
+--   -6917529027641081820
+--   3074457345618258571
+
+fn :: turns Int Int Int Int => Int
+      turns i n k acc =
+        | i >= n => acc
+        | (i * k) % 7 == 3 and k * 8 - 1 > i => turns (i + 1) n k (acc + k * 8 + (i % 4))
+        | otherwise => turns (i + 1) n k (acc - (k * 8) / 3)
+
+fn :: main => ()
+      main =
+        echo (turns (0 - 9) 40 5 0)
+        echo (turns (0 - 9) 40 (0 - 5) 0)
+        echo (turns (0 - 9) 40 0 0)
+        echo (turns (0 - 9) 40 288230376151711744 0)
+        echo (turns (0 - 9) 40 (0 - 1152921504606846976) 0)

@@ -113,12 +113,6 @@ fn :: place from start Int String Int => Maybe Int
         | (str char at s i) == c => Some i
         | otherwise => place from start c s (i + 1)
 
--- The text before the last dot of a name: its module; "" when it has no dot.
-fn :: ident mod prefix String => String
-      ident mod prefix s =  (last place of 46 s) ->
-        | Some d => str slice s 0 d
-        | Nothing => ""
-
 -- A name the program writes, as the reader of the build keys it: a `_` written in a word is `__U__`
 -- (`encode literal underscores`), the space between two words is `_` (`fuse loop` is `fuse_loop`,
 -- `a_b c` is `a__U__b_c`).

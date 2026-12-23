@@ -6,7 +6,7 @@
 -- of the terminal is put back before the line is returned, so a command, and Ctrl-C during a
 -- command, see the terminal as it was. Otherwise the line is read byte by byte, as before.
 
-import str
+import strlib
 
 -- What reading one line gave: a line, the end of the input (Ctrl-D on an empty line), or Ctrl-C.
 type LineRead = LineOk String | LineEnd | LineBreak
@@ -87,12 +87,12 @@ fn :: plain line String => LineRead
 
 op :: plain byte String after String => LineRead
       plain byte ""   after acc =  ended with acc
-      plain byte "\n" after acc =  LineOk (str trim acc)
+      plain byte "\n" after acc =  LineOk (trim acc)
       plain byte c    after acc =  plain line (acc + c)
 
 fn :: ended with String => LineRead
       ended with ""   =  LineEnd
-      ended with text =  LineOk (str trim text)
+      ended with text =  LineOk (trim text)
 
 -- ── Keys ───────────────────────────────────────────────────────
 
@@ -122,7 +122,7 @@ op :: edit LineEd code Int text String => LineRead
 fn :: accept LineEd => LineRead
       accept ed =
         sys write fd 1 "\n" -> ()
-        LineOk (str trim (whole ed))
+        LineOk (trim (whole ed))
 
 -- Ctrl-D ends the input on an empty line and deletes the character under the cursor otherwise.
 op :: ctrl d LineEd on String => LineRead

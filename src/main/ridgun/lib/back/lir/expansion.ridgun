@@ -110,7 +110,7 @@ fn :: lanes operand (KeyMap Int V) LOperand => Bool
 -- The lanes of slot k read from the block its slot holds, which is then freed.
 fn :: lanes from block LaneSlots Int => [LStmt]
       lanes from block ws k =  (key map find (lw_lanes ws) k) ->
-        | Some hr => ((int range 0 (lh_count hr) []) map (i => Set (lane slot hr i) (Load Changing (LAddr (FromSlot k) (i * word bytes))))) :: [CallRt (entry number FreeBlock) [FromSlot k] Nothing]
+        | Some hr => ((int range 0 (lh_count hr) []) map (i => Set (lane slot hr i) (Load (Changing EveryValue) (LAddr (FromSlot k) (i * word bytes))))) :: [CallRt (entry number FreeBlock) [FromSlot k] Nothing]
         | Nothing => []
 
 -- The lanes of slot k written into a new block, its address in slot d.

@@ -90,13 +90,9 @@ fn :: added fields Rows Signed Int (KeyMap Int [Sym]) => KeyMap Int [Sym]
 
 fn :: added field (Maybe Decl) (Maybe Int) Int (KeyMap Int [Sym]) => KeyMap Int [Sym]
       added field (Some d) (Some t) k acc =
-        | (decl_kind d) == IsField and is named owner (decl_owner d) => key map put acc t ([Sym k] :: (syms or none (key map find acc t)))
+        | (decl_kind d) == IsField and is named owner (decl_owner d) => key map grouped acc t (Sym k)
         | otherwise => acc
       added field _ _ _ acc =  acc
-
-fn :: syms or none (Maybe [Sym]) => [Sym]
-      syms or none (Some xs) =  xs
-      syms or none Nothing =  []
 
 fn :: is named owner Owner => Bool
       is named owner (OwnerNamed _ _) =  True
@@ -124,7 +120,7 @@ fn :: record layouts Rows Signed => KeyMap Int (Sym, [Sym])
 fn :: record layout Rows (KeyMap Int [Sym]) (KeyMap Int (Sym, [Sym])) Int => KeyMap Int (Sym, [Sym])
       record layout r added acc k =  (decl at r (Sym k)) ->
         | Some d => (decl_kind d, decl_owner d, decl_written d) ->
-          | (IsCtor, OwnerSym (Sym t), WrittenRecord fs) => key map put acc t (Sym k, fields in order fs (syms or none (key map find added t)))
+          | (IsCtor, OwnerSym (Sym t), WrittenRecord fs) => key map put acc t (Sym k, fields in order fs (key map group added t))
           | otherwise => acc
         | Nothing => acc
 
@@ -517,7 +513,7 @@ fn :: rest place (Maybe SType) => [Int]
 
 fn :: place of types [SType] => Span
       place of types [] =  Span (File 0) 0 0
-      place of types (t:tl) =  Span (span_file (st_at t)) (span_from (st_at t)) (span_to (st_at (list last or tl t)))
+      place of types (t:tl) =  Span (span_file (st_at t)) (span_from (st_at t)) (span_to (st_at (last among t tl)))
 
 -- A built-in function: the one type its row of the registry writes; its template stays the
 -- template of its row, which has a hole for each parameter.
@@ -921,10 +917,15 @@ fn :: said all Vars [Diag] => Vars
 -- The type symbol of a name, by the tiers of the scope; with the word of a module in front of it,
 -- of that module (ADR-0028).
 fn :: type named Sight Span [String] => Out Head
-      type named sg sp ws =
-        w = list last or ws ""
-        mods = list take ws ((list len ws) - 1)
-        | list len mods == 0 => type in trie sg sp w (trie for (sight_types sg) (sight_scope sg) Nothing)
+      type named sg sp ws =  (last apart ws) ->
+        | Some (mods, w) => type named in sg sp mods w
+        | Nothing => faults [ice "signatures" sp "a type is read of no word"] HeadNone
+
+-- The type symbol of the word w, in the module the words before it name, or by the tiers when there is
+-- none before it.
+fn :: type named in Sight Span [String] String => Out Head
+      type named in sg sp mods w =
+        | mods == [] => type in trie sg sp w (trie for (sight_types sg) (sight_scope sg) Nothing)
         | otherwise => (module of word (sight_rows sg) (sight_scope sg) mods) ->
           | Some m => type in trie sg sp w (trie for (sight_types sg) (sight_scope sg) (Some m))
           | Nothing => faults [error at ErrVisibility sp "" "'{str join mods "."}' in front of '{w}' names no module: an alias of this section, or a module of the program (FR-COMP-012 point 3, ADR-0028)"] HeadNone

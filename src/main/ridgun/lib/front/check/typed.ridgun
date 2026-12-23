@@ -192,10 +192,12 @@ fn :: is scalar row (Maybe ScalarOp) => Bool
       is scalar row Nothing =  False
 
 -- The node `e` as an element-wise expression of the body, when the letters of its reads fit; else
--- `e` as it was, its operands whole.
+-- `e` as it was, its operands whole. The letters are asked of `e` and not of the body: an operand that
+-- is an expression itself has the letters of all its reads, so none is gone over again at each
+-- operation around it.
 fn :: eached TExpr TExpr => TExpr
       eached e body =
-        lists = leaf letters body
+        lists = leaf letters e
         space = lists fold (acc ls => longer letters acc ls) []
         | list every lists (ls => letters fit space ls) => TExpr (tx_at e) (tx_id e) (tx_ty e) (TEEach space body)
         | otherwise => e

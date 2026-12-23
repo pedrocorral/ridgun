@@ -582,7 +582,7 @@ fn :: mutable equation Int [(Meta, Type)] => Constraint
       mutable equation l given =  Meet (OfLocal (Local l)) (local type (Local l)) given AsBound
 
 -- ── Kind equations (the table of 05) ──
-fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [([Int], Type)]) NExpr => [Constraint]
+fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr => [Constraint]
       kind equations kn al lr n =
         p = At (nx_id n) 0
         me = node type n
@@ -645,24 +645,51 @@ fn :: literal equations Known Meta Type Literal => [Constraint]
       literal equations kn p me (LitChar _) =  [In p me (kn_chars kn)]
       literal equations kn p me (LitText _) =  [Eq p me (kn_string kn) AsWritten]
 
-fn :: call equations Known (KeyMap Int [([Int], Type)]) NExpr Callee [NExpr] => [Constraint]
+-- A call of a map that has its collection, its function and what it folds from among its operands: it
+-- waits on whether the collection is a tensor. Nothing for any other call, which is a choice of its
+-- declarations.
+fn :: map asked Known NExpr Callee [Candidate] [NExpr] => Maybe Constraint
+      map asked kn n c cands args =  (map of kn c) ->
+        | Some (s, mp) => (list at args (mapping_over mp), list at args (mapping_fn mp), map makes (mapping_gives mp) args) ->
+          | (Some over, Some f, Some made) => Some (OnTensor (At (nx_id n) 0) [node type over] (ForkMap (MapForm s cands (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n) made (At (nx_id over) 0) (mapping_fn mp) (node type f) (marks of over) (whole of over) (TMeta (Within (nx_id n) 2 0)))))
+          | otherwise => Nothing
+        | Nothing => Nothing
+
+-- What a map makes, by its row; nothing for a fold whose call has no first value.
+fn :: map makes MapResult [NExpr] => Maybe MapMakes
+      map makes r args =  r ->
+        | IntoNew => Some MakesNew
+        | WhereRead => Some MakesInPlace
+        | FoldedFrom k => (list at args k) ->
+          | Some a => Some (MakesFold (node type a))
+          | Nothing => Nothing
+
+fn :: call equations Known (KeyMap Int [LetterReads]) NExpr Callee [NExpr] => [Constraint]
       call equations kn lr n c args =  (maker of kn c) ->
         | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
         | Nothing =>
-          reads = lettered operands kn lr c args
+          reads = operation reads kn lr n c
           cands = operation shapes (reads != []) n (candidates kn (nx_id n) 0 (list len args) c)
           p = At (nx_id n) 0
           argps = args map (a => At (nx_id a) 0)
           types = args map (a => node type a)
-          (map of kn c) ->
-            | Some (s, mp) => [OnTensor p [list nth or types (mapping_over mp) TError] (ForkMap (MapForm s cands argps types (node type n) (mapping_gives mp) (mapping_over mp) (mapping_fn mp) (marks of (list nth or args (mapping_over mp) n)) (whole of (list nth or args (mapping_over mp) n)) (TMeta (Within (nx_id n) 2 0))))]
+          (map asked kn n c cands args) ->
+            | Some e => [e]
             | Nothing => [Choose p cands argps types (node type n) (one or many cands)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (operation sized n reads)
 
--- The reads at letters the operands of an operation on elements make; none of any other call.
-fn :: lettered operands Known (KeyMap Int [([Int], Type)]) Callee [NExpr] => [([Int], Type)]
-      lettered operands kn lr c args =
-        | list any (callee syms of c) (s => (scalar of (kn_rows kn) s) != Nothing) => flat (args map (a => operand reads lr a))
+-- The reads at letters an operation on elements takes (`letter reads`); none of any other call.
+fn :: operation reads Known (KeyMap Int [LetterReads]) NExpr Callee => [LetterReads]
+      operation reads kn lr n c =
+        | is scalar kn c => flat ((operand reads lr n) map (o => reads taken o))
         | otherwise => []
+
+fn :: reads taken LetterReads => [LetterReads]
+      reads taken (LettersOf _ taken) =  taken
+      reads taken (LettersAt ls t) =  [LettersAt ls t]
+
+-- Whether a call may be of an operation on elements: a row of the table of scalar operations.
+fn :: is scalar Known Callee => Bool
+      is scalar kn c =  list any (callee syms of c) (s => (scalar of (kn_rows kn) s) != Nothing)
 
 -- An operation on elements read at letters gives a tensor of the shape of its operands, which its row
 -- does not hold: the shape is an unknown of the node (`RankMeta`, one for all its rows), told by
@@ -676,7 +703,7 @@ fn :: shape told NExpr Type => Type
         | TTensor s e AnyRank => TTensor s e (RankMeta (Within (nx_id n) 3 0))
         | otherwise => t
 
-fn :: operation sized NExpr [([Int], Type)] => [Constraint]
+fn :: operation sized NExpr [LetterReads] => [Constraint]
       operation sized n reads =  reads ->
         | [] => []
         | (_:_) => [OnLetters (At (nx_id n) 0) True reads (node type n)]
@@ -778,37 +805,40 @@ fn :: kept letters [NAxis] [Int] => Maybe [Int]
 -- elements it is made of: the axes read at one letter have one size (FR-COMP-031 point 2), and a
 -- read has the type of its tensor before any operation on it is solved, so the sizes of its letters
 -- do not wait for the order the constraints are solved in. Those of every node of a function are
--- found once, from the leaves up (`letter reads`): a node's are those of its operands, so a call
--- nested n deep costs n, not n times n.
-fn :: letter reads NExpr => KeyMap Int [([Int], Type)]
-      letter reads e =  reads under MapEmpty e
+-- found once, from the leaves up (`letter reads`), and an operation holds those of its operands as they
+-- are (`LettersOf`), so a call nested n deep costs n, not n times n.
+fn :: letter reads Known NExpr => KeyMap Int [LetterReads]
+      letter reads kn e =  reads under kn MapEmpty e
 
 -- The reads at letters of every node of e, put into the table after those of the nodes under it; a
 -- node that makes none has no row.
-fn :: reads under (KeyMap Int [([Int], Type)]) NExpr => KeyMap Int [([Int], Type)]
-      reads under acc e =
-        below = (n kids e) fold (m x => reads under m x) acc
-        (reads made below e) ->
+fn :: reads under Known (KeyMap Int [LetterReads]) NExpr => KeyMap Int [LetterReads]
+      reads under kn acc e =
+        below = (n kids e) fold (m x => reads under kn m x) acc
+        (reads made kn below e) ->
           | [] => below
           | own => key map put below (nx_id e) own
 
 -- The reads at letters node v makes, from those of the nodes under it.
-fn :: reads made (KeyMap Int [([Int], Type)]) NExpr => [([Int], Type)]
-      reads made lr v =  (nx_is v) ->
-        | NRead _ axes => (letters of axes axes []) ->
-          | Some ls => [(ls, node type v)]
-          | Nothing => []
-        | otherwise => flat ((lettered kids v) map (x => operand reads lr x))
+fn :: reads made Known (KeyMap Int [LetterReads]) NExpr => [LetterReads]
+      reads made kn lr v =
+        beneath = flat ((lettered kids v) map (x => operand reads lr x))
+        (nx_is v, beneath) ->
+          | (NRead _ axes, _) => (letters of axes axes []) ->
+            | Some ls => [LettersAt ls (node type v)]
+            | Nothing => []
+          | (NCall c _, (_:_)) and is scalar kn c => [LettersOf (nx_id v) beneath]
+          | otherwise => beneath
 
 -- The reads at letters of node v, found by `letter reads`.
-fn :: operand reads (KeyMap Int [([Int], Type)]) NExpr => [([Int], Type)]
+fn :: operand reads (KeyMap Int [LetterReads]) NExpr => [LetterReads]
       operand reads lr v =  key map group lr (nx_id v)
 
 -- How a write takes its value. A value at letters written at letters is a tensor whose axes are its
 -- own letters, in their order, which need not be those of the write (`a_ij = b_ji`): the write joins
 -- its element only, and its sizes are joined by letter (`write sized`). Any other value is joined
 -- whole.
-fn :: write access (KeyMap Int [([Int], Type)]) [NAxis] NExpr => Access
+fn :: write access (KeyMap Int [LetterReads]) [NAxis] NExpr => Access
       write access lr axes v =  (letters of axes axes [], operand reads lr v) ->
         | (Some _, (_:_)) => AccessLettered (At (nx_id v) 0)
         | otherwise => AccessWrite (At (nx_id v) 0)
@@ -816,9 +846,9 @@ fn :: write access (KeyMap Int [([Int], Type)]) [NAxis] NExpr => Access
 -- A write at letters of a value at letters: the tensor written and the value have the sizes of their
 -- letters as the operands of one operation; the write gives unit, so no type is given sizes. The
 -- tensor is the part written: a written subscript keeps no range (`place fault` refuses one).
-fn :: write sized (KeyMap Int [([Int], Type)]) NExpr NExpr [NAxis] NExpr => [Constraint]
+fn :: write sized (KeyMap Int [LetterReads]) NExpr NExpr [NAxis] NExpr => [Constraint]
       write sized lr n t axes v =  (letters of axes axes [], operand reads lr v) ->
-        | (Some ls, (o:rest)) => [OnLetters (At (nx_id n) 0) False ([(ls, node type t)] :: (o:rest)) (TTuple [])]
+        | (Some ls, (o:rest)) => [OnLetters (At (nx_id n) 0) False ([(LettersAt ls (node type t))] :: (o:rest)) (TTuple [])]
         | otherwise => []
 
 -- The letters of the axes of a read, when every axis is kept by a letter.

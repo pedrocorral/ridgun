@@ -74,30 +74,30 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `nearest put` | 418 | The nearest rank a group has among the modules seen. | next |
 | `farther put` | 424 | A symbol of a tier farther than the nearest of its group put among the hidden. | next |
 | `reach put` | 288 | What the module a word names reaches: itself and what it offers with `export` to the end (ADR-0031 rule 6). | 1.1.68.148 |
-| `own kind first` | 539 | Fields are names of their own kind (ADR-0031 rule 5): where a function or a constructor has the words, a field of them is not the name (ASSUMPTIONS A114). | 1.1.68.148 |
+| `own kind first` | 541 | Fields are names of their own kind (ADR-0031 rule 5): where a function or a constructor has the words, a field of them is not the name (ASSUMPTIONS A114). | 1.1.68.148 |
 | `alias target` | 446 | The row a local alias stands for in the scope of its section: the type its words name, or that type's constructor of the type's name (FR-COMP-012 point 2). Nothing when there is none. |  |
-| `aliased row` | 459 | — |  |
-| `ctor of type named` | 470 | The constructor of type t written with the word w, in the order of the rows. |  |
-| `type templates` | 481 | The templates of the types, in the order of the rows, then those of their local aliases: the template of a type is its name, whole at 3b, and stage 3d reads the names of types by them. Every other row but the modules is entered at 3d, when its holes are known (front/meaning/sigs, `signed names`). | 1.1.68.169 |
-| `type name` | 484 | — | 1.1.68.169 |
-| `alias names` | 496 | The word of each local alias of the kind given, by the symbol it stands for in the scope of its section and in its own module, as a declaration of the section is. An alias takes the holes of the template of the symbol it stands for after its own words, so a constructor named by an alias takes its fields as the constructor does (FR-COMP-012 point 2): `slots` gives that template, the signed one once the signatures are made. | 1.1.68.169 |
-| `alias name` | 499 | — | 1.1.68.169 |
-| `row slots` | 508 | The template a symbol's row writes. |  |
-| `module of word` | 514 | The module the words in front of a name name: an alias or a module of the section, else a module of the program by those words (FR-COMP-012 point 3, A73). | 1.1.68.68: the modules of the program (E99). |
-| `program module` | 521 | A module of the program by its words, by the key of its row: from another module its names are written with its word in front where no import of the section brings it (FR-COMP-012 point 3). | 1.1.68.68 |
-| `declarations of` | 531 | The declarations of a name: of the kinds the reader takes, in the first tier that has one. Several there are one name shared when the language lets their kind share it (constructors of several types, fields of several records), else two declarations of one name in one tier: said at the name (ADR-0031 rule 4). |; 1.1.68.148 |
-| `tiered or named` | 547 | The declarations of the first tier that has the name; with the word of a module in front of it, those of that module, which may be out of the tiers of the section (A73). | 1.1.68.68 |
-| `constructors of type` | 554 | The constructors a reading ends on whose type is named as written, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045 point 7); none said. | 1.1.68.82 |
-| `no constructor of type` | 559 | A dotted name of no module and no constructor: said as written, `'w.q': no module 'w' is seen here and no constructor of a type 'w' reads from 'q'` (E415). | 1.1.68.82 |
-| `dotted said` | 563 | What a name written with dots is, said after each fault of one (FR-COMP-032 point 1). |  |
-| `owned by type` | 567 | Whether a row is a constructor of a type of that name. | 1.1.68.82 |
-| `type of owner` | 572 | Whether an owner is a type of that name. | 1.1.68.82 |
-| `wanted kind` | 578 | Whether a kind is one the reader takes. |  |
-| `tier order` | 581 | The tiers, the first first. |  |
-| `first tier` | 584 | The declarations of the first tier that has one. |  |
-| `tier of` | 588 | The tier of a module in a scope. |  |
-| `chosen` | 593 | One declaration; several of kinds that share a name (`Among`); else two declarations of one name in one tier (ADR-0031 rule 4), said in the words of FR-COMP-032 point 4 with the name (`placed words`, E411). |  |
-| `placed words` | 601 | The words of the name a declaration has, as a program writes them. |  |
-| `program trie` | 610 | Every module of the program seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5, E411). Not `scope_reach`, which holds only the modules that offer. |  |
-| `module seen` | 615 | A row of a module put in the set of `program trie`. |  |
-| `shared kind` | 605 | Constructors and fields may share a name; functions and types may not. |  |
+| `aliased row` | 461 | — |  |
+| `ctor of type named` | 472 | The constructor of type t written with the word w, in the order of the rows. |  |
+| `type templates` | 483 | The templates of the types, in the order of the rows, then those of their local aliases: the template of a type is its name, whole at 3b, and stage 3d reads the names of types by them. Every other row but the modules is entered at 3d, when its holes are known (front/meaning/sigs, `signed names`). | 1.1.68.169 |
+| `type name` | 486 | — | 1.1.68.169 |
+| `alias names` | 498 | The word of each local alias of the kind given, by the symbol it stands for in the scope of its section and in its own module, as a declaration of the section is. An alias takes the holes of the template of the symbol it stands for after its own words, so a constructor named by an alias takes its fields as the constructor does (FR-COMP-012 point 2): `slots` gives that template, the signed one once the signatures are made. | 1.1.68.169 |
+| `alias name` | 501 | — | 1.1.68.169 |
+| `row slots` | 510 | The template a symbol's row writes. |  |
+| `module of word` | 516 | The module the words in front of a name name: an alias or a module of the section, else a module of the program by those words (FR-COMP-012 point 3, A73). | 1.1.68.68: the modules of the program (E99). |
+| `program module` | 523 | A module of the program by its words, by the key of its row: from another module its names are written with its word in front where no import of the section brings it (FR-COMP-012 point 3). | 1.1.68.68 |
+| `declarations of` | 533 | The declarations of a name: of the kinds the reader takes, in the first tier that has one. Several there are one name shared when the language lets their kind share it (constructors of several types, fields of several records), else two declarations of one name in one tier: said at the name (ADR-0031 rule 4). |; 1.1.68.148 |
+| `tiered or named` | 549 | The declarations of the first tier that has the name; with the word of a module in front of it, those of that module, which may be out of the tiers of the section (A73). | 1.1.68.68 |
+| `constructors of type` | 556 | The constructors a reading ends on whose type is named as written, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045 point 7); none said. | 1.1.68.82 |
+| `no constructor of type` | 561 | A dotted name of no module and no constructor: said as written, `'w.q': no module 'w' is seen here and no constructor of a type 'w' reads from 'q'` (E415). | 1.1.68.82 |
+| `dotted said` | 565 | What a name written with dots is, said after each fault of one (FR-COMP-032 point 1). |  |
+| `owned by type` | 569 | Whether a row is a constructor of a type of that name. | 1.1.68.82 |
+| `type of owner` | 574 | Whether an owner is a type of that name. | 1.1.68.82 |
+| `wanted kind` | 580 | Whether a kind is one the reader takes. |  |
+| `tier order` | 583 | The tiers, the first first. |  |
+| `first tier` | 586 | The declarations of the first tier that has one. |  |
+| `tier of` | 590 | The tier of a module in a scope. |  |
+| `chosen` | 595 | One declaration; several of kinds that share a name (`Among`); else two declarations of one name in one tier (ADR-0031 rule 4), said in the words of FR-COMP-032 point 4 with the name (`placed words`, E411). |  |
+| `placed words` | 603 | The words of the name a declaration has, as a program writes them. |  |
+| `program trie` | 612 | Every module of the program seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5, E411). Not `scope_reach`, which holds only the modules that offer. |  |
+| `module seen` | 617 | A row of a module put in the set of `program trie`. |  |
+| `shared kind` | 607 | Constructors and fields may share a name; functions and types may not. |  |

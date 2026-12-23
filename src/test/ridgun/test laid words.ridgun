@@ -311,6 +311,25 @@ fn :: nested read checked => Int
         shared = homed [] (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 True) MapEmpty body Nothing [] [])
         (check (list len (lfn_body shared) == 2 and list len (sets of 1 (lfn_body shared)) == 1) "a word read only in a loop inside another keeps its number through the whole of the outer loop") + (check (lfn_slots shared == 4) "the words of the other way share the numbers that are free: {lfn_slots shared} slots")
 
+-- A word that may change, read in a repeat after its test: once before the repeat when no round writes,
+-- also where a path that stops the program calls the runtime; at its place when a round writes, or when
+-- only a test tells that it is there.
+fn :: quiet repeat checked => Int
+      quiet repeat checked =
+        leaves = If (Cond IsGe (FromSlot 1) (Imm 9)) [Return (FromSlot 1)] []
+        outer = Set 2 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8))
+        inner = (r => Set 2 (Load (Changing r) (LAddr (FromSlot 2) 8)))
+        ends = [Set 1 (Op Add (FromSlot 1) (FromSlot 2)), Again (LLabel 1)]
+        stops = If (Cond IsBelow (FromSlot 1) (Imm 9)) [] [CallRt 5 [] Nothing, Trap 0]
+        writes = Store (LAddr (FromSlot 0) 16) (FromSlot 1)
+        kept = (ss => lfn_body (read once (LFn (Unlaid "quiet") 2 3 MapEmpty MapEmpty [Repeat (LLabel 1) ss] Nothing [] [])))
+        before = [Set 3 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Set 4 (Load (Changing EveryValue) (LAddr (FromSlot 3) 8))]
+        copies = [Set 2 (Plain (FromSlot 3)), Set 2 (Plain (FromSlot 4))]
+        a = check (kept ([leaves, stops, outer, (inner EveryValue)] :: ends) == (before :: [Repeat (LLabel 1) ([leaves, stops] :: copies :: ends)])) "a word that may change is read once where no round writes"
+        b = check (kept ([leaves, writes, outer, (inner EveryValue)] :: ends) == [(Set 3 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8))), Repeat (LLabel 1) ([leaves, writes, (Set 2 (Plain (FromSlot 3))), (inner EveryValue)] :: ends)]) "a word that may change is read in each round where one writes"
+        c = check (kept ([leaves, outer, (inner AfterTest)] :: ends) == [(Set 3 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8))), Repeat (LLabel 1) ([leaves, (Set 2 (Plain (FromSlot 3))), (inner AfterTest)] :: ends)]) "a word that is there only after a test is read after it"
+        a + b + c
+
 -- The statements that set slot k, at any depth.
 fn :: sets of Int [LStmt] => [Int]
       sets of k ss =  ss fold (acc s => acc :: (set at k s)) []
@@ -398,7 +417,7 @@ fn :: main => ()
         e17 = shows "9" (small opened) "[s0 + 0] := 259; [s0 + 8] := s1; s0 = rt echo [s0]" "the operands an entry takes as the rest are one tuple in the frame (rest words)"
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
         e19 = shows "9" (small reused) "if s4 == 1 (s6 = s8) else (s4 = fixed tested [s8 + 16]; rt value_inc [s4]; s4 = fixed tested [s8 + 24]; rt value_inc [s4]; rt value_dec [s8]; s6 = 0); s3 = s6; if s3 == 0 (s3 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
-        e20 = shows "9" (small fielded) "s5 = [s1 + -8]; if s5 == 1 (rt block_free [s1]) else (s5 = fixed [s1 + 16]; rt value_inc [s5]; rt value_dec [s1])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
+        e20 = shows "9" (small fielded) "s5 = tested [s1 + -8]; if s5 == 1 (rt block_free [s1]) else (s5 = fixed [s1 + 16]; rt value_inc [s5]; rt value_dec [s1])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (rt value_inc [s2]) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
         e23 = shows "9" (small fielded) "s5 = call at s5 [s8 7]" "a value is called at the code its block holds"
@@ -429,7 +448,7 @@ fn :: main => ()
         e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
         e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
         e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty MapEmpty [] Nothing [] []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
-        e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
+        e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= tested [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
         e54 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 8]" 2 "a tensor written where it is read has its axes read once, in place, before the loop of each copy, the bounded one and the round as it is (16 R19), and the arm that reads one element of it reads them from that slot (element read words; loads moved, 16 R14): for the size of its one axis, which is the size of the loop, so it is not checked against itself, and not again for the read or the write (E450, place once; E389, axis size; E503, axis given)"
@@ -494,7 +513,7 @@ fn :: main => ()
         e109 = check ((product at " beside ") < (product last at "repeat b")) "the read of a_ik stands before the loop of j, which does not move it (16 R14)"
         e110 = shows "9" small product " made " "the element of the product folded is read and written in the block the loop makes (16 R9)"
         e111 = check ((product last at "repeat b") > 0) "the product is a loop"
-        e112 = (loops apart checked) + (nested read checked)
+        e112 = (loops apart checked) + (nested read checked) + (quiet repeat checked)
         e113 = shows "9" (small bumped) "fixed tested [" "an Int of a group past 63 bits gives its word by a read of its block after the test that told it one (lane word)"
         e114 = lacks "9" (small bumped) "rt element_word" "no entry of the runtime is called for the number of an operation on lanes: a call would empty the registers of lanes"
         e94 = clean "9" (small counted) "the count of the elements of a packed tensor and of a tensor of words, read in place before a write, after a copy and for a sum, laid with every slot set on each path and its labels apart from those of the loop (elements counted)"

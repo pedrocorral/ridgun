@@ -445,8 +445,10 @@ fn :: trie for Templates Scope (Maybe Sym) => Trie
 -- words name, or that type's constructor of the type's name. Nothing when there is none.
 fn :: alias target Rows Scope Decl => Maybe Sym
       alias target r s d =  (decl_written d) ->
-        | WrittenAlias ws => (module of word r s (list take ws ((list len ws) - 1))) ->
-          | Some m => aliased row r (decl_kind d) m (list last or ws "")
+        | WrittenAlias ws => (last apart ws) ->
+          | Some (mods, w) => (module of word r s mods) ->
+            | Some m => aliased row r (decl_kind d) m w
+            | Nothing => Nothing
           | Nothing => Nothing
         | WrittenFn _ => Nothing
         | WrittenType _ _ _ => Nothing

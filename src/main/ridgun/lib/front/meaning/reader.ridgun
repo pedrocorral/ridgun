@@ -118,7 +118,7 @@ fn :: signed mark Operator Span [RowPiece] [RowPiece] => [RowPiece]
 -- Whether a mark at `sp` may be a sign: at the front, after an operator, or after an operand it does
 -- not touch. `acc`: the pieces before it, the last first.
 fn :: signs here Span [RowPiece] => Bool
-      signs here sp ((Run (x:rest)):_) =  (span_to (sx_at (list last or rest x))) != (span_from sp)
+      signs here sp ((Run (x:rest)):_) =  (span_to (sx_at (last among x rest))) != (span_from sp)
       signs here _ _ =  True
 
 -- The run of the number, joined to the run before it when an operand stands there.
@@ -447,10 +447,9 @@ fn :: fills as written [Item] [Fill] => [Fill]
       fills as written items fs =  fs map (f => fill as written items f)
 
 fn :: fill as written [Item] Fill => Fill
-      fill as written items (FillItem i) =  (list nth or items i Value) ->
-        | Bare w l => FillItem (first bare items w l 0)
-        | Closed _ => FillItem i
-        | Value => FillItem i
+      fill as written items (FillItem i) =  (list at items i) ->
+        | Some (Bare w l) => FillItem (first bare items w l 0)
+        | otherwise => FillItem i
       fill as written _ f =  f
 
 -- The place of the first item that is the bare word w.
@@ -790,7 +789,7 @@ fn :: line whole [SExpr] => [SExpr]
 
 -- The items of the one line of the block that ends a row.
 fn :: line below [SExpr] => Maybe [SExpr]
-      line below (_:(x:xs)) =  block one (list last or xs x) -> row in line
+      line below (_:(x:xs)) =  block one (last among x xs) -> row in line
       line below _ =  Nothing
 
 fn :: row in line (Maybe SExpr) => Maybe [SExpr]
@@ -817,8 +816,8 @@ fn :: spelled pipe (Maybe String) => Bool
 
 -- A row whose last pipe is followed by one item: the items before that pipe as a row of their own.
 fn :: piped statement SExpr [SExpr] (Maybe Int) => Statement
-      piped statement e items (Some k) =
-        | k >= 1 and k == (list len items) - 2 => EndsInPipe (row of items e (first items items k [])) [Run [list last or items e]] e
+      piped statement e items (Some k) =  (list drop items (k + 1)) ->
+        | (x:[]) and k >= 1 => EndsInPipe (row of items e (first items items k [])) [Run [x]] e
         | otherwise => Gives e
       piped statement e _ Nothing =  Gives e
 
@@ -833,7 +832,7 @@ fn :: first items [A] Int [A] => [A]
 -- statement when there is none.
 fn :: row of items SExpr [SExpr] => SExpr
       row of items e [] =  e
-      row of items _ (x:xs) =  SExpr (Span (span_file (sx_at x)) (span_from (sx_at x)) (span_to (sx_at (list last or xs x)))) (SRow ([x] :: xs))
+      row of items _ (x:xs) =  SExpr (Span (span_file (sx_at x)) (span_from (sx_at x)) (span_to (sx_at (last among x xs)))) (SRow ([x] :: xs))
 
 -- ── Apply ─────────────────────────────────────────────────────
 

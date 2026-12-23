@@ -1,0 +1,48 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: a field of a record, an element of a list and what a function of two parameters gives, each of a tensor whose type writes no sizes in one arm and 4 by 4 in the other: the part has the shape known of every value, and is checked where 4 by 4 is written
+-- source: FR-COMP-031 point 15; docs/compiler/design/05-check.md, Shapes
+-- expect-output:
+--   7
+--   7
+--   7
+--   7
+
+type Holder A = held: A, name: String
+
+fn :: loose Tensor[U8] => Tensor[U8]
+      loose t =  t
+
+fn :: corner Tensor[U8 * 4 * 4] => Int
+      corner t =  t_(3, 3)
+
+fn :: sevens => Tensor[U8 * 4 * 4]
+      sevens =  Tensor[U8 * 4 * 4] with 7
+
+fn :: by field Bool => Int
+      by field b =
+        h =
+          | b => Holder sevens "written"
+          | otherwise => Holder (loose sevens) "loose"
+        corner (held h)
+
+fn :: by element Bool => Int
+      by element b =
+        ts =
+          | b => [sevens]
+          | otherwise => [(loose sevens)]
+        corner ts[0]
+
+fn :: by call Bool => Int
+      by call b =
+        f =
+          | b => (i j => sevens)
+          | otherwise => (i j => loose sevens)
+        corner (f 1 2)
+
+fn :: main => ()
+      main =
+        echo (by field True)
+        echo (by field False)
+        echo (by element False)
+        echo (by call False)

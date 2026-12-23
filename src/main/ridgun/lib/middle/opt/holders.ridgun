@@ -106,7 +106,7 @@ fn :: sole walked SoleEnv Int MFn => SoleSeen
 
 fn :: sole param VarFacts [Bool] [Bool] Places (MPlace, MType) Int => Places
       sole param vf modesrow solerow acc (q, _) i =
-        | list nth or solerow i False and holding of vf modesrow q == Owning => places add acc q
+        | list holds at solerow i (b => b) and holding of vf modesrow q == Owning => places add acc q
         | otherwise => acc
 
 -- One walk from the start of each path, with the variables of one holder on it. The code of a join
