@@ -1,0 +1,124 @@
+-- ============================================================
+-- @tests TS-COMP-074
+-- src/test/ridgun/test homes.ridgun
+-- The home of each slot (back/lir/homes) and the moves done at once (back/gen/select).
+-- aspect: result, errors, targets, neighbours, speed
+--   result:     a slot alive across a call takes a register a call keeps when it is read more than its
+--               save and its return cost, else a word of the frame; a slot whose life ends at a call
+--               takes one a call changes; a Real read by its operations takes a register of Reals;
+--               `t = k - 1; k = t` is done in k; a move into a slot another path still reads is kept;
+--   speed:      when no register is free the slot read least goes to the frame, a read inside a loop
+--               counting eight times one outside;
+--   errors:     two slots alive at once in one register, a slot in a register a call changes across a
+--               call, a register the target has not, a slot with no home are said;
+--   targets:    a generator that offers no register gets every slot in the frame, each at its number;
+--   neighbours: moves whose registers stand in a ring, two rings, one register read by two moves, and a
+--               move of a register into itself, checked by doing them.
+-- ============================================================
+
+import common.map
+import common.compose
+import common.target
+import common.builtins
+import middle.lower.mir
+import back.lir.lir
+import back.lir.homes
+import back.gen.select
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- A function of n parameters and s slots, no slot an address.
+fn :: small fn Int Int [LStmt] => LFn
+      small fn n s body =  LFn (Unlaid "small") n s MapEmpty MapEmpty body Nothing [] []
+
+-- Two registers a call changes and one it keeps; two of Reals.
+fn :: few => [RegFile]
+      few =  [RegFile ForWord [7, 6] [3] [0, 1, 2], RegFile ForReal [2, 3] [] [0, 1]]
+
+fn :: home of Int LFn => Maybe Home
+      home of k f =  list at (lfn_homes f) k
+
+fn :: add Int LOperand LOperand => LStmt
+      add k a b =  Set k (Op Add a b)
+
+fn :: asked Int => LStmt
+      asked k =  CallRt 3 [] (Some k)
+
+-- The registers after the moves, each holding at the start its own number.
+fn :: moved by [RegMove] => KeyMap Int Int
+      moved by ms =  ms fold (acc m => key map put acc (rm_to m) (word there acc (rm_from m))) MapEmpty
+
+fn :: word there (KeyMap Int Int) WordFrom => Int
+      word there held from =  from ->
+        | FromReg r => (key map find held r) ->
+          | Some w => w
+          | Nothing => r
+        | FromElse _ => 0 - 1
+
+-- Whether each register holds what its move asked, once they are done in the order given.
+fn :: moves right [RegMove] => Bool
+      moves right ms =
+        held = moved by (moves ordered 0 ms)
+        list every ms (m => word there held (FromReg (rm_to m)) == word there MapEmpty (rm_from m))
+
+fn :: from to Int Int => RegMove
+      from to a b =  RegMove b (FromReg a)
+
+fn :: main => ()
+      main =
+        s0 = FromSlot 0
+        s1 = FromSlot 1
+        s2 = FromSlot 2
+        s3 = FromSlot 3
+        -- s0 is read after the call three times, s1 once
+        over = homed (few) (small fn 2 5 [asked 2, add 3 s0 s0, add 4 s0 s1, add 4 (FromSlot 4) s2, Return (FromSlot 4)])
+        e1 = check (home of 0 over == Some (InReg ForWord 3)) "a slot read often across a call takes the register a call keeps"
+        e2 = check ((home of 1 over) == (Some (InFrame 0)) and housing faults (few) over == []) "one read once across it lies in the frame: {str join (housing faults (few) over) "; "}"
+        ends = homed (few) (small fn 2 3 [CallRt 3 [s0, s1] (Some 2), Return s2])
+        e3 = check ((home of 0 ends) == (Some (InReg ForWord 7)) and (home of 1 ends) == (Some (InReg ForWord 6)) and (home of 2 ends) == (Some (InReg ForWord 7))) "a slot whose life ends at a call takes a register the call changes, and its result one of them again"
+        summed = homed (few) (small fn 3 5 [Repeat (LLabel 1) [If (Cond IsGe s1 (Imm 9)) [Return s2] [], Set 3 (LoadElem ElemReal (LAddr s0 8) s1 AnyBlock), Set 4 (Scalar SAdd ElemReal s2 s3), Set 2 (Plain (FromSlot 4)), Set 1 (Op Add s1 (Imm 1)), Again (LLabel 1)]])
+        e4 = check ((home of 2 summed) == (Some (InReg ForReal 2)) and (home of 0 summed) == (Some (InReg ForWord 7)) and (home of 1 summed) == (Some (InReg ForWord 6))) "a sum of Reals lies in a register of Reals, the tensor and the index in words"
+        e5 = check (list len (lfn_body summed) == 1 and moves left summed == 0) "the sum is made in place: no move of a slot into another is left"
+        down = homed (few) (small fn 1 2 [Repeat (LLabel 1) [If (Cond IsLe s0 (Imm 0)) [Return s0] [], Set 1 (Op Sub s0 (Imm 1)), Set 0 (Plain s1), Again (LLabel 1)]])
+        e6 = check (moves left down == 0 and list len (lfn_homes down) == 1) "a count down is done in its own slot"
+        kept = homed (few) (small fn 1 2 [Repeat (LLabel 1) [Set 1 (Op Sub s0 (Imm 1)), If (Cond IsLe s1 (Imm 0)) [Return s0] [], Set 0 (Plain s1), Again (LLabel 1)]])
+        e7 = check (moves left kept == 1) "a slot still read once the new value is made keeps its own home"
+        -- three words alive at once and two registers: s2 is read outside the loop alone
+        crowd = homed [RegFile ForWord [7, 6] [] [0, 1, 2]] (small fn 3 3 [Block (LLabel 2) [Repeat (LLabel 1) [If (Cond IsGe s0 s1) [Leave (LLabel 2)] [], Set 0 (Op Add s0 (Imm 1)), Again (LLabel 1)]], Return s2])
+        e8 = check ((home of 2 crowd) == (Some (InFrame 0)) and (home of 0 crowd) != (Some (InFrame 0)) and (home of 1 crowd) != (Some (InFrame 0))) "with a register short, the slot read least goes to the frame"
+        bare = homed [] (small fn 2 3 [add 2 s0 s1, add 2 s2 s0, add 2 s2 s1, Return s2])
+        shared = homed [] (small fn 2 3 [add 2 s0 s1, Return s2])
+        e9 = check (lfn_homes bare == [InFrame 0, InFrame 1, InFrame 2] and lfn_homes shared == [InFrame 0, InFrame 1]) "where no register is offered each slot lies at its number of the frame, and a result takes the word of a slot read there for the last time"
+        clash = (small fn 2 2 [Set 0 (Op Add s0 s1), Return s0]) with lfn_homes = [InReg ForWord 7, InReg ForWord 7]
+        e10 = check (housing faults (few) clash == ["s0 and s1 are alive at once in register 7"]) "two slots alive at once in one register are refused: {str join (housing faults (few) clash) "; "}"
+        across = (small fn 1 2 [asked 1, add 1 s0 s1, Return s1]) with lfn_homes = [InReg ForWord 7, InReg ForWord 6]
+        e11 = check (housing faults (few) across == ["s0 is alive across a call in register 7, which a call changes"]) "a slot across a call in a register the call changes is refused: {str join (housing faults (few) across) "; "}"
+        strange = (small fn 1 1 [Return s0]) with lfn_homes = [InReg ForWord 5]
+        e12 = check (housing faults (few) strange == ["s0 lies in register 5, which the target does not offer"] and housing faults (few) (small fn 1 1 [Return s0]) == ["s0 has no home"]) "a register the target has not, and no home at all, are refused"
+        ring = [from to 7 6, from to 6 2, from to 2 7]
+        e13 = check (moves right ring and list len (moves ordered 0 ring) == 4) "three registers that change places take one move more"
+        e14 = check (moves right [from to 7 6, from to 6 7, from to 8 9, from to 9 8]) "two rings are opened one after the other"
+        e15 = check (moves right [from to 7 6, from to 7 2, from to 6 7, RegMove 1 (FromElse (Imm 5)), from to 8 8] and list len (moves ordered 0 [from to 8 8]) == 0) "a register read by two moves, a number, and a move of a register into itself"
+        -- one register, taken by slot 1, read most, while the others live: number 1 is then a word of the frame, and the register is the last number
+        moved = homed [RegFile ForWord [7] [] [0, 1, 2]] (small fn 1 4 [add 1 s0 (Imm 1), add 2 s1 s1, add 3 s1 s1, add 3 s1 s2, add 3 s1 s0, Return s3])
+        e16 = check (lfn_homes moved == [InFrame 0, InFrame 1, InFrame 2, InReg ForWord 7]) "a slot in a register is numbered after the words of the frame, and leaves its old number to one of them"
+        report (e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
+
+-- The moves of a slot into another left in a function.
+fn :: moves left LFn => Int
+      moves left f =  list len (l sites (lfn_body f) (s => slot move s))
+
+fn :: slot move LStmt => [Bool]
+      slot move s =  s ->
+        | Set _ (Plain (FromSlot _)) => [True]
+        | otherwise => []
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test homes"
+      report n =
+        echo "[FAIL] test homes: {n}"
+        sys exit 1

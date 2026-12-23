@@ -21,7 +21,7 @@ fn :: slow Int => [String]
 fn :: given up (Agent Int [String] ()) Int => Int
       given up ag m =  (receive from timeout (send m to ag) 5) ->
         | Ok xs => list len xs
-        | Err Timeout => 0
+        | Err _ => 0
 
 fn :: main => ()
       main =

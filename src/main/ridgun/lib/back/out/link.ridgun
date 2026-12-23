@@ -99,7 +99,7 @@ fn :: names of [Object] (KeyMap String Int) => Names
 
 fn :: name added Names Int (KeyMap String Int) ObjSymbol => Names
       name added ns o at s =
-        counted = text map put (names_count ns) (osym_name s) ((text map get (names_count ns) (osym_name s) 0) + 1)
+        counted = text map counted (names_count ns) (osym_name s)
         (text map find at (section key o (osym_section s))) ->
           | Some base => Names (text map put (names_table ns) (osym_name s) (base + (osym_offset s))) counted (names_faults ns)
           | Nothing => Names (names_table ns) counted (["object {o} defines '" + (osym_name s) + "' in its section {osym_section s}, which it does not have"] :: (names_faults ns))

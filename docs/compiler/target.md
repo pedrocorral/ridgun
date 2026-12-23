@@ -14,42 +14,45 @@ The one description of each target (ADR-0032 rule 4): its name, its LLVM triple 
 | type `ScalarOn` | 53 | What the operands of a row of the table of scalar operations are: whole numbers of any width, or Reals. |
 | type `LanesHeld` | 58 | How a generator holds the lanes of a group (ASSUMPTIONS A186): LLVM as one value of a vector type, its instructions on all the lanes at once; the encoder and the WebAssembly writer as one word for each lane, each operation on lanes written lane by lane (back/lir/expansion). |
 | `lanes held` | 60 | — |
-| type `ScalarRow` | 67 | A row of the table of scalar operations a generator writes with instructions of its own. |
-| `scalar rows` | 72 | The rows each generator has (06, loops): LLVM every one, on the types of the machine; the encoder and the WebAssembly writer those of Reals, which have no expansion into words. Every other row is written as word operations first, by the one expansion of back/lir/expansion. |
-| `real rows` | 78 | — |
-| `x86 versions` | 84 | The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2), AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has. The levels of x86-64: 2 (SSE: 16 registers of 16 bytes), 3 (AVX2: 16 of 32), 4 (AVX-512: 32 of 64). |
-| `level mask` | 88 | The bit of word 0 that says the code of level k may run. |
-| `variants mask` | 92 | The bit of word 0 that says the variants of `arch` functions may run. |
-| `instruction needs` | 99 | What instructions need of the processor (FR-COMP-034 point 4): that variants may run, and the feature of each with the level that holds it (ASSUMPTIONS A185), the bits of one word joined. The needs of a variant: the middle reads its instructions in M to choose a version of a round, the writer of LLVM in L to choose at start. |
-| `feature masks` | 102 | — |
-| `level masks` | 105 | — |
-| `masks joined` | 109 | — |
-| `bits joined` | 112 | — |
-| `needs within` | 117 | Whether a set of features holds every need: the bits of each in the mask of its word (16 R18). |
-| `mask held` | 120 | — |
-| `level within` | 125 | The widest level a set of features holds (16 R18: the loops of a version are written for it): the versions are in order, the widest last. |
-| `linux x86 layout` | 130 | The LLVM data layout text of Linux x86-64. |
-| `linux x86` | 134 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
-| `x86 rows in flight` | 142 | The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the processor when as many are under way as the cycles an instruction of groups takes (4 at most) times how many it runs at once (2). AES-256 in counter mode, rows in flight 1, 2, 4 and 8, three runs each: 4 096 bytes 2 039-2 124, 1 747-1 906, 1 381-1 395 and 1 271-1 306 ns (OpenSSL 383); 65 536 bytes 33 282-34 088, 28 548-29 093, 21 700-22 326 and 20 184-21 107 ns (OpenSSL 5 911). |
-| `linux x86 encoder` | 146 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
-| `wasm wasi` | 151 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
-| type `TargetName` | 157 | A target as the command line names it: the name it is shown by, its other names, and its row, or none for a target not completed yet. One table for the rows and the refusals. |
-| `names table` | 159 | The table of the names of targets. |
-| `named by` | 163 | The targets a name stands for: one, or none. |
-| `answers to` | 166 | — |
-| `name row` | 169 | — |
-| `shown name` | 172 | — |
-| `row named` | 176 | The row a name stands for, read from the one table of names. |
-| `refusal` | 182 | What the build says of a name no row stands for: a target not completed yet, or no target; the targets built listed from the table. |
-| `built names` | 188 | The names of the targets built, as a refusal lists them, read from the table. |
-| `lacks entry` | 192 | Whether a lack names an entry. |
-| `lack reason` | 196 | Why a target lacks what a lack names. |
-| `code line bits` | 203 | Every function starts at a line of 64 bytes (2 to the 6): the same code lies the same way in the lines wherever the function is, so two functions of one code cost the same. Read by `llc` (`-align-all-functions`) and by the x86 encoder (E410). |
-| type `LoadPart` | 210 | The parts an executable is loaded in, each on pages of its own (FR-COMP-049). The writer of the compiler and the script given to the linker of the system both cut an executable by these rows. |
-| `load parts` | 213 | The parts in the order of their addresses. |
-| `part rights` | 218 | What the pages of a part allow, as the format of the file writes it (1 run, 2 write, 4 read): no part may be both written and run. |
-| `stack rights` | 225 | The rights of the stack: read and written, never run. |
-| `page bytes` | 229 | The bytes of a page, which rights are given to whole. |
+| `RegKind` | 67 | What a register holds: a whole word, or the bits of a Real, which its operations read there. |
+| `RegFile` | 73 | The registers of a kind a generator offers for the slots of a function (07, the home of a slot), by their numbers in its encoder: those a call may change, in the order they are taken, those a call keeps, which a function that uses one saves as it starts and gives back as it ends, and those the generator keeps for itself, which hold a value inside one statement only. |
+| `registers offered` | 79 | The encoder of x86-64: rdi, rsi, r8 to r11, and rbx, r12 to r15, which both rules of a call keep; rax, rcx and rdx are its own (a shift takes its count in rcx, a division its dividend in rdx and rax); xmm2 to xmm15, none kept by a call. A generator whose slots are values of its tools (LLVM), or locals (WebAssembly), offers none. |
+| type `ScalarRow` | 86 | A row of the table of scalar operations a generator writes with instructions of its own. |
+| `scalar rows` | 91 | The rows each generator has (06, loops): LLVM every one, on the types of the machine; the encoder and the WebAssembly writer those of Reals, which have no expansion into words. Every other row is written as word operations first, by the one expansion of back/lir/expansion. |
+| `real rows` | 97 | — |
+| `x86 versions` | 103 | The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2), AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has. The levels of x86-64: 2 (SSE: 16 registers of 16 bytes), 3 (AVX2: 16 of 32), 4 (AVX-512: 32 of 64). |
+| `level mask` | 107 | The bit of word 0 that says the code of level k may run. |
+| `variants mask` | 111 | The bit of word 0 that says the variants of `arch` functions may run. |
+| `instruction needs` | 118 | What instructions need of the processor (FR-COMP-034 point 4): that variants may run, and the feature of each with the level that holds it (ASSUMPTIONS A185), the bits of one word joined. The needs of a variant: the middle reads its instructions in M to choose a version of a round, the writer of LLVM in L to choose at start. |
+| `feature masks` | 121 | — |
+| `level masks` | 124 | — |
+| `masks joined` | 128 | — |
+| `bits joined` | 131 | — |
+| `needs within` | 136 | Whether a set of features holds every need: the bits of each in the mask of its word (16 R18). |
+| `mask held` | 139 | — |
+| `level within` | 144 | The widest level a set of features holds (16 R18: the loops of a version are written for it): the versions are in order, the widest last. |
+| `linux x86 layout` | 149 | The LLVM data layout text of Linux x86-64. |
+| `linux x86` | 153 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
+| `x86 rows in flight` | 161 | The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the processor when as many are under way as the cycles an instruction of groups takes (4 at most) times how many it runs at once (2). AES-256 in counter mode, rows in flight 1, 2, 4 and 8, three runs each: 4 096 bytes 2 039-2 124, 1 747-1 906, 1 381-1 395 and 1 271-1 306 ns (OpenSSL 383); 65 536 bytes 33 282-34 088, 28 548-29 093, 21 700-22 326 and 20 184-21 107 ns (OpenSSL 5 911). |
+| `linux x86 encoder` | 165 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
+| `wasm wasi` | 170 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
+| type `TargetName` | 176 | A target as the command line names it: the name it is shown by, its other names, and its row, or none for a target not completed yet. One table for the rows and the refusals. |
+| `names table` | 178 | The table of the names of targets. |
+| `named by` | 182 | The targets a name stands for: one, or none. |
+| `answers to` | 185 | — |
+| `name row` | 188 | — |
+| `shown name` | 191 | — |
+| `row named` | 195 | The row a name stands for, read from the one table of names. |
+| `refusal` | 201 | What the build says of a name no row stands for: a target not completed yet, or no target; the targets built listed from the table. |
+| `built names` | 207 | The names of the targets built, as a refusal lists them, read from the table. |
+| `lacks entry` | 211 | Whether a lack names an entry. |
+| `lack reason` | 215 | Why a target lacks what a lack names. |
+| `code line bits` | 222 | Every function starts at a line of 64 bytes (2 to the 6): the same code lies the same way in the lines wherever the function is, so two functions of one code cost the same. Read by `llc` (`-align-all-functions`) and by the x86 encoder (E410). |
+| type `LoadPart` | 229 | The parts an executable is loaded in, each on pages of its own (FR-COMP-049). The writer of the compiler and the script given to the linker of the system both cut an executable by these rows. |
+| `load parts` | 232 | The parts in the order of their addresses. |
+| `part rights` | 237 | What the pages of a part allow, as the format of the file writes it (1 run, 2 write, 4 read): no part may be both written and run. |
+| `stack rights` | 244 | The rights of the stack: read and written, never run. |
+| `page bytes` | 248 | The bytes of a page, which rights are given to whole. |
 
 When you change a function, change its row.
 

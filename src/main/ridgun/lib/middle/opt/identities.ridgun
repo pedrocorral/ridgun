@@ -38,11 +38,11 @@ import middle.opt.callgraph
 -- the build knows (`compared`, and an `Apart` of one atom twice) is its truth value, an atom like any.
 type InView = iv_made: KeyMap Int [(MPlace, MRhs)], iv_atom: KeyMap Int [(MPlace, MAtom)], iv_ctor: KeyMap Int [(MPlace, Sym)], iv_part: KeyMap Int [(MPlace, (MPlace, PartShape, Int))], iv_once: KeyMap Int [(Label, ([(MPlace, MType)], MBody))], iv_jumps: KeyMap Int [(Label, Int)], iv_held: KeyMap Int [(MPlace, MType)], iv_changed: Places, iv_joined: Places
 
-fn :: simplified program MProgram (Sym => Int) => MProgram
-      simplified program p arity =  program again p ((fns of p) map (f => (simplify function p arity f)))
+fn :: simplified program MProgram => MProgram
+      simplified program p =  program again p ((fns of p) map (f => (simplify function p f)))
 
-fn :: simplify function MProgram (Sym => Int) MFn => MFn
-      simplify function p arity f =  f until stable (g => g with mfn_body = unused values (known values p arity (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) (lists joined once (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
+fn :: simplify function MProgram MFn => MFn
+      simplify function p f =  f until stable (g => g with mfn_body = unused values (known values p (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) (lists joined once (mfn_body g))) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
 
 -- A parameter of a join or a copy bound to the atom given for it.
 fn :: param let MBody ((MPlace, MType), MAtom) => MBody
@@ -69,10 +69,10 @@ fn :: atom held (KeyMap Int [(MPlace, MType)]) MAtom => Maybe MType
         | Truth _ => Some WordBool
 
 -- The rest with atom a read in place of q when the two are held alike; else q bound to it.
-fn :: atom placed MProgram (Sym => Int) InView MPlace MType MAtom MBody => MBody
-      atom placed p arity iv q t a rest =  (atom held (iv_held iv) a) ->
-        | Some u and holds count u == holds count t => known values p arity (atoms given iv [q] [a]) rest
-        | otherwise => Let q t (Use a) (known values p arity iv rest)
+fn :: atom placed MProgram InView MPlace MType MAtom MBody => MBody
+      atom placed p iv q t a rest =  (atom held (iv_held iv) a) ->
+        | Some u and holds count u == holds count t => known values p (atoms given iv [q] [a]) rest
+        | otherwise => Let q t (Use a) (known values p iv rest)
 
 -- The atom read in place of an atom on this path.
 fn :: atom known InView MAtom => MAtom
@@ -82,17 +82,17 @@ fn :: atom known InView MAtom => MAtom
       atom known _ a =  a
 
 -- One walk from the start of each path: every identity that holds on the path is applied.
-fn :: known values MProgram (Sym => Int) InView MBody => MBody
-      known values p arity iv b =  b ->
-        | Let q t r rest => known let p arity (held given iv [(q, t)]) q t (row over words iv (rhs mapped r (a => atom known iv a))) rest
+fn :: known values MProgram InView MBody => MBody
+      known values p iv b =  b ->
+        | Let q t r rest => known let p (held given iv [(q, t)]) q t (row over words iv (rhs mapped r (a => atom known iv a))) rest
         | Join l ps code rest => (jumps to iv l) ->
-          | 0 => known values p arity iv rest
-          | 1 => known values p arity (iv with iv_once = key map grouped (iv_once iv) (label key l) (l, (ps, code))) rest
-          | otherwise => Join l ps (known values p arity (held given iv ps) code) (known values p arity iv rest)
+          | 0 => known values p iv rest
+          | 1 => known values p (iv with iv_once = key map grouped (iv_once iv) (label key l) (l, (ps, code))) rest
+          | otherwise => Join l ps (known values p (held given iv ps) code) (known values p iv rest)
         | Jump l xs => (opened code iv l) ->
-          | Some (ps, code) => known values p arity iv ((list reverse (zipped ps (xs map (a => atom known iv a)))) fold (inner pa => param let inner pa) code)
+          | Some (ps, code) => known values p iv ((list reverse (zipped ps (xs map (a => atom known iv a)))) fold (inner pa => param let inner pa) code)
           | Nothing => Jump l (xs map (a => atom known iv a))
-        | Switch a cases fallback => known switch p arity iv (atom known iv a) cases fallback
+        | Switch a cases fallback => known switch p iv (atom known iv a) cases fallback
         | Ret a => Ret (atom known iv a)
         | TailCall (Through (Var g) sig) xs => (closure called p iv g sig (xs map (a => atom known iv a))) ->
           | Some (Call c ys) => TailCall c ys
@@ -100,67 +100,67 @@ fn :: known values MProgram (Sym => Int) InView MBody => MBody
         | TailCall c xs => TailCall (callee mapped c (a => atom known iv a)) (xs map (a => atom known iv a))
         | Stop why => Stop why
 
-fn :: known let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
-      known let p arity iv q t r rest =  r ->
-        | Use a => atom placed p arity iv q t a rest
+fn :: known let MProgram InView MPlace MType MRhs MBody => MBody
+      known let p iv q t r rest =  r ->
+        | Use a => atom placed p iv q t a rest
         | PartOf sh k CannotChange (Var x) => (part in view iv sh x k) ->
-          | Some a => atom placed p arity iv q t a rest
-          | Nothing => Let q t r (known values p arity (part noted iv sh q x k) rest)
+          | Some a => atom placed p iv q t a rest
+          | Nothing => Let q t r (known values p (part noted iv sh q x k) rest)
         | Call (Through (Var g) sig) xs => (closure called p iv g sig xs) ->
-          | Some (Call c ys) => last call q t c ys (known values p arity iv rest)
-          | Some call => Let q t call (known values p arity iv rest)
-          | Nothing => Let q t r (known values p arity iv rest)
-        | Make s xs => (rebuilt from iv arity s xs) ->
-          | Some x => atom placed p arity iv q t (Var x) rest
-          | Nothing => Let q t r (known values p arity ((iv with iv_made = put at place (iv_made iv) q r) with iv_ctor = put at place (iv_ctor iv) q s) rest)
+          | Some (Call c ys) => last call q t c ys (known values p iv rest)
+          | Some call => Let q t call (known values p iv rest)
+          | Nothing => Let q t r (known values p iv rest)
+        | Make s xs => (rebuilt from iv s xs) ->
+          | Some x => atom placed p iv q t (Var x) rest
+          | Nothing => Let q t r (known values p ((iv with iv_made = put at place (iv_made iv) q r) with iv_ctor = put at place (iv_ctor iv) q s) rest)
         | MakeTuple xs => (tuple rebuilt iv xs) ->
-          | Some x => atom placed p arity iv q t (Var x) rest
-          | Nothing => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
-        | Closure _ _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
-        | PartOf _ _ _ _ => Let q t r (known values p arity iv rest)
-        | Call c xs => last call q t c xs (known values p arity iv rest)
-        | Prim (RowOp k _) _ and (row list k) != Nothing => list let p arity iv q t (lists written iv k r) rest
-        | Prim (ListGrown e tk) (l:xs) => list let p arity iv q t (list put iv e tk l xs) rest
-        | Prim (ListGrown _ _) [] => Let q t r (known values p arity iv rest)
+          | Some x => atom placed p iv q t (Var x) rest
+          | Nothing => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | Closure _ _ => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | PartOf _ _ _ _ => Let q t r (known values p iv rest)
+        | Call c xs => last call q t c xs (known values p iv rest)
+        | Prim (RowOp k _) _ and (row list k) != Nothing => list let p iv q t (lists written iv k r) rest
+        | Prim (ListGrown e tk) (l:xs) => list let p iv q t (list put iv e tk l xs) rest
+        | Prim (ListGrown _ _) [] => Let q t r (known values p iv rest)
         | Prim (RowOp k _) xs => (folded k xs, region known iv k xs, compared iv k xs) ->
-          | (Some n, _, _) => atom placed p arity iv q t (Num n) rest
-          | (Nothing, Some a, _) => atom placed p arity iv q t a rest
-          | (Nothing, Nothing, Some b) => atom placed p arity iv q t (Truth b) rest
-          | (Nothing, Nothing, Nothing) => Let q t r (known values p arity iv rest)
-        | Prim (RealHeld _) (x:[]) => real let p arity iv q t (block of real iv x) r rest
-        | Prim (RealHeld _) _ => Let q t r (known values p arity iv rest)
-        | Prim (RealRead _) (x:[]) => real let p arity iv q t (real of block iv x) r rest
-        | Prim (RealRead _) _ => Let q t r (known values p arity iv rest)
-        | Prim (FeaturesHeld _) _ => Let q t r (known values p arity iv rest)
-        | Prim Apart (a:b:[]) and (a == b) => atom placed p arity iv q t (Truth False) rest
-        | Prim Apart _ => Let q t r (known values p arity iv rest)
-        | MakeList _ => list let p arity iv q t r rest
-        | SetPart _ _ _ _ => Let q t r (known values p arity iv rest)
-        | TensorRead _ _ _ => Let q t r (known values p arity iv rest)
-        | TensorWrite _ _ _ _ => Let q t r (known values p arity iv rest)
-        | Shape _ _ => Let q t r (known values p arity iv rest)
-        | RegionMade _ _ _ _ _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
-        | Unlowered _ => Let q t r (known values p arity iv rest)
-        | TensorMade _ MadeLanes _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
-        | TensorMade _ _ _ => Let q t r (known values p arity iv rest)
+          | (Some n, _, _) => atom placed p iv q t (Num n) rest
+          | (Nothing, Some a, _) => atom placed p iv q t a rest
+          | (Nothing, Nothing, Some b) => atom placed p iv q t (Truth b) rest
+          | (Nothing, Nothing, Nothing) => Let q t r (known values p iv rest)
+        | Prim (RealHeld _) (x:[]) => real let p iv q t (block of real iv x) r rest
+        | Prim (RealHeld _) _ => Let q t r (known values p iv rest)
+        | Prim (RealRead _) (x:[]) => real let p iv q t (real of block iv x) r rest
+        | Prim (RealRead _) _ => Let q t r (known values p iv rest)
+        | Prim (FeaturesHeld _) _ => Let q t r (known values p iv rest)
+        | Prim Apart (a:b:[]) and (a == b) => atom placed p iv q t (Truth False) rest
+        | Prim Apart _ => Let q t r (known values p iv rest)
+        | MakeList _ => list let p iv q t r rest
+        | SetPart _ _ _ _ => Let q t r (known values p iv rest)
+        | TensorRead _ _ _ => Let q t r (known values p iv rest)
+        | TensorWrite _ _ _ _ => Let q t r (known values p iv rest)
+        | Shape _ _ => Let q t r (known values p iv rest)
+        | RegionMade _ _ _ _ _ => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | Unlowered _ => Let q t r (known values p iv rest)
+        | TensorMade _ MadeLanes _ => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | TensorMade _ _ _ => Let q t r (known values p iv rest)
         | OnLanes LanesRead (x:(Num 0):(Num 1):[]) => (lanes made iv x t) ->
-          | Some v => atom placed p arity iv q t v rest
-          | Nothing => Let q t r (known values p arity iv rest)
-        | OnLanes _ _ => Let q t r (known values p arity iv rest)
-        | Loop _ => Let q t r (known values p arity iv rest)
-        | AtWidth _ _ => Let q t r (known values p arity iv rest)
-        | Inc _ => Let q t r (known values p arity iv rest)
-        | Dec _ => Let q t r (known values p arity iv rest)
-        | Reuse _ _ _ _ => Let q t r (known values p arity iv rest)
-        | Unpack _ _ _ _ _ => Let q t r (known values p arity iv rest)
+          | Some v => atom placed p iv q t v rest
+          | Nothing => Let q t r (known values p iv rest)
+        | OnLanes _ _ => Let q t r (known values p iv rest)
+        | Loop _ => Let q t r (known values p iv rest)
+        | AtWidth _ _ => Let q t r (known values p iv rest)
+        | Inc _ => Let q t r (known values p iv rest)
+        | Dec _ => Let q t r (known values p iv rest)
+        | Reuse _ _ _ _ => Let q t r (known values p iv rest)
+        | Unpack _ _ _ _ _ => Let q t r (known values p iv rest)
 
 -- ── The crossings of a real (03 §7) ──
 -- A real put in a block or read out of one, on a path where the other side of the crossing is in
 -- view: the atom that is it already; else the crossing, in view for those after it.
-fn :: real let MProgram (Sym => Int) InView MPlace MType (Maybe MAtom) MRhs MBody => MBody
-      real let p arity iv q t other r rest =  (other) ->
-        | Some a => atom placed p arity iv q t a rest
-        | Nothing => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
+fn :: real let MProgram InView MPlace MType (Maybe MAtom) MRhs MBody => MBody
+      real let p iv q t other r rest =  (other) ->
+        | Some a => atom placed p iv q t a rest
+        | Nothing => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
 
 -- The real a block holds, when it is known: one written in the source, or put in it in view.
 fn :: real of block InView MAtom => Maybe MAtom
@@ -386,10 +386,10 @@ fn :: takes all MProgram MName Int => Bool
 -- A value built by constructor s from parts 0 to n - 1 of one value, in order, all of them, that is
 -- known on this path to be built by s: that value. A part that can change was read with a holder of
 -- its own, so it is not a part in view and the value is a new one (FR-COMP-037).
-fn :: rebuilt from InView (Sym => Int) Sym [MAtom] => Maybe MPlace
-      rebuilt from iv arity s xs =  (xs) ->
+fn :: rebuilt from InView Sym [MAtom] => Maybe MPlace
+      rebuilt from iv s xs =  (xs) ->
         | ((Var p0):_) => (found at place (iv_part iv) p0) ->
-          | Some (x, _, 0) and all parts of iv x xs 0 and list len xs == arity s and (found at place (iv_ctor iv) x) == Some s => Some x
+          | Some (x, InCtor _ n _, 0) and list len xs == n and all parts of iv x xs 0 and (found at place (iv_ctor iv) x) == Some s => Some x
           | Some _ => Nothing
           | Nothing => Nothing
         | otherwise => Nothing
@@ -498,11 +498,11 @@ fn :: rest of list InView MPlace => Maybe MPlace
         | Some (v, InList, 1) => Some v
         | otherwise => Nothing
 
-fn :: list let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
-      list let p arity iv q t r rest =  r ->
-        | Use a => atom placed p arity iv q t a rest
-        | MakeList _ => Let q t r (known values p arity (iv with iv_made = put at place (iv_made iv) q r) rest)
-        | otherwise => Let q t r (known values p arity iv rest)
+fn :: list let MProgram InView MPlace MType MRhs MBody => MBody
+      list let p iv q t r rest =  r ->
+        | Use a => atom placed p iv q t a rest
+        | MakeList _ => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
+        | otherwise => Let q t r (known values p iv rest)
 
 -- A choice on a value whose constructor is known on this path, among cases that each answer for it, is
 -- its arm; so is a choice on a truth value the build knows among cases that each
@@ -512,15 +512,15 @@ fn :: list let MProgram (Sym => Int) InView MPlace MType MRhs MBody => MBody
 -- out is that way, as is one whose ways are all the same code (`one way`): what it asked is then
 -- read by nothing. Each arm knows the constructor or the truth value it tests, and the rest of a
 -- choice on one truth value knows the other.
-fn :: known switch MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
-      known switch p arity iv a cases fallback =  (ctor in view iv a, a) ->
+fn :: known switch MProgram InView MAtom [MCase] (Maybe MBody) => MBody
+      known switch p iv a cases fallback =  (ctor in view iv a, a) ->
         | (Some s, _) and list every cases (c => (ctor answer s (mcase_test c)) != Nothing) => (case chosen cases fallback s) ->
-          | Some code => known values p arity iv code
-          | Nothing => ways out p arity iv a cases fallback
+          | Some code => known values p iv code
+          | Nothing => ways out p iv a cases fallback
         | (_, Truth b) => (truth chosen cases fallback b) ->
-          | Some code => known values p arity iv code
-          | Nothing => ways out p arity iv a cases fallback
-        | otherwise => ways out p arity iv a cases fallback
+          | Some code => known values p iv code
+          | Nothing => ways out p iv a cases fallback
+        | otherwise => ways out p iv a cases fallback
 
 -- The arm of a choice on truth value b, when every case tests a truth value: the case of b, else
 -- the rest.
@@ -535,7 +535,7 @@ fn :: truth chosen [MCase] (Maybe MBody) Bool => Maybe MBody
 -- What a test answers for a value of constructor s; none for a test that says nothing of it.
 fn :: ctor answer Sym MTest => Maybe Bool
       ctor answer s t =  t ->
-        | OnCtor c _ => Some (c == s)
+        | OnCtor c _ _ => Some (c == s)
         | OnMember k => kind answer s k
         | OnInt _ => Nothing
         | OnReal _ => Nothing
@@ -559,12 +559,12 @@ fn :: kind answer Sym MemberKind => Maybe Bool
         | KindReal => Some False
         | KindUntold => Nothing
 
-fn :: ways out MProgram (Sym => Int) InView MAtom [MCase] (Maybe MBody) => MBody
-      ways out p arity iv a cases fallback =  (list reverse cases, fallback) ->
-        | ((c:firsts), Nothing) and list len firsts == 0 => mcase_body (known case p arity iv a c)
-        | ((c:firsts), Nothing) => one way (Switch a ((list reverse firsts) map (x => known case p arity iv a x)) (Some (mcase_body (known case p arity iv a c))))
-        | ([], Some code) => known values p arity iv code
-        | otherwise => one way (Switch a (cases map (c => known case p arity iv a c)) (other kid (x => known values p arity (rest noted iv a cases) x) fallback))
+fn :: ways out MProgram InView MAtom [MCase] (Maybe MBody) => MBody
+      ways out p iv a cases fallback =  (list reverse cases, fallback) ->
+        | ((c:firsts), Nothing) and list len firsts == 0 => mcase_body (known case p iv a c)
+        | ((c:firsts), Nothing) => one way (Switch a ((list reverse firsts) map (x => known case p iv a x)) (Some (mcase_body (known case p iv a c))))
+        | ([], Some code) => known values p iv code
+        | otherwise => one way (Switch a (cases map (c => known case p iv a c)) (other kid (x => known values p (rest noted iv a cases) x) fallback))
 
 -- A choice whose every way out is the same code is that code; any other body as it is. Two ways that
 -- bind a variable are never the same, as a variable is bound once in a function.
@@ -594,11 +594,11 @@ fn :: case chosen [MCase] (Maybe MBody) Sym => Maybe MBody
         | (ctor answer s t) == Some True => Some code
         | otherwise => case chosen rest fallback s
 
-fn :: known case MProgram (Sym => Int) InView MAtom MCase => MCase
-      known case p arity iv a (MCase t code) =  (a, t) ->
-        | (Var x, OnCtor s _) => MCase t (known values p arity (iv with iv_ctor = put at place (iv_ctor iv) x s) code)
-        | (Var x, OnBool b) => MCase t (known values p arity (truth noted iv x b) code)
-        | otherwise => MCase t (known values p arity iv code)
+fn :: known case MProgram InView MAtom MCase => MCase
+      known case p iv a (MCase t code) =  (a, t) ->
+        | (Var x, OnCtor s _ _) => MCase t (known values p (iv with iv_ctor = put at place (iv_ctor iv) x s) code)
+        | (Var x, OnBool b) => MCase t (known values p (truth noted iv x b) code)
+        | otherwise => MCase t (known values p iv code)
 
 fn :: opened code InView Label => Maybe ([(MPlace, MType)], MBody)
       opened code iv l =  ((key map group (iv_once iv) (label key l)) filter (lc => once label lc == l)) ->

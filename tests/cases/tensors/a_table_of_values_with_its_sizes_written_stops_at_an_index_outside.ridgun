@@ -1,0 +1,24 @@
+-- @tests TS-COMP-031
+-- aspect: result, errors, neighbours
+-- case: an element of a tensor of texts whose type writes its sizes is read at an index known when the program is built and at one known when it runs, and an index outside stops the program
+-- source: FR-COMP-031 points 14 and 15; FR-COMP-047 points 1 and 14
+-- expect-output:
+--   d
+--   b
+--   c
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: named Tensor[String * 2 * 2] Int Int => String
+      named t i j =  t_(i, j)
+
+fn :: main => ()
+      main =
+        t = Tensor[String * 2 * 2] with "a"
+        t_(0, 1) = "b"
+        t_(1, 0) = "c"
+        t_(1, 1) = "d"
+        echo t_(1, 1)
+        echo (named t 0 1)
+        echo (named t 1 0)
+        echo (named t 1 (str to int "2"))

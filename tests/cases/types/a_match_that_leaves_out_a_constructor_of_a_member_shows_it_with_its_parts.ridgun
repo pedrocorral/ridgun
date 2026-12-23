@@ -1,0 +1,15 @@
+-- @tests TS-COMP-045
+-- aspect: errors
+-- case: a match over a union that leaves out a constructor its member declares does not build, and the value no clause takes is shown with as many parts as the constructor has
+-- source: ADR-0040; ADR-0039 rule 5; FINDINGS E707
+-- expect-build-error: Four _ _ _ _
+
+type Middle = Two Int String | Four Int String Real Bool
+type Wide = Middle | Int
+
+fn :: said Wide => String
+      said (Two a b) =  "two {a} {b}"
+      said (Int n) =  "{n}"
+
+fn :: main => ()
+      main =  echo (said 9)

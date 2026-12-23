@@ -652,12 +652,12 @@ fn :: binding subscripts TFn String (Local => String) (TExpr => String) (KeyMap 
 -- another and the result.
 fn :: scoped kids TFn (Local => String) (KeyMap String Type) TExpr => [(TExpr, KeyMap String Type)]
       scoped kids f local scope e =  (tx_is e) ->
-        | TELet p v rest => [(v, scope), (rest, scope of f local (pats locals [p]) scope)]
-        | TELetMut l v rest => [(v, scope), (rest, scope of f local [l] scope)]
+        | TELet p v rest => [(v, scope), (rest, scope named f local v (pats locals [p]) scope)]
+        | TELetMut l v rest => [(v, scope), (rest, scope named f local v [l] scope)]
         | TELambda ps b => [(b, scope of f local (pats locals ps) scope)]
         | TEMatch es arms => (es map (x => (x, scope))) :: (arms fold (acc a => acc :: (scoped arm f local scope a)) [])
         | TEPar binds r =>
-          inner = scope of f local (pats locals (binds map (b => tbind_pat b))) scope
+          inner = binds fold (acc b => scope named f local (tbind_value b) (pats locals [tbind_pat b]) acc) scope
           (binds map (b => (tbind_value b, inner))) :: [(r, inner)]
         | otherwise => (t kids e) map (x => (x, scope))
 
@@ -668,7 +668,28 @@ fn :: scoped arm TFn (Local => String) (KeyMap String Type) TArm => [(TExpr, Key
         ((maybe list (tarm_cond a)) :: [tarm_result a]) map (x => (x, inner))
 
 fn :: scope of TFn (Local => String) [Local] (KeyMap String Type) => KeyMap String Type
-      scope of f local ls scope =  ls fold (acc l => text map put acc (local l) (key map get (tfn_local_types f) (local number l) TError)) scope
+      scope of f local ls scope =  ls fold (acc l => text map put acc (local l) (local type of f (local number l))) scope
+
+-- The locals bound to a value. A name with letters whose value reads elements makes the tensor of the
+-- word before its `_`: `b_ji = a_ij` makes `b` (FR-COMP-031 point 16), so that word names it too. One
+-- whose value reads none is a whole name: `round_keys = Tensor[...]` makes no tensor `round`.
+fn :: scope named TFn (Local => String) TExpr [Local] (KeyMap String Type) => KeyMap String Type
+      scope named f local v ls scope =
+        whole = scope of f local ls scope
+        | made with letters v => ls fold (acc l => stem named f acc (local l) l) whole
+        | otherwise => whole
+
+fn :: made with letters TExpr => Bool
+      made with letters v =  (tx_is v) ->
+        | TEIndexed _ x => (indices read x) != []
+        | otherwise => False
+
+-- The tensor a name with letters makes, under the word before its `_`.
+fn :: stem named TFn (KeyMap String Type) String Local => KeyMap String Type
+      stem named f scope w l =  (subscript parts w) ->
+        | Some (h, (_:_)) => text map put scope h (local type of f (local number l))
+        | Some _ => scope
+        | Nothing => scope
 
 -- The locals the patterns of a list bind, in the order of the walk.
 fn :: pats locals [TPat] => [Local]
@@ -680,10 +701,16 @@ fn :: bound subscripts TFn String (Local => String) (KeyMap String Type) String 
 
 fn :: bound subscript TFn String (KeyMap String Type) String String Local => [Diag]
       bound subscript f holder scope w v l =  (subscript parts w) ->
-        | Some (h, (_:_)) and is tensor type (text map get scope h TError) and is tensor type (key map get (tfn_local_types f) (local number l) TError) => [error at ErrType (local place f l) holder "'{h}' is already a tensor: its elements are written by `=` alone, `{w} = {v}` (FR-COMP-031 point 16)"]
-        | Some (h, (_:_)) and is tensor type (text map get scope h TError) => [error at ErrType (local place f l) holder "'{w} = ...' writes the elements of the tensor '{h}': its value reads elements by the subscripts of the left side; a name of its own has no `_` of a tensor in scope (FR-COMP-031 point 16)"]
+        | Some (h, (_:_)) and names tensor scope h and is tensor type (local type of f (local number l)) => [error at ErrType (local place f l) holder "'{h}' is already a tensor: its elements are written by `=` alone, `{w} = {v}` (FR-COMP-031 point 16)"]
+        | Some (h, (_:_)) and names tensor scope h => [error at ErrType (local place f l) holder "'{w} = ...' writes the elements of the tensor '{h}': its value reads elements by the subscripts of the left side; a name of its own has no `_` of a tensor in scope (FR-COMP-031 point 16)"]
         | Some _ => []
         | Nothing => []
+
+-- Whether a word names a tensor in the scope.
+fn :: names tensor (KeyMap String Type) String => Bool
+      names tensor scope w =  (text map find scope w) ->
+        | Some t => is tensor type t
+        | Nothing => False
 
 -- Where a local is bound; the whole body for one of no place.
 fn :: local place TFn Local => Span

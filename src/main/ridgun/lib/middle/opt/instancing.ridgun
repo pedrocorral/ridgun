@@ -84,14 +84,6 @@ fn :: copies for ReadAs MKind => Bool
       copies for InAskedCall KindLeftOut =  True
       copies for _ _ =  False
 
--- The function of the source a name is a unit of.
-fn :: unit of sym MName => Maybe Sym
-      unit of sym m =  m ->
-        | LambdaIn s _ => Some s
-        | PackedIn s _ => Some s
-        | IdemCode s => Some s
-        | otherwise => Nothing
-
 -- ── The variables a function reads ──
 -- The least set that holds the variables each function reads in its own code, and each variable a
 -- function hands on to one in the set, read the same way: one walk of the names backwards, each

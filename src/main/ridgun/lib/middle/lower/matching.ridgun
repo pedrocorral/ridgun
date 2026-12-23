@@ -189,10 +189,10 @@ fn :: untested Universe HeadsAlike => Bool
 -- told by its constructor among those of every member, a member that stands for its type and several
 -- heads by what tells their values (`kind of heads`).
 fn :: head test Catalog Type matrix.Head => Maybe MTest
-      head test cat t (HeadCtor s _) =  (holds members cat t, key map has (cat_held cat) (sym number s)) ->
+      head test cat t (HeadCtor s n) =  (holds members cat t, (held in member cat (sym number s)) != Nothing) ->
         | (_, True) => Some (OnMember (kind of heads cat [s]))
-        | (True, False) => Some (OnCtor s OfUnion)
-        | (False, False) => Some (OnCtor s OfItsType)
+        | (True, False) => Some (OnCtor s n OfUnion)
+        | (False, False) => Some (OnCtor s n OfItsType)
       head test cat _ (HeadAmong cs) =  Some (OnMember (kind of heads cat (cs map (c => first of pair c))))
       head test _ _ (HeadLit l) =  Some (literal test l)
       head test _ _ HeadCons =  Some (OnEmpty False)
@@ -224,7 +224,7 @@ fn :: element levels Catalog Type => Int
 
 fn :: list levels Catalog Type => Int
       list levels cat t =  t ->
-        | TCon l (x:[]) and l == cat_list cat => 1 + (list levels cat x)
+        | TCon l (x:[]) and (Some l) == (cat_list cat) => 1 + (list levels cat x)
         | otherwise => 0
 
 fn :: literal test Literal => MTest

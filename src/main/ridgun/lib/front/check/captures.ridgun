@@ -399,9 +399,6 @@ fn :: given when [HeldFrom] [HeldFrom] => [HeldFrom]
 fn :: may change Flows [HeldFrom] => Bool
       may change w xs =  list contains xs CapturedHere or (flows_kept w and list contains xs KeptAside)
 
-fn :: local type of TFn Int => Type
-      local type of f l =  key map get (tfn_local_types f) l TError
-
 -- The locals a tree reads and does not bind.
 fn :: free locals TExpr => [Int]
       free locals e =

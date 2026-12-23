@@ -44,8 +44,14 @@ fn :: assembled [CodeItem T] (T => Encoded) => Assembled
         labels = (aw_refs w) filter (r => is label ref (er_to r))
         writes = labels fold (acc r => label written acc (aw_labels w) r) MapEmpty
         unplaced = labels fold (acc r => acc :: (label lost (aw_labels w) r)) []
-        fixed = (with places raw) map (ib => key map get writes (place index ib) (place item ib))
+        fixed = (with places raw) map (ib => byte left writes ib)
         Assembled fixed ((aw_refs w) fold (acc r => acc :: (name ref of r)) []) unplaced
+
+-- A byte of the code as it ends: the one written over it, or itself.
+fn :: byte left (KeyMap Int Int) (Int, Int) => Int
+      byte left writes (i, b) =  (key map find writes i) ->
+        | Some w => w
+        | Nothing => b
 
 fn :: item placed AsmWalk (T => Encoded) (CodeItem T) => AsmWalk
       item placed w encode it =  it ->

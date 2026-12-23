@@ -413,7 +413,7 @@ type CtorOf = OfItsType | OfUnion
 -- tensor of values is Lists, and the runtime counts them down to its elements), or what tells some
 -- values of a union from its others (`MemberKind`, common/repr): those of a member with no
 -- constructor of the program, or of any of several constructors.
-type MTest = OnCtor Sym CtorOf | OnInt Int | OnReal String | OnText String | OnGlyph Int | OnBool Bool | OnEmpty Bool | OnRank Int Int | OnMember MemberKind
+type MTest = OnCtor Sym Int CtorOf | OnInt Int | OnReal String | OnText String | OnGlyph Int | OnBool Bool | OnEmpty Bool | OnRank Int Int | OnMember MemberKind
 
 type MCase = mcase_test: MTest, mcase_body: MBody
 
@@ -1607,8 +1607,8 @@ fn :: going text Bool => String
       going text False =  " whole"
 
 fn :: test text (Sym => String) MTest => String
-      test text name (OnCtor s OfItsType) =  name s
-      test text name (OnCtor s OfUnion) =  "{name s} of a union"
+      test text name (OnCtor s _ OfItsType) =  name s
+      test text name (OnCtor s _ OfUnion) =  "{name s} of a union"
       test text _ (OnInt k) =  int to str k
       test text _ (OnBool True) =  "true"
       test text _ (OnBool False) =  "false"
@@ -2033,6 +2033,16 @@ fn :: joined label (Label, Int) => Label
 -- place of the declaration its function comes from.
 fn :: m faults String (Sym => String) (Sym => Span) MFn [String] => [Diag]
       m faults stage name place f texts =  texts map (t => ice stage (place (name sym (mfn_name f))) "M of '{mname text name (mfn_name f)}': {t}")
+
+-- The function of the source a name is a unit of: a lambda inside it, or the code of an `idem` one. A
+-- unit is written in the variables of that function, so where the function names a unit of its own, a
+-- variable of either is the same variable (16 R17); any other name says its kinds (`ForKinds`).
+fn :: unit of sym MName => Maybe Sym
+      unit of sym m =  m ->
+        | LambdaIn s _ => Some s
+        | PackedIn s _ => Some s
+        | IdemCode s => Some s
+        | otherwise => Nothing
 
 -- The symbol a function is written under: a lambda, a variant, the code of an `idem` function and
 -- a copy are of the symbol of the function they come from.

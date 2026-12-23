@@ -155,8 +155,12 @@ fn :: mark function CallGraph Int Facts => Facts
           Facts (key map put (facts_of t) s (own fold (acc m => joined acc m) (joined start (facts for t (tfn_sym f)))))
         | Nothing => t
 
+-- What is found so far of a function: the settling starts from nothing found, and a table has no entry
+-- for a function of which nothing is.
 fn :: facts for Facts Sym => Marks
-      facts for t (Sym s) =  key map get (facts_of t) s no marks
+      facts for t (Sym s) =  (key map find (facts_of t) s) ->
+        | Some m => m
+        | Nothing => no marks
 
 fn :: joined Marks Marks => Marks
       joined a b =  Marks ((mark_acts a) or (mark_acts b)) ((mark_waits a) or (mark_waits b))

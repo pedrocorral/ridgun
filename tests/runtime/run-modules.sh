@@ -1120,7 +1120,7 @@ new a_type_error_in_an_imported_file_says_that_file_and_place
 mkdir -p lib
 printf 'module :: helper\n\nfn :: twice Int => Int\n      twice n =\n        s = "a"\n        n + s\n' > lib/helper.ridgun
 printf 'import lib/helper\n\nfn :: main => ()\n      main =  echo (twice 2)\n' > main.ridgun
-refuses "lib/helper.ridgun:6:13 in function 'twice': argument 2"
+refuses "lib/helper.ridgun:6:9 in function 'twice': no declaration of this name takes Int, String"
 
 # context: the lines of a file after its imports keep their numbers. Up to 1.1.39 the text of each
 # module was pasted where it was imported, and the loader marked where the file went on
@@ -1356,6 +1356,8 @@ fn :: serve name String => String
       serve name s =  "serving " + (shout s)
 EOF
   printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["kit"]\n' > "$1/build.ridgun"
+  printf 'fn :: project name => String\n      project name =  "kit"\n' > "$1/kitsrc/build.ridgun"
+  [ "${2:-}" != "no project" ] || rm "$1/kitsrc/build.ridgun"
   (cd "$1/kitsrc" && "$ridgunc" build --lib src/main/ridgun/lib/kit.ridgun -o "$1/.stable/deps/kit.ridgunlib" --quiet > "$1/lib.log" 2>&1) || { echo "FAIL  $name: the bundle of kit did not build"; cat "$1/lib.log"; failed=1; }
   cp -r "$1/kitsrc" "$1/.stable/deps/kit"
 }
@@ -1381,6 +1383,14 @@ fn :: main => ()
       main =  echo (kit greet "x") (serve name "y")
 EOF
 runs "hello x! serving y!"
+
+# errors: a package with no `build.ridgun` of its own, built inside the folder of the program, is files of
+# the program: the bundle holds `kitsrc/...` and the folder beside it `.stable/deps/kit/...`, two files at
+# one path (ADR-0030 point 7).
+new a_package_with_no_project_of_its_own_is_said_with_its_two_files
+kit_package "$PWD" "no project"
+printf 'import kit\nimport kit/server/srv\n\nfn :: main => ()\n      main =  echo (kit greet "x") (serve name "y")\n' > main.ridgun
+refuses "names two files, the file 'kitsrc/src/main/ridgun/lib/kit/server/srv.ridgun' of the project 'app'"
 
 # As reported: a module of the program imports the package too.
 new a_module_of_a_package_imported_by_path_beside_a_module_that_imports_the_package_is_read_once
@@ -2034,6 +2044,18 @@ printf 'module :: tones\n\nimport kinds\n\nfn :: tone Shade => Int\n      tone (
 printf 'module :: tones\n\nimport kinds\n\nfn :: tone Shade => Int\n      tone (Dark  n) =  n * 10\n' > tones2.ridgun
 printf 'import kinds\nimport tones1\nimport tones2\n\nfn :: main => ()\n      main =  echo (tone (Light 1)) (tone (Dark 2))\n' > main.ridgun
 runs "2 20"
+
+# context, errors: a build kept for a program (driver/cache) answers only the same build again. Up to
+# 1.1.68.172 the mode was no part of its key, so a program built once was never judged by `--strict`
+# (FINDINGS E698).
+new a_program_built_without_strict_is_judged_with_strict
+printf 'fn :: added Int Int => Int\n      added a b =  (a, b) ->\n        | (0, y) => y\n        | (x, y) => x + y\n\nfn :: main => ()\n      main =  echo (added 1 2)\n' > main.ridgun
+runs "3"
+if XDG_CACHE_HOME=$tmp/cache "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1 && ! XDG_CACHE_HOME=$tmp/cache "$ridgunc" build main.ridgun -o prog --strict --quiet > build.log 2>&1; then
+  echo "ok    $name (strict)"
+else
+  echo "FAIL  $name: the strict build of a program with a strict fault did not stop"; cat build.log; failed=1
+fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"

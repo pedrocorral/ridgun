@@ -126,15 +126,21 @@ type LLabel = LLabel Int
 -- internal error of the stage, so no generator is given one.
 type LStmt = Set Int LExpr | Store LAddr LOperand | StoreElem MElem LAddr LOperand LOperand Reach | StoreLanes LAddr LOperand | CallRt Int [LOperand] (Maybe Int) | CallFn LinkName [LOperand] (Maybe Int) | CallPtr LOperand [LOperand] (Maybe Int) | Block LLabel [LStmt] | Repeat LLabel [LStmt] | If LCond [LStmt] [LStmt] | Leave LLabel | Again LLabel | Return LOperand | TailTo LinkName [LOperand] | TailPtr LOperand [LOperand] | Trap Int | Fault String
 
+-- Where a slot lies while the function runs (07, the home of a slot): a register of the target, by its
+-- kind and its number there, or a word of the frame.
+type Home = InReg RegKind Int | InFrame Int
+
 -- A function: its name, how many parameters it takes (in its first slots), how many slots its
 -- frame has, and its statements.
 -- A function of L: its name, its parameters (the first slots), its slots, the slots of values on the
 -- heap (07 calls them of kind `Ptr`: an address of a block, or a word a tag tells apart; a slot of
--- that kind shares only with another, `slots shared`), the slots that hold the lanes of a group, each with the kind and the number of
+-- that kind shares only with another, back/lir/homes), the slots that hold the lanes of a group, each with the kind and the number of
 -- its lanes (ASSUMPTIONS A186), its statements, and the lanes it gives back when it gives back a
 -- group (an operation, ASSUMPTIONS A189: its parameters of lanes are among `lfn_lanes`), and the words
--- of marks beside its code when it is the code of a function value (`KindsOf`; none for any other).
-type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int), lfn_kinds: [Int]
+-- of marks beside its code when it is the code of a function value (`KindsOf`; none for any other),
+-- and the home of each slot, which the last pass gives for the registers of a generator
+-- (back/lir/homes): none before it.
+type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int), lfn_kinds: [Int], lfn_homes: [Home]
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
 -- word (a number block), the form of a constructor (the entry of the text of its name and its words of
@@ -299,55 +305,6 @@ fn :: result slots (Maybe Int) => [Int]
       result slots r =  r ->
         | Some k => [k]
         | Nothing => []
-
--- A statement with every slot it reads or sets, and those of the statements inside it, moved by
--- `by`.
-fn :: stmt moved (Int => Int) LStmt => LStmt
-      stmt moved by s =  s ->
-        | Set k e => Set (by k) (expr moved by e)
-        | Store a v => Store (addr moved by a) (operand moved by v)
-        | StoreElem el a i v r => StoreElem el (addr moved by a) (operand moved by i) (operand moved by v) r
-        | StoreLanes a v => StoreLanes (addr moved by a) (operand moved by v)
-        | CallRt e xs r => CallRt e (xs map (x => operand moved by x)) (result moved by r)
-        | CallFn l xs r => CallFn l (xs map (x => operand moved by x)) (result moved by r)
-        | CallPtr g xs r => CallPtr (operand moved by g) (xs map (x => operand moved by x)) (result moved by r)
-        | Block l ss => Block l (ss map (x => stmt moved by x))
-        | Repeat l ss => Repeat l (ss map (x => stmt moved by x))
-        | If (Cond c a b) yes no => If (Cond c (operand moved by a) (operand moved by b)) (yes map (x => stmt moved by x)) (no map (x => stmt moved by x))
-        | Leave _ => s
-        | Again _ => s
-        | Return v => Return (operand moved by v)
-        | TailTo l xs => TailTo l (xs map (x => operand moved by x))
-        | TailPtr g xs => TailPtr (operand moved by g) (xs map (x => operand moved by x))
-        | Trap _ => s
-        | Fault _ => s
-
-fn :: expr moved (Int => Int) LExpr => LExpr
-      expr moved by e =  e ->
-        | Plain a => Plain (operand moved by a)
-        | Op o a b => Op o (operand moved by a) (operand moved by b)
-        | Load h a => Load h (addr moved by a)
-        | Compared c a b => Compared c (operand moved by a) (operand moved by b)
-        | LoadElem el a i r => LoadElem el (addr moved by a) (operand moved by i) r
-        | Scalar o el a b => Scalar o el (operand moved by a) (operand moved by b)
-        | RecordHere => RecordHere
-        | KindsOf a w => KindsOf (operand moved by a) w
-        | FrameBlock n => FrameBlock n
-        | OnLanes o xs => OnLanes o (xs map (x => operand moved by x))
-
-fn :: addr moved (Int => Int) LAddr => LAddr
-      addr moved by (LAddr a off) =  LAddr (operand moved by a) off
-
-fn :: operand moved (Int => Int) LOperand => LOperand
-      operand moved by a =  a ->
-        | FromSlot k => FromSlot (by k)
-        | Imm _ => a
-        | AddrOf _ => a
-
-fn :: result moved (Int => Int) (Maybe Int) => Maybe Int
-      result moved by r =  r ->
-        | Some k => Some (by k)
-        | Nothing => Nothing
 
 -- ── The printer ──
 fn :: printed l (Sym => String) (Int => String) LFn => String
@@ -919,7 +876,7 @@ fn :: loops apart LFn => LoopsTaken
       loops apart f =
         seen = stmts seen (LScope f (e => Nothing) [] []) (seen from (params set f)) (lfn_body f)
         body, done = stmts apart f (Taking [] 0 0 (ls_before seen) 0 MapEmpty (loop facts none)) (lfn_body f)
-        LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: body) (lfn_gives f) (lfn_kinds f)) (tk_loops done)
+        LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: body) (lfn_gives f) (lfn_kinds f) (lfn_homes f)) (tk_loops done)
 
 -- The block of words the calls of the loops taken out hand their slots through, in the slot after
 -- those of the function, set at its start: one block for every call, as wide as the widest.
@@ -1103,7 +1060,7 @@ fn :: loop fn LFn Int LoopWays LStmt => LFn
         held = block places ways
         reads = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Set ((place item p) + 1) (Load Changing (LAddr (FromSlot 0) ((place index p) * word bytes))))
         writes = (held filter (p => list contains (hd_out ways) (place item p))) map (p => Store (LAddr (FromSlot 0) ((place index p) * word bytes)) (FromSlot ((place item p) + 1)))
-        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt moved (j => j + 1) s] :: writes :: [Return (Imm unit word)]) Nothing []
+        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt renamed s (j => j + 1)] :: writes :: [Return (Imm unit word)]) Nothing [] []
 
 fn :: holds elements [LStmt] => Bool
       holds elements ss =  list len (l sites ss (s => elem site s)) > 0

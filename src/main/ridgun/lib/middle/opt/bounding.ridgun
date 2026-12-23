@@ -218,9 +218,9 @@ fn :: last joined Fact Fact => Fact
 -- ── The entry ──
 
 -- The entry: the rounds left, asked not below 0 (else the first and the last value of a number would
--- change places), then each fact at the first and the last value of its number, in order; each test
+-- change places) and few enough that no number passes 64 bits on its way (`few rounds asked`), then each fact at the first and the last value of its number, in order; each test
 -- leads on when it holds, and to the checked copy when it does not; past them all, the bounded copy.
--- Places from the free site of the round: four for the count, then sixteen for each fact.
+-- Places from the free site of the round: five for the count, then sixteen for each fact.
 fn :: entry asked MFn Bounds => MFn
       entry asked f bd =
         s = free site f
@@ -228,10 +228,26 @@ fn :: entry asked MFn Bounds => MFn
         fallback = InlinedLabel s (ExitOf 0)
         root = left_place (bd_left bd)
         n = Inlined (s + 1) root
-        asks = (order asked (bd_left bd) root (s + 2) OrderGe (Var n) (Num 0)) :: flat ((with places (bd_facts bd)) map (jx => fact asks bd n root (s + 4 + (16 * (first of pair jx))) (second of pair jx)))
+        asks = (order asked (bd_left bd) root (s + 2) OrderGe (Var n) (Num 0)) :: (few rounds asked bd n root (s + 4)) :: flat ((with places (bd_facts bd)) map (jx => fact asks bd n root (s + 5 + (16 * (first of pair jx))) (second of pair jx)))
         sure = TailCall (Declared (BoundedOf (mfn_name f))) args
         chained = (list reverse asks) fold (acc a => lines body (ask_lines a) (Switch (ask_holds a) [MCase (OnBool True) acc] (Some (Jump fallback [])))) sure
         f with mfn_body = Join fallback [] (TailCall (Declared (CheckedOf (mfn_name f))) args) (lines body (rows counted (bd_left bd) (Inlined s root) (Inlined (s + 3) root) n) chained)
+
+-- The rounds asked few enough that the last value of each number is the one its steps give. A number
+-- goes its pace in each round, and a product of the two past 64 bits may give a last value inside every
+-- size the entry asks while the values between are outside. For a pace up to the step of the counter
+-- the count itself says it: the rounds times that step are the way of the counter, a number. A last
+-- value past 64 bits by its sum alone is no word, so the ask of the word refuses it.
+fn :: few rounds asked Bounds MPlace MPlace Int => [TurnAsk]
+      few rounds asked bd n root s =
+        most = (bd_steps bd) fold (acc qs => higher of acc (pace of (second of pair qs))) 0
+        | most > (left_step (bd_left bd)) => order asked (bd_left bd) root s OrderLe (Var n) (Num ((word bit 62) / most))
+        | otherwise => []
+
+fn :: pace of RowStep => Int
+      pace of s =  s ->
+        | MovesBy _ _ n => n
+        | StaysSame => 0
 
 -- The rounds left into place n (d and e its own): the way from the number to the value it goes to, with
 -- the slack of the comparison (one when it holds at the value itself), in steps of the number, a part

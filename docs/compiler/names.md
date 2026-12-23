@@ -45,19 +45,17 @@ Every phase reads the parts of a name (`module.base`) and writes the key of a mo
 | `written name of`, `written name from` | 140 | The key turned back into the name as written: `__U__` is `_`, `_` is a space. | Moved in 1.1.68.59 from `steps spaced` of ridgunc/main; `struct --part` used `struct swap`, which printed `__U__` as `  U  `. |
 | `encode literal underscores` | 143 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
 | `encode literal underscores loop` | 151 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
-| `str map get` | 157 | Gives the text of a name in an `KeyMap K String`; "" when the name is not there (`key map get`). | One search. |
-| `str map put` | 161 | Puts a name and a text (`key map put first`); an existing name **keeps its old value**. | An existing name costs one search and builds no node. |
-| `chars replaced` | 166 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
-| `chars replaced loop` | 169 | The loop of `chars replaced`; one `acc + character` for each character. |  |
-| `default if empty` | 176 | Gives the second string when the first is `""`. |  |  |
-| `join str tree` | 180 | Texts joined two by two until one is left, so each byte is copied a number of times that grows with the logarithm of the count. | — |
-| `join str pairs` | 185 | Each two texts of a list joined. | — |
-| `split ident words list` | 191 | Cuts a name at each `_`; empty parts are dropped. | Moved from front/meaning/resolve in 1.1.68.65, so that stage 3b reads the words of a row of the registry from here. |
-| `ident words list` | 202 | The words of a name written with `_` between them, the last word first. |  |
-| `line end at` | 207 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
-| `blank trimmed` | 214 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
-| `blank trimmed lead` | 219 | The blanks at the start taken away. |  |
-| `blank trimmed trail` | 225 | The blanks at the end taken away. |  |
-| `is blank byte` | 231 | A space, a tab or a carriage return. |  |
+| `chars replaced` | 159 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
+| `chars replaced loop` | 162 | The loop of `chars replaced`; one `acc + character` for each character. |  |
+| `default if empty` | 169 | Gives the second string when the first is `""`. |  |  |
+| `join str tree` | 173 | Texts joined two by two until one is left, so each byte is copied a number of times that grows with the logarithm of the count. | — |
+| `join str pairs` | 178 | Each two texts of a list joined. | — |
+| `split ident words list` | 184 | Cuts a name at each `_`; empty parts are dropped. | Moved from front/meaning/resolve in 1.1.68.65, so that stage 3b reads the words of a row of the registry from here. |
+| `ident words list` | 195 | The words of a name written with `_` between them, the last word first. |  |
+| `line end at` | 200 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
+| `blank trimmed` | 207 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
+| `blank trimmed lead` | 212 | The blanks at the start taken away. |  |
+| `blank trimmed trail` | 218 | The blanks at the end taken away. |  |
+| `is blank byte` | 224 | A space, a tab or a carriage return. |  |
 
 Functions documented: 49

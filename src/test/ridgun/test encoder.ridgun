@@ -117,7 +117,7 @@ fn :: small offered => String
 fn :: stages checked => Int
       stages checked =
         e1 = shows "10" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "%r42.e = tail call tailcc i64 %q42.e(i64 %v42.e.0, i64 %v42.e.1, i64 %v42.e.2, i64 %v42.e.3, i64 %v42.e.4, i64 %v42.e.5, i64 %v42.e.6, i64 %v42.e.7)" "a call in the last place through a value of seven arguments is tailcc (E341)"
-        e2 = shows "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "    mov r9, [rbp + -152]\n    mov r11, [rbp + -120]\n    lea rsp, [rbp + -8]\n    mov rbp, r11\n    jmp r10" "x86-64 jumps to a value with arguments on the stack (E341, reach of)"
+        e2 = shows "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "    mov r9, [rbp + -136]\n    mov r11, [rbp + -104]\n    lea rsp, [rbp + -8]\n    mov rbp, r11\n    jmp r10" "x86-64 jumps to a value with arguments on the stack (E341, reach of)"
         e3 = clean "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "tail calls through values encoded (E341)"
         e4 = shows "10" (small fielded) "  %r0.0 = load i64, ptr %g0.0, align 8\n" "a word that cannot change is a load with no note (E353)"
         e5 = lacks "10" (small fielded) "invariant.load" "no load says the word never changes (E353)"
@@ -127,7 +127,7 @@ fn :: stages checked => Int
         e9 = lacks "10" (small squares) "..v4() nounwind" "the function around the loop is one (E400)"
         e10 = shows "10" (small offered) "= load i64, ptr addrspace(257) %q" "LLVM reads the record of the calling thread through fs, with no call (16 R15)"
         e11 = lacks "10" (small offered) "rg_nothing_on_offer" "no entry of the runtime is called for `nothing on offer`"
-        e12 = shows "10e" (small offered) "mov rax, fs:[336]" "the encoder reads the record of the calling thread through fs (16 R15)"
+        e12 = shows "10e" (small offered) "mov rsi, fs:[336]" "the encoder reads the record of the calling thread through fs (16 R15)"
         e13 = shows "10" (small product) ".w0..v4(i64 %a0) nounwind" "the nest of a product is taken out with the versions of the processor (loops apart)"
         e14 = lacks "10" (small product) ".w1..v" "the nest is one function of a loop: the inner loop goes with the loop that holds it"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14
@@ -169,10 +169,10 @@ fn :: ins bytes X86Ins => [Int]
 
 fn :: instructions checked => Int
       instructions checked =
-        e1 = assert true ((ins bytes (MovReg (rax) (rcx))) == [0x48, 0x89, 0xC8]) "mov rax, rcx"
-        e2 = assert true ((ins bytes (LoadFrom (rax) (rbp) (0 - 8))) == [0x48, 0x8B, 0x85, 0xF8, 0xFF, 0xFF, 0xFF]) "mov rax, [rbp - 8]"
-        e3 = assert true ((ins bytes (StoreTo (rbp) (0 - 16) (rcx))) == [0x48, 0x89, 0x8D, 0xF0, 0xFF, 0xFF, 0xFF]) "mov [rbp - 16], rcx"
-        e4 = assert true ((ins bytes (MovImm (rax) 5)) == [0x48, 0xC7, 0xC0, 5, 0, 0, 0]) "mov rax, 5"
+        e1 = assert true ((ins bytes (LoadFrom (rax) (InR (rcx)))) == [0x48, 0x8B, 0xC1]) "mov rax, rcx"
+        e2 = assert true ((ins bytes (LoadFrom (rax) (AtWord (rbp) (0 - 8)))) == [0x48, 0x8B, 0x45, 0xF8]) "mov rax, [rbp - 8]"
+        e3 = assert true ((ins bytes (StoreTo (AtWord (rbp) (0 - 16)) (rcx))) == [0x48, 0x89, 0x4D, 0xF0]) "mov [rbp - 16], rcx"
+        e4 = assert true ((ins bytes (MovImm (rax) 5)) == [0x40, 0xB8, 5, 0, 0, 0] and (ins bytes (MovImm (rax) (0 - 1))) == [0x48, 0xC7, 0xC0, 255, 255, 255, 255]) "mov eax, 5, which clears the high half; mov rax, -1"
         e5 = assert true ((ins bytes (PushReg (r11))) == [0x41, 0x53] and (ins bytes (CallReg (r11))) == [0x41, 0xFF, 0xD3]) "push r11, call r11"
         e6 = assert true ((ins bytes Enter) == [0x55, 0x48, 0x89, 0xE5] and (ins bytes Leave) == [0xC9] and (ins bytes (Ret 0)) == [0xC3] and (ins bytes (Ret 8)) == [0xC2, 8, 0]) "the frame and the returns"
         e7 = assert true ((ins bytes Trap) == [0x0F, 0x0B]) "a stop is ud2"
@@ -184,7 +184,14 @@ fn :: instructions checked => Int
         sixteens = [0, 1, 2, 3] map (m => ((call pad TailConv m) + 8 * m) % 16 == 0 and ((call pad CConv m) + 8 * m) % 16 == 0 and (call pad TailConv m) + 8 * m - (taken back TailConv (6 + m)) == 8)
         e9 = assert true (sixteens == [True, True, True, True]) "every call is made at a multiple of 16, and a call by the own rule leaves one word for the caller to take back"
         e10 = assert true ((ins bytes (LoadRecord (rax))) == [0x64, 0x48, 0x8B, 0x04, 0x25, 0x50, 0x01, 0, 0] and (ins bytes (LoadRecord (r11))) == [0x64, 0x4C, 0x8B, 0x1C, 0x25, 0x50, 0x01, 0, 0]) "the record of the calling thread is the word at fs:336, read by one mov with no base (rax, r11)"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+        e11 = assert true ((ins bytes (LoadFrom 3 (AtWord 12 0))) == [0x49, 0x8B, 0x1C, 0x24] and (ins bytes (LoadFrom 0 (AtWord 13 0))) == [0x49, 0x8B, 0x45, 0]) "a base of r12 takes a byte of its own, one of r13 a number after it"
+        e12 = assert true ((ins bytes (LoadFrom 6 (AtPlace 7 9 3 8))) == [0x4A, 0x8B, 0x74, 0xCF, 8] and (ins bytes (LeaFrom 8 (AtPlace 7 6 0 0))) == [0x4C, 0x8D, 0x04, 0x37] and (ins bytes (LoadPart 9 (AtPlace 13 7 1 0) 2 True)) == [0x4D, 0x0F, 0xBF, 0x4C, 0x7D, 0] and (ins bytes (LoadPart 0 (AtPlace 8 9 2 0) 4 False)) == [0x43, 0x8B, 0x04, 0x88]) "an element at a base and an index of its size"
+        e13 = assert true ((ins bytes (StoreImm (AtWord 12 300) 7 2)) == [0x66, 0x41, 0xC7, 0x84, 0x24, 0x2C, 1, 0, 0, 7, 0] and (ins bytes (StoreImm (AtWord 7 0) 1 1)) == [0x40, 0xC6, 0x07, 1]) "a number stored in one or two bytes"
+        e14 = assert true ((ins bytes (AluImm 7 (InR 8) 100)) == [0x49, 0x83, 0xF8, 0x64] and (ins bytes (AluImm 5 (InR 7) 1000)) == [0x48, 0x81, 0xEF, 0xE8, 3, 0, 0] and (ins bytes (AluInto 7 (AtWord (rbp) (0 - 24)) 9)) == [0x4C, 0x39, 0x4D, 0xE8]) "a word compared with a number and a register, a number taken from one"
+        e15 = assert true ((ins bytes (IMulImm 7 (InR 6) 10)) == [0x48, 0x69, 0xFE, 10, 0, 0, 0] and (ins bytes (ShiftImm 4 10 3)) == [0x49, 0xC1, 0xE2, 3] and (ins bytes (IDiv (AtWord (rbp) (0 - 8)))) == [0x48, 0xF7, 0x7D, 0xF8]) "a product by a number, a shift by one, a division by a word of the frame"
+        e16 = assert true ((ins bytes (RealFrom 8 (AtPlace 7 6 3 0))) == [0xF2, 0x44, 0x0F, 0x10, 0x04, 0xF7] and (ins bytes (RealOp 0x58 2 (InR 8))) == [0xF2, 0x41, 0x0F, 0x58, 0xD0] and (ins bytes (RealCompare 12 (InR 3))) == [0x66, 0x44, 0x0F, 0x2E, 0xE3]) "a Real read, added and compared in the high registers"
+        e17 = assert true ((ins bytes (RealOfWord 9 8)) == [0x66, 0x4D, 0x0F, 0x6E, 0xC8] and (ins bytes (WordOfReal 8 9)) == [0x66, 0x4D, 0x0F, 0x7E, 0xC8] and (ins bytes (RealZero 9)) == [0x66, 0x45, 0x0F, 0xEF, 0xC9]) "the bits of a Real moved between the two kinds of registers"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
 
 fn :: labels checked => Int
       labels checked =

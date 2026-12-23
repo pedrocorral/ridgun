@@ -39,7 +39,7 @@ import common.target
 import common.builtins
 import middle.lower.mir
 import back.lir.lir
-import back.lir.expansion
+import back.lir.homes
 import back.runtime.entries
 import back.gen.symbols
 
@@ -122,7 +122,7 @@ type LlFrom = lx_entries: Entries, lx_lanes: KeyMap Int (MElem, Int), lx_cpu: Ma
 -- held in registers of `held` bits.
 fn :: ll function Entries (Maybe Processor) Int LFn => LlFn
       ll function t c held given =
-        f = written for ByLlvm given
+        f = housed ByLlvm given
         made = ll stmts (LlFrom t (lfn_lanes f) c (lfn_gives f) held) (LlMade "start" [] [] 0) (lfn_body f)
         LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) "" (lm_blocks (ll ended made LlStop "end")) (lfn_lanes f) (lfn_gives f) (lfn_kinds f)
 
@@ -1028,7 +1028,9 @@ fn :: set width RTarget (KeyMap String Bool) (KeyMap String Int) LFn => KeyMap S
 -- parts.
 fn :: width of call CallWidths LlCallee => Int
       width of call cw c =  c ->
-        | ByName s => text map get (cw_wide cw) s (cw_part cw)
+        | ByName s => (text map find (cw_wide cw) s) ->
+          | Some w => w
+          | Nothing => cw_part cw
         | ByValue _ => cw_part cw
 
 -- A vector crosses a call the same way in every version of a target only while it is no wider
@@ -1418,11 +1420,9 @@ fn :: width cast MElem MElem => String
 fn :: given text String (MElem, Int) [LlLane] => String
       given text p l xs =
         el = first of pair l
-        keys = (with places xs) map (ix => lane key p ix)
-        seen = given words keys
-        named = (with places xs) fold (acc ix => text map put first acc (lane key p ix) (lane text p (place index ix) (place item ix))) MapEmpty
-        cuts = (with places (gw_words seen)) map (jw => narrowed text el (text map get named (place item jw) "poison") "%t{p}.{place index jw}")
-        (join str tree cuts) + (lanes built p l (keys map (k => "%t{p}.{text map get (gw_at seen) k 0}")))
+        seen = given words ((with places xs) map (ix => (lane key p ix, lane text p (place index ix) (place item ix))))
+        cuts = (with places (gw_words seen)) map (jw => narrowed text el (place item jw) "%t{p}.{place index jw}")
+        (join str tree cuts) + (lanes built p l ((gw_lanes seen) map (j => "%t{p}.{j}")))
 
 -- What a lane given holds, as a text equal for equal words: a slot by its number, a number by its
 -- text, lanes by their place among the operands.
@@ -1440,24 +1440,28 @@ fn :: lane key String (Int, LlLane) => String
 fn :: lanes built String (MElem, Int) [String] => String
       lanes built p l texts =
         el = first of pair l
-        seen = given words texts
+        seen = given words (texts map (t => (t, t)))
         m = piece lanes el
         sum = pieces for (list len (gw_words seen)) m 1
         puts = (int range 0 sum []) map (q => piece put p el m (gw_words seen) q)
         joined = halves joined p (el, m) ((int range 0 sum []) map (q => piece name p q (piece count m (list len (gw_words seen)) q))) 0
-        marks = texts map (t => int to str (text map get (gw_at seen) t 0))
+        marks = (gw_lanes seen) map (j => int to str j)
         (join str tree (puts :: [first of pair joined])) + "  %r{p} = shufflevector {vector type (el, sum * m)} {second of pair joined}, {vector type (el, sum * m)} poison, <{second of pair l} x i32> <i32 " + (str join marks ", i32 ") + ">" + (char from code 10)
 
--- The values of the lanes, each once in the order first met, and the place of each among them.
-type GivenWords = gw_words: [String], gw_at: KeyMap String Int
+-- The values of the lanes, each once in the order first met; for each lane, in order, the place of its
+-- value among them; and that place by the key of the value.
+type GivenWords = gw_words: [String], gw_lanes: [Int], gw_at: KeyMap String Int
 
-fn :: given words [String] => GivenWords
-      given words texts =  texts fold (acc t => word noted acc t) (GivenWords [] MapEmpty)
+-- The values given, one for each lane, each with its key: two lanes of one key hold one value.
+fn :: given words [(String, String)] => GivenWords
+      given words lanes =  lanes fold (acc kt => word noted acc kt) (GivenWords [] [] MapEmpty)
 
-fn :: word noted GivenWords String => GivenWords
-      word noted acc t =
-        | text map has (gw_at acc) t => acc
-        | otherwise => GivenWords ((gw_words acc) :: [t]) (text map put (gw_at acc) t (list len (gw_words acc)))
+fn :: word noted GivenWords (String, String) => GivenWords
+      word noted acc (k, t) =  (text map find (gw_at acc) k) ->
+        | Some j => acc with gw_lanes = (gw_lanes acc) :: [j]
+        | Nothing =>
+          j = list len (gw_words acc)
+          GivenWords ((gw_words acc) :: [t]) ((gw_lanes acc) :: [j]) (text map put (gw_at acc) k j)
 
 -- The lanes of kind el in 16 bytes.
 fn :: piece lanes MElem => Int

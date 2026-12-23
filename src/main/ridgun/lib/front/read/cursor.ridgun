@@ -211,10 +211,10 @@ fn :: take Cursor => Cursor
 -- group of its kind, so the groups left open inside that one close with it, and a closer of no
 -- open group of its kind closes none (FR-COMP-041 point 10, the groups around close as written).
 fn :: groups with token OpenGroups Token => OpenGroups
-      groups with token (OpenGroups os n) t =
-        | is group opener (tok_kind t) => OpenGroups (Opener t os) (n + 1)
-        | is group closer (tok_kind t) and has opener os (tok_kind t) => past opener os (tok_kind t) (n - 1)
-        | otherwise => OpenGroups os n
+      groups with token gs t =  (nest of (tok_kind t)) ->
+        | OpensGroup => OpenGroups (Opener t (og_openers gs)) ((og_count gs) + 1)
+        | ClosesGroup and has opener (og_openers gs) (tok_kind t) => past opener (og_openers gs) (tok_kind t) ((og_count gs) - 1)
+        | otherwise => gs
 
 fn :: has opener Openers TokKind => Bool
       has opener NoOpener _ =  False

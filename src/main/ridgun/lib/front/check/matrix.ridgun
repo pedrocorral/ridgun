@@ -37,10 +37,14 @@ type Head = HeadCtor Sym Int | HeadTuple Int | HeadCons | HeadEmpty | HeadLit Li
 -- variable of the signature) that only a row of names covers.
 type Universe = Closed [Head] | Open
 
--- What the matrix knows of the types of the program: the variants each type declares (last first), the number
--- of parts of each, the members of a union with the type each holds, the type of lists, and the types
+-- What a constructor is: a member of a union, with the type it holds, or a constructor with its number of
+-- parts.
+type CtorIs = CtorHolds Type | CtorParts Int
+
+-- What the matrix knows of the types of the program: the constructors each type declares (last first),
+-- each with what it is; the same by the number of the constructor; the type of lists; and the types
 -- whose values one test tells whole, each with what tells it.
-type Catalog = cat_variants: KeyMap Int [Int], cat_arity: KeyMap Int Int, cat_held: KeyMap Int Type, cat_list: Sym, cat_told: KeyMap Int MemberKind
+type Catalog = cat_variants: KeyMap Int [(Int, CtorIs)], cat_ctors: KeyMap Int CtorIs, cat_list: Maybe Sym, cat_told: KeyMap Int MemberKind
 
 -- The rows by the head of their first column: for each head the rows that have it, each with its
 -- place, the last first; the rows of a name with theirs, in their order; the heads in the order of
@@ -57,8 +61,9 @@ type Witness = WitAny | WitCtor Sym [Witness] | WitTuple [Witness] | WitCons Wit
 -- has, and not through which member it came. The heads of a union are the constructors it declares
 -- and those of the types its members reach, each once through however many members, and one member
 -- for each type reached that one test tells whole. The heads of any other type are its constructors.
--- The constructors met so far with their numbers of parts, the last first, and the types they were read of: a type is read once, so a
--- union that holds itself ends, and a cause two members reach is one head.
+-- The constructors met so far with their numbers of parts, the last first, and the types they were
+-- read of: a type is read once, so a union that holds itself ends, and a cause two members reach is
+-- one head.
 type HeadsMet = hmt_heads: [(Sym, Int)], hmt_types: KeyMap Int Bool
 
 fn :: leaves Catalog Int => [(Sym, Int)]
@@ -69,13 +74,29 @@ fn :: ctors met Catalog HeadsMet Int => HeadsMet
         | key map has (hmt_types m) u => m
         | otherwise => (list reverse (key map group (cat_variants cat) u)) fold (acc v => variant met cat acc v) (m with hmt_types = key map put (hmt_types m) u True)
 
-fn :: variant met Catalog HeadsMet Int => HeadsMet
-      variant met cat m v =  (key map find (cat_held cat) v) ->
-        | Some (TCon (Sym h) _) and opens in union cat h => ctors met cat m h
-        | Some (TCon (Sym h) _) and key map has (hmt_types m) h => m
-        | Some (TCon (Sym h) _) => HeadsMet ([(Sym v, 1)] :: (hmt_heads m)) (key map put (hmt_types m) h True)
-        | Some _ => m with hmt_heads = [(Sym v, 1)] :: (hmt_heads m)
-        | Nothing => m with hmt_heads = [(Sym v, key map get (cat_arity cat) v 0)] :: (hmt_heads m)
+fn :: variant met Catalog HeadsMet (Int, CtorIs) => HeadsMet
+      variant met cat m (v, what) =  what ->
+        | CtorHolds (TCon (Sym h) _) and opens in union cat h => ctors met cat m h
+        | CtorHolds (TCon (Sym h) _) and key map has (hmt_types m) h => m
+        | CtorHolds (TCon (Sym h) _) => HeadsMet ([(Sym v, 1)] :: (hmt_heads m)) (key map put (hmt_types m) h True)
+        | CtorHolds _ => m with hmt_heads = [(Sym v, 1)] :: (hmt_heads m)
+        | CtorParts n => m with hmt_heads = [(Sym v, n)] :: (hmt_heads m)
+
+-- The type a constructor holds, when it is a member of a union.
+fn :: held in member Catalog Int => Maybe Type
+      held in member cat k =  (key map find (cat_ctors cat) k) ->
+        | Some (CtorHolds t) => Some t
+        | Some (CtorParts _) => Nothing
+        | Nothing => Nothing
+
+fn :: holds value CtorIs => Bool
+      holds value (CtorHolds _) =  True
+      holds value (CtorParts _) =  False
+
+-- The parts of a block of a constructor; the one value a member holds is its one part.
+fn :: ctor width CtorIs => Int
+      ctor width (CtorHolds _) =  1
+      ctor width (CtorParts n) =  n
 
 -- Whether a union reads a type by its constructors: it has some, and no one test tells it whole.
 fn :: opens in union Catalog Int => Bool
@@ -83,7 +104,7 @@ fn :: opens in union Catalog Int => Bool
 
 fn :: holds members Catalog Type => Bool
       holds members cat t =  t ->
-        | TCon (Sym u) _ => list any (key map group (cat_variants cat) u) (v => key map has (cat_held cat) v)
+        | TCon (Sym u) _ => list any (key map group (cat_variants cat) u) (c => holds value (second of pair c))
         | TFun _ _ => False
         | TTuple _ => False
         | TTensor _ _ _ => False
@@ -122,7 +143,7 @@ fn :: seated among Catalog Type [(Sym, Int)] TPat => TPat
       seated among cat ty hs (TPat at _ k) =  k ->
         | TPAs l q => TPat at ty (TPAs l (seated among cat ty hs q))
         | TPAmong m cs q => TPat at ty (TPAmong m (cs map (c => seat of ctor cat hs c)) q)
-        | TPCtor c is ps => (key map find (cat_held cat) (sym number c), ps) ->
+        | TPCtor c is ps => (held in member cat (sym number c), ps) ->
           | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h and (head of q) == Nothing => TPat at ty (TPAmong c ((leaves cat h) map (x => seat of ctor cat hs x)) q)
           | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h => seated among cat ty hs q
           | (Some _, _) => TPat at ty (TPCtor (first of pair (seat of ctor cat hs (c, 1))) is ps)
@@ -133,24 +154,24 @@ fn :: seated among Catalog Type [(Sym, Int)] TPat => TPat
 
 -- The head that stands in hs for a constructor: itself, or, for a member, the one of the same type.
 fn :: seat of ctor Catalog [(Sym, Int)] (Sym, Int) => Sym Int
-      seat of ctor cat hs (c, n) =  (key map find (cat_held cat) (sym number c)) ->
-        | Some t => (hs filter (x => key map find (cat_held cat) (sym number (first of pair x)) == Some t)) ->
+      seat of ctor cat hs (c, n) =  (held in member cat (sym number c)) ->
+        | Some t => (hs filter (x => held in member cat (sym number (first of pair x)) == Some t)) ->
           | (x:_) => x
           | [] => (c, n)
         | Nothing => (c, n)
 
 -- A head that is a member of the type of constructor c, a type one test tells whole, with that type.
 fn :: member with Catalog Sym (Sym, Int) => [(Sym, Type)]
-      member with cat c (m, _) =  (key map find (cat_held cat) (sym number m)) ->
-        | Some (TCon (Sym h) hs) and key map has (cat_told cat) h and list contains (key map group (cat_variants cat) h) (sym number c) => [(m, TCon (Sym h) hs)]
+      member with cat c (m, _) =  (held in member cat (sym number m)) ->
+        | Some (TCon (Sym h) hs) and key map has (cat_told cat) h and list any (key map group (cat_variants cat) h) (x => first of pair x == sym number c) => [(m, TCon (Sym h) hs)]
         | Some _ => []
         | Nothing => []
 
 -- What tells a value of any of these heads from the other values of its union.
 fn :: kind of heads Catalog [Sym] => MemberKind
       kind of heads cat cs =
-        own = cs filter (c => not (key map has (cat_held cat) (sym number c)))
-        held = (flat (cs map (c => maybe list (key map find (cat_held cat) (sym number c))))) map (t => kind of type cat t)
+        own = cs filter (c => (held in member cat (sym number c)) == Nothing)
+        held = (flat (cs map (c => maybe list (held in member cat (sym number c))))) map (t => kind of type cat t)
         (own, held) ->
           | (_, []) => KindCtors own
           | ([], (k:[])) => k
@@ -371,7 +392,7 @@ fn :: first head Row => Maybe Head
 -- ── The values of a type ──
 fn :: universe Catalog Type => Universe
       universe cat t =  t ->
-        | TCon l _ and l == (cat_list cat) => Closed [HeadEmpty, HeadCons]
+        | TCon l _ and (Some l) == (cat_list cat) => Closed [HeadEmpty, HeadCons]
         | TCon (Sym u) _ => (leaves cat u) ->
           | [] => Open
           | cs => Closed (heads among cs)
@@ -480,7 +501,7 @@ fn :: witness of head Head [Witness] => Witness
 fn :: witness text Catalog (Sym => String) Witness => String
       witness text cat name w =  w ->
         | WitAny => "_"
-        | WitCtor (Sym m) (inner:[]) and (key map has (cat_held cat) m) => witness text cat name (held witness cat m inner)
+        | WitCtor (Sym m) (inner:[]) and (held in member cat m) != Nothing => witness text cat name (held witness cat m inner)
         | WitCtor c [] => name c
         | WitCtor c ws => "(" + (name c) + " " + (str join (ws map (x => witness text cat name x)) " ") + ")"
         | WitTuple ws => "(" + (str join (ws map (x => witness text cat name x)) ", ") + ")"
@@ -495,7 +516,7 @@ fn :: tail text Catalog (Sym => String) Witness => String
 
 -- What a member holds, when any value of it is missing: the first constructor of its type.
 fn :: held witness Catalog Int Witness => Witness
-      held witness cat m WitAny =  (key map find (cat_held cat) m) ->
+      held witness cat m WitAny =  (held in member cat m) ->
         | Some (TCon (Sym h) _) => (leaves cat h) ->
           | ((c, n):_) => witness of head (HeadCtor c n) ((int range 0 n []) map (_ => WitAny))
           | [] => WitAny

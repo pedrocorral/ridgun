@@ -140,7 +140,10 @@ fn :: word from String Int Int => String
 -- each member of a union holds, the type of lists, and what tells whole the values of a type the
 -- registry holds as a word or a block of its own.
 fn :: catalog of Rows Signed => Catalog
-      catalog of r sd =  Catalog (variants by type r sd) (arities of sd) (held by member sd) (maybe sym (list type of r)) (kinds of types r)
+      catalog of r sd =
+        named = variants by type r sd
+        byctor = (key map pairs named) fold (acc tv => (second of pair tv) fold (inner c => key map put inner (first of pair c) (second of pair c)) acc) MapEmpty
+        Catalog named byctor (list type of r) (kinds of types r)
 
 fn :: kinds of types Rows => KeyMap Int MemberKind
       kinds of types r =  [("Int", KindInt), ("Char", KindChar), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => type told acc (type of word r (first of pair wk)) (second of pair wk)) MapEmpty
@@ -149,41 +152,22 @@ fn :: type told (KeyMap Int MemberKind) (Maybe Sym) MemberKind => KeyMap Int Mem
       type told acc (Some s) k =  key map put acc (sym number s) k
       type told acc Nothing _ =  acc
 
--- The type of lists, for the catalog; a table without it is refused as an internal error by
--- `known of`, before any program is read with it.
-fn :: maybe sym (Maybe Sym) => Sym
-      maybe sym (Some s) =  s
-      maybe sym Nothing =  Sym 0
+-- The constructors of each type, in the order of their rows, each with what its signature says it is: an
+-- `expand type` names its type, and the owner stage 3d found is the one that holds. A constructor with
+-- no signature was said in stage 3d, and the program is refused.
+fn :: variants by type Rows Signed => KeyMap Int [(Int, CtorIs)]
+      variants by type r sd =  (key map pairs (signed_owners sd)) fold (acc kt => variant of type r sd acc kt) MapEmpty
 
--- The constructors of each type, in the order of their rows: an `expand type` names its type, and the
--- owner stage 3d found is the one that holds.
-fn :: variants by type Rows Signed => KeyMap Int [Int]
-      variants by type r sd =  (key map pairs (signed_owners sd)) fold (acc kt => variant of type r acc kt) MapEmpty
+fn :: variant of type Rows Signed (KeyMap Int [(Int, CtorIs)]) (Int, Int) => KeyMap Int [(Int, CtorIs)]
+      variant of type r sd acc (k, t) =  (decl at r (Sym k), key map find (signed_rows sd) k) ->
+        | (Some d, Some g) and (decl_kind d) == IsCtor and not (refused expansion r (k, t)) => key map grouped acc t (k, ctor told sd k (sig_params (sign_sig g)))
+        | otherwise => acc
 
-fn :: variant of type Rows (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int]
-      variant of type r acc (k, t) =  (decl at r (Sym k)) ->
-        | Some d and (decl_kind d) == IsCtor and not (refused expansion r (k, t)) => key map grouped acc t k
-        | Some _ => acc
-        | Nothing => acc
-
-fn :: arities of Signed => KeyMap Int Int
-      arities of sd =  (key map pairs (signed_rows sd)) fold (acc kg => key map put acc (key of sign kg) (list len (sig_params (sign_sig (sign of kg))))) MapEmpty
-
-fn :: key of sign (Int, Signature) => Int
-      key of sign (k, _) =  k
-
-fn :: sign of (Int, Signature) => Signature
-      sign of (_, g) =  g
-
-fn :: held by member Signed => KeyMap Int Type
-      held by member sd =  (key map pairs (signed_members sd)) fold (acc kb => member held sd acc kb) MapEmpty
-
-fn :: member held Signed (KeyMap Int Type) (Int, Bool) => KeyMap Int Type
-      member held sd acc (k, _) =  (key map find (signed_rows sd) k) ->
-        | Some g => (sig_params (sign_sig g)) ->
-          | (t:_) => key map put acc k t
-          | [] => acc
-        | Nothing => acc
+-- A constructor by its parts: a member of a union has one, the value it holds.
+fn :: ctor told Signed Int [Type] => CtorIs
+      ctor told sd k ts =  (key map has (signed_members sd) k, ts) ->
+        | (True, (t:[])) => CtorHolds t
+        | (_, _) => CtorParts (list len ts)
 
 -- The letters written for the variables of the function's signature, by number, for what is said.
 fn :: letters Known NFn => KeyMap Int String
@@ -411,8 +395,8 @@ fn :: ctor follows Signed (KeyMap Int [Bool]) (Int, Int) => KeyMap Int [Bool]
         | Some sgn =>
           g = sign_sig sgn
           n = params of made (sig_result g)
-          before = key map get acc t ((int list 0 n []) map (_ => True))
-          key map put acc t ((int list 0 n []) map (j => (list nth or before j True) and not (list any (sig_params g) (x => in function j x False))))
+          own = (int list 0 n []) map (j => not (list any (sig_params g) (x => in function j x False)))
+          key map union acc (key map put MapEmpty t own) (xs ys => (zipped xs ys) map (xy => (first of pair xy) and (second of pair xy)))
         | Nothing => acc
 
 fn :: params of made Type => Int

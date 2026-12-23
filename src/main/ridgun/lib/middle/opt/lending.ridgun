@@ -35,11 +35,11 @@ type Alive = al_named: Ahead, al_held: Ahead
 -- after is named so, which no mode changes; then, by the modes, the calls given a value their own
 -- caller keeps, one code for each function and set of places a run reaches. It ends: the sets of the
 -- parameters of a function are finite.
-fn :: calls lent MProgram (Sym => Int) => MProgram
-      calls lent p arity =
+fn :: calls lent MProgram => MProgram
+      calls lent p =
         whole = wholly kept p
         named = program again p ((fns of p) map (f => (alive named p whole f)))
-        env = LendEnv named (modes of named (f => rooms of arity f)) whole
+        env = LendEnv named (modes of named (f => rooms of f)) whole
         program by names named (m => lent code env m)
 
 -- The code of a name: that of its function, each call in it named for what the parameters lent say.
@@ -82,7 +82,7 @@ fn :: is lent VarFacts [Bool] MAtom => Bool
 -- whoever calls, and an operation with variants is one table of codes the run chooses from, all taking
 -- their parameters one way.
 fn :: may lend MProgram KeptWhole MName Int => Bool
-      may lend p whole g j =  (list len (processor variants p g) == 0) and not (is kept whole p whole g j)
+      may lend p whole g j =  (list len (processor variants p g) == 0) and not (is kept whole whole g j)
 
 -- ── The values read after a call ──
 -- One walk from the end of each path, as that of the holders (middle/opt/counts, `counted body`): a

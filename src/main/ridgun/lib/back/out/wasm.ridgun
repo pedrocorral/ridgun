@@ -348,30 +348,27 @@ fn :: data placed from [LinkData] Int (KeyMap String Int) => KeyMap String Int
 fn :: data size LinkData => Int
       data size d =  8 * (list len (ld_words d)) + (str len (ld_bytes d))
 
--- The bytes of the data from an address, each word given its value.
-fn :: data bytes [LinkData] Int WasmNames [[Int]] => [Int]
-      data bytes [] _ _ acc =  list concat (list reverse acc)
-      data bytes (d:rest) pos wn acc =
+-- Where a run of data placed from an address ends.
+fn :: data end [LinkData] Int => Int
+      data end ds from =  ds fold (at d => (aligned up at 8) + (data size d)) from
+
+-- The bytes of the data from an address, each word given its value, and every symbol a word names that
+-- the module does not have.
+fn :: data bytes [LinkData] Int WasmNames [[Int]] [String] => [Int] [String]
+      data bytes [] _ _ acc lost =  (list concat (list reverse acc), lost)
+      data bytes (d:rest) pos wn acc lost =
         here = aligned up pos 8
         gap = (int range pos here []) map (_ => 0)
-        words = (ld_words d) fold (inner w => inner :: (little bytes (word value wn w) 8)) []
+        words, missing = (ld_words d) fold (got w => word resolved wn got w) ([], lost)
         chars = (int range 0 (str len (ld_bytes d)) []) map (i => str char at (ld_bytes d) i)
-        data bytes rest (here + (data size d)) wn ([chars, words, gap] :: acc)
+        data bytes rest (here + (data size d)) wn ([chars, words, gap] :: acc) missing
 
-fn :: word value WasmNames LinkWord => Int
-      word value wn w =  w ->
-        | WordIs n => n
-        | WordAt s off => (text map get (wn_table wn) s (text map get (wn_data wn) s 0)) + off
-
--- Every symbol a word of the data names that the module does not have.
-fn :: data missing WasmNames [LinkData] => [String]
-      data missing wn ds =  ds fold (acc d => acc :: ((ld_words d) fold (inner w => inner :: (word missing wn w)) [])) []
-
-fn :: word missing WasmNames LinkWord => [String]
-      word missing wn w =  w ->
-        | WordIs _ => []
-        | WordAt s _ and not (text map has (wn_table wn) s) and not (text map has (wn_data wn) s) => ["the data names " + s + ", which the module does not have"]
-        | WordAt _ _ => []
+fn :: word resolved WasmNames ([Int], [String]) LinkWord => [Int] [String]
+      word resolved wn (bs, lost) w =  w ->
+        | WordIs n => (bs :: (little bytes n 8), lost)
+        | WordAt s off => (symbol value wn s) ->
+          | Some at => (bs :: (little bytes (at + off) 8), lost)
+          | Nothing => (bs, lost :: ["the data names " + s + ", which the module does not have"])
 
 -- The type of a function of n words: n i64, one i64.
 fn :: fn type Int => [Int]
@@ -413,17 +410,19 @@ fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int I
         offered = (key map pairs (wr_exports wr)) fold (acc ne => runtime fn added acc ne) own
         slots = (with places syms) fold (acc ks => text map put acc (place item ks) (lowest + (place index ks))) MapEmpty
         row = fs fold (acc f => wider of acc (list len (lfn_kinds f))) 0
-        pooled = (pool data ws) :: [marks rows row fs]
+        shared = pool data ws
+        pooled = shared :: [marks rows row fs]
         base = aligned up heap 16
         addrs = text map put (data places pooled base) (sole record) record
+        marksat = aligned up (data end shared base) 8
         most = fs fold (acc f => widest arity acc f) 0
         types = (int range 0 (most + 1) []) fold (acc a => key map put acc a ((wr_types wr) + a)) MapEmpty
-        wn = WasmNames offered slots addrs types stack ((text map get addrs marks name 0) - (8 * (kinds row word lowest row 0))) row
+        wn = WasmNames offered slots addrs types stack (marksat - (8 * (kinds row word lowest row 0))) row
         made = (fs map (f => function code wn t f)) :: [start function wn m]
-        held = data bytes pooled base wn []
+        held, missing = data bytes pooled base wn [] []
         top = aligned up (base + (list len held)) 16
         room = pages for top (lm_least (wr_memory wr))
-        faults = (made fold (acc w => acc :: (fn fault w)) []) :: (data missing wn pooled) :: (table fault wr n) :: (memory fault wr room)
+        faults = (made fold (acc w => acc :: (fn fault w)) []) :: missing :: (table fault wr n) :: (memory fault wr room)
         | list len faults > 0 => WasmFaults faults
         | otherwise => WasmBytes (bytes of module ss wr (Additions most made (fs map (f => lfn_params f)) n lowest ((wr_fns wr) + n - 1) run [data segment base held, data segment from (little bytes top 8), data segment code (little bytes (lowest + n - 1) 8)] room))
 

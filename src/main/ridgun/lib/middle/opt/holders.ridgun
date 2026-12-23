@@ -23,8 +23,8 @@ import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.counts
 
--- The two tables, by the number of each function: whether its results are new, and for each
--- parameter whether every call gives it a value of one holder.
+-- The two tables, by the number of each function: the functions whose results are new, each in the
+-- table, and for each parameter whether every call gives it a value of one holder.
 type SoleEnv = se_program: MProgram, se_modes: Modes, se_fresh: KeyMap Int Bool, se_sole: KeyMap Int [Bool]
 
 -- What one walk of a function finds: the body with each block reuse and each unpacking of a value
@@ -57,7 +57,7 @@ fn :: sole row MProgram (KeyMap Int [MName]) [Bool] Int => [Bool]
         | Nothing => modesrow
 
 fn :: fresh count (KeyMap Int Bool) [Int] => Int
-      fresh count t part =  list len (part filter (k => key map get t k False))
+      fresh count t part =  list len (part filter (k => key map has t k))
 
 fn :: sole count SoleEnv [Int] => Int
       sole count env part =  part fold (acc k => acc + (list len ((key map group (se_sole env) k) filter (o => o)))) 0
@@ -67,7 +67,7 @@ fn :: sole count SoleEnv [Int] => Int
 -- so a function that gives back what it was given gives no new value.
 fn :: fresh table of SoleEnv Int => KeyMap Int Bool
       fresh table of env k =  (fn at (se_program env) k) ->
-        | Some f and not (ss_fresh (sole walked (env with se_sole = MapEmpty) k f)) => key map put (se_fresh env) k False
+        | Some f and not (ss_fresh (sole walked (env with se_sole = MapEmpty) k f)) => key map without (se_fresh env) k
         | Some _ => se_fresh env
         | Nothing => se_fresh env
 
@@ -291,7 +291,7 @@ fn :: loop values place MPlace => Bool
 
 fn :: fresh name SoleEnv MName => Bool
       fresh name env m =  (number of (se_program env) m) ->
-        | Some k => key map get (se_fresh env) k False
+        | Some k => key map has (se_fresh env) k
         | Nothing => False
 
 -- An output the build knows the holders of needs no test (16 R6, R13): a block renewed that has one

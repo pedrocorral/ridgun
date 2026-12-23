@@ -90,10 +90,22 @@ fn :: stop status [Diag] => Int
         | any stops ds => 1
         | otherwise => 0
 
--- The key of the cache of executables: the path and the text of each file read, in the order of
--- reading, a library marked.
-fn :: loaded key [Loaded] => String
-      loaded key files =  str join (files map (l => "-- file " + (loaded_path l) + (lib mark (loaded_lib l)) + "\n" + (loaded_text l) + "\n")) ""
+-- The key of the cache of executables: all a build is made from but the compiler and the target, so two
+-- builds of one key say the same. It is the mode, then for each file read, in the order of reading,
+-- its path, whether it is of a library, the files its imports lead to, and its text. A program whose
+-- files gave an error has no key: the error is not in the files, and an executable kept for them would
+-- hide it.
+fn :: kept key Bool (Out [Loaded]) => Maybe String
+      kept key strict got =
+        | any stops (diags got) => Nothing
+        | otherwise => Some ((mode mark strict) + (str join ((value got) map (l => file key text l)) ""))
+
+fn :: file key text Loaded => String
+      file key text l =  "-- file {loaded_path l}{lib mark (loaded_lib l)}\n-- imports {str join (flat ((loaded_imports l) map (i => maybe list (imported_to i)))) " "}\n{loaded_text l}\n"
+
+fn :: mode mark Bool => String
+      mode mark True =  "-- strict\n"
+      mode mark False =  ""
 
 fn :: lib mark Bool => String
       lib mark True =  " lib"
@@ -118,15 +130,16 @@ fn :: build source BuildOptions Bool RTarget String String String => Int
         got = load sources (disk world) (embedded text) path src
         phase time "load source and imports" t0 timing.now
         t1 = timing.now
-        cached = exe cache path opts (loaded key (value got)) (tg_name tg)
+        cached = exe cache path opts (kept key strict got) (tg_name tg)
         | exe cache copy cached out => 0
         | otherwise => exe cache keep cached out (build loaded opts strict tg out got t1)
 
 -- The file of the cache for this build (driver/cache), or "" when the build keeps none.
-fn :: exe cache path BuildOptions String String => String
-      exe cache path opts raw name =
+fn :: exe cache path BuildOptions (Maybe String) String => String
+      exe cache path _ Nothing _ =  ""
+      exe cache path opts (Some key) name =
         | (exe_dir opts) == "" => ""
-        | otherwise => exe cache name (exe_dir opts) (read file "/proc/self/exe") raw name (list len (missing tools (found tools)) == 0)
+        | otherwise => exe cache name (exe_dir opts) (read file "/proc/self/exe") key name (list len (missing tools (found tools)) == 0)
 
 fn :: build loaded BuildOptions Bool RTarget String (Out [Loaded]) Int => Int
       build loaded opts strict tg out got t0 =

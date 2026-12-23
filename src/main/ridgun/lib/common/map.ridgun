@@ -44,19 +44,6 @@ fn :: ordered find (K K => Bool) (KeyMap K V) K => Maybe V
         | before s k => ordered find before l s
         | otherwise => ordered find before r s
 
--- The value of the key, or `none` when the map does not have it. Only the stages written before
--- 08 use it: each such call is counted by the ratchet "a value for a missing key" and goes when its
--- stage is written again (steps 1 to 4), where the stage says what a missing key means.
--- `has` and `get` walk the tree themselves and build no `Maybe`: written over `find`, the compiler
--- built itself 3.5% slower (FR-COMP-047 point 11), because it still builds a value that is only
--- taken apart (point 5). With point 5 they become `find` and the descent is written once.
-fn :: ordered get (K K => Bool) (KeyMap K V) K V => V
-      ordered get _ MapEmpty _ none =  none
-      ordered get before (MapNode _ k v l r) s none =
-        | s == k => v
-        | before s k => ordered get before l s none
-        | otherwise => ordered get before r s none
-
 -- The entry with the greatest key that is not above `s`, or `Nothing` when every key is above it:
 -- in a map of the starts of ranges, the range that holds `s`. One descent, as `find`.
 fn :: ordered at most (K K => Bool) (KeyMap K V) K => Maybe (K, V)
@@ -71,6 +58,9 @@ fn :: key map below or (Maybe (K, V)) K V => Maybe (K, V)
       key map below or (Some found) _ _ =  Some found
       key map below or Nothing k v =  Some (k, v)
 
+-- Whether the map has the key: the descent of `ordered find` with no `Maybe` made. A search gives its
+-- `Maybe` in a block, for a call of itself is not opened where it stands, and these two are the most
+-- frequent work of the compiler (FR-COMP-047 p11).
 fn :: ordered has (K K => Bool) (KeyMap K V) K => Bool
       ordered has _ MapEmpty _ =  False
       ordered has before (MapNode _ k _ l r) s =
@@ -153,9 +143,6 @@ fn :: key map union (KeyMap Int V) (KeyMap Int V) (V V => V) => KeyMap Int V
 fn :: key map find (KeyMap Int V) Int => Maybe V
       key map find m k =  ordered find (number before) m k
 
-fn :: key map get (KeyMap Int V) Int V => V
-      key map get m k none =  ordered get (number before) m k none
-
 fn :: key map at most (KeyMap Int V) Int => Maybe (Int, V)
       key map at most m k =  ordered at most (number before) m k
 
@@ -183,6 +170,17 @@ fn :: key map grouped (KeyMap Int [V]) Int V => KeyMap Int [V]
 fn :: key map group (KeyMap Int [V]) Int => [V]
       key map group m k =  ordered group (number before) m k
 
+-- The table a key leads to in a table of tables: the empty one when nothing was put under the key,
+-- which is what a key with no entry means there, as in a table of groups.
+fn :: key map table (KeyMap Int (KeyMap Int V)) Int => KeyMap Int V
+      key map table m k =  (key map find m k) ->
+        | Some t => t
+        | Nothing => MapEmpty
+
+-- A table of tables with a value put at key j of the table key k leads to.
+fn :: key map put under (KeyMap Int (KeyMap Int V)) Int Int V => KeyMap Int (KeyMap Int V)
+      key map put under m k j v =  key map put m k (key map put (key map table m k) j v)
+
 -- The count of a key in a table of counts: the times it was counted, none when it never was. A
 -- table of counts holds 0 for every key it has no entry of, so a key with no entry is no made-up
 -- value (01 §9) and the reader names no value for it.
@@ -193,15 +191,16 @@ fn :: key map count (KeyMap Int Int) Int => Int
 
 -- The table of counts with key k counted once more.
 fn :: key map counted (KeyMap Int Int) Int => KeyMap Int Int
-      key map counted m k =  key map put m k ((key map count m k) + 1)
+      key map counted m k =  key map counted by m k 1
+
+-- The same with its count raised by `more`.
+fn :: key map counted by (KeyMap Int Int) Int Int => KeyMap Int Int
+      key map counted by m k more =  key map put m k ((key map count m k) + more)
 
 -- ── A table by text ─────────────────────────────────────────────────
 
 fn :: text map find (KeyMap String V) String => Maybe V
       text map find m k =  ordered find (text before) m k
-
-fn :: text map get (KeyMap String V) String V => V
-      text map get m k none =  ordered get (text before) m k none
 
 fn :: text map at most (KeyMap String V) String => Maybe (String, V)
       text map at most m k =  ordered at most (text before) m k
@@ -211,6 +210,12 @@ fn :: text map has (KeyMap String V) String => Bool
 
 fn :: text map put (KeyMap String V) String V => KeyMap String V
       text map put m k v =  ordered with (text before) m k v
+
+-- The table of counts with key k counted once more (`key map counted`).
+fn :: text map counted (KeyMap String Int) String => KeyMap String Int
+      text map counted m k =  (text map find m k) ->
+        | Some n => text map put m k (n + 1)
+        | Nothing => text map put m k 1
 
 fn :: text map put first (KeyMap String V) String V => KeyMap String V
       text map put first m k v =  ordered first (text before) m k v
@@ -317,3 +322,40 @@ fn :: key map pairs (KeyMap K V) => [(K, V)]
 fn :: key map pairs onto (KeyMap K V) [(K, V)] => [(K, V)]
       key map pairs onto MapEmpty acc =  acc
       key map pairs onto (MapNode _ k v l r) acc =  key map pairs onto l ([(k, v)] :: (key map pairs onto r acc))
+
+-- ── Items in the order they were met ──
+-- Each item once, the last met first, and by the number it is found by, its place in the order they
+-- were met. An item is met again, and its place found, in the steps of a search of the map.
+type MetItems A = plc_met: [A], plc_at: KeyMap Int [(A, Int)], plc_count: Int
+
+fn :: none placed => MetItems A
+      none placed =  MetItems [] MapEmpty 0
+
+fn :: placed count (MetItems A) => Int
+      placed count p =  plc_count p
+
+fn :: placed items (MetItems A) => [A]
+      placed items p =  list reverse (plc_met p)
+
+-- Item x, found by number k: put last, unless it was met before.
+fn :: placed put (MetItems A) Int A => MetItems A
+      placed put p k x =
+        | (place met p k x) < (plc_count p) => p
+        | otherwise => MetItems ([x] :: (plc_met p)) (key map grouped (plc_at p) k (x, plc_count p)) ((plc_count p) + 1)
+
+-- The place of item x, found by number k; that of one not met is the count of those met.
+fn :: place met (MetItems A) Int A => Int
+      place met p k x =  place among (key map group (plc_at p) k) x (plc_count p)
+
+-- The place of the item found by number k, where a number names one item; the count of those met when
+-- it names none.
+fn :: place of number (MetItems A) Int => Int
+      place of number p k =  (key map group (plc_at p) k) ->
+        | ((_, i):_) => i
+        | [] => plc_count p
+
+fn :: place among [(A, Int)] A Int => Int
+      place among [] _ none =  none
+      place among ((y, i):rest) x none =
+        | y == x => i
+        | otherwise => place among rest x none

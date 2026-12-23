@@ -699,7 +699,7 @@ fn :: v1 marked [HeldOpen] HeldLink => [HeldOpen]
 fn :: v1 add line [HeldOpen] String => [HeldOpen]
       v1 add line [] _ =  []
       v1 add line ((HeldOpen p lines n edges named at):rest) line =
-        | named != "" and (written import line) => [HeldOpen p ([after first word line] :: lines) (n + 1) (list drop edges 1) "" (str map put at (first word (marked rest line)) named)] :: rest
+        | named != "" and (written import line) => [HeldOpen p ([after first word line] :: lines) (n + 1) (list drop edges 1) "" (text map put first at (first word (marked rest line)) named)] :: rest
         | otherwise => [HeldOpen p ([line] :: lines) (n + 1) edges "" at] :: rest
 
 -- `@__rg_at__ n`: the lines the loader of then wrote around an import (an empty line, its marker lines)
@@ -803,7 +803,7 @@ fn :: v2 line String Int Int String Unbundled => Unbundled
           | "FILE" => v2 lines s (e + 1) len (ub with ub_path = held file path (ub_folder ub) rest, ub_home = Nothing, ub_at = MapEmpty, ub_digest = Nothing)
           | "AS" => v2 lines s (e + 1) len (ub with ub_home = Some (Home (ub_project ub) rest))
           | "IMPORT" => v2 lines s (e + 1) len (ub with ub_spec = rest)
-          | "AT" => v2 lines s (e + 1) len (ub with ub_at = str map put (ub_at ub) (ub_spec ub) (held file path (ub_folder ub) rest))
+          | "AT" => v2 lines s (e + 1) len (ub with ub_at = text map put first (ub_at ub) (ub_spec ub) (held file path (ub_folder ub) rest))
           | "DIGEST" => v2 lines s (e + 1) len (ub with ub_digest = Some rest)
           | "TEXT" =>
             till = e + 1 + (str to int rest)
@@ -1064,9 +1064,9 @@ fn :: imports of RgWorld Bool String (KeyMap String String) [SItem] [ImportReach
 fn :: import of RgWorld Bool String (KeyMap String String) Span String String => [ImportReach]
       import of w lib dir at sp spec alias =
         | is prelude spec spec => []
-        | otherwise => (str map get at spec) ->
-          | "" => [first search w lib dir (Imported sp alias spec Nothing [] Nothing False)]
-          | p => [ImportReach (Imported sp alias spec (Some p) [] Nothing False) [] []]
+        | otherwise => (text map find at spec) ->
+          | Some p => [ImportReach (Imported sp alias spec (Some p) [] Nothing False) [] []]
+          | Nothing => [first search w lib dir (Imported sp alias spec Nothing [] Nothing False)]
 
 -- A file of a library looks everywhere at once; a file of the project in the project, and leaves
 -- what the project does not have for `answered later`.

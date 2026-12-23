@@ -20,7 +20,7 @@ fn :: fill Int Int Int (KeyMap String Int) => KeyMap String Int
 fn :: missing Int (KeyMap String Int) Int => Int
       missing n t acc =
         | n <= 0 => acc
-        | (text map get t ("step" + (int to str n)) 0) == n => missing (n - 1) t acc
+        | (text map find t ("step" + (int to str n))) == (Some n) => missing (n - 1) t acc
         | otherwise => missing (n - 1) t (acc + 1)
 
 -- every node says its height and its two sides differ by one at most
@@ -67,12 +67,12 @@ fn :: main => ()
         more = text map put small "step7" 700
         kept = text map put first small "step7" 700
         new = text map put first small "another" 1
-        e9 = assert true ((text map get more "step7" 0) == 700) "put gives the name the new value"
-        e10 = assert true ((text map get small "step7" 0) == 7) "the map kept before a put still has the old value"
-        e11 = assert true ((text map get kept "step7" 0) == 7) "put first keeps the value the name has"
+        e9 = assert true ((text map find more "step7") == (Some 700)) "put gives the name the new value"
+        e10 = assert true ((text map find small "step7") == (Some 7)) "the map kept before a put still has the old value"
+        e11 = assert true ((text map find kept "step7") == (Some 7)) "put first keeps the value the name has"
         e12 = assert true (cmm same ptr kept small) "put first of a name the map has gives the same map, no new node"
-        e13 = assert true ((text map get new "another" 0) == 1 and not (text map has small "another")) "put first of a new name adds it, and the map before does not have it"
-        e14 = assert true ((text map get small "step" 9) == 9 and (text map get small "step77" 9) == 9 and (text map get small "" 9) == 9) "a name the map does not have gives the value asked for that case"
+        e13 = assert true ((text map find new "another") == (Some 1) and not (text map has small "another")) "put first of a new name adds it, and the map before does not have it"
+        e14 = assert true ((text map find small "step") == Nothing and (text map find small "step77") == Nothing and (text map find small "") == Nothing) "a name the map does not have gives Nothing"
         e15 = assert true (text map has small "step50" and not (text map has small "step51") and not (text map has MapEmpty "x")) "has"
         e16 = assert true ((found of (text map find small "step9")) and (value of (text map find small "step9") 0) == 9 and not (found of (text map find small "step99")) and (value of (text map find small "step99") 5) == 5) "find says whether the name is there and gives its value"
         errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16

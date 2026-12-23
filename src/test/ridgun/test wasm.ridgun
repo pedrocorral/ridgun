@@ -65,7 +65,7 @@ fn :: fault of WasmFn => String
         | WasmFn _ _ => ""
 
 fn :: coded WasmNames Int Int [LStmt] => [Int]
-      coded wn params slots ss =  body of (function code wn (one entry) (LFn (fn named 7) params slots MapEmpty MapEmpty ss Nothing []))
+      coded wn params slots ss =  body of (function code wn (one entry) (LFn (fn named 7) params slots MapEmpty MapEmpty ss Nothing [] []))
 
 fn :: numbers checked => Int
       numbers checked =
@@ -77,10 +77,10 @@ fn :: numbers checked => Int
 
 fn :: code checked => Int
       code checked =
-        sum = coded (no names) 2 3 [Set 2 (Op Add (FromSlot 0) (FromSlot 1)), Return (FromSlot 2)]
-        e1 = assert true (sum == [1, 1, 0x7E, 0x20, 0, 0x20, 1, 0x7C, 0x21, 2, 0x20, 2, 0x0F, 0x00, 0x0B]) "the slots after the parameters are locals, an operation and a return"
+        sum = coded (no names) 2 3 [Set 2 (Op Add (FromSlot 0) (FromSlot 1)), Set 2 (Op Add (FromSlot 2) (FromSlot 0)), Set 2 (Op Add (FromSlot 2) (FromSlot 1)), Return (FromSlot 2)]
+        e1 = assert true (sum == [1, 1, 0x7E, 0x20, 0, 0x20, 1, 0x7C, 0x21, 2, 0x20, 2, 0x20, 0, 0x7C, 0x21, 2, 0x20, 2, 0x20, 1, 0x7C, 0x21, 2, 0x20, 2, 0x0F, 0x00, 0x0B]) "the slots after the parameters are locals, an operation and a return"
         before = coded (no names) 1 2 [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) (0 - 8))), Return (FromSlot 1)]
-        e2 = assert true (before == [1, 1, 0x7E, 0x20, 0, 0x42, 0x78, 0x7C, 0xA7, 0x29, 3, 0, 0x21, 1, 0x20, 1, 0x0F, 0x00, 0x0B]) "a word 8 bytes before its address: the address made first"
+        e2 = assert true (before == [0, 0x20, 0, 0x42, 0x78, 0x7C, 0xA7, 0x29, 3, 0, 0x21, 0, 0x20, 0, 0x0F, 0x00, 0x0B]) "a word 8 bytes before its address: the address made first; what is read takes the local of the address, read there for the last time"
         known = WasmNames (text map put MapEmpty (symbol of link (fn named 5)) 4) MapEmpty MapEmpty MapEmpty 0 0 0
         last = coded known 1 1 [TailTo (fn named 5) [Imm 1]]
         e3 = assert true (last == [0, 0x42, 1, 0x12, 4, 0x00, 0x0B]) "a call in the last place is return_call"
@@ -88,7 +88,7 @@ fn :: code checked => Int
         e4 = assert true (loop == [0, 0x02, 0x40, 0x03, 0x40, 0x0C, 1, 0x0B, 0x0B, 0x42, 0, 0x0F, 0x00, 0x0B]) "a block left from a loop inside it is a br of depth 1"
         choice = coded (no names) 1 1 [If (Cond IsLt (FromSlot 0) (Imm 0)) [Return (Imm 1)] [Return (Imm 2)]]
         e5 = assert true (choice == [0, 0x20, 0, 0x42, 0, 0x53, 0x04, 0x40, 0x42, 1, 0x0F, 0x05, 0x42, 2, 0x0F, 0x0B, 0x00, 0x0B]) "a choice is an if of the comparison"
-        lost = function code (no names) (one entry) (LFn (fn named 7) 0 0 MapEmpty MapEmpty [TailTo (fn named 6) []] Nothing [])
+        lost = function code (no names) (one entry) (LFn (fn named 7) 0 0 MapEmpty MapEmpty [TailTo (fn named 6) []] Nothing [] [])
         e6 = assert true (str contains (fault of lost) (symbol of link (fn named 6))) "a call of a function the module does not have is said with its symbol"
         framed = coded (no names) 1 2 [Set 1 (FrameBlock 3), Return (FromSlot 0)]
         e7 = assert true (framed == [1, 1, 0x7E, 0x23, 0, 0x41, 0x60, 0x6A, 0x24, 0, 0x23, 0, 0xAD, 0x21, 1, 0x23, 0, 0x41, 0x20, 0x6A, 0x24, 0, 0x20, 0, 0x0F, 0x00, 0x0B]) "a block of three words takes 32 bytes of the stack in memory and gives them back before the return"
@@ -158,11 +158,11 @@ fn :: export named (Maybe (KeyMap String Export)) String => Maybe Export
         | Nothing => Nothing
 
 fn :: said of Bytes => [String]
-      said of rt =  module said (module of program rt (one entry) (Words [LFn (fn named 1) 0 1 MapEmpty MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)] Nothing []] []) (fn named 1))
+      said of rt =  module said (module of program rt (one entry) (Words [LFn (fn named 1) 0 1 MapEmpty MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)] Nothing [] []] []) (fn named 1))
 
 fn :: module checked => Int
       module checked =
-        prog = LFn (fn named 1) 0 1 MapEmpty MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)] Nothing []
+        prog = LFn (fn named 1) 0 1 MapEmpty MapEmpty [CallRt 3 [] (Some 0), Return (FromSlot 0)] Nothing [] []
         made = module bytes (module of program (hand runtime True) (one entry) (Words [prog] []) (fn named 1))
         got = module sections made
         e1 = assert true ((section ids got) == [1, 3, 4, 5, 6, 7, 9, 10, 11]) "the sections in their order, the element and data sections added where the runtime has none"
@@ -179,14 +179,18 @@ fn :: module checked => Int
         e9 = assert true (str contains (str join (said of (runtime changed 7 (hand exports 8))) "") "in its exports") "a section of exports with fewer than it counts is refused at its exports"
         e10 = assert true (str contains (str join (said of (runtime changed 6 [1, 0x7F, 0, 0xFF, 0x0B])) "") "in its globals") "a global whose start this writer does not read is refused at its globals"
         e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused, never read past its end (E340)"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
+        placed = WasmNames MapEmpty (text map put MapEmpty "f" 5) (text map put MapEmpty "d" 1024) MapEmpty 0 0 0
+        filled, lost = data bytes [LinkData "t" [WordAt "f" 0, WordAt "d" 8, WordIs 7, WordAt "gone" 0] ""] 16 placed [] []
+        e12 = assert true ((list take filled 24) == ((little bytes 5 8) :: (little bytes 1032 8) :: (little bytes 7 8)) and lost == ["the data names gone, which the module does not have"]) "a word of the data holds the place of a function or the address of a datum, and one of a name the module does not have is said, with no word made for it (word resolved)"
+        e13 = assert true ((data end [LinkData "a" [WordIs 1] "abc", LinkData "b" [WordIs 2] ""] 16) == 40 and (list len (first of pair (data bytes [LinkData "a" [WordIs 1] "abc", LinkData "b" [WordIs 2] ""] 16 placed [] []))) == 24) "a run of data ends where its bytes do (data end)"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
 
 -- A function of slot 0 an address and four slots of lanes: 1 and 2 of four lanes of u32, 3 of
 -- sixteen of u8, 4 of four of u8.
 fn :: as words [LStmt] => String
       as words body =
         lz = key map put (key map put (key map put (key map put MapEmpty 1 (ElemWord 4 False, 4)) 2 (ElemWord 4 False, 4)) 3 (ElemWord 1 False, 16)) 4 (ElemWord 1 False, 4)
-        printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 5 MapEmpty lz (body :: [Return (FromSlot 0)]) Nothing []))
+        printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 5 MapEmpty lz (body :: [Return (FromSlot 0)]) Nothing [] []))
 
 -- Lanes that cross a call (A189) cross it in a block of one word for each lane: the function of
 -- slot 0, four lanes of u32, that gives them back; a caller that hands the lanes of slot 1 and a
@@ -194,11 +198,11 @@ fn :: as words [LStmt] => String
 fn :: crossing checked => Int
       crossing checked =
         l = (ElemWord 4 False, 4)
-        given = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 1 MapEmpty (key map put MapEmpty 0 l) [Return (FromSlot 0)] (Some l) []))
+        given = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 1 MapEmpty (key map put MapEmpty 0 l) [Return (FromSlot 0)] (Some l) [] []))
         e1 = assert true ((str contains given "s1 = [s0 + 0]; s2 = [s0 + 8]; s3 = [s0 + 16]; s4 = [s0 + 24]; rt e3 [s0]") and (str contains given "s7 = rt e0 [4]; [s7 + 0] := s1; [s7 + 8] := s2") and (str contains given "return s7") and (str contains given "(1 of 8)")) "a parameter of lanes is read from its block, which is freed; lanes given back are written into a new block in a slot of their own"
-        caller = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 l) 2 l) [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), CallFn (fn named 7) [FromSlot 1, Imm 5] (Some 2), Return (Imm 0)] Nothing []))
+        caller = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 l) 2 l) [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), CallFn (fn named 7) [FromSlot 1, Imm 5] (Some 2), Return (Imm 0)] Nothing [] []))
         e2 = assert true ((str contains caller "s13 = rt e0 [4]; [s13 + 0] := s3; [s13 + 8] := s4") and (str contains caller " [s13 5]; s7 = [s2 + 0]; s8 = [s2 + 8]") and (str contains caller "rt e3 [s2]") and (str contains caller "(1 of 15)")) "an operand of lanes is handed in a new block in the slot of its place; what the call gives back is read from its block, which is freed"
-        plain = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 9) 1 2 MapEmpty MapEmpty [CallFn (fn named 7) [FromSlot 0] (Some 1), Return (FromSlot 1)] Nothing []))
+        plain = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 9) 1 2 MapEmpty MapEmpty [CallFn (fn named 7) [FromSlot 0] (Some 1), Return (FromSlot 1)] Nothing [] []))
         e3 = assert true ((not (str contains plain "rt e0")) and (str contains plain "(1 of 2)")) "a function with no lanes is written as it is"
         e1 + e2 + e3
 

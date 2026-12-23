@@ -204,10 +204,9 @@ A leaf of stage 4, the reader of names: What every reading of stage 4 reads (10 
 | `nth part` | 131 | The part k places from the first, or the last when the run is shorter: the end of `parts span`, walked. | 1.1.68.102 |
 | `first parts` | 137 | The first n parts. | 1.1.68.75 |
 | `spans of` | 143 | The place of values, from the first to the last. | 1.1.68.75 |
-| `spans from` | 148 | What a call takes in the source, from its head, whose span is given, to its last operand. | 1.1.68.165 |
-| `end named` | 153 | A template as the diagnostics write it. | 1.1.68.75 |
-| `sym template` | 156 | The template of a row as the diagnostics write it. | 1.1.68.75 |
-| `literal` | 161 | A literal of S as a literal of N. | 1.1.68.75; 1.1.68.81: its diagnostic from `unsigned least` |
+| `end named` | 148 | A template as the diagnostics write it. | 1.1.68.75 |
+| `sym template` | 151 | The template of a row as the diagnostics write it. | 1.1.68.75 |
+| `literal` | 156 | A literal of S as a literal of N. | 1.1.68.75; 1.1.68.81: its diagnostic from `unsigned least` |
 | `value slot` | 66 | A slot of a template that takes a value: a hole, or the rest. | |
 | type `ParTarget` | 53 | — | |
 ## `lib/front/meaning/declaring.ridgun` (188 lines)
@@ -227,22 +226,22 @@ A leaf of stage 4, the reader of names: The written items of a section joined in
 | type `ItemClauses` | 80 | What an item gives the clauses of a function: the items nested in a signature, one clause, or none. | 1.1.68.111 |
 | `item kind clauses` | 84 | What an item gives to the clauses of a function: the items of a signature, one clause (with the number and place of its declaration), or nothing. | 1.1.68.107; 1.1.68.120 |
 | type `DeclaredArm` | 95 | An arm of a function with the number of its declaration and the place of that declaration's signature. | 1.1.68.120 |
-| `duplicates said` | 105 | FR-COMP-005 point 3: a declaration written again joins the earlier ones when each of its clauses takes a constructor none of them names (the first constructor of its patterns); any other stops the build, said at its signature (ADR-0035 rule 4). The constructors named grow by declaration: the earlier ones are a map by the number of their symbol, the current one a list joined to the map when the next declaration starts, so each clause costs log n. The arms of one declaration follow each other (`clauses written`), so a declaration refused skips only its own; what it named is not taken, so that one fault is said once and the declarations after it are judged as written. `told` says what is known of the file of a place. | 1.1.68.120 |
-| `declarations joined` | 109 | Walks the arms by declaration with the constructors the earlier declarations name, a map by the number of their symbol (`ctor taken earlier`, log n), and those of the current one, a list joined to the map when the next starts (`ctors taken with`): an arm of a later one joins when its first constructor is none of them; else the declaration is a duplicate, said once, its own arms, which follow each other, are skipped (`arms after decl`), and the constructors it named are not taken (one fault, said once). n clauses cost n log n, with errors or without (FR-COMP-047 point 11; run-compare.sh measures both). | 1.1.68.120; map and skip 1.1.68.141 |
-| `arms after decl` | 119 | The arms that follow those of one declaration: drops the leading arms of that number and stops at the first of another. | 1.1.68.141 (was a filter of all the rest) |
-| `duplicate fn` | 126 | The fault of a declaration written again that does not join: "duplicate function definition '<name>'", in the function, at its signature. | 1.1.68.120 |
-| `arm ctor` | 130 | The first constructor the patterns of an arm take, if any (`first ctor`). | 1.1.68.120 |
-| `first ctor` | 133 | The first pattern of a list that is a constructor, as its callee. | 1.1.68.120 |
-| `arm ctors` | 138 | The constructors named so far by a declaration, with the first one of an arm added. | 1.1.68.120 |
-| `callee candidates` | 144 | The symbols a callee may be: one, or those the scope did not choose among. | 1.1.68.141 |
-| `ctor taken earlier` | 150 | Whether an earlier declaration names a constructor the callee may be (any of its symbols in the map). | 1.1.68.141 (was `callee among`, a filter of a list) |
-| `ctors taken with` | 153 | The map of the constructors named, with the symbols of one callee put in. | 1.1.68.141 |
-| `arms merged` | 161 | The arms of a function written by several declarations (`DeclaredArm`), in the order of FR-COMP-005 point 3: later constructors before earlier catch-alls. | 1.1.68.107; 1.1.68.120 |
-| `merge groups` | 166 | The arms of one declaration so far and those merged before it, on `DeclaredArm`. | 1.1.68.107; 1.1.68.120 |
-| `merged with` | 174 | The arms merged so far joined by those of the next declaration: given shapes of the first, of the next, then the next's catch-alls, then the first's (the order of the old reader's `merge fn cases`). | 1.1.68.107 |
-| `arm takes all` | 179 | An arm with no condition and no guards whose every pattern is a new local or `_`. | 1.1.68.107 |
-| `has guards` | 184 | A result that is guards: a match of no value. | 1.1.68.107 |
-| `pat takes all` | 188 | A pattern that takes every value: a new local or `_`. | 1.1.68.107 |
+| `duplicates said` | 106 | FR-COMP-005 point 3: a declaration written again joins the earlier ones when each of its clauses takes a constructor none of them names (the first constructor of its patterns); any other stops the build, said at its signature (ADR-0035 rule 4). The constructors named grow by declaration: the earlier ones are a map by the number of their symbol, the current one a list joined to the map when the next declaration starts, so each clause costs log n. The arms of one declaration follow each other (`clauses written`), so a declaration refused skips only its own; what it named is not taken and its arms are no part of the function, so that one fault is said once (its clauses are not said to be never reached) and the declarations after it are judged as written. `told` says what is known of the file of a place. | 1.1.68.120 |
+| `declarations refused` | 114 | The arm each declaration refused is refused by, in their order. | 1.1.68.173 |
+| `arms after decl` | 124 | The arms that follow those of one declaration: drops the leading arms of that number and stops at the first of another. | 1.1.68.141 (was a filter of all the rest) |
+| `duplicate fn` | 131 | The fault of a declaration written again that does not join: "duplicate function definition '<name>'", in the function, at its signature. | 1.1.68.120 |
+| `arm ctor` | 135 | The first constructor the patterns of an arm take, if any (`first ctor`). | 1.1.68.120 |
+| `first ctor` | 138 | The first pattern of a list that is a constructor, as its callee. | 1.1.68.120 |
+| `arm ctors` | 143 | The constructors named so far by a declaration, with the first one of an arm added. | 1.1.68.120 |
+| `callee candidates` | 149 | The symbols a callee may be: one, or those the scope did not choose among. | 1.1.68.141 |
+| `ctor taken earlier` | 155 | Whether an earlier declaration names a constructor the callee may be (any of its symbols in the map). | 1.1.68.141 (was `callee among`, a filter of a list) |
+| `ctors taken with` | 158 | The map of the constructors named, with the symbols of one callee put in. | 1.1.68.141 |
+| `arms merged` | 166 | The arms of a function written by several declarations (`DeclaredArm`), in the order of FR-COMP-005 point 3: later constructors before earlier catch-alls. | 1.1.68.107; 1.1.68.120 |
+| `merge groups` | 171 | The arms of one declaration so far and those merged before it, on `DeclaredArm`. | 1.1.68.107; 1.1.68.120 |
+| `merged with` | 179 | The arms merged so far joined by those of the next declaration: given shapes of the first, of the next, then the next's catch-alls, then the first's (the order of the old reader's `merge fn cases`). | 1.1.68.107 |
+| `arm takes all` | 184 | An arm with no condition and no guards whose every pattern is a new local or `_`. | 1.1.68.107 |
+| `has guards` | 189 | A result that is guards: a match of no value. | 1.1.68.107 |
+| `pat takes all` | 193 | A pattern that takes every value: a new local or `_`. | 1.1.68.107 |
 
 ## `lib/front/meaning/letters.ridgun`
 

@@ -154,13 +154,6 @@ fn :: encode literal underscores loop String Int Int Int String => String
         | (str char at s pos) == 95 => encode literal underscores loop s (pos + 1) len (pos + 1) (acc + (str slice s run pos) + "__U__")
         | otherwise => encode literal underscores loop s (pos + 1) len run acc
 
-fn :: str map get (KeyMap String String) String => String
-      str map get t s =  text map get t s ""
-
--- `put` keeps the value a name already has; `set` gives it the new one.
-fn :: str map put (KeyMap String String) String String => KeyMap String String
-      str map put t k v =  text map put first t k v
-
 -- A text with each character of code `c` written as `by` (`import a.b` is `a/b`; a submodule
 -- `pub/internals` is shown `pub internals`).
 fn :: chars replaced String Int String => String

@@ -136,7 +136,7 @@ fn :: ctor alone Unions Int (Int, [Int]) => [(Int, Int)]
 
 -- The type a member holds, when `k` is a member.
 fn :: member type Unions Int => Maybe Int
-      member type u k =  (key map get (signed_members (un_signed u)) k False, key map find (signed_rows (un_signed u)) k) ->
+      member type u k =  (key map has (signed_members (un_signed u)) k, key map find (signed_rows (un_signed u)) k) ->
         | (True, Some g) => (sig_params (sign_sig g)) ->
           | ((TCon (Sym h) _):_) => Some h
           | otherwise => Nothing

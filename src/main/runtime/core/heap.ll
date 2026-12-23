@@ -171,7 +171,10 @@ define i64 @rg_heap_grace_ns() alwaysinline {
 ; will have asked in all by then. So a block taken lowers one word and looks at its sign, and there is
 ; no other cost. What is counted is the bytes asked: a list or a text that grows by doubling asks for
 ; twice what it keeps, and a block has up to twice the request, so counting whole blocks would end a
-; period in the middle of a round that fills the heap once.
+; period in the middle of a round that fills the heap once. A value that grows is written again in
+; a larger block each time, so it asks a period for the room each block adds (`rg_content_moved`), which
+; sums to its last block: with whole blocks a round that builds its values item by item asks for
+; several times what it holds, and what another round needs goes back in each.
 
 ; The bytes slot s has asked for since it began, for the quota of `with region` (tensor.ll).
 define i64 @rg_heap_asked(i64 %s) {
@@ -1490,6 +1493,22 @@ define i64 @rg_grown_size(i64 %n, i64 %head) {
   %size = call i64 @rg_block_size(i64 %c)
   %u = sub i64 %size, 8
   ret i64 %u
+}
+
+; n bytes of content that lies in other blocks are written into the block asked for next, one with room
+; for half as much again at least (`rg_grown_size`). The period of the slot is asked for the room that
+; block adds, so the bytes of the content go back to it: a third of the block or more is asked for
+; still, and each period ends. Who holds the other blocks, and so whether they are let go now, is not
+; asked: a text joined to itself is lent and taken in one call, and no count of holders tells it from
+; one that others keep. What the slot has asked in all (`rg_heap_asked`, the quota of a region) is the
+; same.
+define void @rg_content_moved(i64 %n) {
+  %s = call i64 @rg_slot()
+  %lp = call ptr @rg_rec_period_left(i64 %s)
+  call void @rg_word_add(ptr %lp, i64 %n)
+  %ep = call ptr @rg_rec_period_ends(i64 %s)
+  call void @rg_word_add(ptr %ep, i64 %n)
+  ret void
 }
 
 ; Copy (overlapping regions too) and fill, for any target (no libc). They

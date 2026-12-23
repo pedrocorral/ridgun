@@ -14,10 +14,11 @@ What every encoder shares: the items of a function (bytes and labels), one walk 
 | type `Assembled` | 35 | A function assembled: its bytes, the names it refers to, and what could not be written. |
 | type `AsmWalk` | 38 | The state of the walk: the bytes so far (chunks), their length, the labels placed, the references. |
 | `assembled` | 40 | The items of a function to its bytes: every label placed in one walk, every jump to a label written after it, every reference to a name left to the link. Linear in the items. |
-| `item placed` | 50 | One item added to the walk: its bytes, or the place of its label. |
-| `is label ref` | 58 | Whether a reference is to a label of the function. |
-| `label written` | 65 | The four bytes of a reference to a label: the label's place, plus the number added, less the place of the bytes; a reference by name is left to the link. |
-| `label lost` | 72 | The fault of a reference to a label no item places; a reference by name is none. |
-| `name ref of` | 78 | A reference to a name as the link takes it: its place, the name, the number to add. |
+| `byte left` | 51 | A byte of the code as it ends: the one written over it, or itself. |
+| `item placed` | 56 | One item added to the walk: its bytes, or the place of its label. |
+| `is label ref` | 64 | Whether a reference is to a label of the function. |
+| `label written` | 71 | The four bytes of a reference to a label: the label's place, plus the number added, less the place of the bytes; a reference by name is left to the link. |
+| `label lost` | 78 | The fault of a reference to a label no item places; a reference by name is none. |
+| `name ref of` | 84 | A reference to a name as the link takes it: its place, the name, the number to add. |
 
 When you change a function, change its row.

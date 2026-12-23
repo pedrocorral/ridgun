@@ -18,6 +18,9 @@
 #   searches: a turn is one search of a tree of 1 008 names that the caller keeps, with half
 #   a walk of ten steps beside it, the yardstick of its time; and one search of one or two trees of numbers, kept by the
 #   caller or searched at their last use. A search of a kept tree counts nothing at a level.
+#   check: `ridgunc check` of a program of one line, in all: at most the 278 millions the compiler
+#   before the rewrite took (FINDINGS E622). It is what every check pays before the program itself: the
+#   rows of the built-ins and the prelude read, and the types of what the program reaches.
 # Run from the repository root:  sh tests/runtime/run-instruction-counts.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
@@ -32,13 +35,13 @@ trap 'rm -rf "$tmp"' EXIT
 failed=0
 
 cat > "$tmp/table.txt" << 'TABLE'
-perf/a_million_records_of_two_fields_kept 1000000 - 264.2 321.2
-perf/a_million_tuples_of_two_numbers_kept 1000000 - 260.2 315.2
-perf/a_sum_of_reals_in_a_loop_keeps_no_real 3000000 - 4.1 38.1
-perf/four_million_characters_of_a_tensor_compared 4000000 20 17.1 127.1
-perf/a_table_of_bytes_read_at_a_byte_asks_nothing 10000000 - 14.1 90.1
-perf/a_search_in_a_tree_the_caller_keeps_costs_no_count 1000000 - 2200 3370
-perf/two_trees_searched_together_and_one_at_its_last_use 2500000 - 1590 3100
+perf/a_million_records_of_two_fields_kept 1000000 - 257.9 276.9
+perf/a_million_tuples_of_two_numbers_kept 1000000 - 253.9 270.9
+perf/a_sum_of_reals_in_a_loop_keeps_no_real 3000000 - 4.1 13.1
+perf/four_million_characters_of_a_tensor_compared 4000000 20 17.1 45.6
+perf/a_table_of_bytes_read_at_a_byte_asks_nothing 10000000 - 18.1 40.1
+perf/a_search_in_a_tree_the_caller_keeps_costs_no_count 1000000 - 1872.5 2204.3
+perf/two_trees_searched_together_and_one_at_its_last_use 2500000 - 1555.3 1956.9
 TABLE
 
 run_built() { exec $under "$tmp/$1"; }
@@ -57,6 +60,15 @@ while read -r name turns asked llvm elf; do
     else echo "FAIL  $name ($target): $each instructions a turn, at most $most"; failed=1; fi
   done
 done < "$tmp/table.txt"
+
+printf 'fn :: main => ()\n      main =  echo 1\n' > "$tmp/one.ridgun"
+run_check() { exec $under "$ridgunc" check "$tmp/$1.ridgun"; }
+n=$(instructions run_check one)
+case $n in
+  ''|*[!0-9]*) echo "FAIL  check of a program of one line: $n"; failed=1 ;;
+  *) if [ "$n" -le 278000000 ]; then echo "ok    check of a program of one line: $n instructions, at most 278000000"
+     else echo "FAIL  check of a program of one line: $n instructions, at most 278000000"; failed=1; fi ;;
+esac
 
 [ "$failed" -eq 0 ] && echo "ok    no turn costs more than its line"
 exit $failed

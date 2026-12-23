@@ -17,6 +17,7 @@ declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_alloc_size(i64)
+declare void @rg_content_moved(i64)
 declare i64 @rg_grown_size(i64, i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
@@ -75,6 +76,7 @@ grow:
   %asz = add i64 %need, 24
   %big = icmp sgt i64 %asz, %gsz
   %nsz = select i1 %big, i64 %asz, i64 %gsz
+  call void @rg_content_moved(i64 %l)
   %nd = call i64 @rg_alloc(i64 %nsz)
   %os = add i64 %d, 24
   %ns = add i64 %nd, 24

@@ -100,20 +100,25 @@ type DeclaredArm = arm_decl: Int, arm_sig: Span, arm_read: NArm
 -- the earlier ones are a map by the number of their symbol, the current one a list joined to the
 -- map when the next declaration starts, so each clause costs log n. The arms of one declaration
 -- follow each other (`clauses written`), so a declaration refused skips only its own; what it named
--- is not taken, so that one fault is said once and the declarations after it are judged as written.
+-- is not taken and its arms are no part of the function, so that one fault is said once (its clauses are
+-- not said to be never reached) and the declarations after it are judged as written.
 -- `told` says what is known of the file of a place.
 fn :: duplicates said String (Span => [Note]) [DeclaredArm] => Out [DeclaredArm]
       duplicates said _ _ [] =  plain []
-      duplicates said name told (a:arms) =  faults (declarations joined (at => duplicate fn name told (arm_sig a) at) (a:arms) 0 MapEmpty [] []) (a:arms)
+      duplicates said name told (a:arms) =
+        refused = declarations refused (a:arms) 0 MapEmpty [] []
+        out = refused fold (acc r => key map put acc (arm_decl r) True) MapEmpty
+        faults (refused map (r => duplicate fn name told (arm_sig a) (arm_sig r))) ((a:arms) filter (x => not (key map has out (arm_decl x))))
 
-fn :: declarations joined (Span => Diag) [DeclaredArm] Int (KeyMap Int Bool) [Callee] [Diag] => [Diag]
-      declarations joined _ [] _ _ _ acc =  list reverse acc
-      declarations joined refused ((DeclaredArm e at a):rest) d prior group acc =
-        | e != d => declarations joined refused ([DeclaredArm e at a] :: rest) e (group fold (ctors taken with) prior) [] acc
+-- The arm each declaration refused is refused by, in their order.
+fn :: declarations refused [DeclaredArm] Int (KeyMap Int Bool) [Callee] [DeclaredArm] => [DeclaredArm]
+      declarations refused [] _ _ _ acc =  list reverse acc
+      declarations refused ((DeclaredArm e at a):rest) d prior group acc =
+        | e != d => declarations refused ([DeclaredArm e at a] :: rest) e (group fold (ctors taken with) prior) [] acc
         | otherwise => (arm ctor a, e) ->
-          | (_, 0) => declarations joined refused rest d prior (arm ctors a group) acc
-          | (Some c, _) and not (ctor taken earlier prior c) => declarations joined refused rest d prior ([c] :: group) acc
-          | otherwise => declarations joined refused (arms after decl e rest) d prior [] ([refused at] :: acc)
+          | (_, 0) => declarations refused rest d prior (arm ctors a group) acc
+          | (Some c, _) and not (ctor taken earlier prior c) => declarations refused rest d prior ([c] :: group) acc
+          | otherwise => declarations refused (arms after decl e rest) d prior [] ([DeclaredArm e at a] :: acc)
 
 -- The arms that follow those of declaration `e`.
 fn :: arms after decl Int [DeclaredArm] => [DeclaredArm]

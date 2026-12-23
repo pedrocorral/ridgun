@@ -1,0 +1,22 @@
+-- @tests TS-COMP-047
+-- aspect: errors, result
+-- case: a round looks for a value at a number that goes eight places while its counter goes one, to a stop so far that eight times the rounds is a multiple of 2 to the 64: the last place comes out as the first one, and the round still stops at the first place outside the tensor
+-- source: FR-COMP-047; design 16 R19; FINDINGS E702
+-- expect-output:
+--   16
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: place of Int Tensor[Int * n] Int Int Int => Int
+      place of v t i j end =
+        | i >= end => 0 - 1
+        | t_(j) == v => j
+        | otherwise => place of v t (i + 1) (j + 8) end
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 24] with 1
+        t_(16) = 7
+        far = str to int "2305843009213693953"
+        echo (place of 7 t 0 0 far)
+        echo (place of 9 t 0 0 far)

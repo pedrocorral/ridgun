@@ -6,7 +6,7 @@ N, the core tree (03 §5): `NFn`, `NExpr`, `NKind`, the patterns, and the walk o
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `Held` | 53 | What a question of the types asks of a local: whether it holds a tensor, or nothing, its statement having named no value (`NDone`). | 1.1.68.165 |
+| `Held` | 52 | What a question of the types asks of a local: whether it holds a tensor, or nothing, its statement having named no value (`NDone`). | 1.1.68.165 |
 | `one character` | 66 | The number in Unicode of the one character a text is, when its bytes are that character in UTF-8 (FR-COMP-020 point 6 writes `Tensor[Char * 8 * 8] with '.'`; spec: a `String` is a sequence of `Char`). | 1.1.68.168 |
 | `first number` | 73 | The number the first bytes of a text give, read as those of one character. | 1.1.68.168 |
 | `lead bits` | 78 | The bits of the number in the first byte: all those of a byte alone, those after its marks in a byte others follow. | 1.1.68.168 |

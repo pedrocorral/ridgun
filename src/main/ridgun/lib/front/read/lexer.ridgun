@@ -54,7 +54,7 @@ fn :: take token Lex => Lex
         | RawQuote   => raw close s ((lex_at s) + 1)
         | MarkByte   => mark token s
         | Bracket k  => emit s k ((lex_at s) + 1)
-        | Space      => s with lex_at = space end s (lex_at s)
+        | Space      => s with lex_at = past spaces (lex_src s) (lex_len s) (lex_at s)
         | NewLine    => emit s TNewLine ((lex_at s) + 1)
         | BraceOpen  => brace in text s
         | TextByte   => text piece s (lex_at s) (lex_at s) ""
@@ -62,7 +62,24 @@ fn :: take token Lex => Lex
         | End        => s
 
 fn :: start lex String File [String] => Lex
-      start lex src f marks =  Lex 0 src (str len src) f ((with places marks) fold (t km => key map grouped t (str char at (place item km) 0) km) MapEmpty) [] [] []
+      start lex src f marks =  Lex 0 src (str len src) f (marks by byte marks) [] [] []
+
+-- The marks by their first byte, each with its row, those of one byte from the longest to the
+-- shortest: the first that is written at a place is the longest one there, and no mark after it is
+-- looked at.
+fn :: marks by byte [String] => KeyMap Int [(Int, String)]
+      marks by byte marks =  (with places marks) fold (t km => mark placed t (str char at (place item km) 0) km) MapEmpty
+
+-- The table with the mark `km` among those of its first byte, `b`.
+fn :: mark placed (KeyMap Int [(Int, String)]) Int (Int, String) => KeyMap Int [(Int, String)]
+      mark placed t b km =  key map put t b (by length (key map group t b) km)
+
+-- The marks `ms`, longest first, with one more at its place.
+fn :: by length [(Int, String)] (Int, String) => [(Int, String)]
+      by length [] km =  [km]
+      by length (m:ms) km =
+        | (str len (place item km)) > (str len (place item m)) => [km, m] :: ms
+        | otherwise => [m] :: (by length ms km)
 
 -- The tokens in their order; the diagnostics in their order, then one for each text or code that
 -- is still open at the end.
@@ -326,26 +343,17 @@ fn :: raw close Lex Int => Lex
 fn :: mark token Lex => Lex
       mark token s =
         | spelled at s (lex_at s) comment start => emit s TComment (line end s (lex_at s))
-        | otherwise => mark of s (longest mark s (key map group (lex_marks s) (str char at (lex_src s) (lex_at s))) Nothing)
+        | otherwise => mark read s (key map group (lex_marks s) (str char at (lex_src s) (lex_at s)))
 
-fn :: mark of Lex (Maybe (Int, Int)) => Lex
-      mark of s found =  found ->
-        | Some (row, n) => emit s (TMark row) ((lex_at s) + n)
-        | Nothing => unknown byte s ((lex_at s) + 1)
+-- The first of the marks `ms` that is written at the byte in hand, the longest there (`marks by
+-- byte`); a byte that starts none is no token.
+fn :: mark read Lex [(Int, String)] => Lex
+      mark read s [] =  unknown byte s ((lex_at s) + 1)
+      mark read s ((row, m):ms) =
+        | mark fits s m => emit s (TMark row) ((lex_at s) + (str len m))
+        | otherwise => mark read s ms
 
--- The longest of the marks that start with the byte in hand that fits here, as its row and its
--- length, if any fits.
-fn :: longest mark Lex [(Int, String)] (Maybe (Int, Int)) => Maybe (Int, Int)
-      longest mark s [] best =  best
-      longest mark s ((k, m):ms) best =
-        | mark fits s m and beats m best => longest mark s ms (Some (k, str len m))
-        | otherwise => longest mark s ms best
-
-fn :: beats String (Maybe (Int, Int)) => Bool
-      beats m best =  best ->
-        | Some (_, n) => (str len m) > n
-        | Nothing => (str len m) > 0
-
+-- Whether the mark `m` is written at the byte in hand and ends there.
 fn :: mark fits Lex String => Bool
       mark fits s m =
         e = (lex_at s) + (str len m)
@@ -356,9 +364,10 @@ fn :: line end Lex Int => Int
         | i >= (lex_len s) or has byte s i 10 => i
         | otherwise        => line end s (i + 1)
 
-fn :: space end Lex Int => Int
-      space end s i =
-        | byte fits s i (is space byte) => space end s (i + 1)
+-- The first byte from `i` on that is no space, in a source of `len` bytes.
+fn :: past spaces String Int Int => Int
+      past spaces src len i =
+        | i < len and is space byte (str char at src i) => past spaces src len (i + 1)
         | otherwise => i
 
 -- A byte that starts no token, up to `to` (the bytes that go on a character of several bytes): a
@@ -386,9 +395,12 @@ fn :: stray end Lex Int => Int
 -- step and then read a field of it (`t = emit s k to` then `t with lex_modes = [m] :: (lex_modes
 -- s)`) held it twice while the list of tokens grew, and the list was copied at each text.
 
--- The token of kind `k` from the byte in hand to `to`, and the byte in hand moved to `to`.
+-- The token of kind `k` from the byte in hand to `to`, and the byte in hand moved past it and the
+-- spaces after it, which start no token: most words have one, and a round of its own for each made the
+-- state again for nothing. In a text a space is a byte of the text, and no token this step makes there
+-- ends before one: a piece of a text ends at its `"`, at a `{` or at the end.
 fn :: emit Lex TokKind Int => Lex
-      emit (Lex at src len f marks made modes bad) k to =  Lex to src len f marks ([Token k (Span f at to)] :: made) modes bad
+      emit (Lex at src len f marks made modes bad) k to =  Lex (past spaces src len to) src len f marks ([Token k (Span f at to)] :: made) modes bad
 
 -- A token of one byte that opens a text or its code, and that mode opened.
 fn :: open mode Lex TokKind Mode => Lex

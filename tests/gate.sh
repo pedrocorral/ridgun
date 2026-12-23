@@ -101,14 +101,15 @@ ok=1
 RIDGUN_MEASURES=$V/measures.txt; export RIDGUN_MEASURES; : > "$RIDGUN_MEASURES"
 src_stamp() { find src/main build.ridgun -type f \( -name '*.ridgun' -o -name '*.ll' \) -newer "$1" 2> /dev/null | head -1; }
 : > "$V/start.mark"
-# What the groups read that is not in git: the libraries of `.stable/deps`, which `stable` is built with
-# and the readers compare, and the sources of the library of the program that depends on one. A gate runs
-# in a worktree of its own, which has neither, so it takes a copy of the first from the first worktree of
-# the repository, and names the second there. A copy and no link: what a group writes in `.stable` stays
-# here. Without them ten groups said faults that were none of the compiler (FINDINGS E555).
+# What the groups read that is not in git: the bundles of the libraries, which `stable` is built with and
+# the readers compare, and the sources of the library of the program that depends on one. A gate runs in a
+# worktree of its own, which has neither, so it takes a copy of the bundles the library last made and
+# names its sources. A copy and no link: what a group writes in `.stable` stays here. The bundles in the
+# `.stable/deps` of the repository are not read: they are those of the last time somebody asked for
+# them, and may be written in the language of an older compiler (FINDINGS E555, E700).
 home=$(git worktree list --porcelain 2> /dev/null | sed -n '1s/^worktree //p'); home=${home:-$PWD}
-if [ ! -d .stable/deps ] && [ -d "$home/.stable/deps" ]; then mkdir -p .stable && cp -rL "$home/.stable/deps" .stable/deps; fi
 LIBS=${LIBS:-$home/../libs}; export LIBS
+if [ ! -d .stable/deps ] && [ -d "$LIBS/target/bundles" ]; then mkdir -p .stable && cp -rL "$LIBS/target/bundles" .stable/deps; fi
 held=$(find .stable/deps -maxdepth 1 -name '*.ridgunlib' 2> /dev/null | wc -l)
 if [ "$held" -gt 0 ] && [ -d "$LIBS" ]; then echo "libraries: $held bundles, $(cat .stable/deps/*.ridgunlib | cksum | cut -d' ' -f1)" >> "$ST"; else echo "libraries: none to read, FAIL" >> "$ST"; ok=0; fi
 # RIDGUN_NO_CACHE: each of the three is a real build. With the cache of executables (1.0.76) a

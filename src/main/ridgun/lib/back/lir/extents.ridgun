@@ -125,13 +125,13 @@ fn :: ends worked ScalarOp Extent Extent => Maybe Extent
       ends worked o x y =  o ->
         | SAdd => in words ((ext_low x) + (ext_low y)) ((ext_high x) + (ext_high y))
         | SSub => in words ((ext_low x) - (ext_high y)) ((ext_high x) - (ext_low y))
-        | SMul => corners [(ext_low x) * (ext_low y), (ext_low x) * (ext_high y), (ext_high x) * (ext_low y), (ext_high x) * (ext_high y)]
+        | SMul => products between x y
         | SAnd => Some (bits both x y)
         | SOr => Some (bits either x y)
         | SXor => Some (bits either x y)
         | SDiv and is fixed y and (ext_low y) != 0 => corners [(ext_low x) / (ext_low y), (ext_high x) / (ext_low y)]
         | SRem and is fixed y and (ext_low y) != 0 => Some (rest extent x (size without sign (ext_low y)))
-        | SShl and is shift y => in words ((ext_low x) * (two power (ext_low y))) ((ext_high x) * (two power (ext_low y)))
+        | SShl and is shift y => products between x (Extent (two power (ext_low y)) (two power (ext_low y)))
         | SShr and is shift y and (ext_low x) >= 0 => Some (Extent ((ext_low x) / (two power (ext_low y))) ((ext_high x) / (two power (ext_low y))))
         | otherwise => Nothing
 
@@ -145,6 +145,21 @@ fn :: is shift Extent => Bool
 fn :: in words Int Int => Maybe Extent
       in words low high =
         | low >= (0 - words end) and high < words end => Some (Extent low high)
+        | otherwise => Nothing
+
+-- What the products of two extents go between: their corners, when each is a number of its own.
+fn :: products between Extent Extent => Maybe Extent
+      products between x y =  (all given [times in words (ext_low x) (ext_low y), times in words (ext_low x) (ext_high y), times in words (ext_high x) (ext_low y), times in words (ext_high x) (ext_high y)]) ->
+        | Some ps => corners ps
+        | Nothing => Nothing
+
+-- The product of two words, when its size is at most 2 to the 62; it is asked by a division, as a product
+-- past 64 bits gives another number, which may be a word: 255 times 2 to the 56 gives one. The sum and
+-- the difference of two words are below 2 to the 63 and need no question.
+fn :: times in words Int Int => Maybe Int
+      times in words a b =
+        | b == 0 => Some 0
+        | (size without sign a) <= (words end) / (size without sign b) => Some (a * b)
         | otherwise => Nothing
 
 -- The extent from the least to the greatest of some numbers.

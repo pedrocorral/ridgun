@@ -35,6 +35,13 @@
 ; is paid by the work it hands over, whatever a piece costs, and pieces of a few nanoseconds do not
 ; put threads to sleep and wake them again for each half (ASSUMPTIONS A207).
 ;
+; What a thread offers while processors are free is promised to a worker on its way (`rg_offer_promised`),
+; and `nothing on offer` counts only the cells promised to nobody. So a thread goes on halving what it
+; has while somebody will come for each half, and starts a piece with none of the others left where no
+; worker sees them; a piece may take long, and its thread offers nothing while it runs. The promises
+; end with each look, so they are no more than the free processors for each worker woken, and short
+; pieces cost a few cells more and no wake more.
+;
 ; One rule for a wait that cannot end (A177): the threads that hold work of the program and are not
 ; asleep in a wait with no limit, and the cells offered that no thread has begun, are counted in one
 ; word (`rg_live`, threads.ll). A thread that would leave none awake, while no work is offered, waits
@@ -64,6 +71,7 @@ declare i64 @rg_vlen(i64)
 declare void @rg_vset_len(i64, i64)
 declare i64 @rg_alloc(i64)
 declare i64 @rg_grown_size(i64, i64)
+declare void @rg_content_moved(i64)
 declare void @rg_free(i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_list_alloc(i64, i64)
@@ -146,6 +154,7 @@ compact:
 grow:
   %bytes = call i64 @rg_grown_size(i64 %nbytes, i64 0)
   %cap2 = lshr i64 %bytes, 3
+  call void @rg_content_moved(i64 %nbytes)
   %nd = call i64 @rg_alloc(i64 %bytes)
   call void @rg_copy(i64 %nd, i64 %d, i64 %nbytes)
   call void @rg_free(i64 %d)
@@ -328,6 +337,8 @@ define internal i1 @rg_is_worker() alwaysinline {
 @rg_live = external global i64
 @rg_idle = internal global i64 0
 @rg_looking = internal global i64 0
+; The cells offered since the last look ended that a free processor is promised to.
+@rg_promised = internal global i64 0
 @rg_settle_waiters = internal global i64 0
 
 define internal void @rg_awake_add(i64 %n) alwaysinline {
@@ -501,8 +512,29 @@ none:
   ret i1 false
 }
 
+; 1 when a processor is free for one more cell, which is promised to it; else 0. Two threads that ask
+; at once may both have the last one: a promise only says how far a thread halves its range.
+define internal i64 @rg_offer_promised() {
+entry:
+  %others = call i1 @__rg_pal_has_threads()
+  br i1 %others, label %count, label %no
+count:
+  %run = load atomic i64, ptr @rg_running monotonic, align 8
+  %most = call i64 @rg_runs_at_once()
+  %free = sub i64 %most, %run
+  %p = load atomic i64, ptr @rg_promised monotonic, align 8
+  %room = icmp slt i64 %p, %free
+  br i1 %room, label %yes, label %no
+yes:
+  %o = atomicrmw add ptr @rg_promised, i64 1 monotonic
+  ret i64 1
+no:
+  ret i64 0
+}
+
 ; The worker that looks has taken a cell, or looks no more: another may be called.
 define internal void @rg_look_ended() alwaysinline {
+  store atomic i64 0, ptr @rg_promised monotonic, align 8
   store atomic i64 0, ptr @rg_looking seq_cst, align 8
   fence seq_cst
   ret void
@@ -863,9 +895,9 @@ done:
 ; Each thread keeps the cells it offered and nobody took in a list of its record, linked both ways
 ; under a lock of its own, one cell allocated for each offer (not the deque of Chase and Lev the
 ; design names: ASSUMPTIONS A183): at byte 144 the lock (i32), 152 the oldest cell, 160 the newest,
-; 168 how many. `finish` takes its own cell from whatever place of the list it lies at; any other
+; 168 how many of them are promised to no worker. `finish` takes its own cell from whatever place of the list it lies at; any other
 ; thread takes the oldest (`rg_offer_take`), so a thief gets the largest half. A cell offered has 64 bytes: 0 its state,
-; 8 its function, 16 0, 24 its result, 32 its waiters, 40 the record whose list holds it, 48 the
+; 8 its function, 16 whether it is promised (1, else 0), 24 its result, 32 its waiters, 40 the record whose list holds it, 48 the
 ; older cell, 56 the newer one. The states of a cell: 0 held and not done, 1 done, 2 not done and
 ; nobody holds its handle, 3 on offer and held, 4 on offer and nobody holds its handle, 5 ending:
 ; its result written and its waiters being counted (`rg_job_publish`).
@@ -913,7 +945,8 @@ linked:
   br i1 %none, label %first, label %after
 first:
   %fa = add i64 %r, 152
-  call void @rg_st(i64 %fa, i64 %c)
+  %fp = inttoptr i64 %fa to ptr
+  store atomic i64 %c, ptr %fp release, align 8
   br label %done
 after:
   %nw = add i64 %n, 56
@@ -925,7 +958,10 @@ done:
   %ka = add i64 %r, %ko
   %kp = inttoptr i64 %ka to ptr
   %k = load i64, ptr %kp, align 8
-  %k1 = add i64 %k, 1
+  %pa = add i64 %c, 16
+  %promised = call i64 @rg_ld(i64 %pa)
+  %free = sub i64 1, %promised
+  %k1 = add i64 %k, %free
   store atomic i64 %k1, ptr %kp release, align 8
   ret void
 }
@@ -942,7 +978,8 @@ entry:
   br i1 %noold, label %wasoldest, label %linkold
 wasoldest:
   %fa = add i64 %r, 152
-  call void @rg_st(i64 %fa, i64 %newer)
+  %fp = inttoptr i64 %fa to ptr
+  store atomic i64 %newer, ptr %fp release, align 8
   br label %newside
 linkold:
   %ow = add i64 %older, 56
@@ -964,7 +1001,10 @@ count:
   %ka = add i64 %r, %ko
   %kp = inttoptr i64 %ka to ptr
   %k = load i64, ptr %kp, align 8
-  %k1 = sub i64 %k, 1
+  %pa = add i64 %c, 16
+  %promised = call i64 @rg_ld(i64 %pa)
+  %free = sub i64 1, %promised
+  %k1 = sub i64 %k, %free
   store atomic i64 %k1, ptr %kp release, align 8
   %sp = inttoptr i64 %c to ptr
   %held = cmpxchg ptr %sp, i64 3, i64 0 acq_rel acquire
@@ -991,16 +1031,14 @@ entry:
 ; The oldest cell of the list of the record r, taken out of it; 0 when it holds none.
 define internal i64 @rg_offers_oldest(i64 %r) {
 entry:
-  %ko = call i64 @rg_repr_record_offers_count_offset()
-  %ka = add i64 %r, %ko
-  %kp = inttoptr i64 %ka to ptr
-  %k0 = load atomic i64, ptr %kp acquire, align 8
-  %empty0 = icmp eq i64 %k0, 0
+  %fa = add i64 %r, 152
+  %fp = inttoptr i64 %fa to ptr
+  %c0 = load atomic i64, ptr %fp acquire, align 8
+  %empty0 = icmp eq i64 %c0, 0
   br i1 %empty0, label %none, label %locked
 locked:
   %lock = call i64 @rg_offers_lock(i64 %r)
   call void @rg_lock(i64 %lock)
-  %fa = add i64 %r, 152
   %c = call i64 @rg_ld(i64 %fa)
   %empty = icmp eq i64 %c, 0
   br i1 %empty, label %unlock, label %take
@@ -1117,7 +1155,8 @@ entry:
   %fa = add i64 %c, 8
   call void @rg_st(i64 %fa, i64 %fc)
   %xa = add i64 %c, 16
-  call void @rg_st(i64 %xa, i64 0)
+  %promised = call i64 @rg_offer_promised()
+  call void @rg_st(i64 %xa, i64 %promised)
   %ra = add i64 %c, 24
   call void @rg_st(i64 %ra, i64 0)
   %wa = add i64 %c, 32

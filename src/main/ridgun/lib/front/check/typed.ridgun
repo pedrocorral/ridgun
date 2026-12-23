@@ -615,11 +615,19 @@ fn :: t kids TExpr => [TExpr]
         | TEDrop e => [e]
         | TEError es => es
 
+-- The type of the local numbered `l`: an error where the check of its value ended in one, which is
+-- said there. `t written` gives every local of the function a type; one with none is said by the
+-- verifier (`untyped local`), so it reads as an error too.
+fn :: local type of TFn Int => Type
+      local type of f l =  (key map find (tfn_local_types f) l) ->
+        | Some t => t
+        | Nothing => TError
+
 -- The type a value holds: of a local, the type of the local, which every read of it has; else the
 -- type on the node. A read given to a row may carry less of its type than the local: a tensor of a
 -- rank, given where a tensor of any rank is asked, keeps its rank in the local.
 fn :: type held TFn TExpr => Type
-      type held f (TExpr _ _ t (TELocal (Local l))) =  (key map get (tfn_local_types f) l TError) ->
+      type held f (TExpr _ _ t (TELocal (Local l))) =  (local type of f l) ->
         | TError => t
         | lt => lt
       type held _ x =  tx_ty x
@@ -706,7 +714,7 @@ fn :: printed t (Sym => String) TFn => String
         str join (list reverse (tn name (tfn_body f) [") = ", ps, "fn {name (tfn_sym f)} ("])) ""
 
 fn :: local text (Sym => String) TFn Local => String
-      local text name f (Local l) =  "l{l}: {type as text (numbered name) (key map get (tfn_local_types f) l TError)}"
+      local text name f (Local l) =  "l{l}: {type as text (numbered name) (local type of f l)}"
 
 -- A node: its form and parts in parentheses, then its number and its type.
 fn :: tn (Sym => String) TExpr [String] => [String]
@@ -907,7 +915,14 @@ fn :: has error pat TPat => Bool
         | otherwise => list any (p kids p) (q => has error pat q)
 
 fn :: verify t RowsAsked TFn [Span] => [Diag]
-      verify t sc f places =  t sites (tfn_body f) (e => (read faults sc e) :: (node faults places e) :: (p sites (t pats e) (q => pat faults places q)))
+      verify t sc f places =  t sites (tfn_body f) (e => (read faults sc e) :: (untyped local f e) :: (node faults places e) :: (p sites (t pats e) (q => pat faults places q)))
+
+-- A local read or set that the function gives no type.
+fn :: untyped local TFn TExpr => [Diag]
+      untyped local f e =  (tx_is e) ->
+        | TELocal (Local l) and not (key map has (tfn_local_types f) l) => [ice "typed" (tx_at e) "a local with no type is left in T"]
+        | TESet (Local l) _ and not (key map has (tfn_local_types f) l) => [ice "typed" (tx_at e) "a local with no type is set in T"]
+        | otherwise => []
 
 -- A function called, or given as a value, that stage 4 did not read has no body to build.
 fn :: read faults RowsAsked TExpr => [Diag]

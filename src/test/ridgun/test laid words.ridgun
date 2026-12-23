@@ -51,6 +51,7 @@ import front.meaning.files
 import middle.lower.mir
 import back.lir.lir
 import back.lir.layout
+import back.lir.homes
 import back.lir.extents
 import back.runtime.entries
 import driver.dumps
@@ -255,16 +256,16 @@ fn :: small tiny => String
 -- once each are none.
 fn :: labels once => Int
       labels once =
-        twice = verify l (k => no operands k) (LFn (Unlaid "twice") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 3) [], Return (Imm 1)] Nothing [])
-        apart = verify l (k => no operands k) (LFn (Unlaid "apart") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 4) [], Return (Imm 1)] Nothing [])
-        armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing [])
+        twice = verify l (k => no operands k) (LFn (Unlaid "twice") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 3) [], Return (Imm 1)] Nothing [] [])
+        apart = verify l (k => no operands k) (LFn (Unlaid "apart") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 4) [], Return (Imm 1)] Nothing [] [])
+        armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing [] [])
         (check (twice == ["b3 is the label of two statements of the function"]) "a label bound by two statements is a fault of L: {str join twice " | "}") + (check (apart == []) "labels bound once each are no fault: {str join apart " | "}") + (check (armed == ["b5 is the label of two statements of the function"]) "a label bound in both arms of an If is bound twice: {str join armed " | "}") + (left to 3 [] "a Leave to the Block around it is no fault") + (left to 9 ["L of 'ghost fn'"] "a Leave to a label no Block around it has is one fault, said with the name of the function")
 
 -- A function whose only `Block`, labelled 3, holds a `Leave` to k: what the verifier says of it, each
 -- diagnostic cut to the words given.
 fn :: left to Int [String] String => Int
       left to k words what =
-        f = LFn (FnLink (OfSym (Sym 1))) 0 0 MapEmpty MapEmpty [Block (LLabel 3) [Leave (LLabel k)], Return (Imm 1)] Nothing []
+        f = LFn (FnLink (OfSym (Sym 1))) 0 0 MapEmpty MapEmpty [Block (LLabel 3) [Leave (LLabel k)], Return (Imm 1)] Nothing [] []
         said = (l faults (s => "ghost fn") (s => Span (File 0) 0 0) f (verify l (e => no operands e) f)) map (d => diag_text d)
         check ((list len said) == (list len words) and (list every (zipped said words) (sw => str contains (first of pair sw) (second of pair sw)))) "{what}: {str join said " | "}"
 
@@ -281,7 +282,7 @@ fn :: loops apart checked => Int
         el = ElemWord 8 True
         inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) AnyBlock), Leave (LLabel 3)]]
         outer = Block (LLabel 1) [Repeat (LLabel 2) [Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) AnyBlock), inner, Leave (LLabel 1)]]
-        nest = LFn (Unlaid "nest") 1 3 MapEmpty MapEmpty [outer, Return (Imm 1)] Nothing []
+        nest = LFn (Unlaid "nest") 1 3 MapEmpty MapEmpty [outer, Return (Imm 1)] Nothing [] []
         parts = loops apart nest
         found = flat (([ap_fn parts] :: (ap_loops parts)) map (g => verify l (k => no operands k) g))
         zero = key map put MapEmpty 0 True
@@ -307,7 +308,7 @@ fn :: nested read checked => Int
         inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 1) 0) (Imm 0) AnyBlock), Leave (LLabel 3)]]
         other = [Set 3 (Plain (Imm 7)), Set 4 (Plain (FromSlot 3)), Set 5 (Plain (Imm 8)), Store (LAddr (FromSlot 0) 0) (FromSlot 4), Store (LAddr (FromSlot 0) 8) (FromSlot 5)]
         body = [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Repeat (LLabel 2) [If (Cond IsEq (FromSlot 0) (Imm 1)) [inner] other, Again (LLabel 2)]]
-        shared = slots shared (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 True) MapEmpty body Nothing [])
+        shared = homed [] (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 True) MapEmpty body Nothing [] [])
         (check (list len (lfn_body shared) == 2 and list len (sets of 1 (lfn_body shared)) == 1) "a word read only in a loop inside another keeps its number through the whole of the outer loop") + (check (lfn_slots shared == 4) "the words of the other way share the numbers that are free: {lfn_slots shared} slots")
 
 -- The statements that set slot k, at any depth.
@@ -382,39 +383,39 @@ fn :: main => ()
         e2 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: size of Counter => Int", "      size of c =  str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (size of c)"]) "a mut part read"
         e3 = clean "9" (lines ["fn :: main => ()", "      main =", "        a = Tensor [1, 2, 3]", "        b_i = a_i * a_i + a_i * a_i", "        echo b"]) "a loop laid"
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
-        e5 = shows "9" (small rounded) "fn grow _ _/checked/round (2 of 6, addresses p1 p5) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of); here the round of the round as it is (16 R19)"
-        e6 = shows "9" (small rounded) "s0 = s4; s1 = s5; again b0" "the self call sets the parameters it changes straight from values that read no parameter, and starts again (tail words)"
+        e5 = shows "9" (small rounded) "fn grow _ _/checked/round (2 of 5, addresses p1) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of); here the round of the round as it is (16 R19)"
+        e6 = shows "9" (small rounded) "s1 = rt list_item_before [s1 s0]; s0 = s4; again b0" "the self call sets the parameters it changes, a value made in the parameter itself when nothing reads the old one after, and starts again (tail words, homed)"
         e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (rt value_inc [s2]) else (); tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
-        e9 = shows "9" (small readonce) "(s4 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
-        e10 = shows "9" (small rebuilt) "s1 = fixed [s4 + 0]; s3 = shr s1 32; if s3 == 23 (s5 = s4; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
-        e11 = shows "9" (small rebuilt) "s5 = &pool3; s4 = s5; leave b1" "a constructor of no part is a block of the pool (make words)"
+        e9 = shows "9" (small readonce) "(s5 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
+        e10 = shows "9" (small rebuilt) "s1 = fixed [s3 + 0]; s1 = shr s1 32; if s1 == 23 (s4 = s3; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
+        e11 = shows "9" (small rebuilt) "s3 = &pool3; leave b1" "a constructor of no part is a block of the pool (make words)"
         e12 = shows "9" (small rebuilt) "pool3 = block 94489280516 form pool2" "the pool holds the block of a constructor of no part with its form, which holds its name (pooled)"
-        e13 = shows "9" (small rebuilt) "[s4 + 8] := &pool5; [s4 + 16] := s1" "a constructor of parts is a block of its header, the address of its form and its parts (make words)"
+        e13 = shows "9" (small rebuilt) "[s3 + 8] := &pool5; [s3 + 16] := s1" "a constructor of parts is a block of its header, the address of its form and its parts (make words)"
         e14 = shows "9" (small listed) "s3 = rt list_new [2]; s2 = fixed [s3 + 8]; s2 = fixed [s2 + 8]; [s2 + 0] := s1; [s2 + 8] := s1" "a list made with its length, each element written in its vector (list words)"
         e15 = shows "9" (small fielded) "s2 = fixed [s3 + 16]" "a part that cannot change is a word read where it lies (part words, hold of)"
-        e16 = shows "9" (small opened) "s0 = and s4 1; if s0 == 0 (rt value_dec [s4]) else ()" "an Int lets a holder go through the entry only when it is a block (count words)"
-        e17 = shows "9" (small opened) "[s0 + 0] := 259; [s0 + 8] := s4; s3 = rt echo [s0]" "the operands an entry takes as the rest are one tuple in the frame (rest words)"
+        e16 = shows "9" (small opened) "s3 = and s1 1; if s3 == 0 (rt value_dec [s1]) else ()" "an Int lets a holder go through the entry only when it is a block (count words)"
+        e17 = shows "9" (small opened) "[s0 + 0] := 259; [s0 + 8] := s1; s0 = rt echo [s0]" "the operands an entry takes as the rest are one tuple in the frame (rest words)"
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
-        e19 = shows "9" (small reused) "if s8 == 1 (s7 = s5) else (s8 = fixed tested [s5 + 16]; rt value_inc [s8]; s8 = fixed tested [s5 + 24]; rt value_inc [s8]; rt value_dec [s5]; s7 = 0); s4 = s7; if s4 == 0 (s4 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
+        e19 = shows "9" (small reused) "if s4 == 1 (s6 = s8) else (s4 = fixed tested [s8 + 16]; rt value_inc [s4]; s4 = fixed tested [s8 + 24]; rt value_inc [s4]; rt value_dec [s8]; s6 = 0); s3 = s6; if s3 == 0 (s3 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
         e20 = shows "9" (small fielded) "s5 = [s1 + -8]; if s5 == 1 (rt block_free [s1]) else (s5 = fixed [s1 + 16]; rt value_inc [s5]; rt value_dec [s1])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (rt value_inc [s2]) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
-        e23 = shows "9" (small fielded) "s6 = call at s5 [s8 7]" "a value is called at the code its block holds"
+        e23 = shows "9" (small fielded) "s5 = call at s5 [s8 7]" "a value is called at the code its block holds"
         e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/for2.0 main/lambda8 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
         e25 = shows "9" (small opened) "s4 = and s4 s2; s2 = and s1 3" "a slot whose span ended gives its number to the next (E391, scan painted)"
         e26 = shows "9" (small guarded) "s17 = 0; s18 = 0; s19 = fixed [s1 + 8]; s19 = s14 == s19; s17 = or s17 s19; if s17 == 1 (s18 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
         e28 = shows "9" (small guarded) " <u s5 () else (rt index_outside []; trap 0)" "an index given by a value is checked against the count of its tensor, read once before the loop (value place checked, CountOf)"
         e29 = shows "9" (small guarded) "if s5 == 1 () else (rt shapes_differ []; trap 0)" "the axes of a tensor are checked against those its place gives it, read in place (place checked, axes count)"
-        e30 = shows "9" (small folds) "s8 = -9223372036854775808; s9 = 0; block b93 (repeat b94 (" "the largest starts at the smallest number (fold start)"
-        e31 = shows "9" (small folds) "if s4 == 0 (s8 = 0) else ()" "the largest of no element is 0 (out closed)"
+        e30 = shows "9" (small folds) "s8 = -9223372036854775808; s9 = 0; block b85 (repeat b86 (" "the largest starts at the smallest number (fold start)"
+        e31 = shows "9" (small folds) "if s7 == 0 (s8 = 0) else ()" "the largest of no element is 0 (out closed)"
         e32 = shows "9" (small lent) "if s4 < 0 (rt value_inc [s1]; s4 = rt Int_Int_+ [s1 3]) else (s4 = s3)" "a sum tests once on its result; a value read again is lent to the entry, its holder made on that path, where a word is a block by the test before (E398, int pair, lent incs)"
         e33 = shows "9" (small opened) "s3 = add s1 s2; s4 = xor s1 s3; s2 = xor s2 s3; s4 = and s4 s2;" "a sum is made on the words first, then one test (int pair)"
         e34 = shows "9" (small fielded) "s4 = add s2 2147483648; s4 = shr s4 32" "a product tests that both halves fit 31 bits (halves out)"
-        e35 = shows "9" (small divided) "s3 = / i64 s3 s4; s2 = shl s3 1; s4 = sar s2 1; if s4 == s3 (s4 = or s2 1) else (s4 = rt element_value [7 s3])" "a division works on the numbers untagged and tags the result when it fits (untagged words, word boxed)"
+        e35 = shows "9" (small divided) "s3 = / i64 s3 s4; s2 = shl s3 1; s4 = sar s2 1; if s4 == s3 (s2 = or s2 1) else (s2 = rt element_value [7 s3])" "a division works on the numbers untagged and tags the result when it fits (untagged words, word boxed)"
         e36 = shows "9" (small doubled) "s4 = rt String_String_+ [s2 s2]" "two texts joined are the row of texts: the entry is called with no test of what the operands are (E619, real words)"
-        e37 = shows "9" (small reals) "(s3 = + real s0 4612811918334230528; s2 = sub s1 3" "a Real is its 64 bits in a slot: a sum reads no block and makes none (E399, real words)"
+        e37 = shows "9" (small reals) "(s0 = + real s0 4612811918334230528; s2 = sub s1 3" "a Real is its 64 bits in a slot: a sum reads no block and makes none (E399, real words)"
         e38 = shows "9" "fn :: main => ()\n      main =  echo [1.5, 2.5]\n" "pool1 = real 2.5" "a real held in a list is an entry of the pool, numbered in the order the functions use them"
         e39 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s2 = and s4 1; if s2 == 1 (s1 = 6) else (s2 = and s4 7; if s2 == 0 (if s4 != 0 (s2 = fixed tested [s4 + 0]; if s2 == -9223372036854775808 (s1 = 6)" "a member Int is told by its tag or the mark of its block (E348, told words)"
         e40 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "if s4 == 2 (s1 = 6) else (if s4 == 6 (s1 = 6) else (s1 = 2))" "a member Bool is one of the two words (E348, told words)"
@@ -427,7 +428,7 @@ fn :: main => ()
         e47 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
         e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
         e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
-        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty MapEmpty [] Nothing []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
+        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty MapEmpty [] Nothing [] []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
@@ -466,7 +467,7 @@ fn :: main => ()
         e86 = lacks "9" (small row put) "rt tensor_set_u32" "no entry of the runtime writes the row"
         e87 = prints times "9" (small row put) "<u 8 () else (rt index_outside []; trap 0)" 1 "the row is checked once below the 8 rows the type writes"
         e88 = clean "9" (small row put) "a row written with a group laid with no fault of M or of L"
-        e89 = shows "9" (small swapped) "s3 = s1; s4 = s0; s0 = s3; s1 = s4; s2 = s5; again b0" "parameters handed to each other go through slots of their own; a value that reads none is set straight (tail words, kept apart)"
+        e89 = shows "9" (small swapped) "s4 = s1; s1 = s0; s0 = s4; s2 = s5; again b0" "parameters handed to each other go through one slot more; a value that reads none is set straight (tail words, kept apart)"
         e90 = shows "9" (small element) ":= u8 s" "an element written at one index on each axis is its word stored at its kind where it lies (element written words)"
         e91 = shows "9" (small element) " = u8 [s" "an element read at one index on each axis is loaded at its kind where it lies (element read words)"
         e92 = prints times "9" (small element) "rt index_outside" 4 "the index known only at run is tested an Int in a word and below the size of its axis, for the read and for the write; the index written inside its axis is not checked (index word, within size)"
@@ -502,9 +503,9 @@ fn :: main => ()
         tiny = Extent 2 2
         whole = Extent (0 - words end) (words end - 1)
         e115 = check ((ends worked SSub bytes (Extent 48 48)) == (Some signed) and (ends worked SAdd whole tiny) == Nothing and (ends worked SAdd bytes bytes) == (Some (Extent 0 510))) "a sum and a difference go from the least to the greatest their operands give, and have no extent past the words (ends worked)"
-        e116 = check ((ends worked SShl signed tiny) == (Some (Extent (0 - 192) 828)) and (ends worked SShr bytes tiny) == (Some (Extent 0 63)) and (ends worked SShr signed tiny) == Nothing and (ends worked SShl bytes bytes) == Nothing) "a shift by a number written moves the ends; one to the right of a number that may be below 0 reads its bits, so it has no extent"
+        e116 = check ((ends worked SShl signed tiny) == (Some (Extent (0 - 192) 828)) and (ends worked SShr bytes tiny) == (Some (Extent 0 63)) and (ends worked SShr signed tiny) == Nothing and (ends worked SShl bytes bytes) == Nothing and (ends worked SShl bytes (Extent 56 56)) == Nothing and (ends worked SShl (Extent 0 1) (Extent 61 61)) == (Some (Extent 0 (1 shl 61)))) "a shift by a number written moves the ends; one to the right of a number that may be below 0 reads its bits, so it has no extent"
         e117 = check ((ends worked SAnd signed (Extent 15 15)) == (Some (Extent 0 15)) and (ends worked SOr bytes (Extent 0 256)) == (Some (Extent 0 511)) and (ends worked SOr signed tiny) == (Some (Extent (0 - 256) 255))) "the bits two numbers share are at most those of one not below 0, and the bits of either as many as the longest end has"
-        e118 = check ((ends worked SMul signed signed) == (Some (Extent (0 - 9936) 42849)) and (ends worked SRem signed (Extent 10 10)) == (Some (Extent (0 - 9) 9)) and (ends worked SRem bytes (Extent 1000 1000)) == (Some bytes) and (ends worked SDiv signed (Extent (0 - 2) (0 - 2))) == (Some (Extent (0 - 103) 24)) and (ends worked SDiv bytes (Extent 0 0)) == Nothing) "a product and a division by a number written go between their corners, what is left is nearer to 0 than both, and a division by 0 has no extent"
+        e118 = check ((ends worked SMul signed signed) == (Some (Extent (0 - 9936) 42849)) and (ends worked SMul bytes (Extent (1 shl 56) (1 shl 56))) == Nothing and (ends worked SMul bytes (Extent (0 - (1 shl 56)) 0)) == Nothing and (ends worked SRem signed (Extent 10 10)) == (Some (Extent (0 - 9) 9)) and (ends worked SRem bytes (Extent 1000 1000)) == (Some bytes) and (ends worked SDiv signed (Extent (0 - 2) (0 - 2))) == (Some (Extent (0 - 103) 24)) and (ends worked SDiv bytes (Extent 0 0)) == Nothing) "a product and a division by a number written go between their corners, what is left is nearer to 0 than both, and a division by 0 has no extent"
         e119 = check ((ends worked SDiv whole (Extent (0 - 1) (0 - 1))) == Nothing and (ends worked SRotl bytes tiny) == Nothing) "the lowest word divided by -1 is past the words, and an operation that turns bits round has no extent"
         e120 = check ((element holds (ElemWord 1 False) bytes) and not (element holds (ElemWord 1 False) signed) and (element holds (ElemWord 8 True) whole) and not (element holds (ElemWord 8 False) signed) and not (element holds ElemReal bytes)) "a number is stored with no test in an element whose kind holds its whole extent (element holds)"
         stepped = case text "tensors/a_round_that_goes_by_three_or_four_gives_what_each_step_gives"

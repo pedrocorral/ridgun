@@ -154,7 +154,7 @@ fn :: site noted (KeyMap Int [(MPlace, ParamHere)]) CodeReads MBody => CodeReads
 fn :: site reads (KeyMap Int [(MPlace, ParamHere)]) Int MBody => [(Label, ParamRead)]
       site reads scope at b =  b ->
         | Let q t (PartOf sh k CannotChange (Var x)) _ and taken by jump sh => read here scope at (Var x) (h => TakesPart (PartTaken h (PartGiven q t sh k)))
-        | Switch a cases fallback => read here scope at a (h => TakesChoice (all given (cases map (c => ctor tested (mcase_test c)))) (tells union cases) (fallback != Nothing))
+        | Switch a cases fallback => read here scope at a (h => TakesChoice (all given (cases map (c => ctor asked (mcase_test c)))) (fallback != Nothing))
         | otherwise => flat ((site atoms b) map (a => read here scope at a (_ => TakesWhole)))
 
 -- The read of an atom, when it is a parameter in scope, by what is done with it given the
@@ -212,7 +212,7 @@ fn :: read given PartedView MPlace MType MRhs => Maybe MRhs
       read given v q t r =  r ->
         | PartOf _ k CannotChange (Var x) => (found at place (pv_given v) x) ->
           | Some (GivenParts parts) => part given parts k q r
-          | Some (GivenSlots tj) => Some (Use (Var (slot named tj (1 + (order in (tgj_slots tj) (k, t) 0)))))
+          | Some (GivenSlots tj) => Some (Use (Var (slot named tj (shared place tj k t))))
           | Nothing => Some r
         | otherwise => Some r
 
@@ -302,21 +302,19 @@ fn :: ways of code CodeReads Label Int MPlace MBody CodeSpan [ParamRead] => Mayb
         | otherwise => Nothing
 
 fn :: told tested MTest => Maybe Told
-      told tested (OnCtor s _) =  Some (ByConstructor s)
+      told tested (OnCtor s _ _) =  Some (ByConstructor s)
       told tested (OnBool b) =  Some (ByTruth b)
       told tested _ =  Nothing
 
 fn :: ctor tested MTest => Maybe Sym
-      ctor tested (OnCtor s _) =  Some s
+      ctor tested (OnCtor s _ _) =  Some s
       ctor tested _ =  Nothing
 
--- Whether some case tells a constructor among the values of a union.
-fn :: tells union [MCase] => Bool
-      tells union cases =  list any cases (c => tests union (mcase_test c))
-
-fn :: tests union MTest => Bool
-      tests union (OnCtor _ OfUnion) =  True
-      tests union _ =  False
+-- The test of a constructor, with that constructor; none for a test of anything else.
+fn :: ctor asked MTest => Maybe (Sym, MTest)
+      ctor asked t =  (ctor tested t) ->
+        | Some s => Some (s, t)
+        | Nothing => Nothing
 
 fn :: ways built CodeReads Label Int MPlace [((Maybe Told, MBody), CodeSpan)] Int [WayTaken] [WayJoin] => Maybe ([WayTaken], [WayJoin])
       ways built _ _ _ _ [] _ ways joins =  Some (list reverse ways, joins)
@@ -376,7 +374,7 @@ fn :: parts met [ParamRead] => [PartGiven]
         | otherwise => (flat (mine map (r => part taking (rdp_does r)))) fold (acc x => part once acc (ptk_part x)) []
 
 fn :: chooses again Taking => Bool
-      chooses again (TakesChoice _ _ _) =  True
+      chooses again (TakesChoice _ _) =  True
       chooses again (TakesPart _) =  False
       chooses again TakesWhole =  False
 
@@ -469,25 +467,25 @@ fn :: atom sent (KeyMap Int [(MPlace, MAtom)]) MAtom => MAtom
 
 -- ── A join given a value taken apart ──
 -- The parameter p of a join, taken apart anywhere in its code: its number and its place; the
--- constructors its choices test, in the order met, whose place in the list is the number that stands
--- for them (none for a tuple or a record, read with no test); whether a choice has an arm for every
--- other one; the parts read, each with the constructors that reach it; and the parameters that
--- carry them. Two constructors are never there at once, so parts of one number and one type share a
+-- constructors its choices test, each with the test that tells it, in the order met, whose place in it
+-- is the number that stands for them (none for a tuple or a record, read with no test); whether a choice has an arm for every
+-- other one; the parts read, by the constructor whose values alone reach them (`ctor key`); and the
+-- parameters that carry them, each the number and the type of its parts. Two constructors are never there at once, so parts of one number and one type share a
 -- parameter, and a type of many constructors takes as many as its widest.
-type TaggedJoin = tgj_number: Int, tgj_place: MPlace, tgj_ctors: [Sym], tgj_others: Bool, tgj_taken: [PartTaken], tgj_slots: [(Int, MType)], tgj_union: Bool
+type TaggedJoin = tgj_number: Int, tgj_place: MPlace, tgj_ctors: MetItems (Sym, MTest), tgj_others: Bool, tgj_taken: KeyMap Int [PartTaken], tgj_slots: MetItems (Int, MType)
 
 -- The constructors p may have at a place of the code: any; the one of the arm around it; in an arm for
--- every other, any but those tested. A choice on all the constructors of a type has such an arm for
+-- every other, any but those tested, by their numbers. A choice on all the constructors of a type has such an arm for
 -- the last of them, so the arm does not say which one it is.
-type CtorsHere = ByAny | ByCtor Sym | ByOther [Sym]
+type CtorsHere = ByAny | ByCtor Sym | ByOther (KeyMap Int Bool)
 
 -- A part of p read, with the constructors that reach it.
 type PartTaken = ptk_reached: CtorsHere, ptk_part: PartGiven
 
--- What a code does with a parameter: a choice on it, by the constructors its arms test (nothing when
--- one tests something else), whether they are told among the values of a union, with an arm for every
--- other one or not; a part read; any other read.
-type Taking = TakesChoice (Maybe [Sym]) Bool Bool | TakesPart PartTaken | TakesWhole
+-- What a code does with a parameter: a choice on it, by the constructors its arms test with those
+-- tests (nothing when one tests something else), with an arm for every other one or not; a part read;
+-- any other read.
+type Taking = TakesChoice (Maybe [(Sym, MTest)]) Bool | TakesPart PartTaken | TakesWhole
 
 -- The join at l given parameter j taken apart, when its code only takes it apart. A parameter that may
 -- hold no value is one only when each jump says whether it gives one: a jump that hands on a slot does not.
@@ -503,20 +501,15 @@ fn :: hands slot PartedView Label Int => Bool
 -- are tested: what is read there is not known to be of a value that has it.
 fn :: tagged by Int MPlace [Taking] => Maybe TaggedJoin
       tagged by j p takings =
-        taken = (flat (takings map (t => part taking t))) fold (acc x => part owned acc x) []
-        ctors = (flat (takings map (t => choice taking t))) fold (acc c => ctor listed acc c) []
+        taken = flat (takings map (t => part taking t))
+        ctors = (flat (takings map (t => choice taking t))) fold (acc c => placed put acc (sym number (first of pair c)) c) none placed
         | takings == [] or list any takings (t => takes whole t) => Nothing
-        | ctors != [] and list any taken (x => (ptk_reached x) == ByAny) => Nothing
-        | otherwise => Some (TaggedJoin j p ctors (list any takings (t => takes others t)) taken (taken fold (acc x => slot listed acc (ptk_part x)) []) (list any takings (t => takes union t)))
-
-fn :: takes union Taking => Bool
-      takes union (TakesChoice _ among _) =  among
-      takes union (TakesPart _) =  False
-      takes union TakesWhole =  False
+        | (placed count ctors) > 0 and list any taken (x => (ptk_reached x) == ByAny) => Nothing
+        | otherwise => Some (TaggedJoin j p ctors (list any takings (t => takes others t)) ((list reverse taken) fold (acc x => key map grouped acc (ctor key (ptk_reached x)) x) MapEmpty) (taken fold (acc x => slot put acc (ptk_part x)) none placed))
 
 fn :: takes whole Taking => Bool
-      takes whole (TakesChoice (Some _) _ _) =  False
-      takes whole (TakesChoice Nothing _ _) =  True
+      takes whole (TakesChoice (Some _) _) =  False
+      takes whole (TakesChoice Nothing _) =  True
       takes whole (TakesPart _) =  False
       takes whole TakesWhole =  True
 
@@ -526,80 +519,75 @@ fn :: reached by CtorsHere (Maybe Sym) => CtorsHere
       reached by c Nothing =  c
 
 fn :: reached besides CtorsHere [Sym] => CtorsHere
-      reached besides ByAny tested =  ByOther tested
+      reached besides ByAny tested =  ByOther (besides put MapEmpty tested)
       reached besides (ByCtor c) _ =  ByCtor c
-      reached besides (ByOther held) tested =  ByOther (held :: tested)
+      reached besides (ByOther held) tested =  ByOther (besides put held tested)
+
+fn :: besides put (KeyMap Int Bool) [Sym] => KeyMap Int Bool
+      besides put held tested =  tested fold (acc c => key map put acc (sym number c) True) held
+
+-- The number of the constructor whose values alone reach a place; one number for every other place.
+fn :: ctor key CtorsHere => Int
+      ctor key c =  c ->
+        | ByCtor s => sym number s
+        | ByAny => (-1)
+        | ByOther _ => (-1)
 
 -- Whether a value of the constructor given reaches a place; Nothing stands for one no choice tests.
 fn :: reaches CtorsHere (Maybe Sym) => Bool
       reaches ByAny _ =  True
       reaches (ByCtor c) s =  s == Some c
       reaches (ByOther _) Nothing =  True
-      reaches (ByOther tested) (Some c) =  not (list contains tested c)
+      reaches (ByOther tested) (Some c) =  not (key map has tested (sym number c))
 
 fn :: part taking Taking => [PartTaken]
       part taking (TakesPart x) =  [x]
-      part taking (TakesChoice _ _ _) =  []
+      part taking (TakesChoice _ _) =  []
       part taking TakesWhole =  []
 
-fn :: choice taking Taking => [Sym]
-      choice taking (TakesChoice ss _ _) =  flat (maybe list ss)
+fn :: choice taking Taking => [(Sym, MTest)]
+      choice taking (TakesChoice ss _) =  flat (maybe list ss)
       choice taking (TakesPart _) =  []
       choice taking TakesWhole =  []
 
 fn :: takes others Taking => Bool
-      takes others (TakesChoice _ _ more) =  more
+      takes others (TakesChoice _ more) =  more
       takes others (TakesPart _) =  False
       takes others TakesWhole =  False
 
-fn :: part owned [PartTaken] PartTaken => [PartTaken]
-      part owned acc x =
-        | list any acc (o => (ptk_reached o) == (ptk_reached x) and (same slot (ptk_part o) (ptk_part x))) => acc
-        | otherwise => acc :: [x]
+-- The slot of a part: its number and its type.
+fn :: slot put (MetItems (Int, MType)) PartGiven => MetItems (Int, MType)
+      slot put acc g =  placed put acc (pg_number g) (pg_number g, pg_type g)
 
-fn :: same slot PartGiven PartGiven => Bool
-      same slot a b =  (pg_number a) == (pg_number b) and (pg_type a) == (pg_type b)
-
-fn :: ctor listed [Sym] Sym => [Sym]
-      ctor listed acc c =
-        | list contains acc c => acc
-        | otherwise => acc :: [c]
-
-fn :: slot listed [(Int, MType)] PartGiven => [(Int, MType)]
-      slot listed acc g =
-        | list contains acc (pg_number g, pg_type g) => acc
-        | otherwise => acc :: [(pg_number g, pg_type g)]
+fn :: shared place TaggedJoin Int MType => Int
+      shared place tj k t =  1 + (place met (tgj_slots tj) k (k, t))
 
 -- The parameters of the join: those it had but p; the number of the constructor, when one is tested;
 -- one for each slot. Each is a place of p's own (`TakenBy p 0`, `slot named`).
 fn :: tagged params TaggedJoin [(MPlace, MType)] => [(MPlace, MType)]
-      tagged params tj ps =  (ps filter (pt => (place of held pt) != (tgj_place tj))) :: (tag given tj (TakenBy (tgj_place tj) 0, WordInt)) :: ((with places (tgj_slots tj)) map (ks => (slot named tj (1 + (place index ks)), second of pair (place item ks))))
+      tagged params tj ps =  (ps filter (pt => (place of held pt) != (tgj_place tj))) :: (tag given tj (TakenBy (tgj_place tj) 0, WordInt)) :: ((with places (placed items (tgj_slots tj))) map (ks => (slot named tj (1 + (place index ks)), second of pair (place item ks))))
 
 -- Slot k of the join: every value has it when no constructor is tested, else only some may.
 fn :: slot named TaggedJoin Int => MPlace
-      slot named tj k =  (tgj_ctors tj) ->
-        | [] => TakenBy (tgj_place tj) k
-        | (_:_) => SlotOf (tgj_place tj) k
+      slot named tj k =
+        | (placed count (tgj_ctors tj)) == 0 => TakenBy (tgj_place tj) k
+        | otherwise => SlotOf (tgj_place tj) k
 
 -- What stands for the constructor, among the parameters or the atoms: nothing where none is tested.
 fn :: tag given TaggedJoin A => [A]
-      tag given tj x =  (tgj_ctors tj) ->
-        | [] => []
-        | (_:_) => [x]
+      tag given tj x =
+        | (placed count (tgj_ctors tj)) == 0 => []
+        | otherwise => [x]
 
 -- The test of an arm of a choice on p, on the number that stands for its constructor.
 fn :: test tagged TaggedJoin MTest => MTest
       test tagged tj t =  (ctor tested t) ->
-        | Some s => OnInt (order in (tgj_ctors tj) s 0)
+        | Some s => OnInt (ctor place tj s)
         | Nothing => t
 
--- The place of x in a list, counted from k; past its end when it is not there: the number of every
--- constructor no choice tests.
-fn :: order in [A] A Int => Int
-      order in [] _ k =  k
-      order in (y:ys) x k =
-        | y == x => k
-        | otherwise => order in ys x (k + 1)
+-- The number that stands for a constructor; one past the last for every one no choice tests.
+fn :: ctor place TaggedJoin Sym => Int
+      ctor place tj s =  place of number (tgj_ctors tj) (sym number s)
 
 -- A jump to it: of a value built in view, its constructor's number and its atoms; of no value (a slot
 -- the constructor of a value taken apart before has no part for, which no code reads there), none of
@@ -614,10 +602,10 @@ fn :: jump tagged PartedView TaggedJoin Label [MAtom] => MBody
 fn :: value sent PartedView TaggedJoin Label MAtom [MAtom] => MBody
       value sent v tj l x others =  (built apart v tj x) ->
         | Some (s, given) => Jump l (others :: (atoms tagged tj s given))
-        | Nothing => (x, tgj_ctors tj) ->
+        | Nothing => (x, placed items (tgj_ctors tj)) ->
           | (NoValue, _) => Jump l (others :: (atoms tagged tj Nothing []))
           | (_, []) => taken at jump tj l x others Nothing
-          | (_, ctors) => Switch x (ctors map (s => MCase (OnCtor s (ctor of join tj)) (taken at jump tj l x others (Some s)))) (when others tj (taken at jump tj l x others Nothing))
+          | (_, ctors) => Switch x (ctors map (c => MCase (second of pair c) (taken at jump tj l x others (Some (first of pair c))))) (when others tj (taken at jump tj l x others Nothing))
 
 -- The constructor of a value built in view and the parts of it the code reads, each with its atom,
 -- when it has every one held as it is read.
@@ -637,12 +625,6 @@ fn :: ctor of told (Maybe Told) => Maybe Sym
       ctor of told (Some (ByTruth _)) =  Nothing
       ctor of told Nothing =  Nothing
 
--- Where the constructors the join tests are told: among those of their type, or of a union.
-fn :: ctor of join TaggedJoin => CtorOf
-      ctor of join tj =
-        | tgj_union tj => OfUnion
-        | otherwise => OfItsType
-
 fn :: when others TaggedJoin MBody => Maybe MBody
       when others tj b =
         | tgj_others tj => Some b
@@ -659,25 +641,33 @@ fn :: taken at jump TaggedJoin Label MAtom [MAtom] (Maybe Sym) => MBody
 -- The reads have places of their own (`TakenAt`): a parameter taken apart in its turn has a number at
 -- its `TakenBy p 0`, and a place has one type.
 fn :: read at jump TaggedJoin PartGiven => MPlace
-      read at jump tj g =  TakenAt (tgj_place tj) (1 + (order in (tgj_slots tj) (pg_number g, pg_type g) 0))
+      read at jump tj g =  TakenAt (tgj_place tj) (shared place tj (pg_number g) (pg_type g))
 
--- The parts the code reads of a value of the constructor given, one for each slot.
+-- The parts the code reads of a value of the constructor given, one for each slot: those its values
+-- alone reach, then those of the places more than one constructor reaches.
 fn :: parts under TaggedJoin (Maybe Sym) => [PartGiven]
-      parts under tj s =  ((tgj_taken tj) filter (x => reaches (ptk_reached x) s)) fold (acc x => slot taken acc (ptk_part x)) []
+      parts under tj s =
+        own = (maybe list s) fold (_ c => key map group (tgj_taken tj) (sym number c)) []
+        others = (key map group (tgj_taken tj) (-1)) filter (x => reaches (ptk_reached x) s)
+        slots once ((own :: others) map (x => ptk_part x)) none placed []
 
-fn :: slot taken [PartGiven] PartGiven => [PartGiven]
-      slot taken acc g =
-        | list any acc (o => same slot o g) => acc
-        | otherwise => acc :: [g]
+-- The first part of each slot, in their order.
+fn :: slots once [PartGiven] (MetItems (Int, MType)) [PartGiven] => [PartGiven]
+      slots once [] _ acc =  list reverse acc
+      slots once (g:gs) met acc =
+        now = slot put met g
+        | (placed count now) == (placed count met) => slots once gs met acc
+        | otherwise => slots once gs now ([g] :: acc)
 
 -- The atoms that stand for the value: the number of its constructor, and for each slot the part of it
 -- given, or no value where its constructor has none: no arm reads that slot there.
 fn :: atoms tagged TaggedJoin (Maybe Sym) [(PartGiven, MAtom)] => [MAtom]
       atoms tagged tj s given =
-        number = (maybe list s) fold (_ c => order in (tgj_ctors tj) c 0) (list len (tgj_ctors tj))
-        (tag given tj (Num number)) :: ((tgj_slots tj) map (kt => slot atom given kt))
+        number = (maybe list s) fold (_ c => ctor place tj c) (placed count (tgj_ctors tj))
+        table = (list reverse given) fold (acc ga => key map grouped acc (pg_number (first of pair ga)) ga) MapEmpty
+        (tag given tj (Num number)) :: ((placed items (tgj_slots tj)) map (kt => slot atom table kt))
 
-fn :: slot atom [(PartGiven, MAtom)] (Int, MType) => MAtom
-      slot atom given (k, t) =  (given filter (ga => (pg_number (first of pair ga)) == k and (pg_type (first of pair ga)) == t)) ->
+fn :: slot atom (KeyMap Int [(PartGiven, MAtom)]) (Int, MType) => MAtom
+      slot atom table (k, t) =  ((key map group table k) filter (ga => (pg_type (first of pair ga)) == t)) ->
         | ((_, a):_) => a
         | [] => NoValue

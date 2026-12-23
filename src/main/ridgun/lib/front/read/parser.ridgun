@@ -528,7 +528,9 @@ fn :: type core Cursor => Parsed SType
             parts = type group parts (take p)
             closed = closer of (rest parts) TCloseBracket "`]`" before
             Parsed (SType (taken since closed from) (list type of (got parts))) closed
-          | TParen and next is p (k => k == TCloseParen) => Parsed (SType (taken since (take (take p)) from) (SGroupOf [])) (take (take p))
+          | TParen and next is p (k => k == TCloseParen) =>
+            onward = take (take p)
+            Parsed (SType (taken since onward from) (SGroupOf [])) onward
           | TParen and next at mark p MArrow =>
             result = many (take (take p)) (can start type) (type atom)
             closed = closer of (rest result) TCloseParen "`)`" before
@@ -545,7 +547,9 @@ fn :: named type Cursor Span => Parsed SType
         | next is p (k => k == TOpenBracket) and next touches p =>
           sh = shape form p
           Parsed (SType (taken since (rest sh) from) (STensorOf (got sh))) (rest sh)
-        | otherwise => Parsed (SType (taken since (take p) from) (SNamed (word parts name))) (take p)
+        | otherwise =>
+          onward = take p
+          Parsed (SType (taken since onward from) (SNamed (word parts name))) onward
 
 -- A shape form, its name in hand and `[` touching it: the element, then its sizes. The touch decides
 -- for every type word (ASSUMPTIONS A104): a first part that is no type is said at it, and a list
@@ -671,10 +675,11 @@ fn :: row items Cursor Bool [SExpr] => Parsed [SExpr]
         | expression and agent start p =>
           one = agent form p
           row items (rest one) expression ([got one] :: acc)
-        | can start atom p =>
-          one = atom p
-          row items (rest one) expression ([got one] :: acc)
-        | otherwise => Parsed (list reverse acc) p
+        | otherwise => (atom start p) ->
+          | ANone => Parsed (list reverse acc) p
+          | lead =>
+            one = atom started p lead
+            row items (rest one) expression ([got one] :: acc)
 
 -- The agent form (FR-COMP-009 points 1 and 7; ADR-0033 rule 4: `agent` is a word of the grammar
 -- whose form the parser reads): the words of its kind, the operands after them up to the first mark,
@@ -860,8 +865,12 @@ fn :: can start atom Cursor => Bool
 -- One atom, then the indexes that touch it: `m[i, j]`, and `t_(i, j)` after a word that ends in
 -- `_`. A mark is no value an index reads: a bracket against it opens a list (`x:[]`, `a ++[b]`).
 fn :: atom Cursor => Parsed SExpr
-      atom p =
-        one = atom core p
+      atom p =  atom started p (atom start p)
+
+-- The same where what starts it is known: a row asked already, to know whether it goes on.
+fn :: atom started Cursor AtomStart => Parsed SExpr
+      atom started p lead =
+        one = core started p lead
         index of atom (got one) (rest one)
 
 fn :: index of atom SExpr Cursor => Parsed SExpr
@@ -966,7 +975,7 @@ fn :: name atom Cursor Span => Parsed SExpr
         | (word class (hand text p)) == TypeWord and next is p (k => k == TOpenBracket) and next touches p =>
           sh = shape form p
           shape or filled (rest sh) from (got sh)
-        | otherwise => Parsed (SExpr (taken since (take p) from) (SName (hand text p))) (take p)
+        | otherwise => taken leaf p from (SName (hand text p))
 
 -- A shape form, or, with `with` after it, the shape form with the value of every element: the rest
 -- of the row (`Tensor[Char * 8 * 8] with '.'`, FR-COMP-020 point 6).
@@ -987,14 +996,17 @@ fn :: indexed Cursor SExpr => Parsed SExpr
         | otherwise => Parsed e p
 
 fn :: atom core Cursor => Parsed SExpr
-      atom core p =
+      atom core p =  core started p (atom start p)
+
+fn :: core started Cursor AtomStart => Parsed SExpr
+      core started p lead =
         from = hand span p
-        (atom start p) ->
-          | ALit lit => Parsed (SExpr (taken since (take p) from) (SLit lit)) (take p)
+        lead ->
+          | ALit lit => taken leaf p from (SLit lit)
           | AText => text atom (take p) from []
-          | AWord => Parsed (SExpr (taken since (take p) from) (SWord (hand text p))) (take p)
+          | AWord => taken leaf p from (SWord (hand text p))
           | AName => name atom p from
-          | AMark k => Parsed (SExpr (taken since (take p) from) (SMark k)) (take p)
+          | AMark k => taken leaf p from (SMark k)
           | AParen => paren atom (take p) from
           | ABracket => list atom (take p) from
           | ABraced => braced p
@@ -1003,13 +1015,19 @@ fn :: atom core Cursor => Parsed SExpr
             r = recover p "an expression"
             Parsed (SExpr from (SError (got r))) (rest r)
 
+-- The token in hand taken as the end of a node that starts at `from`.
+fn :: taken leaf Cursor Span SKind => Parsed SExpr
+      taken leaf p from k =
+        onward = take p
+        Parsed (SExpr (taken since onward from) k) onward
+
 -- The bytes of a text in single quotes, between them.
 fn :: raw inside Cursor Token => String
       raw inside p t =  inside quotes (cur_src p) t
 
 -- A token the lexer could not read: it said why at the same place.
 fn :: bad atom Cursor Span => Parsed SExpr
-      bad atom p from =  Parsed (SExpr (taken since (take p) from) (SError (error at ErrSyntax from "" ("'" + (hand text p) + "' is no token")))) (take p)
+      bad atom p from =  taken leaf p from (SError (error at ErrSyntax from "" ("'" + (hand text p) + "' is no token")))
 
 -- The pieces of a text and its code, to its end.
 fn :: text atom Cursor Span [STextPart] => Parsed SExpr
@@ -1021,7 +1039,7 @@ fn :: text atom Cursor Span [STextPart] => Parsed SExpr
             code = expression (take p)
             closed = closer of (rest code) TCodeClose "`}`" before
             text atom closed from ([SCode (got code)] :: acc)
-          | EndOfText => Parsed (SExpr (taken since (take p) from) (SText (list reverse acc))) (take p)
+          | EndOfText => taken leaf p from (SText (list reverse acc))
           | NotOfText =>
             r = closer fault p TTextClose (starts nothing p "the end of the text")
             Parsed (SExpr (taken since (rest r) from) (SError (got r))) (rest r)
@@ -1032,7 +1050,7 @@ fn :: text atom Cursor Span [STextPart] => Parsed SExpr
 -- `( )`: nothing, a mask, a lambda, one row, or a tuple.
 fn :: paren atom Cursor Span => Parsed SExpr
       paren atom p from =
-        | hand is p (k => k == TCloseParen) => Parsed (SExpr (taken since (take p) from) (STuple [])) (take p)
+        | hand is p (k => k == TCloseParen) => taken leaf p from (STuple [])
         | mask ahead p (cur_toks p) False => mask atom p from []
         | otherwise =>
           parts = separated p (q => at mark q MComma) (row)
@@ -1064,7 +1082,7 @@ fn :: mask ahead Cursor [Token] Bool => Bool
 
 fn :: mask atom Cursor Span [Bool] => Parsed SExpr
       mask atom p from acc =
-        | hand is p (k => k == TCloseParen) => Parsed (SExpr (taken since (take p) from) (SMask (list reverse acc))) (take p)
+        | hand is p (k => k == TCloseParen) => taken leaf p from (SMask (list reverse acc))
         | otherwise => mask atom (take p) from ([at mark p MPlus] :: acc)
 
 -- `[ ]`: the rows of a list.

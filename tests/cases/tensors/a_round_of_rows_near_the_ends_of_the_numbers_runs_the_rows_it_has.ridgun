@@ -1,0 +1,38 @@
+-- @tests TS-COMP-031
+-- aspect: errors, result
+-- case: a round over rows whose stop is the least number has no row, though the way to it wraps to a large one; from a place near the greatest number it stops at its first row, though the place of its last row wraps below every size
+-- source: FR-COMP-034 point 6; design 16 R18, R19; FINDINGS E702
+-- expect-output:
+--   [0, 0, 0, 0]
+--   1
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+arch :: bump Tensor[U32 * 4] Tensor[U32 * 4] Int => Tensor[U32 * 4]
+        bump a k n =  (a_i + k_i) + n
+        bump a k n on x64 =  (a_i + n) + k_i
+
+fn :: rows to Tensor[U32 * n * 4] Tensor[U32 * m * 4] Tensor[U32 * 4] Int Int => Tensor[U32 * n * 4]
+      rows to out src k at end =
+        | at >= end => out
+        | otherwise =>
+          out_(at,) = bump src_(at,) k 0
+          rows to out src k (at + 1) end
+
+fn :: rows left Tensor[U32 * n * 4] Tensor[U32 * m * 4] Tensor[U32 * 4] Int Int => Tensor[U32 * n * 4]
+      rows left out src k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = bump src_(at,) k 0
+          rows left out src k (at + 1) (left - 1)
+
+fn :: main => ()
+      main =
+        src = Tensor[U32 * 12 * 4] with 1
+        k = group u32 [0, 0, 0, 0]
+        none = rows to (Tensor[U32 * 12 * 4]) src k 1 (str to int "-9223372036854775808")
+        echo [none_(1, 0), none_(2, 1), none_(8, 2), none_(11, 3)]
+        one = rows left (Tensor[U32 * 12 * 4]) src k 0 (str to int "12")
+        echo one_(11, 3)
+        far = rows left (Tensor[U32 * 12 * 4]) src k (str to int "9223372036854775800") (str to int "12")
+        echo far_(0, 0)

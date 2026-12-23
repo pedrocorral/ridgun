@@ -17,9 +17,9 @@ The line of stages the driver runs (design 02): each stage a function from its t
 | `optimised line` | 93 | Stages 7 and 8 from the roots of the entry (`rooted line`). |
 | `file rooted line` | 97 | Stages 7 and 8 from every function of the file, as `ridgunc steps` reads them (FR-COMP-036 point 8, E409). |
 | `rooted line` | 102 | Stages 7 and 8 from the roots given. |
-| `laid line` | 108 | Stage 9 of the program stage 8 gave. |
-| type `WordsLine` | 114 | What the back end gets of a program the checks let through: its words, the table of the runtime entries, the function the program starts at (none for a library), and the faults the verifiers of M and L find (each an internal error). |
-| `words line` | 116 | Runs the optimiser and the layout over the front line and gathers the words, the entries of the runtime, the main link and the faults of both. |
-| `main link` | 124 | The link to the main function of the program, if it has one. |
+| `laid line` | 106 | Stage 9 of the program stage 8 gave. |
+| type `WordsLine` | 112 | What the back end gets of a program the checks let through: its words, the table of the runtime entries, the function the program starts at (none for a library), and the faults the verifiers of M and L find (each an internal error). |
+| `words line` | 114 | Runs the optimiser and the layout over the front line and gathers the words, the entries of the runtime, the main link and the faults of both. |
+| `main link` | 122 | The link to the main function of the program, if it has one. |
 
 When you change a function, change its row.

@@ -1,44 +1,40 @@
 -- ============================================================
 -- src/main/ridgun/lib/back/gen/select.ridgun
 -- Stage 10, one table of selection (07): the statements of a function of L become the instructions
--- of a target, written once over a small description each target gives (`TargetCode`). A word
--- statement puts its operands into the scratch registers, runs one word operation and takes the
--- result into its slot; a call, a return and a call in the last place are the target's, as they are
--- its calling rule. `Block`, `Repeat` and `If` become labels and jumps. There is no allocation of
--- registers: values live in slots, and a scratch register holds a value only inside one statement.
+-- of a target, written once over a small description each target gives (`TargetCode`). `Block`,
+-- `Repeat` and `If` become labels and jumps here; what a target gives is a value set, a word stored,
+-- a test and a jump, and its calling rule. A slot is read and set where it lies (`Home`,
+-- back/lir/homes): a register of the target or a word of the frame, which the frame says (`home at`).
 -- A new statement of L is one case here and nothing in a target, unless it needs a new operation.
 -- @implements FR-COMP-043, FR-COMP-047
 -- ============================================================
 
 module :: select
 
-import common.repr
+import common.compose
 import common.map
-import common.builtins
+import common.target
 import middle.lower.mir
 import back.lir.lir
 import back.gen.symbols
 import back.gen.asm
 import back.runtime.entries
 
--- The frame of a function: its parameters, its slots, the words of its block (`FrameBlock` of L), the
--- rule it is called by.
-type Frame = fr_params: Int, fr_slots: Int, fr_words: Int, fr_conv: LinkConv
+-- The frame of a function: its parameters, the home of each slot, the words of the frame its slots
+-- take, the kept registers it uses, the words of its block (`FrameBlock` of L), the rule it is called
+-- by, whether it calls and goes on after, and the most operands it hands to a call in the last place.
+type Frame = fr_params: Int, fr_homes: [Home], fr_slots: Int, fr_saved: [Int], fr_words: Int, fr_conv: LinkConv, fr_calls: Bool, fr_handed: Int
 
 -- What a call reaches: a function by its symbol and its rule, or the code at the address a word
 -- holds (the second entry of a function value, by `value conv`).
 type Callee = CallName String LinkConv | CallValue LOperand
 
--- What a target gives: an operand into scratch register 0 or 1; scratch 0 into a slot; scratch 0
--- given scratch 0 and 1 by an operation or a comparison (1 or 0); scratch 0 given the word at scratch
--- 0 and a number of bytes; the word at scratch 0 and a number of bytes given scratch 1; a jump to a
--- label, and one taken when the comparison of scratch 0 with scratch 1 does not hold; and by its
--- calling rule, the start of a function, a call, a return, a call in the last place, a stop. For
--- the elements of tensors: scratch 0 given the element of a kind at scratch 0 and a number of bytes;
--- that element given scratch 1; scratch 0 given scratch 0 and 1 by a row of the table of scalar
--- operations the target has (common/target, `scalar rows`: back/lir/expansion wrote every other row as
--- words before). Scratch 0 given the address of the block of the frame.
-type TargetCode T = tc_put: (Int LOperand => [T]), tc_take: (Int => [T]), tc_word: (WordOp => [T]), tc_compare: (CondOp => [T]), tc_load: (Int => [T]), tc_store: (Int => [T]), tc_load_elem: (MElem Int => [T]), tc_store_elem: (MElem Int => [T]), tc_scalar: (ScalarOp MElem => [T]), tc_jump: (Int => [T]), tc_unless: (CondOp Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T], tc_record: [T], tc_frame: (Frame => [T])
+-- What a target gives, each in the frame of the function: a slot given the value of an expression;
+-- a word stored at an address; an element stored; a jump to a label; a jump to a label taken when a
+-- comparison is what the truth says; and by its calling rule, the start of a function, a call, a
+-- return, a call in the last place; a stop. Each reads every operand before it sets a home, since the
+-- last value a home held may be one of them (back/lir/homes).
+type TargetCode T = tc_set: (Frame Int LExpr => [T]), tc_store: (Frame LAddr LOperand => [T]), tc_store_elem: (Frame MElem LAddr LOperand LOperand => [T]), tc_jump: (Int => [T]), tc_test: (Frame LCond Bool Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T]
 
 -- The items made so far and the number of the next `If`.
 type Selected T = sel_items: [CodeItem T], sel_ifs: Int
@@ -57,14 +53,41 @@ fn :: if other label Int => Int
 fn :: if end label Int => Int
       if end label n =  4 * n + 3
 
--- The frame of a function of L.
-fn :: frame of LFn => Frame
-      frame of f =  Frame (lfn_params f) (lfn_slots f) (frame words f) (link conv (lfn_name f))
+-- The frame of a function of L, its slots in their homes; `kept` are the registers a call keeps.
+fn :: frame of LFn [Int] => Frame
+      frame of f kept =
+        hs = lfn_homes f
+        saved = kept filter (r => list contains hs (InReg ForWord r))
+        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => higher of acc n) 0)
+
+fn :: in frame Home => Bool
+      in frame h =  h ->
+        | InFrame _ => True
+        | InReg _ _ => False
+
+-- A call the function goes on after: a call in the last place of a function of the C rule is one, as its
+-- frame cannot be handed on.
+fn :: call site LStmt => [Bool]
+      call site s =  s ->
+        | CallRt _ _ _ => [True]
+        | CallFn _ _ _ => [True]
+        | CallPtr _ _ _ => [True]
+        | TailTo l _ and link conv l == CConv => [True]
+        | otherwise => []
+
+fn :: count handed LStmt => [Int]
+      count handed s =  s ->
+        | TailTo _ xs => [list len xs]
+        | TailPtr _ xs => [list len xs]
+        | otherwise => []
+
+-- The home of slot k. A slot with none is a fault of back/lir/homes, which its verifier says.
+fn :: home at Frame Int => Home
+      home at fr k =  list nth or (fr_homes fr) k (InFrame k)
 
 -- The instructions of a function: its start, then its statements.
-fn :: selected fn (TargetCode T) Entries LFn => [CodeItem T]
-      selected fn tc t f =
-        fr = frame of f
+fn :: selected fn (TargetCode T) Entries Frame LFn => [CodeItem T]
+      selected fn tc t fr f =
         start = ((tc_enter tc) fr) map (i => Emit i)
         sel_items (stmts selected tc t fr (Selected start 0) (lfn_body f))
 
@@ -77,29 +100,18 @@ fn :: emitted (Selected T) [T] => Selected T
 fn :: placed label (Selected T) Int => Selected T
       placed label acc l =  acc with sel_items = (sel_items acc) :: [PlaceLabel l]
 
--- The address of the element at index i past address b, into scratch 0: b itself at index 0, else
--- the index times the bytes of an element, added to b.
-fn :: element placed (TargetCode T) MElem LOperand LOperand => [T]
-      element placed tc el b i =
-        | i == (Imm 0) => (tc_put tc) 0 b
-        | otherwise => (two put tc i (Imm (element bytes el))) :: ((tc_word tc) Mul) :: ((tc_put tc) 1 b) :: ((tc_word tc) Add)
-
--- Two operands into scratch 0 and 1.
-fn :: two put (TargetCode T) LOperand LOperand => [T]
-      two put tc a b =  ((tc_put tc) 0 a) :: ((tc_put tc) 1 b)
-
 fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected T
       stmt selected tc t fr acc s =  s ->
-        | Set k e => emitted acc ((set code tc fr e) :: ((tc_take tc) k))
-        | Store (LAddr b off) v => emitted acc ((two put tc b v) :: ((tc_store tc) off))
-        | StoreElem el (LAddr b off) i v _ => emitted acc ((element placed tc el b i) :: ((tc_put tc) 1 v) :: ((tc_store_elem tc) el off))
+        | Set k e => emitted acc ((tc_set tc) fr k e)
+        | Store a v => emitted acc ((tc_store tc) fr a v)
+        | StoreElem el a i v _ => emitted acc ((tc_store_elem tc) fr el a i v)
         | StoreLanes _ _ => emitted acc (tc_trap tc)
         | CallRt e xs r => emitted acc ((tc_call tc) fr (CallName (entry symbol (entry name of t e)) CConv) xs r)
         | CallFn l xs r => emitted acc ((tc_call tc) fr (CallName (symbol of link l) (link conv l)) xs r)
         | CallPtr g xs r => emitted acc ((tc_call tc) fr (CallValue g) xs r)
         | Block (LLabel l) ss => placed label (stmts selected tc t fr acc ss) (block end label l)
         | Repeat (LLabel l) ss => stmts selected tc t fr (placed label acc (repeat head label l)) ss
-        | If (Cond c a b) yes no => if selected tc t fr acc c a b yes no
+        | If c yes no => if selected tc t fr acc c yes no
         | Leave (LLabel l) => emitted acc ((tc_jump tc) (block end label l))
         | Again (LLabel l) => emitted acc ((tc_jump tc) (repeat head label l))
         | Return v => emitted acc ((tc_return tc) fr v)
@@ -108,25 +120,88 @@ fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected 
         | Trap _ => emitted acc (tc_trap tc)
         | Fault _ => emitted acc (tc_trap tc)
 
--- The word a `Set` gives, into scratch 0.
-fn :: set code (TargetCode T) Frame LExpr => [T]
-      set code tc fr e =  e ->
-        | Plain x => (tc_put tc) 0 x
-        | Op o a b => (two put tc a b) :: ((tc_word tc) o)
-        | Load _ (LAddr b off) => ((tc_put tc) 0 b) :: ((tc_load tc) off)
-        | Compared c a b => (two put tc a b) :: ((tc_compare tc) c)
-        | LoadElem el (LAddr b off) i _ => (element placed tc el b i) :: ((tc_load_elem tc) el off)
-        | Scalar o el a b => (two put tc a b) :: ((tc_scalar tc) o el)
-        | RecordHere => tc_record tc
-        | KindsOf g w => ((tc_put tc) 0 g) :: ((tc_load tc) (code kinds offset w))
-        | FrameBlock _ => (tc_frame tc) fr
-        | OnLanes _ _ => tc_trap tc
-
--- An `If`: when the comparison does not hold, a jump to the second arm; the first arm ends with a
--- jump over the second.
-fn :: if selected (TargetCode T) Entries Frame (Selected T) CondOp LOperand LOperand [LStmt] [LStmt] => Selected T
-      if selected tc t fr acc c a b yes no =
+-- An `If`. An arm that is one jump, or nothing, is no code of its own: the test jumps where it goes.
+-- Else a jump to the second arm when the comparison does not hold, and one over it at the end of the
+-- first, unless no path reaches that end.
+fn :: if selected (TargetCode T) Entries Frame (Selected T) LCond [LStmt] [LStmt] => Selected T
+      if selected tc t fr acc c yes no =
         n = sel_ifs acc
-        tested = emitted (acc with sel_ifs = n + 1) ((two put tc a b) :: ((tc_unless tc) c (if other label n)))
-        first = emitted (stmts selected tc t fr tested yes) ((tc_jump tc) (if end label n))
-        placed label (stmts selected tc t fr (placed label first (if other label n)) no) (if end label n)
+        inside = acc with sel_ifs = n + 1
+        (jump of yes, jump of no) ->
+          | (Some l, _) => stmts selected tc t fr (emitted inside ((tc_test tc) fr c True l)) no
+          | (Nothing, Some l) => stmts selected tc t fr (emitted inside ((tc_test tc) fr c False l)) yes
+          | (Nothing, Nothing) and no == [] => placed label (stmts selected tc t fr (emitted inside ((tc_test tc) fr c False (if end label n))) yes) (if end label n)
+          | (Nothing, Nothing) and yes == [] => placed label (stmts selected tc t fr (emitted inside ((tc_test tc) fr c True (if end label n))) no) (if end label n)
+          | otherwise =>
+            tested = emitted inside ((tc_test tc) fr c False (if other label n))
+            first = arm closed tc (stmts selected tc t fr tested yes) yes (if end label n)
+            placed label (stmts selected tc t fr (placed label first (if other label n)) no) (if end label n)
+
+-- Where the statements jump when they are one jump.
+fn :: jump of [LStmt] => Maybe Int
+      jump of ss =  ss ->
+        | ((Leave (LLabel l)):[]) => Some (block end label l)
+        | ((Again (LLabel l)):[]) => Some (repeat head label l)
+        | otherwise => Nothing
+
+-- The jump over the second arm, when a path reaches the end of the first.
+fn :: arm closed (TargetCode T) (Selected T) [LStmt] Int => Selected T
+      arm closed tc acc ss l =
+        | path goes on ss => emitted acc ((tc_jump tc) l)
+        | otherwise => acc
+
+-- Whether a path may reach the end of statements: their last one gives the way on.
+fn :: path goes on [LStmt] => Bool
+      path goes on ss =  (list at ss (list len ss - 1)) ->
+        | Nothing => True
+        | Some s => s ->
+          | Leave _ => False
+          | Again _ => False
+          | Return _ => False
+          | TailTo _ _ => False
+          | TailPtr _ _ => False
+          | Trap _ => False
+          | Fault _ => False
+          | If _ yes no => path goes on yes or path goes on no
+          | otherwise => True
+
+-- ── Moves done at once ──
+-- A word on its way into a register: from a register, or from anything else, which no move changes.
+type WordFrom = FromReg Int | FromElse LOperand
+
+type RegMove = rm_to: Int, rm_from: WordFrom
+
+-- The operand of a call and the register its rule passes it in, as a move.
+fn :: move asked Frame Int LOperand => RegMove
+      move asked fr r x =  (word home fr x) ->
+        | Some a => RegMove r (FromReg a)
+        | Nothing => RegMove r (FromElse x)
+
+-- The register of words an operand lies in.
+fn :: word home Frame LOperand => Maybe Int
+      word home fr x =  x ->
+        | FromSlot k => (home at fr k) ->
+          | InReg ForWord r => Some r
+          | InReg ForReal _ => Nothing
+          | InFrame _ => Nothing
+        | Imm _ => Nothing
+        | AddrOf _ => Nothing
+
+-- The moves in an order in which none writes a register another still reads. One whose register no
+-- other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the
+-- register its first move writes is kept in `spare`, which those that read it read from then on. A
+-- ring opened is at its end before the next one is met, so one spare register is enough. Time: the
+-- square of the moves, which are no more than the registers of a calling rule.
+fn :: moves ordered Int [RegMove] => [RegMove]
+      moves ordered spare ms =  moves taken spare (ms filter (m => rm_from m != FromReg (rm_to m))) []
+
+fn :: moves taken Int [RegMove] [RegMove] => [RegMove]
+      moves taken _ [] done =  list reverse done
+      moves taken spare (m:rest) done =  (list at ((m : rest) filter (x => not (list any (m : rest) (y => rm_from y == FromReg (rm_to x) and rm_to y != rm_to x)))) 0) ->
+        | Some x => moves taken spare ((m : rest) filter (y => rm_to y != rm_to x)) (x : done)
+        | Nothing => moves taken spare ((m : rest) map (y => spare read (rm_to m) spare y)) ((RegMove spare (FromReg (rm_to m))) : done)
+
+fn :: spare read Int Int RegMove => RegMove
+      spare read r spare m =
+        | rm_from m == FromReg r => m with rm_from = FromReg spare
+        | otherwise => m

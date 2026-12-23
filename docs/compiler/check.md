@@ -23,69 +23,62 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `word at place` | 129 | — | 1.1.68.172 |
 | `word from` | 134 | The word that starts at a position of a text and runs while the bytes are word bytes. |
 | `catalog of` | 142 | What the matrix knows of the types: the variants each type declares, the parts of each, what each member of a union holds, the type of lists, and what tells whole the values of a type the registry holds as a word or a block of its own. |
-| `kinds of types` | 145 | — | 1.1.68.165 |
-| `type told` | 148 | — | 1.1.68.165 |
-| `maybe sym` | 154 | The symbol held by an optional symbol, or symbol 0 when there is none. |
-| `variants by type` | 160 | The constructors of each type, in the order of their rows: an `expand type` names its type, and the owner stage 3d found is the one that holds. |
-| `variant of type` | 163 | Adds a constructor to the list of the constructors of its type when it is a constructor whose expansion is not refused. |
-| `arities of` | 169 | The number of parameters of every signature, by symbol number. |
-| `key of sign` | 172 | The key of a pair of a key and a signature. |
-| `sign of` | 175 | The signature of a pair of a key and a signature. |
-| `held by member` | 178 | The type each union member holds, by the member's symbol number. |
-| `member held` | 181 | Adds the first parameter type of a member's signature to the map, if the member has a signature with a parameter. |
-| `letters` | 189 | The letters written for the variables of the function's signature, by number, for what is said. |
-| `letter put` | 194 | Adds a letter word to the map under a variable number. |
-| `letter of` | 198 | A variable by its letter; one no letter names (a type written alone) by its number. |
-| `node equations` | 205 | A name of two meanings waits on the type of its local, and holds the constraints of each meaning until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158). |
-| `meaning held` | 215 | One meaning of a name, held: its constraints, the places of its nodes, what reading it said. |
-| `spanned nodes` | 220 | The nodes whose places are known at once: every node but those of a meaning of a name, whose places are known when that meaning is kept. |
-| `spanned kids` | 224 | The nodes under a node whose places are known at once: none under a meaning of a name. |
-| `meaning equations` | 230 | The constraints of one meaning of a name: the node is it, and what each of its nodes must hold. |
-| `fn sites` | 235 | The places of every node and pattern, of every local, and of every variable of a type written alone in the signature, with their spans and their types. | 1.1.68.165 |
-| `own site` | 242 | A place with an unknown of its own and none written for it: it stands where the body does. | 1.1.68.165 |
-| `solved` | 253 | The constraints `cs` are all woken at the start, each at its node, so the first time one is met and every other time go by one order (`woken put`): what a value is, and all that follows from it, is known before a use further on is met. Met in a line of their own first, a use told a name its type while the value still waited, and the fault was said at the value. Then those that compare types the first give (`alike`): they are met when the types the first give are known, so what does not fit is said where the two types meet. The types found are the same in any order; only the constraint that says a fault depends on it. |
-| `met last` | 256 | — | 1.1.68.169 |
-| `settle` | 259 | Repeats defaulting and releasing of held types until the solver state stops progressing. |
-| `defaulted` | 262 | Repeats the flow step and the defaulting step until the solver state stops progressing. |
-| `flow` | 265 | Repeats the run step and the release of open choices until the solver state stops progressing. |
-| `run` | 268 | Repeats solver rounds until the state stops progressing. |
-| `round` | 276 | A round (11-compose-types): the constraints woken at the least node are taken and each is run, until none is left. A held constraint waits on its unknowns, so only a binding that can change its verdict runs it again: the work of a function is its constraints and its bindings, never rounds times constraints held. A constraint woken is a fact not yet read, so a round never ends with one. |
-| `known of` | 282 | Collects the built-in types and tables the type stage reads, or reports an internal fault when a built-in is missing. |
-| `lists of` | 288 | The rows of `listed groups`, each with the place of the list that gives the size of its group. |
-| `lanes of` | 292 | The type of each lane of a group, with its bits (`group elements`). |
-| `lane row` | 295 | The type of one lane word, with its bits, when the registry has the type. |
-| `regroups of` | 302 | The rows of `group conversions`, each with the type of the lanes of the group it gives; i is the type of whole numbers, the lane of `u64`. |
-| `regroup rows` | 305 | The rows of the conversion to one width, each with the type of its lanes. |
-| `width lane` | 310 | The type of the lanes of a width: whole numbers for `u64`, else the type of its word. |
-| `pick rows` | 318 | Pairs every symbol written with a word with an index. |
-| `met notes` | 322 | The notes of the registry whose two types are rows of the program (`type notes`). | 1.1.68.172 |
-| `met note` | 325 | — | 1.1.68.172 |
-| `makers of` | 331 | The agent forms of the registry, each with its row and the type of what it makes. |
-| `maker row` | 334 | The agent maker described by a row of the form table, when its declaration and made type exist; text rows give none. |
-| `made type` | 342 | The type symbol of what an agent form makes, by the type the registry writes for it. |
-| `made row type` | 360 | — |
-| `read pair` | 364 | The types named by a pair of runtime types. |
-| `prim of` | 367 | The type constructor with no arguments named by a word, if its row exists. |
-| `prim named` | 373 | A type of the registry with no parameters by the type it writes: a primitive, or a type named. |
-| `prim or error` | 379 | The type held by an optional type, or the error type when there is none. |
-| `members by union` | 384 | The members of every union, grouped by the union's symbol number. |
-| `member of union` | 387 | Adds a member to the group of its owning union when it has an owner. |
-| `held types` | 392 | Marks the types that are held by some member as a map from symbol number to true. |
-| `held type` | 395 | Marks the type a member holds, when it is a constructed type with no more than the single parameter. |
-| `follows by type` | 406 | For each type some constructor makes, whether each of its parameters follows a member: a parameter that stands only in the fields of the constructors, and inside no function type, does (ADR-0039 rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected). A type no constructor makes (`Agent`) has none. |
-| `ctor follows` | 409 | Updates, for the type of a constructor, which of its parameters still follow it: a parameter stays marked unless this constructor holds it in a function type. |
-| `params of made` | 418 | The number of arguments of a constructed type, and 0 for any other type. |
-| `int list` | 428 | The integers from the first bound up to, not including, the second, appended after an accumulator and in order. |
-| `in function` | 434 | Whether variable j stands inside a function type of a field. |
-| `scope ctors` | 447 | For each kind of quota whose value is made of two constructors, the constructors of those names (ASSUMPTIONS A127). |
-| `scope ctor pair` | 450 | For a scope kind that wraps a pair of types, the kind with the constructors named by the held and the wrapping types; none for other kinds. |
-| `ctors named` | 455 | The constructors whose row name equals a word. |
-| `ctor if named` | 458 | Adds a constructor to the list when its row name equals a word. |
-| `rows written` | 464 | The rows of the registry written for a built-in of that name. |
-| `row if written` | 467 | Adds a symbol to the list when its declaration is written as the row of the given name (`written name`). |
-| `name words` | 474 | A symbol by the words of its row, for the diagnostics and the dump; a row of the registry that has no words of its own, an operator on given types, by the name of the row (`Int_Int_+`). |
-| `row name` | 477 | The words of a declaration written as text, or a question mark when the symbol has no declaration. |
-| `named by row` | 480 | — | 1.1.68.165 |
+| `kinds of types` | 148 | — | 1.1.68.165 |
+| `type told` | 151 | — | 1.1.68.165 |
+| `variants by type` | 158 | The constructors of each type, in the order of their rows, each with what its signature says it is: an `expand type` names its type, and the owner stage 3d found is the one that holds. A constructor with no signature was said in stage 3d, and the program is refused. |
+| `variant of type` | 161 | Adds a constructor to the list of the constructors of its type when it is a constructor whose expansion is not refused. |
+| `ctor told` | 167 | A constructor by its parts: a member of a union has one, the value it holds. | 1.1.68.173 |
+| `letters` | 173 | The letters written for the variables of the function's signature, by number, for what is said. |
+| `letter put` | 178 | Adds a letter word to the map under a variable number. |
+| `letter of` | 182 | A variable by its letter; one no letter names (a type written alone) by its number. |
+| `node equations` | 189 | A name of two meanings waits on the type of its local, and holds the constraints of each meaning until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158). |
+| `meaning held` | 199 | One meaning of a name, held: its constraints, the places of its nodes, what reading it said. |
+| `spanned nodes` | 204 | The nodes whose places are known at once: every node but those of a meaning of a name, whose places are known when that meaning is kept. |
+| `spanned kids` | 208 | The nodes under a node whose places are known at once: none under a meaning of a name. |
+| `meaning equations` | 214 | The constraints of one meaning of a name: the node is it, and what each of its nodes must hold. |
+| `solved` | 237 | The constraints `cs` are all woken at the start, each at its node, so the first time one is met and every other time go by one order (`woken put`): what a value is, and all that follows from it, is known before a use further on is met. Met in a line of their own first, a use told a name its type while the value still waited, and the fault was said at the value. Then those that compare types the first give (`alike`): they are met when the types the first give are known, so what does not fit is said where the two types meet. The types found are the same in any order; only the constraint that says a fault depends on it. |
+| `met last` | 240 | — | 1.1.68.169 |
+| `settle` | 243 | Repeats defaulting and releasing of held types until the solver state stops progressing. |
+| `defaulted` | 246 | Repeats the flow step and the defaulting step until the solver state stops progressing. |
+| `flow` | 249 | Repeats the run step and the release of open choices until the solver state stops progressing. |
+| `run` | 252 | Repeats solver rounds until the state stops progressing. |
+| `round` | 260 | A round (11-compose-types): the constraints woken at the least node are taken and each is run, until none is left. A held constraint waits on its unknowns, so only a binding that can change its verdict runs it again: the work of a function is its constraints and its bindings, never rounds times constraints held. A constraint woken is a fact not yet read, so a round never ends with one. |
+| `known of` | 266 | Collects the built-in types and tables the type stage reads, or reports an internal fault when a built-in is missing. |
+| `lists of` | 272 | The rows of `listed groups`, each with the place of the list that gives the size of its group. |
+| `lanes of` | 276 | The type of each lane of a group, with its bits (`group elements`). |
+| `lane row` | 279 | The type of one lane word, with its bits, when the registry has the type. |
+| `regroups of` | 286 | The rows of `group conversions`, each with the type of the lanes of the group it gives; i is the type of whole numbers, the lane of `u64`. |
+| `regroup rows` | 289 | The rows of the conversion to one width, each with the type of its lanes. |
+| `width lane` | 294 | The type of the lanes of a width: whole numbers for `u64`, else the type of its word. |
+| `pick rows` | 302 | Pairs every symbol written with a word with an index. |
+| `met notes` | 306 | The notes of the registry whose two types are rows of the program (`type notes`). | 1.1.68.172 |
+| `met note` | 309 | — | 1.1.68.172 |
+| `makers of` | 315 | The agent forms of the registry, each with its row and the type of what it makes. |
+| `maker row` | 318 | The agent maker described by a row of the form table, when its declaration and made type exist; text rows give none. |
+| `made type` | 326 | The type symbol of what an agent form makes, by the type the registry writes for it. |
+| `made row type` | 344 | — |
+| `read pair` | 348 | The types named by a pair of runtime types. |
+| `prim of` | 351 | The type constructor with no arguments named by a word, if its row exists. |
+| `prim named` | 357 | A type of the registry with no parameters by the type it writes: a primitive, or a type named. |
+| `prim or error` | 363 | The type held by an optional type, or the error type when there is none. |
+| `members by union` | 368 | The members of every union, grouped by the union's symbol number. |
+| `member of union` | 371 | Adds a member to the group of its owning union when it has an owner. |
+| `held types` | 376 | Marks the types that are held by some member as a map from symbol number to true. |
+| `held type` | 379 | Marks the type a member holds, when it is a constructed type with no more than the single parameter. |
+| `follows by type` | 390 | For each type some constructor makes, whether each of its parameters follows a member: a parameter that stands only in the fields of the constructors, and inside no function type, does (ADR-0039 rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected). A type no constructor makes (`Agent`) has none. |
+| `ctor follows` | 393 | Updates, for the type of a constructor, which of its parameters still follow it: a parameter stays marked unless this constructor holds it in a function type. |
+| `params of made` | 402 | The number of arguments of a constructed type, and 0 for any other type. |
+| `int list` | 412 | The integers from the first bound up to, not including, the second, appended after an accumulator and in order. |
+| `in function` | 418 | Whether variable j stands inside a function type of a field. |
+| `scope ctors` | 431 | For each kind of quota whose value is made of two constructors, the constructors of those names (ASSUMPTIONS A127). |
+| `scope ctor pair` | 434 | For a scope kind that wraps a pair of types, the kind with the constructors named by the held and the wrapping types; none for other kinds. |
+| `ctors named` | 439 | The constructors whose row name equals a word. |
+| `ctor if named` | 442 | Adds a constructor to the list when its row name equals a word. |
+| `rows written` | 448 | The rows of the registry written for a built-in of that name. |
+| `row if written` | 451 | Adds a symbol to the list when its declaration is written as the row of the given name (`written name`). |
+| `name words` | 458 | A symbol by the words of its row, for the diagnostics and the dump; a row of the registry that has no words of its own, an operator on given types, by the name of the row (`Int_Int_+`). |
+| `row name` | 461 | The words of a declaration written as text, or a question mark when the symbol has no declaration. |
+| `named by row` | 464 | — | 1.1.68.165 |
 
 ## `lib/front/check/cover.ridgun` (304 lines)
 
@@ -191,140 +184,138 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `algebra at` | 82 | — |
 | `names nothing` | 90 | A read out of the algebra with a letter alone that names nothing: of the type of an error, nothing said of it at stage 5. |
 | `lone letter` | 95 | — |
-| `node type` | 104 | The type of a node: the type variable of its place, and for a variable read the one of its local, for they are one unknown. |
-| `local type` | 109 | The type variable that stands for the type of a local. |
-| `all pats` | 114 | The patterns of a node, numbered from 1 in the order of the walk, each before its parts: every pattern (`all pats`), and the patterns the node binds with their numbers (`top pats`). |
-| `top pats` | 117 | The patterns a node binds directly, numbered from 1. |
-| `bound pats` | 120 | The patterns a node binds: parameters of a lambda, the pattern of a let, the arm patterns of a match, or the binds of a parallel block. |
-| `numbered pats` | 151 | Each pattern of a list with its number, from k in order. |
-| `with numbers` | 156 | Patterns side by side, the first numbered k, each after all the parts of the one before. |
-| `pat size` | 160 | The number of patterns in a pattern, counting itself and all its parts. |
-| `numbered type` | 163 | The type variable of a numbered pattern within a node. |
-| `numbered place` | 166 | The place in the equations of a numbered pattern within a node. |
-| `row sigs` | 171 | The signatures of a symbol: of its row, or each type the registry writes for it. |
-| `callee syms of` | 176 | The symbols a callee may be. |
-| `candidates` | 183 | The candidates of a callee at place (n, k) with `argc` operands: each signature of each symbol, its variables made unknowns of the place, numbered one after another so no two candidates share one. |
-| `callee sigs` | 187 | Each signature a callee may be of, with its symbol. |
-| `sym sigs` | 190 | The signatures of a symbol, each paired with the symbol, its result as `result decided` gives it. |
-| `result decided` | 197 | A size variable of a result that no parameter writes is decided by the function when it runs: at a call it is a size known at run (FR-COMP-010 point 1, A187); a row whose result size stage 5 states from the call (`result stated`) keeps it an unknown the call fixes. |
-| `result stated` | 202 | Whether stage 5 states the result size of a row from the call: a group a list makes (`kn_sized_by`, `picked size`) or a group seen at another width (`kn_regroups`, `Regroup`); A188. |
-| `made candidates` | 205 | Builds a candidate for every signature, giving each its own range of variable numbers. |
-| `forms at` | 211 | The ways a declaration takes argc operands: all its parameters; fewer, a function of the rest (FR-COMP-014); one operand for several parameters, their tuple or the first of them. |
-| `partial of` | 219 | The candidate that takes only the first given number of arguments and returns a function of the rest. |
-| `candidate at` | 222 | The candidate for one signature: its parameters, rest, result and sets with the variables put in place, and a packed rest when the rest is a variable. |
-| `callee sized` | 238 | The result of a signature with each size variable no parameter writes a size known at run. |
-| `dim decided` | 246 | — |
-| `dim var in` | 253 | Whether size variable j is written among the dimensions of a type. |
-| `packed rest` | 263 | A variable a rest is written as stands for the operands it takes, packed as a message is: of one, its type; of several, their tuple; of none, `()` (FR-COMP-009 point 2: `ask r 7`, `echo a b`). |
-| `inst replaced` | 267 | Replaces a metavariable in an instance by a type, when the instance is a type. |
-| `meta replaced` | 272 | A type with an unknown of it replaced by a type. |
-| `inst at` | 285 | Variable j as the unknown it became: a size when the signature writes it only among dimensions. |
-| `set at` | 290 | The variable of a set and the types of its members, put in place. |
-| `maybe put` | 293 | Puts the variables in place in an optional type. |
-| `rest types` | 299 | The type of each operand the rest takes: an unknown of its own when the rest's type is a variable; else the rest's type, one for each. |
-| `var as type` | 307 | Whether variable j is written as a type, not only as a size. |
-| `put vars` | 319 | A type of a signature with its variables made the unknowns of the candidate. |
-| `put dim` | 330 | Puts the variables in place in a dimension: a variable becomes a metavariable, other dimensions stay. |
-| `operand types` | 338 | The type each operand is wanted as by a candidate: its parameters, then the rest; one tuple of the parameters when one operand stands for several (`Spread`). Nothing when the count does not fit. |
-| `signature equations` | 349 | Each parameter's local is its parameter type; a last parameter that takes the rest is a list of it. |
-| `body sig` | 357 | The signature as the body sees it: each variable a type written alone made is an unknown of the body (`OfAlone`), for that type stands for any value of it (FR-COMP-013 point 1, ASSUMPTIONS A128); every variable the signature writes is a `TVar`, fixed (05). |
-| `body alone` | 363 | The variables of types written alone in the function's signature. |
-| `alone key` | 368 | The key of a pair of a key and a flag. |
-| `alone vars` | 371 | The variables of a signature that have no name in its written form, as a map. |
-| `alone if unnamed` | 376 | Adds a variable to the map when it is not named. |
-| `alone opened` | 381 | A signature whose unnamed variables are replaced by their own metavariables. |
-| `alone rest` | 384 | Replaces the unnamed variables in an optional type. |
-| `alone put` | 388 | Replaces the unnamed variables in a type, at every level. |
-| `alone dim` | 400 | Replaces an unnamed dimension variable by its own metavariable. |
-| `fn sig` | 408 | The signature of a function when it has exactly one, none otherwise. |
-| `param equations` | 413 | The equations that tie each parameter local to its type from the signature; a last local takes the list of the rest type. |
-| `sig result` | 421 | What the body of a function is wanted as: its result. |
-| `kid wants` | 433 | In the order of `n kids`: the value parts get the node's own want; an operand of a call with one candidate gets that parameter; the body of a lambda wanted as a function gets `Returned` its result; a condition `Bool`; an index, a size and the setting of a scope `Int`; the value of a field of a record built the field's type; every other part is `Free`. |
-| `call wants` | 464 | — |
-| `one call wants` | 470 | An operand of a call with one candidate gets that parameter; else nothing is wanted of it. |
-| `callee cands` | 481 | The candidates of a call of one signature, the only one that hands its parameters down: a call of several has its candidates made once, where its constraint is stated. An agent form has none: its rule reads its operands. |
-| `lambda want` | 488 | What the body of a lambda is wanted to return, from the wanted function type. |
-| `arm wants` | 493 | What the parts of an arm are wanted to be: a Bool for its condition when it has one, then the wanted result. |
-| `axis wants` | 497 | The wants of the parts of every axis. |
-| `axis want` | 500 | The wants of the parts of one axis: free for each index or bound that is written. |
-| `record wants` | 506 | What each field of a record is wanted to be. |
-| `field want` | 509 | What one field is wanted to be: its declared type when known, free otherwise. |
-| `tensor wants` | 514 | What each part of a tensor form is wanted to be: free for a literal, Int for sizes, and the stored type for the filling value. |
-| `stored as` | 522 | The number a value stored in a tensor of an element type is given as: `Int` for a whole number of any width (FR-COMP-031 point 4), else the element type itself. |
-| `stored one` | 525 | The stored type paired with an element type when it matches, otherwise the accumulator. |
-| `record field type` | 532 | The type of a field of the record a node builds, its variables those of the record's type at the node (unknown j of the node is variable j of the type). |
-| `owner sym` | 539 | The union that owns a symbol, if any. |
-| `field of record` | 544 | The field a record built names: the one of the fields the name may be whose owner is the type the constructor belongs to. |
-| `value equations` | 553 | A node with value parts: equal to what is wanted, or, when nothing is, to each value part. A node with none and wanted: a value of its type where the type wanted is asked. |
-| `mutable equations` | 565 | A local that is set holds several values, the first and each one set: its type is where they meet. One never set again is its one value. |
-| `mutable given` | 568 | — |
-| `may mean` | 575 | The nodes a node may stand for: the two readings of one the types decide, else the node itself. |
-| `mutable equation` | 580 | — |
-| `kind equations` | 585 | The equations of one node by its kind: literals, names, calls, lambdas, lets, matches, tuples, lists, records, tensors, scopes and the rest. |
-| `scope equations` | 623 | A quota whose value is made of two constructors: the one that holds the body's value, and the one with nothing (ASSUMPTIONS A127). |
-| `wraps kind` | 631 | The scope kind of a triple of a kind and two callees. |
-| `scope body want` | 634 | What the body of a scope is wanted to be: the same want for plain scopes, free for scopes that wrap. |
-| `literal equations` | 639 | The equations of a literal: a whole or a real number, a character or a string. |
-| `call equations` | 648 | — |
-| `lettered operands` | 662 | The reads at letters the operands of an operation on elements make; none of any other call. |
-| `operation shapes` | 670 | The candidates of an operation read at letters, the shape of the tensor each gives made an unknown of the node (`RankMeta`): a row does not hold it. |
-| `shape told` | 674 | The result of a row with the unknown of the node for its shape, when the row writes none. |
-| `operation sized` | 679 | The constraint that tells that shape from the operands (`OnLetters`). |
-| `map of` | 685 | The map of the registry a callee is, with its `Mapping`, if it is one. |
-| `marks of` | 693 | Which axes kept of the collection of a map are gone along: of a subscript, each but those written after `arg` (FR-COMP-010 point 3); none is said of a collection with no subscript. |
-| `axis gone` | 724 | One axis of the collection of a map: none for an index; gone along for `*`, a range or a running letter; not for a place left empty. |
-| `value letters` | 736 | The letters of the axes of the value of a left side with letters, in their order (FR-COMP-010 point 2): of a read, those of the axes it keeps; of an operation, those of its read with the most letters, whose axes an element-wise expression has (FR-COMP-031 point 2); none for another value, or a read that keeps an axis with no letter. |
-| `lettered reads` | 743 | The letters of every read at its letters that makes a value: under an operation and a width; a read is a leaf. |
-| `lettered here` | 747 | The letters of a read at its letters. |
-| `lettered kids` | 755 | The nodes under a node that make its value, where reads at letters are looked for: the operands of an operation, a width, and the tensor meaning of a name a left side with letters binds (the one kept when its value is a tensor, the only case its letters are read in); a read is a leaf. |
-| `longest of` | 762 | — |
-| `kept letters` | 768 | The letters of the axes a read keeps, when each has one. |
-| `letter reads` | 783 | The reads at letters a value makes, each with its letters and its type, through the operations on elements it is made of: the axes read at one letter have one size (FR-COMP-031 point 2), and a read has the type of its tensor before any operation on it is solved, so the sizes of its letters do not wait for the order the constraints are solved in. Those of every node of a function are found once, from the leaves up: a node's are those of its operands, so a call nested n deep costs n, not n times n. |
-| `reads under` | 788 | The reads at letters of every node of e, put into the table after those of the nodes under it; a node that makes none has no row. |
-| `reads made` | 796 | The reads at letters node v makes, from those of the nodes under it. |
-| `operand reads` | 804 | The reads at letters of node v, found by `letter reads`. |
-| `write access` | 811 | How a write takes its value. A value at letters written at letters is a tensor whose axes are its own letters, in their order, which need not be those of the write (`a_ij = b_ji`): the write joins its element only, and its sizes are joined by letter (`write sized`). Any other value is joined whole. |
-| `write sized` | 819 | A write at letters of a value at letters: the tensor written and the value have the sizes of their letters as the operands of one operation; the write gives unit, so no type is given sizes. |
-| `letters of axes` | 825 | The letters of the axes of a read, when every axis is kept by a letter. |
-| `whole of` | 836 | The whole tensor the collection of a map is read from: the tensor of a subscript, else itself. |
-| `picked size` | 845 | A group picked by positions written in a list has as many elements as the list: its size is the one fact of the type that the node holds and the row does not. The element is the unknown of slot 1 of the call, a slot no candidate of a call takes. |
-| `picked by` | 849 | The size equation for a call to a symbol that picks its argument list, when the argument is a literal list. |
-| `picked from` | 854 | The equation that gives a node the tensor type of the literal list in its argument, sized by its length. |
-| `regrouped size` | 860 | A group seen at another width (`group conversions`) keeps the bytes of the group it takes: the size of the group it gives is said once that of its argument is known (`Regroup`). |
-| `maker of` | 865 | The agent form a callee is, if it is one. |
-| `maker is` | 869 | Keeps a maker when its symbol is the given one, otherwise the accumulator. |
-| `one or many` | 874 | Whether a choice has one candidate (the wanted type fits) or several (a member of them). |
-| `field syms` | 878 | The symbols a field reference may be. |
-| `way equations` | 885 | The patterns of each way to take an arm, side by side, each of the type of its scrutinee, the scrutinees taken again for each way; one pattern over several scrutinees is of the tuple of them (the binding of a sequence, `(s)`); a condition is wanted as `Bool` above. |
-| `arm scrutinees` | 891 | The types of the matched expressions of a match, joined as one tuple when the first pattern stands for several. |
-| `pair arm` | 896 | The equations that tie each numbered pattern to the type of its matched expression. |
-| `pair binds` | 901 | The pattern of each `//` line is of the type of its value. |
-| `update equations` | 907 | Each field changed is one of the fields its name may be, of the record's type; the choice is at place j of the node, unknown 0, for field j counted from 1. |
-| `list equations` | 912 | The elements of a list are of one type, unknown 0 of the node. |
-| `record equations` | 918 | A record built is of the type its constructor gives, the type's variables the node's unknowns. |
-| `read equations` | 927 | A tensor read along its axes: the tensor has a dimension for each axis written (`axis dims`: one unknown size for each of a list, unknown j of the node for the j-th, from 1) and elements of unknown type, unknown 0; what the read gives is decided by the types of its indices (`Read`). `t_` keeps every axis: the value is the tensor. A write is a read whose value is the one written. |
-| `write equations` | 930 | — |
-| `access equations` | 933 | The equations of a read or a write of a tensor at indices: the shape of the whole, the indices and the ranges. |
-| `axis dims` | 940 | A fresh dimension metavariable for every axis. |
-| `size made` | 946 | The size of an axis of a tensor made: the number written, else a size known when the program runs, which no type joined to it makes known. |
-| `indices of` | 951 | The index of every axis: the type of the expression for a position; for an axis kept whole, nothing of its own (the axis it reads gives its size, `axes left`); for a range, its own size (`range size`). |
-| `range size` | 961 | The size of the axis a range keeps: b - a when both ends are numbers written, else a size known when the program runs; never the size of the axis it reads (FR-COMP-010 point 2; FINDINGS E538). |
-| `range equations` | 967 | The ends of a range are numbers. |
-| `range equation` | 970 | The equations that make the bounds of a range of an axis Int. |
-| `tensor equations` | 978 | A tensor made: a literal of the sizes written, its parts its elements of one type; zeros or a value filling a tensor of the element type written, one unknown size for each size given. |
-| `node pat equations` | 993 | For each pattern of a node, the rule of its kind; a constructor pattern chooses its constructor as a call does, its parts equal to the parameters. A constructor or a literal may be of a member of the type matched (ADR-0039 rule 5); a literal's own type is unknown 0 of its place. A shape pattern takes a tensor of its elements of any number of dimensions, for it chooses by them when the program runs (FR-COMP-020: clauses by rank); its sizes are numbers. |
-| `names bound` | 1000 | The patterns of a node, each with whether it is the first that binds its local; and those that bind it again, with the local: a name that several patterns joined by `or` give is one local. |
-| `name counted` | 1005 | — |
-| `same name equations` | 1013 | A name that several patterns joined by `or` give has one type (FR-COMP-038, several patterns for one result, point 4). They come after the equations of every node, so what is said is the name, when the pattern itself has the type of its value. |
-| `names again` | 1016 | — |
-| `n pat local` | 1022 | The local a pattern binds itself. |
-| `as type` | 1041 | The type of the local of an `As` at place k: the value matched; for a shape pattern (place k + 1), a tensor of its kind and elements whose rank is the number of sizes the pattern writes, each an unknown size of its own (`rank sizes`). |
-| `rank sizes` | 1047 | One unknown size (`DimMeta`, `Within n k j`) for each size a shape pattern at place k writes. |
-| `pat equations` | 1052 | The equations of one numbered pattern: wildcards, names, literals, constructors, tuples, lists, as-patterns, tensors and errors. |
-| `local equation` | 1076 | What the first pattern that binds a local says of its type. |
-| `cons equations` | 1080 | The equations of a head and tail pattern: the head is an element of the list type and the tail has the list type. |
-| `node sites` | 1088 | Each place of a node and of its patterns, with the span written there, for the diagnostics, and its type, which must be known at the end (`free at`). A place a node asks for has the span of the node (`said at`). |
-| `pat site` | 1091 | — |
+| `node type` | 102 | The type of a node: the type variable of its place, and for a variable read the one of its local, for they are one unknown. |
+| `local type` | 105 | The type variable that stands for the type of a local. |
+| `all pats` | 110 | The patterns of a node, numbered from 1 in the order of the walk, each before its parts: every pattern (`all pats`), and the patterns the node binds with their numbers (`top pats`). |
+| `top pats` | 113 | The patterns a node binds directly, numbered from 1. |
+| `bound pats` | 116 | The patterns a node binds: parameters of a lambda, the pattern of a let, the arm patterns of a match, or the binds of a parallel block. |
+| `numbered pats` | 147 | Each pattern of a list with its number, from k in order. |
+| `with numbers` | 152 | Patterns side by side, the first numbered k, each after all the parts of the one before. |
+| `pat size` | 156 | The number of patterns in a pattern, counting itself and all its parts. |
+| `numbered type` | 159 | The type variable of a numbered pattern within a node. |
+| `numbered place` | 162 | The place in the equations of a numbered pattern within a node. |
+| `row sigs` | 167 | The signatures of a symbol: of its row, or each type the registry writes for it. |
+| `callee syms of` | 172 | The symbols a callee may be. |
+| `candidates` | 179 | The candidates of a callee at place (n, k) with `argc` operands: each signature of each symbol, its variables made unknowns of the place, numbered one after another so no two candidates share one. |
+| `callee sigs` | 183 | Each signature a callee may be of, with its symbol. |
+| `sym sigs` | 186 | The signatures of a symbol, each paired with the symbol, its result as `result decided` gives it. |
+| `result decided` | 193 | A size variable of a result that no parameter writes is decided by the function when it runs: at a call it is a size known at run (FR-COMP-010 point 1, A187); a row whose result size stage 5 states from the call (`result stated`) keeps it an unknown the call fixes. |
+| `result stated` | 198 | Whether stage 5 states the result size of a row from the call: a group a list makes (`kn_sized_by`, `picked size`) or a group seen at another width (`kn_regroups`, `Regroup`); A188. |
+| `made candidates` | 201 | Builds a candidate for every signature, giving each its own range of variable numbers. |
+| `forms at` | 207 | The ways a declaration takes argc operands: all its parameters; fewer, a function of the rest (FR-COMP-014); one operand for several parameters, their tuple or the first of them. |
+| `partial of` | 215 | The candidate that takes only the first given number of arguments and returns a function of the rest. |
+| `candidate at` | 218 | The candidate for one signature: its parameters, rest, result and sets with the variables put in place, and a packed rest when the rest is a variable. |
+| `callee sized` | 234 | The result of a signature with each size variable no parameter writes a size known at run. |
+| `dim decided` | 242 | — |
+| `dim var in` | 249 | Whether size variable j is written among the dimensions of a type. |
+| `packed rest` | 259 | A variable a rest is written as stands for the operands it takes, packed as a message is: of one, its type; of several, their tuple; of none, `()` (FR-COMP-009 point 2: `ask r 7`, `echo a b`). |
+| `inst replaced` | 263 | Replaces a metavariable in an instance by a type, when the instance is a type. |
+| `meta replaced` | 268 | A type with an unknown of it replaced by a type. |
+| `inst at` | 281 | Variable j as the unknown it became: a size when the signature writes it only among dimensions. |
+| `set at` | 286 | The variable of a set and the types of its members, put in place. |
+| `maybe put` | 289 | Puts the variables in place in an optional type. |
+| `rest types` | 295 | The type of each operand the rest takes: an unknown of its own when the rest's type is a variable; else the rest's type, one for each. |
+| `var as type` | 303 | Whether variable j is written as a type, not only as a size. |
+| `put vars` | 315 | A type of a signature with its variables made the unknowns of the candidate. |
+| `put dim` | 326 | Puts the variables in place in a dimension: a variable becomes a metavariable, other dimensions stay. |
+| `operand types` | 334 | The type each operand is wanted as by a candidate: its parameters, then the rest; one tuple of the parameters when one operand stands for several (`Spread`). Nothing when the count does not fit. |
+| `signature equations` | 345 | Each parameter's local is its parameter type; a last parameter that takes the rest is a list of it. |
+| `body sig` | 353 | The signature as the body sees it: each variable a type written alone made is an unknown of the body (`OfAlone`), for that type stands for any value of it (FR-COMP-013 point 1, ASSUMPTIONS A128); every variable the signature writes is a `TVar`, fixed (05). |
+| `body alone` | 359 | The variables of types written alone in the function's signature. |
+| `alone key` | 364 | The key of a pair of a key and a flag. |
+| `alone vars` | 367 | The variables of a signature that have no name in its written form, as a map. |
+| `alone if unnamed` | 372 | Adds a variable to the map when it is not named. |
+| `alone opened` | 377 | A signature whose unnamed variables are replaced by their own metavariables. |
+| `alone rest` | 380 | Replaces the unnamed variables in an optional type. |
+| `alone put` | 384 | Replaces the unnamed variables in a type, at every level. |
+| `alone dim` | 396 | Replaces an unnamed dimension variable by its own metavariable. |
+| `fn sig` | 404 | The signature of a function when it has exactly one, none otherwise. |
+| `param equations` | 409 | The equations that tie each parameter local to its type from the signature; a last local takes the list of the rest type. |
+| `sig result` | 417 | What the body of a function is wanted as: its result. |
+| `kid wants` | 429 | In the order of `n kids`: the value parts get the node's own want; an operand of a call with one candidate gets that parameter; the body of a lambda wanted as a function gets `Returned` its result; a condition `Bool`; an index, a size and the setting of a scope `Int`; the value of a field of a record built the field's type; every other part is `Free`. |
+| `call wants` | 460 | — |
+| `one call wants` | 466 | An operand of a call with one candidate gets that parameter; else nothing is wanted of it. |
+| `callee cands` | 477 | The candidates of a call of one signature, the only one that hands its parameters down: a call of several has its candidates made once, where its constraint is stated. An agent form has none: its rule reads its operands. |
+| `lambda want` | 484 | What the body of a lambda is wanted to return, from the wanted function type. |
+| `arm wants` | 489 | What the parts of an arm are wanted to be: a Bool for its condition when it has one, then the wanted result. |
+| `axis wants` | 493 | The wants of the parts of every axis. |
+| `axis want` | 496 | The wants of the parts of one axis: free for each index or bound that is written. |
+| `record wants` | 502 | What each field of a record is wanted to be. |
+| `field want` | 505 | What one field is wanted to be: its declared type when known, free otherwise. |
+| `tensor wants` | 510 | What each part of a tensor form is wanted to be: free for a literal, Int for sizes, and the stored type for the filling value. |
+| `stored as` | 518 | The number a value stored in a tensor of an element type is given as: `Int` for a whole number of any width (FR-COMP-031 point 4), else the element type itself. |
+| `stored one` | 521 | The stored type paired with an element type when it matches, otherwise the accumulator. |
+| `record field type` | 528 | The type of a field of the record a node builds, its variables those of the record's type at the node (unknown j of the node is variable j of the type). |
+| `owner sym` | 535 | The union that owns a symbol, if any. |
+| `field of record` | 540 | The field a record built names: the one of the fields the name may be whose owner is the type the constructor belongs to. |
+| `value equations` | 549 | A node with value parts: equal to what is wanted, or, when nothing is, to each value part. A node with none and wanted: a value of its type where the type wanted is asked. |
+| `mutable equations` | 561 | A local that is set holds several values, the first and each one set: its type is where they meet. One never set again is its one value. |
+| `mutable given` | 564 | — |
+| `may mean` | 571 | The nodes a node may stand for: the two readings of one the types decide, else the node itself. |
+| `mutable equation` | 583 | — |
+| `kind equations` | 588 | The equations of one node by its kind: literals, names, calls, lambdas, lets, matches, tuples, lists, records, tensors, scopes and the rest. |
+| `scope equations` | 626 | A quota whose value is made of two constructors: the one that holds the body's value, and the one with nothing (ASSUMPTIONS A127). |
+| `wraps kind` | 634 | The scope kind of a triple of a kind and two callees. |
+| `scope body want` | 637 | What the body of a scope is wanted to be: the same want for plain scopes, free for scopes that wrap. |
+| `literal equations` | 642 | The equations of a literal: a whole or a real number, a character or a string. |
+| `call equations` | 651 | — |
+| `lettered operands` | 665 | The reads at letters the operands of an operation on elements make; none of any other call. |
+| `operation shapes` | 673 | The candidates of an operation read at letters, the shape of the tensor each gives made an unknown of the node (`RankMeta`): a row does not hold it. |
+| `shape told` | 677 | The result of a row with the unknown of the node for its shape, when the row writes none. |
+| `operation sized` | 682 | The constraint that tells that shape from the operands (`OnLetters`). |
+| `map of` | 688 | The map of the registry a callee is, with its `Mapping`, if it is one. |
+| `marks of` | 696 | Which axes kept of the collection of a map are gone along: of a subscript, each but those written after `arg` (FR-COMP-010 point 3); none is said of a collection with no subscript. |
+| `axis gone` | 727 | One axis of the collection of a map: none for an index; gone along for `*`, a range or a running letter; not for a place left empty. |
+| `value letters` | 739 | The letters of the axes of the value of a left side with letters, in their order (FR-COMP-010 point 2): of a read, those of the axes it keeps; of an operation, those of its read with the most letters, whose axes an element-wise expression has (FR-COMP-031 point 2); none for another value, or a read that keeps an axis with no letter. |
+| `lettered reads` | 746 | The letters of every read at its letters that makes a value: under an operation and a width; a read is a leaf. |
+| `lettered here` | 750 | The letters of a read at its letters. |
+| `lettered kids` | 758 | The nodes under a node that make its value, where reads at letters are looked for: the operands of an operation, a width, and the tensor meaning of a name a left side with letters binds (the one kept when its value is a tensor, the only case its letters are read in); a read is a leaf. |
+| `longest of` | 765 | — |
+| `kept letters` | 771 | The letters of the axes a read keeps, when each has one. |
+| `letter reads` | 786 | The reads at letters a value makes, each with its letters and its type, through the operations on elements it is made of: the axes read at one letter have one size (FR-COMP-031 point 2), and a read has the type of its tensor before any operation on it is solved, so the sizes of its letters do not wait for the order the constraints are solved in. Those of every node of a function are found once, from the leaves up: a node's are those of its operands, so a call nested n deep costs n, not n times n. |
+| `reads under` | 791 | The reads at letters of every node of e, put into the table after those of the nodes under it; a node that makes none has no row. |
+| `reads made` | 799 | The reads at letters node v makes, from those of the nodes under it. |
+| `operand reads` | 807 | The reads at letters of node v, found by `letter reads`. |
+| `write access` | 814 | How a write takes its value. A value at letters written at letters is a tensor whose axes are its own letters, in their order, which need not be those of the write (`a_ij = b_ji`): the write joins its element only, and its sizes are joined by letter (`write sized`). Any other value is joined whole. |
+| `write sized` | 822 | A write at letters of a value at letters: the tensor written and the value have the sizes of their letters as the operands of one operation; the write gives unit, so no type is given sizes. |
+| `letters of axes` | 828 | The letters of the axes of a read, when every axis is kept by a letter. |
+| `whole of` | 839 | The whole tensor the collection of a map is read from: the tensor of a subscript, else itself. |
+| `picked size` | 848 | A group picked by positions written in a list has as many elements as the list: its size is the one fact of the type that the node holds and the row does not. The element is the unknown of slot 1 of the call, a slot no candidate of a call takes. |
+| `picked by` | 852 | The size equation for a call to a symbol that picks its argument list, when the argument is a literal list. |
+| `picked from` | 857 | The equation that gives a node the tensor type of the literal list in its argument, sized by its length. |
+| `regrouped size` | 863 | A group seen at another width (`group conversions`) keeps the bytes of the group it takes: the size of the group it gives is said once that of its argument is known (`Regroup`). |
+| `maker of` | 868 | The agent form a callee is, if it is one. |
+| `maker is` | 872 | Keeps a maker when its symbol is the given one, otherwise the accumulator. |
+| `one or many` | 877 | Whether a choice has one candidate (the wanted type fits) or several (a member of them). |
+| `field syms` | 881 | The symbols a field reference may be. |
+| `way equations` | 888 | The patterns of each way to take an arm, side by side, each of the type of its scrutinee, the scrutinees taken again for each way; one pattern over several scrutinees is of the tuple of them (the binding of a sequence, `(s)`); a condition is wanted as `Bool` above. |
+| `arm scrutinees` | 894 | The types of the matched expressions of a match, joined as one tuple when the first pattern stands for several. |
+| `pair arm` | 899 | The equations that tie each numbered pattern to the type of its matched expression. |
+| `pair binds` | 904 | The pattern of each `//` line is of the type of its value. |
+| `update equations` | 910 | Each field changed is one of the fields its name may be, of the record's type; the choice is at place j of the node, unknown 0, for field j counted from 1. |
+| `list equations` | 915 | The elements of a list are of one type, unknown 0 of the node. |
+| `record equations` | 921 | A record built is of the type its constructor gives, the type's variables the node's unknowns. |
+| `read equations` | 930 | A tensor read along its axes: the tensor has a dimension for each axis written (`axis dims`: one unknown size for each of a list, unknown j of the node for the j-th, from 1) and elements of unknown type, unknown 0; what the read gives is decided by the types of its indices (`Read`). `t_` keeps every axis: the value is the tensor. A write is a read whose value is the one written. |
+| `write equations` | 933 | — |
+| `access equations` | 936 | The equations of a read or a write of a tensor at indices: the shape of the whole, the indices and the ranges. |
+| `axis dims` | 943 | A fresh dimension metavariable for every axis. |
+| `size made` | 949 | The size of an axis of a tensor made: the number written, else a size known when the program runs, which no type joined to it makes known. |
+| `indices of` | 954 | The index of every axis: the type of the expression for a position; for an axis kept whole, nothing of its own (the axis it reads gives its size, `axes left`); for a range, its own size (`range size`). |
+| `range size` | 964 | The size of the axis a range keeps: b - a when both ends are numbers written, else a size known when the program runs; never the size of the axis it reads (FR-COMP-010 point 2; FINDINGS E538). |
+| `range equations` | 970 | The ends of a range are numbers. |
+| `range equation` | 973 | The equations that make the bounds of a range of an axis Int. |
+| `tensor equations` | 981 | A tensor made: a literal of the sizes written, its parts its elements of one type; zeros or a value filling a tensor of the element type written, one unknown size for each size given. |
+| `node pat equations` | 996 | For each pattern of a node, the rule of its kind; a constructor pattern chooses its constructor as a call does, its parts equal to the parameters. A constructor or a literal may be of a member of the type matched (ADR-0039 rule 5); a literal's own type is unknown 0 of its place. A shape pattern takes a tensor of its elements of any number of dimensions, for it chooses by them when the program runs (FR-COMP-020: clauses by rank); its sizes are numbers. |
+| `names bound` | 1003 | The patterns of a node, each with whether it is the first that binds its local; and those that bind it again, with the local: a name that several patterns joined by `or` give is one local. |
+| `name counted` | 1008 | — |
+| `same name equations` | 1016 | A name that several patterns joined by `or` give has one type (FR-COMP-038, several patterns for one result, point 4). They come after the equations of every node, so what is said is the name, when the pattern itself has the type of its value. |
+| `names again` | 1019 | — |
+| `n pat local` | 1025 | The local a pattern binds itself. |
+| `as type` | 1044 | The type of the local of an `As` at place k: the value matched; for a shape pattern (place k + 1), a tensor of its kind and elements whose rank is the number of sizes the pattern writes, each an unknown size of its own (`rank sizes`). |
+| `rank sizes` | 1050 | One unknown size (`DimMeta`, `Within n k j`) for each size a shape pattern at place k writes. |
+| `pat equations` | 1055 | The equations of one numbered pattern: wildcards, names, literals, constructors, tuples, lists, as-patterns, tensors and errors. |
+| `local equation` | 1079 | What the first pattern that binds a local says of its type. |
+| `cons equations` | 1083 | The equations of a head and tail pattern: the head is an element of the list type and the tail has the list type. |
 
 ## `lib/front/check/marks.ridgun` (336 lines)
 
@@ -352,20 +343,20 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `set size` | 141 | The number of things a mark set records: one for each of acts and waits. |
 | `bit of` | 144 | 1 for true and 0 for false. |
 | `mark function` | 149 | The facts for the function at place k: what its own body does, joined with what it had. The places of the parameters (`param locals`) are read once, before the walk of the body. Why: read inside the function given to the walk, they were read again at each node, a fold over every arm each time, a square in the arms of a body (FINDINGS E476). |
-| `facts for` | 158 | The marks of a symbol, or no marks when it has none. |
-| `joined` | 161 | Two marks together: acts or waits when either does. |
-| `node marks` | 167 | What one node of a body does by itself. A function value the build does not know (a call of a value, a local that holds a function) may act and may wait: the build proves a function does not wait, it never takes it as given. |
-| `call marks` | 203 | A call: of a function of the program, its marks; of a row of the registry, its columns. |
-| `taken marks` | 211 | A function taken as a value: it may be called where it goes, so its own marks count. |
-| `idle lines` | 219 | A line of a block before its last one, with `-> ()` or without, that gives a value (not `()`): when nothing in it acts, it does nothing at all. |
-| `as dropped` | 222 | The expression whose value a line throws away, if the expression is a sequence that starts with such a line. |
-| `idle line` | 258 | A fault for a line that gives a value that nothing uses and does nothing else, unless it is an error, a unit value, or acts somewhere. |
-| `line said` | 268 | The line as a diagnostic names it: by the name it calls as the program writes it in module k, with its module in front when it is of another (`tools.ping`). |
-| `callee written` | 276 | The name of a callee as written, with its module in front when it is from another module. |
-| `module dotted` | 285 | A name after the name of its module; the module of the registry and of the prelude has none. |
-| `acts here` | 291 | Whether one node acts by itself: a call of what acts, a function that acts given as a value, a function held by a local, a call of a value, a write. |
-| `is function` | 328 | A function the body cannot see: one held by a local, given to it or made by it, may be called where it goes. |
-| `callee acts` | 332 | Whether calling a symbol does something besides computing a value: for a row of the registry when its row says it acts, or it is idempotent; otherwise its marks. |
+| `facts for` | 160 | The marks of a symbol, or no marks when it has none. |
+| `joined` | 165 | Two marks together: acts or waits when either does. |
+| `node marks` | 171 | What one node of a body does by itself. A function value the build does not know (a call of a value, a local that holds a function) may act and may wait: the build proves a function does not wait, it never takes it as given. |
+| `call marks` | 207 | A call: of a function of the program, its marks; of a row of the registry, its columns. |
+| `taken marks` | 215 | A function taken as a value: it may be called where it goes, so its own marks count. |
+| `idle lines` | 223 | A line of a block before its last one, with `-> ()` or without, that gives a value (not `()`): when nothing in it acts, it does nothing at all. |
+| `as dropped` | 226 | The expression whose value a line throws away, if the expression is a sequence that starts with such a line. |
+| `idle line` | 262 | A fault for a line that gives a value that nothing uses and does nothing else, unless it is an error, a unit value, or acts somewhere. |
+| `line said` | 272 | The line as a diagnostic names it: by the name it calls as the program writes it in module k, with its module in front when it is of another (`tools.ping`). |
+| `callee written` | 280 | The name of a callee as written, with its module in front when it is from another module. |
+| `module dotted` | 289 | A name after the name of its module; the module of the registry and of the prelude has none. |
+| `acts here` | 295 | Whether one node acts by itself: a call of what acts, a function that acts given as a value, a function held by a local, a call of a value, a write. |
+| `is function` | 332 | A function the body cannot see: one held by a local, given to it or made by it, may be called where it goes. |
+| `callee acts` | 336 | Whether calling a symbol does something besides computing a value: for a row of the registry when its row says it acts, or it is idempotent; otherwise its marks. |
 
 ## `lib/front/check/matrix.ridgun` (389 lines)
 
@@ -374,74 +365,77 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | type `Row` | 27 | A row: the patterns still to test, whether its arm has a condition (a condition takes nothing for cover: only an arm with none covers), the number of its arm, and where the arm was written, where a fault of the arm is said. |
 | type `Head` | 34 | What a pattern tests first: a constructor with the number of its parts, a tuple of n, the two shapes of a list, a literal, a tensor of a rank (a tensor pattern that writes no size takes every tensor; a tensor type that writes its sizes has that one rank, FR-COMP-046 point 2). `HeadAmong`: a value of any of the constructors given, each with the number of its parts, of which the pattern reads no part (`TPAmong`): the rows of it stand under each of them. `HeadAmong`: a value of any of the constructors given, each with the number of its parts, of which the pattern reads no part (`TPAmong`): the rows of it stand under each of them. |
 | type `Universe` | 38 | The values of a type: a closed set of heads, or an open one (literals, ranks of tensors, a variable of the signature) that only a row of names covers. |
-| type `Catalog` | 43 | What the matrix knows of the types of the program: the variants each type declares (last first), the number of parts of each, the members of a union with the type each holds, the type of lists, and the types whose values one test tells whole, each with what tells it. |
-| type `Grouped` | 50 | The rows by the head of their first column: for each head the rows that have it with their places, the rows of a name with theirs, the heads in the order of the rows. Why: cover and the lowering take the rows of every head of a column in turn, and a walk of every row for each head cost n times n (FINDINGS E476); held by head, a column of n heads and n rows costs n log n. Why not a table rebuilt by each reader: `specialise` and `default` are the one place that reads a column (design 09, 12, 13), so the groups are made where they are read. |
-| type `Witness` | 53 | A value no row takes, written as a pattern. |
-| `HeadsMet` | 62 | A value of a member is a value of the union as it is, so a match tells which constructor the value has, and not through which member it came. The heads of a union are the constructors it declares and those of the types its members reach, each once through however many members, and one member for each type reached that one test tells whole. The heads of any other type are its constructors. The heads met so far, the last first, and the types they were read of: a type is read once, so a union that holds itself ends, and a cause two members reach is one head. |
-| `plain pat` | 98 | ── Patterns by head ── A pattern written with members, or with a constructor a member reaches, as a pattern of the heads of the type matched, its parts so too. |
-| `seated` | 112 | — |
-| `seated among` | 121 | A plain pattern as a pattern of a union of the heads hs. A member read by its constructors is the pattern of the value it holds; when that writes no head, it takes every head of the member's type (`TPAmong`). Any other member is the head that stands for its type. A constructor of a type one test tells whole (`True`) is read in the member that holds that type. |
+| `CtorIs` | 42 | What a constructor is: a member of a union, with the type it holds, or a constructor with its number of parts. |
+| type `Catalog` | 47 | What the matrix knows of the types of the program: the constructors each type declares (last first), each with what it is; the same by the number of the constructor; the type of lists; and the types whose values one test tells whole, each with what tells it. |
+| type `Grouped` | 54 | The rows by the head of their first column: for each head the rows that have it with their places, the rows of a name with theirs, the heads in the order of the rows. Why: cover and the lowering take the rows of every head of a column in turn, and a walk of every row for each head cost n times n (FINDINGS E476); held by head, a column of n heads and n rows costs n log n. Why not a table rebuilt by each reader: `specialise` and `default` are the one place that reads a column (design 09, 12, 13), so the groups are made where they are read. |
+| type `Witness` | 57 | A value no row takes, written as a pattern. |
+| `HeadsMet` | 67 | A value of a member is a value of the union as it is, so a match tells which constructor the value has, and not through which member it came. The heads of a union are the constructors it declares and those of the types its members reach, each once through however many members, and one member for each type reached that one test tells whole. The heads of any other type are its constructors. The heads met so far, the last first, and the types they were read of: a type is read once, so a union that holds itself ends, and a cause two members reach is one head. |
+| `plain pat` | 119 | ── Patterns by head ── A pattern written with members, or with a constructor a member reaches, as a pattern of the heads of the type matched, its parts so too. |
+| `seated` | 133 | — |
+| `seated among` | 142 | A plain pattern as a pattern of a union of the heads hs. A member read by its constructors is the pattern of the value it holds; when that writes no head, it takes every head of the member's type (`TPAmong`). Any other member is the head that stands for its type. A constructor of a type one test tells whole (`True`) is read in the member that holds that type. |
 | `ctor pair` | 134 | — |
-| `seat of ctor` | 135 | The head that stands in hs for a constructor: itself, or, for a member, the one of the same type. |
-| `member with` | 143 | Whether a head is a member that holds the type of constructor c, a type one test tells whole. |
-| `kind of heads` | 150 | What tells a value of any of these heads from the other values of its union. |
-| `kind of type` | 160 | — |
-| `head of` | 167 | The head a pattern shows: a literal, constructor, tuple, cons, empty list or rank, and none for names, wildcards and errors. |
-| `arity of` | 182 | The number of parts a head has. |
-| `pat parts` | 192 | The parts a pattern with this head gives, in order. |
-| `any of` | 207 | A pattern that takes every value of a part. |
-| `by head` | 211 | The rows of a column grouped once, in their order (`row put`). |
-| `row put` | 215 | A row of several heads stands under each of them. |
-| `row under` | 221 | — |
-| `ctors of head` | 227 | The constructors a head stands for, each with its number of parts. |
-| `heads among` | 237 | — |
-| `HeadsAlike` | 244 | The heads of a column told as one: a head some row writes is alone; heads that rows only take among others are one as long as the same rows take them, so what goes on with one goes on with all. The first stands for them; the places of the rows that take them, none for a head a row writes. |
-| `heads alike` | 246 | — |
-| `alike joined` | 251 | — |
-| `alike grown` | 256 | — |
-| `head written` | 262 | Whether the pattern of some row of the column is the head itself. |
-| `rows taking` | 265 | — |
-| `rows of head` | 268 | — |
-| `head held` | 272 | Whether a row of the column has the head, in log n. |
-| `head before` | 276 | An order of the heads for the table of the groups: by kind (`head rank`), then by what each kind holds (`head within`). Why an order and not a key of numbers: a head holds a literal, a text or a real, which no number names without a table of its own. |
-| `head rank` | 281 | The kind of a head, as a number. |
-| `head within` | 291 | The order of two heads of one kind: a constructor by its symbol and its parts, a tuple or a rank by its number, a literal by `literal before`. |
-| `literal before` | 298 | An order of the literals: by kind (`literal rank`), then by value (`literal within`). |
-| `literal rank` | 303 | The kind of a literal, as a number. |
-| `literal within` | 310 | The order of two literals of one kind. |
-| `rows by place` | 319 | Two lists of rows with their places, each in the order of its places, as one in that order: the rows of a head and the rows of a name, as they were written. |
-| `row of place` | 326 | The row of a row with its place. |
-| `specialise` | 334 | ── Specialise and default ── The rows that go on when the first column holds the head: a row with that head gives its parts as new columns; a row of a name, or of several heads with this one, gives a name for each part; a row with another head stops. Only the rows of the head and the rows of a name are read, in the order of their places. |
-| `row special` | 337 | The row for the specialised matrix of a head: parts open into columns when the head matches, a name turns into wildcards, other heads drop the row. |
-| `parts unread` | 346 | A name for each part of a head, for a pattern that reads none of them. |
-| `default rows` | 351 | The rows that go on when the first column holds a value no head of the column names: the rows of a name, without that column, read from the groups. |
-| `row default` | 354 | The row for the default matrix: kept without its first column when it starts with a name or wildcard, dropped otherwise. |
-| `part types` | 362 | The types of the parts of a head, read from the first row whose pattern is it; a head no row writes has its parts read by none. |
-| `first head` | 367 | The head of the first pattern of a row, if any. |
-| `universe` | 372 | The heads that make up a type: closed with all its constructors for lists, unions, tuples and fixed-rank tensors, open for every other type. |
-| `leaves` | 64 | The constructors of a type, in the order they were declared; a member is one, of one part. |
-| `ctors met` | 67 | — |
-| `variant met` | 72 | — |
-| `opens in union` | 81 | Whether a union reads a type by its constructors: it has some, and no one test tells it whole. |
-| `holds members` | 84 | — |
-| `absent` | 389 | A head of a closed set that the column does not hold (`head held`); for an open set, a literal or a rank that no head of the column is. |
-| `is literal head` | 399 | Whether a head is a literal. |
-| `is rank head` | 408 | Whether a head is a tensor rank. |
-| `absent literal` | 419 | A literal of the kind of those written that none of them is: the least whole number from 0, a text of letters `a` as long as none written. |
-| `literal of` | 428 | The literal of a literal head, and 0 for any other head. |
-| `int of` | 437 | The whole number of a head that is an Int literal, as a list of at most one. |
-| `text of` | 442 | The text of a head that is a text or raw literal, as a list of at most one. |
-| `numbers held` | 448 | The whole numbers written, put in a table. Why: `free number` looked each number up in a list, the square of the literals of a column. |
-| `texts held` | 451 | The texts written, put in a table. |
-| `free number` | 454 | The first whole number from the given one up that is not in the table. |
-| `free text` | 459 | The text, with letters a added until it is not in the table. |
-| `witness of head` | 465 | The value of a head with the values of its parts. |
-| `witness text` | 480 | A value no row takes, as a pattern: a constructor with parts in parentheses, a tuple, the parts of a list joined by `:`, a tensor of a rank with `_` for its element and each dimension. A value in a member is written as the value it holds, the first constructor of the member's type when any of its values is (ADR-0039). |
-| `tail text` | 492 | The text of a list witness written with colons between its parts. |
-| `held witness` | 497 | What a member holds, when any value of it is missing: the first constructor of its type. |
-| `literal written` | 506 | A literal written as source text. |
-| `pattern written` | 516 | A pattern as it was written: a local by the name `local` gives it, a constructor with parts in parentheses when it stands inside another pattern, a tensor with `_` for its element and its name after it. |
-| `tensor written` | 534 | A tensor pattern written as source text with its element pattern and type. |
+| `seat of ctor` | 156 | The head that stands in hs for a constructor: itself, or, for a member, the one of the same type. |
+| `member with` | 164 | Whether a head is a member that holds the type of constructor c, a type one test tells whole. |
+| `kind of heads` | 171 | What tells a value of any of these heads from the other values of its union. |
+| `kind of type` | 181 | — |
+| `head of` | 188 | The head a pattern shows: a literal, constructor, tuple, cons, empty list or rank, and none for names, wildcards and errors. |
+| `arity of` | 203 | The number of parts a head has. |
+| `pat parts` | 213 | The parts a pattern with this head gives, in order. |
+| `any of` | 228 | A pattern that takes every value of a part. |
+| `by head` | 232 | The rows of a column grouped once, in their order (`row put`). |
+| `row put` | 236 | A row of several heads stands under each of them. |
+| `row under` | 242 | — |
+| `heads among` | 258 | — |
+| `HeadsAlike` | 265 | The heads of a column told as one: a head some row writes is alone; heads that rows only take among others are one as long as the same rows take them, so what goes on with one goes on with all. The first stands for them; the places of the rows that take them, none for a head a row writes. |
+| `heads alike` | 267 | — |
+| `alike joined` | 272 | — |
+| `alike grown` | 277 | — |
+| `head written` | 283 | Whether the pattern of some row of the column is the head itself. |
+| `rows taking` | 286 | — |
+| `rows of head` | 289 | — |
+| `head held` | 293 | Whether a row of the column has the head, in log n. |
+| `head before` | 297 | An order of the heads for the table of the groups: by kind (`head rank`), then by what each kind holds (`head within`). Why an order and not a key of numbers: a head holds a literal, a text or a real, which no number names without a table of its own. |
+| `head rank` | 302 | The kind of a head, as a number. |
+| `head within` | 312 | The order of two heads of one kind: a constructor by its symbol and its parts, a tuple or a rank by its number, a literal by `literal before`. |
+| `literal before` | 319 | An order of the literals: by kind (`literal rank`), then by value (`literal within`). |
+| `literal rank` | 324 | The kind of a literal, as a number. |
+| `literal within` | 331 | The order of two literals of one kind. |
+| `rows by place` | 340 | Two lists of rows with their places, each in the order of its places, as one in that order: the rows of a head and the rows of a name, as they were written. |
+| `row of place` | 347 | The row of a row with its place. |
+| `specialise` | 355 | ── Specialise and default ── The rows that go on when the first column holds the head: a row with that head gives its parts as new columns; a row of a name, or of several heads with this one, gives a name for each part; a row with another head stops. Only the rows of the head and the rows of a name are read, in the order of their places. |
+| `row special` | 358 | The row for the specialised matrix of a head: parts open into columns when the head matches, a name turns into wildcards, other heads drop the row. |
+| `parts unread` | 367 | A name for each part of a head, for a pattern that reads none of them. |
+| `default rows` | 372 | The rows that go on when the first column holds a value no head of the column names: the rows of a name, without that column, read from the groups. |
+| `row default` | 375 | The row for the default matrix: kept without its first column when it starts with a name or wildcard, dropped otherwise. |
+| `part types` | 383 | The types of the parts of a head, read from the first row whose pattern is it; a head no row writes has its parts read by none. |
+| `first head` | 388 | The head of the first pattern of a row, if any. |
+| `universe` | 393 | The heads that make up a type: closed with all its constructors for lists, unions, tuples and fixed-rank tensors, open for every other type. |
+| `leaves` | 69 | The constructors of a type, in the order they were declared; a member is one, of one part. |
+| `ctors met` | 72 | — |
+| `variant met` | 77 | — |
+| `held in member` | 86 | The type a constructor holds, when it is a member of a union. |
+| `holds value` | 92 | Whether a constructor is a member of a union, which holds a value of a type. |
+| `ctor width` | 97 | The parts of a block of a constructor; the one value a member holds is its one part. |
+| `opens in union` | 102 | Whether a union reads a type by its constructors: it has some, and no one test tells it whole. |
+| `holds members` | 105 | — |
+| `absent` | 410 | A head of a closed set that the column does not hold (`head held`); for an open set, a literal or a rank that no head of the column is. |
+| `is literal head` | 420 | Whether a head is a literal. |
+| `is rank head` | 429 | Whether a head is a tensor rank. |
+| `absent literal` | 440 | A literal of the kind of those written that none of them is: the least whole number from 0, a text of letters `a` as long as none written. |
+| `literal of` | 449 | The literal of a literal head, and 0 for any other head. |
+| `int of` | 458 | The whole number of a head that is an Int literal, as a list of at most one. |
+| `text of` | 463 | The text of a head that is a text or raw literal, as a list of at most one. |
+| `numbers held` | 469 | The whole numbers written, put in a table. Why: `free number` looked each number up in a list, the square of the literals of a column. |
+| `texts held` | 472 | The texts written, put in a table. |
+| `free number` | 475 | The first whole number from the given one up that is not in the table. |
+| `free text` | 480 | The text, with letters a added until it is not in the table. |
+| `witness of head` | 486 | The value of a head with the values of its parts. |
+| `witness text` | 501 | A value no row takes, as a pattern: a constructor with parts in parentheses, a tuple, the parts of a list joined by `:`, a tensor of a rank with `_` for its element and each dimension. A value in a member is written as the value it holds, the first constructor of the member's type when any of its values is (ADR-0039). |
+| `tail text` | 513 | The text of a list witness written with colons between its parts. |
+| `held witness` | 518 | What a member holds, when any value of it is missing: the first constructor of its type. |
+| `literal written` | 527 | A literal written as source text. |
+| `pattern written` | 537 | A pattern as it was written: a local by the name `local` gives it, a constructor with parts in parentheses when it stands inside another pattern, a tensor with `_` for its element and its name after it. |
+| `tensor written` | 555 | A tensor pattern written as source text with its element pattern and type. |
 
 ## `lib/front/check/processors.ridgun` (285 lines)
 
@@ -553,11 +547,10 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `reference flow` | 387 | — |
 | `given when` | 392 | — |
 | `may change` | 399 | Whether a value of these sources may hold a function that captured a value of a mutable type. |
-| `local type of` | 402 | — |
-| `free locals` | 406 | The locals a tree reads and does not bind. |
-| `local read` | 411 | — |
-| `bound in` | 415 | — |
-| `node binds` | 418 | — |
+| `free locals` | 403 | The locals a tree reads and does not bind. |
+| `local read` | 408 | — |
+| `bound in` | 412 | — |
+| `node binds` | 415 | — |
 
 ## `lib/front/check/safety.ridgun` (205 lines)
 
@@ -602,201 +595,198 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `fork unknown` | 112 | — |
 | `fork result` | 118 | — |
 | `fork tensor` | 126 | Of a tensor: a map along its axes; the value of a left side with letters with its axes in the order of the letters of the result; a name, its meaning as a tensor. |
-| `fork other` | 134 | Of no tensor: the map of a list, whose operands no place told their types (`call wants`), so the choice relates them; the value as it is; a name, its meaning as no tensor. |
-| `meaning taken` | 141 | The meaning kept: its constraints to solve, the places of its nodes, and what reading it said. |
-| `meant` | 144 | — |
-| `letters tensor` | 150 | A left side with letters whose value is a tensor: its dimensions in the order of the letters of the result; a value that reads no letters (`b_ji = f x`) is named as it is, a letter for each of its dimensions. |
-| `dims ordered` | 160 | The dimensions of the result of a left side with letters: for each letter of the result, the size a read at that letter writes (FR-COMP-031 point 2), else that of the axis of the value at that letter; a letter the value does not give its axis by (a product, whose dimensions its type does not hold) and no read writes is a dimension the run knows. |
-| `axis dim` | 167 | The size of the axis at a place: one the run knows when the value gives its letter no axis, or the type of the value does not hold that axis. |
-| `read dim` | 172 | The size a read writes at a letter, else the one the value gives. |
-| `map tensor` | 185 | A map of the registry (FR-COMP-010 point 3). The step is the tensor of the axes kept that are not gone along, or its element when every axis is; the function takes the step; a new tensor has the axes gone along, then those of what the function gives; a map in place gives the whole tensor it wrote, and its function gives the step or unit. A collection with no subscript is gone along at every axis; a subscript that leaves no axis to go along does not build: the step is then the whole tensor, which a function takes with no map (`f m_(3,)`). A fold is the same going along: its function takes the value so far, of the type of the first, and the step, and gives the next. |
-| `axes mapped` | 201 | The axes of a collection gone along: its own; of a rank not known, one for each axis its subscript keeps. |
-| `outer shape` | 205 | The shape of a map's result over those axes. |
-| `shape inside` | 211 | The shape of a tensor of tensors: the axes of the outer, then those of the inner; of a rank not known when one of the two is. |
-| `map function` | 216 | The type the function of a map takes and gives: the step, or the value so far and the step. |
-| `gone along` | 223 | Which axes of n are gone along: every one with no subscript; else those marked, and none after. |
-| `gone flag` | 227 | Whether an axis of a pair (gone along, size) is gone along. |
-| `gone dim` | 230 | The size of an axis of a pair (gone along, size). |
-| `map gives` | 235 | What the map gives, once what its function gives is known; a fold, the value of the type of its first, at once. |
-| `map chosen` | 248 | The map recorded as the choice of its node: its symbol, the types of its operands and its result. |
-| `narrow` | 259 | ── Choosing a declaration ── The candidates that fit the operands and the result, each tried and taken back. One: it is chosen. None: the constraint waits on the unknowns of the operands, so that what is said names their types; with none to wait on, said. Several: the constraint waits on the unknowns of the operands and the result; with none to wait on, said. An operand or a result that is an error was said where it was made: the choice says nothing more, and gives an error. A call of one declaration that takes as many operands chooses nothing: it is of that declaration, and what does not fit is said once, where it stands, by the operand or by the result (`sole declaration`). A call of one declaration that takes as many operands chooses nothing: it is of that declaration, and what does not fit is said once, where it stands, by the operand or by the result (`sole declaration`). |
-| `sole declaration` | 274 | The declaration of a call that has one, whose operands are told their types where they stand (`FitWanted`, `one call wants`), when it takes as many as are given. Of any other call nothing would say what does not fit, so the choice says it (`none fits`). |
-| `other causes` | 285 | The candidates that say something else than `one`. In a pattern, two constructors that hold the same member of two unions say one thing of a value of a type known: it is of that member, whichever of the unions brings it (FR-COMP-045 point 5), so they are one candidate. Of a type not known yet they are not: one may be of a union the type has no part in. |
-| `one member` | 290 | — |
-| `first fitting` | 299 | The first of the candidates that fits, and those after it. Whether none, one or more than one fit is all a choice asks, so it stops at the second: a call tried before its operands are known, which every row fits, costs two tries and not one for each row. The whole list is made for the words of a diagnostic alone. |
-| `waits on operands` | 305 | When no candidate fits, makes the constraint wait on the unknowns of the operands, or says that none fits when there are none. |
-| `none fits` | 312 | No declaration fits: said once, with the candidates, the types found and the note of the two forms of a lambda when it applies; what the place gives is the type of an error, so nothing more is said of it. |
-| `forms note` | 320 | The note of the two forms of a lambda when an operand of a function type meets a parameter of some candidate whose function takes one value where it takes several, or the other way. |
-| `candidate notes` | 325 | The notes of one candidate, operand by operand. |
-| `asked text` | 331 | What a place asks of a declaration: the types it takes, when it takes some, and what it gives. |
-| `listed elements` | 338 | The built-in that lists the elements of a tensor gives a list of the elements as each is read. |
-| `elements of` | 344 | Gives the list of the elements of a tensor as each is read; waits while the tensor or its element type is unknown, and says a fault for a value that is no tensor. |
-| `fits` | 357 | Whether a candidate fits the operands and the result of a place, tried on a copy of the solution so nothing is kept. |
-| `heads apart` | 373 | Whether no binding makes operand a one the parameter t takes: both have a head, the heads differ, and t is no union, whose members have heads of their own. It is asked of every operand before the first is joined: a head once known never changes, so a candidate it refuses would be refused by `operands fit`, after the tables of the solution were written for it (an operator on numbers has some forty rows, and the operands of a place fit one or two). |
-| `result fit` | 380 | The result of a candidate is the node's; a pattern's may be of a member of the type matched. |
-| `operands fit` | 391 | Each operand is of its parameter's type, or a value of a member where its union is the parameter. The operands of a type some union holds are related last, so what the others fix of a variable decides whether such an operand is that type or a member of it: no operand's place in the call decides it. |
-| `operand pairs` | 396 | Each operand paired with the type of its parameter, in order. |
-| `maybe then` | 400 | Applies a function to a present value, or gives nothing. |
-| `operand fit` | 404 | Relates one operand to its parameter: the same type, a value of a member of it, or a flat tensor given for a table of rows; operands of held types are taken in the second pass. |
-| `sets fit` | 414 | Whether every set a candidate states can still hold the type it is stated of. |
-| `in set fits` | 422 | Whether a type may be one of a set: an unknown whose set shares a type with it, or a type with the head of one of it. |
-| `chosen as` | 430 | The candidate chosen for place p: its result is the node's; its sets are stated; the operands are related to the parameters as the fit says; one tuple given for several parameters is spread. |
-| `result as` | 439 | The candidate's result is the node's; a pattern's is a value of a member where the type matched is. |
-| `set constraint` | 444 | The constraint that a type is one of a set, at a place. |
-| `listed or none` | 447 | The types held, or none when there are none. |
-| `spread at` | 454 | One operand given for several parameters is their tuple: spread, and equated with the tuple of their types where the choice is made (FINDINGS E328). |
-| `relate operands` | 460 | Relates each operand of a chosen candidate to its parameter as its fit says: nothing, a member constraint, or an equation. |
-| `narrow ref` | 467 | A name given as a value: the candidates whose function type is the value's. |
-| `waits on` | 477 | A constraint that cannot act waits on each unknown it reads; with none, what it says is said. The text is worked out only then, by the function given (E584): a constraint waits many times for each time it has something to say. |
-| `cands text` | 482 | The candidates as a diagnostic says them, joined by semicolons. |
-| `cand text` | 486 | A declaration among the candidates, as the place that asks is said: what it takes and gives. |
-| `read of` | 499 | The indices take the first axes of the tensor: each number its axis; a tensor of numbers gathers, its dimensions standing for the axis; a kept axis stays. The axes after the indices stay too (a row). Nothing left: the element, read as the number it is read as. Else a tensor of the same elements with the dimensions left. A tensor whose dimensions are not written has one for each index. A tensor or an index still unknown waits; a tensor never known is one of as many dimensions as indices (`open one`). |
-| `no elements` | 516 | A value with no elements read or written at an index: said there, and what the place gives is the type of an error. |
-| `list read` | 520 | A list read at one number gives its element; written, it takes one (spec, RMM: `xs[3] = a`). |
-| `read in` | 524 | Reads or writes a tensor of known dimensions along its indices: checks their number and types and gives an element or a tensor of the dimensions left. |
-| `access left` | 537 | A read or a write that still waits at the end on the elements of its tensor: their type is written nowhere (a parameter typed `Tensor`), and what the program does with an element depends on it, for the tensor does not carry it when the program runs (FR-COMP-020 point 7). |
-| `elements left` | 548 | The fault for a read or write whose tensor element type is still unknown at the end, otherwise leaves the place undecided. |
-| `access word` | 553 | The word for a tensor access in a diagnostic: reading or writing. |
-| `tensor element` | 558 | The element type of a tensor type, the error type for any other. |
-| `tensor dims` | 568 | The dimensions of a tensor type, none for any other type. |
-| `shape unknown` | 579 | An index that is a tensor of no written shape (the value of an operator on tensors): the shape of what it reads is not known either. |
-| `index axes` | 591 | Each index paired with the axis it takes, from the first axis on. |
-| `axes left` | 598 | The dimensions the indices leave: an axis kept whole is the axis it reads, one kept by a range the size of its range, a tensor of numbers its own (FINDINGS E538). |
-| `index unknowns` | 605 | The unknowns an index still waits on: those of its type when that is unknown. |
-| `wait index` | 611 | Makes a constraint wait on the unknowns of an index. |
-| `index type` | 614 | The type of an index taken at a value, none for a kept axis. |
-| `index dims` | 619 | The dimensions an index of a type leaves: none for a number, those of a tensor of numbers. |
-| `several of` | 635 | Several elements: their tensor; written, their tensor or one number for all, read as an element is; written by a value at letters, the kind and the element of their tensor on the value's own sizes, which are joined by letter (no tensor of no sizes made to stand for them). A value written still unknown waits. |
-| `element read` | 652 | An element read: a whole number is read as `Int`; any other element as itself. An element still unknown waits. |
-| `element met` | 658 | What an index reads is an element; what it writes is a value where one is wanted. |
-| `read as` | 664 | The type an element of a given type is read as: the whole-number types as `Int`, any other as itself. |
-| `read as one` | 667 | One step of `read as`: gives the type read as when the element is the one this row names, else what was found so far. |
-| `widened` | 675 | A whole number at another width is of that type; a tensor of whole numbers, element by element, a tensor of that type with the same shape. A value still unknown waits. |
-| `regrouped` | 692 | A conversion of widths keeps the bytes of the group it takes: a group of one axis gives its size to `group regrouped`; a value of a tensor of no rank written waits on the unknown that holds it (`then shape` binds it when a shape is said); an unknown value waits. |
-| `group regrouped` | 706 | The group of one axis of size d at another width: of n lanes of a bits, n * a / b lanes of b bits; a size still unknown waits on its unknown, which the size said wakes (`dim bound`). |
-| `on letters` | 719 | An operation on elements at letters (`OnLetters`, FR-COMP-031 point 2): once its result is known, of a row of the table of scalar operations when that is asked, and its operands are known, each letter has the size the operands of a size at it write (a choice not yet made is waited on at the node's place, which the choice wakes); two that differ are said at the node, and a result that writes no sizes has the sizes of its letters when each letter has one. The letters of every operand are letters of the one with the most, else the operands are whole tensors and nothing is said of the sizes. |
-| `operated` | 729 | The operands of an operation at letters once each is known: their letters sized and the result shaped. |
-| `scalar chosen` | 735 | The row chosen at the node is one of the table of scalar operations, when that is asked. |
-| `operand open` | 743 | What the type of an operand still waits on: its own unknown, or that of its shape. |
-| `letters sized` | 751 | — |
-| `shape operated` | 762 | The shape found, given to the result; a result written with a size or a rank the operands do not tell is refused, for nothing would check it. |
-| `letter size` | 771 | The size of a letter: a number an operand writes at it, else what an operand has there, else a size known at run. |
-| `operand dims` | 777 | The dimensions of an operand of a known rank. |
-| `rank open` | 783 | The unknown shape of a type that is a tensor, when it has one. |
-| `sizes stated` | 789 | Each letter with a size an operand of it writes, an unknown the solver decided read as its size: a row on groups gives an unknown size that a later constraint decides (`group regrouped`, `picked size`), so a size read as it is written in the type would be missed and the letter left a size known at run. |
-| `size stated` | 794 | — |
-| `letter clash` | 799 | The sizes written at letter l when they are not one. |
-| `size once` | 804 | — |
-| `letter dim` | 809 | — |
-| `values met` | 819 | One type made of several values. While each is a tensor or not yet known, sizes are at stake: a value whose type is not known yet is held until it is, so that none is given the size of another it may not have (A187). Once each is known, or when one is of another type (no sizes to give), the type of each is joined to it at its own node, each meeting it by its sizes first, so the meet does not hang on their order. When nothing else acts, a meet still held is joined (`release held`). |
-| `values joined` | 824 | — |
-| `is unknown` | 829 | A type not known yet, and not one of a set of types (a literal's set holds no tensor). |
-| `sizes at stake` | 836 | A type that may have sizes: a tensor, or a type not known yet. |
-| `shape gained` | 844 | Whether the value keeps its own shape against the wanted type and is checked at that place when the program runs (`Sized`): a rank or a size the wanted type writes and its own does not. |
-| `shape held` | 852 | The shape the value is joined with: its own where the wanted one is gained, else the wanted sizes. |
-| `dim held` | 857 | — |
-| `size gained` | 865 | A size the wanted type writes as a number and the value's type does not know: known at run, or a variable of the function. Two numbers are joined (equal, or no build), and so is an unknown of the solver, which the join decides. |
-| `lane of` | 872 | The bits of a lane of a group of elements of type t (`kn_lanes`). |
-| `is whole` | 878 | A whole number type: one a tensor's element of it is read as `Int` (`kn_reads`). |
-| `read of type` | 881 | The element type of a row of the table of reads. |
-| `no width` | 884 | The fault for a width given to a value that is no whole number nor a tensor of them. |
-| `applied` | 891 | Each argument is a value where its parameter is; as many as the parameters give the result; fewer, a function of the rest; more, the result applied to the rest. A function still unknown waits, and at the end of the function takes the arguments as its parameters (`release open`). |
-| `held too` | 907 | A constraint held is kept by its place, once, until the end of the function releases it or a binding of an unknown it waits on wakes it. |
-| `held on` | 915 | Held, and waiting on every unknown of the types given: the binding of any of them wakes it. |
-| `held off` | 919 | A constraint woken is no longer held: the step it is given holds it again if it must still wait. |
-| `held all` | 925 | Every constraint held, by place. |
-| `place held` | 928 | The constraints held at one place. |
-| `given to no function` | 933 | A value that is no function given arguments: the verdict waits while an argument is still unknown, for an argument of the error type says the fault is elsewhere (`apply left` at the end). |
-| `apply left` | 940 | An application still open at the end: on arguments of the error type nothing is said; a value that is no function is said; else the function given them is not known. |
-| `no function` | 947 | What the application gives is then of the error type: nothing more is said of it. |
-| `applied to` | 951 | A function of no parameter is called by `()`: the one argument it takes is the unit value. |
-| `arguments at` | 961 | Relates each argument of an application to its parameter as a member constraint. |
-| `make agent` | 970 | The step is a function. Of a step alone, the agent takes its parameters as one message and answers its result. With a first state, the first parameter is the state, which the first state is a value of, and the others are the message; what it answers is decided by the step's result. A sink answers nothing and keeps the state its step gives. |
-| `step missing` | 982 | The fault for an agent made of a value that is no function. |
-| `agent of` | 985 | — |
-| `message packed` | 994 | The runtime gives a step one message after its first `lead` parameters (the state): a step whose message is several parameters is given as one that opens the message into them (`Packs`). |
-| `state twice` | 1001 | The runtime takes from a step with a state its new state and its reply, the two parts of what it gives: a step whose state is what it answers is given as one that gives its result twice. |
-| `stateless agent` | 1010 | The type of an agent made of a step alone, or of a sink alone. |
-| `stateful agent` | 1017 | With a state: the first state is a value where the state is; the message is the rest of the parameters. An agent of a step answers what `agent reply` decides; a sink's step gives the state. |
-| `answered` | 1030 | One more constraint to solve, put beside those the state already wakes: the equation that made the agent's type may have woken some (a fork on whether a name holds a tensor), which stay. |
-| `answers of` | 1037 | What an agent with a state answers, from its step's own type first: a step that gives the state answers it; one that gives the state and a reply answers the reply, whatever the state is. Then, with nothing left unknown, from the state it keeps. A step that gives neither does not build. |
-| `second answer` | 1046 | Decides what an agent answers when its step gives a state and a reply, or says that the step gives neither. |
-| `packed` | 1059 | The message of several parameters is their tuple; of one, that one; of none, `()`. |
-| `field of` | 1067 | The record's type known: the field of that type among those the name may be, its type with the variables the type's arguments; an unknown record waits. |
-| `sym index` | 1079 | The number of a symbol. |
-| `field chosen` | 1082 | The field chosen for a place: in solving it records the field with its type from the record's arguments, and in T it reads that choice back, or the name written when none was made. |
-| `own unknown` | 1095 | The unknown of place p for variable j of a type that gives it no argument: the field `jobs: [Job]` of `type Job A` is read as a `Job` of an unknown of the place it is read at, which its uses solve as any other. A field is read at a node, never at a local or a variable written alone. |
-| `with args` | 1103 | A type of a declaration of a type with its variables the arguments given: variable j is argument j. |
-| `hold` | 1120 | The one place of unions and of dropping: relates a value to the type wanted, making a member a value of its union, dropping a value where `()` is wanted, or waiting while a type is unknown, else equating them. |
-| `value held` | 1126 | — |
-| `flat as rows` | 1144 | A tensor of one dimension where a table of rows of a written size is wanted: the rows of its elements in their order (FR-COMP-034 point 13; the program stops when it is not whole rows). The elements are one type. |
-| `checked shape` | 1165 | The mark of that check at the place. |
-| `part untold` | 1172 | Whether part of the type had is still unknown where the wanted one writes the shape of a tensor: the place waits, for made one now the unknown would take the shape wanted for its own. |
-| `inputs met` | 1184 | What a function takes, made one with what the wanted type gives it, while what it gives waits. |
-| `kept shapes` | 1195 | The shapes a type writes, asked when every type is known: the tensor itself is checked at run; one inside a list, a tuple, a function or a member of a union, whose shape its type does not tell, does not build. |
-| `equal kept` | 1206 | A place that says a shape what is put there does not say: a function asked it of the place, and nothing checks it. An equation names the place first, then what is put there; one that says less than what it is given loses nothing. |
-| `noted all` | 1211 | — |
-| `given lower` | 1215 | What a place noted says once more, of types that may say less now. |
-| `asks raised` | 1222 | — |
-| `reads kept` | 1229 | What a constraint made of a shape that turned out not to be known. |
-| `shape kept` | 1234 | That question at one place. |
-| `value kept` | 1240 | — |
-| `whole types` | 1250 | A value whose type leaves out its last parameters (what an agent keeps, FR-COMP-009 point 5), given where the type wanted knows them: nothing says that what the value has is what is wanted, so it does not build. A parameter the use leaves unknown asks nothing of it. |
-| `whole type` | 1253 | — |
-| `short type` | 1258 | — |
-| `is open` | 1266 | — |
-| `shape untold` | 1272 | Whether a tensor inside a value has a shape its type does not tell where the type wanted writes it; what a function takes goes the other way. |
-| `tensor untold` | 1284 | The same of a part, which may be the tensor. |
-| `maybe or` | 1289 | The value held, or a default when there is none. |
-| `followed` | 1296 | The arguments of a type at the parameters that follow a member, each pair: equal, or the one had a member of the one wanted, with nothing around it (ADR-0039 rules 2 and 4); every other argument equal. |
-| `list follow pick` | 1301 | The elements of a list at the places a list of flags marks. |
-| `follow flags` | 1306 | The flags telling which arguments of a type follow a member, none when it has none. |
-| `arguments held` | 1309 | Relates the arguments of two applications of one type: those that follow a member by member or equality, the others by equality. |
-| `argument held` | 1318 | Relates two arguments: joined when they can be, or the one had a member of the one wanted, else an error. |
-| `is union` | 1325 | Whether a type, as bound so far, is a union. |
-| `hold union` | 1338 | The wanted a union: the type had one of its members, through nested unions, is made a value of it; an unknown had is one of the union and its members, and waits; any other is equal. |
-| `members of` | 1346 | The members of a union, none for a type that is not one. |
-| `is held` | 1349 | Whether a type is a declared type that holds others. |
-| `member types` | 1361 | The types the members of a union hold, the variables of the union its arguments, and through a member that is a union, the types its members hold; a union met again is not entered. |
-| `held through` | 1366 | The types a member of a union holds, with those held through any member among them. |
-| `inner members` | 1369 | The types the members of a type hold when it is a union, none otherwise. |
-| `held of` | 1380 | The types a member holds, with the variables of the union taken as its arguments. |
-| `member path` | 1387 | The members a value of type h is made a value of the union through, the inner first, with the type the innermost member holds; nothing when h is no member. A union met again is not entered. |
-| `path through` | 1390 | The path from a union to a type that is one of its members, through nested unions, or nothing. |
-| `first path` | 1402 | The first member of a union that holds the type had or a union that leads to it, with its path. |
-| `list has int` | 1411 | Whether an integer is in a list. |
-| `release open` | 1417 | Every held `Member` whose wanted type is unknown becomes an equation: where no declared type is expected, the two must be one (ADR-0039 point 3). |
-| `open one` | 1420 | At the end of a function, makes an open `Member` an equation, an open application a function of its arguments, and an open read an equation, keeping the rest held. |
-| `release held` | 1437 | When nothing else acts, every held `Member` one of whose two types is still unknown makes them one: no union is made of the values that meet there; and every held `Meet` is joined. Which are made one is decided on the types as they stand before any is, so that the order of the members decides nothing; the others are held again. |
-| `released` | 1440 | — |
-| `had one` | 1459 | At the end of a function, makes a held `Member` whose type had is unknown take the type wanted, keeping the rest held. |
-| `ranks untold` | 1469 | Shapes nothing told when nothing else acts are of a rank not known. |
-| `rank untold` | 1472 | One of them. |
-| `ranks waited` | 1478 | The shapes a read waits on: that of its tensor, those of its indices. |
-| `default` | 1484 | The one default (ADR-0029 point 7): an unknown still in a set becomes the first type of its set (the registry and the literals write it first: `Int` for a number, `String` for a text of one character). |
-| `defaulted one` | 1487 | Binds an unknown that still has a set to the first type of its set. |
-| `leftover` | 1500 | What still waits is said at its place. A place whose whole type is still an unknown holds a value nothing types: it is said there once and becomes the type of an error. Any other unknown still free, inside the type of a place or in what a declaration's variable stands for, is the type of no value of the function, since a value is made at a place of its type (`[]`, `Nothing`, what an agent written `Agent In Out` keeps): it becomes `()` (ASSUMPTIONS A125). An unknown size becomes a size known when the program runs. |
-| `unheld chosen` | 1511 | What a chosen declaration's variable stands for, when nothing fixes it: a type of no value, or a size known when the program runs. |
-| `inst unheld` | 1514 | Settles what a variable of a chosen declaration stands for when nothing fixes it: a size becomes known when the program runs, a type is settled by its unknowns. |
-| `unheld in` | 1519 | The unknowns and sizes left inside a type: of no value, and known when the program runs. |
-| `unheld at` | 1524 | Settles the unknowns left inside the type of a place. |
-| `left out` | 1527 | — |
-| `waits left` | 1530 | The constraints still waiting on one unknown at the end of a function, each said. |
-| `still waits` | 1535 | A choice that still waits is said once at its place, as no declaration fitting or as several; what it gives is the type of an error. |
-| `fork left` | 1557 | A node that waits still on whether a type is a tensor: a map, as a choice left open (no candidate that fits is said as such); the value of a left side with letters and a name it bound, said at the node. |
-| `open choice` | 1566 | A choice still waiting at the end of a function: says no declaration fits, or that the types do not decide. |
-| `undecided` | 1575 | A place still open at the end: what it gives rests on a fault said before when what it takes does, and nothing more is said; else the types here do not decide it. |
-| `alone left` | 1583 | A variable of a type written alone that the body did not fix is that variable (ASSUMPTIONS A128). |
-| `free at` | 1599 | Says that the type of a place whose whole type is still unknown is not determined, and makes it the error type. |
-| `whole meta` | 1605 | The unknown a type is, when it is one. |
-| `free sizes` | 1616 | The unknown sizes the tensors of a type still hold. |
-| `sizes in` | 1619 | The unknown sizes of the tensors a type holds, at any depth. |
-| `free ranks` | 1623 | The unknown shapes a type still holds. |
-| `rank here` | 1626 | That of one tensor type. |
-| `dims here` | 1631 | The unknown sizes of the dimensions of a tensor type itself. |
-| `size meta` | 1642 | The unknown a dimension is, when it is one. |
-| `run size` | 1648 | Binds an unknown size to a size known when the program runs. |
-| `held left` | 1653 | A constraint held to the end: a member still open is the type wanted; an application whose verdict waited on its arguments is decided now; the others were decided where they were held. |
+| `fork other` | 133 | Of no tensor: the map of a list, whose operands no place told their types (`call wants`), so the choice relates them; the value as it is; a name, its meaning as no tensor. |
+| `meaning taken` | 140 | The meaning kept: its constraints to solve, the places of its nodes, and what reading it said. |
+| `meant` | 143 | — |
+| `letters tensor` | 149 | A left side with letters whose value is a tensor: its dimensions in the order of the letters of the result; a value that reads no letters (`b_ji = f x`) is named as it is, a letter for each of its dimensions. |
+| `dims ordered` | 159 | The dimensions of the result of a left side with letters: for each letter of the result, the size a read at that letter writes (FR-COMP-031 point 2), else that of the axis of the value at that letter; a letter the value does not give its axis by (a product, whose dimensions its type does not hold) and no read writes is a dimension the run knows. |
+| `axis dim` | 166 | The size of the axis at a place: one the run knows when the value gives its letter no axis, or the type of the value does not hold that axis. |
+| `read dim` | 171 | The size a read writes at a letter, else the one the value gives. |
+| `map tensor` | 184 | A map of the registry (FR-COMP-010 point 3). The step is the tensor of the axes kept that are not gone along, or its element when every axis is; the function takes the step; a new tensor has the axes gone along, then those of what the function gives; a map in place gives the whole tensor it wrote, and its function gives the step or unit. A collection with no subscript is gone along at every axis; a subscript that leaves no axis to go along does not build: the step is then the whole tensor, which a function takes with no map (`f m_(3,)`). A fold is the same going along: its function takes the value so far, of the type of the first, and the step, and gives the next. |
+| `axes mapped` | 200 | The axes of a collection gone along: its own; of a rank not known, one for each axis its subscript keeps. |
+| `outer shape` | 204 | The shape of a map's result over those axes. |
+| `shape inside` | 210 | The shape of a tensor of tensors: the axes of the outer, then those of the inner; of a rank not known when one of the two is. |
+| `map function` | 215 | The type the function of a map takes and gives: the step, or the value so far and the step. |
+| `gone along` | 222 | Which axes of n are gone along: every one with no subscript; else those marked, and none after. |
+| `gone flag` | 226 | Whether an axis of a pair (gone along, size) is gone along. |
+| `gone dim` | 229 | The size of an axis of a pair (gone along, size). |
+| `map gives` | 234 | What the map gives, once what its function gives is known; a fold, the value of the type of its first, at once. |
+| `map chosen` | 247 | The map recorded as the choice of its node: its symbol, the types of its operands and its result. |
+| `narrow` | 256 | ── Choosing a declaration ── The candidates that fit the operands and the result, each tried and taken back. One: it is chosen. None: the constraint waits on the unknowns of the operands, so that what is said names their types; with none to wait on, said. Several: the constraint waits on the unknowns of the operands and the result; with none to wait on, said. An operand or a result that is an error was said where it was made: the choice says nothing more, and gives an error. A call of one declaration that takes as many operands chooses nothing: it is of that declaration, and what does not fit is said once, where it stands, by the operand or by the result (`sole declaration`). |
+| `first fitting` | 269 | The first of the candidates that fits, and those after it. Whether none, one or more than one fit is all a choice asks, so it stops at the second: a call tried before its operands are known, which every row fits, costs two tries and not one for each row. The whole list is made for the words of a diagnostic alone. |
+| `waits on operands` | 275 | When no candidate fits, makes the constraint wait on the unknowns of the operands, or says that none fits when there are none. |
+| `none fits` | 282 | No declaration fits: said once, with the candidates, the types found and the note of the two forms of a lambda when it applies; what the place gives is the type of an error, so nothing more is said of it. |
+| `forms note` | 290 | The note of the two forms of a lambda when an operand of a function type meets a parameter of some candidate whose function takes one value where it takes several, or the other way. |
+| `candidate notes` | 295 | The notes of one candidate, operand by operand. |
+| `asked text` | 301 | What a place asks of a declaration: the types it takes, when it takes some, and what it gives. |
+| `listed elements` | 308 | The built-in that lists the elements of a tensor gives a list of the elements as each is read. |
+| `elements of` | 314 | Gives the list of the elements of a tensor as each is read; waits while the tensor or its element type is unknown, and says a fault for a value that is no tensor. |
+| `fits` | 327 | Whether a candidate fits the operands and the result of a place, tried on a copy of the solution so nothing is kept. |
+| `heads apart` | 343 | Whether no binding makes operand a one the parameter t takes: both have a head, the heads differ, and t is no union, whose members have heads of their own. It is asked of every operand before the first is joined: a head once known never changes, so a candidate it refuses would be refused by `operands fit`, after the tables of the solution were written for it (an operator on numbers has some forty rows, and the operands of a place fit one or two). |
+| `result fit` | 350 | The result of a candidate is the node's; a pattern's may be of a member of the type matched. |
+| `operands fit` | 361 | Each operand is of its parameter's type, or a value of a member where its union is the parameter. The operands of a type some union holds are related last, so what the others fix of a variable decides whether such an operand is that type or a member of it: no operand's place in the call decides it. |
+| `operand pairs` | 366 | Each operand paired with the type of its parameter, in order. |
+| `maybe then` | 370 | Applies a function to a present value, or gives nothing. |
+| `operand fit` | 374 | Relates one operand to its parameter: the same type, a value of a member of it, or a flat tensor given for a table of rows; operands of held types are taken in the second pass. |
+| `sets fit` | 384 | Whether every set a candidate states can still hold the type it is stated of. |
+| `in set fits` | 392 | Whether a type may be one of a set: an unknown whose set shares a type with it, or a type with the head of one of it. |
+| `chosen as` | 400 | The candidate chosen for place p: its result is the node's; its sets are stated; the operands are related to the parameters as the fit says; one tuple given for several parameters is spread. |
+| `result as` | 409 | The candidate's result is the node's; a pattern's is a value of a member where the type matched is. |
+| `set constraint` | 414 | The constraint that a type is one of a set, at a place. |
+| `listed or none` | 417 | The types held, or none when there are none. |
+| `spread at` | 424 | One operand given for several parameters is their tuple: spread, and equated with the tuple of their types where the choice is made (FINDINGS E328). |
+| `relate operands` | 430 | Relates each operand of a chosen candidate to its parameter as its fit says: nothing, a member constraint, or an equation. |
+| `narrow ref` | 437 | A name given as a value: the candidates whose function type is the value's. |
+| `waits on` | 447 | A constraint that cannot act waits on each unknown it reads; with none, what it says is said. The text is worked out only then, by the function given (E584): a constraint waits many times for each time it has something to say. |
+| `cands text` | 452 | The candidates as a diagnostic says them, joined by semicolons. |
+| `cand text` | 456 | A declaration among the candidates, as the place that asks is said: what it takes and gives. |
+| `read of` | 469 | The indices take the first axes of the tensor: each number its axis; a tensor of numbers gathers, its dimensions standing for the axis; a kept axis stays. The axes after the indices stay too (a row). Nothing left: the element, read as the number it is read as. Else a tensor of the same elements with the dimensions left. A tensor whose dimensions are not written has one for each index. A tensor or an index still unknown waits; a tensor never known is one of as many dimensions as indices (`open one`). |
+| `no elements` | 486 | A value with no elements read or written at an index: said there, and what the place gives is the type of an error. |
+| `list read` | 490 | A list read at one number gives its element; written, it takes one (spec, RMM: `xs[3] = a`). |
+| `read in` | 494 | Reads or writes a tensor of known dimensions along its indices: checks their number and types and gives an element or a tensor of the dimensions left. |
+| `access left` | 507 | A read or a write that still waits at the end on the elements of its tensor: their type is written nowhere (a parameter typed `Tensor`), and what the program does with an element depends on it, for the tensor does not carry it when the program runs (FR-COMP-020 point 7). |
+| `elements left` | 518 | The fault for a read or write whose tensor element type is still unknown at the end, otherwise leaves the place undecided. |
+| `access word` | 523 | The word for a tensor access in a diagnostic: reading or writing. |
+| `tensor element` | 528 | The element type of a tensor type, the error type for any other. |
+| `tensor dims` | 538 | The dimensions of a tensor type, none for any other type. |
+| `shape unknown` | 549 | An index that is a tensor of no written shape (the value of an operator on tensors): the shape of what it reads is not known either. |
+| `index axes` | 561 | Each index paired with the axis it takes, from the first axis on. |
+| `axes left` | 568 | The dimensions the indices leave: an axis kept whole is the axis it reads, one kept by a range the size of its range, a tensor of numbers its own (FINDINGS E538). |
+| `index unknowns` | 575 | The unknowns an index still waits on: those of its type when that is unknown. |
+| `wait index` | 581 | Makes a constraint wait on the unknowns of an index. |
+| `index type` | 584 | The type of an index taken at a value, none for a kept axis. |
+| `index dims` | 589 | The dimensions an index of a type leaves: none for a number, those of a tensor of numbers. |
+| `several of` | 605 | Several elements: their tensor; written, their tensor or one number for all, read as an element is; written by a value at letters, the kind and the element of their tensor on the value's own sizes, which are joined by letter (no tensor of no sizes made to stand for them). A value written still unknown waits. |
+| `element read` | 622 | An element read: a whole number is read as `Int`; any other element as itself. An element still unknown waits. |
+| `element met` | 628 | What an index reads is an element; what it writes is a value where one is wanted. |
+| `read as` | 634 | The type an element of a given type is read as: the whole-number types as `Int`, any other as itself. |
+| `read as one` | 637 | One step of `read as`: gives the type read as when the element is the one this row names, else what was found so far. |
+| `widened` | 645 | A whole number at another width is of that type; a tensor of whole numbers, element by element, a tensor of that type with the same shape. A value still unknown waits. |
+| `regrouped` | 662 | A conversion of widths keeps the bytes of the group it takes: a group of one axis gives its size to `group regrouped`; a value of a tensor of no rank written waits on the unknown that holds it (`then shape` binds it when a shape is said); an unknown value waits. |
+| `group regrouped` | 676 | The group of one axis of size d at another width: of n lanes of a bits, n * a / b lanes of b bits; a size still unknown waits on its unknown, which the size said wakes (`dim bound`). |
+| `on letters` | 689 | An operation on elements at letters (`OnLetters`, FR-COMP-031 point 2): once its result is known, of a row of the table of scalar operations when that is asked, and its operands are known, each letter has the size the operands of a size at it write (a choice not yet made is waited on at the node's place, which the choice wakes); two that differ are said at the node, and a result that writes no sizes has the sizes of its letters when each letter has one. The letters of every operand are letters of the one with the most, else the operands are whole tensors and nothing is said of the sizes. |
+| `operated` | 699 | The operands of an operation at letters once each is known: their letters sized and the result shaped. |
+| `scalar chosen` | 705 | The row chosen at the node is one of the table of scalar operations, when that is asked. |
+| `operand open` | 713 | What the type of an operand still waits on: its own unknown, or that of its shape. |
+| `letters sized` | 721 | — |
+| `shape operated` | 732 | The shape found, given to the result; a result written with a size or a rank the operands do not tell is refused, for nothing would check it. |
+| `letter size` | 741 | The size of a letter: a number an operand writes at it, else what an operand has there, else a size known at run. |
+| `operand dims` | 747 | The dimensions of an operand of a known rank. |
+| `rank open` | 753 | The unknown shape of a type that is a tensor, when it has one. |
+| `sizes stated` | 759 | Each letter with a size an operand of it writes, an unknown the solver decided read as its size: a row on groups gives an unknown size that a later constraint decides (`group regrouped`, `picked size`), so a size read as it is written in the type would be missed and the letter left a size known at run. |
+| `size stated` | 764 | — |
+| `letter clash` | 769 | The sizes written at letter l when they are not one. |
+| `size once` | 774 | — |
+| `letter dim` | 779 | — |
+| `values met` | 789 | One type made of several values. While each is a tensor or not yet known, sizes are at stake: a value whose type is not known yet is held until it is, so that none is given the size of another it may not have (A187). Once each is known, or when one is of another type (no sizes to give), the type of each is joined to it at its own node, each meeting it by its sizes first, so the meet does not hang on their order. When nothing else acts, a meet still held is joined (`release held`). |
+| `values joined` | 794 | — |
+| `is unknown` | 799 | A type not known yet, and not one of a set of types (a literal's set holds no tensor). |
+| `sizes at stake` | 806 | A type that may have sizes: a tensor, or a type not known yet. |
+| `shape gained` | 814 | Whether the value keeps its own shape against the wanted type and is checked at that place when the program runs (`Sized`): a rank or a size the wanted type writes and its own does not. |
+| `shape held` | 822 | The shape the value is joined with: its own where the wanted one is gained, else the wanted sizes. |
+| `dim held` | 827 | — |
+| `size gained` | 835 | A size the wanted type writes as a number and the value's type does not know: known at run, or a variable of the function. Two numbers are joined (equal, or no build), and so is an unknown of the solver, which the join decides. |
+| `lane of` | 842 | The bits of a lane of a group of elements of type t (`kn_lanes`). |
+| `is whole` | 848 | A whole number type: one a tensor's element of it is read as `Int` (`kn_reads`). |
+| `read of type` | 851 | The element type of a row of the table of reads. |
+| `no width` | 854 | The fault for a width given to a value that is no whole number nor a tensor of them. |
+| `applied` | 861 | Each argument is a value where its parameter is; as many as the parameters give the result; fewer, a function of the rest; more, the result applied to the rest. A function still unknown waits, and at the end of the function takes the arguments as its parameters (`release open`). |
+| `held too` | 877 | A constraint held is kept by its place, once, until the end of the function releases it or a binding of an unknown it waits on wakes it. |
+| `held on` | 885 | Held, and waiting on every unknown of the types given: the binding of any of them wakes it. |
+| `held off` | 889 | A constraint woken is no longer held: the step it is given holds it again if it must still wait. |
+| `held all` | 895 | Every constraint held, by place. |
+| `place held` | 898 | The constraints held at one place. |
+| `given to no function` | 903 | A value that is no function given arguments: the verdict waits while an argument is still unknown, for an argument of the error type says the fault is elsewhere (`apply left` at the end). |
+| `apply left` | 910 | An application still open at the end: on arguments of the error type nothing is said; a value that is no function is said; else the function given them is not known. |
+| `no function` | 917 | What the application gives is then of the error type: nothing more is said of it. |
+| `applied to` | 921 | A function of no parameter is called by `()`: the one argument it takes is the unit value. |
+| `arguments at` | 931 | Relates each argument of an application to its parameter as a member constraint. |
+| `make agent` | 940 | The step is a function. Of a step alone, the agent takes its parameters as one message and answers its result. With a first state, the first parameter is the state, which the first state is a value of, and the others are the message; what it answers is decided by the step's result. A sink answers nothing and keeps the state its step gives. |
+| `step missing` | 952 | The fault for an agent made of a value that is no function. |
+| `agent of` | 955 | — |
+| `message packed` | 964 | The runtime gives a step one message after its first `lead` parameters (the state): a step whose message is several parameters is given as one that opens the message into them (`Packs`). |
+| `state twice` | 971 | The runtime takes from a step with a state its new state and its reply, the two parts of what it gives: a step whose state is what it answers is given as one that gives its result twice. |
+| `stateless agent` | 980 | The type of an agent made of a step alone, or of a sink alone. |
+| `stateful agent` | 987 | With a state: the first state is a value where the state is; the message is the rest of the parameters. An agent of a step answers what `agent reply` decides; a sink's step gives the state. |
+| `answered` | 1000 | One more constraint to solve, put beside those the state already wakes: the equation that made the agent's type may have woken some (a fork on whether a name holds a tensor), which stay. |
+| `answers of` | 1007 | What an agent with a state answers, from its step's own type first: a step that gives the state answers it; one that gives the state and a reply answers the reply, whatever the state is. Then, with nothing left unknown, from the state it keeps. A step that gives neither does not build. |
+| `second answer` | 1016 | Decides what an agent answers when its step gives a state and a reply, or says that the step gives neither. |
+| `packed` | 1029 | The message of several parameters is their tuple; of one, that one; of none, `()`. |
+| `field of` | 1037 | The record's type known: the field of that type among those the name may be, its type with the variables the type's arguments; an unknown record waits. |
+| `sym index` | 1049 | The number of a symbol. |
+| `field chosen` | 1052 | The field chosen for a place: in solving it records the field with its type from the record's arguments, and in T it reads that choice back, or the name written when none was made. |
+| `own unknown` | 1065 | The unknown of place p for variable j of a type that gives it no argument: the field `jobs: [Job]` of `type Job A` is read as a `Job` of an unknown of the place it is read at, which its uses solve as any other. A field is read at a node, never at a local or a variable written alone. |
+| `with args` | 1073 | A type of a declaration of a type with its variables the arguments given: variable j is argument j. |
+| `hold` | 1090 | The one place of unions and of dropping: relates a value to the type wanted, making a member a value of its union, dropping a value where `()` is wanted, or waiting while a type is unknown, else equating them. |
+| `value held` | 1096 | — |
+| `flat as rows` | 1114 | A tensor of one dimension where a table of rows of a written size is wanted: the rows of its elements in their order (FR-COMP-034 point 13; the program stops when it is not whole rows). The elements are one type. |
+| `checked shape` | 1135 | The mark of that check at the place. |
+| `part untold` | 1142 | Whether part of the type had is still unknown where the wanted one writes the shape of a tensor: the place waits, for made one now the unknown would take the shape wanted for its own. |
+| `inputs met` | 1154 | What a function takes, made one with what the wanted type gives it, while what it gives waits. |
+| `kept shapes` | 1165 | The shapes a type writes, asked when every type is known: the tensor itself is checked at run; one inside a list, a tuple, a function or a member of a union, whose shape its type does not tell, does not build. |
+| `equal kept` | 1176 | A place that says a shape what is put there does not say: a function asked it of the place, and nothing checks it. An equation names the place first, then what is put there; one that says less than what it is given loses nothing. |
+| `noted all` | 1181 | — |
+| `given lower` | 1185 | What a place noted says once more, of types that may say less now. |
+| `asks raised` | 1192 | — |
+| `reads kept` | 1199 | What a constraint made of a shape that turned out not to be known. |
+| `shape kept` | 1204 | That question at one place. |
+| `value kept` | 1210 | — |
+| `whole types` | 1220 | A value whose type leaves out its last parameters (what an agent keeps, FR-COMP-009 point 5), given where the type wanted knows them: nothing says that what the value has is what is wanted, so it does not build. A parameter the use leaves unknown asks nothing of it. |
+| `whole type` | 1223 | — |
+| `short type` | 1228 | — |
+| `is open` | 1236 | — |
+| `shape untold` | 1242 | Whether a tensor inside a value has a shape its type does not tell where the type wanted writes it; what a function takes goes the other way. |
+| `tensor untold` | 1254 | The same of a part, which may be the tensor. |
+| `maybe or` | 1259 | The value held, or a default when there is none. |
+| `followed` | 1266 | The arguments of a type at the parameters that follow a member, each pair: equal, or the one had a member of the one wanted, with nothing around it (ADR-0039 rules 2 and 4); every other argument equal. |
+| `list follow pick` | 1271 | The elements of a list at the places a list of flags marks. |
+| `follow flags` | 1276 | The flags telling which arguments of a type follow a member, none when it has none. |
+| `arguments held` | 1279 | Relates the arguments of two applications of one type: those that follow a member by member or equality, the others by equality. |
+| `argument held` | 1288 | Relates two arguments: joined when they can be, or the one had a member of the one wanted, else an error. |
+| `is union` | 1295 | Whether a type, as bound so far, is a union. |
+| `hold union` | 1308 | The wanted a union: the type had one of its members, through nested unions, is made a value of it; an unknown had is one of the union and its members, and waits; any other is equal. |
+| `members of` | 1316 | The members of a union, none for a type that is not one. |
+| `is held` | 1319 | Whether a type is a declared type that holds others. |
+| `member types` | 1331 | The types the members of a union hold, the variables of the union its arguments, and through a member that is a union, the types its members hold; a union met again is not entered. |
+| `held through` | 1336 | The types a member of a union holds, with those held through any member among them. |
+| `inner members` | 1339 | The types the members of a type hold when it is a union, none otherwise. |
+| `held of` | 1350 | The types a member holds, with the variables of the union taken as its arguments. |
+| `member path` | 1357 | The members a value of type h is made a value of the union through, the inner first, with the type the innermost member holds; nothing when h is no member. A union met again is not entered. |
+| `path through` | 1360 | The path from a union to a type that is one of its members, through nested unions, or nothing. |
+| `first path` | 1372 | The first member of a union that holds the type had or a union that leads to it, with its path. |
+| `list has int` | 1381 | Whether an integer is in a list. |
+| `release open` | 1387 | Every held `Member` whose wanted type is unknown becomes an equation: where no declared type is expected, the two must be one (ADR-0039 point 3). |
+| `open one` | 1390 | At the end of a function, makes an open `Member` an equation, an open application a function of its arguments, and an open read an equation, keeping the rest held. |
+| `release held` | 1407 | When nothing else acts, every held `Member` one of whose two types is still unknown makes them one: no union is made of the values that meet there; and every held `Meet` is joined. Which are made one is decided on the types as they stand before any is, so that the order of the members decides nothing; the others are held again. |
+| `released` | 1410 | — |
+| `had one` | 1429 | At the end of a function, makes a held `Member` whose type had is unknown take the type wanted, keeping the rest held. |
+| `ranks untold` | 1439 | Shapes nothing told when nothing else acts are of a rank not known. |
+| `rank untold` | 1442 | One of them. |
+| `ranks waited` | 1448 | The shapes a read waits on: that of its tensor, those of its indices. |
+| `default` | 1454 | The one default (ADR-0029 point 7): an unknown still in a set becomes the first type of its set (the registry and the literals write it first: `Int` for a number, `String` for a text of one character). |
+| `defaulted one` | 1457 | Binds an unknown that still has a set to the first type of its set. |
+| `leftover` | 1470 | What still waits is said at its place. A place whose whole type is still an unknown holds a value nothing types: it is said there once and becomes the type of an error. Any other unknown still free, inside the type of a place or in what a declaration's variable stands for, is the type of no value of the function, since a value is made at a place of its type (`[]`, `Nothing`, what an agent written `Agent In Out` keeps): it becomes `()` (ASSUMPTIONS A125). An unknown size becomes a size known when the program runs. |
+| `unheld chosen` | 1481 | What a chosen declaration's variable stands for, when nothing fixes it: a type of no value, or a size known when the program runs. |
+| `inst unheld` | 1484 | Settles what a variable of a chosen declaration stands for when nothing fixes it: a size becomes known when the program runs, a type is settled by its unknowns. |
+| `unheld in` | 1489 | The unknowns and sizes left inside a type: of no value, and known when the program runs. |
+| `unheld at` | 1494 | Settles the unknowns left inside the type of a place. |
+| `left out` | 1497 | — |
+| `waits left` | 1500 | The constraints still waiting on one unknown at the end of a function, each said. |
+| `still waits` | 1505 | A choice that still waits is said once at its place, as no declaration fitting or as several; what it gives is the type of an error. |
+| `fork left` | 1527 | A node that waits still on whether a type is a tensor: a map, as a choice left open (no candidate that fits is said as such); the value of a left side with letters and a name it bound, said at the node. |
+| `open choice` | 1536 | A choice still waiting at the end of a function: says no declaration fits, or that the types do not decide. |
+| `undecided` | 1545 | A place still open at the end: what it gives rests on a fault said before when what it takes does, and nothing more is said; else the types here do not decide it. |
+| `alone left` | 1553 | A variable of a type written alone that the body did not fix is that variable (ASSUMPTIONS A128). |
+| `free at` | 1569 | Says that the type of a place whose whole type is still unknown is not determined, and makes it the error type. |
+| `whole meta` | 1575 | The unknown a type is, when it is one. |
+| `free sizes` | 1586 | The unknown sizes the tensors of a type still hold. |
+| `sizes in` | 1589 | The unknown sizes of the tensors a type holds, at any depth. |
+| `free ranks` | 1593 | The unknown shapes a type still holds. |
+| `rank here` | 1596 | That of one tensor type. |
+| `dims here` | 1601 | The unknown sizes of the dimensions of a tensor type itself. |
+| `size meta` | 1612 | The unknown a dimension is, when it is one. |
+| `run size` | 1618 | Binds an unknown size to a size known when the program runs. |
+| `held left` | 1623 | A constraint held to the end: a member still open is the type wanted; an application whose verdict waited on its arguments is decided now; the others were decided where they were held. |
 
 ## `lib/front/check/strict.ridgun` (296 lines)
 
@@ -921,10 +911,14 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `scoped kids` | 653 | The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `\|\|` for one another and the result. |
 | `scoped arm` | 665 | The condition and the result of an arm, each with the scope its patterns bind. |
 | `scope of` | 670 | The scope with the spellings of some locals added, each with its type. |
-| `pats locals` | 674 | The locals the patterns of a list bind, in the order of the walk. |
-| `bound subscripts` | 678 | A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope. |
-| `bound subscript` | 681 | The fault when a name bound reads as the subscript of a tensor in scope. |
-| `local place` | 689 | Where a local is bound; the whole body for one of no place. |
+| `scope named` | 676 | The locals bound to a value. A name with letters whose value reads elements makes the tensor of the word before its `_`: `b_ji = a_ij` makes `b` (FR-COMP-031 point 16), so that word names it too. One whose value reads none is a whole name: `round_keys = Tensor[...]` makes no tensor `round`. |
+| `made with letters` | 682 | — |
+| `stem named` | 688 | The tensor a name with letters makes, under the word before its `_`. |
+| `pats locals` | 695 | The locals the patterns of a list bind, in the order of the walk. |
+| `bound subscripts` | 699 | A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope. |
+| `bound subscript` | 702 | The fault when a name bound reads as the subscript of a tensor in scope. |
+| `names tensor` | 710 | Whether a word names a tensor in the scope. |
+| `local place` | 716 | Where a local is bound; the whole body for one of no place. |
 
 ## `lib/front/check/texts.ridgun` (144 lines)
 
@@ -1011,63 +1005,65 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `literal place` | 559 | Where the equations of a pattern put the type of its literal (`pattern equations`): apart from that of the value matched, which may be a union the literal is a member of. | 1.1.68.168 |
 | `written pat kind` | 563 | The typed kind of a pattern, with the constructor chosen by the answer and its parts already written. |
 | `t kids` | 583 | The direct sub-expressions of a typed node, in order; those of an error too, so every walk of T reaches them. |
-| `type held` | 621 | The type a value holds: of a local, the type of the local, which every read of it has; else the type on the node. A read given to a row may carry less of its type than the local: a tensor of a rank, given where a tensor of any rank is asked, keeps its rank in the local. |
-| `t sites` | 628 | What `pick` gives for every node of a tree, the node before its parts, the parts in order. |
-| `flat arms` | 631 | The conditions and results of a list of arms as a flat list of expressions, in order. |
-| `flat axes` | 636 | The expressions of a list of axes as a flat list: the index, or the bounds of a range. |
-| `t pats` | 644 | The patterns a node binds, in order. |
-| `p sites` | 681 | What `pick` gives for every pattern of a list and the patterns inside each, the pattern before its parts, the parts in order. |
-| `p kids` | 684 | The direct sub-patterns of a typed pattern. |
-| `printed t` | 703 | One function on one line: its symbol, its parameters with their types, and its body, each node as N prints it with `: type` after it. One pass, as the printer of N: the pieces are gathered, the last first, and joined once, so the cost is the size of the tree at any depth (a chain of lets nests as deep as it is long; a text built inside the text of each node cost the square of the depth). |
-| `local text` | 708 | The printed form of a local: its number and its type. |
-| `tn` | 712 | A node gathered: `(`, its form and parts, `)^`, its number and its type. |
-| `tns` | 716 | Nodes gathered side by side, a space between two. |
-| `tk` | 721 | The form of a typed node and its parts, gathered. |
-| `tafter` | 757 | The nodes of a read after a space, when it has some. |
-| `tword` | 761 | A word after a space, when it is one (the algebra of a read). |
-| `tarms` | 766 | The arms of a match gathered, a space between two. |
-| `tarm` | 771 | An arm gathered: its patterns, its condition if any, and its result. |
-| `way texts` | 776 | The ways to take an arm, `or` between two. | 1.1.68.169 |
-| `tbinds` | 779 | The lines of a `||` gathered, a space between two. |
-| `tbound` | 784 | One line of a `||` gathered: its pattern and its value in parentheses. |
-| `tfields` | 787 | The fields of a record or an update gathered, a space between two. |
-| `tfield` | 792 | One field gathered: its name and its value in parentheses. |
-| `letters text` | 795 | — |
-| `algebra text` | 800 | Where a read stands, in the text of T: nothing out of the algebra, `under` and the letters of the result under it. |
-| `inst text` | 805 | The printed instantiation of a symbol in square brackets, empty when there is none. |
-| `one inst text` | 809 | The printed form of one instantiation: a type, or a size. |
-| `pats text` | 813 | The printed forms of a list of patterns, joined by spaces. |
-| `pat text` | 816 | The printed form of a typed pattern with its type. |
-| `pat kind text` | 819 | The printed form of the kind of a pattern. |
-| `literal text` | 833 | The printed form of a literal. |
-| `pat binds` | 841 | The locals a pattern binds, by their numbers. |
-| `pat bound` | 845 | The local a pattern binds itself. |
-| `arm span` | 852 | The place of an arm: its first pattern, else its condition, else its result. |
-| `ArmWay` | 859 | A way to take an arm of a match, by the order they are tried in: the number of the arm, the arm, and the patterns it has there, one for each value matched. | 1.1.68.169 |
-| `arm ways` | 861 | — | 1.1.68.169 |
-| `way span` | 865 | The place of a way: its first pattern, else the place of the arm. | 1.1.68.169 |
-| `arm locals` | 870 | The locals an arm binds: those of its first way, which are those of each other, in one order. | 1.1.68.169 |
-| `read in error` | 880 | No unknown in any type of a node or a pattern; the type of what could not be read only in a function that said a diagnostic, from where it spread by its uses (05, step 5): said here, or by stage 4 where it left a node or a pattern of an error. |
-| `error places` | 883 | The places in a node where an error stands: the node itself when it is an error, one that writes a type in error (`3 as Foo`, `Tensor[Foo * 3]`, said by stage 4 at the type; FINDINGS E583), or its patterns that hold one. |
-| `form in error` | 892 | A tensor made with a type written in error. |
-| `axis alone` | 898 | An axis kept at a letter alone, with no range: an index only under the algebra of indices. A read out of the algebra with one is of the type of an error, and stage 6 says its one fault at the letter (FR-COMP-010 point 2), so `error places` holds it: without it the verifier of T found the type of an error in a function where nothing was said yet (FINDINGS E478). |
-| `has error pat` | 904 | Whether a pattern is an error or has a part that is. |
-| `verify t` | 909 | The faults the verifier finds in a typed function, given the places where a diagnostic was said. |
-| `read faults` | 913 | A function called, or given as a value, that stage 4 did not read has no body to build. | 1.1.68.168 |
-| `node faults` | 920 | The faults of the type of a node and of what the variables of its symbol took. |
-| `inst types` | 924 | The types the variables of the symbol a node names took; a size is read by `size faults`. |
-| `inst type` | 927 | The type an instantiation holds, none for a size. |
-| `size faults` | 932 | No unknown size in what the variables took. |
-| `size fault` | 935 | The internal fault when an instantiation holds an unknown size. |
-| `insts of` | 941 | The instantiations of the symbol a node names, none for any other node. |
-| `inst of` | 977 | The types the variables of the symbol a node names took. |
-| `pat faults` | 1013 | The faults of the type of a pattern and of what the variables of its constructor took. |
-| `pat inst` | 1016 | The types the variables of the constructor a pattern names took, none for any other pattern. |
-| `type faults` | 1030 | The internal fault when a type holds an unknown, or holds an error in a function that said nothing. |
-| `has meta` | 1036 | Whether a type holds an unknown at any depth. |
-| `shape meta` | 1047 | The shape written in T: an unknown nothing told is of a rank not known. |
-| `any dim meta` | 1053 | Whether any dimension of a list is unknown. |
-| `any type` | 1060 | Whether any type of a list satisfies a test. |
+| `local type of` | 621 | The type of the local numbered `l`: an error where the check of its value ended in one, which is said there. `t written` gives every local of the function a type; one with none is said by the verifier (`untyped local`), so it reads as an error too. `t written` gives every local of the function a type; one with none is said by the verifier (`untyped local`), so it reads as an error too. | 1.1.68.165 |
+| `type held` | 629 | The type a value holds: of a local, the type of the local, which every read of it has; else the type on the node. A read given to a row may carry less of its type than the local: a tensor of a rank, given where a tensor of any rank is asked, keeps its rank in the local. |
+| `t sites` | 636 | What `pick` gives for every node of a tree, the node before its parts, the parts in order. |
+| `flat arms` | 639 | The conditions and results of a list of arms as a flat list of expressions, in order. |
+| `flat axes` | 644 | The expressions of a list of axes as a flat list: the index, or the bounds of a range. |
+| `t pats` | 652 | The patterns a node binds, in order. |
+| `p sites` | 689 | What `pick` gives for every pattern of a list and the patterns inside each, the pattern before its parts, the parts in order. |
+| `p kids` | 692 | The direct sub-patterns of a typed pattern. |
+| `printed t` | 711 | One function on one line: its symbol, its parameters with their types, and its body, each node as N prints it with `: type` after it. One pass, as the printer of N: the pieces are gathered, the last first, and joined once, so the cost is the size of the tree at any depth (a chain of lets nests as deep as it is long; a text built inside the text of each node cost the square of the depth). |
+| `local text` | 716 | The printed form of a local: its number and its type. |
+| `tn` | 720 | A node gathered: `(`, its form and parts, `)^`, its number and its type. |
+| `tns` | 724 | Nodes gathered side by side, a space between two. |
+| `tk` | 729 | The form of a typed node and its parts, gathered. |
+| `tafter` | 765 | The nodes of a read after a space, when it has some. |
+| `tword` | 769 | A word after a space, when it is one (the algebra of a read). |
+| `tarms` | 774 | The arms of a match gathered, a space between two. |
+| `tarm` | 779 | An arm gathered: its patterns, its condition if any, and its result. |
+| `way texts` | 784 | The ways to take an arm, `or` between two. | 1.1.68.169 |
+| `tbinds` | 787 | The lines of a `||` gathered, a space between two. |
+| `tbound` | 792 | One line of a `||` gathered: its pattern and its value in parentheses. |
+| `tfields` | 795 | The fields of a record or an update gathered, a space between two. |
+| `tfield` | 800 | One field gathered: its name and its value in parentheses. |
+| `letters text` | 803 | — |
+| `algebra text` | 808 | Where a read stands, in the text of T: nothing out of the algebra, `under` and the letters of the result under it. |
+| `inst text` | 813 | The printed instantiation of a symbol in square brackets, empty when there is none. |
+| `one inst text` | 817 | The printed form of one instantiation: a type, or a size. |
+| `pats text` | 821 | The printed forms of a list of patterns, joined by spaces. |
+| `pat text` | 824 | The printed form of a typed pattern with its type. |
+| `pat kind text` | 827 | The printed form of the kind of a pattern. |
+| `literal text` | 841 | The printed form of a literal. |
+| `pat binds` | 849 | The locals a pattern binds, by their numbers. |
+| `pat bound` | 853 | The local a pattern binds itself. |
+| `arm span` | 860 | The place of an arm: its first pattern, else its condition, else its result. |
+| `ArmWay` | 867 | A way to take an arm of a match, by the order they are tried in: the number of the arm, the arm, and the patterns it has there, one for each value matched. | 1.1.68.169 |
+| `arm ways` | 869 | — | 1.1.68.169 |
+| `way span` | 873 | The place of a way: its first pattern, else the place of the arm. | 1.1.68.169 |
+| `arm locals` | 878 | The locals an arm binds: those of its first way, which are those of each other, in one order. | 1.1.68.169 |
+| `read in error` | 888 | No unknown in any type of a node or a pattern; the type of what could not be read only in a function that said a diagnostic, from where it spread by its uses (05, step 5): said here, or by stage 4 where it left a node or a pattern of an error. |
+| `error places` | 891 | The places in a node where an error stands: the node itself when it is an error, one that writes a type in error (`3 as Foo`, `Tensor[Foo * 3]`, said by stage 4 at the type; FINDINGS E583), or its patterns that hold one. |
+| `form in error` | 900 | A tensor made with a type written in error. |
+| `axis alone` | 906 | An axis kept at a letter alone, with no range: an index only under the algebra of indices. A read out of the algebra with one is of the type of an error, and stage 6 says its one fault at the letter (FR-COMP-010 point 2), so `error places` holds it: without it the verifier of T found the type of an error in a function where nothing was said yet (FINDINGS E478). |
+| `has error pat` | 912 | Whether a pattern is an error or has a part that is. |
+| `verify t` | 917 | The faults the verifier finds in a typed function, given the places where a diagnostic was said. |
+| `untyped local` | 921 | A local read or set that the function gives no type. | 1.1.68.173 |
+| `read faults` | 928 | A function called, or given as a value, that stage 4 did not read has no body to build. | 1.1.68.168 |
+| `node faults` | 935 | The faults of the type of a node and of what the variables of its symbol took. |
+| `inst types` | 939 | The types the variables of the symbol a node names took; a size is read by `size faults`. |
+| `inst type` | 942 | The type an instantiation holds, none for a size. |
+| `size faults` | 947 | No unknown size in what the variables took. |
+| `size fault` | 950 | The internal fault when an instantiation holds an unknown size. |
+| `insts of` | 956 | The instantiations of the symbol a node names, none for any other node. |
+| `inst of` | 992 | The types the variables of the symbol a node names took. |
+| `pat faults` | 1028 | The faults of the type of a pattern and of what the variables of its constructor took. |
+| `pat inst` | 1031 | The types the variables of the constructor a pattern names took, none for any other pattern. |
+| `type faults` | 1045 | The internal fault when a type holds an unknown, or holds an error in a function that said nothing. |
+| `has meta` | 1051 | Whether a type holds an unknown at any depth. |
+| `shape meta` | 1062 | The shape written in T: an unknown nothing told is of a rank not known. |
+| `any dim meta` | 1068 | Whether any dimension of a list is unknown. |
+| `any type` | 1075 | Whether any type of a list satisfies a test. |
 
 ## `lib/front/check/unify.ridgun` (833 lines)
 
@@ -1077,117 +1073,116 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `no metas` | 28 | An empty table by the place of an unknown. |
 | `meta find` | 31 | The value a table holds for the place of an unknown, if any. |
 | `meta put` | 43 | A table with the value of the place of an unknown set. |
-| `meta pairs` | 52 | Every place of a table with its value, by node, then by local, then by variable written alone. |
-| `node pairs` | 55 | Every place of one node with its value, as pairs. |
-| `at pair` | 58 | The place of unknown k of node n paired with its value. |
-| `within pairs` | 61 | Every place of the nested places of one node with its value. |
-| `within k pairs` | 64 | Every nested place of one unknown of a node with its value. |
-| `within pair` | 67 | The nested place of node n, unknown k and part j paired with its value. |
-| `alone pair` | 70 | The place of a variable written alone paired with its value. |
-| `local pair` | 73 | The place of a local paired with its value. |
-| `is meta` | 77 | Whether a type, as bound so far, is still an unknown. |
-| type `Why` | 89 | Why two types must be one: which rule of 05 stated it, for the words of a diagnostic. |
-| type `Candidate` | 96 | A declaration a call may be, its signature made unknowns of the place that asks: the symbol, the types of its parameters, the type of a last parameter that takes all that follows, its result, what its variables became, and the set of the unknowns the registry gives one (`Sig`). The type of each operand the rest takes is in `cand_rests` when its variable is used nowhere else (each operand of `echo` has a type of its own), else the rest's type for each. |
-| `ref type` | 99 | The type of a candidate as a value: a function of its parameters, or its result when it has none. |  |
-| type `Inst` | 106 | What a variable of a signature stands for at a place: a type, or a size (a variable written only among the dimensions of a tensor). |
-| type `Fit` | 113 | How the operands of a call are related to the parameters of the candidate chosen, and its result to the node's: already wanted as them (one candidate: what each operand is handed down states it); a value of each where the parameter is wanted (several candidates); a pattern, whose parts are of the types of the fields and whose constructor is one of the type matched or of a member of it (ADR-0039 rule 5: a constructor of a member is a constructor of the union). |
-| type `Place` | 117 | Which place wants a value: the result of a function, or an operand. `Result` is a type of the language, so its constructor here is `AtResult`. |
-| type `Constraint` | 144 | What must hold between types (11 §2). `Eq`: two types are one, at node n. `In`: a type is one of a set. `Choose`: node n is a call of one of the candidates, with the nodes of its arguments, their types and its result; `ChooseRef` the same for a name given as a value, its type a function. `HasField`: node n reads one of the fields of a record, of the record's type, giving the field's type. `Member`: a value of the type had, at node n, stands where the type wanted is asked (ADR-0039). `Widen`: node n gives a value of the type given at the width given, the result (FR-COMP-031 point 13). `Apply`: node n applies a function value, of the type given, to the arguments at the places given, of the types given, giving the result (FR-COMP-014: fewer arguments give a function of the rest, more apply the result to the rest). `MakeAgent`: node n makes an agent from the operands, the step first, with the unknown of what it answers, giving the agent (FR-COMP-009 point 1). `Answers`: the agent of node n, whose step gives the type given and keeps the state given, answers the unknown given. `Read`: node n reads a tensor of the type symbol and element given along its axes, giving the value (FR-COMP-010, FR-COMP-031 point 4). `Maps`: node n is a call of a map of the registry (`MapForm`), which waits on its collection. `Meet`: node n has one type made of several values (the arms of a choice, the elements of a list or a tensor), each at its own node: the meet of their types, once each is known (A187). |
-| type `Fork` | 152 | What a node that waits on whether a type is a tensor is in each case, one rule with this as its data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the registry, on its collection (of a tensor, along its axes; else the map of a list); the value of a left side with letters, on that value (of a tensor, its axes in the order of the letters of the result; else the value as it is); a name such a left side bound, on the type of its local (the type of the node, its meaning as a tensor, and as no tensor). |
-| `Site` | 156 | A place written in the source: where it stands, and the type there, which is its own unknown or, for a variable read, the one of its local (`node type`). | 1.1.68.165 |
-| type `Meant` | 160 | One meaning of a name, held until the type of its local is known: what each of its nodes must hold, the places of its nodes, and what reading it said (ASSUMPTIONS A158). |
-| type `Letters` | 164 | The value of a left side with letters: the letters of the result, those of the axes of the value in their order (none when it is read at no letters), the type of the value and that of the node. |
-| `letter place` | 168 | The place of letter r among the letters ls, counted from k; past their end when it is not one (stages 5 and 7 read the axes of the algebra of indices by it). |
-| `letter from` | 171 | — | 1.1.68.165 |
-| type `MapForm` | 183 | A call of a map (FR-COMP-010 point 3): its symbol; the candidates of its row, the places, the types of its operands and its result, for a collection that is a list (the map of a list); whether it makes a new tensor; the places of its collection and of its function among the operands; which axes kept of the collection are gone along (`Some`, when it is a subscript: a letter, `*` or a range; no axis, when it has none), the whole tensor the collection is read from, and the unknown of what the function gives. |
-| type `Maker` | 186 | An agent form: the kind of agent, the symbol of the form and the type symbol of what it makes. |
-| type `Access` | 191 | A tensor read, or written: a write of several elements takes their tensor, or one number for all of them (FR-COMP-031 point 14). |
-| type `Index` | 196 | An axis of a tensor read or written: taken at an index, of a type still to be known (a number, or a tensor of numbers that gathers), or kept with its size. Which kept axes a map goes along is the map's (`Maps`); a read gives the tensor of every axis kept. |
-| type `Conversion` | 206 | What a node became beside its type: the value of a member made a value of its union, a value dropped where `()` is wanted, a tuple given where its parts are the parameters, a function of several parameters given where one of its first k and a tuple of the rest is wanted (`Packs k`, the step of an agent whose message is several parameters, FR-COMP-009 point 1). A member of a member is made a value of the outer union through each, the inner first, each member with the union it makes. |
-| type `Solve` | 218 | The solution: the unknowns bound; the dimensions bound; the shapes bound; the set of types each unbound unknown may still be; the constraints waiting on each unknown; those woken by a binding, to be run again; those set aside for the end of the function (`release`); the values given where a type writes the shape of a tensor; the unknowns two types are one through, whose shape no later value changes alone (`is marked`); what was read of the shape of a type (`shape read`); the types of agents; what is said where two built-in types meet; the candidate chosen for each place; the conversion of each place; the meaning written of each place that waited on whether a type is a tensor (True: of a tensor); each place written, with its span and its type (`Site`); what was said; how many unknowns are bound and how many choices, meanings and conversions were written: the measure of every loop of 11. The unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and a smaller set joins a larger, so a chain from any unknown to its root has at most log n links. |
-| `MetNote` | 221 | What the registry says where a type of the symbol given meets one of the symbol asked (`type notes`). | 1.1.68.172 |
-| `woken put` | 227 | The constraints woken and not yet run, under the node each stands at, the newest first. The least node is taken first, and the nodes are numbered as the program is written, a value before what reads it: so a name has the type of its value before a use asks another of it, and a conflict is said at the use, whichever of the two woke first. The types found are the same in any order. |
-| `place node` | 231 | The node a place stands at; the type of a local and a variable written alone stand before every one. | 1.1.68.172 |
-| type `ShapeRead` | 238 | A type whose shape a constraint read, what it was then, and the type that was made of it. |
-| `fresh solve` | 240 | — |
-| `progress` | 245 | How much is settled: the unknowns bound, the choices made and the constraints set aside or said. It grows with each step that does work, so a loop on it ends. |
-| `find` | 249 | The type an unknown is bound to, followed to its end; a type that is not an unknown, as it is. |
-| `shape found` | 262 | The shape an unknown shape is bound to, followed to its end. |
-| `resolved` | 271 | A type with every bound unknown in it replaced by its type, all the way down. |
-| `resolved dim` | 279 | A dimension with its bound unknowns replaced by what they are bound to, all the way down. |
-| `occurs` | 289 | Whether an unknown stands inside a type (the occurs check): binding it there would make a type that contains itself. |
-| `joined` | 303 | Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both. Nothing is said here; `unify` says it. |
+| `meta pairs` | 50 | Every place of a table with its value, by node, then by local, then by variable written alone. |
+| `node pairs` | 53 | Every place of one node with its value, as pairs. |
+| `at pair` | 56 | The place of unknown k of node n paired with its value. |
+| `within pairs` | 59 | Every place of the nested places of one node with its value. |
+| `within k pairs` | 62 | Every nested place of one unknown of a node with its value. |
+| `within pair` | 65 | The nested place of node n, unknown k and part j paired with its value. |
+| `alone pair` | 68 | The place of a variable written alone paired with its value. |
+| `local pair` | 71 | The place of a local paired with its value. |
+| `is meta` | 75 | Whether a type, as bound so far, is still an unknown. |
+| type `Why` | 87 | Why two types must be one: which rule of 05 stated it, for the words of a diagnostic. |
+| type `Candidate` | 94 | A declaration a call may be, its signature made unknowns of the place that asks: the symbol, the types of its parameters, the type of a last parameter that takes all that follows, its result, what its variables became, and the set of the unknowns the registry gives one (`Sig`). The type of each operand the rest takes is in `cand_rests` when its variable is used nowhere else (each operand of `echo` has a type of its own), else the rest's type for each. |
+| `ref type` | 97 | The type of a candidate as a value: a function of its parameters, or its result when it has none. |  |
+| type `Inst` | 104 | What a variable of a signature stands for at a place: a type, or a size (a variable written only among the dimensions of a tensor). |
+| type `Fit` | 111 | How the operands of a call are related to the parameters of the candidate chosen, and its result to the node's: already wanted as them (one candidate: what each operand is handed down states it); a value of each where the parameter is wanted (several candidates); a pattern, whose parts are of the types of the fields and whose constructor is one of the type matched or of a member of it (ADR-0039 rule 5: a constructor of a member is a constructor of the union). |
+| type `Place` | 115 | Which place wants a value: the result of a function, or an operand. `Result` is a type of the language, so its constructor here is `AtResult`. |
+| type `Constraint` | 142 | What must hold between types (11 §2). `Eq`: two types are one, at node n. `In`: a type is one of a set. `Choose`: node n is a call of one of the candidates, with the nodes of its arguments, their types and its result; `ChooseRef` the same for a name given as a value, its type a function. `HasField`: node n reads one of the fields of a record, of the record's type, giving the field's type. `Member`: a value of the type had, at node n, stands where the type wanted is asked (ADR-0039). `Widen`: node n gives a value of the type given at the width given, the result (FR-COMP-031 point 13). `Apply`: node n applies a function value, of the type given, to the arguments at the places given, of the types given, giving the result (FR-COMP-014: fewer arguments give a function of the rest, more apply the result to the rest). `MakeAgent`: node n makes an agent from the operands, the step first, with the unknown of what it answers, giving the agent (FR-COMP-009 point 1). `Answers`: the agent of node n, whose step gives the type given and keeps the state given, answers the unknown given. `Read`: node n reads a tensor of the type symbol and element given along its axes, giving the value (FR-COMP-010, FR-COMP-031 point 4). `Maps`: node n is a call of a map of the registry (`MapForm`), which waits on its collection. `Meet`: node n has one type made of several values (the arms of a choice, the elements of a list or a tensor), each at its own node: the meet of their types, once each is known (A187). |
+| type `Fork` | 150 | What a node that waits on whether a type is a tensor is in each case, one rule with this as its data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the registry, on its collection (of a tensor, along its axes; else the map of a list); the value of a left side with letters, on that value (of a tensor, its axes in the order of the letters of the result; else the value as it is); a name such a left side bound, on the type of its local (the type of the node, its meaning as a tensor, and as no tensor). |
+| type `Meant` | 158 | One meaning of a name, held until the type of its local is known: what each of its nodes must hold, the places of its nodes, and what reading it said (ASSUMPTIONS A158). |
+| type `Letters` | 162 | The value of a left side with letters: the letters of the result, those of the axes of the value in their order (none when it is read at no letters), the type of the value and that of the node. |
+| `letter place` | 166 | The place of letter r among the letters ls, counted from k; past their end when it is not one (stages 5 and 7 read the axes of the algebra of indices by it). |
+| `letter from` | 169 | — | 1.1.68.165 |
+| type `MapForm` | 181 | A call of a map (FR-COMP-010 point 3): its symbol; the candidates of its row, the places, the types of its operands and its result, for a collection that is a list (the map of a list); whether it makes a new tensor; the places of its collection and of its function among the operands; which axes kept of the collection are gone along (`Some`, when it is a subscript: a letter, `*` or a range; no axis, when it has none), the whole tensor the collection is read from, and the unknown of what the function gives. |
+| type `Maker` | 184 | An agent form: the kind of agent, the symbol of the form and the type symbol of what it makes. |
+| type `Access` | 189 | A tensor read, or written: a write of several elements takes their tensor, or one number for all of them (FR-COMP-031 point 14). |
+| type `Index` | 194 | An axis of a tensor read or written: taken at an index, of a type still to be known (a number, or a tensor of numbers that gathers), or kept with its size. Which kept axes a map goes along is the map's (`Maps`); a read gives the tensor of every axis kept. |
+| type `Conversion` | 204 | What a node became beside its type: the value of a member made a value of its union, a value dropped where `()` is wanted, a tuple given where its parts are the parameters, a function of several parameters given where one of its first k and a tuple of the rest is wanted (`Packs k`, the step of an agent whose message is several parameters, FR-COMP-009 point 1). A member of a member is made a value of the outer union through each, the inner first, each member with the union it makes. |
+| type `Solve` | 216 | The solution: the unknowns bound; the dimensions bound; the shapes bound; the set of types each unbound unknown may still be; the constraints waiting on each unknown; those woken by a binding, to be run again; those set aside for the end of the function (`release`); the values given where a type writes the shape of a tensor; the unknowns two types are one through, whose shape no later value changes alone (`is marked`); what was read of the shape of a type (`shape read`); the types of agents; what is said where two built-in types meet; the candidate chosen for each place; the conversion of each place; the meaning written of each place that waited on whether a type is a tensor (True: of a tensor); each place written, with its span and its type (`Site`); what was said; how many unknowns are bound and how many choices, meanings and conversions were written: the measure of every loop of 11. The unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and a smaller set joins a larger, so a chain from any unknown to its root has at most log n links. |
+| `MetNote` | 219 | What the registry says where a type of the symbol given meets one of the symbol asked (`type notes`). | 1.1.68.172 |
+| `woken put` | 225 | The constraints woken and not yet run, under the node each stands at, the newest first. The least node is taken first, and the nodes are numbered as the program is written, a value before what reads it: so a name has the type of its value before a use asks another of it, and a conflict is said at the use, whichever of the two woke first. The types found are the same in any order. |
+| `place node` | 229 | The node a place stands at; the type of a local and a variable written alone stand before every one. | 1.1.68.172 |
+| type `ShapeRead` | 236 | A type whose shape a constraint read, what it was then, and the type that was made of it. |
+| `fresh solve` | 238 | — |
+| `progress` | 243 | How much is settled: the unknowns bound, the choices made and the constraints set aside or said. It grows with each step that does work, so a loop on it ends. |
+| `find` | 247 | The type an unknown is bound to, followed to its end; a type that is not an unknown, as it is. |
+| `shape found` | 260 | The shape an unknown shape is bound to, followed to its end. |
+| `resolved` | 269 | A type with every bound unknown in it replaced by its type, all the way down. |
+| `resolved dim` | 277 | A dimension with its bound unknowns replaced by what they are bound to, all the way down. |
+| `occurs` | 287 | Whether an unknown stands inside a type (the occurs check): binding it there would make a type that contains itself. |
+| `joined` | 301 | Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both. Nothing is said here; `unify` says it. |
 | `then shapes` | 303 | — |
-| `joined shapes` | 326 | Two shapes made one: a shape not found yet is the other; two of known rank have as many axes, each of one size; with a rank not known nothing more is known of either, and the place that writes one asks it (`hold`). |
-| `shape bound` | 337 | A shape not found yet bound; what waited on it is woken. |
-| `end meta` | 343 | The last unknown a type is bound through: the one whose binding is the type `find` ends at. |
-| `joined all` | 350 | Joins two lists of types pairwise, or nothing when they differ in length or a pair cannot be joined. |
-| `joined written` | 360 | Two applications of one type join on the arguments both write: a built-in type written with its last parameters left out (`Agent In Out`, `types left out`) says nothing of them (FR-COMP-009 point 5), as a tensor type that writes no sizes says nothing of its shape. |
-| `joined dims` | 368 | Dimensions unify like types: two sizes are one when equal, two variables when the same, an unknown size is bound to the other. A tensor type that writes no sizes says nothing of its shape (`Tensor[U8]`, the tensors of the registry): its dimensions join any. |
-| `joined dim` | 374 | — |
-| `dim pair joined` | 379 | Two dimensions resolved: an unknown is bound to the other (one unknown to itself is no binding); a dimension of a tensor that writes no sizes joins any; a size or a variable joins only its equal. |
-| `fixed dim joined` | 396 | A size or a variable d joined with e. |
-| `dim bound` | 405 | A solution with an unknown dimension bound to a dimension. |
-| `bind` | 413 | An unknown bound to a type: not inside it; one of its set when it has one (an unknown bound to another unknown gives it the common part of the two sets); the constraints that waited on it woken. |
-| `roots joined` | 426 | Two roots joined: the root of the smaller set points to the larger, which keeps the common part of their sets of types and the sum of their sizes; what waited on the one bound is woken. |
-| `root kept` | 433 | Binds the root of the smaller set to the larger, which keeps the common part of their sets and the sum of their sizes. |
-| `size of` | 441 | The size of the set an unknown roots, 1 when it has none recorded. |
-| `common sets or none` | 447 | The common part of two sets, when either unknown has one. |
-| `bound to` | 452 | — |
-| `mark carried` | 459 | An unknown bound to another: the one that stays is marked when either is. |
-| `key or empty` | 464 | The list held, or the empty list when there is none. |
-| `common sets` | 469 | The common part of two sets of types; with no set on the other unknown, the first set. |
-| `same head` | 475 | Whether a type of a set and a type had have the same head: the same type symbol, the same constructor of a type; a set holds the types a literal or an operand may be. |
-| type `TypeHead` | 483 | What the head of a type is, as one value: two types have the same head when these are equal; an unknown and the type of an error have none. |
-| `type head` | 485 | — |
-| `in set` | 498 | The set of types an unknown may still be: joined with the sets it has by their common part; a type that is no unknown is one of the set or is said. |
-| `one of set` | 511 | Whether a type that is no unknown is a type of a set: of its head, and one with it (a tensor of the set's element, of any shape). |
-| `equate` | 519 | Two types made one at node n, or a diagnostic there that prints both and why. The unknowns the two types still hold are then of the error type: what rests on them was said here. Two types of which one holds the error type rest on a fault said before, and nothing more is said. |
-| `value joined` | 528 | A value of the type had put where the type wanted is: one in all but the shapes each says, which are asked at the end. The type wanted takes a copy of what is known of the value, so what one says later is never believed of the other; what is still unknown of the value is one with what is wanted of it from now on, and is marked. |
-| `marked` | 534 | — |
-| `is asked` | 539 | Whether a function has asked a shape of the unknown a type is bound through: no value given to it lowers it any more, and each is asked where it is given. |
-| `last meta` | 545 | The last unknown a type goes through, bound or not. |
-| `is marked` | 552 | Whether the unknown a type is bound through is marked. |
-| `equated` | 557 | — |
-| type `Meeting` | 576 | What one type says of a shape and another does not: a rank not known, a size known at run, the last parameters of a type left out (FR-COMP-009 point 5). Types only ever come down to what is known of every value they stand for, in whichever order the values come; what a function or an agent takes goes the other way, since it is given to it. The type of a side is changed at the unknown that holds it; a part written with no unknown changes in the type around it, and a type that is written stays as written. `MeetBoth`: two types that are one, each what both say (what they take, what either asks: the unknown is then asked that shape). `MeetTaker`: a value of the first given where the second is wanted. The unknowns that take come down: those of the type wanted, and the parameters not written of a function given. `MeetAsked`: the same place, when all have come down: a function given that is written to take a shape asks it of the unknown of the type wanted that gives to it. Each value given to that unknown is then asked where it is given (`kept shapes`). |
-| `values meet` | 578 | What two values made one are both known to be (05, Shapes; A187), before they are made one: what one type says and the other does not is said of neither, in whichever order they meet. A rank not known, a size known at run, the last parameters of a type left out (FR-COMP-009 point 5): the parts of a type meet the same way, and what a function takes the other way round, since it is given to both. The type of a side is changed at the unknown that holds it; a part written with no unknown changes in the type around it. What is left to differ, the join refuses. |
-| `values given` | 583 | — |
-| `ask given` | 588 | — |
-| `type meet` | 595 | `gives`: the two type meet at what both say; without it, at what either says. |
-| `all meet` | 617 | — |
-| `rest met` | 627 | The last parameters of a type one side leaves out: one of the two lists is empty. |
-| `sides put` | 640 | — |
-| `side met` | 646 | — |
-| `asked mark` | 654 | — |
-| `side put` | 658 | — |
-| `meet shapes` | 665 | — |
-| `both shapes meet` | 674 | — |
-| `both sizes meet` | 685 | — |
-| `is agent` | 693 | — |
-| `bears shape` | 697 | Whether a type holds a tensor or an agent: what a type may leave something out of. |
-| `shape noted` | 709 | — |
-| `noted at` | 714 | — |
-| `is noted` | 717 | — |
-| `meeting note` | 722 | What is said beside a type given and a type asked that do not meet: the two forms of a lambda, or how what is asked is written. | 1.1.68.172 |
-| `type note` | 726 | What the registry says of a value of one built-in type given where one of another is asked. | 1.1.68.165 |
-| `form note` | 734 | Two function types of which one takes one value and the other several: the note that tells `(a b => ...)` from `((a b) => ...)` (FR-COMP-013 point 2), naming both forms since the types do not say which side the lambda is. |
-| `forms differ` | 739 | One arity 1 and the other more. |
-| `rests on fault` | 743 | Whether a type of these holds the error type: what is made of them rests on a fault said before. |
-| `holds error` | 746 | Whether a type holds the error type at any depth. |
-| `free metas` | 758 | The unknowns a type still holds, after what is bound. |
-| `metas in` | 761 | The unknowns that appear in a type at any depth. |
-| `meta here` | 765 | The unknown a type is. |
-| `errors through` | 777 | The unknowns of a type joined with the error type are of the error type too: the fault was said where the error is, and nothing that rests on it is said again. |
-| `error bound` | 781 | An unknown of the error type: a fault about it was said, nothing more is. |
-| `constraint place` | 785 | The place a constraint stands for. |
-| `wait on` | 805 | A constraint waits on an unknown until it is bound. |
-| `take woken` | 810 | The constraints woken at the least node that has any, in the order they woke, and the solution without them; none when none is woken. |
-| `said at` | 817 | A diagnostic at the span of a place. A diagnostic at a place, said once: a constraint woken again says nothing new. |
-| `place span` | 824 | The span of a place: written for a node and a pattern; a place a node asks for has its node's. |
-| `no span` | 832 | The span that stands for a place with no source. |
-| `why words` | 835 | The words of a diagnostic for the reason two types must be one. |
-| `type text` | 855 | A type as the words of a diagnostic, each symbol by the name of its row. A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be. |
-| `texts of types` | 862 | The texts of a list of types as a diagnostic writes them, joined by commas. |
+| `joined shapes` | 324 | Two shapes made one: a shape not found yet is the other; two of known rank have as many axes, each of one size; with a rank not known nothing more is known of either, and the place that writes one asks it (`hold`). |
+| `shape bound` | 335 | A shape not found yet bound; what waited on it is woken. |
+| `end meta` | 341 | The last unknown a type is bound through: the one whose binding is the type `find` ends at. |
+| `joined all` | 348 | Joins two lists of types pairwise, or nothing when they differ in length or a pair cannot be joined. |
+| `joined written` | 358 | Two applications of one type join on the arguments both write: a built-in type written with its last parameters left out (`Agent In Out`, `types left out`) says nothing of them (FR-COMP-009 point 5), as a tensor type that writes no sizes says nothing of its shape. |
+| `joined dims` | 366 | Dimensions unify like types: two sizes are one when equal, two variables when the same, an unknown size is bound to the other. A tensor type that writes no sizes says nothing of its shape (`Tensor[U8]`, the tensors of the registry): its dimensions join any. |
+| `joined dim` | 372 | — |
+| `dim pair joined` | 377 | Two dimensions resolved: an unknown is bound to the other (one unknown to itself is no binding); a dimension of a tensor that writes no sizes joins any; a size or a variable joins only its equal. |
+| `fixed dim joined` | 394 | A size or a variable d joined with e. |
+| `dim bound` | 403 | A solution with an unknown dimension bound to a dimension. |
+| `bind` | 411 | An unknown bound to a type: not inside it; one of its set when it has one (an unknown bound to another unknown gives it the common part of the two sets); the constraints that waited on it woken. |
+| `roots joined` | 424 | Two roots joined: the root of the smaller set points to the larger, which keeps the common part of their sets of types and the sum of their sizes; what waited on the one bound is woken. |
+| `root kept` | 431 | Binds the root of the smaller set to the larger, which keeps the common part of their sets and the sum of their sizes. |
+| `size of` | 439 | The size of the set an unknown roots, 1 when it has none recorded. |
+| `common sets or none` | 445 | The common part of two sets, when either unknown has one. |
+| `bound to` | 450 | — |
+| `mark carried` | 457 | An unknown bound to another: the one that stays is marked when either is. |
+| `key or empty` | 462 | The list held, or the empty list when there is none. |
+| `common sets` | 467 | The common part of two sets of types; with no set on the other unknown, the first set. |
+| `same head` | 473 | Whether a type of a set and a type had have the same head: the same type symbol, the same constructor of a type; a set holds the types a literal or an operand may be. |
+| type `TypeHead` | 481 | What the head of a type is, as one value: two types have the same head when these are equal; an unknown and the type of an error have none. |
+| `type head` | 483 | — |
+| `in set` | 496 | The set of types an unknown may still be: joined with the sets it has by their common part; a type that is no unknown is one of the set or is said. |
+| `one of set` | 509 | Whether a type that is no unknown is a type of a set: of its head, and one with it (a tensor of the set's element, of any shape). |
+| `equate` | 517 | Two types made one at node n, or a diagnostic there that prints both and why. The unknowns the two types still hold are then of the error type: what rests on them was said here. Two types of which one holds the error type rest on a fault said before, and nothing more is said. |
+| `value joined` | 526 | A value of the type had put where the type wanted is: one in all but the shapes each says, which are asked at the end. The type wanted takes a copy of what is known of the value, so what one says later is never believed of the other; what is still unknown of the value is one with what is wanted of it from now on, and is marked. |
+| `marked` | 532 | — |
+| `is asked` | 537 | Whether a function has asked a shape of the unknown a type is bound through: no value given to it lowers it any more, and each is asked where it is given. |
+| `last meta` | 543 | The last unknown a type goes through, bound or not. |
+| `is marked` | 550 | Whether the unknown a type is bound through is marked. |
+| `equated` | 555 | — |
+| type `Meeting` | 574 | What one type says of a shape and another does not: a rank not known, a size known at run, the last parameters of a type left out (FR-COMP-009 point 5). Types only ever come down to what is known of every value they stand for, in whichever order the values come; what a function or an agent takes goes the other way, since it is given to it. The type of a side is changed at the unknown that holds it; a part written with no unknown changes in the type around it, and a type that is written stays as written. `MeetBoth`: two types that are one, each what both say (what they take, what either asks: the unknown is then asked that shape). `MeetTaker`: a value of the first given where the second is wanted. The unknowns that take come down: those of the type wanted, and the parameters not written of a function given. `MeetAsked`: the same place, when all have come down: a function given that is written to take a shape asks it of the unknown of the type wanted that gives to it. Each value given to that unknown is then asked where it is given (`kept shapes`). |
+| `values meet` | 576 | What two values made one are both known to be (05, Shapes; A187), before they are made one: what one type says and the other does not is said of neither, in whichever order they meet. A rank not known, a size known at run, the last parameters of a type left out (FR-COMP-009 point 5): the parts of a type meet the same way, and what a function takes the other way round, since it is given to both. The type of a side is changed at the unknown that holds it; a part written with no unknown changes in the type around it. What is left to differ, the join refuses. |
+| `values given` | 581 | — |
+| `ask given` | 586 | — |
+| `type meet` | 593 | `gives`: the two type meet at what both say; without it, at what either says. |
+| `all meet` | 615 | — |
+| `rest met` | 625 | The last parameters of a type one side leaves out: one of the two lists is empty. |
+| `sides put` | 638 | — |
+| `side met` | 644 | — |
+| `asked mark` | 652 | — |
+| `side put` | 656 | — |
+| `meet shapes` | 663 | — |
+| `both shapes meet` | 672 | — |
+| `both sizes meet` | 683 | — |
+| `is agent` | 691 | — |
+| `bears shape` | 695 | Whether a type holds a tensor or an agent: what a type may leave something out of. |
+| `shape noted` | 707 | — |
+| `noted at` | 712 | — |
+| `is noted` | 715 | — |
+| `meeting note` | 720 | What is said beside a type given and a type asked that do not meet: the two forms of a lambda, or how what is asked is written. | 1.1.68.172 |
+| `type note` | 724 | What the registry says of a value of one built-in type given where one of another is asked. | 1.1.68.165 |
+| `form note` | 732 | Two function types of which one takes one value and the other several: the note that tells `(a b => ...)` from `((a b) => ...)` (FR-COMP-013 point 2), naming both forms since the types do not say which side the lambda is. |
+| `forms differ` | 737 | One arity 1 and the other more. |
+| `rests on fault` | 741 | Whether a type of these holds the error type: what is made of them rests on a fault said before. |
+| `holds error` | 744 | Whether a type holds the error type at any depth. |
+| `free metas` | 756 | The unknowns a type still holds, after what is bound. |
+| `metas in` | 759 | The unknowns that appear in a type at any depth. |
+| `meta here` | 763 | The unknown a type is. |
+| `errors through` | 775 | The unknowns of a type joined with the error type are of the error type too: the fault was said where the error is, and nothing that rests on it is said again. |
+| `error bound` | 779 | An unknown of the error type: a fault about it was said, nothing more is. |
+| `constraint place` | 783 | The place a constraint stands for. |
+| `wait on` | 803 | A constraint waits on an unknown until it is bound. |
+| `take woken` | 808 | The constraints woken at the least node that has any, in the order they woke, and the solution without them; none when none is woken. |
+| `said at` | 815 | A diagnostic at the span of a place. A diagnostic at a place, said once: a constraint woken again says nothing new. |
+| `place span` | 822 | The span of a place: written for a node and a pattern; a place a node asks for has its node's. |
+| `no span` | 830 | The span that stands for a place with no source. |
+| `why words` | 833 | The words of a diagnostic for the reason two types must be one. |
+| `type text` | 853 | A type as the words of a diagnostic, each symbol by the name of its row. A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be. |
+| `texts of types` | 860 | The texts of a list of types as a diagnostic writes them, joined by commas. |
 
 When you change a function, change its row.
 

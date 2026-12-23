@@ -119,14 +119,14 @@ fn :: unit checks => ()
       unit checks =
         -- the map by number
         m = put all MapEmpty [5, 3, 9, 1, 7, 3]
-        e1 = assert true ((key map get m 9 "") == "v9" and (key map get m 4 "none") == "none" and (key map has m 1) and not (key map has m 2)) "a map by number finds what was put and nothing else"
+        e1 = assert true ((key map find m 9) == (Some "v9") and (key map find m 4) == Nothing and (key map has m 1) and not (key map has m 2)) "a map by number finds what was put and nothing else"
         e2 = assert true ((key map size m 0) == 5) "a key put twice is one key"
-        e3 = assert true ((key map get (key map put first m 5 "other") 5 "") == "v5" and (key map get (key map put m 5 "other") 5 "") == "other") "put first keeps a value, put replaces it"
+        e3 = assert true ((key map find (key map put first m 5 "other") 5) == (Some "v5") and (key map find (key map put m 5 "other") 5) == (Some "other")) "put first keeps a value, put replaces it"
         big = put all MapEmpty (count from 0 4096 [])
-        e4 = assert true ((key map height big) <= 13 and (key map size big 0) == 4096 and (key map get big 4095 "") == "v4095") "4096 keys in order make a tree of height 13 at most"
+        e4 = assert true ((key map height big) <= 13 and (key map size big 0) == 4096 and (key map find big 4095) == (Some "v4095")) "4096 keys in order make a tree of height 13 at most"
         -- the map by text is the same map
         t = text map put (text map put (text map put MapEmpty "b" 2) "a" 1) "c" 3
-        e5 = assert true ((text map get t "a" 0) == 1 and (text map get t "z" 0) == 0 and (key map size t 0) == 3) "the map by text answers as the map by number"
+        e5 = assert true ((text map find t "a") == (Some 1) and (text map find t "z") == Nothing and (key map size t 0) == 3) "the map by text answers as the map by number"
         e6 = assert true ((text map find t "c") == (Some 3) and (text map find t "z") == Nothing) "find gives the value of a key, and Nothing for a key not there"
         -- identities
         e7 = assert true ((file number (File 4)) == 4 and (sym number (Sym 7)) == 7 and (local number (Local 0)) == 0) "each number is read back"
@@ -202,14 +202,14 @@ fn :: unit checks => ()
         e45 = assert true ((key map pairs down) == [(3, "c"), (2, "b"), (1, "a")]) "E323: a walk gives the keys in the order the map was given"
         e46 = assert true ((ordered find (a b => number before b a) down 2) == (Some "b") and (ordered find (a b => number before b a) down 4) == Nothing) "E323: a search by the order given finds what was put and nothing else"
         e47 = assert true ((text map at most t "bb") == (Some ("b", 2)) and (text map at most t "0") == Nothing and (text map has t "c") and not (text map has t "d")) "the map by text: the entry at most a key, and whether it has a key"
-        e48 = assert true ((text map get (text map put first t "a" 9) "a" 0) == 1 and (text map get (text map put first t "d" 9) "d" 0) == 9) "the map by text: put first keeps a value and adds a key not there"
+        e48 = assert true ((text map find (text map put first t "a" 9) "a") == (Some 1) and (text map find (text map put first t "d" 9) "d") == (Some 9)) "the map by text: put first keeps a value and adds a key not there"
         bunch = key map grouped (key map grouped (key map grouped MapEmpty 1 "x") 1 "y") 2 "z"
-        e49 = assert true ((key map get bunch 1 []) == ["y", "x"] and (key map get bunch 2 []) == ["z"] and (text map get (text map grouped MapEmpty "k" 5) "k" []) == [5]) "grouped puts a value first in the group of its key, and a key with no group starts one"
+        e49 = assert true ((key map find bunch 1) == (Some ["y", "x"]) and (key map find bunch 2) == (Some ["z"]) and (text map find (text map grouped MapEmpty "k" 5) "k") == (Some [5])) "grouped puts a value first in the group of its key, and a key with no group starts one"
         spots = key map of places ["p", "q"]
         e50 = assert true ((key map pairs spots) == [(0, "p"), (1, "q")]) "the items of a list by their place from 0"
         -- a key taken out
         odds = (int range 0 2048 []) fold (acc k => key map without acc (2 * k)) big
-        e72 = assert true ((key map size odds 0) == 2048 and (key map height odds) <= 13 and not (key map has odds 0) and not (key map has odds 2048) and (key map get odds 2049 "") == "v2049") "half the keys taken out leave the other half, in a level tree"
+        e72 = assert true ((key map size odds 0) == 2048 and (key map height odds) <= 13 and not (key map has odds 0) and not (key map has odds 2048) and (key map find odds 2049) == (Some "v2049")) "half the keys taken out leave the other half, in a level tree"
         e73 = assert true ((list len ((key map pairs odds) filter (kv => ((first of pair kv) % 2) == 0))) == 0 and (first of pair (list nth or (key map pairs odds) 0 (0, ""))) == 1) "the walk of a map gives no key taken out"
         e74 = assert true ((key map pairs (key map without spots 5)) == (key map pairs spots) and (key map size (key map without (key map without spots 0) 1) 0) == 0 and (key map size (key map without MapEmpty 1) 0) == 0) "a key a map has not leaves it as it was; the last key taken out leaves none"
         e75 = assert true ((key map pairs (key map row put bunch 1 [])) == [(2, ["z"])] and (key map group (key map row put bunch 1 ["w"]) 1) == ["w"]) "a row that holds nothing is no entry"
@@ -243,14 +243,23 @@ fn :: unit checks => ()
         united = key map union evens thirds (a b => a + b)
         singly = (key map pairs thirds) fold (acc kv => key map put acc (first of pair kv) (texts of key (key map find evens (first of pair kv)) (second of pair kv))) evens
         few = put all MapEmpty [5000, 7, 9000]
-        e79 = assert true ((key map pairs united) == (key map pairs singly) and (key map get united 6 "") == "v6v6" and (key map get united 4 "") == "v4" and (key map get united 9 "") == "v9") "the union of two maps has every key once, in order, with the value the two give (key map union)"
+        e79 = assert true ((key map pairs united) == (key map pairs singly) and (key map find united 6) == (Some "v6v6") and (key map find united 4) == (Some "v4") and (key map find united 9) == (Some "v9")) "the union of two maps has every key once, in order, with the value the two give (key map union)"
         e80 = assert true ((is level united) and (is level (key map union big few (a b => a))) and (is level (key map union few big (a b => a)))) "a union is a level tree, the small map given first or second (key map between)"
         e81 = assert true ((key map pairs (key map union MapEmpty m (a b => a))) == (key map pairs m) and (key map pairs (key map union m MapEmpty (a b => a))) == (key map pairs m)) "a map and none is that map"
         ua, ub, uc = ordered split (number before) big 1000
         e82 = assert true ((key map size ua 0) == 1000 and ub == (Some "v1000") and (key map size uc 0) == 3095 and (is level ua) and (is level uc)) "a map is parted at a key in two level maps and the value of the key (ordered split)"
         ud, ue, uf = ordered split (number before) m 4
         e83 = assert true ((key map pairs ud) == [(1, "v1"), (3, "v3")] and ue == Nothing and (key map size uf 0) == 3) "a key the map has not parts it with no value"
-        report (e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
+        kept = [7, 3, 7, 9, 3] fold (acc x => placed put acc x x) none placed
+        e84 = assert true ((placed items kept) == [7, 3, 9] and (placed count kept) == 3 and (place met kept 9 9) == 2 and (place met kept 4 4) == 3) "items kept once in the order they are met, each place found by its number, and past the last for one not met"
+        alike = [("a", 1), ("b", 1), ("a", 2)] fold (acc kv => placed put acc 5 kv) none placed
+        e85 = assert true ((placed count alike) == 3 and (place met alike 5 ("a", 2)) == 2) "two items found by one number are two items"
+        e86 = assert true ((place of number kept 9) == 2 and (place of number kept 4) == 3) "where a number names one item, the number alone finds its place, and past the last for one not met"
+        nested = key map put under (key map put under (key map put under MapEmpty 1 2 "a") 1 3 "b") 1 2 "c"
+        e87 = assert true ((key map pairs (key map table nested 1)) == [(2, "c"), (3, "b")] and (key map pairs (key map table nested 9)) == [] and (key map size nested 0) == 1) "a table of tables: a value put under two keys, and the empty table under a key with none"
+        tallies = ["a", "b", "a"] fold (acc w => text map counted acc w) MapEmpty
+        e88 = assert true ((text map find tallies "a") == (Some 2) and (text map find tallies "b") == (Some 1) and (text map find tallies "c") == Nothing) "a text counted once more for each time it is met"
+        report (e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
 -- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
 -- processor gives.

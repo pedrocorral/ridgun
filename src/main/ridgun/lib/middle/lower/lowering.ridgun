@@ -185,7 +185,7 @@ fn :: idem wrapper WordsHeld TFn => MFn
         MFn (OfSym s) (params map (p => (p, local held ws f p))) result (Let key Counted (Closure (IdemCode s) []) (Let (OfStep n 0) WordBool (Call (Entry (own number IdemGet)) (args :: [Var key])) found)) False []
 
 fn :: local held WordsHeld TFn MPlace => MType
-      local held ws f (InLocal l) =  held as ws (key map get (tfn_local_types f) l TError)
+      local held ws f (InLocal l) =  held as ws (local type of f l)
       local held _ _ (OfNode _) =  Counted
       local held _ _ (OfPart _ _ _) =  Counted
       local held _ _ (OfJoin _ _) =  Counted
@@ -225,18 +225,28 @@ fn :: line unit WordsHeld TFn TExpr => CodeUnit
 -- The `||` lines in groups, by their data and not by the order written: a line is in the group after
 -- the deepest line whose locals it reads, so the lines of one group read nothing another of them
 -- binds (FR-COMP-001, FR-COMP-003). One pass finds the line that binds each local, one the lines
--- each line reads, one the depth of each (each line once, by a table), one puts each line in the
--- group of its depth: the work is the lines and what they read (FR-COMP-047 p11). Every depth from
--- 0 to the deepest has a line, since a line at depth d reads one at d - 1. A line that reads itself
--- through others (a cycle) counts the line it meets again as no deeper.
+-- each line reads, one the depth of each (each line once, by a table, which then has every line in
+-- its order), one puts each line in the group of its depth: the work is the lines and what they read
+-- (FR-COMP-047 p11). Every depth from 0 to the deepest has a line, since a line at depth d reads one
+-- at d - 1. A line that reads itself through others (a cycle) counts the line it meets again as no
+-- deeper.
 fn :: par layers [TBind] => [[TBind]]
       par layers binds =
         lines = with places binds
         owners = lines fold (acc jb => line owns acc jb) MapEmpty
         wants = lines fold (acc jb => line needs owners acc jb) MapEmpty
         depths = lines fold (acc jb => depth of wants MapEmpty acc (place index jb)) MapEmpty
-        layers = (list reverse lines) fold (acc jb => key map grouped acc (key map get depths (place index jb) 0) (place item jb)) MapEmpty
-        (key map pairs layers) map (db => place item db)
+        layers = (list reverse (zipped (key map pairs depths) binds)) fold (acc db => key map grouped acc (second of pair (first of pair db)) (second of pair db)) MapEmpty
+        (key map pairs layers) map (db => (place item db) map (b => line asked b))
+
+-- A line whose pattern takes nothing gives `()`: its value is asked by nobody, so it is lowered as one
+-- left where it is made (`KLeft`), whether the line runs alone or in a group, whose list then holds
+-- nothing of it.
+fn :: line asked TBind => TBind
+      line asked b =
+        v = tbind_value b
+        | takes nothing (tbind_pat b) => b with tbind_value = TExpr (tx_at v) (tx_id v) (TTuple []) (TEDiscard v)
+        | otherwise => b
 
 -- The line that binds each local.
 fn :: line owns (KeyMap Int Int) (Int, TBind) => KeyMap Int Int
@@ -652,13 +662,10 @@ fn :: value units Rows Signed WordsHeld TFn => [MFn]
 fn :: value param WordsHeld (MPlace, Type) => MPlace MType
       value param ws (p, t) =  (p, held as ws t)
 
--- The type of the value at a place a unit takes: of a local its type; of a local stage 5 gave no
--- type, and of any other place, none known.
+-- The type of the value at a place a unit takes: of a local its type; of any other place, none known.
 fn :: taken type TFn MPlace => Type
       taken type f p =  p ->
-        | InLocal l => (key map find (tfn_local_types f) l) ->
-          | Some t => t
-          | Nothing => TError
+        | InLocal l => local type of f l
         | otherwise => TError
 
 fn :: held params [MPlace] => KeyMap Int MAtom
@@ -1099,7 +1106,7 @@ fn :: default of LEnv Type => Maybe MRhs
       default of env t =  ((words_defaults (le_words env)) filter (tr => default type tr == t)) ->
         | ((_, r):_) => Some r
         | [] => t ->
-          | TCon u _ and u == cat_list (le_catalog env) => Some (MakeList [])
+          | TCon u _ and (Some u) == (cat_list (le_catalog env)) => Some (MakeList [])
           | TCon _ _ => Nothing
           | TFun _ _ => Nothing
           | TTuple _ => Nothing
@@ -1234,8 +1241,8 @@ fn :: left at Label [Int] LEnv => MBody
 -- The constructor of a type of that name.
 fn :: ctor named LEnv Type String => Maybe Sym
       ctor named env t w =  t ->
-        | TCon (Sym u) _ => ((key map group (cat_variants (le_catalog env)) u) filter (c => decl named env c w)) ->
-          | (c:_) => Some (Sym c)
+        | TCon (Sym u) _ => ((key map group (cat_variants (le_catalog env)) u) filter (c => decl named env (first of pair c) w)) ->
+          | ((c, _):_) => Some (Sym c)
           | [] => Nothing
         | TFun _ _ => Nothing
         | TTuple _ => Nothing
@@ -1760,8 +1767,11 @@ fn :: conversion depth TExpr => Int
         | TEIndexed _ _ => 0
         | TEError _ => 0
 
+-- What a local is read as: the atom held for it, or, when none is, the place that is its own.
 fn :: held atom LEnv Local => MAtom
-      held atom env (Local l) =  key map get (le_held env) l (Var (InLocal l))
+      held atom env (Local l) =  (key map find (le_held env) l) ->
+        | Some a => a
+        | Nothing => Var (InLocal l)
 
 -- ── What a node is ──
 fn :: node class LEnv TExpr => NodeForm
@@ -3282,7 +3292,7 @@ fn :: truth of ctor LEnv Sym => Maybe Bool
         | [] => Nothing
 
 fn :: is member LEnv Sym => Bool
-      is member env m =  key map get (signed_members (le_signed env)) (sym number m) False
+      is member env m =  key map has (signed_members (le_signed env)) (sym number m)
 
 -- The parts of a value with a head read in order, each lying where `r` says: in every value, or
 -- where the test of its head holds.

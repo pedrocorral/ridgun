@@ -1,13 +1,13 @@
 -- ============================================================
 -- src/main/ridgun/lib/driver/cache.ridgun
 -- A program that did not change is not built again (Vonkeep, item 5).
--- The executable of a build is kept under a name made of: the texts of the files the build loads
--- with their paths (the program, the modules it imports, the libraries of .stable/deps, the
--- prelude; `graph source`), the compiler itself (the bytes of its own file), the target,
--- and whether the LLVM tools are there. The next build with the same name copies
+-- The executable of a build is kept under a name made of: the mode and the texts of the files the
+-- build loads with their paths and what their imports lead to (the program, the modules it imports,
+-- the libraries of .stable/deps, the prelude; `kept key`), the compiler itself (the bytes of its own
+-- file), the target, and whether the LLVM tools are there. The next build with the same name copies
 -- that executable: 0.1 s in place of the whole build (12 s for a test of Vonkeep). A project
 -- whose engine did not change builds its 16 test programs in the time of the ones that did.
--- No cache with `--timings` (the phases are what is asked), with RIDGUN_KEEP_IR, with
+-- No cache for files that gave an error, with `--timings` (the phases are what is asked), with RIDGUN_KEEP_IR, with
 -- RIDGUN_NO_CACHE (driver/settings), or when the compiler cannot read its own file. What a build
 -- prints besides errors (a note) is not printed for a copy.
 -- The files are in $XDG_CACHE_HOME/ridgun/execache or ~/.cache/ridgun/execache; a build

@@ -41,10 +41,8 @@ fn :: meta find (MetaMap T) Meta => Maybe T
       meta find mm (OfAlone k) =  key map find (mm_alone mm) k
 
 fn :: meta put (MetaMap T) Meta T => MetaMap T
-      meta put mm (At n k) v =  mm with mm_nodes = key map put (mm_nodes mm) n (key map put (key map get (mm_nodes mm) n MapEmpty) k v)
-      meta put mm (Within n k j) v =
-        byk = key map get (mm_within mm) n MapEmpty
-        mm with mm_within = key map put (mm_within mm) n (key map put byk k (key map put (key map get byk k MapEmpty) j v))
+      meta put mm (At n k) v =  mm with mm_nodes = key map put under (mm_nodes mm) n k v
+      meta put mm (Within n k j) v =  mm with mm_within = key map put (mm_within mm) n (key map put under (key map table (mm_within mm) n) k j v)
       meta put mm (OfLocal (Local l)) v =  mm with mm_locals = key map put (mm_locals mm) l v
       meta put mm (OfAlone k) v =  mm with mm_alone = key map put (mm_alone mm) k v
 

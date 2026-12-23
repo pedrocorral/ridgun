@@ -17,7 +17,7 @@ import common.repr
 import common.target
 import middle.lower.mir
 import back.lir.lir
-import back.lir.expansion
+import back.lir.homes
 import back.gen.symbols
 import back.runtime.entries
 import back.gen.object
@@ -312,7 +312,7 @@ fn :: store code WasmNames (WasmCode, Int) LOperand => WasmCode
 -- or a stop).
 fn :: function code WasmNames Entries LFn => WasmFn
       function code wn t given =
-        f = written for ByWasm given
+        f = housed ByWasm given
         extra = (lfn_slots f) - (lfn_params f)
         decl = wasm locals extra
         c = stmts code wn t (frame room (frame words f)) [] (lfn_body f)

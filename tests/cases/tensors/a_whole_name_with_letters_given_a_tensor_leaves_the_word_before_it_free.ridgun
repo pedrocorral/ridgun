@@ -1,0 +1,14 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: `row_ab = Tensor [...]` reads no element: it is a whole name and makes no tensor `row`, so `row_x = 3` is a name too
+-- source: FR-COMP-031 point 16
+-- expect-output:
+--   10
+--   3
+
+fn :: main => ()
+      main =
+        row_ab = Tensor [[1, 2], [3, 4]]
+        row_x = 3
+        echo (tensor sum row_ab)
+        echo row_x

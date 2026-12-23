@@ -45,6 +45,6 @@ check "types as text" 0 "$(count 'parse type str|rtype to str')"
 check "built-in by name at a call site" 0 "$(count 'call number "')"
 check "number sentinels" 0 "$(count '\(0 - [12]\)')"
 check "history comments" 0 "$(count 'Up to 1\.[0-9]')"
-check "a value for a missing key (key map get)" 31 "$(count_code 'key map get ')"
+check "a value for a missing key (a map asked with one)" 0 "$(count_code '(key|text|ordered|name|str) map get |ordered get ')"
 check "findings and tasks cited in code" 0 "$(count 'FINDINGS|RG-[0-9]+|TASK-[0-9]+')"
 exit $failed

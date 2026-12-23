@@ -1,0 +1,37 @@
+-- @tests TS-COMP-047, TS-COMP-002
+-- aspect: speed, memory
+-- case: a list of values of three constructors, of one, two and three parts, is walked and each value built again as its constructor a hundred times: the block of a value taken apart is taken by the one built of the same number of parts, so the time is that of the walk and the memory does not grow
+-- source: FR-COMP-002 point 2; FR-COMP-047 points 4 and 5; FINDINGS E707
+-- expect-output:
+--   1500000
+-- max-ms: 1000
+-- max-rss-mb: 24
+
+type Shape = Dot Int | Line Int Int | Box Int Int Int
+
+fn :: turned Shape => Shape
+      turned (Dot a) =  Dot (a + 1)
+      turned (Line a b) =  Line b (a + 1)
+      turned (Box a b c) =  Box b c (a + 1)
+
+fn :: shape of Int => Shape
+      shape of n =  (n % 3) ->
+        | 0 => Dot 0
+        | 1 => Line 0 0
+        | otherwise => Box 0 0 0
+
+fn :: total Shape => Int
+      total (Dot a) =  a
+      total (Line a b) =  a + b
+      total (Box a b c) =  a + b + c
+
+fn :: numbered Int [Shape] => [Shape]
+      numbered 0 acc =  acc
+      numbered n acc =  numbered (n - 1) ([shape of n] :: acc)
+
+fn :: rounds Int [Shape] => [Shape]
+      rounds 0 xs =  xs
+      rounds n xs =  rounds (n - 1) (xs map (x => turned x))
+
+fn :: main => ()
+      main =  echo ((rounds 100 (numbered 15000 [])) fold (acc x => acc + (total x)) 0)

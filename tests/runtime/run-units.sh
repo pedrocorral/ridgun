@@ -13,7 +13,8 @@
 #             map from a name to a value), test operator matrix (each operator on each type, on
 #             both back ends), test strings (the builtins of texts), test llvm codegen (the text of
 #             LLVM IR each statement of L gives), test encoder (the bytes of x86-64 instructions,
-#             labels, the link of objects and the ELF file), test wasm (the writer of a WebAssembly
+#             labels, the link of objects and the ELF file), test homes (the register or the word of the
+#             frame each slot takes, what breaks one, and the moves done at once), test wasm (the writer of a WebAssembly
 #             module, from its bytes), test wasm backend (programs built for wasm32, validated and
 #             run through wasm2c, and the builtins the target refuses), test lib and plugins
 #             (library bundles built and imported, and the commands of `stable`: new projects,
@@ -61,6 +62,7 @@ test types and checks	[PASS] test types and checks
 test lowering	[PASS] test lowering
 test optimiser	[PASS] test optimiser
 test laid words	[PASS] test laid words
+test homes	[PASS] test homes
 test prelude	[PASS] test prelude
 TABLE
 

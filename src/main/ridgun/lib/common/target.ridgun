@@ -63,6 +63,25 @@ fn :: lanes held Generator => LanesHeld
         | ByEncoder => InWordSlots
         | ByWasm => InWordSlots
 
+-- What a register holds: a whole word, or the bits of a Real, which its operations read there.
+type RegKind = ForWord | ForReal
+
+-- The registers of a kind a generator offers for the slots of a function (07, the home of a slot), by
+-- their numbers in its encoder: those a call may change, in the order they are taken, those a call
+-- keeps, which a function that uses one saves as it starts and gives back as it ends, and those the
+-- generator keeps for itself, which hold a value inside one statement only.
+type RegFile = rf_kind: RegKind, rf_lost: [Int], rf_kept: [Int], rf_scratch: [Int]
+
+-- The encoder of x86-64: rdi, rsi, r8 to r11, and rbx, r12 to r15, which both rules of a call keep;
+-- rax, rcx and rdx are its own (a shift takes its count in rcx, a division its dividend in rdx and rax);
+-- xmm2 to xmm15, none kept by a call. A generator whose slots are values of its tools (LLVM), or locals
+-- (WebAssembly), offers none.
+fn :: registers offered Generator => [RegFile]
+      registers offered g =  g ->
+        | ByLlvm => []
+        | ByEncoder => [RegFile ForWord [7, 6, 8, 9, 10, 11] [3, 12, 13, 14, 15] [0, 1, 2], RegFile ForReal [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] [] [0, 1]]
+        | ByWasm => []
+
 -- A row of the table of scalar operations a generator writes with instructions of its own.
 type ScalarRow = ScalarRow ScalarOp ScalarOn
 

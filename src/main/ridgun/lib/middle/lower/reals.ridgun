@@ -22,10 +22,10 @@ import common.builtins
 import middle.lower.mir
 import middle.lower.mprogram
 
--- What is known where the walk of a function stands: the type of each place bound; the place that
+-- What is known where the walk of a function stands: the symbol it is written under; the type of each place bound; the place that
 -- holds each crossing seen from here, by the place it would have in the code of no join; the join
 -- whose code it is; the types of the parameters of each join; and the type of the result.
-type CrossView = cr_types: KeyMap Int [(MPlace, MType)], cr_seen: KeyMap Int [(MPlace, MPlace)], cr_in: Maybe Label, cr_joins: KeyMap Int [(Label, [MType])], cr_result: MType
+type CrossView = cr_symbol: Sym, cr_types: KeyMap Int [(MPlace, MType)], cr_seen: KeyMap Int [(MPlace, MPlace)], cr_in: Maybe Label, cr_joins: KeyMap Int [(Label, [MType])], cr_result: MType
 
 fn :: crossed program MProgram => MProgram
       crossed program p =  program again p ((fns of p) map (f => crossed fn p f))
@@ -34,7 +34,7 @@ fn :: crossed fn MProgram MFn => MFn
       crossed fn p f =  f with mfn_body = crossed body p (view of fn f) (mfn_body f)
 
 fn :: view of fn MFn => CrossView
-      view of fn f =  CrossView (types bound MapEmpty (mfn_params f)) MapEmpty Nothing MapEmpty (mfn_result f)
+      view of fn f =  CrossView (name sym (mfn_name f)) (types bound MapEmpty (mfn_params f)) MapEmpty Nothing MapEmpty (mfn_result f)
 
 fn :: types bound (KeyMap Int [(MPlace, MType)]) [(MPlace, MType)] => KeyMap Int [(MPlace, MType)]
       types bound m pts =  pts fold (acc pt => put at place acc (first of pair pt) (second of pair pt)) m
@@ -65,9 +65,9 @@ fn :: atom way CrossView MAtom => Maybe PlaceKind
 -- How a call takes its n arguments and gives its result: a function of the program as its parameters
 -- and its result are held, with the kinds of its name put in; a function value as the call says; a
 -- call of the runtime takes and gives values.
-fn :: call sig MProgram MCallee Int => MSig
-      call sig p c n =  c ->
-        | Declared m => declared sig p m n
+fn :: call sig MProgram Sym MCallee Int => MSig
+      call sig p s c n =  c ->
+        | Declared m => declared sig p s m n
         | Through _ sig => MSig ((msig_takes sig) map (k => held for ask k)) (held for ask (msig_gives sig))
         | Entry _ => values sig n
 
@@ -83,9 +83,11 @@ fn :: held for ask PlaceKind => PlaceKind
         | IsKindOf v => IsKindOf v
 
 -- A name says the kinds the call gives to variables of the callee; one it does not say stands for
--- values, so no variable of the callee is ever read as one of the caller (16 R17).
-fn :: declared sig MProgram MName Int => MSig
-      declared sig p m n =  (fn named p m, m) ->
+-- values, so no variable of the callee is ever read as one of the caller (16 R17). A unit of the
+-- function of symbol s that calls it is written in the variables of s, and takes them as they are.
+fn :: declared sig MProgram Sym MName Int => MSig
+      declared sig p s m n =  (fn named p m, m) ->
+        | (Some f, _) and (unit of sym m) == (Some s) => sig held f
         | (Some f, _) => kinds in sig [] (sig held f)
         | (Nothing, ForKinds g ks) => (fn named p g) ->
           | Some f => kinds in sig ks (sig held f)
@@ -151,7 +153,7 @@ fn :: fun gives RowType => RowType
 -- What a right side asks of each of its atoms, in the order of `rhs atoms`.
 fn :: rhs wants MProgram CrossView MRhs => [PlaceKind]
       rhs wants p v r =  r ->
-        | Call c xs => ((callee atoms c) map (_ => IsValue)) :: (msig_takes (call sig p c (list len xs)))
+        | Call c xs => ((callee atoms c) map (_ => IsValue)) :: (msig_takes (call sig p (cr_symbol v) c (list len xs)))
         | Prim (RowOp k _) xs => msig_takes (row ways v k xs)
         | AtWidth el a => [width taken v el a]
         | Prim (RealHeld k) _ => [k]
@@ -205,7 +207,7 @@ fn :: out wants LoopOut => [PlaceKind]
 -- when they are.
 fn :: rhs gives MProgram CrossView MRhs => PlaceKind
       rhs gives p v r =  r ->
-        | Call c xs => msig_gives (call sig p c (list len xs))
+        | Call c xs => msig_gives (call sig p (cr_symbol v) c (list len xs))
         | Prim (RowOp k _) xs => msig_gives (row ways v k xs)
         | AtWidth el _ => element place el
         | Prim (RealRead k) _ => k
@@ -285,7 +287,7 @@ fn :: crossed body MProgram CrossView MBody => MBody
           x = atom crossed v (place kind (cr_result v)) a
           with crossings v [x] (_ => Ret x)
         | TailCall c xs =>
-          ys = atoms crossed v (msig_takes (call sig p c (list len xs))) xs
+          ys = atoms crossed v (msig_takes (call sig p (cr_symbol v) c (list len xs))) xs
           with crossings v ys (w => tail crossed w c ys)
         | Stop _ => b
 
@@ -364,7 +366,7 @@ fn :: body ways MProgram CrossView MBody [String] => [String]
         | Switch _ _ _ => (m kids b) fold (acc x => body ways p v x acc) said
         | Ret a => said :: (atom told v (place kind (cr_result v)) a)
         | TailCall c xs =>
-          sig = call sig p c (list len xs)
+          sig = call sig p (cr_symbol v) c (list len xs)
           said :: (atoms told v (msig_takes sig) xs) :: (value told EndValue (cr_result v) (msig_gives sig))
         | Stop _ => said
 

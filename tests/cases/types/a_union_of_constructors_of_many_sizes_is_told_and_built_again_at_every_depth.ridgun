@@ -1,0 +1,59 @@
+-- @tests TS-COMP-045, TS-COMP-047
+-- aspect: result, neighbours, targets, context
+-- case: the constructors of a union of unions, of no part, of one, of two and of four, are told, taken apart and built again with their own parts, through a member, a member of a member, a list and an agent; a value taken apart in one arm and built as another constructor of the same size keeps its parts
+-- source: ADR-0039 rule 5; FR-COMP-002 point 2; FINDINGS E707
+-- expect-output:
+--   none one 1 two 2 b four 3 c 4.5 True 9
+--   none one 2 two b 3 four 4 c 4.5 False
+--   one 1 four 3 c 4.5 True 9
+--   16
+
+type Small = Zero | One Int
+type Middle = Small | Two Int String
+type Turned = Back String Int
+type Wide = Middle | Four Int String Real Bool | Int | Turned
+
+fn :: small Int => Small
+      small n =
+        | n == 0 => Zero
+        | otherwise => One n
+
+fn :: two Int String => Middle
+      two a b =  Two a b
+
+fn :: as wide Wide => Wide
+      as wide w =  w
+
+fn :: said Wide => String
+      said Zero =  "none"
+      said (One a) =  "one {a}"
+      said (Two a b) =  "two {a} {b}"
+      said (Four a b c d) =  "four {a} {b} {c} {d}"
+      said (Back s n) =  "two {s} {n}"
+      said (Int n) =  "{n}"
+
+fn :: grown Wide => Wide
+      grown Zero =  Zero
+      grown (One a) =  One (a + 1)
+      grown (Two a b) =  Back b (a + 1)
+      grown (Four a b c d) =  Four (a + 1) b c (not d)
+      grown (Back s n) =  Two n s
+      grown (Int n) =  n + 1
+
+fn :: parts Wide => Int
+      parts w =  w ->
+        | Zero => 0
+        | (One _) => 1
+        | (Two _ _) => 2
+        | (Four _ _ _ _) => 4
+        | (Back _ _) => 2
+        | (Int _) => 1
+
+fn :: main => ()
+      main =
+        xs = [(as wide (small 0)), (as wide (small 1)), (as wide (two 2 "b")), (as wide (Four 3 "c" 4.5 True)), (as wide 9)]
+        echo (str join (xs map (x => said x)) " ")
+        echo (str join ((list take xs 4) map (x => said (grown x))) " ")
+        a = agent said
+        echo (ask (as wide (small 1)) to a) (ask (as wide (Four 3 "c" 4.5 True)) to a) (ask (as wide 9) to a)
+        echo ((xs :: (xs map (x => grown x))) fold (acc x => acc + (parts x)) 0)

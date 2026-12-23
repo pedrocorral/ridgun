@@ -40,6 +40,7 @@ declare i64 @rg_slen(i64)
 declare i64 @rg_str_alloc(i64, i64)
 declare i64 @rg_str_cap(i64)
 declare i64 @rg_grown_size(i64, i64)
+declare void @rg_content_moved(i64)
 declare void @rg_str_set_len(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_llen(i64)
@@ -578,6 +579,7 @@ inplace:
 fresh:
   %tot = add i64 %la, %lb
   %sz = call i64 @rg_grown_size(i64 %tot, i64 24)
+  call void @rg_content_moved(i64 %tot)
   %cap = sub i64 %sz, 24
   %o = call i64 @rg_str_alloc(i64 %tot, i64 %cap)
   %d = call i64 @rg_str_data(i64 %o)
@@ -783,6 +785,8 @@ fresh:
   %base = select i1 %small, i64 3, i64 %tot
   %held = shl i64 %base, 3
   %sz = call i64 @rg_grown_size(i64 %held, i64 0)
+  %items = shl i64 %tot, 3
+  call void @rg_content_moved(i64 %items)
   %cap = lshr i64 %sz, 3
   %pre = icmp slt i64 %la, %lb
   br i1 %pre, label %back, label %ahead
