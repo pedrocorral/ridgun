@@ -235,7 +235,13 @@ type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand
            | CallFn LinkName [LOperand] (Maybe Slot) | CallPtr LOperand [LOperand] (Maybe Slot)
            | Block Label [LStmt] | Repeat Label [LStmt] | If LCond [LStmt] [LStmt]
            | Leave Label | Again Label | Return LOperand | TailTo LinkName [LOperand] | Trap Int
+           | SetOr Slot FitOp LOperand LOperand [LStmt]
+type FitOp = SumOf | DiffOf | ProductOf
 ```
+- `SetOr s op a b rest` sets `s` to the sum, the difference or the product of the two words as
+  signed numbers of 64 bits when the result fits 64 bits; when it does not, it runs `rest`, which
+  sets `s`. It is one operation: every processor tells that a result did not fit as it computes it
+  (since 2026-12-24, FINDINGS E777; 07, a sum of `Int`).
 - Control is structured (`Block`, `Repeat`, `If`, `Leave`, `Again`): WebAssembly takes it as it is;
   x86-64, ARM64 and LLVM make labels from it. No back end rebuilds structure from jumps.
 - One statement is one operation (ADR-0032 rule 3). The runtime is called by symbol (rule 2).

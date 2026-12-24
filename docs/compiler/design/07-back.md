@@ -110,7 +110,43 @@ with no multiply, and a read stands at that level where no output of the loop ca
 The LLVM generator makes the address of the data once where its slot is set, and writes each
 element as a step from it.
 The verifier of L: every `Leave`/`Again` names an enclosing label; every slot is set before it is
-read on every path; every `CallRt` has the operands of its row.
+read on every path; every `CallRt` has the operands of its row; the `rest` of a `SetOr` sets its
+slot on every path.
+
+### A sum of `Int`: one operation that says when the word is too small (`SetOr`)
+An `Int` is a word while it fits 63 bits and a block beyond (`repr`). So a sum, a difference and a
+product of two `Int` are: both are words, the operation, the result still fits, else the entry of
+the row. Until 2026-12-24 layout wrote "the result still fits" from the signs of the operands and
+of the result, as statements of L, and a product only when both operands fit 31 bits. A sum was
+then about 45 lines for LLVM, each value stored and loaded again, and a function of many sums
+cost the compiler and LLVM that many lines (FINDINGS E777: 48 000 sums in one function, an IR of
+91 MB, a peak of 2.5 GB in the compiler, 74 s in `opt`).
+- The fact "the result did not fit" is made by the processor with the result. L says it as one
+  statement, `SetOr` (03 §8), and layout writes for `+`, `-` and `*` of two `Int`: a test that
+  both are words; the mark of a word taken off one operand; `SetOr`; the mark put back where the
+  operation lost it. The mark is taken off so that "the result does not fit 64 bits" is exactly
+  "the `Int` leaves 63 bits": no second test. `rest`, and the branch where an operand is a block,
+  are the one call of the entry of the row, which gives the right value for any operands.
+- Each generator writes its own form, from its row: LLVM the operation that gives the result
+  with its overflow; x86-64 and ARM64 the operation and a jump on the flag it sets; wasm32 has no
+  flag and writes the test from the signs for a sum and a difference. Selection gains one case
+  and `TargetCode` one function, `word op or: FitOp, Label => [Ins]`.
+- A product is exact too: every product that fits is made in place, not only one of two operands
+  of 31 bits. A limit, said here (law 4): wasm32 has no flag and no high half of a product, so its
+  writer tests that both operands fit 31 bits and sends the other products to the entry. The
+  value is the same; a product of large operands that fits costs a call there.
+- `homes` reads `SetOr` as a set of its slot and a read of its two operands, with `rest` a path
+  like the branch of an `If`.
+
+Why this and not another. Decided on 2026-12-24 by the design session, for 1.2.0 (the owner's rule
+of 2026-12-22: a fault a master of the craft would find is work of 1.2.0).
+- Leave it: the lines of a sum are ours, and the time `opt` takes grows faster than they do. A
+  program of many sums is an ordinary program.
+- A form in the LLVM generator alone that finds the statements of the sign test and writes the
+  overflow operation for them: a generator that rebuilds what layout knew (03 §8: no back end
+  rebuilds structure), and the pure generator would keep the long form.
+- A `WordOp` that gives two results: L has one result for a statement; a second slot for the flag
+  is a value that only an `If` just after reads, and each generator would have to find that `If`.
 
 ## Stage 10 — select and encode (`back/gen/…`)
 ### One table of selection
