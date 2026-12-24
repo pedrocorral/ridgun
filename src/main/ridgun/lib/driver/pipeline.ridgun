@@ -356,21 +356,18 @@ fn :: chmod said String Int => Int
 -- the build holds the text of one part at a time, and the functions of L of a part are let go with it. The
 -- first is the data of the pool with the start the runtime calls, which makes the choices of every part and
 -- calls `main`; it is written last, when the choices are known. Nothing is built of a program with a function
--- that has a statement with no form (`module faults`), or when the walk of the graph of calls broke its own rule.
+-- that has a statement with no form (`module faults`).
 fn :: program placed String String (Maybe String) RTarget WordsLine LinkName => PartsMade
       program placed mark dir cache tg wl m =
         ws = wl_words wl
         wh = whole told (wl_entries wl) tg ws
         data = pool data ws
-        (program parts (words_fns ws)) ->
-          | Some groups =>
-            made = spent each (with places groups) (ig => part placed mark dir cache ((place index ig) + 1) (part printed wh (place item ig)))
-            (flat (made map (p => ppl_faults p))) ->
-              | [] =>
-                start = module text (start held wh (ll module wh [] data) m (flat (made map (p => ppl_chosen p))))
-                PartSources ([source placed mark dir cache 0 start] :: (made map (p => ppl_source p)))
-              | fs => PartFaults fs
-          | Nothing => PartFaults ["the walk of the graph of calls of L broke its own rule"]
+        made = spent each (with places (program parts (words_fns ws))) (ig => part placed mark dir cache ((place index ig) + 1) (part printed wh (place item ig)))
+        (flat (made map (p => ppl_faults p))) ->
+          | [] =>
+            start = module text (start held wh (ll module wh [] data) m (flat (made map (p => ppl_chosen p))))
+            PartSources ([source placed mark dir cache 0 start] :: (made map (p => ppl_source p)))
+          | fs => PartFaults fs
 
 -- A part as text, the choices it holds, which the start makes, and the statements with no form in it; and
 -- the same once its text is in its place.
@@ -391,13 +388,11 @@ fn :: part printed LlWhole [LFn] => PartWritten
 -- weight, its statements: a part holds `part weight` statements on average, whatever the size of
 -- its functions, and the cut at a component depends on that component alone, so a change in one
 -- function makes its part again, and at most the next, not every part after it.
-fn :: program parts [LFn] => Maybe [[LFn]]
+fn :: program parts [LFn] => [[LFn]]
       program parts fs =
         index = (with places fs) fold (acc jf => text map put acc (symbol of link (lfn_name (place item jf))) (place index jf)) MapEmpty
         table = (with places fs) fold (acc jf => key map put acc (place index jf) (place item jf)) MapEmpty
-        (components (list len fs) (k => fn edges index (key map find table k))) ->
-          | Some cs => Some (parts filled table cs)
-          | Nothing => Nothing
+        parts filled table (components (list len fs) (k => fn edges index (key map find table k)))
 
 fn :: fn edges (KeyMap String Int) (Maybe LFn) => [Int]
       fn edges index (Some f) =  (l sites (lfn_body f) (s => stmt links s)) fold (acc l => acc :: (maybe list (text map find index (symbol of link l)))) []
@@ -407,6 +402,7 @@ fn :: fn edges (KeyMap String Int) (Maybe LFn) => [Int]
 fn :: stmt links LStmt => [LinkName]
       stmt links s =  s ->
         | Set _ e => operand links (expr reads e)
+        | SetOr _ _ a b _ => operand links [a, b]
         | Store a v => operand links [addr base a, v]
         | StoreElem _ a i v _ => operand links [addr base a, i, v]
         | StoreLanes a v => operand links [addr base a, v]

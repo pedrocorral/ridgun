@@ -199,9 +199,9 @@ fn :: group parted Walking Int CallGroup [Int] => Walking
         g = given with grp_fns = (grp_fns given) filter (k => key map has (wlk_rows w) k and (key map find (wkg_seats x) k) == (Some i))
         ((grp_fns g) fold (acc k => acc :: ((named edges (wlk_program w) (wlk_rows w) k) fold (got j => got :: (group below x i j)) [])) []) ->
           | (d:_) => groups joined x i g d rest
-          | [] => (call parts (wlk_program w) (rows among (wlk_rows w) (grp_fns g)) (made among w (grp_fns g))) ->
-            | Some comps => parts sorted (graph asked x comps) i g (comps filter (c => (cp_fns c) != [])) rest
-            | Nothing => group left x i g rest
+          | [] =>
+            comps = call parts (wlk_program w) (rows among (wlk_rows w) (grp_fns g)) (made among w (grp_fns g))
+            parts sorted (graph asked x comps) i g (comps filter (c => (cp_fns c) != [])) rest
 
 -- What was asked of the graph, counted.
 fn :: graph asked Walking [CallPart] => Walking
@@ -271,7 +271,7 @@ fn :: group told Walking [Int] Bool => Walking
       group told x ks cyclic =
         w = wkg_walks x
         was = wlk_slots w
-        now = (maybe list (slots found (wlk_program w) (rows among (wlk_rows w) ks) (rows among (wlk_uses w) ks) was)) fold (_ s => s) was
+        now = slots found (wlk_program w) (rows among (wlk_rows w) ks) (rows among (wlk_uses w) ks) was
         ks fold (acc k => function told acc k cyclic (slot gained was now k)) (x with wkg_walks = (w with wlk_slots = now))
 
 -- ── Leaving a group ──

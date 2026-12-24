@@ -1,0 +1,35 @@
+-- @tests TS-COMP-076
+-- aspect: speed, result
+-- case: a state holds a list and a record of a place. The line of the place, a part of that record, is read before the state is given to the function that makes the list longer, and again after it. The number holds neither the record nor the state, so the state reaches the function with one holder and the list grows where it lies
+-- source: FR-COMP-047 points 2 and 3; design 16 R4; FINDINGS E801
+-- expect-output:
+--   200000 20000100000 200007 20000100007
+--   3 6 10 13
+-- max-cpu-ms: 1500
+
+type At = at_line: Int, at_column: Int
+type State = sta_items: [Int], sta_at: At, sta_seen: Int
+
+-- The state with one item more, a place further: called again when the item is below 0, so it is a function of its own.
+fn :: took State Int => State
+      took s k =
+        | k < 0 => took s (0 - k)
+        | otherwise => State ((sta_items s) :: [k]) (At ((at_line (sta_at s)) + 1) k) (sta_seen s)
+
+fn :: taken State Int => State
+      taken s n =
+        | n == 0 => s
+        | otherwise =>
+          line = at_line (sta_at s)
+          next = took s n
+          taken (next with sta_seen = (sta_seen next) + (line - (at_line (sta_at next)) + 1 + n)) (n - 1)
+
+fn :: said State => ()
+      said s =
+        sum = (sta_items s) fold (acc x => acc + x) 0
+        echo "{list len (sta_items s)} {sum} {at_line (sta_at s)} {(sta_seen s) + 7}"
+
+fn :: main => ()
+      main =
+        said (taken (State [] (At 7 0) 0) 200000)
+        said (taken (State [] (At 7 0) 0) 3)

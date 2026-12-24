@@ -513,7 +513,7 @@ fn :: modes at (KeyMap Int (Int, Int)) (KeyMap Int Bool) FnNodes => [Bool]
 -- The functions something else than a call of the program reaches: the roots, and those a body makes a
 -- value of.
 fn :: reached as values MProgram => KeyMap Int [MName]
-      reached as values p =  (fns of p) fold (acc f => (valued names (mfn_body f)) fold (s m => name key added s m) acc) ((mp_roots p) fold (s m => name key added s m) MapEmpty)
+      reached as values p =  (fns of p) fold (acc f => (valued names (mfn_body f)) fold (s m => name put among s m) acc) (names together (mp_roots p))
 
 -- The functions a body makes a function value of, and every lambda: each is reached as a value.
 fn :: valued names MBody => [MName]
@@ -530,18 +530,12 @@ fn :: value names MBody => [MName]
         | TailCall _ _ => []
         | Stop _ => []
 
-fn :: name key added (KeyMap Int [MName]) MName => KeyMap Int [MName]
-      name key added s m =  key map grouped s (mname key m) m
-
-fn :: name key has (KeyMap Int [MName]) MName => Bool
-      name key has s m =  list contains (key map group s (mname key m)) m
-
 fn :: mode flow (MFn => [Int]) (KeyMap Int [(MName, Int)]) (KeyMap Int [MName]) ModeFlow FnNodes => ModeFlow
       mode flow rooms firsts byvalue acc fnn =
         f = fnn_code fnn
         vf = var facts f
         nd, start = nodes begun acc fnn vf
-        seeds = (name key has byvalue (mfn_name f)) ->
+        seeds = (name among byvalue (mfn_name f)) ->
           | True => int range (nd_first nd) ((nd_first nd) + (vf_count vf)) []
           | False => (rooms f) map (i => wanted node vf nd i)
         (m sites (mfn_body f) (b => [b])) fold (fl b => site flow firsts vf nd fl b) (start with flow_seeds = seeds :: (flow_seeds start))
@@ -1836,7 +1830,7 @@ fn :: parts given CountEnv Borne [MPlace] JoinsApart ToldBody => MBody JoinsApar
         table = read table (ce_facts env) (with places lets)
         owners = run fold (acc l => holders noted env table acc l) (bn_owners bn)
         lasts = (with places lets) fold (acc il => last noted env acc il) MapEmpty
-        ga = (value order table lets) fold (acc xr => value point env bn owners lasts tb acc xr) (GivenAt MapEmpty MapEmpty)
+        ga = (value order table lets) fold (acc xr => value point env bn table owners lasts tb acc xr) (GivenAt MapEmpty MapEmpty)
         done = (with places lets) fold (acc il => given let table ga (list len above) acc il) (Giving [] (bn_names bn))
         below = Borne (gv_names done) ((with places lets) fold (acc il => part borne env (list len above) acc il) (bn_parts bn)) owners
         code, known = end given env below told (tb_end tb)
@@ -2002,8 +1996,8 @@ fn :: value first (KeyMap Int [(MPlace, [PartRead])]) ([(MPlace, [PartRead])], P
 -- a value still held by the value it lies in, borrowed. A part given up whose parts were read
 -- before gives them up like one given up before their first read: what was read of it is read again
 -- from the place given (`reread under`).
-fn :: value point CountEnv Borne (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [(MPlace, LastRead)]) ToldBody GivenAt (MPlace, [PartRead]) => GivenAt
-      value point env bn owners lasts tb acc (x, rs) =
+fn :: value point CountEnv Borne (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [(MPlace, LastRead)]) ToldBody GivenAt (MPlace, [PartRead]) => GivenAt
+      value point env bn table owners lasts tb acc (x, rs) =
         after = tb_after tb
         made = listed at owners x
         seen = ([x] :: made) fold (inner q => inner :: (last of lasts q)) []
@@ -2013,7 +2007,7 @@ fn :: value point CountEnv Borne (KeyMap Int [(MPlace, [MPlace])]) (KeyMap Int [
         (found at place lasts x) ->
           | Some own and holds own env bn acc x and not (list any ([x] :: made) (q => ahead has (ce_joins env) after q)) and not (read by joins env bn tb x) and gives some held => (lr_gives own) ->
             | False => given at acc x rs reach held
-            | True => outliving point acc x rs start (lr_at own) reach (parts outliving env lasts after rs (lr_at own) held)
+            | True => outliving point acc x rs start (lr_at own) reach (parts outliving env table lasts after rs (lr_at own) held)
           | Some _ => acc
           | Nothing => acc
 
@@ -2067,9 +2061,14 @@ fn :: outliving point GivenAt MPlace [PartRead] Int Int Int (KeyMap Int Bool) =>
         | reach == at and at > start and gives some held => given at g x rs (at - 1) held
         | otherwise => g
 
--- The parts held a place of which is read at statement `at` of the run or later, or after the run.
-fn :: parts outliving CountEnv (KeyMap Int [(MPlace, LastRead)]) Ahead [PartRead] Int (KeyMap Int Bool) => KeyMap Int Bool
-      parts outliving env lasts after rs at held =  (rs filter (r => key map has held (prd_part r) and read from env lasts after at (prd_place r))) fold (m r => key map put m (prd_part r) True) MapEmpty
+-- The parts held of which a place is read at statement `at` of the run or later, or after the run: of the part itself,
+-- or of a part that lies in it.
+fn :: parts outliving CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, LastRead)]) Ahead [PartRead] Int (KeyMap Int Bool) => KeyMap Int Bool
+      parts outliving env table lasts after rs at held =  (rs filter (r => key map has held (prd_part r) and part read from env table lasts after at r)) fold (m r => key map put m (prd_part r) True) MapEmpty
+
+-- Whether a part, or a part of it, is read at statement `at` or later: a part borrows from all it lies in.
+fn :: part read from CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, LastRead)]) Ahead Int PartRead => Bool
+      part read from env table lasts after at r =  (read from env lasts after at (prd_place r)) or (list any (reads at table (prd_place r)) (k => part read from env table lasts after at k))
 
 fn :: read from CountEnv (KeyMap Int [(MPlace, LastRead)]) Ahead Int MPlace => Bool
       read from env lasts after at q =

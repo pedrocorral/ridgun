@@ -14,9 +14,7 @@
 module :: captures
 
 import common.id
-import common.span
 import common.map
-import common.diag
 import common.compose
 import common.graph
 import common.builtins
@@ -51,20 +49,18 @@ fn :: no flow => Flow
       no flow =  Flow [] [] []
 
 -- ── The flows of the program ──
-fn :: program flows FlowKinds [TFn] => Out Flows
+fn :: program flows FlowKinds [TFn] => Flows
       program flows ks fs =
         | changes any ks => flows settled ks (program graph (fk_rows ks) fs) (list len fs)
-        | otherwise => plain (Flows MapEmpty False)
+        | otherwise => Flows MapEmpty False
 
 fn :: changes any FlowKinds => Bool
       changes any ks =  (key map size (fk_mutable ks) 0) > 0
 
-fn :: flows settled FlowKinds CallGraph Int => Out Flows
-      flows settled ks g n =  (components n (k => calls of g k)) ->
-        | Some parts =>
-          by = settle over parts MapEmpty with (k t => flow put ks g k t) by (t nodes => component flow g t nodes)
-          plain (Flows by (list any (key map pairs by) (kf => list any (fw_keeps (second of pair kf)) (x => x == CapturedHere or x == MakesOne))))
-        | Nothing => faults [ice "captures" nowhere "the components of the call graph broke their own rule"] (Flows MapEmpty False)
+fn :: flows settled FlowKinds CallGraph Int => Flows
+      flows settled ks g n =
+        by = settle over (components n (k => calls of g k)) MapEmpty with (k t => flow put ks g k t) by (t nodes => component flow g t nodes)
+        Flows by (list any (key map pairs by) (kf => list any (fw_keeps (second of pair kf)) (x => x == CapturedHere or x == MakesOne)))
 
 fn :: flow kinds Rows Signed => FlowKinds
       flow kinds r sd =  FlowKinds r (mutable types r sd) (kinds held r sd [] (k => False) (t => carrying leaf t))

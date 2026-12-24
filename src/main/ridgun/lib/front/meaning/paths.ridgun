@@ -38,13 +38,17 @@ fn :: part pieces Part => Maybe [String]
 -- which (`Timeout.Timeout` beside a `Timeout Int` of the program).
 fn :: path of [String] Env => Maybe Path
       path of (a:bs) env =  (module named by InProgram (Bare a False) (bs map (x => Bare x False)) env) ->
-        | Some (m, ws) => path left (list drop ([a] :: bs) (list len ws)) (trie for (trie_templates (env_trie env)) (env_scope env) (Some m)) ws
+        | Some (m, ws) => path left (list drop ([a] :: bs) (list len ws)) (names under m env) ws
         | Nothing => path left ([a] :: bs) (env_trie env) []
       path of [] _ =  Nothing
 
+-- The trie a name is read in after the words of module m: the names of m, given operands the scope writes.
+fn :: names under Sym Env => Trie
+      names under m env =  (trie for (trie_templates (env_trie env)) (env_scope env) (Some m)) with trie_inner = trie_inner (env_trie env)
+
 fn :: path left [String] Trie [String] => Maybe Path
       path left (q:[]) t ws =  Some (Path (Lookup t AnyOwner) q ws)
-      path left (y:(q:[])) t ws =  Some (Path (Lookup (t with trie_hidden = MapEmpty) (OwnedBy y q)) q ws)
+      path left (y:(q:[])) t ws =  Some (Path (Lookup (t with trie_sight = ((trie_sight t) with tsg_hidden = MapEmpty)) (OwnedBy y q)) q ws)
       path left _ _ _ =  Nothing
 
 fn :: no dotted path [String] Span => Diag

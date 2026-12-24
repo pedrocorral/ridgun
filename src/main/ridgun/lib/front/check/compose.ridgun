@@ -89,7 +89,7 @@ fn :: check program Rows Signed (KeyMap Int String) [TFn] => Out Facts
         said = (t => type as text (Namer (row name r) (k => "v{k}") (_ => "_")) t)
         holder = (f => naming_fn (naming of r texts f))
         local = (f l => local written texts f l)
-        faults ((diags facts) :: (declaration rules r sd cat name) :: (opaque rules r sd cat name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local (x => source shown texts x) fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (fs fold (acc f => acc :: (function faults r cat (value facts) (naming of r texts f) f)) [])) (value facts)
+        faults ((declaration rules r sd cat name) :: (opaque rules r sd cat name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local (x => source shown texts x) fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (fs fold (acc f => acc :: (function faults r cat facts (naming of r texts f) f)) [])) facts
 
 -- The strict rules (12, `strict program`, its own entry): over the files of the program that no
 -- library brought, how each writes its signatures and its bodies (S); over their functions, the

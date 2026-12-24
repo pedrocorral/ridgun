@@ -287,6 +287,9 @@ fn :: stmts code WasmNames Entries Int OpenBlocks WasmCode [LStmt] => WasmCode
 fn :: stmt code WasmNames Entries Int OpenBlocks WasmCode LStmt => WasmCode
       stmt code wn t room open acc s =  s ->
         | Set k e => code added acc (code joined [expr code wn e, code of ([(op local set)] :: (uleb k))])
+        | SetOr k o a b rest =>
+          tested = code added acc (code joined [misfit code wn o a b, operand code wn a, operand code wn b, code of ([word op code (fit op o), (op local set)] :: (uleb k)), code of [0x04, 0x40]])
+          block closed (stmts code wn t room (opened choice open) tested rest)
         | Store a v => code added acc (store code wn (address code wn a) v)
         | StoreElem el a i v _ => code added acc (elem stored wn (element code wn el a i) el v)
         | StoreLanes _ _ => code added acc (code of [0x00])
@@ -307,6 +310,22 @@ fn :: stmt code WasmNames Entries Int OpenBlocks WasmCode LStmt => WasmCode
         | TailPtr g xs => code added acc (code joined [frame left wn room, pointer call wn g xs 0x13])
         | Trap _ => code added acc (code of [0x00])
         | Fault _ => code added acc (code of [0x00])
+
+-- Whether the result of an operation does not fit 64 bits, 1 or 0, from its operands: WebAssembly has no flag for
+-- it. A sum does not when both operands have the sign its 64 bits have not; a difference when the first has
+-- not the sign of the second nor that of its 64 bits. A product has no high half here either: it is said not to fit when an
+-- operand is out of 32 bits with its sign, which sends some that would fit to the entry, with the same value.
+fn :: misfit code WasmNames FitOp LOperand LOperand => WasmCode
+      misfit code wn o a b =
+        x = operand code wn a
+        y = operand code wn b
+        made = code joined [x, y, code of [word op code (fit op o)]]
+        signs = [word op code BitXor, word op code BitAnd, (op i64 const), 0, cond op code IsLt]
+        wide = [(op i64 const)] :: (sleb (word bit 31)) :: [word op code Add, (op i64 const), 32, word op code ShiftRight]
+        o ->
+          | SumOf => code joined [x, made, code of [word op code BitXor], y, made, code of signs]
+          | DiffOf => code joined [x, y, code of [word op code BitXor], x, made, code of signs]
+          | ProductOf => code joined [x, code of wide, y, code of wide, code of [word op code BitOr, (op i64 const), 0, cond op code IsNe]]
 
 fn :: block closed WasmCode => WasmCode
       block closed acc =  code added acc (code of [0x0B])

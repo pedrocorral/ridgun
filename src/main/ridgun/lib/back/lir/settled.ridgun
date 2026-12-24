@@ -78,6 +78,12 @@ fn :: arm known Settling LStmt => Maybe [LStmt]
 fn :: stmt settled Settling LStmt => [LStmt] Settling
       stmt settled st s =  s ->
         | Set k e => set settled st k e
+        | SetOr k o a b rest => (fitting now st (fit op o) a b) ->
+          | True => set settled st k (Op (fit op o) a b)
+          | False =>
+            met = slot unknown st k
+            inner, after = stmts settled met rest []
+            ([SetOr k o (operand settled st a) (operand settled st b) inner], after with sg_worth = sg_worth met, sg_open = True)
         | Store a v => ([Store (addr settled st a) (operand settled st v)], st)
         | StoreElem el a i v r =>
           base, index = element settled st el a i
@@ -108,6 +114,10 @@ fn :: stmt settled Settling LStmt => [LStmt] Settling
         | TailPtr g xs => ([TailPtr (slot settled st g) (xs map (x => operand settled st x))], path closed st)
         | Trap _ => ([s], path closed st)
         | Fault _ => ([s], path closed st)
+
+-- Whether what is known of two words says that their operation fits 64 bits on every run.
+fn :: fitting now Settling WordOp LOperand LOperand => Bool
+      fitting now st o a b =  (word extent o (operand worth st a) (operand worth st b)) != Nothing
 
 fn :: path closed Settling => Settling
       path closed st =  st with sg_open = False
@@ -552,7 +562,7 @@ fn :: stmt crossed (KeyMap Int (Int, Int)) SlotCross LStmt => SlotCross
         (l kids s) ->
           | [] => cr with cr_point = p, cr_sets = (stmt sets s) :: (cr_sets cr)
           | parts =>
-            inside = parts fold (acc ss => list crossed spans acc ss) (cr with cr_point = p, cr_sets = [])
+            inside = parts fold (acc ss => list crossed spans acc ss) (cr with cr_point = p, cr_sets = stmt sets s)
             out = (once by (cr_sets inside) (k => k) (k => k)) filter (k => named outside spans p (cr_point inside) k)
             inside with cr_sets = out :: (cr_sets cr), cr_out = key map put (cr_out inside) p out
 
@@ -578,7 +588,8 @@ type Outside = ot_now: KeyMap Int Int, ot_set: [(Int, Int)], ot_out: [Int]
 -- The statements without the sets whose value nothing needs: a value is needed when a statement that does
 -- something reads it, or when a value that is needed is made of it. So a value that only makes itself
 -- again is not, nor one whose slot is set again before it is read. A choice left with nothing in either
--- arm goes too.
+-- arm goes too. A `SetOr` stays, and with it what runs when its result does not fit: every way to the end of that sets its
+-- slot, read after or not.
 fn :: needless dropped Int [LStmt] => [LStmt]
       needless dropped n ss =
         named = values named (ValueWalk 0 (slots crossing n ss) MapEmpty 0 MapEmpty [] [] []) ss
@@ -604,6 +615,11 @@ fn :: value named ValueWalk LStmt => ValueWalk
           out = outside of nm
           first = values named ((values asked nm s) with vw_set = []) yes
           insides joined out (values named (first with vw_now = ot_now out) no)
+        | SetOr k _ _ _ rest =>
+          out = outside of nm
+          made = value numbered ((values asked nm s) with vw_set = []) k []
+          after = insides joined out (values named made rest)
+          after with vw_asked = (values held (vw_now after) [k]) :: (vw_asked after)
         | Repeat _ ss =>
           out = outside of nm
           begun = joins made out nm
@@ -681,6 +697,9 @@ fn :: set kept ([LStmt], [Bool]) LStmt => [LStmt] [Bool]
         | Repeat l ss =>
           inner, left = sets kept ss wanted
           ([Repeat l inner] :: back, left)
+        | SetOr k o a b rest =>
+          inner, left = sets kept rest wanted
+          ([SetOr k o a b inner] :: back, left)
         | If c yes no =>
           first, mid = sets kept yes wanted
           second, left = sets kept no mid

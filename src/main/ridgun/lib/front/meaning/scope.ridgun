@@ -57,11 +57,10 @@ fn :: scopes of [Loaded] Rows => Out (KeyMap Int Scope)
         k0 = Known (imports by place files) (numbers by path files) (file modules r) (brought by module r) MapEmpty MapEmpty
         offers = offers of r k0
         k1 = k0 with known_offers = value offers
-        outlooks = outlooks of k1
-        k = k1 with known_outlooks = value outlooks
+        k = k1 with known_outlooks = outlooks of k1
         made = (sections in order r) map (sec => section scope r k sec)
         scopes = made fold (acc o => put acc (value o)) MapEmpty
-        faults ((diags offers) :: (diags outlooks) :: (made fold (acc o => acc :: (diags o)) []) :: (names led by modules r scopes 0 [])) scopes
+        faults ((diags offers) :: (made fold (acc o => acc :: (diags o)) []) :: (names led by modules r scopes 0 [])) scopes
 
 fn :: put (KeyMap Int Scope) (Int, Scope) => KeyMap Int Scope
       put acc (n, s) =  key map put acc n s
@@ -154,12 +153,10 @@ fn :: no offer Offered => Diag
 -- largest kept and the others put in it (`outlook union`); the modules of one cycle of exports
 -- share one. The components of the graph come with those they reach first (common/graph), so the
 -- outlook of every module a component offers outside it is made before it.
-fn :: outlooks of Known => Out (KeyMap Int Outlook)
+fn :: outlooks of Known => KeyMap Int Outlook
       outlooks of k =
         nb = (key map pairs (known_offers k)) fold (acc p => number offers acc p) (Numbered MapEmpty MapEmpty 0)
-        (components (numbered_count nb) (i => node edges k nb i)) ->
-          | Some parts => faults [] (parts fold (acc part => outlook component k nb acc part) MapEmpty)
-          | Nothing => faults [ice "scope" (Span (File 0) 0 0) "the walk of the graph of exports broke its own rule (common/graph)"] MapEmpty
+        (components (numbered_count nb) (i => node edges k nb i)) fold (acc part => outlook component k nb acc part) MapEmpty
 
 fn :: number offers Numbered (Int, [Sym]) => Numbered
       number offers acc (m, to) =  to fold (a s => number module a (sym number s)) (number module acc m)
@@ -401,7 +398,7 @@ fn :: section trie Templates (KeyMap Int [SharedName]) Scope => Trie
       section trie t shared s =
         seen = flat ((key map pairs (scope_tiers s)) map (mt => ranked names shared mt))
         near = seen fold (acc x => nearest put acc x) MapEmpty
-        (trie for t s Nothing) with trie_hidden = seen fold (acc x => farther put acc near x) MapEmpty
+        seen alike t (TrieSight (scope_seen s) (scope_count s) (seen fold (acc x => farther put acc near x) MapEmpty))
 
 -- The symbols of a group a nearer tier of the scope hides: a body sees a name in the first tier that
 -- has it (ADR-0031 rule 1), whatever template each tier gives it. A module that declares its own
@@ -436,10 +433,10 @@ fn :: farther put (KeyMap Int Bool) (KeyMap Int Int) RankedName => KeyMap Int Bo
 -- the first tier that has it (`declarations of`) is the whole rule there; a section reads the names
 -- of a body through `section trie`.
 fn :: trie for Templates Scope (Maybe Sym) => Trie
-      trie for t s Nothing =  Trie t (scope_seen s) (scope_count s) MapEmpty
+      trie for t s Nothing =  seen alike t (TrieSight (scope_seen s) (scope_count s) MapEmpty)
       trie for t s (Some (Sym m)) =  (key map find (scope_reach s) m) ->
-        | Some o => Trie t (outlook_seen o) (outlook_count o) MapEmpty
-        | Nothing => Trie t (key map put MapEmpty m True) 1 MapEmpty
+        | Some o => seen alike t (TrieSight (outlook_seen o) (outlook_count o) MapEmpty)
+        | Nothing => seen alike t (TrieSight (key map put MapEmpty m True) 1 MapEmpty)
 
 -- The row a local alias stands for (FR-COMP-012 point 2), in the scope of its section: the type its
 -- words name, or that type's constructor of the type's name. Nothing when there is none.
@@ -612,7 +609,7 @@ fn :: shared kind [Placed] => Bool
 fn :: program trie Templates Rows => Trie
       program trie t r =
         seen = (key map pairs (rows_decls r)) fold (acc kd => module seen acc kd) MapEmpty
-        Trie t seen (list len (key map pairs seen)) MapEmpty
+        seen alike t (TrieSight seen (list len (key map pairs seen)) MapEmpty)
 
 fn :: module seen (KeyMap Int Bool) (Int, Decl) => KeyMap Int Bool
       module seen acc (k, d) =

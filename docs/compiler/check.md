@@ -349,37 +349,37 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | type `CallGraph` | 35 | What the marks read of the program: the functions by their place in the graph, the place of each by its symbol, and the rows. |
 | `no marks` | 37 | The marks of a function that does nothing: no act and no wait. |
 | `program facts` | 41 | The marks of every function of the program, found component by component over the call graph. |
-| `program graph` | 48 | — |
-| `step waits` | 54 | For each node of f that makes an agent, whether its step may wait: the marks of the nodes of the step joined, by the rule of `node marks` (a function it names or calls, a row it calls). |
-| `agent kinds` | 59 | — |
-| `maker sym` | 62 | — |
-| `steps waiting` | 67 | — |
-| `node waits put` | 72 | — |
-| `value marks` | 76 | What a value does where it runs: the marks of its nodes joined. |
-| `places of symbols` | 80 | The place of each function by its symbol. |
-| `place put` | 83 | Gives a function the next free place number and advances the counter. |
-| `first of` | 86 | The first part of a pair. |
-| `calls of` | 91 | The edges of the call graph from the function at place k: the functions of the program it calls, takes as a value, or calls in a closure it makes. |
-| `callee place` | 96 | The place number of the function an expression calls or refers to, if it is a known one. |
-| `component count` | 133 | How many marks are set for the functions of one component, by their places in the call graph: the measure that ends the settling. |
-| `set count` | 136 | The size of the marks of the function at a place. |
-| `set size` | 141 | The number of things a mark set records: one for each of acts and waits. |
-| `bit of` | 144 | 1 for true and 0 for false. |
-| `mark function` | 149 | The facts for the function at place k: what its own body does, joined with what it had. The places of the parameters (`param locals`) are read once, before the walk of the body. Why: read inside the function given to the walk, they were read again at each node, a fold over every arm each time, a square in the arms of a body (FINDINGS E476). |
-| `facts for` | 160 | The marks of a symbol, or no marks when it has none. |
-| `joined` | 165 | Two marks together: acts or waits when either does. |
-| `node marks` | 171 | What one node of a body does by itself. A function value the build does not know (a call of a value, a local that holds a function) may act and may wait: the build proves a function does not wait, it never takes it as given. |
-| `call marks` | 207 | A call: of a function of the program, its marks; of a row of the registry, its columns. |
-| `taken marks` | 215 | A function taken as a value: it may be called where it goes, so its own marks count. |
-| `idle lines` | 223 | A line of a block before its last one, with `-> ()` or without, that gives a value (not `()`): when nothing in it acts, it does nothing at all. |
-| `as dropped` | 226 | The expression whose value a line throws away, if the expression is a sequence that starts with such a line. |
-| `idle line` | 262 | A fault for a line that gives a value that nothing uses and does nothing else, unless it is an error, a unit value, or acts somewhere. |
-| `line said` | 272 | The line as a diagnostic names it: by the name it calls as the program writes it in module k, with its module in front when it is of another (`tools.ping`). |
-| `callee written` | 280 | The name of a callee as written, with its module in front when it is from another module. |
-| `module dotted` | 289 | A name after the name of its module; the module of the registry and of the prelude has none. |
-| `acts here` | 295 | Whether one node acts by itself: a call of what acts, a function that acts given as a value, a function held by a local, a call of a value, a write. |
-| `is function` | 332 | A function the body cannot see: one held by a local, given to it or made by it, may be called where it goes. |
-| `callee acts` | 336 | Whether calling a symbol does something besides computing a value: for a row of the registry when its row says it acts, or it is idempotent; otherwise its marks. |
+| `program graph` | 46 | — |
+| `step waits` | 52 | For each node of f that makes an agent, whether its step may wait: the marks of the nodes of the step joined, by the rule of `node marks` (a function it names or calls, a row it calls). |
+| `agent kinds` | 57 | — |
+| `maker sym` | 60 | — |
+| `steps waiting` | 65 | — |
+| `node waits put` | 70 | — |
+| `value marks` | 74 | What a value does where it runs: the marks of its nodes joined. |
+| `places of symbols` | 78 | The place of each function by its symbol. |
+| `place put` | 81 | Gives a function the next free place number and advances the counter. |
+| `first of` | 84 | The first part of a pair. |
+| `calls of` | 89 | The edges of the call graph from the function at place k: the functions of the program it calls, takes as a value, or calls in a closure it makes. |
+| `callee place` | 94 | The place number of the function an expression calls or refers to, if it is a known one. |
+| `component count` | 131 | How many marks are set for the functions of one component, by their places in the call graph: the measure that ends the settling. |
+| `set count` | 134 | The size of the marks of the function at a place. |
+| `set size` | 139 | The number of things a mark set records: one for each of acts and waits. |
+| `bit of` | 142 | 1 for true and 0 for false. |
+| `mark function` | 147 | The facts for the function at place k: what its own body does, joined with what it had. The places of the parameters (`param locals`) are read once, before the walk of the body. Why: read inside the function given to the walk, they were read again at each node, a fold over every arm each time, a square in the arms of a body (FINDINGS E476). |
+| `facts for` | 158 | The marks of a symbol, or no marks when it has none. |
+| `joined` | 163 | Two marks together: acts or waits when either does. |
+| `node marks` | 169 | What one node of a body does by itself. A function value the build does not know (a call of a value, a local that holds a function) may act and may wait: the build proves a function does not wait, it never takes it as given. |
+| `call marks` | 205 | A call: of a function of the program, its marks; of a row of the registry, its columns. |
+| `taken marks` | 213 | A function taken as a value: it may be called where it goes, so its own marks count. |
+| `idle lines` | 221 | A line of a block before its last one, with `-> ()` or without, that gives a value (not `()`): when nothing in it acts, it does nothing at all. |
+| `as dropped` | 224 | The expression whose value a line throws away, if the expression is a sequence that starts with such a line. |
+| `idle line` | 260 | A fault for a line that gives a value that nothing uses and does nothing else, unless it is an error, a unit value, or acts somewhere. |
+| `line said` | 270 | The line as a diagnostic names it: by the name it calls as the program writes it in module k, with its module in front when it is of another (`tools.ping`). |
+| `callee written` | 278 | The name of a callee as written, with its module in front when it is from another module. |
+| `module dotted` | 287 | A name after the name of its module; the module of the registry and of the prelude has none. |
+| `acts here` | 293 | Whether one node acts by itself: a call of what acts, a function that acts given as a value, a function held by a local, a call of a value, a write. |
+| `is function` | 330 | A function the body cannot see: one held by a local, given to it or made by it, may be called where it goes. |
+| `callee acts` | 334 | Whether calling a symbol does something besides computing a value: for a row of the registry when its row says it acts, or it is idempotent; otherwise its marks. |
 
 ## `lib/front/check/matrix.ridgun` (389 lines)
 
@@ -510,74 +510,74 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `HeldFrom` | 34 | Where a function held by a value may come from. `CapturedHere`: it captured a value of a mutable type. `MakesOne`: it captured none, and a call of it gives one that did. `KeptAside`: read where names are not followed. `FromParam j applied caught`: what parameter j holds, or what a call of it gives when `applied`; `caught` when a function captured it, so that one of a mutable type counts. |
-| type `Flow` | 37 | What a function gives, hands to another thread, and keeps aside. |
-| type `Flows` | 41 | The flow of each function of the program by its symbol, and whether any of them keeps aside a function that captured a value of a mutable type: then one read from there may be it. |
-| type `FlowKinds` | 44 | The rows, the types that hold a `mut` field, and the types that hold a function. |
-| type `FlowEnv` | 48 | What the rules read of one function: the kinds of types, the flows of the program, the function, the sources of each of its locals, and the functions written as an argument, by their node. |
-| `no flow` | 50 | — |
-| `program flows` | 54 | — |
-| `changes any` | 59 | — |
-| `flows settled` | 62 | — |
-| `flow kinds` | 69 | — |
-| `carrying leaf` | 74 | — |
-| `may carry` | 82 | Whether a value of a type may hold a function: one of a type that is a parameter may. |
-| `changes held` | 85 | — |
-| `component flow` | 88 | — |
-| `flow at place` | 91 | — |
-| `settled flow` | 98 | The flow of a function as far as it is known: a function not settled yet, or one the program does not write, has let nothing be seen. |
-| `flow size` | 103 | — |
-| `flow put` | 107 | The flow of the function at place k: what its body does, joined with what it had. |
-| `function flow` | 114 | — |
-| `flow joined` | 119 | — |
-| `sources joined` | 122 | — |
-| `source put` | 125 | — |
-| `sources over` | 130 | — |
-| `flow env` | 136 | What each local may hold: each parameter itself, then what every place that binds a local gives it, until none is new. |
-| `locals size` | 143 | — |
-| `argued put` | 146 | — |
-| `arguments of` | 149 | — |
-| `local flowing` | 155 | — |
-| `held here` | 161 | What a local may hold: one that was given nothing of a function holds none. |
-| `pattern flowing` | 166 | — |
-| `node flowing` | 172 | What a node gives to the locals it binds. A function written as an argument is given what the other arguments hold and what it gave before (`given to`); one written anywhere else, any parameter and what was kept aside. |
-| `arguments flowing` | 184 | — |
-| `argument flowing` | 187 | — |
-| `given to` | 194 | What a function given as argument j may be given in its turn: what the other arguments hold, what a call of them gives, and what was kept aside. |
-| `anything given` | 199 | — |
-| `sources of` | 206 | — |
-| `kind sources` | 214 | A name what it was given; a function what it captured; a call what its function gives; a choice what its arms give; an element and a `mut` field, what was kept aside too; any other node, what its parts hold. |
-| `held as param` | 232 | A value of a type that is a parameter, read where names are not followed, came from a parameter of the function: nothing else has a value of that type. |
-| `holds parameter` | 237 | — |
-| `flow of` | 246 | — |
-| `makes sources` | 250 | A function that gives a function which captured something. |
-| `captured sources` | 256 | What a function written here captured: a local of a mutable type, or what a local holds. |
-| `local captured` | 259 | — |
-| `source caught` | 264 | — |
-| `call sources` | 271 | What a call of the function a node gives may give: nothing when a value of what it gives, or a node that is no function, holds none. |
-| `called sources` | 276 | — |
-| `is from param` | 282 | — |
-| `source applied` | 287 | What is given by a function of this source: one that captured a parameter may give the parameter. |
-| `call given` | 296 | What a call gives: what its function gives, with the arguments in the place of the parameters; a row of the registry, what its arguments hold and what a call of them gives. |
-| `is registry row` | 301 | — |
-| `source given` | 307 | A source of a function called, seen by its caller. |
-| `param held` | 314 | — |
-| `type given` | 326 | The type of an argument, or of what a call of it gives. |
-| `node flow` | 332 | — |
-| `called flow` | 343 | — |
-| `params given` | 352 | What a function of the program sends or keeps of its parameters: what it sends or keeps of its own is of that function, and is said there. |
-| `handed arguments` | 355 | — |
-| `row keeps` | 362 | A row that takes a function calls it with what its other arguments hold, and with what it gave before: kept aside when the function is not written there, where its parameters are given them. |
-| `is unseen function` | 365 | — |
-| `references flow` | 373 | A function of the program given as an argument sends and keeps what it is given there. |
-| `argument flow` | 376 | — |
-| `reference flow` | 381 | — |
-| `given when` | 386 | — |
-| `may change` | 393 | Whether a value of these sources may hold a function that captured a value of a mutable type. |
-| `free locals` | 397 | The locals a tree reads and does not bind, each once. |
-| `local read` | 402 | — |
-| `bound in` | 406 | — |
-| `node binds` | 409 | — |
+| type `HeldFrom` | 32 | Where a function held by a value may come from. `CapturedHere`: it captured a value of a mutable type. `MakesOne`: it captured none, and a call of it gives one that did. `KeptAside`: read where names are not followed. `FromParam j applied caught`: what parameter j holds, or what a call of it gives when `applied`; `caught` when a function captured it, so that one of a mutable type counts. |
+| type `Flow` | 35 | What a function gives, hands to another thread, and keeps aside. |
+| type `Flows` | 39 | The flow of each function of the program by its symbol, and whether any of them keeps aside a function that captured a value of a mutable type: then one read from there may be it. |
+| type `FlowKinds` | 42 | The rows, the types that hold a `mut` field, and the types that hold a function. |
+| type `FlowEnv` | 46 | What the rules read of one function: the kinds of types, the flows of the program, the function, the sources of each of its locals, and the functions written as an argument, by their node. |
+| `no flow` | 48 | — |
+| `program flows` | 52 | — |
+| `changes any` | 57 | — |
+| `flows settled` | 60 | — |
+| `flow kinds` | 65 | — |
+| `carrying leaf` | 70 | — |
+| `may carry` | 78 | Whether a value of a type may hold a function: one of a type that is a parameter may. |
+| `changes held` | 81 | — |
+| `component flow` | 84 | — |
+| `flow at place` | 87 | — |
+| `settled flow` | 94 | The flow of a function as far as it is known: a function not settled yet, or one the program does not write, has let nothing be seen. |
+| `flow size` | 99 | — |
+| `flow put` | 103 | The flow of the function at place k: what its body does, joined with what it had. |
+| `function flow` | 110 | — |
+| `flow joined` | 115 | — |
+| `sources joined` | 118 | — |
+| `source put` | 121 | — |
+| `sources over` | 126 | — |
+| `flow env` | 132 | What each local may hold: each parameter itself, then what every place that binds a local gives it, until none is new. |
+| `locals size` | 139 | — |
+| `argued put` | 142 | — |
+| `arguments of` | 145 | — |
+| `local flowing` | 151 | — |
+| `held here` | 157 | What a local may hold: one that was given nothing of a function holds none. |
+| `pattern flowing` | 162 | — |
+| `node flowing` | 168 | What a node gives to the locals it binds. A function written as an argument is given what the other arguments hold and what it gave before (`given to`); one written anywhere else, any parameter and what was kept aside. |
+| `arguments flowing` | 180 | — |
+| `argument flowing` | 183 | — |
+| `given to` | 190 | What a function given as argument j may be given in its turn: what the other arguments hold, what a call of them gives, and what was kept aside. |
+| `anything given` | 195 | — |
+| `sources of` | 202 | — |
+| `kind sources` | 210 | A name what it was given; a function what it captured; a call what its function gives; a choice what its arms give; an element and a `mut` field, what was kept aside too; any other node, what its parts hold. |
+| `held as param` | 228 | A value of a type that is a parameter, read where names are not followed, came from a parameter of the function: nothing else has a value of that type. |
+| `holds parameter` | 233 | — |
+| `flow of` | 242 | — |
+| `makes sources` | 246 | A function that gives a function which captured something. |
+| `captured sources` | 252 | What a function written here captured: a local of a mutable type, or what a local holds. |
+| `local captured` | 255 | — |
+| `source caught` | 260 | — |
+| `call sources` | 267 | What a call of the function a node gives may give: nothing when a value of what it gives, or a node that is no function, holds none. |
+| `called sources` | 272 | — |
+| `is from param` | 278 | — |
+| `source applied` | 283 | What is given by a function of this source: one that captured a parameter may give the parameter. |
+| `call given` | 292 | What a call gives: what its function gives, with the arguments in the place of the parameters; a row of the registry, what its arguments hold and what a call of them gives. |
+| `is registry row` | 297 | — |
+| `source given` | 303 | A source of a function called, seen by its caller. |
+| `param held` | 310 | — |
+| `type given` | 322 | The type of an argument, or of what a call of it gives. |
+| `node flow` | 328 | — |
+| `called flow` | 339 | — |
+| `params given` | 348 | What a function of the program sends or keeps of its parameters: what it sends or keeps of its own is of that function, and is said there. |
+| `handed arguments` | 351 | — |
+| `row keeps` | 358 | A row that takes a function calls it with what its other arguments hold, and with what it gave before: kept aside when the function is not written there, where its parameters are given them. |
+| `is unseen function` | 361 | — |
+| `references flow` | 369 | A function of the program given as an argument sends and keeps what it is given there. |
+| `argument flow` | 372 | — |
+| `reference flow` | 377 | — |
+| `given when` | 382 | — |
+| `may change` | 389 | Whether a value of these sources may hold a function that captured a value of a mutable type. |
+| `free locals` | 393 | The locals a tree reads and does not bind, each once. |
+| `local read` | 398 | — |
+| `bound in` | 402 | — |
+| `node binds` | 405 | — |
 
 ## `lib/front/check/safety.ridgun` (205 lines)
 
@@ -585,28 +585,28 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 |---|---|---|
 | type `Safety` | 30 | What the rules read: the rows, the signatures, the flows (`captures`), the name of a symbol and the text of a type and of a local. |
 | `thread faults` | 33 | The faults of the rules of mutable values and `idem ::` functions over the functions given, with the flows of every function of the program. |
-| `function safety` | 41 | The faults of one function: its `idem ::` fault, then those of every node of its body. |
-| `env asked` | 47 | — |
-| `node safety` | 52 | The faults one node can have: a `mut` field written wrongly, a call handing a mutable value to another thread, or a parallel block with a branch that takes one or lines that wait in a cycle. |
-| `field written` | 89 | The fault when a field set targets a field that is not `mut`, or one declared in another module. |
-| `owner said` | 96 | The name of the type that declares a field, or `?` when unknown. |
-| `crossing` | 105 | What a call hands to another thread: every argument of a row that crosses, its message of a row that sends one; of a function of the program, what it sends of its parameters. |
-| `sent fault` | 110 | — |
-| `named faults` | 117 | — |
-| `named crossing` | 120 | — |
-| `reference fault` | 125 | — |
-| `param type` | 130 | The type of the parameter a source names, at the use of a function; the error type, of which nothing is said twice, where the type of the function has no such parameter. |
-| `handed fault` | 138 | A value of a mutable type; else one that may hold a function that captured a value of such a type. |
-| `captured said` | 146 | What the message names: the local given; the first local a function written there captured that is of a mutable type or may hold one; else what the call that gives the function is of. |
-| `call said` | 156 | A call as it is written: the words of its declaration, or the word of a form of the language. |
-| `local name` | 161 | The name of a local of a function, as the program writes it. |
-| `branch taken` | 165 | The fault when the value of a line of a parallel block reads a local of a mutable type from outside, or one that may hold a function that captured such a value. |
-| `par cycles` | 175 | A line waits for the lines whose names its value uses; lines that wait for each other in a cycle never start (12 §6, `par conflicts`): said once for each cycle, with the names its lines bind. The lines each line waits for and the names each binds are groups by the number of the line: a number that is no line has none. |
-| `binder lines` | 186 | The line that binds each local, with the names of one more line. |
-| `waited lines` | 190 | The lines whose names the value of a line reads, each once. |
-| `in cycle` | 193 | Whether a group of lines that wait for each other is a cycle: several lines, or one that waits for itself. |
-| `cycle said` | 198 | The diagnostic of one cycle of lines of a parallel block, naming the names those lines bind. |
-| `idem rule` | 204 | The fault when an `idem ::` function takes or gives a value of a mutable type, or gives a function that captured one. |
+| `function safety` | 40 | The faults of one function: its `idem ::` fault, then those of every node of its body. |
+| `env asked` | 46 | — |
+| `node safety` | 51 | The faults one node can have: a `mut` field written wrongly, a call handing a mutable value to another thread, or a parallel block with a branch that takes one or lines that wait in a cycle. |
+| `field written` | 88 | The fault when a field set targets a field that is not `mut`, or one declared in another module. |
+| `owner said` | 95 | The name of the type that declares a field, or `?` when unknown. |
+| `crossing` | 104 | What a call hands to another thread: every argument of a row that crosses, its message of a row that sends one; of a function of the program, what it sends of its parameters. |
+| `sent fault` | 109 | — |
+| `named faults` | 116 | — |
+| `named crossing` | 119 | — |
+| `reference fault` | 124 | — |
+| `param type` | 129 | The type of the parameter a source names, at the use of a function; the error type, of which nothing is said twice, where the type of the function has no such parameter. |
+| `handed fault` | 137 | A value of a mutable type; else one that may hold a function that captured a value of such a type. |
+| `captured said` | 145 | What the message names: the local given; the first local a function written there captured that is of a mutable type or may hold one; else what the call that gives the function is of. |
+| `call said` | 155 | A call as it is written: the words of its declaration, or the word of a form of the language. |
+| `local name` | 160 | The name of a local of a function, as the program writes it. |
+| `branch taken` | 164 | The fault when the value of a line of a parallel block reads a local of a mutable type from outside, or one that may hold a function that captured such a value. |
+| `par cycles` | 174 | A line waits for the lines whose names its value uses; lines that wait for each other in a cycle never start (12 §6, `par conflicts`): said once for each cycle, with the names its lines bind. The lines each line waits for and the names each binds are groups by the number of the line: a number that is no line has none. |
+| `binder lines` | 183 | The line that binds each local, with the names of one more line. |
+| `waited lines` | 187 | The lines whose names the value of a line reads, each once. |
+| `in cycle` | 190 | Whether a group of lines that wait for each other is a cycle: several lines, or one that waits for itself. |
+| `cycle said` | 195 | The diagnostic of one cycle of lines of a parallel block, naming the names those lines bind. |
+| `idem rule` | 201 | The fault when an `idem ::` function takes or gives a value of a mutable type, or gives a function that captured one. |
 
 **Why a step notes what it woke, and lists it later (`Wake`; FR-COMP-047; FINDINGS E757).** The solver chooses a declaration by trying each candidate on a copy of its solution, and leaves the copy. A try binds the unknown it asks about, which wakes every constraint that waits on it. With the constraints put under their nodes at once, each try cost as many steps as constraints waited, and n operators on one variable cost the square of n. A step now notes in constant time that all of an unknown woke; they are put under their nodes when one is taken, from the solution that was kept. The order they run in is the same: by node, then in the order they woke.
 

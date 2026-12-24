@@ -63,6 +63,7 @@ import middle.opt.identities
 import middle.opt.specialising
 import middle.opt.walks
 import middle.opt.alike
+import middle.opt.growing
 import common.target
 import common.builtins
 
@@ -127,6 +128,18 @@ fn :: held there MFn => [String] Int
         done = own function p ms f
         (owned faults p ms done, list len (m sites (mfn_body done) (b => counting b)))
 
+-- The values `copied unread` finds in a function of one record, whose list (part 0) lies at place 1 when `reads`
+-- has read it and is changed by `alters` into place 4, before `after`.
+fn :: unread in (MBody => MBody) (MBody => MBody) MBody => [MPlace]
+      unread in reads alters after =
+        f = MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (reads (alters after)) False []
+        g = MFn (OfSym (Sym 2)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) Counted (Prim (ListGrown AtBack OperandGiven) [Var (InLocal 0), Num 1]) (Ret (Var (InLocal 1)))) False []
+        h = MFn (OfSym (Sym 3)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) Counted (Make (Sym 9) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) False []
+        (copied unread (program of [f, g, h] [] MapEmpty)) map (mv => second of pair mv)
+
+fn :: part taken Int MType Int Change MBody => MBody
+      part taken n t j can rest =  Let (InLocal n) t (PartOf (InCtor (Sym 7) 2 EveryValue) j can (Var (InLocal 0))) rest
+
 fn :: counting MBody => [Int]
       counting b =  b ->
         | Let _ _ (Inc _) _ => [1]
@@ -175,7 +188,9 @@ fn :: copies asked MProgram => MProgram
       copies asked p =  p until stable (q => asked once q) by (q => mp_count q)
 
 fn :: asked once MProgram => MProgram
-      asked once p =  (maybe list (slots found p (rows of names p) (key map of places ((fns of p) map (f => uses in f))) (Slots MapEmpty))) fold (acc s => (int range 0 (mp_count acc) []) fold (q k => sites copied ValueSites q s k) acc) p
+      asked once p =
+        s = slots found p (rows of names p) (key map of places ((fns of p) map (f => uses in f))) (Slots MapEmpty)
+        (int range 0 (mp_count p) []) fold (q k => sites copied ValueSites q s k) p
 
 fn :: prints count String String String Int String => Int
       prints count k src piece n what =
@@ -706,11 +721,11 @@ fn :: main => ()
         applies = MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (TailCall (Through (Var (InLocal 0)) (MSig [IsValue] IsValue)) [Num 1]) False []
         givesitself = MFn (OfSym (Sym 2)) [(InLocal 1, Counted)] Counted (Let (InLocal 2) Counted (Closure (OfSym (Sym 2)) []) (TailCall (Declared (OfSym (Sym 1))) [Var (InLocal 2)])) False []
         around = program of [applies, givesitself] [] MapEmpty
-        e287 = check (((maybe list (call parts around (rows of names around) (values built (rows of names around)))) map (cs => (cs filter (c => cp_cyclic c)) map (c => list len (cp_fns c)))) == [[2]] and ((maybe list (named parts around (rows of names around))) map (cs => cs map (c => list len c))) == [[1, 1]]) "a function that gives its own value to one that applies it: a cycle for what is opened at once (`call parts`), and none by name before the copy is made (`named parts`)"
+        e287 = check ((((call parts around (rows of names around) (values built (rows of names around))) filter (c => cp_cyclic c)) map (c => list len (cp_fns c))) == [2] and ((named parts around (rows of names around)) map (c => list len c)) == [1, 1]) "a function that gives its own value to one that applies it: a cycle for what is opened at once (`call parts`), and none by name before the copy is made (`named parts`)"
         madecopy = copies asked around
         incalls = simplified program madecopy
         incopy = copies asked incalls
-        e288 = check (((mp_count madecopy) - (mp_count around)) == 1 and (mp_count incopy) == (mp_count madecopy) and list any (maybe list (named parts incalls (rows of names incalls))) (cs => list any cs (c => list len c == 2))) "the copy for that value calls it by name: the next round has the cycle, and no copy more is made (`sites copied`)"
+        e288 = check (((mp_count madecopy) - (mp_count around)) == 1 and (mp_count incopy) == (mp_count madecopy) and list any (named parts incalls (rows of names incalls)) (c => list len c == 2)) "the copy for that value calls it by name: the next round has the cycle, and no copy more is made (`sites copied`)"
         handson = MFn (OfSym (Sym 3)) [(InLocal 0, Counted)] Counted (TailCall (Declared (OfSym (Sym 1))) [Var (InLocal 0)]) False []
         handsit = MFn (OfSym (Sym 2)) [] Counted (Let (InLocal 2) Counted (Closure (OfSym (Sym 4)) []) (TailCall (Declared (OfSym (Sym 3))) [Var (InLocal 2)])) False []
         plainone = MFn (OfSym (Sym 4)) [(InLocal 0, Counted)] Counted (Ret (Var (InLocal 0))) False []
@@ -808,7 +823,35 @@ fn :: main => ()
         e265 = lacks "8" unbroken "= list back" "and no item is put on a list of the chain"
         rejoined = "fn :: main => ()\n      main =\n        k = list len (cli args)\n        a = [k] :: [k + 1]\n        b = a :: [k + 2]\n        echo (list len a)\n        echo b\n"
         e266 = prints count "8" rejoined "= list [" 1 "a list of the chain something else reads is written as a list, its items not again in the one after it"
-        fails = e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        borrowed = (x => part taken 1 Counted 0 CannotChange x)
+        owns = (x => part taken 1 Counted 0 MayChange x)
+        upped = (x => Let Unread WordUnit (Inc (Var (InLocal 1))) x)
+        downed = (x => Let Unread WordUnit (Dec (Var (InLocal 0))) x)
+        grows = (how x => Let (InLocal 4) Counted (Prim (ListGrown AtBack how) [Var (InLocal 1), Num 1]) x)
+        gives = (m x => Let (InLocal 4) Counted (Call (Declared (OfSym (Sym m))) [Var (InLocal 1)]) x)
+        ends = Ret (Var (InLocal 4))
+        other = part taken 5 WordInt 1 CannotChange (Let (InLocal 6) Counted (Make (Sym 7) [Var (InLocal 4), Var (InLocal 5)]) (Ret (Var (InLocal 6))))
+        rereads = part taken 5 Counted 0 CannotChange (Let (InLocal 6) Counted (Make (Sym 7) [Var (InLocal 4), Var (InLocal 5)]) (Ret (Var (InLocal 6))))
+        wholly = Let (InLocal 6) Counted (MakeTuple [Var (InLocal 4), Var (InLocal 0)]) (Ret (Var (InLocal 6)))
+        only = [InLocal 1]
+        e310 = check ((unread in borrowed (x => upped (grows OperandGiven x)) other) == only) "a list given a second holder and changed, while the code after reads another part of its record, is copied for nothing (copied unread)"
+        e311 = check ((unread in borrowed (x => grows OperandLent x) other) == only) "a list lent to the entry that changes it is copied there"
+        e312 = check ((unread in borrowed (x => upped (grows OperandGiven x)) rereads) == [] and (unread in borrowed (x => upped (grows OperandGiven x)) wholly) == []) "one read again, as the same part or with its whole record, has to be copied"
+        e313 = check ((unread in borrowed (x => upped (gives 2 x)) other) == only) "a function that gives its parameter to such an entry changes it"
+        e314 = check ((unread in borrowed (x => upped (gives 3 x)) other) == []) "one that keeps its parameter in a value changes nothing, and nothing is copied"
+        e315 = check ((unread in owns (x => downed (grows OperandGiven x)) ends) == [] and (unread in owns (x => grows OperandGiven x) (downed ends)) == only) "a part read with a holder of its own has the only one once its record is let go, and two until then"
+        carried = (x => Join (ExitOf 1) [(InLocal 4, Counted)] other (upped (Jump (ExitOf 1) [Var (InLocal 1)])))
+        growing = (x => Join (ExitOf 1) [(InLocal 7, Counted)] (Let (InLocal 4) Counted (Prim (ListGrown AtBack OperandGiven) [Var (InLocal 7), Num 1]) x) (upped (Jump (ExitOf 1) [Var (InLocal 1)])))
+        e316 = check ((unread in borrowed carried ends) == [] and (unread in borrowed growing other) == only) "a list given to the code of a join is copied when that code changes it, and not when it keeps it"
+        sizedword = (x => part taken 1 WordInt 0 CannotChange x)
+        joinedlent = (x => Join (ExitOf 1) [(InLocal 7, Counted)] (Let (InLocal 4) Counted (Prim (ListGrown AtBack OperandLent) [Var (InLocal 7), Num 1]) x) (Jump (ExitOf 1) [Var (InLocal 1)]))
+        e318 = check ((unread in sizedword (x => upped (grows OperandGiven x)) other) == [] and (unread in borrowed joinedlent other) == []) "a number has one size whoever holds it, and a parameter of a join is lent when no way has a holder to give: neither is copied for nothing"
+        shapes = ["a_list_of_a_record_grows_where_it_lies_in_code_two_ways_lead_to", "a_group_of_a_table_in_a_record_grows_where_it_lies_past_a_choice", "a_list_of_a_record_grows_where_it_lies_when_a_truth_of_it_is_read_after_the_choice", "a_list_of_a_record_given_to_a_function_that_makes_it_longer_grows_where_it_lies", "a_list_of_a_record_grows_where_it_lies_when_a_number_of_a_record_in_it_is_read_after"]
+        e317 = shapes fold (acc c => acc + (lacks "copies" (case text ("lists/" + c)) "copied:" "nothing is copied where it grows")) 0
+        e319 = lacks "8" (case text "lists/a_list_of_a_record_grows_where_it_lies_when_a_number_of_a_record_in_it_is_read_after") "took _ _/lent" "a call whose value is read no more takes it whole, whatever part of it was read before (is alive)"
+        onegone = (x => Let Unread WordUnit (Dec (Var (InLocal 1))) x)
+        e320 = check ((unread in borrowed (x => upped (onegone (grows OperandGiven x))) other) == [] and (unread in borrowed (x => onegone (upped (grows OperandGiven x))) other) == only) "a holder let go before the change is no second one there, and one made after it is"
+        fails = e320 + e319 + e318 + e317 + e316 + e315 + e314 + e313 + e312 + e311 + e310 + e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 

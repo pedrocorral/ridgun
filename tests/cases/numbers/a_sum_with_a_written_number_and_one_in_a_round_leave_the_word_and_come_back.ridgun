@@ -1,0 +1,51 @@
+-- @tests TS-COMP-075
+-- aspect: context, memory, neighbours
+-- case: a number written on either side of `+`, `-` and `*`, one operand twice, a value read again after its sum, and a round whose sum leaves the 63 bits of a word, goes on as blocks and comes back; two million sums past the word leave no block behind
+-- source: FR-COMP-002 AC-6
+-- max-rss-mb: 40
+-- expect-output:
+--   4611686018427387904 4611686018427387904 4611686018427387902 -4611686018427387902 9223372036854775806 9223372036854775806 4611686018427387907 9223372036854775806 0 4611686018427387903
+--   -4611686018427387903 -4611686018427387903 -4611686018427387905 4611686018427387905 -9223372036854775808 -9223372036854775808 -4611686018427387904 -9223372036854775808 0 -4611686018427387904
+--   4611686018427387905 4611686018427387905 4611686018427387903 -4611686018427387903 -9223372036854775808 -9223372036854775808 4611686018427387904 -9223372036854775808 0 4611686018427387904
+--   8 8 6 -6 14 14 -21 14 0 49
+--   -6 -6 -8 8 -14 -14 21 -14 0 49
+--   4611686018427387907
+--   4611686018427387901
+--   0
+--   4611686018429387904
+
+fn :: beside Int => String
+      beside x =
+        small = x < 100 and x > (-100)
+        "{x + 1} {1 + x} {x - 1} {1 - x} {x * 2} {2 * x} {x * (-3)} {x + x} {x - x} {square small x}"
+
+fn :: square Bool Int => Int
+      square True x =  x * x
+      square False x =  x * 1
+
+fn :: up Int Int => Int
+      up s 0 =  s
+      up s n =  up (s + 1) (n - 1)
+
+fn :: down Int Int => Int
+      down s 0 =  s
+      down s n =  down (s - 1) (n - 1)
+
+fn :: doubled Int Int => Int
+      doubled p 0 =  p
+      doubled p n =  doubled (p * 2) (n - 1)
+
+fn :: shown [Int] => ()
+      shown [] =  ()
+      shown (x:rest) =
+        echo (beside x)
+        shown rest
+
+fn :: main => ()
+      main =
+        shown [4611686018427387903, 0 - 4611686018427387904, 4611686018427387904, 7, 0 - 7]
+        high = up 4611686018427387901 6
+        echo high
+        echo (down high 6)
+        echo (doubled 1 64)
+        echo (up 4611686018427387904 2000000)

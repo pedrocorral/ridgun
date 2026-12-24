@@ -360,9 +360,24 @@ fn :: widths checked => Int
         e7 = assert true ((str contains (fn text both 0 (ll function (one entry) Nothing 512 back)) ("= tail call tailcc " + eight)) and (str contains (fn text (call widths (linux x86) [turn, back]) 0 (ll function (one entry) Nothing 512 back)) ("= tail call tailcc " + two))) "a last call of a copy is a tail call in either width"
         e1 + e2 + e3 + e4 + e5 + e6 + e7
 
+-- A sum that may not fit, and the ways out of a choice: the blocks made and the lines they take.
+fn :: fits checked => Int
+      fits checked =
+        written = (ss => fn text (call widths (linux x86) []) 0 (ll function (one entry) Nothing 128 (LFn (fn named 9) 2 3 MapEmpty MapEmpty ss Nothing [] [])))
+        out = LLabel 4
+        sum = written [Block out [SetOr 2 SumOf (FromSlot 0) (FromSlot 1) [Leave out], Return (FromSlot 2)], Return (Imm 1)]
+        e1 = assert true ((str contains sum "@llvm.sadd.with.overflow.i64(i64 %v") and (str contains sum "label %x4, label %j0") and (not (str contains sum "f0:"))) "a sum is the operation of LLVM that says when it does not fit, and goes straight where its way out goes"
+        kept = written [SetOr 2 ProductOf (FromSlot 0) (FromSlot 1) [Set 2 (Plain (Imm 3))], Return (FromSlot 2)]
+        e2 = assert true ((str contains kept "@llvm.smul.with.overflow.i64") and (str contains kept "label %f0, label %j0") and (str contains kept "f0:") and (str contains kept "br label %j0")) "what runs when it does not fit is a block, and both ways go on after it"
+        chosen = written [Block out [If (Cond IsEq (FromSlot 0) (Imm 1)) [Leave out] [], Return (FromSlot 1)], Return (Imm 1)]
+        e3 = assert true ((str contains chosen "label %x4, label %f0") and (not (str contains chosen "t0:")) and (not (str contains chosen "j0:"))) "an arm of a choice that is one jump is no block"
+        ended = written [Return (FromSlot 0)]
+        e4 = assert true (not (str contains ended "d0:")) "no block is written that no path reaches"
+        e1 + e2 + e3 + e4
+
 fn :: main => ()
       main =
-        n = (statements checked) + (module checked) + (variants checked) + (lanes checked) + (crossing checked) + (registers checked) + (widths checked) + (forms checked)
+        n = (fits checked) + (statements checked) + (module checked) + (variants checked) + (lanes checked) + (crossing checked) + (registers checked) + (widths checked) + (forms checked)
         report n
 
 fn :: report Int => ()

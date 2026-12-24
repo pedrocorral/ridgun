@@ -6,6 +6,7 @@ covers: [FR-COMP-047]
 status: automated
 automated_in:
   - tests/runtime/run-growth.sh
+  - tests/runtime/run-lowering-size.sh
   - src/test/ridgun/test common.ridgun
   - src/test/ridgun/test optimiser.ridgun
   - src/test/ridgun/test lowering.ridgun
@@ -28,8 +29,12 @@ function, types that hold one another, functions that apply a value given, rows 
 | a row of functions given functions | run-growth.sh | each function gives the next one lambda around what it was given (`wrapped`), one of two such (`givers`), or what it was given to four callers' values (`handers`): the run up to stage 8 with four times the copies takes under five times the instructions and under five times the peak of memory (FR-COMP-047 AC-8; FINDINGS E772) |
 | how many rounds stage 8 takes | run-growth.sh | the same three rows, a row given one function that each has from a pair another gives back (`handed`), and a row of cycles of three functions, each gone only when the one before is known (`cycles`), a row of functions that lead to cycles that stay (`leads`), one function that names n functions of its cycle (`hub`), and a cycle of n that comes apart one function at a time (`peels`): `ridgunc steps` says no more rounds at four times the size than at the size (FR-COMP-047 points 11 to 13) |
 | what a round of stage 8 walks | `test optimiser` e295 to e307 | the functions that wait and no other; a function written for any value is lost with its last caller and makes no copy; only a whole one is opened; one the roots do not reach is not walked and not kept; a slot gained has the functions that name it asked again |
+| functions of one code | the shape `twins` | a library of n functions of one code, each a root, since a library has no `main`: what is kept of each name is searched and not walked (FINDINGS E803) |
+| what our code costs to who reads it | run-lowering-size.sh, one value added n times | the instructions of `opt` on the code written for LLVM, by the same rule: a sum asks its own mark, so no value stands in a condition for each sum (FINDINGS E804) |
+| the parts of a graph that reach one another | run-common.sh, cycles of n nodes; `test common` | the walk ends with the components whatever the graph, and gives no other answer (FINDINGS E803) |
 | a value read many times in one line on elements | `test lowering` e186, e187; the shape `reads` | what is given in the place of each operand of a loop is one row for each value, and each operand gets its own (FINDINGS E796) |
 | a list in a record is changed where it lies | `test optimiser` e308, e309; run-cases-as-dependency.sh, the four cases of `lists` named after `grows where it lies` | stage 8 lends no list that grows: a truth of the record read after a choice, a function that is given the record and makes its list longer, a group of a table in a record past a choice, code two ways lead to (FR-COMP-047 points 2, 3 and 7; FINDINGS E788, E790, E791, E793) |
+| a value copied where it is changed, and not read again | `test optimiser` e310 to e320; `lists/a_list_of_a_record_grows_where_it_lies_when_a_number_of_a_record_in_it_is_read_after`; run-optimise.sh, the copies of the compiler | the one rule of the forms above, read over the code stage 8 gives (`ridgunc dump --stage copies`): a second holder at the change is said unless the value, its part or its record is read after; none in the four cases; in the compiler no more than the line of the group (FINDINGS E800) |
 | what is read after a list grew | `test optimiser` e294 | a list grown in a way of a function opened there, or in a record in a record, is given back by none of its reads |
 | what a statement carries past its end | `test settled` e22, e23 | a parameter only a repeat names is still carried from round to round; of 50 choices each in the one before, only the slot read after them crosses their ends |
 | the first item of each thing told of a list | `test common` e92 to e94 | `once by` keeps the order, tells apart two things found by one number, and takes a search for each item |
@@ -46,4 +51,4 @@ bound in milliseconds holds one size on one machine.
 ## Not covered
 - The forms of the run on wasm32 and the pure x86-64 target: what copies is decided at stage 8, one for all.
 - The peak of memory but for the rows of functions: the groups of each stage measure it.
-- What `opt`, `llc` and `ld` cost.
+- What `llc` and `ld` cost, and `opt` but for one shape.

@@ -32,10 +32,11 @@ type Callee = CallName String LinkConv | CallValue LOperand
 
 -- What a target gives, each in the frame of the function: a slot given the value of an expression;
 -- a word stored at an address; an element stored; a jump to a label; a jump to a label taken when a
--- comparison is what the truth says; and by its calling rule, the start of a function, a call, a
+-- comparison is what the truth says; a slot given a sum, a difference or a product and a jump to a label taken when
+-- "it fits 64 bits" is what the truth says; and by its calling rule, the start of a function, a call, a
 -- return, a call in the last place; a stop. Each reads every operand before it sets a home, since the
 -- last value a home held may be one of them (back/lir/homes).
-type TargetCode T = tc_set: (Frame Int LExpr => [T]), tc_store: (Frame LAddr LOperand => [T]), tc_store_elem: (Frame MElem LAddr LOperand LOperand => [T]), tc_jump: (Int => [T]), tc_test: (Frame LCond Bool Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T]
+type TargetCode T = tc_set: (Frame Int LExpr => [T]), tc_store: (Frame LAddr LOperand => [T]), tc_store_elem: (Frame MElem LAddr LOperand LOperand => [T]), tc_jump: (Int => [T]), tc_test: (Frame LCond Bool Int => [T]), tc_fit: (Frame Int FitOp LOperand LOperand Bool Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T]
 
 -- The items made so far, the number of the next `If`, and whether a path reaches the end of the items: known
 -- as they are made, so no arm is read again to its last statement at each `If` around it.
@@ -78,6 +79,7 @@ fn :: call site LStmt => [Bool]
         | TailTo _ _ => []
         | TailPtr _ _ => []
         | Set _ _ => []
+        | SetOr _ _ _ _ _ => []
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
@@ -132,6 +134,7 @@ fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected 
         | Block (LLabel l) ss => placed label (stmts selected tc t fr acc ss) (block end label l)
         | Repeat (LLabel l) ss => stmts selected tc t fr (placed label acc (repeat head label l)) ss
         | If c yes no => if selected tc t fr acc c yes no
+        | SetOr k o a b rest => fit selected tc t fr acc k o a b rest
         | Leave (LLabel l) => way closed acc ((tc_jump tc) (block end label l))
         | Again (LLabel l) => way closed acc ((tc_jump tc) (repeat head label l))
         | Return v => way closed acc ((tc_return tc) fr v)
@@ -159,6 +162,15 @@ fn :: if selected (TargetCode T) Entries Frame (Selected T) LCond [LStmt] [LStmt
             second = stmts selected tc t fr (placed label (arm closed tc first (if end label n)) (if other label n)) no
             reached = (sel_open second) or open
             (placed label second (if end label n)) with sel_open = reached
+
+-- A `SetOr`: when its `rest` is one jump, the operation jumps there; else over it, when the result fits.
+fn :: fit selected (TargetCode T) Entries Frame (Selected T) Int FitOp LOperand LOperand [LStmt] => Selected T
+      fit selected tc t fr acc k o a b rest =
+        n = sel_ifs acc
+        inside = acc with sel_ifs = n + 1
+        (jump of rest) ->
+          | Some l => emitted inside ((tc_fit tc) fr k o a b False l)
+          | Nothing => placed label (stmts selected tc t fr (emitted inside ((tc_fit tc) fr k o a b True (if end label n))) rest) (if end label n)
 
 -- Where the statements jump when they are one jump.
 fn :: jump of [LStmt] => Maybe Int

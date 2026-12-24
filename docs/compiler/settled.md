@@ -16,83 +16,84 @@ What the words of a function are worth, for a generator whose code no tool reads
 | `stmts settled` | 61 | Statements by what is known before them, up to the first no path goes on after: nothing reaches what follows it. The arm an `If` surely takes stands in its place, and is walked with what follows it. |
 | `arm known` | 70 | The arm an `If` surely takes, when what its two operands are worth decides it. |
 | `stmt settled` | 78 | A statement with each operand by what it is worth, and what is known after it. What a slot was worth before a `Block`, a `Repeat` or an `If` is what is asked after it; the counts of the sets go on. |
-| `path closed` | 112 | No path reaches the point after this statement. |
-| `slot unknown` | 116 | Slot k set once more, to a value nothing is known of. |
-| `result unknown` | 119 | The slot a call sets, when it sets one, holds a value nothing is known of. |
-| `set settled` | 124 | A slot set: to a value there was, read from the slot or the number it is; else to the operation that is left of its own. A slot set to the value it holds is not set. |
-| `sets now` | 138 | How many times slot k is set so far. |
-| `slot worth` | 141 | Slot k set once more, to a value of this worth. |
-| `held anew` | 147 | A value whose slot was set again, held from here by slot k. |
-| `expr kept` | 152 | The expression made anew, else the one written. |
-| `steady now` | 160 | An operation of a `Repeat` on numbers and slots it does not set gives one word in every round, so it is done before it, into a slot of its own, and its place in the `Repeat` is a copy of that slot. A division stays: it stands after the test of its divisor. |
-| `same each round` | 165 | Whether a value is the same in every round: a number, a name, or held by a slot the `Repeat` does not set. |
-| `divides` | 170 | Whether an operation divides, which stops the machine for a divisor of 0. |
-| `goes out` | 173 | An operation put among those that go out of the `Repeat` around the point. |
-| `went out` | 180 | The operations that went out of a `Repeat`, in their order, where it stands: each goes on out of the `Repeat` around, when that one sets none of its slots, or stays there as one of its statements. |
-| `out again` | 186 | An operation that went out of a `Repeat`, where that one stands: out of the one around too, or a statement of it, which then sets its slot. |
-| `operand worth` | 193 | What an operand is worth here: what its slot was given, while the slot was not set again since; else a value of its own of which nothing is known. |
-| `leaf now` | 202 | The operand that holds a value here: none when its slot was set again. |
-| `operand settled` | 209 | The operand that holds the same value and costs least: a number, the first slot that held it, or itself. |
-| `slot settled` | 215 | An operand read as an address: a slot stays one. |
-| `addr settled` | 221 | An address some bytes past a value: past what that value was made of, when it was a sum with a number. |
-| `is near` | 230 | Whether an instruction can say a number of bytes past an address: 31 bits and a sign, on every machine this pass is for. |
-| `made how` | 233 | How a value was made; a number and a name were made in no way told of. |
-| `element settled` | 240 | The address of an element and its index: an address made of another and an index by the bytes of the element is read as the two, which one instruction adds. |
-| `base and index` | 248 | An address made of two values as a slot and the index of an element, when the second is an index by the bytes of the element. |
-| `index of element` | 254 | The slot whose value times the bytes of an element is q. |
-| `slot now` | 260 | The slot that holds a value here, when one does. |
-| `expr worth` | 266 | What an expression gives: a value there was, or a new one with its extent and how it is made. |
-| `expr settled` | 285 | The expression as it is written, each operand by what it is worth. A word read at an address made of another and an index is an element of eight bytes. |
-| `making left` | 304 | The expression that makes a value so, when what it is made of is held here. |
-| `worked` | 317 | What an operation on two values gives: the number, when both are; a number second, where the two may change places; a difference with a number as a sum. |
-| `turns about` | 327 | Whether an operation gives the same with its operands in the other order. |
-| `new value` | 330 | A new value made by an operation, with its extent. |
-| `by number` | 337 | An operation of a value and a number, by how the value was made: two sums are one; bits put in and taken out again leave the value; so does a shift there and back of a value that has the room; a mask of bits a value has none past changes nothing. A division of a value not below 0 by a power of two is a shift, and what is left of it a mask. |
-| `is count` | 354 | A shift by more than nothing that leaves a word some bits a number of the build can say. |
-| `put in zeros` | 358 | Whether the bits of c lie where x surely has none: below the place it was shifted to. |
-| `has room` | 364 | Whether a value shifted n to the left is still its number: it has n bits to spare. |
-| `not below zero` | 370 | Whether a value is surely 0 or above it. |
-| `mask keeps` | 376 | Whether a mask of the low bits holds every bit a value has. |
-| `worth extent` | 382 | Between which numbers a value lies, when that is known. |
-| `word extent` | 390 | The extent of an operation on 64 bits: of a value nothing is known of, what the operation leaves whatever it was; else what it makes of the ends of the two (`ends worked`). |
-| `scalar of word` | 404 | The operation of the table of scalar operations a word operation is; the shift that copies the sign is none. |
-| `cond settled` | 420 | The comparison an `If` is left to ask, where its operands are held here; else the one it had. |
-| `verdict of` | 431 | What a comparison of two values says; a number goes second, but under `IsBelow`, which has no other way round. |
-| `numbers compared` | 438 | A comparison of two numbers; `IsBelow` as numbers without a sign. |
-| `lowest word` | 450 | The least word: with its bit turned, words in the order they have as numbers without a sign are in the order they have with one. |
-| `turned round` | 453 | The comparison that says the same of its operands in the other order. |
-| `opposite` | 464 | The comparison that holds when c does not; `IsBelow` has none in L. |
-| `equal asked` | 477 | Whether a value is a number, or is not, asked of what the value was made of: of a value shifted or with bits put in, the number those bits leave, and never when it has others there; of a truth, the comparison itself. |
-| `same zeros` | 489 | Whether the bits of n below the place y was shifted to are those of k. |
-| `truth asked` | 495 | Whether a comparison holds (`holds`), or does not, asked where its truth x was compared. |
-| `by ends` | 502 | What the ends of two values say of a comparison, when they say it for every number between them. |
-| `ends compared` | 509 | A comparison of two extents, when it holds for every pair of their numbers, or for none. |
-| `sure of` | 520 | True when a comparison surely holds, False when it surely does not. |
-| `SlotCross` | 532 | Which slots cross the end of a statement that holds others. The statements stand at points, each before those inside it, as a walk of the tree meets them. A slot is named from its first point to its last; one set inside a statement and named only there holds nothing anybody reads after it, nor from one round of a `Repeat` to the next, since every path of L sets a slot before it reads it (the verifier, back/lir/lir); a parameter is set at the entry, point 0. So most slots of a function cross no end, and a slot set under n statements is met again only at the ends it crosses, never at the n. |
-| `slots crossing` | 534 | For each statement that holds others, by its point, the slots set in it that are named outside it too. |
-| `named at point` | 541 | Slot k named at a point past every one before it. |
-| `list crossed` | 546 | The same through a list of statements. |
-| `stmt crossed` | 549 | A statement: a set noted, or the slots of the statements inside that cross its end. |
-| `named outside` | 560 | Whether slot k is named at a point that is not past p and up to q. |
-| `ValueWalk` | 570 | What the walk that names each value set knows: the point it is at and the slots that cross the end of each statement (`slots crossing`); the value each slot holds, by a number of its own; the next number; the values each is made of; those read by a statement that does more than set a slot; the slots set since the statements around the point began that a statement after them may read, each with its value; and the value of each set an expression alone gives, the last first. |
-| `Outside` | 576 | What a statement that holds others needs, once they are walked, of the walk before it: the value each slot holds, the slots set since the statements around it began, and the slots that cross its end. It is taken out before they are walked: the lists of the walk grow at their front, in place, while nobody else has them, and a walk kept whole for after would have each copied at the first value named inside. |
-| `needless dropped` | 582 | The statements without the sets whose value nothing needs: a value is needed when a statement that does something reads it, or when a value that is needed is made of it. So a value that only makes itself again is not, nor one whose slot is set again before it is read. A choice left with nothing in either arm goes too. |
-| `values named` | 589 | The values of the statements of a list, one after the other. |
-| `value named` | 595 | A `Block`, a `Repeat` or an `If` sets a slot on some of the paths through it: after it, and from the start of a `Repeat`, a slot that crosses its end holds a value made of the one before it and of each one set inside. |
-| `value numbered` | 616 | Slot k given a new value, made of others. |
-| `values held` | 622 | The values slots hold; one no statement has set holds what the function was given. |
-| `values asked` | 625 | The values a statement that does something reads, needed whatever follows. |
-| `outside of` | 630 | `Outside`, taken out of the walk before the insides of a statement are walked. |
-| `insides joined` | 634 | The walk after a statement whose insides leave it at their end or by a jump, from the walk of those. |
-| `joins made` | 641 | A new value for each slot that crosses the end of a statement, made of the one it held before it; they alone are the slots set. |
-| `joins fed` | 646 | The state after statements with the values `met` for the slots that cross their end: each made of those set inside too, and what each slot holds from there on. |
-| `join fed` | 651 | The value a slot holds after such statements, made of one more value set inside them. |
-| `only gives` | 657 | Whether an expression does nothing but give its value: an operation on lanes may stop the program. |
-| `values needed` | 662 | The values needed: those asked, and all they are made of, each met once. |
-| `sets kept` | 670 | The statements that stay, by whether each set an expression alone gives is needed, in the order of the walk; and what is left to say of the sets after them. |
-| `set kept` | 675 | One statement of the walk of `sets kept`. |
-| `result kept` | 704 | A statement that only gives a value, kept when the next answer says so. |
-| `choice kept` | 710 | A choice, unless nothing is left in either arm. |
+| `fitting now` | 119 | Whether what is known of two words says that their operation fits 64 bits on every run. |
+| `path closed` | 122 | No path reaches the point after this statement. |
+| `slot unknown` | 126 | Slot k set once more, to a value nothing is known of. |
+| `result unknown` | 129 | The slot a call sets, when it sets one, holds a value nothing is known of. |
+| `set settled` | 134 | A slot set: to a value there was, read from the slot or the number it is; else to the operation that is left of its own. A slot set to the value it holds is not set. |
+| `sets now` | 148 | How many times slot k is set so far. |
+| `slot worth` | 151 | Slot k set once more, to a value of this worth. |
+| `held anew` | 157 | A value whose slot was set again, held from here by slot k. |
+| `expr kept` | 162 | The expression made anew, else the one written. |
+| `steady now` | 170 | An operation of a `Repeat` on numbers and slots it does not set gives one word in every round, so it is done before it, into a slot of its own, and its place in the `Repeat` is a copy of that slot. A division stays: it stands after the test of its divisor. |
+| `same each round` | 175 | Whether a value is the same in every round: a number, a name, or held by a slot the `Repeat` does not set. |
+| `divides` | 180 | Whether an operation divides, which stops the machine for a divisor of 0. |
+| `goes out` | 183 | An operation put among those that go out of the `Repeat` around the point. |
+| `went out` | 190 | The operations that went out of a `Repeat`, in their order, where it stands: each goes on out of the `Repeat` around, when that one sets none of its slots, or stays there as one of its statements. |
+| `out again` | 196 | An operation that went out of a `Repeat`, where that one stands: out of the one around too, or a statement of it, which then sets its slot. |
+| `operand worth` | 203 | What an operand is worth here: what its slot was given, while the slot was not set again since; else a value of its own of which nothing is known. |
+| `leaf now` | 212 | The operand that holds a value here: none when its slot was set again. |
+| `operand settled` | 219 | The operand that holds the same value and costs least: a number, the first slot that held it, or itself. |
+| `slot settled` | 225 | An operand read as an address: a slot stays one. |
+| `addr settled` | 231 | An address some bytes past a value: past what that value was made of, when it was a sum with a number. |
+| `is near` | 240 | Whether an instruction can say a number of bytes past an address: 31 bits and a sign, on every machine this pass is for. |
+| `made how` | 243 | How a value was made; a number and a name were made in no way told of. |
+| `element settled` | 250 | The address of an element and its index: an address made of another and an index by the bytes of the element is read as the two, which one instruction adds. |
+| `base and index` | 258 | An address made of two values as a slot and the index of an element, when the second is an index by the bytes of the element. |
+| `index of element` | 264 | The slot whose value times the bytes of an element is q. |
+| `slot now` | 270 | The slot that holds a value here, when one does. |
+| `expr worth` | 276 | What an expression gives: a value there was, or a new one with its extent and how it is made. |
+| `expr settled` | 295 | The expression as it is written, each operand by what it is worth. A word read at an address made of another and an index is an element of eight bytes. |
+| `making left` | 314 | The expression that makes a value so, when what it is made of is held here. |
+| `worked` | 327 | What an operation on two values gives: the number, when both are; a number second, where the two may change places; a difference with a number as a sum. |
+| `turns about` | 337 | Whether an operation gives the same with its operands in the other order. |
+| `new value` | 340 | A new value made by an operation, with its extent. |
+| `by number` | 347 | An operation of a value and a number, by how the value was made: two sums are one; bits put in and taken out again leave the value; so does a shift there and back of a value that has the room; a mask of bits a value has none past changes nothing. A division of a value not below 0 by a power of two is a shift, and what is left of it a mask. |
+| `is count` | 364 | A shift by more than nothing that leaves a word some bits a number of the build can say. |
+| `put in zeros` | 368 | Whether the bits of c lie where x surely has none: below the place it was shifted to. |
+| `has room` | 374 | Whether a value shifted n to the left is still its number: it has n bits to spare. |
+| `not below zero` | 380 | Whether a value is surely 0 or above it. |
+| `mask keeps` | 386 | Whether a mask of the low bits holds every bit a value has. |
+| `worth extent` | 392 | Between which numbers a value lies, when that is known. |
+| `word extent` | 400 | The extent of an operation on 64 bits: of a value nothing is known of, what the operation leaves whatever it was; else what it makes of the ends of the two (`ends worked`). |
+| `scalar of word` | 414 | The operation of the table of scalar operations a word operation is; the shift that copies the sign is none. |
+| `cond settled` | 430 | The comparison an `If` is left to ask, where its operands are held here; else the one it had. |
+| `verdict of` | 441 | What a comparison of two values says; a number goes second, but under `IsBelow`, which has no other way round. |
+| `numbers compared` | 448 | A comparison of two numbers; `IsBelow` as numbers without a sign. |
+| `lowest word` | 460 | The least word: with its bit turned, words in the order they have as numbers without a sign are in the order they have with one. |
+| `turned round` | 463 | The comparison that says the same of its operands in the other order. |
+| `opposite` | 474 | The comparison that holds when c does not; `IsBelow` has none in L. |
+| `equal asked` | 487 | Whether a value is a number, or is not, asked of what the value was made of: of a value shifted or with bits put in, the number those bits leave, and never when it has others there; of a truth, the comparison itself. |
+| `same zeros` | 499 | Whether the bits of n below the place y was shifted to are those of k. |
+| `truth asked` | 505 | Whether a comparison holds (`holds`), or does not, asked where its truth x was compared. |
+| `by ends` | 512 | What the ends of two values say of a comparison, when they say it for every number between them. |
+| `ends compared` | 519 | A comparison of two extents, when it holds for every pair of their numbers, or for none. |
+| `sure of` | 530 | True when a comparison surely holds, False when it surely does not. |
+| `SlotCross` | 542 | Which slots cross the end of a statement that holds others. The statements stand at points, each before those inside it, as a walk of the tree meets them. A slot is named from its first point to its last; one set inside a statement and named only there holds nothing anybody reads after it, nor from one round of a `Repeat` to the next, since every path of L sets a slot before it reads it (the verifier, back/lir/lir); a parameter is set at the entry, point 0. So most slots of a function cross no end, and a slot set under n statements is met again only at the ends it crosses, never at the n. |
+| `slots crossing` | 544 | For each statement that holds others, by its point, the slots set in it that are named outside it too. |
+| `named at point` | 551 | Slot k named at a point past every one before it. |
+| `list crossed` | 556 | The same through a list of statements. |
+| `stmt crossed` | 559 | A statement: a set noted, or the slots of the statements inside that cross its end. |
+| `named outside` | 570 | Whether slot k is named at a point that is not past p and up to q. |
+| `ValueWalk` | 580 | What the walk that names each value set knows: the point it is at and the slots that cross the end of each statement (`slots crossing`); the value each slot holds, by a number of its own; the next number; the values each is made of; those read by a statement that does more than set a slot; the slots set since the statements around the point began that a statement after them may read, each with its value; and the value of each set an expression alone gives, the last first. |
+| `Outside` | 586 | What a statement that holds others needs, once they are walked, of the walk before it: the value each slot holds, the slots set since the statements around it began, and the slots that cross its end. It is taken out before they are walked: the lists of the walk grow at their front, in place, while nobody else has them, and a walk kept whole for after would have each copied at the first value named inside. |
+| `needless dropped` | 593 | The statements without the sets whose value nothing needs: a value is needed when a statement that does something reads it, or when a value that is needed is made of it. So a value that only makes itself again is not, nor one whose slot is set again before it is read. A choice left with nothing in either arm goes too. A `SetOr` stays, and with it what runs when its result does not fit: every way to the end of that sets its slot, read after or not. |
+| `values named` | 600 | The values of the statements of a list, one after the other. |
+| `value named` | 606 | A `Block`, a `Repeat` or an `If` sets a slot on some of the paths through it: after it, and from the start of a `Repeat`, a slot that crosses its end holds a value made of the one before it and of each one set inside. |
+| `value numbered` | 632 | Slot k given a new value, made of others. |
+| `values held` | 638 | The values slots hold; one no statement has set holds what the function was given. |
+| `values asked` | 641 | The values a statement that does something reads, needed whatever follows. |
+| `outside of` | 646 | `Outside`, taken out of the walk before the insides of a statement are walked. |
+| `insides joined` | 650 | The walk after a statement whose insides leave it at their end or by a jump, from the walk of those. |
+| `joins made` | 657 | A new value for each slot that crosses the end of a statement, made of the one it held before it; they alone are the slots set. |
+| `joins fed` | 662 | The state after statements with the values `met` for the slots that cross their end: each made of those set inside too, and what each slot holds from there on. |
+| `join fed` | 667 | The value a slot holds after such statements, made of one more value set inside them. |
+| `only gives` | 673 | Whether an expression does nothing but give its value: an operation on lanes may stop the program. |
+| `values needed` | 678 | The values needed: those asked, and all they are made of, each met once. |
+| `sets kept` | 686 | The statements that stay, by whether each set an expression alone gives is needed, in the order of the walk; and what is left to say of the sets after them. |
+| `set kept` | 691 | One statement of the walk of `sets kept`. |
+| `result kept` | 723 | A statement that only gives a value, kept when the next answer says so. |
+| `choice kept` | 729 | A choice, unless nothing is left in either arm. |
 
 When you change a function, change its row.
 

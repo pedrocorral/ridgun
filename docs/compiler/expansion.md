@@ -8,25 +8,25 @@ The meanings of the rows are written once: an element is a whole number of 2^k b
 | Function or type | Line | What it does |
 |---|---|---|
 | `Taken` | 33 | What an expansion has taken: the slots after the base it uses at most, and the next label. |
-| `scalars expanded` | 259 | A function of L with every `Scalar` written as words. |
-| `walked body` | 266 | — |
-| `walked taken` | 269 | — |
-| `label top` | 273 | The highest label of the statements (0 when there is none). |
-| `label of` | 276 | — |
-| `stmts expanded` | 296 | — |
-| `stmt joined` | 299 | — |
-| `stmt expanded` | 302 | — |
-| `kind bits` | 331 | The bits of an element kind of whole numbers. |
-| `width mask` | 337 | — |
-| `row written` | 341 | `Scalar o n s a b` into slot d, in words: the work in the slots from base, then d. |
-| `used` | 366 | The statements of an expansion that used n slots. |
-| `cut words` | 384 | A word cut to the width of a kind into d: the low bits, extended with zeros or with the sign. |
-| `unsigned bits` | 393 | The bits of the width of x as they lie, into slot u. |
-| `rotated` | 400 | A rotation at width w into slot t: the bits shifted one way, or those shifted out the other way. The slots: t the result, t+1 the bits, t+2 the count, t+3 the count the other way. |
-| `high product` | 409 | The high half of the unsigned product at width w into slot t: below 64 bits the product of the two fits in a word; at 64, from the halves of 32 bits (four products and their carries). |
-| `halves product` | 414 | — |
-| `carryless` | 430 | The product with no carries at the width, one bit of b at a time: each set bit i adds a shifted by i to the low half and the bits that pass the width to the high half. The slots: t the low half, t+1 the high, t+2 and t+3 the bits of a and b, t+4 the bit, t+5 a bit and a shift. |
-| `carry half` | 446 | — |
+| `scalars expanded` | 260 | A function of L with every `Scalar` written as words. |
+| `walked body` | 267 | — |
+| `walked taken` | 270 | — |
+| `label top` | 274 | The highest label of the statements (0 when there is none). |
+| `label of` | 277 | — |
+| `stmts expanded` | 298 | — |
+| `stmt joined` | 301 | — |
+| `stmt expanded` | 304 | — |
+| `kind bits` | 336 | The bits of an element kind of whole numbers. |
+| `width mask` | 342 | — |
+| `row written` | 346 | `Scalar o n s a b` into slot d, in words: the work in the slots from base, then d. |
+| `used` | 371 | The statements of an expansion that used n slots. |
+| `cut words` | 389 | A word cut to the width of a kind into d: the low bits, extended with zeros or with the sign. |
+| `unsigned bits` | 398 | The bits of the width of x as they lie, into slot u. |
+| `rotated` | 405 | A rotation at width w into slot t: the bits shifted one way, or those shifted out the other way. The slots: t the result, t+1 the bits, t+2 the count, t+3 the count the other way. |
+| `high product` | 414 | The high half of the unsigned product at width w into slot t: below 64 bits the product of the two fits in a word; at 64, from the halves of 32 bits (four products and their carries). |
+| `halves product` | 419 | — |
+| `carryless` | 435 | The product with no carries at the width, one bit of b at a time: each set bit i adds a shifted by i to the low half and the bits that pass the width to the high half. The slots: t the low half, t+1 the high, t+2 and t+3 the bits of a and b, t+4 the bit, t+5 a bit and a shift. |
+| `carry half` | 451 | — |
 | `written for` | 37 | A function of L as generator g reads it: its lanes as g holds them (common/target `lanes held`), then the operations on whole numbers of a width as words, when g does not write them itself. |
 | `lanes as held` | 44 | The function with its lanes as the generator holds them: in vectors, or a word slot for each lane. |
 | `element worked` | 50 | Row o of the table of scalar operations on two elements of a kind, into slot d: the one place where a row and a kind, which M says apart, become an operation on whole numbers (`Scalar`), one on Reals (`OnReals`), or an internal error. |
@@ -35,28 +35,28 @@ The meanings of the rows are written once: an element is a whole number of 2^k b
 | `lanes expanded` | 80 | — |
 | `lane temps` | 91 | The slots of its own the writing of lanes takes, when the function has lanes: two, then one for each operand of the call of most operands that hands lanes (one, when it gives back lanes and calls none such); a function with none is written as it is. |
 | `operands handed` | 98 | The slots a statement hands lanes in: one for each operand of a call one of whose operands is lanes; one for lanes given back. |
-| `lanes handed` | 118 | How many operands a call has when one of them is a slot of lanes; none otherwise. |
-| `lanes operand` | 123 | Whether an operand is a slot of lanes. |
-| `lanes from block` | 129 | The lanes of slot k read from the block its slot holds, which is then freed. |
-| `lanes into block` | 135 | The lanes of slot k written into a new block, its address in slot d. |
-| `handed blocks` | 141 | The operands of a call, each of lanes given in a block in the slot of its place. |
-| `handed block` | 144 | The operand in place j written into a new block, when it is lanes. |
-| `handed operands` | 149 | The operands of a call, each one of lanes as the slot that holds its block. |
-| `handed operand` | 152 | One operand of a call: the slot that holds its block when it is lanes, else itself. |
-| `result taken` | 158 | What a call gives back into slot r, when r holds lanes: read from the block, which is freed. |
-| `lanes placed` | 163 | — |
-| `lanes stmts` | 166 | — |
-| `lanes stmt` | 169 | — |
-| `lane slot` | 190 | The word slot of lane i of a run of lanes (a slot of lanes keeps its number, which nothing reads after). |
-| `lane at` | 194 | Lane i of an operand: of a slot of lanes its word slot; a word is the same in every lane. |
-| `lane kind` | 201 | — |
-| `lane op words` | 208 | — |
-| `run ended` | 231 | The run ended by an entry that tells what went wrong and never comes back: the path ends there, so what is read after it needs no second reading. |
-| `place checked` | 236 | The check of place x of a look-up below count c: none when the count is past every place the kind of the places holds (a kind without sign of w bits holds places below 2^w). |
-| `picked lane` | 243 | The lane at position p of the groups of a pick: of the first while p is below its lanes, else of the second, its lanes after those of the first. |
-| `width read` | 251 | Lane i of w bits of the bytes of group g, whose lanes are of `from` bits, into slot t (t + 1 its own): within one lane of g, its bits shifted down; over several, each taken at its width and put at its place. |
-| `order cond` | 370 | The comparison of words of an order of the table. |
-| `fitted` | 380 | The work, then its result in slot t cut to the width of the kind into d. |
+| `lanes handed` | 119 | How many operands a call has when one of them is a slot of lanes; none otherwise. |
+| `lanes operand` | 124 | Whether an operand is a slot of lanes. |
+| `lanes from block` | 130 | The lanes of slot k read from the block its slot holds, which is then freed. |
+| `lanes into block` | 136 | The lanes of slot k written into a new block, its address in slot d. |
+| `handed blocks` | 142 | The operands of a call, each of lanes given in a block in the slot of its place. |
+| `handed block` | 145 | The operand in place j written into a new block, when it is lanes. |
+| `handed operands` | 150 | The operands of a call, each one of lanes as the slot that holds its block. |
+| `handed operand` | 153 | One operand of a call: the slot that holds its block when it is lanes, else itself. |
+| `result taken` | 159 | What a call gives back into slot r, when r holds lanes: read from the block, which is freed. |
+| `lanes placed` | 164 | — |
+| `lanes stmts` | 167 | — |
+| `lanes stmt` | 170 | — |
+| `lane slot` | 191 | The word slot of lane i of a run of lanes (a slot of lanes keeps its number, which nothing reads after). |
+| `lane at` | 195 | Lane i of an operand: of a slot of lanes its word slot; a word is the same in every lane. |
+| `lane kind` | 202 | — |
+| `lane op words` | 209 | — |
+| `run ended` | 232 | The run ended by an entry that tells what went wrong and never comes back: the path ends there, so what is read after it needs no second reading. |
+| `place checked` | 237 | The check of place x of a look-up below count c: none when the count is past every place the kind of the places holds (a kind without sign of w bits holds places below 2^w). |
+| `picked lane` | 244 | The lane at position p of the groups of a pick: of the first while p is below its lanes, else of the second, its lanes after those of the first. |
+| `width read` | 252 | Lane i of w bits of the bytes of group g, whose lanes are of `from` bits, into slot t (t + 1 its own): within one lane of g, its bits shifted down; over several, each taken at its width and put at its place. |
+| `order cond` | 375 | The comparison of words of an order of the table. |
+| `fitted` | 385 | The work, then its result in slot t cut to the width of the kind into d. |
 
 ## Lanes written as words (ASSUMPTIONS A186; FINDINGS E501)
 

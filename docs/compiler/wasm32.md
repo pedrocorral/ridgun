@@ -51,14 +51,15 @@ Stage 10 for wasm32 (FR-COMP-026): each function of L becomes one function code 
 | `code added` | 280 | The code of a function so far with that of what comes next. A function is written in order into one list, which grows at its end: code made for a block and then put into the block around it would be copied once for each block it stands in, and a match of n clauses puts n blocks one in another. |
 | `stmts code` | 284 | The statements of a list in order, inside the open blocks given. |
 | `stmt code` | 287 | The labels of L are numbers from 0; an arm of an `If` is -1, which no label is. |
-| `block closed` | 311 | The code so far with the end of a block. |
-| `elem stored` | 314 | — |
-| `store code` | 317 | A word written to memory. |
-| `function code` | 323 | The body of a function: its slots after its parameters as i64 locals, its statements, and a stop at its end, which no path reaches (every path of L ends with a return, a call in the last place or a stop). |
-| `function lost` | 334 | A function that could not be written, with all it reaches and the module does not have. |
-| `wasm locals` | 337 | The declaration of the locals after the parameters: one run of i64. |
-| `start function` | 343 | The start the runtime calls (C, no operand): it calls `main` and gives its word. |
-| `body in hex` | 353 | A function: its symbol, then its body, each byte as two hex digits; one that could not be written, by what it lacks. |
+| `misfit code` | 318 | Whether the result of an operation does not fit 64 bits, 1 or 0, from its operands: WebAssembly has no flag for it. A sum does not when both operands have the sign its 64 bits have not; a difference when the first has not the sign of the second nor that of its 64 bits. A product has no high half here either: it is said not to fit when an operand is out of 32 bits with its sign, which sends some that would fit to the entry, with the same value. |
+| `block closed` | 330 | The code so far with the end of a block. |
+| `elem stored` | 333 | — |
+| `store code` | 336 | A word written to memory. |
+| `function code` | 342 | The body of a function: its slots after its parameters as i64 locals, its statements, and a stop at its end, which no path reaches (every path of L ends with a return, a call in the last place or a stop). |
+| `function lost` | 353 | A function that could not be written, with all it reaches and the module does not have. |
+| `wasm locals` | 356 | The declaration of the locals after the parameters: one run of i64. |
+| `start function` | 362 | The start the runtime calls (C, no operand): it calls `main` and gives its word. |
+| `body in hex` | 372 | A function: its symbol, then its body, each byte as two hex digits; one that could not be written, by what it lacks. |
 
 When you change a function, change its row.
 

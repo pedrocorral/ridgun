@@ -21,8 +21,8 @@ import front.read.surface
 import front.read.lexer
 import front.read.cursor
 
--- What a rule finds: a place that breaks it, or a fault of the lint itself (an internal error).
-type Finding = Broken Span String | Lost Span String
+-- What a rule finds: a place that breaks it.
+type Finding = Broken Span String
 
 -- A folder of the line (02): its words, the folders it may import (itself among them), and whether
 -- its code may act on the world (01 S2).
@@ -69,7 +69,6 @@ fn :: as diags String [Finding] [Diag] => [Diag]
 
 fn :: as diag String Finding => Diag
       as diag name (Broken at msg) =  breaks at name at msg
-      as diag name (Lost at msg) =  ice ("lint " + name) at msg
 
 -- ── The line of the folders ─────────────────────────────────
 
@@ -172,9 +171,7 @@ fn :: no cycle [(Maybe [String], SFile)] => [Finding]
         files = [(place, t)] :: rest
         m = modules of files (Modules (Paths Nothing MapEmpty) MapEmpty 0)
         edges = edges of files (mods_names m) 0 MapEmpty
-        (components (mods_count m) (i => targets (imports at edges i) [])) ->
-          | Some parts => cycles of parts m edges []
-          | Nothing => [Lost (whole file t) "the walk of the graph of imports broke its own rule (common/graph)"]
+        cycles of (components (mods_count m) (i => targets (imports at edges i) [])) m edges []
 
 fn :: paths put Paths [String] Int => Paths
       paths put (Paths _ below) [] n =  Paths (Some n) below

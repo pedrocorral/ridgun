@@ -106,7 +106,12 @@ fn :: main => ()
         -- one register, taken by slot 1, read most, while the others live: number 1 is then a word of the frame, and the register is the last number
         moved = homed [RegFile ForWord [7] [] [0, 1, 2]] (small fn 1 4 [add 1 s0 (Imm 1), add 2 s1 s1, add 3 s1 s1, add 3 s1 s2, add 3 s1 s0, Return s3])
         e16 = check (lfn_homes moved == [InFrame 0, InFrame 1, InFrame 2, InReg ForWord 7]) "a slot in a register is numbered after the words of the frame, and leaves its old number to one of them"
-        report (e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
+        -- a sum that may not fit: what runs then reads s0, and s1 no more
+        fits = homed (few) (small fn 2 3 [SetOr 2 SumOf s0 s1 [CallRt 3 [s0] (Some 2)], Return s2])
+        e17 = check ((home of 2 fits) != (home of 0 fits) and housing faults (few) fits == []) "a sum is not made in the register of an operand the way out of it reads again"
+        gone = homed (few) (small fn 2 3 [Block (LLabel 1) [SetOr 2 SumOf s0 s1 [Leave (LLabel 1)], Return s2], Return (Imm 1)])
+        e18 = check ((home of 2 gone) == (home of 0 gone) or (home of 2 gone) == (home of 1 gone)) "one nothing reads after it gives its register to the sum"
+        report (e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
 
 -- The moves of a slot into another left in a function.
 fn :: moves left LFn => Int

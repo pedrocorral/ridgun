@@ -33,9 +33,8 @@ type Safety = sf_rows: Rows, sf_signed: Signed, sf_flows: Flows, sf_name: (Sym =
 fn :: thread faults Rows Signed [TFn] (Sym => String) (Type => String) (TFn Local => String) [TFn] => [Diag]
       thread faults r sd all name said local fs =
         ks = flow kinds r sd
-        flows = program flows ks all
-        sf = Safety r sd (value flows) name said local
-        (diags flows) :: (fs fold (acc f => acc :: (function safety sf ks f)) [])
+        sf = Safety r sd (program flows ks all) name said local
+        fs fold (acc f => acc :: (function safety sf ks f)) []
 
 -- In a program with no mutable type no local is followed: there is nothing to hold.
 fn :: function safety Safety FlowKinds TFn => [Diag]
@@ -178,9 +177,7 @@ fn :: par cycles Safety FlowEnv String TExpr [TBind] => [Diag]
         waiting = key map of places (binds map (b => waited lines bound b))
         binders = key map of places (binds map (b => pat binds (tbind_pat b)))
         waits = (k => key map group waiting k)
-        (components (list len binds) waits) ->
-          | Some parts => (parts filter (p => in cycle waits p)) map (p => cycle said sf env holder e binders p)
-          | Nothing => [ice "safety" (tx_at e) "the components of the lines of a `||` broke their own rule"]
+        ((components (list len binds) waits) filter (p => in cycle waits p)) map (p => cycle said sf env holder e binders p)
 
 -- The line that binds each local, with the names of one more line.
 fn :: binder lines (KeyMap Int Int) (Int, TBind) => KeyMap Int Int

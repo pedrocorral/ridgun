@@ -457,18 +457,42 @@ fn :: changes places Frame Int WordOp LOperand LOperand => Bool
         first = held number a != Nothing or (lies in fr b == LiesWord d and lies in fr a != LiesWord d)
         first and held number b == Nothing and o != Sub
 
--- In the word of the frame the slot is, when it is the first operand and the other needs no load; as a
--- sum of two registers or of one and a number, when neither is d; else in d, or in rax when the second
--- operand lies in d and would be written over.
+-- A sum, a difference or a product into slot k, then the jump on the overflow flag (condition 0, its opposite 1), which
+-- the operation of the machine sets and no move changes; so the operation is never an address (`lea`), which sets none.
+fn :: fit code Frame Int FitOp LOperand LOperand Bool Int => [X86Ins]
+      fit code fr k o a b truth l =
+        d = made in fr k
+        x, y = operands turned fr d (fit op o) a b
+        made = (o) ->
+          | SumOf => alu flagged fr k d 0 x y
+          | DiffOf => alu flagged fr k d 5 x y
+          | ProductOf => product set fr k d x y
+        made :: [JumpCond (condition said 1 truth) l]
+
+-- The two operands in the order an operation takes them best (`changes places`).
+fn :: operands turned Frame Int WordOp LOperand LOperand => LOperand LOperand
+      operands turned fr d o a b =
+        | changes places fr d o a b => (b, a)
+        | otherwise => (a, b)
+
+-- A sum of two registers or of one and a number is an address, when neither lies in d; any other, and every other
+-- operation, by the operation itself (`alu flagged`).
 fn :: alu set Frame Int Int Int LOperand LOperand => [X86Ins]
       alu set fr k d n a b =
+        (lies in fr a, lies in fr b, held number b) ->
+          | (LiesWord r, _, Some v) and r != d and n == 0 => [LeaFrom d (AtWord r v)] :: (home given fr k d)
+          | (LiesWord r, _, Some v) and r != d and n == 5 and is held sized (0 - v) => [LeaFrom d (AtWord r (0 - v))] :: (home given fr k d)
+          | (LiesWord r, LiesWord q, _) and r != d and q != d and n == 0 => [LeaFrom d (AtPlace r q 0 0)] :: (home given fr k d)
+          | otherwise => alu flagged fr k d n a b
+
+-- In the word of the frame the slot is, when it is the first operand and the other needs no load; else in d, or in rax
+-- when the second operand lies in d and would be written over. The last instruction that sets a flag is the operation.
+fn :: alu flagged Frame Int Int Int LOperand LOperand => [X86Ins]
+      alu flagged fr k d n a b =
         w = working register fr d a b
         (home at fr k, lies in fr a, lies in fr b, held number b) ->
           | (Some (InFrame j), LiesFrame i, _, Some v) and i == j => [AluImm n (frame word j) v]
           | (Some (InFrame j), LiesFrame i, LiesWord r, _) and i == j => [AluInto n (frame word j) r]
-          | (_, LiesWord r, _, Some v) and r != d and n == 0 => [LeaFrom d (AtWord r v)] :: (home given fr k d)
-          | (_, LiesWord r, _, Some v) and r != d and n == 5 and is held sized (0 - v) => [LeaFrom d (AtWord r (0 - v))] :: (home given fr k d)
-          | (_, LiesWord r, LiesWord q, _) and r != d and q != d and n == 0 => [LeaFrom d (AtPlace r q 0 0)] :: (home given fr k d)
           | (_, _, _, Some v) => (word into fr w a) :: [AluImm n (InR w) v] :: (home given fr k w)
           | otherwise =>
             before, p = word placed fr (rcx) b
@@ -734,7 +758,7 @@ fn :: jump code Frame Callee [LOperand] => [X86Ins]
         [LeaFrom (rsp) (AtWord (rbp) low)] :: written :: reach :: (kept given back fr) :: saved :: moved :: back :: regs :: [LoadFrom (r11) (AtWord (rbp) (low + 8 * n + 8)), LeaFrom (rsp) (AtWord (rbp) dest), LoadFrom (rbp) (InR (r11)), aim of c]
 
 fn :: native target code => TargetCode X86Ins
-      native target code =  TargetCode (fr k e => set code fr k e) (fr a v => word stored fr a v) (fr el a i v => element stored fr el a i v) (l => [JumpTo l]) (fr c truth l => test code fr c truth l) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap]
+      native target code =  TargetCode (fr k e => set code fr k e) (fr a v => word stored fr a v) (fr el a i v => element stored fr el a i v) (l => [JumpTo l]) (fr c truth l => test code fr c truth l) (fr k o a b truth l => fit code fr k o a b truth l) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap]
 
 fn :: word stored Frame LAddr LOperand => [X86Ins]
       word stored fr a v =

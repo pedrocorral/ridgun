@@ -31,6 +31,7 @@ import common.span
 import common.diag
 import common.compose
 import common.packed
+import common.target
 import front.meaning.files
 import back.lir.lir
 import back.gen.asm
@@ -113,7 +114,7 @@ fn :: small powered => String
 
 fn :: stages checked => Int
       stages checked =
-        e1 = shows "10" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "%r42.e = tail call tailcc i64 %q42.e(i64 %v42.e.0, i64 %v42.e.1, i64 %v42.e.2, i64 %v42.e.3, i64 %v42.e.4, i64 %v42.e.5, i64 %v42.e.6, i64 %v42.e.7)" "a call in the last place through a value of seven arguments is tailcc (E341)"
+        e1 = shows "10" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "%r41.e = tail call tailcc i64 %q41.e(i64 %v41.e.0, i64 %v41.e.1, i64 %v41.e.2, i64 %v41.e.3, i64 %v41.e.4, i64 %v41.e.5, i64 %v41.e.6, i64 %v41.e.7)" "a call in the last place through a value of seven arguments is tailcc (E341)"
         e2 = shows "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "    mov r9, [rbp + -136]\n    mov r11, [rbp + -104]\n    lea rsp, [rbp + -8]\n    mov rbp, r11\n    jmp r10" "x86-64 jumps to a value with arguments on the stack (E341, reach of)"
         e3 = clean "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "tail calls through values encoded (E341)"
         e4 = shows "10" (small fielded) "  %r0.0 = load i64, ptr %g0.0, align 8\n" "a word that cannot change is a load with no note (E353)"
@@ -190,6 +191,21 @@ fn :: instructions checked => Int
         e16 = assert true ((ins bytes (RealFrom 8 (AtPlace 7 6 3 0))) == [0xF2, 0x44, 0x0F, 0x10, 0x04, 0xF7] and (ins bytes (RealOp 0x58 2 (InR 8))) == [0xF2, 0x41, 0x0F, 0x58, 0xD0] and (ins bytes (RealCompare 12 (InR 3))) == [0x66, 0x44, 0x0F, 0x2E, 0xE3]) "a Real read, added and compared in the high registers"
         e17 = assert true ((ins bytes (RealOfWord 9 8)) == [0x66, 0x4D, 0x0F, 0x6E, 0xC8] and (ins bytes (WordOfReal 8 9)) == [0x66, 0x4D, 0x0F, 0x7E, 0xC8] and (ins bytes (RealZero 9)) == [0x66, 0x45, 0x0F, 0xEF, 0xC9]) "the bits of a Real moved between the two kinds of registers"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
+
+-- A sum, a difference and a product with their jump on the overflow flag (0F 80 when it did not fit, 0F 81 when it
+-- did): slots 0 and 1 lie in rdi and rsi, slot 2 in rax, slot 3 in a word of the frame.
+fn :: fits checked => Int
+      fits checked =
+        fr = Frame 2 [InReg ForWord 7, InReg ForWord 6, InReg ForWord 0, InFrame 0] 1 [] 0 TailConv False 0
+        s0 = FromSlot 0
+        s1 = FromSlot 1
+        e1 = assert true (fit code fr 2 SumOf s0 s1 False 9 == [LoadFrom 0 (InR 7), Alu 0 0 (InR 6), JumpCond 0 9]) "a sum of two registers is an addition, never an address, which sets no flag"
+        e2 = assert true (fit code fr 0 SumOf s0 (Imm 2) True 9 == [AluImm 0 (InR 7) 2, JumpCond 1 9]) "a number is added in place, and the jump may be on what fits"
+        e3 = assert true (fit code fr 0 DiffOf s1 s0 False 9 == [LoadFrom 0 (InR 6), Alu 5 0 (InR 7), LoadFrom 7 (InR 0), JumpCond 0 9]) "a difference whose second operand lies where it goes is made beside it; the move after it leaves the flag"
+        e4 = assert true (fit code fr 2 ProductOf s0 (Imm 6) False 9 == [IMulImm 0 (InR 7) 6, JumpCond 0 9]) "a product by a number"
+        e5 = assert true (fit code fr 3 SumOf (FromSlot 3) s1 False 9 == [AluInto 0 (frame word 0) 6, JumpCond 0 9]) "a sum in a word of the frame"
+        e6 = assert true (fit code fr 2 SumOf (Imm 4) s0 False 9 == fit code fr 2 SumOf s0 (Imm 4) False 9) "a number written first is taken second"
+        e1 + e2 + e3 + e4 + e5 + e6
 
 fn :: labels checked => Int
       labels checked =
@@ -272,7 +288,7 @@ fn :: file checked => Int
 
 fn :: main => ()
       main =
-        n = (instructions checked) + (labels checked) + (linked checked) + (file checked) + (stages checked) + (reader checked) + (bytes checked)
+        n = (instructions checked) + (fits checked) + (labels checked) + (linked checked) + (file checked) + (stages checked) + (reader checked) + (bytes checked)
         report n
 
 fn :: report Int => ()

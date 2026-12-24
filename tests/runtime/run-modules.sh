@@ -2045,6 +2045,15 @@ printf 'module :: tones\n\nimport kinds\n\nfn :: tone Shade => Int\n      tone (
 printf 'import kinds\nimport tones1\nimport tones2\n\nfn :: main => ()\n      main =  echo (tone (Light 1)) (tone (Dark 2))\n' > main.ridgun
 runs "2 20"
 
+# result, neighbours: the word of a module goes with the name that follows it (ADR-0028 rule 4); an operand is written by
+# the scope: a constructor with no field, one of a local type, a function of no operand, a function in parentheses, and
+# a name the module has too, which is the one of the scope (FR-COMP-012 point 3).
+new an_operand_after_the_word_of_a_module_is_read_by_the_scope
+printf 'module :: boxes\n\ntype Box A = Box A Int\n\nfn :: kept A Int => Box A\n      kept x n =  Box x n\n\nfn :: held (Box A) A => A\n      held (Box x 0) _ =  x\n      held (Box _ _) y =  y\n\nfn :: base => Int\n      base =  900\n' > boxes.ridgun
+printf 'import boxes as bx\n\ntype Built = Busy | Same Int\n\nfn :: said Built => String\n      said Busy =  "busy"\n      said (Same n) =  "same {n}"\n\nfn :: base => Int\n      base =  7\n\nfn :: twice Int => Int\n      twice n =  n * 2\n\nfn :: main => ()\n      main =\n        echo (bx held (bx kept False 1) True) (said (bx held (bx kept Busy 0) Busy))\n        echo (said (bx held (bx kept Busy 1) (Same 3))) (bx held (bx kept 1 1) (twice 21)) (bx held (bx kept 1 1) base)\n' > main.ridgun
+runs "True busy
+same 3 42 7"
+
 # context, errors: a build kept for a program (driver/cache) answers only the same build again. Up to
 # 1.1.68.172 the mode was no part of its key, so a program built once was never judged by `--strict`
 # (FINDINGS E698).

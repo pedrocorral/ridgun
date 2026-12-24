@@ -19,6 +19,9 @@
 #               a function of words alone gets no round; a value kept after a call gets one more
 #               holder before it, and the function called asks at run time where its round knows;
 #               a function reached only through a function value asks too;
+#   context:    the compiler itself: the values an operation changes while a second holder stands and nothing reads
+#               them again (`copied unread`, FINDINGS E800), each copied whole at each turn: at most as many as
+#               the line below says, which may only go down;
 #   neighbours: every case of tests/cases that builds goes through stage 8 with no fault of either
 #               verifier, status 0;
 #   speed, memory: a program of n functions, each a choice over a type of three constructors that
@@ -247,6 +250,13 @@ printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"
 out=$(dumped "$tmp/e.ridgun")
 n=$(printf '%s\n' "$out" | grep -c 'error at')
 if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error' | head -c 400)"; fi
+
+# context: what the compiler copies where it could grow in place.
+timeout 300 "$ridgunc" dump --stage copies src/main/ridgun/ridgunc/main.ridgun > "$tmp/copies.txt" 2>&1; rc=$?
+n=$(grep -c '^copied: ' "$tmp/copies.txt")
+if [ "$rc" -ne 0 ] || [ ! -f src/main/ridgun/ridgunc/main.ridgun ]; then bad "the copies of the compiler were not read (status $rc): $(head -c 300 "$tmp/copies.txt")"
+elif [ "$n" -le 106 ]; then ok "the compiler copies $n values where it changes them and reads them no more, at most 106"
+else bad "the compiler copies $n values where it changes them and reads them no more, over 106:"; grep '^copied: ' "$tmp/copies.txt" | head -40; fi
 
 # neighbours: every case that builds.
 every_case 3000000 8 '^fn ' builds

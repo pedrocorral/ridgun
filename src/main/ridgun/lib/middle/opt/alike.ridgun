@@ -27,14 +27,12 @@ import middle.opt.callgraph
 import middle.opt.loops
 
 -- The program; by the key of a name, the functions left out and the one that stands for each; and by the number
--- of their code, those that may stand for another.
-type OneCode = onc_program: MProgram, onc_stands: KeyMap Int [(MName, MName)], onc_codes: KeyMap Int [Int]
+-- of their code, those that may stand for another; and the roots, which are kept under their own names.
+type OneCode = onc_program: MProgram, onc_stands: KeyMap Int [(MName, MName)], onc_codes: KeyMap Int [Int], onc_roots: KeyMap Int [MName]
 
 -- The program with one function for each code its functions have.
 fn :: one for each code MProgram => MProgram
-      one for each code p =  (named parts p (rows of names p)) ->
-        | Some comps => onc_program (comps fold (acc ks => part coded acc ks) (OneCode p MapEmpty MapEmpty))
-        | Nothing => p
+      one for each code p =  onc_program ((named parts p (rows of names p)) fold (acc ks => part coded acc ks) (OneCode p MapEmpty MapEmpty (names together (mp_roots p))))
 
 -- The functions of one part of the graph of calls, each with what it calls named by those that stand.
 fn :: part coded OneCode [Int] => OneCode
@@ -49,7 +47,7 @@ fn :: function coded OneCode Int MFn Bool => OneCode
         kept = o with onc_program = body replaced p k f
         | not alone or reached by name f or list len (processor variants p (mfn_name f)) > 0 => kept
         | otherwise => ((key map group (onc_codes o) (code number f [mfn_name f])) filter (j => same code p j k f)) ->
-          | (j:_) and not (list contains (mp_roots p) (mfn_name f)) => (maybe list (fn at p j)) fold (acc g => joined to acc k f (mfn_name g)) o
+          | (j:_) and not (name among (onc_roots o) (mfn_name f)) => (maybe list (fn at p j)) fold (acc g => joined to acc k f (mfn_name g)) o
           | (_:_) => kept
           | [] => kept with onc_codes = code noted (onc_codes o) k f
 

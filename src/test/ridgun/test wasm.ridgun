@@ -100,7 +100,11 @@ fn :: code checked => Int
         e8 = assert true (str contains (fault of untyped) "the type of functions of 2 words") "a function whose type the module does not have is said"
         within = coded (no names) 1 1 [Block (LLabel 0) [If (Cond IsEq (FromSlot 0) (Imm 0)) [Leave (LLabel 0)] [If (Cond IsEq (FromSlot 0) (Imm 1)) [Return (Imm 5)] []], Return (Imm 6)], Return (Imm 7)]
         e9 = assert true (within == [0, 0x02, 0x40, 0x20, 0, 0x42, 0, 0x51, 0x04, 0x40, 0x0C, 1, 0x05, 0x20, 0, 0x42, 1, 0x51, 0x04, 0x40, 0x42, 5, 0x0F, 0x05, 0x0B, 0x0B, 0x42, 6, 0x0F, 0x0B, 0x42, 7, 0x0F, 0x00, 0x0B]) "blocks one in another are written in order, each closed after what it holds"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+        added = coded (no names) 2 3 [SetOr 2 SumOf (FromSlot 0) (FromSlot 1) [Return (Imm 1)], Return (FromSlot 2)]
+        -- (a xor (a + b)) and (b xor (a + b)) below 0, the sum into its local, then the choice
+        wants = (l => [0, 0x20, 0, 0x20, 0, 0x20, 1, 0x7C, 0x85, 0x20, 1, 0x20, 0, 0x20, 1, 0x7C, 0x85, 0x83, 0x42, 0, 0x53, 0x20, 0, 0x20, 1, 0x7C, 0x21, l, 0x04, 0x40, 0x42, 1, 0x0F, 0x0B, 0x20, l, 0x0F, 0x00, 0x0B])
+        e10 = assert true (added == (wants 0) or added == (wants 1)) "a sum asks of the signs whether it fits before its local is set, so its local may be that of an operand: {added}"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
 
 -- ── A runtime written by hand ──
 

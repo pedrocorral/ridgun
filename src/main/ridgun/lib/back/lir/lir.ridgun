@@ -163,7 +163,21 @@ type LLabel = LLabel Int
 -- `StoreLanes`: the lanes of a group written at the address, each in the bytes of its kind.
 -- `Fault`: M that stage 9 cannot lay out, said there; the verifier of L gives it as an
 -- internal error of the stage, so no generator is given one.
-type LStmt = Set Int LExpr | Store LAddr LOperand | StoreElem MElem LAddr LOperand LOperand Reach | StoreLanes LAddr LOperand | CallRt Int [LOperand] (Maybe Int) | CallFn LinkName [LOperand] (Maybe Int) | CallPtr LOperand [LOperand] (Maybe Int) | Block LLabel [LStmt] | Repeat LLabel [LStmt] | If LCond [LStmt] [LStmt] | Leave LLabel | Again LLabel | Return LOperand | TailTo LinkName [LOperand] | TailPtr LOperand [LOperand] | Trap Int | Fault String
+-- `SetOr s o a b rest`: the slot is the sum, the difference or the product of the two words as signed numbers of 64 bits,
+-- when it fits 64 bits; when it does not, `rest` runs, which sets the slot or goes elsewhere. One statement,
+-- as every processor makes the fact "it did not fit" with the result (07). What the slot held before is
+-- lost on both ways, so a generator may write the result before it asks: the verifier holds that the slot held nothing.
+type LStmt = Set Int LExpr | SetOr Int FitOp LOperand LOperand [LStmt] | Store LAddr LOperand | StoreElem MElem LAddr LOperand LOperand Reach | StoreLanes LAddr LOperand | CallRt Int [LOperand] (Maybe Int) | CallFn LinkName [LOperand] (Maybe Int) | CallPtr LOperand [LOperand] (Maybe Int) | Block LLabel [LStmt] | Repeat LLabel [LStmt] | If LCond [LStmt] [LStmt] | Leave LLabel | Again LLabel | Return LOperand | TailTo LinkName [LOperand] | TailPtr LOperand [LOperand] | Trap Int | Fault String
+
+-- What a `SetOr` makes of its two words.
+type FitOp = SumOf | DiffOf | ProductOf
+
+-- The operation of 64 bits whose result is that of a `SetOr` when it fits.
+fn :: fit op FitOp => WordOp
+      fit op o =  o ->
+        | SumOf => Add
+        | DiffOf => Sub
+        | ProductOf => Mul
 
 -- Where a slot lies while the function runs (07, the home of a slot): a register of the target, by its
 -- kind and its number there, or a word of the frame.
@@ -233,6 +247,7 @@ fn :: l kids LStmt => [[LStmt]]
         | Repeat _ ss => [ss]
         | If _ yes no => [yes, no]
         | Set _ _ => []
+        | SetOr _ _ _ _ rest => [rest]
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
@@ -255,6 +270,7 @@ fn :: l map lists LStmt ([LStmt] => [LStmt]) => LStmt
         | Repeat l ss => Repeat l (f ss)
         | If c yes no => If c (f yes) (f no)
         | Set _ _ => s
+        | SetOr k o a b rest => SetOr k o a b (f rest)
         | Store _ _ => s
         | StoreElem _ _ _ _ _ => s
         | StoreLanes _ _ => s
@@ -302,6 +318,7 @@ fn :: l sites [LStmt] (LStmt => [A]) => [A]
 fn :: stmt slots LStmt => [Int]
       stmt slots s =  s ->
         | Set k e => [k] :: (expr slots e)
+        | SetOr k _ a b _ => [k] :: (operand slots a) :: (operand slots b)
         | Store a v => (addr slots a) :: (operand slots v)
         | StoreElem _ a i v _ => (addr slots a) :: (operand slots i) :: (operand slots v)
         | StoreLanes a v => (addr slots a) :: (operand slots v)
@@ -381,6 +398,7 @@ fn :: l named (LinkName => LinkName) LFn => LFn
 fn :: stmt named (LinkName => LinkName) LStmt => LStmt
       stmt named to s =  s ->
         | Set n e => Set n (expr named to e)
+        | SetOr k o a b rest => SetOr k o (operand named to a) (operand named to b) (rest map (x => stmt named to x))
         | Store a v => Store (addr named to a) (operand named to v)
         | StoreElem el a i v r => StoreElem el (addr named to a) (operand named to i) (operand named to v) r
         | StoreLanes a v => StoreLanes (addr named to a) (operand named to v)
@@ -442,6 +460,7 @@ fn :: stmt written (Sym => String) (Int => String) LStmt => [TextPart [LStmt]]
         | Repeat l ss => [Spelt "repeat {label word l} (", Inside ss, Spelt ")"]
         | If c yes no => [Spelt "if {cond text name c} (", Inside yes, Spelt ") else (", Inside no, Spelt ")"]
         | Set k e => [Spelt "s{k} = {expr text name e}"]
+        | SetOr k o a b rest => [Spelt "s{k} = {word op text (fit op o)} {operand text name a} {operand text name b}, or (", Inside rest, Spelt ")"]
         | Store a v => [Spelt "{addr text name a} := {operand text name v}"]
         | StoreElem el a i v r => [Spelt "{elem addr text name a i} := {elem text el} {operand text name v}{reach text r}"]
         | StoreLanes a v => [Spelt "{addr text name a} := lanes {operand text name v}"]
@@ -581,7 +600,8 @@ fn :: pool text (Sym => String) PoolItem => String
 -- Every label is bound by one statement of its function; every `Leave` names a `Block`, and every
 -- `Again` a `Repeat`, around it; every slot is below the
 -- size of the frame and is set before it is read on every path; every call of the runtime has the
--- operands its row takes. What a path holds is the set of slots set on it; an `If` goes on with the
+-- operands its row takes; the slot of a `SetOr` held nothing before it, and its `rest` sets the slot on every way to its
+-- end. What a path holds is the set of slots set on it; an `If` goes on with the
 -- slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body
 -- sets when it ends. A path that ends (`Return`, `TailTo`, `TailPtr`, `Trap`, `Leave`, `Again`) holds every slot.
 -- A path keeps the slots it set in their order (`SetPath`), so where paths meet only what they set
@@ -645,6 +665,12 @@ fn :: slots noted LSeen LStmt => KeyMap Int (KeyMap Int Bool)
 fn :: stmt walked LScope LSeen LStmt => LSeen
       stmt walked sc st s =  s ->
         | Set k e => slot given sc (lanes set sc (operands read sc st (expr reads e)) k e) k
+        | SetOr k o a b rest =>
+          read = lanes set sc (operands read sc st [a, b]) k (Op (fit op o) a b)
+          before = way of read
+          given = slot given sc (held before read k) k
+          fits = way of given
+          arms met before fits (rest seen (stmts seen sc (given with ls_path = way_path before) rest) k)
         | Store a v => operands read sc st [addr base a, v]
         | StoreElem _ a i v _ => operands read sc st [addr base a, i, v]
         | StoreLanes a v => lanes form read sc (operands read sc st [addr base a, v]) [v]
@@ -666,6 +692,19 @@ fn :: stmt walked LScope LSeen LStmt => LSeen
         | TailPtr g xs => path ended (operands read sc st ([g] :: xs))
         | Trap _ => path ended st
         | Fault t => path ended (st with ls_faults = [t] :: (ls_faults st))
+
+-- The slot of a `SetOr` that held a value: a way out of its `rest` would leave that value to be read, which the
+-- operation may have written over.
+fn :: held before LSeen Int => LSeen
+      held before st k =
+        | not (ls_ends st) and key map has (sph_set (ls_path st)) k => st with ls_faults = ["s{k} holds a value before an operation that may not fit it"] :: (ls_faults st)
+        | otherwise => st
+
+-- The walk at the end of the `rest` of a `SetOr`, which has set its slot when a path comes here.
+fn :: rest seen LSeen Int => LSeen
+      rest seen st k =
+        | ls_ends st or key map has (sph_set (ls_path st)) k => st
+        | otherwise => st with ls_faults = ["s{k} is set by no statement of what runs when it does not fit"] :: (ls_faults st)
 
 fn :: block seen LScope LSeen Int [LStmt] => LSeen
       block seen sc st l ss =
@@ -808,6 +847,7 @@ fn :: expr reads LExpr => [LOperand]
 fn :: stmt operands LStmt => [LOperand]
       stmt operands s =  s ->
         | Set _ e => expr reads e
+        | SetOr _ _ a b _ => [a, b]
         | Store a v => [addr base a, v]
         | StoreElem _ a i v _ => [addr base a, i, v]
         | StoreLanes a v => [addr base a, v]
@@ -876,6 +916,7 @@ fn :: slots renamed [LStmt] (Int => Int) => [LStmt]
 fn :: stmt renamed LStmt (Int => Int) => LStmt
       stmt renamed s to =  s ->
         | Set k e => Set (to k) (expr renamed e to)
+        | SetOr k o a b rest => SetOr (to k) o (operand renamed a to) (operand renamed b to) (slots renamed rest to)
         | Store a v => Store (addr renamed a to) (operand renamed v to)
         | StoreElem el a i v r => StoreElem el (addr renamed a to) (operand renamed i to) (operand renamed v to) r
         | StoreLanes a v => StoreLanes (addr renamed a to) (operand renamed v to)
@@ -932,6 +973,7 @@ fn :: loop site LStmt => [Bool]
         | Repeat _ body and holds elements body => [True]
         | Repeat _ _ => []
         | Set _ _ => []
+        | SetOr _ _ _ _ _ => []
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
@@ -1009,6 +1051,9 @@ fn :: stmt apart LFn ([LStmt], Taking) LStmt => [LStmt] Taking
             first, mid = stmts apart f met yes
             other, after = stmts apart f mid no
             statement settled f done tk after s (If c first other) (loop facts joined (loop facts joined (tk_facts mid) (tk_facts after)) (loop facts of (lfn_lanes f) tk s))
+          | SetOr k o a b rest =>
+            inner, after = stmts apart f met rest
+            statement settled f done tk after s (SetOr k o a b inner) (loop facts joined (tk_facts after) (loop facts of (lfn_lanes f) tk s))
           | otherwise => (done :: [s], (tk with tk_count = (tk_count tk) + 1) with tk_facts = loop facts joined (tk_facts tk) (loop facts of (lfn_lanes f) tk s))
 
 -- A statement whose insides are done (`tk` the walk before it, `after` the walk after its insides,
@@ -1088,6 +1133,7 @@ fn :: return site LStmt => [Bool]
         | Block _ _ => []
         | Repeat _ _ => []
         | Set _ _ => []
+        | SetOr _ _ _ _ _ => []
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
@@ -1125,6 +1171,7 @@ fn :: stmt sets LStmt => [Int]
         | CallRt _ _ r => result slots r
         | CallFn _ _ r => result slots r
         | CallPtr _ _ r => result slots r
+        | SetOr k _ _ _ _ => [k]
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
@@ -1169,6 +1216,7 @@ fn :: elem site LStmt => [Bool]
         | StoreLanes _ _ => [True]
         | Set _ (LoadElem _ _ _ _) => [True]
         | Set _ _ => []
+        | SetOr _ _ _ _ _ => []
         | Store _ _ => []
         | CallRt _ _ _ => []
         | CallFn _ _ _ => []

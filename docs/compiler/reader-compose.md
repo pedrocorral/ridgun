@@ -431,16 +431,17 @@ A leaf of stage 4, the reader of names: Paths of names (FR-COMP-014 point 1): th
 |---|---|---|---|
 | `part pieces` | 30 | The pieces of a part written with dots; none for a value of N. | 1.1.68.82 |
 | `path of` | 39 | Where a name written with dots is read: the longest run of its first pieces that names a module (ADR-0028 rules 7 and 9; A73), the trie of that module, else of the scope; then its last piece alone, or a type and a constructor of it (FR-COMP-045 point 7; A97). | 1.1.68.82 |
-| `path left` | 45 | The pieces after the module: one, a name; two, a type and its constructor; any other number, none. | 1.1.68.82 |
-| `no dotted path` | 50 | The diagnostic of a name written with dots whose pieces before its last two name no module. | 1.1.68.82 |
-| `lookup callee` | 57 | The declarations a reading ends on, of the kinds asked: by the tiers of the scope; after a type written with a dot, the constructors of that type. | 1.1.68.82 |
-| `module named by` | 64 | The module the words at the front of a segment name, in a reach: the longest run of bare words, none a local, that names one, a module word after a module word its submodule (ADR-0028 rules 1, 3, 7), with those words. | 1.1.68.75: A83; 1.1.68.78: the reach (A90) |
-| `longest module` | 68 | The words that name a module, while one more word still names one. | 1.1.68.75 |
-| `longer module` | 73 | One more bare word, not a local, after the words of a module. | 1.1.68.75 |
-| `module by words` | 79 | A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a submodule of the module the words before named (rule 7), or in the reach of the program any module of it. | 1.1.68.78 |
-| `module unread` | 88 | The diagnostic of ADR-0028 rule 6: the module, that no name of it reads from what follows, and the hint given. | 1.1.68.75 |
-| `module path` | 101 | The path of a name written with the words of its module, at the first of the parts; none for a part with no dot and for a constructor after its type. | |
-| `module path of parts` | 95 | The path of a name written with the words of its module, at the first of the parts; none for a part with no dot and for a constructor after its type. | |
+| `names under` | 46 | The trie a name is read in after the words of module m: the names of m, given operands the scope writes. | 1.1.68.165 |
+| `path left` | 49 | The pieces after the module: one, a name; two, a type and its constructor; any other number, none. | 1.1.68.82 |
+| `no dotted path` | 54 | The diagnostic of a name written with dots whose pieces before its last two name no module. | 1.1.68.82 |
+| `lookup callee` | 61 | The declarations a reading ends on, of the kinds asked: by the tiers of the scope; after a type written with a dot, the constructors of that type. | 1.1.68.82 |
+| `module named by` | 68 | The module the words at the front of a segment name, in a reach: the longest run of bare words, none a local, that names one, a module word after a module word its submodule (ADR-0028 rules 1, 3, 7), with those words. | 1.1.68.75: A83; 1.1.68.78: the reach (A90) |
+| `longest module` | 72 | The words that name a module, while one more word still names one. | 1.1.68.75 |
+| `longer module` | 77 | One more bare word, not a local, after the words of a module. | 1.1.68.75 |
+| `module by words` | 83 | A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a submodule of the module the words before named (rule 7), or in the reach of the program any module of it. | 1.1.68.78 |
+| `module unread` | 92 | The diagnostic of ADR-0028 rule 6: the module, that no name of it reads from what follows, and the hint given. | 1.1.68.75 |
+| `module path` | 105 | The path of a name written with the words of its module, at the first of the parts; none for a part with no dot and for a constructor after its type. | |
+| `module path of parts` | 99 | The path of a name written with the words of its module, at the first of the parts; none for a part with no dot and for a constructor after its type. | |
 
 ## `lib/front/meaning/reached.ridgun` (87 lines)
 

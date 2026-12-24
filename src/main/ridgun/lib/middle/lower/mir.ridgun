@@ -729,6 +729,19 @@ fn :: ahead without Ahead MPlace => Ahead
 fn :: ahead reading (KeyMap Int [(Label, Ahead)]) Ahead [MAtom] => Ahead
       ahead reading joins a xs =  ahead joined joins a (Ahead (xs fold (acc x => atom place added acc x) (places none)) [])
 
+-- What is read around each place of a statement, by what each place reads: at the places before it, and at those
+-- behind it with what is read after the statement. One walk from each end, so a statement of n places costs n: to
+-- gather the others for each place would cost n for each.
+fn :: read around (KeyMap Int [(Label, Ahead)]) Ahead [[MAtom]] => [(Ahead, Ahead)]
+      read around joins later rows =
+        left, _ = rows fold (acc xs => atoms passed joins acc xs) ([], ahead none)
+        right, _ = (list reverse rows) fold (acc xs => atoms passed joins acc xs) ([], later)
+        zipped (list reverse left) right
+
+-- What is read before the atoms of a place noted, then those atoms read.
+fn :: atoms passed (KeyMap Int [(Label, Ahead)]) ([Ahead], Ahead) [MAtom] => [Ahead] Ahead
+      atoms passed joins (row, now) xs =  ([now] :: row, ahead reading joins now xs)
+
 -- Before a choice: what any of its ways reads.
 fn :: ahead joined (KeyMap Int [(Label, Ahead)]) Ahead Ahead => Ahead
       ahead joined joins a b =

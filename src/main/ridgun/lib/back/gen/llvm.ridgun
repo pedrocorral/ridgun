@@ -72,11 +72,12 @@ type LlPart = LlPart Int (MElem, Int) PartOp [LlLane]
 -- into slot k (L's `FrameBlock`).
 type LlIns = LlSet Int LlVal | LlArith Int WordOp LlVal LlVal | LlTest Int CondOp LlVal LlVal | LlLoad Int LlVal Int | LlStore LlVal Int LlVal | LlCall (Maybe Int) LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlLoadElem Int MElem LlVal Int LlVal Reach | LlStoreElem MElem LlVal Int LlVal LlVal Reach | LlScalar Int ScalarOp Int Bool LlVal LlVal | LlReal Int RealRow LlVal LlVal | LlRecord Int | LlFrame Int Int | LlLanes Int [LlPart] | LlStoreLanes LlVal Int Int Int (MElem, Int)
 
--- How a block ends: a jump, a choice by a comparison, a value given back (a word, or lanes), a call
+-- How a block ends: a jump, a choice by a comparison, a choice by whether a sum, a difference or a product fits 64 bits (the slot
+-- it is put in, where it goes when it fits and when it does not), a value given back (a word, or lanes), a call
 -- in the last place (with the lanes the function gives back, when it gives back a group), a stop of
 -- the program, no way on (a block no path reaches), or a statement of L this stage has no form for,
 -- with what it lacks: a fault of the module (`module faults`), never code.
-type LlEnd = LlGo String | LlEither CondOp LlVal LlVal String String | LlGive LlLane | LlTail LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlTrap | LlStop | LlUnwritten String
+type LlEnd = LlGo String | LlEither CondOp LlVal LlVal String String | LlFits Int FitOp LlVal LlVal String String | LlGive LlLane | LlTail LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlTrap | LlStop | LlUnwritten String
 
 type LlBlock = llb_label: String, llb_body: [LlIns], llb_end: LlEnd
 
@@ -108,8 +109,8 @@ type LlWritten = lw_fns: [LlFn], lw_chosen: [String]
 
 -- ── From L ──
 
--- The blocks made so far, and the open one: its label and its instructions.
-type LlMade = lm_label: String, lm_body: [LlIns], lm_blocks: [LlBlock], lm_count: Int
+-- The blocks made so far, and the open one: its label, its instructions, and whether a path reaches it.
+type LlMade = lm_label: String, lm_body: [LlIns], lm_blocks: [LlBlock], lm_count: Int, lm_open: Bool
 
 -- What the statements of a function are read with: the table of entries, the slots of lanes, the
 -- processor whose instructions it may name (a variant, a version of a round and what is made of
@@ -124,7 +125,7 @@ type LlFrom = lx_entries: Entries, lx_lanes: KeyMap Int (MElem, Int), lx_cpu: Ma
 fn :: ll function Entries (Maybe Processor) Int LFn => LlFn
       ll function t c held given =
         f = housed ByLlvm given
-        made = ll stmts (LlFrom t (lfn_lanes f) c (lfn_gives f) held) (LlMade "start" [] [] 0) (lfn_body f)
+        made = ll stmts (LlFrom t (lfn_lanes f) c (lfn_gives f) held) (LlMade "start" [] [] 0 True) (lfn_body f)
         LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) [] (lm_blocks (ll ended made LlStop "end")) (lfn_lanes f) (lfn_gives f) (lfn_kinds f)
 
 -- The widest register a function written for the features fs holds its lanes in (16 R18: a group of
@@ -368,35 +369,77 @@ fn :: ll stmt LlFrom LlMade LStmt => LlMade
         | CallRt e xs r => ll put m (LlCall r CConv (ByName (entry symbol (entry name of lx_entries t e))) (xs map (x => LaneWord (ll val x))) Nothing)
         | CallFn l xs r => ll put m (LlCall r (link conv l) (ByName (symbol of link l)) (xs map (x => ll lane t x)) (result lanes t r))
         | CallPtr g xs r => ll put m (LlCall r (value conv) (ByValue (ll val g)) (xs map (x => ll lane t x)) (result lanes t r))
-        | Block (LLabel l) ss => ll ended (ll stmts t m ss) (LlGo "x{l}") "x{l}"
-        | Repeat (LLabel l) ss => ll stmts t (ll ended m (LlGo "h{l}") "h{l}") ss
-        | If (Cond c a b) yes no => ll chosen t m (LlEither c (ll val a) (ll val b) "t{lm_count m}" "f{lm_count m}") yes no
-        | Leave (LLabel l) => ll dead m (LlGo "x{l}")
-        | Again (LLabel l) => ll dead m (LlGo "h{l}")
+        | Block (LLabel l) ss => ll ended (ll stmts t m ss) (LlGo (left label l)) (left label l)
+        | Repeat (LLabel l) ss => ll stmts t (ll ended m (LlGo (head label l)) (head label l)) ss
+        | If c yes no => ll chosen t m c yes no
+        | SetOr k o a b rest => ll fitted t m (y z => LlFits k o (ll val a) (ll val b) y z) rest
+        | Leave (LLabel l) => ll dead m (LlGo (left label l))
+        | Again (LLabel l) => ll dead m (LlGo (head label l))
         | Return v => ll dead m (LlGive (ll lane t v))
         | TailTo l xs => ll dead m (LlTail (link conv l) (ByName (symbol of link l)) (xs map (x => ll lane t x)) (lx_gives t))
         | TailPtr g xs => ll dead m (LlTail (value conv) (ByValue (ll val g)) (xs map (x => ll lane t x)) (lx_gives t))
         | Trap _ => ll dead m LlTrap
         | Fault _ => ll dead m LlTrap
 
--- The two arms of an `If`, each its block, both going on at the block after them.
-fn :: ll chosen LlFrom LlMade LlEnd [LStmt] [LStmt] => LlMade
-      ll chosen t m test yes no =
+-- The label of LLVM of the end of a `Block`, where a jump to it goes.
+fn :: left label Int => String
+      left label l =  "x{l}"
+
+-- The label of LLVM of the head of a `Repeat`, where a turn begins.
+fn :: head label Int => String
+      head label l =  "h{l}"
+
+-- Where the statements go when they are one jump: no block is made for them.
+fn :: jumped label [LStmt] => Maybe String
+      jumped label ss =  ss ->
+        | ((Leave (LLabel l)):[]) => Some (left label l)
+        | ((Again (LLabel l)):[]) => Some (head label l)
+        | otherwise => Nothing
+
+-- An `If`. An arm that is one jump is no block: the test goes there, and what follows the `If` goes on from the other arm.
+-- Else each arm is a block, both going on at the block after them; an arm with nothing is that block.
+fn :: ll chosen LlFrom LlMade LCond [LStmt] [LStmt] => LlMade
+      ll chosen t m c yes no =
         n = lm_count m
-        opened = (ll ended m test "t{n}") with lm_count = n + 1
-        first = ll ended (ll stmts t opened yes) (LlGo "j{n}") "f{n}"
-        ll ended (ll stmts t first no) (LlGo "j{n}") "j{n}"
+        (jumped label yes, jumped label no) ->
+          | (Some y, Some z) => ll dead m (ll either c y z)
+          | (Some y, Nothing) => ll stmts t (ll opened m (ll either c y "f{n}") "f{n}") no
+          | (Nothing, Some z) => ll stmts t (ll opened m (ll either c "t{n}" z) "t{n}") yes
+          | (Nothing, Nothing) and no == [] => ll fitted t m (y z => ll either c z y) yes
+          | (Nothing, Nothing) and yes == [] => ll fitted t m (y z => ll either c y z) no
+          | otherwise =>
+            first = ll ended (ll stmts t (ll opened m (ll either c "t{n}" "f{n}") "t{n}") yes) (LlGo "j{n}") "f{n}"
+            ll ended (ll stmts t first no) (LlGo "j{n}") "j{n}"
+
+-- The end of a block that goes one way or the other by a condition of L.
+fn :: ll either LCond String String => LlEnd
+      ll either (Cond c a b) yes no =  LlEither c (ll val a) (ll val b) yes no
+
+-- Statements that run on one of two ways, both going on after them: `asked` ends the open block, given where the way goes that
+-- does not run them and where they are; when they are one jump, that is where it goes.
+fn :: ll fitted LlFrom LlMade (String String => LlEnd) [LStmt] => LlMade
+      ll fitted t m asked rest =
+        n = lm_count m
+        (jumped label rest) ->
+          | Some l => ll opened m (asked "j{n}" l) "j{n}"
+          | Nothing => ll ended (ll stmts t (ll opened m (asked "j{n}" "f{n}") "f{n}") rest) (LlGo "j{n}") "j{n}"
+
+-- The block `next` opened, one more counted.
+fn :: ll opened LlMade LlEnd String => LlMade
+      ll opened m e next =  (ll ended m e next) with lm_count = (lm_count m) + 1
 
 fn :: ll put LlMade LlIns => LlMade
       ll put m i =  m with lm_body = (lm_body m) :: [i]
 
--- The open block ends with `e`, and the block `next` opens.
+-- The open block ends with `e`, and the block `next` opens. One no path reaches, with nothing in it, is not written.
 fn :: ll ended LlMade LlEnd String => LlMade
-      ll ended m e next =  LlMade next [] ((lm_blocks m) :: [LlBlock (lm_label m) (lm_body m) e]) (lm_count m)
+      ll ended m e next =
+        | lm_open m or list len (lm_body m) > 0 => LlMade next [] ((lm_blocks m) :: [LlBlock (lm_label m) (lm_body m) e]) (lm_count m) True
+        | otherwise => LlMade next [] (lm_blocks m) (lm_count m) True
 
 -- The open block ends with `e`; what follows in the same list is in a block no path reaches.
 fn :: ll dead LlMade LlEnd => LlMade
-      ll dead m e =  (ll ended m e "d{lm_count m}") with lm_count = (lm_count m) + 1
+      ll dead m e =  (ll ended m e "d{lm_count m}") with lm_count = (lm_count m) + 1, lm_open = False
 
 fn :: ll set LlFrom LlMade Int LExpr => LlMade
       ll set t m k e =  e ->
@@ -702,6 +745,7 @@ fn :: end symbols LlEnd => [String]
       end symbols e =  e ->
         | LlGo _ => []
         | LlEither _ a b _ _ => val symbols [a, b]
+        | LlFits _ _ a b _ _ => val symbols [a, b]
         | LlGive v => lane symbols [v]
         | LlTail _ (ByName s) xs _ => [s] :: (lane symbols xs)
         | LlTail _ (ByValue g) xs _ => (val symbols [g]) :: (lane symbols xs)
@@ -724,7 +768,7 @@ fn :: module text LlModule => String
       module text md =
         nl = char from code 10
         q = char from code 34
-        head = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q, "declare void @llvm.trap() cold noreturn nounwind"] :: (row declares (llm_processor md))
+        head = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q, "declare void @llvm.trap() cold noreturn nounwind"] :: ([SumOf, DiffOf, ProductOf] map (o => "declare {fit pair} {fit intrinsic o}(i64, i64)")) :: (row declares (llm_processor md))
         join str tree ((head :: ((llm_declares md) map (d => declare text (llm_widths md) d)) :: ((llm_data md) map (d => data text d)) :: ((llm_chosen md) map (z => slot text z)) :: (fns text (llm_widths md) 0 (llm_fns md)) :: (llm_intrinsics md)) map (x => x + nl))
 
 -- ── The instructions of the processors (FR-COMP-034 point 2) ──
@@ -1167,7 +1211,7 @@ fn :: block text Bool CallWidths Int (Reach => String) (KeyMap Int Bool) (Int, L
       block text wide cw own meta bases (b, k) =
         nl = char from code 10
         body = (with places (llb_body k)) map (ji => (ins text wide cw meta "{b}.{place index ji}" (place item ji)) + (address kept bases "{b}.{place index ji}" (place item ji)))
-        join str tree ([entered from b (llb_label k), (llb_label k) + ":" + nl] :: body :: [end text cw own "{b}.e" (llb_end k)])
+        join str tree ([entered from b (llb_label k), (llb_label k) + ":" + nl] :: body :: [end text cw own bases "{b}.e" (llb_end k)])
 
 fn :: entered from Int String => String
       entered from 0 label =  "  br label %" + label + (char from code 10)
@@ -1804,17 +1848,35 @@ fn :: parts out Int (MElem, Int) String => String
 -- The end of a block: lanes given back in the function's width (`own`); a last call with its operands
 -- in the callee's, what it gives given back as it comes (`call widths` gives both one width when
 -- that is lanes in parts).
-fn :: end text CallWidths Int String LlEnd => String
-      end text cw own p e =
+fn :: end text CallWidths Int (KeyMap Int Bool) String LlEnd => String
+      end text cw own bases p e =
         nl = char from code 10
         e ->
           | LlGo l => "  br label %" + l + nl
           | LlEither c a b yes no => (loads of p [a, b]) + "  %c{p} = icmp {cond word c} i64 {val text p 0 a}, {val text p 1 b}" + nl + "  br i1 %c{p}, label %" + yes + ", label %" + no + nl
+          | LlFits k o a b yes no => (loads of p [a, b]) + (fits text p o (val text p 0 a) (val text p 1 b)) + (slot stored "%r{p}" k) + (slot address bases "k{p}" k) + "  br i1 %c{p}, label %" + no + ", label %" + yes + nl
           | LlGive x => (crossing loads own p [x]) + (lanes back text own p x)
           | LlTail c callee xs g => last call text (width of call cw callee) own p c callee xs g
           | LlTrap => "  call void @llvm.trap()" + nl + "  unreachable" + nl
           | LlStop => "  unreachable" + nl
           | LlUnwritten why => unwritten text why
+
+-- The operation of LLVM that gives a result with whether it did not fit: `%r` p the one, `%c` p the other.
+fn :: fits text String FitOp String String => String
+      fits text p o a b =
+        nl = char from code 10
+        "  %w{p} = call {fit pair} {fit intrinsic o}(i64 {a}, i64 {b})" + nl + "  %r{p} = extractvalue {fit pair} %w{p}, 0" + nl + "  %c{p} = extractvalue {fit pair} %w{p}, 1" + nl
+
+-- The operation of LLVM that gives a result and whether it wrapped, which is the overflow flag of the processor.
+fn :: fit intrinsic FitOp => String
+      fit intrinsic o =  o ->
+        | SumOf => "@llvm.sadd.with.overflow.i64"
+        | DiffOf => "@llvm.ssub.with.overflow.i64"
+        | ProductOf => "@llvm.smul.with.overflow.i64"
+
+-- What such an operation gives: the word and the truth.
+fn :: fit pair => String
+      fit pair =  (char from code 123) + " i64, i1 " + (char from code 125)
 
 fn :: last call text Int Int String LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) => String
       last call text bits own p c callee xs g =

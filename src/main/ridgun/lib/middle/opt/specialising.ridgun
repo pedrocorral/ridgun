@@ -64,11 +64,9 @@ type CopyFixes = FixedValue Int Int Int | FixedForms [(Int, [AxisWay])]
 type Sent = sent_body: MBody, sent_program: MProgram
 
 -- The slots of some functions, by their rows of the graph and of the uses, added to those of the functions they
--- hand to, which are known (`was`); none when the walk of the graph broke its own rule.
-fn :: slots found MProgram (KeyMap Int FnNames) (KeyMap Int FnUses) Slots => Maybe Slots
-      slots found p rows uses was =  (named parts p rows) ->
-        | Some comps => Some (slots known was (applied slots p (comps fold (acc comp => part numbered acc comp) MapEmpty) uses was))
-        | Nothing => Nothing
+-- hand to, which are known (`was`).
+fn :: slots found MProgram (KeyMap Int FnNames) (KeyMap Int FnUses) Slots => Slots
+      slots found p rows uses was =  slots known was (applied slots p ((named parts p rows) fold (acc comp => part numbered acc comp) MapEmpty) uses was)
 
 fn :: slots known Slots Slots => Slots
       slots known (Slots was) (Slots now) =  Slots (key map union was now (_ row => row))
@@ -530,10 +528,10 @@ fn :: root function MName => MName
 fn :: fn joined WrittenFns MName => WrittenFns
       fn joined w m =
         | fn within w m => w
-        | otherwise => WrittenFns ((wrf_count w) + 1) (key map grouped (wrf_names w) (mname key m) m)
+        | otherwise => WrittenFns ((wrf_count w) + 1) (name put among (wrf_names w) m)
 
 fn :: fn within WrittenFns MName => Bool
-      fn within w m =  list contains (key map group (wrf_names w) (mname key m)) m
+      fn within w m =  name among (wrf_names w) m
 
 -- Both sets, the functions of the smaller put into the larger.
 fn :: fns joined WrittenFns WrittenFns => WrittenFns

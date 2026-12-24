@@ -46,9 +46,22 @@ type Ends = ends_by: KeyMap Int [Placed], ends_count: Int
 -- the symbols of each name by its kind and its words (`named in`).
 type Templates = tpl_nodes: KeyMap Int TrieNode, tpl_next: Int, tpl_names: KeyMap String [Placed]
 
--- The templates as a walk sees them: the symbols of the modules in `trie_seen` and no other, and how
--- many modules that is; of those, the symbols a nearer tier hides are not seen (`trie_hidden`).
-type Trie = trie_templates: Templates, trie_seen: KeyMap Int Bool, trie_count: Int, trie_hidden: KeyMap Int Bool
+-- What a walk sees of the templates: the symbols of the modules in `tsg_seen` and no other, and how
+-- many modules that is; of those, the symbols a nearer tier hides are not seen (`tsg_hidden`).
+type TrieSight = tsg_seen: KeyMap Int Bool, tsg_count: Int, tsg_hidden: KeyMap Int Bool
+
+-- The templates with what is seen of them, for the name being read and for the names its operands start with. The two
+-- are one for a name of the scope; after the word of a module the name is of that module, and an operand is
+-- written by the scope, as it is everywhere (ADR-0028 rule 4: the word goes with the name that follows it).
+type Trie = trie_templates: Templates, trie_sight: TrieSight, trie_inner: TrieSight
+
+-- The trie of a name and its operands seen alike.
+fn :: seen alike Templates TrieSight => Trie
+      seen alike t s =  Trie t s s
+
+-- The trie an operand is read in, from that of the name it is given to.
+fn :: operand trie Trie => Trie
+      operand trie t =  t with trie_sight = trie_inner t
 
 -- A symbol with the template it is entered by, or what is left of that template below a node.
 type NameRow = nrow_placed: Placed, nrow_slots: [Slot]
@@ -327,7 +340,7 @@ fn :: sees end Trie TrieEnd => Bool
       sees end t e =
         ends = form ends t e
         | not (meets module ends t) => False
-        | otherwise => unhidden met ends t (trie_hidden t)
+        | otherwise => unhidden met ends t (tsg_hidden (trie_sight t))
 
 fn :: unhidden met Ends Trie (KeyMap Int Bool) => Bool
       unhidden met _ _ MapEmpty =  True
@@ -335,15 +348,15 @@ fn :: unhidden met Ends Trie (KeyMap Int Bool) => Bool
 
 fn :: meets module Ends Trie => Bool
       meets module ends t =
-        | (ends_count ends) <= (trie_count t) => any key in (ends_by ends) (trie_seen t)
-        | otherwise => any key in (trie_seen t) (ends_by ends)
+        | (ends_count ends) <= (tsg_count (trie_sight t)) => any key in (ends_by ends) (tsg_seen (trie_sight t))
+        | otherwise => any key in (tsg_seen (trie_sight t)) (ends_by ends)
 
 -- Whether the scope sees a symbol whose template goes through a node or ends there.
 fn :: sees below Trie Int => Bool
       sees below t n =
         below = node_below (node of (trie_templates t) n)
-        | (below_count below) <= (trie_count t) => any key in (below_by below) (trie_seen t)
-        | otherwise => any key in (trie_seen t) (below_by below)
+        | (below_count below) <= (tsg_count (trie_sight t)) => any key in (below_by below) (tsg_seen (trie_sight t))
+        | otherwise => any key in (tsg_seen (trie_sight t)) (below_by below)
 
 -- Whether the scope sees a name that begins with the word, or that takes a value before it.
 fn :: starts a name Trie String => Bool
@@ -398,12 +411,12 @@ fn :: form ends Trie TrieEnd => Ends
 -- The ends of the modules the scope sees but the hidden: the smaller of the two maps walked, the
 -- other searched.
 fn :: met ends Ends Trie => [Placed]
-      met ends ends t =  unhidden (modules met ends t) (trie_hidden t)
+      met ends ends t =  unhidden (modules met ends t) (tsg_hidden (trie_sight t))
 
 fn :: modules met Ends Trie => [Placed]
       modules met ends t =
-        | (ends_count ends) <= (trie_count t) => list reverse ((key map pairs (ends_by ends)) fold (acc mp => seen of mp (trie_seen t) acc) [])
-        | otherwise => list reverse ((key map pairs (trie_seen t)) fold (acc mp => ends of mp (ends_by ends) acc) [])
+        | (ends_count ends) <= (tsg_count (trie_sight t)) => list reverse ((key map pairs (ends_by ends)) fold (acc mp => seen of mp (tsg_seen (trie_sight t)) acc) [])
+        | otherwise => list reverse ((key map pairs (tsg_seen (trie_sight t))) fold (acc mp => ends of mp (ends_by ends) acc) [])
 
 fn :: unhidden [Placed] (KeyMap Int Bool) => [Placed]
       unhidden ps MapEmpty =  ps
@@ -588,7 +601,7 @@ fn :: along operand Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
           | True => fill made t h (FillItem i) rest (i + 1) words fills acc
           | False => acc
         | i == 0 => one
-        | otherwise => (spelled fills t w local rest i) fold (rs sp => along spelled t h sp words fills rs) one
+        | otherwise => (spelled fills (operand trie t) w local rest i) fold (rs sp => along spelled t h sp words fills rs) one
 
 -- A hole filled, its fill ending before item j, at node h after the hole: where no symbol ends at h,
 -- the call is not whole, so a name written next that takes a value written before it takes the
@@ -603,7 +616,7 @@ fn :: fill made Trie Int Fill [Item] Int Int [Fill] [Reading] => [Reading]
 
 fn :: extended fill Trie Int Fill [Item] Int => [Spelled]
       extended fill t h f rest j =  (rest) ->
-        | ((Bare w False):_) and not (any end t h) and (takes value t h w) => subject fills t f rest j
+        | ((Bare w False):_) and not (any end t h) and (takes value (operand trie t) h w) => subject fills (operand trie t) f rest j
         | otherwise => []
 
 -- Whether a word takes the value before it at node h: a name of the scope takes it as its first

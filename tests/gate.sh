@@ -186,6 +186,10 @@ if [ -n "$missing" ]; then echo "groups of tests/runtime the gate does not run:$
 # by group, from every failure of the compiler; the gate does not pass while one is left.
 uncounted=$(grep -l 'no-counter' "$V"/*.txt 2> /dev/null | while read -r f; do printf ' %s (%s)' "$(basename "$f" .txt)" "$(grep -c 'no-counter' "$f")"; done)
 if [ -n "$uncounted" ]; then echo "no counter of instructions, lines with no measure:$uncounted" >> "$ST"; ok=0; fi
+# The shapes of growth that held only when asked again at a larger size, by name: their counts are in the lines
+# of growth.txt.
+again=$(sed -n 's/^ok    growth: \([a-z_]*\), asked \([0-9]*\) times.*/\1 (\2)/p' "$V/growth.txt" 2> /dev/null | paste -sd, - | sed 's/,/, /g')
+echo "shapes of growth asked again at a larger size: ${again:-none}" >> "$ST"
 changed=$(src_stamp "$V/start.mark")
 if [ -n "$changed" ]; then echo "sources changed while the gate ran: $changed" >> "$ST"; ok=0; fi
 rm -f "$V/k1" "$V/k3"

@@ -13,7 +13,7 @@
 # tensors, values let go, function values, texts, real sums, guards, choices one after another, changes of a
 # mutable local, choices each in the one before, lists joined, calls each in the one before, texts of one
 # length as values and as heads of clauses, calls of a generic function, types that
-# hold one another, functions each written with a guard, comments. The instructions the compiler runs are
+# hold one another, functions each written with a guard, functions of one code in a library, each a root, comments. The instructions the compiler runs are
 # counted (growth.sh, `instructions`) for the dump of each stage at n, 2n and 4n. What a stage costs
 # of its own is its count less that of the stage before it, so a stage that grows as the square is not
 # hidden by those before it; the three writers of stage 10 (LLVM, the encoder, WebAssembly) each come
@@ -121,8 +121,11 @@ declarations() { awk -v n="$1" 'BEGIN { printf "type Many = C0 Int"; for (i = 1;
 # Each type holds the next one, and the last a `mut` field: what the last holds, all of them do.
 types() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "type T%d = h%d: T%d, g%d: Int\n", i, i, i + 1, i; printf "type T%d = mut h%d: Int\n\nfn :: run T0 => Int\n      run t =  g0 t\n\n", n, n }'; printf "$ends"'1\n'; }
 
+# No `main`: what a library offers are the roots, and each function has the code of all the others.
+twins() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: twin%d Int => [Int]\n      twin%d k =  [k, k + 1]\n\n", i, i }'; }
+
 # shape N of each at the size its runs start from.
-sizes="clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 comments:4000"
+sizes="clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 comments:4000"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 
@@ -161,15 +164,18 @@ judged() {
 for pair in $sizes; do
   shape=${pair%:*}; n=${pair#*:}
   [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
-  said=""
+  said=""; judge=0
   for size in $n $((2 * n)) $((4 * n)); do
-    judged "$shape" "$size"
+    judged "$shape" "$size"; judge=$((judge + 1))
     said="$said, from $size:"
     if [ -z "$over" ]; then said="$said every stage as the program (judged:$asked; under the floor:$quiet)"; break; fi
     said="$said${over#;}"
     [ -z "$lost" ] || break
   done
-  if [ -z "$over" ]; then echo "ok    growth: $shape$said"
+  # A shape that held at a larger size than its own is no plain line: it says so with the counts of each size, and
+  # the gate names it in its report.
+  if [ -z "$over" ] && [ "$judge" -gt 1 ]; then echo "ok    growth: $shape, asked $judge times$said"
+  elif [ -z "$over" ]; then echo "ok    growth: $shape$said"
   else echo "FAIL  growth: $shape$said"; failed=1; fi
 done
 

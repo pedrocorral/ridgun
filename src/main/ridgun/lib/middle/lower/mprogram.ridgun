@@ -40,6 +40,18 @@ type WrittenFns = wrf_count: Int, wrf_names: KeyMap Int [MName]
 -- it walked and those it asked the graph for in them, one as many times as it was, and the most found on one cycle.
 type CopiesMade = cpm_values: Int, cpm_forms: Int, cpm_kinds: Int, cpm_lent: Int, cpm_rounds: Int, cpm_walks: Int, cpm_asked: Int, cpm_largest: Int
 
+-- A set of names, by their keys: whether a name is in it is one search, however many it holds.
+fn :: names together [MName] => KeyMap Int [MName]
+      names together ms =  ms fold (s m => name put among s m) MapEmpty
+
+-- The set with one name more.
+fn :: name put among (KeyMap Int [MName]) MName => KeyMap Int [MName]
+      name put among s m =  key map grouped s (mname key m) m
+
+-- Whether a set holds a name.
+fn :: name among (KeyMap Int [MName]) MName => Bool
+      name among s m =  list contains (key map group s (mname key m)) m
+
 fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
       program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty (GivenFns 0 MapEmpty MapEmpty 0 MapEmpty) (CopiesMade 0 0 0 0 0 0 0 0))
 

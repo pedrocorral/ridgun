@@ -183,6 +183,7 @@ fn :: goes elsewhere LStmt => Bool
 fn :: writes no memory LStmt => Bool
       writes no memory s =  s ->
         | Set _ _ => True
+        | SetOr _ _ _ _ rest => writes nothing rest
         | Store _ _ => False
         | StoreElem _ _ _ _ _ => False
         | StoreLanes _ _ => False
@@ -222,6 +223,10 @@ fn :: loads moved Bool Lift [LStmt] [LStmt] => Lift [LStmt]
               loads moved straight (Lift ([Set n (Load h (LAddr (FromSlot a) d))] :: (lift_out lift)) (lift_set lift) (n + 1) (key map put (lift_same lift) k (Some n)) (key map put under (lift_read lift) a d n) (lift_quiet lift)) rest ([Set k (Plain (FromSlot n))] :: out)
           | (False, Nothing) => loads moved straight (same dropped lift [k]) rest ([st] :: out)
         | Set k _ => loads moved straight (same dropped lift [k]) rest ([st] :: out)
+        | SetOr k o a b ss =>
+          given = same dropped lift [k]
+          inner = loads moved False given ss []
+          loads moved False (nested left given (lifted of inner) ss) rest ([SetOr k o a b (left of inner)] :: out)
         | Store _ _ => loads moved straight lift rest ([st] :: out)
         | StoreElem _ _ _ _ _ => loads moved straight lift rest ([st] :: out)
         | StoreLanes _ _ => loads moved straight lift rest ([st] :: out)
@@ -287,6 +292,7 @@ fn :: slot set at LStmt => [Int]
         | CallRt _ _ (Some k) => [k]
         | CallFn _ _ (Some k) => [k]
         | CallPtr _ _ (Some k) => [k]
+        | SetOr k _ _ _ _ => [k]
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
@@ -2367,7 +2373,7 @@ fn :: row words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt]
         freed = (taken atoms xs ts OperandGiven) map (a => CallRt (entry number DecValue) [operand of ly fs a] Nothing)
         (row scalar k, row over k) ->
           | (Some o, OverInts) and word step known fs k o xs => (word step words o ops m d, m + 1)
-          | (Some o, OverInts) => int words slow o ops m d
+          | (Some o, OverInts) => int words slow o ops (words asked ly fs xs) ((fs_labels fs) + m) m d
           | (Some o, OverTruths) => (bool words o ops d, m + 1)
           | (Some o, OverChars) => (char words o ops d, m)
           | (Some o, OverReals) => (real words o ops d, m)
@@ -2474,13 +2480,18 @@ fn :: word step words ScalarOp [LOperand] Int Int => [LStmt]
 fn :: word worked ScalarOp LOperand LOperand Int Int => [LStmt]
       word worked o a b m d =  [Set m (worded ShiftRightSigned a (Imm int tag shift)), Set d (worded ShiftRightSigned b (Imm int tag shift)), Set m (Scalar o 8 True (FromSlot m) (FromSlot d)), Set m (worded ShiftLeft (FromSlot m) (Imm int tag shift)), Set d (worded BitOr (FromSlot m) (Imm int tag mask))]
 
--- On two `Int`s both tagged: a sum, a difference, a product of halves of 31 bits, with the tests of
--- 63 bits; a comparison, `and`, `or`, `xor` of the words; any other row on the numbers untagged,
+-- The operands that may be no word: those of the atoms whose extent is not known.
+fn :: words asked LayEnv FnSlots [MAtom] => [LOperand]
+      words asked ly fs xs =  (xs filter (a => not (known word (fs_numbers fs) a))) map (a => operand of ly fs a)
+
+-- On two `Int`s both words: a sum, a difference, a product by one operation that says when the result does not
+-- fit (`SetOr`); a comparison, `and`, `or`, `xor` of the words; any other row on the numbers untagged,
 -- at 64 bits as the table says, its result tagged when it fits in 63 bits and a number block when it
--- does not. On one, `not`. Anything else takes the entry.
-fn :: int words [LStmt] ScalarOp [LOperand] Int Int => [LStmt] Int
-      int words slow o ops n d =  (ops) ->
-        | (a:b:[]) => int pair slow o a b n d
+-- does not. On one, `not`. Anything else takes the entry (`slow`), as do operands that are no words: `asked`
+-- are those the build does not know to be words. Label `base` and the next are its own.
+fn :: int words [LStmt] ScalarOp [LOperand] [LOperand] Int Int Int => [LStmt] Int
+      int words slow o ops asked base n d =  (ops) ->
+        | (a:b:[]) => (int pair slow o a b asked base n d, n + 4)
         | (a:[]) => (int one slow o a n d, n + 3)
         | otherwise => (slow, n + 3)
 
@@ -2507,29 +2518,35 @@ fn :: int one [LStmt] ScalarOp LOperand Int Int => [LStmt]
           | SClMulHi => slow
           | SOrder _ => slow
 
--- A sum, a difference and a product are made on the words first, whatever the operands are, and
--- one test then asks whether both were tagged and the result fits: the test reads the result of
--- this operation, so no earlier test decides it (a chain of operations on one value is a chain of
--- tests no test before decides, which a later optimiser does not copy along). Words that are not
--- tagged give a word that is thrown away.
-fn :: int pair [LStmt] ScalarOp LOperand LOperand Int Int => [LStmt] Int
-      int pair slow o a b n d =
+-- The statements `fast` when every operand asked is a word, else `slow`; nothing is asked when none is in doubt.
+fn :: on words [LOperand] Int [LStmt] [LStmt] => [LStmt]
+      on words asked t fast slow =  asked ->
+        | [] => fast
+        | (_:_) => (marks read asked t) :: [If (Cond IsNe (FromSlot t) (Imm 0)) fast slow]
+
+-- Into slot t: not 0 when every operand has the mark of a word. The operands are joined first and the mark is asked of
+-- what they give, so the test names a value of its own and not each operand.
+fn :: marks read [LOperand] Int => [LStmt]
+      marks read asked t =  asked ->
+        | [] => [Set t (Plain (Imm int tag mask))]
+        | (a:[]) => [Set t (worded BitAnd a (Imm int tag mask))]
+        | (a:b:rest) => [Set t (worded BitAnd a b)] :: (rest map (c => Set t (worded BitAnd c (FromSlot t)))) :: [Set t (worded BitAnd (FromSlot t) (Imm int tag mask))]
+
+-- An operation on two numbers of which `asked` may be no word: `slow`, the entry, is for one that is a block and for a
+-- result that does not fit.
+fn :: int pair [LStmt] ScalarOp LOperand LOperand [LOperand] Int Int Int => [LStmt]
+      int pair slow o a b asked base n d =
         t = n + 1
-        u = n + 2
-        w = n + 3
-        both = [Set t (worded BitAnd a b), Set t (worded BitAnd (FromSlot t) (Imm 1))]
-        tagged = Cond IsEq (FromSlot t) (Imm 1)
-        untagged = [Set w (worded BitAnd a b), Set w (worded BitAnd (FromSlot w) (Imm 1)), Set w (worded Sub (FromSlot w) (Imm 1))]
-        open = (both :: [If tagged (untagged words o a b n d) slow], n + 4)
+        open = on words asked t (untagged words o a b n d) slow
         o ->
-          | SAdd => ([Set u (worded Sub b (Imm 1)), Set n (worded Add a (FromSlot u)), Set t (worded BitXor a (FromSlot n)), Set u (worded BitXor (FromSlot u) (FromSlot n)), Set t (worded BitAnd (FromSlot t) (FromSlot u))] :: untagged :: [Set t (worded BitOr (FromSlot t) (FromSlot w)), If (Cond IsLt (FromSlot t) (Imm 0)) slow [Set d (Plain (FromSlot n))]], n + 4)
-          | SSub => ([Set u (worded Sub b (Imm 1)), Set n (worded Sub a (FromSlot u)), Set t (worded BitXor a (FromSlot u)), Set u (worded BitXor a (FromSlot n)), Set t (worded BitAnd (FromSlot t) (FromSlot u))] :: untagged :: [Set t (worded BitOr (FromSlot t) (FromSlot w)), If (Cond IsLt (FromSlot t) (Imm 0)) slow [Set d (Plain (FromSlot n))]], n + 4)
-          | SMul => ([Set n (worded ShiftRightSigned a (Imm 1)), Set u (worded ShiftRightSigned b (Imm 1))] :: (halves out n t) :: (halves out u w) :: [Set t (worded BitOr (FromSlot t) (FromSlot w))] :: untagged :: [Set t (worded BitOr (FromSlot t) (FromSlot w)), If (Cond IsEq (FromSlot t) (Imm 0)) [Set u (worded Sub b (Imm 1)), Set n (worded Mul (FromSlot n) (FromSlot u)), Set d (worded Add (FromSlot n) (Imm 1))] slow], n + 4)
-          | SOrder k => (both :: [If tagged [Set n (Compared (order cond k) a b), Set n (worded ShiftLeft (FromSlot n) (Imm 2)), Set d (worded BitOr (FromSlot n) (Imm false word))] slow], n + 4)
-          | SAnd => (both :: [If tagged [Set d (worded BitAnd a b)] slow], n + 4)
-          | SOr => (both :: [If tagged [Set d (worded BitOr a b)] slow], n + 4)
-          | SXor => (both :: [If tagged [Set n (worded BitXor a b), Set d (worded BitOr (FromSlot n) (Imm int tag mask))] slow], n + 4)
-          | SNot => (slow, n + 4)
+          | SAdd => sum words slow SumOf (number second a b) asked base n d
+          | SSub => sum words slow DiffOf (a, b) asked base n d
+          | SMul => product words slow (number second a b) asked base n d
+          | SOrder k => on words asked t (words ordered k a b d) slow
+          | SAnd => on words asked t [Set d (worded BitAnd a b)] slow
+          | SOr => on words asked t [Set d (worded BitOr a b)] slow
+          | SXor => on words asked t [Set n (worded BitXor a b), Set d (worded BitOr (FromSlot n) (Imm int tag mask))] slow
+          | SNot => slow
           | SDiv => open
           | SRem => open
           | SShl => open
@@ -2539,6 +2556,70 @@ fn :: int pair [LStmt] ScalarOp LOperand LOperand Int Int => [LStmt] Int
           | SMulHi => open
           | SClMul => open
           | SClMulHi => open
+
+-- Two operands whose order says nothing, a number written second: its mark comes off as the code is built.
+fn :: number second LOperand LOperand => LOperand LOperand
+      number second a b =  a ->
+        | Imm _ => (b, a)
+        | FromSlot _ => (a, b)
+        | AddrOf _ => (a, b)
+
+-- A word without its mark, u the slot it takes: twice its number.
+fn :: unmarked LOperand Int => [LStmt] LOperand
+      unmarked x u =  x ->
+        | Imm v => ([], Imm (v - 1))
+        | FromSlot _ => ([Set u (worded Sub x (Imm 1))], FromSlot u)
+        | AddrOf _ => ([Set u (worded Sub x (Imm 1))], FromSlot u)
+
+-- A sum or a difference of the words of two numbers: with the mark off the second the result has the mark of the first,
+-- and it fits 64 bits just when the number fits the 63 of a word. Of two known words it is that operation
+-- alone, with the entry for a result that does not fit. Of operands in doubt the operation runs first and the marks are read from
+-- its result (`sum marks`): on what is no word it gives a word nobody reads.
+fn :: sum words [LStmt] FitOp (LOperand, LOperand) [LOperand] Int Int Int => [LStmt]
+      sum words slow o (a, b) asked base n d =
+        before, y = unmarked b (n + 2)
+        asked ->
+          | [] => before :: [SetOr d o a y slow]
+          | (_:_) => or apart slow base (before :: [SetOr d o a y [Leave (LLabel base)]] :: (left unless words (sum marks asked d) (n + 1) base))
+
+-- The values whose marks tell that the operands in doubt of the sum in slot d were words. The lowest bit of a sum of a
+-- and b - 1 is set when both have a mark or neither has: beside an operand known to be a word the sum alone tells, and of two
+-- in doubt the sum and one of them. That one is the later made: a value made early may be an operand of every sum
+-- of a function, and what reads the conditions a value is under (LLVM does, for each value) would read them all at each.
+fn :: sum marks [LOperand] Int => [LOperand]
+      sum marks asked d =  asked ->
+        | [] => []
+        | (_:[]) => [FromSlot d]
+        | (a:b:_) => [FromSlot d, later slot a b]
+
+-- Of two operands the one whose slot was given later; a place takes the next slot as it is made (`site numbered`).
+fn :: later slot LOperand LOperand => LOperand
+      later slot (FromSlot j) (FromSlot k) =
+        | j > k => FromSlot j
+        | otherwise => FromSlot k
+      later slot a _ =  a
+
+-- A product: the number of the first by twice the number of the second is twice the number of the result, so it fits
+-- 64 bits just when that one fits a word; the mark is put on it. Its lowest bit says nothing of the marks: they are read
+-- from the operands, before.
+fn :: product words [LStmt] (LOperand, LOperand) [LOperand] Int Int Int => [LStmt]
+      product words slow (a, b) asked base n d =
+        x = n + 3
+        before, y = unmarked b (n + 2)
+        or apart slow base ((left unless words asked (n + 1) base) :: [Set x (worded ShiftRightSigned a (Imm int tag shift))] :: before :: [SetOr n ProductOf (FromSlot x) y [Leave (LLabel base)], Set d (worded Add (FromSlot n) (Imm 1))])
+
+-- The way out to where label `base` ends unless all the values have the mark of a word, through slot t; nothing for no value.
+fn :: left unless words [LOperand] Int Int => [LStmt]
+      left unless words xs t base =  xs ->
+        | [] => []
+        | (_:_) => (marks read xs t) :: [If (Cond IsEq (FromSlot t) (Imm 0)) [Leave (LLabel base)] []]
+
+-- The statements `made` with the entry once beside them, where label `base` ends: both ways to it leave that block, an operand
+-- that is no word and a result that does not fit.
+fn :: or apart [LStmt] Int [LStmt] => [LStmt]
+      or apart slow base made =
+        out = LLabel (base + 1)
+        [Block out ([Block (LLabel base) (made :: [Leave out])] :: slow)]
 
 -- A row on two tagged `Int`s untagged, at 64 bits: its result tagged when shifting it out and back
 -- gives it again, else the number block of it.
@@ -2551,11 +2632,6 @@ fn :: untagged words ScalarOp LOperand LOperand Int Int => [LStmt]
 -- The raw `Int` of slot r as a value into d: tagged when it fits in 63 bits, else a number block.
 fn :: word boxed Int Int Int Int => [LStmt]
       word boxed r t u d =  [Set t (worded ShiftLeft (FromSlot r) (Imm 1)), Set u (worded ShiftRightSigned (FromSlot t) (Imm 1)), If (Cond IsEq (FromSlot u) (FromSlot r)) [Set d (worded BitOr (FromSlot t) (Imm int tag mask))] [CallRt (entry number ElementValue) [Imm (element number (ElemWord 8 True)), FromSlot r] (Some d)]]
-
--- Into slot t, 0 when the half in slot x is within 31 bits, else not 0: two halves within 31 bits
--- have their product within the 63 bits of a word.
-fn :: halves out Int Int => [LStmt]
-      halves out x t =  [Set t (worded Add (FromSlot x) (Imm (word bit 31))), Set t (worded ShiftRight (FromSlot t) (Imm 32))]
 
 -- An operation on two reals (`OverReals`: the build knows the type, so nothing is asked): on their
 -- bits, the bits of the result, or a truth value for a comparison.

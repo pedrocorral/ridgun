@@ -78,9 +78,10 @@ fn :: flat [[A]] => [A]
 fn :: spent each [A] (A => B) => [B]
       spent each xs f =  each spent xs f []
 
+-- The items left, after those made, the last first.
 fn :: each spent [A] (A => B) [B] => [B]
-      each spent (x:rest) f made =  each spent rest f (made :: [f x])
-      each spent [] _ made =  made
+      each spent (x:rest) f made =  each spent rest f ([f x] :: made)
+      each spent [] _ made =  list reverse made
 
 -- `step` repeated from `x` until the measure `size` of the result does not change. The measure
 -- grows by each step that does work (a place in the bytes, a number of rows), so the repetition

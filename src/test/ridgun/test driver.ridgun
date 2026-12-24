@@ -80,10 +80,8 @@ fn :: fn names [LFn] => [String]
       fn names fs =  fs map (f => symbol of link (lfn_name f))
 
 -- The parts as lists of symbols; none when the walk of the graph broke its rule.
-fn :: part names (Maybe [[LFn]]) => [[String]]
-      part names got =  got ->
-        | Some ps => ps map (p => fn names p)
-        | Nothing => []
+fn :: part names [[LFn]] => [[String]]
+      part names ps =  ps map (p => fn names p)
 
 fn :: flat names [[String]] => [String]
       flat names ps =  ps fold (acc p => acc :: p) []

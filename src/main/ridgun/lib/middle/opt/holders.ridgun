@@ -51,7 +51,7 @@ fn :: known owners MProgram Modes => MProgram
 -- The parameters of a function reached as a value are given values nobody here knows.
 fn :: values given SoleEnv (KeyMap Int [MName]) ModeFlow FnNodes => ModeFlow
       values given env byvalue fl fnn =
-        own = (name key has byvalue (mfn_name (fnn_code fnn))) ->
+        own = (name among byvalue (mfn_name (fnn_code fnn))) ->
           | True => int range (fnn_first fnn) ((fnn_first fnn) + (list len (mfn_params (fnn_code fnn)))) []
           | False => []
         (ss_given (sole walked env fnn)) fold (acc nw => node given acc nw) (own fold (acc n => seed added acc n) fl)

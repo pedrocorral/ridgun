@@ -160,6 +160,7 @@ fn :: real given RealRow Int => [Int]
 fn :: word uses LStmt => [Int]
       word uses s =  s ->
         | Set _ e => expr words e
+        | SetOr _ _ a b _ => (operand slots a) :: (operand slots b)
         | Store a _ => addr slots a
         | StoreElem ElemReal a i _ _ => (addr slots a) :: (operand slots i)
         | StoreElem _ a i v _ => (addr slots a) :: (operand slots i) :: (operand slots v)
@@ -447,11 +448,12 @@ fn :: stmts met [LStmt] Spans => Spans
         inside with sn_list = outer
 
 -- One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the
--- other; the body of a `Repeat` as a region.
+-- other; a `SetOr` sets its slot, then its `rest` is a branch, so what `rest` reads lies in another home; the body of a `Repeat` as a region.
 fn :: stmt met LStmt Spans => Spans
       stmt met s sn =  s ->
         | Set k (Plain (FromSlot j)) => slot set (move noted (slots read sn [FromSlot j]) k j) k
         | Set k e => slot set (slots read sn (expr reads e)) k
+        | SetOr k _ a b rest => stmts met rest (slot set (slots read sn [a, b]) k)
         | Store a v => slots read sn [addr base a, v]
         | StoreElem _ a i v _ => slots read sn [addr base a, i, v]
         | StoreLanes a v => slots read sn [addr base a, v]

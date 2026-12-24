@@ -77,7 +77,15 @@ fn :: main => ()
         deep = (int range 0 50 []) fold (acc k => [If (Cond IsEq s0 (Imm k)) ([op at (k + 3) Add s0 (Imm k), Store (LAddr s1 0) (FromSlot (k + 3))] :: acc) []]) [Set 2 (Plain one)]
         crossed = key map pairs (slots crossing 2 (deep :: [Return s2]))
         e23 = check (list len crossed == 50 and list every crossed (pks => place item pks == [2])) "of 50 choices, each in the one before, only the slot read after them all crosses their ends"
-        report (e22 + e23 + e21 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
+        lowbyte = op at 1 BitAnd s0 (Imm 255)
+        e24 = check (left by 1 [lowbyte, SetOr 2 SumOf s1 (Imm 5) [Trap 0], Return s2] == [lowbyte, op at 2 Add s1 (Imm 5), Return s2]) "a sum of two numbers whose ends are known to fit is the operation alone"
+        unsure = [SetOr 2 SumOf s0 s1 [CallRt 3 [s0, s1] (Some 2)], Return s2]
+        e25 = check (left by 2 unsure == unsure) "one of two words nothing is known of keeps what runs when it does not fit"
+        followed = [Set 3 (Plain s0), SetOr 2 DiffOf s3 one [CallRt 3 [s3, one] (Some 2)], Store (LAddr s1 0) s2, Return s2]
+        e26 = check (left by 2 followed == [SetOr 2 DiffOf s0 one [CallRt 3 [s0, one] (Some 2)], Store (LAddr s1 0) s2, Return s2]) "its operands, inside what runs then too, are read where their values lie, and the slot it sets is of no known worth after it"
+        renamed = [Set 3 (Plain (Imm 4)), SetOr 2 ProductOf s0 s1 [Set 3 (Plain (Imm 9)), Set 2 (Plain s3)], Return s3]
+        e27 = check (left by 2 renamed == [Set 3 (Plain (Imm 4)), SetOr 2 ProductOf s0 s1 [Set 3 (Plain (Imm 9)), Set 2 (Plain (Imm 9))], Return s3]) "what is known of a slot in what runs then is read there, and is not known after it"
+        report (e24 + e25 + e26 + e27 + e22 + e23 + e21 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test settled"

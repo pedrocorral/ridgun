@@ -24,7 +24,11 @@
 # up to 1.1.50 the lowering asked the locals and the names in scope of a function by walking
 # their lists (FINDINGS A144, ADR-0018 note of 1.1.51): 1600 calls took 3.2 times the 800, a
 # bound of 3 times plus 300 ms did not see it.
-# What is counted is the compiler alone (ASSUMPTIONS A36), in the build with LLVM, the one a program
+# And the code the compiler writes for LLVM: `opt` and `llc`, each run by itself, on the IR of one function that adds one value n
+# times. The instructions of each grow by the same rule. Why they are asked apart: the count of the compiler says nothing of what
+# its code costs to those who read it, and a test written so that one value stood in a condition for each sum made `opt` take the
+# square of them (FINDINGS E804).
+# What is counted elsewhere here is the compiler alone (ASSUMPTIONS A36), in the build with LLVM, the one a program
 # gets by default, where the phase "lower to native code" writes its IR: its instructions (the
 # counter of tests/runtime/counted.py follows the threads of the compiler and none of the programs
 # it starts) and its peak (the one it gives with --timings).
@@ -164,6 +168,43 @@ shape() {
   fi
 }
 
+# gen_added <n> <file>: g adds its one value n times, each sum bound to a name
+gen_added() {
+  awk -v n="$1" 'BEGIN {
+    print "fn :: g Int => Int"
+    print "      g x ="
+    print "        a0 = x"
+    for (i = 1; i <= n; i++) print "        a" i " = a" (i - 1) " + x"
+    print "        a" n
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (g (str to int \"3\"))"
+  }' > "$2"
+}
+
+# The part of the IR of a size that holds its function: the longest of those the build keeps, one after the other in one file.
+ir_of() {
+  [ -f "$tmp/$gen$1.ridgun" ] || "$gen" "$1" "$tmp/$gen$1.ridgun"
+  (cd "$tmp" && RIDGUN_NO_CACHE=1 RIDGUN_KEEP_IR="$tmp/ir$1.kept" "$ridgunc" build "$gen$1.ridgun" -o "ir$1.x" --quiet) > /dev/null 2>&1 || return 1
+  mkdir -p "$tmp/ir$1" && awk -v d="$tmp/ir$1" '/^target datalayout/ { n++ } { print > (d "/" (n + 0) ".ll") }' "$tmp/ir$1.kept"
+  mv "$(ls -S "$tmp/ir$1"/*.ll | head -1)" "$tmp/ir$1.ll" && rm -rf "$tmp/ir$1" "$tmp/ir$1.kept"
+}
+
+# `opt` as the build runs it, on that part, under the counter that `under` names; what it gives stays for `llc`.
+reads() { [ -f "$tmp/ir$1.ll" ] || ir_of "$1" || exit 1; exec $under opt -O2 "$tmp/ir$1.ll" -o "$tmp/ir$1.bc"; }
+
+# `llc` as the build runs it, on what `opt` gave.
+writes() { [ -f "$tmp/ir$1.bc" ] || (under=; reads "$1") || exit 1; exec $under llc -O2 -filetype=obj "$tmp/ir$1.bc" -o "$tmp/ir$1.o"; }
+
+# read_by_llvm <name> <generator> <n>: the instructions of `opt`, and of `llc` after it, on the code of n, 2n and 4n. Each has its
+# line: what one gains by giving the other more to read is seen.
+read_by_llvm() {
+  name=$1; gen=$2
+  for tool in "reads opt" "writes llc"; do
+    if grows "instructions ${tool% *}" "$3" 500000000; then echo "ok    lowering size, $name, ${tool#* }, instructions: $grown"; else echo "FAIL  lowering size, $name, ${tool#* }, instructions: $grown"; failed=1; fi
+  done
+}
+
 # beside <file> <shape and its arguments>: the shape in a process of its own, what it says in the
 # file. Three run at a time: what is counted is the instructions and the memory of one compiler, which
 # the ones beside it do not change.
@@ -207,6 +248,7 @@ beside nest "a call nested deep" gen_nest 2000 2000 4001
 beside guards "guards nested deep" gen_guards 20 30 201
 wait
 said chain nest guards
+read_by_llvm "one value added n times" gen_added 2000
 
 cat > "$tmp/branches.ridgun" <<'SHEND'
 fn :: g [Int] Int => Int

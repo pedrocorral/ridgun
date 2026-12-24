@@ -465,6 +465,7 @@ fn :: ptr call words LStmt => [Int]
       ptr call words s =  s ->
         | CallPtr _ xs _ => [list len xs]
         | Set _ _ => []
+        | SetOr _ _ _ _ _ => []
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []

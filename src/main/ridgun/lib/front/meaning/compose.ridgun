@@ -1081,7 +1081,7 @@ fn :: name filling Fill => [NameRead]
 -- (rule 6). `p`: the first module word.
 fn :: module segment Sym [String] Part [Part] [Item] Env => Out Segment
       module segment m ws p ps is env =
-        t = trie for (trie_templates (env_trie env)) (env_scope env) (Some m)
+        t = names under m env
         (list drop ps ((list len ws) - 1), list drop is ((list len ws) - 1)) ->
           | ((q:qs), (j:js)) => module lead (readings from t j js) t ws q qs j js env
           | otherwise => faults [module unread ws (part span p) ""] (Segment (NExpr (part span p) 0 NError) [] [])
@@ -1145,7 +1145,7 @@ fn :: read call Reading Lookup Part [Part] Env => Out NExpr
       read call r lk p ps env =
         at = parts span p ps (next r)
         placed = parts placed p ps (next r)
-        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f (lookup_trie lk) placed at env) -> gather -> then (ops => made or whole at c ops (unwritten r) env))
+        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f (operand trie (lookup_trie lk)) placed at env) -> gather -> then (ops => made or whole at c ops (unwritten r) env))
 
 -- The place where the hole that takes the rest starts, if the reading has one.
 fn :: rest fill [Fill] => Maybe Int
@@ -1160,7 +1160,7 @@ fn :: read rest call Reading Int Lookup Part [Part] [Item] Env => Out Segment
       read rest call r i lk p ps is env =
         at = parts span p ps (next r)
         placed = parts placed p ps i
-        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => ((fills r) filter (f => not (is rest f))) each (f => read fill f (lookup_trie lk) placed at env) -> gather -> then (fixed => operands from (list drop ps (i - 1)) (list drop is (i - 1)) [] env then (o => rest operands at c fixed o env)))
+        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => ((fills r) filter (f => not (is rest f))) each (f => read fill f (operand trie (lookup_trie lk)) placed at env) -> gather -> then (fixed => operands from (list drop ps (i - 1)) (list drop is (i - 1)) [] env then (o => rest operands at c fixed o env)))
 
 fn :: rest operands Span Callee [NExpr] Operands Env => Out Segment
       rest operands at c fixed (Operands ops parts items) env =  made call (spans from at (fixed :: ops)) c (fixed :: ops) env give (v => Segment v parts items)

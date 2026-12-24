@@ -103,6 +103,7 @@ fn :: operands handed (KeyMap Int (MElem, Int)) LStmt => [Int]
         | TailPtr _ xs => lanes handed lz xs
         | Return x => lanes handed lz [x]
         | Set _ _ => []
+        | SetOr _ _ _ _ _ => []
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
@@ -278,6 +279,7 @@ fn :: label of LStmt => [Int]
         | Block (LLabel l) _ => [l]
         | Repeat (LLabel l) _ => [l]
         | Set _ _ => []
+        | SetOr _ _ _ _ _ => []
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
@@ -305,6 +307,9 @@ fn :: stmt expanded Int Taken LStmt => [LStmt] Taken
         | Block l ss =>
           inner = stmts expanded base tk ss
           ([Block l (walked body inner)], walked taken inner)
+        | SetOr k o a b rest =>
+          inner = stmts expanded base tk rest
+          ([SetOr k o a b (walked body inner)], walked taken inner)
         | Repeat l ss =>
           inner = stmts expanded base tk ss
           ([Repeat l (walked body inner)], walked taken inner)

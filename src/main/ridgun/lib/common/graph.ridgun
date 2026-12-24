@@ -20,38 +20,28 @@ import common.extremes
 -- of the node being visited are arguments, and a visit gives back the lowest number it reached.
 type Visit = Open Int | Done
 
--- The state of the walk (a record, 03). The stack and the components found are maps by position:
--- a list kept in the record was copied whole at each change of the record, which made the walk
--- take the square of the nodes in time and in memory.
+-- The state of the walk (a record, 03).
 -- - tj_next:   the number the next node visited gets;
 -- - tj_visits: what the walk knows of each node met;
--- - tj_stack:  the node at each position of the stack, from 0 at the bottom;
--- - tj_depth:  the number of positions in use;
--- - tj_found:  the components found, by the order they were closed;
--- - tj_count:  how many were found;
--- - tj_whole:  False once a position the walk put was not found: the walk broke its own rule.
-type GraphWalk = tj_next: Int, tj_visits: KeyMap Int Visit, tj_stack: KeyMap Int Int, tj_depth: Int, tj_found: KeyMap Int [Int], tj_count: Int, tj_whole: Bool
+-- - tj_stack:  the nodes met whose component is not closed, each with its number, the last met first;
+-- - tj_found:  the components found, the last closed first.
+type GraphWalk = tj_next: Int, tj_visits: KeyMap Int Visit, tj_stack: [(Int, Int)], tj_found: [[Int]]
 
 -- The components of the graph of the nodes 0 to n - 1, whose edges from a node are `edges node`.
 -- In each component the nodes are from the top of the stack down to the node that closed it; the
--- components are in the order they were closed: none before a component it reaches.
--- `Nothing` only when the walk broke its own rule: the caller says it as an internal error of its
--- stage, at its span (01 rule 5); no component is ever guessed.
-fn :: components Int (Int => [Int]) => Maybe [[Int]]
-      components n edges =
-        w = visit from 0 n edges (GraphWalk 0 MapEmpty MapEmpty 0 MapEmpty 0 True)
-        whole or nothing (tj_whole w) (in order (tj_found w) 0 (tj_count w) [])
+-- components are in the order they were closed: none before a component it reaches. The walk cannot fail: a component
+-- is the nodes of the stack numbered from its first one up, which are there to be taken or are not of it.
+fn :: components Int (Int => [Int]) => [[Int]]
+      components n edges =  list reverse (tj_found (visit from 0 n edges (GraphWalk 0 MapEmpty [] [])))
 
 -- The components of the part of a graph that lies among some nodes, in the same order: edges to other nodes are not
 -- followed. `key` tells the nodes apart. It costs what those nodes and their edges are, however large the graph.
-fn :: components among [N] (N => Int) (N => [N]) => Maybe [[N]]
+fn :: components among [N] (N => Int) (N => [N]) => [[N]]
       components among ks key edges =
         nodes = (with places ks) fold (acc ik => key map put acc (place index ik) (place item ik)) MapEmpty
         seats = (with places ks) fold (acc ik => key map put acc (key (place item ik)) (place index ik)) MapEmpty
         inner = (i => (maybe list (key map find nodes i)) fold (acc k => (edges k) fold (got j => got :: (maybe list (key map find seats (key j)))) acc) [])
-        (components (list len ks) inner) ->
-          | Some comps => Some (comps map (comp => comp fold (acc i => acc :: (maybe list (key map find nodes i))) []))
-          | Nothing => Nothing
+        (components (list len ks) inner) map (comp => comp fold (acc i => acc :: (maybe list (key map find nodes i))) [])
 
 -- The least table over the components of a graph (09 §2): the components in the order `components`
 -- gives them, callees first; in each, `mark` is given every node until `by` says the table did not
@@ -68,18 +58,6 @@ fn :: settled part [Int] T (Int T => T) (T [Int] => Int) => T
         | (measure next part) == (measure t part) => next
         | otherwise => settled part part next mark measure
 
-fn :: whole or nothing Bool (Maybe [[Int]]) => Maybe [[Int]]
-      whole or nothing True parts =  parts
-      whole or nothing False _ =  Nothing
-
--- The positions 0 to n - 1 of a map by position, in order; `Nothing` when one is not there.
-fn :: in order (KeyMap Int [Int]) Int Int [[Int]] => Maybe [[Int]]
-      in order found k n acc =
-        | k >= n => Some (list reverse acc)
-        | otherwise => (key map find found k) ->
-          | Some part => in order found (k + 1) n ([part] :: acc)
-          | Nothing => Nothing
-
 fn :: visit from Int Int (Int => [Int]) GraphWalk => GraphWalk
       visit from v n edges w =
         | v >= n => w
@@ -93,10 +71,9 @@ fn :: visit from Int Int (Int => [Int]) GraphWalk => GraphWalk
 fn :: strong from Int (Int => [Int]) GraphWalk => GraphWalk Int
       strong from v edges w =
         i = tj_next w
-        d = tj_depth w
-        entered = w with tj_next = i + 1, tj_visits = key map put (tj_visits w) v (Open i), tj_stack = key map put (tj_stack w) d v, tj_depth = d + 1
+        entered = w with tj_next = i + 1, tj_visits = key map put (tj_visits w) v (Open i), tj_stack = [(v, i)] :: (tj_stack w)
         after, low = follow edges (edges v) edges i entered
-        | low == i => (close from d after, low)
+        | low == i => (closed from i after, low)
         | otherwise => (after, low)
 
 -- The edges of a node whose lowest number so far is `low`: a node not visited is visited and gives
@@ -111,23 +88,18 @@ fn :: follow edges [Int] (Int => [Int]) Int GraphWalk => GraphWalk Int
         | Some (Open ui) => follow edges us edges (lesser of low ui) w
         | Some Done => follow edges us edges low w
 
--- The nodes at the positions from the top of the stack down to `from` are a component.
-fn :: close from Int GraphWalk => GraphWalk
-      close from from w =  (stack part (tj_stack w) ((tj_depth w) - 1) from []) ->
-        | Some part => w with tj_depth = from, tj_visits = closed part (tj_visits w), tj_found = key map put (tj_found w) (tj_count w) part, tj_count = (tj_count w) + 1
-        | Nothing => w with tj_whole = False
+-- The nodes of the stack numbered from i up are a component.
+fn :: closed from Int GraphWalk => GraphWalk
+      closed from i (GraphWalk next visits stack found) =
+        part, below = numbered from i stack []
+        GraphWalk next (part fold (acc u => key map put acc u Done) visits) below ([part] :: found)
 
--- The nodes at the positions from p down to `from`, the top first; `Nothing` when one is not there.
-fn :: stack part (KeyMap Int Int) Int Int [Int] => Maybe [Int]
-      stack part st p from acc =
-        | p < from => Some (list reverse acc)
-        | otherwise => (key map find st p) ->
-          | Some u => stack part st (p - 1) from ([u] :: acc)
-          | Nothing => Nothing
-
-fn :: closed [Int] (KeyMap Int Visit) => KeyMap Int Visit
-      closed [] visits =  visits
-      closed (u:us) visits =  closed us (key map put visits u Done)
+-- The nodes at the top of the stack that are numbered from i up, the top first, and the stack below them.
+fn :: numbered from Int [(Int, Int)] [Int] => [Int] [(Int, Int)]
+      numbered from _ [] part =  (list reverse part, [])
+      numbered from i ((u, k):below) part =
+        | k >= i => numbered from i below ([u] :: part)
+        | otherwise => (list reverse part, [(u, k)] :: below)
 
 -- ── What a graph reaches (15 §3) ──
 -- Everything reached from the roots, each node once, in the order nodes are first reached: a root,

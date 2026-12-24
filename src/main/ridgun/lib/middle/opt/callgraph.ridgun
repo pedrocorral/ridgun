@@ -290,14 +290,11 @@ fn :: body replaced MProgram Int MFn => MProgram
 
 
 -- The components of the graph of calls among the functions of some rows, those called first, by the values built of
--- them (`values built`); `Nothing` only when the walk
--- of the graph broke its own rule.
-fn :: call parts MProgram (KeyMap Int FnNames) (KeyMap Int [Int]) => Maybe [CallPart]
+-- them (`values built`).
+fn :: call parts MProgram (KeyMap Int FnNames) (KeyMap Int [Int]) => [CallPart]
       call parts p rows made =
         cn = CallNodes rows made
-        (components among (nodes among cn) (x => node key x) (x => call edges p cn x)) ->
-          | Some comps => Some (comps map (comp => call part p cn comp))
-          | Nothing => Nothing
+        (components among (nodes among cn) (x => node key x) (x => call edges p cn x)) map (comp => call part p cn comp)
 
 -- A part of the graph of calls: its functions, and whether a run can come back to them: the part has more
 -- than one node, a function and the node of the values it applies among them, or its one node an edge to itself.
@@ -310,8 +307,9 @@ fn :: call part MProgram CallNodes [CallNode] => CallPart
 fn :: turning roots MProgram [MName] => [MName]
       turning roots p kept =
         rows = rows of names p
-        turns = (maybe list (call parts p rows (values built rows))) fold (t comps => (comps filter (c => cp_cyclic c)) fold (m c => (cp_fns c) fold (n k => key map put n k True) m) t) MapEmpty
-        (mp_roots p) filter (m => list contains kept m or list any (maybe list (number of p m)) (k => key map has turns k))
+        turns = ((call parts p rows (values built rows)) filter (c => cp_cyclic c)) fold (m c => (cp_fns c) fold (n k => key map put n k True) m) MapEmpty
+        wanted = names together kept
+        (mp_roots p) filter (m => name among wanted m or list any (maybe list (number of p m)) (k => key map has turns k))
 
 -- Who reads the functions kept: the run, which goes where a call goes; or the passes still to come,
 -- which also read by name every variant of an operation (a turn of several rows opens the one for so
@@ -371,7 +369,7 @@ fn :: formers read MName => [MName]
 -- that value the application is a call by name, and the next round, whose graph is made again, has its edge.
 -- An edge from the place that applies it to every value of so many arguments joined functions that have nothing
 -- to do with each other. `calls opened` asks the whole graph (`call parts`): it opens what it finds, at once.
-fn :: named parts MProgram (KeyMap Int FnNames) => Maybe [[Int]]
+fn :: named parts MProgram (KeyMap Int FnNames) => [[Int]]
       named parts p rows =  components among ((key map pairs rows) map (kr => first of pair kr)) (k => k) (k => named edges p rows k)
 
 -- The functions a copy was made from: its name with each one of its layers taken off.

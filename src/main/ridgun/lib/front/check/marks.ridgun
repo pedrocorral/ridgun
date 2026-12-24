@@ -38,12 +38,10 @@ fn :: no marks => Marks
       no marks =  Marks False False
 
 -- ── The facts for the program ──
-fn :: program facts Rows [TFn] => Out Facts
+fn :: program facts Rows [TFn] => Facts
       program facts r fs =
         g = program graph r fs
-        (components (list len fs) (k => calls of g k)) ->
-          | Some parts => plain (settle over parts (Facts MapEmpty) with (k t => mark function g k t) by (t nodes => component count g t nodes))
-          | Nothing => faults [ice "marks" nowhere "the components of the call graph broke their own rule"] (Facts MapEmpty)
+        settle over (components (list len fs) (k => calls of g k)) (Facts MapEmpty) with (k t => mark function g k t) by (t nodes => component count g t nodes)
 
 fn :: program graph Rows [TFn] => CallGraph
       program graph r fs =  CallGraph (key map of places fs) (places of symbols fs) r
