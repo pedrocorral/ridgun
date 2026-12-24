@@ -100,6 +100,19 @@ clock. It gives its result and a list of diagnostics. The driver:
 A library (`--lib`) stops after stage 6 and writes the bundle; `--so` and a program differ only in the
 roots given to `reach`. There is one pipeline (FINDINGS E7).
 
+## The build tool (`stable`) is held to the same laws
+`stable` is delivered with the compiler, and who reads one reads the other. Decided on 2026-12-25
+by the design session, by the owner's rule of 2026-12-22 (a fault a master of the craft finds is
+work of 1.2.0); the outside audit found it as one file of 2 000 lines that did every job
+(AUD-MID-08).
+- It asks the compiler and never reads a source as text: what a project declares by `ridgunc
+  values` (ADR-0038), which operations have a test by `ridgunc operations` (FINDINGS E810), which
+  files a project has by the modules the compiler finds, to any depth.
+- One module for each job it has (the command line, the project's values, the dependencies, a new
+  project, the tasks, the tests, the interactive loop), each a function from values to values;
+  `main` joins them and does nothing else (law 6). The text of a new project is data of its module.
+- No module of `stable` imports a stage of the compiler: it runs `ridgunc`.
+
 ## Diagnostics
 `Diag = { severity, code, span, holder, text, notes: [(span, text)] }`. One type for every stage.
 The severity of an error holds its kind (`Error kind`: syntax, visibility, type and the others of

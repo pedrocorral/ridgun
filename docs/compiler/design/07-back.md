@@ -168,14 +168,21 @@ in one place.
   only from an `Aside` keeps every register, and saves itself those it uses. Which registers that
   is on a target is data of the target's row (for each kind, what a side entry keeps), as what an
   ordinary call keeps is. The registers a call gives its operands in and takes its result from
-  are not kept by that call. Where the tool that builds the runtime cannot keep the registers of
-  one kind, the list of the target is shorter and that is a limit said in the target's row (law 4).
+  are not kept by that call.
+- **What the entry does not keep, the `Aside` saves.** The list of a target may lack a kind: on
+  x86-64 the entry keeps no register of reals, since it is built once for every processor and a
+  version of a function chooses how wide those registers are (16 R18). For each slot of such a
+  kind alive across a call in an `Aside`, `homes` writes in that `Aside` a set of a slot of the
+  frame before the call and a set back after it. The slot is then not alive across the call, and
+  its home is chosen as if the call were not there. So no kind and no target is left out
+  (law 4): a real that a loop of sums of `Int` works on stays in its register.
 
 What reads them:
 - `homes`, rule 3, is: a slot alive across a call takes a home that call keeps, and what a call
   keeps is read from the row of its entry, or from the target for a function of the program. So a
   slot alive across a side call takes any register but those of its operands and result. Rule 2:
-  a read inside an `Aside` is not counted when the frame takes the slot read least.
+  a read inside an `Aside` is not counted when the frame takes the slot read least. The sets it
+  writes in an `Aside` (above) are the one place where `homes` adds statements.
 - x86-64 and ARM64 place the code of each `Aside`, `rest`, `Trap` and `Fault` after the straight
   code of the function: one jump to it on its condition, one jump back when it does not leave.
   A jump to the instruction that follows it is not written.
@@ -194,6 +201,7 @@ jump to it and the registers the entry saves; so a program whose side path runs 
 path costs by itself, and every program gains at each operation of its straight path.
 
 How it is known to hold: a function of one sum of two `Int` saves no register on entry; a loop
+of a sum of `Int` and a sum of reals makes no load and no store of the frame in a turn; a loop
 with a sum of `Int` and more values alive than the registers an ordinary call keeps makes no load
 and no store of the frame in a turn, on x86-64 (a case of `run-instruction-counts.sh`, under the
 bound of twice the LLVM generator); the two loops above give the same results and their time is
@@ -205,8 +213,13 @@ chosen:
   two ways to the entry; the pure generator keeps the three costs.
 - The entry declared as rarely called: it says of the entry what is true of the call, and where
   the entry is compiled with the program it is then built for size.
-- The registers saved around the call, in each `Aside`: the same saving written at each of n sums,
-  where the entry writes it once.
+- The registers saved around the call, in each `Aside`, for every kind: the same saving written
+  at each of n sums, where the entry writes it once. It is kept for the kinds the entry cannot
+  keep, and for those alone.
+- The entry keeping the registers of reals too, by the convention LLVM has for it: what such an
+  entry saves is fixed when the runtime is built, and what its caller takes as kept when the
+  caller is built, for a processor that may have wider registers. Two builds would have to agree
+  on a fact neither says to the other.
 - Rule 3 as it was: every sum of `Int` in a function costs the values around it their registers.
 
 ## Stage 10 — select and encode (`back/gen/…`)
