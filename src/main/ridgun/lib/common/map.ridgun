@@ -329,6 +329,12 @@ fn :: key map shifted (KeyMap K V) => Maybe (V, KeyMap K V)
         _, held, rest = key map least k v l r
         Some (held, rest)
 
+-- The map with what `f` makes of each value under its key: each value is given up as the new one takes its place, so the
+-- two are never whole at one time.
+fn :: key map each (KeyMap K V) (V => V) => KeyMap K V
+      key map each MapEmpty _ =  MapEmpty
+      key map each (MapNode ht k v l r) f =  MapNode ht k (f v) (key map each l f) (key map each r f)
+
 -- ── Writing ─────────────────────────────────────────────────────────
 
 -- The items of a list by their place from 0: a run read by its places reads each in log n.

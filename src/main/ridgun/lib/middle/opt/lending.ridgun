@@ -62,7 +62,8 @@ fn :: calls lent MProgram => MProgram
 fn :: program of codes MProgram LendEnv => MProgram
       program of codes named env =
         made = program again named (list reverse (ln_codes ((key map pairs (le_loops env)) fold (acc cm => loop lent env acc cm) (Lending MapEmpty MapEmpty MapEmpty MapEmpty []))))
-        program by names named (m => fn named made m)
+        q = program by names named (m => fn named made m)
+        q with mp_copies = ((mp_copies q) with cpm_lent = list len ((fns of q) filter (f => (lent params (mfn_name f)) != [])))
 
 -- The functions a function calls, by their numbers.
 fn :: called numbers MProgram Int => [Int]
@@ -114,7 +115,7 @@ fn :: turn given VarFacts Nodes ModeFlow MAtom Int => ModeFlow
 -- value or the function called only reads it.
 fn :: turn node LendEnv Int MName Int => Maybe Int
       turn node env k m j =  (number of (le_program env) (code named m)) ->
-        | Some h and same loop env k h and param owned (le_program env) (le_modes env) (code named m) j and not (list contains (lent params m) j) => (key map find (le_nodes env) h) ->
+        | Some h and same loop env k h and param owned (mp_names (le_program env)) (le_modes env) (code named m) j and not (list contains (lent params m) j) => (key map find (le_nodes env) h) ->
           | Some fnn => Some ((fnn_first fnn) + j)
           | Nothing => Nothing
         | otherwise => Nothing
@@ -268,7 +269,7 @@ fn :: name from set (Maybe (KeyMap Int MName)) Int MName => MName
 fn :: places given LendEnv LendCode MName [MAtom] => [Int]
       places given env cd m xs =
         kept = (lent params m) fold (acc j => key map put acc j True) MapEmpty
-        ((with places xs) filter (jx => (param owned (le_program env) (le_modes env) (code named m) (place index jx)) and ((key map has kept (place index jx)) or (is lent (lc_facts cd) (lc_taken cd) (place item jx))))) map (jx => place index jx)
+        ((with places xs) filter (jx => (param owned (mp_names (le_program env)) (le_modes env) (code named m) (place index jx)) and ((key map has kept (place index jx)) or (is lent (lc_facts cd) (lc_taken cd) (place item jx))))) map (jx => place index jx)
 
 -- A counted value the function only reads: a parameter of it that is lent, or a value read from one.
 fn :: is lent VarFacts [Bool] MAtom => Bool

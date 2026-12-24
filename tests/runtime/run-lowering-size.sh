@@ -182,7 +182,7 @@ beside block "statements of a block" gen_block 1000 8000 2000
 # and the binds of the type checker copied their list for each name (docs/compiler/FINDINGS.md
 # B26).
 beside fields "record fields" gen_fields 12000 12000 3
-beside calls "calls of a block" gen_calls 800 3200 1282400
+beside calls "calls of a block" gen_calls 800 6400 1282400
 wait
 said block fields calls
 

@@ -43,9 +43,10 @@ type PoolNeed = NeedText String | NeedReal String | NeedNumber Int | NeedCtor Sy
 -- The pool as it is made: its entries (last first) and the number of each by what it holds.
 type PoolIndex = pi_items: [PoolItem], pi_count: Int, pi_texts: KeyMap String Int, pi_reals: KeyMap String Int, pi_numbers: KeyMap Int Int, pi_blocks: KeyMap String Int, pi_ctors: KeyMap Int Int, pi_forms: KeyMap Int Int
 
--- What layout reads beside the function: the constructors, the table of entries, the program, the
--- pool.
-type LayEnv = ly_ctor: (Sym => Maybe CtorFact), ly_entries: Entries, ly_program: MProgram, ly_pool: PoolIndex
+-- What layout reads beside the function: the constructors, the table of entries, the number of parameters of
+-- each function by its name, which parts of each constructor are reals (`mp_parts`), and the pool. Not the
+-- program: its functions are let go one at a time, each when it is laid.
+type LayEnv = ly_ctor: (Sym => Maybe CtorFact), ly_entries: Entries, ly_params: KeyMap Int [(MName, Int)], ly_parts: KeyMap Int [Bool], ly_pool: PoolIndex
 
 -- What the words of one function read: its name, the slot of each variable, the label and the
 -- parameter slots of each join, the slots of its parameters, the type of each variable, and for each
@@ -59,10 +60,12 @@ type FnSlots = fs_name: MName, fs_slots: KeyMap Int [(MPlace, Int)], fs_joins: K
 -- ── The combiner (14 §5) ──
 fn :: to words MProgram (Sym => Maybe CtorFact) Entries => Words
       to words p ctor table =
-        pool = pool of p ctor
-        ly = LayEnv ctor table p pool
-        fns = ((fns of p) map (f => laid function ly f)) :: ((valued fns p) map (fk => value entry fk))
-        Words fns (with places (list reverse (pi_items pool)))
+        fs = fns of p
+        counts = params told fs
+        pool = pool of fs counts ctor
+        entries = (valued fns p) map (fk => value entry fk)
+        ly = LayEnv ctor table counts (mp_parts p) pool
+        Words ((spent each fs (f => laid function ly f)) :: entries) (with places (list reverse (pi_items pool)))
 
 fn :: laid function LayEnv MFn => LFn
       laid function ly f =
@@ -765,7 +768,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | PartOf sh k ch a => part words n t sh k ch (operand of ly fs a) dst
         | SetPart _ k a v => written words ly fs n k (operand of ly fs a) v dst
         | Closure m [] => (set to dst (Plain (AddrOf (value block ly m))), n)
-        | Closure m xs => (arity of (ly_program ly) m) ->
+        | Closure m xs => (number under (ly_params ly) m) ->
           | Some arity => block words n (Imm (header word closure heap tag (list len xs) (arity - (list len xs)))) [(closure code offset, AddrOf (ClosureLink m))] (closure words (list len xs)) (k => closure part offset k) (words of atoms ly fs xs) dst
           | Nothing => ([Fault "a function value of {mname code m}, which the program does not have"], n)
         | Call (Through g sig) xs => through words ly fs n g sig xs dst
@@ -1193,13 +1196,9 @@ fn :: range words LayEnv FnSlots (Maybe (MAtom, MAtom)) => [LOperand]
 fn :: words of atoms LayEnv FnSlots [MAtom] => [LOperand]
       words of atoms ly fs xs =  xs map (a => operand of ly fs a)
 
--- The number of parameters of function m; a function the program does not have has none to say.
-fn :: arity of MProgram MName => Maybe Int
-      arity of p m =  (number of p m) ->
-        | Some k => (fn at p k) ->
-          | Some f => Some (list len (mfn_params f))
-          | Nothing => Nothing
-        | Nothing => Nothing
+-- The number of parameters of each function, by its name; a function the program does not have has none to say.
+fn :: params told [MFn] => KeyMap Int [(MName, Int)]
+      params told fs =  fs fold (acc f => key map grouped acc (mname key (mfn_name f)) (mfn_name f, list len (mfn_params f))) MapEmpty
 
 -- The tensor given, whose holder it takes, with the axes a type writes: itself when it has them, read
 -- in place where its elements are numbers, else what the entry gives (a new tensor on the same data, or
@@ -1320,8 +1319,8 @@ fn :: block taken Holders MAtom LOperand Int Int => [LStmt]
 fn :: unpack words LayEnv FnSlots Int Holders MAtom PartShape [Int] (Maybe Int) => [LStmt] Int
       unpack words ly fs n h x sh ks dst =  sh ->
         | InCtor s k r =>
-          counted = (int range 0 k []) filter (j => part kind (ly_program ly) s j != IsReal)
-          given up words (operand of ly fs x) n h counted (j => ctor part offset j) (Fixed r) (ks filter (j => part kind (ly_program ly) s j != IsReal)) dst
+          counted = (int range 0 k []) filter (j => part kind (ly_parts ly) s j != IsReal)
+          given up words (operand of ly fs x) n h counted (j => ctor part offset j) (Fixed r) (ks filter (j => part kind (ly_parts ly) s j != IsReal)) dst
         | InTuple k => given up words (operand of ly fs x) n h (int range 0 k []) (j => tuple part offset j) (Fixed AfterTest) ks dst
         | InLoop _ => ([Fault "the values of a loop are given up as a block"], n)
         | InList => ([CallRt (entry number RestTaken) [operand of ly fs x, Imm (first given ks)] dst], n)
@@ -2651,22 +2650,22 @@ fn :: form entry LayEnv Sym => LinkName
 -- The value of a function that takes nothing from around it: one block for the program, as every
 -- value of a constructor with no part is.
 fn :: value block LayEnv MName => LinkName
-      value block ly m =  (value pooled (ly_program ly) m) ->
+      value block ly m =  (value pooled (ly_params ly) m) ->
         | Some item => pool link (text map find (pi_blocks (ly_pool ly)) (pool words item)) "the value of a function"
         | Nothing => Unlaid "the value of {mname code m}, which the program does not have"
 
-fn :: value pooled MProgram MName => Maybe PoolItem
-      value pooled p m =  (arity of p m) ->
+fn :: value pooled (KeyMap Int [(MName, Int)]) MName => Maybe PoolItem
+      value pooled counts m =  (number under counts m) ->
         | Some arity => Some (PoolValue (header word closure heap tag 0 arity) m)
         | Nothing => Nothing
 
 -- ── The pool ──
-fn :: pool of MProgram (Sym => Maybe CtorFact) => PoolIndex
-      pool of p ctor =  ((fns of p) fold (acc f => acc :: (m sites (mfn_body f) (b => pool needs p ctor b))) []) fold (acc w => pool added acc w) (PoolIndex [] 0 MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty)
+fn :: pool of [MFn] (KeyMap Int [(MName, Int)]) (Sym => Maybe CtorFact) => PoolIndex
+      pool of fs counts ctor =  (fs fold (acc f => acc :: (m sites (mfn_body f) (b => pool needs counts ctor b))) []) fold (acc w => pool added acc w) (PoolIndex [] 0 MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty)
 
-fn :: pool needs MProgram (Sym => Maybe CtorFact) MBody => [PoolNeed]
-      pool needs p ctor b =  b ->
-        | Let _ _ r _ => (rhs needs p ctor r) :: ((rhs atoms r) fold (acc a => acc :: (atom needs a)) [])
+fn :: pool needs (KeyMap Int [(MName, Int)]) (Sym => Maybe CtorFact) MBody => [PoolNeed]
+      pool needs counts ctor b =  b ->
+        | Let _ _ r _ => (rhs needs counts ctor r) :: ((rhs atoms r) fold (acc a => acc :: (atom needs a)) [])
         | Jump _ xs => xs fold (acc a => acc :: (atom needs a)) []
         | Switch a cases _ => (atom needs a) :: (cases fold (acc c => acc :: (test needs (mcase_test c))) [])
         | Ret a => atom needs a
@@ -2683,9 +2682,9 @@ fn :: ctor needs (Maybe CtorFact) Sym Bool => [PoolNeed]
         | Some f and (cf_word f) == Nothing => [NeedForm s f]
         | otherwise => []
 
-fn :: rhs needs MProgram (Sym => Maybe CtorFact) MRhs => [PoolNeed]
-      rhs needs p ctor r =  r ->
-        | Closure m [] => (maybe list (value pooled p m)) map (item => NeedValue item)
+fn :: rhs needs (KeyMap Int [(MName, Int)]) (Sym => Maybe CtorFact) MRhs => [PoolNeed]
+      rhs needs counts ctor r =  r ->
+        | Closure m [] => (maybe list (value pooled counts m)) map (item => NeedValue item)
         | Make s xs => ctor needs (ctor s) s (xs == [])
         | Reuse _ _ s _ => ctor needs (ctor s) s False
         | Use _ => []

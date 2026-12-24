@@ -20,25 +20,49 @@ import middle.lower.mir
 -- And how each function takes what it is given, by its number (`mp_modes`): for each of its parameters,
 -- then for each parameter of its joins in the order of its text, whether it is owned. `own` decides
 -- it and writes the holders by it (middle/opt/counts, `modes of`); before that it is empty.
-type MProgram = mp_fns: KeyMap Int MFn, mp_count: Int, mp_names: KeyMap Int [(MName, Int)], mp_roots: [MName], mp_parts: KeyMap Int [Bool], mp_modes: KeyMap Int [Bool]
+type MProgram = mp_fns: KeyMap Int MFn, mp_count: Int, mp_names: KeyMap Int [(MName, Int)], mp_roots: [MName], mp_parts: KeyMap Int [Bool], mp_modes: KeyMap Int [Bool], mp_given: GivenFns, mp_copies: CopiesMade
+
+-- The function values the copies of 16 R7 are made for (`mp_given`). Each has a number, and the name of a copy
+-- holds that number: so a name is as long as the parameters given a value, however deep the values lie one in
+-- another, and two names are compared at the cost of that. The functions that lie above a parameter of a copy
+-- (`HeldIn`) have their number too.
+type GivenFns = gvn_count: Int, gvn_numbers: KeyMap Int [(MName, Int)], gvn_rows: KeyMap Int GivenFn, gvn_way_count: Int, gvn_ways: KeyMap Int WrittenFns
+
+-- A function value given, and the functions of its tree: itself as it was written, and those of each value
+-- it was given in its turn.
+type GivenFn = gvf_name: MName, gvf_tree: WrittenFns
+
+-- Some functions as they were written, by the key of their names, with how many they are.
+type WrittenFns = wrf_count: Int, wrf_names: KeyMap Int [MName]
+
+-- How many copies each rule made: for a function value given (16 R7), for the form of a region (R16), for
+-- the kinds a call fixes (R17), for a call that keeps what it gives (R20); and the rounds `open all` took the functions
+-- it walked and those it asked the graph for in them, one as many times as it was, and the most found on one cycle.
+type CopiesMade = cpm_values: Int, cpm_forms: Int, cpm_kinds: Int, cpm_lent: Int, cpm_rounds: Int, cpm_walks: Int, cpm_asked: Int, cpm_largest: Int
 
 fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
-      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty)
+      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty (GivenFns 0 MapEmpty MapEmpty 0 MapEmpty) (CopiesMade 0 0 0 0 0 0 0 0))
 
--- The program p with the functions given for its own: its roots and its constructors stay. How they
+-- The program p with the functions given for its own: its roots and its constructors stay, the numbers of the
+-- function values given, and how many copies were made. How they
 -- take their parameters is not known: they are other functions.
 fn :: program again MProgram [MFn] => MProgram
-      program again p fs =  program of fs (mp_roots p) (mp_parts p)
+      program again p fs =  (program of fs (mp_roots p) (mp_parts p)) with mp_given = mp_given p, mp_copies = mp_copies p
+
+-- The program with each function as `f` leaves it, under the name it has: for a pass that reads one function at a
+-- time and nothing of the others. Each is given up as the new one takes its place.
+fn :: each fn MProgram (MFn => MFn) => MProgram
+      each fn p f =  p with mp_fns = key map each (mp_fns p) f
 
 -- How part k of a constructor holds a real: in its 64 bits where its type is written `Real`.
-fn :: part kind MProgram Sym Int => PlaceKind
-      part kind p s k =
-        | list holds at (real marks p s) k (b => b) => IsReal
+fn :: part kind (KeyMap Int [Bool]) Sym Int => PlaceKind
+      part kind parts s k =
+        | list holds at (real marks parts s) k (b => b) => IsReal
         | otherwise => IsValue
 
 -- Whether each part of a constructor is a real; a constructor `mp_parts` does not hold has none.
-fn :: real marks MProgram Sym => [Bool]
-      real marks p s =  (key map find (mp_parts p) (sym number s)) ->
+fn :: real marks (KeyMap Int [Bool]) Sym => [Bool]
+      real marks parts s =  (key map find parts (sym number s)) ->
         | Some reals => reals
         | Nothing => []
 
@@ -54,7 +78,7 @@ fn :: mname key MName => Int
         | PackedIn s n => hashed [7, sym number s, n]
         | IdemCode s => hashed [3, sym number s]
         | VariantOf s _ _ _ => variant key s
-        | ForFunction g j m n => hashed [5, mname key g, j, mname key m, n]
+        | ForFunction g j v n => hashed [5, mname key g, j, v, n]
         | RoundOf g => hashed [6, mname key g]
         | ValueOf g => hashed [8, mname key g]
         | VersionOf g fs => hashed ([9, mname key g] :: flat (fs map (m => [mask_word m, mask_bits m])))
@@ -63,6 +87,7 @@ fn :: mname key MName => Int
         | BoundedOf g => hashed [16, mname key g]
         | CheckedOf g => hashed [17, mname key g]
         | ApartOf g => hashed [19, mname key g]
+        | UnmetOf g => hashed [21, mname key g]
         | LentOf g js n => hashed ([20, mname key g, n] :: js)
         | ForKinds g ks => hashed ([10, mname key g] :: flat (ks map (kp => [first of pair kp, fixed code (second of pair kp)])))
         | ForForms g fs => hashed ([13, mname key g] :: flat (fs map (kf => [first of pair kf] :: ((second of pair kf) map (w => way code w)))))
@@ -76,7 +101,11 @@ fn :: fn at MProgram Int => Maybe MFn
 
 -- The number of the function of a name, if the program has it.
 fn :: number of MProgram MName => Maybe Int
-      number of p m =  ((key map group (mp_names p) (mname key m)) filter (nk => named as nk m)) ->
+      number of p m =  number under (mp_names p) m
+
+-- The number a table by names holds under one of them.
+fn :: number under (KeyMap Int [(MName, Int)]) MName => Maybe Int
+      number under names m =  ((key map group names (mname key m)) filter (nk => named as nk m)) ->
         | ((_, k):_) => Some k
         | [] => Nothing
 

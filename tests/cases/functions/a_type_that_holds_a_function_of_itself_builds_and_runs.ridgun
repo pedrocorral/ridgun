@@ -1,0 +1,25 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, speed
+-- case: a type whose value holds a function that takes that type, applied to itself, alone and while it hands on a new function at each turn: the build ends, and the program gives its sum
+-- source: FR-COMP-047 point 11; design 16 R7; FINDINGS E771
+-- expect-output:
+--   10
+--   11
+
+type Self = Self (Self Int => Int)
+
+fn :: turned Self Int => Int
+      turned (Self f) n =  f (Self f) n
+
+fn :: handed Self (Int => Int) Int => Int
+      handed (Self f) g n =
+        | n <= 0 => g n
+        | otherwise => handed (Self f) (x => (g x) + (f (Self f) n)) (n - 1)
+
+fn :: main => ()
+      main =
+        sum = Self (s n => (n <= 0) ->
+          | True => 0
+          | False => n + (turned s (n - 1)))
+        echo (turned sum 4)
+        echo (handed sum (x => x + 1) 3)

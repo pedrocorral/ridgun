@@ -31,65 +31,42 @@ fn :: open bound => Int
 -- last place), and the type of that result.
 type Copy = cp_site: Int, cp_end: Maybe Label, cp_result: MType
 
--- What the walk of one function reads: the program with the callees opened so far, the functions
--- that are in a cycle, those of the functions gone through whose calls may be opened (`open noted`),
--- and the set of features the function is written for, if it is a version. A function is gone through
--- after those it calls, so whether it may be opened is worked out once, when its body is what a call
--- would copy, and a call asks one search however large the function called.
-type OpenEnv = oe_program: MProgram, oe_cyclic: KeyMap Int Bool, oe_open: KeyMap Int Bool, oe_set: Maybe [FeatureMask]
+-- What the walk of one function reads of the others: those whose calls may be opened, told when the part of the
+-- graph each lies in was settled (walks), and the set of features the function is written for, if it is a
+-- version. So a call asks one search, however large the function called.
+type OpenEnv = oe_open: KeyMap Int Bool, oe_set: Maybe [FeatureMask]
 
-fn :: calls opened MProgram => MProgram
-      calls opened p =  (call parts p) ->
-        | Some comps => oe_program (comps fold (acc comp => comp fold (e k => opened in e k) acc) (OpenEnv p (cyclic parts p comps) MapEmpty Nothing))
-        | Nothing => p
+-- The function f with each call that may be opened replaced by a copy of what it calls.
+fn :: calls opened MProgram OpenEnv MFn => MFn
+      calls opened p e f =  f with mfn_body = first of pair (copies made p e (mfn_body f) (free site f))
 
--- A function is in a cycle when its component has more than one function or it calls itself.
-fn :: cyclic parts MProgram [[Int]] => KeyMap Int Bool
-      cyclic parts p comps =
-        made = values made p
-        comps fold (acc comp => comp fold (m k => cyclic mark p made comp m k) acc) MapEmpty
-
-fn :: cyclic mark MProgram (KeyMap Int [Int]) [Int] (KeyMap Int Bool) Int => KeyMap Int Bool
-      cyclic mark p made comp m k =
-        | list len comp > 1 or list any (call edges p made k) (j => j == k) => key map put m k True
-        | otherwise => m
-
-fn :: opened in OpenEnv Int => OpenEnv
-      opened in e k =  (fn at (oe_program e) k) ->
-        | Some f =>
-          code, _ = copies made (e with oe_set = set written for (mfn_name f)) (mfn_body f) (free site f)
-          e with oe_program = body replaced (oe_program e) k (f with mfn_body = code), oe_open = open noted e k code (calls known (oe_program e) f)
-        | Nothing => e
-
--- The functions whose calls may be opened, with function k when it may: it is in no cycle, its body is
+-- Whether a call of a function may be opened, by its row: it is in no cycle, with others or alone, its body is
 -- small, and it is not the entry of a round that knows what was asked (16 R19).
-fn :: open noted OpenEnv Int MBody Bool => KeyMap Int Bool
-      open noted e k code asks =
-        | not asks and not (key map has (oe_cyclic e) k) and m size code <= (open bound) => key map put (oe_open e) k True
-        | otherwise => oe_open e
+fn :: openable row Bool FnNames => Bool
+      openable row cyclic row =  not cyclic and (fnn_size row) <= (open bound) and not (fnn_asks row)
 
 -- One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites.
-fn :: copies made OpenEnv MBody Int => MBody Int
-      copies made e b n =  b ->
-        | Let q t (Call (Declared m) xs) rest => (may open e m) ->
+fn :: copies made MProgram OpenEnv MBody Int => MBody Int
+      copies made p e b n =  b ->
+        | Let q t (Call (Declared m) xs) rest => (may open p e m) ->
           | Some g =>
-            after, k = copies made e rest (n + 1)
+            after, k = copies made p e rest (n + 1)
             (Join (CopyEnd n) [(q, t)] after (site copied g n xs (Some (CopyEnd n))), k)
           | Nothing =>
-            after, k = copies made e rest n
+            after, k = copies made p e rest n
             (Let q t (Call (Declared m) xs) after, k)
         | Let q t r rest =>
-          after, k = copies made e rest n
+          after, k = copies made p e rest n
           (Let q t r after, k)
         | Join l ps code rest =>
-          inside, j = copies made e code n
-          after, k = copies made e rest j
+          inside, j = copies made p e code n
+          after, k = copies made p e rest j
           (Join l ps inside after, k)
         | Switch a cases fallback =>
-          arms, j = copies of cases e cases n
-          rests, k = copies of other e fallback j
+          arms, j = copies of cases p e cases n
+          rests, k = copies of other p e fallback j
           (Switch a arms rests, k)
-        | TailCall (Declared m) xs => (may open e m) ->
+        | TailCall (Declared m) xs => (may open p e m) ->
           | Some g => (site copied g n xs Nothing, n + 1)
           | Nothing => (b, n)
         | TailCall _ _ => (b, n)
@@ -97,31 +74,38 @@ fn :: copies made OpenEnv MBody Int => MBody Int
         | Ret _ => (b, n)
         | Stop _ => (b, n)
 
-fn :: copies of cases OpenEnv [MCase] Int => [MCase] Int
-      copies of cases _ [] n =  ([], n)
-      copies of cases e (c:cs) n =
-        inside, j = copies made e (mcase_body c) n
-        rest, k = copies of cases e cs j
+fn :: copies of cases MProgram OpenEnv [MCase] Int => [MCase] Int
+      copies of cases _ _ [] n =  ([], n)
+      copies of cases p e (c:cs) n =
+        inside, j = copies made p e (mcase_body c) n
+        rest, k = copies of cases p e cs j
         ([MCase (mcase_test c) inside] :: rest, k)
 
-fn :: copies of other OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
-      copies of other e (Some x) n =
-        inside, k = copies made e x n
+fn :: copies of other MProgram OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
+      copies of other p e (Some x) n =
+        inside, k = copies made p e x n
         (Some inside, k)
-      copies of other _ Nothing n =  (Nothing, n)
+      copies of other _ _ Nothing n =  (Nothing, n)
 
 -- The function of a name, when a call of it may be opened.
-fn :: may open OpenEnv MName => Maybe MFn
-      may open e m =  (number of (oe_program e) m) ->
-        | Some k and key map has (oe_open e) k and not (run chooses e m) => fn at (oe_program e) k
+fn :: may open MProgram OpenEnv MName => Maybe MFn
+      may open p e m =  (number of p m) ->
+        | Some k and opens number p e k => fn at p k
         | otherwise => Nothing
+
+fn :: is noted open OpenEnv Int => Bool
+      is noted open e k =  (key map find (oe_open e) k) == (Some True)
+
+-- Whether a call of function k may be opened, in the code of the function the walk is in.
+fn :: opens number MProgram OpenEnv Int => Bool
+      opens number p e k =  is noted open e k and list any (maybe list (fn at p k)) (g => not (run chooses p e (mfn_name g)))
 
 -- Whether the run chooses the code of a call of m: m has variants and, in a version, its set holds
 -- one of them (the call then goes to it, `versions`).
-fn :: run chooses OpenEnv MName => Bool
-      run chooses e m =  (oe_set e) ->
-        | Some fs => not ((variant taken (oe_program e) fs m) == m)
-        | Nothing => list len (processor variants (oe_program e) m) > 0
+fn :: run chooses MProgram OpenEnv MName => Bool
+      run chooses p e m =  (oe_set e) ->
+        | Some fs => not ((variant taken p fs m) == m)
+        | Nothing => list len (processor variants p m) > 0
 
 -- The body of a function as a copy at a site, each parameter bound to the atom of the call as the
 -- function holds it (the identities read the atom in its place when the two are held alike).
@@ -165,6 +149,7 @@ fn :: copy place Copy MPlace => MPlace
         | LoopsOf _ => Inlined (cp_site c) q
         | UpdatedAt _ => Inlined (cp_site c) q
         | Unpacked _ => Inlined (cp_site c) q
+        | Reread _ => Inlined (cp_site c) q
         | ShapeOf _ _ => Inlined (cp_site c) q
         | LanesOf _ _ => Inlined (cp_site c) q
         | CountOf _ _ => Inlined (cp_site c) q
@@ -180,6 +165,7 @@ fn :: copy place Copy MPlace => MPlace
         | Crossed _ _ _ => Inlined (cp_site c) q
         | GivenAs _ => Inlined (cp_site c) q
         | EarlyRead _ => Inlined (cp_site c) q
+        | HeldIn _ _ _ => Inlined (cp_site c) q
         | RegionPart _ _ => Inlined (cp_site c) q
         | Returned => Inlined (cp_site c) q
 

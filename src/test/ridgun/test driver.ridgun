@@ -26,6 +26,10 @@ import driver.settings
 import driver.cache
 import driver.timing
 import driver.pipeline
+import driver.stages
+import front.meaning.files
+import front.meaning.prelude
+import front.meaning.declare
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -133,7 +137,15 @@ fn :: unit checks => ()
         version = FnLink (VersionOf (OfSym (Sym 3)) [FeatureMask 1 33554432])
         e23 = assert true (is processor link version and is processor link (LoopIn version 0)) "a version of a round, and a loop of it, are processor code: a build for x86_64-linux needs LLVM"
         e24 = assert true ((is processor link (FnLink (RoundOf (OfSym (Sym 3)))) == False) and (is processor link (FnLink (OfSym (Sym 3))) == False)) "a round and a function that is no version are not processor code"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+        parsed = front of loaded (load sources (disk world) (embedded text) "main.ridgun" "fn :: twice Int => Int\n      twice k =  k + k\n\nfn :: main => ()\n      main =  echo (twice 2)\n")
+        left = lk_rows (line kept parsed)
+        e25 = assert true ((lines held (fl_rows parsed)) > 0 and (lines held left) == 0 and (rows_next left) == (rows_next (fl_rows parsed))) "a build lets go the lines its functions are written by once the lowering has read them, and keeps every declaration"
+        report (e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+
+fn :: lines held Rows => Int
+      lines held r =  (rows_lines r) ->
+        | LinesOf ls => list len (key map pairs ls)
+        | LinesRead => 0
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test driver"

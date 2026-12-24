@@ -36,7 +36,7 @@ fn :: variants run MProgram RTarget => MProgram
 fn :: known answers MProgram RTarget => MProgram
       known answers p tg =
         | tg_threads tg => p
-        | otherwise => program again p ((fns of p) map (f => f with mfn_body = offers answered (mfn_body f)))
+        | otherwise => each fn p (f => f with mfn_body = offers answered (mfn_body f))
 
 fn :: offers answered MBody => MBody
       offers answered b =  b ->

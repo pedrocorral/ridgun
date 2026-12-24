@@ -67,7 +67,7 @@ fn :: copy for round MName => Bool
 
 -- A copy of the round under name m, its calls of itself calls of the copy, knowing what the facts say.
 fn :: round copy MName [Fact] MFn => MFn
-      round copy m facts f =  ((f with mfn_name = m) with mfn_body = calls sent (mfn_name f) m [] (mfn_body f)) with mfn_known = facts map (x => fact_known x)
+      round copy m facts f =  (round named m f) with mfn_known = facts map (x => fact_known x)
 
 -- ── What bounds a round ──
 

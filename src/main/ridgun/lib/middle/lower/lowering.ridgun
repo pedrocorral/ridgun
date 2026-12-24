@@ -200,6 +200,7 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ (LoopsOf _) =  Counted
       local held _ _ (UpdatedAt _) =  Counted
       local held ws f (Unpacked q) =  local held ws f q
+      local held ws f (Reread q) =  local held ws f q
       local held _ _ (ShapeOf _ _) =  WordInt
       local held _ _ (LanesOf _ _) =  Counted
       local held _ _ (CountOf _ _) =  WordInt
@@ -218,6 +219,7 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ (Crossed k _ _) =  kind held k
       local held _ _ (GivenAs _) =  Counted
       local held _ _ (EarlyRead _) =  Counted
+      local held _ _ (HeldIn _ _ _) =  Counted
 
 -- A line of a group gives its value to the list of the results of the group, whose lines have types
 -- of their own: every line gives a value.
@@ -424,6 +426,7 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (BoundedOf _) =  False
       unit operation _ _ (CheckedOf _) =  False
       unit operation _ _ (ApartOf _) =  False
+      unit operation _ _ (UnmetOf _) =  False
       unit operation _ _ (LentOf _ _ _) =  False
 
 fn :: is arch Rows TFn => Bool
@@ -683,6 +686,7 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
       held param acc (LoopsOf _) =  acc
       held param acc (UpdatedAt _) =  acc
       held param acc (Unpacked _) =  acc
+      held param acc (Reread _) =  acc
       held param acc (ShapeOf _ _) =  acc
       held param acc (LanesOf _ _) =  acc
       held param acc (CountOf _ _) =  acc
@@ -700,6 +704,7 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
       held param acc (Crossed _ _ _) =  acc
       held param acc (GivenAs _) =  acc
       held param acc (EarlyRead _) =  acc
+      held param acc (HeldIn _ _ _) =  acc
 
 -- A pattern that is a name, or takes anything: the parameter of a lambda it stands for is the local
 -- it names already, so nothing is taken apart.

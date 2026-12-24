@@ -6,7 +6,7 @@
 -- makes the tensor itself; loops of one space joined, a loop over a group made of operations on
 -- lanes and the identities applied again, so a tensor of lanes nothing but lanes read is not made,
 -- ASSUMPTIONS A186); small calls are opened, the identities of M applied, copies made for known
--- functions and for the forms of the regions a call gives, a counted round on one place of tensors
+-- functions and for the forms of the regions a call gives (`open all`, middle/opt/walks), a counted round on one place of tensors
 -- of such a copy made a loop (16 R16), a round that calls an operation copied for each set of
 -- features its target chooses among, and a round of such a copy that a variant `by g` fits written
 -- to take g rows a turn (`inline`, `simplify`, `specialise`, `round as loop`, `versions`, `wide
@@ -37,12 +37,10 @@ import middle.lower.reals
 import middle.opt.callgraph
 import middle.opt.counts
 import middle.opt.identities
-import middle.opt.parted
 import middle.opt.lending
 import middle.opt.holders
-import middle.opt.opening
 import middle.opt.instancing
-import middle.opt.specialising
+import middle.opt.walks
 import middle.opt.rounds
 import middle.opt.loops
 import middle.opt.chosen
@@ -56,14 +54,29 @@ import middle.opt.bounding
 -- reads them (16 R18). No pass makes a call of a function the program did not reach: a copy is made
 -- of one it calls, and the variants of an operation are reached with it.
 fn :: optimise MProgram RTarget => MProgram
-      optimise p tg =  p -> kinds written -> (q => variants run q tg) -> (q => known answers q tg) -> (q => group code laned q) -> (q => open calls q tg) -> forms sent back -> (q => group code laned q) -> guarded program -> fused program -> (q => reached program q ByRun) -> (q => owned program q)
+      optimise p tg =  p -> kinds written -> (q => variants run q tg) -> (q => known answers q tg) -> (q => simplified program q) -> (q => group code laned q) -> (q => open calls q tg) -> forms sent back -> (q => group code laned q) -> guarded program -> fused program -> (q => reached program q ByRun) -> (q => owned program q)
 
--- The tensors made for a loop made by it, the loops of one space joined, those of an operation
--- laned, with the identities after each. Before calls are opened, as an operation opened into a
+-- The loops of each function that has one (`worked loops`). Before calls are opened, as an operation opened into a
 -- function that is none brings its body with it, and only the loops of an operation are laned
 -- (A186: group code); again after, for the loops the opened calls and the copies brought.
 fn :: group code laned MProgram => MProgram
-      group code laned p =  p -> (q => simplified program q) -> made fresh -> joined program -> once program -> laned program -> (q => simplified program q)
+      group code laned p =  each fn p (f => worked loops p f)
+
+-- The tensors made for a loop made by it, the loops of one space joined, each value of a loop made once, those of an
+-- operation laned, and then the identities. All of these read a function its identities were applied to, which
+-- is what the passes before leave; so one with no loop is what it was.
+fn :: worked loops MProgram MFn => MFn
+      worked loops p f =
+        | has loops f => f -> fresh loops -> joined loops -> once loops -> laned fn -> (g => simplify function p g)
+        | otherwise => f
+
+fn :: has loops MFn => Bool
+      has loops f =  (m sites (mfn_body f) (b => loop here b)) != []
+
+fn :: loop here MBody => [Bool]
+      loop here b =  b ->
+        | Let _ _ (Loop _) _ => [True]
+        | otherwise => []
 
 -- All calls opened (`open all`), then the versions of the rounds that call an operation, a round
 -- whose count bounds steps of it written as its entry, which asks their conditions once, its bounded
@@ -78,30 +91,16 @@ fn :: group code laned MProgram => MProgram
 fn :: open calls MProgram RTarget => MProgram
       open calls p tg =  p -> (q => open all q) -> (q => versions given q tg (f fs => turn possible q tg f fs)) -> bounded rounds -> (q => wide turns q tg) -> (q => open all q)
 
--- Calls opened, the identities applied, copies made for known functions and for the forms of the
--- regions a call gives, and the round of a copy for forms made a loop when it is a counted round on
--- one place (before the calls are opened again, so the loop is opened into its caller and joins its
--- loops; a round made a loop no longer calls itself), and each join that takes apart a value a way
--- to it builds written as its ways (`joins parted`: the calls opened bring them), until a round changes no function the roots
--- reach (16 §2: the calls left counted only the calls of a known function, and a copy that opens one
--- call and asks for another leaves that count as it was). It ends: a call is opened once (the
--- functions opened are in no cycle), a copy is made once for each slot and value of a symbol and for
--- each set of forms, a round is made a loop once (it is then no round), and the identities make a
--- function smaller. The identities are applied after the copies too: a function value a copy no
--- longer reads is not made, whether or not another round follows. Each round ends with the functions
--- the run or a later pass still reads (`ReadBy`), so the next opens nothing in one whose last reader
--- is gone.
-fn :: open all MProgram => MProgram
-      open all p =  p until stable (q => q -> calls opened -> (x => simplified program x) -> joins parted -> (x => simplified program x) -> specialised program -> rounds as loops -> (x => simplified program x) -> (x => reached program x ByPasses)) by (q => program key q)
-
--- Every function with its holders: the parts of each value read first, so that the last use of a
--- value is where it can give them up; each call that keeps a value lending it; then the modes of the
+-- Every function with its holders: the parts of each value read before one of them is given to a function that may
+-- change it, as the modes of the program say, so that the value can give them up there; each call that keeps a value lending it; then the modes of the
 -- parameters read from the whole program, the holders by them, and the values the build knows to
 -- have one holder (16 R13). The modes stay with the program: the code is written by them, and the
 -- verifier reads it by them.
 fn :: owned program MProgram => MProgram
       owned program p =
-        q = calls lent (program again p ((fns of p) map (f => f with mfn_body = reads first (pos => takes to change pos) (mfn_body f))))
+        names = mp_names p
+        asked = modes of p (f => rooms of f)
+        q = calls lent (each fn p (f => f with mfn_body = reads first (pos => takes to change names asked pos) (mfn_body f)))
         ms = modes of q (f => rooms of f)
         done = known owners (program again q ((fns of q) map (f => (own function q ms f)))) ms
         done with mp_modes = modes table ms

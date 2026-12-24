@@ -72,6 +72,16 @@ fn :: list every [A] (A => Bool) => Bool
 fn :: flat [[A]] => [A]
       flat xss =  xss fold (acc xs => acc :: xs) []
 
+-- What `f` makes of each item, the list giving each item up before the next is asked: what the items hold
+-- alone is let go as what is made of them grows, so the two are never whole at one time. `map` reads its list,
+-- which stays whole to the end; this takes it.
+fn :: spent each [A] (A => B) => [B]
+      spent each xs f =  each spent xs f []
+
+fn :: each spent [A] (A => B) [B] => [B]
+      each spent (x:rest) f made =  each spent rest f (made :: [f x])
+      each spent [] _ made =  made
+
 -- `step` repeated from `x` until the measure `size` of the result does not change. The measure
 -- grows by each step that does work (a place in the bytes, a number of rows), so the repetition
 -- ends after at most as many steps as the measure can grow. The measure is taken before the step,

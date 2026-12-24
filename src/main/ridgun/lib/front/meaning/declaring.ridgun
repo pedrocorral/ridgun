@@ -34,23 +34,15 @@ type FnRow = fnrow_sym: Int, fnrow_decl: Decl, fnrow_items: [SItem]
 fn :: function rows Rows Int [FnRow] => [FnRow]
       function rows r k acc =
         | k >= (rows_next r) => list reverse acc
-        | otherwise => function rows r (k + 1) (row of function (decl at r (Sym k)) k acc)
+        | otherwise => function rows r (k + 1) (row of function r k acc)
 
-fn :: row of function (Maybe Decl) Int [FnRow] => [FnRow]
-      row of function (Some d) k acc =  (written fn items (decl_written d)) ->
-        | Some items => [FnRow k d (list reverse items)] :: acc
+-- Row k before those given, when it is of a function of the source.
+fn :: row of function Rows Int [FnRow] => [FnRow]
+      row of function r k acc =  (decl at r (Sym k)) ->
+        | Some d => (decl_written d) ->
+          | WrittenFn => [FnRow k d (list reverse (written lines r k))] :: acc
+          | otherwise => acc
         | Nothing => acc
-      row of function Nothing _ acc =  acc
-
-fn :: written fn items Written => Maybe [SItem]
-      written fn items (WrittenFn items) =  Some items
-      written fn items (WrittenType _ _ _) =  Nothing
-      written fn items (WrittenParts _) =  Nothing
-      written fn items (WrittenRecord _) =  Nothing
-      written fn items (WrittenRow _) =  Nothing
-      written fn items (WrittenMember _) =  Nothing
-      written fn items WrittenModule =  Nothing
-      written fn items (WrittenAlias _) =  Nothing
 
 -- The trie of the names of each section, made once (`section trie`).
 fn :: section trie put (KeyMap Int Trie) Templates (KeyMap Int [SharedName]) (Int, Scope) => KeyMap Int Trie

@@ -6,380 +6,584 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `callees` | 22 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
-| `named here` | 25 | The names the first form of a body calls or makes a function value of. |
-| `rhs names` | 37 | The name a right side calls or makes a closure of, when it does. |
-| `call edges` | 83 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for one group, since the run may choose any of them in its place (a variant of several groups is opened by a turn and reached by nothing: `variants called`); and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
-| `values made` | 93 | The functions whose values the program makes, by the number of arguments an application of the value gives: the parameters of the function less the values the function value took. |
-| `closures here` | 96 | — |
-| `value width` | 107 | — |
-| `applied widths` | 115 | The number of arguments each application of a value of a piece gives. |
-| `processor variants` | 128 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
-| `variants from` | 148 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
-| `variant of sym` | 154 | A function of the program, with its place in the order written, when it is a variant of s. |
-| `variant groups` | 160 | The groups a variant takes at once, its `by`; one for any other function. |
-| `variants called` | 168 | The variants a call of m may run, in their order: those for one group, among which the start chooses (FR-COMP-034 point 4). A variant of several groups is opened by a turn of that many rows (`wide turns`), never called. One home for the rule, read by the edges of the graph of calls and by the choice of a version: up to commit 43 the edges took every variant, so the choice at start listed the variant `by 4` among those a plain call may run (FINDINGS E500). |
-| `variant taken` | 173 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m a call may run (`variants called`) that the set holds, else m. |
-| `variant fns` | 179 | The variants of a function, in their order. |
-| `variant needs` | 186 | What a variant needs of the processor: `instruction needs` of the instructions of its processor it names, each as it runs, on as many groups at once as the variant takes (`lane instruction`, `instruction at`: a variant `by g` keeps its body for one group, and the turn of g rows opens it for g, so it needs the form of each instruction for g groups); a function that is no variant gives none. |
-| `lane instruction` | 217 | The instruction of a processor a statement of M names, if it names one. |
-| `forms widened` | 195 | The sets of the wider forms of the instructions a variant of one group names: for each number of groups a form has, widest first, the needs of the variant with each instruction in that form where it has one (16 R18, the sets; FINDINGS E500). |
-| `variant row` | 206 | The row of the registry, with its forms, of an instruction a statement of a variant names. |
-| `form taken` | 212 | An instruction with the needs of its form for k groups, when it has one. |
-| `body replaced` | 223 | The program with the body of function k replaced. |
-| `call parts` | 229 | The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk of the graph broke its own rule. |
-| `reached program` | 242 | The program with only the functions its roots reach (06, `reach`), for who reads it (`ReadBy`): the order of the rest is kept. |
-| type `ReadBy` | 238 | Who reads the functions kept: the run, which goes where a call goes; or the passes still to come, which also read by name every variant of an operation and the function a copy was made from. |
-| `pass edges` | 250 | What a pass reads of function k and no call names: the variants of the operation, and the functions the copy was made from. |
-| `copied from` | 256 | The functions a copy was made from: its name with each one of its layers taken off. |
-| `layers off` | 276 | The function a layer was put on, and that layer on each function it was itself made from. |
-| `names given` | 65 | A body with a function on each name `callees` finds in it. |
-| `rhs named` | 71 | A right side with a function on the name it calls or holds. |
-| `is reached` | 279 | Whether the function is in the set of numbers kept. |
-| `code named` | 286 | The function whose code a name runs: that of a call that keeps its values is the code of the function itself, with those values lent. |
-| `program by names` | 294 | The functions a run reaches from the roots, each with the code `code` gives for its name: those of the program in the order they were written, then the copies `code` made, as they are met. A name it gives no code for is left to the verifier. It ends when the names `code` writes are finite. |
-| `names walked` | 301 | — |
-| `program key` | 313 | A number that changes when a function the roots reach changes: a round of `open all` that leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a wrong match is a round not made, never a program that runs wrong. |
-| `body key` | 316 | The number a body gives, mixed from the keys of each of its forms. |
-| `form key` | 319 | The number the first form of a body gives. |
-| `rhs key` | 329 | The number a right side gives; the memory operations are told by their atoms alone. |
-| `shape key` | 369 | The number of a shape of a part, with the number of parts of its block. |
+| `callees` | 23 | The names a body calls, makes a function value of, or gives back as its code: every function of the program it can reach in one step. |
+| `named here` | 26 | The names the first form of a body calls or makes a function value of. |
+| `rhs names` | 38 | The name a right side calls or makes a closure of, when it does. |
+| `call edges` | 118 | The numbers each function reaches in one step, for the graph of calls: the functions it calls; its variants for one group, since the run may choose any of them in its place (a variant of several groups is opened by a turn and reached by nothing: `variants called`); and, for each application of a value it makes, every function whose value the program makes and that the application gives all its arguments, since the value applied may be any of them. A recursion that goes through a value held in data is so a cycle of the graph like any other. |
+| `applied of` | 123 | The numbers of arguments function k applies values of. |
+| `CallNode` | 127 | A node of the graph of calls: a function by its number, or the values of so many arguments. |
+| `node key` | 130 | The number of a node in a table of nodes: the one place that makes one. |
+| `CallNodes` | 139 | What the edges are read from: the rows of the functions, and the values made. There is a node for each number of arguments, which stands for any value the program makes that takes so many and has an edge to each function whose value it is. So a applications of values and v values made are a + v edges, not a times v. |
+| `values built` | 142 | The values some functions make, by their numbers of arguments. |
+| `nodes among` | 146 | The nodes of the graph among the functions of some rows and the values built of them. |
+| `named edges` | 150 | What function k names: the functions it calls, those whose values it makes, its variants for one group. |
+| `names of row` | 155 | The functions a row names: those it calls and those whose values it makes. |
+| `functions among` | 159 | The functions among some nodes. |
+| `node function` | 162 | The function a node is; none for a node of values. |
+| `closures here` | 167 | — |
+| `applied widths` | 179 | The number of arguments each application of a value of a piece gives. |
+| `processor variants` | 192 | The variants for processors of a function: the run chooses among them at start (FR-COMP-034). |
+| `variants from` | 213 | The numbers of the variants for processors of a symbol, in the order written, found by one key, whatever their place, processor and width. Up to R18 they were counted from variant 0 up to the first the program lacked; once stage 8 leaves out the variants a target does not run (`variants run`), a variant for another processor written first left that count empty, and the operation was opened as a plain function. |
+| `variant of sym` | 219 | A function of the program, with its place in the order written, when it is a variant of s. |
+| `variant groups` | 225 | The groups a variant takes at once, its `by`; one for any other function. |
+| `variants called` | 233 | The variants a call of m may run, in their order: those for one group, among which the start chooses (FR-COMP-034 point 4). A variant of several groups is opened by a turn of that many rows (`wide turns`), never called. One home for the rule, read by the edges of the graph of calls and by the choice of a version: up to commit 43 the edges took every variant, so the choice at start listed the variant `by 4` among those a plain call may run (FINDINGS E500). |
+| `variant taken` | 238 | The function a call of m runs in code written for a set of features (FR-COMP-034 point 4, 16 R18): the first variant of m a call may run (`variants called`) that the set holds, else m. |
+| `variant fns` | 244 | The variants of a function, in their order. |
+| `variant needs` | 251 | What a variant needs of the processor: `instruction needs` of the instructions of its processor it names, each as it runs, on as many groups at once as the variant takes (`lane instruction`, `instruction at`: a variant `by g` keeps its body for one group, and the turn of g rows opens it for g, so it needs the form of each instruction for g groups); a function that is no variant gives none. |
+| `lane instruction` | 282 | The instruction of a processor a statement of M names, if it names one. |
+| `forms widened` | 260 | The sets of the wider forms of the instructions a variant of one group names: for each number of groups a form has, widest first, the needs of the variant with each instruction in that form where it has one (16 R18, the sets; FINDINGS E500). |
+| `variant row` | 271 | The row of the registry, with its forms, of an instruction a statement of a variant names. |
+| `form taken` | 277 | An instruction with the needs of its form for k groups, when it has one. |
+| `body replaced` | 288 | The program with the body of function k replaced. |
+| `call parts` | 295 | The components of the graph of calls among the functions of some rows, those called first, by the values built of them (`values built`); `Nothing` only when the walk of the graph broke its own rule. |
+| `CallPart` | 304 | A part of the graph of calls: its functions, and whether a run can come back to them: the part has more than one node, a function and the node of the values it applies among them, or its one node an edge to itself. |
+| `call part` | 306 | One part of the graph, with whether a run can come back to it. |
+| `turning roots` | 310 | The roots of a program that are among some names, or on a cycle of the graph of calls. |
+| `reached program` | 325 | The program with only the functions its roots reach (06, `reach`), for who reads it (`ReadBy`): the order of the rest is kept. |
+| `root numbers` | 330 | The roots of the program, by their numbers. |
+| `reached numbers` | 334 | The functions the roots reach, by the rows of the graph. |
+| `passes read` | 340 | What a pass still to come reads by name of the function a node is. |
+| type `ReadBy` | 321 | Who reads the functions kept: the run, which goes where a call goes; or the passes still to come, which also read by name every variant of an operation and the function a copy was made from. |
+| `pass edges` | 343 | What a pass reads of function k and no call names: the variants of the operation, and the functions the copy was made from. |
+| `forms made from` | 350 | The function a copy for the forms of its regions was made from: of a copy for forms, its function; of a copy of one for the kinds of its elements, made after it (16 R17), the same. |
+| `forms removed` | 357 | The function a copy for forms was made from, with the kinds of a copy for kinds made of it kept. |
+| `formers read` | 366 | The functions a copy named m was made from that a pass still to come reads. |
+| `named parts` | 374 | The graph by which a function gets a copy for the function value it is given (16 R7): what each function names, and nothing for the values it applies. A parameter applied is the value a caller gave: in the copy for that value the application is a call by name, and the next round, whose graph is made again, has its edge. An edge from the place that applies it to every value of so many arguments joined functions that have nothing to do with each other. `calls opened` asks the whole graph (`call parts`): it opens what it finds, at once. |
+| `copied from` | 378 | The functions a copy was made from: its name with each one of its layers taken off. |
+| `layers off` | 399 | The function a layer was put on, and that layer on each function it was itself made from. |
+| `is unmet` | 404 | Whether m is the round a loop goes on in when its tests do not hold (`UnmetOf`), or a copy of it: the function under each of its layers is the first it was copied from. |
+| `names given` | 66 | A body with a function on each name `callees` finds in it. |
+| `rhs named` | 72 | A right side with a function on the name it calls or holds. |
+| `FnNames` | 82 | What the graph asks of the body of a function, read once for as long as the body stays as it is: the functions it calls by name; those whose values it makes, each with the number of arguments the value takes (the parameters of the function less the values it took); how many arguments each value it applies is given; the size of the body; and whether it calls a function that knows what its entry asked (16 R19). |
+| `names in` | 84 | The row of a function: what its body names, applies and weighs. |
+| `rows of names` | 91 | The rows of every function, by its number. |
+| `calls here` | 95 | The functions a body calls by name. |
+| `made width` | 107 | The function whose value a body makes, with the number of arguments the value still takes. |
+| `is reached` | 409 | Whether the function is in the set of numbers kept. |
+| `code named` | 416 | The function whose code a name runs: that of a call that keeps its values is the code of the function itself, with those values lent. |
+| `program by names` | 424 | The functions a run reaches from the roots, each with the code `code` gives for its name: those of the program in the order they were written, then the copies `code` made, as they are met. A name it gives no code for is left to the verifier. It ends when the names `code` writes are finite. |
+| `names walked` | 431 | — |
 | `takes key`, `take key` | 175 | The number of how a row takes its operands. |
-| `callee key` | 377 | The number what a call reaches gives. |
-| `atoms key` | 383 | The number a list of atoms gives, in their order. |
-| `known callers` | 390 | A function that knows what its entry asked (16 R19) is called only by functions that know the same (itself, its one-row copy) and by one other, its entry: a fact of the program, read from its calls, so that a pass calling a bounded round from a place that asked nothing is refused. `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). Run beside the verifier of M on the program stage 8 gives (`optimised faults`). |
-| `callers otherwise` | 397 | Each function that knows what its entry asked with each function that calls it and knows something else, read once from the calls of the program and found by the name of the one called. |
-| `caller otherwise` | 400 | One call more, noted when the function called knows what its entry asked and the one that calls it knows something else. |
-| `callers asked otherwise` | 405 | The fault when more than one function that knows otherwise calls it. |
-| `calls known` | 412 | Whether a function calls one that knows what its entry asked: it is then that entry, and `inline` does not open it at its calls. |
-| `named knows` | 415 | Whether the function of a name knows something. |
+| `known callers` | 443 | A function that knows what its entry asked (16 R19) is called only by functions that know the same (itself, its one-row copy) and by one other, its entry: a fact of the program, read from its calls, so that a pass calling a bounded round from a place that asked nothing is refused. `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). `told`: the callers of every such function that know something else (`callers otherwise`). Run beside the verifier of M on the program stage 8 gives (`optimised faults`). |
+| `callers otherwise` | 450 | Each function that knows what its entry asked with each function that calls it and knows something else, read once from the calls of the program and found by the name of the one called. |
+| `caller otherwise` | 453 | One call more, noted when the function called knows what its entry asked and the one that calls it knows something else. |
+| `callers asked otherwise` | 458 | The fault when more than one function that knows otherwise calls it. |
+| `calls known` | 465 | Whether a function calls one that knows what its entry asked: it is then that entry, and `inline` does not open it at its calls. |
+| `named knows` | 468 | Whether the function of a name knows something. |
 
 ## `lib/middle/opt/compose.ridgun` (143 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `optimise` | 58 | The optimiser of M for a target: the variants the target never runs left out first (`variants run`, 16 R18), so no rewrite reads them; the loops made, joined and laned (`group code laned`), calls opened, identities applied, copies made and the versions of the rounds that call an operation until stable, the loops made, joined and laned again, writes in place guarded, rounds made, the unreached functions dropped, then every value given its holders. |
-| `group code laned` | 65 | The maps of scalar steps made loops (the closure it no longer reads would stand between two loops and keep them apart), the loops of one space joined, those of an operation laned, with the identities after each; before calls are opened and again after. |
-| `open calls` | 78 | All calls opened (`open all`), then `versions given`, `bounded rounds` and `wide turns` once each, then all calls opened again (16 §2: `open all -> versions -> bounded rounds -> wide turns -> open all`). The first `open all` makes every `Loop` it can, and the calls of operations stay (the run chooses their code), so no round is bounded that a later pass would make a `Loop`, and a turn reads the calls of its operations before anything opens them; the second opens what the versions and turns left as calls. Two limits, declared: a round the second `open all` makes is not bounded and takes no turn (it keeps its tests); a round that could be a `Loop` only once its operations are opened is never one: its versions stay rounds, bounded and turned where they can be. |
-| `open all` | 94 | Calls opened, the identities applied, the joins that take apart a value built before them written as their ways (`joins parted`), copies made for known functions and for the forms of regions, and the round of a copy for forms made a `Loop`, until a round changes no function the roots reach (`program key`: the calls left counted only the calls of a known function, and a copy that opens one call and asks for another leaves that count as it was). It ends: a call is opened once, a copy is made once for each pair, a round is made a loop once, and the identities make a function smaller. |
-| `owned program` | 102 | Every function with its holders: the parts of each value read first, so that the last use of a value is where it can give them up; each call that keeps a value lending it; then the modes of the parameters read from the whole program, the holders by them, and the values the build knows to have one holder (16 R13). The modes stay with the program: the code is written by them, and the verifier reads it by them. The modes stay with the program: the code is written by them, and the verifier reads it by them. |
-| `entry roots` | 110 | The names a run of the entry starts from: its `main`, or, for a library, every exported function. |
-| `main of` | 116 | The `main` of the file the build starts at, when it has one. |
-| `file roots` | 123 | Every function the root module of the file declares, as roots: `ridgunc steps` tells each one (E409). |
-| `written in` | 128 | A row of a function of the root module, as a root. |
-| `exported roots` | 133 | The names of the exported functions of a library, the roots of its run. |
-| `export of row` | 136 | The name of a row's function when it is a function marked as exported, else none. |
-| `optimised faults` | 147 | What the verifiers of M find in the program stage 8 gives: the form of every function, how it holds each real, who calls a function that knows what its entry asked, and the holders of every value on every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code: why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its parts are given up, so a second reading could only guess; and one table read for the function that calls and the one called finds each place where the code of either does not do what was decided. |
+| `optimise` | 56 | The optimiser of M for a target: the variants the target never runs left out first (`variants run`, 16 R18), so no rewrite reads them; the loops made, joined and laned (`group code laned`), calls opened, identities applied, copies made and the versions of the rounds that call an operation until stable, the loops made, joined and laned again, writes in place guarded, rounds made, the unreached functions dropped, then every value given its holders. |
+| `group code laned` | 62 | The maps of scalar steps made loops (the closure it no longer reads would stand between two loops and keep them apart), the loops of one space joined, those of an operation laned, then the identities, in each function that has a loop (`worked loops`); before calls are opened and again after. |
+| `worked loops` | 68 | The tensors made for a loop made by it, the loops of one space joined, each value of a loop made once, those of an operation laned, and then the identities. All of these read a function its identities were applied to, which is what the passes before leave; so one with no loop is what it was. |
+| `has loops` | 73 | — |
+| `loop here` | 76 | — |
+| `open calls` | 91 | All calls opened (`open all`), then `versions given`, `bounded rounds` and `wide turns` once each, then all calls opened again (16 §2: `open all -> versions -> bounded rounds -> wide turns -> open all`). The first `open all` makes every `Loop` it can, and the calls of operations stay (the run chooses their code), so no round is bounded that a later pass would make a `Loop`, and a turn reads the calls of its operations before anything opens them; the second opens what the versions and turns left as calls. Two limits, declared: a round the second `open all` makes is not bounded and takes no turn (it keeps its tests); a round that could be a `Loop` only once its operations are opened is never one: its versions stay rounds, bounded and turned where they can be. |
+| `owned program` | 99 | Every function with its holders: the parts of each value read before one of them is given to a function that may change it, as the modes of the program say, so that the value can give them up there; each call that keeps a value lending it; then the modes of the parameters read from the whole program, the holders by them, and the values the build knows to have one holder (16 R13). The modes stay with the program: the code is written by them, and the verifier reads it by them. The modes stay with the program: the code is written by them, and the verifier reads it by them. |
+| `entry roots` | 109 | The names a run of the entry starts from: its `main`, or, for a library, every exported function. |
+| `main of` | 115 | The `main` of the file the build starts at, when it has one. |
+| `file roots` | 122 | Every function the root module of the file declares, as roots: `ridgunc steps` tells each one (E409). |
+| `written in` | 127 | A row of a function of the root module, as a root. |
+| `exported roots` | 132 | The names of the exported functions of a library, the roots of its run. |
+| `export of row` | 135 | The name of a row's function when it is a function marked as exported, else none. |
+| `optimised faults` | 146 | What the verifiers of M find in the program stage 8 gives: the form of every function, how it holds each real, who calls a function that knows what its entry asked, and the holders of every value on every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code: why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its parts are given up, so a second reading could only guess; and one table read for the function that calls and the one called finds each place where the code of either does not do what was decided. |
 
 ## `lib/middle/opt/counts.ridgun` (1855 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `Holding` | 30 | How a variable holds its value: it is one holder of a counted value (`Owning`: it gives the value away or lets it go), it reads a value something else holds (`Lent`: a parameter the caller keeps, a parameter of a join every jump gives such a value, a part that cannot change read from its value), or the value has no count (a word, a value written in the program). |
-| type `VarFacts` | 38 | What is known of the variables of a function before any count: the type of each, the value each is read from (a part that cannot change, the same value under another name), the position of each parameter (those of the function from 0, `vf_count` of them, then those of its joins, `vf_ways` of them, in the order of its text), the variables whose value is written in the program, the block each part read from a block lies in, the parts an `Unpack` gives (each borrows from its value until the `Unpack`, and holds its own after), and the position of the first parameter of each join. |
-| type `VarEntry` | 43 | — |
-| type `BlockPart` | 41 | A part read from a block: the value it was read from, the shape of that block, and its number. |
-| type `Origin` | 48 | Where the value of a right side comes from: read from a variable with no count of its own, an atom of the program, or a value the operation makes, with one holder. A part that can change is read with a holder of its own (FR-COMP-037). |
-| `part origin` | 52 | A part of a constructor or a tuple lies in the block of its value, with that block's shape (`BlockPart`), which may give it up (`Unpack`); the first element of a list lies in its vector, read through it. |
-| `part of value` | 63 | The part a right side reads that its value may give up at its last use: one in the block of a constructor or a tuple; of a list, its first item and its rest. |
-| `origin of` | 70 | Where the value of a right side comes from: read from a variable, an atom of the program, a part that can change, or a new value with one holder. |
-| `var facts` | 100 | What is known of the variables of a function before any count: their types, what each is read from, the position of each parameter and the variables written in the program. |
-| `params known` | 105 | The facts with the type and the position of each parameter entered. |
-| `site entries` | 109 | The facts the first form of a body gives: the type of a variable it defines and where its value is read from. |
-| `place entries` | 122 | The type and the origin of the place a statement binds. `Unread` binds no variable: a statement done for what it does (a count, an `Unpack`) has no fact, so the facts hold one entry for each variable, not one for each such statement. |
-| `origin entries` | 128 | A counted value read from another is held through it; a word read is a copy, tied to nothing. |
-| `given entries` | 141 | The parts an `Unpack` gives are values of their own after it, each with its holder: `source of` and `part block of` no longer find the value they were read from; the verifier still finds it, as they borrow from it before the `Unpack`. |
-| `typed entry` | 166 | The entry that gives a place its type. |
-| `entry known` | 169 | The facts with one entry added to them. |
-| `join position` | 181 | The position of parameter j of a join. |
-| `is counted` | 187 | Whether a variable holds a counted value that is not written in the program. |
-| `source of` | 207 | The value a variable is read from, and the block a part lies in: none for a part an `Unpack` gives, which holds its own value after it. |
-| `part block of` | 212 | — |
-| `counted type` | 190 | Whether a type that may be unknown is one whose values have holders. |
-| `holding of` | 195 | How a variable holds its value, given how the function takes its parameters. |
-| `root place` | 218 | The variable a variable is read from at the end of its chain: itself when it is read from none. |
-| `with sources` | 224 | A variable and every variable it is read from: a value read from another keeps that one alive. |
-| `uses of` | 231 | The places a list of atoms keeps alive: each variable and everything it is read from, added to a set. |
-| `atom uses` | 234 | The places one atom keeps alive, added to a set. |
-| type `Position` | 248 | ── What each place of an operation does with its value ── It keeps the value (`Kept`: a value made of it, a function value, the result), an entry of the runtime takes it and may change it in place (`EntryTakes`), it gives it to parameter j of a function of the program, which keeps it or reads it as its mode says (`ByMode`), or to parameter j of a join, the same (`ToJoin`), the runtime keeps a holder of its own while the code keeps the one it has (`RuntimeKeeps`: an operand a row hands to another thread, `handed by`; the queue holds it until the other side takes it), it reads the rest of the list, which the list becomes when nothing reads it after (`GivesRest`), it is read before the operation runs, where the holder its entry takes is made (`LentFirst`), or it only reads it (a row of the registry, a part read, a test). |
-| `rhs positions` | 250 | What a right side does with each atom it is given: keeps it, gives it to a parameter of a function of the program, or only reads it. |
-| `stored position` | 286 | What a tensor keeps of a value written into it or made with it: a tensor of counted values the value itself (the entry stores the holder it is given), any other the number it reads. |
-| `made positions` | 295 | The places of a tensor made: its items, the value it is filled with and the list it is made of are stored (`stored position`); the sizes are read; a tensor given other axes is taken, whatever it holds. |
-| `loop renewed` | 314 | The variables whose blocks the outputs of a loop renew. |
-| `sole renewed` | 317 | Those of them the build knows have one holder (`Renew Sole`): the ones the verifier of the holders checks (E422). |
-| `renewed place` | 320 | The variable an output renews, when its holders pass the test given. |
-| `end positions` | 326 | What the last operation of a path does with each atom it is given. |
-| `numbered positions` | 338 | The atoms of a call to a function of the program, each paired with its parameter number. |
-| `row positions` | 346 | An operand a row reuses is taken by its entry; one it hands to another thread is kept by the runtime with a holder of its own (`operand position`); the others, and the operands of the rest after its parameters, are read (16 R3). A lent operand is read by the code: the call makes the holder its entry takes. |
-| `operand position` | 354 | An operand the entry takes; else one the row hands to another thread, of which the runtime keeps a holder of its own (16 R13: the build knows it has more than one holder after the call); else one the row reads. |
-| `row handed` | 364 | The places of the operands registry row k hands to another thread, read from the row (`handed by`). A row the registry lacks is refused by the verifier of M after this stage (`row unknown`), so no code is made of it; until then every operand is taken as handed, the reading that lets no holder go (never none, which would let a value another thread holds be reused). |
-| `lent row` | 1035 | One more holder for each place that keeps a value, but the one each moved value moves at. A row call given a value the code keeps lends it to its entry: the holder the entry takes is made where the entry is called, so a row done on the words gives nothing (`OperandLent`); the other holders added are made before the operation. |
-| `lent take` | 1071 | How one operand is taken, and the holders still to add: one given that the code keeps is lent. |
-| `lent takes` | 1077 | How the operands of a row are taken, in order, and the holders still to add. |
-| `read only` | 369 | The atoms marked as only read. |
-| `kept all` | 372 | The atoms marked as kept. |
-| `position atom` | 375 | The atom of a pair of atom and position. |
-| type `Modes` | 381 | By the number of each function, for each of its parameters, then of those of its joins: whether it is owned. |
-| `modes table` | 383 | — |
-| `lent params` | 387 | The parameters a function reads for every call of it, by its name: those its callers keep. |
-| type `ModeFlow` | 413 | The parameters of the program are the nodes of a graph; an edge says "when the first is owned, so is the second", and the owned parameters are those its seeds reach. Seeds: a parameter the body gives away itself (returns it, puts it in a value or a function value, gives it to a function value); one whose block a value made after its last use could hold (`rooms of`), so that a function that builds a tree from a tree uses its blocks again; every parameter of a function reached as a value, of a root, of a lambda; the parameter of a callee that a call in the last place gives a value the caller owns (R2). Edges: from a callee's parameter to the caller's parameter given to it itself (the caller then moves it), and from a caller's parameter to the callee's parameter a call in the last place gives it or a part of it (R2: nothing can let it go after that call). So the modes are one walk of the graph, each node and each edge once, whatever the order of the calls. A parameter its name says is lent (`lent params`) is no node of it: no call gives it a value to keep. A parameter of a join is two nodes. One is held (`held node`): the join lets its value go, so every jump gives it a holder. It is so when some jump gives it a value the function owns, or one read from it (`way flow`): a parameter owned, a parameter of a join held, a value made. When every jump gives a value something outlives the join for, the join only reads it, and gives a holder to what it keeps (16 R20). The other is asked for (`wanted node`): the code of the join keeps it, a part of it, or could use its block, which it can do only when the parameters its value is read from are owned, so they are. For a parameter of the function the two are one node. With the seeds and the edges, the next free node and, by the number of each function with joins, its first node of their parameters and how many they are. |
-| `Nodes` | 416 | The nodes of a function: the first of its parameters, and the first of those of its joins. |
-| `held node` | 418 | — |
-| `wanted node` | 423 | — |
-| `nodes begun` | 429 | The nodes of a function, those of its joins the next free ones. |
-| `flow begun` | 435 | — |
-| `FnNodes` | 440 | A function of the program, its number and the first node of its parameters. A walk of the functions is given these, so no function is asked for by a number that may have no node. |
-| type `Started` | 444 | The functions with their nodes, in the order of their numbers; the first node of each by the key of its name, for a call, which has only the name (`param node`); and the next free node. |
-| `modes of` | 446 | For each function of the program, whether each parameter is owned, found by one walk of a graph of parameters from the seeds that keep them. |
-| `first nodes` | 455 | The first node of each function, by its number and name. |
-| `nodes met` | 461 | What the seeds reach, but the nodes left out and what is reached through them alone. |
-| `lent nodes` | 466 | — |
-| `KeptWhole` | 474 | Those it gives itself to a place that keeps them (a value, its result, an entry that takes them), or to a parameter kept whole of a function it calls or of a join of it: on such a path it needs a holder of its own, whoever calls it. Every other owned parameter is owned for its parts or its block, which only a value of one holder can give up. |
-| `wholly kept` | 476 | — |
-| `whole flow` | 482 | — |
-| `is kept whole` | 488 | — |
-| `started` | 493 | The numbering of the parameters with function k added: its first node and the next free one. |
-| `modes at` | 497 | The modes of a function: those of its parameters, then those of the parameters of its joins. |
-| `reached as values` | 507 | The functions something else than a call of the program reaches: the roots, and those a body makes a value of. |
-| `valued names` | 511 | The functions a body makes a function value of, and every lambda: each is reached as a value. |
-| `value names` | 514 | The name a form makes a function value of, if it does. |
-| `name key added` | 525 | The names table with a name put in the row of its key. |
-| `name key has` | 528 | Whether a name is in the table of names. |
-| `mode flow` | 531 | Adds to the flow the seeds and the edges that one function gives, every parameter being a seed when the function is reached as a value. |
-| `site flow` | 541 | Adds to the flow what one form of a body does with its atoms: seeds for parameters it keeps, edges for those it gives to a function of the program. |
-| `way flow` | 548 | A value given to a join: its parameter is held when the function owns the value, or the one it is read from. |
-| `ways held` | 558 | The modes of the parameters of a function and of its joins, given which of its own it owns. |
-| `site positions` | 566 | What one statement does with each atom it is given. |
-| `given flow` | 573 | A parameter given itself to a place that keeps it is a seed; given to a parameter of a function of the program or of a join, an edge from that parameter to it. |
-| `asked flow` | 587 | What the code of a join asks of its parameter j, it asks of the parameter i its value is or is read from. |
-| `part flow` | 598 | A counted part of a parameter that the body keeps (a value made of it, a function value, the result, a value the runtime keeps a holder of) seeds the parameter, of the function or of a join (FR-COMP-047 point 7: a parameter the callee keeps a part of is not borrowed). Owned, the parameter gives its parts up (`Unpack`, 16 R4) and the part moves with its one holder, so a list in a field of a value rebuilt from it still has one holder when it grows (FR-COMP-047 points 2 and 3); lent, the part would get one more holder and the next change of it would copy it. |
-| `Roomy` | 612 | The parameters a body takes apart by a constructor of n parts (a case on it, a part read of it) and does not read again when, in the same run, it makes a constructor of n parts: owned, the parameter gives that value its block (step 5); lent, the value is a new block at every call while the caller lets the old one go. The parts read of it later in the run do not count as reads: they are read first (`reads first`). The places a body reads are given with it, from the end of each path, those of a join it jumps to among them, so no body is read again for each body around it. |
-| `rooms of` | 614 | The numbers of the parameters of a function whose block a later value of it could hold. |
-| `roomy of` | 619 | What a body reads, and the parameters it takes apart whose block a value it makes later could hold: its run gone over from its end. |
-| `size read` | 626 | The parameters taken apart so far, by the number of their parts. |
-| `param sized` | 631 | A parameter taken apart as n parts, among those of n parts; a place that is no parameter is none. |
-| `case sized` | 636 | What a case on a constructor says of the place it asks, by the number of its parts. |
-| `room made` | 640 | The same with one value of the run more: a constructor made of n parts could hold the block of a parameter taken apart by n parts that nothing reads after. |
-| `roomy kids` | 650 | The same for what ends a run: a join, the branches of a case, a jump, a value given back. |
-| `holder kept` | 667 | Whether a place keeps a holder of the value apart from the code's: a value made of it, or a holder the runtime keeps. |
-| `last flow` | 681 | A call in the last place: its callee's parameter is owned when it is given a value the caller owns (R2), so an edge from the caller's parameter it is read from; and, given the parameter itself, the edge back as for any call. |
-| `direct param` | 690 | The position of a counted parameter, of the function or of a join, given as it is, not a part of it. |
-| `param node` | 698 | The node of parameter j of the function of a name, if the program has it. |
-| `first node` | 705 | The first node of the function a name calls: a name of `LentOf` whose code is not made yet (`calls lent` names each call before it makes the versions) is that of the function it lends to. |
-| `node named` | 710 | The node of the function of a name, when the walk made one. |
-| `seed added` | 715 | — |
-| `edge added` | 718 | The flow with an edge added. |
-| `param owned` | 723 | Whether parameter j of a function is owned. A name the program does not have is reached as a value: it keeps everything. |
-| `mode at` | 732 | The one reading of a mode: place j of the modes of a function (`modes of` gives every function of the program a mode for each of its parameters and of those of its joins). A place past them is a call with more arguments than the function takes: `mode faults` says it, an internal error of the stage, so what is read here then builds nothing. |
-| `mode faults` | 738 | Every place of a call of a function of the program for which the function has no mode. |
-| `mode missing` | 741 | The fault of a call that gives a parameter the function called does not have. |
-| `mode places` | 747 | The pairs of function name and parameter number that the calls of a body give a value to. |
-| `modes here` | 752 | The places of one form whose mode it reads: the operands of its right side, those of a call that ends the body. |
-| `by modes` | 762 | The pairs of function name and parameter number among a list of positions. |
-| `mode of place` | 765 | The pair of function name and parameter number of a position, when it is one given to a function of the program. |
-| `fn modes` | 775 | The modes of the parameters of the function of a name, none if there is none. |
-| type `CountEnv` | 788 | ── Where a value gets a holder and where it loses one (06 own steps 3 and 4) ── One walk from the end of each path to its start gives the variables used after each point. A variable that is a holder and is not used after a point is let go there, unless the point gave it to a place that keeps it: that is its move. A value given to a place that keeps it while it is used after, or read from another, gets one more holder first. A `Jump` is followed by the code of its join, so the variables its join uses are used after it; `Join` code holds no loop, so one walk is exact. The walk keeps the variables that are holders and no other (`owned uses`): nothing is let go for the rest, and at each choice what one way uses and another does not is asked. |
-| `counted function` | 790 | — |
-| `places apart` | 811 | The body with each place bound by one right side: a second right side takes a new name on its path (FINDINGS E589). |
-| `named apart` | 816 | The walk of it: the names taken above on the path, the names made so far in the function. |
-| `case apart` | 833 | One case of a choice in that walk. |
-| `other apart` | 838 | The other case of a choice in that walk. |
-| `name bound` | 846 | The name a place takes where a right side binds it: its own the first time, the one an equal right side took, else a new one. |
-| `name noted` | 857 | A place with another name, noted for the code below it. |
-| `holder kind` | 862 | How a variable holds its value, in the environment of the function being counted. |
-| `keeps value` | 865 | Whether a position keeps the value it is given, as a parameter of a function of the program does by its mode. |
-| `counted body` | 892 | The body with its holders counted, with the set of places used from its start. |
-| `counted let` | 902 | — |
-| `owned uses` | 914 | The holders an operation uses: the values it is given, and those they are read from. |
-| `ahead of` | 917 | What reads these places and goes to no join. |
-| `counted end` | 926 | The last operation of a path: what it is given gets its holders first, then what dies here is let go, then it runs. A call of the runtime in the last place only reads what it is given, so a value it reads that dies there is let go after it: the call is made, its value bound, the value let go, and its result returned. (A function of the program called in the last place keeps what the caller owns, R2, and stays the last act.) |
-| `end let go` | 935 | The last operation of a path with the values that die there let go; a call of the runtime has its value bound, the values let go, and the value returned. |
-| `counted switch` | 942 | A choice: a holder it or another arm uses and an arm does not is let go first in that arm. |
-| `counted case` | 953 | A case of a choice with its holders counted, and the places used from its start. |
-| `other counted` | 958 | The default of a choice with its holders counted, with the places it uses, as a list of zero or one result. |
-| `case live` | 964 | The places used by a counted case. |
-| `body live` | 967 | The places used by a counted body. |
-| `case dying` | 970 | A case with the values used before the choice but not in it let go at its start. |
-| `other dying` | 975 | The default of a choice with the values used before the choice but not in it let go at its start, when there is a default. |
-| `counted join` | 983 | A join: its parameters held are holders; one its code does not use is let go first there. What its code uses, but its parameters, is used after every jump to it. |
-| `kept vars` | 993 | The counted variables given to places that keep them, once for each place. |
-| `kept var` | 996 | The variable given to a place that keeps it, when it is a holder or a borrower of a counted value. |
-| `given moved` | 1006 | The holders given to a place that keeps them and not used after: each moves at one of its places.; a set of places. Why a set: an operation of n places (a list of n values written out) asked each place in a list of the others, n squared for one statement (FINDINGS E475, the wide tree: the counts of a list of 2 000 and 4 000 pairs 210 and 785 ms). |
-| `moved once` | 1009 | Adds a holder to the moved ones when it is owned, not used after and not clashing; the set keeps each once. |
-| `holders added` | 1085 | One more holder for each place that keeps a value, but the one each moved value moves at. One walk of the places kept with the set of the moved ones still to meet: the first place of each moved value is passed over. |
-| `holder once` | 1089 | A place kept is one more holder, but the first time a value that moves is kept: it moves there, and leaves the set. |
-| `without once` | 1094 | The list without its first occurrence of a place. |
-| `dies here` | 1100 | Whether an owned value is not used after a point and is not moved there (a set). |
-| `decs before` | 1103 | The body with a count taken off each of the places before it. |
-| `incs before` | 1106 | The body with a count added to each of the places before it. |
-| `parts taken` | 1115 | Parts read from a value that cannot change, each given one more holder just before an operation, and the value let go just after it: when the operation reads nothing else of that value, the value gives its parts up before the operation in one step (`Unpack`). With one holder its block is free and the parts move out; with more, the parts get one more holder each and the value one less. |
-| `inc run` | 1123 | The variables given one more holder in a row, and what follows them. |
-| `taken next` | 1134 | Turns the holders added before an operation and the values let go after it into one step that unpacks a value, when the operation reads nothing else of it. |
-| `taken where it ends` | 1148 | The parts taken by the end of a body, a statement that is no `Let`: the values let go before it, given up as one step when nothing else reads them. |
-| `dec run` | 1154 | The values let go in a row at the start of a body, and what follows them. |
-| `unpacked` | 1169 | For each value let go after the operation whose parts got a holder before it, and that the operation reads nothing else of: one `Unpack`. What is left of the holders given and of the values let go stays as it was. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. |
-| `UnpacksMade` | 1178 | The holders given that an `Unpack` stands for, by their number among those given: each part it takes stands for one, and a place given two keeps the other. Then the operations made and the values let go as they were, the last first. |
-| `PartUpped` | 1181 | A part of a block given a holder: its number among those given, its place, and what it is of the block. |
-| `part upped put` | 1183 | A place given a holder put under the block it is a part of; one that is no part of a block is left out. |
-| `unpack one` | 1189 | For one value let go, the unpack of its parts when some got one more holder and the operation reads nothing else of it, with the shape of its block and the numbers of the parts it takes; otherwise it stays let go. |
-| `in block of` | 1215 | Whether a place is a part of the block of x. |
-| `read apart` | 1201 | An atom the operation reads is apart from the value: not read from it, or read from one of the parts it gives up. |
-| `chain apart` | 1205 | — |
-| `run reused` | 1226 | A value let go whose constructor is known (made here, a case of a choice on it, or taken apart as one) is taken apart, its parts let go by the shape of the constructor, and keeps its block when the operations that follow it, up to the next choice, join or end, make a constructor of that many parts: that value is made in it (`Reuse`). Else it is let go where it was, at its last use (FR-COMP-002 point 2): no block is kept past a point where no value can take it. |
-| `BlocksGiven` | 1234 | What is known in a run of statements up to the next choice, join or end: the constructor and the parts of each value; how many values of each number of parts the run still makes; the blocks that wait for one of them, by the order they were given, and the orders by the number of parts, the last first; the next order. The values a run makes are counted once and each is taken off as it is passed, so a value let go asks one search and no walk of what follows it. |
-| `block wanted` | 1237 | Whether a block of n parts is wanted: the run makes more values of n parts than blocks wait for. |
-| `block waiting` | 1240 | A block given waits for a value of its size: kept by its order, its order the last of its size |
-| `block handed` | 1244 | The last block given of n parts, and what waits without it. |
-| `value made` | 1252 | A value of constructor s with n parts made at q. |
-| `reused` | 1255 | A value let go whose number of parts is known (made here, a case of a choice on it, or taken apart as a constructor, whose shape says its parts) keeps its block when the operations that follow it, up to the next choice, join or end, make a constructor of that many parts: that value is made in it (`Reuse`). Else it is let go where it was, at its last use (FR-COMP-002 point 2): no block is kept past a point where no value can take it. The parts of a constructor are in the test that found it (`OnCtor`). |
-| `size unpacked` | 1284 | The number of parts of a value taken apart: known before, or the parts of the constructor its shape names (a value of a type of one constructor is taken apart with no choice before it). |
-| `case known` | 1293 | The sizes with the number of parts of a value, when a case tests its constructor. |
-| `makes ahead` | 1350 | How many values of each number of parts the operations make up to the next choice, join or end. |
-| `waiting let go` | 1357 | The blocks no value took are let go, the last given first. |
-| type `RunLet` | 1371 | A part of a constructor or a tuple that cannot change is read right after the `Let` that binds its value, or at the start of its run of `Let` when the value comes from before the run. A read changes nothing, so the body computes the same; and the last use of the value then comes before the operations that take its parts, so `parts taken` finds each part given a holder and the value let go around one operation, and the value gives its parts up (`Unpack`): a list held in a field of a value of one holder grows in place. The count of a list or a text is read there too: read after the list grew, it would keep it held while it grows. A run ends at the first statement that is no `Let`, and a part read in an arm stays in it, where the shape of the value is known; but what always holds of a value (`fact read`) is read in the run already where the run gives that value, or a part of it, to a place that may change it, and only such reads of it follow (`raised early`). |
-| `AlwaysHeld` | 1376 | What always holds of a value while it lives, and costs the same to read whatever its size: the count of a list or a text, or part k where every value of its type has it. It is read with no test, so it may be read wherever the value lives. |
-| `FactRead` | 1377 | A fact read: the value, and which of its facts. |
-| `fact key` | 1380 | The key of a fact in a table of the facts of one value: one for each, whoever keeps the table. |
-| `fact read` | 1384 | The fact a right side reads: a count, or a part every value of the type has. |
-| `ReadBelow` | 1393 | What the bodies below a point read of the values bound above it: the facts of each value, one read for each, and the places read in any other way. |
-| `reads first` | 1398 | — |
-| `takes to change` | 1401 | Whether an operation of the runtime may change the value at a place: what is known before the modes are. |
-| `reads raised` | 1413 | `within` holds the value each part read above lies in. |
+| type `Holding` | 31 | How a variable holds its value: it is one holder of a counted value (`Owning`: it gives the value away or lets it go), it reads a value something else holds (`Lent`: a parameter the caller keeps, a parameter of a join every jump gives such a value, a part that cannot change read from its value), or the value has no count (a word, a value written in the program). |
+| type `VarFacts` | 39 | What is known of the variables of a function before any count: the type of each, the value each is read from (a part that cannot change, the same value under another name), the position of each parameter (those of the function from 0, `vf_count` of them, then those of its joins, `vf_ways` of them, in the order of its text), the variables whose value is written in the program, the block each part read from a block lies in, the parts an `Unpack` gives (each borrows from its value until the `Unpack`, and holds its own after), and the position of the first parameter of each join. |
+| type `VarEntry` | 44 | — |
+| type `BlockPart` | 42 | A part read from a block: the value it was read from, the shape of that block, and its number. |
+| type `Origin` | 49 | Where the value of a right side comes from: read from a variable with no count of its own, an atom of the program, or a value the operation makes, with one holder. A part that can change is read with a holder of its own (FR-COMP-037). |
+| `part origin` | 53 | A part of a constructor or a tuple lies in the block of its value, with that block's shape (`BlockPart`), which may give it up (`Unpack`); the first element of a list lies in its vector, read through it. |
+| `part of value` | 64 | The part a right side reads that its value may give up at its last use: one in the block of a constructor or a tuple; of a list, its first item and its rest. |
+| `origin of` | 71 | Where the value of a right side comes from: read from a variable, an atom of the program, a part that can change, or a new value with one holder. |
+| `var facts` | 101 | What is known of the variables of a function before any count: their types, what each is read from, the position of each parameter and the variables written in the program. |
+| `params known` | 106 | The facts with the type and the position of each parameter entered. |
+| `site entries` | 110 | The facts the first form of a body gives: the type of a variable it defines and where its value is read from. |
+| `place entries` | 123 | The type and the origin of the place a statement binds. `Unread` binds no variable: a statement done for what it does (a count, an `Unpack`) has no fact, so the facts hold one entry for each variable, not one for each such statement. |
+| `origin entries` | 129 | A counted value read from another is held through it; a word read is a copy, tied to nothing. |
+| `given entries` | 142 | The parts an `Unpack` gives are values of their own after it, each with its holder: `source of` and `part block of` no longer find the value they were read from; the verifier still finds it, as they borrow from it before the `Unpack`. |
+| `typed entry` | 167 | The entry that gives a place its type. |
+| `entry known` | 170 | The facts with one entry added to them. |
+| `join position` | 182 | The position of parameter j of a join. |
+| `is counted` | 188 | Whether a variable holds a counted value that is not written in the program. |
+| `place holds` | 194 | The one reading of the type of a place: whether it is one that `asks` takes. A place no statement and no parameter binds has none: `verify m` says it where it is read, an internal error of the stage, so what is answered here then builds nothing. |
+| `source of` | 212 | The value a variable is read from, and the block a part lies in: none for a part an `Unpack` gives, which holds its own value after it. |
+| `part block of` | 217 | — |
+| `holding of` | 200 | How a variable holds its value, given how the function takes its parameters. |
+| `root place` | 223 | The variable a variable is read from at the end of its chain: itself when it is read from none. |
+| `with sources` | 229 | A variable and every variable it is read from: a value read from another keeps that one alive. |
+| `uses of` | 236 | The places a list of atoms keeps alive: each variable and everything it is read from, added to a set. |
+| `atom uses` | 239 | The places one atom keeps alive, added to a set. |
+| type `Position` | 253 | ── What each place of an operation does with its value ── It keeps the value (`Kept`: a value made of it, a function value, the result), an entry of the runtime takes it and may change it in place (`EntryTakes`), it gives it to parameter j of a function of the program, which keeps it or reads it as its mode says (`ByMode`), or to parameter j of a join, the same (`ToJoin`), the runtime keeps a holder of its own while the code keeps the one it has (`RuntimeKeeps`: an operand a row hands to another thread, `handed by`; the queue holds it until the other side takes it), it reads the rest of the list, which the list becomes when nothing reads it after (`GivesRest`), it is read before the operation runs, where the holder its entry takes is made (`LentFirst`), or it only reads it (a row of the registry, a part read, a test). |
+| `rhs positions` | 255 | What a right side does with each atom it is given: keeps it, gives it to a parameter of a function of the program, or only reads it. |
+| `stored position` | 291 | What a tensor keeps of a value written into it or made with it: a tensor of counted values the value itself (the entry stores the holder it is given), any other the number it reads. |
+| `made positions` | 300 | The places of a tensor made: its items, the value it is filled with and the list it is made of are stored (`stored position`); the sizes are read; a tensor given other axes is taken, whatever it holds. |
+| `loop renewed` | 319 | The variables whose blocks the outputs of a loop renew. |
+| `sole renewed` | 322 | Those of them the build knows have one holder (`Renew Sole`): the ones the verifier of the holders checks (E422). |
+| `renewed place` | 325 | The variable an output renews, when its holders pass the test given. |
+| `end positions` | 331 | What the last operation of a path does with each atom it is given. |
+| `numbered positions` | 343 | The atoms of a call to a function of the program, each paired with its parameter number. |
+| `row positions` | 351 | An operand a row reuses is taken by its entry; one it hands to another thread is kept by the runtime with a holder of its own (`operand position`); the others, and the operands of the rest after its parameters, are read (16 R3). A lent operand is read by the code: the call makes the holder its entry takes. |
+| `operand position` | 359 | An operand the entry takes; else one the row hands to another thread, of which the runtime keeps a holder of its own (16 R13: the build knows it has more than one holder after the call); else one the row reads. |
+| `row handed` | 369 | The places of the operands registry row k hands to another thread, read from the row (`handed by`). A row the registry lacks is refused by the verifier of M after this stage (`row unknown`), so no code is made of it; until then every operand is taken as handed, the reading that lets no holder go (never none, which would let a value another thread holds be reused). |
+| `lent row` | 1034 | One more holder for each place that keeps a value, but the one each moved value moves at. A row call given a value the code keeps lends it to its entry: the holder the entry takes is made where the entry is called, so a row done on the words gives nothing (`OperandLent`); the other holders added are made before the operation. |
+| `lent take` | 1070 | How one operand is taken, and the holders still to add: one given that the code keeps is lent. |
+| `lent takes` | 1076 | How the operands of a row are taken, in order, and the holders still to add. |
+| `read only` | 374 | The atoms marked as only read. |
+| `kept all` | 377 | The atoms marked as kept. |
+| `position atom` | 380 | The atom of a pair of atom and position. |
+| `position taken` | 383 | — |
+| type `Modes` | 389 | By the number of each function, for each of its parameters, then of those of its joins: whether it is owned. |
+| `modes table` | 391 | — |
+| `lent params` | 395 | The parameters a function reads for every call of it, by its name: those its callers keep. |
+| type `ModeFlow` | 421 | The parameters of the program are the nodes of a graph; an edge says "when the first is owned, so is the second", and the owned parameters are those its seeds reach. Seeds: a parameter the body gives away itself (returns it, puts it in a value or a function value, gives it to a function value); one whose block a value made after its last use could hold (`rooms of`), so that a function that builds a tree from a tree uses its blocks again; every parameter of a function reached as a value, of a root, of a lambda; the parameter of a callee that a call in the last place gives a value the caller owns (R2). Edges: from a callee's parameter to the caller's parameter given to it itself (the caller then moves it), and from a caller's parameter to the callee's parameter a call in the last place gives it or a part of it (R2: nothing can let it go after that call). So the modes are one walk of the graph, each node and each edge once, whatever the order of the calls. A parameter its name says is lent (`lent params`) is no node of it: no call gives it a value to keep. A parameter of a join is two nodes. One is held (`held node`): the join lets its value go, so every jump gives it a holder. It is so when some jump gives it a value the function owns, or one read from it (`way flow`): a parameter owned, a parameter of a join held, a value made. When every jump gives a value something outlives the join for, the join only reads it, and gives a holder to what it keeps (16 R20). The other is asked for (`wanted node`): the code of the join keeps it, a part of it, or could use its block, which it can do only when the parameters its value is read from are owned, so they are. For a parameter of the function the two are one node. With the seeds and the edges, the next free node and, by the number of each function with joins, its first node of their parameters and how many they are. |
+| `Nodes` | 424 | The nodes of a function: the first of its parameters, and the first of those of its joins. |
+| `held node` | 426 | — |
+| `wanted node` | 431 | — |
+| `nodes begun` | 437 | The nodes of a function, those of its joins the next free ones. |
+| `flow begun` | 443 | — |
+| `FnNodes` | 448 | A function of the program, its number and the first node of its parameters. A walk of the functions is given these, so no function is asked for by a number that may have no node. |
+| type `Started` | 452 | The functions with their nodes, in the order of their numbers; the first node of each by the key of its name, for a call, which has only the name (`param node`); and the next free node. |
+| `modes of` | 454 | For each function of the program, whether each parameter is owned, found by one walk of a graph of parameters from the seeds that keep them. |
+| `first nodes` | 463 | The first node of each function, by its number and name. |
+| `nodes met` | 469 | What the seeds reach, but the nodes left out and what is reached through them alone. |
+| `lent nodes` | 474 | — |
+| `KeptWhole` | 482 | Those it gives itself to a place that keeps them (a value, its result, an entry that takes them), or to a parameter kept whole of a function it calls or of a join of it: on such a path it needs a holder of its own, whoever calls it. Every other owned parameter is owned for its parts or its block, which only a value of one holder can give up. |
+| `wholly kept` | 484 | — |
+| `whole flow` | 490 | — |
+| `is kept whole` | 496 | — |
+| `started` | 501 | The numbering of the parameters with function k added: its first node and the next free one. |
+| `modes at` | 505 | The modes of a function: those of its parameters, then those of the parameters of its joins. |
+| `reached as values` | 515 | The functions something else than a call of the program reaches: the roots, and those a body makes a value of. |
+| `valued names` | 519 | The functions a body makes a function value of, and every lambda: each is reached as a value. |
+| `value names` | 522 | The name a form makes a function value of, if it does. |
+| `name key added` | 533 | The names table with a name put in the row of its key. |
+| `name key has` | 536 | Whether a name is in the table of names. |
+| `mode flow` | 539 | Adds to the flow the seeds and the edges that one function gives, every parameter being a seed when the function is reached as a value. |
+| `site flow` | 549 | Adds to the flow what one form of a body does with its atoms: seeds for parameters it keeps, edges for those it gives to a function of the program. |
+| `way flow` | 556 | A value given to a join: its parameter is held when the function owns the value, or the one it is read from. |
+| `ways held` | 566 | The modes of the parameters of a function and of its joins, given which of its own it owns. |
+| `site positions` | 574 | What one statement does with each atom it is given. |
+| `given flow` | 582 | What a place asks of the parameter it is given (`asked param`; none when it is given something else). A place that keeps it, or takes it to change it, is a seed; a parameter of a function of the program or of a join, an edge from that parameter to it. |
+| `asked param` | 601 | The parameter, of the function or of a join, that a place given `a` asks something of: `a` itself, or the one the counted part `a` is read from (FR-COMP-047 point 7: a parameter the callee keeps a part of is not borrowed). Owned, the parameter gives its parts up (`Unpack`, 16 R4) and the part moves with its one holder, so a list in a field of a value has one holder when it grows, in the body or in a function it is given to (FR-COMP-047 points 2 and 3); lent, the part would get one more holder, or be copied at the change itself. |
+| `asked flow` | 609 | What the code of a join asks of its parameter j, it asks of the parameter i its value is or is read from. |
+| `Roomy` | 621 | The parameters a body takes apart by a constructor of n parts (a case on it, a part read of it) and does not read again when, in the same run, it makes a constructor of n parts: owned, the parameter gives that value its block (step 5); lent, the value is a new block at every call while the caller lets the old one go. The parts read of it later in the run do not count as reads: they are read first (`reads first`). The places a body reads are given with it, from the end of each path, those of a join it jumps to among them, so no body is read again for each body around it. |
+| `rooms of` | 623 | The numbers of the parameters of a function whose block a later value of it could hold. |
+| `roomy of` | 628 | What a body reads, and the parameters it takes apart whose block a value it makes later could hold: its run gone over from its end. |
+| `size read` | 635 | The parameters taken apart so far, by the number of their parts. |
+| `param sized` | 640 | A parameter taken apart as n parts, among those of n parts; a place that is no parameter is none. |
+| `case sized` | 645 | What a case on a constructor says of the place it asks, by the number of its parts. |
+| `room made` | 649 | The same with one value of the run more: a constructor made of n parts could hold the block of a parameter taken apart by n parts that nothing reads after. |
+| `roomy kids` | 659 | The same for what ends a run: a join, the branches of a case, a jump, a value given back. |
+| `last flow` | 677 | A call in the last place: its callee's parameter is owned when it is given a value the caller owns (R2), so an edge from the caller's parameter it is read from; and, given the parameter itself, the edge back as for any call. |
+| `direct param` | 686 | The position of a counted parameter, of the function or of a join, given as it is, not a part of it. |
+| `param node` | 694 | The node of parameter j of the function of a name, if the program has it. |
+| `first node` | 701 | The first node of the function a name calls: a name of `LentOf` whose code is not made yet (`calls lent` names each call before it makes the versions) is that of the function it lends to. |
+| `node named` | 706 | The node of the function of a name, when the walk made one. |
+| `seed added` | 711 | — |
+| `edge added` | 714 | The flow with an edge added. |
+| `param owned` | 719 | Whether parameter j of a function is owned, by the numbers its functions have in the program. A name the program does not have is reached as a value: it keeps everything. |
+| `mode at` | 728 | The one reading of a mode: place j of the modes of a function (`modes of` gives every function of the program a mode for each of its parameters and of those of its joins). A place past them is a call with more arguments than the function takes: `mode faults` says it, an internal error of the stage, so what is read here then builds nothing. |
+| `mode faults` | 734 | Every place of a call of a function of the program for which the function has no mode. |
+| `mode missing` | 737 | The fault of a call that gives a parameter the function called does not have. |
+| `mode places` | 743 | The pairs of function name and parameter number that the calls of a body give a value to. |
+| `modes here` | 748 | The places of one form whose mode it reads: the operands of its right side, those of a call that ends the body. |
+| `by modes` | 758 | The pairs of function name and parameter number among a list of positions. |
+| `mode of place` | 761 | The pair of function name and parameter number of a position, when it is one given to a function of the program. |
+| `fn modes` | 771 | The modes of the parameters of the function of a name, none if there is none. |
+| type `CountEnv` | 784 | ── Where a value gets a holder and where it loses one (06 own steps 3 and 4) ── One walk from the end of each path to its start gives the variables used after each point. A variable that is a holder and is not used after a point is let go there, unless the point gave it to a place that keeps it: that is its move. A value given to a place that keeps it while it is used after, or read from another, gets one more holder first. A `Jump` is followed by the code of its join, so the variables its join uses are used after it; `Join` code holds no loop, so one walk is exact. The walk keeps the variables that are holders and no other (`owned uses`): nothing is let go for the rest, and at each choice what one way uses and another does not is asked. |
+| `counted function` | 786 | — |
+| `places apart` | 807 | The body with each place bound by one right side: a second right side takes a new name on its path (FINDINGS E589). |
+| `named apart` | 812 | The walk of it: the names taken above on the path, the names made so far in the function. |
+| `case apart` | 829 | One case of a choice in that walk. |
+| `other apart` | 834 | The other case of a choice in that walk. |
+| `name bound` | 842 | The name a place takes where a right side binds it: its own the first time, the one an equal right side took, else a new one. |
+| `name noted` | 853 | A place with another name, noted for the code below it. |
+| `holder kind` | 858 | How a variable holds its value, in the environment of the function being counted. |
+| `keeps value` | 861 | Whether a position keeps the value it is given, as a parameter of a function of the program does by its mode. |
+| `counted body` | 891 | The body with its holders counted, with the set of places used from its start. |
+| `counted let` | 901 | — |
+| `owned uses` | 913 | The holders an operation uses: the values it is given, and those they are read from. |
+| `ahead of` | 916 | What reads these places and goes to no join. |
+| `counted end` | 925 | The last operation of a path: what it is given gets its holders first, then what dies here is let go, then it runs. A call of the runtime in the last place only reads what it is given, so a value it reads that dies there is let go after it: the call is made, its value bound, the value let go, and its result returned. (A function of the program called in the last place keeps what the caller owns, R2, and stays the last act.) |
+| `end let go` | 934 | The last operation of a path with the values that die there let go; a call of the runtime has its value bound, the values let go, and the value returned. |
+| `counted switch` | 941 | A choice: a holder it or another arm uses and an arm does not is let go first in that arm. |
+| `counted case` | 952 | A case of a choice with its holders counted, and the places used from its start. |
+| `other counted` | 957 | The default of a choice with its holders counted, with the places it uses, as a list of zero or one result. |
+| `case live` | 963 | The places used by a counted case. |
+| `body live` | 966 | The places used by a counted body. |
+| `case dying` | 969 | A case with the values used before the choice but not in it let go at its start. |
+| `other dying` | 974 | The default of a choice with the values used before the choice but not in it let go at its start, when there is a default. |
+| `counted join` | 982 | A join: its parameters held are holders; one its code does not use is let go first there. What its code uses, but its parameters, is used after every jump to it. |
+| `kept vars` | 992 | The counted variables given to places that keep them, once for each place. |
+| `kept var` | 995 | The variable given to a place that keeps it, when it is a holder or a borrower of a counted value. |
+| `given moved` | 1005 | The holders given to a place that keeps them and not used after: each moves at one of its places.; a set of places. Why a set: an operation of n places (a list of n values written out) asked each place in a list of the others, n squared for one statement (FINDINGS E475, the wide tree: the counts of a list of 2 000 and 4 000 pairs 210 and 785 ms). |
+| `moved once` | 1008 | Adds a holder to the moved ones when it is owned, not used after and not clashing; the set keeps each once. |
+| `holders added` | 1084 | One more holder for each place that keeps a value, but the one each moved value moves at. One walk of the places kept with the set of the moved ones still to meet: the first place of each moved value is passed over. |
+| `holder once` | 1088 | A place kept is one more holder, but the first time a value that moves is kept: it moves there, and leaves the set. |
+| `without once` | 1093 | The list without its first occurrence of a place. |
+| `dies here` | 1099 | Whether an owned value is not used after a point and is not moved there (a set). |
+| `decs before` | 1102 | The body with a count taken off each of the places before it. |
+| `incs before` | 1105 | The body with a count added to each of the places before it. |
+| `parts taken` | 1114 | Parts read from a value that cannot change, each given one more holder just before an operation, and the value let go just after it: when the operation reads nothing else of that value, the value gives its parts up before the operation in one step (`Unpack`). With one holder its block is free and the parts move out; with more, the parts get one more holder each and the value one less. |
+| `inc run` | 1122 | The variables given one more holder in a row, and what follows them. |
+| `taken next` | 1133 | Turns the holders added before an operation and the values let go after it into one step that unpacks a value, when the operation reads nothing else of it. |
+| `taken where it ends` | 1147 | The parts taken by the end of a body, a statement that is no `Let`: the values let go before it, given up as one step when nothing else reads them. |
+| `dec run` | 1153 | The values let go in a row at the start of a body, and what follows them. |
+| `unpacked` | 1168 | For each value let go after the operation whose parts got a holder before it, and that the operation reads nothing else of: one `Unpack`. What is left of the holders given and of the values let go stays as it was. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. The parts given a holder stand by the block each is of, so a value let go reads its own parts and not every place given one. |
+| `UnpacksMade` | 1177 | The holders given that an `Unpack` stands for, by their number among those given: each part it takes stands for one, and a place given two keeps the other. Then the operations made and the values let go as they were, the last first. |
+| `PartUpped` | 1180 | A part of a block given a holder: its number among those given, its place, and what it is of the block. |
+| `part upped put` | 1182 | A place given a holder put under the block it is a part of; one that is no part of a block is left out. |
+| `unpack one` | 1188 | For one value let go, the unpack of its parts when some got one more holder and the operation reads nothing else of it, with the shape of its block and the numbers of the parts it takes; otherwise it stays let go. |
+| `in block of` | 1214 | Whether a place is a part of the block of x. |
+| `read apart` | 1200 | An atom the operation reads is apart from the value: not read from it, or read from one of the parts it gives up. |
+| `chain apart` | 1204 | — |
+| `run reused` | 1225 | A value let go whose constructor is known (made here, a case of a choice on it, or taken apart as one) is taken apart, its parts let go by the shape of the constructor, and keeps its block when the operations that follow it, up to the next choice, join or end, make a constructor of that many parts: that value is made in it (`Reuse`). Else it is let go where it was, at its last use (FR-COMP-002 point 2): no block is kept past a point where no value can take it. |
+| `BlocksGiven` | 1233 | What is known in a run of statements up to the next choice, join or end: the constructor and the parts of each value; how many values of each number of parts the run still makes; the blocks that wait for one of them, by the order they were given, and the orders by the number of parts, the last first; the next order. The values a run makes are counted once and each is taken off as it is passed, so a value let go asks one search and no walk of what follows it. |
+| `block wanted` | 1236 | Whether a block of n parts is wanted: the run makes more values of n parts than blocks wait for. |
+| `block waiting` | 1239 | A block given waits for a value of its size: kept by its order, its order the last of its size |
+| `block handed` | 1243 | The last block given of n parts, and what waits without it. |
+| `value made` | 1251 | A value of constructor s with n parts made at q. |
+| `reused` | 1254 | A value let go whose number of parts is known (made here, a case of a choice on it, or taken apart as a constructor, whose shape says its parts) keeps its block when the operations that follow it, up to the next choice, join or end, make a constructor of that many parts: that value is made in it (`Reuse`). Else it is let go where it was, at its last use (FR-COMP-002 point 2): no block is kept past a point where no value can take it. The parts of a constructor are in the test that found it (`OnCtor`). |
+| `size unpacked` | 1283 | The number of parts of a value taken apart: known before, or the parts of the constructor its shape names (a value of a type of one constructor is taken apart with no choice before it). |
+| `case known` | 1292 | The sizes with the number of parts of a value, when a case tests its constructor. |
+| `makes ahead` | 1349 | How many values of each number of parts the operations make up to the next choice, join or end. |
+| `waiting let go` | 1356 | The blocks no value took are let go, the last given first. |
+| type `RunLet` | 1370 | A part of a constructor or a tuple that cannot change is read right after the `Let` that binds its value, or at the start of its run of `Let` when the value comes from before the run. A read changes nothing, so the body computes the same; and the last use of the value then comes before the operations that take its parts, so `parts taken` finds each part given a holder and the value let go around one operation, and the value gives its parts up (`Unpack`): a list held in a field of a value of one holder grows in place. The count of a list or a text is read there too: read after the list grew, it would keep it held while it grows. A run ends at the first statement that is no `Let`, and a part read in an arm stays in it, where the shape of the value is known; but what always holds of a value (`fact read`) is read in the run already where the run gives that value, or a part of it, to a place that may change it, and only such reads of it follow (`raised early`). |
+| `AlwaysHeld` | 1375 | What always holds of a value while it lives, and costs the same to read whatever its size: the count of a list or a text, or part k where every value of its type has it. It is read with no test, so it may be read wherever the value lives. |
+| `FactRead` | 1376 | A fact read: the value, and which of its facts. |
+| `fact key` | 1379 | The key of a fact in a table of the facts of one value: one for each, whoever keeps the table. |
+| `fact read` | 1383 | The fact a right side reads: a count, or a part every value of the type has. |
+| `ReadBelow` | 1393 | What the bodies below a point do with the values bound above it: the facts they read of each value, the places they read in any other way, those they give to a place that may change them, and the values such a one lies in. |
+| `FactBelow` | 1397 | A fact read below: the first read of it, whether what it gives is read there in any other way than its own facts, and those facts. Two reads of one part give one value, whatever their places. |
+| `reads first` | 1403 | — |
+| `takes to change` | 880 | Whether an operation of the runtime may change the value at a place: what is known before the modes are. |
+| `reads raised` | 1407 | `within` holds the value each part read above lies in. |
 | `end raised` | 1428 | The end of a run, each body inside it with its reads raised, and what those bodies read. |
-| `case raised` | 1444 | One case of a choice. |
-| `other raised` | 1449 | The way of every other value. |
-| `nothing below` | 1455 | A path that ends reads nothing after. |
-| `below reading` | 1458 | Places read in another way than by a fact. |
-| `below joined` | 1461 | What two ways read. |
-| `facts united` | 1465 | The facts of one value read in two ways: of a fact both read, the read of the first. |
-| `facts at` | 1471 | The facts of one value; none when it has no entry. |
-| `unbound below` | 1477 | Above the statement that binds q nothing reads it. |
-| `read below` | 1481 | What is read from a statement on: a fact is told by its value. |
-| `raised early` | 1492 | The reads below that a run makes already, before it gives a value to a place that may change it: the count of that value, and every fact of the values it lies in, which can then give their parts up. Not those of a value something reads whole: it stays held in any case. Each is bound at a place of its own (`EarlyRead`), which the reads below take (`facts again`). |
-| `given to change` | 1500 | The places an operation may change. |
-| `values around` | 1505 | The values a value lies in, from the nearest out. |
-| `early reads` | 1511 | The facts of the value at x that the bodies below read and the run does not. |
-| `early read` | 1514 | A read below at the place of its own the run gives it. |
-| `reads count` | 1517 | Whether a read asks for a count. |
-| `facts again` | 1526 | A fact read above is not read again below: its place is the one that holds it. A count is a number no block holds. Of the parts a holder is counted for, only those a run read early serve below: another is read again where it is needed, and takes a holder there or none (`parts given`). |
-| `fact met` | 1535 | The place that holds a fact read above on this path. |
-| `fact noted` | 1540 | A fact read here, kept for the paths below when it may be used again. |
-| `used again` | 1545 | Whether a part read above serves below: no holder is counted for it, or the run read it early. |
-| `rests last` | 1552 | The reads of a tier with those of the rest of a list after the others, so the read of the rest is the last read of its list. |
-| `reads rest` | 1555 | Whether a statement reads the rest of a list. |
-| `let run` | 1561 | The `Let` that open a body, and the statement that ends them. |
-| `read source` | 1572 | The value a `Let` reads a part of, when it reads one that value may give up (`part of value`). |
-| `is part read` | 1577 | — |
-| `read unbound` | 1583 | A read whose value is bound before the run. |
-| `read placed` | 1587 | — |
-| `reads of` | 1595 | The reads of parts of the value bound at q, in tiers: its own parts in their order, then the parts of those parts; each value is read for the last time before any of its parts is read. |
-| `reads in tiers` | 1598 | — |
-| `reads on` | 1603 | The reads of the parts of the value bound at q, in their order. |
-| `run let of` | 1606 | The `Let` of a pair of a value and a read of its part. |
-| `cancelled` | 1610 | — |
-| `own function` | 1619 | The function with its parts read first, its holders counted, parts taken, blocks reused, the holders added and taken back at once removed, and a call after which nothing is let go written as the last act (`tails written`; FINDINGS E588). |
-| type `Giving` | 1645 | A value with a holder of its own whose parts the run reads gives every counted part up in one `Unpack`, right after the last statement of the run that reads it or a value made holding it (a function value, a value made of it): each part takes there a place of its own (`Unpacked`) that holds the word of its first read, not read again (a part of a value that lives cannot change, 16 R9; reading it again wrote the same load twice), and every later read of a part reads that place. The parts are then values like any other, and the one rule of this stage (`counted body`) places their holders: a part taken once is moved, a part taken twice gets one more, a part read after it was taken keeps its holder to its last read, a part read by nothing is let go at once. Before the `Unpack` the parts are borrowed from the value, which is alive. Not given up: a value read after the run, one its last read gives away, one whose holding value is read after the run. A list in a field of a value of one holder then has one holder when it grows. One walk finds the last reads, one walk writes the run. `outside`: what the code after the body reads (the code of the joins it jumps to). The places given up take the same names on every path, since the facts of a place hold on every path. |
-| type `PartRead` | 1649 | A read of a part in the run: its place, the number of the part, whether it holds a count, and the statement that reads it. |
-| `GivenAt` | 1653 | The values that give parts up, by the statement after which they do, with the numbers of those parts; and the place of each part given up, with that statement. |
-| type `LastRead` | 1656 | The last read of a place in the run: its statement, and whether that read gives the value away. |
-| `ToldBody` | 1662 | A body as the walk from the end of its paths finds it: its run, its end, what it reads of what is bound above it, from its start and from its end on, and the parts that outlast their value in it (`parts lasting`). They are found at once, from the end of each path: no body is read again for each body around it, so a run of n joins, each in the code of the one before, costs n. |
-| `ToldEnd` | 1666 | The end of a run, the bodies inside it told: a join with what its code reads from above, a choice with its ways, or the end of a path. |
-| `ToldWay` | 1670 | A way of a choice: its test (none for the way of every other value), its body, and what the choice reads in all but that way. |
-| `Borne` | 1674 | What comes to a body from those around it: the places of the parts given up there, the parts read there of each value, the last first, and the values made there that hold a value. |
-| `parts given` | 1783 | A body with its parts given up, from what comes to it from above and the values read above that it reads no more while another way does (`dropped`): those give up here the parts read above, then each value of the run gives up its own (`value point`). |
-| `end given` | 1798 | The end of a run with the bodies inside it given their parts: a join, each way of a choice, or a path, whose places take the names given above. |
-| `way given` | 1810 | One way of a choice: the values the other ways read and it does not are told to it, and may give their parts up at its start. |
-| `tested way` | 1816 | The case of a way that has a test. |
-| `other way` | 1820 | The body of the way of every other value. |
-| `parts let go` | 1827 | The reads above a body of the parts value x gives up in it, in the order they were made: x has a holder of its own, nothing after the run of the body reads it, and no part of it is read by the code of a join around the body, which every way to that join must leave as it was. |
-| `parts wanted` | 1833 | The parts of x read above that the body reads, each before the parts of its own that are. |
-| `part wanted` | 1836 | A part of a value read above a body, with the parts of that part, when the body reads any of them. |
-| `read by joins` | 1843 | Whether the code of a join around a body reads a part of x read above the body, or a part of that part. |
-| `held above` | 1847 | A value has a holder of its own from above: it is owned, or it was given up there. |
-| `part borne` | 1854 | A part read in a run, for the bodies inside it: not one that was read above the run, nor the rest of a list, which is a list of its own, nor a part read while the value it lies in was still held by another. |
-| type `ReadOnce` | 1680 | The parts read so far on a path: the place of the first read for each read left out, and the parts of each value by their numbers. |
-| `body told` | 1682 | What a body is, from the end of its paths: each statement of its run, its end, and the places read from above. A second read of a part takes the place of the first on the way down (FINDINGS E591). |
-| `let told` | 1696 | A statement put before a body told: what is read from it on. |
-| `join told` | 1699 | A join, its code told first: its rest reads what that code reads by the jumps to it. |
-| `choice told` | 1706 | A choice with its ways: it reads the atom chosen on and what its ways read. |
-| `way told` | 1711 | A way of a choice with what the others read. |
-| `path told` | 1715 | The end of a path: what it reads itself, and after it what the code of the join it jumps to reads. |
-| `end told` | 1720 | A body of no statement but its end. |
-| `parts lasting` | 1728 | The parts that outlast their value, by what a statement takes and what is read after it: the value, or another part of it, goes to a place that takes it, and the code of a join around, which every way to it must leave as it was, reads the part later on that path. A number taken is copied, and nothing writes in the value it was read from: only a value on the heap (`on heap`) is taken from it. A part read later on the path before any join is none of them: the value gives it up in the way, before it goes. |
-| `value leaves` | 1733 | Whether a place takes a value from the one that reads it: it keeps it, or takes its rest. |
-| `lasting beside` | 1736 | The parts that outlast a value taken: its own, and the other parts of the values it lies in. |
-| `lasting under` | 1742 | The parts of v read so far on the path that the code of a join reads later, itself or by a part of it. |
-| `lasting part` | 1745 | One part with those of its own parts, when the code of a join reads any of them. |
-| `lasting around` | 1752 | The same of the values v lies in: their other parts. |
-| `joins read` | 1758 | Whether the code of a join a path goes to reads a place. |
-| `part met` | 1763 | The first read of the part a statement reads, when the path has one: of the same constructor, since the same number under another is another part. |
-| `one head` | 1770 | Whether two reads are of one constructor, or of one kind of block. |
-| `part remembered` | 1774 | The first read of a part on a path, noted by its value and number. |
-| `parts seen` | 1861 | The reads of parts of a value met so far, by the number of the part; none for a value of which none was. |
-| `reads above` | 1867 | The places read from a statement on, by those read after it: its own place is bound there, so it is none of them. |
-| `held apart` | 1874 | A counted part that outlasts its value (`parts lasting`) takes a holder of its own at the read (`MayChange`), so the value goes whole, or changes in place, while the part is read later. Any other part borrows. |
-| `root owned` | 1881 | Whether the value a place lies in, at the last, has a holder of its own: a part of it is then given up in turn, and what lies in that part may outlast it. |
-| `holders noted` | 1888 | The values made in the run holding a value whose parts it reads, by that value: a statement that keeps the value at a place that does not give it away (a function value, a value made of it). |
-| `holder noted` | 1891 | — |
-| `last noted` | 1904 | The last statement of the run that reads each place, and whether a read there gives it away. |
-| `last put` | 1907 | — |
-| `value order` | 1923 | Each value whose parts the run reads, with those reads, in the order of its first read: the value a part lies in comes before the part. |
-| `value first` | 1928 | — |
-| `value point` | 1942 | A value whose last read in the run keeps it gives every counted part up after that read. A value whose last read gives it away gives up, just before that read, the counted parts read there or later: each takes a holder of its own, so the value goes whole to the place that takes it, and no part read keeps it alive past it. A value has a holder of its own when it is owned, or when it is a part that the value it lies in gave up: it gives its own parts up no earlier than the point where it took its holder (`holder point`), and a read of its parts before that point reads a value still held by the value it lies in, borrowed. A part given up whose parts were read before gives them up like one given up before their first read: the place given is what decides, not the order of the reads. |
-| `parts to give` | 1961 | The numbers of the counted parts a value gives up after a statement: of a constructor or a tuple, each one read; of a list, its first item and its rest, only where the rest is read once, by that statement. |
-| `gives some` | 1969 | Whether a table of parts given up names any part. |
-| `in list` | 1973 | Whether a part read is a part of a list. |
-| `gives rest` | 1976 | Whether a part read is the rest of a list. |
-| `holds own` | 1979 | Whether a value has a holder of its own where the run reads its parts: owned, or a part its value gave up, wherever its own parts were read. Why: a read of its parts before the point where it was given up reads a value still held by the value it lies in, borrowed; what decides is the place given, not the order of the reads (law 4: no order that decides). Why not "given up before the first read of its own parts", the rule before: `reads first` puts the reads in tiers for each value read from before the run, so the second part of a value is read after the parts of its first part, and that first part, given up after them, never gave its own parts up: the list in a record in the value of a combinator was copied at every round, the square (FINDINGS E483). |
-| `holder point` | 1988 | The statement after which a value has a holder of its own: the point where the value it lies in gave it up, or 0 for a value owned from the start of the run. A part gives its own parts up no earlier than that point. |
-| `given at` | 1995 | The value gives the parts held up after a statement: the point, and the place of each part given up there: that of the first read of each part. Why: the other reads of a part are renamed to the place of the first (`value given`); were they values of their own, a part read twice would be unpacked twice at the same place given, which the verifier of M refuses ("defined twice on one path", the first build of the rule of FINDINGS E483). |
-| `outliving point` | 2002 | A value given away at a statement gives its parts up just before it, when that is no earlier than the point where it took its holder. |
-| `parts outliving` | 2008 | The parts held a place of which is read at statement `at` of the run or later, or after the run. |
-| `read from` | 2011 | — |
-| `later at` | 2016 | — |
-| `last of` | 2021 | — |
-| `given let` | 2031 | One statement of the run, its reads of parts given up before it renamed; then, for each value that gives parts up after it, each of those parts in a place of its own holding the word of its first read (`Use`), and the `Unpack`. The values of one point give up in the order of their first read, so a value comes before the parts it gives, and a part given up at the point where its value gives it unpacks the place it was given. |
-| `part again` | 2064 | The place a part given up takes at the `Unpack`: the word of its first read when the value is owned or the read came after the value took its holder; else the part read again from the place given. Why: a first read made before borrowed through the value it lay in, which the counts may let go between its `Unpack` and that of the part (a fold over pairs read from a list: the pair is let go there, and the word of the list was read after it, FINDINGS E483); a part of a value that lives cannot change (16 R9), so the word read again is the same. Why not always read again: a read after the holder already holds the word, and a second load is work the program does not need. |
-| `value given` | 2037 | — |
-| `given lets` | 2053 | The `Unpack` of a value: what a list leaves is its rest, bound at the place given to it; any other value leaves nothing the program reads. |
-| `place named` | 2070 | A place, or the name it took. |
-| `atom named` | 2075 | — |
-| `read table` | 2088 | Every read of a part in the run, by the value it reads from, in their order: one walk of the run, so a value asks only the reads of its own parts. |
-| `read noted` | 2091 | — |
-| `reads at` | 2096 | — |
-| `block read` | 2100 | The value a part read reads from, and the shape of its block. |
-| `HeldHere` | 2117 | On every path each holder is given away or let go exactly once, and no value is read after its last holder let it go: a leak or a double free is found at build time, at the function that has it. What a path holds is a number of holders for each variable, and whether it got one more on the path; a jump gives its join the holders it has, and every jump to one join must give the same. A value marked `Sole` is no part of another value, no borrowed one, and got no holder on any path to it (16 R13). A value whose last holder went is not in the table: two jumps are compared by what is alive there, not by all the function held before. Every jump to a join starts from the holders held where the join begins, so two of them differ only in what one of the paths moved since: the places moved are kept with the join, and only those are compared. To compare all that is held would cost n at each choice of a chain of n (FR-COMP-047 point 11). |
-| `JoinHeld` | 2121 | The holders where a join begins with the places moved since on the path, or those of the jumps to it with the places that differ there from where it began. |
-| type `HeldState` | 2125 | What a path holds; the faults found; the joins around the code, the innermost first; and the jumps met to each join. |
-| `owned faults` | 2127 | The faults of the holders of a function: values leaked or let go twice, read after let go, or marked sole when they are not. |
-| `holders at` | 2133 | — |
-| `holder born` | 2166 | The counts with one holder for a variable that is an owner. |
-| `holder made` | 2173 | A `Let` gives its place a holder when its right side makes a value: a part read borrows from its block, and a part an `Unpack` gives gets its holder there. |
-| `held count` | 2138 | How many holders of a place the path holds, zero if none. |
-| `holders put` | 2142 | The holders of a place on the path from here on: the one function that changes them. |
-| `holders moved` | 2152 | A place noted with the innermost join: moved when its holders are not those where that join began. |
-| `since moved` | 2159 | The places whose holders are not those where the join at l began: some join between moved them. |
-| `held walk` | 2180 | Walks a body counting the holders on each path and gathering the faults found. |
-| `held arm` | 2199 | An arm of a choice starts from what the path held before it; what it finds is kept. |
-| `sole checked` | 2204 | A `Reuse` or an `Unpack` marked `Sole` of a part, of a borrowed value, or of a value given one more holder on this path is a fault. |
-| `sole fault` | 2231 | The state with the fault of a place marked sole that is a part of another value, borrowed, or given one more holder. |
-| `holder upped` | 2239 | An `Inc` gives its value one more holder on this path. |
-| `held given` | 2247 | The holders an operation gives away, the values it reads, then the holders it adds. |
-| `held spot` | 2255 | The state after an operation takes one atom: a holder is given away when the position keeps it, else the value must be alive; faults are added otherwise. |
-| `holder gained` | 2265 | A value with n more holders on the path (one less when one is given away or let go). |
-| `is alive` | 2273 | A value is alive when a holder of it is held, when the caller holds it (a borrowed parameter), or when the value it is read from is alive; a value read from a place that holds no count is a word, which no holder lets go (a truth value held as a counted member, ADR-0039). |
-| `rhs gains` | 2282 | The holders an operation adds: one more for `Inc`, and the parts `Unpack` gives. |
-| `held ended` | 2308 | The state with a fault for every value still held at the end of a path. |
-| `held jumped` | 2313 | A jump: the first jump to a join tells what its code starts with; another must give the same, and a value one of them gave one more holder has it there. |
-| `jump upped` | 2323 | — |
-| `jumps met` | 2328 | — |
-| `jumps put` | 2333 | — |
-| `consumes` | 881 | Whether a place may let its value go or change it while the operation runs: an entry that takes it, a function that owns its parameter. (A value made, a function value, a join held keep theirs whole; `Unpack` reads the parts it names, then lets the value go.) |
-| `clashing` | 1015 | The values a place of the operation consumes (`consumes`) and another place reads. A set, as are the values read. Why a set: an operation of n places (a list of n values written out) asked each place in a list of the others, n squared for one statement (FINDINGS E475, the wide tree: the counts of a list of 2 000 and 4 000 pairs 210 and 785 ms). |
-| `clash of` | 1020 | A place consumed that another place reads joins the set. |
-| `vars read` | 1028 | The values an operation reads at the places that do not keep them, with the values a part read there is taken from: a part lives as long as its value. (a set) |
+| `case raised` | 1447 | One case of a choice. |
+| `other raised` | 1452 | The way of every other value. |
+| `nothing below` | 1458 | A path that ends reads nothing after. |
+| `below reading` | 1461 | Places read in another way than by a fact. |
+| `below joined` | 1464 | What two ways read. |
+| `facts put` | 1468 | The facts of the values of one key, with those of one value more. |
+| `facts united` | 1474 | The facts of one value read in two ways: of a fact both read, the read of the first. |
+| `fact united` | 1478 | One fact read in two places: the read of the first, and what either reads of what it gives. |
+| `facts at` | 1481 | The facts of one value; none when it has no entry. |
+| `unbound below` | 1487 | Above the statement that binds q nothing reads it. |
+| `read below` | 1491 | What is read from a statement on: a fact is told by its value, with what is read below of what it gives. |
+| `raised early` | 1505 | The reads below that a run makes already, before a value is given to a place that may change it: the count of that value, and every fact of the values it lies in, which can then give their parts up. Not those of a value something reads whole: it stays held in any case. Each is bound at a place of its own (`EarlyRead`), which the reads below take (`facts again`). `asks` holds what is read and what is changed before it: in the run and below it; and, when the run ends in a join, in the body that jumps to it and in its code. |
+| `early for ask` | 1510 | What is read early for one value a body asks about. |
+| `read in run` | 1520 | A fact the run reads and the bodies below read again is one value: what they read of it, they read of the place the run binds. |
+| `given to change` | 1531 | The places an operation may change. |
+| `values around` | 1536 | The values a value lies in, from the nearest out. |
+| `early reads` | 1542 | The facts of the value at x that the bodies below read and the run does not. |
+| `early read` | 1546 | A read below at the place of its own the run gives it. |
+| `reads count` | 1551 | Whether a read asks for a count. |
+| `facts again` | 1561 | A fact read above is not read again below: its place is the one that holds it. A count is a number no block holds. Of the parts a holder is counted for, only those a run read early serve below: another is read again where it is needed, and takes a holder there or none (`parts given`); it is the same value (`same` holds the place it was first read at), so its own facts are kept with those of that place. |
+| `fact put` | 1574 | A fact read below, put with those of its value. |
+| `first read at` | 1577 | The place a part was first read at, when it was read before. |
+| `used again` | 1582 | Whether a part read above serves below: no holder is counted for it, or the run read it early. |
+| `rests last` | 1589 | The reads of a tier with those of the rest of a list after the others, so the read of the rest is the last read of its list. |
+| `reads rest` | 1592 | Whether a statement reads the rest of a list. |
+| `let run` | 1598 | The `Let` that open a body, and the statement that ends them. |
+| `read source` | 1609 | The value a `Let` reads a part of, when it reads one that value may give up (`part of value`). |
+| `is part read` | 1614 | — |
+| `read unbound` | 1620 | A read whose value is bound before the run. |
+| `read placed` | 1624 | — |
+| `reads of` | 1632 | The reads of parts of the value bound at q, in tiers: its own parts in their order, then the parts of those parts; each value is read for the last time before any of its parts is read. |
+| `reads in tiers` | 1635 | — |
+| `reads on` | 1640 | The reads of the parts of the value bound at q, in their order. |
+| `run let of` | 1643 | The `Let` of a pair of a value and a read of its part. |
+| `cancelled` | 1647 | — |
+| `own function` | 1656 | The function with its parts read first, its holders counted, parts taken, blocks reused, the holders added and taken back at once removed, and a call after which nothing is let go written as the last act (`tails written`; FINDINGS E588). |
+| type `Giving` | 1682 | A value with a holder of its own whose parts the run reads gives every counted part up in one `Unpack`, right after the last statement of the run that reads it or a value made holding it (a function value, a value made of it): each part takes there a place of its own (`Unpacked`) that holds the word of its first read, not read again (a part of a value that lives cannot change, 16 R9; reading it again wrote the same load twice), and every later read of a part reads that place. The parts are then values like any other, and the one rule of this stage (`counted body`) places their holders: a part taken once is moved, a part taken twice gets one more, a part read after it was taken keeps its holder to its last read, a part read by nothing is let go at once. Before the `Unpack` the parts are borrowed from the value, which is alive. Not given up: a value read after the run, one its last read gives away, one whose holding value is read after the run. A list in a field of a value of one holder then has one holder when it grows. One walk finds the last reads, one walk writes the run. `outside`: what the code after the body reads (the code of the joins it jumps to). The places given up take the same names on every path, since the facts of a place hold on every path. |
+| type `PartRead` | 1686 | A read of a part in the run: its place, the number of the part, whether it holds a count, and the statement that reads it. |
+| `GivenAt` | 1690 | The values that give parts up, by the statement after which they do, with the numbers of those parts; and the place of each part given up, with that statement. |
+| type `LastRead` | 1693 | The last read of a place in the run: its statement, and whether that read gives the value away. |
+| `ToldBody` | 1699 | A body as the walk from the end of its paths finds it: its run, its end, what it reads of what is bound above it, from its start and from its end on, and the parts that outlast their value in it (`parts lasting`). They are found at once, from the end of each path: no body is read again for each body around it, so a run of n joins, each in the code of the one before, costs n. |
+| `ToldEnd` | 1703 | The end of a run, the bodies inside it told: a join with what its code reads from above, a choice with its ways, or the end of a path. |
+| `ToldWay` | 1707 | A way of a choice: its test (none for the way of every other value), its body, and what the choice reads in all but that way. |
+| `Borne` | 1711 | What comes to a body from those around it: the places of the parts given up there, the parts read there of each value, the last first, and the values made there that hold a value. |
+| `parts given` | 1828 | A body with its parts given up, from what comes to it from above and the values read above that it reads no more while another way does (`dropped`): those give up here the parts read above, then each value of the run gives up its own (`value point`). |
+| `sources added` | 1847 | The values a place is held through, added to a set: a run that reads a part read above it reads those too, and lets them go when nothing after it does. A part with a holder of its own is held through no other value. |
+| `end given` | 1854 | The end of a run with the bodies inside it given their parts: a join, each way of a choice, or a path, whose places take the names given above. |
+| `way given` | 1866 | One way of a choice: the values the other ways read and it does not are told to it, and may give their parts up at its start. |
+| `tested way` | 1872 | The case of a way that has a test. |
+| `other way` | 1876 | The body of the way of every other value. |
+| `parts let go` | 1883 | The reads above a body of the parts value x gives up in it, in the order they were made: x has a holder of its own, nothing after the run of the body reads it, and no part of it is read by the code of a join around the body, which every way to that join must leave as it was. |
+| `parts wanted` | 1889 | The parts of x read above that the body reads, each before the parts of its own that are. |
+| `part wanted` | 1892 | A part of a value read above a body, with the parts of that part, when the body reads any of them. |
+| `read by joins` | 1900 | Whether the code of a join around a body reads a part of x read above the body, or a part of that part. A part that holds no count is a word of its own once read, whatever becomes of x. |
+| `held above` | 1904 | A value has a holder of its own from above: it is owned, or it was given up there. |
+| `part borne` | 1911 | A part read in a run, for the bodies inside it: not one that was read above the run, nor the rest of a list, which is a list of its own. |
+| type `ReadOnce` | 1718 | The parts read so far on a path: the place of the first read for each read left out, and the parts of each value by their numbers. |
+| `parts named once` | 1720 | — |
+| `body told` | 1733 | What a body is, from the end of its paths: each statement of its run, its end, and the places read from above. A second read of a part takes the place of the first on the way down (FINDINGS E591). |
+| `let told` | 1743 | A statement put before a body told: what is read from it on. |
+| `join told` | 1746 | A join, its code told first: its rest reads what that code reads by the jumps to it. |
+| `choice told` | 1753 | A choice with its ways: it reads the atom chosen on and what its ways read. |
+| `way told` | 1758 | A way of a choice with what the others read. |
+| `path told` | 1762 | The end of a path: what it reads itself, and after it what the code of the join it jumps to reads. |
+| `end told` | 1765 | A body of no statement but its end. |
+| `parts lasting` | 1773 | The parts that outlast their value, by what a statement takes and what is read after it: the value, or another part of it, goes to a place that takes it, and the code of a join around, which every way to it must leave as it was, reads the part later on that path. A number taken is copied, and nothing writes in the value it was read from: only a value on the heap (`on heap`) is taken from it. A part read later on the path before any join is none of them: the value gives it up in the way, before it goes. |
+| `value leaves` | 1778 | Whether a place takes a value from the one that reads it: it keeps it, or takes its rest. |
+| `lasting beside` | 1781 | The parts that outlast a value taken: its own, and the other parts of the values it lies in. |
+| `lasting under` | 1787 | The parts of v read so far on the path that the code of a join reads later, itself or by a part of it. |
+| `lasting part` | 1790 | One part with those of its own parts, when the code of a join reads any of them. |
+| `lasting around` | 1797 | The same of the values v lies in: their other parts. |
+| `joins read` | 1803 | Whether the code of a join a path goes to reads a place. |
+| `part met` | 1808 | The first read of the part a statement reads, when the path has one: of the same constructor, since the same number under another is another part. |
+| `one head` | 1815 | Whether two reads are of one constructor, or of one kind of block. |
+| `part remembered` | 1819 | The first read of a part on a path, noted by its value and number. |
+| `parts seen` | 1917 | The reads of parts of a value met so far, by the number of the part; none for a value of which none was. |
+| `reads above` | 1923 | The places read from a statement on, by those read after it: its own place is bound there, so it is none of them. |
+| `held apart` | 1930 | A counted part that outlasts its value (`parts lasting`) takes a holder of its own at the read (`MayChange`), so the value goes whole, or changes in place, while the part is read later. Any other part borrows. |
+| `apart known` | 1937 | A part read with a holder of its own is held through no other value, in the run and in the bodies below it: it gives its own parts up as any value owned does. |
+| `root owned` | 1944 | Whether the value a place lies in, at the last, has a holder of its own: a part of it is then given up in turn, and what lies in that part may outlast it. |
+| `holders noted` | 1951 | The values made in the run holding a value whose parts it reads, by that value: a statement that keeps the value at a place that does not give it away (a function value, a value made of it). |
+| `holder noted` | 1954 | — |
+| `last noted` | 1967 | The last statement of the run that reads each place, and whether a read there gives it away. |
+| `last put` | 1970 | — |
+| `value order` | 1986 | Each value whose parts the run reads, with those reads, in the order of its first read: the value a part lies in comes before the part. |
+| `value first` | 1991 | — |
+| `value point` | 2005 | A value whose last read in the run keeps it gives every counted part up after that read. A value whose last read gives it away gives up, just before that read, the counted parts read there or later: each takes a holder of its own, so the value goes whole to the place that takes it, and no part read keeps it alive past it. A value has a holder of its own when it is owned, or when it is a part that the value it lies in gave up: it gives its own parts up no earlier than the point where it took its holder (`holder point`), and a read of its parts before that point reads a value still held by the value it lies in, borrowed. A part given up whose parts were read before gives them up like one given up before their first read: what was read of it is read again from the place given (`reread under`). |
+| `parts to give` | 2024 | The numbers of the counted parts a value gives up after a statement: of a constructor or a tuple, each one read; of a list, its first item and its rest, only where the rest is read once, by that statement. |
+| `gives some` | 2032 | Whether a table of parts given up names any part. |
+| `in list` | 2036 | Whether a part read is a part of a list. |
+| `gives rest` | 2039 | Whether a part read is the rest of a list. |
+| `holds own` | 2042 | Whether a value has a holder of its own where the run reads its parts: owned, or a part its value gave up, wherever its own parts were read. Why: a read of its parts before the point where it was given up reads a value still held by the value it lies in, borrowed; what decides is the place given, not the order of the reads (law 4: no order that decides). Why not "given up before the first read of its own parts", the rule before: `reads first` puts the reads in tiers for each value read from before the run, so the second part of a value is read after the parts of its first part, and that first part, given up after them, never gave its own parts up: the list in a record in the value of a combinator was copied at every round, the square (FINDINGS E483). |
+| `holder point` | 2051 | The statement after which a value has a holder of its own: the point where the value it lies in gave it up, or 0 for a value owned from the start of the run. A part gives its own parts up no earlier than that point. |
+| `given at` | 2058 | The value gives the parts held up after a statement: the point, and the place of each part given up there: that of the first read of each part. Why: the other reads of a part are renamed to the place of the first (`value given`); were they values of their own, a part read twice would be unpacked twice at the same place given, which the verifier of M refuses ("defined twice on one path", the first build of the rule of FINDINGS E483). |
+| `outliving point` | 2065 | A value given away at a statement gives its parts up just before it, when that is no earlier than the point where it took its holder. |
+| `parts outliving` | 2071 | The parts held a place of which is read at statement `at` of the run or later, or after the run. |
+| `read from` | 2074 | — |
+| `later at` | 2079 | — |
+| `last of` | 2084 | — |
+| `given let` | 2094 | One statement of the run, its reads of parts given up before it renamed; then, for each value that gives parts up after it, each of those parts in a place of its own holding the word of its first read (`Use`), and the `Unpack`. The values of one point give up in the order of their first read, so a value comes before the parts it gives, and a part given up at the point where its value gives it unpacks the place it was given. |
+| `value given` | 2100 | — |
+| `given lets` | 2116 | The `Unpack` of a value: what a list leaves is its rest, bound at the place given to it; any other value leaves nothing the program reads. |
+| `reread under` | 2125 | The parts of value x read before it took its holder, those that stand up to statement `last` of the run and above it, each read again from the place given, and then the parts of each: until then they were held through the value x lay in, which is let go from here on (a part of a value that lives cannot change, 16 R9, so the word is the same). What reads them after, in the run and below it, reads the new places. |
+| `borrows part` | 2129 | Whether a part read is held by the value it lies in: not the rest of a list, nor a part with a holder of its own. |
+| `part reread` | 2135 | One part read again: its place is of its own, the read as it was, of the value by the name it has now. |
+| `place named` | 2142 | A place, or the name it took. |
+| `atom named` | 2147 | — |
+| `read table` | 2160 | Every read of a part in the run, by the value it reads from, in their order: one walk of the run, so a value asks only the reads of its own parts. |
+| `read noted` | 2163 | — |
+| `reads at` | 2168 | — |
+| `block read` | 2172 | The value a part read reads from, and the shape of its block. |
+| `HeldHere` | 2189 | On every path each holder is given away or let go exactly once, and no value is read after its last holder let it go: a leak or a double free is found at build time, at the function that has it. What a path holds is a number of holders for each variable, and whether it got one more on the path; a jump gives its join the holders it has, and every jump to one join must give the same. A value marked `Sole` is no part of another value, no borrowed one, and got no holder on any path to it (16 R13). A value whose last holder went is not in the table: two jumps are compared by what is alive there, not by all the function held before. Every jump to a join starts from the holders held where the join begins, so two of them differ only in what one of the paths moved since: the places moved are kept with the join, and only those are compared. To compare all that is held would cost n at each choice of a chain of n (FR-COMP-047 point 11). |
+| `JoinHeld` | 2193 | The holders where a join begins with the places moved since on the path, or those of the jumps to it with the places that differ there from where it began. |
+| type `HeldState` | 2197 | What a path holds; the faults found; the joins around the code, the innermost first; and the jumps met to each join. |
+| `owned faults` | 2199 | The faults of the holders of a function: values leaked or let go twice, read after let go, or marked sole when they are not. |
+| `holders at` | 2205 | — |
+| `holder born` | 2238 | The counts with one holder for a variable that is an owner. |
+| `holder made` | 2245 | A `Let` gives its place a holder when its right side makes a value: a part read borrows from its block, and a part an `Unpack` gives gets its holder there. |
+| `held count` | 2210 | How many holders of a place the path holds, zero if none. |
+| `holders put` | 2214 | The holders of a place on the path from here on: the one function that changes them. |
+| `holders moved` | 2224 | A place noted with the innermost join: moved when its holders are not those where that join began. |
+| `since moved` | 2231 | The places whose holders are not those where the join at l began: some join between moved them. |
+| `held walk` | 2252 | Walks a body counting the holders on each path and gathering the faults found. |
+| `held arm` | 2271 | An arm of a choice starts from what the path held before it; what it finds is kept. |
+| `sole checked` | 2276 | A `Reuse` or an `Unpack` marked `Sole` of a part, of a borrowed value, or of a value given one more holder on this path is a fault. |
+| `sole fault` | 2303 | The state with the fault of a place marked sole that is a part of another value, borrowed, or given one more holder. |
+| `holder upped` | 2311 | An `Inc` gives its value one more holder on this path. |
+| `held given` | 2319 | The holders an operation gives away, the values it reads, then the holders it adds. |
+| `held spot` | 2327 | The state after an operation takes one atom: a holder is given away when the position keeps it, else the value must be alive; faults are added otherwise. |
+| `holder gained` | 2337 | A value with n more holders on the path (one less when one is given away or let go). |
+| `is alive` | 2345 | A value is alive when a holder of it is held, when the caller holds it (a borrowed parameter), or when the value it is read from is alive; a value read from a place that holds no count is a word, which no holder lets go (a truth value held as a counted member, ADR-0039). |
+| `rhs gains` | 2354 | The holders an operation adds: one more for `Inc`, and the parts `Unpack` gives. |
+| `held ended` | 2380 | The state with a fault for every value still held at the end of a path. |
+| `held jumped` | 2385 | A jump: the first jump to a join tells what its code starts with; another must give the same, and a value one of them gave one more holder has it there. |
+| `jump upped` | 2395 | — |
+| `jumps met` | 2400 | — |
+| `jumps put` | 2405 | — |
+| `consumes` | 877 | Whether a place may let its value go or change it while the operation runs: an entry that takes it, a function that owns its parameter. (A value made, a function value, a join held keep theirs whole; `Unpack` reads the parts it names, then lets the value go.) |
+| `clashing` | 1014 | The values a place of the operation consumes (`consumes`) and another place reads. A set, as are the values read. Why a set: an operation of n places (a list of n values written out) asked each place in a list of the others, n squared for one statement (FINDINGS E475, the wide tree: the counts of a list of 2 000 and 4 000 pairs 210 and 785 ms). |
+| `clash of` | 1019 | A place consumed that another place reads joins the set. |
+| `vars read` | 1027 | The values an operation reads at the places that do not keep them, with the values a part read there is taken from: a part lives as long as its value. (a set) |
 
 **Parts read first.** `reads first` puts each read of a part of a constructor or a tuple that cannot change right after the `Let` that binds its value, before `counted function` gives the holders. A read changes nothing. The last use of the value then comes before the operations that take its parts, so `parts taken` finds the part given one more holder and the value let go around one operation, and gives the parts up (`Unpack`): a list in a field of a value of one holder, or the first of a pair given back by a call, grows in place instead of being copied at each step. The lexer, the layout of the reader, the slots of stage 9 and the encoder each grew such a list once per token, statement or instruction; each step copied it, so the build was quadratic in the length of a function. Not chosen: a pass that moves the `Dec` of a value earlier (the part read after the operation still keeps the value alive); a rewrite of each such function to carry its list apart from the record (the same fault would come back in the next function written this way, law 4). A read inside an arm stays there: the run ends at a `Switch`, so a part is read only where the shape of its value is known. When the parts of one value go to several operations, or a part is read after another is taken, the value is let go only after the last of them, and a part it still holds has two holders when it grows. So `parts given` opens, before the holders are placed, a value of one holder whose parts the run reads, right after the last statement that reads it or a value made holding it (a function value that reads a field, say): the parts are read again there into places of their own, and one `Unpack` gives each counted part its own holder, and the parts are values like any other, so `counted body`, the one rule that places holders, moves a part taken once, gives one more to a part taken twice, keeps a part read after its taking to its last read, and lets a part read by nothing go at once. Two reads of one part are one value, the later reading the first. Not chosen: a second walk over the code already counted that moves the holders of the parts by hand (it was written, and each new shape of code broke it: two names of a part, a part read after it was taken, a part taken twice; law 3, one rule for holders).
+
+**What is changed below a point, and what is read after it** (16 R4; FINDINGS E773). A record gives its parts up when
+nothing reads it any more, so a word of it asked after its list grew has to be read before (`raised early`).
+- **The growth may lie in one way of a choice, and the question after the ways meet.** `xs` made longer in one way of a
+  function opened there is such. So a body says what it gives to change and which values those lie in (`rb_given`,
+  `rb_around`), and a join asks what its code reads of them; the read is made in the run above the join.
+- **Two reads of one part are one value.** A way below may read the inner record again, under another place. Each fact
+  read below keeps what is read of what it gives (`FactBelow`), and a part read again has the place it was first read
+  at (`first read at`), so its own facts are found there.
+- **Why not read every part as soon as its record is known.** A part that only one constructor has cannot be read
+  before the choice; and a value something reads whole stays held in any case, so its reads stay where they are.
+
+**Functions of one code are one** (middle/opt/alike; FR-COMP-047 point 11, FINDINGS E787). The copies for what a call fixes are
+made by what was fixed, never by what comes out; so two lambdas of one text give two copies of `map` with one code, and
+a function that calls itself is an entry and a round that come out the same when the round is given nothing more.
+- **Where.** At the start of stage 9, on the program stage 8 gave and its verifiers read. What is left to do with a
+  function then depends on its code alone. Not before the holders are placed, though each would be placed once a code:
+  how a value is held is read from who calls (16 R13), and a round whose value has one holder, joined with its entry,
+  which may be given a shared one, asks at every turn. Nor before the verifiers: a name says what its entry asked (16
+  R19), and a function that stands for two would be called by an entry that is not its own.
+- **How it stays linear.** Those called first are looked at first, so a code names what it calls by the function that
+  stands for it, and is found by a number of the whole of it. One that calls itself has two numbers: as itself, and as
+  one that calls it, which is what its entry is.
+- **What stays apart.** A root, which has a name to keep, may stand for others and is never left out; a variant, chosen
+  by its name when the run starts; the code of an `idem` function, which its value is kept by: two agents made by two
+  functions of one code are two. And cycles of several functions, which would have to be compared whole, pair by pair.
+- **Why not the linker or LLVM.** Both can join functions of one code. Then everything between has been paid for each of
+  them, and the pure generator and WebAssembly have neither.
+
+**A stage lets go of what it has read as it makes what it gives** (`spent each`; FR-COMP-047 point 11, FINDINGS E789). The
+layout, the linking of the names and the writer of the IR each make one thing of each function, and nothing of theirs
+reads it again. Each takes the functions off the list one at a time, so the peak is the larger of the two programs
+and not their sum. For that nobody else may hold the program: what the layout asks of it beside the function in hand
+is two tables, and the verifiers read it before.
+- **Why not `map`.** It reads its list, which the caller may still want, and holds it to the end. Making every `map`
+  take its items off would ask at each item of every program whether somebody else holds the list.
+- **The IR.** Each part goes to its file as soon as it is written, and its object is found or made from there
+  (driver/pipeline, `program placed`). The part that starts the program needs the choices of all, so it is written last.
+- **In stage 8.** A pass that reads one function at a time changes it where it lies (`each fn`). One that asks other
+  functions of the program what they take, or whether they come back, needs the program it reads whole.
+
+**Where a value is let go when only its parts are read** (16 R4, FR-COMP-002 point 2; FINDINGS E788). A part read above a
+run is borrowed from the value it lies in, so whoever reads the part keeps the value. A run therefore asks, of
+each place it reads, the values that place is held through (`sources added`; a part with a holder of its own is
+held through none, and one read so is known as such below its read, `apart known`), and gives those up that nothing after it reads. Asking only the values it names left code that two ways lead to with a value nobody let go: its list had two
+holders and was copied as it grew. To take a holder for each part at the read above instead would count a holder
+on every path, those that need none too.
+
+A part read twice on a path has one name, that of its first read, and it has it before the facts of the places are
+gathered (`parts named once`). Named later, as the parts were given up, what had been read of the second name was
+said to lie in a value already taken apart.
+
+**Which functions may change what they are given** is one rule, `takes to change`: an entry that takes its operand, a
+function that owns its parameter. It is asked twice. First of the program before its calls are told which of them
+lend: a value whose other parts can be read before one of them is changed does not keep that part, so the call may
+have it. Then of the program with those calls, when the holders are placed. Asked only the second time, a table in a record
+was lent to the function that adds to it, and copied (FINDINGS E790).
+
+**A part that holds no count is no part of this.** A truth, a character, a real is a word: the read copies it, and what
+becomes of the value after is nothing to it. So a value gives its parts up in a way of a choice though the code after
+the choice reads a truth of it (`read by joins`, FINDINGS E791). Of a part that holds a count, that code would read
+something the value let go.
+
+**What was read of a part before the part took its holder** (16 R4; FINDINGS E786). A part is borrowed from its value
+until that value gives it up; then it is a value with a holder of its own, under a place of its own (`Unpacked`).
+- **The parts of that part.** One read before was held through the outer value, and that one is let go. So it is read
+  again from the place given, and so is what was read of it, each at a place of its own (`Reread`, `reread under`);
+  what comes after, in the same run or in a body further in, reads the new places and nothing holds the outer value.
+- **Why a place and not a rule at the reads.** The rule was at the point where the inner part was given up in turn, and
+  knew only the reads of its own run of statements: with a choice between the two the inner part hung on the value let
+  go. A name goes to every body below, so one rule serves them all.
+- **The cost.** One read of a word for each such part, and one count less up and down on the outer value.
+
+**What `open all` walks, and what it asks again** (middle/opt/walks; 16 R7, FR-COMP-047 points 11 to 13). Every round
+read the whole program: the graph of calls, the slots, the identities and a key of every body to know whether anything
+had changed. With k rounds that is k times the program, and a row of functions, each known only when the one before
+is, asked for a round each.
+- **What is known of each function** (`FnNames`, `FnUses`). What a pass asks of another function is what that one
+  names, how large it is, how many values it applies and how it reads its parameters. Those change only with its body,
+  so they are read from it once and kept until it does; and with them who names each function, which changes with them.
+- **The graph is worked by its groups**, the functions that can reach each other, those called first. A group is settled
+  (`group settled`: which of its functions may be opened, which parameters are slots), then those of its functions that
+  wait are walked. When none waits and it has changed, the graph is asked again of that group alone (`group parted`).
+  It may have come apart: a cycle that went, however many functions were on it, gives its parts, each with its own order.
+- **Who waits.** What was made or changed; and those that name a function that may now be opened, or that has a slot it
+  had not. A body that is none of these gives what it gave.
+- **Why a cycle is always seen whole.** A function names functions of its own group and of groups left. A copy joins the
+  group of the one that asked for it, and a group that names one still below it on the stack joins that one. So no group
+  is asked for its parts while a way out of it may lead back. Not taken: a place for each function in an order
+  found once, with a rule by which a function leaves its cycle when nothing there holds it. It says nothing of a function
+  that only leads to a cycle that stays, and a row of those took a round each.
+- **A function leaves its group at once** (`leaving tried`), when all it names lies in groups left: it is then on no
+  cycle, and those that name it are told. Each function keeps the one that holds it and looks for the next only when
+  that one leaves; what has left does not come back, so each name is looked at once however many leave, and one
+  cycle that comes apart function by function costs what its names are. Not taken: to look at all the names of a
+  function each time one of them leaves, which for a function that names d others of its cycle is d times d; nor to ask the
+  graph for the whole group each time, which is the square of the group.
+- **Two ways through the graph.** What may be opened goes from the functions called to those that call them; what is
+  known of a parameter goes the other way. So calls are opened with the functions called first, and the known sites are
+  sent to their copies (`copies given`) when no group stands, those that call first: the last walked is the next sent
+  (`to send`). A function made for a value is then whole when its own sites are read, and the one written for any
+  value is lost with its last caller, its sites never read. Not taken: to send the sites of a function as it is walked,
+  which was so at first. A row of n functions that each give the next a function around their own (`wrapped`) had each
+  copied for every part of the row known so far: 24, 80 and 288 copies at 8, 16 and 32, and each name as long as the
+  row. The copies asked are counted at a size and at four times it (run-growth.sh).
+- **A copy is made where its site is met** (`sent walk`), and has its number there. A body that builds a function value
+  around another it has just built gives the next function the whole of it, in one walk. With the copies made at the end
+  of the walk, the outer value was given with its inner one as it was written.
+- **The sites of a cycle are sent together** (`sends begun`). Those that call are sent before those they call, but on one
+  cycle each calls the others, so there is no such order to keep. When the turn of one comes, all of them are sent, then
+  those of the copies they bring, and the graph is asked once after them all. Sent one at a time, each copy joined the
+  cycle and had it asked again: the copies times the cycle, 2 347 times some 6 900 functions for the compiler itself
+  (FINDINGS E785). A copy has its slots from the start (`slots born`): waiting for the graph to say them, a row that hands
+  on two functions would ask once for each function of the row.
+- **Two kinds of site, two ways** (`SiteKind`). A function value is sent from the callers down, before a call is opened, so
+  that it arrives whole. The form of a region is sent from the functions called up, when those are whole (`forms given`):
+  the copy is made of the body, and a counted round is a loop only when its calls are opened. Sent with the values, the
+  copy called itself before its step was opened, no loop was made of it, and it was sent back to its function with the
+  regions of its parameters gone: an internal error, which the unit tests of the maps found.
+- **The way out of a loop has a name of its own** (`UnmetOf`). A round made a loop first asks what the build does not know,
+  and goes on as it was when a test does not hold. That call gives the same regions in view, so a walk that sends the forms
+  of regions sent it back to the copy, which is the loop: it called itself for ever, and a pass after took the loop for a
+  round. A bounded round has its checked copy for the same reason (`CheckedOf`, 16 R19); so the loop has the round as it
+  was, which takes no copy for forms (`is unmet`). Not a mark on the call: every walk would have to hand it on. Not an order
+  of the walks that sends no call after the loop is made: that is what hid it.
+- **What every round is given is an atom of the loop** (`words given`). A round reads its regions, its counter and what it
+  computes; and the words it takes and hands on as they are, which is where a value the function of a map takes from
+  around it lies once the function is opened. They are bound before the first step, by their type, not looked for at each read.
+- **What nothing calls is lost** (`pass edges`). A copy keeps the function it was made from only when a pass still to come
+  reads that one: the copy for the forms of its regions (`formers read`). Kept for every copy, each function written for
+  any value stayed, sent its own sites, and a row of n had n times n copies.
+- **Only a whole function is opened** (`wholes tried`): one whose known sites are sent and which calls only whole ones. A
+  copy a site asks for may lead back to the function, which only its sites say: opened before, a function that calls
+  itself with a known value was opened in its caller again and again. And one opened while those it calls still grow is
+  measured half done: a row of functions that each give two was opened whole into the first, which was walked again for
+  each of its ends. A function not whole is held by one it calls, and looks for the next only when that one is whole.
+- **What it still costs.** A cycle that sheds smaller cycles, one after another, is asked of the graph once for each: what
+  leaves is then a cycle and no function leaves alone. `ridgunc steps` says how many functions the graph was asked for and
+  the most found on one cycle, so that it can be seen in a program.
+- **What a round over the program is for.** Functions that only name each other are not lost by the count of who names
+  them (`is named`); the reach from the roots, asked when the stack is empty, says it. A round is made again only when it
+  lost some. run-growth.sh prints how many there are at a size and at four times it, for rows of copies, for a row
+  of cycles that go (`cycles`), of functions that lead to cycles that stay (`leads`) and for one
+  function that names all those of its cycle (`hub`) and for a cycle that comes apart one function at a time (`peels`), and fails when they grow.
+
+**The graph of the copies says what a function names** (16 R7; FINDINGS E771). A parameter gets a copy for the
+function it is given when no function that calls round to it gives it another. Who calls round is read from
+what each function names: its calls, the values it makes, its variants (`named parts`). A value it applies is no
+edge: a caller gave it, and the function that made it has the edge to it already.
+- **Why not an edge to every function of so many arguments** (it was so, and is still for `inline`, which opens
+  only what no run can come back to). The library's fold applies its parameter, so it was in one part with every
+  function of two arguments that folds, and got no copy for any: 1 736 calls of the compiler itself had none.
+- **Why no recursion is lost.** g gives its own value to f, and f applies its parameter: by names there is no way
+  from f to g. In the copy of f for g the application is a call of g by name, and the graph is made again at each
+  round, so the next has the cycle, and closes the parameters that change round it. The copies of one round
+  follow calls by name alone, and those the graph has.
+- **What a slot is.** A parameter the function only applies, hands on unchanged to a slot of a function it calls, or
+  puts in a function value whose code does nothing else with it (16 R7, as the design session wrote it out on
+  2026-12-24; FINDINGS E772).
+- **Why the copies end** (`lies apart`). A copy is a tree: the function, and under each parameter given a value the
+  function of that value with what it was given in turn. No function lies under itself in it, so a way down is no
+  longer than the functions are many. The graph does not say it alone: a function that comes back only through a
+  value held in data has no way to itself by name.
+- **What a name holds** (`mp_given`). The number of the value given, never its name. With the name of the value in
+  the name of the copy, two values given at each level doubled the name at each level, though the copies did not.
+  Each value has a row with the functions of its tree, joined once when it gets its number; the smaller set is put
+  into the larger, so the row costs at most the depth of the tree.
+- **What lies above a parameter** (`HeldIn`). A value given to a copy may have taken parameters of its own, and
+  these can be given a value later. Their place has the number of the functions above them, so the rule is asked
+  without reading a name, and an inner place is not written inside an outer one.
+- **How many copies there are** is a fact of the program: each known function that reaches a function needs a code of
+  its own there for its calls to be direct. `ridgunc steps` says how many each rule made (`copies line`).
+- **One node for each number of arguments** (`CallNodes`). `inline` and `reach` ask the whole graph, where a value
+  applied may be any made. With an edge for each pair, a applications and v values were a times v edges; the node
+  that stands for any value of so many arguments makes them a + v, and the parts are the same.
 
 **What always holds of a value is read before it changes hands** (FR-COMP-047 points 2, 10 and 13; FINDINGS
 E770). Two things of a value can be read wherever it lives, with no test and at one cost whatever its size:
@@ -700,104 +904,103 @@ two or more the value was made in each way and taken apart after the join (FINDI
 | type `PartedView` | 62 | What is known in a function: the atoms each jump gives its label, the places a value is built at, the type of each place (one in the whole function, as the verifier of M holds), what the code of each join does with its parameters; and on the path: the values built, the joins written as their ways, the joins given a value taken apart, what stands for the reads of a place taken apart. |
 | `StandsFor` | 66 | What the code reads in place of a value taken apart: the parts a way is given, or the number of the constructor and the slots of a join given the value taken apart. |
 | `joins parted` | 68 | — |
-| `function parted` | 72 | A function none of whose jumps gives a value built, or a truth value, has nothing to take apart. |
-| `view of jumps` | 80 | — |
-| `jump given` | 87 | — |
-| `built value` | 91 | — |
-| `ParamRead` | 102 | A read of parameter `rdp_number` of a join: where it is, the parameter, and what is done with it. |
-| `CodeSpan` | 105 | The numbers of a code, from its first to before `spn_to`, and the reads between them, in order. |
-| `CodeReads` | 110 | The next number; the reads of the parameters of each join, the last first; where each place is bound; where the code of each join begins and ends; and, by the number of each choice, where its arms begin, the last first. |
-| `ParamHere` | 114 | A parameter in scope: the join it is of, its number there, how it is bound, and the constructors it may have here. |
-| `reads walked` | 116 | — |
-| `param scoped` | 130 | — |
-| `arm walked` | 134 | An arm of the choice numbered `at`, with what is in scope there. |
-| `arms scoped` | 139 | The arms of a choice, the one for every other value last: in each the value chosen on, when it is a parameter in scope, has the constructor of the arm, or none of those tested. |
-| `ctors narrowed` | 144 | — |
-| `site noted` | 151 | One statement, without the bodies inside it: its number, what it reads and what it binds. |
-| `site reads` | 158 | — |
-| `read here` | 166 | The read of an atom, when it is a parameter in scope, by what is done with it given the constructors it may have there. |
-| `join span` | 171 | The code of the join at l, with the reads of its parameters. |
-| `arms cut` | 178 | A code whose first statement is a choice, cut at its arms, whose first numbers are given: one pass over the reads, which are in order. |
-| `reads parted at` | 188 | The reads before a number, and the others. |
-| `body parted` | 196 | ── The walk that rewrites ── One walk from the start of each path. |
-| `read given` | 215 | What a right side is with the places taken apart above it: a part of one is what stands for it. None for the read of a part a way is given at the very place: the parameter is that place. |
-| `part given` | 225 | — |
-| `parts listed` | 232 | The parts given, in the order of their numbers. |
-| `slots given` | 235 | — |
-| `value noted` | 241 | — |
-| `way joined` | 246 | — |
-| `JoinTaken` | 251 | A join whose parameter is taken apart: written as its ways, with the joins of the ways and the code it keeps for the values not built in view; or given the value taken apart. |
-| `join taken` | 255 | The join at l by its first parameter that a jump gives built and that its code takes apart: as its ways when some parameter lets it, else given the value taken apart. |
-| `first join taken` | 264 | — |
-| `made ways` | 270 | — |
-| `ways by test` | 276 | The ways of a join found by what they test; of two of one test the first is the one a value reaches. |
-| `way noted` | 279 | A way of a join put under what it tests, once: the first given stands, as a case met twice takes the first. |
-| `told key` | 285 | The number a value is told by among those of its type. |
-| `given built` | 292 | Whether a jump to l gives, as its atom j, a place a value is built at, or a truth value. |
-| `built at` | 295 | — |
-| `may be absent` | 303 | Whether a place may hold no value: a slot only some constructors fill (`SlotOf`), and what is made of one. It is read only where the number of the constructor was tested, so no read of it is moved before that test: neither to the start of its join nor to a jump. |
-| `given absent` | 310 | Whether an atom is read from such a place. |
-| `ways of code` | 317 | The ways of a code that takes its parameter j, p, apart: the arms of its choice on p, or the whole code when it reads parts of p and p itself nowhere, and p always holds a value. None for any other code. The reads of p in it are given. |
-| `told tested` | 330 | — |
-| `ctor tested` | 335 | — |
-| `ctor asked` | 340 | The test of a constructor, with that constructor; none for a test of anything else. |
-| `ways built` | 345 | — |
-| `way built` | 354 | Way i of the join at l: arm b with the parts of p, parameter j, it reads as parameters. An arm that only goes on to a join with them is that jump, and makes no join; any other becomes a join, given the parameters it reads and the parts. None when a part's place is bound to something else in the arm. |
-| `bound besides` | 368 | Whether the place of a part is bound in the code by more than the reads of that part there, `places` those it is read into. |
-| `way jump` | 375 | The jump an arm is when it only reads the parts given, each at its own place, before it. |
-| `given into` | 382 | Whether part k is given at place q. |
-| `params left` | 386 | The parameters of the join a code reads with the parts of parameter j given, in their order. |
-| `way made` | 395 | The join of a way, at label l, whose code b takes p apart into the parts given: each parameter at a place of the way (`WayPlace`), given in its code to the place the code reads. The holders are counted by place, and the join reads the same places from the value: as one place, a parameter would be taken for a part that lives in the value. |
-| `parts met` | 402 | The parts an arm reads of a value, each number once, at the first place it is read; none where the arm chooses on the value again, as each of its parts is then of the constructor that choice finds. |
-| `chooses again` | 407 | — |
-| `taken by jump` | 413 | The shapes a value built in view has: the parts of a constructor, of a tuple. |
-| `choice left` | 421 | The choice a join keeps: each arm reads its parts of p and goes to its way. |
-| `way for rest` | 427 | — |
-| `way gone` | 431 | — |
-| `jump sent` | 436 | A jump, sent to the way of the value it gives when that value is built in view; the way may be a join written as its ways too. |
-| `joins at` | 445 | — |
-| `way of value` | 451 | Where a jump with atoms xs goes, and with what: the way whose arm tests the constructor of the value built, else the way of every other value. None when the value is not built in view, or a part is held otherwise than it was built (`holds count`, as `atom placed`). |
-| `built in jump` | 463 | The value built that a jump gives at a place, when it gives one built in view. |
-| `atoms alike` | 469 | The atoms of the parts read of a value built with these, when it has every one, held as it is read. |
-| `value built at` | 472 | — |
-| `way tested` | 478 | — |
-| `part alike` | 483 | — |
-| `atom sent` | 490 | — |
-| type `TaggedJoin` | 504 | ── A join given a value taken apart ── The parameter p of a join, taken apart anywhere in its code: its number and its place; the constructors its choices test, each with the test that tells it, in the order met, whose place in it is the number that stands for them (none for a tuple or a record, read with no test); whether a choice has an arm for every other one; the parts read, by the constructor whose values alone reach them (`ctor key`); and the parameters that carry them, each the number and the type of its parts. Two constructors are never there at once, so parts of one number and one type share a parameter, and a type of many constructors takes as many as its widest. |
-| type `CtorsHere` | 509 | The constructors p may have at a place of the code: any; the one of the arm around it; in an arm for every other, any but those tested, by their numbers. A choice on all the constructors of a type has such an arm for the last of them, so the arm does not say which one it is. |
-| type `PartTaken` | 512 | A part of p read, with the constructors that reach it. |
-| type `Taking` | 517 | What a code does with a parameter: a choice on it, by the constructors its arms test with those tests (nothing when one tests something else), with an arm for every other one or not; a part read; any other read. |
-| `join tagged` | 521 | The join at l given parameter j taken apart, when its code only takes it apart. A parameter that may hold no value is one only when each jump says whether it gives one: a jump that hands on a slot does not. |
-| `hands slot` | 526 | Whether a jump to l hands on, as its atom j, a slot that may hold no value. |
-| `tagged by` | 531 | None when p is read in any other way, or when a part is read where any constructor may be while some are tested: what is read there is not known to be of a value that has it. |
-| `takes whole` | 539 | — |
-| `reached by` | 546 | What reaches the arm of a constructor, and the arm of every constructor but those of a choice. |
-| `reached besides` | 550 | What reaches the arm of every constructor but those of a choice. |
-| `besides put` | 555 | — |
-| `ctor key` | 559 | The number of the constructor whose values alone reach a place; one number for every other place. |
-| `reaches` | 566 | Whether a value of the constructor given reaches a place; Nothing stands for one no choice tests. |
-| `part taking` | 572 | A read of a part, as one. |
-| `choice taking` | 577 | A choice on the parameter, as those of its cases. |
-| `takes others` | 582 | Whether a choice has an arm for every other constructor. |
-| `slot put` | 588 | The slot of a part: its number and its type. |
-| `part slot` | 592 | The slot of part k of type t: the slots are counted from 1, for 0 is the number of the constructor. |
-| `tagged params` | 599 | The parameters of the join: those it had but p; the number of the constructor, when one is tested; one for each slot. Each is a place of p's own (`TakenBy p 0`, `slot named`). |
-| `slot named` | 603 | Slot k of the join: every value has it when no constructor is tested, else only some may. |
-| `tag given` | 609 | What stands for the constructor, among the parameters or the atoms: nothing where none is tested. |
-| `test tagged` | 615 | The test of an arm of a choice on p, on the number that stands for its constructor. |
-| `ctor place` | 621 | The number that stands for a constructor; one past the last for every one no choice tests. |
-| `other place` | 626 | The number of a constructor no choice tests: one past the last of those tested |
-| `jump tagged` | 633 | A jump to it: of a value built in view, its constructor's number and its atoms; of no value (a slot the constructor of a value taken apart before has no part for, which no code reads there), none of its parts; of any other, the value taken apart there, by a choice on its constructor when one is tested. |
-| `value sent` | 639 | The jump with x taken apart and the other atoms before it. |
-| `built apart` | 649 | The constructor of a value built in view and the parts of it the code reads, each with its atom, when it has every one held as it is read. |
-| `ctor of told` | 660 | The constructor that tells a value; none for a tuple, and for a truth value, which is a word already and in no join given a value taken apart (`tagged by` reads constructors and parts). |
-| `when others` | 665 | The arm for the constructors no choice tests, where a choice of the join has one. |
-| `taken at jump` | 672 | The value x, of the constructor given (Nothing: of one no choice tests), taken apart: each part read into a place of its slot's own. |
-| `read before` | 679 | The read of a part of a value taken apart, before the jump that gives it |
-| `read at jump` | 684 | The reads have places of their own (`TakenAt`): a parameter taken apart in its turn has a number at its `TakenBy p 0`, and a place has one type. |
-| `parts under` | 689 | The parts the code reads of a value of the constructor given, one for each slot: those its values alone reach, then those of the places more than one constructor reaches. |
-| `atoms tagged` | 697 | The atoms that stand for the value: the number of its constructor, and for each slot the part of it given, or no value where its constructor has none: no arm reads that slot there. |
-| `slot atom` | 703 | The atom of one slot. |
+| `view of jumps` | 76 | — |
+| `jump given` | 83 | — |
+| `built value` | 87 | — |
+| `ParamRead` | 98 | A read of parameter `rdp_number` of a join: where it is, the parameter, and what is done with it. |
+| `CodeSpan` | 101 | The numbers of a code, from its first to before `spn_to`, and the reads between them, in order. |
+| `CodeReads` | 106 | The next number; the reads of the parameters of each join, the last first; where each place is bound; where the code of each join begins and ends; and, by the number of each choice, where its arms begin, the last first. |
+| `ParamHere` | 110 | A parameter in scope: the join it is of, its number there, how it is bound, and the constructors it may have here. |
+| `reads walked` | 112 | — |
+| `param scoped` | 126 | — |
+| `arm walked` | 130 | An arm of the choice numbered `at`, with what is in scope there. |
+| `arms scoped` | 135 | The arms of a choice, the one for every other value last: in each the value chosen on, when it is a parameter in scope, has the constructor of the arm, or none of those tested. |
+| `ctors narrowed` | 140 | — |
+| `site noted` | 147 | One statement, without the bodies inside it: its number, what it reads and what it binds. |
+| `site reads` | 154 | — |
+| `read here` | 162 | The read of an atom, when it is a parameter in scope, by what is done with it given the constructors it may have there. |
+| `join span` | 167 | The code of the join at l, with the reads of its parameters. |
+| `arms cut` | 174 | A code whose first statement is a choice, cut at its arms, whose first numbers are given: one pass over the reads, which are in order. |
+| `reads parted at` | 184 | The reads before a number, and the others. |
+| `body parted` | 192 | ── The walk that rewrites ── One walk from the start of each path. |
+| `read given` | 211 | What a right side is with the places taken apart above it: a part of one is what stands for it. None for the read of a part a way is given at the very place: the parameter is that place. |
+| `part given` | 221 | — |
+| `parts listed` | 228 | The parts given, in the order of their numbers. |
+| `slots given` | 231 | — |
+| `value noted` | 237 | — |
+| `way joined` | 242 | — |
+| `JoinTaken` | 247 | A join whose parameter is taken apart: written as its ways, with the joins of the ways and the code it keeps for the values not built in view; or given the value taken apart. |
+| `join taken` | 251 | The join at l by its first parameter that a jump gives built and that its code takes apart: as its ways when some parameter lets it, else given the value taken apart. |
+| `first join taken` | 260 | — |
+| `made ways` | 266 | — |
+| `ways by test` | 272 | The ways of a join found by what they test; of two of one test the first is the one a value reaches. |
+| `way noted` | 275 | A way of a join put under what it tests, once: the first given stands, as a case met twice takes the first. |
+| `told key` | 281 | The number a value is told by among those of its type. |
+| `given built` | 288 | Whether a jump to l gives, as its atom j, a place a value is built at, or a truth value. |
+| `built at` | 291 | — |
+| `may be absent` | 299 | Whether a place may hold no value: a slot only some constructors fill (`SlotOf`), and what is made of one. It is read only where the number of the constructor was tested, so no read of it is moved before that test: neither to the start of its join nor to a jump. |
+| `given absent` | 306 | Whether an atom is read from such a place. |
+| `ways of code` | 313 | The ways of a code that takes its parameter j, p, apart: the arms of its choice on p, or the whole code when it reads parts of p and p itself nowhere, and p always holds a value. None for any other code. The reads of p in it are given. |
+| `told tested` | 326 | — |
+| `ctor tested` | 331 | — |
+| `ctor asked` | 336 | The test of a constructor, with that constructor; none for a test of anything else. |
+| `ways built` | 341 | — |
+| `way built` | 350 | Way i of the join at l: arm b with the parts of p, parameter j, it reads as parameters. An arm that only goes on to a join with them is that jump, and makes no join; any other becomes a join, given the parameters it reads and the parts. None when a part's place is bound to something else in the arm. |
+| `bound besides` | 364 | Whether the place of a part is bound in the code by more than the reads of that part there, `places` those it is read into. |
+| `way jump` | 371 | The jump an arm is when it only reads the parts given, each at its own place, before it. |
+| `given into` | 378 | Whether part k is given at place q. |
+| `params left` | 382 | The parameters of the join a code reads with the parts of parameter j given, in their order. |
+| `way made` | 391 | The join of a way, at label l, whose code b takes p apart into the parts given: each parameter at a place of the way (`WayPlace`), given in its code to the place the code reads. The holders are counted by place, and the join reads the same places from the value: as one place, a parameter would be taken for a part that lives in the value. |
+| `parts met` | 398 | The parts an arm reads of a value, each number once, at the first place it is read; none where the arm chooses on the value again, as each of its parts is then of the constructor that choice finds. |
+| `chooses again` | 403 | — |
+| `taken by jump` | 409 | The shapes a value built in view has: the parts of a constructor, of a tuple. |
+| `choice left` | 417 | The choice a join keeps: each arm reads its parts of p and goes to its way. |
+| `way for rest` | 423 | — |
+| `way gone` | 427 | — |
+| `jump sent` | 432 | A jump, sent to the way of the value it gives when that value is built in view; the way may be a join written as its ways too. |
+| `joins at` | 441 | — |
+| `way of value` | 447 | Where a jump with atoms xs goes, and with what: the way whose arm tests the constructor of the value built, else the way of every other value. None when the value is not built in view, or a part is held otherwise than it was built (`holds count`, as `atom placed`). |
+| `built in jump` | 459 | The value built that a jump gives at a place, when it gives one built in view. |
+| `atoms alike` | 465 | The atoms of the parts read of a value built with these, when it has every one, held as it is read. |
+| `value built at` | 468 | — |
+| `way tested` | 474 | — |
+| `part alike` | 479 | — |
+| `atom sent` | 486 | — |
+| type `TaggedJoin` | 500 | ── A join given a value taken apart ── The parameter p of a join, taken apart anywhere in its code: its number and its place; the constructors its choices test, each with the test that tells it, in the order met, whose place in it is the number that stands for them (none for a tuple or a record, read with no test); whether a choice has an arm for every other one; the parts read, by the constructor whose values alone reach them (`ctor key`); and the parameters that carry them, each the number and the type of its parts. Two constructors are never there at once, so parts of one number and one type share a parameter, and a type of many constructors takes as many as its widest. |
+| type `CtorsHere` | 505 | The constructors p may have at a place of the code: any; the one of the arm around it; in an arm for every other, any but those tested, by their numbers. A choice on all the constructors of a type has such an arm for the last of them, so the arm does not say which one it is. |
+| type `PartTaken` | 508 | A part of p read, with the constructors that reach it. |
+| type `Taking` | 513 | What a code does with a parameter: a choice on it, by the constructors its arms test with those tests (nothing when one tests something else), with an arm for every other one or not; a part read; any other read. |
+| `join tagged` | 517 | The join at l given parameter j taken apart, when its code only takes it apart. A parameter that may hold no value is one only when each jump says whether it gives one: a jump that hands on a slot does not. |
+| `hands slot` | 522 | Whether a jump to l hands on, as its atom j, a slot that may hold no value. |
+| `tagged by` | 527 | None when p is read in any other way, or when a part is read where any constructor may be while some are tested: what is read there is not known to be of a value that has it. |
+| `takes whole` | 535 | — |
+| `reached by` | 542 | What reaches the arm of a constructor, and the arm of every constructor but those of a choice. |
+| `reached besides` | 546 | What reaches the arm of every constructor but those of a choice. |
+| `besides put` | 551 | — |
+| `ctor key` | 555 | The number of the constructor whose values alone reach a place; one number for every other place. |
+| `reaches` | 562 | Whether a value of the constructor given reaches a place; Nothing stands for one no choice tests. |
+| `part taking` | 568 | A read of a part, as one. |
+| `choice taking` | 573 | A choice on the parameter, as those of its cases. |
+| `takes others` | 578 | Whether a choice has an arm for every other constructor. |
+| `slot put` | 584 | The slot of a part: its number and its type. |
+| `part slot` | 588 | The slot of part k of type t: the slots are counted from 1, for 0 is the number of the constructor. |
+| `tagged params` | 595 | The parameters of the join: those it had but p; the number of the constructor, when one is tested; one for each slot. Each is a place of p's own (`TakenBy p 0`, `slot named`). |
+| `slot named` | 599 | Slot k of the join: every value has it when no constructor is tested, else only some may. |
+| `tag given` | 605 | What stands for the constructor, among the parameters or the atoms: nothing where none is tested. |
+| `test tagged` | 611 | The test of an arm of a choice on p, on the number that stands for its constructor. |
+| `ctor place` | 617 | The number that stands for a constructor; one past the last for every one no choice tests. |
+| `other place` | 622 | The number of a constructor no choice tests: one past the last of those tested |
+| `jump tagged` | 629 | A jump to it: of a value built in view, its constructor's number and its atoms; of no value (a slot the constructor of a value taken apart before has no part for, which no code reads there), none of its parts; of any other, the value taken apart there, by a choice on its constructor when one is tested. |
+| `value sent` | 635 | The jump with x taken apart and the other atoms before it. |
+| `built apart` | 645 | The constructor of a value built in view and the parts of it the code reads, each with its atom, when it has every one held as it is read. |
+| `ctor of told` | 656 | The constructor that tells a value; none for a tuple, and for a truth value, which is a word already and in no join given a value taken apart (`tagged by` reads constructors and parts). |
+| `when others` | 661 | The arm for the constructors no choice tests, where a choice of the join has one. |
+| `taken at jump` | 668 | The value x, of the constructor given (Nothing: of one no choice tests), taken apart: each part read into a place of its slot's own. |
+| `read before` | 675 | The read of a part of a value taken apart, before the jump that gives it |
+| `read at jump` | 680 | The reads have places of their own (`TakenAt`): a parameter taken apart in its turn has a number at its `TakenBy p 0`, and a place has one type. |
+| `parts under` | 685 | The parts the code reads of a value of the constructor given, one for each slot: those its values alone reach, then those of the places more than one constructor reaches. |
+| `atoms tagged` | 693 | The atoms that stand for the value: the number of its constructor, and for each slot the part of it given, or no value where its constructor has none: no arm reads that slot there. |
+| `slot atom` | 699 | The atom of one slot. |
 
 ## `lib/middle/opt/opening.ridgun` (181 lines)
 
@@ -805,23 +1008,22 @@ two or more the value was made in each way and taken apart after the join (FINDI
 |---|---|---|
 | `open bound` | 27 | The forms a body may have and still be opened at its calls (16 OPT-001: a leaf, a tuple given back, the step of a list): the one number this pass reads. |
 | type `Copy` | 32 | What a copy reads: the number of its site, the join its result goes to (none at a call in the last place), and the type of that result. |
-| type `OpenEnv` | 39 | What the walk of one function reads: the program with the callees opened so far, the functions that are in a cycle, those gone through whose calls may be opened (`open noted`: worked out once for each function, when its body is what a call would copy), and the set of features the function is written for when it is a version of a round (16 R18: `run chooses`). |
-| `calls opened` | 41 | The program with each call of a small function in no cycle replaced by a copy of its body, callees first; the entry of a bounded round is not opened (`calls known`, 16 R19). |
-| `cyclic parts` | 47 | A function is in a cycle when its component has more than one function or it calls itself. |
-| `cyclic mark` | 52 | — |
-| `opened in` | 57 | The walk of one function: each call that may be opened is replaced by a copy of its callee, and the program takes the new body. |
-| `open noted` | 66 | The functions whose calls may be opened, with function k when it may: it is in no cycle, its body is small, and it is not the entry of a round that knows what was asked (16 R19). |
-| `copies made` | 72 | One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites. |
-| `copies of cases` | 100 | The cases of a choice with the calls opened in each, with the numbering of sites carried through. |
-| `copies of other` | 107 | The default of a choice with the calls opened in it, when there is one, with the numbering of sites carried through. |
-| `may open` | 114 | The function of a name, when a call of it may be opened: it was gone through and may be (`open noted`), and the run does not choose its code. |
-| `run chooses` | 121 | Whether the run chooses the code of a call: the callee has variants and, in a version of a round, its set holds one of them (the call then goes to it). In a version whose set holds none, the portable definition is the code, and it is opened as any function (16 R18). |
-| `site copied` | 128 | The body of a function as a copy at a site, each parameter bound to the atom of the call as the function holds it (the identities read the atom in its place when the two are held alike). |
-| `copy bound` | 133 | — |
-| `copied` | 137 | The body of a function as a copy at a site. |
-| `copy place` | 152 | A place of the copy is under its site; a value nobody reads stays so. |
-| `copy param` | 186 | A parameter of a function copied at a site: its place in the copy, with the same type. |
-| `copy atom` | 190 | A variable reads its place in the copy. |
+| type `OpenEnv` | 37 | What the walk of one function reads: the program with the callees opened so far, the functions that are in a cycle, those gone through whose calls may be opened (`open noted`: worked out once for each function, when its body is what a call would copy), and the set of features the function is written for when it is a version of a round (16 R18: `run chooses`). |
+| `calls opened` | 40 | The program with each call of a small function in no cycle replaced by a copy of its body, callees first; the entry of a bounded round is not opened (`calls known`, 16 R19). |
+| `openable row` | 45 | Whether a call of a function may be opened, by its row: it is in no cycle, with others or alone, its body is small, and it is not the entry of a round that knows what was asked (16 R19). |
+| `copies made` | 49 | One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites. |
+| `copies of cases` | 77 | The cases of a choice with the calls opened in each, with the numbering of sites carried through. |
+| `copies of other` | 84 | The default of a choice with the calls opened in it, when there is one, with the numbering of sites carried through. |
+| `may open` | 91 | The function of a name, when a call of it may be opened: it was gone through and may be (`open noted`), and the run does not choose its code. |
+| `is noted open` | 96 | Whether a call of function k may be opened, as its group told. |
+| `opens number` | 100 | Whether a call of function k may be opened, in the code of the function the walk is in. |
+| `run chooses` | 105 | Whether the run chooses the code of a call: the callee has variants and, in a version of a round, its set holds one of them (the call then goes to it). In a version whose set holds none, the portable definition is the code, and it is opened as any function (16 R18). |
+| `site copied` | 112 | The body of a function as a copy at a site, each parameter bound to the atom of the call as the function holds it (the identities read the atom in its place when the two are held alike). |
+| `copy bound` | 117 | — |
+| `copied` | 121 | The body of a function as a copy at a site. |
+| `copy place` | 136 | A place of the copy is under its site; a value nobody reads stays so. |
+| `copy param` | 172 | A parameter of a function copied at a site: its place in the copy, with the same type. |
+| `copy atom` | 176 | A variable reads its place in the copy. |
 
 **Why a function for every element type gets a copy for each kind, and why so (16 R17; 03 §7; 06).** The kind of the elements of a tensor decides the code of every read and write, and 06 says no kind is tested at run time; but in a function written for every element type (`Tensor[V * n]`) the lowering knew no kind, and each read, write and tensor made took the entry of the runtime that reads the element by what the tensor is (`ElemCounted`, a tensor of such a function made as a list of lists). R17 keeps the one fact of a type M needs for this: the type of a tensor in M holds its kind (`TensorOf`), and a kind not known keeps the variable of the signature that stands for it (`ElemCounted (Some k)`). What a variable stands for is said by the call: stage 5 gave each call the types it puts for the variables of its function (05, `Inst`), so stage 7 writes the kinds of those types in the name the call or the function value holds (`ForKinds m ks`; a variable of the caller stays that variable), and the first pass of stage 8 (`kinds written`, instancing) goes from the roots over the names, makes the copy of each function for each set of kinds it is named with, and names in it what it calls for the kinds the copy fixes. A lambda, a packed message and the code of an `idem` function have the variables of the function they are written in, so they take its kinds. A variable no type, element or call of the function reads makes no copy (`kind reads`). The kinds are a table of fixed rows, so the copies are finite. A function that still holds a variable is not opened (`kinds left`): the function it would be opened into may number its own variables alike, and a copy of that function for its kinds would then put a kind on a tensor that is not its own; its copies, which hold none, are opened. A variable whose type is held as a counted value has no kind to put: the function for every type is the code for it, and a tensor of such values is its rows. The walks of a tensor in the runtime library are called with regions and drivers, which carry no type of the program: their kinds are fixed in the rounds of `open calls` from the types of M (`known kinds`). Until 1.1.68.159 that was the rule for every call, and a kind was fixed only by a tensor given or taken back bare: a tensor made for any type inside a list or a record was made as rows of values and read as numbers (FINDINGS E625). Not chosen: reading the type inside the list or the record at the call in M (a field of a record, a parameter of a function value, a message of an agent would each want its clause, and the type of M says none of them); a reader that asks the tensor what it is (06: no kind is tested at run). Not chosen: the kind as a number given beside the type (one fact in two homes, law 3; a copy for each constant has no bound of its own); a field of a function with the kind it gives (an element reads as an `Int`, so the function given to a map says nothing of the kind); the kind read from the tensor at run time in a loop (against 06 and FR-COMP-047 point 14). A value of type `V` alone stays a counted value in the copy, as 03 says nothing else of a type variable is kept: the runtime leaves a word that is no block alone when it counts holders.
 
@@ -1119,9 +1321,9 @@ two or more the value was made in each way and taken apart after the join (FINDI
 | `entry and round` | 97 | The function, or its entry and its round when every self call is last and a state is counted, a part can be read once, or whether two tensors are apart can be asked once (`guards kept`); the round carries as lanes the groups it reads so (`lanes carried`). |
 | `lanes carried`, `hand env`, `group param`, `carried if`, `group kind`, `whole read kind`, `going read`, `tensor read`, `param laned`, `whole reads laned`, `lanes named`, `tensor where read`, `code reads` | rounds.ridgun | A parameter of a round that the round reads as the whole lanes of one group crosses the round as those lanes (`LanesIn`) when every call of the round hands it a tensor the body made of lanes of that group and shares with nothing else, and no path that goes on to a call of the round reads it as a tensor; its reads of whole lanes are the lanes; a path that leaves the round makes the tensor where it first reads it, before a join whose code reads it. |
 | `handed to round`, `calls handed`, `group let`, `lanes read before`, `group atom`, `lanes at hand`, `made lanes`, `changed besides round`, `statement changed besides`, `unread made dropped` | rounds.ridgun | The calls of the round in the entry and in the round hand each group carried as the lanes its tensor was made of (else read from it, at `Handed Returned j`), when no statement other than a call of the round changes or shares that tensor; a tensor made of lanes that nothing reads then is not made. |
-| `HandLet` | rounds.ridgun | 417 | A read of lanes before a call of the round: its place, its lanes, the read. |
-| `let typed` | rounds.ridgun | 392 | The place and the type a `Let` sets. |
-| `held type of` | rounds.ridgun | 396 | The type of a place held with its type. |
+| `HandLet` | rounds.ridgun | 421 | A read of lanes before a call of the round: its place, its lanes, the read. |
+| `let typed` | rounds.ridgun | 396 | The place and the type a `Let` sets. |
+| `held type of` | rounds.ridgun | 400 | The type of a place held with its type. |
 | `paired roles` | 105 | The roles of the parameters of a function, each with its parameter. |
 | `state counted` | 109 | Whether a parameter is a state each round makes anew and is held as a counted value. |
 | `same places` | 113 | The places of the parameters that every self call gives back unchanged. |
@@ -1130,44 +1332,46 @@ two or more the value was made in each way and taken apart after the join (FINDI
 | `entry of` | 134 | The entry: the body, whose self calls go to the round with the parts read once. |
 | `round of` | 140 | The round: the parts read once are parameters, and its self calls go to itself; it keeps what the function it is written from knows, for the parameters still its own (16 R19; FINDINGS E541). |
 | `without reads` | 145 | The body without the lets at its start that read the parts moved to the entry. |
-| `guards kept` | 170 | The pairs of parameters a round is guarded for and gives back the same, each once: the tensor a loop writes in place and one it must be apart from. |
+| `round named` | rounds.ridgun | 157 | The round f under name m, its calls of itself calls of that name. |
+| `guards kept` | 174 | The pairs of parameters a round is guarded for and gives back the same, each once: the tensor a loop writes in place and one it must be apart from. |
 | `guards let`, `guards out`, `param holding`, `pair once` | rounds.ridgun | The pairs of one statement, of one output of a loop; the place of a parameter among the parameters; a pair put once, in either order. |
-| `apart entered` | 195 | An entry and its round, with the copy of the round that has no guard for the pairs (`ApartOf`): the entry asks each pair at its start and each of its calls of the round goes to the copy when every pair is apart, else to the round as it is. |
-| `guard named` | 224 | A guard given its place among those of a round, once. |
-| `carried by` | 333 | The groups a round carries by the number of the parameter each is. |
-| `tensor put` | 352 | The tensor of a group laid before each statement that reads it whole; a join whose code reads it has it laid before the join. |
-| `CodesReading` | 364 | Whether a body reads a place anywhere, and the joins met so far whose code does: found in one walk, so no code is read again for each join around it. |
-| `codes reading` | 366 | Whether a body reads a place anywhere, with the joins whose code does: one walk, the joins of the inside put in as it goes. |
-| `kid reading` | 374 | The walk of `codes reading` over one body under a statement, joined to what was found. |
-| `join noted` | 379 | A join put among those whose code reads the place, when its inside does. |
+| `apart entered` | 199 | An entry and its round, with the copy of the round that has no guard for the pairs (`ApartOf`): the entry asks each pair at its start and each of its calls of the round goes to the copy when every pair is apart, else to the round as it is. |
+| `guard named` | 228 | A guard given its place among those of a round, once. |
+| `carried by` | 337 | The groups a round carries by the number of the parameter each is. |
+| `tensor put` | 356 | The tensor of a group laid before each statement that reads it whole; a join whose code reads it has it laid before the join. |
+| `CodesReading` | 368 | Whether a body reads a place anywhere, and the joins met so far whose code does: found in one walk, so no code is read again for each join around it. |
+| `codes reading` | 370 | Whether a body reads a place anywhere, with the joins whose code does: one walk, the joins of the inside put in as it goes. |
+| `kid reading` | 378 | The walk of `codes reading` over one body under a statement, joined to what was found. |
+| `join noted` | 383 | A join put among those whose code reads the place, when its inside does. |
 | `pair asked`, `param atom`, `calls parted` | rounds.ridgun | The question of one pair at the start of the entry; the atom of a parameter by its place; every call of the round in the entry behind the answers. |
 | `guards named`, `guards left`, `out parted` | rounds.ridgun | The pairs as the round names its tensors; the body, and one output of a loop, without the guards the pairs answer. |
-| `CarriedGroup` | rounds.ridgun | 249 | Parameter `cr_index` of the round, at place `cr_place`, carried as `cr_lanes` lanes of `cr_elem`. |
-| `TensorUse` | rounds.ridgun | 253 | Whether a path goes on to a call of the round, and whether such a path reads the parameter as a tensor. |
-| `HandEnv` | rounds.ridgun | 258 | What handing the groups to a call of the round reads: the round, the groups carried, the value and the type of each variable of the body, and the variables a statement other than a call of the round may change or share. |
-| `calls sent` | 157 | Every self call of n sent to `to`, with the parts read once after its arguments. |
-| type `RoundCost` | 468 | For a function that calls itself, what a round pays beyond its own work, each with its place: the self call is not the last act; a call of a function that was not opened; an application of a function not known; a block reserved (a value made that took no block); a holder asked at run time. An empty list is "one loop". The driver prints it; no stage does. |
-| `round costs` | 474 | For each function that calls itself, what a round pays beyond its own work. |
-| `told costs` | 481 | What `ridgunc steps` tells: each function of the file that calls itself, with what a round pays in the program of the build when the build reaches it, else in the program of every function of the file (E427). One line for each function written in the file (`one line each`). |
-| `one line each` | 490 | One line for each function of the file: the names stage 8 makes of one function (a copy for each kind of elements, a version for a set of features) are that function. Of those that call themselves, the function as written when it is one of them, else the first in the program: the copies differ in the kinds and the sets they run on, not in the calls they make (E551). Why not a line for each copy: the line names the function as written, so two lines of one name say nothing more and the check of the command line asks one. |
-| `first told` | 495 | The walk of `one line each`: a name is told when no name of its function was, and it is the function itself or the function has no line of its own. |
-| `is own name` | 504 | Whether a name is the function as it is written, not a copy stage 8 made of it. |
-| `built costs` | 507 | The costs of a function in the program of the build, or those given when the build does not reach it. |
-| `first costs` | 510 | The costs of the first line found, or those given. |
-| `costs of a round` | 514 | What a round of a function pays, gathered from every form of its body. |
-| type `RoundPaid` | 472 | What the paths of a body pay: whether one reaches a call of the function itself, and what the statements on such paths pay. |
-| `round paid` | 518 | The walk of a body: a statement pays when its path goes on to a call of the function itself; an arm that ends otherwise is the last round and pays once; a jump reaches the call when the code of its join does (E423). |
-| `join reaching` | 532 | The joins whose code reaches the call, with one more when its code does. |
-| `let paid` | 539 | A statement with the path after it: paid when it is the self call or the path reaches one. |
-| `paid arms` | 544 | The arms of a choice: reached when one of them is, with the costs of those that are. |
-| `is self` | 547 | A name of the function or of its round. |
-| `self called` | 550 | Whether a right side calls the function itself. |
-| `rhs paid` | 591 | What one statement pays, by its right side: a self call not last, a call of another function, an application, a block made, a holder asked. |
-| `round line` | 633 | One line for a function that calls itself: "one loop", or what each round pays and what to change. |
-| `step line` | 640 | One line of `ridgunc steps`: `name: taken`, or `name: not taken: ` and the first reason, the name as written (FR-COMP-036 point 8, E409). |
-| `name as written` | 645 | The name of a function of M as the program writes it: a row by its words, a round by its function. |
-| `cost text` | 665 | The sentence that says one cost of a round and what to change. |
-| `applied value` | 577 | A function value applied: the place that holds it. |
+| `CarriedGroup` | rounds.ridgun | 253 | Parameter `cr_index` of the round, at place `cr_place`, carried as `cr_lanes` lanes of `cr_elem`. |
+| `TensorUse` | rounds.ridgun | 257 | Whether a path goes on to a call of the round, and whether such a path reads the parameter as a tensor. |
+| `HandEnv` | rounds.ridgun | 262 | What handing the groups to a call of the round reads: the round, the groups carried, the value and the type of each variable of the body, and the variables a statement other than a call of the round may change or share. |
+| `calls sent` | 161 | Every self call of n sent to `to`, with the parts read once after its arguments. |
+| type `RoundCost` | 472 | For a function that calls itself, what a round pays beyond its own work, each with its place: the self call is not the last act; a call of a function that was not opened; an application of a function not known; a block reserved (a value made that took no block); a holder asked at run time. An empty list is "one loop". The driver prints it; no stage does. |
+| `round costs` | 478 | For each function that calls itself, what a round pays beyond its own work. |
+| `told costs` | 485 | What `ridgunc steps` tells: each function of the file that calls itself, with what a round pays in the program of the build when the build reaches it, else in the program of every function of the file (E427). One line for each function written in the file (`one line each`). |
+| `one line each` | 494 | One line for each function of the file: the names stage 8 makes of one function (a copy for each kind of elements, a version for a set of features) are that function. Of those that call themselves, the function as written when it is one of them, else the first in the program: the copies differ in the kinds and the sets they run on, not in the calls they make (E551). Why not a line for each copy: the line names the function as written, so two lines of one name say nothing more and the check of the command line asks one. |
+| `first told` | 499 | The walk of `one line each`: a name is told when no name of its function was, and it is the function itself or the function has no line of its own. |
+| `is own name` | 508 | Whether a name is the function as it is written, not a copy stage 8 made of it. |
+| `built costs` | 513 | The costs of a function in the program of the build, or those given when the build does not reach it. |
+| `first costs` | 516 | The costs of the first line found, or those given. |
+| `costs of a round` | 520 | What a round of a function pays, gathered from every form of its body. |
+| type `RoundPaid` | 476 | What the paths of a body pay: whether one reaches a call of the function itself, and what the statements on such paths pay. |
+| `round paid` | 524 | The walk of a body: a statement pays when its path goes on to a call of the function itself; an arm that ends otherwise is the last round and pays once; a jump reaches the call when the code of its join does (E423). |
+| `join reaching` | 538 | The joins whose code reaches the call, with one more when its code does. |
+| `let paid` | 545 | A statement with the path after it: paid when it is the self call or the path reaches one. |
+| `paid arms` | 550 | The arms of a choice: reached when one of them is, with the costs of those that are. |
+| `is self` | 553 | A name of the function or of its round. |
+| `self called` | 556 | Whether a right side calls the function itself. |
+| `rhs paid` | 597 | What one statement pays, by its right side: a self call not last, a call of another function, an application, a block made, a holder asked. |
+| `round line` | 639 | One line for a function that calls itself: "one loop", or what each round pays and what to change. |
+| `step line` | 646 | One line of `ridgunc steps`: `name: taken`, or `name: not taken: ` and the first reason, the name as written (FR-COMP-036 point 8, E409). |
+| `copies line` | rounds.ridgun | 652 | The line `ridgunc steps` prints of the copies the build made, by the rule that asked for them (16 R7): a build that is slow for its copies shows it here. |
+| `name as written` | 658 | The name of a function of M as the program writes it: a row by its words, a round by its function. |
+| `cost text` | 679 | The sentence that says one cost of a round and what to change. |
+| `applied value` | 583 | A function value applied: the place that holds it. |
 
 ## `lib/middle/opt/instancing.ridgun` (185 lines)
 
@@ -1178,115 +1382,140 @@ two or more the value was made in each way and taken apart after the join (FINDI
 | `VarRead` | 38 | Variable v of a function, and how its code reads what v stands for: as the kind of the elements of a tensor, which every kind but values has a copy for; as a value held, which has one where v is a real; or in a call through a function value, which has one too where the caller does not know v: that call asks the function value (03 §7). |
 | `ReadAs` | 40 | — |
 | `kinds written` | 45 | The program with a copy of each function for each set of kinds it is called with, and nothing its roots do not reach: the functions in the order they were written, then the copies as they are met. It ends: the kinds are a table of fixed rows and the variables of a function are finite. |
-| `code for kinds` | 52 | The code of the function a name says: that of the program, or its copy for the kinds of the name; each function it names then named for the kinds this copy fixes. |
-| `names for kinds` | 61 | — |
-| `name for kinds` | 66 | A name in a function of symbol s written for the kinds ks: a function called with kinds, those kinds, each variable of s as ks says; a unit of s, for ks themselves; any other name as it is. |
-| `kinds of name` | 73 | A name with the kinds that are known and that its function reads; the plain name when none is. |
-| `copies for` | 81 | Whether a function that reads a variable so has a copy for the kind a call says of it. |
-| `kind reads` | 91 | The least set that holds the variables on the types and the elements of each function, and each variable a function hands on to one in the set: one walk of the names backwards, each variable of a function once. |
-| `read key` | 99 | — |
-| `way read` | 103 | A number of its own, 0 to 2, for each way a variable is read. |
-| `keys before` | 109 | — |
-| `namings` | 113 | The functions function k names, each by its number, with how. |
-| `naming` | 116 | — |
-| `hands variable` | 124 | The variable of the function that names another which stands for variable v of the other, if any. |
-| `variable handed` | 128 | — |
-| `variables read` | 136 | The variables the code of a function reads: on the elements it works on and on the types of its tensors, on the types of its other places and in the crossings of its reals, and in what its calls through function values say. |
-| `variable read` | 145 | — |
-| `held reads` | 150 | — |
-| `held read` | 153 | — |
-| `body places` | 158 | — |
-| `sigs asked` | 165 | — |
-| `kinds put` | 175 | The copy of a function with each variable of ks the kind ks gives it, on the type of every parameter, place and tensor and on every element read, written or made (16 R17). |
-| `kind said` | 179 | What ks says of variable v: values, where it says nothing. |
-| `fixed put` | 185 | The kind a call hands on, a variable of the caller as the copy of the caller knows it. |
-| `kind put` | 190 | — |
-| `held put` | 195 | — |
-| `type put` | 202 | — |
-| `body put` | 210 | — |
-| `fallback put` | 218 | — |
-| `callee put` | 222 | — |
-| `rhs put` | 227 | — |
-| `crossing put` | 243 | A crossing of a real is work where the value is one; where it is a value on both sides, none. |
-| `step put` | 249 | — |
-| `out put` | 255 | — |
+| `is kinds copy` | 51 | Whether a name is that of a copy for kinds (R17). |
+| `code for kinds` | 57 | The code of the function a name says: that of the program, or its copy for the kinds of the name; each function it names then named for the kinds this copy fixes. |
+| `names for kinds` | 66 | — |
+| `name for kinds` | 71 | A name in a function of symbol s written for the kinds ks: a function called with kinds, those kinds, each variable of s as ks says; a unit of s, for ks themselves; any other name as it is. |
+| `kinds of name` | 78 | A name with the kinds that are known and that its function reads; the plain name when none is. |
+| `copies for` | 86 | Whether a function that reads a variable so has a copy for the kind a call says of it. |
+| `kind reads` | 96 | The least set that holds the variables on the types and the elements of each function, and each variable a function hands on to one in the set: one walk of the names backwards, each variable of a function once. |
+| `read key` | 104 | — |
+| `way read` | 108 | A number of its own, 0 to 2, for each way a variable is read. |
+| `keys before` | 114 | — |
+| `namings` | 118 | The functions function k names, each by its number, with how. |
+| `naming` | 121 | — |
+| `hands variable` | 129 | The variable of the function that names another which stands for variable v of the other, if any. |
+| `variable handed` | 133 | — |
+| `variables read` | 141 | The variables the code of a function reads: on the elements it works on and on the types of its tensors, on the types of its other places and in the crossings of its reals, and in what its calls through function values say. |
+| `variable read` | 150 | — |
+| `held reads` | 155 | — |
+| `held read` | 158 | — |
+| `body places` | 163 | — |
+| `sigs asked` | 170 | — |
+| `kinds put` | 180 | The copy of a function with each variable of ks the kind ks gives it, on the type of every parameter, place and tensor and on every element read, written or made (16 R17). |
+| `kind said` | 184 | What ks says of variable v: values, where it says nothing. |
+| `fixed put` | 190 | The kind a call hands on, a variable of the caller as the copy of the caller knows it. |
+| `kind put` | 195 | — |
+| `held put` | 200 | — |
+| `type put` | 207 | — |
+| `body put` | 215 | — |
+| `fallback put` | 223 | — |
+| `callee put` | 227 | — |
+| `rhs put` | 232 | — |
+| `crossing put` | 248 | A crossing of a real is work where the value is one; where it is a value on both sides, none. |
+| `step put` | 254 | — |
+| `out put` | 260 | — |
 
 ## `lib/middle/opt/specialising.ridgun` (519 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `ParamUse` | 32 | How a variable is read: as the function of an application, as the argument of a slot (a parameter of a function, called or built as a value), or otherwise. |
-| type `Slots` | 35 | For each function, by its number, whether each parameter is a slot that may be copied for. |
-| type `CopyAsk` | 38 | A copy asked for: the function, and what the call fixes of it (`CopyFixes`): a function value a slot is given (16 R7), or the kinds of its variables of element kinds (16 R17). |
-| type `CopyFixes` | 42 | What a call fixes of its callee: the function value a slot is given, with how many values it took (16 R7); the kind each variable of an element kind stands for (16 R17). |
-| type `Sent` | 46 | What the walk of a function finds: its body with each known site sent to its copy, and the copies those sites ask for. |
-| `specialised program` | 48 | The program with each call that gives a slot a function value built in view sent to a copy of the callee for that value, and the copies made; unchanged when the walk of the graph of calls broke its rule. |
-| `part numbered` | 54 | Each function of one part of the graph of calls, under the first of the part. |
-| `specialised in` | 60 | The same, given the part of the graph of calls of each function. |
-| `sent at` | 68 | The function of number k with its known sites sent to their copies, and the copies they ask for. |
-| `body sent` | 73 | The program with a function's body replaced by the one whose known sites are sent to their copies. |
-| `asks of sent` | 77 | The copies a walked function asks for. |
-| `applied slots` | 82 | For each function, which parameters are slots to copy for: the greatest set that is only applied or handed on to a slot of the same symbol, found from the slots of the start by one walk (`slots held`). |
-| `first slots` | 89 | The slots of a function to start from: those not fed a value made again (`fed slots`). |
-| `uses key` | 92 | The number of a function in a row of the table of uses. |
-| `uses row` | 95 | The uses of the parameters of a function in a row of the table of uses. |
-| `first slot` | 99 | A slot to start from: read at least once, and only applied or handed on. |
-| `slots held` | 109 | The slots that stay: the greatest set inside the slots of the start where each slot a slot is handed to is of a function whose code the run does not choose, and stays. A slot closes when one it is handed to is closed, so the slots that close are those that reach a slot closed at the start along the edges `handed to`, found by one walk of those edges backwards, each slot closed once: each slot and each use once. Why: a round over every slot until none closed took one round for each function of a chain of calls that hands a value along, a square in the length of the chain (a chain of 750 and 1 500 functions: the first round of `specialise` 170 and 617 ms, FINDINGS E480). Why not the rounds with a list of the slots that changed: the walk is that list, written once. |
-| type `SlotWalk` | 118 | The slots of every function as numbers: each slot open at the start, the slots handed to each, by the slot handed to (the edges backwards), and the slots the walk starts from. |
-| `base put` | 121 | The number of the first slot of each function, in the order of the rows. |
-| `row edges` | 125 | The slots of a function, each with the uses of its parameter. |
-| `slot edges` | 131 | A slot open at the start is open, with its uses; one closed at the start starts the walk. |
-| `use edge` | 139 | A use of a slot: applied, nothing; handed to a slot of a function whose code the run does not choose (16 R7: `pieces` hands the piece back to `halves`), an edge back from that slot; anything else starts the walk from it. |
-| `handed target` | 149 | The number of the slot handed to, when its function is of the program, has no variant for a processor and has that parameter. |
-| `closing` | 159 | The walk: each slot taken from the list is closed, and each open slot handed to it closes and joins the list. |
-| `row walked` | 166 | The row of a function after the walk: each slot open when its number is. |
-| `fed slots` | 175 | The slots of functions of its own part of the graph of calls that a function gives a value that is none of its parameters: such a slot changes from call to call, and a copy would ask for a copy for each value made again, so it is no slot to copy for. |
-| `fed from outside` | 182 | Whether a use hands a place that is none of the parameters to a slot of a function of the part of the function. |
-| `one part` | 189 | Whether two functions lie in one part of the graph of calls (`call parts`). |
-| `handed slot` | 196 | The function and slot a use hands a place to, as a list of zero or one pair. |
-| `slot fed` | 201 | The slots fed so, by the number of their function and their place in its row. |
-| `slot open` | 206 | Whether parameter j of function k is a slot still. |
-| `param uses of` | 210 | For each parameter of function k, how it is read. |
-| `used place` | 217 | The place of a pair of place and use. |
-| `use of pair` | 220 | The use of a pair of place and use. |
-| `form uses` | 223 | How the first form of a body reads the variables it is given. |
-| `rhs uses` | 235 | How a right side reads its variables: applied, handed to a function of the program or read otherwise. |
-| `handed uses` | 262 | The variables of a list of arguments, each handed to its parameter of a function. |
-| `read else` | 267 | The variables of a list of atoms, each read otherwise. |
-| `read place` | 270 | The variable of an atom as read otherwise, none for an atom that is no variable. |
-| `sites sent` | 277 | One walk of a function with the function values built and the types of the places in view: a call, or a value built, that gives a slot one of them goes to its copy; a call that fixes kinds goes to the copy for them. |
-| type `SiteView` | 282 | What a walk has in view: the function values built, the types of the places bound, the type of what the function gives (what a call in the last place takes back). |
-| `sent walk` | 284 | The walk of a body with what is in view (`SiteView`), sending each known site to its copy and gathering the copies asked for. |
-| type `SentRhs` | 306 | A right side sent to the copies: the form and the copies it asks for. |
-| `rhs sent` | 308 | A right side, whose value has type t, with its call or function value sent to a copy, and the copy asked for. |
-| `region seen` | 338 | — |
-| `closure seen` | 343 | The table of function values built in view with the place of a closure added, unchanged for any other right side. |
-| `sent cases` | 347 | The cases of a choice with their bodies replaced by the walked ones. |
-| `sent other` | 352 | The walked default of a choice, if it has one. |
-| `call sent` | 358 | The copy a call that takes back a value of type t goes to: for a function value a slot is given, else for the kinds it fixes. |
-| `known forms` | 368 | The regions made in view a call of m gives to a parameter of m of a region type: by the place of the parameter, the form and the atoms of each. None when m is not a function of the program. |
-| `region given` | 375 | — |
-| `form of given` | 382 | — |
-| `argument given` | 386 | Argument j of a call sent to a copy for forms: the atoms of the region given there, else itself. |
-| `known slot` | 395 | The first argument that gives a slot of m a function value built in view: the copy asked for, and the arguments of the copy (what the value took from around it, in the place of the value). |
-| `asked name` | 404 | The name of the copy an ask names: `ForFunction` for a function value, `ForKinds` for kinds. |
-| `copies settled` | 412 | Each copy asked for and not yet made is made; the sites in it may ask for others (a lambda it builds, a call that hands a variable on and gives a known kind in the copy), which are made in turn. |
-| `copy for` | 426 | The copy of g an ask names, made by one function for both (16 R17: the copy of R7): for a function value, when the value is a function of the program (`value copy`); for kinds, always (`kinds put`). |
-| `forms copy` | 439 | The copy of g for the forms fs: each parameter j of a region of form w becomes its parts, parameters of their own (`RegionPart`: the tensor, then the first place and the count of each axis with a range, or its index), and the region is made again from them at the start of the body, at the place of the parameter, so the body reads it as before (16 R16). |
-| `form params` | 448 | — |
-| `region remade` | 453 | — |
-| `value copy` | 461 | The copy for a function value: the slot is replaced by the values the value took (parameters of their own, under a site no place of g uses), and the slot is that value built again. |
-| `type of held` | 470 | The type of a pair of place and type. |
+| type `ParamUse` | 45 | How a variable is read: as the function of an application, as the argument of a slot (a parameter of a function, called or built as a value), or otherwise. |
+| type `Slots` | 48 | For each function, by its number, whether each parameter is a slot that may be copied for. |
+| `FnUses` | 52 | What the slots ask of the body of a function, read once for as long as the body stays as it is: how each parameter is read, and the slots it gives a variable that is none of its parameters. |
+| type `CopyAsk` | 55 | A copy asked for: the function, and what the call fixes of it (`CopyFixes`): a function value a slot is given (16 R7), or the kinds of its variables of element kinds (16 R17). |
+| type `CopyFixes` | 59 | What a call fixes of its callee: the function value a slot is given, with how many values it took (16 R7); the kind each variable of an element kind stands for (16 R17). |
+| type `Sent` | 64 | What the walk of a function gives: its body with each known site sent to its copy, and the program with those copies. A copy is made where its site is met, so that a function value built of others is given, further on in the same body, as the whole that it now is. |
+| `slots found` | 68 | The slots of some functions, by their rows of the graph and of the uses, added to those of the functions they hand to, which are known (`was`); none when the walk of the graph broke its own rule. |
+| `slots known` | 73 | The slots known before with those just found. |
+| `slots born` | 78 | The slots with those of function k as it is made, when it is a copy for a value: those of the function it is a copy of, and in the place of the one given those of the function given, for the values that one took. |
+| `born from` | 82 | The row of function k by its name m, when that is the name of a copy for a value. |
+| `open row` | 91 | The slots known of the function named m; none when none are. |
+| `part numbered` | 95 | Each function of one part of the graph of calls, under the first of the part. |
+| `sites copied` | 101 | The program with the known sites of one kind of function k sent to their copies. A copy the program has is shared; one it has not is made. |
+| `sites known` | 109 | Whether function k has a known site of a kind: its walk gives another body. |
+| `copy put` | 113 | The program with the copy a site asks for. |
+| `applied slots` | 123 | For each function, which parameters are slots to copy for: the greatest set that is only applied or handed on to a slot of the same symbol, found from the slots of the start by one walk (`slots held`). |
+| `first slots` | 129 | The slots of a function to start from: those not fed a value made again (`fed slots`). |
+| `first slot` | 133 | A slot to start from: read at least once, and only applied or handed on. |
+| `slots held` | 143 | The slots that stay: the greatest set inside the slots of the start where each slot a slot is handed to is of a function whose code the run does not choose, and stays. A slot closes when one it is handed to is closed, so the slots that close are those that reach a slot closed at the start along the edges `handed to`, found by one walk of those edges backwards, each slot closed once: each slot and each use once. Why: a round over every slot until none closed took one round for each function of a chain of calls that hands a value along, a square in the length of the chain (a chain of 750 and 1 500 functions: the first round of `specialise` 170 and 617 ms, FINDINGS E480). Why not the rounds with a list of the slots that changed: the walk is that list, written once. |
+| type `SlotWalk` | 152 | The slots of every function as numbers: each slot open at the start, the slots handed to each, by the slot handed to (the edges backwards), and the slots the walk starts from. |
+| `base put` | 155 | The number of the first slot of each function, in the order of the rows. |
+| `row edges` | 159 | The slots of a function, each with the uses of its parameter. |
+| `params used` | 164 | How each parameter of function k is read. |
+| `slot edges` | 168 | A slot open at the start is open, with its uses; one closed at the start starts the walk. |
+| `use edge` | 177 | A use of a slot: applied, nothing; handed to a slot of a function whose code the run does not choose (16 R7: `pieces` hands the piece back to `halves`), an edge back from that slot; anything else starts the walk from it. |
+| `handed target` | 188 | The number of the slot handed to, when its function is of the program, has no variant for a processor and has that parameter. |
+| `handed known` | 196 | Whether slot j of the function named m, which is not among those asked, is open. |
+| `closing` | 204 | The walk: each slot taken from the list is closed, and each open slot handed to it closes and joins the list. |
+| `row walked` | 211 | The row of a function after the walk: each slot open when its number is. |
+| `fed slots` | 220 | The slots of functions of its own part of the graph of calls that a function gives a value that is none of its parameters: such a slot changes from call to call, and a copy would ask for a copy for each value made again, so it is no slot to copy for. |
+| `one part` | 224 | Whether two functions lie in one part of the graph of calls (`call parts`). |
+| `given slot` | 232 | The slots a body gives a variable that is not among `own`, its parameters. |
+| `slot fed` | 238 | The slots fed so, by the number of their function and their place in its row. |
+| `slot open` | 243 | Whether parameter j of function k is a slot still. |
+| `uses in` | 248 | What the slots ask of a body. A parameter read otherwise than a slot may be is no slot, whatever else reads it: one such use says it. |
+| `uses kept` | 255 | The uses of one parameter; one that is no slot's use stands for all. |
+| `slot gained` | 261 | Whether function k has a slot that it had not before. |
+| `slot count` | 264 | How many parameters function k has slots told for. |
+| `used place` | 267 | The place of a pair of place and use. |
+| `use of pair` | 270 | The use of a pair of place and use. |
+| `form uses` | 273 | How the first form of a body reads the variables it is given. |
+| `rhs uses` | 285 | How a right side reads its variables: applied, handed to a function of the program or read otherwise. |
+| `handed uses` | 312 | The variables of a list of arguments, each handed to its parameter of a function. |
+| `read else` | 317 | The variables of a list of atoms, each read otherwise. |
+| `read place` | 320 | The variable of an atom as read otherwise, none for an atom that is no variable. |
+| `sites sent` | 327 | One walk of a function with the function values built and the types of the places in view: a call, or a value built, that gives a slot one of them goes to its copy; a call that fixes kinds goes to the copy for them. |
+| `SiteKind` | 333 | Which known sites a walk sends: those that give a slot a function value, or those that give a region of a known form. What is known of a value goes from the callers down, before a call is opened; a copy for forms is made of a body whose calls are opened, so from the functions called up (walks). |
+| type `SiteView` | 337 | What a walk has in view: the function values built, the types of the places bound, the type of what the function gives (what a call in the last place takes back). |
+| `sent walk` | 339 | The walk of a body with what is in view (`SiteView`), sending each known site to its copy and gathering the copies asked for. |
+| type `SentRhs` | 364 | A right side sent to the copies: the form and the copies it asks for. |
+| `rhs sent` | 366 | A right side, whose value has type t, with its call or function value sent to a copy, and the copy asked for. |
+| `region seen` | 397 | — |
+| `closure seen` | 402 | The table of function values built in view with the place of a closure added, unchanged for any other right side. |
+| `sent cases` | 406 | The cases of a choice with their bodies replaced by the walked ones. |
+| `call sent` | 415 | The copy a call that takes back a value of type t goes to: for a function value a slot is given, else for the kinds it fixes. |
+| `known forms` | 427 | The regions made in view a call of m gives to a parameter of m of a region type: by the place of the parameter, the form and the atoms of each. None when m is not a function of the program, or is the round a loop goes on in when its tests do not hold: they asked what a copy of it would ask. |
+| `region given` | 434 | — |
+| `form of given` | 441 | — |
+| `argument given` | 445 | Argument j of a call sent to a copy for forms: the atoms of the region given there, else itself. |
+| `known slot` | 454 | The first argument that gives a slot of m a function value built in view: the copy asked for, and the arguments of the copy (what the value took from around it, in the place of the value). |
+| `values numbered` | 466 | The program with a number for each function of its own whose value a body makes. |
+| `one numbered` | 469 | The program with a number for one function value, when it had none. |
+| `number given` | 477 | The number of a function value, when it has one. |
+| `given row` | 482 | The row of the function value of a number. |
+| `number to give` | 486 | The number of the value v for parameter j of m, function k, when a copy can be made for it. |
+| `lies apart` | 492 | Whether no function lies above parameter j of m, function k, and in the tree of the value of number v too. |
+| `above place` | 500 | The functions a parameter of m at place q lies under in the tree of m: m as it was written; and, for one that a value given to m had taken, those above the slot of that value, and that value's own. |
+| `way numbered` | 507 | The program with one more number for what lies above a parameter: both sets. Without one of them the number has no row, and nothing is given under that parameter. |
+| `tree of` | 517 | The functions of the tree of a name, as they were written: each value given by the tree kept for its number. |
+| `root function` | 525 | A function as it was written, whatever its name says was made of it. |
+| `fn joined` | 530 | A set of functions with one more, once. |
+| `fn within` | 535 | Whether a function is in a set. |
+| `fns joined` | 539 | Both sets, the functions of the smaller put into the larger. |
+| `fns apart` | 545 | Whether two sets share no function: the functions of the smaller are looked for in the larger. |
+| `written members` | 550 | The functions of a set. |
+| `given lines` | 555 | What the numbers in the names of the functions stand for: a line for each value given to a copy the program has, and for those given to that value. |
+| `values under` | 560 | The numbers of the values given under a name. |
+| `values in name` | 563 | The numbers of the values a name holds. |
+| `asked name` | 570 | The name of the copy an ask names: `ForFunction` for a function value, `ForKinds` for kinds. |
+| `copy counted` | 576 | The program with one more copy counted, by what it was made for. |
+| `copy for` | 585 | The copy of g an ask names, made by one function for both (16 R17: the copy of R7): for a function value, when the value is a function of the program (`value copy`); for kinds, always (`kinds put`). |
+| `forms copy` | 598 | The copy of g for the forms fs: each parameter j of a region of form w becomes its parts, parameters of their own (`RegionPart`: the tensor, then the first place and the count of each axis with a range, or its index), and the region is made again from them at the start of the body, at the place of the parameter, so the body reads it as before (16 R16). |
+| `form params` | 607 | — |
+| `region remade` | 612 | — |
+| `value copy` | 620 | The copy for a function value: the slot is replaced by the values the value took (parameters of their own, under a site no place of g uses), and the slot is that value built again. |
+| `type of held` | 633 | The type of a pair of place and type. |
 
 When you change a function, change its row.
 
 ## `lib/middle/opt/loops.ridgun` (1490 lines)
 
-**Why an operand a row hands to another thread is a place that keeps it (16 R13; ADR-0041; FINDINGS E549).** The entry of a send copies the value it is given into the queue (`rg_pra_queue_put`: `rg_clone`, one holder more for a value of no mutable part), and the code keeps its own holder: after the call the value has two. The table of positions read that operand as only read, so the walk of one holder (`known owners`) kept the variable of one holder through the call, and the block of the first message of `send 3 to sq` was reused in place for the second while the first waited in the mailbox: the agent answered 9 25 25 for 9 16 25. The fact is the registry's: `handed by` gives the operands a row hands to another thread, which stage 6 reads for what crosses (`row marks`); stage 8 reads the same fact (one home, law 3), as a position of its own. It takes a holder for the walk of one holder (`takes holder`) and makes a parameter given to it owned (`given flow`, `part flow`): a function that sends its parameter lets the value get a holder the caller cannot see, so the caller must not read it as lent and keep it as of one holder. It does not keep the value for the counts (`keeps value`, `consumes`): the code still holds its own holder and lets it go at its last use. Why not `EntryTakes`: the entry does not take the code's holder, it adds its own, so the code would hand on a holder no one lets go. Why not a call that adds a holder in the walk of one holder only (`added holders`): the caller of a function that sends its parameter would still read the parameter as lent; the mode is the one place a caller reads what its callee does with a value.
+**Why an operand a row hands to another thread is a place that keeps it (16 R13; ADR-0041; FINDINGS E549).** The entry of a send copies the value it is given into the queue (`rg_pra_queue_put`: `rg_clone`, one holder more for a value of no mutable part), and the code keeps its own holder: after the call the value has two. The table of positions read that operand as only read, so the walk of one holder (`known owners`) kept the variable of one holder through the call, and the block of the first message of `send 3 to sq` was reused in place for the second while the first waited in the mailbox: the agent answered 9 25 25 for 9 16 25. The fact is the registry's: `handed by` gives the operands a row hands to another thread, which stage 6 reads for what crosses (`row marks`); stage 8 reads the same fact (one home, law 3), as a position of its own. It takes a holder for the walk of one holder (`takes holder`) and makes a parameter given to it, or one a part of which is, owned (`given flow`): a function that sends its parameter lets the value get a holder the caller cannot see, so the caller must not read it as lent and keep it as of one holder. It does not keep the value for the counts (`keeps value`, `consumes`): the code still holds its own holder and lets it go at its last use. Why not `EntryTakes`: the entry does not take the code's holder, it adds its own, so the code would hand on a holder no one lets go. Why not a call that adds a holder in the walk of one holder only (`added holders`): the caller of a function that sends its parameter would still read the parameter as lent; the mode is the one place a caller reads what its callee does with a value.
 
 **Why the parts outliving a value given away take their holders before it.** A part read keeps its value alive as long as the part is read (`with sources`). When the value is given away (to a function that owns it, an entry that takes it) and a part read before is read after, the value had one more holder at that place, and the function that took it, finding two holders, copied it to change it: a loop of n steps that reads a number of its state before handing the state on (`until stable`, the lexer, the parser) copied the whole state at each step, n² in all. Now the parts read at that place or later are given up just before it (`value point`, `outliving point`): the value gets one more holder for the `Unpack`, which, finding two, gives each part its own holder and the value one less, so the value reaches the place with the one holder it had. One rule for every value and every part, by the one pass that places the parts. Not chosen: a holder for every part read (Perceus; an `Inc` and a `Dec` for every read of a field of a lent value), a second walk of liveness to find the parts (a second home for liveness), a rule for the measure of `until stable` (a case).
 
-**Why.** `fuse loops` is a line of four: `joined program` (first `sizes carried`: the size of an axis of a tensor a loop made is the atom of that axis of its space, so a `Shape` that reads it is that atom and a check that it has those sizes is dropped, E502; then two loops in a row whose spaces are the same atoms become one, the shapes asked between them of tensors the run does not make asked before the run, `shapes ahead`, since a shape does not change while loops run and a check that stops the run stops it before the loops, when every read or write, in either, of a tensor the other writes is at the element the loop is at and neither takes it whole; a tensor one writes at other places or by index the other does not touch: FR-COMP-031 points 6 and 16. A loop that makes a new tensor, writes one where it lies or folds joins by that one rule; element i of each runs in the order written, which is the result of the statements one after the other; a later loop reads the element an earlier one wrote from the step that wrote it; the writes in place are always kept, the other outputs when the code after reads them), `once program` (each value of a loop is made once: at an element every step runs before any output writes and a step is a function of its operands, so a step that reads the tensor a step before reads at the same place, or applies the same row or cut to the same operands, is that step, and what reads it reads the one before; a sum of one element read n times reads it once, FR-COMP-047; the steps kept are found by a key made of their kind and the steps they read, so a chain of n steps costs n lookups, not n² comparisons), `guarded program` (a write at the elements of a tensor, `a_i = e`, is made apart and copied when the loop reads, at another place, the tensor itself, always, or another tensor, when the run finds it is its block; the holders pass takes the test away where the tensor written has one holder, `out marked`, 16 R6 and R13; a write at the place a value gives writes in the order of the elements, which its reads see, point 14; and the axes are ordered so that the innermost is the one most reads and writes step by one along, R10, except where the order is the meaning: a write by a value, a fold of Reals), then `entry and round` (rounds.ridgun). The block of a tensor read for the last time by a loop that makes a tensor of its kind at the element is renewed by the holders pass (`reused` in counts.ridgun, `Renew`; `known owners` marks it `Sole` when the build knows its one holder). Not chosen: joining in the lowering (it sees one expression, not the statements after it), steps made once in the layout (L sees slots, not the values of steps), a search through every step before for one that is the same (n² comparisons for a sum of n terms), a loop for each statement that writes in place (point 6 is one loop), knowing one holder in stage 8 before the holders are written (a second home for that fact).
+**Why.** `fuse loops` is a line of four: `joined loops` (first `sizes carried`: the size of an axis of a tensor a loop made is the atom of that axis of its space, so a `Shape` that reads it is that atom and a check that it has those sizes is dropped, E502; then two loops in a row whose spaces are the same atoms become one, the shapes asked between them of tensors the run does not make asked before the run, `shapes ahead`, since a shape does not change while loops run and a check that stops the run stops it before the loops, when every read or write, in either, of a tensor the other writes is at the element the loop is at and neither takes it whole; a tensor one writes at other places or by index the other does not touch: FR-COMP-031 points 6 and 16. A loop that makes a new tensor, writes one where it lies or folds joins by that one rule; element i of each runs in the order written, which is the result of the statements one after the other; a later loop reads the element an earlier one wrote from the step that wrote it; the writes in place are always kept, the other outputs when the code after reads them), `once loops` (each value of a loop is made once: at an element every step runs before any output writes and a step is a function of its operands, so a step that reads the tensor a step before reads at the same place, or applies the same row or cut to the same operands, is that step, and what reads it reads the one before; a sum of one element read n times reads it once, FR-COMP-047; the steps kept are found by a key made of their kind and the steps they read, so a chain of n steps costs n lookups, not n² comparisons), `guarded program` (a write at the elements of a tensor, `a_i = e`, is made apart and copied when the loop reads, at another place, the tensor itself, always, or another tensor, when the run finds it is its block; the holders pass takes the test away where the tensor written has one holder, `out marked`, 16 R6 and R13; a write at the place a value gives writes in the order of the elements, which its reads see, point 14; and the axes are ordered so that the innermost is the one most reads and writes step by one along, R10, except where the order is the meaning: a write by a value, a fold of Reals), then `entry and round` (rounds.ridgun). The block of a tensor read for the last time by a loop that makes a tensor of its kind at the element is renewed by the holders pass (`reused` in counts.ridgun, `Renew`; `known owners` marks it `Sole` when the build knows its one holder). Not chosen: joining in the lowering (it sees one expression, not the statements after it), steps made once in the layout (L sees slots, not the values of steps), a search through every step before for one that is the same (n² comparisons for a sum of n terms), a loop for each statement that writes in place (point 6 is one loop), knowing one holder in stage 8 before the holders are written (a second home for that fact).
 
 **A map of scalar steps.** Before the loops are joined, `mapped program` makes a loop of a map of every axis of a tensor of whole numbers into a new tensor, when its function is a closure of nothing whose body is scalar steps (`scalar body`, ASSUMPTIONS A160): the element read, then the steps of the body. One function says it for every map, and the loop then joins with the loops beside it by the one rule above. A choice in the body computes every arm and takes one value with three rows of the table (`chosen`), since no scalar step can stop the program. Not chosen: a row of three operands for the choice (L takes two operands, and every generator writes the three rows already); a map with threads made a loop (the threads asked for would be lost); a fold made a loop (a loop carries no value from one element to the next).
 
@@ -1296,234 +1525,233 @@ A step of a loop names the steps before it by their numbers; joined, each is ren
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `joined program` | 38 | 37 | Two loops in a row over one space are one loop when every read or write, in either of them, of a tensor the other writes is at the element the loop is at, and neither takes such a tensor whole as a number; a tensor one of them writes at other places, or at the place a value gives, the other does not touch. A loop that makes a new tensor, writes a tensor where it lies or folds joins by that one rule. Element i of each loop then runs in the order the loops are written, which is the result of the loops one after the other. The steps of the loop joined are those of each loop in order, a read of an element written before taken from the step that wrote it; its outputs are the writes into tensors that were there and those the code after the run reads (the last one when it reads none: the loop still stops on tensors of other axes); one output is the value, several a tuple whose parts take the places of the outputs. |
-| `runs joined` | 41 | A function with the runs of its body joined. | 1.1.68.175 |
-| `blocks made` | 48 | 49 | The tensors a body makes anew, each a block no other tensor of the body can be: a tensor made, what a loop gives (a new tensor, or a block renewed, which the tensor it renews no longer names), at its place or at a part of its tuple of outputs. |
-| `block made here` | 51 | 52 | — |
-| `sizes carried` | 69 | 69 | The sizes of a tensor are a fact of it that no write changes, so what the body learns of them holds in the rest of it: after a loop, every tensor the loop made, read or wrote at the element has the sizes of its space; after a check that a tensor has some sizes, it has them. A `Shape` that reads the size of an axis of a tensor whose sizes are known is that atom, and a check that it has the sizes it is known to have is gone. What is learned first stays. |
-| `sizes told` | 74 | Statement b, the sizes known already put in it, and what it tells the rest. `known`: the atom each `Shape` that is gone gave, which every statement after it reads in its place. | 1.1.68.175 |
-| `pair learned` | 92 | 87 | The sizes of a tensor learned, unless the body knew them already. |
-| `axis learned` | 96 | 93 | What the body knows of the size of axis j of tensor g; nothing when no loop and no check said it. |
-| `sizes of` | 102 | What the body knows of the sizes of tensor g, none when it knows nothing of it. |  |
-| `size of number` | 107 | — |  |
-| `sizes held` | 112 | 105 | Whether the body knows that a tensor has as many axes as a check asks, each of the size asked of it. |
-| `size answered` | 117 | 110 | A size asked is the one known; one not asked is answered. |
-| `sizes learned` | 122 | 115 | The sizes of tensor g learned axis by axis, but those the body knew already; what no check asks and no loop proves stays not known. |
-| `first size` | 128 | 121 | Of two that may be known of one axis, the one known first. |
-| `lanes sized` | 133 | 126 | A value of n lanes has the space [n] (ASSUMPTIONS A186), unless the body knew its sizes. |
-| `sized by space` | 141 | 134 | The tensors whose sizes a loop proves once it has run, each with them: the one new tensor it makes, each tensor a step reads, each tensor an output writes, at the element or at axes of the space. |
-| `step sized` | 150 | 143 | The tensor a step reads, with the sizes the loop proves of it. |
-| `out sized` | 155 | 148 | The tensor an output writes where it lies (`Into`), with the sizes the loop proves of it. |
-| `placed sizes` | 163 | 156 | The sizes a tensor has when a loop reads or writes it at a place: at the element, those of the space; at axes ks of the space, its axis j has the size of axis ks_j of the space, as the layout steps through it (`horner words`); at a value, none. |
-| `space sized` | 172 | 165 | The size of the index of the space each axis is the whole of, when every axis is one. |
-| `size of place` | 175 | 168 | — |
-| `whole filled` | 1238 | 204 | Whether the one output of a loop is the whole of tensor t, of kind el, at the axes of its space in their order and made apart from nothing, no step reads t, and its space is the counts of the axes region r goes along: the walk of a map writes the new tensor its caller made for it, and once the walk is opened at its call and made a loop, the two are in one body. |
-| `step reads` | 1243 | 209 | — |
-| `region counts` | 1249 | 215 | The counts of the axes the region made at place r goes along, in their order. |
-| `made of space` | 180 | 221 | A loop whose value is one new tensor of the axes of its space: at the element, or at every axis whole in order. |
-| `size given` | 185 | 226 | An atom, or the size known that the place it names gave. |
-| `Walked` | 196 | What the walk holds of the code it has passed, which it goes through from its end: the next site no place or label is under (a run that asks its tensors apart takes three, for the places and labels of its two arms and its tests), and the places that code reads. A place is bound once, so what is read of it in the code passed is what is read of it after it is bound, and no run reads the code after it again to know. | 1.1.68.175 |
-| `walked reads` | 198 | What is passed, with the places some atoms read. | 1.1.68.175 |
-| `joined walk` | 202 | 233 | The body with its runs joined, and the next site no place or label of it is under; a run that asks its tensors apart takes three sites. |
-| `case joined` | 217 | 251 | One case of a choice with its runs joined, the sites threaded. |
-| `RunSoFar` | 229 | A run of loops as it grows: its loops, the last first, and the first of them, whose space and order it has. What the next loop is asked is held as sets, each a union over the loops so far: the tensors the run writes at the element, those it writes elsewhere or folds, those it touches elsewhere than at the element or takes whole, and those it names at all; and of the tensors that may be one block with another (those the body did not make), those written where they lie and those read, each with its place. Then the values the run makes and every place its loops name; the shapes asked before it; the statements left until after it, the last first, with the places they make, those they read and those they count; and the pairs of tensors it asks apart. A loop that joins costs what it names itself, however long the run is. | 1.1.68.175 |
-| `run started` | 231 | A run with no loop yet, of the space and order of its first. | 1.1.68.175 |
-| `run grown` | 235 | The run with one loop more, bound at its place. | 1.1.68.175 |
-| `line left` | 242 | The run with a statement left until after it. | 1.1.68.175 |
-| `atom places` | 246 | The places among atoms. | 1.1.68.175 |
-| `atom place` | 249 | The place an atom is; none for a number. | 1.1.68.175 |
-| `run gathered` | 259 | 260 | The loops of a run, the shapes asked between them and the statements left until after them: a `Shape` of a tensor the run does not make, before a loop that joins the run, is asked before the run (a shape does not change while loops run, and a check that stops the run stops it before the loops instead of after them); a statement that cannot act, or a count, is left until after the run when the loop past it joins (`left past`). The pairs of tensors the run asks apart gathered too. |
-| `pair to ask` | 266 | A pair of tensors to ask apart, once. | 1.1.68.175 |
-| `lines passed` | 271 | The run past the statements at the head of b before the next loop: a shape asked of a tensor neither the run nor a statement left makes, and the statements the run can leave until after it; and what follows them. | 1.1.68.175 |
-| `can wait` | 279 | 278 | A statement the loops of a run can leave until after them: one that cannot act, or a count, which only moves when a holder lets go. |
-| `left past` | 288 | Whether a loop joins past the statements the run leaves until after it: it reads nothing they make; they read nothing it writes in place; and a count among them is of a value the run makes, or of one no loop of the run reads or writes (moved later, it cannot change how a loop holds its value). | 1.1.68.175 |
-| `places to count` | 292 | The value a count is of. | 1.1.68.175 |
-| `written in place` | 299 | 301 | The tensors a loop writes where they lie, or whose block it renews. |
-| `out in place` | 302 | 304 | — |
-| `first of run` | 308 | 316 | — |
-| `run joined` | 311 | 319 | — |
-| `line made` | 326 | The right side of a statement held apart. | 1.1.68.175 |
-| `line loop` | 329 | The loop of a line of a run. | 1.1.68.175 |
-| `asked around` | 332 | 329 | The shapes a run asks, put before its code. |
-| `apart chosen` | 340 | 337 | A run whose tensors may be one block where the rule asks them apart (06 Joining; FR-COMP-031 point 16): each pair asked once before the loop (`Apart`); when every pair is apart the loop joined, else the loops one after the other as written; both go on to the code after, a join whose parameters are the places of the run it reads; each arm has places of its own under a site. |
-| `run renamed` | 357 | 353 | One loop of a run with its place, and every place of the run it reads, under a site. |
-| `atom of run` | 360 | 356 | — |
-| `joined param` | 365 | 361 | — |
-| `loop let` | 368 | 364 | — |
-| `apart asked` | 373 | 369 | One pair asked apart at a place of its own: when they are, the code inside, else the loops as written. |
-| `shape let` | 378 | 374 | — |
-| `joins run` | 388 | 384 | Whether a loop can join the run before it, and the pairs of tensors it then asks apart: of the same space; it reads at the element only what the run writes at the element, and nothing the run writes elsewhere or folds; what it writes the run touches only at the element. A tensor that may be the block of one written where it lies (`may be one`) is a pair asked apart before the loop: the loop reading such a tensor of one the run writes so, the run reading such a tensor of one the loop writes so but at the element. A block the body made asks nothing (16 R13). |
-| `none among` | 395 | Whether none of some places is in a set. | 1.1.68.175 |
-| `pairs unsure` | 400 | The tensors that may be one block, a write of the run with a read of the loop and a read of the run with a write of the loop; two places at the element are right though they are one, for every step runs before any write. | 1.1.68.175 |
-| `names beside` | 408 | The tensors a loop names elsewhere than at the element it is at, or takes whole as a number: an operand of a step, the value of a place, or the value an output writes. | 1.1.68.175 |
-| `names touched` | 411 | Every tensor a loop reads, writes or takes whole. | 1.1.68.175 |
-| `places touched` | 415 | Every place a loop reads or writes a tensor at. | 1.1.68.175 |
-| `tensor touched` | 418 | The tensor of a read or a write. | 1.1.68.175 |
-| `place touched` | 421 | Where a read or a write is. | 1.1.68.175 |
-| `names taken` | 424 | The places a loop takes whole, as numbers. | 1.1.68.175 |
-| `step taken` | 427 | What a step takes whole. | 1.1.68.175 |
-| `out taken` | 433 | What an output takes whole. | 1.1.68.175 |
-| `into taken` | 436 | What the place of a write takes whole. | 1.1.68.175 |
-| `in place writes` | 442 | 401 | The tensors a loop writes where they lie, with the kind of their elements and the place written. |
-| `in place write` | 445 | 404 | — |
-| `tensor reads` | 451 | 410 | The tensors a loop reads, with the kind of their elements and the place read. |
-| `step tensor read` | 454 | 413 | — |
-| `Touch` | 463 | A tensor a run writes where it lies, or reads: the kind of its elements, and whether that is at the element the loop is at. However often the loops of a run read one tensor, it is asked about once. | 1.1.68.175 |
-| `touches told` | 467 | The tensors met with those of some writes or reads, but for the blocks the body made anew (`blocks made`), which are apart from every other. | 1.1.68.175 |
-| `touch of` | 470 | A write or a read as what the run asks of it. | 1.1.68.175 |
-| `may be one` | 477 | Whether a tensor written where it lies and a tensor read, neither of them a block the body made anew (`blocks made`), may be one block and are not known to be: they are not one tensor (the rules of one place hold for it), and their elements are of one kind. Two parameters, or a parameter and a part of a value, may be one block (a tensor given twice, FR-COMP-031 point 16). | 1.1.68.175 |
-| `totals at` | 481 | 434 | The place of a loop that folds: its value, or the tuple of its values, is there only when it ends. |
-| `out folds` | 486 | 439 | An output that folds: the value of its loop is there only when it ends. |
-| `written here` | 493 | 449 | The tensors a loop writes at the element it is at: a new tensor at its place, a block renewed, a tensor written at the element. |
-| `out here` | 496 | 452 | — |
-| `into here` | 504 | 460 | The tensor an output writes at the element the loop is at, where it lies. |
-| `fresh away` | 511 | 467 | A new tensor a loop writes in another order of its axes than the space's (the value of a left side with letters, FR-COMP-010 point 2): written away from the element, so no loop that reads it joins. |
-| `fresh place away` | 514 | 470 | — |
-| `written away` | 520 | 476 | The tensors a loop writes at other places than the element it is at, or at the place a value gives. |
-| `out away` | 523 | 479 | — |
-| type `Joining` | 531 | 539 | The steps of the loop joined so far, the value each place the run made has at an element, and the outputs in their order, each with its place and type, and where those of a place are; and the places of the writes that became the value of an output (`output joined`). |
-| `run made` | 536 | 544 | `first`, `lead`: the place and the loop of the first of the run, whose space and order the loop joined takes; `read`: the places the code after reads. A step that names a step past those before it cannot be renumbered: the run is an internal error of stage 8 at its places, said by the verifier of M (`Unlowered`). |
-| `run lost` | 549 | 557 | — |
-| `loop bound` | 556 | 564 | The loop joined, bound to its value: the value of the one output that gives one, or the tuple of the outputs that give one, each output bound to its part. A write gives none (`out lasts`, M): its place, when the code after reads it, is bound to unit. With no output that gives a value the loop is bound at the place of its first write, whose value, unit, is the value of the loop. |
-| `writes bound` | 566 | 574 | The places of writes the code after reads, each bound to unit. |
-| `units bound` | 569 | — | 1.1.68.164 |
-| `first of out` | 572 | 577 | — |
-| `third of out` | 575 | 580 | — |
-| `part bound` | 579 | 584 | Output j of the loop joined, at its place, a part of the tuple of them. |
-| type `Stepped` | 584 | 548 | The steps of one loop as they join: the value of each in the loop joined, the steps joined so far, and what could not be renumbered. |
-| `loop joined` | 588 | 593 | One loop of the run joined: each of its steps renumbered after those before, a read of what the run made taken from the step that made it; its output kept with its place. |
-| `output joined` | 600 | One output more. A write at the element of a tensor the run makes there gives that element its last value: it is the value of the output that makes the tensor, so the element is written once. Any other output is one of the loop joined. | 1.1.68.164 |
-| `outputs at` | 606 | The outputs so far at place g, by their order. | 1.1.68.175 |
-| `output given last` | 610 | Output i with x for its value. | 1.1.68.175 |
-| `out kept` | 615 | 602 | — |
-| `outs lost` | 620 | 607 | — |
-| `step joined` | 626 | 613 | The value of each step of the loop in the loop joined, and the steps joined so far. |
-| `step pushed` | 635 | 622 | — |
-| `step renumbered` | 640 | 627 | — |
-| `read renumbered` | 646 | 633 | — |
-| `op renumbered` | 651 | 638 | — |
-| `cut renumbered` | 656 | 643 | — |
-| `place renumbered` | 661 | 648 | — |
-| `value renumbered` | 667 | 654 | — |
-| `args renumbered` | 672 | 659 | — |
-| `args added` | 675 | 662 | — |
-| `arg renumbered` | 682 | 669 | The value step k of a loop has in the loop joined, when the loop has a step k. |
-| `out renumbered` | 690 | 677 | — |
-| `made value` | 697 | 684 | A tensor written at every element, new or where it lies: the loops after read its element as the value last written there. |
-| `once program` | 711 | 698 | At an element every step runs before any output writes, and a step is a function of its operands: a step that reads the tensor a step before it reads, at the same place, or applies the same row or the same cut to the same operands, has the value of that step. It is not made again, and what reads it reads the step before (a sum of one element read n times reads it once). The steps keep their order; each names only steps before it, so a step of a loop the verifier of M takes is always renumbered, and a loop that is not keeps its steps as they are. |
-| `once body` | 714 | 701 | — |
-| type `Valued` | 721 | 670 | The value each step has in the loop made once, the steps kept, and each step kept with its value, found by its key. |
-| `loop once` | 723 | 710 | — |
-| `out listed` | 730 | 717 | — |
-| `step valued` | 735 | 722 | A step renumbered: the value of a step kept before it that is the same, else a step kept. |
-| `step known` | 742 | 729 | — |
-| `step kept` | 747 | 734 | — |
-| `step key` | 754 | The number a step of a loop is found by: all it is made of but the operation, which is one of a few. | The number a step is found by, made of all that two steps must have the same but the row of the table of scalar operations, which is one of a few: what it reads, at what place, at what kind. |
-| `loop place key` | 760 | The number of the place a step of a loop reads at. | 1.1.68.175 |
-| `axis key` | 766 | The number of one axis of such a place. | 1.1.68.175 |
-| `arg key` | 772 | 753 | — |
-| `laned program` | 786 | 767 | A loop over one axis of a size the build knows, 1 to 64 elements, whose steps are of kinds of whole numbers and whose outputs are new tensors of steps, is the same steps on lanes (FR-COMP-034 points 10 and 11: the element-wise operators of group code): a read at the element is the lanes of row 0 of its tensor, which has the size of the space; a read at the place a value gives is the elements at the places its lanes give; a row of the table of scalar operations and a cut are each on lanes. Each output is the tensor made of its lanes, the value of the loop that tensor or the tuple of them; the identities read the lanes in place of a tensor read back as lanes, and drop a tensor nothing reads. Any other loop stays as it is. |
-| `laned fn` | 791 | 772 | The loops of an operation are group code (FR-COMP-034 point 11), laned; those of any other function stay loops, whose outputs may take the block of a tensor read for the last time. |
-| `laned body` | 796 | 777 | — |
-| `loop lanes` | 805 | 786 | The steps of a loop as operations on lanes, each its place, type and right side, and each output by its kind and the step it takes, when the loop goes so. |
-| `lanes outs` | 812 | 793 | The outputs of a loop on lanes: new tensors at the element, each of a kind of whole number and the value of a step. |
-| `lane out` | 815 | 796 | — |
-| `step on lanes` | 823 | 804 | A step of a kind of whole number that reads at the element, at the place a value gives, or is a row or a cut. |
-| `wide statement` | 834 | 815 | Step j of the loop at q as an operation on n lanes, at its own place; a read at the place a value gives is bounded by the count of the elements of its tensor, as in the loop. |
-| `lane arg` | 843 | 824 | What a step reads: the lanes of a step before it, or a number of the function, the same in every lane. |
-| `lanes bound` | 850 | 830 | The steps on lanes, then each output the tensor made of its lanes after them, and the value of the loop: that tensor, or the tuple of them. |
-| `loop values read` | 860 | A body where each value read of the loop at q is the atom of its place: a loop that gives several is read by its values alone (`InLoop`). | 1.1.68.176 |
-| `loop value` | 866 | Value j of a loop; one it does not give is a fault of this stage, said where it is read. | 1.1.68.176 |
-| `lanes block` | 871 | 838 | — |
-| `step let` | 874 | 841 | — |
-| `guarded program` | 887 | 854 | A write at the elements of a tensor (`a_i = e`) gives each element the value the right side had before any was written, so it is made apart, then copied, when the loop reads, at a place other than the one written, the tensor itself (always: the same variable is known by identity) or another tensor, which may be its block: then the run compares their addresses once before the loop. The holders pass takes that test away where the tensor written has one holder (`known owners`: no other variable can hold its block). A write at the place a value gives writes in the order of the elements, which its reads see (point 14): nothing is made apart. The innermost axis is the one most reads and writes step by one along (the last axis of each tensor); a loop that writes by a value, or folds Reals, keeps the order of the elements. |
-| `guarded body` | 890 | 857 | — |
-| `loop guarded` | 895 | 862 | — |
-| `space axes` | 898 | 865 | — |
-| `out guarded` | 901 | 868 | — |
-| `place guards` | 908 | 875 | The tensors a write at a place must be made apart from: every tensor the loop reads at another place. A write by a value is made apart from none. |
-| `read guard` | 914 | 881 | — |
-| `one place` | 922 | 889 | Two places of a loop of n axes that name one element: equal, or both the element the loop is at. |
-| `at element of` | 925 | 892 | — |
-| `loop ordered` | 933 | 905 | The axes in the order the loop goes over them: the one most reads and writes step by one along is the innermost, the others in their order; a tie keeps the last. |
-| `most along` | 942 | 914 | — |
-| `times along` | 947 | 919 | — |
-| `keeps order` | 953 | 925 | A loop whose order is that of its meaning: it writes by a value (point 14), or folds Reals over two or more indices, whose order is the order of the sum; one index folded keeps its own order wherever it stands (16 R10). |
-| `order kept` | 956 | 928 | Whether an output keeps the order of its loop (`keeps order`). |
-| `step along` | 963 | 935 | The axis a read steps by one along: the last it takes; at the element, the last of the space. |
-| `place along` | 969 | 941 | — |
-| `last index` | 976 | 948 | The index of the space the place on the last axis of a tensor steps along; none when it is fixed. |
-| `out along` | 983 | 955 | An output written at the element steps by one along the last axis of the space. |
-| `rounds as loops` | 1003 | 975 | — |
-| `round as loop` | 1006 | 978 | — |
-| `forms made from` | 1017 | 989 | The function a copy for the forms of its regions was made from: of a copy for forms, its function; of a copy of one for the kinds of its elements, made after it (16 R17), the same. |
-| type `RoundShape` | 1027 | The start of a round: the statements before its stop (regions made, counts of places, function values), the regions made, the counter, the region whose places stop it, the place of the test, the place of that count, how the row of the test takes its operands (as a test of the loop takes its own), the value the last round gives, the other rounds. |
-| `round shape` | 1029 | 1007 | — |
-| `shape walked` | 1032 | 1010 | — |
-| `ends of round` | 1045 | 1023 | The two ends of the test of a round: the value of the last round, and the other rounds. |
-| `counter param` | 1051 | 1029 | Whether n is a parameter of f that holds an `Int`. |
-| `round made` | 1056 | 1034 | The body of a round made a loop, when the other rounds are scalar steps on the elements read at the counter, end with the round called again, and write at least once. |
-| `round again` | 1069 | 1047 | The atoms of a call of the round itself: the counter plus one for the counter, every other parameter as it is. |
-| `param again` | 1072 | 1050 | — |
-| `loop of round` | 1079 | 1057 | The loop of a round, and each pair of counts the run must find equal: the space is the counts of the axes gone along of the region that stops it; each region read or written has as many. |
-| `region used` | 1090 | 1068 | — |
-| `counts asked` | 1096 | 1074 | The pairs of counts of region u and of the space that are not one atom. |
-| `out of round` | 1101 | 1079 | A write of a round: into the tensor of its region at the place of the region, made apart from the tensors the loop reads at other places. |
-| `loop body` | 1112 | 1090 | The body of a round made a loop: the statements before its stop but the count of its places, and the regions the rounds made of what every round has, then each test the build does not know (the counter at 0, each pair of counts equal), the loop and the value of the last round when they hold, else the call of the function the copy was made from. |
-| `test asked` | 1125 | 1103 | One test of a round made a loop, at a place of its own: when a equals b the code inside runs, else the round as it was. |
-| `let placed at` | 1128 | 1106 | — |
-| `let put back` | 1131 | 1109 | — |
-| `forms sent back` | 1141 | 1119 | A copy made for forms whose round is still a round when the copies are all made: its body becomes the regions made again and the call of the function it was made from, so no region is made each round. The regions made again are those the body makes of its parameters alone, wherever it makes them (a copy made after for the kinds of its elements may make them in an arm). The function called is the one the copy was made from with its kinds kept (`forms removed`): no copy for kinds is made after this pass, so a copy for kinds whose function of the same kinds is not in the program stays as it is. |
-| `form sent back` | 1144 | 1122 | — |
-| `forms removed` | 1155 | 1133 | The function a copy for forms was made from, with the kinds of a copy for kinds made of it kept. |
-| `region of params` | 1164 | 1142 | A region a body makes of parameters alone. |
-| `atom given` | 1169 | 1147 | — |
-| `self called` | 1175 | 1162 | — |
-| `made fresh` | 1185 | 1173 | — |
-| `LoopsView` | 1189 | What the walk asks of the whole function: every place it reads, and the value each place is bound to. | 1.1.68.175 |
-| `fresh body` | 1193 | 1176 | — |
-| `fresh walk` | 1196 | The body with the zeros a loop writes whole made by it, and the places of those zeros. | 1.1.68.175 |
-| `fresh past` | 1209 | The same past a statement, which ends the zeros it reads. | 1.1.68.175 |
-| `made to fill` | 1215 | Whether a tensor is made to be written: of zeros, or along a region, which leaves its elements unwritten. | 1.1.68.175 |
-| `news unread` | 1222 | The new tensors a right side does not read. | 1.1.68.175 |
-| `filled whole` | 1226 | The new tensor the one output of a loop is the whole of, with its type. | 1.1.68.175 |
-| `writes made` | 1256 | 1193 | Whether the one output of loop lp writes z at every axis of its space from 0, its space the sizes xs, no step reads z, and a step reads a tensor of the sizes of the space. |
-| `out made new` | 1261 | 1198 | — |
-| `whole kind` | 1267 | 1204 | The kind every scalar step of a body is written at: a whole number of 64 bits. An `Int` is one outside a loop too (FR-COMP-031 point 3: the same rows, the same wrapping, `/` and `%` by 0 give 0), and a truth value is 0 or 1, which `and`, `or`, `xor` and an order give alike at this width. |
-| type `Ending` | 1272 | 1172 | The steps of a body made of scalar steps, after the steps given, and the value it gives: when its one param and its result are whole numbers held in words (the param the value of the last step given) and every part of it is a scalar step (`scalar part`); else Nothing. No scalar step can stop the program, so every arm of a choice is computed and one value taken (`switch chosen`). |
-| type `Scalars` | 1278 | 1178 | — |
-| type `RoundView` | 1283 | What a round has in view: the regions made in its body from what every round has, by place; its counter; its name, by which it calls itself; its parameters but the counter, which every round has as the first (`round again`). |
-| type `RegionSeen` | 1286 | A region made in view: the kind of its elements, the way of each axis, its tensor and its parts. |
-| `scalar part` | 1290 | 1227 | A part of a body: a row of the table of scalar operations on words, a value passed on, a choice of a whole number or a truth value, a join of the arms of one, the value given; a region made in the round of atoms the same in every round (`same atom`: where a function given to the walk was opened) is in view. |
-| `same atom` | 1323 | 1260 | Whether an atom of a region is the same in every round: a number, or a parameter but the counter. |
-| `round row` | 1334 | 1271 | A row of a round on its regions or its counter: the element of a region read at the counter, a step (its place the one of the region, by its ways; a word, as an element of a whole number kind is, whatever the type of a variable of the signature held it as); a value written at the counter into a region, an output; the counter plus one, the counter of the next round. A region with an axis given whole gives a tensor at a place, no element: none. |
-| `word kind` | 1350 | 1287 | Whether an element kind is a whole number held in a word. |
-| `region place` | 1359 | 1296 | The place of a loop that reads region rs at the place the counter names: on each axis gone along the next index of the space, the whole of it when the region goes along the whole axis, else a part from its first place; on each fixed axis its index; none when an axis is given whole. |
-| `ways placed` | 1362 | 1299 | — |
-| `scalar arg` | 1376 | 1313 | — |
-| `scalar args` | 1387 | 1322 | — |
-| `arg joined` | 1390 | 1325 | — |
-| `arg of` | 1397 | 1332 | — |
-| `arg type` | 1400 | 1335 | — |
-| `stepped` | 1405 | 1340 | Row k on the atoms xs, bound to q: a step, when the row is one of the table of scalar operations and reads its operands as words of 64 bits (`word row`). |
-| `word row` | 1416 | 1351 | Whether row o on operands held as t is the same row at the kind of the steps: every row on whole numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits). |
-| `truth row` | 1430 | 1362 | — |
-| `word held` | 1450 | 1382 | — |
-| `value bound` | 1464 | 1393 | — |
-| `step added` | 1467 | 1396 | — |
-| `params bound` | 1470 | 1399 | — |
-| `param bound` | 1479 | 1408 | A parameter of a join bound to the value an arm gives it. Every value a part binds is a word, so a parameter held as a counted value (an element of the kind a copy for kinds put in place, still counted in the types it copies, 16 R17) is that word, an Int. |
-| `switch chosen` | 1489 | 1418 | A choice of a whole number or a truth value: the steps of every arm, then the value of the first arm whose test holds; the arms end alike (all give the value of the function, or all go on to one join with as many values). |
-| `arms kept` | 1499 | 1428 | The arms of a choice computed, when none of them writes or steps the counter: every arm is computed, so a write in one would be done whichever arm the test takes. |
-| `armed` | 1506 | 1435 | The arm of the default, or of the last case when there is none, and every other case with the number its test reads; Nothing when a test reads no whole number or truth value. |
-| `tested arms` | 1516 | 1445 | — |
-| `arm tested` | 1519 | 1448 | — |
-| `test number` | 1526 | 1455 | — |
-| `truth word` | 1538 | 1467 | — |
-| `arm chosen` | 1545 | 1474 | Case (k, body) before the value chosen so far: its steps after those so far, then each of its values when the value tested is k, else the value so far. |
-| `values chosen` | 1553 | 1482 | — |
-| `value chosen` | 1556 | 1485 | — |
-| `chosen` | 1562 | 1491 | a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of the table every generator writes (ASSUMPTIONS A160). |
+| `joined loops` | 39 | — | Two loops in a row over one space are one loop when every read or write, in either of them, of a tensor the other writes is at the element the loop is at, and neither takes such a tensor whole as a number; a tensor one of them writes at other places, or at the place a value gives, the other does not touch. A loop that makes a new tensor, writes a tensor where it lies or folds joins by that one rule. Element i of each loop then runs in the order the loops are written, which is the result of the loops one after the other. The steps of the loop joined are those of each loop in order, a read of an element written before taken from the step that wrote it; its outputs are the writes into tensors that were there and those the code after the run reads (the last one when it reads none: the loop still stops on tensors of other axes); one output is the value, several a tuple whose parts take the places of the outputs. Two tensors that may be one block, where the rule asks them apart, are asked so once before the loop joined (`Apart`, 06 Joining): when they are one, the loops run one after the other as written (`apart chosen`). A block the body made is apart from every other at build time (16 R13), and asks nothing. |
+| `runs joined` | 42 | A function with the runs of its body joined. | 1.1.68.175 |
+| `blocks made` | 49 | 49 | The tensors a body makes anew, each a block no other tensor of the body can be: a tensor made, what a loop gives (a new tensor, or a block renewed, which the tensor it renews no longer names), at its place or at a part of its tuple of outputs. |
+| `block made here` | 52 | 52 | — |
+| `sizes carried` | 70 | 69 | The sizes of a tensor are a fact of it that no write changes, so what the body learns of them holds in the rest of it: after a loop, every tensor the loop made, read or wrote at the element has the sizes of its space; after a check that a tensor has some sizes, it has them. A `Shape` that reads the size of an axis of a tensor whose sizes are known is that atom, and a check that it has the sizes it is known to have is gone. What is learned first stays. |
+| `sizes told` | 75 | Statement b, the sizes known already put in it, and what it tells the rest. `known`: the atom each `Shape` that is gone gave, which every statement after it reads in its place. | 1.1.68.175 |
+| `pair learned` | 93 | 87 | The sizes of a tensor learned, unless the body knew them already. |
+| `axis learned` | 97 | 93 | What the body knows of the size of axis j of tensor g; nothing when no loop and no check said it. |
+| `sizes of` | 103 | What the body knows of the sizes of tensor g, none when it knows nothing of it. |  |
+| `size of number` | 108 | — |  |
+| `sizes held` | 113 | 105 | Whether the body knows that a tensor has as many axes as a check asks, each of the size asked of it. |
+| `size answered` | 118 | 110 | A size asked is the one known; one not asked is answered. |
+| `sizes learned` | 123 | 115 | The sizes of tensor g learned axis by axis, but those the body knew already; what no check asks and no loop proves stays not known. |
+| `first size` | 129 | 121 | Of two that may be known of one axis, the one known first. |
+| `lanes sized` | 134 | 126 | A value of n lanes has the space [n] (ASSUMPTIONS A186), unless the body knew its sizes. |
+| `sized by space` | 142 | 134 | The tensors whose sizes a loop proves once it has run, each with them: the one new tensor it makes, each tensor a step reads, each tensor an output writes, at the element or at axes of the space. |
+| `step sized` | 151 | 143 | The tensor a step reads, with the sizes the loop proves of it. |
+| `out sized` | 156 | 148 | The tensor an output writes where it lies (`Into`), with the sizes the loop proves of it. |
+| `placed sizes` | 164 | 156 | The sizes a tensor has when a loop reads or writes it at a place: at the element, those of the space; at axes ks of the space, its axis j has the size of axis ks_j of the space, as the layout steps through it (`horner words`); at a value, none. |
+| `space sized` | 173 | 165 | The size of the index of the space each axis is the whole of, when every axis is one. |
+| `size of place` | 176 | 168 | — |
+| `whole filled` | 1233 | 204 | Whether the one output of a loop is the whole of tensor t, of kind el, at the axes of its space in their order and made apart from nothing, no step reads t, and its space is the counts of the axes region r goes along: the walk of a map writes the new tensor its caller made for it, and once the walk is opened at its call and made a loop, the two are in one body. |
+| `step reads` | 1238 | 209 | — |
+| `region counts` | 1244 | 215 | The counts of the axes the region made at place r goes along, in their order. |
+| `made of space` | 181 | 221 | A loop whose value is one new tensor of the axes of its space: at the element, or at every axis whole in order. |
+| `size given` | 186 | 226 | An atom, or the size known that the place it names gave. |
+| `Walked` | 197 | What the walk holds of the code it has passed, which it goes through from its end: the next site no place or label is under (a run that asks its tensors apart takes three, for the places and labels of its two arms and its tests), and the places that code reads. A place is bound once, so what is read of it in the code passed is what is read of it after it is bound, and no run reads the code after it again to know. | 1.1.68.175 |
+| `walked reads` | 199 | What is passed, with the places some atoms read. | 1.1.68.175 |
+| `joined walk` | 203 | 233 | The body with its runs joined, and the next site no place or label of it is under; a run that asks its tensors apart takes three sites. |
+| `case joined` | 218 | 251 | One case of a choice with its runs joined, the sites threaded. |
+| `RunSoFar` | 230 | A run of loops as it grows: its loops, the last first, and the first of them, whose space and order it has. What the next loop is asked is held as sets, each a union over the loops so far: the tensors the run writes at the element, those it writes elsewhere or folds, those it touches elsewhere than at the element or takes whole, and those it names at all; and of the tensors that may be one block with another (those the body did not make), those written where they lie and those read, each with its place. Then the values the run makes and every place its loops name; the shapes asked before it; the statements left until after it, the last first, with the places they make, those they read and those they count; and the pairs of tensors it asks apart. A loop that joins costs what it names itself, however long the run is. | 1.1.68.175 |
+| `run started` | 232 | A run with no loop yet, of the space and order of its first. | 1.1.68.175 |
+| `run grown` | 236 | The run with one loop more, bound at its place. | 1.1.68.175 |
+| `line left` | 243 | The run with a statement left until after it. | 1.1.68.175 |
+| `atom places` | 247 | The places among atoms. | 1.1.68.175 |
+| `atom place` | 250 | The place an atom is; none for a number. | 1.1.68.175 |
+| `run gathered` | 260 | 260 | The loops of a run, the shapes asked between them and the statements left until after them: a `Shape` of a tensor the run does not make, before a loop that joins the run, is asked before the run (a shape does not change while loops run, and a check that stops the run stops it before the loops instead of after them); a statement that cannot act, or a count, is left until after the run when the loop past it joins (`left past`). The pairs of tensors the run asks apart gathered too. |
+| `pair to ask` | 267 | A pair of tensors to ask apart, once. | 1.1.68.175 |
+| `lines passed` | 272 | The run past the statements at the head of b before the next loop: a shape asked of a tensor neither the run nor a statement left makes, and the statements the run can leave until after it; and what follows them. | 1.1.68.175 |
+| `can wait` | 280 | 278 | A statement the loops of a run can leave until after them: one that cannot act, or a count, which only moves when a holder lets go. |
+| `left past` | 289 | Whether a loop joins past the statements the run leaves until after it: it reads nothing they make; they read nothing it writes in place; and a count among them is of a value the run makes, or of one no loop of the run reads or writes (moved later, it cannot change how a loop holds its value). | 1.1.68.175 |
+| `places to count` | 293 | The value a count is of. | 1.1.68.175 |
+| `written in place` | 300 | 301 | The tensors a loop writes where they lie, or whose block it renews. |
+| `out in place` | 303 | 304 | — |
+| `first of run` | 309 | 316 | — |
+| `run joined` | 312 | 319 | — |
+| `line made` | 327 | The right side of a statement held apart. | 1.1.68.175 |
+| `line loop` | 330 | The loop of a line of a run. | 1.1.68.175 |
+| `asked around` | 333 | 329 | The shapes a run asks, put before its code. |
+| `apart chosen` | 341 | 337 | A run whose tensors may be one block where the rule asks them apart (06 Joining; FR-COMP-031 point 16): each pair asked once before the loop (`Apart`); when every pair is apart the loop joined, else the loops one after the other as written; both go on to the code after, a join whose parameters are the places of the run it reads; each arm has places of its own under a site. |
+| `run renamed` | 358 | 353 | One loop of a run with its place, and every place of the run it reads, under a site. |
+| `atom of run` | 361 | 356 | — |
+| `joined param` | 366 | 361 | — |
+| `loop let` | 369 | 364 | — |
+| `apart asked` | 374 | 369 | One pair asked apart at a place of its own: when they are, the code inside, else the loops as written. |
+| `shape let` | 379 | 374 | — |
+| `joins run` | 389 | 384 | Whether a loop can join the run before it, and the pairs of tensors it then asks apart: of the same space; it reads at the element only what the run writes at the element, and nothing the run writes elsewhere or folds; what it writes the run touches only at the element. A tensor that may be the block of one written where it lies (`may be one`) is a pair asked apart before the loop: the loop reading such a tensor of one the run writes so, the run reading such a tensor of one the loop writes so but at the element. A block the body made asks nothing (16 R13). |
+| `none among` | 396 | Whether none of some places is in a set. | 1.1.68.175 |
+| `pairs unsure` | 401 | The tensors that may be one block, a write of the run with a read of the loop and a read of the run with a write of the loop; two places at the element are right though they are one, for every step runs before any write. | 1.1.68.175 |
+| `names beside` | 409 | The tensors a loop names elsewhere than at the element it is at, or takes whole as a number: an operand of a step, the value of a place, or the value an output writes. | 1.1.68.175 |
+| `names touched` | 412 | Every tensor a loop reads, writes or takes whole. | 1.1.68.175 |
+| `places touched` | 416 | Every place a loop reads or writes a tensor at. | 1.1.68.175 |
+| `tensor touched` | 419 | The tensor of a read or a write. | 1.1.68.175 |
+| `place touched` | 422 | Where a read or a write is. | 1.1.68.175 |
+| `names taken` | 425 | The places a loop takes whole, as numbers. | 1.1.68.175 |
+| `step taken` | 428 | What a step takes whole. | 1.1.68.175 |
+| `out taken` | 434 | What an output takes whole. | 1.1.68.175 |
+| `into taken` | 437 | What the place of a write takes whole. | 1.1.68.175 |
+| `in place writes` | 443 | 401 | The tensors a loop writes where they lie, with the kind of their elements and the place written. |
+| `in place write` | 446 | 404 | — |
+| `tensor reads` | 452 | 410 | The tensors a loop reads, with the kind of their elements and the place read. |
+| `step tensor read` | 455 | 413 | — |
+| `Touch` | 464 | A tensor a run writes where it lies, or reads: the kind of its elements, and whether that is at the element the loop is at. However often the loops of a run read one tensor, it is asked about once. | 1.1.68.175 |
+| `touches told` | 468 | The tensors met with those of some writes or reads, but for the blocks the body made anew (`blocks made`), which are apart from every other. | 1.1.68.175 |
+| `touch of` | 471 | A write or a read as what the run asks of it. | 1.1.68.175 |
+| `may be one` | 478 | Whether a tensor written where it lies and a tensor read, neither of them a block the body made anew (`blocks made`), may be one block and are not known to be: they are not one tensor (the rules of one place hold for it), and their elements are of one kind. Two parameters, or a parameter and a part of a value, may be one block (a tensor given twice, FR-COMP-031 point 16). | 1.1.68.175 |
+| `totals at` | 482 | 434 | The place of a loop that folds: its value, or the tuple of its values, is there only when it ends. |
+| `out folds` | 487 | 439 | An output that folds: the value of its loop is there only when it ends. |
+| `written here` | 494 | 449 | The tensors a loop writes at the element it is at: a new tensor at its place, a block renewed, a tensor written at the element. |
+| `out here` | 497 | 452 | — |
+| `into here` | 505 | 460 | The tensor an output writes at the element the loop is at, where it lies. |
+| `fresh away` | 512 | 467 | A new tensor a loop writes in another order of its axes than the space's (the value of a left side with letters, FR-COMP-010 point 2): written away from the element, so no loop that reads it joins. |
+| `fresh place away` | 515 | 470 | — |
+| `written away` | 521 | 476 | The tensors a loop writes at other places than the element it is at, or at the place a value gives. |
+| `out away` | 524 | 479 | — |
+| type `Joining` | 532 | 539 | The steps of the loop joined so far, the value each place the run made has at an element, and the outputs in their order, each with its place and type, and where those of a place are; and the places of the writes that became the value of an output (`output joined`). |
+| `run made` | 537 | 544 | `first`, `lead`: the place and the loop of the first of the run, whose space and order the loop joined takes; `read`: the places the code after reads. A step that names a step past those before it cannot be renumbered: the run is an internal error of stage 8 at its places, said by the verifier of M (`Unlowered`). |
+| `run lost` | 550 | 557 | — |
+| `loop bound` | 557 | 564 | The loop joined, bound to its value: the value of the one output that gives one, or the tuple of the outputs that give one, each output bound to its part. A write gives none (`out lasts`, M): its place, when the code after reads it, is bound to unit. With no output that gives a value the loop is bound at the place of its first write, whose value, unit, is the value of the loop. |
+| `writes bound` | 567 | 574 | The places of writes the code after reads, each bound to unit. |
+| `units bound` | 570 | — | 1.1.68.164 |
+| `first of out` | 573 | 577 | — |
+| `third of out` | 576 | 580 | — |
+| `part bound` | 580 | 584 | Output j of the loop joined, at its place, a part of the tuple of them. |
+| type `Stepped` | 585 | 548 | The steps of one loop as they join: the value of each in the loop joined, the steps joined so far, and what could not be renumbered. |
+| `loop joined` | 589 | 593 | One loop of the run joined: each of its steps renumbered after those before, a read of what the run made taken from the step that made it; its output kept with its place. |
+| `output joined` | 601 | One output more. A write at the element of a tensor the run makes there gives that element its last value: it is the value of the output that makes the tensor, so the element is written once. Any other output is one of the loop joined. | 1.1.68.164 |
+| `outputs at` | 607 | The outputs so far at place g, by their order. | 1.1.68.175 |
+| `output given last` | 611 | Output i with x for its value. | 1.1.68.175 |
+| `out kept` | 616 | 602 | — |
+| `outs lost` | 621 | 607 | — |
+| `step joined` | 627 | 613 | The value of each step of the loop in the loop joined, and the steps joined so far. |
+| `step pushed` | 636 | 622 | — |
+| `step renumbered` | 641 | 627 | — |
+| `read renumbered` | 647 | 633 | — |
+| `op renumbered` | 652 | 638 | — |
+| `cut renumbered` | 657 | 643 | — |
+| `place renumbered` | 662 | 648 | — |
+| `value renumbered` | 668 | 654 | — |
+| `args renumbered` | 673 | 659 | — |
+| `args added` | 676 | 662 | — |
+| `arg renumbered` | 683 | 669 | The value step k of a loop has in the loop joined, when the loop has a step k. |
+| `out renumbered` | 691 | 677 | — |
+| `made value` | 698 | 684 | A tensor written at every element, new or where it lies: the loops after read its element as the value last written there. |
+| `once loops` | 712 | — | At an element every step runs before any output writes, and a step is a function of its operands: a step that reads the tensor a step before it reads, at the same place, or applies the same row or the same cut to the same operands, has the value of that step. It is not made again, and what reads it reads the step before (a sum of one element read n times reads it once). The steps keep their order; each names only steps before it, so a step of a loop the verifier of M takes is always renumbered, and a loop that is not keeps its steps as they are. |
+| `once body` | 715 | 701 | — |
+| type `Valued` | 722 | 670 | The value each step has in the loop made once, the steps kept, and each step kept with its value, found by its key. |
+| `loop once` | 724 | 710 | — |
+| `out listed` | 731 | 717 | — |
+| `step valued` | 736 | 722 | A step renumbered: the value of a step kept before it that is the same, else a step kept. |
+| `step known` | 743 | 729 | — |
+| `step kept` | 748 | 734 | — |
+| `step key` | 755 | The number a step of a loop is found by: all it is made of but the operation, which is one of a few. | The number a step is found by, made of all that two steps must have the same but the row of the table of scalar operations, which is one of a few: what it reads, at what place, at what kind. |
+| `loop place key` | 761 | The number of the place a step of a loop reads at. | 1.1.68.175 |
+| `axis key` | 767 | The number of one axis of such a place. | 1.1.68.175 |
+| `arg key` | 773 | 753 | — |
+| `laned fn` | 789 | 772 | A loop over one axis of a size the build knows, 1 to 64 elements, whose steps are of kinds of whole numbers and whose outputs are new tensors of steps, is the same steps on lanes (FR-COMP-034 points 10 and 11: the element-wise operators of group code): a read at the element is the lanes of row 0 of its tensor, which has the size of the space; a read at the place a value gives is the elements at the places its lanes give; a row of the table of scalar operations and a cut are each on lanes. Each output is the tensor made of its lanes, the value of the loop that tensor or the tuple of them; the identities read the lanes in place of a tensor read back as lanes, and drop a tensor nothing reads. Any other loop stays as it is. The loops of an operation are group code (FR-COMP-034 point 11), laned; those of any other function stay loops, whose outputs may take the block of a tensor read for the last time. |
+| `laned body` | 794 | 777 | — |
+| `loop lanes` | 803 | 786 | The steps of a loop as operations on lanes, each its place, type and right side, and each output by its kind and the step it takes, when the loop goes so. |
+| `lanes outs` | 810 | 793 | The outputs of a loop on lanes: new tensors at the element, each of a kind of whole number and the value of a step. |
+| `lane out` | 813 | 796 | — |
+| `step on lanes` | 821 | 804 | A step of a kind of whole number that reads at the element, at the place a value gives, or is a row or a cut. |
+| `wide statement` | 832 | 815 | Step j of the loop at q as an operation on n lanes, at its own place; a read at the place a value gives is bounded by the count of the elements of its tensor, as in the loop. |
+| `lane arg` | 841 | 824 | What a step reads: the lanes of a step before it, or a number of the function, the same in every lane. |
+| `lanes bound` | 848 | 830 | The steps on lanes, then each output the tensor made of its lanes after them, and the value of the loop: that tensor, or the tuple of them. |
+| `loop values read` | 858 | A body where each value read of the loop at q is the atom of its place: a loop that gives several is read by its values alone (`InLoop`). | 1.1.68.176 |
+| `loop value` | 864 | Value j of a loop; one it does not give is a fault of this stage, said where it is read. | 1.1.68.176 |
+| `lanes block` | 869 | 838 | — |
+| `step let` | 872 | 841 | — |
+| `guarded program` | 885 | 854 | A write at the elements of a tensor (`a_i = e`) gives each element the value the right side had before any was written, so it is made apart, then copied, when the loop reads, at a place other than the one written, the tensor itself (always: the same variable is known by identity) or another tensor, which may be its block: then the run compares their addresses once before the loop. The holders pass takes that test away where the tensor written has one holder (`known owners`: no other variable can hold its block). A write at the place a value gives writes in the order of the elements, which its reads see (point 14): nothing is made apart. The innermost axis is the one most reads and writes step by one along (the last axis of each tensor); a loop that writes by a value, or folds Reals, keeps the order of the elements. |
+| `guarded body` | 888 | 857 | — |
+| `loop guarded` | 893 | 862 | — |
+| `space axes` | 896 | 865 | — |
+| `out guarded` | 899 | 868 | — |
+| `place guards` | 906 | 875 | The tensors a write at a place must be made apart from: every tensor the loop reads at another place. A write by a value is made apart from none. |
+| `read guard` | 912 | 881 | — |
+| `one place` | 920 | 889 | Two places of a loop of n axes that name one element: equal, or both the element the loop is at. |
+| `at element of` | 923 | 892 | — |
+| `loop ordered` | 931 | 905 | The axes in the order the loop goes over them: the one most reads and writes step by one along is the innermost, the others in their order; a tie keeps the last. |
+| `most along` | 940 | 914 | — |
+| `times along` | 945 | 919 | — |
+| `keeps order` | 951 | 925 | A loop whose order is that of its meaning: it writes by a value (point 14), or folds Reals over two or more indices, whose order is the order of the sum; one index folded keeps its own order wherever it stands (16 R10). |
+| `order kept` | 954 | 928 | Whether an output keeps the order of its loop (`keeps order`). |
+| `step along` | 961 | 935 | The axis a read steps by one along: the last it takes; at the element, the last of the space. |
+| `place along` | 967 | 941 | — |
+| `last index` | 974 | 948 | The index of the space the place on the last axis of a tensor steps along; none when it is fixed. |
+| `out along` | 981 | 955 | An output written at the element steps by one along the last axis of the space. |
+| `round as loop` | 1001 | 978 | — |
+| `unmet kept` | 1012 | — | The program with the round that f, a loop made of a copy for forms, goes on in when its tests do not hold: the function the copy was made from, under a name of its own, its calls of itself calls of that name. Made once for all its copies. |
+| `unmet put` | 1016 | — | The program with function g as it was under that name, when it has none yet. |
+| type `RoundShape` | 1025 | The start of a round: the statements before its stop (regions made, counts of places, function values), the regions made, the counter, the region whose places stop it, the place of the test, the place of that count, how the row of the test takes its operands (as a test of the loop takes its own), the value the last round gives, the other rounds. |
+| `round shape` | 1027 | 1007 | — |
+| `shape walked` | 1030 | 1010 | — |
+| `ends of round` | 1043 | 1023 | The two ends of the test of a round: the value of the last round, and the other rounds. |
+| `counter param` | 1049 | 1029 | Whether n is a parameter of f that holds an `Int`. |
+| `round made` | 1054 | 1034 | The body of a round made a loop, when the other rounds are scalar steps on the elements read at the counter, end with the round called again, and write at least once. |
+| `words given` | 1067 | — | The words f takes, by place, but its counter: each round has them as the first (`round again`), so a step of the loop reads them as they are. The value a function given to a map takes from around it is one of these. |
+| `round again` | 1072 | 1047 | The atoms of a call of the round itself: the counter plus one for the counter, every other parameter as it is. |
+| `param again` | 1075 | 1050 | — |
+| `loop of round` | 1082 | 1057 | The loop of a round, and each pair of counts the run must find equal: the space is the counts of the axes gone along of the region that stops it; each region read or written has as many. |
+| `region used` | 1093 | 1068 | — |
+| `counts asked` | 1099 | 1074 | The pairs of counts of region u and of the space that are not one atom. |
+| `out of round` | 1104 | 1079 | A write of a round: into the tensor of its region at the place of the region, made apart from the tensors the loop reads at other places. |
+| `loop body` | 1116 | 1090 | The body of a round made a loop: the statements before its stop but the count of its places, and the regions the rounds made of what every round has, then each test the build does not know (the counter at 0, each pair of counts equal), the loop and the value of the last round when they hold, else the call of the round as it was, by its name of its own: sent to the function the copy was made from, the call gives the same regions in view, so it would go back to the copy, and the loop would call itself for ever. |
+| `test asked` | 1129 | 1103 | One test of a round made a loop, at a place of its own: when a equals b the code inside runs, else the round as it was. |
+| `let placed at` | 1132 | 1106 | — |
+| `let put back` | 1135 | 1109 | — |
+| `forms sent back` | 1145 | 1119 | A copy made for forms whose round is still a round when the copies are all made: its body becomes the regions made again and the call of the function it was made from, so no region is made each round. The regions made again are those the body makes of its parameters alone, wherever it makes them (a copy made after for the kinds of its elements may make them in an arm). The function called is the one the copy was made from with its kinds kept (`forms removed`): no copy for kinds is made after this pass, so a copy for kinds whose function of the same kinds is not in the program stays as it is. |
+| `form sent back` | 1148 | 1122 | — |
+| `region of params` | 1159 | 1142 | A region a body makes of parameters alone. |
+| `atom given` | 1164 | 1147 | — |
+| `self called` | 1170 | 1162 | — |
+| `fresh loops` | 1180 | — | A loop whose one output is the whole of a tensor made for it in the same body, which nothing reads before, makes that tensor itself: it gives it (`Fresh`) at the place of the tensor, and the tensor is not made. So it joins the loops beside it as a loop that makes its tensor. |
+| `LoopsView` | 1184 | What the walk asks of the whole function: every place it reads, and the value each place is bound to. | 1.1.68.175 |
+| `fresh body` | 1188 | 1176 | — |
+| `fresh walk` | 1191 | The body with the zeros a loop writes whole made by it, and the places of those zeros. | 1.1.68.175 |
+| `fresh past` | 1204 | The same past a statement, which ends the zeros it reads. | 1.1.68.175 |
+| `made to fill` | 1210 | Whether a tensor is made to be written: of zeros, or along a region, which leaves its elements unwritten. | 1.1.68.175 |
+| `news unread` | 1217 | The new tensors a right side does not read. | 1.1.68.175 |
+| `filled whole` | 1221 | The new tensor the one output of a loop is the whole of, with its type. | 1.1.68.175 |
+| `writes made` | 1251 | 1193 | Whether the one output of loop lp writes z at every axis of its space from 0, its space the sizes xs, no step reads z, and a step reads a tensor of the sizes of the space. |
+| `out made new` | 1256 | 1198 | — |
+| `whole kind` | 1262 | 1204 | The kind every scalar step of a body is written at: a whole number of 64 bits. An `Int` is one outside a loop too (FR-COMP-031 point 3: the same rows, the same wrapping, `/` and `%` by 0 give 0), and a truth value is 0 or 1, which `and`, `or`, `xor` and an order give alike at this width. |
+| type `Ending` | 1267 | 1172 | The steps of a body made of scalar steps, after the steps given, and the value it gives: when its one param and its result are whole numbers held in words (the param the value of the last step given) and every part of it is a scalar step (`scalar part`); else Nothing. No scalar step can stop the program, so every arm of a choice is computed and one value taken (`switch chosen`). |
+| type `Scalars` | 1273 | 1178 | — |
+| type `RoundView` | 1278 | What a round has in view: the regions made in its body from what every round has, by place; its counter; its name, by which it calls itself; its parameters but the counter, which every round has as the first (`round again`). |
+| type `RegionSeen` | 1281 | A region made in view: the kind of its elements, the way of each axis, its tensor and its parts. |
+| `scalar part` | 1285 | 1227 | A part of a body: a row of the table of scalar operations on words, a value passed on, a choice of a whole number or a truth value, a join of the arms of one, the value given; a region made in the round of atoms the same in every round (`same atom`: where a function given to the walk was opened) is in view. |
+| `same atom` | 1318 | 1260 | Whether an atom of a region is the same in every round: a number, or a parameter but the counter. |
+| `round row` | 1329 | 1271 | A row of a round on its regions or its counter: the element of a region read at the counter, a step (its place the one of the region, by its ways; a word, as an element of a whole number kind is, whatever the type of a variable of the signature held it as); a value written at the counter into a region, an output; the counter plus one, the counter of the next round. A region with an axis given whole gives a tensor at a place, no element: none. |
+| `word kind` | 1345 | 1287 | Whether an element kind is a whole number held in a word. |
+| `region place` | 1354 | 1296 | The place of a loop that reads region rs at the place the counter names: on each axis gone along the next index of the space, the whole of it when the region goes along the whole axis, else a part from its first place; on each fixed axis its index; none when an axis is given whole. |
+| `ways placed` | 1357 | 1299 | — |
+| `scalar arg` | 1371 | 1313 | — |
+| `scalar args` | 1382 | 1322 | — |
+| `arg joined` | 1385 | 1325 | — |
+| `arg of` | 1392 | 1332 | — |
+| `arg type` | 1395 | 1335 | — |
+| `stepped` | 1400 | 1340 | Row k on the atoms xs, bound to q: a step, when the row is one of the table of scalar operations and reads its operands as words of 64 bits (`word row`). |
+| `word row` | 1411 | 1351 | Whether row o on operands held as t is the same row at the kind of the steps: every row on whole numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits). |
+| `truth row` | 1425 | 1362 | — |
+| `word held` | 1445 | 1382 | — |
+| `value bound` | 1459 | 1393 | — |
+| `step added` | 1462 | 1396 | — |
+| `params bound` | 1465 | 1399 | — |
+| `param bound` | 1474 | 1408 | A parameter of a join bound to the value an arm gives it. Every value a part binds is a word, so a parameter held as a counted value (an element of the kind a copy for kinds put in place, still counted in the types it copies, 16 R17) is that word, an Int. |
+| `switch chosen` | 1484 | 1418 | A choice of a whole number or a truth value: the steps of every arm, then the value of the first arm whose test holds; the arms end alike (all give the value of the function, or all go on to one join with as many values). |
+| `arms kept` | 1494 | 1428 | The arms of a choice computed, when none of them writes or steps the counter: every arm is computed, so a write in one would be done whichever arm the test takes. |
+| `armed` | 1501 | 1435 | The arm of the default, or of the last case when there is none, and every other case with the number its test reads; Nothing when a test reads no whole number or truth value. |
+| `tested arms` | 1511 | 1445 | — |
+| `arm tested` | 1514 | 1448 | — |
+| `test number` | 1521 | 1455 | — |
+| `truth word` | 1533 | 1467 | — |
+| `arm chosen` | 1540 | 1474 | Case (k, body) before the value chosen so far: its steps after those so far, then each of its values when the value tested is k, else the value so far. |
+| `values chosen` | 1548 | 1482 | — |
+| `value chosen` | 1551 | 1485 | — |
+| `chosen` | 1557 | 1491 | a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of the table every generator writes (ASSUMPTIONS A160). |
 
 ## Why a round its count bounds asks its conditions once, before it (16 R19)
 
@@ -1565,13 +1793,13 @@ Why not a rule that removes the region and its counts: it would be a rule of hol
 
 **Why the entry asks whether two tensors are apart (16 R12, R6; FINDINGS E429).** A loop that writes a tensor in place while it reads another at places a value gives asks whether the two are one block, and makes its value first when they are. When every self call gives both back the same, the answer is the same each round: a round that asks again pays, each time, for what the entry knows (FR-COMP-047 point 14). So the entry asks once and calls the copy of the round with no guard (`ApartOf`), or the round as it is. Not chosen: the answer carried by the round as a value (a test each round, and the code that makes the value first stays in the loop); a copy also for the pairs that are one block (that program makes its value first in any case, so the copy would gain nothing).
 
-**Group code is laned before calls are opened.** Only the loops of an operation are laned (A186: group code; the loops of other functions may take the block of a tensor read for the last time), and calls were opened first: an operation opened into a function that is none (`ctr block` into the loop of AES rows) brought its loops into a function whose loops are not laned, so `z_i + n` stayed a loop over a tensor made of lanes. Opening a call must not change the code its body gets (FR-COMP-047 point 14: the cost of a round does not depend on the way of writing), so the loops are made, joined and laned before calls are opened (`group code laned`) and again after, for the maps the opened calls and the copies bring. Not chosen: laning the loops of every function (A186 keeps them loops); a mark on each loop of where it came from (a field the line before opening already answers); never opening an operation (a call each round where the body is small).
+**Group code is laned before calls are opened.** Only the loops of an operation are laned (A186: group code; the loops of other functions may take the block of a tensor read for the last time), and calls were opened first: an operation opened into a function that is none (`ctr block` into the loop of AES rows) brought its loops into a function whose loops are not laned, so `z_i + n` stayed a loop over a tensor made of lanes. Opening a call must not change the code its body gets (FR-COMP-047 point 14: the cost of a round does not depend on the way of writing), so the loops are made, joined and laned before calls are opened (`group code laned`) and again after, for the maps the opened calls and the copies bring. A function with no loop is left as it is: these passes read loops alone, and its identities were applied before (`simplified program` once at the start, `open all` to each function it walks; FINDINGS E792). Not chosen: laning the loops of every function (A186 keeps them loops); a mark on each loop of where it came from (a field the line before opening already answers); never opening an operation (a call each round where the body is small).
 
 **Lanes are read back only from a tensor nothing changes (FINDINGS E507).** The identity that reads the lanes a group was made of in place of the read of its tensor (`lanes made`) did not see a write between them: `g = group pick a [...]; g_(0) = 99; g_i + b_i` gave the lanes of the pick in an operation whose loop was laned (commit 28 on). A tensor is a value others may write through (FR-COMP-011 point 3), and a write, a call, a loop that renews it or a copy kept elsewhere may give it other elements on any path to the read, a join's code included. So each function's walk knows the variables some statement may change or share (`changed places`: each named otherwise than to read elements, lanes or the shape, or to count), and the identity holds only for a tensor none of them names; the round's handing uses the same test (`changed besides round`). Not chosen: forgetting the tensor at a write on the path (a join's code is walked apart from what jumps to it, and a call or a copy changes it too); no identity (a tensor made and read back each time a group crosses a call of an operation).
 
 ## A loop over a group made one operation on lanes (ASSUMPTIONS A186; FINDINGS E501)
 
-**Why.** An element-wise expression whose space is the lanes of one group, `x_i = (r_i xor b_i) rotl 7`, is a loop of M over a few elements. `laned program` (middle/opt/loops) makes it one value of type `Lanes`: each step of the loop an operation on lanes (`wide statement`: a read of a tensor at the element `LanesRead`, a read by a value `LanesLooked` with its count, a row of the table `LanesEach`, a word given to every lane), the output the lanes of its last step, a tensor made of them only where the value leaves (`MadeLanes`). It runs after `once` and before the second simplification, so the identities then see the lanes read back from a tensor just made of lanes and use the lanes (`lanes made`, middle/opt/identities): no tensor between two operations on lanes. A loop longer than 64 elements, or of an element that is not a whole number, stays a loop. Not chosen: the lanes made in the lowering for each expression (the lowering would need to know which loops fuse, which the optimiser decides); a new pass of its own after the fusion of loops (the fused loop over a page is not a group, and laning it first would hide the lanes from the identities).
+**Why.** An element-wise expression whose space is the lanes of one group, `x_i = (r_i xor b_i) rotl 7`, is a loop of M over a few elements. `laned fn` (middle/opt/loops) makes it one value of type `Lanes`: each step of the loop an operation on lanes (`wide statement`: a read of a tensor at the element `LanesRead`, a read by a value `LanesLooked` with its count, a row of the table `LanesEach`, a word given to every lane), the output the lanes of its last step, a tensor made of them only where the value leaves (`MadeLanes`). It runs after `once` and before the second simplification, so the identities then see the lanes read back from a tensor just made of lanes and use the lanes (`lanes made`, middle/opt/identities): no tensor between two operations on lanes. A loop longer than 64 elements, or of an element that is not a whole number, stays a loop. Not chosen: the lanes made in the lowering for each expression (the lowering would need to know which loops fuse, which the optimiser decides); a new pass of its own after the fusion of loops (the fused loop over a page is not a group, and laning it first would hide the lanes from the identities).
 
 
 **Why what a walk holds is a state, not a list asked again (FR-COMP-047 point 11; FINDINGS E715).** Two walks of this stage carry things
@@ -1624,55 +1852,55 @@ A call that keeps its value lends it (FR-COMP-047 point 7; ASSUMPTIONS A203). A 
 | `Alive` | 46 | What is read after a point: the variables read there by their own name, and those with every value they are read from, which they keep alive. |
 | `calls lent` | 54 | The program with each call that keeps a value lending it: first each call of a value its body reads after is named so, which no mode changes; then, loop by loop, callers first, the codes of its functions, one for each set of places it is asked to keep lent. A loop keeps a place lent when every call inside it gives that place a value lent, so the calls inside a code stay in it, and a loop has no more codes than its callers ask for, and one its own calls ask for. (A code for what each call gives, turn after turn, is one for each step a parameter takes from place to place.) |
 | `program of codes` | 62 | The program of the codes a run reaches, once every loop has made its own. |
-| `called numbers` | 68 | The functions a function calls, by their numbers. |
-| `calls made` | 71 | The call a statement makes, with what it gives. |
-| `lend env` | 77 | The loops of the program, its nodes, and what the calls inside each loop do to them. |
-| `lend flow` | 89 | What the body of a function gives the places of its own loop: a value it holds makes the place lost to lending, and one read from a parameter, of the function or of a join, is as that parameter is. |
-| `own places` | 97 | The parameters a function owns when nothing is lent to it. |
-| `turn flow` | 100 | What a place given a value inside its loop, or a parameter of a join, rests on. |
-| `turn given` | 107 | The edge or the seed a value given to a place of the loop makes. |
-| `turn node` | 115 | The node of the place a call inside the loop of function k gives a value, unless the caller keeps that value or the function called only reads it. |
-| `same loop` | 122 | Whether two functions reach each other by calls. |
-| `loop lent` | 128 | The codes of the functions of loop c: as they are, then for each set asked for by the loops before it, whose codes are all made, and by its own calls. |
-| `set made` | 133 | The codes of the functions of a loop for one set. |
-| `set of turns` | 141 | The set the calls of a loop that keep a value ask for: what each of them finds lent. |
-| `turns asked` | 147 | The calls of a function inside its loop that keep a value. |
-| `ask found` | 150 | One such call: the function and the places kept. |
-| `places left` | 156 | The nodes of the places function h owns that a call does not lend it. |
-| `set asked` | 162 | The set a call of function h with places js lent asks for, asked once. |
-| `set told` | 169 | The set a call asked for, when it was asked before. |
-| `ask key` | 174 | The key of a function and the places asked of it. |
-| `set without` | 178 | The greatest set loop c keeps lent when the nodes `left` are not: those these reach are not either. |
-| `row lent` | 190 | The places a set lends of one function. |
-| `lent name given` | 198 | The name of the code of function k with places js lent: the sets of a loop that lend it the same places are told apart by how many came before. |
-| `set within` | 207 | Whether every place a set lends is lent by the other. |
-| `row within` | 210 | Whether a code lends every place another does. |
-| `code made` | 218 | A function a set lends nothing runs as it is. |
-| `code written` | 226 | The code under its name, each call in it named for what it is given; the calls of the loops after this one ask for their sets. |
-| `call asked` | 237 | The set a call of another loop asks for, noted. |
-| `calls mapped` | 245 | A body with the name of each call of a function of the program as `f` says, given what it is given. |
-| `called by` | 253 | The name a call has: inside its loop, that of the set the code is written for, or of the one the calls that keep a value ask for when it lends no less; of another loop, that of the set it asks for. |
-| `name from set` | 260 | The name of a function in a set, or its own when the set lends it nothing. |
-| `places given` | 268 | The places a call gives a value lent to the function it is in, or that its body keeps, where the function called would own it. |
-| `lent by` | 335 | — |
-| `is lent` | 274 | A counted value the function only reads: a parameter of it that is lent, or a value read from one. |
-| `may lend` | 281 | Whether a call may lend at place j of a function: one that keeps it whole needs a holder of it whoever calls, and an operation with variants is one table of codes the run chooses from, all taking their parameters one way. |
-| `AliveEnv` | 287 | ── The values read after a call ── One walk from the end of each path, as that of the holders (middle/opt/counts, `counted body`): a `Jump` is followed by the code of its join. |
-| `alive named` | 289 | — |
-| `alive body` | 292 | — |
-| `alive case` | 310 | — |
-| `first given` | 315 | — |
-| `none alive` | 319 | — |
-| `both alive` | 322 | — |
-| `alive without` | 326 | Before a statement that binds q. |
-| `joined alive` | 329 | — |
-| `atoms alive` | 332 | — |
-| `kept named` | 340 | A call with the places whose value the body keeps past it. |
-| `read around` | 350 | What is read around each place of a call: at the places before it, and at those behind it with what is read after the call. One walk from each end, so a call of n places costs n: to gather the others for each place would cost n for each. |
-| `atom passed` | 357 | What is read before an atom noted, then the atom read. |
-| `is alive` | 362 | A value that is read after the call or at another place of it, itself or through a value read from it; or a part of a value that is itself read there, which then cannot give the part up. |
-| `alive at` | 366 | Whether what is read there keeps a value, or reads the value it is a part of. |
-| `whole alive` | 369 | — |
+| `called numbers` | 69 | The functions a function calls, by their numbers. |
+| `calls made` | 72 | The call a statement makes, with what it gives. |
+| `lend env` | 78 | The loops of the program, its nodes, and what the calls inside each loop do to them. |
+| `lend flow` | 90 | What the body of a function gives the places of its own loop: a value it holds makes the place lost to lending, and one read from a parameter, of the function or of a join, is as that parameter is. |
+| `own places` | 98 | The parameters a function owns when nothing is lent to it. |
+| `turn flow` | 101 | What a place given a value inside its loop, or a parameter of a join, rests on. |
+| `turn given` | 108 | The edge or the seed a value given to a place of the loop makes. |
+| `turn node` | 116 | The node of the place a call inside the loop of function k gives a value, unless the caller keeps that value or the function called only reads it. |
+| `same loop` | 123 | Whether two functions reach each other by calls. |
+| `loop lent` | 129 | The codes of the functions of loop c: as they are, then for each set asked for by the loops before it, whose codes are all made, and by its own calls. |
+| `set made` | 134 | The codes of the functions of a loop for one set. |
+| `set of turns` | 142 | The set the calls of a loop that keep a value ask for: what each of them finds lent. |
+| `turns asked` | 148 | The calls of a function inside its loop that keep a value. |
+| `ask found` | 151 | One such call: the function and the places kept. |
+| `places left` | 157 | The nodes of the places function h owns that a call does not lend it. |
+| `set asked` | 163 | The set a call of function h with places js lent asks for, asked once. |
+| `set told` | 170 | The set a call asked for, when it was asked before. |
+| `ask key` | 175 | The key of a function and the places asked of it. |
+| `set without` | 179 | The greatest set loop c keeps lent when the nodes `left` are not: those these reach are not either. |
+| `row lent` | 191 | The places a set lends of one function. |
+| `lent name given` | 199 | The name of the code of function k with places js lent: the sets of a loop that lend it the same places are told apart by how many came before. |
+| `set within` | 208 | Whether every place a set lends is lent by the other. |
+| `row within` | 211 | Whether a code lends every place another does. |
+| `code made` | 219 | A function a set lends nothing runs as it is. |
+| `code written` | 227 | The code under its name, each call in it named for what it is given; the calls of the loops after this one ask for their sets. |
+| `call asked` | 238 | The set a call of another loop asks for, noted. |
+| `calls mapped` | 246 | A body with the name of each call of a function of the program as `f` says, given what it is given. |
+| `called by` | 254 | The name a call has: inside its loop, that of the set the code is written for, or of the one the calls that keep a value ask for when it lends no less; of another loop, that of the set it asks for. |
+| `name from set` | 261 | The name of a function in a set, or its own when the set lends it nothing. |
+| `places given` | 269 | The places a call gives a value lent to the function it is in, or that its body keeps, where the function called would own it. |
+| `lent by` | 336 | — |
+| `is lent` | 275 | A counted value the function only reads: a parameter of it that is lent, or a value read from one. |
+| `may lend` | 282 | Whether a call may lend at place j of a function: one that keeps it whole needs a holder of it whoever calls, and an operation with variants is one table of codes the run chooses from, all taking their parameters one way. |
+| `AliveEnv` | 288 | ── The values read after a call ── One walk from the end of each path, as that of the holders (middle/opt/counts, `counted body`): a `Jump` is followed by the code of its join. |
+| `alive named` | 290 | — |
+| `alive body` | 293 | — |
+| `alive case` | 311 | — |
+| `first given` | 316 | — |
+| `none alive` | 320 | — |
+| `both alive` | 323 | — |
+| `alive without` | 327 | Before a statement that binds q. |
+| `joined alive` | 330 | — |
+| `atoms alive` | 333 | — |
+| `kept named` | 341 | A call with the places whose value the body keeps past it. |
+| `read around` | 351 | What is read around each place of a call: at the places before it, and at those behind it with what is read after the call. One walk from each end, so a call of n places costs n: to gather the others for each place would cost n for each. |
+| `atom passed` | 358 | What is read before an atom noted, then the atom read. |
+| `is alive` | 363 | A value that is read after the call or at another place of it, itself or through a value read from it; or a part of a value that is itself read there, which then cannot give the part up. |
+| `alive at` | 367 | Whether what is read there keeps a value, or reads the value it is a part of. |
+| `whole alive` | 370 | — |
 
 ## Why a call that keeps its value lends it (FR-COMP-047 point 7; ASSUMPTIONS A203; FINDINGS E643)
 
@@ -1689,3 +1917,119 @@ A code with a parameter lent does the work of the owned one less the counts: the
 **Why what is given up, taken or carried stands by its number (FR-COMP-047 points 1 and 6; FINDINGS E715, E719).** Five questions of stage 8 were asked by walking a list for each item of another: which of the places given a holder is a part of the value let go (`unpacked`), which parts of a value a run outlives (`parts outliving`), which way of a join tests a constructor (`way tested`), which group of lanes a parameter of a round carries (`carried by`) and which form a copy fixes for a parameter (`form params`). Each cost the product of the two. The number is there in every one of them: the block a part is of, the place of a part in its block, the constructor a way tests, the place of a parameter. So each is a table made once by one walk, and the question is one search. A set that is kept in order and searched by halves was not chosen, because the maps of `common/map` are that already.
 
 **Why the joins whose code reads a tensor are found by one walk (`codes reading`; FINDINGS E719).** A tensor carried as lanes is laid again before a join whose code reads it. The question was put to the code of each join apart, so joins one inside the other read the innermost code once for each join around it. The walk now answers for a body and for every join in it at once.
+
+## `lib/middle/opt/walks.ridgun` (570 lines)
+
+`open all` (16 §2, R7): calls opened, the identities applied, copies made for known functions and for the forms of regions, and counted rounds made loops, until nothing changes. The graph of calls is worked by its groups: the functions that can reach each other, those called first. A group is settled (which of its functions may be opened, which parameters are slots), then each of its functions that waits is brought to its end: its calls opened, the identities applied, its body made a loop when it is one. A function leaves its group as soon as all it names lies in groups left: it is on no cycle, and those that name it are told what it now is. When none waits, what still holds together and has changed is asked of the graph again, itself alone: a cycle may have come apart. The groups not yet left stand on a stack. What may be opened goes from the functions called to those that call them; what is known of a parameter goes the other way. So the known sites of a function are sent to their copies when no group stands, the last function walked first: those that call before those they call. A function made for a value is then whole when its own sites are read, and the one written for any value is lost with its last caller, its sites never read. Sent with the functions called first, a row of n functions that each give the next a function around their own had a copy for each part of the row that was known: n times n. Between functions on one cycle there is no such order, as each calls the others. So their sites are sent together, with those of the copies they ask for, before the graph is asked again: once for all the copies of a cycle, not once for each. The form of a region goes the way of what is opened: a call that gives one is sent to its copy when the functions called are whole (`forms given`), as the copy is made of the body, and only a body with its calls opened is a loop. The one rule of the stack: a function names functions of its own group and of groups left. A function a body names for the first time, as a copy it asked for, joins the group of the one that names it. A group that names one still on the stack below it joins that one: they may lie on one cycle. So a cycle is always seen whole when it is asked for. What a function leaves by is found once for each function it names: it keeps the one that holds it, and looks for the next only when that one has left (`leaving tried`). So a row of functions or of cycles of any length, each known only when the one before is, and a cycle that comes apart one function at a time, are one way down the stack. A round over the whole program is for one thing: functions that only name each other, which no count of who names them says are lost.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `Walks` | 56 | The program, and what is known of each function the roots reach, by its number: what it names, how it reads its parameters, which of them are slots, whether a call of it may be opened, and who names it, with the numbers of arguments of the values each makes of it. `wlk_kept`: those a pass still to come reads by name. `wlk_owed`: those that wait, made or changed or told something new since they were walked. Then how many the roots were found to have lost, how many walks of a function there were, and how many rounds; how many functions the graph was asked for, one as many times as it was, and the most there were on one cycle. |
+| `GroupState` | 60 | Where a group stands: of functions not yet asked of the graph; of functions that reach each other; settled; settled and changed since; or left. |
+| `CallGroup` | 66 | The functions of a group (some may have left it), those that wait, the next first, and those told something since, the last first, which wait behind them; the values made of its functions, by their numbers of arguments; for each node (`CallNode`) what it names from the one that holds it on; and by the one that holds them, the nodes it holds. Of a cycle, those walked since it was last asked which are whole (`group judged`). |
+| `group of` | 68 | A group of some functions, with nothing yet known of what holds them. |
+| `Walking` | 76 | A round: the groups by their numbers, the group of each function, and the groups not left, the next on top; then the functions walked that have known sites not yet sent to their copies, the last walked first, each once: those whose turn it is (`wkg_sending`), and those that wait for theirs, until every group was left once (`wkg_begun`). For what is whole: by a function that is not, the one it calls that holds it; by that one, those it holds, each with the functions it calls that were not looked at yet; and those held that call one that may be opened since. |
+| `open all` | 78 | — |
+| `all walked` | 88 | The rounds, until one loses no function. A round ends: a call is opened once (the functions opened are in no cycle), a copy is made once for each slot and value of a function and for each set of forms, a round is made a loop once (it is then no round), and the identities make a function smaller. |
+| `first walks` | 91 | What is known at the start: every function the roots reach, each waiting. |
+| `key map from list` | 96 | The set of some numbers. |
+| `adopted` | 101 | Function k with its rows, and those a pass still to come reads by its name. |
+| `rows told` | 108 | What the body of function k names and how it reads its parameters, in the place of what was known. |
+| `names known` | 114 | What function k was last known to name. |
+| `namer put` | 117 | Function k put among those that name j, with the numbers of arguments of the values it makes of it. |
+| `named less` | 122 | Function k taken from those that name j. |
+| `forgotten` | 126 | Function k is known no more: nothing the roots reach names it. |
+| `is named` | 131 | Whether anything names function k, or a pass still to come reads it by name. |
+| `any namer` | 134 | Whether some function is in the table. |
+| `one round` | 139 | A round: the whole program as one group, then the stack until it is empty. |
+| `round closed` | 148 | What only functions the roots do not reach name is lost. |
+| `stack walked` | 154 | The groups on the stack, until none is left. |
+| `nothing waits` | 164 | Whether group i is settled and none of its functions waits: what is to be sent goes before it is asked again or left. |
+| `sends begun` | 168 | It is the turn of function k, when its sites were not sent before it, and of those on a cycle with it. |
+| `cycle mates` | 174 | The functions on a cycle with function k; none when it is on none. |
+| `group walked` | 178 | One thing done for the group on top. |
+| `group put` | 188 | Group i as it now is. |
+| `group left` | 191 | Group i left, and off the stack. |
+| `group parted` | 196 | A group that names a function of a group below it on the stack joins that one; else it is asked for its parts. |
+| `graph asked` | 207 | What was asked of the graph, counted. |
+| `group below` | 213 | The group of function j when it stands below group i on the stack. |
+| `rows among` | 218 | The rows of some functions. |
+| `made among` | 222 | The values made of some functions, by whoever makes them. |
+| `value stands` | 225 | Function k among those whose value takes n arguments, once. |
+| `groups joined` | 230 | Group i put into group d, which stands below it. |
+| `altered` | 236 | A group whose functions are no longer those it was asked with. |
+| `parts sorted` | 245 | One part: the group is settled. Several: each is a group, those called first on top. |
+| `part seated` | 252 | One part of a group, as a group of its own. |
+| `group settled` | 260 | A group that is a cycle tells what it is, and each of its nodes is given the one that holds it; a function on no cycle leaves when it waits no more. |
+| `group told` | 270 | What some functions tell: their slots, and which of them may be opened. |
+| `leaving tried` | 282 | Each of some nodes of group i leaves it when nothing it names holds it: a function in no group left, or the values of a number of arguments some function of the group is made as. A node held keeps what it names from that one on, as what has left does not come back; so each name is looked at once. One that leaves has those it held tried. A function that waits is tried when it has been walked. |
+| `stays in` | 291 | Whether a node is in group i and does not wait. |
+| `names ahead` | 297 | What a node names, from the one that held it when it was last tried. |
+| `held from` | 303 | Some names from the first that holds a node of group i on; none when none does. |
+| `holds there` | 309 | Whether a node holds those of group i that name it. |
+| `node left` | 316 | A node out of group i: the values of a number of arguments hold nothing more; a function has a group of its own, left, and tells what it is. |
+| `function told` | 332 | A function is whole when it has been walked, its known sites are sent and those it calls are whole; those on a cycle with it are not waited for, and are never opened. Only a whole function is opened, or copied for the form of a region: one with sites to send may lead back to itself by a copy it asks for; and one that calls a function not yet whole would grow after it was opened, and all it was opened in would be walked again for each function under it. A function not whole is held by one it calls, and looks for the next only when that one is whole, so each call is looked at once. Function k out of its group, or on a cycle that stays: those that name it wait when it gained a slot. One of a cycle is judged when the cycle is left, with its functions walked. |
+| `function judged` | 341 | Function k, walked: whole, or held, or with sites to send. |
+| `group judged` | 347 | The functions of the cycle of group i that were walked since it was last left, but those that left it or wait again. |
+| `judged there` | 351 | Function k judged, when it is still in group i and does not wait. |
+| `wholes tried` | 358 | Each of some functions, with those it calls that are still to be looked at: it is held by the first that is not whole; or walked again, when one it calls may be opened since it was held; or whole, and those it held are tried. |
+| `forms known` | 367 | Whether function k gives a function it calls a region of a form it knows. |
+| `forms given` | 375 | Function k, whole but for the regions it gives, with those calls sent to the copies for their forms. The functions it calls are whole, so a copy is made of a body whose calls are opened, and one that is a counted round is made its loop as soon as it calls itself. It holds itself until it has been walked again. |
+| `from unwhole` | 383 | Some functions from the first that is not whole on; none when each is. |
+| `is unwhole` | 390 | Whether function j is not whole: it waits to be walked, it has sites to send, or one it calls holds it. |
+| `hold placed` | 394 | Function k held by function j, with those it calls after j, and not to be opened. |
+| `freed by` | 398 | The functions function j holds: one held by another since is that one's. |
+| `whole made` | 402 | Function k is whole: it may be opened, or not, by its row. When it now may, those that name it are walked again. |
+| `on cycle` | 411 | Whether function k is on a cycle, as its group was last settled. |
+| `opens put` | 415 | Whether function k may be opened, kept. |
+| `opens told` | 422 | Function j names one that may now be opened: it is walked again, but not before it is whole; one with sites to send is walked when they are sent. |
+| `namers known` | 429 | The functions that name function k. |
+| `callees known` | 433 | The functions function k calls, but those on a cycle with it. |
+| `waiting` | 442 | Function k waits, before the others of its group (`ahead`: one made or changed) or behind them, so that one told of many things is walked once for all; a group left stands on the stack again. |
+| `waits put` | 449 | Function k among those of its group that wait, before the others or behind them. |
+| `group called` | 453 | Group i with a function that waits: on the stack again if it was left. |
+| `walked at` | 458 | Function k walked, when it waits. |
+| `walk done` | 466 | Function k has been walked: with what it names now, it may leave its group, and its known sites are to be sent. |
+| `to send` | 470 | Function k among those whose sites are to be sent, when it has a known one; one that is there keeps its turn. |
+| `calls settled` | 478 | Function k with its calls opened and its body settled: it waits no more. |
+| `function settled` | 488 | A function with its calls opened and its body settled, until it calls none that may be opened: a function value given to a function opened is called by its name from then on, and that call may be opened too. It ends: a function that may be opened is on no cycle, with the values it applies. |
+| `body settled` | 496 | A body with the identities applied and each join that takes apart a value a way to it builds written as its ways (`joins parted`: the calls opened bring them), until neither changes it. |
+| `copies given` | 505 | The known sites of function k, when it is still known, sent to their copies: it waits again, behind the copies made for it, which its body now names, and is then whole. |
+| `loop given` | 516 | Function k made its loop when its body is a counted round on one place of tensors (16 R16): a call of it may then be opened, as it no longer calls itself, and the loop joins those around it. |
+| `body renewed` | 525 | Function k with a new body. When it names or reads otherwise than before, its group has changed: what it names for the first time joins the group, and what nothing names any more is forgotten. |
+| `group altered` | 534 | The group of function k, which has a new row, as changed. |
+| `values added` | 538 | Group i with the values the body of function k makes of its functions: those of so many arguments name one more. |
+| `value added` | 543 | One more function whose value takes n arguments: what those values name is looked at again. |
+| `names joined` | 548 | Each of the functions js that is not known joins the group of function k, waits, and has those it names join too. |
+| `copy slotted` | 559 | What is known with function j the slots of a copy from the start, so that a site of its own is known before the graph is asked with the copy in it. |
+| `names dropped` | 563 | Each of the functions js that nothing names is forgotten, and then those only it named. |
+
+## `lib/middle/opt/alike.ridgun` (189 lines)
+
+One function for each code (FR-COMP-047 point 11): functions whose code is the same are one, and every call of the others is a call of that one. The copies made for what a call fixes come out the same when what was fixed does (two lambdas of one text given to `map`), and so do the entry and the round of a function that calls itself when the round is given nothing the entry has not (16 R12). It is the first thing done with a program stage 8 gave and its verifiers read (back/lir/compose, `laid out`). Before that a name says more than its code: a round knows what its entry asked, and that its value has one holder, by who calls it, and one function called by the callers of two would know only what both do. The functions are gone over with those called first, so that when one is looked at, what it calls is named by the function that stands for it: two codes are then compared as they are. One that calls itself calls the one it is compared with. Each function is found by a number of its whole code, so the pass costs the size of the program. Functions on a cycle of several stay as they are: whether two such cycles are one is asked of both whole, for each pair of them. The program; by the key of a name, the functions left out and the one that stands for each; and by the number of their code, those that may stand for another.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `OneCode` | 31 | The program; by the key of a name, the functions left out and the one that stands for each; and by the number of their code, those that may stand for another. |
+| `one for each code` | 34 | The program with one function for each code its functions have. |
+| `part coded` | 40 | The functions of one part of the graph of calls, each with what it calls named by those that stand. |
+| `function coded` | 46 | Function k, on a cycle with no other when it is `alone`: left out when one that is kept has its code; else kept. |
+| `joined to` | 57 | Function k, which is f, left out: the one named m stands for it. |
+| `reached by name` | 62 | Whether something other than a call asks which function it is: a variant is chosen by its name at start (16 R18), and the code of an `idem` function is what its value is kept by. |
+| `code noted` | 70 | Function k by the number of its code: as it is compared, its own name told as such, and, when it calls itself, as one that calls it is, so that an entry finds its round. |
+| `same code` | 79 | Whether function j has the code of function k, which is f: it takes and gives the same, the same way, and does the same, a call f makes of itself being one of j. |
+| `taken alike` | 85 | Whether two functions have the same parameters and result, and know the same of what they are given. |
+| `name put` | 89 | Name m, with b in the place of a. |
+| `function left out` | 95 | The program without function k, which is f. |
+| `callees named` | 101 | A function with each one it calls, or makes a value of, named by the one that stands for it. |
+| `standing for` | 105 | The name of the function that stands for the one named m: its own, when that one was kept. |
+| `callees renamed` | 111 | A body with the name of each function it calls, or makes a value of, changed by f. |
+| `code number` | 121 | It is made of all a program can write many of: names, atoms, numbers of parts, operations and their kinds. The names in `own` are told as the function itself. That two codes of one number are the same `same code` says. |
+| `site number` | 125 | A statement by what it says, without the bodies inside it, which `m sites` goes over. |
+| `atoms numbered` | 136 | The numbers of some atoms, in their order. |
+| `rhs number` | 140 | An operation by its kind, what it names and its atoms. |
+| `step numbered` | 156 | A step of a loop by what it reads and where, and by the row of its operation. |
+| `shape number` | 162 | What a part is read of: its constructor, when it has one. |
+| `case number` | 168 | What a way of a choice is taken for. |
+| `callee number` | 178 | What a call goes to: a function by its name, an entry of the runtime by its number, a value by its atom. |
+| `name number` | 185 | The number of a name; none of its own for one of `own`. |

@@ -45,7 +45,12 @@ type ReadAs = AsElement | AsHeldValue | InAskedCall
 fn :: kinds written MProgram => MProgram
       kinds written p =
         rs = kind reads p
-        program by names p (m => code for kinds p rs m)
+        q = program by names p (m => code for kinds p rs m)
+        q with mp_copies = ((mp_copies q) with cpm_kinds = list len ((fns of q) filter (f => is kinds copy (mfn_name f))))
+
+fn :: is kinds copy MName => Bool
+      is kinds copy (ForKinds _ _) =  True
+      is kinds copy _ =  False
 
 -- The code of the function a name says: that of the program, or its copy for the kinds of the name;
 -- each function it names then named for the kinds this copy fixes.

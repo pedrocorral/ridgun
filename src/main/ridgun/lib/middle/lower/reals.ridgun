@@ -159,7 +159,7 @@ fn :: rhs wants MProgram CrossView MRhs => [PlaceKind]
         | Prim (RealHeld k) _ => [k]
         | Make s xs => part kinds p s (list len xs)
         | Reuse _ _ s xs => [IsValue] :: (part kinds p s (list len xs))
-        | SetPart s k _ _ => [IsValue, part kind p s k]
+        | SetPart s k _ _ => [IsValue, part kind (mp_parts p) s k]
         | TensorWrite el _ axes a => [IsValue] :: ((axes atoms axes) map (_ => IsValue)) :: [written place v el a]
         | TensorMade el MadeFilled (_:sizes) => [element place el] :: (sizes map (_ => IsValue))
         | TensorMade el (MadeLiteral _) xs => xs map (_ => element place el)
@@ -186,7 +186,7 @@ fn :: width taken CrossView MElem MAtom => PlaceKind
         | Nothing => IsValue
 
 fn :: part kinds MProgram Sym Int => [PlaceKind]
-      part kinds p s n =  (int range 0 n []) map (j => part kind p s j)
+      part kinds p s n =  (int range 0 n []) map (j => part kind (mp_parts p) s j)
 
 -- A loop reads the numbers of its steps and its outputs at the kind of each; its sizes, tensors and
 -- places are none.
@@ -217,7 +217,7 @@ fn :: rhs gives MProgram CrossView MRhs => PlaceKind
         | Prim (RowOp k _) xs => msig_gives (row ways v k xs)
         | AtWidth el _ => element place el
         | Prim (RealRead k) _ => k
-        | PartOf (InCtor s _ _) k _ _ => part kind p s k
+        | PartOf (InCtor s _ _) k _ _ => part kind (mp_parts p) s k
         | PartOf (InLoop held) k _ _ => loop kind held k
         | TensorRead el _ _ => element place el
         | Loop lp => (loop_outs lp) ->
@@ -349,8 +349,15 @@ fn :: rhs given MRhs [MAtom] => MRhs
           | (a:w:[]) => SetPart s k a w
           | otherwise => r
         | otherwise =>
-          given = (zipped (rhs atoms r) xs) fold (acc xy => key map grouped acc (atom key (first of pair xy)) xy) MapEmpty
+          given = (zipped (rhs atoms r) xs) fold (acc xy => put beside acc xy) MapEmpty
           rhs mapped r (a => atom beside given a)
+
+-- The table with an atom given in the place of another. An atom read n times is one row, not n: the
+-- row of a key is as long as the atoms that share the key.
+fn :: put beside (KeyMap Int [(MAtom, MAtom)]) (MAtom, MAtom) => KeyMap Int [(MAtom, MAtom)]
+      put beside given (a, y) =
+        k = atom key a
+        key map put given k ([(a, y)] :: ((key map group given k) filter (xy => (first of pair xy) != a)))
 
 -- The atom given in the place of another, by its key.
 fn :: atom beside (KeyMap Int [(MAtom, MAtom)]) MAtom => MAtom
@@ -380,7 +387,7 @@ fn :: body ways MProgram CrossView MBody [String] => [String]
 -- The places an `Unpack` binds: each part as its constructor holds it.
 fn :: places unpacked MProgram CrossView MRhs => CrossView
       places unpacked p v r =  r ->
-        | Unpack _ _ (InCtor s _ _) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (part kind p s (second of pair qk)))))
+        | Unpack _ _ (InCtor s _ _) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (part kind (mp_parts p) s (second of pair qk)))))
         | Unpack _ _ (InLoop held) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (loop kind held (second of pair qk)))))
         | otherwise => v
 

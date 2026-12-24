@@ -201,7 +201,7 @@ fn :: takes holder SoleEnv (MAtom, Position) => Bool
       takes holder env (_, pos) =  pos ->
         | Kept => True
         | EntryTakes => True
-        | ByMode m j => param owned (se_program env) (se_modes env) m j
+        | ByMode m j => param owned (mp_names (se_program env)) (se_modes env) m j
         | ToJoin _ _ => True
         | RuntimeKeeps => True
         | GivesRest => False
@@ -328,7 +328,7 @@ fn :: sole calls SoleEnv (KeyMap Int [(MPlace, OneHolder)]) [(MAtom, Position)] 
 
 fn :: sole call fact SoleEnv (KeyMap Int [(MPlace, OneHolder)]) (MAtom, Position) => [(Int, Maybe OneHolder)]
       sole call fact env s (a, pos) =  pos ->
-        | ByMode m j and param owned (se_program env) (se_modes env) m j => (maybe list (called first env m)) map (n => (n + j, atom alone s a))
+        | ByMode m j and param owned (mp_names (se_program env)) (se_modes env) m j => (maybe list (called first env m)) map (n => (n + j, atom alone s a))
         | otherwise => []
 
 -- The node of the first parameter of the function a name calls.

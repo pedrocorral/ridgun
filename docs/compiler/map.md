@@ -98,8 +98,8 @@ compiler was not faster than with the text alone, for any number, also one numbe
 | `text map put first` | 249 | `ordered first` of a map by `String`. | |
 | `text map grouped` | 252 | `ordered grouped` of a map by `String`. | |
 | `text map group` | 255 | The same by text. | |
-| `key map of places` | 335 | The items of a list by their place from 0: a run read by its places reads each in log n. | 1.1.68.102 |
-| `places put` | 338 | Each item put at its place, counting from a given place. | 1.1.68.102 |
+| `key map of places` | 341 | The items of a list by their place from 0: a run read by its places reads each in log n. | 1.1.68.102 |
+| `places put` | 344 | Each item put at its place, counting from a given place. | 1.1.68.102 |
 
 ## Keeping the tree level
 
@@ -115,20 +115,21 @@ compiler was not faster than with the text alone, for any number, also one numbe
 | `key map sides` | 312 | Two sides of any heights, every key of the first under those of the second, as one tree: the first pair of the right side is the node between the left side and the rest of the right one. | Copies the path to that pair. |
 | `key map least` | 319 | The first pair of a node, and the node without it, level again. | |
 | `key map shifted` | 326 | What the least key of a map holds, and the map without that key; nothing of a map with no key. | 1.1.68.172 |
-| `key map pairs` | 343 | The pairs of a map, by their keys in order: each node once. | 1.1.68.67: the dump of stage 3c prints the scopes and their tiers by it. |
-| `key map pairs onto` | 346 | The pairs of a map put before a list: the left side, the node, the right side. | |
-| `MetItems` | 353 | Each item once, the last met first, and by the number it is found by, its place in the order they were met. An item is met again, and its place found, in the steps of a search of the map. | 1.1.68.173 |
-| `none placed` | 355 | — | 1.1.68.173 |
-| `placed count` | 358 | — | 1.1.68.173 |
-| `placed items` | 361 | — | 1.1.68.173 |
-| `placed put` | 365 | Item x, found by number k: put last, unless it was met before. | 1.1.68.173 |
-| `was placed` | 370 | Whether an item was met | 1.1.68.175 |
-| `place of number` | 376 | The place of the item found by number k, where a number names one item, when it was met. | 1.1.68.173 |
-| `placed at` | 382 | The place of item x, found by number k, when it was met. | 1.1.68.175 |
-| `once by` | 390 | The items of a list each once, the first of those of which one thing is told, in their order: what is told of an item is found by its number, so n items take n searches of a map and never a walk of those kept before. | 1.1.68.175 |
-| `texts once` | 396 | Each text of a list once, where it first is. | 1.1.68.175 |
-| `text met` | 401 | A text put among those kept, when it was not met. | 1.1.68.175 |
-| `once met` | 406 | One more item kept, when what is told of it was not told of one before | 1.1.68.175 |
+| `key map each` | 334 | The map with what `f` makes of each value under its key: each value is given up as the new one takes its place, so the two are never whole at one time. | 1.1.68.165 |
+| `key map pairs` | 349 | The pairs of a map, by their keys in order: each node once. | 1.1.68.67: the dump of stage 3c prints the scopes and their tiers by it. |
+| `key map pairs onto` | 352 | The pairs of a map put before a list: the left side, the node, the right side. | |
+| `MetItems` | 359 | Each item once, the last met first, and by the number it is found by, its place in the order they were met. An item is met again, and its place found, in the steps of a search of the map. | 1.1.68.173 |
+| `none placed` | 361 | — | 1.1.68.173 |
+| `placed count` | 364 | — | 1.1.68.173 |
+| `placed items` | 367 | — | 1.1.68.173 |
+| `placed put` | 371 | Item x, found by number k: put last, unless it was met before. | 1.1.68.173 |
+| `was placed` | 376 | Whether an item was met | 1.1.68.175 |
+| `place of number` | 382 | The place of the item found by number k, where a number names one item, when it was met. | 1.1.68.173 |
+| `placed at` | 388 | The place of item x, found by number k, when it was met. | 1.1.68.175 |
+| `once by` | 396 | The items of a list each once, the first of those of which one thing is told, in their order: what is told of an item is found by its number, so n items take n searches of a map and never a walk of those kept before. | 1.1.68.175 |
+| `texts once` | 402 | Each text of a list once, where it first is. | 1.1.68.175 |
+| `text met` | 407 | A text put among those kept, when it was not met. | 1.1.68.175 |
+| `once met` | 412 | One more item kept, when what is told of it was not told of one before | 1.1.68.175 |
 
 The same holds of a list asked for a place it may not have (compose.md, 1.1.68.174).
 

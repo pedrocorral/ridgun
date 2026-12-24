@@ -218,30 +218,29 @@ A leaf of stage 4, the reader of names: The written items of a section joined in
 |---|---|---|---|
 | type `FnRow` | 32 | A row of a function: its number, its declaration, the items it writes, in the order written (3b holds them the last written first: the order of the clauses is the order they are tried). | 1.1.68.111 |
 | `function rows` | 34 | The rows of functions, with their declarations and items. |   |
-| `row of function` | 39 | A row of a function, when its declaration writes one, its items in the order written (3b holds them the last written first; the order of the clauses is the order they are tried). | 1.1.68.106: in the order written (FINDINGS E146) |
-| `written fn items` | 45 | The items a declaration of a function writes; none for the other kinds, each named. |   |
-| `section trie put` | 56 | The trie of the names of each section, made once (`section trie`). | 1.1.68.148 |
-| `clause vars` | 61 | The variables of the signature of a function, closed: a type written in a clause names those of its signature; a function with no signature has none. | 1.1.68.101, ASSUMPTIONS A103 |
-| type `WrittenClause` | 68 | A clause as written: the row left of `=`, the body, the number of the declaration of the function it is written under (0 for the first signature, 1 for the one written again, and so on) and the place of that signature. | 1.1.68.111; 1.1.68.120 |
-| `clauses written` | 73 | The clauses written the items of a function, in their order, each with the number of its declaration and the place of that declaration's signature. | 1.1.68.107: the number of its declaration, for `arms merged` (FINDINGS E147); 1.1.68.120 |
-| type `ItemClauses` | 80 | What an item gives the clauses of a function: the items nested in a signature, one clause, or none. | 1.1.68.111 |
-| `item kind clauses` | 84 | What an item gives to the clauses of a function: the items of a signature, one clause (with the number and place of its declaration), or nothing. | 1.1.68.107; 1.1.68.120 |
-| type `DeclaredArm` | 95 | An arm of a function with the number of its declaration and the place of that declaration's signature. | 1.1.68.120 |
-| `duplicates said` | 106 | FR-COMP-005 point 3: a declaration written again joins the earlier ones when each of its clauses takes a constructor none of them names (the first constructor of its patterns); any other stops the build, said at its signature (ADR-0035 rule 4). The constructors named grow by declaration: the earlier ones are a map by the number of their symbol, the current one a list joined to the map when the next declaration starts, so each clause costs log n. The arms of one declaration follow each other (`clauses written`), so a declaration refused skips only its own; what it named is not taken and its arms are no part of the function, so that one fault is said once (its clauses are not said to be never reached) and the declarations after it are judged as written. `told` says what is known of the file of a place. | 1.1.68.120 |
-| `declarations refused` | 114 | The arm each declaration refused is refused by, in their order. | 1.1.68.173 |
-| `arms after decl` | 124 | The arms that follow those of one declaration: drops the leading arms of that number and stops at the first of another. | 1.1.68.141 (was a filter of all the rest) |
-| `duplicate fn` | 131 | The fault of a declaration written again that does not join: "duplicate function definition '<name>'", in the function, at its signature. | 1.1.68.120 |
-| `arm ctor` | 135 | The first constructor the patterns of an arm take, if any (`first ctor`). | 1.1.68.120 |
-| `first ctor` | 138 | The first pattern of a list that is a constructor, as its callee. | 1.1.68.120 |
-| `arm ctors` | 143 | The constructors named so far by a declaration, with the first one of an arm added. | 1.1.68.120 |
-| `callee candidates` | 149 | The symbols a callee may be: one, or those the scope did not choose among. | 1.1.68.141 |
-| `ctor taken earlier` | 155 | Whether an earlier declaration names a constructor the callee may be (any of its symbols in the map). | 1.1.68.141 (was `callee among`, a filter of a list) |
-| `ctors taken with` | 158 | The map of the constructors named, with the symbols of one callee put in. | 1.1.68.141 |
-| `arms merged` | 168 | The arms of a function written in one declaration or in several, in the order they are tried: those of one stay as written; of several, the arms with given shapes in the order written, then those that take every value, the last declaration first. One walk. | 1.1.68.107; 1.1.68.120 |
-| `of one declaration` | 176 | Whether every arm is of one declaration: they then stand as written. | 1.1.68.175 |
-| `arm takes all` | 181 | An arm with no condition and no guards whose every pattern is a new local or `_`. | 1.1.68.107 |
-| `has guards` | 186 | A result that is guards: a match of no value. | 1.1.68.107 |
-| `pat takes all` | 190 | A pattern that takes every value: a new local or `_`. | 1.1.68.107 |
+| `row of function` | 40 | A row of a function, when its declaration writes one, its items in the order written (3b holds them the last written first; the order of the clauses is the order they are tried). | 1.1.68.106: in the order written (FINDINGS E146) |
+| `section trie put` | 48 | The trie of the names of each section, made once (`section trie`). | 1.1.68.148 |
+| `clause vars` | 53 | The variables of the signature of a function, closed: a type written in a clause names those of its signature; a function with no signature has none. | 1.1.68.101, ASSUMPTIONS A103 |
+| type `WrittenClause` | 60 | A clause as written: the row left of `=`, the body, the number of the declaration of the function it is written under (0 for the first signature, 1 for the one written again, and so on) and the place of that signature. | 1.1.68.111; 1.1.68.120 |
+| `clauses written` | 65 | The clauses written the items of a function, in their order, each with the number of its declaration and the place of that declaration's signature. | 1.1.68.107: the number of its declaration, for `arms merged` (FINDINGS E147); 1.1.68.120 |
+| type `ItemClauses` | 72 | What an item gives the clauses of a function: the items nested in a signature, one clause, or none. | 1.1.68.111 |
+| `item kind clauses` | 76 | What an item gives to the clauses of a function: the items of a signature, one clause (with the number and place of its declaration), or nothing. | 1.1.68.107; 1.1.68.120 |
+| type `DeclaredArm` | 87 | An arm of a function with the number of its declaration and the place of that declaration's signature. | 1.1.68.120 |
+| `duplicates said` | 98 | FR-COMP-005 point 3: a declaration written again joins the earlier ones when each of its clauses takes a constructor none of them names (the first constructor of its patterns); any other stops the build, said at its signature (ADR-0035 rule 4). The constructors named grow by declaration: the earlier ones are a map by the number of their symbol, the current one a list joined to the map when the next declaration starts, so each clause costs log n. The arms of one declaration follow each other (`clauses written`), so a declaration refused skips only its own; what it named is not taken and its arms are no part of the function, so that one fault is said once (its clauses are not said to be never reached) and the declarations after it are judged as written. `told` says what is known of the file of a place. | 1.1.68.120 |
+| `declarations refused` | 106 | The arm each declaration refused is refused by, in their order. | 1.1.68.173 |
+| `arms after decl` | 116 | The arms that follow those of one declaration: drops the leading arms of that number and stops at the first of another. | 1.1.68.141 (was a filter of all the rest) |
+| `duplicate fn` | 123 | The fault of a declaration written again that does not join: "duplicate function definition '<name>'", in the function, at its signature. | 1.1.68.120 |
+| `arm ctor` | 127 | The first constructor the patterns of an arm take, if any (`first ctor`). | 1.1.68.120 |
+| `first ctor` | 130 | The first pattern of a list that is a constructor, as its callee. | 1.1.68.120 |
+| `arm ctors` | 135 | The constructors named so far by a declaration, with the first one of an arm added. | 1.1.68.120 |
+| `callee candidates` | 141 | The symbols a callee may be: one, or those the scope did not choose among. | 1.1.68.141 |
+| `ctor taken earlier` | 147 | Whether an earlier declaration names a constructor the callee may be (any of its symbols in the map). | 1.1.68.141 (was `callee among`, a filter of a list) |
+| `ctors taken with` | 150 | The map of the constructors named, with the symbols of one callee put in. | 1.1.68.141 |
+| `arms merged` | 160 | The arms of a function written in one declaration or in several, in the order they are tried: those of one stay as written; of several, the arms with given shapes in the order written, then those that take every value, the last declaration first. One walk. | 1.1.68.107; 1.1.68.120 |
+| `of one declaration` | 168 | Whether every arm is of one declaration: they then stand as written. | 1.1.68.175 |
+| `arm takes all` | 173 | An arm with no condition and no guards whose every pattern is a new local or `_`. | 1.1.68.107 |
+| `has guards` | 178 | A result that is guards: a match of no value. | 1.1.68.107 |
+| `pat takes all` | 182 | A pattern that takes every value: a new local or `_`. | 1.1.68.107 |
 
 ## `lib/front/meaning/letters.ridgun`
 

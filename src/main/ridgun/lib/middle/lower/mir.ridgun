@@ -39,7 +39,8 @@ import front.check.matrix
 -- the place of the first (`LoopsOf p`: stage 8), or the record a record made again at node n reads
 -- the parts it keeps from (`UpdatedAt n`: each such read is of its own place, whatever else reads
 -- that record on the path), or place p after an `Unpack` gave it a holder of its own (`Unpacked p`:
--- stage 8; its own name, as p may be a part read on another path), or what the loop at place p asks
+-- stage 8; its own name, as p may be a part read on another path), or the part at place p read again from a value
+-- that has taken a holder of its own since p was read (`Reread p`: stage 8), or what the loop at place p asks
 -- of the shapes of the tensors it goes over before it (`ShapeOf p k`: the size of its axis k, or a
 -- check of a tensor's sizes after them), or step k of the loop at place p made of operations on
 -- lanes (`LanesOf p k`: stage 8), or the count of the elements of the tensor step k of the loop at
@@ -64,14 +65,17 @@ import front.check.matrix
 -- block, read into its 64 bits), bound in the code of the join `at`, or in that of no join: the code
 -- of a join and the path that jumps to it may each need it, and neither reads what the other binds; what an operation gives in the one way before place q holds
 -- it in the other (`GivenAs q`). What the read at q asks, asked earlier (`EarlyRead q`: stage 8, `reads first`).
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | WayPlace Label MPlace | TakenBy MPlace Int | SlotOf MPlace Int | TakenAt MPlace Int | Crossed PlaceKind (Maybe Label) MPlace | GivenAs MPlace | EarlyRead MPlace
+-- The parameter of a copy for value i of those the function value it was given at its copy k had taken, with the
+-- number of the functions it lies under there (`HeldIn k i b`: stage 8, 16 R7).
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | Reread MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | WayPlace Label MPlace | TakenBy MPlace Int | SlotOf MPlace Int | TakenAt MPlace Int | Crossed PlaceKind (Maybe Label) MPlace | GivenAs MPlace | EarlyRead MPlace | HeldIn Int Int Int
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
 -- of an `idem` function, which its wrapper calls when the arguments are new (FR-COMP-035), or the
 -- variant k of an `arch` function, which the processor's features choose at start (FR-COMP-034).
--- A copy of a function for a function value given to its parameter, with how many values that
--- value took from around it (`ForFunction`: stage 8, 16 R7), and the round of a function that calls
+-- A copy of a function g for a function value given to its parameter j, with how many values that
+-- value took from around it (`ForFunction g j v n`: stage 8, 16 R7; v is the number of the value in
+-- the program, `mp_given`, so no name holds the name of another function given), and the round of a function that calls
 -- itself last (`RoundOf`: stage 8, 16 R12). The function value node n of function s makes where a
 -- step of several parameters is given one message (`PackedIn`), which opens the message: a name of
 -- its own, as the node has the number of the value it packs (FR-COMP-009 point 1). The code of an
@@ -94,11 +98,13 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- pass (`BoundedOf m`, whose `known` says what its entry asked), and the round as it is, every step
 -- checked (`CheckedOf m`); m is the entry, which asks once and calls one of them. The round of m
 -- whose tensors written where they lie its entry found apart from those it reads (`ApartOf m`:
--- stage 8, 16 R12), beside `RoundOf m`, which makes them apart itself. The code of m for a call that
+-- stage 8, 16 R12), beside `RoundOf m`, which makes them apart itself. The round m as it was, for
+-- a call the tests before the loop made of it did not let through (`UnmetOf m`: stage 8, 16 R16): it takes no copy for
+-- the form of a region, which would ask the same again. The code of m for a call that
 -- keeps the values it gives at the listed places (`LentOf m js n`: stage 8, `calls lent`): there m reads
 -- them, and its caller lets them go; n tells apart the codes of m that lend the same places and whose
 -- loops lend others. It is the last layer a name gets.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | LentOf MName [Int] Int
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int Int Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | UnmetOf MName | LentOf MName [Int] Int
 
 -- What a variable of a signature stands for in a copy (16 R17): a type whose values are of a kind, or a
 -- type the caller itself does not know (`KindLeftOut`: one taken out of a declared type written
@@ -502,6 +508,7 @@ fn :: mplace key MPlace => Int
         | LoopsOf q => hashed [12, mplace key q]
         | UpdatedAt n => hashed [13, n]
         | Unpacked q => hashed [14, mplace key q]
+        | Reread q => hashed [41, mplace key q]
         | ShapeOf q k => hashed [15, mplace key q, k]
         | LanesOf q k => hashed [16, mplace key q, k]
         | CountOf q k => hashed [17, mplace key q, k]
@@ -518,6 +525,7 @@ fn :: mplace key MPlace => Int
         | Crossed k at q => hashed [33, place kind code k, join key at, mplace key q]
         | GivenAs q => hashed [35, mplace key q]
         | EarlyRead q => hashed [39, mplace key q]
+        | HeldIn k i b => hashed [40, k, i, b]
         | Returned => 23
         | Unread => 9
         | EndValue => 10
@@ -1065,6 +1073,7 @@ fn :: sites of form MBody => [Int]
 
 fn :: place site MPlace => [Int]
       place site (Inlined k _) =  [k]
+      place site (HeldIn k _ _) =  [k]
       place site _ =  []
 
 fn :: label site Label => [Int]
@@ -1213,7 +1222,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (PackedIn s n) =  "{name s}/pack{n}"
       mname text name (IdemCode s) =  "{name s}/code"
       mname text name (VariantOf s k _ _) =  "{name s}/variant{k}"
-      mname text name (ForFunction g j m n) =  "{mname text name g}/for{j}.{n} {mname text name m}"
+      mname text name (ForFunction g j v n) =  "{mname text name g}/for{j}.{n} #{v}"
       mname text name (RoundOf g) =  "{mname text name g}/round"
       mname text name (ValueOf g) =  "{mname text name g}/value"
       mname text name (VersionOf g fs) =  "{mname text name g}/for {set named fs}"
@@ -1222,6 +1231,7 @@ fn :: mname text (Sym => String) MName => String
       mname text name (BoundedOf g) =  "{mname text name g}/bounded"
       mname text name (CheckedOf g) =  "{mname text name g}/checked"
       mname text name (ApartOf g) =  "{mname text name g}/apart"
+      mname text name (UnmetOf g) =  "{mname text name g}/unmet"
       mname text name (LentOf g js 0) =  "{mname text name g}/lent " + (str join (js map (j => "{j}")) ",")
       mname text name (LentOf g js n) =  "{mname text name (LentOf g js 0)}.{n}"
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
@@ -1298,6 +1308,7 @@ fn :: set written for MName => Maybe [FeatureMask]
         | BoundedOf g => set written for g
         | CheckedOf g => set written for g
         | ApartOf g => set written for g
+        | UnmetOf g => set written for g
         | LentOf g _ _ => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
@@ -1327,6 +1338,7 @@ fn :: mplace text MPlace => String
       mplace text (LoopsOf q) =  "loops({mplace text q})"
       mplace text (UpdatedAt n) =  "u{n}"
       mplace text (Unpacked q) =  "given({mplace text q})"
+      mplace text (Reread q) =  "again({mplace text q})"
       mplace text (ShapeOf q k) =  "shape{k}({mplace text q})"
       mplace text (LanesOf q k) =  "lanes{k}({mplace text q})"
       mplace text (CountOf q k) =  "count{k}({mplace text q})"
@@ -1344,6 +1356,7 @@ fn :: mplace text MPlace => String
       mplace text (Crossed k (Some l) q) =  "{label text l}.{place kind text k}({mplace text q})"
       mplace text (GivenAs q) =  "got({mplace text q})"
       mplace text (EarlyRead q) =  "early({mplace text q})"
+      mplace text (HeldIn k i _) =  "held{k}.{i}"
       mplace text Returned =  "returned"
       mplace text Unread =  "_"
       mplace text EndValue =  "end"
@@ -2182,5 +2195,6 @@ fn :: name sym MName => Sym
         | BoundedOf g => name sym g
         | CheckedOf g => name sym g
         | ApartOf g => name sym g
+        | UnmetOf g => name sym g
         | LentOf g _ _ => name sym g
 

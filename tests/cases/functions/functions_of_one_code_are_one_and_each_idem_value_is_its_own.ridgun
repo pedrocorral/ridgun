@@ -1,0 +1,47 @@
+-- @tests TS-COMP-076
+-- aspect: result, neighbours, targets
+-- case: functions of one code: two `idem` functions make an agent each from one text and each keeps its own state; two functions with one body, one of them handed on as a value; two loops given lambdas of one text and one given a lambda of another
+-- source: FR-COMP-047 point 11; FINDINGS E787
+-- expect-output:
+--   3 12
+--   12 12 13
+--   2,4,6 4,6,8 3,6,9
+
+idem :: left tally => Agent Int Int Int
+        left tally =  agent total 0
+
+idem :: right tally => Agent Int Int Int
+        right tally =  agent total 0
+
+fn :: total Int Int => Int
+      total n m =  n + m
+
+fn :: rest of Int Int => Int
+      rest of n acc =
+        | n == 0 => acc
+        | otherwise => rest of (n - 1) (acc + 3)
+
+fn :: left of Int Int => Int
+      left of n acc =
+        | n == 0 => acc
+        | otherwise => left of (n - 1) (acc + 3)
+
+fn :: applied (Int Int => Int) Int => Int
+      applied f n =  f n 0
+
+fn :: shown [Int] => String
+      shown xs =  str join (xs map (x => "{x}")) ","
+
+fn :: main => ()
+      main =
+        a = left tally
+        b = right tally
+        send 1 to a
+        send 2 to a
+        send 12 to b
+        echo "{agent state a} {agent state b}"
+        echo "{rest of 4 0} {applied (left of) 4} {(applied (rest of) 4) + 1}"
+        doubled = [1, 2, 3] map (x => x * 2)
+        again = [2, 3, 4] map (x => x * 2)
+        tripled = [1, 2, 3] map (x => x * 3)
+        echo "{shown doubled} {shown again} {shown tripled}"

@@ -1,0 +1,25 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, speed
+-- case: functions kept in a list and given one by one to a function that folds with them, one of them with a fold of its own, and a fold in the function of a fold: a copy whose own calls are still to be sent is opened by nobody, so the build ends, and each line has its value
+-- source: FR-COMP-047 point 11; design 16 R7; FINDINGS E778
+-- expect-output:
+--   [4, 4]
+--   [2, 2, 3]
+--   16
+
+fn :: summed [Int] [Int] => Int
+      summed xs ys =  xs fold (acc x => ys fold (inner y => inner + x * y) acc) 0
+
+fn :: total by [A] (A => Int) => Int
+      total by xs key =  xs fold (m x => m + (key x)) 0
+
+fn :: grown [Int] => [Int]
+      grown xs =  xs fold (acc x => acc :: [x + 1]) []
+
+fn :: main => ()
+      main =
+        n = list len (cli args)
+        keys = [(x => x + n), (x => list len (grown [x, n]))]
+        echo (keys map (k => total by [n, 1] k))
+        echo (grown [n, 1, 2])
+        echo (summed [n, 1, 2] [n, 3])

@@ -129,34 +129,49 @@ fn :: work removed String => ()
 
 -- ── The objects ──
 
--- The key of the object of one part: the hash of its IR, of the level and of the tools, two
--- different keys of 64 bits so two parts never share an object.
+-- The key of the object of one part: the hash of its IR by two different keys of 64 bits, so two parts never
+-- share an object, and that of the level and the tools.
 fn :: part key String String => String
       part key mark text =
-        all = mark + " -O2 " + text
-        (int to str (siphash13 range "ridgun part key!" all 0 (str len all))) + "-" + (int to str (siphash13 range "second part key." all 0 (str len all)))
+        how = mark + " -O2"
+        str join ([siphash13 range "ridgun part key!" text 0 (str len text), siphash13 range "second part key." text 0 (str len text), siphash13 range "ridgun part how." how 0 (str len how)] map (h => int to str h)) "-"
 
--- The object of part i with the IR `text`: from the cache, or made in the work folder by `opt` and
--- `llc` and then kept where there is a cache; none when a tool failed.
-fn :: part object Toolchain String String (Maybe String) (Int, String) => Maybe String
-      part object tc mark dir (Some cache) (i, text) =  object found tc dir cache i text (cache + "/" + (part key mark text) + ".o")
-      part object tc _ dir Nothing (i, text) =  object made tc dir i text
+-- Where the object of a part comes from: the cache, which has it; its IR, in the work folder as the part of
+-- that number, with the folder of the cache and the file it is kept as, where there is a cache; or nowhere, when
+-- its IR could not be written.
+type PartSource = ObjectKept String | IrPlaced Int (Maybe (String, String)) | IrLost
 
-fn :: object found Toolchain String String Int String String => Maybe String
-      object found tc dir cache i text kept =
+-- The IR of part i, put where its object is made of it unless the cache has that object.
+fn :: source placed String String (Maybe String) Int String => PartSource
+      source placed mark dir (Some cache) i text =
+        kept = cache + "/" + (part key mark text) + ".o"
         | end facts kept != Nothing =>
           file touched kept
-          Some kept
-        | otherwise => object put away (object made tc dir i text) cache kept
+          ObjectKept kept
+        | otherwise => ir placed dir i text (Some (cache, kept))
+      source placed _ dir Nothing i text =  ir placed dir i text Nothing
 
-fn :: object made Toolchain String Int String => Maybe String
-      object made tc dir i text =
-        ll = dir + "/part{i}.ll"
+fn :: ir placed String Int String (Maybe (String, String)) => PartSource
+      ir placed dir i text kept =  (said written (ir file dir i) (put text (ir file dir i) text)) ->
+        | 0 => IrPlaced i kept
+        | otherwise => IrLost
+
+fn :: ir file String Int => String
+      ir file dir i =  dir + "/part{i}.ll"
+
+-- The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept
+-- where there is a cache; none when a tool failed.
+fn :: part object Toolchain String PartSource => Maybe String
+      part object _ _ (ObjectKept kept) =  Some kept
+      part object tc dir (IrPlaced i (Some (cache, kept))) =  object put away (object made tc dir i) cache kept
+      part object tc dir (IrPlaced i Nothing) =  object made tc dir i
+      part object _ _ IrLost =  Nothing
+
+fn :: object made Toolchain String Int => Maybe String
+      object made tc dir i =
         bc = dir + "/part{i}.bc"
         obj = dir + "/part{i}.o"
-        (said written ll (put text ll text)) ->
-          | 0 => object placed (run tools [(tc_opt tc, ["-O2", ll, "-o", bc]), (tc_llc tc, ["-O2", "-filetype=obj", "-align-all-functions={code line bits}", bc, "-o", obj])]) obj
-          | otherwise => Nothing
+        object placed (run tools [(tc_opt tc, ["-O2", ir file dir i, "-o", bc]), (tc_llc tc, ["-O2", "-filetype=obj", "-align-all-functions={code line bits}", bc, "-o", obj])]) obj
 
 fn :: object placed Int String => Maybe String
       object placed 0 obj =  Some obj

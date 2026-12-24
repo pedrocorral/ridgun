@@ -10,6 +10,10 @@
 # `--no-inherit` the first thread alone; the counter of the kernel with `inherit` and
 # `inherit_thread` (Linux 5.13 and later) follows the threads only. The fields and bits are those
 # of `struct perf_event_attr` in linux/perf_event.h.
+# The program runs on one processor, the one it starts on, with all its threads: a thread that waits
+# for another, or finds no work, runs instructions while it looks, as many as the clock gives it, so
+# on several processors one run was not the count of the next (7 083 to 7 099 million for one dump of
+# the compiler, and 7 119.8 to 7 120.7 on one; FINDINGS E797). The work counted is all of it.
 import ctypes, os, struct, sys
 
 PERF_TYPE_HARDWARE = 0
@@ -45,6 +49,7 @@ def main():
         if os.read(go_r, 1) != b'1':
             os._exit(125)
         os.close(go_r)
+        os.sched_setaffinity(0, {libc.sched_getcpu()})
         try:
             os.execvp(argv[0], argv)
         finally:

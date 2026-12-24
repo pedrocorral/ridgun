@@ -1,0 +1,49 @@
+-- @tests TS-COMP-076
+-- aspect: speed, result
+-- case: a table lies in a record, and a value is put in a group of it by a function opened where it is called: a choice, one way of which gives the table to a function that calls itself. The other fields are read after the choice, and the table is changed where it lies
+-- source: FR-COMP-002 point 2; design 16 R4; FINDINGS E790
+-- max-cpu-ms: 1500
+-- expect-output:
+--   100000 33333 99999 33334 7
+
+type Rows = NoRow | Row Int [Int] Rows Rows
+
+type Flow = fl_rows: Rows, fl_count: Int, fl_mark: Int
+
+fn :: grown Rows Int Int => Rows
+      grown NoRow k v =  Row k [v] NoRow NoRow
+      grown (Row j vs l r) k v =
+        | k == j => Row j ([v] :: vs) l r
+        | k < j => Row j vs (grown l k v) r
+        | otherwise => Row j vs l (grown r k v)
+
+fn :: group at Rows Int => [Int]
+      group at NoRow _ =  []
+      group at (Row j vs l r) k =
+        | k == j => vs
+        | k < j => group at l k
+        | otherwise => group at r k
+
+fn :: put once Rows Int Int => Rows
+      put once t k v =  (group at t k) ->
+        | (x:_) and x == v => t
+        | otherwise => grown t k v
+
+fn :: noted Flow Int Int => Flow
+      noted f k v =  f with fl_rows = put once (fl_rows f) k v, fl_count = (fl_count f) + 1
+
+fn :: all noted Flow Int Int => Flow
+      all noted f i n =
+        | i == n => f
+        | otherwise => all noted (noted f (i % 3) i) (i + 1) n
+
+fn :: newest [Int] => Int
+      newest (x:_) =  x
+      newest [] =  0
+
+fn :: main => ()
+      main =
+        f = all noted (Flow NoRow 0 7) 0 100000
+        ones = group at (fl_rows f) 1
+        zeros = group at (fl_rows f) 0
+        echo "{fl_count f} {list len ones} {newest zeros} {list len zeros} {fl_mark f}"

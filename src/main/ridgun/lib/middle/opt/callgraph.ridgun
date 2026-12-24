@@ -12,6 +12,7 @@ import common.id
 import common.map
 import common.graph
 import common.compose
+import common.extremes
 import common.builtins
 import common.target
 import middle.lower.mir
@@ -74,24 +75,94 @@ fn :: rhs named MRhs (MName => MName) => MRhs
         | Closure m xs => Closure (f m) xs
         | otherwise => r
 
--- The numbers each function reaches in one step, for the graph of calls: the functions it calls;
--- its variants for one group, since the run may choose any of them in its place (a variant of
--- several groups is opened by a turn and called by nothing, `variants called`); and, for each
--- application of a value it makes, every function whose value the program makes and that the
--- application gives all its arguments, since the value applied may be any of them. A recursion
--- that goes through a value held in data is so a cycle of the graph like any other.
-fn :: call edges MProgram (KeyMap Int [Int]) Int => [Int]
-      call edges p made k =  (fn at p k) ->
-        | Some f =>
-          named = (callees (mfn_body f)) fold (acc m => acc :: (maybe list (number of p m))) []
-          applied = (m sites (mfn_body f) (b => applied widths b)) fold (acc n => acc :: (key map group made n)) []
-          named :: (variants called p (mfn_name f)) :: applied
+-- What the graph asks of the body of a function, read once for as long as the body stays as it is: the functions
+-- it calls by name; those whose values it makes, each with the number of arguments the value takes (the
+-- parameters of the function less the values it took); how many arguments each value it applies is given; the
+-- size of the body; and whether it calls a function that knows what its entry asked (16 R19).
+type FnNames = fnn_calls: [Int], fnn_made: [(Int, Int)], fnn_applied: [Int], fnn_size: Int, fnn_asks: Bool
+
+fn :: names in MProgram MFn => FnNames
+      names in p f =
+        b = mfn_body f
+        makes = (m sites b (x => closures here x)) fold (acc mn => acc :: (made width p mn)) []
+        FnNames ((m sites b (x => calls here x)) fold (acc m => acc :: (maybe list (number of p m))) []) makes (m sites b (x => applied widths x)) (m size b) (calls known p f)
+
+-- The rows of every function, by its number.
+fn :: rows of names MProgram => KeyMap Int FnNames
+      rows of names p =  (int range 0 (mp_count p) []) fold (t k => (maybe list (fn at p k)) fold (acc f => key map put acc k (names in p f)) t) MapEmpty
+
+-- The functions a body calls by name.
+fn :: calls here MBody => [MName]
+      calls here b =  b ->
+        | Let _ _ (Call (Declared m) _) _ => [m]
+        | Let _ _ _ _ => []
+        | TailCall (Declared m) _ => [m]
+        | TailCall _ _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | Stop _ => []
+
+fn :: made width MProgram (MName, Int) => [(Int, Int)]
+      made width p (m, n) =  (number of p m) ->
+        | Some k => (maybe list (fn at p k)) map (g => (k, (list len (mfn_params g)) - n))
         | Nothing => []
 
--- The functions whose values the program makes, by the number of arguments an application of the
--- value gives: the parameters of the function less the values the function value took.
-fn :: values made MProgram => KeyMap Int [Int]
-      values made p =  (fns of p) fold (acc f => (m sites (mfn_body f) (b => closures here b)) fold (t mn => value width p t mn) acc) MapEmpty
+-- The nodes each node reaches in one step, for the graph of calls: of a function, those it calls;
+-- its variants for one group, since the run may choose any of them in its place (a variant of
+-- several groups is opened by a turn and called by nothing, `variants called`); and, for each
+-- application of a value it makes, the node of the values of so many arguments, since the value
+-- applied may be any of them. A recursion that goes through a value held in data is so a cycle of the
+-- graph like any other.
+fn :: call edges MProgram CallNodes CallNode => [CallNode]
+      call edges p cn x =  x ->
+        | NodeFn k => ((named edges p (cn_rows cn) k) map (j => NodeFn j)) :: (((applied of cn k) filter (n => key map has (cn_made cn) n)) map (n => NodeWidth n))
+        | NodeWidth n => (key map group (cn_made cn) n) map (j => NodeFn j)
+
+fn :: applied of CallNodes Int => [Int]
+      applied of cn k =  (maybe list (key map find (cn_rows cn) k)) fold (acc row => acc :: (fnn_applied row)) []
+
+-- A node of the graph of calls: a function by its number, or the values of so many arguments.
+type CallNode = NodeFn Int | NodeWidth Int
+
+-- The number of a node in a table of nodes: the one place that makes one.
+fn :: node key CallNode => Int
+      node key x =  x ->
+        | NodeFn k => 2 * k
+        | NodeWidth n => 2 * n + 1
+
+-- What the edges are read from: the rows of the functions, and the values made. There is a node for each number
+-- of arguments,
+-- which stands for any value the program makes that takes so many and has an edge to each function whose
+-- value it is. So a applications of values and v values made are a + v edges, not a times v.
+type CallNodes = cn_rows: KeyMap Int FnNames, cn_made: KeyMap Int [Int]
+
+-- The values some functions make, by their numbers of arguments.
+fn :: values built (KeyMap Int FnNames) => KeyMap Int [Int]
+      values built rows =  (key map pairs rows) fold (t kr => (fnn_made (second of pair kr)) fold (acc gn => key map grouped acc (second of pair gn) (first of pair gn)) t) MapEmpty
+
+-- The nodes of the graph among the functions of some rows and the values built of them.
+fn :: nodes among CallNodes => [CallNode]
+      nodes among cn =  ((key map pairs (cn_rows cn)) map (kr => NodeFn (first of pair kr))) :: ((key map pairs (cn_made cn)) map (nv => NodeWidth (first of pair nv)))
+
+-- What function k names: the functions it calls, those whose values it makes, its variants for one group.
+fn :: named edges MProgram (KeyMap Int FnNames) Int => [Int]
+      named edges p rows k =  (fn at p k, key map find rows k) ->
+        | (Some f, Some row) => (names of row row) :: (variants called p (mfn_name f))
+        | otherwise => []
+
+fn :: names of row FnNames => [Int]
+      names of row row =  (fnn_calls row) :: ((fnn_made row) map (gn => first of pair gn))
+
+-- The functions among some nodes.
+fn :: functions among [CallNode] => [Int]
+      functions among xs =  xs fold (acc x => acc :: (node function x)) []
+
+fn :: node function CallNode => [Int]
+      node function x =  x ->
+        | NodeFn k => [k]
+        | NodeWidth _ => []
 
 fn :: closures here MBody => [(MName, Int)]
       closures here b =  b ->
@@ -103,13 +174,6 @@ fn :: closures here MBody => [(MName, Int)]
         | Ret _ => []
         | TailCall _ _ => []
         | Stop _ => []
-
-fn :: value width MProgram (KeyMap Int [Int]) (MName, Int) => KeyMap Int [Int]
-      value width p t (m, n) =  (number of p m) ->
-        | Some k => (fn at p k) ->
-          | Some g => key map grouped t ((list len (mfn_params g)) - n) k
-          | Nothing => t
-        | Nothing => t
 
 -- The number of arguments each application of a value of a piece gives.
 fn :: applied widths MBody => [Int]
@@ -143,6 +207,7 @@ fn :: processor variants MProgram MName => [Int]
         | BoundedOf _ => []
         | CheckedOf _ => []
         | ApartOf _ => []
+        | UnmetOf _ => []
         | LentOf _ _ _ => []
 
 fn :: variants from MProgram Sym => [Int]
@@ -224,33 +289,90 @@ fn :: body replaced MProgram Int MFn => MProgram
       body replaced p k f =  p with mp_fns = key map put (mp_fns p) k f
 
 
--- The components of the graph of calls, callees first (common/graph); `Nothing` only when the walk
+-- The components of the graph of calls among the functions of some rows, those called first, by the values built of
+-- them (`values built`); `Nothing` only when the walk
 -- of the graph broke its own rule.
-fn :: call parts MProgram => Maybe [[Int]]
-      call parts p =
-        made = values made p
-        components (mp_count p) (k => call edges p made k)
+fn :: call parts MProgram (KeyMap Int FnNames) (KeyMap Int [Int]) => Maybe [CallPart]
+      call parts p rows made =
+        cn = CallNodes rows made
+        (components among (nodes among cn) (x => node key x) (x => call edges p cn x)) ->
+          | Some comps => Some (comps map (comp => call part p cn comp))
+          | Nothing => Nothing
+
+-- A part of the graph of calls: its functions, and whether a run can come back to them: the part has more
+-- than one node, a function and the node of the values it applies among them, or its one node an edge to itself.
+type CallPart = cp_fns: [Int], cp_cyclic: Bool
+
+fn :: call part MProgram CallNodes [CallNode] => CallPart
+      call part p cn comp =  CallPart (functions among comp) (list len comp > 1 or list any comp (x => list contains (call edges p cn x) x))
+
+-- The roots of a program that are among some names, or on a cycle of the graph of calls.
+fn :: turning roots MProgram [MName] => [MName]
+      turning roots p kept =
+        rows = rows of names p
+        turns = (maybe list (call parts p rows (values built rows))) fold (t comps => (comps filter (c => cp_cyclic c)) fold (m c => (cp_fns c) fold (n k => key map put n k True) m) t) MapEmpty
+        (mp_roots p) filter (m => list contains kept m or list any (maybe list (number of p m)) (k => key map has turns k))
 
 -- Who reads the functions kept: the run, which goes where a call goes; or the passes still to come,
 -- which also read by name every variant of an operation (a turn of several rows opens the one for so
--- many, 16 R18) and the function a copy was made from (the copy for forms whose round stays a round is
--- sent back to it, 16 R16).
+-- many, 16 R18) and the function a copy for forms was made from (its parameters give the loop its places, and a round
+-- that stays a round is sent back to it, 16 R16). No pass goes back to what any other copy was made from: that one is
+-- lost with its last caller, and its own sites are never read.
 type ReadBy = ByRun | ByPasses
 
 -- The program with only the functions its roots reach (06, `reach`), for who reads it: the order of
 -- the rest is kept.
 fn :: reached program MProgram ReadBy => MProgram
       reached program p by =
-        roots = (mp_roots p) fold (acc m => acc :: (maybe list (number of p m))) []
-        made = values made p
-        seen = closure from roots (k => k) (number before) (i k => k) (k => (call edges p made k) :: (pass edges p by k))
-        kept = seen fold (acc k => key map put acc k True) MapEmpty
+        kept = reached numbers p (rows of names p) by
         program again p ((fns of p) filter (f => is reached p kept f))
+
+fn :: root numbers MProgram => [Int]
+      root numbers p =  (mp_roots p) fold (acc m => acc :: (maybe list (number of p m))) []
+
+-- The functions the roots reach, by the rows of the graph.
+fn :: reached numbers MProgram (KeyMap Int FnNames) ReadBy => KeyMap Int Bool
+      reached numbers p rows by =
+        cn = CallNodes rows (values built rows)
+        seen = closure from ((root numbers p) map (k => NodeFn k)) (x => node key x) (number before) (i x => x) (x => (call edges p cn x) :: (passes read p by x))
+        (functions among seen) fold (acc k => key map put acc k True) MapEmpty
+
+fn :: passes read MProgram ReadBy CallNode => [CallNode]
+      passes read p by x =  (node function x) fold (acc k => acc :: ((pass edges p by k) map (j => NodeFn j))) []
 
 fn :: pass edges MProgram ReadBy Int => [Int]
       pass edges p by k =  (by, fn at p k) ->
-        | (ByPasses, Some f) => (processor variants p (mfn_name f)) :: ((copied from (mfn_name f)) fold (acc m => acc :: (maybe list (number of p m))) [])
+        | (ByPasses, Some f) => (processor variants p (mfn_name f)) :: ((formers read (mfn_name f)) fold (acc m => acc :: (maybe list (number of p m))) [])
         | otherwise => []
+
+-- The function a copy for the forms of its regions was made from: of a copy for forms, its
+-- function; of a copy of one for the kinds of its elements, made after it (16 R17), the same.
+fn :: forms made from MName => Maybe MName
+      forms made from m =  m ->
+        | ForForms g _ => Some g
+        | ForKinds g _ => forms made from g
+        | otherwise => Nothing
+
+-- The function a copy for forms was made from, with the kinds of a copy for kinds made of it kept.
+fn :: forms removed MName => Maybe MName
+      forms removed m =  m ->
+        | ForForms g _ => Some g
+        | ForKinds g ks => (forms removed g) ->
+          | Some h => Some (ForKinds h ks)
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+-- The functions a copy named m was made from that a pass still to come reads.
+fn :: formers read MName => [MName]
+      formers read m =  (maybe list (forms made from m)) :: (maybe list (forms removed m))
+
+-- The graph by which a function gets a copy for the function value it is given (16 R7): what each function
+-- names, and nothing for the values it applies. A parameter applied is the value a caller gave: in the copy for
+-- that value the application is a call by name, and the next round, whose graph is made again, has its edge.
+-- An edge from the place that applies it to every value of so many arguments joined functions that have nothing
+-- to do with each other. `calls opened` asks the whole graph (`call parts`): it opens what it finds, at once.
+fn :: named parts MProgram (KeyMap Int FnNames) => Maybe [[Int]]
+      named parts p rows =  components among ((key map pairs rows) map (kr => first of pair kr)) (k => k) (k => named edges p rows k)
 
 -- The functions a copy was made from: its name with each one of its layers taken off.
 fn :: copied from MName => [MName]
@@ -271,10 +393,18 @@ fn :: copied from MName => [MName]
         | BoundedOf g => layers off g (h => BoundedOf h)
         | CheckedOf g => layers off g (h => CheckedOf h)
         | ApartOf g => layers off g (h => ApartOf h)
+        | UnmetOf g => layers off g (h => UnmetOf h)
         | LentOf g js n => layers off g (h => LentOf h js n)
 
 fn :: layers off MName (MName => MName) => [MName]
       layers off g layer =  [g] :: ((copied from g) map (h => layer h))
+
+-- Whether m is the round a loop goes on in when its tests do not hold (`UnmetOf`), or a copy of it: the function under
+-- each of its layers is the first it was copied from.
+fn :: is unmet MName => Bool
+      is unmet m =  m ->
+        | UnmetOf _ => True
+        | otherwise => list any (list take (copied from m) 1) (g => is unmet g)
 
 fn :: is reached MProgram (KeyMap Int Bool) MFn => Bool
       is reached p kept f =  (number of p (mfn_name f)) ->
@@ -305,83 +435,6 @@ fn :: names walked MProgram (MName => Maybe MFn) [MName] MProgram => MProgram
         | otherwise => (code m) ->
           | Some f => names walked p code ((callees (mfn_body f)) :: ((variant fns p m) map (v => mfn_name v)) :: rest) (with fn q f)
           | Nothing => names walked p code rest q
-
--- ── A key of the program ──
--- A number that changes when a function the roots reach changes: a round of `open calls` that
--- leaves it as it was changed nothing. Two programs of one key are taken as one; the cost of a
--- wrong match is a round not made, never a program that runs wrong.
-fn :: program key MProgram => Int
-      program key p =  (fns of (reached program p ByRun)) fold (acc f => hashed [acc, mname key (mfn_name f), list len (mfn_params f), body key (mfn_body f)]) 17
-
-fn :: body key MBody => Int
-      body key b =  (m sites b (x => [form key x])) fold (acc k => hashed [acc, k]) 19
-
-fn :: form key MBody => Int
-      form key b =  b ->
-        | Let q _ r _ => hashed [1, mplace key q, rhs key r]
-        | Join l ps _ _ => hashed [2, label key l, list len ps]
-        | Jump l xs => hashed [3, label key l, atoms key xs]
-        | Switch a cases _ => hashed [4, atom key a, list len cases]
-        | Ret a => hashed [5, atom key a]
-        | TailCall c xs => hashed [6, callee key c, atoms key xs]
-        | Stop _ => 7
-
-fn :: rhs key MRhs => Int
-      rhs key r =  r ->
-        | Call c xs => hashed [1, callee key c, atoms key xs]
-        | Closure m xs => hashed [2, mname key m, atoms key xs]
-        | Make s xs => hashed [4, sym number s, atoms key xs]
-        | PartOf sh k _ a => hashed [5, shape key sh, k, atom key a]
-        | Use a => hashed [6, atom key a]
-        | Prim (RowOp k ts) xs => hashed [7, k, takes key ts, atoms key xs]
-        | Prim (FeaturesHeld m) _ => hashed [11, mask_word m, mask_bits m]
-        | Prim Apart xs => hashed [15, atoms key xs]
-        | Prim (RealHeld k) xs => hashed [21, place kind code k, atoms key xs]
-        | Prim (RealRead k) xs => hashed [22, place kind code k, atoms key xs]
-        | Prim (ListGrown AtFront t) xs => hashed [18, take key t, atoms key xs]
-        | Prim (ListGrown AtBack t) xs => hashed [20, take key t, atoms key xs]
-        | MakeTuple _ => hashed [8, atoms key (rhs atoms r)]
-        | MakeList _ => hashed [8, atoms key (rhs atoms r)]
-        | SetPart _ _ _ _ => hashed [8, atoms key (rhs atoms r)]
-        | TensorRead _ _ _ => hashed [8, atoms key (rhs atoms r)]
-        | TensorWrite _ _ _ _ => hashed [8, atoms key (rhs atoms r)]
-        | Shape _ _ => hashed [8, atoms key (rhs atoms r)]
-        | OnLanes _ _ => hashed [8, atoms key (rhs atoms r)]
-        | RegionMade el ws _ _ _ => hashed ([14, kind code el, atoms key (rhs atoms r)] :: (ws map (w => way code w)))
-        | Unlowered _ => hashed [8, atoms key (rhs atoms r)]
-        | TensorMade _ _ _ => hashed [8, atoms key (rhs atoms r)]
-        | Loop _ => hashed [8, atoms key (rhs atoms r)]
-        | AtWidth _ _ => hashed [8, atoms key (rhs atoms r)]
-        | Inc _ => hashed [8, atoms key (rhs atoms r)]
-        | Dec _ => hashed [8, atoms key (rhs atoms r)]
-        | Reuse _ _ _ _ => hashed [8, atoms key (rhs atoms r)]
-        | Unpack _ _ _ _ _ => hashed [8, atoms key (rhs atoms r)]
-
--- The number of how a row takes its operands.
-fn :: takes key [CallTake] => Int
-      takes key ts =  ts fold (h t => hashed [h, take key t]) 0
-
-fn :: take key CallTake => Int
-      take key OperandRead =  1
-      take key OperandGiven =  2
-      take key OperandLent =  3
-
-fn :: shape key PartShape => Int
-      shape key (InCtor _ n EveryValue) =  hashed [1, n]
-      shape key (InCtor _ n AfterTest) =  hashed [5, n]
-      shape key (InTuple n) =  hashed [2, n]
-      shape key (InLoop ks) =  hashed ([6] :: (ks map (k => place kind code k)))
-      shape key InList =  3
-      shape key InTensor =  4
-
-fn :: callee key MCallee => Int
-      callee key c =  c ->
-        | Declared m => hashed [1, mname key m]
-        | Entry k => hashed [3, k]
-        | Through a _ => hashed [7, atom key a]
-
-fn :: atoms key [MAtom] => Int
-      atoms key xs =  xs fold (acc a => hashed [acc, atom key a]) 23
 
 -- A function that knows what its entry asked (16 R19) is called only by functions that know the
 -- same (itself, its one-row copy) and by one other, its entry: a fact of the program, read from its

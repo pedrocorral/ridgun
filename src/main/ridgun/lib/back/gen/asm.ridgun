@@ -13,6 +13,7 @@ module :: asm
 
 import common.compose
 import common.map
+import common.packed
 import back.gen.object
 
 -- An item of code: an instruction of the target, or a label placed.
@@ -32,26 +33,42 @@ type Encoded = enc_bytes: [Int], enc_refs: [EncRef]
 type NameRef = nr_at: Int, nr_name: String, nr_addend: Int
 
 -- A function assembled: its bytes, the names it refers to, and what could not be written.
-type Assembled = asm_bytes: [Int], asm_names: [NameRef], asm_faults: [String]
+type Assembled = asm_bytes: Bytes, asm_names: [NameRef], asm_faults: [String]
 
 -- The state of the walk: the bytes so far (chunks), their length, the labels placed, the references.
 type AsmWalk = aw_chunks: [[Int]], aw_len: Int, aw_labels: KeyMap Int Int, aw_refs: [EncRef]
 
+-- The items of a function to its bytes, with the names left to the link: one walk places every label, and then every
+-- reference to a label is written.
 fn :: assembled [CodeItem T] (T => Encoded) => Assembled
       assembled items encode =
         w = items fold (acc it => item placed acc encode it) (AsmWalk [] 0 MapEmpty [])
-        raw = (aw_chunks w) fold (acc c => acc :: c) []
         inside = (aw_refs w) filter (r => is given here (er_to r))
-        writes = inside fold (acc r => label written acc (aw_labels w) r) MapEmpty
         unplaced = inside fold (acc r => acc :: (ref lost (aw_labels w) r)) []
-        fixed = (with places raw) map (ib => byte left writes ib)
-        Assembled fixed ((aw_refs w) fold (acc r => acc :: (name ref of r)) []) unplaced
+        Assembled (code bytes w inside) ((aw_refs w) fold (acc r => acc :: (name ref of r)) []) unplaced
 
--- A byte of the code as it ends: the one written over it, or itself.
-fn :: byte left (KeyMap Int Int) (Int, Int) => Int
-      byte left writes (i, b) =  (key map find writes i) ->
-        | Some w => w
-        | Nothing => b
+-- The bytes of a walk: its chunks one after another, then each reference to a label over the four bytes kept for it.
+-- Each byte is written once and each reference once; nothing is made for a byte.
+fn :: code bytes AsmWalk [EncRef] => Bytes
+      code bytes w inside =
+        all = bytes zero (aw_len w)
+        chunks put all 0 (aw_chunks w)
+        labels put all (aw_labels w) inside
+        all
+
+-- The chunks of a walk, each written after the one before it into bytes that hold them all.
+fn :: chunks put Bytes Int [[Int]] => ()
+      chunks put _ _ [] =  ()
+      chunks put all at (c:cs) =
+        numbers put all at c
+        chunks put all (at + (list len c)) cs
+
+-- Each reference to a label of a function written in its place.
+fn :: labels put Bytes (KeyMap Int Int) [EncRef] => ()
+      labels put _ _ [] =  ()
+      labels put all placed (r:rs) =
+        label put all placed r
+        labels put all placed rs
 
 fn :: item placed AsmWalk (T => Encoded) (CodeItem T) => AsmWalk
       item placed w encode it =  it ->
@@ -70,13 +87,13 @@ fn :: is given here CodeRef => Bool
 
 -- The four bytes of a reference to a label: the label's place, plus the number added, less the
 -- place of the bytes.
-fn :: label written (KeyMap Int Int) (KeyMap Int Int) EncRef => KeyMap Int Int
-      label written acc placed r =  (er_to r) ->
+fn :: label put Bytes (KeyMap Int Int) EncRef => ()
+      label put all placed r =  (er_to r) ->
         | RefLabel l => (key map find placed l) ->
-          | Some at => (with places (little bytes (at + (er_addend r) - (er_at r)) 4)) fold (inner ib => key map put inner ((er_at r) + (place index ib)) (place item ib)) acc
-          | Nothing => acc
-        | RefName _ => acc
-        | RefLost _ => acc
+          | Some at => numbers put all (er_at r) (little bytes (at + (er_addend r) - (er_at r)) 4)
+          | Nothing => ()
+        | RefName _ => ()
+        | RefLost _ => ()
 
 -- What is said of a reference inside the function that nothing gives: a label never placed, a slot with
 -- no home.

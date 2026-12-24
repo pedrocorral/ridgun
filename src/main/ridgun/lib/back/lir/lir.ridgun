@@ -208,7 +208,7 @@ fn :: mname code MName => String
         | PackedIn s n => "p{sym number s}.{n}."
         | IdemCode s => "c{sym number s}."
         | VariantOf s k _ _ => "v{sym number s}.{k}."
-        | ForFunction g j h n => "f{j}.{n}." + (mname code g) + (mname code h)
+        | ForFunction g j v n => "f{j}.{n}.{v}." + (mname code g)
         | RoundOf g => "r" + (mname code g)
         | ValueOf g => "w" + (mname code g)
         | VersionOf g fs => "u" + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
@@ -217,6 +217,7 @@ fn :: mname code MName => String
         | BoundedOf g => "b" + (mname code g)
         | CheckedOf g => "y" + (mname code g)
         | ApartOf g => "a" + (mname code g)
+        | UnmetOf g => "z" + (mname code g)
         | LentOf g js n => "n{n}." + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
         | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{fixed code (second of pair kp)}")) "_") + "." + (mname code g)
         | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)

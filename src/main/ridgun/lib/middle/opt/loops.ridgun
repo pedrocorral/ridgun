@@ -2,10 +2,10 @@
 -- src/main/ridgun/lib/middle/opt/loops.ridgun
 -- Stage 8, the loops over elements (06, loops; 16 R6, R10, R13; FR-COMP-031 points 6, 7, 14, 16):
 -- loops one after the other over one space become one loop, which reads the elements the ones
--- before wrote where they are written (`joined program`); a write where the elements lie is made
+-- before wrote where they are written (`joined loops`); a write where the elements lie is made
 -- apart when the loop reads, at another place, what it writes or a tensor that may be its block,
 -- and the axes are gone over in the order most reads step by one along (`guarded program`); each
--- value of a loop is made once (`once program`).
+-- value of a loop is made once (`once loops`).
 -- @implements FR-COMP-031
 -- @implements FR-COMP-047
 -- ============================================================
@@ -20,6 +20,7 @@ import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.identities
+import middle.opt.rounds
 
 -- ── Loops joined (FR-COMP-031 points 6, 7 and 16) ──
 -- Two loops in a row over one space are one loop when every read or write, in either of them, of a
@@ -35,8 +36,8 @@ import middle.opt.identities
 -- rule asks them apart, are asked so once before the loop joined (`Apart`, 06 Joining): when they
 -- are one, the loops run one after the other as written (`apart chosen`). A block the body made is
 -- apart from every other at build time (16 R13), and asks nothing.
-fn :: joined program MProgram => MProgram
-      joined program p =  program again p ((fns of p) map (f => f with mfn_body = runs joined f))
+fn :: joined loops MFn => MFn
+      joined loops f =  f with mfn_body = runs joined f
 
 fn :: runs joined MFn => MBody
       runs joined f =  first of pair (joined walk (blocks made (mfn_body f)) (Walked (free site f) places none) (sizes carried MapEmpty MapEmpty (mfn_body f)))
@@ -708,8 +709,8 @@ fn :: made value Int (KeyMap Int [(MPlace, LoopArg)]) MPlace LoopOut => KeyMap I
 -- and what reads it reads the step before (a sum of one element read n times reads it once). The
 -- steps keep their order; each names only steps before it, so a step of a loop the verifier of M
 -- takes is always renumbered, and a loop that is not keeps its steps as they are.
-fn :: once program MProgram => MProgram
-      once program p =  program again p ((fns of p) map (f => f with mfn_body = once body (mfn_body f)))
+fn :: once loops MFn => MFn
+      once loops f =  f with mfn_body = once body (mfn_body f)
 
 fn :: once body MBody => MBody
       once body b =  b ->
@@ -783,9 +784,6 @@ fn :: arg key LoopArg => Int
 -- cut are each on lanes. Each output is the tensor made of its lanes, the value of the loop that
 -- tensor or the tuple of them; the identities read the lanes in place of a tensor read back as
 -- lanes, and drop a tensor nothing reads. Any other loop stays as it is.
-fn :: laned program MProgram => MProgram
-      laned program p =  program again p ((fns of p) map (f => laned fn f))
-
 -- The loops of an operation are group code (FR-COMP-034 point 11), laned; those of any other
 -- function stay loops, whose outputs may take the block of a tensor read for the last time.
 fn :: laned fn MFn => MFn
@@ -885,7 +883,7 @@ fn :: step let (MPlace, MType, MRhs) MBody => MBody
 -- The innermost axis is the one most reads and writes step by one along (the last axis of each
 -- tensor); a loop that writes by a value, or folds Reals, keeps the order of the elements.
 fn :: guarded program MProgram => MProgram
-      guarded program p =  program again p ((fns of p) map (f => f with mfn_body = guarded body (mfn_body f)))
+      guarded program p =  each fn p (f => f with mfn_body = guarded body (mfn_body f))
 
 fn :: guarded body MBody => MBody
       guarded body b =  b ->
@@ -997,28 +995,28 @@ fn :: out along Int LoopOut => [Int]
 -- space; the loop reads at the place of the region (`WholeOf`, `PartFrom` its first place, `FixedAt`) and
 -- writes there (`Into`, made apart from the tensors read at other places). Before the loop the tests
 -- ask what the build does not know (R14): the counter starts at 0, and each count of a region that is
--- not the atom of the space is equal to it; when one does not hold, the round goes on as it was, in
--- the function the copy was made from. A round that calls, makes a value, reads at another place,
+-- not the atom of the space is equal to it; when one does not hold, the round goes on as it was, under
+-- a name of its own (`UnmetOf`, `unmet kept`). A round that calls, makes a value, reads at another place,
 -- gives a tensor at a place, or folds stays a round.
-fn :: rounds as loops MProgram => MProgram
-      rounds as loops p =  program again p ((fns of p) map (f => round as loop p f))
-
-fn :: round as loop MProgram MFn => MFn
+fn :: round as loop MProgram MFn => Maybe MFn
       round as loop p f =  (forms made from (mfn_name f)) ->
         | Some g => (fn named p g, round shape f) ->
           | (Some gf, Some sh) => (round made f gf sh) ->
-            | Some body => f with mfn_body = body
-            | Nothing => f
-          | otherwise => f
-        | Nothing => f
+            | Some body => Some (f with mfn_body = body)
+            | Nothing => Nothing
+          | otherwise => Nothing
+        | Nothing => Nothing
 
--- The function a copy for the forms of its regions was made from: of a copy for forms, its
--- function; of a copy of one for the kinds of its elements, made after it (16 R17), the same.
-fn :: forms made from MName => Maybe MName
-      forms made from m =  m ->
-        | ForForms g _ => Some g
-        | ForKinds g _ => forms made from g
-        | otherwise => Nothing
+-- The program with the round that f, a loop made of a copy for forms, goes on in when its tests do not hold: the function
+-- the copy was made from, under a name of its own, its calls of itself calls of that name. Made once for all its copies.
+fn :: unmet kept MProgram MFn => MProgram
+      unmet kept p f =  (maybe list (forms made from (mfn_name f))) fold (q g => unmet put q g) p
+
+-- The program with function g as it was under that name, when it has none yet.
+fn :: unmet put MProgram MName => MProgram
+      unmet put p g =  (number of p (UnmetOf g), fn named p g) ->
+        | (Nothing, Some gf) => with fn p (round named (UnmetOf g) gf)
+        | otherwise => p
 
 -- The start of a round: the statements before its stop (regions made, counts of places, function
 -- values), the regions made, the counter, the region whose places stop it, the place of the test,
@@ -1056,13 +1054,18 @@ fn :: counter param MFn MPlace => Bool
 fn :: round made MFn MFn RoundShape => Maybe MBody
       round made f gf sh =
         view = RoundView (sh_regions sh) (sh_counter sh) (mfn_name f) (((mfn_params f) map (pt => first of pair pt)) filter (q => q != (sh_counter sh)))
-        (scalar part (Scalars [] MapEmpty view [] [] [] []) (sh_more sh)) ->
+        (scalar part (Scalars [] (words given f (sh_counter sh)) view [] [] [] []) (sh_more sh)) ->
           | Some (sc, EndsSelf xs, _) => (sc_next sc, list len (sc_writes sc)) ->
             | ((nx:[]), w) and w > 0 and round again f (sh_counter sh) nx xs => (loop of round sh sc) ->
               | Some (lp, pairs) => loop body sh (sc_made sc) gf (free site f) lp pairs
               | Nothing => Nothing
             | otherwise => Nothing
           | otherwise => Nothing
+
+-- The words f takes, by place, but its counter: each round has them as the first (`round again`), so a step of the loop reads
+-- them as they are. The value a function given to a map takes from around it is one of these.
+fn :: words given MFn MPlace => KeyMap Int [(MPlace, (LoopArg, MType))]
+      words given f k =  ((mfn_params f) filter (qt => (first of pair qt) != k and word held (second of pair qt))) fold (m qt => put at place m (first of pair qt) (ArgAtom (Var (first of pair qt)), second of pair qt)) MapEmpty
 
 -- The atoms of a call of the round itself: the counter plus one for the counter, every other
 -- parameter as it is.
@@ -1108,11 +1111,12 @@ fn :: out of round (KeyMap Int [(MPlace, RegionSeen)]) Int [LoopStep] (Maybe [Lo
 -- The body of a round made a loop: the statements before its stop but the count of its places, and
 -- the regions the rounds made of what every round has, then each test the build does not know (the
 -- counter at 0, each pair of counts equal), the loop and the value of the last round when they hold,
--- else the call of the function the copy was made from.
+-- else the call of the round as it was, by its name of its own: sent to the function the copy was made from, the call gives
+-- the same regions in view, so it would go back to the copy, and the loop would call itself for ever.
 fn :: loop body RoundShape [(MPlace, MType, MRhs)] MFn Int MLoop [(MAtom, MAtom)] => Maybe MBody
       loop body sh made gf z lp pairs =  (row carrying (SOrder OrderEq)) ->
         | Some eq =>
-          back = TailCall (Declared (mfn_name gf)) ((mfn_params gf) map (pt => Var (first of pair pt)))
+          back = TailCall (Declared (UnmetOf (mfn_name gf))) ((mfn_params gf) map (pt => Var (first of pair pt)))
           run = Let (sh_places sh) WordUnit (Loop lp) (Ret (sh_last sh))
           asks = [(Var (sh_counter sh), Num 0)] :: pairs
           tested = (list reverse (zipped (int range 0 (list len asks) []) asks)) fold (inner ja => test asked eq (sh_takes sh) (Inlined (z + (first of pair ja)) (sh_test sh)) back (second of pair ja) inner) run
@@ -1151,15 +1155,6 @@ fn :: form sent back MProgram MFn => MFn
           | Nothing => f
         | otherwise => f
 
--- The function a copy for forms was made from, with the kinds of a copy for kinds made of it kept.
-fn :: forms removed MName => Maybe MName
-      forms removed m =  m ->
-        | ForForms g _ => Some g
-        | ForKinds g ks => (forms removed g) ->
-          | Some h => Some (ForKinds h ks)
-          | Nothing => Nothing
-        | otherwise => Nothing
-
 -- A region a body makes of parameters alone.
 fn :: region of params Places MBody => [(MPlace, MType, MRhs)]
       region of params given b =  b ->
@@ -1182,8 +1177,8 @@ fn :: self called MName MBody => [Bool]
 -- A loop whose one output is the whole of a tensor made for it in the same body, which nothing reads before,
 -- makes that tensor itself: it gives it (`Fresh`) at the place of the tensor, and the tensor is not made. So it
 -- joins the loops beside it as a loop that makes its tensor.
-fn :: made fresh MProgram => MProgram
-      made fresh p =  program again p ((fns of p) map (f => f with mfn_body = fresh body (LoopsView (places read (mfn_body f)) (lets by place (mfn_body f))) (mfn_body f)))
+fn :: fresh loops MFn => MFn
+      fresh loops f =  f with mfn_body = fresh body (LoopsView (places read (mfn_body f)) (lets by place (mfn_body f))) (mfn_body f)
 
 -- What the walk asks of the whole function: every place it reads, and the value each place is bound to.
 type LoopsView = lpv_read: Places, lpv_lets: KeyMap Int [(MPlace, MRhs)]

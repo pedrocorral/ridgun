@@ -32,6 +32,8 @@ automated_in:
 - The cache of executables: the same build has the same name, and every part of the key (source,
   compiler, target, runtime, tools) changes it; a second build is the file the first kept, in under
   half its time; nothing is kept without a name or for a failed build.
+- What a build holds from stage 8 on (`LineKept`): every declaration, and none of the lines the functions are
+  written by (e25 of the unit checks; FR-COMP-047 point 11; FINDINGS E795).
 - The IR of the LLVM back end is a value: a small program is one text; a large one is `partdata`,
   `part0` … and `inl.ll`; the driver writes each where the build script reads it. Each module begins
   with its name (`source_filename`): `program` for one text, the name of its file for a part.

@@ -759,7 +759,7 @@ fn :: native program object Entries Words LinkName => ObjectRead
         fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), lfn_kinds f, function assembled t (housed ByEncoder f)))) :: [(start symbol, [], assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
         made = fns fold (acc nf => code appended acc nf) (CodeMade [] 0 [] [] [])
         held = (pool data ws) fold (acc d => data appended acc d) (CodeMade [] 0 [] [] [])
-        secs = [ObjSection CodeSec (1 shl code line bits) (bytes of list (list concat (cm_chunks made))), ObjSection DataSec 8 (bytes of list (list concat (cm_chunks held)))]
+        secs = [ObjSection CodeSec (1 shl code line bits) (bytes gathered (cm_chunks made)), ObjSection DataSec 8 (bytes gathered (cm_chunks held))]
         syms = ((cm_names made) map (no => symbol at place no 0)) :: ((cm_names held) map (no => symbol at place no 1))
         relocs = ((cm_refs made) map (r => ObjReloc 0 (nr_at r) Pc32 (ToName (nr_name r)) (nr_addend r))) :: ((cm_refs held) map (r => ObjReloc 1 (nr_at r) Abs64 (ToName (nr_name r)) (nr_addend r)))
         | list len (cm_faults made) > 0 => ObjectFaults (cm_faults made)
@@ -782,7 +782,7 @@ fn :: kept words RegFile => [Int]
 
 -- A section made so far: its bytes (chunks), its length, the names at their places, the references
 -- at their places, what could not be written.
-type CodeMade = cm_chunks: [[Int]], cm_len: Int, cm_names: [(Int, String)], cm_refs: [NameRef], cm_faults: [String]
+type CodeMade = cm_chunks: [Bytes], cm_len: Int, cm_names: [(Int, String)], cm_refs: [NameRef], cm_faults: [String]
 
 -- A function after those before it, at the start of a line of code: the bytes between are stops, but
 -- the words of marks of the code of a function value, which end where its code starts, the first last.
@@ -793,7 +793,7 @@ fn :: code appended CodeMade (String, [Int], Assembled) => CodeMade
         gap = ((int range (cm_len cm) (here - (list len marks)) []) map (_ => 0xCC)) :: marks
         refs = (asm_names a) map (r => NameRef ((nr_at r) + here) (nr_name r) (nr_addend r))
         faults = (asm_faults a) map (f => name + ": " + f)
-        CodeMade ((cm_chunks cm) :: [gap, asm_bytes a]) (here + (list len (asm_bytes a))) ((cm_names cm) :: [(here, name)]) ((cm_refs cm) :: refs) ((cm_faults cm) :: faults)
+        CodeMade ((cm_chunks cm) :: [bytes of list gap, asm_bytes a]) (here + (by_len (asm_bytes a))) ((cm_names cm) :: [(here, name)]) ((cm_refs cm) :: refs) ((cm_faults cm) :: faults)
 
 -- An entry of the pool: its words (an address is eight zero bytes and a reference of 64 bits), then
 -- its bytes, at a multiple of 8.
@@ -805,7 +805,7 @@ fn :: data appended CodeMade LinkData => CodeMade
         refs = (with places (ld_words d)) fold (acc iw => acc :: (word ref of (here + 8 * (place index iw)) (place item iw))) []
         chars = text bytes (ld_bytes d)
         body = words :: chars
-        CodeMade ((cm_chunks cm) :: [gap, body]) (here + (list len body)) ((cm_names cm) :: [(here, ld_name d)]) ((cm_refs cm) :: refs) (cm_faults cm)
+        CodeMade ((cm_chunks cm) :: [bytes of list gap, bytes of list body]) (here + (list len body)) ((cm_names cm) :: [(here, ld_name d)]) ((cm_refs cm) :: refs) (cm_faults cm)
 
 fn :: word bytes of LinkWord => [Int]
       word bytes of w =  w ->

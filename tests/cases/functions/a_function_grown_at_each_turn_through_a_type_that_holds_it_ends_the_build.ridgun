@@ -1,0 +1,81 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, speed
+-- case: a function handed on and grown at each turn, where the turn comes back only through a function held in data: by its type, through a function that was given it, by two that take turns, and with the function that grows given first: two of the functions are too long to be opened where they are called: the build ends, and each program gives its sum
+-- source: FR-COMP-047 point 11; design 16 R7; FINDINGS E771
+-- expect-output:
+--   4
+--   5
+--   8
+--   10
+
+type Loop = Loop (Loop (Int => Int) Int => Int)
+
+type Duo = Duo (Duo (Int => Int) Int => Int) (Duo (Int => Int) Int => Int)
+
+type Late = Late ((Int => Int) Late Int => Int)
+
+fn :: late tied (Int => Int) ((Int => Int) Late Int => Int) Int => Int
+      late tied k f n =
+        | n == 1000 => (n * 3 + 0) % 101
+        | n == 1007 => (n * 4 + 1) % 102
+        | n == 1014 => (n * 5 + 2) % 103
+        | n == 1021 => (n * 6 + 3) % 104
+        | n == 1028 => (n * 7 + 4) % 105
+        | n == 1035 => (n * 8 + 5) % 106
+        | n == 1042 => (n * 9 + 6) % 107
+        | n == 1049 => (n * 10 + 7) % 108
+        | n == 1056 => (n * 11 + 8) % 109
+        | otherwise => f k (Late f) n
+
+fn :: untied late Late (Int => Int) Int => Int
+      untied late (Late f) k n =  late tied k f n
+
+fn :: again Loop (Int => Int) Int => Int
+      again (Loop f) k n =  f (Loop f) k n
+
+fn :: tied (Loop (Int => Int) Int => Int) (Int => Int) Int => Int
+      tied f k n =
+        | n == 1000 => (n * 3 + 0) % 101
+        | n == 1007 => (n * 4 + 1) % 102
+        | n == 1014 => (n * 5 + 2) % 103
+        | n == 1021 => (n * 6 + 3) % 104
+        | n == 1028 => (n * 7 + 4) % 105
+        | n == 1035 => (n * 8 + 5) % 106
+        | n == 1042 => (n * 9 + 6) % 107
+        | n == 1049 => (n * 10 + 7) % 108
+        | n == 1056 => (n * 11 + 8) % 109
+        | otherwise => f (Loop f) k n
+
+fn :: untied Loop (Int => Int) Int => Int
+      untied (Loop f) k n =  tied f k n
+
+fn :: left turn Duo (Int => Int) Int => Int
+      left turn (Duo f g) k n =  f (Duo f g) k n
+
+fn :: right turn Duo (Int => Int) Int => Int
+      right turn (Duo f g) k n =  g (Duo f g) k n
+
+fn :: adds Duo (Int => Int) Int => Int
+      adds d k n =
+        | n <= 0 => k 1
+        | otherwise => right turn d (x => (k x) + 1) (n - 1)
+
+fn :: doubles Duo (Int => Int) Int => Int
+      doubles d k n =
+        | n <= 0 => k 1
+        | otherwise => left turn d (x => (k x) * 2) (n - 1)
+
+fn :: main => ()
+      main =
+        one = Loop (s k n => (n <= 0) ->
+          | True => k 0
+          | False => again s (x => (k x) + 1) (n - 1))
+        echo (again one (x => x + 1) 3)
+        echo (tied (s k n => (n <= 0) ->
+          | True => k 0
+          | False => untied s (x => (k x) + 1) (n - 1)) (x => x) 5)
+        echo (late tied (x => x) (k s n => (n <= 0) ->
+          | True => k 0
+          | False => untied late s (x => (k x) + 2) (n - 1)) 4)
+        two = Duo (adds) (doubles)
+        echo (left turn two (x => x) 4)

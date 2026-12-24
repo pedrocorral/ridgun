@@ -1,0 +1,38 @@
+-- @tests TS-COMP-076
+-- aspect: speed, result
+-- case: a truth is read from a record before a choice and again after it, in code both ways lead to; one way makes the list of the record longer. The truth is a word of its own once read, so it does not hold the record, and the list grows where it lies
+-- source: FR-COMP-002 point 2; design 16 R4; FINDINGS E791
+-- expect-output:
+--   108000 60000 1800174000 True
+--   3 1 11 True
+-- max-cpu-ms: 1500
+
+type Out = out_items: [Int], out_count: Int, out_open: Bool
+
+fn :: added Out Int => Out
+      added o k =
+        | k < 0 => added o (k * 2 + 1000000)
+        | otherwise => Out ((out_items o) :: [k]) (out_count o) (k % 5 != 0)
+
+fn :: closed Out Int => Out
+      closed o k =
+        | out_open o => o with out_items = (out_items o) :: [k]
+        | otherwise => o
+
+fn :: grown Out Int => Out
+      grown o n =
+        | n == 0 => o
+        | otherwise =>
+          first = added o n
+          open = out_open first
+          second = closed first 3
+          both = (out_open second) and open
+          grown (Out (out_items second) ((out_count second) + 1) both) (n - 1)
+
+fn :: said Out => ()
+      said o =  echo "{list len (out_items o)} {out_count o} {(out_items o) fold (acc x => acc + x) 0} {out_open o}"
+
+fn :: main => ()
+      main =
+        said (grown (Out [] 0 True) 60000)
+        said (grown (Out [7] 0 False) 1)

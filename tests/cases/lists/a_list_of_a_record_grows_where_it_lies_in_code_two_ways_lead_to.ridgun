@@ -1,0 +1,43 @@
+-- @tests TS-COMP-076
+-- aspect: speed, memory, result
+-- case: a list grows at its front in a record, in code two ways lead to: one where the list is empty, one where a function of the record says no. That code reads only the parts of the record, so it lets the record go: the list is grown where it lies, and 200 000 items cost as many steps
+-- source: FR-COMP-002 point 2; design 16 R4; FINDINGS E788
+-- expect-output:
+--   200000 1 199998
+--   200002 7 200000
+-- max-cpu-ms: 1500
+
+type Pile = pl_items: [Int], pl_key: Int, pl_name: String
+
+fn :: opener Pile Int Int => Bool
+      opener st n i =
+        | i > 1 => n == pl_key st
+        | otherwise => opener st n (i + 1)
+
+fn :: topped Pile => Bool
+      topped st =  (pl_items st) ->
+        | (x:_) => opener st x 0
+        | otherwise => False
+
+fn :: write Pile Int => Pile
+      write (Pile xs k s) n =  Pile ([n] :: xs) k s
+
+fn :: marked Pile Int => Pile
+      marked st n =
+        | topped st => write (write st 7) n
+        | otherwise => write st n
+
+fn :: piled Pile Int Int => Pile
+      piled st n i =
+        | i >= n => st
+        | otherwise => piled (marked st i) n (i + 1)
+
+fn :: shown Pile => ()
+      shown (Pile xs k _) =  xs ->
+        | (x:_) => echo "{list len xs} {k} {x}"
+        | otherwise => echo "none"
+
+fn :: main => ()
+      main =
+        shown (piled (Pile [] 1 "a") 199999 0)
+        shown (piled (piled (Pile [] 7 "b") 200000 0) 200001 200000)

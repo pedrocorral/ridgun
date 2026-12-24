@@ -286,44 +286,46 @@ fn :: module written String WasmModule => Int
 -- ── The build by LLVM ──
 
 fn :: build with tools BuildOptions RTarget String WordsLine LinkName Toolchain => Int
-      build with tools opts tg out wl m tc =
-        t0 = timing.now
-        texts = part texts tg wl m
-        phase time "write the LLVM IR" t0 timing.now
-        build parts opts out tc texts
+      build with tools opts tg out wl m tc =  build in folder opts tg out wl m tc (work folder)
 
--- The IR of the parts of a program, or what stage 10 could not write of it (internal errors).
-type PartsMade = PartTexts [String] | PartFaults [String]
-
-fn :: build parts BuildOptions String Toolchain PartsMade => Int
-      build parts opts out tc (PartTexts texts) =
-        kept ir (keep_ir_at opts) texts
-        build in folder out tc texts (kept in (cache_root opts) "objcache") (work folder)
-      build parts _ _ _ (PartFaults fs) =
-        say each (fs map (f => "[ridgunc] internal error: " + f + ". Please report it with the source that gave it."))
-        70
-
--- RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to
--- read what a build made; the parts built are the same with it and without it.
-fn :: kept ir (Maybe String) [String] => ()
-      kept ir Nothing _ =  ()
-      kept ir (Some path) texts =  said written path (put text path (join str tree texts)) -> ()
-
-fn :: build in folder String Toolchain [String] (Maybe String) (Maybe String) => Int
-      build in folder _ _ _ _ Nothing =
+fn :: build in folder BuildOptions RTarget String WordsLine LinkName Toolchain (Maybe String) => Int
+      build in folder _ _ _ _ _ _ Nothing =
         echo "[ridgunc build] Error: no work folder could be made"
         1
-      build in folder out tc texts cache (Some dir) =
+      build in folder opts tg out wl m tc (Some dir) =
         t0 = timing.now
-        stamp = tools mark tc
-        objs = (with places texts) ||map (it => part object tc stamp dir cache it)
+        cache = kept in (cache_root opts) "objcache"
+        made = program placed (tools mark tc) dir cache tg wl m
+        phase time "write the LLVM IR" t0 timing.now
+        status = parts built opts out tc dir made
+        work removed dir
+        pruned where kept cache
+        status
+
+-- Where the object of each part of a program comes from, or what stage 10 could not write of it (internal
+-- errors).
+type PartsMade = PartSources [PartSource] | PartFaults [String]
+
+fn :: parts built BuildOptions String Toolchain String PartsMade => Int
+      parts built opts out tc dir (PartSources froms) =
+        kept ir (keep_ir_at opts) dir (list len froms)
+        t0 = timing.now
+        objs = froms ||map (s => part object tc dir s)
         phase time "LLVM: opt and llc" t0 timing.now
         t1 = timing.now
         status = objects linked tc dir objs out
         phase time "link" t1 timing.now
-        work removed dir
-        pruned where kept cache
         status
+      parts built _ _ _ _ (PartFaults fs) =
+        say each (fs map (f => "[ridgunc] internal error: " + f + ". Please report it with the source that gave it."))
+        70
+
+-- RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to
+-- read what a build made; the parts built are the same with it and without it. Such a build uses no cache
+-- (driver/settings), so the IR of each of its n parts is in the work folder.
+fn :: kept ir (Maybe String) String Int => ()
+      kept ir Nothing _ _ =  ()
+      kept ir (Some path) dir n =  said written path (put text path (join str tree ((int range 0 n []) map (i => read file (ir file dir i))))) -> ()
 
 fn :: pruned where kept (Maybe String) => ()
       pruned where kept (Some folder) =  old files pruned folder
@@ -350,24 +352,33 @@ fn :: chmod said String Int => Int
 
 -- ── The parts of a program ──
 
--- The IR of each part: the data of the pool first, with the start the runtime calls, which makes the
--- choices of every part and calls `main`; then the parts of the functions, each written as soon as it is
--- made, so one module is held at a time. No text when a function has a statement with no form (`module
--- faults`), or when the walk of the graph of calls broke its own rule.
-fn :: part texts RTarget WordsLine LinkName => PartsMade
-      part texts tg wl m =
+-- The parts of a program, each written as IR and put where its object is made of it as soon as it is written, so
+-- the build holds the text of one part at a time, and the functions of L of a part are let go with it. The
+-- first is the data of the pool with the start the runtime calls, which makes the choices of every part and
+-- calls `main`; it is written last, when the choices are known. Nothing is built of a program with a function
+-- that has a statement with no form (`module faults`), or when the walk of the graph of calls broke its own rule.
+fn :: program placed String String (Maybe String) RTarget WordsLine LinkName => PartsMade
+      program placed mark dir cache tg wl m =
         ws = wl_words wl
         wh = whole told (wl_entries wl) tg ws
+        data = pool data ws
         (program parts (words_fns ws)) ->
           | Some groups =>
-            made = groups map (g => part printed wh g)
-            (flat (made map (p => ptw_faults p))) ->
-              | [] => PartTexts ([module text (start held wh (ll module wh [] (pool data ws)) m (flat (made map (p => ptw_chosen p))))] :: (made map (p => ptw_text p)))
+            made = spent each (with places groups) (ig => part placed mark dir cache ((place index ig) + 1) (part printed wh (place item ig)))
+            (flat (made map (p => ppl_faults p))) ->
+              | [] =>
+                start = module text (start held wh (ll module wh [] data) m (flat (made map (p => ppl_chosen p))))
+                PartSources ([source placed mark dir cache 0 start] :: (made map (p => ppl_source p)))
               | fs => PartFaults fs
           | Nothing => PartFaults ["the walk of the graph of calls of L broke its own rule"]
 
--- A part as text, the choices it holds, which the start makes, and the statements with no form in it.
+-- A part as text, the choices it holds, which the start makes, and the statements with no form in it; and
+-- the same once its text is in its place.
 type PartWritten = ptw_text: String, ptw_chosen: [String], ptw_faults: [String]
+type PartPlaced = ppl_source: PartSource, ppl_chosen: [String], ppl_faults: [String]
+
+fn :: part placed String String (Maybe String) Int PartWritten => PartPlaced
+      part placed mark dir cache i p =  PartPlaced (source placed mark dir cache i (ptw_text p)) (ptw_chosen p) (ptw_faults p)
 
 fn :: part printed LlWhole [LFn] => PartWritten
       part printed wh g =

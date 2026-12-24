@@ -172,7 +172,7 @@ fn :: check said String FrontLine [Diag] Int => ()
 
 -- `ridgunc steps <file>`: each function that calls itself, as stage 8 gives it for the target a
 -- build takes when none is named: one loop, or what its round pays, each cost with what to write
--- instead. Exit status 0; it builds nothing.
+-- instead; then how many copies the build made, by the rule that asked for them. Exit status 0; it builds nothing.
 fn :: run cli steps String => ()
       run cli steps input_path =  run cli steps text input_path (read file input_path)
 
@@ -184,7 +184,10 @@ fn :: run cli steps text String String => ()
         steps said input_path tl (value checked) (diags said (front sources tl) (diags checked))
 
 fn :: steps said String FrontLine Facts Int => ()
-      steps said input_path tl facts 0 =  print steps lines input_path ((told costs (optimised line (linux x86) tl facts) (file rooted line (linux x86) tl facts)) map (rc => step line (x => name words (fl_rows tl) x) (x => row name (fl_rows tl) x) rc))
+      steps said input_path tl facts 0 =
+        built = optimised line (linux x86) tl facts
+        print steps lines input_path ((told costs built (file rooted line (linux x86) tl facts)) map (rc => step line (x => name words (fl_rows tl) x) (x => row name (fl_rows tl) x) rc))
+        echo (copies line built)
       steps said _ _ _ status =  sys exit status
 
 fn :: print steps lines String [String] => ()
@@ -202,13 +205,13 @@ fn :: struct calls of ReadN => StructCalls
       struct calls of n =
         placed = (readn_fns n) fold (m f => placed fn m (rows_decls (readn_rows n)) (nfn_sym f)) MapEmpty
         c = (readn_fns n) fold (acc f => calls of fn acc placed f) (StructCalls [] MapEmpty MapEmpty MapEmpty)
-        c with calls_order = list reverse (calls_order c), calls_at = (readn_fns n) fold (m f => signatures at m (rows_decls (readn_rows n)) (nfn_sym f)) MapEmpty
+        c with calls_order = list reverse (calls_order c), calls_at = (readn_fns n) fold (m f => signatures at m (readn_rows n) (nfn_sym f)) MapEmpty
 
 -- Each signature of a function by its place, to the place of the function: its first signature.
-fn :: signatures at (KeyMap Int Int) (KeyMap Int Decl) Sym => KeyMap Int Int
-      signatures at m decls s =  (key map find decls (sym number s)) ->
+fn :: signatures at (KeyMap Int Int) Rows Sym => KeyMap Int Int
+      signatures at m r s =  (decl at r s) ->
         | Some d => (decl_written d) ->
-          | WrittenFn items => (items filter (it => sig item it)) fold (acc it => key map put acc (place key (item_at it)) (place key (decl_span d))) m
+          | WrittenFn => ((written lines r (sym number s)) filter (it => sig item it)) fold (acc it => key map put acc (place key (item_at it)) (place key (decl_span d))) m
           | WrittenType _ _ _ => m
           | WrittenParts _ => m
           | WrittenRecord _ => m

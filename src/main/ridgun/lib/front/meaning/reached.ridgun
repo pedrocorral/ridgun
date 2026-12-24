@@ -61,7 +61,7 @@ fn :: carriers Rows [LibraryCall] => [Int]
 fn :: unread sym Rows (KeyMap Int Bool) Sym => Bool
       unread sym r read s =
         | key map has read (sym number s) => False
-        | otherwise => list any ([sym number s] :: (carriers r (library of sym r s))) (k => not (key map has read k) and (row of function (decl at r (Sym k)) k []) != [])
+        | otherwise => list any ([sym number s] :: (carriers r (library of sym r s))) (k => not (key map has read k) and (row of function r k []) != [])
 
 fn :: lines carried NExpr => [LibraryCall]
       lines carried (NExpr _ _ (NPar _ _)) =  [parallel lines]

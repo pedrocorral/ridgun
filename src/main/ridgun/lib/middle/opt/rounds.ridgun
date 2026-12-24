@@ -153,6 +153,10 @@ fn :: without reads MBody Places => MBody
         | TailCall _ _ => b
         | Stop _ => b
 
+-- The round f under name m, its calls of itself calls of that name.
+fn :: round named MName MFn => MFn
+      round named m f =  f with mfn_name = m, mfn_body = calls sent (mfn_name f) m [] (mfn_body f)
+
 -- Every self call of n sent to `to`, with the parts read once after its arguments.
 fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
       calls sent n to once b =  b ->
@@ -480,7 +484,7 @@ fn :: round costs MProgram => [(MName, [RoundCost])]
 -- what the build does.
 fn :: told costs MProgram MProgram => [(MName, [RoundCost])]
       told costs compiled authored =
-        reached = (round costs compiled) fold (acc nc => key map grouped acc (mname key (first of pair nc)) nc) MapEmpty
+        reached = (list reverse (round costs compiled)) fold (acc nc => key map grouped acc (sym number (name sym (first of pair nc))) nc) MapEmpty
         (one line each (round costs authored)) map (nc => (first of pair nc, built costs reached nc))
 
 -- One line for each function of the file: the names stage 8 makes of one function (a copy for each
@@ -504,8 +508,10 @@ fn :: first told [(MName, [RoundCost])] (KeyMap Int Bool) (KeyMap Int Bool) [(MN
 fn :: is own name MName => Bool
       is own name n =  n == OfSym (name sym n)
 
+-- What a round of n pays in the program of the build: that of n itself when it is the function as written, else
+-- that of the first copy of it (the names of the copies are of one program each: their numbers differ).
 fn :: built costs (KeyMap Int [(MName, [RoundCost])]) (MName, [RoundCost]) => [RoundCost]
-      built costs reached (n, cs) =  first costs ((key map group reached (mname key n)) filter (mc => first of pair mc == n)) cs
+      built costs reached (n, cs) =  first costs ((key map group reached (sym number (name sym n))) filter (mc => first of pair mc == n or not (is own name n))) cs
 
 fn :: first costs [(MName, [RoundCost])] [RoundCost] => [RoundCost]
       first costs [] cs =  cs
@@ -641,6 +647,13 @@ fn :: step line (Sym => String) (Sym => String) (MName, [RoundCost]) => String
       step line spelled named (n, []) =  "{name as written spelled named n}: taken"
       step line spelled named (n, (c:_)) =  "{name as written spelled named n}: not taken: {cost text named c}"
 
+-- The line `ridgunc steps` prints of the copies the build made, by the rule that asked for them (16 R7): a
+-- build that is slow for its copies shows it here.
+fn :: copies line MProgram => String
+      copies line p =
+        c = mp_copies p
+        "copies made: {cpm_values c} for a function given, {cpm_forms c} for the form of a region, {cpm_kinds c} for a kind, {cpm_lent c} for a value lent; {cpm_rounds c} rounds, {cpm_walks c} walks of a function, {cpm_asked c} asked of the graph, at most {cpm_largest c} on a cycle"
+
 -- The name of a function as the program writes it: a round by the function it is the round of.
 fn :: name as written (Sym => String) (Sym => String) MName => String
       name as written spelled named n =  n ->
@@ -660,6 +673,7 @@ fn :: name as written (Sym => String) (Sym => String) MName => String
         | BoundedOf g => name as written spelled named g
         | CheckedOf g => name as written spelled named g
         | ApartOf g => name as written spelled named g
+        | UnmetOf g => name as written spelled named g
         | LentOf g _ _ => name as written spelled named g
 
 fn :: cost text (Sym => String) RoundCost => String

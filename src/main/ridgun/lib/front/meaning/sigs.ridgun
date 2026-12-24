@@ -132,7 +132,7 @@ fn :: record ctor of Rows Sym Int => Maybe (Int, Decl, [Sym])
         | otherwise => (decl at r (Sym k)) ->
           | Some d and (decl_owner d) == (OwnerSym t) => (decl_written d) ->
             | WrittenRecord fs => Some (k, d, fs)
-            | WrittenFn _ => record ctor of r t (k + 1)
+            | WrittenFn => record ctor of r t (k + 1)
             | WrittenType _ _ _ => record ctor of r t (k + 1)
             | WrittenParts _ => record ctor of r t (k + 1)
             | WrittenRow _ => record ctor of r t (k + 1)
@@ -273,7 +273,7 @@ fn :: type of row Rows Sym => Maybe Typed
 
 fn :: typed of Written => Maybe Typed
       typed of (WrittenType ps s f) =  Some (Typed ps s f)
-      typed of (WrittenFn _) =  Nothing
+      typed of WrittenFn =  Nothing
       typed of (WrittenParts _) =  Nothing
       typed of (WrittenRecord _) =  Nothing
       typed of (WrittenRow _) =  Nothing
@@ -301,7 +301,7 @@ type Belongs = belongs_to: Sym, belongs_type: Typed
 -- registry writes it no type, or several.
 fn :: fn signed Sight Int Decl Signed => Out Signed
       fn signed sg k d sd =  (decl_written d) ->
-        | WrittenFn items => written fn sg k d (list reverse (items filter (it => is signature item it))) sd
+        | WrittenFn => written fn sg k d (list reverse ((written lines (sight_rows sg) k) filter (it => is signature item it))) sd
         | WrittenRow row => (bi_types row) ->
           | [] => plain sd
           | (_:_) => plain (registry fn sg k d (bi_types row) sd)
@@ -595,7 +595,7 @@ fn :: ctor typed Sight Int Decl Belongs Signed => Out Signed
         | WrittenParts tz => member or ctor sg k d b (named member sg (belongs_to b) (decl_words d) tz) sd
         | WrittenRecord fs => record typed k d b fs sd
         | WrittenMember c => registry ctor sg k d b c sd
-        | WrittenFn _ => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
+        | WrittenFn => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
         | WrittenType _ _ _ => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
         | WrittenRow _ => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
         | WrittenModule => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
@@ -655,7 +655,7 @@ fn :: member or ctor Sight Int Decl Belongs (Maybe (Sym, Int)) Signed => Out Sig
         plain ((signature put sd k mdx) with signed_members = key map put (signed_members sd) k True)
       member or ctor sg k d b Nothing sd =  (decl_written d) ->
         | WrittenParts tz => ctor fields sg k d b tz sd
-        | WrittenFn _ => ctor fields sg k d b [] sd
+        | WrittenFn => ctor fields sg k d b [] sd
         | WrittenType _ _ _ => ctor fields sg k d b [] sd
         | WrittenRecord _ => ctor fields sg k d b [] sd
         | WrittenRow _ => ctor fields sg k d b [] sd
@@ -716,7 +716,7 @@ fn :: field typed Sight Int Decl Belongs Signed => Out Signed
           n = list len (typed_params (belongs_type b))
           mdx = Signature ((decl_words d) :: [Hole]) (Sig [TCon (belongs_to b) (vars list 0 n [])] Nothing tyx (vars_next vs) (vars_sets vs)) (vars_named vs)
           faults (list reverse (vars_said vs)) (signature put sd k mdx)
-        | WrittenFn _ => faults [ice "sigs" (decl_span d) "a field writes no type"] sd
+        | WrittenFn => faults [ice "sigs" (decl_span d) "a field writes no type"] sd
         | WrittenType _ _ _ => faults [ice "sigs" (decl_span d) "a field writes no type"] sd
         | WrittenRecord _ => faults [ice "sigs" (decl_span d) "a field writes no type"] sd
         | WrittenRow _ => faults [ice "sigs" (decl_span d) "a field writes no type"] sd

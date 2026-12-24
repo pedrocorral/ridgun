@@ -154,10 +154,10 @@ fn :: main => ()
         echo (sum by [1, 2, 3] (x => x * 2) 0)
 PYEND
 shows "a function given a function value built in view gets a copy for it" "$tmp/copy.ridgun" \
-  'call each add _ _/for1\.1 main/lambda[0-9]+ \[n[0-9]+ 3\]' \
-  '^fn each add _ _/for1\.1 main/lambda[0-9]+ \(l0: counted i0\.l0: int\) counted = .*prim Int_Int_\+ ((lends|takes) [0-9]+ )?\[given\(l0\.0\) i0\.l0\]' \
-  'call sum by _ _ _/for1\.0 main/lambda[0-9]+ \[n[0-9]+ 0\]' \
-  '^fn each add _ _/for1\.1 main/lambda'
+  'call each add _ _/for1\.1 #[0-9]+ \[n[0-9]+ 3\]' '^given #[0-9]+: main/lambda' \
+  '^fn each add _ _/for1\.1 #[0-9]+ \(l0: counted held0\.0: int\) counted = .*prim Int_Int_\+ ((lends|takes) [0-9]+ )?\[given\(l0\.0\) held0\.0\]' \
+  'call sum by _ _ _/for1\.0 #[0-9]+ \[n[0-9]+ 0\]' \
+  '^fn each add _ _/for1\.1 #'
 gone "the function value built in view, its apply and the function it was given to are gone" "$tmp/copy.ridgun" \
   'call value' '^fn each add _ _ \(' '^fn main/lambda'
 
@@ -173,11 +173,11 @@ fn :: main => ()
       main =  echo (in order [1, 2, 3] (tens) (xs => xs))
 PYEND
 shows "context: a function that hands itself a new function value gets no copy for it" "$tmp/next.ridgun" \
-  '^fn in order _ _ _/for1\.0 tens _ _ \(l0: counted l2: counted\) counted = ' '!in order _ _ _/for2\.'
+  '^given #[0-9]+: tens _ _$' '^fn in order _ _ _/for1\.0 #[0-9]+ \(l0: counted l2: counted\) counted = ' '!in order _ _ _/for2\.'
 # `tens` hands its value to the lambda that calls `in order` again: a cycle of the graph of calls
 # (06, inlining; a recursion through a value is a cycle), so it is called, not opened.
 shows "a call whose value is given back at once is the last act" "$tmp/next.ridgun" \
-  'tail tens _ _ \[given\(got\(l0\.0\)\) [a-z0-9.]+\]' 'tail in order _ _ _/for1\.0 tens _ _ \[[a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
+  'tail tens _ _ \[given\(got\(l0\.0\)\) [a-z0-9.]+\]' 'tail in order _ _ _/for1\.0 #[0-9]+ \[[a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
 
 cat > "$tmp/blocks.ridgun" <<'PYEND'
 type Two = Two [Int] [Int]

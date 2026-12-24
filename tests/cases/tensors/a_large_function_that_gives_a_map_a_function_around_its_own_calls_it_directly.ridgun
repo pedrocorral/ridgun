@@ -1,0 +1,25 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, speed
+-- case: a function too large to be opened where it is called gives the map of a tensor a function around the one it was given: each caller has its results
+-- source: FR-COMP-047 points 6 and 14; design 16 R7
+-- expect-output:
+--   122
+--   77
+
+fn :: scaled (Int => Int) Tensor[Int * n] Int => Int
+      scaled f t k =
+        a = (k * 3 + 1) % 17
+        b = (a * k + 5) % 23
+        c = (b * a + k) % 29
+        d = (c * b + a) % 31
+        e = (d * c + b) % 37
+        g = (e * d + c) % 41
+        u = t map (x => (f x) + k)
+        (u_(0)) + (u_(1)) + (u_(7)) + (k / 100) * (a + b + c + d + e + g)
+
+fn :: main => ()
+      main =
+        n = list len (cli args)
+        t = Tensor [0, 1, 2, 3, 4, 5, 6, 7]
+        echo (scaled (x => x * 10 + n) t (n * 13))
+        echo (scaled (x => x + n) t (n * 22))

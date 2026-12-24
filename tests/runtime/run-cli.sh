@@ -144,7 +144,7 @@ if [ "$rcs" -eq 1 ] && grep -q "\[ridgunc steps\] Error: empty or missing source
 timeout 120 "$ridgunc" steps > st.txt 2>&1; rcs=$?
 if [ "$rcs" -eq 1 ] && grep -q "no file given: ridgunc steps <file.ridgun>" st.txt; then ok "steps with no file says what it takes"; else bad "steps with no file: status $rcs, $(head -c 200 st.txt)"; fi
 timeout 120 "$ridgunc" steps main.ridgun > st.txt 2>&1; rcs=$?
-if [ "$rcs" -eq 0 ] && grep -q "no function calls itself" st.txt; then ok "steps says when no function of a program calls itself"; else bad "steps of a program with no step: status $rcs, $(head -c 200 st.txt)"; fi
+if [ "$rcs" -eq 0 ] && grep -q "no function calls itself" st.txt && grep -q "^copies made: [0-9]* for a function given, [0-9]* for the form of a region, [0-9]* for a kind, [0-9]* for a value lent; [0-9]* rounds, [0-9]* walks of a function, [0-9]* asked of the graph, at most [0-9]* on a cycle$" st.txt; then ok "steps says when no function of a program calls itself, and how many copies the build made"; else bad "steps of a program with no step: status $rcs, $(head -c 200 st.txt)"; fi
 cat > stepfn.ridgun <<'EOF2'
 fn :: twice Tensor[U32 * n] Tensor[U32 * n] Int => ()
       twice a b k =
@@ -173,7 +173,7 @@ EOF2
 timeout 120 "$ridgunc" steps stepfn.ridgun > st.txt 2>&1; rcs=$?
 # A round is taken when it pays nothing beyond its own work (docs/compiler/design/16, `round costs`):
 # the clock read at each element is its own work, so `clocked` is taken (ASSUMPTIONS A178).
-if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: taken$" st.txt && grep -q "^grow_all twice: taken$" st.txt && [ "$(wc -l < st.txt)" -eq 3 ]; then ok "steps has one line for each step, with its name as written: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(head -c 300 st.txt)"; fi
+if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: taken$" st.txt && grep -q "^grow_all twice: taken$" st.txt && [ "$(grep -vc "^copies made: " st.txt)" -eq 3 ]; then ok "steps has one line for each step, with its name as written: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(head -c 300 st.txt)"; fi
 
 # result: the version names the processor ridgunc runs on (it said x86_64 on every machine)
 case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac

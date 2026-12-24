@@ -22,14 +22,16 @@ import front.check.matrix
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
+import middle.opt.alike
 import back.lir.lir
 import back.lir.layout
 import back.lir.homes
 import back.runtime.entries
 
--- The words of the program: L for each function and the pool.
+-- The words of the program: L for each function and the pool. Functions of one code are one from here on
+-- (middle/opt/alike): what is left to do with a function is read from its code alone.
 fn :: laid out Rows Signed Catalog MProgram => Words
-      laid out r sd cat p =  to words p (ctor facts r sd cat (mp_parts p)) (runtime entries r sd)
+      laid out r sd cat p =  p -> one for each code -> (q => to words q (ctor facts r sd cat (mp_parts q)) (runtime entries r sd))
 
 -- What layout reads of each constructor: the text of its name, its number in the program, its
 -- parts, the word of a constructor of a primitive type, whether its type is mutable, and which of its
@@ -76,7 +78,7 @@ fn :: truth word Written => Maybe Int
           | Some b => Some (bool word b)
           | Nothing => Nothing
         | WrittenRow _ => Nothing
-        | WrittenFn _ => Nothing
+        | WrittenFn => Nothing
         | WrittenType _ _ _ => Nothing
         | WrittenParts _ => Nothing
         | WrittenRecord _ => Nothing
@@ -119,7 +121,8 @@ fn :: names linked Rows Words => Words
         keys = module keys r
         pool = pool numbers r keys ws
         to = (l => link renamed r keys pool l)
-        Words ((words_fns ws) map (f => l named to f)) ((words_pool ws) map (kp => (pool number (pool content r keys pool (place item kp)), pool renamed r keys pool (place item kp))))
+        items = (words_pool ws) map (kp => (pool number (pool content r keys pool (place item kp)), pool renamed r keys pool (place item kp)))
+        Words (spent each (words_fns ws) (f => l named to f)) items
 
 fn :: link renamed Rows (KeyMap Int String) (KeyMap Int Int) LinkName => LinkName
       link renamed r keys pool l =  l ->
@@ -136,7 +139,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | PackedIn s n => PackedIn (link sym r keys s) n
         | IdemCode s => IdemCode (link sym r keys s)
         | VariantOf s k c n => VariantOf (link sym r keys s) k c n
-        | ForFunction g j h n => ForFunction (mname renamed r keys g) j (mname renamed r keys h) n
+        | ForFunction g j v n => ForFunction (mname renamed r keys g) j v n
         | RoundOf g => RoundOf (mname renamed r keys g)
         | ValueOf g => ValueOf (mname renamed r keys g)
         | VersionOf g fs => VersionOf (mname renamed r keys g) fs
@@ -147,6 +150,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | BoundedOf g => BoundedOf (mname renamed r keys g)
         | CheckedOf g => CheckedOf (mname renamed r keys g)
         | ApartOf g => ApartOf (mname renamed r keys g)
+        | UnmetOf g => UnmetOf (mname renamed r keys g)
         | LentOf g js n => LentOf (mname renamed r keys g) js n
 
 -- A form points at the entry of the text of its name, a block of a constructor at that of its form, a
@@ -204,7 +208,7 @@ fn :: module key put Rows (KeyMap Int String) (String, Int) => KeyMap Int String
 fn :: written key Written => String
       written key w =  w ->
         | WrittenRow b => bi_name b
-        | WrittenFn _ => ""
+        | WrittenFn => ""
         | WrittenMember _ => ""
         | WrittenType _ _ _ => ""
         | WrittenParts _ => ""

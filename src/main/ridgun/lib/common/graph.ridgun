@@ -11,6 +11,7 @@
 module :: graph
 
 import common.map
+import common.compose
 import common.extremes
 
 -- What the walk knows of a node it has met. A node not in the map is not visited yet: that is a
@@ -40,6 +41,17 @@ fn :: components Int (Int => [Int]) => Maybe [[Int]]
       components n edges =
         w = visit from 0 n edges (GraphWalk 0 MapEmpty MapEmpty 0 MapEmpty 0 True)
         whole or nothing (tj_whole w) (in order (tj_found w) 0 (tj_count w) [])
+
+-- The components of the part of a graph that lies among some nodes, in the same order: edges to other nodes are not
+-- followed. `key` tells the nodes apart. It costs what those nodes and their edges are, however large the graph.
+fn :: components among [N] (N => Int) (N => [N]) => Maybe [[N]]
+      components among ks key edges =
+        nodes = (with places ks) fold (acc ik => key map put acc (place index ik) (place item ik)) MapEmpty
+        seats = (with places ks) fold (acc ik => key map put acc (key (place item ik)) (place index ik)) MapEmpty
+        inner = (i => (maybe list (key map find nodes i)) fold (acc k => (edges k) fold (got j => got :: (maybe list (key map find seats (key j)))) acc) [])
+        (components (list len ks) inner) ->
+          | Some comps => Some (comps map (comp => comp fold (acc i => acc :: (maybe list (key map find nodes i))) []))
+          | Nothing => Nothing
 
 -- The least table over the components of a graph (09 §2): the components in the order `components`
 -- gives them, callees first; in each, `mark` is given every node until `by` says the table did not

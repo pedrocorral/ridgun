@@ -47,6 +47,7 @@ import front.check.matrix
 import middle.opt.callgraph
 import middle.opt.compose
 import middle.opt.rounds
+import middle.opt.specialising
 import common.target
 import back.gen.symbols
 import back.gen.llvm
@@ -152,7 +153,7 @@ fn :: optimised out FrontLine Facts [Diag] => Out String
       optimised out tl facts prior =
         p = optimised line (linux x86) tl facts
         named = (x => row name (fl_rows tl) x)
-        faults (prior :: (optimised faults p named (x => decl place (fl_rows tl) x))) (str join (((fns of p) map (u => printed m named u)) :: ((round costs p) map (rc => round line named rc))) (char from code 10))
+        faults (prior :: (optimised faults p named (x => decl place (fl_rows tl) x))) (str join (((fns of p) map (u => printed m named u)) :: (given lines p named) :: ((round costs p) map (rc => round line named rc))) (char from code 10))
 
 -- The dumps of the stages after the front and stage 6 (7 and on) run their stage on a program
 -- those take, and give the diagnostics before it; a program they refuse gives its diagnostics and

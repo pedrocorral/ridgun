@@ -243,7 +243,7 @@ fn :: clause read String String => String
         text = decls + "type Opt = Nope | Has Int\ntype Pt = px: Int, py: Int\n" + sig + "\n      " + row + "\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
-          | Some (k, d) => clause print pg text d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
+          | Some (k, d) => clause print pg text d (clauses at (prog_rows pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
 fn :: clause print Program String Decl [Clause] => String
@@ -260,7 +260,7 @@ fn :: clause of params Int => String
         text = "fn :: probe " + (str join (ws map (_ => "Int")) " ") + " => Int\n      probe " + (str join ws " ") + " =  0\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
-          | Some (k, d) => pats counted pg d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
+          | Some (k, d) => pats counted pg d (clauses at (prog_rows pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
 -- A clause whose body is a block of n statements, each binding a word from the one before: the
@@ -271,7 +271,7 @@ fn :: block of statements Int => String
         text = "fn :: probe Int => Int\n      probe p0 =" + (str join (block lines 1 n []) "") + "\n        p{n - 1}\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
-          | Some (k, d) => lets counted pg d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
+          | Some (k, d) => lets counted pg d (clauses at (prog_rows pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
 fn :: block lines Int Int [String] => [String]
@@ -285,7 +285,7 @@ fn :: text of codes Int => String
         text = "fn :: probe Int => String\n      probe p0 =  \"" + (str join (code pieces 0 n []) "") + "\"\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
-          | Some (k, d) => parts counted pg d (clauses at k (Some d) (prog_sigs pg) (span_file (decl_span d)) [])
+          | Some (k, d) => parts counted pg d (clauses at (prog_rows pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
 fn :: code pieces Int Int [String] => [String]
@@ -963,11 +963,10 @@ fn :: line of diag String Loaded Diag => String
 -- (`slots of row`), its row and its body.
 type Clause = cl_decl: Decl, cl_template: [Slot], cl_row: SExpr, cl_body: SExpr
 
-fn :: clauses at Int (Maybe Decl) (KeyMap Int Signature) File [Clause] => [Clause]
-      clauses at k (Some d) sgs f acc =  (decl_written d) ->
-        | WrittenFn items and (span_file (decl_span d)) == f => items fold (a it => item clauses d (slots of row d (key map find sgs k)) it a) acc
+fn :: clauses at Rows Int (KeyMap Int Signature) File [Clause] => [Clause]
+      clauses at r k sgs f acc =  (decl at r (Sym k)) ->
+        | Some d and (span_file (decl_span d)) == f => (written lines r k) fold (a it => item clauses d (slots of row d (key map find sgs k)) it a) acc
         | otherwise => acc
-      clauses at _ Nothing _ _ acc =  acc
 
 fn :: item clauses Decl [Slot] SItem [Clause] => [Clause]
       item clauses d tp (SItem _ (SSignature _ _ _ nested)) acc =  nested fold (a it => item clauses d tp it a) acc

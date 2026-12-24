@@ -5,16 +5,20 @@
 # Run from the repository root:
 #   sh src/main/runtime/build-linux-x86_64.sh [out.o]
 #   sh src/main/runtime/build-linux-x86_64.sh --module
-# With --module it writes src/main/ridgun/lib/back/runtime/x86rt.ridgun, the object as text in a
+#   sh src/main/runtime/build-linux-x86_64.sh --check
+# With --check it writes nothing in the tree and fails when that module is not the one the IR gives. With --module it writes src/main/ridgun/lib/back/runtime/x86rt.ridgun, the object as text in a
 # generated module: the build by LLVM gives it to `ld`, the encoder reads it as an object and
 # links it itself (back/out/relocatable, back/out/link).
 set -eu
 here=$(dirname "$0")
 module=no
-if [ "${1:-}" = "--module" ]; then module=yes; shift; fi
-out=${1:-/tmp/ridgun-rt-linux-x86_64.o}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+case ${1:-} in
+  --module) module=yes; shift; out=${1:-$tmp/rt.o} ;;
+  --check) module=check; out=$tmp/rt.o ;;
+  *) out=${1:-/tmp/ridgun-rt-linux-x86_64.o} ;;
+esac
 llvm-link "$here"/core/*.ll "$here"/abi/llvm.ll "$here"/posix/posix.ll "$here"/pal/linux-x86_64.ll -o "$tmp/rt.bc"
 opt -O2 -mtriple=x86_64-unknown-linux-gnu "$tmp/rt.bc" -o "$tmp/rt.opt.bc"
 # Every loop starts on a line of 64 bytes (-align-loops=64): with the default
@@ -35,7 +39,7 @@ if [ -n "$undefined" ]; then
   echo "$undefined" >&2
   exit 1
 fi
-if [ "$module" = yes ]; then
+if [ "$module" != no ]; then
   mod=src/main/ridgun/lib/back/runtime/x86rt.ridgun
   size=$(wc -c < "$out")
   {
@@ -59,7 +63,12 @@ if [ "$module" = yes ]; then
     echo "fn :: rt object text => [String]"
     printf '      rt object text =  ['
     printf '%s]\n' "$(sh src/main/runtime/packed-text.sh "$out")"
-  } > "$mod"
+  } > "$tmp/module"
+  if [ "$module" = check ]; then
+    cmp -s "$tmp/module" "$mod" || { echo "$mod is not the module of src/main/runtime: run src/main/runtime/build-linux-x86_64.sh --module" >&2; exit 1; }
+    exit 0
+  fi
+  cp "$tmp/module" "$mod"
   echo "wrote $mod ($size bytes of object)"
 fi
 echo "wrote $out"

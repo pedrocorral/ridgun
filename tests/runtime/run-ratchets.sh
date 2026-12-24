@@ -12,6 +12,8 @@
 #               texts every other module calls (common/names) and where a span is read from its file
 #               (common/span); a word is told by its text in the lexer and in driver/settings; the names the
 #               linker of WebAssembly gives are in the writer of that format (ASSUMPTIONS A213).
+# Then each generated file is the one its source gives: the script that writes it makes it again and compares
+# (`--check`). A file left behind builds, and is another runtime than the one the IR says (FINDINGS E798).
 # Run from the repository root:  sh tests/runtime/run-ratchets.sh
 set -u
 files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep -v '/back/runtime/\(x86rt\|wasmrt\)\.ridgun\|/front/meaning/prelude\.ridgun' | sort)
@@ -40,4 +42,8 @@ none "history comments" 'Up to 1\.[0-9]'
 none "a value for a missing key (a map asked with one)" '(key|text|ordered|name|str) map get |ordered get ' '/lib/common/map\.ridgun$' code
 none "a value for a missing place (a list asked with one)" 'list (nth|last) or ' '/lib/common/map\.ridgun$' code
 none "findings and tasks cited in code" 'FINDINGS|RG-[0-9]+|TASK-[0-9]+'
+for script in src/main/ridgun/prelude/embed.sh src/main/runtime/build-linux-x86_64.sh src/main/runtime/build-wasm32.sh; do
+  if said=$(sh "$script" --check 2>&1); then echo "ok    generated: what $script writes is what its source gives"
+  else echo "FAIL  generated: $said"; failed=1; fi
+done
 exit $failed

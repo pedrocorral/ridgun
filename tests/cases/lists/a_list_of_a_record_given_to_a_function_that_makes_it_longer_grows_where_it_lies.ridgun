@@ -1,0 +1,29 @@
+-- @tests TS-COMP-076
+-- aspect: speed, result
+-- case: a function is given a record and makes the list in it longer; it keeps nothing of the record itself. The record is given up to it, so the list grows where it lies
+-- source: FR-COMP-047 points 2, 3 and 7; design 16 R2, R4; FINDINGS E793
+-- expect-output:
+--   60000 1800030000 0
+--   3 12 2
+-- max-cpu-ms: 1500
+
+type Row = row_items: [Int], row_seen: Int
+
+-- The items of a row with one more; a number below 0 is taken back into range first.
+fn :: longer Row Int => [Int]
+      longer r k =
+        | k < 0 => longer r (k + 100000)
+        | otherwise => (row_items r) :: [k]
+
+fn :: all longer Row Int => Row
+      all longer r k =
+        | k == 0 => r
+        | otherwise => all longer (Row (longer r k) 0) (k - 1)
+
+fn :: said Row => ()
+      said r =  echo "{list len (row_items r)} {(row_items r) fold (acc x => acc + x) 0} {row_seen r}"
+
+fn :: main => ()
+      main =
+        said (all longer (Row [] 5) 60000)
+        said (Row (longer (Row [4, 5] 1) 3) 2)

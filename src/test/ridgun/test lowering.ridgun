@@ -43,6 +43,7 @@ import common.builtins
 import front.meaning.types
 import middle.lower.mir
 import middle.lower.lowering
+import middle.lower.reals
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -224,6 +225,12 @@ fn :: main => ()
         told = lines ["fn :: same Int => Int", "      same n =  n", "", "fn :: main => ()", "      main =", "        a = agent same", "        || send 1 to a -> _", "        || send 2 to a -> _", "        || ask 3 to a -> x", "        echo x"]
         e182 = shows "7" told "call pra send _ _/kinds 0=i64, 1=i64 [1 " "line asked: a `send` in a line of a group whose reply nobody takes is the call that makes no place for it (E682)"
         e183 = lacks "7" told "call pra sent _ _/kinds 0=i64, 1=i64 [1 " "line asked: and no call makes one for it"
-        fails = e184 + e185 + e182 + e183 + e179 + e180 + e181 + e177 + e178 + e175 + e176 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
+        readx = Var (InLocal 1)
+        thrice = [(readx, Num 5), (Var (InLocal 2), Num 6), (readx, Num 5)] fold (acc xy => put beside acc xy) MapEmpty
+        e186 = check (list len (key map group thrice (atom key readx)) == 1 and (atom beside thrice readx) == (Num 5) and (atom beside thrice (Num 9)) == (Num 9)) "crossed: a value read many times in one loop is one row of what is given in its place, and a value given nothing stays (E796)"
+        added = Loop (MLoop [Num 8] [0] [StepOp SAdd ElemReal [ArgAtom readx, ArgAtom (Var (InLocal 2))], StepOp SAdd ElemReal [ArgStep 0, ArgAtom readx]] [])
+        crossedsum = Loop (MLoop [Num 8] [0] [StepOp SAdd ElemReal [ArgAtom (Fraction "5"), ArgAtom (Fraction "6")], StepOp SAdd ElemReal [ArgStep 0, ArgAtom (Fraction "5")]] [])
+        e187 = check ((rhs given added [Num 8, Fraction "5", Fraction "6", Fraction "5"]) == crossedsum) "crossed: each operand of a loop is given what stands in its place, at every place it is read"
+        fails = e186 + e187 + e184 + e185 + e182 + e183 + e179 + e180 + e181 + e177 + e178 + e175 + e176 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

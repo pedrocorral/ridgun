@@ -38,35 +38,37 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `build by wasm` | 272 | The module of the program: the runtime of wasm32 with the program put into it (back/out/wasm). |
 | `module written` | 279 | Writes the bytes of a WebAssembly module to a file, or says its faults and returns 1. |
 | `build with tools` | 288 | Writes the LLVM IR parts of the program and builds them with the tools found. |
-| type `PartsMade` | 296 | The IR of the parts of a program, or what stage 10 could not write of it. |
-| `build parts` | 298 | Keeps the IR texts when asked and builds them in a work folder, or says each fault of stage 10 as an internal error (70). |
-| `kept ir` | 308 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. |
-| `build in folder` | 312 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
-| `pruned where kept` | 328 | The old files of the cache of executables pruned, when an executable was kept |
-| `objects linked` | 332 | Links the objects into the output, or says an error when any part failed to compile. |
-| `linker status` | 339 | The status of the link: sets the output executable when the linker succeeded, otherwise says an error and returns 1. |
-| `chmod said` | 345 | 0 when the change of mode succeeded, otherwise 1. |
-| `part texts` | 357 | The IR of each part: the data of the pool first, with the start the runtime calls, then the parts of the functions, each written as soon as it is made. The faults, and no text, when a function has a statement with no form (`module faults`) or the walk of the graph of calls broke its own rule. Why the start stands with the data and not with `main`: it names the choices of every part, so beside `main` that part, and every module made before it, waited for all of them; and a choice added in another part made the part of `main` again (FINDINGS E722). |
-| `PartWritten` | 370 | A part as text, the choices it holds, which the start makes, and the statements with no form in it. |
-| `part printed` | 372 | One part as text, with the choices it holds and its statements with no form; its module is let go as soon as the text is made. |
-| `program parts` | 383 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
-| `fn edges` | 391 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
-| `stmt links` | 396 | The code and data a statement names. |
-| `operand links` | 416 | The link names that a list of operands refer to. |
-| `operand link` | 419 | The link name an operand takes the address of, if any. |
-| `parts filled` | 425 | — |
-| `component packed` | 428 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
-| `part cut` | 433 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
-| `ends part` | 438 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
-| `part weight` | 447 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
-| `parts closed` | 450 | The finished parts plus the pending one when it is not empty. |
-| `build shared library` | 460 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
-| `shared source` | 467 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
-| `shared refused` | 476 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
-| `write rglib file` | 484 | Reads a source file and writes its library file. |
-| `rglib text` | 487 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 499 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 504 | The header lines of a library file: format, compiler name and number of functions. |
+| type `PartsMade` | 307 | The IR of the parts of a program, or what stage 10 could not write of it. |
+| `parts built` | 309 | — |
+| `kept ir` | 326 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
+| `build in folder` | 291 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
+| `pruned where kept` | 330 | The old files of the cache of executables pruned, when an executable was kept |
+| `objects linked` | 334 | Links the objects into the output, or says an error when any part failed to compile. |
+| `linker status` | 341 | The status of the link: sets the output executable when the linker succeeded, otherwise says an error and returns 1. |
+| `chmod said` | 347 | 0 when the change of mode succeeded, otherwise 1. |
+| `program placed` | 360 | The parts of a program, each written as IR and put where its object is made of it as soon as it is written, so the build holds the text of one part at a time, and the functions of L of a part are let go with it. The first is the data of the pool with the start the runtime calls, which makes the choices of every part and calls `main`; it is written last, when the choices are known. Nothing is built of a program with a function that has a statement with no form (`module faults`), or when the walk of the graph of calls broke its own rule. |
+| `PartWritten` | 377 | A part as text, the choices it holds, which the start makes, and the statements with no form in it; and the same once its text is in its place. |
+| `PartPlaced` | 378 | — |
+| `part placed` | 380 | — |
+| `part printed` | 383 | One part as text, with the choices it holds and its statements with no form; its module is let go as soon as the text is made. |
+| `program parts` | 394 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
+| `fn edges` | 402 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
+| `stmt links` | 407 | The code and data a statement names. |
+| `operand links` | 427 | The link names that a list of operands refer to. |
+| `operand link` | 430 | The link name an operand takes the address of, if any. |
+| `parts filled` | 436 | — |
+| `component packed` | 439 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
+| `part cut` | 444 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
+| `ends part` | 449 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
+| `part weight` | 458 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
+| `parts closed` | 461 | The finished parts plus the pending one when it is not empty. |
+| `build shared library` | 471 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
+| `shared source` | 478 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
+| `shared refused` | 487 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
+| `write rglib file` | 495 | Reads a source file and writes its library file. |
+| `rglib text` | 498 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 510 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 515 | The header lines of a library file: format, compiler name and number of functions. |
 
 ## `lib/driver/cache.ridgun` (74 lines)
 
@@ -120,30 +122,33 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 | `random text` | 110 | A text of 32 hex digits from 16 random bytes of the system, when it gives them. |
 | `random digits` | 120 | — |
 | `work removed` | 125 | The work folder and every file in it go. |
-| `part key` | 134 | The key of the object of one part: the hash of its IR, of the level and of the tools, two different keys of 64 bits so two parts never share an object. |
-| `part object` | 141 | The object of part i with the IR `text`: from the cache, or made in the work folder by `opt` and `llc` and then kept where there is a cache; none when a tool failed. |
-| `object found` | 145 | The cached object when it exists, touching it, otherwise a newly made object. |
-| `object made` | 152 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
-| `object placed` | 161 | Gives the object path when compilation succeeded, copying it into the cache atomically when there is a cache, or the empty text on failure. |
-| `object put away` | 166 | An object made is kept in the cache; none made leaves nothing there. |
-| `file put away` | 174 | A file put away in a folder of the cache: written under a name of this process and renamed, so no other build reads one half written; one that could not be written whole is not kept. |
-| `folders made` | 182 | Every folder of a path, from the first, made where it is not there. |
-| `file touched` | 189 | A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go are those no build used for long. |
-| `old files pruned` | 194 | A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over 2 GiB every one not used in the last two hours goes. |
-| type `FileAge` | 203 | A file of the cache: its path, its size, how long ago it was used. |
-| `file age` | 205 | — |
-| `fact size` | 209 | The size of an object of the cache. |
-| `bound of` | 212 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
-| `cache bytes` | 217 | The size limit of the object cache: 2 GiB. |
-| `idle long` | 220 | The idle time limit when the cache is small: two days in milliseconds. |
-| `idle short` | 223 | The idle time limit when the cache is big: two hours in milliseconds. |
-| `file pruned` | 226 | — |
-| `linked` | 235 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first, by `ld` and the script of `linker script`. The status of `ld`. No option silences a warning (FR-COMP-049 AC-8). |
-| `linker script` | 245 | The text of the script: the parts of an executable (`load parts`), each with its rights and from a page of its own, in each the sections of its kinds, and the stack with its rights; notes and unwind sections are dropped. |
-| `part word` | 256 | The name of a part in the script. |
-| `part head` | 262 | — |
-| `part sections` | 270 | The sections of a part: its first on a page of its own, but for the code, which follows the headers of the file. |
-| `output section` | 276 | — |
+| `part key` | 134 | The key of the object of one part: the hash of its IR by two different keys of 64 bits, so two parts never share an object, and that of the level and the tools. |
+| `PartSource` | 142 | Where the object of a part comes from: the cache, which has it; its IR, in the work folder as the part of that number, with the folder of the cache and the file it is kept as, where there is a cache; or nowhere, when its IR could not be written. |
+| `source placed` | 145 | The IR of part i, put where its object is made of it unless the cache has that object. |
+| `ir placed` | 154 | — |
+| `ir file` | 159 | — |
+| `part object` | 164 | The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept where there is a cache; none when a tool failed. |
+| `object made` | 170 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
+| `object placed` | 176 | Gives the object path when compilation succeeded, copying it into the cache atomically when there is a cache, or the empty text on failure. |
+| `object put away` | 181 | An object made is kept in the cache; none made leaves nothing there. |
+| `file put away` | 189 | A file put away in a folder of the cache: written under a name of this process and renamed, so no other build reads one half written; one that could not be written whole is not kept. |
+| `folders made` | 197 | Every folder of a path, from the first, made where it is not there. |
+| `file touched` | 204 | A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go are those no build used for long. |
+| `old files pruned` | 209 | A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over 2 GiB every one not used in the last two hours goes. |
+| type `FileAge` | 218 | A file of the cache: its path, its size, how long ago it was used. |
+| `file age` | 220 | — |
+| `fact size` | 224 | The size of an object of the cache. |
+| `bound of` | 227 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
+| `cache bytes` | 232 | The size limit of the object cache: 2 GiB. |
+| `idle long` | 235 | The idle time limit when the cache is small: two days in milliseconds. |
+| `idle short` | 238 | The idle time limit when the cache is big: two hours in milliseconds. |
+| `file pruned` | 241 | — |
+| `linked` | 250 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first, by `ld` and the script of `linker script`. The status of `ld`. No option silences a warning (FR-COMP-049 AC-8). |
+| `linker script` | 260 | The text of the script: the parts of an executable (`load parts`), each with its rights and from a page of its own, in each the sections of its kinds, and the stack with its rights; notes and unwind sections are dropped. |
+| `part word` | 271 | The name of a part in the script. |
+| `part head` | 277 | — |
+| `part sections` | 285 | The sections of a part: its first on a page of its own, but for the code, which follows the headers of the file. |
+| `output section` | 291 | — |
 
 ## `lib/driver/settings.ridgun` (50 lines)
 
@@ -161,36 +166,36 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `Dumped` | 60 | What a dump gives: the files it read, by number from `dumped_from` (each its path and its text, for the places of the diagnostics), and the text printed with the diagnostics. |
-| `stage dumps` | 63 | The stages that have a dump: its number, and the reading and printing of one file. |
-| `surface dump` | 67 | Stage 2: S of the entry, file 1, each node with its place, then the places of the comments. |
-| `rows dump` | 74 | Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0). |
-| `printer of` | 81 | The printer of a stage by its number; none for a stage with no dump. |
-| `dumped stages` | 88 | The numbers of the stages that have a dump, for the words of a refusal. |
-| `scopes dump` | 94 | Stage 3c: the scope of every section of every file the graph of the entry reaches, with the diagnostics of 3a, 3b and 3c. |
-| `signatures dump` | 103 | Stage 3d: the signature of every row of every file the graph of the entry reaches, with the diagnostics of 3a to 3d. |
-| `functions dump` | 114 | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches, in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds in each function (02: each stage has its verifier). |
-| `front text` | 124 | The printed text of every function of the front line, one per line. |
-| `types dump` | 129 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
-| `checks dump` | 137 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
-| `optimised dump` | 148 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
-| `optimised out` | 151 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
-| `past front` | 161 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
-| `laid dump` | 171 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
-| `laid out` | 174 | The text of stage 9 of a program the front and stage 6 take. |
-| `table dump` | 183 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
-| `repr dump` | 189 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
-| `lowered dump` | 194 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
-| `lowered out` | 197 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
-| `ir dump` | 205 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
-| `ir out` | 208 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
-| `ir module` | 214 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
-| `main held` | 221 | The one module of the dump, with the start when the program has a `main` (a library has none). |
-| `encoder dump` | 226 | Stage 10 by the encoder: the instructions of each function. |
-| `encoder out` | 229 | The instructions of a program the front and stage 6 take. |
-| `web dump` | 236 | Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A library has no module of its own, and the dump says so. |
-| `web out` | 239 | The diagnostics of the stages before, and the code. |
-| `web words` | 244 | The code of each function of a program; a file with no `main` is said to be no module. |
+| type `Dumped` | 61 | What a dump gives: the files it read, by number from `dumped_from` (each its path and its text, for the places of the diagnostics), and the text printed with the diagnostics. |
+| `stage dumps` | 64 | The stages that have a dump: its number, and the reading and printing of one file. |
+| `surface dump` | 68 | Stage 2: S of the entry, file 1, each node with its place, then the places of the comments. |
+| `rows dump` | 75 | Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0). |
+| `printer of` | 82 | The printer of a stage by its number; none for a stage with no dump. |
+| `dumped stages` | 89 | The numbers of the stages that have a dump, for the words of a refusal. |
+| `scopes dump` | 95 | Stage 3c: the scope of every section of every file the graph of the entry reaches, with the diagnostics of 3a, 3b and 3c. |
+| `signatures dump` | 104 | Stage 3d: the signature of every row of every file the graph of the entry reaches, with the diagnostics of 3a to 3d. |
+| `functions dump` | 115 | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches, in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds in each function (02: each stage has its verifier). |
+| `front text` | 125 | The printed text of every function of the front line, one per line. |
+| `types dump` | 130 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
+| `checks dump` | 138 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
+| `optimised dump` | 149 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
+| `optimised out` | 152 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
+| `past front` | 162 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
+| `laid dump` | 172 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
+| `laid out` | 175 | The text of stage 9 of a program the front and stage 6 take. |
+| `table dump` | 184 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
+| `repr dump` | 190 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
+| `lowered dump` | 195 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
+| `lowered out` | 198 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
+| `ir dump` | 206 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
+| `ir out` | 209 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
+| `ir module` | 215 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
+| `main held` | 222 | The one module of the dump, with the start when the program has a `main` (a library has none). |
+| `encoder dump` | 227 | Stage 10 by the encoder: the instructions of each function. |
+| `encoder out` | 230 | The instructions of a program the front and stage 6 take. |
+| `web dump` | 237 | Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A library has no module of its own, and the dump says so. |
+| `web out` | 240 | The diagnostics of the stages before, and the code. |
+| `web words` | 245 | The code of each function of a program; a file with no `main` is said to be no module. |
 
 ## `lib/driver/report.ridgun` (44 lines)
 

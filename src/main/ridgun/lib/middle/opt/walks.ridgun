@@ -1,0 +1,569 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/walks.ridgun
+-- `open all` (16 §2, R7): calls opened, the identities applied, copies made for known functions and for the
+-- forms of regions, and counted rounds made loops, until nothing changes.
+-- The graph of calls is worked by its groups: the functions that can reach each other, those called first. A
+-- group is settled (which of its functions may be opened, which parameters are slots), then each of its functions
+-- that waits is brought to its end: its calls opened, the identities applied, its body made a loop when it is one.
+-- A function leaves its group as soon as all it names lies in groups
+-- left: it is on no cycle, and those that name it are told what it now is. When none waits, what still holds
+-- together and has changed is asked of the graph again, itself alone: a cycle may have come apart. The groups not
+-- yet left stand on a stack.
+-- What may be opened goes from the functions called to those that call them; what is known of a parameter goes the
+-- other way. So the known sites of a function are sent to their copies when no group stands, the last function
+-- walked first: those that call before those they call. A function made for a value is then whole when its own
+-- sites are read, and the one written for any value is lost with its last caller, its sites never read. Sent with
+-- the functions called first, a row of n functions that each give the next a function around their own had a copy
+-- for each part of the row that was known: n times n.
+-- Between functions on one cycle there is no such order, as each calls the others. So their sites are sent together, with
+-- those of the copies they ask for, before the graph is asked again: once for all the copies of a cycle, not once for
+-- each.
+-- The form of a region goes the way of what is opened: a call that gives one is sent to its copy when the functions
+-- called are whole (`forms given`), as the copy is made of the body, and only a body with its calls opened is a loop.
+-- The one rule of the stack: a function names functions of its own group and of groups left. A function a body
+-- names for the first time, as a copy it asked for, joins the group of the one that names it. A group
+-- that names one still on the stack below it joins that one: they may lie on one cycle. So a cycle is always seen
+-- whole when it is asked for.
+-- What a function leaves by is found once for each function it names: it keeps the one that holds it, and looks for the
+-- next only when that one has left (`leaving tried`). So a row of functions or of cycles of any length, each known
+-- only when the one before is, and a cycle that comes apart one function at a time, are one way down the stack. A round over the whole program is for one thing: functions that
+-- only name each other, which no count of who names them says are lost.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: walks
+
+import common.map
+import common.compose
+import common.extremes
+import common.id
+import common.target
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+import middle.opt.identities
+import middle.opt.parted
+import middle.opt.opening
+import middle.opt.specialising
+import middle.opt.loops
+
+-- The program, and what is known of each function the roots reach, by its number: what it names, how it reads its
+-- parameters, which of them are slots, whether a call of it may be opened, and who names it, with the
+-- numbers of arguments of the values each makes of it. `wlk_kept`: those a pass still to come reads by name.
+-- `wlk_owed`: those that wait, made or changed or told something new since they were walked. Then how many the
+-- roots were found to have lost, how many walks of a function there were, and how many rounds; how many functions the
+-- graph was asked for, one as many times as it was, and the most there were on one cycle.
+type Walks = wlk_program: MProgram, wlk_rows: KeyMap Int FnNames, wlk_uses: KeyMap Int FnUses, wlk_slots: Slots, wlk_open: KeyMap Int Bool, wlk_named: KeyMap Int (KeyMap Int [Int]), wlk_kept: KeyMap Int Bool, wlk_owed: KeyMap Int Bool, wlk_lost: Int, wlk_count: Int, wlk_rounds: Int, wlk_asked: Int, wlk_largest: Int
+
+-- Where a group stands: of functions not yet asked of the graph; of functions that reach each other; settled;
+-- settled and changed since; or left.
+type GroupState = Unsorted | Sorted | Settled | Altered | Left
+
+-- The functions of a group (some may have left it), those that wait, the next first, and those told something since,
+-- the last first, which wait behind them; the values made of its functions, by their numbers of arguments; for each node
+-- (`CallNode`) what it names from the one that holds it on; and by the
+-- one that holds them, the nodes it holds. Of a cycle, those walked since it was last asked which are whole (`group judged`).
+type CallGroup = grp_fns: [Int], grp_waits: [Int], grp_told: [Int], grp_cyclic: Bool, grp_state: GroupState, grp_made: KeyMap Int [Int], grp_next: KeyMap Int [CallNode], grp_holds: KeyMap Int [CallNode], grp_judged: [Int]
+
+fn :: group of [Int] [Int] Bool GroupState => CallGroup
+      group of ks waits cyclic state =  CallGroup ks waits [] cyclic state MapEmpty MapEmpty MapEmpty []
+
+-- A round: the groups by their numbers, the group of each function, and the groups not left, the next on top; then the
+-- functions walked that have known sites not yet sent to their copies, the last walked first, each once: those whose turn
+-- it is (`wkg_sending`), and those that wait for theirs, until every group was left once (`wkg_begun`). For what is
+-- whole: by a function that is not, the one it calls that holds it; by that one, those it holds, each with the
+-- functions it calls that were not looked at yet; and those held that call one that may be opened since.
+type Walking = wkg_walks: Walks, wkg_groups: KeyMap Int CallGroup, wkg_seats: KeyMap Int Int, wkg_count: Int, wkg_stack: [Int], wkg_sends: [Int], wkg_sending: [Int], wkg_begun: Bool, wkg_unsent: KeyMap Int Bool, wkg_holder: KeyMap Int Int, wkg_held: KeyMap Int [(Int, [Int])], wkg_later: KeyMap Int Bool
+
+fn :: open all MProgram => MProgram
+      open all p =
+        w = all walked p
+        q = wlk_program w
+        c = mp_copies q
+        (program again q ((fns of q) filter (f => list any (maybe list (number of q (mfn_name f))) (k => key map has (wlk_rows w) k)))) with mp_copies = (c with cpm_rounds = (cpm_rounds c) + (wlk_rounds w), cpm_walks = (cpm_walks c) + (wlk_count w), cpm_asked = (cpm_asked c) + (wlk_asked w), cpm_largest = greater of (cpm_largest c) (wlk_largest w))
+
+-- The rounds, until one loses no function. A round ends: a call is opened once (the functions opened are in no
+-- cycle), a copy is made once for each slot and value of a function and for each set of forms, a round is made a
+-- loop once (it is then no round), and the identities make a function smaller.
+fn :: all walked MProgram => Walks
+      all walked p =  (first walks p) until stable (w => one round w) by (w => wlk_lost w)
+
+fn :: first walks MProgram => Walks
+      first walks p =
+        every = (key map pairs (reached numbers p (rows of names p) ByPasses)) map (kb => first of pair kb)
+        every fold (acc k => adopted acc k) (Walks p MapEmpty MapEmpty (Slots MapEmpty) MapEmpty MapEmpty (key map from list (root numbers p)) (key map from list every) 0 0 0 0 0)
+
+fn :: key map from list [Int] => KeyMap Int Bool
+      key map from list ks =  ks fold (acc k => key map put acc k True) MapEmpty
+
+-- ── What is known of a function ──
+-- Function k with its rows, and those a pass still to come reads by its name.
+fn :: adopted Walks Int => Walks
+      adopted w k =
+        p = wlk_program w
+        kept = (pass edges p ByPasses k) fold (acc j => key map put acc j True) (wlk_kept w)
+        (maybe list (fn at p k)) fold (acc f => rows told acc k (names in p f) (uses in f)) (w with wlk_kept = kept)
+
+-- What the body of function k names and how it reads its parameters, in the place of what was known.
+fn :: rows told Walks Int FnNames FnUses => Walks
+      rows told w k row us =
+        less = (names known w k) fold (acc j => named less acc j k) (wlk_named w)
+        calls = (fnn_calls row) fold (acc j => namer put acc j k []) less
+        w with wlk_rows = key map put (wlk_rows w) k row, wlk_uses = key map put (wlk_uses w) k us, wlk_named = (fnn_made row) fold (acc gn => namer put acc (first of pair gn) k [(second of pair gn)]) calls
+
+fn :: names known Walks Int => [Int]
+      names known w k =  (maybe list (key map find (wlk_rows w) k)) fold (acc row => acc :: (names of row row)) []
+
+fn :: namer put (KeyMap Int (KeyMap Int [Int])) Int Int [Int] => KeyMap Int (KeyMap Int [Int])
+      namer put t j k ns =
+        by = key map table t j
+        key map put t j (key map put by k ((key map group by k) :: ns))
+
+fn :: named less (KeyMap Int (KeyMap Int [Int])) Int Int => KeyMap Int (KeyMap Int [Int])
+      named less t j k =  key map put t j (key map without (key map table t j) k)
+
+-- Function k is known no more: nothing the roots reach names it.
+fn :: forgotten Walks Int => Walks
+      forgotten w k =
+        less = (names known w k) fold (acc j => named less acc j k) (wlk_named w)
+        w with wlk_rows = key map without (wlk_rows w) k, wlk_uses = key map without (wlk_uses w) k, wlk_owed = key map without (wlk_owed w) k, wlk_named = less
+
+fn :: is named Walks Int => Bool
+      is named w k =  key map has (wlk_kept w) k or any namer (key map table (wlk_named w) k)
+
+fn :: any namer (KeyMap Int [Int]) => Bool
+      any namer MapEmpty =  False
+      any namer (MapNode _ _ _ _ _) =  True
+
+-- ── A round ──
+fn :: one round Walks => Walks
+      one round w =
+        every = (key map pairs (wlk_rows w)) map (kr => first of pair kr)
+        waits = (key map pairs (wlk_owed w)) map (kb => first of pair kb)
+        seats = every fold (acc k => key map put acc k 0) MapEmpty
+        x = Walking (w with wlk_rounds = (wlk_rounds w) + 1) (key map put MapEmpty 0 (group of every waits False Unsorted)) seats 1 [0] [] [] False MapEmpty MapEmpty MapEmpty MapEmpty
+        round closed (wkg_walks (stack walked x))
+
+-- What only functions the roots do not reach name is lost.
+fn :: round closed Walks => Walks
+      round closed w =
+        live = reached numbers (wlk_program w) (wlk_rows w) ByPasses
+        lost = (key map pairs (wlk_rows w)) filter (kr => not (key map has live (first of pair kr)))
+        lost fold (acc kr => forgotten acc (first of pair kr)) (w with wlk_lost = (wlk_lost w) + (list len lost))
+
+fn :: stack walked Walking => Walking
+      stack walked x =  (wkg_stack x, wkg_sending x) ->
+        | ((i:_), (k:ks)) and nothing waits x i => stack walked (copies given (x with wkg_sending = ks) k)
+        | ((i:rest), _) => stack walked ((maybe list (key map find (wkg_groups x) i)) fold (_ g => group walked x i g rest) (x with wkg_stack = rest))
+        | ([], (k:ks)) => stack walked (copies given (x with wkg_sending = ks) k)
+        | ([], []) => (wkg_sends x) ->
+          | (k:ks) => stack walked (sends begun (x with wkg_sends = ks) k)
+          | [] => x
+
+-- Whether group i is settled and none of its functions waits: what is to be sent goes before it is asked again or left.
+fn :: nothing waits Walking Int => Bool
+      nothing waits x i =  list any (maybe list (key map find (wkg_groups x) i)) (g => ((grp_state g) == Settled or (grp_state g) == Altered) and (grp_waits g) == [] and (grp_told g) == [])
+
+-- It is the turn of function k, when its sites were not sent before it, and of those on a cycle with it.
+fn :: sends begun Walking Int => Walking
+      sends begun x k =
+        | not (key map has (wkg_unsent x) k) => x with wkg_begun = True
+        | otherwise => x with wkg_begun = True, wkg_sending = [k] :: ((cycle mates x k) filter (j => j != k and key map has (wkg_unsent x) j))
+
+-- The functions on a cycle with function k; none when it is on none.
+fn :: cycle mates Walking Int => [Int]
+      cycle mates x k =  (maybe list (key map find (wkg_seats x) k)) fold (acc i => ((maybe list (key map find (wkg_groups x) i)) filter (g => grp_cyclic g)) fold (ks g => ks :: ((grp_fns g) filter (j => (key map find (wkg_seats x) j) == (Some i)))) acc) []
+
+-- One thing done for the group on top.
+fn :: group walked Walking Int CallGroup [Int] => Walking
+      group walked x i g rest =  (grp_state g, grp_waits g, grp_told g) ->
+        | (Unsorted, _, _) => group parted x i g rest
+        | (Sorted, _, _) => group settled x i g
+        | (_, (k:ks), _) => walked at (group put x i (g with grp_waits = ks)) k
+        | (_, [], (k:ks)) => group put x i (g with grp_waits = list reverse ([k] :: ks), grp_told = [])
+        | (Altered, [], []) => group parted x i g rest
+        | (Settled, [], []) => group judged (group left x i (g with grp_judged = []) rest) i (grp_judged g)
+        | (Left, [], []) => x with wkg_stack = rest
+
+fn :: group put Walking Int CallGroup => Walking
+      group put x i g =  x with wkg_groups = key map put (wkg_groups x) i g
+
+fn :: group left Walking Int CallGroup [Int] => Walking
+      group left x i g rest =  (group put x i (g with grp_state = Left)) with wkg_stack = rest
+
+-- ── A group parted of the graph ──
+-- A group that names a function of a group below it on the stack joins that one; else it is asked for its parts.
+fn :: group parted Walking Int CallGroup [Int] => Walking
+      group parted x i given rest =
+        w = wkg_walks x
+        g = given with grp_fns = (grp_fns given) filter (k => key map has (wlk_rows w) k and (key map find (wkg_seats x) k) == (Some i))
+        ((grp_fns g) fold (acc k => acc :: ((named edges (wlk_program w) (wlk_rows w) k) fold (got j => got :: (group below x i j)) [])) []) ->
+          | (d:_) => groups joined x i g d rest
+          | [] => (call parts (wlk_program w) (rows among (wlk_rows w) (grp_fns g)) (made among w (grp_fns g))) ->
+            | Some comps => parts sorted (graph asked x comps) i g (comps filter (c => (cp_fns c) != [])) rest
+            | Nothing => group left x i g rest
+
+-- What was asked of the graph, counted.
+fn :: graph asked Walking [CallPart] => Walking
+      graph asked x comps =
+        w = wkg_walks x
+        x with wkg_walks = (comps fold (acc c => acc with wlk_asked = (wlk_asked acc) + (list len (cp_fns c)), wlk_largest = greater of (wlk_largest acc) (list len (cp_fns c))) w)
+
+-- The group of function j when it stands below group i on the stack.
+fn :: group below Walking Int Int => [Int]
+      group below x i j =  (key map find (wkg_seats x) j) ->
+        | Some d and d != i => ((maybe list (key map find (wkg_groups x) d)) filter (g => (grp_state g) != Left)) map (_ => d)
+        | otherwise => []
+
+fn :: rows among (KeyMap Int V) [Int] => KeyMap Int V
+      rows among t ks =  ks fold (acc k => (maybe list (key map find t k)) fold (m v => key map put m k v) acc) MapEmpty
+
+-- The values made of some functions, by whoever makes them.
+fn :: made among Walks [Int] => KeyMap Int [Int]
+      made among w ks =  ks fold (acc k => (key map pairs (key map table (wlk_named w) k)) fold (t jn => (second of pair jn) fold (m n => value stands m n k) t) acc) MapEmpty
+
+fn :: value stands (KeyMap Int [Int]) Int Int => KeyMap Int [Int]
+      value stands m n k =  (key map group m n) ->
+        | (j:_) and j == k => m
+        | otherwise => key map grouped m n k
+
+fn :: groups joined Walking Int CallGroup Int [Int] => Walking
+      groups joined x i g d rest =
+        y = group left x i (g with grp_fns = [], grp_waits = [], grp_told = []) rest
+        (maybe list (key map find (wkg_groups y) d)) fold (acc below => (group put acc d (altered (below with grp_fns = (grp_fns below) :: (grp_fns g), grp_waits = (grp_waits g) :: (grp_waits below), grp_told = (grp_told g) :: (grp_told below)))) with wkg_seats = (grp_fns g) fold (t k => key map put t k d) (wkg_seats acc)) y
+
+-- A group whose functions are no longer those it was asked with.
+fn :: altered CallGroup => CallGroup
+      altered g =  (grp_state g) ->
+        | Unsorted => g
+        | Sorted => g with grp_state = Unsorted
+        | Settled => g with grp_state = Altered
+        | Altered => g
+        | Left => g with grp_state = Altered
+
+-- One part: the group is settled. Several: each is a group, those called first on top.
+fn :: parts sorted Walking Int CallGroup [CallPart] [Int] => Walking
+      parts sorted x i g comps rest =
+        | (list len comps) <= 1 => group settled x i (g with grp_cyclic = list any comps (c => cp_cyclic c))
+        | otherwise =>
+          y = comps fold (acc c => part seated acc c) (group left x i (g with grp_fns = [], grp_waits = []) [])
+          y with wkg_stack = (int range (wkg_count x) (wkg_count y) []) :: rest
+
+fn :: part seated Walking CallPart => Walking
+      part seated x c =
+        i = wkg_count x
+        waits = (cp_fns c) filter (k => key map has (wlk_owed (wkg_walks x)) k)
+        (group put x i (group of (cp_fns c) waits (cp_cyclic c) Sorted)) with wkg_count = i + 1, wkg_seats = (cp_fns c) fold (t k => key map put t k i) (wkg_seats x)
+
+-- A group that is a cycle tells what it is, and each of its nodes is given the one that holds it; a function on no cycle
+-- leaves when it waits no more.
+fn :: group settled Walking Int CallGroup => Walking
+      group settled x i given =
+        w = wkg_walks x
+        g = given with grp_state = Settled, grp_made = made among w (grp_fns given), grp_next = MapEmpty, grp_holds = MapEmpty
+        y = group put x i g
+        held = nodes among (CallNodes (rows among (wlk_rows w) (grp_fns g)) (grp_made g))
+        | grp_cyclic g => leaving tried (group told (group put y i (g with grp_judged = grp_fns g)) (grp_fns g) True) i held
+        | otherwise => leaving tried y i held
+
+-- What some functions tell: their slots, and which of them may be opened.
+fn :: group told Walking [Int] Bool => Walking
+      group told x ks cyclic =
+        w = wkg_walks x
+        was = wlk_slots w
+        now = (maybe list (slots found (wlk_program w) (rows among (wlk_rows w) ks) (rows among (wlk_uses w) ks) was)) fold (_ s => s) was
+        ks fold (acc k => function told acc k cyclic (slot gained was now k)) (x with wkg_walks = (w with wlk_slots = now))
+
+-- ── Leaving a group ──
+-- Each of some nodes of group i leaves it when nothing it names holds it: a function in no group left, or the values
+-- of a number of arguments some function of the group is made as. A node held keeps what it names from that one
+-- on, as what has left does not come back; so each name is looked at once. One that leaves has those it held tried.
+-- A function that waits is tried when it has been walked.
+fn :: leaving tried Walking Int [CallNode] => Walking
+      leaving tried x _ [] =  x
+      leaving tried x i (e:es) =  (key map find (wkg_groups x) i) ->
+        | Some g and stays in x i g e => (held from x i g (names ahead x g e)) ->
+          | (h:rest) => leaving tried (group put x i (g with grp_next = key map put (grp_next g) (node key e) ([h] :: rest), grp_holds = key map grouped (grp_holds g) (node key h) e)) i es
+          | [] => leaving tried (node left x i g e) i ((key map group (grp_holds g) (node key e)) :: es)
+        | otherwise => leaving tried x i es
+
+-- Whether a node is in group i and does not wait.
+fn :: stays in Walking Int CallGroup CallNode => Bool
+      stays in x i g e =  e ->
+        | NodeFn k => (key map find (wkg_seats x) k) == (Some i) and not (key map has (wlk_owed (wkg_walks x)) k)
+        | NodeWidth n => key map has (grp_made g) n
+
+-- What a node names, from the one that held it when it was last tried.
+fn :: names ahead Walking CallGroup CallNode => [CallNode]
+      names ahead x g e =  (key map find (grp_next g) (node key e)) ->
+        | Some es => es
+        | Nothing => call edges (wlk_program (wkg_walks x)) (CallNodes (wlk_rows (wkg_walks x)) (grp_made g)) e
+
+-- Some names from the first that holds a node of group i on; none when none does.
+fn :: held from Walking Int CallGroup [CallNode] => [CallNode]
+      held from _ _ _ [] =  []
+      held from x i g (e:es) =
+        | holds there x i g e => [e] :: es
+        | otherwise => held from x i g es
+
+fn :: holds there Walking Int CallGroup CallNode => Bool
+      holds there x i g e =  e ->
+        | NodeFn j => (key map find (wkg_seats x) j) == (Some i) or (group below x i j) != []
+        | NodeWidth n => key map has (grp_made g) n
+
+-- A node out of group i: the values of a number of arguments hold nothing more; a function has a group of its own,
+-- left, and tells what it is.
+fn :: node left Walking Int CallGroup CallNode => Walking
+      node left x i g e =  e ->
+        | NodeWidth n => group put x i (g with grp_made = key map without (grp_made g) n)
+        | NodeFn k =>
+          n = wkg_count x
+          group told ((group put x n (group of [k] [] False Left)) with wkg_count = n + 1, wkg_seats = key map put (wkg_seats x) k n) [k] False
+
+-- ── What is whole ──
+-- A function is whole when it has been walked, its known sites are sent and those it calls are whole; those on a cycle with
+-- it are not waited for, and are never opened. Only a whole function is opened, or copied for the form of a region: one with
+-- sites to send may lead back to itself by a copy it asks for; and one that calls a function not yet
+-- whole would grow after it was opened, and all it was
+-- opened in would be walked again for each function under it. A function not whole is held by one it calls, and looks
+-- for the next only when that one is whole, so each call is looked at once.
+-- Function k out of its group, or on a cycle that stays: those that name it wait when it gained a slot. One of a cycle is
+-- judged when the cycle is left, with its functions walked.
+fn :: function told Walking Int Bool Bool => Walking
+      function told x k cyclic gained =
+        y = (gained) ->
+          | True => (namers known x k) fold (acc j => waiting acc j False) x
+          | False => x
+        | cyclic => opens put y k False
+        | otherwise => function judged y k
+
+-- Function k, walked: whole, or held, or with sites to send.
+fn :: function judged Walking Int => Walking
+      function judged x k =
+        | key map has (wkg_unsent x) k => opens put x k False
+        | otherwise => wholes tried x [(k, callees known x k)]
+
+-- The functions of the cycle of group i that were walked since it was last left, but those that left it or wait again.
+fn :: group judged Walking Int [Int] => Walking
+      group judged x i ks =  ks fold (acc k => (maybe list (key map find (wkg_groups acc) i)) fold (y g => judged there y i g k) acc) x
+
+-- Function k judged, when it is still in group i and does not wait.
+fn :: judged there Walking Int CallGroup Int => Walking
+      judged there x i g k =
+        | stays in x i g (NodeFn k) and key map has (wlk_rows (wkg_walks x)) k => function judged x k
+        | otherwise => x
+
+-- Each of some functions, with those it calls that are still to be looked at: it is held by the first that is not
+-- whole; or walked again, when one it calls may be opened since it was held; or whole, and those it held are tried.
+fn :: wholes tried Walking [(Int, [Int])] => Walking
+      wholes tried x [] =  x
+      wholes tried x ((k, js):hs) =  (from unwhole x js) ->
+        | (j:rest) => wholes tried (hold placed x k j rest) hs
+        | [] and key map has (wkg_later x) k => wholes tried (waiting (x with wkg_holder = key map without (wkg_holder x) k) k False) hs
+        | [] and forms known x k => wholes tried (forms given x k) hs
+        | [] => wholes tried (whole made x k) ((freed by x k) :: hs)
+
+-- Whether function k gives a function it calls a region of a form it knows.
+fn :: forms known Walking Int => Bool
+      forms known x k =
+        w = wkg_walks x
+        sites known FormSites (wlk_program w) (wlk_slots w) k
+
+-- Function k, whole but for the regions it gives, with those calls sent to the copies for their forms. The functions
+-- it calls are whole, so a copy is made of a body whose calls are opened, and one that is a counted round is made its
+-- loop as soon as it calls itself. It holds itself until it has been walked again.
+fn :: forms given Walking Int => Walking
+      forms given x k =
+        w = wkg_walks x
+        p = sites copied FormSites (wlk_program w) (wlk_slots w) k
+        y = opens put (x with wkg_walks = (w with wlk_program = p), wkg_holder = key map put (wkg_holder x) k k) k False
+        loop given ((maybe list (fn at p k)) fold (acc f => body renewed acc k f) (waiting y k True)) k
+
+-- Some functions from the first that is not whole on; none when each is.
+fn :: from unwhole Walking [Int] => [Int]
+      from unwhole _ [] =  []
+      from unwhole x (j:js) =
+        | is unwhole x j => [j] :: js
+        | otherwise => from unwhole x js
+
+-- Whether function j is not whole: it waits to be walked, it has sites to send, or one it calls holds it.
+fn :: is unwhole Walking Int => Bool
+      is unwhole x j =  key map has (wlk_owed (wkg_walks x)) j or key map has (wkg_unsent x) j or key map has (wkg_holder x) j
+
+-- Function k held by function j, with those it calls after j, and not to be opened.
+fn :: hold placed Walking Int Int [Int] => Walking
+      hold placed x k j rest =  opens put (x with wkg_holder = key map put (wkg_holder x) k j, wkg_held = key map grouped (wkg_held x) j (k, rest)) k False
+
+-- The functions function j holds: one held by another since is that one's.
+fn :: freed by Walking Int => [(Int, [Int])]
+      freed by x j =  (key map group (wkg_held x) j) filter (hs => (key map find (wkg_holder x) (first of pair hs)) == (Some j))
+
+-- Function k is whole: it may be opened, or not, by its row. When it now may, those that name it are walked again.
+fn :: whole made Walking Int => Walking
+      whole made x k =
+        w = wkg_walks x
+        opens = list any (maybe list (key map find (wlk_rows w) k)) (row => openable row (on cycle x k) row)
+        y = opens put (x with wkg_holder = key map without (wkg_holder x) k, wkg_held = key map without (wkg_held x) k) k opens
+        | opens and (key map find (wlk_open w) k) != (Some True) => (namers known x k) fold (acc j => opens told acc j) y
+        | otherwise => y
+
+-- Whether function k is on a cycle, as its group was last settled.
+fn :: on cycle Walking Int => Bool
+      on cycle x k =  list any (maybe list (key map find (wkg_seats x) k)) (i => list any (maybe list (key map find (wkg_groups x) i)) (g => grp_cyclic g))
+
+-- Whether function k may be opened, kept.
+fn :: opens put Walking Int Bool => Walking
+      opens put x k opens =
+        w = wkg_walks x
+        x with wkg_walks = (w with wlk_open = key map put (wlk_open w) k opens)
+
+-- Function j names one that may now be opened: it is walked again, but not before it is whole; one with sites to send
+-- is walked when they are sent.
+fn :: opens told Walking Int => Walking
+      opens told x j =
+        | key map has (wkg_unsent x) j => x
+        | key map has (wkg_holder x) j => x with wkg_later = key map put (wkg_later x) j True
+        | otherwise => waiting x j False
+
+-- The functions that name function k.
+fn :: namers known Walking Int => [Int]
+      namers known x k =  (key map pairs (key map table (wlk_named (wkg_walks x)) k)) map (jn => first of pair jn)
+
+-- The functions function k calls, but those on a cycle with it.
+fn :: callees known Walking Int => [Int]
+      callees known x k =
+        seat = key map find (wkg_seats x) k
+        calls = (maybe list (key map find (wlk_rows (wkg_walks x)) k)) fold (acc row => acc :: (fnn_calls row)) []
+        calls filter (j => (key map find (wkg_seats x) j) != seat)
+
+-- ── A function that waits ──
+-- Function k waits, before the others of its group (`ahead`: one made or changed) or behind them, so that one told of many
+-- things is walked once for all; a group left stands on the stack again.
+fn :: waiting Walking Int Bool => Walking
+      waiting x k ahead =
+        w = wkg_walks x
+        (key map find (wkg_seats x) k) ->
+          | Some i and key map has (wlk_rows w) k and not (key map has (wlk_owed w) k) => (maybe list (key map find (wkg_groups x) i)) fold (acc g => group called acc i (waits put g k ahead)) (x with wkg_walks = (w with wlk_owed = key map put (wlk_owed w) k True))
+          | otherwise => x
+
+fn :: waits put CallGroup Int Bool => CallGroup
+      waits put g k True =  g with grp_waits = [k] :: (grp_waits g)
+      waits put g k False =  g with grp_told = [k] :: (grp_told g)
+
+fn :: group called Walking Int CallGroup => Walking
+      group called x i g =
+        | (grp_state g) == Left => (group put x i (g with grp_state = Settled)) with wkg_stack = [i] :: (wkg_stack x)
+        | otherwise => group put x i g
+
+fn :: walked at Walking Int => Walking
+      walked at x k =
+        w = wkg_walks x
+        (fn at (wlk_program w) k) ->
+          | Some f and key map has (wlk_owed w) k => walk done (loop given (calls settled x k f) k) k
+          | otherwise => x
+
+-- Function k has been walked: with what it names now, it may leave its group, and its known sites are to be sent.
+fn :: walk done Walking Int => Walking
+      walk done x k =  (maybe list (key map find (wkg_seats x) k)) fold (acc i => (maybe list (key map find (wkg_groups acc) i)) fold (y g => leaving tried (group put y i (g with grp_next = key map without (grp_next g) (node key (NodeFn k)), grp_judged = [k] :: (grp_judged g))) i [NodeFn k]) acc) (to send x k)
+
+-- Function k among those whose sites are to be sent, when it has a known one; one that is there keeps its turn.
+fn :: to send Walking Int => Walking
+      to send x k =
+        w = wkg_walks x
+        | key map has (wkg_unsent x) k or not (sites known ValueSites (wlk_program w) (wlk_slots w) k) => x
+        | wkg_begun x => x with wkg_sending = [k] :: (wkg_sending x), wkg_unsent = key map put (wkg_unsent x) k True
+        | otherwise => x with wkg_sends = [k] :: (wkg_sends x), wkg_unsent = key map put (wkg_unsent x) k True
+
+-- Function k with its calls opened and its body settled: it waits no more.
+fn :: calls settled Walking Int MFn => Walking
+      calls settled x k f =
+        w = wkg_walks x
+        p = wlk_program w
+        g = function settled p (OpenEnv (wlk_open w) (set written for (mfn_name f))) f
+        body renewed (x with wkg_later = key map without (wkg_later x) k, wkg_walks = (w with wlk_owed = key map without (wlk_owed w) k, wlk_count = (wlk_count w) + 1)) k g
+
+-- A function with its calls opened and its body settled, until it calls none that may be opened: a function value given to
+-- a function opened is called by its name from then on, and that call may be opened too. It ends: a function that may be
+-- opened is on no cycle, with the values it applies.
+fn :: function settled MProgram OpenEnv MFn => MFn
+      function settled p e f =
+        g = body settled p (calls opened p e f)
+        | list any (m sites (mfn_body g) (b => calls here b)) (m => list len (maybe list (may open p e m)) > 0) => function settled p e g
+        | otherwise => g
+
+-- A body with the identities applied and each join that takes apart a value a way to it builds written as its
+-- ways (`joins parted`: the calls opened bring them), until neither changes it.
+fn :: body settled MProgram MFn => MFn
+      body settled p f =
+        g = simplify function p f
+        (joins parted g) ->
+          | Some h and (mfn_body h) != (mfn_body g) => body settled p h
+          | otherwise => g
+
+-- The known sites of function k, when it is still known, sent to their copies: it waits again, behind the copies made
+-- for it, which its body now names, and is then whole.
+fn :: copies given Walking Int => Walking
+      copies given y k =
+        x = y with wkg_unsent = key map without (wkg_unsent y) k
+        w = wkg_walks x
+        | key map has (wlk_rows w) k =>
+          p = sites copied ValueSites (wlk_program w) (wlk_slots w) k
+          (maybe list (fn at p k)) fold (acc f => body renewed acc k f) (waiting (x with wkg_walks = (w with wlk_program = p)) k True)
+        | otherwise => x
+
+-- Function k made its loop when its body is a counted round on one place of tensors (16 R16): a call of it may
+-- then be opened, as it no longer calls itself, and the loop joins those around it.
+fn :: loop given Walking Int => Walking
+      loop given x k =
+        w = wkg_walks x
+        turned = (maybe list (fn at (wlk_program w) k)) fold (acc f => acc :: (maybe list (round as loop (wlk_program w) f))) []
+        turned fold (acc g => body renewed (waiting (acc with wkg_walks = (w with wlk_program = unmet kept (wlk_program w) g)) k True) k g) x
+
+-- ── A new body ──
+-- Function k with a new body. When it names or reads otherwise than before, its group has changed: what it names
+-- for the first time joins the group, and what nothing names any more is forgotten.
+fn :: body renewed Walking Int MFn => Walking
+      body renewed x k f =
+        p = body replaced (wlk_program (wkg_walks x)) k f
+        w = (wkg_walks x) with wlk_program = p
+        row = names in p f
+        us = uses in f
+        | (key map find (wlk_rows w) k) == (Some row) and (key map find (wlk_uses w) k) == (Some us) => x with wkg_walks = w
+        | otherwise => names dropped (group altered (names joined (x with wkg_walks = rows told w k row us) k (names of row row)) k) (names known w k)
+
+fn :: group altered Walking Int => Walking
+      group altered x k =  (maybe list (key map find (wkg_seats x) k)) fold (acc i => (maybe list (key map find (wkg_groups acc) i)) fold (y g => group put y i (values added y i (altered g) k)) acc) x
+
+-- Group i with the values the body of function k makes of its functions: those of so many arguments name one more.
+fn :: values added Walking Int CallGroup Int => CallGroup
+      values added x i g k =
+        made = (maybe list (key map find (wlk_rows (wkg_walks x)) k)) fold (acc row => acc :: (fnn_made row)) []
+        (made filter (jn => (key map find (wkg_seats x) (first of pair jn)) == (Some i))) fold (acc jn => value added acc (second of pair jn) (first of pair jn)) g
+
+fn :: value added CallGroup Int Int => CallGroup
+      value added g n j =  g with grp_made = value stands (grp_made g) n j, grp_next = key map without (grp_next g) (node key (NodeWidth n))
+
+
+-- Each of the functions js that is not known joins the group of function k, waits, and has those it names join too.
+fn :: names joined Walking Int [Int] => Walking
+      names joined x _ [] =  x
+      names joined x k (j:js) =  (key map find (wkg_seats x) k) ->
+        | Some i and not (key map has (wlk_rows (wkg_walks x)) j) =>
+          w = copy slotted (adopted (wkg_walks x) j) j
+          y = (maybe list (key map find (wkg_groups x) i)) fold (acc g => group put acc i (g with grp_fns = [j] :: (grp_fns g))) (x with wkg_walks = w, wkg_seats = key map put (wkg_seats x) j i)
+          names joined (waiting y j True) k ((names known w j) :: js)
+        | otherwise => names joined x k js
+
+-- What is known with function j the slots of a copy from the start, so that a site of its own is known before the graph is
+-- asked with the copy in it.
+fn :: copy slotted Walks Int => Walks
+      copy slotted w j =  w with wlk_slots = slots born (wlk_program w) (wlk_slots w) j
+
+-- Each of the functions js that nothing names is forgotten, and then those only it named.
+fn :: names dropped Walking [Int] => Walking
+      names dropped x [] =  x
+      names dropped x (j:js) =
+        w = wkg_walks x
+        | key map has (wlk_rows w) j and not (is named w j) => names dropped (x with wkg_walks = forgotten w j) ((names known w j) :: js)
+        | otherwise => names dropped x js
+

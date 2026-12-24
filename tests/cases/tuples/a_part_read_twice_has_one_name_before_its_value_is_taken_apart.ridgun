@@ -1,0 +1,56 @@
+-- @tests TS-COMP-076
+-- aspect: result, neighbours
+-- case: a cursor lies in what a parser gives back, and it is read there three times: twice for a field of its own, once to go on with it, changed in one way of a choice and as it was in the other. It has one name, so what is read of it is read of the cursor, and what the parser gave is taken apart once
+-- source: FR-COMP-002 point 2; design 16 R4; FINDINGS E788
+-- expect-output:
+--   good 4 f [0, 4] 1 3  0 f
+--   wrong 3 f 5 [0, 4] 1 4 f 5 1 f
+--   wrong 1 g [] 1 0 xg 1 g
+
+type Said = Said String Int
+type Cursor = cur_toks: [Int], cur_at: Int, cur_last: Int, cur_said: Said, cur_file: String
+type Parsed A = Parsed A Cursor
+type Opt = Good Int String | Wrong Int String
+
+fn :: got (Parsed A) => A
+      got (Parsed a _) =  a
+
+fn :: rest of (Parsed A) => Cursor
+      rest of (Parsed _ p) =  p
+
+fn :: many words Cursor [Int] => Parsed [Int]
+      many words p acc =  (cur_toks p) ->
+        | (t:more) and t > 0 => many words (p with cur_toks = more, cur_last = t) (acc :: [t])
+        | otherwise => Parsed acc p
+
+fn :: option of String Int [Int] => Opt
+      option of f n (x:(y:_)) =
+        | x == y => Good n f
+        | x > 10 => option of f (n + 1) [y]
+        | otherwise => Wrong x "{f} {n}"
+      option of f n _ =  Wrong n f
+
+fn :: noted Cursor String => Cursor
+      noted (Cursor ts a l (Said s n) f) d =  Cursor ts a l (Said (s + d) (n + 1)) f
+
+fn :: option noted Cursor Opt => Cursor
+      option noted p (Wrong _ d) =  noted p d
+      option noted p _ =  p
+
+fn :: option read Cursor => Parsed Opt
+      option read p =
+        from = cur_at p
+        words = many words p []
+        o = option of (cur_file (rest of words)) (from + (cur_last (rest of words))) (got words)
+        Parsed o (option noted (rest of words) o)
+
+fn :: told (Parsed Opt) => ()
+      told (Parsed o (Cursor ts a l (Said s n) f)) =  o ->
+        | Good k w => echo "good {k} {w} {ts} {a} {l} {s} {n} {f}"
+        | Wrong k w => echo "wrong {k} {w} {ts} {a} {l} {s} {n} {f}"
+
+fn :: main => ()
+      main =
+        told (option read (Cursor [3, 3, 0, 4] 1 0 (Said "" 0) "f"))
+        told (option read (Cursor [3, 4, 0, 4] 1 0 (Said "" 0) "f"))
+        told (option read (Cursor [] 1 0 (Said "x" 0) "g"))

@@ -2,7 +2,7 @@
 -- aspect: result, errors, memory, speed, neighbours
 -- Stage 8 (middle/opt) by its dump and by its functions: M in, M out, with what the verifiers of M
 -- and of holders say. Each fault closed in this stage today is a check here, beside its case.
---   result:     a loop that reads one value twice reads it once (E380, `once program`);
+--   result:     a loop that reads one value twice reads it once (E380, `once loops`);
 --   errors:     a parameter of a function or of a join defined twice is said (E384, `bound faults`);
 --               a row operation of a number the registry lacks is said (`row unknown`);
 --               the first free site of a function is above the sites of its parameters (`free site`);
@@ -21,7 +21,7 @@
 -- in view (none for a value read from a field, E326), entry and round (none without a counted
 -- state), the known switch (a choice on truth values or members stays, E347), rebuilt from,
 -- closure called, unused values (a division stays), folded (a product that may leave a word
--- stays), joined program, once program (different reads stay apart), guarded program, out marked,
+-- stays), joined loops, once loops (different reads stay apart), guarded program, out marked,
 -- loop ordered, renew kind and reused (none for another kind or size, E354), the Unpack with the
 -- numbers of its parts (E329, E334), a value read twice by one operation lent (E324), an atom bound
 -- where it is held another way (E350, E357), the edges of an application of a value (E345), the
@@ -60,6 +60,9 @@ import middle.opt.bounding
 import middle.opt.turns
 import middle.opt.loops
 import middle.opt.identities
+import middle.opt.specialising
+import middle.opt.walks
+import middle.opt.alike
 import common.target
 import common.builtins
 
@@ -141,12 +144,12 @@ fn :: part read let => RunLet
 
 -- What a body reads that is bound above it, and the parts that outlast their value in that function.
 fn :: told of MBody => ToldBody
-      told of b =  body told (env of (part read then b)) (ReadOnce MapEmpty MapEmpty) b
+      told of b =  body told (env of (part read then b)) MapEmpty b
 
 fn :: lasting of MBody => Places
       lasting of b =
         f = part read then b
-        tb_lasting (body told (env of f) (ReadOnce MapEmpty MapEmpty) (mfn_body f))
+        tb_lasting (body told (env of f) MapEmpty (mfn_body f))
 
 -- The change a part read gets when the code after it is `after`.
 fn :: held change MBody => Change
@@ -167,6 +170,13 @@ fn :: lacks String String String String => Int
       lacks k src piece what =  check (not (str contains (value (stage of k src)) piece)) "{what}: stage {k} prints '{piece}'"
 
 -- Stage k of src prints piece n times.
+-- A program with the copies its functions ask for, and those the copies ask for (16 R7, R16).
+fn :: copies asked MProgram => MProgram
+      copies asked p =  p until stable (q => asked once q) by (q => mp_count q)
+
+fn :: asked once MProgram => MProgram
+      asked once p =  (maybe list (slots found p (rows of names p) (key map of places ((fns of p) map (f => uses in f))) (Slots MapEmpty))) fold (acc s => (int range 0 (mp_count acc) []) fold (q k => sites copied ValueSites q s k) acc) p
+
 fn :: prints count String String String Int String => Int
       prints count k src piece n what =
         m = places of (value (stage of k src)) piece 0 0
@@ -359,14 +369,14 @@ fn :: main => ()
         e8 = clean "8" (case text "tensors/a_loop_reads_a_value_once_and_keeps_different_reads_apart") "a tensor a loop reads"
         e9 = shows "8" (case text "tensors/a_map_whose_function_is_a_choice_of_scalar_steps_is_one_loop_with_the_statement_before") "e1 = add i64 e0 1; e2 = " "a map of scalar steps joined with the statement before (E386)"
         e10 = lacks "8" (case text "tensors/a_map_whose_function_is_a_choice_of_scalar_steps_is_one_loop_with_the_statement_before") "call ptm walk" "a map of scalar steps is a loop, no call of the walk of the library (E386, 16 R16)"
-        e11 = shows "8" (case text "tensors/a_map_whose_function_makes_a_value_stays_a_call") "call ptm walk _ _ _/kinds 0=i64/forms 0=e/for3.2 ptm new _ _ _ _/lambda9/kinds 0=i64, 1=i64/for1.0 main/lambda9/forms 3=e, 4=e [" "a map whose function makes a list stays a call of the walk of the library, its copy for the forms of its regions (16 R16: a round that makes a value stays a round)"
+        e11 = shows "8" (case text "tensors/a_map_whose_function_makes_a_value_stays_a_call") "call ptm walk _ _ _/kinds 0=i64/for1.2 #3/forms 0=e, 1=e, 2=e [" "a map whose function makes a list stays a call of the walk of the library, its copy for the forms of its regions (16 R16: a round that makes a value stays a round)"
         e12 = shows "8" (small opened) "i0.n2: int = prim Int_Int_+ takes 0 [n2 1]" "a small function in no cycle is opened at its call (calls opened)"
         e13 = lacks "8" (small opened) "fn inc" "the function opened at its one call is reached no more and is dropped"
         e14 = shows "8" (small cycled) "let n5: int = call down _ [n2]" "a call of a function in a cycle is not opened (calls opened)"
         e15 = shows "8" (small cycled) "fn down _ (l0: int) int" "a function the run reaches stays"
         e16 = shows "8" (small cycled) "round down _: its call of itself is not its last act: make it the last" "what a round pays, said (round costs)"
-        e17 = shows "8" (small specialised) "call twice _ _/for0.1 main/lambda6 [n2 1]" "a call given a function value built in view goes to a copy for it (specialised program)"
-        e18 = shows "8" (small specialised) "tail twice _ _/for0.1 main/lambda6 [i0.l0 i2.n7]" "the copy hands the slot on to itself"
+        e17 = shows "8" (small specialised) "call twice _ _/for0.1 #0 [n2 1]" "a call given a function value built in view goes to a copy for it (`sites copied`)"
+        e18 = shows "8" (small specialised) "tail twice _ _/for0.1 #0 [held0.0 i2.n7]" "the copy hands the slot on to itself"
         e19 = lacks "8" (small fielded) "run _ _/for" "no copy for a function value read from a field (E326, known slot): the function that applies it is opened, and no copy is named for the value"
         e20 = shows "8" (small fielded) "let i0.end: int = call value given(i0.i0.l0.c524.0) [3]" "a function value read from a field is applied as a value (E326)"
         e21 = shows "8" (small rounded) "fn grow _ _/bounded/round (l0: int l1: counted) counted" "a function whose self calls are last and whose state is counted is an entry and a round (entry and round); the bounded copy of 16 R19 is that entry"
@@ -386,10 +396,10 @@ fn :: main => ()
         e35 = shows "8" (small unused) "let i1.n3: int = prim Int_Int_/ [2 n2]" "a division nobody reads stays (unused values)"
         e36 = shows "8" (small folded) "prim echo [15]" "a product of two small numbers is folded (folded)"
         e37 = shows "8" (small folded) "prim Int_Int_* [3000000000 3000000000]" "a product that may leave a word is not folded (folded)"
-        e38 = shows "8" (small joined) "e1 = add u32 e0 1; e2 = mul u32 e1 3]" "two loops over one tensor at its element are one loop (joined program)"
+        e38 = shows "8" (small joined) "e1 = add u32 e0 1; e2 = mul u32 e1 3]" "two loops over one tensor at its element are one loop (joined loops)"
         e39 = shows "8" (small joined) ": unit = loop sizes [4] order [0]" "a joined loop of writes is unit: a write gives no value (`loop bound`)"
-        e40 = shows "8" (small apart) "let n13: unit = loop sizes [4] order [0]" "a loop that reads the tensor the loop before writes, at another place, stays apart (joined program)"
-        e41 = shows "8" (case text "tensors/a_loop_reads_a_value_once_and_keeps_different_reads_apart") "e3 = mul real e2 e2; e4 = add real e1 e3; e5 = mul real e0 e2" "steps on different reads stay apart (once program)"
+        e40 = shows "8" (small apart) "let n13: unit = loop sizes [4] order [0]" "a loop that reads the tensor the loop before writes, at another place, stays apart (joined loops)"
+        e41 = shows "8" (case text "tensors/a_loop_reads_a_value_once_and_keeps_different_reads_apart") "e3 = mul real e2 e2; e4 = add real e1 e3; e5 = mul real e0 e2" "steps on different reads stay apart (once loops)"
         e42 = shows "8" (small guarded) "[into l0_(0) apart from [l1] u32 e3]" "a write in place is made apart from a tensor the loop reads at another place (guarded program)"
         e43 = lacks "8" (small unguarded) "apart from [l1]" "a tensor read only at the element asks for nothing apart (guarded program)"
         e44 = shows "8" (small sole) "[into n2_(0) apart from [] u32 e3]" "a tensor written in place with one holder needs no test (out marked)"
@@ -455,7 +465,7 @@ fn :: main => ()
         e78 = lacks "8" small mapped "call value" "the map of a list by a function named calls it directly in the copy of the library's map (16 R7)"
         e79 = shows "8" small mapped "prl placed _ _ _ _/for" "the map of a list is the library's `prl map`, copied for the function it is given (16 R7)"
         e80 = lacks "8" (case text "perf/a_record_grown_through_a_combinator_of_lambdas_keeps_its_list_of_one_holder") "prim :: takes 0 lends 1" "a part given up after its own parts were read gives them up: the list in the record is taken, not lent (E483, holds own)"
-        e81 = shows "8" (case text "perf/a_record_grown_through_a_combinator_of_lambdas_keeps_its_list_of_one_holder") "[given(i0.i1.n14) given(i0.i1.i1.i1.n21)] parts [1 0]" "the record given up by the value of the combinator gives both its parts up, its list among them, in one unpack after its own reads, at the point where it took its holder (E483, holder point)"
+        e81 = shows "8" (case text "perf/a_record_grown_through_a_combinator_of_lambdas_keeps_its_list_of_one_holder") "n21)] parts [1 0]" "the record given up by the value of the combinator gives both its parts up, its list among them, in one unpack after its own reads, at the point where it took its holder (E483, holder point)"
         e83 = clean "8" (case text "records/a_part_read_before_its_value_is_given_up_is_read_again_from_the_place_given") "a part read before its value took its holder is read again from the place given at the `Unpack` (E483, part again)"
         e84 = shows "8" (small carried) "loop sizes [shape0(n6)] order [0] [e0 = u32 i0.n2_(0); e1 = add u32 e0 1; e2 = mul u32 e1 2] => [renew sole i0.n2 u32 e2]" "a loop over the tensor the loop before makes takes its sizes, and the two are one loop: the value the first gives the second is not stored, and the result renews the block of the operand it alone holds (sizes carried, shapes ahead, E502)"
         e86 = lacks "8" (small carried) "shape size 0 n" "the shape of the tensor a loop made is not read again (sizes carried, E502)"
@@ -586,7 +596,7 @@ fn :: main => ()
         e195 = check (not (str contains (fn line "8" wayscase "halves _ _") "make ") and not (str contains (fn line "8" wayscase "cuts _ _") "make ") and not (str contains (fn line "8" wayscase "shapes _ _") "make ")) "a `Maybe`, a record and a type of three constructors built on the ways to a join and only taken apart after it are not made (FR-COMP-047 point 5, `joins parted`)"
         e196 = check ((str contains (fn line "8" wayscase "picks _ _ _") "way") and not (str contains (fn line "8" wayscase "picks _ _ _") "make ")) "a way that gives a value already there reads its parts and goes to the same ways, and the way beside it builds nothing"
         e197 = check ((str contains (fn line "8" wayscase "tags _ _ _") "make Named") and (str contains (fn line "8" wayscase "tallies _ _") "make Tally")) "a value one arm keeps whole, and a record whose `mut` field is written, are made"
-        opened = (b => mfn_body (list nth or (fns of (joins parted (with fn (program of [] [] MapEmpty) (MFn (OfSym (Sym 1)) [(InLocal 0, WordInt)] WordInt b False [])))) 0 (MFn (OfSym (Sym 1)) [] WordInt (Stop "") False [])))
+        opened = (b => mfn_body (list nth or (maybe list (joins parted (MFn (OfSym (Sym 1)) [(InLocal 0, WordInt)] WordInt b False []))) 0 (MFn (OfSym (Sym 1)) [] WordInt (Stop "") False [])))
         builds = (k => Let (InLocal (10 + k)) Counted (Make (Sym 7) [Num k]) (Jump (ExitOf 1) [Var (InLocal (10 + k))]))
         parting = (inner => Join (ExitOf 1) [(InLocal 1, Counted)] inner (Switch (Var (InLocal 0)) [MCase (OnInt 0) (builds 0)] (Some (builds 1))))
         firstpart = PartOf (InCtor (Sym 1) 1 EveryValue) 0 CannotChange (Var (InLocal 1))
@@ -689,10 +699,71 @@ fn :: main => ()
         partofpart = onpair (pairpart 3 1 10 Counted (onzero (Ret (Var (InLocal 0))) (tupled 5 [10] (tupled 6 [5, 4] (Ret (Var (InLocal 6)))))))
         e275 = check ((first of pair (held there partofpart)) == []) "a part of a part read above a choice is given up in the way that reads it, the part it lies in before it (`parts wanted`)"
         grownat = (p q b => Let (InLocal p) Counted (Prim (ListGrown AtBack OperandGiven) [Var (InLocal q), Num 1]) b)
-        runreads = (b => (first of pair (let run (reads first (pos => takes to change pos) b) [])) filter (l => (rl_place l) == (EarlyRead (InLocal 4))))
+        runreads = (b => (first of pair (let run (reads first (pos => takes to change MapEmpty (Modes MapEmpty) pos) b) [])) filter (l => (rl_place l) == (EarlyRead (InLocal 4))))
         wayto = (t => pairpart 0 0 3 Counted (pairpart 0 1 4 t (Join (ExitOf 1) [(InLocal 8, t)] (tupled 9 [3, 8] (Ret (Var (InLocal 9)))) (onzero (Jump (ExitOf 1) [Num 0]) (Jump (ExitOf 1) [Var (InLocal 4)])))))
-        outlasts = (b => places members (tb_lasting (body told (env of (MFn (OfSym (Sym 1)) [(InLocal 0, Counted), (InLocal 2, WordInt)] Counted b False [])) (ReadOnce MapEmpty MapEmpty) b)))
+        outlasts = (b => places members (tb_lasting (body told (env of (MFn (OfSym (Sym 1)) [(InLocal 0, Counted), (InLocal 2, WordInt)] Counted b False [])) MapEmpty b)))
         e289 = check ((outlasts (wayto Counted)) == [InLocal 3] and (outlasts (wayto WordInt)) == []) "a way to a join that takes a list of a value makes its other part, which the join reads, hold itself; one that takes a number of it does not (`parts lasting`)"
+        applies = MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (TailCall (Through (Var (InLocal 0)) (MSig [IsValue] IsValue)) [Num 1]) False []
+        givesitself = MFn (OfSym (Sym 2)) [(InLocal 1, Counted)] Counted (Let (InLocal 2) Counted (Closure (OfSym (Sym 2)) []) (TailCall (Declared (OfSym (Sym 1))) [Var (InLocal 2)])) False []
+        around = program of [applies, givesitself] [] MapEmpty
+        e287 = check (((maybe list (call parts around (rows of names around) (values built (rows of names around)))) map (cs => (cs filter (c => cp_cyclic c)) map (c => list len (cp_fns c)))) == [[2]] and ((maybe list (named parts around (rows of names around))) map (cs => cs map (c => list len c))) == [[1, 1]]) "a function that gives its own value to one that applies it: a cycle for what is opened at once (`call parts`), and none by name before the copy is made (`named parts`)"
+        madecopy = copies asked around
+        incalls = simplified program madecopy
+        incopy = copies asked incalls
+        e288 = check (((mp_count madecopy) - (mp_count around)) == 1 and (mp_count incopy) == (mp_count madecopy) and list any (maybe list (named parts incalls (rows of names incalls))) (cs => list any cs (c => list len c == 2))) "the copy for that value calls it by name: the next round has the cycle, and no copy more is made (`sites copied`)"
+        handson = MFn (OfSym (Sym 3)) [(InLocal 0, Counted)] Counted (TailCall (Declared (OfSym (Sym 1))) [Var (InLocal 0)]) False []
+        handsit = MFn (OfSym (Sym 2)) [] Counted (Let (InLocal 2) Counted (Closure (OfSym (Sym 4)) []) (TailCall (Declared (OfSym (Sym 3))) [Var (InLocal 2)])) False []
+        plainone = MFn (OfSym (Sym 4)) [(InLocal 0, Counted)] Counted (Ret (Var (InLocal 0))) False []
+        inrow = program of [applies, handson, handsit, plainone] [] MapEmpty
+        rowdone = copies asked inrow
+        e290 = check (((mp_count rowdone) - (mp_count inrow)) == 2 and (cpm_values (mp_copies rowdone)) == 2 and (cpm_values (mp_copies (copies asked (simplified program rowdone)))) == 2) "a function that only hands its parameter on has a copy for the value given, and so has the one it hands it to (16 R7)"
+        numbered = one numbered (one numbered inrow (OfSym (Sym 4))) (OfSym (Sym 1))
+        deeper = one numbered (with fn numbered (applies with mfn_name = ForFunction (OfSym (Sym 1)) 0 0 0)) (ForFunction (OfSym (Sym 1)) 0 0 0)
+        e291 = check ((wrf_count (tree of deeper (ForFunction (OfSym (Sym 3)) 0 2 0))) == 3 and lies apart deeper (OfSym (Sym 3)) 1 0 2 and not (lies apart deeper (OfSym (Sym 1)) 0 0 2) and not (lies apart deeper (OfSym (Sym 4)) 3 0 2)) "no function is given a value in whose tree it lies already, however deep (`lies apart`)"
+        twocalls = "type Row = rw_items: [Int], rw_open: Bool\ntype Around = ar_row: Row, ar_seen: Int\n\nfn :: longer [Int] Int => [Int]\n      longer xs x =\n        | x < 0 => xs\n        | otherwise => xs :: [x]\n\nfn :: by call Row Int => Row\n      by call r x =\n        more = longer (rw_items r) x\n        | x % 2 == 0 => Row more True\n        | otherwise => Row more (not (rw_open r))\n\nfn :: in two Around Int => Around\n      in two a x =\n        more = (rw_items (ar_row a)) :: [x]\n        | x % 2 == 0 => Around (Row more True) (ar_seen a)\n        | otherwise => Around (Row more (rw_open (ar_row a))) ((ar_seen a) + 1)\n\nfn :: told Row => Int\n      told r =  list len (rw_items r)\n\nfn :: main => ()\n      main =\n        n = list len (cli args)\n        echo (told ([n, 2] fold (acc x => by call acc x) (Row [] False)))\n        echo (told (ar_row ([n, 2] fold (acc x => in two acc x) (Around (Row [] False) 0))))\n"
+        e294 = lacks "8" twocalls "list back lends 0" "a list grown in one way of a function opened here, with a word of its record read after the ways meet; and one in a record in a record, with a word of the inner one read in a way below: each grows in place (`raised early`)"
+        alone = MFn (OfSym (Sym 7)) [(InLocal 0, WordInt)] WordInt (Ret (Var (InLocal 0))) False []
+        wholerow = all walked (program of [applies, handson, handsit, plainone, alone] [OfSym (Sym 3), OfSym (Sym 7)] MapEmpty)
+        waits = (ks => one round (wholerow with wlk_owed = (ks fold (acc k => key map put acc k True) MapEmpty), wlk_count = 0))
+        lastone = (number of (wlk_program wholerow) (OfSym (Sym 7)))
+        e295 = check ((wlk_count (waits [])) == 0 and list any (maybe list lastone) (k => (wlk_count (waits [k])) == 1)) "a round walks the functions that wait and no other: none when none does, one for one (16 R7, `one round`)"
+        unasked = all walked (program of [applies, handson, handsit, plainone, alone] [OfSym (Sym 7)] MapEmpty)
+        e296 = check ((list len (fns of (open all (wlk_program unasked)))) == 1) "a function the roots do not reach is walked no more, and is not in the program the rounds give (`round closed`)"
+        e297 = check (slot gained (Slots MapEmpty) (Slots (key map put MapEmpty 2 [False, True])) 2 and not (slot gained (Slots (key map put MapEmpty 2 [True, True])) (Slots (key map put MapEmpty 2 [False, True])) 2)) "a slot a function had not has the functions that name it asked again; one it lost has not (`slot gained`)"
+        ringed = (g m => MFn (OfSym (Sym g)) [(InLocal 0, WordInt)] WordInt (TailCall (Declared (OfSym (Sym m))) [Var (InLocal 0)]) False [])
+        rings = all walked (program of [ringed 21 22, ringed 22 21, ringed 23 21, alone] [OfSym (Sym 23), OfSym (Sym 7)] MapEmpty)
+        e298 = check ((wlk_rounds rings) == 1 and (wlk_count rings) == 4) "functions of which nothing changes are walked once each, in one round, those of a cycle too (16 R7, `stack walked`)"
+        plaincopy = ForFunction (OfSym (Sym 1)) 0 0 0
+        formcopy = ForForms plaincopy [(0, [])]
+        e299 = check ((formers read plaincopy) == [] and list every (formers read formcopy) (m => m == plaincopy) and list len (formers read formcopy) > 0 and list contains (formers read (ForKinds formcopy [])) (ForKinds plaincopy [])) "a copy for a function given does not keep the one it was made from; a copy for forms does, with its kinds kept (`formers read`)"
+        givenrow = all walked (program of [applies, handson, handsit, plainone] [OfSym (Sym 2)] MapEmpty)
+        e300 = check ((cpm_values (mp_copies (wlk_program givenrow))) == 0 and (list len (key map pairs (wlk_rows givenrow))) == 1) "a value given to a function that hands it on: both are whole, so they are opened where it is given, with no copy, and are lost (`wholes tried`, `round closed`)"
+        rooted = program of [ringed 21 22, ringed 22 21, ringed 23 21, alone] [OfSym (Sym 21), OfSym (Sym 23), OfSym (Sym 7)] MapEmpty
+        e301 = check ((turning roots rooted [OfSym (Sym 7)]) == [OfSym (Sym 21), OfSym (Sym 7)]) "the report of the functions that call themselves starts from the entry and from those on a cycle, not from one that only calls a cycle (`turning roots`)"
+        unmetcopy = ForFunction (UnmetOf plaincopy) 0 0 0
+        e302 = check (is unmet unmetcopy and is unmet (UnmetOf plaincopy) and not (is unmet formcopy)) "the round a loop goes on in, and a copy of it, take no copy for the form of a region; a copy for forms is not one (`is unmet`)"
+        e303 = check ((number of (unmet put (unmet put rooted (OfSym (Sym 21))) (OfSym (Sym 21))) (UnmetOf (OfSym (Sym 21)))) == (Some (mp_count rooted))) "the round a loop goes on in is put in the program once (`unmet put`)"
+        starts = MFn (OfSym (Sym 2)) [] Counted (Let (InLocal 2) Counted (Closure (OfSym (Sym 4)) []) (TailCall (Declared (OfSym (Sym 3))) [Var (InLocal 2)])) False []
+        passes = MFn (OfSym (Sym 3)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) Counted (Call (Through (Var (InLocal 0)) (MSig [IsValue] IsValue)) [Num 1]) (TailCall (Declared (OfSym (Sym 5))) [Var (InLocal 0)])) False []
+        endsthere = MFn (OfSym (Sym 5)) [(InLocal 0, Counted)] Counted (TailCall (Through (Var (InLocal 0)) (MSig [IsValue] IsValue)) [Num 1]) False []
+        comesback = MFn (OfSym (Sym 4)) [(InLocal 0, Counted)] Counted (TailCall (Declared (OfSym (Sym 2))) []) False []
+        circled = all walked (program of [starts, passes, comesback, endsthere] [OfSym (Sym 2)] MapEmpty)
+        e304 = check ((cpm_values (mp_copies (wlk_program circled))) == 2 and (list len (key map pairs (wlk_rows circled))) == 4 and (wlk_asked circled) == 8) "the copies the functions of one cycle ask for are made before the graph is asked again: once with them all, not once for each (`sends begun`)"
+        codes = program of [ringed 21 21, ringed 22 22, ringed 23 21, ringed 24 7, alone, (ringed 25 7) with mfn_name = IdemCode (Sym 25)] [OfSym (Sym 24), OfSym (Sym 7)] MapEmpty
+        single = one for each code codes
+        e305 = check (((fns of single) map (f => mfn_name f)) == [OfSym (Sym 21), OfSym (Sym 24), OfSym (Sym 7), IdemCode (Sym 25)]) "functions of one code are one, one that calls itself and one that only calls it among them; the code of an `idem` function stays its own (`one for each code`)"
+        paired = one for each code (program of [ringed 21 7, ringed 22 7, alone] [OfSym (Sym 22), OfSym (Sym 21), OfSym (Sym 7)] MapEmpty)
+        e306 = check ((list len (fns of paired)) == 3) "a root keeps its name, whatever code it has (`one for each code`)"
+        e307 = lacks "8" (case text "lists/a_list_of_a_record_grows_where_it_lies_in_code_two_ways_lead_to") "list front lends" "code two ways lead to, which reads only the parts of a value, lets that value go"
+        e308 = lacks "8" (case text "lists/a_list_of_a_record_grows_where_it_lies_when_a_truth_of_it_is_read_after_the_choice") "list back lends" "a truth read from a record is a word of its own: read after a choice, it does not hold the record (`read by joins`)"
+        e309 = lacks "8" (case text "lists/a_list_of_a_record_given_to_a_function_that_makes_it_longer_grows_where_it_lies") "list back lends" "a parameter a part of which an entry takes to change it is owned, as one that is taken itself (`asked param`, 16 R2)"
+        e292 = lacks "8" (case text "tensors/a_large_function_that_gives_a_map_a_function_around_its_own_calls_it_directly") "call value" "a function too large to be opened, that gives a map a function around the one it was given: it is called directly (16 R7)"
+        e293 = lacks "8" (case text "tensors/a_large_function_that_gives_a_map_a_function_around_its_own_calls_it_directly") "call ptm walk" "and its map is a loop (16 R16)"
+        foldin = "fn :: summed [Int] [Int] => Int\n      summed xs ys =  xs fold (acc x => ys fold (inner y => inner + x * y) acc) 0\n\n"
+        foldnested = "{foldin}fn :: main => ()\n      main =\n        n = list len (cli args)\n        echo (summed [n, 1, 2] [n, 3])\n"
+        e285 = lacks "8" foldnested "call value" "a fold in the function of a fold: each fold is copied for its function (`named parts`)"
+        anyfold = "{foldin}fn :: total by [A] (A => Int) => Int\n      total by xs key =  xs fold (m x => m + (key x)) 0\n\nfn :: main => ()\n      main =\n        n = list len (cli args)\n        echo ([(x => x + n), (x => summed [x, n] [n, 3])] map (k => total by [n, 1] k))\n        echo (summed [n, 1, 2] [n, 3])\n"
+        e286 = prints count "8" anyfold "call value" 2 "a fold of a function the build does not know leaves the others their copies: the one call of a value is the fold's own, written in its entry and in its round (`named parts`)"
         flagafter = pairpart 0 0 3 Counted (grownat 5 3 (onzero (Ret (Var (InLocal 5))) (pairpart 0 1 4 Counted (tupled 6 [5, 4] (Ret (Var (InLocal 6)))))))
         e278 = check ((first of pair (held there (onpair flagafter))) == [] and (list len (runreads flagafter)) == 1) "a part that lies in every value, read in one way below the run that gives another part to a place that may change it, is read in the run (`raised early`)"
         wholelater = pairpart 0 0 3 Counted (grownat 5 3 (onzero (Ret (Var (InLocal 0))) (pairpart 0 1 4 Counted (tupled 6 [5, 4] (Ret (Var (InLocal 6)))))))
@@ -701,7 +772,7 @@ fn :: main => ()
         e280 = check ((runreads keptpart) == []) "and when the run only keeps the part in a value, which changes nothing (`takes to change`)"
         twowords = pairpart 0 0 3 WordBool (onzero (Ret (Var (InLocal 3))) (pairpart 0 0 4 WordBool (Ret (Var (InLocal 4)))))
         e284 = check ((fact key HeldCount) != (fact key (HeldPart 0)) and (fact key (HeldPart 0)) != (fact key (HeldPart 1)) and (used again HeldCount (InLocal 4) WordInt) and not (used again (HeldPart 0) (InLocal 4) Counted) and (used again (HeldPart 0) (EarlyRead (InLocal 4)) Counted)) "the count of a value and its first part are two facts: a count serves below, a part with a holder only when the run read it early (`fact key`, `used again`)"
-        e281 = check ((list len (m sites (reads first (pos => takes to change pos) twowords) (b => maybe list (site fact b)))) == 1) "a word read above a choice is not read again in a way of it (`facts again`)"
+        e281 = check ((list len (m sites (reads first (pos => takes to change MapEmpty (Modes MapEmpty) pos) twowords) (b => maybe list (site fact b)))) == 1) "a word read above a choice is not read again in a way of it (`facts again`)"
         e282 = lacks "8" (case text "perf/a_count_and_a_field_of_the_old_value_asked_after_its_list_grew_copy_nothing") "list back lends 0" "the count of a list, and a field of the record it lies in, asked after it grew"
         sums = str join ((int range 1 60 []) map (i => ", k + {i}")) ""
         e252 = clean "8" (lines ["fn :: build Int => [Int]", "      build k =", "        [k" + sums + "]", "", "fn :: main => ()", "      main =", "        echo (list len (build 1))"]) "the holders of a list of sixty sums, each with a way out of its word"
@@ -737,7 +808,7 @@ fn :: main => ()
         e265 = lacks "8" unbroken "= list back" "and no item is put on a list of the chain"
         rejoined = "fn :: main => ()\n      main =\n        k = list len (cli args)\n        a = [k] :: [k + 1]\n        b = a :: [k + 2]\n        echo (list len a)\n        echo b\n"
         e266 = prints count "8" rejoined "= list [" 1 "a list of the chain something else reads is written as a list, its items not again in the one after it"
-        fails = e289 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        fails = e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 

@@ -68,11 +68,11 @@ fn :: rows text Rows Int [String] => [String]
       rows text r n acc =
         | n >= (rows_next r) => list reverse acc
         | otherwise => (key map find (rows_decls r) n) ->
-          | Some d => rows text r (n + 1) ([decl line r d] :: acc)
+          | Some d => rows text r (n + 1) ([decl line r n d] :: acc)
           | Nothing => rows text r (n + 1) (["#{n} missing"] :: acc)
 
-fn :: decl line Rows Decl => String
-      decl line r d =  (kind word (decl_kind d)) + " " + (slots as text (decl_words d)) + " in " + (module name r (decl_module d)) + (owner text r (decl_owner d)) + (facts text (decl_attrs d)) + (written text (decl_written d))
+fn :: decl line Rows Int Decl => String
+      decl line r k d =  (kind word (decl_kind d)) + " " + (slots as text (decl_words d)) + " in " + (module name r (decl_module d)) + (owner text r (decl_owner d)) + (facts text (decl_attrs d)) + (written text (written lines r k) (decl_written d))
 
 fn :: kind word SymKind => String
       kind word IsFn =  "fn"
@@ -98,9 +98,9 @@ fn :: flag Bool String => String
       flag True s =  s
       flag False _ =  ""
 
-fn :: written text Written => String
-      written text (WrittenFn items) =  " ({list len items})"
-      written text _ =  ""
+fn :: written text [SItem] Written => String
+      written text items WrittenFn =  " ({list len items})"
+      written text _ _ =  ""
 
 fn :: told texts Rows => [String]
       told texts r =  (list reverse (rows_diags r)) map (d => (diag_text d) + (notes text (diag_notes d)) + " @{span_from (diag_span d)}")
@@ -119,7 +119,7 @@ fn :: find line Rows String Int => String
       find line r t n =
         | n >= (rows_next r) => "none"
         | otherwise => (key map find (rows_decls r) n) ->
-          | Some d and (slots as text (decl_words d)) == t => decl line r d
+          | Some d and (slots as text (decl_words d)) == t => decl line r n d
           | otherwise => find line r t (n + 1)
 
 fn :: body of builtin String => String

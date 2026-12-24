@@ -6,6 +6,7 @@
 # record of the one thread (`rg_wasm_record`), whose word the code of a program reads itself.
 # Needs llvm-link, opt, llc and wasm-ld (LLVM 19).
 # Run from the repository root: sh src/main/runtime/build-wasm32.sh
+# With --check it writes nothing in the tree and fails when that module is not the one the IR gives.
 set -eu
 here=$(dirname "$0")
 out=src/main/ridgun/lib/back/runtime/wasmrt.ridgun
@@ -40,5 +41,10 @@ size=$(wc -c < "$tmp/rt.wasm")
   echo "fn :: rt module text => [String]"
   printf '      rt module text =  ['
   printf '%s]\n' "$(sh src/main/runtime/packed-text.sh "$tmp/rt.wasm")"
-} > "$out"
+} > "$tmp/module"
+if [ "${1:-}" = "--check" ]; then
+  cmp -s "$tmp/module" "$out" || { echo "$out is not the module of src/main/runtime: run src/main/runtime/build-wasm32.sh" >&2; exit 1; }
+  exit 0
+fi
+cp "$tmp/module" "$out"
 echo "wrote $out ($size bytes of wasm)"

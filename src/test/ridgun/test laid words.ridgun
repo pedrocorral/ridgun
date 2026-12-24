@@ -32,7 +32,7 @@
 -- `written words`); the axes of each tensor of a loop asked once (E450, `tensors by rows`); a group held
 -- as lanes (ASSUMPTIONS A186, E501): an `Int` added to the lanes of a group read from its block past
 -- 63 bits, with no entry of the runtime; a small loop over a group made of operations on lanes (M,
--- `laned program`), a look-up by the bytes of a group bounded by the 256 its type writes, the lanes
+-- `laned fn`), a look-up by the bytes of a group bounded by the 256 its type writes, the lanes
 -- of a group read whole and stored once, a group read back as the lanes it was made of (no tensor
 -- between two operations), an instruction of a processor on lanes with no entry of the runtime, and
 -- an index of a table row checked once and only when it is not known.
@@ -421,7 +421,7 @@ fn :: main => ()
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (rt value_inc [s2]) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
         e23 = shows "9" (small fielded) "s5 = call at s5 [s8 7]" "a value is called at the code its block holds"
-        e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/for2.0 main/lambda8 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
+        e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/for2.0 #2 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
         e25 = shows "9" (small opened) "s4 = and s4 s2; s2 = and s1 3" "a slot whose span ended gives its number to the next (E391, scan painted)"
         e26 = shows "9" (small guarded) "s17 = 0; s18 = 0; s19 = fixed [s1 + 8]; s19 = s14 == s19; s17 = or s17 s19; if s17 == 1 (s18 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
@@ -464,7 +464,7 @@ fn :: main => ()
         e64 = check (word value Quot 7 0 == Nothing and word value Rem 7 (0 - 1) == Nothing and word value Quot (0 - 7) 2 == Some (0 - 3) and word value Rem (0 - 7) 2 == Some (0 - 1)) "a quotient by 0 or -1 has no value; any other is cut toward zero, the remainder of the sign of the dividend"
         e65 = check (word value Mul 4611686018427387904 4 == Some 0 and word value ShiftLeft 1 65 == Some 2) "a product wraps at 64 bits and a shift counts modulo 64, as the machine does"
         e66 = check (worded Add (Imm 2) (Imm 3) == Plain (Imm 5) and worded Add (FromSlot 1) (Imm 3) == Op Add (FromSlot 1) (Imm 3)) "two known words give the value; a word in a slot leaves the operation (`worded`)"
-        e67 = shows "8" (small looked) "lanes looked [" "a small loop over a group of bytes in an operation is an operation on its lanes (laned program, laned fn)"
+        e67 = shows "8" (small looked) "lanes looked [" "a small loop over a group of bytes in an operation is an operation on its lanes (laned fn)"
         e68 = shows "9" (small looked) " 256 s" "the look-up is bounded by the 256 elements the type of the table writes, a number (gather made, bound asked)"
         e69 = lacks "8" (small looked) "shape count" "the count of a table whose type writes its sizes is a number known at the build, not read at run (count asked)"
         e70 = shows "9" (small looked) ":= lanes s" "the lanes of the group made are stored once into its tensor (made words, MadeLanes)"

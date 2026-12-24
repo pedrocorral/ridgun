@@ -1,0 +1,48 @@
+-- @tests TS-COMP-011
+-- aspect: result, memory
+-- case: a pair whose first part is a record gives that part up in one way of a choice, after a part of the record was read
+-- source: FR-COMP-047 points 2 and 3; FINDINGS E786
+-- expect-output:
+--   3 3 b,a,c 6
+--   2 2 a,b 4
+
+type Tree = Leaf | Node Tree String Tree
+type Items = it_tree: Tree, it_list: [String], it_count: Int
+
+fn :: found Tree String => Bool
+      found Leaf _ =  False
+      found (Node l t r) x =
+        | x == t => True
+        | x < t => found l x
+        | otherwise => found r x
+
+fn :: grown Tree String => Tree
+      grown Leaf x =  Node Leaf x Leaf
+      grown (Node l t r) x =
+        | x < t => Node (grown l x) t r
+        | otherwise => Node l t (grown r x)
+
+fn :: put Items String => Items
+      put it x =
+        | found (it_tree it) x => it
+        | otherwise => Items (grown (it_tree it) x) ((it_list it) :: [x]) ((it_count it) + 1)
+
+fn :: met (Items, [String]) String => Items [String]
+      met (it, kept) x =
+        | found (it_tree it) x => (it, kept)
+        | otherwise => (put it x, [x] :: kept)
+
+fn :: deep Tree => Int
+      deep Leaf =  0
+      deep (Node l t r) =  (deep l) + (str len t) + (deep r)
+
+fn :: told (Items, [String]) [String] => ()
+      told start xs =
+        it, kept = xs fold (acc x => met acc x) start
+        names = str join (it_list it) ","
+        echo "{it_count it} {list len kept} {names} {(deep (it_tree it)) + (list len (it_list it))}"
+
+fn :: main => ()
+      main =
+        told (Items Leaf [] 0, []) ["b", "a", "b", "c", "a"]
+        told (met (Items Leaf [] 0, []) "a") ["b", "a", "b"]

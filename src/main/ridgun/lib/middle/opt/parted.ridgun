@@ -65,17 +65,13 @@ type PartedView = pv_jumps: KeyMap Int [(Label, [MAtom])], pv_builds: Places, pv
 -- constructor and the slots of a join given the value taken apart.
 type StandsFor = GivenParts PartsGiven | GivenSlots TaggedJoin
 
-fn :: joins parted MProgram => MProgram
-      joins parted p =  program again p ((fns of p) map (f => function parted f))
-
--- A function none of whose jumps gives a value built, or a truth value, has nothing to take apart.
-fn :: function parted MFn => MFn
-      function parted f =
+fn :: joins parted MFn => Maybe MFn
+      joins parted f =
         b = mfn_body f
         jumps = m sites b (x => jump given x)
         builds = places added (places none) (((m sites b (x => let made x)) filter (qr => built value (made rhs qr) != Nothing)) map (qr => made place qr))
-        | list any jumps (lx => list any (second of pair lx) (x => built at builds x)) => f with mfn_body = body parted (view of jumps f jumps builds) b
-        | otherwise => f
+        | list any jumps (lx => list any (second of pair lx) (x => built at builds x)) => Some (f with mfn_body = body parted (view of jumps f jumps builds) b)
+        | otherwise => Nothing
 
 fn :: view of jumps MFn [(Label, [MAtom])] Places => PartedView
       view of jumps f jumps builds =

@@ -89,13 +89,14 @@ fn :: strict rules Bool FrontLine Facts => [Diag]
       strict rules False _ _ =  []
 
 -- What the stages after stage 7 read of a program besides its code: the declarations, their signatures,
--- and the path and text of each file, which a diagnostic names. The trees of the files and the typed
--- functions are read by the lowering alone, so a build keeps this from there on and lets the two go
--- before stage 8 works, and no stage pays for the memory of the ones before it.
+-- and the path and text of each file, which a diagnostic names. The trees of the files, the lines the functions
+-- are written by, which are parts of those trees, and the typed functions are read up to the lowering and by
+-- nothing after it, so a build keeps this from there on and lets them go before stage 8 works, and no stage pays
+-- for the memory of the ones before it.
 type LineKept = lk_rows: Rows, lk_signed: Signed, lk_sources: [(String, String)]
 
 fn :: line kept FrontLine => LineKept
-      line kept tl =  LineKept (fl_rows tl) (fl_signed tl) (front sources tl)
+      line kept tl =  LineKept ((fl_rows tl) with rows_lines = LinesRead) (fl_signed tl) (front sources tl)
 
 -- Stage 7: M of every function the roots given reach.
 fn :: lowered line FrontLine Facts [MName] => MProgram
@@ -110,9 +111,13 @@ fn :: entry lowered FrontLine Facts => MProgram
 fn :: optimised line RTarget FrontLine Facts => MProgram
       optimised line tg tl facts =  optimise (entry lowered tl facts) tg
 
--- Stages 7 and 8 from every function of the file, as `ridgunc steps` reads them.
+-- Stages 7 and 8 from the entry and from every function of the file that a run can come back to, as `ridgunc steps`
+-- reads them. No other function of the file can have a line; as a root each would have its own copies for what
+-- it gives the ones after it, so a row of n functions that only the report asks for would have n times n.
 fn :: file rooted line RTarget FrontLine Facts => MProgram
-      file rooted line tg tl facts =  optimise (lowered line tl facts (file roots (fl_rows tl))) tg
+      file rooted line tg tl facts =
+        low = lowered line tl facts (file roots (fl_rows tl))
+        optimise (low with mp_roots = turning roots low (entry roots (fl_rows tl))) tg
 
 -- Stage 9 of the program stage 8 gave.
 fn :: laid line LineKept MProgram => Words
@@ -124,7 +129,8 @@ fn :: laid line LineKept MProgram => Words
 type WordsLine = wl_words: Words, wl_entries: Entries, wl_main: Maybe LinkName, wl_faults: [Diag]
 
 -- Stages 8 and 9 of the program stage 7 gave. M is verified before it is laid out, which is the last
--- thing that reads it.
+-- thing that reads it, and L before its names are linked: each function is let go when what is made of it is
+-- (`spent each`), so M and L are never whole at one time.
 fn :: words line RTarget LineKept MProgram => WordsLine
       words line tg lk low =
         p = optimise low tg
@@ -133,7 +139,8 @@ fn :: words line RTarget LineKept MProgram => WordsLine
         placed = (x => decl place r x)
         broken = optimised faults p named placed
         ws = laid line lk p
-        WordsLine (names linked r ws) (runtime entries r (lk_signed lk)) (main link r) (broken :: (laid faults r (lk_signed lk) ws named placed) :: (link faults r ws))
+        faults = broken :: (laid faults r (lk_signed lk) ws named placed) :: (link faults r ws)
+        WordsLine (names linked r ws) (runtime entries r (lk_signed lk)) (main link r) faults
 
 fn :: main link Rows => Maybe LinkName
       main link r =  (main of r) ->

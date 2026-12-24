@@ -1,0 +1,58 @@
+-- @tests TS-COMP-076
+-- aspect: result, neighbours
+-- case: a record is taken apart once: its list is read with a holder of its own, as its rest goes on in the new record, and further in only what lies in that list and in the group counted beside it is read. The record is not taken apart again for them, whichever way of the choices is taken
+-- source: FR-COMP-002 point 2; design 16 R4; FINDINGS E788
+-- expect-output:
+--   3 0 0 []
+--   6 2 0 [1, 2]
+--   8 1 1 [2]
+--   9 0 2 []
+
+type Mark = Opens Int | Closes Int | Plain Int
+type Groups = grp_open: [Int], grp_count: Int
+type Reader = rdr_marks: [Mark], rdr_at: Int, rdr_last: Int, rdr_groups: Groups, rdr_names: [String]
+
+fn :: holds item [Int] Int => Bool
+      holds item (x:rest) k =
+        | x == k => True
+        | otherwise => holds item rest k
+      holds item [] _ =  False
+
+fn :: past item [Int] Int Int => Groups
+      past item (x:rest) k n =
+        | x == k => Groups rest n
+        | otherwise => past item rest k (n - 1)
+      past item [] _ _ =  Groups [] 0
+
+fn :: worth Mark => Int
+      worth (Opens k) =  k
+      worth (Closes k) =  k
+      worth (Plain _) =  0
+
+fn :: groups after Groups Mark => Groups
+      groups after gs m =  m ->
+        | Opens k => Groups ([k] :: (grp_open gs)) ((grp_count gs) + 1)
+        | Closes k and holds item (grp_open gs) k => past item (grp_open gs) k ((grp_count gs) - 1)
+        | otherwise => gs
+
+fn :: taken Reader => Reader
+      taken (Reader marks at last groups names) =  marks ->
+        | (m:more) => Reader more (at + 1) (worth m) (groups after groups m) names
+        | [] => Reader [] at last groups names
+
+fn :: taken all Reader Int => Reader
+      taken all r n =
+        | n == 0 => r
+        | otherwise => taken all (taken r) (n - 1)
+
+fn :: told Reader => ()
+      told r =  echo "{rdr_at r} {grp_count (rdr_groups r)} {rdr_last r} {grp_open (rdr_groups r)}"
+
+fn :: main => ()
+      main =
+        marks = [Plain 1, Closes 4, Plain 2, Opens 2, Opens 1, Plain 9, Opens 3, Closes 1, Closes 2]
+        start = Reader marks 0 5 (Groups [] 0) ["a", "b"]
+        told (taken all start 3)
+        told (taken all start 6)
+        told (taken all start 8)
+        told (taken all start 12)

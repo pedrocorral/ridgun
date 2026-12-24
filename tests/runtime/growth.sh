@@ -52,7 +52,8 @@
 #                        (ASSUMPTIONS A36: the compiler alone, not opt, llc and ld), by the
 #                        counter of the kernel (tests/runtime/counted.py); one run, for the count of
 #                        the same run does not move (416 922 939 and 416 922 855 for `seq 1
-#                        5000000`). "no-python3" when python3 is not installed, "no-counter" when
+#                        5000000`), as the threads of the program share one processor (FINDINGS
+#                        E797). "no-python3" when python3 is not installed, "no-counter" when
 #                        the kernel gives no counter (kernel.perf_event_paranoid above 2, which goes
 #                        back to 3 at each start of this machine): a state the check knows, a line
 #                        with no measure, which the gate names apart; not a pass and not a failure
@@ -107,7 +108,12 @@
 
 back_ends="x86_64-linux x86_64-elf"
 
-grows() {
+# The rule runs in a shell of its own and gives back its text and its status, so no name it uses is
+# one of the script that asks. Why: a script kept the size its memory starts at in a name the rule used
+# too, and its memory was measured from another size (FINDINGS E776).
+grows() { grown=$(growth_rule "$@"; st=$?; printf '%s' "$grown"; exit "$st"); }
+
+growth_rule() {
   per=${4:-1}; from=$2; raised=0; vals=""; grown=""
   while :; do
     sizes=$(awk -v n="$from" -v p="$per" 'BEGIN { for (i = 0; i <= 2 * p; i++) printf "%d ", int(n * 2 ^ (i / p) + 0.5) }')

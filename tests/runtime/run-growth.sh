@@ -13,13 +13,17 @@
 # tensors, values let go, function values, texts, real sums, guards, choices one after another, changes of a
 # mutable local, choices each in the one before, lists joined, calls each in the one before, texts of one
 # length as values and as heads of clauses, calls of a generic function, types that
-# hold one another, comments. The instructions the compiler runs are
+# hold one another, functions each written with a guard, comments. The instructions the compiler runs are
 # counted (growth.sh, `instructions`) for the dump of each stage at n, 2n and 4n. What a stage costs
 # of its own is its count less that of the stage before it, so a stage that grows as the square is not
 # hidden by those before it; the three writers of stage 10 (LLVM, the encoder, WebAssembly) each come
 # after stage 9, none after another. The rule is that of growth.sh: the step from 2n to 4n is under 2.4 times
 # the step from n to 2n. A step under the floor is what any run does and is not judged: the line says
-# so.
+# so. A shape with a stage over the rule is asked again from twice its size, twice at most, and the line says from
+# which size it held. What a stage costs of its own is one run less another, and the one before writes a text of its
+# own too, so at a small size the first step is short by what the two texts differ in. A square does not pass by it:
+# for a cost of a n + b n^2 the second step over the first grows with n, so one that is over is over at every size
+# above. Why not the size of the shape written higher by hand: it was, for two shapes, and a third came.
 #   result: one line for each shape, with the stages asked; a stage over the rule is named with its
 #   three counts.
 # Then the programs themselves (points 2, 12 and 13; FINDINGS E768 to E770): a list held in a value is made
@@ -27,7 +31,7 @@
 # list that is copied each time makes the run grow as the square. One program holds every form, each run by its
 # name, in its default build.
 #   result: one line for each form, with the instructions of the run at n, 2n and 4n.
-# Not covered here: the peak of memory (the groups named above measure it); what `opt`, `llc` and
+# Not covered here: the peak of memory but for the rows of functions (the groups named above measure it); what `opt`, `llc` and
 # `ld` cost; the forms on the other targets (what copies is decided at stage 8, the same for all).
 # Run from the repository root:  sh tests/runtime/run-growth.sh [shape...]    RIDGUNC=/path/to/ridgunc
 set -u
@@ -70,8 +74,36 @@ words() { awk -v n="$1" 'BEGIN { printf "fn :: told String => Int\n"; for (i = 0
 choices() { awk -v n="$1" 'BEGIN { printf "fn :: run (Maybe Int) Int => Int\n      run m k =\n"; for (i = 1; i <= n; i++) printf "        a%d = m ->\n          | Some x => x + %s\n          | Nothing => %d\n", i, (i > 1 ? "a" (i - 1) : "k"), i; printf "        a%d\n\n", n }'; printf "$ends"'(run (Some 1) (list len (cli args)))\n'; }
 changes() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        mut t = k\n"; for (i = 1; i <= n; i++) printf "        t = t * 3 + %d\n", i; printf "        t\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
 generics() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "type T%d = N%d Int\n\nfn :: put%d Int => [T%d]\n      put%d k =  doubled (N%d k)\n\n", i, i, i, i, i, i; printf "fn :: doubled A => [A]\n      doubled x =  [x, x]\n\nfn :: run Int => Int\n      run k =  0"; for (i = 0; i < n; i++) printf " + (list len (put%d k))", i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions, each written with a guard: many short lines that begin with one.
+guarded() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: way%d Int => Int\n      way%d k =\n        | k > 3 => k\n        | otherwise => 7\n\n", i, i }'; printf "$ends"'(way1 7)\n'; }
 comments() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "-- line %d says what the next one says\n", i; printf "\n" }'; printf "$ends"'1\n'; }
 
+# n functions that each apply values they find in a list, and n values of so many arguments (FINDINGS E771).
+applications() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: put%d [(Int => Int)] Int => Int\n      put%d (f:_) k =  f (k + %d)\n      put%d [] k =  k\n\n", i, i, i, i; printf "fn :: run Int => Int\n      run k =  0"; for (i = 0; i < n; i++) printf " + (put%d [(x => x * k + %d)] k)", i, i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# A row of functions, as many as n doubles from 1: each gives the next one of two functions that hold the one
+# it was given, so the copies double with each function (16 R7, FR-COMP-047 AC-8: the cost follows the copies).
+givers() { awk -v n="$1" 'BEGIN { m = 0; for (c = 1; c < n; c *= 2) m++; for (i = 0; i < m; i++) printf "fn :: lev%d (Int => Int) Int => Int\n      lev%d f k =\n        | k %% 2 == 0 => lev%d (x => (f x) + %d) (k / 2)\n        | otherwise => lev%d (x => (f x) * %d) (k / 2)\n\n", i, i, i + 1, i + 1, i + 1, i + 2; printf "fn :: lev%d (Int => Int) Int => Int\n      lev%d f k =  f k\n\nfn :: run Int => Int\n      run k =  lev0 (x => x + k) k\n\n", m, m }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions in a row, each too large to be opened where it is called, that give the next one function around
+# what they were given: a copy for each.
+wrapped() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: wrap%d (Int => Int) Int => Int\n      wrap%d f k =\n        g = (x => (f x) + %d)\n        | k > %d => wrap%d g (k - (f %d))\n        | otherwise => (wrap%d g (k + 1)) * (f k) + (k * k) %% (k + %d) - (k * %d) / (k + 7) + (k * %d) %% 31\n\n", i, i, i, i, i + 1, i, i + 1, i + 3, i + 5, i + 9; printf "fn :: wrap%d (Int => Int) Int => Int\n      wrap%d f k =  f k\n\nfn :: run Int => Int\n      run k =  wrap0 (x => x + k) k\n\n", n, n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions in a row that hand on what they are given, and four callers that each give the first a function.
+handers() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: hand%d (Int => Int) Int => Int\n      hand%d f k =\n        | k > %d => hand%d f (k - (f %d))\n        | otherwise => (hand%d f (k + 1)) * (f k) + (k * k) %% (k + %d) - (k * %d) / (k + 7) + (k * %d) %% 31\n\n", i, i, i, i + 1, i, i + 1, i + 3, i + 5, i + 9; printf "fn :: hand%d (Int => Int) Int => Int\n      hand%d f k =  f k\n\nfn :: run Int => Int\n      run k =  0", n, n; for (i = 0; i < 4; i++) printf " + (hand0 (x => x * k + %d) k)", i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions in a row that hand on two functions, the first of which comes back to the one that calls the row: each copy
+# joins that cycle, and asks for the next.
+circles() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: hand%d (Int => Int) (Int => Int) Int => Int\n      hand%d f g k =\n        | k > %d => hand%d f g (k - (f %d))\n        | otherwise => (hand%d f g (k + 1)) * (g k) + (k * k) %% (k + %d) - (k * %d) / (k + 7) + (k * %d) %% 31\n\n", i, i, i, i + 1, i, i + 1, i + 3, i + 5, i + 9; printf "fn :: hand%d (Int => Int) (Int => Int) Int => Int\n      hand%d f g k =  (f k) + (g k)\n\nfn :: run Int => Int\n      run k =\n        | k < 1 => 0\n        | otherwise => hand0 (x => run (x / 2)) (x => x + k) k\n\n", n, n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions in a row given one function, each of which has it from a pair another function gives back: known only
+# once that call is opened and the pair taken apart.
+handed() { awk -v n="$1" 'BEGIN { printf "fn :: paired (Int => Int) Int => (Int => Int) Int\n      paired f k =  (f, k + 1)\n\n"; for (i = 0; i < n; i++) printf "fn :: pass%d (Int => Int) Int => Int\n      pass%d f k =\n        g, m = paired f k\n        | k > %d => pass%d g (m - (g %d))\n        | otherwise => (pass%d g (m + 1)) * (g k) + (k * m) %% (k + %d) - (k * %d) / (k + 7) + (m * %d) %% 31\n\n", i, i, i, i + 1, i, i + 1, i + 3, i + 5, i + 9; printf "fn :: pass%d (Int => Int) Int => Int\n      pass%d f k =  f k\n\nfn :: run Int => Int\n      run k =  pass0 (x => x * k + 3) k\n\n", n, n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n cycles of three functions, each gone only when what the one before gives is known: its call is opened then, the
+# condition is known, and the call that closed the cycle is not reached.
+cycles() { awk -v n="$1" 'BEGIN { printf "fn :: ring0 Int => Int\n      ring0 _ =  0\n\n"; for (i = 1; i <= n; i++) printf "fn :: ring%d Int => Int\n      ring%d k =\n        | (ring%d k) > 0 => turn%d (k - 1)\n        | otherwise => 0\n\nfn :: turn%d Int => Int\n      turn%d k =  (back%d (k + 1)) + (k * %d) %% 29\n\nfn :: back%d Int => Int\n      back%d k =  (ring%d k) + (k * %d) %% 31\n\n", i, i, i - 1, i, i, i, i, i + 5, i, i, i, i + 3; printf "fn :: run Int => Int\n      run k =  (ring%d k) + k\n\n", n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions that each lead to a cycle that stays, and are on one with it until what the one before gives is known.
+leads() { awk -v n="$1" 'BEGIN { printf "fn :: lead0 Int => Int Int\n      lead0 k =  (0, k)\n\n"; for (i = 1; i <= n; i++) printf "fn :: lead%d Int => Int Int\n      lead%d k =  (0, spin%d k)\n\nfn :: spin%d Int => Int\n      spin%d k =\n        a, b = lead%d k\n        | a > 0 =>\n          c, d = lead%d b\n          c + d\n        | k > 100 => b\n        | otherwise => spin%d (k + 1 + b %% %d)\n\n", i, i, i, i, i, i - 1, i, i, i + 2; printf "fn :: run Int => Int\n      run k =\n        a, b = lead%d k\n        a + b\n\n", n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# One function that names n functions of its cycle, each of which leaves it only when a call is opened.
+hub() { awk -v n="$1" 'BEGIN { printf "fn :: none Int => Int\n      none _ =  0\n\nfn :: asked Int => Int\n      asked k =  k"; for (i = 0; i < n; i++) printf " + (help%d k)", i; printf "\n\n"; for (i = 0; i < n; i++) printf "fn :: help%d Int => Int\n      help%d k =\n        | (none k) > 0 => asked (k - %d)\n        | otherwise => (k * %d) %% 31\n\n", i, i, i + 1, i + 3; printf "fn :: run Int => Int\n      run k =  asked k\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# One cycle of n functions that comes apart one at a time: each names the next only until what the one before gives
+# is known.
+peels() { awk -v n="$1" 'BEGIN { printf "fn :: peel0 Int => Int\n      peel0 _ =  0\n\n"; for (i = 1; i <= n; i++) printf "fn :: peel%d Int => Int\n      peel%d k =\n        | (peel%d k) > 0 => peel%d (k - 1)\n        | otherwise => 0\n\n", i, i, i - 1, i + 1; printf "fn :: peel%d Int => Int\n      peel%d k =  (peel%d k) + k\n\nfn :: run Int => Int\n      run k =  peel%d k\n\n", n + 1, n + 1, n, n + 1 }'; printf "$ends"'(run (list len (cli args)))\n'; }
 # One constructor of n parts taken apart by a pattern, changed and made again, and taken apart again.
 parts() { awk -v n="$1" 'BEGIN { l = ""; m = ""; t = ""; for (i = 0; i < n; i++) { l = l " p" i; m = m " (p" i " + 1)"; t = t (i ? " + p" : "p") i } printf "type Wide = Wide"; for (i = 0; i < n; i++) printf " Int"; printf "\n\nfn :: moved Wide => Wide\n      moved (Wide%s) =  Wide%s\n\nfn :: summed Wide => Int\n      summed (Wide%s) =  %s\n\nfn :: made Int => Wide\n      made k =  Wide", l, m, l, t; for (i = 0; i < n; i++) printf " k"; printf "\n\n" }'; printf "$ends"'(summed (moved (made (list len (cli args)))))\n'; }
 # A function of n parameters that calls itself with each of them changed, or given in the place of another.
@@ -90,36 +122,87 @@ declarations() { awk -v n="$1" 'BEGIN { printf "type Many = C0 Int"; for (i = 1;
 types() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "type T%d = h%d: T%d, g%d: Int\n", i, i, i + 1, i; printf "type T%d = mut h%d: Int\n\nfn :: run T0 => Int\n      run t =  g0 t\n\n", n, n }'; printf "$ends"'1\n'; }
 
 # shape N of each at the size its runs start from.
-sizes="clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 types:250 comments:4000"
+sizes="clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 comments:4000"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 
-for pair in $sizes; do
-  shape=${pair%:*}; n=${pair#*:}
-  [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
-  over=""; asked=""; quiet=""; b1=0; b2=0; b4=0
-  for k in 1 2 4; do $shape $((n * k)) > "$tmp/s$((n * k)).ridgun"; done
-  said=$(timeout 120 "$ridgunc" check "$tmp/s$n.ridgun" 2>&1) || { echo "FAIL  growth: the program of $n $shape is refused: $(printf '%s' "$said" | head -c 300)"; failed=1; continue; }
+# The rule of growth changes no name of the script that asks, but `grown`: each name its file gives a value to is
+# given one here, and holds it after.
+cost_of() { echo $(($1 * 1000)); }
+names_kept() (
+  names=$(grep -oE '(^|[ ;(])[a-z_][a-z0-9_]*=|for [a-z_]+ in' "$repo/tests/runtime/growth.sh" | sed 's/^for //; s/ in$//; s/[ ;(=]//g' | sort -u | grep -vx grown)
+  for name in $names; do case $name in name|names) ;; *) eval "$name=kept" ;; esac; done
+  grows cost_of 100 1000 4 || exit 1
+  for name in $names; do case $name in name|names) ;; *) eval "[ \"\$$name\" = kept ]" || { echo "$name"; exit 1; } ;; esac; done
+)
+if changed=$(names_kept); then echo "ok    the rule of growth keeps its names to itself"
+else echo "FAIL  the rule of growth keeps its names to itself: ${changed:-a line did not pass}"; failed=1; fi
+
+# Every stage of a shape at n, 2n and 4n: `asked`, the stages under the rule; `quiet`, those under the floor; `over`,
+# those over it, with their counts; `lost`, a stage that gave no measure.
+judged() {
+  over=""; asked=""; quiet=""; lost=""; b1=0; b2=0; b4=0
+  for k in 1 2 4; do $1 $(($2 * k)) > "$tmp/s$(($2 * k)).ridgun"; done
+  refused=$(timeout 120 "$ridgunc" check "$tmp/s$2.ridgun" 2>&1) || { lost=2; over="; the program is refused: $(printf '%s' "$refused" | head -c 300)"; return; }
   for stage in $stages; do
-    c1=$(instructions each "$n"); c2=$(instructions each $((2 * n))); c4=$(instructions each $((4 * n)))
-    case "$c1$c2$c4" in ''|*[!0-9]*) over="$over; stage $stage gave no measure ($c1, $c2, $c4)"; break ;; esac
+    c1=$(instructions each "$2"); c2=$(instructions each $((2 * $2))); c4=$(instructions each $((4 * $2)))
+    case "$c1$c2$c4" in ''|*[!0-9]*) lost=$stage; over="$over; stage $stage gave no measure ($c1, $c2, $c4)"; break ;; esac
     case $stage in 10*) b1=$l1; b2=$l2; b4=$l4 ;; esac
     s1=$((c2 - b2 - c1 + b1)); s2=$((c4 - b4 - c2 + b2))
     if [ "$s1" -lt "$floor" ] && [ "$s2" -lt $((24 * floor / 10)) ]; then quiet="$quiet $stage"
     elif [ $((10 * s2)) -lt $((24 * s1)) ]; then asked="$asked $stage"
-    else over="$over; stage $stage: $((c1 - b1)) of its own at $n, $((c2 - b2)) at $((2 * n)), $((c4 - b4)) at $((4 * n))"; fi
+    else over="$over; stage $stage: $((c1 - b1)) of its own at $2, $((c2 - b2)) at $((2 * $2)), $((c4 - b4)) at $((4 * $2))"; fi
     b1=$c1; b2=$c2; b4=$c4
     if [ "$stage" = 9 ]; then l1=$c1; l2=$c2; l4=$c4; fi
   done
   rm -f "$tmp"/s*.ridgun
-  if [ -z "$over" ]; then echo "ok    growth: $shape, from $n: every stage as the program (judged:$asked; under the floor:$quiet)"
-  else echo "FAIL  growth: $shape, from $n:${over#;}"; failed=1; fi
+}
+
+for pair in $sizes; do
+  shape=${pair%:*}; n=${pair#*:}
+  [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
+  said=""
+  for size in $n $((2 * n)) $((4 * n)); do
+    judged "$shape" "$size"
+    said="$said, from $size:"
+    if [ -z "$over" ]; then said="$said every stage as the program (judged:$asked; under the floor:$quiet)"; break; fi
+    said="$said${over#;}"
+    [ -z "$lost" ] || break
+  done
+  if [ -z "$over" ]; then echo "ok    growth: $shape$said"
+  else echo "FAIL  growth: $shape$said"; failed=1; fi
 done
 
-forms="field_after count_after count_before both_ways of_a_pair"
+# The rows of functions: with four times the copies, the run up to stage 8 costs less than five times the
+# instructions and less than five times the peak of memory (FR-COMP-047 AC-8).
+stage=8
+row_of() { $shape "$1" > "$tmp/s$1.ridgun"; each "$1"; }
+rounds_of() { $shape "$1" > "$tmp/s$1.ridgun"; "$ridgunc" steps "$tmp/s$1.ridgun" 2>/dev/null | sed -n 's/^copies made: .*; \([0-9]*\) rounds, .*/\1/p'; }
+copies_of() { $shape "$1" > "$tmp/s$1.ridgun"; "$ridgunc" steps "$tmp/s$1.ridgun" 2>/dev/null | sed -n 's/^copies made: \([0-9]*\) for a function given, .*/\1/p'; }
+for pair in givers:256 wrapped:64 handers:64 circles:64 handed:256 cycles:256 leads:128 hub:250 peels:250; do
+  shape=${pair%:*}; n=${pair#*:}
+  [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
+  # The rounds of `open all` are as many whatever the row is long: one walk of the queue makes its copies.
+  few=$(rounds_of "$n"); many=$(rounds_of $((4 * n)))
+  if [ "${few:-0}" -gt 0 ] && [ "${many:-0}" -gt 0 ] && [ "$many" -le "$few" ]; then echo "ok    growth: $shape, 4 times the copies: $few rounds, then $many"
+  else echo "FAIL  growth: $shape, 4 times the copies: ${few:-no} rounds, then ${many:-none}"; failed=1; fi
+  # A function is copied for a value once it is known whole, not for each part of it known so far.
+  few=$(copies_of "$n"); many=$(copies_of $((4 * n)))
+  if [ -n "$few" ] && [ -n "$many" ] && [ "$many" -le $((5 * few)) ]; then echo "ok    growth: $shape, 4 times the row: $few copies for a function given, then $many"
+  else echo "FAIL  growth: $shape, 4 times the row: ${few:-no} copies for a function given, then ${many:-none}, over 5 times"; failed=1; fi
+  for cost in instructions peak_kb; do
+    few=$($cost row_of "$n"); many=$($cost row_of $((4 * n)))
+    if [ "${few:-0}" -gt 0 ] && [ "${many:-0}" -gt 0 ] && [ "$many" -lt $((5 * few)) ]; then echo "ok    growth: $shape, 4 times the copies: $cost $few, then $many, under 5 times"
+    else echo "FAIL  growth: $shape, 4 times the copies: $cost ${few:-none}, then ${many:-none}, not under 5 times"; failed=1; fi
+  done
+  rm -f "$tmp"/s*.ridgun
+done
+
+forms="field_after count_after count_before both_ways of_a_pair by_a_function in_two_records by_a_fold"
 ran() { exec $under "$tmp/lists" "$form" "$1"; }
 cat > "$tmp/lists.ridgun" <<'END'
 type Row = rw_items: [Int], rw_open: Bool
+type Around = ar_row: Row, ar_seen: Int
 
 fn :: field after Row Int => Row
       field after r x =
@@ -151,6 +234,31 @@ fn :: of a pair (Row, Int) Int => Row Int
           | False => r
         (next, n + 1)
 
+fn :: longer [Int] Int => [Int]
+      longer xs x =
+        | x < 0 => xs
+        | otherwise => xs :: [x]
+
+fn :: by a function Row Int => Row
+      by a function r x =
+        more = longer (rw_items r) x
+        | x % 2 == 0 => Row more True
+        | otherwise => Row more (not (rw_open r))
+
+fn :: in two records Around Int => Around
+      in two records a x =
+        more = (rw_items (ar_row a)) :: [x]
+        | x % 2 == 0 => Around (Row more True) (ar_seen a)
+        | otherwise => Around (Row more (rw_open (ar_row a))) ((ar_seen a) + 1)
+
+-- The list goes through a fold inside the fold that makes it.
+fn :: by a fold Row Int => Row
+      by a fold r x =  r with rw_items = [x] fold (acc y => acc :: [y + x]) (rw_items r)
+
+-- A fold of a function the build does not know, which no form calls: it changes none of them (FINDINGS E771).
+fn :: total by [A] (A => Int) => Int
+      total by xs key =  xs fold (m x => m + (key x)) 0
+
 fn :: counted Int Int [Int] => [Int]
       counted n k acc =
         | k >= n => acc
@@ -168,6 +276,10 @@ fn :: run form String [Int] => Int
         | "count_before" => told (xs fold (acc x => count before acc x) (Row [] False))
         | "both_ways" => told (xs fold (acc x => both ways acc x) (Row [] False))
         | "of_a_pair" => first told (xs fold (acc x => of a pair acc x) (Row [] False, 0))
+        | "by_a_function" => told (xs fold (acc x => by a function acc x) (Row [] False))
+        | "by_a_fold" => told (xs fold (acc x => by a fold acc x) (Row [] False))
+        | "any_function" => list len ([(x => x + 1), (x => x * (list len xs))] map (k => total by xs k))
+        | "in_two_records" => told (ar_row (xs fold (acc x => in two records acc x) (Around (Row [] False) 0)))
         | otherwise => 0
 
 fn :: first told (Row, Int) => Int
