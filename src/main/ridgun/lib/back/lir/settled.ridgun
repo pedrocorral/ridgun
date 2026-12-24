@@ -43,27 +43,27 @@ type Given = GivenOld Worth | GivenNew (Maybe Extent) Making
 type Verdict = AskedSure Bool | AskedLeft CondOp Worth Worth
 
 -- What the walk knows at a point: the worth of each slot and how many times it had been set when it got
--- it, how many times each slot is set so far, the next slot of none, and the innermost `Repeat` around
--- the point, if one is.
-type Settling = sg_worth: KeyMap Int (Int, Worth), sg_sets: KeyMap Int Int, sg_next: Int, sg_round: Maybe Round
+-- it, how many times each slot is set so far, the next slot of none, the innermost `Repeat` around
+-- the point, if one is, and whether a path reaches the point.
+type Settling = sg_worth: KeyMap Int (Int, Worth), sg_sets: KeyMap Int Int, sg_next: Int, sg_round: Maybe Round, sg_open: Bool
 
 -- A `Repeat` under the walk: the slots it sets, and the operations that go out of it, the last first.
 type Round = ro_sets: KeyMap Int Bool, ro_out: [LStmt]
 
 fn :: words settled LFn => LFn
       words settled f =
-        known, after = stmts settled (Settling MapEmpty MapEmpty (lfn_slots f) Nothing) (lfn_body f) []
+        known, after = stmts settled (Settling MapEmpty MapEmpty (lfn_slots f) Nothing True) (lfn_body f) []
         (f with lfn_body = needless dropped (lfn_params f) known) with lfn_slots = sg_next after
 
 -- ── The walk ──
--- Statements by what is known before them. The arm an `If` surely takes stands in its place, and is
--- walked with what follows it; where no path leaves that arm, nothing reaches what follows.
+-- Statements by what is known before them, up to the first no path goes on after: nothing reaches what
+-- follows it. The arm an `If` surely takes stands in its place, and is walked with what follows it.
 fn :: stmts settled Settling [LStmt] [LStmt] => [LStmt] Settling
       stmts settled st [] acc =  (list reverse acc, st)
-      stmts settled st (s:rest) acc =  (arm known st s) ->
-        | Some arm and path goes on arm => stmts settled st (arm :: rest) acc
-        | Some arm => stmts settled st arm acc
-        | Nothing =>
+      stmts settled st (s:rest) acc =  (sg_open st, arm known st s) ->
+        | (False, _) => (list reverse acc, st)
+        | (True, Some arm) => stmts settled st (arm :: rest) acc
+        | (True, Nothing) =>
           told, after = stmt settled st s
           stmts settled after rest ((list reverse told) :: acc)
 
@@ -88,7 +88,7 @@ fn :: stmt settled Settling LStmt => [LStmt] Settling
         | CallPtr g xs r => ([CallPtr (slot settled st g) (xs map (x => operand settled st x)) r], result unknown st r)
         | Block l ss =>
           inner, after = stmts settled st ss []
-          ([Block l inner], after with sg_worth = sg_worth st)
+          ([Block l inner], after with sg_worth = sg_worth st, sg_open = True)
         | Repeat l ss =>
           ks = l sites ss (x => stmt sets x)
           begun = (ks fold (acc k => slot unknown acc k) st) with sg_round = Some (Round (ks fold (acc k => key map put acc k True) MapEmpty) [])
@@ -97,15 +97,20 @@ fn :: stmt settled Settling LStmt => [LStmt] Settling
           (before :: [Repeat l inner], left with sg_worth = sg_worth st)
         | If c yes no =>
           first, mid = stmts settled st yes []
-          second, after = stmts settled (mid with sg_worth = sg_worth st) no []
-          ([If (cond settled st c) first second], after with sg_worth = sg_worth st)
-        | Leave _ => ([s], st)
-        | Again _ => ([s], st)
-        | Return v => ([Return (operand settled st v)], st)
-        | TailTo l xs => ([TailTo l (xs map (x => operand settled st x))], st)
-        | TailPtr g xs => ([TailPtr (slot settled st g) (xs map (x => operand settled st x))], st)
-        | Trap _ => ([s], st)
-        | Fault _ => ([s], st)
+          open = sg_open mid
+          second, after = stmts settled (mid with sg_worth = sg_worth st, sg_open = True) no []
+          reached = (sg_open after) or open
+          ([If (cond settled st c) first second], after with sg_worth = sg_worth st, sg_open = reached)
+        | Leave _ => ([s], path closed st)
+        | Again _ => ([s], path closed st)
+        | Return v => ([Return (operand settled st v)], path closed st)
+        | TailTo l xs => ([TailTo l (xs map (x => operand settled st x))], path closed st)
+        | TailPtr g xs => ([TailPtr (slot settled st g) (xs map (x => operand settled st x))], path closed st)
+        | Trap _ => ([s], path closed st)
+        | Fault _ => ([s], path closed st)
+
+fn :: path closed Settling => Settling
+      path closed st =  st with sg_open = False
 
 -- Slot k set once more, to a value nothing is known of.
 fn :: slot unknown Settling Int => Settling

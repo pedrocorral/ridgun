@@ -13,6 +13,7 @@ module :: mir
 import common.id
 import common.span
 import common.map
+import common.names
 import common.diag
 import common.compose
 import common.builtins
@@ -62,8 +63,8 @@ import front.check.matrix
 -- one way a real is held to the other (03 §7), to be as `k` says (`Crossed k at p`: put in a number
 -- block, read into its 64 bits), bound in the code of the join `at`, or in that of no join: the code
 -- of a join and the path that jumps to it may each need it, and neither reads what the other binds; what an operation gives in the one way before place q holds
--- it in the other (`GivenAs q`).
-type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | WayPlace Label MPlace | TakenBy MPlace Int | SlotOf MPlace Int | TakenAt MPlace Int | Crossed PlaceKind (Maybe Label) MPlace | GivenAs MPlace
+-- it in the other (`GivenAs q`). What the read at q asks, asked earlier (`EarlyRead q`: stage 8, `reads first`).
+type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int | OfValues Int | OfStep Int Int | OfConversion Int Int | Inlined Int MPlace | Unread | EndValue | BlockOf MPlace | LoopsOf MPlace | UpdatedAt Int | Unpacked MPlace | ShapeOf MPlace Int | LanesOf MPlace Int | CountOf MPlace Int | LanesIn MPlace | Handed MPlace Int | BackLanes MPlace Int | BackJoined MPlace Int | BackPart MPlace Int | Returned | RegionPart MPlace Int | WayPlace Label MPlace | TakenBy MPlace Int | SlotOf MPlace Int | TakenAt MPlace Int | Crossed PlaceKind (Maybe Label) MPlace | GivenAs MPlace | EarlyRead MPlace
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -94,9 +95,10 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- checked (`CheckedOf m`); m is the entry, which asks once and calls one of them. The round of m
 -- whose tensors written where they lie its entry found apart from those it reads (`ApartOf m`:
 -- stage 8, 16 R12), beside `RoundOf m`, which makes them apart itself. The code of m for a call that
--- keeps the values it gives at the listed places (`LentOf m js`: stage 8, `calls lent`): there m reads
--- them, and its caller lets them go. It is the last layer a name gets.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | LentOf MName [Int]
+-- keeps the values it gives at the listed places (`LentOf m js n`: stage 8, `calls lent`): there m reads
+-- them, and its caller lets them go; n tells apart the codes of m that lend the same places and whose
+-- loops lend others. It is the last layer a name gets.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int MName Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | LentOf MName [Int] Int
 
 -- What a variable of a signature stands for in a copy (16 R17): a type whose values are of a kind, or a
 -- type the caller itself does not know (`KindLeftOut`: one taken out of a declared type written
@@ -515,6 +517,7 @@ fn :: mplace key MPlace => Int
         | RegionPart q j => hashed [24, mplace key q, j]
         | Crossed k at q => hashed [33, place kind code k, join key at, mplace key q]
         | GivenAs q => hashed [35, mplace key q]
+        | EarlyRead q => hashed [39, mplace key q]
         | Returned => 23
         | Unread => 9
         | EndValue => 10
@@ -673,13 +676,25 @@ fn :: places joined Places Places => Places
 fn :: key joined [MPlace] [MPlace] => [MPlace]
       key joined ps qs =  (qs filter (q => not (list contains ps q))) :: ps
 
+-- The places of the first set that the second has not.
+fn :: places less Places Places => Places
+      places less (Places a) (Places b) =  Places (key map less a b (ps qs => key less ps qs))
+
+fn :: key less [MPlace] [MPlace] => Maybe [MPlace]
+      key less ps qs =  (ps filter (p => not (list contains qs p))) ->
+        | (x:rest) => Some (x:rest)
+        | [] => Nothing
+
 -- ── What is read ahead of a point ──
 -- What the code from a point on reads of what is bound above it: the places it reads before a jump,
 -- and the joins it jumps to, itself or through the code of another, whose code reads the rest. What the
 -- code of a join reads is in a table by its label, once. A set of all of it at each point would hold
 -- in each way of a choice what is read after the join of that choice, the same in each: to put the ways
 -- together, or to ask what one reads and another does not, would cost n for each choice of a chain of
--- n, and a list written with n sums is such a chain (FR-COMP-047 point 11).
+-- n, and a list written with n sums is such a chain (FR-COMP-047 point 11). A place the code of one of
+-- those joins reads is not among those read before the jump: it is read by the join, said once. Two
+-- ways that go to one join then differ in what each reads of its own, and to tell them apart costs that
+-- and not all that is alive.
 type Ahead = ahd_read: Places, ahd_joins: [Label]
 
 fn :: ahead none => Ahead
@@ -703,26 +718,76 @@ fn :: ahead has (KeyMap Int [(Label, Ahead)]) Ahead MPlace => Bool
 fn :: ahead without Ahead MPlace => Ahead
       ahead without a q =  a with ahd_read = places removed (ahd_read a) q
 
-fn :: ahead reading Ahead [MAtom] => Ahead
-      ahead reading a xs =  a with ahd_read = xs fold (acc x => atom place added acc x) (ahd_read a)
+fn :: ahead reading (KeyMap Int [(Label, Ahead)]) Ahead [MAtom] => Ahead
+      ahead reading joins a xs =  ahead joined joins a (Ahead (xs fold (acc x => atom place added acc x) (places none)) [])
 
 -- Before a choice: what any of its ways reads.
-fn :: ahead joined Ahead Ahead => Ahead
-      ahead joined a b =  Ahead (places joined (ahd_read a) (ahd_read b)) (((ahd_joins b) filter (l => not (list contains (ahd_joins a) l))) :: (ahd_joins a))
+fn :: ahead joined (KeyMap Int [(Label, Ahead)]) Ahead Ahead => Ahead
+      ahead joined joins a b =
+        more = jumps besides b a
+        Ahead (places joined (own reads joins (ahd_read a) more) (own reads joins (ahd_read b) (jumps besides a b))) (more :: (ahd_joins a))
+
+-- The joins the first goes to and the second does not.
+fn :: jumps besides Ahead Ahead => [Label]
+      jumps besides a b =  (ahd_joins a) filter (l => not (list contains (ahd_joins b) l))
+
+-- The places of a set that the code of none of these joins reads.
+fn :: own reads (KeyMap Int [(Label, Ahead)]) Places [Label] => Places
+      own reads joins s ls =  ls fold (acc l => places less acc (ahd_read (join ahead joins l))) s
 
 -- Before the join at l, by what is read ahead of its rest and by its code (less its parameters): the
 -- code is read when a jump of the rest goes to it.
-fn :: ahead past Ahead Label Ahead => Ahead
-      ahead past a l inside =
-        | list contains (ahd_joins a) l => Ahead (places joined (ahd_read a) (ahd_read inside)) ((ahd_joins a) filter (j => j != l))
+fn :: ahead past (KeyMap Int [(Label, Ahead)]) Ahead Label Ahead => Ahead
+      ahead past joins a l inside =
+        | list contains (ahd_joins a) l =>
+          onward = a with ahd_joins = (ahd_joins a) filter (j => j != l)
+          onward with ahd_read = places joined (ahd_read a) (own reads joins (ahd_read inside) (jumps besides onward inside))
         | otherwise => a
 
--- The places read ahead of one point and not of the other, in the order of their keys.
-fn :: ahead apart (KeyMap Int [(Label, Ahead)]) Ahead Ahead => [MPlace]
-      ahead apart joins a b =
-        reached = (ahd_joins a) filter (l => not (list contains (ahd_joins b) l))
-        read = reached fold (acc l => places joined acc (ahd_read (join ahead joins l))) (ahd_read a)
-        (places members read) filter (q => not (ahead has joins b q))
+-- What the code of some joins reads and that of others does not, for the joins told apart so far in a
+-- function, by both lists. A label is one join of the function, and what its code reads does not change
+-- from one jump to the next: a choice of n conditions between two joins asks the same at each, and the
+-- answer is worked out once (FR-COMP-047 point 11).
+type JoinsApart = apt_told: KeyMap Int [(([Label], [Label]), Places)]
+
+-- The places read ahead of one point and not of the other, in the order of their keys. What the first
+-- reads of its own is in no join both go to, so only the joins of the second alone are taken from it;
+-- the code of a join the first alone goes to may read what any of the second reads.
+fn :: ahead apart (KeyMap Int [(Label, Ahead)]) JoinsApart Ahead Ahead => [MPlace] JoinsApart
+      ahead apart joins told a b =
+        mine = own reads joins (places less (ahd_read a) (ahd_read b)) (jumps besides b a)
+        reached, known = jumps apart joins told (jumps besides a b) (ahd_joins b)
+        (places members (places joined mine (places less reached (ahd_read b))), known)
+
+-- What the first joins read and the second do not. Of the second, the first of the list is taken from the
+-- answer for the rest of them: a jump into a join lists the joins its code goes to after it, so the
+-- joins around are told apart once for all those inside.
+fn :: jumps apart (KeyMap Int [(Label, Ahead)]) JoinsApart [Label] [Label] => Places JoinsApart
+      jumps apart joins told ls ms =
+        k = hashed ([list len ls] :: ((ls :: ms) map (l => label key l)))
+        ((key map group (apt_told told) k) filter (e => (first of pair e) == (ls, ms)), ls, ms) ->
+          | (((_, s):_), _, _) => (s, told)
+          | ([], [], _) => (places none, told)
+          | ([], (l:rest), []) =>
+            others, known = jumps apart joins told rest []
+            apart noted known k ls ms (places joined (ahd_read (join ahead joins l)) others)
+          | ([], (_:_), (m:rest)) =>
+            left, known = jumps apart joins told ls rest
+            apart noted known k ls ms (places less left (ahd_read (join ahead joins m)))
+
+fn :: apart noted JoinsApart Int [Label] [Label] Places => Places JoinsApart
+      apart noted told k ls ms s =  (s, told with apt_told = key map grouped (apt_told told) k ((ls, ms), s))
+
+-- What is read ahead of each way of a choice but that way, the choice reading `start` itself, and what is
+-- read before the choice: one walk from each end of its ways.
+fn :: ahead beside (KeyMap Int [(Label, Ahead)]) Ahead [Ahead] => [Ahead] Ahead
+      ahead beside joins start ways =
+        left, before = ways fold (acc w => way passed joins acc w) ([], start)
+        right, _ = (list reverse ways) fold (acc w => way passed joins acc w) ([], ahead none)
+        ((zipped (list reverse left) right) map (lr => ahead joined joins (first of pair lr) (second of pair lr)), before)
+
+fn :: way passed (KeyMap Int [(Label, Ahead)]) ([Ahead], Ahead) Ahead => [Ahead] Ahead
+      way passed joins (row, now) w =  ([now] :: row, ahead joined joins now w)
 
 -- ── The walk of M (03 §9) ──
 -- The bodies directly inside a body: the rest of a `Let`, the two bodies of a `Join`, every case
@@ -1046,7 +1111,7 @@ fn :: atom place added Places MAtom => Places
 fn :: printed m (Sym => String) MFn => String
       printed m name f =
         ps = str join ((mfn_params f) map (pt => held text pt)) " "
-        "fn {mname text name (mfn_name f)} ({ps}) {mtype text (mfn_result f)}{known text (mfn_known f)} = {body text name (mfn_body f)}"
+        "fn {mname text name (mfn_name f)} ({ps}) {mtype text (mfn_result f)}{known text (mfn_known f)} = " + (text of tree (mfn_body f) (b => body written name b))
 
 -- The value each statement of a body makes, with its place.
 fn :: let made MBody => [(MPlace, MRhs)]
@@ -1157,7 +1222,8 @@ fn :: mname text (Sym => String) MName => String
       mname text name (BoundedOf g) =  "{mname text name g}/bounded"
       mname text name (CheckedOf g) =  "{mname text name g}/checked"
       mname text name (ApartOf g) =  "{mname text name g}/apart"
-      mname text name (LentOf g js) =  "{mname text name g}/lent " + (str join (js map (j => "{j}")) ",")
+      mname text name (LentOf g js 0) =  "{mname text name g}/lent " + (str join (js map (j => "{j}")) ",")
+      mname text name (LentOf g js n) =  "{mname text name (LentOf g js 0)}.{n}"
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
       mname text name (ForForms g fs) =  "{mname text name g}/forms" + (str join (fs map (kf => form fixed text kf)) ",")
 
@@ -1232,7 +1298,7 @@ fn :: set written for MName => Maybe [FeatureMask]
         | BoundedOf g => set written for g
         | CheckedOf g => set written for g
         | ApartOf g => set written for g
-        | LentOf g _ => set written for g
+        | LentOf g _ _ => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
         | PackedIn _ _ => Nothing
@@ -1277,6 +1343,7 @@ fn :: mplace text MPlace => String
       mplace text (Crossed k Nothing q) =  "{place kind text k}({mplace text q})"
       mplace text (Crossed k (Some l) q) =  "{label text l}.{place kind text k}({mplace text q})"
       mplace text (GivenAs q) =  "got({mplace text q})"
+      mplace text (EarlyRead q) =  "early({mplace text q})"
       mplace text Returned =  "returned"
       mplace text Unread =  "_"
       mplace text EndValue =  "end"
@@ -1699,22 +1766,23 @@ fn :: kind text (Sym => String) MemberKind => String
         | KindOf ks => "(" + (str join (ks map (x => kind text name x)) " | ") + ")"
         | KindUntold => "untold"
 
-fn :: body text (Sym => String) MBody => String
-      body text name b =  b ->
-        | Let p t r rest => "let {mplace text p}: {mtype text t} = {rhs text name r}; {body text name rest}"
-        | Join l ps code rest => "join {label text l}({str join (ps map (pt => held text pt)) " "}) = ({body text name code}) in {body text name rest}"
-        | Jump l xs => "jump {label text l} [{atoms text xs}]"
-        | Switch a cases other => "switch {atom text a} ({str join (cases map (c => case text name c)) " "}{other text name other})"
-        | Ret a => "ret {atom text a}"
-        | TailCall c xs => "tail {mcallee text name c} [{atoms text xs}]"
-        | Stop why => "stop \"{why}\""
+-- What a form of a body is written as, with the forms inside it in their places (`text of tree`).
+fn :: body written (Sym => String) MBody => [TextPart MBody]
+      body written name b =  b ->
+        | Let p t r rest => [Spelt "let {mplace text p}: {mtype text t} = {rhs text name r}; ", Inside rest]
+        | Join l ps code rest => [Spelt "join {label text l}({str join (ps map (pt => held text pt)) " "}) = (", Inside code, Spelt ") in ", Inside rest]
+        | Jump l xs => [Spelt "jump {label text l} [{atoms text xs}]"]
+        | Switch a cases other => [Spelt "switch {atom text a} ("] :: (spelt between " " (cases map (c => case written name c))) :: (other written other) :: [Spelt ")"]
+        | Ret a => [Spelt "ret {atom text a}"]
+        | TailCall c xs => [Spelt "tail {mcallee text name c} [{atoms text xs}]"]
+        | Stop why => [Spelt "stop \"{why}\""]
 
-fn :: case text (Sym => String) MCase => String
-      case text name (MCase t b) =  "{test text name t} => ({body text name b})"
+fn :: case written (Sym => String) MCase => [TextPart MBody]
+      case written name (MCase t b) =  [Spelt "{test text name t} => (", Inside b, Spelt ")"]
 
-fn :: other text (Sym => String) (Maybe MBody) => String
-      other text name (Some b) =  " else => ({body text name b})"
-      other text _ Nothing =  ""
+fn :: other written (Maybe MBody) => [TextPart MBody]
+      other written (Some b) =  [Spelt " else => (", Inside b, Spelt ")"]
+      other written Nothing =  []
 
 -- ── The verifier of M (06) ──
 -- Each variable is defined before its uses on its path and once on it; each `Jump` goes to a `Join`
@@ -2114,5 +2182,5 @@ fn :: name sym MName => Sym
         | BoundedOf g => name sym g
         | CheckedOf g => name sym g
         | ApartOf g => name sym g
-        | LentOf g _ => name sym g
+        | LentOf g _ _ => name sym g
 

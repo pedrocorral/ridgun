@@ -12,6 +12,7 @@
 module :: wasm32
 
 import common.map
+import common.names
 import common.builtins
 import common.repr
 import common.target
@@ -30,8 +31,9 @@ import back.gen.object
 -- its row at, and the words of a row.
 type WasmNames = wn_fns: KeyMap String Int, wn_table: KeyMap String Int, wn_data: KeyMap String Int, wn_types: KeyMap Int Int, wn_stack: Int, wn_marks: Int, wn_row: Int
 
--- A function written: its symbol, its body, or the names it reaches that the module does not have.
-type WasmFn = WasmFn String [Int] | WasmFault String
+-- A function written: its symbol, the index of its type, its body; or the names it reaches that the
+-- module does not have.
+type WasmFn = WasmFn String Int [Int] | WasmFault String
 
 -- ── Numbers ──
 
@@ -108,12 +110,13 @@ fn :: symbol value WasmNames String => Maybe Int
         | (Some k, _) => Some k
         | (Nothing, found) => found
 
--- The code of a function, and the symbols it reaches that the module does not have.
+-- Code, and what it reaches that the module does not have.
 type WasmCode = wc_bytes: [Int], wc_missing: [String]
 
 fn :: code of [Int] => WasmCode
       code of bs =  WasmCode bs []
 
+-- The pieces of one statement as one.
 fn :: code joined [WasmCode] => WasmCode
       code joined cs =  WasmCode (list concat (cs map (c => wc_bytes c))) (cs fold (acc c => acc :: (wc_missing c)) [])
 
@@ -221,15 +224,17 @@ fn :: result put (Maybe Int) => [Int]
         | Some k => [(op local set)] :: (uleb k)
         | Nothing => [0x1A]
 
--- A call of a function by its symbol: `call`, or `return_call` in the last place.
 -- A call through the code word g of the table (`call_indirect`, or `return_call_indirect` in the
--- last place), of the type of functions of as many operands as given; a module with no such type is
--- said, as what the function reaches and the module does not have.
+-- last place), of the type of functions of as many operands as given.
 fn :: pointer call WasmNames LOperand [LOperand] Int => WasmCode
       pointer call wn g xs opcode =  (key map find (wn_types wn) (list len xs)) ->
         | Some k => code joined [args code wn xs, operand code wn g, code of ([(op wrap), opcode] :: (uleb k) :: [0])]
-        | Nothing => WasmCode [] ["the type of functions of {list len xs} words"]
+        | Nothing => WasmCode [] [type missing (list len xs)]
 
+fn :: type missing Int => String
+      type missing n =  "the type of functions of {n} words"
+
+-- A call of a function by its symbol: `call`, or `return_call` in the last place.
 fn :: named call WasmNames String [LOperand] Int => WasmCode
       named call wn s xs opcode =  (text map find (wn_fns wn) s) ->
         | Some k => code joined [args code wn xs, code of ([opcode] :: (uleb k))]
@@ -269,30 +274,42 @@ fn :: frame left WasmNames Int => WasmCode
         | room == 0 => code of []
         | otherwise => stack moved wn room
 
--- `room`: the bytes the function took of the stack in memory.
-fn :: stmts code WasmNames Entries Int OpenBlocks [LStmt] => WasmCode
-      stmts code wn t room open ss =  code joined (ss map (s => stmt code wn t room open s))
+-- The code of a function so far with that of what comes next. A function is written in order into one
+-- list, which grows at its end: code made for a block and then put into the block around it would be
+-- copied once for each block it stands in, and a match of n clauses puts n blocks one in another.
+fn :: code added WasmCode WasmCode => WasmCode
+      code added acc c =  WasmCode ((wc_bytes acc) :: (wc_bytes c)) ((wc_missing acc) :: (wc_missing c))
 
--- The labels of L are numbers from 0; an arm of an `If` is -1, which no label is.
-fn :: stmt code WasmNames Entries Int OpenBlocks LStmt => WasmCode
-      stmt code wn t room open s =  s ->
-        | Set k e => code joined [expr code wn e, code of ([(op local set)] :: (uleb k))]
-        | Store a v => store code wn (address code wn a) v
-        | StoreElem el a i v _ => elem stored wn (element code wn el a i) el v
-        | StoreLanes _ _ => code of [0x00]
-        | CallRt e xs r => code joined [named call wn (entry symbol (entry name of t e)) xs 0x10, code of (result put r)]
-        | CallFn l xs r => code joined [named call wn (symbol of link l) xs 0x10, code of (result put r)]
-        | CallPtr g xs r => code joined [pointer call wn g xs 0x11, code of (result put r)]
-        | Block (LLabel l) ss => code joined [code of [0x02, 0x40], stmts code wn t room (opened label open l) ss, code of [0x0B]]
-        | Repeat (LLabel l) ss => code joined [code of [0x03, 0x40], stmts code wn t room (opened label open l) ss, code of [0x0B]]
-        | If (Cond c a b) yes no => code joined [operand code wn a, operand code wn b, code of [cond op code c, 0x04, 0x40], stmts code wn t room (opened choice open) yes, code of [0x05], stmts code wn t room (opened choice open) no, code of [0x0B]]
-        | Leave (LLabel l) => leave code open l
-        | Again (LLabel l) => leave code open l
-        | Return v => code joined [frame left wn room, operand code wn v, code of [0x0F]]
-        | TailTo l xs => code joined [frame left wn room, named call wn (symbol of link l) xs 0x12]
-        | TailPtr g xs => code joined [frame left wn room, pointer call wn g xs 0x13]
-        | Trap _ => code of [0x00]
-        | Fault _ => code of [0x00]
+-- The statements after the code so far; `room`: the bytes the function took of the stack in memory.
+fn :: stmts code WasmNames Entries Int OpenBlocks WasmCode [LStmt] => WasmCode
+      stmts code wn t room open acc ss =  ss fold (inner s => stmt code wn t room open inner s) acc
+
+fn :: stmt code WasmNames Entries Int OpenBlocks WasmCode LStmt => WasmCode
+      stmt code wn t room open acc s =  s ->
+        | Set k e => code added acc (code joined [expr code wn e, code of ([(op local set)] :: (uleb k))])
+        | Store a v => code added acc (store code wn (address code wn a) v)
+        | StoreElem el a i v _ => code added acc (elem stored wn (element code wn el a i) el v)
+        | StoreLanes _ _ => code added acc (code of [0x00])
+        | CallRt e xs r => code added acc (code joined [named call wn (entry symbol (entry name of t e)) xs 0x10, code of (result put r)])
+        | CallFn l xs r => code added acc (code joined [named call wn (symbol of link l) xs 0x10, code of (result put r)])
+        | CallPtr g xs r => code added acc (code joined [pointer call wn g xs 0x11, code of (result put r)])
+        | Block (LLabel l) ss => block closed (stmts code wn t room (opened label open l) (code added acc (code of [0x02, 0x40])) ss)
+        | Repeat (LLabel l) ss => block closed (stmts code wn t room (opened label open l) (code added acc (code of [0x03, 0x40])) ss)
+        | If (Cond c a b) yes no =>
+          inside = opened choice open
+          tested = code added acc (code joined [operand code wn a, operand code wn b, code of [cond op code c, 0x04, 0x40]])
+          first = code added (stmts code wn t room inside tested yes) (code of [0x05])
+          block closed (stmts code wn t room inside first no)
+        | Leave (LLabel l) => code added acc (leave code open l)
+        | Again (LLabel l) => code added acc (leave code open l)
+        | Return v => code added acc (code joined [frame left wn room, operand code wn v, code of [0x0F]])
+        | TailTo l xs => code added acc (code joined [frame left wn room, named call wn (symbol of link l) xs 0x12])
+        | TailPtr g xs => code added acc (code joined [frame left wn room, pointer call wn g xs 0x13])
+        | Trap _ => code added acc (code of [0x00])
+        | Fault _ => code added acc (code of [0x00])
+
+fn :: block closed WasmCode => WasmCode
+      block closed acc =  code added acc (code of [0x0B])
 
 fn :: elem stored WasmNames (WasmCode, Int) MElem LOperand => WasmCode
       elem stored wn (c, off) el v =  code joined [c, operand code wn v, code of ([store elem code el, 0] :: (uleb off))]
@@ -308,9 +325,14 @@ fn :: function code WasmNames Entries LFn => WasmFn
         f = housed ByWasm given
         extra = (lfn_slots f) - (lfn_params f)
         decl = wasm locals extra
-        c = stmts code wn t (frame room (frame words f)) (OpenBlocks 0 MapEmpty) (lfn_body f)
-        | list len (wc_missing c) > 0 => WasmFault ((symbol of link (lfn_name f)) + " reaches what the module does not have: " + (str join (wc_missing c) ", "))
-        | otherwise => WasmFn (symbol of link (lfn_name f)) (decl :: (wc_bytes c) :: [0x00, 0x0B])
+        c = stmts code wn t (frame room (frame words f)) (OpenBlocks 0 MapEmpty) (code of decl) (lfn_body f)
+        (key map find (wn_types wn) (lfn_params f), wc_missing c) ->
+          | (Some k, []) => WasmFn (symbol of link (lfn_name f)) k ((wc_bytes c) :: [0x00, 0x0B])
+          | (Some _, lost) => function lost f lost
+          | (Nothing, lost) => function lost f ([type missing (lfn_params f)] :: lost)
+
+fn :: function lost LFn [String] => WasmFn
+      function lost f lost =  WasmFault ((symbol of link (lfn_name f)) + " reaches what the module does not have: " + (str join lost ", "))
 
 fn :: wasm locals Int => [Int]
       wasm locals n =
@@ -319,6 +341,16 @@ fn :: wasm locals Int => [Int]
 
 -- The start the runtime calls (C, no operand): it calls `main` and gives its word.
 fn :: start function WasmNames LinkName => WasmFn
-      start function wn m =  (text map find (wn_fns wn) (symbol of link m)) ->
-        | Some k => WasmFn (start symbol) ([0, 0x10] :: (uleb k) :: [0x0B])
-        | Nothing => WasmFault ("the module has no " + (symbol of link m))
+      start function wn m =  (text map find (wn_fns wn) (symbol of link m), key map find (wn_types wn) 0) ->
+        | (Some k, Some ty) => WasmFn (start symbol) ty ([0, 0x10] :: (uleb k) :: [0x0B])
+        | (Nothing, _) => WasmFault ("the module has no " + (symbol of link m))
+        | (_, Nothing) => WasmFault ("the module has not " + (type missing 0))
+
+-- ── The printer of stage 10 for wasm32 ──
+
+-- A function: its symbol, then its body, each byte as two hex digits; one that could not be written, by
+-- what it lacks.
+fn :: body in hex WasmFn => String
+      body in hex w =  w ->
+        | WasmFn s _ bs => s + ":" + (char from code 10) + "    " + (join str tree (bs map (b => byte in hex b)))
+        | WasmFault fault => fault

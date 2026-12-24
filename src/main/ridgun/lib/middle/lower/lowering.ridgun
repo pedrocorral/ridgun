@@ -217,6 +217,7 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ Returned =  Counted
       local held _ _ (Crossed k _ _) =  kind held k
       local held _ _ (GivenAs _) =  Counted
+      local held _ _ (EarlyRead _) =  Counted
 
 -- A line of a group gives its value to the list of the results of the group, whose lines have types
 -- of their own: every line gives a value.
@@ -423,7 +424,7 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (BoundedOf _) =  False
       unit operation _ _ (CheckedOf _) =  False
       unit operation _ _ (ApartOf _) =  False
-      unit operation _ _ (LentOf _ _) =  False
+      unit operation _ _ (LentOf _ _ _) =  False
 
 fn :: is arch Rows TFn => Bool
       is arch r f =  (decl at r (tfn_sym f)) ->
@@ -698,6 +699,7 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
       held param acc Returned =  acc
       held param acc (Crossed _ _ _) =  acc
       held param acc (GivenAs _) =  acc
+      held param acc (EarlyRead _) =  acc
 
 -- A pattern that is a name, or takes anything: the parameter of a lambda it stands for is the local
 -- it names already, so nothing is taken apart.

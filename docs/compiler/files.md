@@ -59,120 +59,118 @@ Not chosen: the text of a file as its name, for two files with one text are two 
 | `local rg candidate paths` | 303 | The paths where a local source module can be: 12 stems (`pdir/spec`, `pdir/spec/lib`, one, two and three folders up, `../lib`, `../../main/ridgun/lib`, `../../main/ridgun`, `src/main/ridgun/lib`, `src/main/ridgun`, `src/main/ridgun/spec/lib`, `spec`), each followed by its `/mod` (`with folder entries`, 1.1.17; up to 1.1.16 only `pdir/spec/mod`), each with the source extensions. An import that names its file with a source extension finds it under either name; a library extension is left as it is. | 48 paths. |
 | `find local rg module` | 310 | A module of the project: the first candidate path that has a text (`local rg candidate paths`), with the spec as written, then after `norm spec path`; its path and its text, or ("", ""). 1.1.39 joins `read local rg module raw`, `find local rg module raw` and the two fallbacks. | Up to 96 file reads on a miss. |
 | `has same dir rglib` | 316 | True when a library bundle of the spec is in `pdir`. | Reads the whole bundle to give a Bool. |
-| `path folder of` | 322 | The folder a path writes; none for a file of the working folder, "" for one of the root of the disk. | 1.1.68.175 |
-| `file folder` | 329 | The folder of a file: the folder of its path, up to its last `/` ("." when it has none). The imports of the program and of every file an import reads are looked for from there first (ADR-0030 point 6). |  |
-| `hidden qualified package` | 335 | `import pk.mod` where the folder `pk` of `.stable/deps` has the module but is not declared: gives `pk`, else none; a spec with no `/` (its place `Nothing`) has none. |  |
-| `hidden message for` | 340 | What is said of a module a project cannot see: in a package build.ridgun does not list, or found at a place outside the dependencies; none when it is nowhere. |  |
-| `packages with module` | 347 | The package folders of a base that have the module. | Tail call; appends to an accumulator. One path search (file reads) for each package folder. |
-| `undeclared entries` | 353 | The entries that are not in the declared set. | Waits: `[e] :: (rec)`. One search of the set for each entry (`hidden message scan` makes the set with `name set of`). |
-| `every place paths` | 359 | For each place: `place/spec` with the module extensions, then the paths in every folder of the place. | Waits: joins after the recursive call. One `list dir` for each place. |
-| `hidden message scan` | 364 | Looks for the module in the folders of `.stable/deps` that are not declared, and in every install place. Gives the message of `hidden message for`. | A directory listing of `.stable/deps` and of each of the 9 places; file reads for every candidate path. Runs only when an import is not found. |
-| `hidden message of` | 368 | When the spec names its package first and that folder has the module: the message for that package. Else `hidden message scan`. | Calls `hidden qualified package` twice with the same arguments (the files are read twice). |
-| `hidden import message` | 375 | An import a project cannot see: the message that says where the module is, or none (outside a project, none: an empty `build.ridgun` makes a project). |  |
-| `ambiguous import message` | 380 | "import ... is ambiguous: the packages 'a' and 'b' both have it; write the package first, as in 'import a.spec'". With fewer than two names: "import ... is ambiguous". |  |
-| `ambiguous in bases` | 385 | For each base: when the module is found directly, in the package named as its root, or by its qualified path, gives [] (not ambiguous). Else lists the package folders that have it and decides with alternatives on that list: none tries the other bases, one gives [], two or more are given (1.1.12 joins `ambiguous in base`). | Up to three path searches for each base, then one search for each package folder; each search reads files. |
-| `ambiguous import packages` | 406 | The packages that have the module of an import written without its package, when there are two or more. `import prelude` gives []. |  |
-| `path key` | 418 | The path of a file from the root of the disk, without its `.` and `..` parts and with `//` made one. One file has one such path, whatever folders the import went through (`lib/kit/server/../../kit/base/words.ridgun` is `lib/kit/base/words.ridgun`) and whether it was found from the working folder (`src/main/ridgun/lib/names.ridgun`, a candidate of `local rg candidate paths`) or from the folder of the program (`/p/src/test/ridgun/../../main/ ridgun/lib/names.ridgun`). Up to the first build of 1.1.40 a relative and an absolute path to one file were two keys, so a file without `module ::` was read twice, the second as `names__2`. | Up to 1.1.68.29 it asked the process for its working folder (`sys getcwd`) at each call. |
-| `normal path` | 423 | A path without its `.` and `..` parts and with `//` made one. |  |
-| `path lead` | 426 | "/" for an absolute path, else "". |  |
-| `kept path parts` | 432 | The parts kept, the last first: `.` and empty parts go, `..` takes away the part before it (`path part up`). | Tail call. |
-| `path part up` | 439 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
-| `Project` | 447 | A project: its folder, from the root of the disk, and the name its `build.ridgun` gives. | 1.1.68.172 |
-| `Asked` | 451 | The project of a folder, if it is in one, and the folders asked so far, each with its answer: a `build.ridgun` is read once a load, whatever the number of files under it. | 1.1.68.172 |
-| `folders known` | 454 | The folders known before any file is read: the working folder, when it is a project. | 1.1.68.172 |
-| `project at` | 461 | The project of the files of a folder: that of the nearest folder, itself or above it, that holds a `build.ridgun`. A `build.ridgun` that gives no name makes no project a file is known by (ASSUMPTIONS A205). | 1.1.68.172 |
-| `project read` | 468 | — | 1.1.68.172 |
-| `project written` | 475 | The project the values of a `build.ridgun` make of its folder. | 1.1.68.172 |
-| `Home` | 482 | A file of a project: the name of the project and the path from its folder. | 1.1.68.172 |
-| `home of` | 485 | A file of the disk, by its path from the root, in the project of its folder. | 1.1.68.172 |
-| `file key` | 494 | The key of a file: its project and its path in it, wherever it was reached; for a file of no project, its path from the root of the disk. That path starts with `/`, so a key of one kind is never a key of the other. | 1.1.68.172 |
-| `digest of text` | 499 | The mark of a text: two texts of one mark are taken for one. | 1.1.68.172 |
-| `find import file` | 505 | The file an import names, from the folder of the file that writes it: a bundle beside, else a file of the project, else a bundle or a file of a package when no two packages have it; none when it is nowhere, or in two packages. |  |
-| `find project file` | 511 | The file of an import in the project: a bundle beside the importer, else a module of the project. |  |
-| `find package file` | 517 | The file of an import in the packages (FR-COMP-028 points 2 and 3). |  |
-| `from a library` | 520 | A file found in a package or a bundle: brought by a library. |  |
-| `find rglib in package` | 524 | The file in the packages when no two have the module; none when two have it. |  |
-| `HeldLink` | 542 | An import the bundle wrote beside the text: the path as written and the file of the bundle it names, when the bundle names one. | |
-| `Bundle` | 546 | What a bundle is: one file, itself (it starts with no header of a form), or the files it holds, the library's own file first. | |
-| `HeldOpen` | 551 | A file of form 1 while its lines are read: its path, its lines (the last first), their number, its links (the last first), the file the import marker just read names (none after any other line), and the file of the bundle each import of its text names, by the path as written. | |
-| `bundle of` | 553 | What a bundle is: `BundleHeld` with the files of form 2 (`-- RIDGUNLIB2`) or of form 1 (`-- RIDGUNLIB1`), else `BundleOne`, the bundle itself one file. The one reader of a bundle: the loader of the build (`load bundle`) and the graph of files ask it. |  |
-| `bundle folder` | 564 | The folder whose files a bundle holds (ADR-0030 point 6): the project above the build folder the bundle is in, else `<dir>/<P>`, where `stable deps` puts a package (FR-COMP-029 point 2). Up to 1.1.41 always `<dir>/<P>` (FINDINGS A134). |  |
-| `build folders` | 569 | `target/bundles`, `target`, `build`, `dist`: the folders of a project where the search of a bundle looks. |  |
-| `above build folder` | 573 | The folder a build folder is in, for a folder that is one of the list or ends with one. | 1.1.68.175 |
-| `held file path` | 582 | A file of a bundle: its path in the folder of the bundle, through `normal path`. The six places that read a path of a bundle use it. |  |
-| `quoted text` | 587 | The text between the first two double quotes of a line, when there is one: a marker with no text between them names nothing. |  |
-| `word and rest` | 595 | The first word of a line, and what is after it and its space. | 1.1.68.175 |
-| `first word` | 600 | The first word of a text. |  |
-| `after first word` | 603 | The text after its first word. |  |
-| `bundle mark` | 608 | What a line of a bundle marks: the word after the `--` it starts with, and the text after that word; none for a line that is no mark. | 1.1.68.175 |
-| `is import` | 614 | A line of the text that is an import (`import old/part`). | |
-| `written import` | 621 | The path of the import a line of a file of a 1.1.39 bundle writes (`-- import old/part`), when it writes one. | |
-| `bundle v1 files` | 634 | A bundle of `-- RIDGUNLIB1`: each file read back as it was written, its imports as lines of its text and the file each names in `held_at`, as form 2 holds them (ADR-0036 point 2, E414). | The only reader of the old markers. |
-| `v1 marked` | 667 | An import marker: its link, and the file it names for the written line after it. |  |
-| `v1 lines` | 637 | Reads the lines of a bundle of form 1. |  |
-| `v1 line` | 642 | One line of a bundle of form 1: a marker changes the open files, any other line is a line of the open file. |  |
-| `v1 root` | 652 | Opens the first file of a bundle of form 1. |  |
-| `v1 entered path` | 656 | The path of an entered file. |  |
-| `v1 held path` | 661 | The path of a held file under the bundle's folder. |  |
-| `v1 add line` | 674 | A line of the file; the one after an import marker that writes the import is that import: a line of the text, the file it names put in `held_at`, the marker's link gone. |  |
-| `v1 at` | 683 | Truncates or pads the lines of the open file to `n - 1`. |  |
-| `lines kept` | 687 | The lines aligned to `@__rg_at__`, the import read back kept as the line before. |  |
-| `lines to count` | 693 | The lines, cut or padded with empty lines to a count. |  |
-| `drop first` | 699 | The list without its first n items. |  |
-| `v1 exit` | 703 | Closes the open file. |  |
-| `v1 held` | 707 | A held file from an open one. |  |
-| `v1 finish` | 710 | The files of the bundle, the first one first. |  |
-| `project named` | 735 | The name of the project of a file, "" for a file of none. | 1.1.68.172 |
+| `hidden qualified package` | 322 | `import pk.mod` where the folder `pk` of `.stable/deps` has the module but is not declared: gives `pk`, else none; a spec with no `/` (its place `Nothing`) has none. |  |
+| `hidden message for` | 327 | What is said of a module a project cannot see: in a package build.ridgun does not list, or found at a place outside the dependencies; none when it is nowhere. |  |
+| `packages with module` | 334 | The package folders of a base that have the module. | Tail call; appends to an accumulator. One path search (file reads) for each package folder. |
+| `undeclared entries` | 340 | The entries that are not in the declared set. | Waits: `[e] :: (rec)`. One search of the set for each entry (`hidden message scan` makes the set with `name set of`). |
+| `every place paths` | 346 | For each place: `place/spec` with the module extensions, then the paths in every folder of the place. | Waits: joins after the recursive call. One `list dir` for each place. |
+| `hidden message scan` | 351 | Looks for the module in the folders of `.stable/deps` that are not declared, and in every install place. Gives the message of `hidden message for`. | A directory listing of `.stable/deps` and of each of the 9 places; file reads for every candidate path. Runs only when an import is not found. |
+| `hidden message of` | 355 | When the spec names its package first and that folder has the module: the message for that package. Else `hidden message scan`. | Calls `hidden qualified package` twice with the same arguments (the files are read twice). |
+| `hidden import message` | 362 | An import a project cannot see: the message that says where the module is, or none (outside a project, none: an empty `build.ridgun` makes a project). |  |
+| `ambiguous import message` | 367 | "import ... is ambiguous: the packages 'a' and 'b' both have it; write the package first, as in 'import a.spec'". With fewer than two names: "import ... is ambiguous". |  |
+| `ambiguous in bases` | 372 | For each base: when the module is found directly, in the package named as its root, or by its qualified path, gives [] (not ambiguous). Else lists the package folders that have it and decides with alternatives on that list: none tries the other bases, one gives [], two or more are given (1.1.12 joins `ambiguous in base`). | Up to three path searches for each base, then one search for each package folder; each search reads files. |
+| `ambiguous import packages` | 393 | The packages that have the module of an import written without its package, when there are two or more. `import prelude` gives []. |  |
+| `path key` | 405 | The path of a file from the root of the disk, without its `.` and `..` parts and with `//` made one. One file has one such path, whatever folders the import went through (`lib/kit/server/../../kit/base/words.ridgun` is `lib/kit/base/words.ridgun`) and whether it was found from the working folder (`src/main/ridgun/lib/names.ridgun`, a candidate of `local rg candidate paths`) or from the folder of the program (`/p/src/test/ridgun/../../main/ ridgun/lib/names.ridgun`). Up to the first build of 1.1.40 a relative and an absolute path to one file were two keys, so a file without `module ::` was read twice, the second as `names__2`. | Up to 1.1.68.29 it asked the process for its working folder (`sys getcwd`) at each call. |
+| `normal path` | 410 | A path without its `.` and `..` parts and with `//` made one. |  |
+| `path lead` | 413 | "/" for an absolute path, else "". |  |
+| `kept path parts` | 419 | The parts kept, the last first: `.` and empty parts go, `..` takes away the part before it (`path part up`). | Tail call. |
+| `path part up` | 426 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
+| `Project` | 434 | A project: its folder, from the root of the disk, and the name its `build.ridgun` gives. | 1.1.68.172 |
+| `Asked` | 438 | The project of a folder, if it is in one, and the folders asked so far, each with its answer: a `build.ridgun` is read once a load, whatever the number of files under it. | 1.1.68.172 |
+| `folders known` | 441 | The folders known before any file is read: the working folder, when it is a project. | 1.1.68.172 |
+| `project at` | 448 | The project of the files of a folder: that of the nearest folder, itself or above it, that holds a `build.ridgun`. A `build.ridgun` that gives no name makes no project a file is known by (ASSUMPTIONS A205). | 1.1.68.172 |
+| `project read` | 455 | — | 1.1.68.172 |
+| `project written` | 462 | The project the values of a `build.ridgun` make of its folder. | 1.1.68.172 |
+| `Home` | 469 | A file of a project: the name of the project and the path from its folder. | 1.1.68.172 |
+| `home of` | 472 | A file of the disk, by its path from the root, in the project of its folder. | 1.1.68.172 |
+| `file key` | 481 | The key of a file: its project and its path in it, wherever it was reached; for a file of no project, its path from the root of the disk. That path starts with `/`, so a key of one kind is never a key of the other. | 1.1.68.172 |
+| `digest of text` | 486 | The mark of a text: two texts of one mark are taken for one. | 1.1.68.172 |
+| `find import file` | 492 | The file an import names, from the folder of the file that writes it: a bundle beside, else a file of the project, else a bundle or a file of a package when no two packages have it; none when it is nowhere, or in two packages. |  |
+| `find project file` | 498 | The file of an import in the project: a bundle beside the importer, else a module of the project. |  |
+| `find package file` | 504 | The file of an import in the packages (FR-COMP-028 points 2 and 3). |  |
+| `from a library` | 507 | A file found in a package or a bundle: brought by a library. |  |
+| `find rglib in package` | 511 | The file in the packages when no two have the module; none when two have it. |  |
+| `HeldLink` | 529 | An import the bundle wrote beside the text: the path as written and the file of the bundle it names, when the bundle names one. | |
+| `Bundle` | 533 | What a bundle is: one file, itself (it starts with no header of a form), or the files it holds, the library's own file first. | |
+| `HeldOpen` | 538 | A file of form 1 while its lines are read: its path, its lines (the last first), their number, its links (the last first), the file the import marker just read names (none after any other line), and the file of the bundle each import of its text names, by the path as written. | |
+| `bundle of` | 540 | What a bundle is: `BundleHeld` with the files of form 2 (`-- RIDGUNLIB2`) or of form 1 (`-- RIDGUNLIB1`), else `BundleOne`, the bundle itself one file. The one reader of a bundle: the loader of the build (`load bundle`) and the graph of files ask it. |  |
+| `bundle folder` | 551 | The folder whose files a bundle holds (ADR-0030 point 6): the project above the build folder the bundle is in, else `<dir>/<P>`, where `stable deps` puts a package (FR-COMP-029 point 2). Up to 1.1.41 always `<dir>/<P>` (FINDINGS A134). |  |
+| `build folders` | 556 | `target/bundles`, `target`, `build`, `dist`: the folders of a project where the search of a bundle looks. |  |
+| `above build folder` | 560 | The folder a build folder is in, for a folder that is one of the list or ends with one. | 1.1.68.175 |
+| `held file path` | 569 | A file of a bundle: its path in the folder of the bundle, through `normal path`. The six places that read a path of a bundle use it. |  |
+| `quoted text` | 574 | The text between the first two double quotes of a line, when there is one: a marker with no text between them names nothing. |  |
+| `word and rest` | 582 | The first word of a line, and what is after it and its space. | 1.1.68.175 |
+| `first word` | 587 | The first word of a text. |  |
+| `after first word` | 590 | The text after its first word. |  |
+| `bundle mark` | 595 | What a line of a bundle marks: the word after the `--` it starts with, and the text after that word; none for a line that is no mark. | 1.1.68.175 |
+| `is import` | 601 | A line of the text that is an import (`import old/part`). | |
+| `written import` | 608 | The path of the import a line of a file of a 1.1.39 bundle writes (`-- import old/part`), when it writes one. | |
+| `bundle v1 files` | 621 | A bundle of `-- RIDGUNLIB1`: each file read back as it was written, its imports as lines of its text and the file each names in `held_at`, as form 2 holds them (ADR-0036 point 2, E414). | The only reader of the old markers. |
+| `v1 marked` | 654 | An import marker: its link, and the file it names for the written line after it. |  |
+| `v1 lines` | 624 | Reads the lines of a bundle of form 1. |  |
+| `v1 line` | 629 | One line of a bundle of form 1: a marker changes the open files, any other line is a line of the open file. |  |
+| `v1 root` | 639 | Opens the first file of a bundle of form 1. |  |
+| `v1 entered path` | 643 | The path of an entered file. |  |
+| `v1 held path` | 648 | The path of a held file under the bundle's folder. |  |
+| `v1 add line` | 661 | A line of the file; the one after an import marker that writes the import is that import: a line of the text, the file it names put in `held_at`, the marker's link gone. |  |
+| `v1 at` | 670 | Truncates or pads the lines of the open file to `n - 1`. |  |
+| `lines kept` | 674 | The lines aligned to `@__rg_at__`, the import read back kept as the line before. |  |
+| `lines to count` | 680 | The lines, cut or padded with empty lines to a count. |  |
+| `drop first` | 686 | The list without its first n items. |  |
+| `v1 exit` | 690 | Closes the open file. |  |
+| `v1 held` | 694 | A held file from an open one. |  |
+| `v1 finish` | 697 | The files of the bundle, the first one first. |  |
+| `project named` | 722 | The name of the project of a file, "" for a file of none. | 1.1.68.172 |
 | `bundle v2 text`, `v2 section`, `v2 import lines` | 682 | The text of a bundle of form 2 for the files of a program no library brought, the file read first first: each file as `-- FILE <path>`, the imports that name a file of the bundle as `-- IMPORT <spec>` and `-- AT <path>`, `-- TEXT <n>` and its bytes. The inverse of `bundle v2 files`, beside it: one home for the format. | 1.1.68.156: moved from the old loader (modules.ridgun), written from the files stage 3a read (`Loaded`, `Imported`). |
-| `v2 section` | 739 | The lines of one file in the dump of the files: its path, then each import and where it was found. | — |
-| `v2 project line` | 744 | — | 1.1.68.172 |
-| `v2 home line` | 749 | — | 1.1.68.172 |
-| `v2 import lines` | 754 | The lines of an import that names a file of the bundle; none for another. | — |
-| `Unbundled` | 763 | What the lines of a bundle of form 2 have given so far: the folder its paths are from; the files, the last first; and what the lines since say of the next: its project, its path, the file of the project it is, the import in hand, the file of the bundle each import names, the digest. | 1.1.68.172 |
-| `bundle v2 files` | 765 | The files of a bundle of form 2: `-- FILE <path>`, `-- IMPORT <spec>` with `-- AT <path>`, `-- TEXT <n>` and n bytes. | The length ends a text, so no line of a text is read as a line of the bundle. |
-| `v2 lines` | 768 | — | 1.1.68.172 |
-| `v2 line` | 773 | — | 1.1.68.172 |
-| `v2 told` | 782 | What a line of a bundle of form 2 says of the file after it; a word not known says nothing. | 1.1.68.175 |
-| `Holder` | 795 | Where a file was read: on the disk, or in a bundle, by the path of the bundle and the digest it records of the text, when it records one. | 1.1.68.172 |
-| `Found` | 802 | A file to read: its path (the path it was first found at, written once), its text, whether it is a file of a library (found in a package or a bundle), and, for a file of a bundle, the files of the bundle its imports name (`held_at`) and the imports the bundle wrote beside its text (`held_links`); whether this compiler has checked it whole already, as the driver says; the place of the import that reached it; where it was read; and the file of a project a bundle records that it is. | |
-| `Entering` | 805 | A file to read with what it is: the file of a project, when it is one, and its key (`file key`). | 1.1.68.172 |
-| `Entered` | 808 | Files with what they are, and the folders asked for it. | 1.1.68.172 |
-| `entering` | 810 | — | 1.1.68.172 |
-| `entering one` | 817 | A file of a bundle is the file of a project the bundle records; every other, of a bundle that records none among them, is one of the project of the folder it lies in (ADR-0030 point 6). | 1.1.68.172 |
-| `Imported` | 833 | An import of a file: its place, the path as written (a dot and a slash alike), the path of the file it names when the search finds one, and, when it finds none, the packages that both have it (FR-COMP-028 point 3), what is said of a package that hides it (FR-COMP-029), and whether it waits for the files of the project to be read (an import of a file of the project that the project does not have). That an import found nowhere is an error is decided once the modules the files declare are known (ADR-0036 point 5). | |
-| `ImportReach` | 837 | What one import gives the graph: the import, the files it leads to (a bundle leads to every file it holds), and what stage 3a says of it. | |
-| `Loaded` | 846 | A file of the program: its number, its path, its text, whether it is a file of a library, whether this compiler has checked it whole already, its tree, its imports and the files they lead to. The build of the compiler checks the prelude (`test reader compose`), so it has the fact; the file of a library does not say which compiler checked it, so a library has it not; a file of the program never has it: what nobody calls in it is checked as the rest. And what the file is: the file of a project, when it is one, its key, where it was read, and the bundle that holds it when that bundle records no project for it. | |
-| `load sources` | 856 | The files of a program, the prelude first (file 0), then the entry (file 1), then each file in the order it is first reached; each read once, whatever the number of imports that name it and of the places it was reached in (`file key`). The driver gives the world, the text of the prelude (data of the compiler) and the entry with its text. A file of the project looks for its imports in the project; one the project does not have names a module a file of the project declares, else it is looked for in the packages once the files of the project are read (ADR-0036 point 5), and the walk goes on from the files the packages give. A file of a library looks everywhere at once. @implements FR-COMP-024 | The files and the imports, times the logarithm of the files. |
-| `loaded from` | 868 | The files reached from some, each once by its key, the numbers from `count` on. | 1.1.68.172 |
-| `plain found` | 871 | A file to read that no bundle holds, with whether it is a file of a library. |  |
-| `held found` | 875 | A file of the bundle at path p. |  |
-| `Reaches` | 881 | One path names one file and one file has one text, however many places it was reached in: the key each path was reached by, the files said once, and what is said. | 1.1.68.172 |
-| `settled` | 885 | The files with each import naming its file by the path that file was entered by; a file reached with two texts, or a path reached as two files, stops the build (ADR-0030 point 7). | 1.1.68.172 |
-| `import settled` | 893 | — | 1.1.68.172 |
-| `path entered` | 899 | The path the file of a path was entered by; a path no file was reached at is left as it is. | 1.1.68.172 |
-| `reach checked` | 906 | — | 1.1.68.172 |
-| `reach said` | 915 | What is wrong with a file, said once for it, at the import that reached it so. | 1.1.68.172 |
-| `texts matched` | 922 | A file reached again: where it was entered, or in another place, with the same text. A bundle that records no digest says nothing of its text, and the file entered first stands (ADR-0030 point 6). | 1.1.68.172 |
-| `digest held` | 930 | — | 1.1.68.172 |
-| `holder said` | 934 | — | 1.1.68.172 |
-| `file named` | 938 | — | 1.1.68.172 |
-| `declared modules` | 945 | The modules the files of the project declare (ADR-0036 points 3 and 5). |  |
-| `file modules` | 951 | The modules of one file of the project: the names of its module lines; for a file with none, its stem; the entry with none declares none. | The numbered key of a second file of one stem (`stem__2`, ADR-0030 point 1) is given when the modules are known (2d). |
-| `module lines` | 957 | The words of the module lines of a file, joined by `/`; every other kind of item gives none. | Names every kind of item. |
-| `RModLine` | 975 | What a `module ::` line names: the root of the program (`main`, `root`), a module by its path of words, or nothing, for a line whose name is not words (the file keeps its key, and the module pass says the line is wrong). A module name is one word (ADR-0028 rule 1); a line of several words names a submodule (ADR-0028 rule 7, decided by the user on 2026-12-11): `module :: pub internals` is the module `internals` inside `pub`, a module of its own (ADR-0026: its own names and imports), known by its path of words, `pub/internals`, as an import names it (`import pub/internals`). A file with no module line is the module of its stem, `ModStem`: the k-th file of that stem has its own module, keyed with its number from the second on (ADR-0030 point 1; ASSUMPTIONS A45). | |
-| `module line of` | 979 | What the words of a module line name, joined by `/` (ADR-0036 point 3, ADR-0028 rule 7): `main` and `root` the root (`ModRoot`), no words none (`ModNotWords`), else the module of that path of words (`ModNamed`). One home for the graph and the loader of the build (moved from modules.ridgun in 1.1.68.62). |  |
-| `module named` | 986 | A module line names a module, but the root (`module line of`). |  |
-| `Answer` | 995 | A file of the project with the imports the project did not have answered: one that names a module the project declares stays a name of a module; the packages answer the others. | |
-| `answer kept` | 998 | One more file answered, the last first, with the folders asked for it. | 1.1.68.172 |
-| `later reach` | 1008 | One import that waits: a module the project declares stays a name of a module; else the packages answer it (`find package file`). |  |
-| `load found` | 1016 | One file: read to S (`read surface`) as the file of its number; each import of its text looked for from the folder of the file, unless the bundle of the file names the file it leads to; then the imports its bundle wrote beside the text. |  |
-| `bundle unnamed` | 1026 | The bundle that holds a file and records no project for it. | 1.1.68.172 |
-| `imports of` | 1031 | The imports of the items of a file, in order; every other kind of item gives none. | Names every kind of item. |
-| `import of` | 1043 | One import: `import prelude` adds no edge; an import that names a file of the bundle the file is in leads to no file (the bundle led to all of them); else the search (`find import file`). |  |
-| `first search` | 1052 | A file of a library looks everywhere at once (`find import file`); a file of the project in the project (`find project file`), and an import the project does not have waits (`imported_later`). |  |
-| `searched import` | 1058 | The import the search answers: a bundle (`bundle import`), another file, with whether it is a file of a library, or none (`not found import`). |  |
-| `not found import` | 1064 | When the search finds none: the packages that both have the module, an error at the import (FR-COMP-028 point 3); else what is said of a package that hides it (`hidden import message`, FR-COMP-029). |  |
-| `bundle import` | 1070 | An import that finds a bundle names the library's own file, the first it holds, and leads to every file it holds; a bundle that holds no file is an error at the import. |  |
-| `link reach` | 1077 | An import a bundle of form 1 wrote beside the text: it names a file of the bundle; the bundle wrote no place for it, so its place is the start of the file (ASSUMPTIONS A44). |  |
+| `v2 section` | 726 | The lines of one file in the dump of the files: its path, then each import and where it was found. | — |
+| `v2 project line` | 731 | — | 1.1.68.172 |
+| `v2 home line` | 736 | — | 1.1.68.172 |
+| `v2 import lines` | 741 | The lines of an import that names a file of the bundle; none for another. | — |
+| `Unbundled` | 750 | What the lines of a bundle of form 2 have given so far: the folder its paths are from; the files, the last first; and what the lines since say of the next: its project, its path, the file of the project it is, the import in hand, the file of the bundle each import names, the digest. | 1.1.68.172 |
+| `bundle v2 files` | 752 | The files of a bundle of form 2: `-- FILE <path>`, `-- IMPORT <spec>` with `-- AT <path>`, `-- TEXT <n>` and n bytes. | The length ends a text, so no line of a text is read as a line of the bundle. |
+| `v2 lines` | 755 | — | 1.1.68.172 |
+| `v2 line` | 760 | — | 1.1.68.172 |
+| `v2 told` | 769 | What a line of a bundle of form 2 says of the file after it; a word not known says nothing. | 1.1.68.175 |
+| `Holder` | 782 | Where a file was read: on the disk, or in a bundle, by the path of the bundle and the digest it records of the text, when it records one. | 1.1.68.172 |
+| `Found` | 789 | A file to read: its path (the path it was first found at, written once), its text, whether it is a file of a library (found in a package or a bundle), and, for a file of a bundle, the files of the bundle its imports name (`held_at`) and the imports the bundle wrote beside its text (`held_links`); whether this compiler has checked it whole already, as the driver says; the place of the import that reached it; where it was read; and the file of a project a bundle records that it is. | |
+| `Entering` | 792 | A file to read with what it is: the file of a project, when it is one, and its key (`file key`). | 1.1.68.172 |
+| `Entered` | 795 | Files with what they are, and the folders asked for it. | 1.1.68.172 |
+| `entering` | 797 | — | 1.1.68.172 |
+| `entering one` | 804 | A file of a bundle is the file of a project the bundle records; every other, of a bundle that records none among them, is one of the project of the folder it lies in (ADR-0030 point 6). | 1.1.68.172 |
+| `Imported` | 820 | An import of a file: its place, the path as written (a dot and a slash alike), the path of the file it names when the search finds one, and, when it finds none, the packages that both have it (FR-COMP-028 point 3), what is said of a package that hides it (FR-COMP-029), and whether it waits for the files of the project to be read (an import of a file of the project that the project does not have). That an import found nowhere is an error is decided once the modules the files declare are known (ADR-0036 point 5). | |
+| `ImportReach` | 824 | What one import gives the graph: the import, the files it leads to (a bundle leads to every file it holds), and what stage 3a says of it. | |
+| `Loaded` | 833 | A file of the program: its number, its path, its text, whether it is a file of a library, whether this compiler has checked it whole already, its tree, its imports and the files they lead to. The build of the compiler checks the prelude (`test reader compose`), so it has the fact; the file of a library does not say which compiler checked it, so a library has it not; a file of the program never has it: what nobody calls in it is checked as the rest. And what the file is: the file of a project, when it is one, its key, where it was read, and the bundle that holds it when that bundle records no project for it. | |
+| `load sources` | 843 | The files of a program, the prelude first (file 0), then the entry (file 1), then each file in the order it is first reached; each read once, whatever the number of imports that name it and of the places it was reached in (`file key`). The driver gives the world, the text of the prelude (data of the compiler) and the entry with its text. A file of the project looks for its imports in the project; one the project does not have names a module a file of the project declares, else it is looked for in the packages once the files of the project are read (ADR-0036 point 5), and the walk goes on from the files the packages give. A file of a library looks everywhere at once. @implements FR-COMP-024 | The files and the imports, times the logarithm of the files. |
+| `loaded from` | 855 | The files reached from some, each once by its key, the numbers from `count` on. | 1.1.68.172 |
+| `plain found` | 858 | A file to read that no bundle holds, with whether it is a file of a library. |  |
+| `held found` | 862 | A file of the bundle at path p. |  |
+| `Reaches` | 868 | One path names one file and one file has one text, however many places it was reached in: the key each path was reached by, the files said once, and what is said. | 1.1.68.172 |
+| `settled` | 872 | The files with each import naming its file by the path that file was entered by; a file reached with two texts, or a path reached as two files, stops the build (ADR-0030 point 7). | 1.1.68.172 |
+| `import settled` | 880 | — | 1.1.68.172 |
+| `path entered` | 886 | The path the file of a path was entered by; a path no file was reached at is left as it is. | 1.1.68.172 |
+| `reach checked` | 893 | — | 1.1.68.172 |
+| `reach said` | 902 | What is wrong with a file, said once for it, at the import that reached it so. | 1.1.68.172 |
+| `texts matched` | 909 | A file reached again: where it was entered, or in another place, with the same text. A bundle that records no digest says nothing of its text, and the file entered first stands (ADR-0030 point 6). | 1.1.68.172 |
+| `digest held` | 917 | — | 1.1.68.172 |
+| `holder said` | 921 | — | 1.1.68.172 |
+| `file named` | 925 | — | 1.1.68.172 |
+| `declared modules` | 932 | The modules the files of the project declare (ADR-0036 points 3 and 5). |  |
+| `file modules` | 938 | The modules of one file of the project: the names of its module lines; for a file with none, its stem; the entry with none declares none. | The numbered key of a second file of one stem (`stem__2`, ADR-0030 point 1) is given when the modules are known (2d). |
+| `module lines` | 944 | The words of the module lines of a file, joined by `/`; every other kind of item gives none. | Names every kind of item. |
+| `RModLine` | 962 | What a `module ::` line names: the root of the program (`main`, `root`), a module by its path of words, or nothing, for a line whose name is not words (the file keeps its key, and the module pass says the line is wrong). A module name is one word (ADR-0028 rule 1); a line of several words names a submodule (ADR-0028 rule 7, decided by the user on 2026-12-11): `module :: pub internals` is the module `internals` inside `pub`, a module of its own (ADR-0026: its own names and imports), known by its path of words, `pub/internals`, as an import names it (`import pub/internals`). A file with no module line is the module of its stem, `ModStem`: the k-th file of that stem has its own module, keyed with its number from the second on (ADR-0030 point 1; ASSUMPTIONS A45). | |
+| `module line of` | 966 | What the words of a module line name, joined by `/` (ADR-0036 point 3, ADR-0028 rule 7): `main` and `root` the root (`ModRoot`), no words none (`ModNotWords`), else the module of that path of words (`ModNamed`). One home for the graph and the loader of the build (moved from modules.ridgun in 1.1.68.62). |  |
+| `module named` | 973 | A module line names a module, but the root (`module line of`). |  |
+| `Answer` | 982 | A file of the project with the imports the project did not have answered: one that names a module the project declares stays a name of a module; the packages answer the others. | |
+| `answer kept` | 985 | One more file answered, the last first, with the folders asked for it. | 1.1.68.172 |
+| `later reach` | 995 | One import that waits: a module the project declares stays a name of a module; else the packages answer it (`find package file`). |  |
+| `load found` | 1003 | One file: read to S (`read surface`) as the file of its number; each import of its text looked for from the folder of the file, unless the bundle of the file names the file it leads to; then the imports its bundle wrote beside the text. |  |
+| `bundle unnamed` | 1013 | The bundle that holds a file and records no project for it. | 1.1.68.172 |
+| `imports of` | 1018 | The imports of the items of a file, in order; every other kind of item gives none. | Names every kind of item. |
+| `import of` | 1030 | One import: `import prelude` adds no edge; an import that names a file of the bundle the file is in leads to no file (the bundle led to all of them); else the search (`find import file`). |  |
+| `first search` | 1039 | A file of a library looks everywhere at once (`find import file`); a file of the project in the project (`find project file`), and an import the project does not have waits (`imported_later`). |  |
+| `searched import` | 1045 | The import the search answers: a bundle (`bundle import`), another file, with whether it is a file of a library, or none (`not found import`). |  |
+| `not found import` | 1051 | When the search finds none: the packages that both have the module, an error at the import (FR-COMP-028 point 3); else what is said of a package that hides it (`hidden import message`, FR-COMP-029). |  |
+| `bundle import` | 1057 | An import that finds a bundle names the library's own file, the first it holds, and leads to every file it holds; a bundle that holds no file is an error at the import. |  |
+| `link reach` | 1064 | An import a bundle of form 1 wrote beside the text: it names a file of the bundle; the bundle wrote no place for it, so its place is the start of the file (ASSUMPTIONS A44). |  |
 
 Tests: src/test/ridgun/test files.ridgun and tests/runtime/run-files.sh (the graph, in a world made of a map); tests/cases/modules and tests/cases/packages (the search, through the build). The old loader and its tests are gone: the graph is the only one.

@@ -114,7 +114,6 @@ declare i64 @rg_mkdir_all(i64, i64, i64)
 declare i64 @rg_mode_flags(i64)
 declare void @rg_no_builtin(i64)
 declare i64 @rg_now_ms()
-declare i64 @rg_num_kind2(i64, i64)
 declare double @rg_num_of(i64)
 declare i64 @rg_obj(i64, i64, i64)
 declare void @rg_oob()
@@ -1689,32 +1688,16 @@ define internal void @rg_op_wrong() noreturn {
   unreachable
 }
 
-; Equality: Reals as Reals (0.0 = -0.0, a NaN equals nothing), anything else by structure.
-define internal i1 @rg_same_value(i64 %a, i64 %b) {
-entry:
-  %k = call i64 @rg_num_kind2(i64 %a, i64 %b)
-  %isr = icmp eq i64 %k, 2
-  br i1 %isr, label %reals, label %any
-reals:
-  %x = call double @rg_num_of(i64 %a)
-  %y = call double @rg_num_of(i64 %b)
-  %e = fcmp oeq double %x, %y
-  ret i1 %e
-any:
-  %s = call i1 @rg_equal(i64 %a, i64 %b)
-  ret i1 %s
-}
-
 ; ==
 define i64 @rg_x3dx3d(i64 %a, i64 %b) {
-  %e = call i1 @rg_same_value(i64 %a, i64 %b)
+  %e = call i1 @rg_equal(i64 %a, i64 %b)
   %r = call i64 @rg_truth(i1 %e)
   ret i64 %r
 }
 
 ; !=
 define i64 @rg_x21x3d(i64 %a, i64 %b) {
-  %e = call i1 @rg_same_value(i64 %a, i64 %b)
+  %e = call i1 @rg_equal(i64 %a, i64 %b)
   %ne = xor i1 %e, true
   %r = call i64 @rg_truth(i1 %ne)
   ret i64 %r

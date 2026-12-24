@@ -163,26 +163,6 @@ define i64 @rg_mul_hi(i64 %a, i64 %b) {
   ret i64 %r
 }
 
-; The kind of a pair of operands of an arithmetic operator: 1 when both are Ints, 2 when both
-; are numbers and one is a Real, 0 for any other pair.
-define i64 @rg_num_kind2(i64 %a, i64 %b) {
-entry:
-  %ia = call i1 @rg_is_int(i64 %a)
-  %ib = call i1 @rg_is_int(i64 %b)
-  %ii = and i1 %ia, %ib
-  br i1 %ii, label %ints, label %reals
-ints:
-  ret i64 1
-reals:
-  %ra = call i1 @rg_is_realv(i64 %a)
-  %rb = call i1 @rg_is_realv(i64 %b)
-  %na = or i1 %ia, %ra
-  %nb = or i1 %ib, %rb
-  %nn = and i1 %na, %nb
-  %k = select i1 %nn, i64 2, i64 0
-  ret i64 %k
-}
-
 ; ── Equality and order ───────────────────────────────────────
 
 ; Whether texts a and b are the same bytes.
@@ -217,11 +197,15 @@ entry:
   ret i64 %r
 }
 
-; Structural equality of two values (both left alone).
+; Structural equality of two values (both left alone): of one kind, and of one content. A Real is equal
+; to a Real of its number (0.0 = -0.0), and a NaN to nothing, itself included.
 define i1 @rg_equal(i64 %a, i64 %b) {
 entry:
   %same = icmp eq i64 %a, %b
-  br i1 %same, label %yes, label %heaps
+  br i1 %same, label %one, label %heaps
+one:
+  %real = call i1 @rg_is_realv(i64 %a)
+  br i1 %real, label %num, label %yes
 heaps:
   %ha = call i1 @rg_is_heap(i64 %a)
   %hb = call i1 @rg_is_heap(i64 %b)

@@ -37,8 +37,9 @@ type Callee = CallName String LinkConv | CallValue LOperand
 -- last value a home held may be one of them (back/lir/homes).
 type TargetCode T = tc_set: (Frame Int LExpr => [T]), tc_store: (Frame LAddr LOperand => [T]), tc_store_elem: (Frame MElem LAddr LOperand LOperand => [T]), tc_jump: (Int => [T]), tc_test: (Frame LCond Bool Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T]
 
--- The items made so far and the number of the next `If`.
-type Selected T = sel_items: [CodeItem T], sel_ifs: Int
+-- The items made so far, the number of the next `If`, and whether a path reaches the end of the items: known
+-- as they are made, so no arm is read again to its last statement at each `If` around it.
+type Selected T = sel_items: [CodeItem T], sel_ifs: Int, sel_open: Bool
 
 -- The labels of a function: the end of a `Block` and the head of a `Repeat` by the number of their
 -- label of L, the second arm and the end of an `If` by its number; four numbers apart, so no two meet.
@@ -104,7 +105,7 @@ fn :: home at Frame Int => Maybe Home
 fn :: selected fn (TargetCode T) Entries Frame LFn => [CodeItem T]
       selected fn tc t fr f =
         start = ((tc_enter tc) fr) map (i => Emit i)
-        sel_items (stmts selected tc t fr (Selected start 0) (lfn_body f))
+        sel_items (stmts selected tc t fr (Selected start 0 True) (lfn_body f))
 
 fn :: stmts selected (TargetCode T) Entries Frame (Selected T) [LStmt] => Selected T
       stmts selected tc t fr acc ss =  ss fold (inner s => stmt selected tc t fr inner s) acc
@@ -113,7 +114,11 @@ fn :: emitted (Selected T) [T] => Selected T
       emitted acc ins =  acc with sel_items = (sel_items acc) :: (ins map (i => Emit i))
 
 fn :: placed label (Selected T) Int => Selected T
-      placed label acc l =  acc with sel_items = (sel_items acc) :: [PlaceLabel l]
+      placed label acc l =  acc with sel_items = (sel_items acc) :: [PlaceLabel l], sel_open = True
+
+-- Items no path goes on after: a jump, a return, a stop.
+fn :: way closed (Selected T) [T] => Selected T
+      way closed acc ins =  (emitted acc ins) with sel_open = False
 
 fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected T
       stmt selected tc t fr acc s =  s ->
@@ -127,13 +132,13 @@ fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected 
         | Block (LLabel l) ss => placed label (stmts selected tc t fr acc ss) (block end label l)
         | Repeat (LLabel l) ss => stmts selected tc t fr (placed label acc (repeat head label l)) ss
         | If c yes no => if selected tc t fr acc c yes no
-        | Leave (LLabel l) => emitted acc ((tc_jump tc) (block end label l))
-        | Again (LLabel l) => emitted acc ((tc_jump tc) (repeat head label l))
-        | Return v => emitted acc ((tc_return tc) fr v)
-        | TailTo l xs => emitted acc ((tc_tail tc) fr (CallName (symbol of link l) (link conv l)) xs)
-        | TailPtr g xs => emitted acc ((tc_tail tc) fr (CallValue g) xs)
-        | Trap _ => emitted acc (tc_trap tc)
-        | Fault _ => emitted acc (tc_trap tc)
+        | Leave (LLabel l) => way closed acc ((tc_jump tc) (block end label l))
+        | Again (LLabel l) => way closed acc ((tc_jump tc) (repeat head label l))
+        | Return v => way closed acc ((tc_return tc) fr v)
+        | TailTo l xs => way closed acc ((tc_tail tc) fr (CallName (symbol of link l) (link conv l)) xs)
+        | TailPtr g xs => way closed acc ((tc_tail tc) fr (CallValue g) xs)
+        | Trap _ => way closed acc (tc_trap tc)
+        | Fault _ => way closed acc (tc_trap tc)
 
 -- An `If`. An arm that is one jump, or nothing, is no code of its own: the test jumps where it goes.
 -- Else a jump to the second arm when the comparison does not hold, and one over it at the end of the
@@ -149,8 +154,11 @@ fn :: if selected (TargetCode T) Entries Frame (Selected T) LCond [LStmt] [LStmt
           | (Nothing, Nothing) and yes == [] => placed label (stmts selected tc t fr (emitted inside ((tc_test tc) fr c True (if end label n))) no) (if end label n)
           | otherwise =>
             tested = emitted inside ((tc_test tc) fr c False (if other label n))
-            first = arm closed tc (stmts selected tc t fr tested yes) yes (if end label n)
-            placed label (stmts selected tc t fr (placed label first (if other label n)) no) (if end label n)
+            first = stmts selected tc t fr tested yes
+            open = sel_open first
+            second = stmts selected tc t fr (placed label (arm closed tc first (if end label n)) (if other label n)) no
+            reached = (sel_open second) or open
+            (placed label second (if end label n)) with sel_open = reached
 
 -- Where the statements jump when they are one jump.
 fn :: jump of [LStmt] => Maybe Int
@@ -160,9 +168,9 @@ fn :: jump of [LStmt] => Maybe Int
         | otherwise => Nothing
 
 -- The jump over the second arm, when a path reaches the end of the first.
-fn :: arm closed (TargetCode T) (Selected T) [LStmt] Int => Selected T
-      arm closed tc acc ss l =
-        | path goes on ss => emitted acc ((tc_jump tc) l)
+fn :: arm closed (TargetCode T) (Selected T) Int => Selected T
+      arm closed tc acc l =
+        | sel_open acc => emitted acc ((tc_jump tc) l)
         | otherwise => acc
 
 -- ── Moves done at once ──

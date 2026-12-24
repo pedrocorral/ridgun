@@ -143,7 +143,7 @@ fn :: processor variants MProgram MName => [Int]
         | BoundedOf _ => []
         | CheckedOf _ => []
         | ApartOf _ => []
-        | LentOf _ _ => []
+        | LentOf _ _ _ => []
 
 fn :: variants from MProgram Sym => [Int]
       variants from p s =
@@ -271,7 +271,7 @@ fn :: copied from MName => [MName]
         | BoundedOf g => layers off g (h => BoundedOf h)
         | CheckedOf g => layers off g (h => CheckedOf h)
         | ApartOf g => layers off g (h => ApartOf h)
-        | LentOf g js => layers off g (h => LentOf h js)
+        | LentOf g js n => layers off g (h => LentOf h js n)
 
 fn :: layers off MName (MName => MName) => [MName]
       layers off g layer =  [g] :: ((copied from g) map (h => layer h))
@@ -285,7 +285,7 @@ fn :: is reached MProgram (KeyMap Int Bool) MFn => Bool
 -- function itself, with those values lent.
 fn :: code named MName => MName
       code named m =  m ->
-        | LentOf g _ => g
+        | LentOf g _ _ => g
         | otherwise => m
 
 -- The functions a run reaches from the roots, each with the code `code` gives for its name: those of

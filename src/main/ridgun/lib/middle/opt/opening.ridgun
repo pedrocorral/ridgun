@@ -179,6 +179,7 @@ fn :: copy place Copy MPlace => MPlace
         | TakenAt _ _ => Inlined (cp_site c) q
         | Crossed _ _ _ => Inlined (cp_site c) q
         | GivenAs _ => Inlined (cp_site c) q
+        | EarlyRead _ => Inlined (cp_site c) q
         | RegionPart _ _ => Inlined (cp_site c) q
         | Returned => Inlined (cp_site c) q
 

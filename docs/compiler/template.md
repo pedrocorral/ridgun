@@ -80,41 +80,40 @@ The trie of templates of stage 3c (04, the trie of templates; 10 §3; 1.1.68.67,
 | `any key in` | 429 | Whether a key of the first map is in the second, the first walked from its root. | 1.1.68.69 |
 | `operator ends` | 439 | The symbols the scope sees for an operator, at the end of its template below the root of the operators, of every tier (stage 5 chooses among them by the types, FR-COMP-030); none when no module declares it. | 1.1.68.71 |
 | `path end` | 444 | The node at the end of a template from a node, by its edges; none when an edge is missing. | 1.1.68.71 |
-| `readings` | 452 | Every reading from the first item, in the order the walk finds them: along a word before along a hole. |  |
-| `readings from` | 459 | Every reading from a first item given apart from the items after it, each with a word that is not a local (`own word`). Nothing ends at the root. | 1.1.68.75; 1.1.68.78: a word not a local (ADR-0031 rules 1, 3; FINDINGS E107); 1.1.68.84: a name in parentheses first by its words |
-| `own word` | 464 | Whether a reading has a word that is not a local: the locals are the first tier, and a name takes a local as a word only when it is longer than its locals (ADR-0031 rules 1 and 3). | 1.1.68.78 |
-| `own word from` | 467 | The items from place p to the end of the reading: one a word, not filled, not a local. | 1.1.68.78 |
-| `covered` | 473 | Whether a fill takes the item at a place. | 1.1.68.78 |
-| `fill covers` | 476 | The places one fill takes: its item, or the items of a name written whole. | 1.1.68.78; 1.1.68.79: the rest; 1.1.68.84: a call |
-| `named at` | 484 | Whether the item at place p is a name, of the first and those after it. | 1.1.68.174 |
-| `named item` | 488 | A bare word that is not a local. | 1.1.68.78; 1.1.68.84: a name in parentheses |
-| `walk` | 496 | From node n at item i, having used `words` words and made `fills` (the last first): the readings that end here, then those along the word edge of the item and along the hole edge. | 1.1.68.79: along the edge of the rest; 1.1.68.84: a call with its last operands not written (`open tail`) |
-| `walk holes` | 505 | The walk with no word edge for the item at i: the words of a name in parentheses are whole, and the words of a name in a hole were walked already. | 1.1.68.84 |
-| `open tail` | 517 | The items have ended where no symbol ends: the ends along hole edges only, with the number of holes left open. After a fill, a call whose last operands are not written (`map double [1, 2]`, FR-COMP-014 point 1); with no fill, the name given as a value, as it is in a hole (`open ends`, design 10 §1): `k = double`, `(double)`. Up to 1.1.68.111 it gave nothing with no fill, so a name standing alone with its operands open was read by no name. | 1.1.68.84; 1.1.68.112: with no fill too |
-| `open tails` | 522 | The walk of `open tail` along hole edges to the first node where a symbol ends, counting the holes it passes. | 1.1.68.84; 1.1.68.112: counts the holes |
-| `any end` | 529 | Whether the scope sees a symbol of either form at a node: a call there is whole. | 1.1.68.84 |
-| `along rest` | 534 | A hole that takes the rest: the items from i to the end, none or more, the last of its template; how many the signature asks is checked by stage 5 (A93). | 1.1.68.79 |
-| `ended` | 540 | The readings that end at node n, one for each form the scope sees there, with the holes left open. | 1.1.68.112: the holes left open |
-| `end of form` | 543 | A reading when the scope sees a symbol of that form at the node (`sees end`), with the holes left open. |  |
-| `along word` | 551 | A bare word goes along the edge of its word; the words of a name in parentheses along theirs, all of them, and only before any word of the template: a word in parentheses is never a word of a longer name (ADR-0031 rule 3; `not (empty) xs` is `not` of `(empty) xs`). | 1.1.68.84: the words of a name in parentheses, all of them; 1.1.68.121 |
-| `along hole` | 567 | An operand goes along the hole edge: a value or a local is one item; a bare word after the first item starts the names written whole from it, each one fill. A name written whole at the first item is the head of its segment (FR-COMP-014 point 1, ASSUMPTIONS A82). |  |
-| `packed operands` | 577 | A hole that takes several operands: from item i, k of them so far, each a value or a local, up to a word that ends the hole at node h (`node_packs`); one is read as the operand of any hole. `items`: those after the k. The item in hand is never put back in front of them: a list with a new first element is a copy, and a row of n names would make n of them. |  |
-| `plain operand` | 583 | — |  |
-| `along operand` | 588 | An operand along the hole edge: a value, a local, or each name written whole from a bare word after the first item; a name written whole at the first item is the head of its segment, and a name after it takes its value by the reading of the rest (FR-COMP-014 point 1). | 1.1.68.75: no whole name at the first item (ASSUMPTIONS A82).; 1.1.68.84: a name in parentheses one item; a name after the first item with its operands or as a value (`spelled fills`); each fill extended by `fill made` |
-| `fill made` | 604 | A hole filled: where the call is not whole at the node after the hole, a name written next that takes a value before it takes the fill (`map xs inc` is `map (inc xs)`); where it is whole, the name takes the call, read after it (`f x g y`, `xs map f filter g`). A word of the template there comes first (ADR-0031 rule 2). | 1.1.68.84 |
-| `extended fill` | 609 | The calls that take a fill as their first operand, when the call of the hole is not whole and the next word takes a value before it. | 1.1.68.84 |
-| `takes value` | 616 | Whether a word takes the value before it at a node: a name of the scope takes it as its first operand, and the template there has no edge for the word. | 1.1.68.84 |
-| `subject fills` | 621 | The calls of the names written next that take the fill as their first operand, each extended again. | 1.1.68.84 |
-| `subject fill` | 626 | One of them, as a fill with the items after it. | 1.1.68.84 |
-| `fill start` | 631 | The place of the first item of a fill. | 1.1.68.84 |
-| `Spelled` | 639 | A name written whole: from item i, word edges only, ending on a symbol the scope sees by its template; each end with the items after it. | 1.1.68.84: a fill made from a name written whole |
-| `along spelled` | 641 | The walk after a name written whole. | 1.1.68.84: by `fill made` |
-| `spelled fills` | 651 | The fills of a name written whole after the first item: with its operands when the item after its words can be one (`plus double 3 4` is `plus (double 3) 4`, FR-COMP-014 point 1), else as a value (A87). | 1.1.68.84 |
-| `WordPath` | 657 | A run of words of a name: the node after them, the items after them, the item they end before. | 1.1.68.84 |
-| `spelled paths` | 659 | Each run of words of a name from an item that has a word not a local (ADR-0031 rules 1 and 3). | 1.1.68.84 |
-| `spelled path fills` | 674 | The fills of one run: the calls of its name with the operands after it (`operand calls`), else the name as a value (`open ends`). | 1.1.68.84 |
-| `operand calls` | 681 | The calls of a name from a node with one operand or more after it, read by the walk, which keeps only the ends the scope sees: a template of a module not seen decides nothing (ADR-0031 rule 1). | 1.1.68.84 |
-| `call fill` | 686 | A reading of a name with its operands as a fill, with the items after it. | 1.1.68.84 |
-| `operand next` | 693 | Whether the item after the words of a name can be its operand (design 04, reading one row, point 2): a value, a local, a name in parentheses, or a word that begins a name the scope sees and that no name takes as the value before it; a word that begins no name is a word of a template around them (`x again inc by inc`, `map double in m_ij`), so the name before it is a value. | 1.1.68.84; 1.1.68.144 |
-| `open ends` | 701 | The ends from a node along hole edges only, counting the holes left open. | 1.1.68.76 |
-| `open end` | 708 | A name written whole that the scope sees at a node of its plain form, with its operands open. | 1.1.68.76 |
+| `readings from` | 454 | Every reading from a first item given apart from the items after it, each with a word that is not a local (`own word`). Nothing ends at the root. | 1.1.68.75; 1.1.68.78: a word not a local (ADR-0031 rules 1, 3; FINDINGS E107); 1.1.68.84: a name in parentheses first by its words |
+| `own word` | 459 | Whether a reading has a word that is not a local: the locals are the first tier, and a name takes a local as a word only when it is longer than its locals (ADR-0031 rules 1 and 3). | 1.1.68.78 |
+| `own word from` | 462 | The items from place p to the end of the reading: one a word, not filled, not a local. | 1.1.68.78 |
+| `covered` | 468 | Whether a fill takes the item at a place. | 1.1.68.78 |
+| `fill covers` | 471 | The places one fill takes: its item, or the items of a name written whole. | 1.1.68.78; 1.1.68.79: the rest; 1.1.68.84: a call |
+| `named at` | 479 | Whether the item at place p is a name, of the first and those after it. | 1.1.68.174 |
+| `named item` | 483 | A bare word that is not a local. | 1.1.68.78; 1.1.68.84: a name in parentheses |
+| `walk` | 491 | From node n at item i, having used `words` words and made `fills` (the last first): the readings that end here, then those along the word edge of the item and along the hole edge. | 1.1.68.79: along the edge of the rest; 1.1.68.84: a call with its last operands not written (`open tail`) |
+| `walk holes` | 500 | The walk with no word edge for the item at i: the words of a name in parentheses are whole, and the words of a name in a hole were walked already. | 1.1.68.84 |
+| `open tail` | 512 | The items have ended where no symbol ends: the ends along hole edges only, with the number of holes left open. After a fill, a call whose last operands are not written (`map double [1, 2]`, FR-COMP-014 point 1); with no fill, the name given as a value, as it is in a hole (`open ends`, design 10 §1): `k = double`, `(double)`. Up to 1.1.68.111 it gave nothing with no fill, so a name standing alone with its operands open was read by no name. | 1.1.68.84; 1.1.68.112: with no fill too |
+| `open tails` | 517 | The walk of `open tail` along hole edges to the first node where a symbol ends, counting the holes it passes. | 1.1.68.84; 1.1.68.112: counts the holes |
+| `any end` | 524 | Whether the scope sees a symbol of either form at a node: a call there is whole. | 1.1.68.84 |
+| `along rest` | 529 | A hole that takes the rest: the items from i to the end, none or more, the last of its template; how many the signature asks is checked by stage 5 (A93). | 1.1.68.79 |
+| `ended` | 535 | The readings that end at node n, one for each form the scope sees there, with the holes left open. | 1.1.68.112: the holes left open |
+| `end of form` | 538 | A reading when the scope sees a symbol of that form at the node (`sees end`), with the holes left open. |  |
+| `along word` | 546 | A bare word goes along the edge of its word; the words of a name in parentheses along theirs, all of them, and only before any word of the template: a word in parentheses is never a word of a longer name (ADR-0031 rule 3; `not (empty) xs` is `not` of `(empty) xs`). | 1.1.68.84: the words of a name in parentheses, all of them; 1.1.68.121 |
+| `along hole` | 562 | An operand goes along the hole edge: a value or a local is one item; a bare word after the first item starts the names written whole from it, each one fill. A name written whole at the first item is the head of its segment (FR-COMP-014 point 1, ASSUMPTIONS A82). |  |
+| `packed operands` | 572 | A hole that takes several operands: from item i, k of them so far, each a value or a local, up to a word that ends the hole at node h (`node_packs`); one is read as the operand of any hole. `items`: those after the k. The item in hand is never put back in front of them: a list with a new first element is a copy, and a row of n names would make n of them. |  |
+| `plain operand` | 578 | — |  |
+| `along operand` | 583 | An operand along the hole edge: a value, a local, or each name written whole from a bare word after the first item; a name written whole at the first item is the head of its segment, and a name after it takes its value by the reading of the rest (FR-COMP-014 point 1). | 1.1.68.75: no whole name at the first item (ASSUMPTIONS A82).; 1.1.68.84: a name in parentheses one item; a name after the first item with its operands or as a value (`spelled fills`); each fill extended by `fill made` |
+| `fill made` | 599 | A hole filled: where the call is not whole at the node after the hole, a name written next that takes a value before it takes the fill (`map xs inc` is `map (inc xs)`); where it is whole, the name takes the call, read after it (`f x g y`, `xs map f filter g`). A word of the template there comes first (ADR-0031 rule 2). | 1.1.68.84 |
+| `extended fill` | 604 | The calls that take a fill as their first operand, when the call of the hole is not whole and the next word takes a value before it. | 1.1.68.84 |
+| `takes value` | 611 | Whether a word takes the value before it at a node: a name of the scope takes it as its first operand, and the template there has no edge for the word. | 1.1.68.84 |
+| `subject fills` | 616 | The calls of the names written next that take the fill as their first operand, each extended again. | 1.1.68.84 |
+| `subject fill` | 621 | One of them, as a fill with the items after it. | 1.1.68.84 |
+| `fill start` | 626 | The place of the first item of a fill. | 1.1.68.84 |
+| `Spelled` | 634 | A name written whole: from item i, word edges only, ending on a symbol the scope sees by its template; each end with the items after it. | 1.1.68.84: a fill made from a name written whole |
+| `along spelled` | 636 | The walk after a name written whole. | 1.1.68.84: by `fill made` |
+| `spelled fills` | 646 | The fills of a name written whole after the first item: with its operands when the item after its words can be one (`plus double 3 4` is `plus (double 3) 4`, FR-COMP-014 point 1), else as a value (A87). | 1.1.68.84 |
+| `WordPath` | 652 | A run of words of a name: the node after them, the items after them, the item they end before. | 1.1.68.84 |
+| `spelled paths` | 654 | Each run of words of a name from an item that has a word not a local (ADR-0031 rules 1 and 3). | 1.1.68.84 |
+| `spelled path fills` | 669 | The fills of one run: the calls of its name with the operands after it (`operand calls`), else the name as a value (`open ends`). | 1.1.68.84 |
+| `operand calls` | 676 | The calls of a name from a node with one operand or more after it, read by the walk, which keeps only the ends the scope sees: a template of a module not seen decides nothing (ADR-0031 rule 1). | 1.1.68.84 |
+| `call fill` | 681 | A reading of a name with its operands as a fill, with the items after it. | 1.1.68.84 |
+| `operand next` | 688 | Whether the item after the words of a name can be its operand (design 04, reading one row, point 2): a value, a local, a name in parentheses, or a word that begins a name the scope sees and that no name takes as the value before it; a word that begins no name is a word of a template around them (`x again inc by inc`, `map double in m_ij`), so the name before it is a value. | 1.1.68.84; 1.1.68.144 |
+| `open ends` | 696 | The ends from a node along hole edges only, counting the holes left open. | 1.1.68.76 |
+| `open end` | 703 | A name written whole that the scope sees at a node of its plain form, with its operands open. | 1.1.68.76 |

@@ -10,6 +10,7 @@ module :: relocatable
 
 import common.compose
 import common.map
+import common.extremes
 import common.packed
 import back.gen.object
 
@@ -154,7 +155,7 @@ fn :: kind fault ElfShdr => Bool
       kind fault h =  ((sh_flags h) and (alloc flag)) != 0 and not (is kept h) and (sh_type h) != unwind type
 
 fn :: section kept Bytes ElfShdr => ObjSection
-      section kept bs h =  ObjSection (section kind h) (align at least (sh_align h) 1) (section bytes bs h)
+      section kept bs h =  ObjSection (section kind h) (greater of (sh_align h) 1) (section bytes bs h)
 
 fn :: section kind ElfShdr => SecKind
       section kind h =
@@ -167,11 +168,6 @@ fn :: section bytes Bytes ElfShdr => Bytes
       section bytes bs h =
         | (sh_type h) == nobits type => bytes zero 0
         | otherwise => bytes part bs (sh_offset h) (sh_size h)
-
-fn :: align at least Int Int => Int
-      align at least a b =
-        | a >= b => a
-        | otherwise => b
 
 -- An entry of the table of symbols: its name, its binding (0 its file's own), its type (3 a
 -- section), the section it is in (0 none: defined elsewhere; 0xfff2 the shared zeros), its value.

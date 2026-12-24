@@ -18,6 +18,7 @@ import common.map
 import common.graph
 import common.builtins
 import front.read.surface
+import front.read.lexer
 import front.read.cursor
 
 -- What a rule finds: a place that breaks it, or a fault of the lint itself (an internal error).
@@ -423,7 +424,7 @@ fn :: call ended (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String]
 
 -- The files of level 1 (09 §1 and §2): the parts that know nothing of Ridgun.
 fn :: general parts => [[String]]
-      general parts =  [["common", "compose"], ["common", "graph"], ["common", "map"]]
+      general parts =  [["common", "compose"], ["common", "extremes"], ["common", "graph"], ["common", "map"]]
 
 -- A file of level 1 imports no file of another level (01 F3: the imports between the levels). A file
 -- outside the library, or of another level, is not read.
@@ -896,9 +897,9 @@ fn :: mark of Shape => Maybe Int
 -- The functions of the library a program reaches are those its own functions call, those these call,
 -- and so on (`closure from`). A program is a file outside the root; with none among the files given
 -- the library is read alone, and what its users call is not known: nothing is said. Two kinds are held
--- as reached, since what is written does not show their calls: a function whose name starts with a
--- hole or a mark, and the walks of the trees (`tree walks`), which each tree has, called or not
--- (03 §9). So functions that call only one another are found too.
+-- as reached, with what they call, since what is written does not show their calls: a function whose name
+-- starts with a hole or a mark, and the walks of the trees (`tree walks`), which each tree has, called or
+-- not (03 §9). So functions that call only one another are found too.
 fn :: all reached [(Maybe [String], SFile)] => [Finding]
       all reached files =
         own = files functions (files filter ((place, _) => place != Nothing))
@@ -916,32 +917,97 @@ fn :: unreached [Function] (KeyMap String Bool) => [Finding]
 -- The names of the functions of the library that are reached, joined as names are joined.
 fn :: reached names [Function] [Function] => KeyMap String Bool
       reached names own programs =
-        named = own fold (acc f => text map grouped acc (function key f) f) MapEmpty
+        named = own fold (acc f => name told acc f) MapEmpty
         begun = names called (programs :: (text map group named "")) named
-        walks = names set (flat ((tree walks) map ((_, table) => table))) (text map put MapEmpty "" True)
-        (closure from begun (k => k) (a b => text before a b) (_ k => k) (k => names called (text map group named k) named)) fold (acc k => text map put acc k True) walks
+        walks = flat ((tree walks) map ((_, table) => table))
+        (closure from (begun :: walks) (k => k) (a b => text before a b) (_ k => k) (k => names called (text map group named k) named)) fold (acc k => text map put acc k True) (text map put MapEmpty "" True)
+
+-- The table of the names: each with its functions, and each beginning of one that is no name with none,
+-- so a search word by word ends at the first word no name goes on with.
+fn :: name told (KeyMap String [Function]) Function => KeyMap String [Function]
+      name told named f =  text map grouped (beginnings told named (lead words (fun_slots f) []) "") (function key f) f
+
+fn :: beginnings told (KeyMap String [Function]) [String] String => KeyMap String [Function]
+      beginnings told named [] _ =  named
+      beginnings told named (w:ws) joined =
+        full = joined name joined w
+        | text map has named full => beginnings told named ws full
+        | otherwise => beginnings told (text map put named full []) ws full
 
 -- The functions of the table that the bodies of some functions name.
 fn :: names called [Function] (KeyMap String [Function]) => [String]
-      names called funs named =  funs fold (acc f => (fun_clauses f) fold (got (_, b) => fold tree b got (y => kids y) (seen x => names at x named seen)) acc) []
+      names called funs named =  funs fold (acc f => (fun_clauses f) fold (got (_, b) => fold tree b got (y => parts untold y) (seen x => names at x named seen)) acc) []
+
+-- The nodes under a node that are read alone: of a row those that are no word, since its words are
+-- read as they stand beside one another (`runs of`).
+fn :: parts untold SExpr => [SExpr]
+      parts untold x =  (items written x) ->
+        | [] => kids x
+        | items => items filter (y => word of (shape of y) == Nothing)
+
+-- The items of a row as they stand in the source. An agent form in it is read as the word `agent` and the
+-- words after it, which may be a name that starts with that word, as only the names of the file
+-- tell (front/meaning/agents): its words stand in the row again.
+fn :: items written SExpr => [SExpr]
+      items written x =  (sx_is x) ->
+        | SRow items => flat (items map (y => form written y))
+        | SAgent _ _ _ => form written x
+        | otherwise => []
+
+fn :: form written SExpr => [SExpr]
+      form written x =  (sx_is x) ->
+        | SAgent k items _ => ((agent kind words k) map (w => SExpr (sx_at x) (SWord w))) :: items
+        | otherwise => [x]
 
 fn :: names at SExpr (KeyMap String [Function]) [String] => [String]
-      names at x named acc =  (runs of x) fold (got ws => (maybe list (longest name ws "" named Nothing)) :: got) acc
+      names at x named acc =  (runs of x) fold (got ws => names along ws named got) acc
 
--- The calls a node writes, each as its words; a word alone, a function given as a value, is one.
+-- The words that stand beside one another in a node: a word alone, a function given as a value, or
+-- each run of words of a row. An operator written as a word is one of them, since a name may hold it
+-- (`line and column`).
 fn :: runs of SExpr => [[String]]
       runs of x =  (word of (shape of x)) ->
         | Some w => [[w]]
-        | Nothing => row words [] x
+        | Nothing => word runs (items written x) [] []
 
--- The longest name of the table that a call's words begin with: `key map at most m k` calls
--- `key map at most`, not `key map at`.
-fn :: longest name [String] String (KeyMap String [Function]) (Maybe String) => Maybe String
+fn :: word runs [SExpr] [String] [[String]] => [[String]]
+      word runs [] hand acc =  [list reverse hand] :: acc
+      word runs (x:rest) hand acc =  (name word x) ->
+        | Some w => word runs rest ([w] :: hand) acc
+        | Nothing => word runs rest [] ([list reverse hand] :: acc)
+
+-- What a node may be in a name: a word, or a whole number (`fnv1a 32`). The module a name is said by is no
+-- part of it (`dump.file placed`).
+fn :: name word SExpr => Maybe String
+      name word x =  (sx_is x) ->
+        | SWord w => Some (word past module w)
+        | SLit (LInt n) => Some (int to str n)
+        | otherwise => Nothing
+
+fn :: word past module String => String
+      word past module w =  (word parts w) ->
+        | (p:ps) => last among p ps
+        | [] => w
+
+-- The names written along a run. An argument may be a call with no parentheses (`printer of stage
+-- stage dumps`), so a name may start at any word that is in no name before it. A local with the name
+-- of a function is taken for it: this rule says a function is reached too often, never too seldom.
+fn :: names along [String] (KeyMap String [Function]) [String] => [String]
+      names along [] _ acc =  acc
+      names along (w:ws) named acc =  (longest name (w:ws) "" named Nothing) ->
+        | Some (name, rest) => names along rest named ([name] :: acc)
+        | Nothing => names along ws named acc
+
+-- The longest name of the table that some words begin with, and the words after it: `key map at most
+-- m k` calls `key map at most`, not `key map at`.
+fn :: longest name [String] String (KeyMap String [Function]) (Maybe (String, [String])) => Maybe (String, [String])
       longest name [] _ _ best =  best
       longest name (w:ws) joined named best =
         full = joined name joined w
-        | text map has named full => longest name ws full named (Some full)
-        | otherwise => longest name ws full named best
+        (text map find named full) ->
+          | Some [] => longest name ws full named best
+          | Some _ => longest name ws full named (Some (full, ws))
+          | Nothing => best
 
 -- ── D8: the compiler writes no source ───────────────────────
 

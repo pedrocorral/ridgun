@@ -1,0 +1,41 @@
+-- @tests TS-COMP-047
+-- aspect: result, context, memory, targets
+-- case: two functions that search a tree by turns while their caller keeps it, a function whose lists change places at each turn while its caller keeps them, and the same calls once more at the last use of each value: the values are the same, and what the caller keeps is whole after
+-- source: FR-COMP-047 point 7; ASSUMPTIONS A203, A216; FINDINGS E753
+-- expect-output:
+--   by turns: [2] [3] [4] []
+--   moved: [2, 2] of [1] [2] [3]
+--   moved again: [2, 2]
+--   by turns again: [4]
+
+type Tree = Leaf | Node Tree [Int] Tree
+
+fn :: even held Tree Int => [Int]
+      even held Leaf _ =  []
+      even held (Node l w r) k =
+        | k == 0 => w
+        | (k and 1) == 0 => odd held l (k shr 1)
+        | otherwise => odd held r (k shr 1)
+
+fn :: odd held Tree Int => [Int]
+      odd held Leaf _ =  []
+      odd held (Node l w r) k =
+        | k == 0 => w
+        | (k and 1) == 0 => even held l (k shr 1)
+        | otherwise => even held r (k shr 1)
+
+fn :: moved Int [Int] [Int] [Int] => [Int]
+      moved n a b c =
+        | n == 0 => a
+        | otherwise => moved (n - 1) b (c :: [n]) a
+
+fn :: main => ()
+      main =
+        tree = Node (Node Leaf [1] Leaf) [2] (Node Leaf [3] (Node Leaf [4] Leaf))
+        x = [1]
+        y = [2]
+        z = [3]
+        echo "by turns: {even held tree 0} {even held tree 1} {even held tree 3} {even held tree 2}"
+        echo "moved: {moved 4 x y z} of {x} {y} {z}"
+        echo "moved again: {moved 4 x y z}"
+        echo "by turns again: {even held tree 3}"

@@ -1,0 +1,24 @@
+-- @tests TS-COMP-045
+-- aspect: errors, context
+-- case: a type whose parameter stands in a function type, held in the part of another type, does not hold with a member where it is expected with the union: the function would be given a value of another member
+-- source: FR-COMP-045 points 2 and 3, ADR-0039 rule 4; FINDINGS E750
+-- expect-build-error: two types that must be one
+
+type Fig = Fig Int
+type Kiwi = Kiwi Int
+type Fruit = Fig | Kiwi
+type Weighed A = Weighed (A => Int)
+type Boxed A = Boxed (Weighed A)
+
+fn :: weight Fig => Int
+      weight (Fig n) =  n
+
+fn :: figs => Boxed Fig
+      figs =  Boxed (Weighed (weight))
+
+fn :: used (Boxed Fruit) => Int
+      used (Boxed (Weighed f)) =  f (Kiwi 2)
+
+fn :: main => ()
+      main =
+        echo (used (figs))

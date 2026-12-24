@@ -31,6 +31,7 @@ import driver.stages
 import driver.pipeline
 import driver.dumps
 import driver.report
+import driver.paths
 import driver.timing
 import driver.lints
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
@@ -329,8 +330,12 @@ fn :: value fault RFileValue => [Diag]
 fn :: values written String (Maybe String) => ()
       values written "" Nothing =  ()
       values written text Nothing =  echo text
-      values written "" (Some out) =  write file out "" -> ()
-      values written text (Some out) =  write file out (text + "\n") -> ()
+      values written "" (Some out) =  values saved out (put text out "")
+      values written text (Some out) =  values saved out (put text out (text + "\n"))
+
+fn :: values saved String Bool => ()
+      values saved _ True =  ()
+      values saved out False =  refused "values" ("the file '" + out + "' could not be written") 1
 
 -- The line of a value; none for an error, which `values report` says before any line.
 fn :: file value line String String RFileValue => [String]

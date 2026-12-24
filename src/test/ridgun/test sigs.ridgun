@@ -44,6 +44,11 @@ import front.meaning.scope
 import front.meaning.core
 import front.meaning.sigs
 
+-- Every reading of some items from the first of them.
+fn :: all readings Trie [Item] => [Reading]
+      all readings _ [] =  []
+      all readings t (it:rest) =  readings from t it rest
+
 fn :: check Bool String => Int
       check True _ =  0
       check False what =
@@ -198,7 +203,7 @@ fn :: e8 => Int
         rd = program source "fn :: tree of Maybe Int => Int\n      tree of m =  1\n"
         s = words scope of rd "tree of _"
         n = s ->
-          | Some sc => list len ((readings (trie for (signed_templates (read_signed rd)) sc Nothing) [Bare "tree" False, Bare "of" False, Value]) filter (x => (next x) == 3))
+          | Some sc => list len ((all readings (trie for (signed_templates (read_signed rd)) sc Nothing) [Bare "tree" False, Bare "of" False, Value]) filter (x => (next x) == 3))
           | Nothing => 0
         check (n == 1) "the trie reads `tree of _` with one hole: {n} reading(s)"
 

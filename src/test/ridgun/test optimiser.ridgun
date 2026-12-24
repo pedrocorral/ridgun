@@ -12,12 +12,10 @@
 --               a join is lent its value when every way to it gives one lent, and holds it when one
 --               way gives a value made; the values given to one that keeps it are owned (E649);
 --   speed:      the steps of the loop are three, not five;
---   neighbours: a copy for a function value whose callee is opened into it later (E384); what
---               the code after a run reads past its first step (`given kids`): nothing for a call
---               in the last place, the rest after a statement, nothing for a case that is one call.
---               By value, a part read holds itself when a call given its value comes before the
---               value and the part are read together, and borrows when it is called in the last
---               place, given back, or read with the value no more (`held apart`).
+--   neighbours: a copy for a function value whose callee is opened into it later (E384); the parts that
+--               outlast their value (`parts lasting`): one the code of a join reads after a way to it took the
+--               value; none for a call in the last place, a part read later in the way, and two ways that read
+--               one the value and one the part. Such a part holds itself, any other borrows (`held apart`).
 -- The rewrites of optimiser.md, each on a small source where it happens and one where its contract
 -- says it does not: calls opened (a call in a cycle stays), the copies for a function value built
 -- in view (none for a value read from a field, E326), entry and round (none without a counted
@@ -114,6 +112,11 @@ fn :: modes there MFn => [Bool]
 
 -- What the verifier of holders says of it once its holders are written by those modes, and how many
 -- statements add one or let one go.
+fn :: site fact MBody => Maybe FactRead
+      site fact b =  b ->
+        | Let _ _ r _ => fact read r
+        | otherwise => Nothing
+
 fn :: held there MFn => [String] Int
       held there f =
         p = program of [f] [] MapEmpty
@@ -127,19 +130,27 @@ fn :: counting MBody => [Int]
         | Let _ _ (Dec _) _ => [1]
         | otherwise => []
 
+-- The place of a part read with a holder of its own.
+fn :: held reads MBody => [MPlace]
+      held reads b =  b ->
+        | Let q _ (PartOf _ _ MayChange _) _ => [q]
+        | otherwise => []
+
 fn :: part read let => RunLet
       part read let =  RunLet (InLocal 1) Counted (PartOf (InCtor (Sym 1) 2 EveryValue) 0 CannotChange (Var (InLocal 0)))
 
--- What a body reads past its first step, and all it reads that is bound above it.
-fn :: given of MBody => GivenBody
-      given of b =  parts given (env of (part read then b)) b
+-- What a body reads that is bound above it, and the parts that outlast their value in that function.
+fn :: told of MBody => ToldBody
+      told of b =  body told (env of (part read then b)) (ReadOnce MapEmpty MapEmpty) b
 
-fn :: past of MBody => Places
-      past of b =  ahd_read (gb_past (given of b))
+fn :: lasting of MBody => Places
+      lasting of b =
+        f = part read then b
+        tb_lasting (body told (env of f) (ReadOnce MapEmpty MapEmpty) (mfn_body f))
 
 -- The change a part read gets when the code after it is `after`.
 fn :: held change MBody => Change
-      held change after =  (rl_rhs (held apart (env of (part read then after)) (gb_past (given of after)) part read let)) ->
+      held change after =  (rl_rhs (held apart (env of (part read then after)) (lasting of after) part read let)) ->
         | PartOf _ _ ch _ => ch
         | otherwise => CannotChange
 
@@ -406,8 +417,10 @@ fn :: main => ()
         e202 = shows "8" walked "let given(l0.0): int = l0.0; let given(l0.1): counted = unpack list sole l0 [given(l0.0)] parts [0]" "a list at its last use gives up its first item and is its rest (E585)"
         e203 = shows "8" walked "let given(l0.1): counted = unpack list sole l0 [] parts []" "an item nothing takes is no part given (E585)"
         e204 = lacks "8" walked "part 1 list" "no list is made for a rest read last (E585)"
-        beside = "fn :: ends [Int] Int => Int\n      ends xs n = xs ->\n        | (_:rest) => (ends rest (n + 1)) + (list len xs)\n        | [] => n\n\nfn :: main => ()\n      main =  echo (ends [1, 2] 0)\n"
+        beside = "fn :: ends [Int] Int => Int\n      ends xs n = xs ->\n        | (_:rest) => (ends rest (n + 1)) + (list len (xs map (x => x + 1)))\n        | [] => n\n\nfn :: main => ()\n      main =  echo (ends [1, 2] 0)\n"
         e205 = shows "8" beside "part 1 list l0" "a list read after its rest keeps its items, and its rest is a list of its own (E585)"
+        itscount = "fn :: ends [Int] Int => Int\n      ends xs n = xs ->\n        | (_:rest) => (ends rest (n + 1)) + (list len xs)\n        | [] => n\n\nfn :: main => ()\n      main =  echo (ends [1, 2] 0)\n"
+        e283 = shows "8" itscount "unpack list" "a list asked for its count alone after its rest is read has it read before, and is its rest (`fact read`)"
         e206 = lacks "8" beside "unpack list" "the same: it gives nothing up (E585)"
         grown = "fn :: spun Int [Int] => [Int]\n      spun 0 acc =  acc\n      spun n acc =  spun (n - 1) ([n, 7] :: acc)\n\nfn :: ended Int [Int] => [Int]\n      ended 0 acc =  acc\n      ended n acc =  ended (n - 1) (acc :: [n])\n\nfn :: again [Int] => [Int]\n      again (x:y:xs) =  [x, y] :: xs\n      again xs =  xs\n\nfn :: swapped (Int, Int, Int) Int => ((Int, Int, Int), (Int, Int))\n      swapped (a, b, c) 0 =  ((a, b, c), (a, b))\n      swapped t n =  swapped t (n - 1)\n\nfn :: main => ()\n      main =\n        echo (spun 3 [])\n        echo (ended 3 [])\n        echo (again (spun 2 []))\n        echo (swapped (1, 2, 3) 1)\n"
         e207 = shows "8" grown "= list front takes 0 [l1 l0 7]" "items written before a list are put on it, with no list of them (E587)"
@@ -418,19 +431,22 @@ fn :: main => ()
         e211 = shows "8" itself "list [1 2]" "a list joined to itself is a list: its items are not written twice (E587)"
         e212 = shows "8" itself " lends 0 takes 1 " "one value given twice to a row that takes both is lent once, and the verifier of holders finds no fault (E586)"
         asked = "type Kind = Word | Mark Int\ntype Token = tok_kind: Kind, tok_at: Int\n\nfn :: kind at [Token] Int (Kind => Bool) => Bool\n      kind at [] _ _ =  False\n      kind at (t:ts) n pick =\n        | n == 0 => pick (tok_kind t)\n        | otherwise => kind at ts (n - 1) pick\n\nfn :: main => ()\n      main =\n        ts = [Token Word 1, Token (Mark 3) 2]\n        fs = [(k => k == Word), (k => k != Word)]\n        echo (fs map (f => kind at ts 1 f))\n"
-        e213 = shows "8" asked "tail value l2 [n" "a call through a value after which nothing is let go is the last act (E588)"
+        e213 = shows "8" asked "tail value l2 [given(n" "a call through a value after which nothing is let go is the last act (E588)"
         e63 = check (m fault place (MFn (LambdaIn (Sym 1) 4) [] Counted (Ret (Num 0)) False []) == 5) "an internal error of the verifier of M is said at the declaration of its function (E320, m faults)"
         e64 = shows "7" (small opened) "fn inc" "the function opened is there before the optimiser, in the spelling e13 looks for"
         e65 = shows "7" (small unused) "make Pair" "the value nobody reads is made before the optimiser, in the spelling e34 looks for"
         pg = InLocal 1
         px = InLocal 2
-        e66 = check (places members (past of (TailCall (Through (Var pg) (MSig [IsValue] IsValue)) [Var px])) == []) "a call in the last place reads its callee and its operands at once: nothing past its first step (given kids)"
-        e67 = check (places has (past of (Let (InLocal 3) Counted (Call (Declared (OfSym (Sym 2))) [Var px]) (Ret (Var pg)))) pg) "a place read after a statement that may give a value away is read past the first step (given kids)"
-        e68 = check (not (places has (past of (Switch (Var pg) [] (Some (TailCall (Through (Var pg) (MSig [IsValue] IsValue)) [Var px])))) pg)) "a choice reads its atom first, and a case that is one call in the last place reads nothing past it (given kids)"
-        e69 = check (held change (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 0)]) (TailCall (Declared (OfSym (Sym 3))) [Var (InLocal 0), Var (InLocal 1)])) == MayChange) "by value: a part read, a call given its value, then the value and the part read together: the part holds itself (held apart, outlived)"
-        e72 = check (held change (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) == CannotChange) "by value: a part read past a call when the value is read no more borrows, its value kept by the borrow (held apart, outlived)"
-        e70 = check (held change (TailCall (Through (Var (InLocal 1)) (MSig [IsValue] IsValue)) [Var (InLocal 0)]) == CannotChange) "by value: a part read then called in the last place with its value is read at once: no holder of its own, so the call stays a tail call; the first, wider form held it and took 62 MB of 64 (held apart, outlived)"
-        e71 = check (held change (Ret (Var (InLocal 1))) == CannotChange) "by value: a part read and given back at once, with the value read no more, borrows (held apart, outlived)"
+        owner = Var (InLocal 0)
+        lastnone = (b => (places members (lasting of b)) == [])
+        e66 = check (lastnone (TailCall (Through (Var pg) (MSig [IsValue] IsValue)) [owner])) "a call in the last place takes the value and reads its part at once: the part outlasts nothing (`parts lasting`)"
+        e67 = check (lastnone (Let (InLocal 3) Counted (MakeTuple [owner]) (Ret (Var pg)))) "a part read later in the way that takes the value is given up before it goes, and outlasts nothing (`parts lasting`)"
+        e68 = check (lastnone (Switch (Num 0) [MCase (OnInt 0) (Ret owner)] (Some (Ret (Var pg))))) "one way takes the value and another reads the part: on no path is the part read after the value goes (`choice told`)"
+        takenby = (xs => Join (ExitOf 1) [(InLocal 3, Counted)] (Let (InLocal 4) Counted (MakeTuple [Var (InLocal 3), Var pg]) (Ret (Var (InLocal 4)))) (Let (InLocal 5) Counted (MakeTuple xs) (Jump (ExitOf 1) [Var (InLocal 5)])))
+        e69 = check ((places members (lasting of (takenby [owner]))) == [pg] and (held change (takenby [owner])) == MayChange and lastnone (takenby [Num 1])) "a part the code of a join reads after a way to it took the value holds itself, and borrows when no way takes it (`parts lasting`, `held apart`)"
+        e72 = check (held change (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) == CannotChange) "by value: a part read past a call when the value is read no more borrows, its value kept by the borrow (held apart)"
+        e70 = check (held change (TailCall (Through (Var (InLocal 1)) (MSig [IsValue] IsValue)) [Var (InLocal 0)]) == CannotChange) "by value: a part read then called in the last place with its value is read at once: no holder of its own, so the call stays a tail call; the first, wider form held it and took 62 MB of 64 (held apart)"
+        e71 = check (held change (Ret (Var (InLocal 1))) == CannotChange) "by value: a part read and given back at once, with the value read no more, borrows (held apart)"
         e73 = shows "8" small handed "walk _ _ _/for" "a function that hands its function to a helper that hands it back gets a copy for it (E462)"
         e74 = shows "8" small handed "stride _ _ _/for" "the helper gets a copy for the same function value (E462)"
         e75 = lacks "8" small handed "call value" "in the copies the function is called directly (E462)"
@@ -461,7 +477,7 @@ fn :: main => ()
         e96 = lacks "8" (case text "tensors/arch_portable_definition") "/version" "a program whose operations no round calls has no versions (16 R18)"
         ops = program of [MFn (OfSym (Sym 1)) [] WordUnit (Ret NoValue) True [], MFn (VariantOf (Sym 1) 0 OnArm64 1) [] WordUnit (Ret NoValue) True [], MFn (VariantOf (Sym 1) 1 OnX64 4) [] WordUnit (Ret NoValue) True [], MFn (VariantOf (Sym 1) 2 OnX64 1) [] WordUnit (Ret NoValue) True []] [OfSym (Sym 1)] MapEmpty
         e97 = check (((fns of (variants run ops (linux x86))) map (f => mfn_name f)) == [OfSym (Sym 1), VariantOf (Sym 1) 1 OnX64 4, VariantOf (Sym 1) 2 OnX64 1]) "x86-64 keeps the variants of its processor, the one of four groups too, which a turn of four rows opens; the one for arm64 is left out (16 R18, variants run)"
-        e98 = check (((fns of (variants run ops (wasm wasi))) map (f => mfn_name f)) == [OfSym (Sym 1)]) "a target with no processor keeps no variant: each operation is its portable definition (FR-COMP-034 point 8)"
+        e98 = check (((fns of (variants run ops (wasi wasm))) map (f => mfn_name f)) == [OfSym (Sym 1)]) "a target with no processor keeps no variant: each operation is its portable definition (FR-COMP-034 point 8)"
         e99 = check (list len (processor variants (variants run ops (linux x86)) (OfSym (Sym 1))) == 2) "the variants the target runs are found after the one it left out: the variants of a symbol are found by one key, in the order written, whatever places are missing (16 R18)"
         kindcase = case text "tensors/a_function_for_every_element_type_gets_a_copy_for_each_kind_it_is_given"
         e100 = shows "8" kindcase "read u8 " "a function for every element type, given a Tensor[U8], reads its element at that kind in the copy made for it (16 R17)"
@@ -559,8 +575,8 @@ fn :: main => ()
         e189 = check ((((verify m (MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) WordInt (Prim (RowOp 1000000 []) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) False [])) filter (t => str contains t "operation 1000000 names no row of the registry")) != []) and (((verify m (MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] Counted (Let (InLocal 1) WordInt (Prim (FeaturesHeld (FeatureMask 0 1)) []) (Ret (Var (InLocal 1)))) False [])) filter (t => str contains t "names no row")) == [])) "a row operation of a number the registry lacks is an internal error of the verifier of M, and an operation that is no row is not"
         intable = case text "tensors/step_in_place_reads_a_table_by_index"
         e190 = check ((str contains (value (stage of "8" intable)) "fn h1 _ _ _ _/bounded/apart ") and (str contains (fn line "8" intable "h1 _ _ _ _/bounded") "= apart [") and not (str contains (fn line "8" intable "h1 _ _ _ _/bounded/apart") "= apart [")) "the tensors of a round are asked apart once, by the entry, and the round it then runs asks nothing (`apart entered`, `guards left`)"
-        e191 = check ((places members (ahd_read (gb_reads (given of (Let (InLocal 3) Counted (Use (Var px)) (Ret (Var (InLocal 3)))))))) == [px]) "what a body reads is what is bound above it: a place it binds itself is not among them (`reads above`)"
-        e192 = check ((places members (ahd_read (gb_reads (given of (Join (ArmOf 1 0) [(InLocal 3, Counted)] (Ret (Var (InLocal 3))) (Jump (ArmOf 1 0) [Var px])))))) == [px]) "a parameter of a join is no place its code reads from above (`given kids`)"
+        e191 = check ((places members (ahd_read (tb_reads (told of (Let (InLocal 3) Counted (Use (Var px)) (Ret (Var (InLocal 3)))))))) == [px]) "what a body reads is what is bound above it: a place it binds itself is not among them (`reads above`)"
+        e192 = check ((places members (ahd_read (tb_reads (told of (Join (ArmOf 1 0) [(InLocal 3, Counted)] (Ret (Var (InLocal 3))) (Jump (ArmOf 1 0) [Var px])))))) == [px]) "a parameter of a join is no place its code reads from above (`join told`)"
         e193 = check ((key map pairs (held_now (holders put (holders put (HeldState MapEmpty [] [] MapEmpty) px (HeldHere 1 False)) px (HeldHere 0 False)))) == []) "a value whose last holder went is in no table of the verifier (`holders put`)"
         astensor = (TensorOf (ElemWord 8 True))
         summed = (t => MFn (OfSym (Sym 1)) [(InLocal 0, t), (InLocal 2, astensor)] astensor (Let (InLocal 1) astensor (Loop (MLoop [Num 3] [0] [StepRead (Var (InLocal 2)) (ElemWord 8 True) (AtAxes [WholeOf 0]), StepOp SAdd (ElemWord 8 True) [ArgStep 0, ArgAtom (Var (InLocal 0))]] [LoopOut (MOut Fresh (AtAxes [WholeOf 0]) Nothing) (ElemWord 8 True) (ArgStep 1)])) (Ret (Var (InLocal 1)))) False [])
@@ -600,6 +616,9 @@ fn :: main => ()
         halfcase = case text "functions/a_tree_searched_and_kept_is_whole_after_and_a_tree_given_up_gives_its_parts"
         e229 = check ((str contains (fn line "8" halfcase "side _ _") "unpack") and (str contains (fn line "8" halfcase "main") "call side _ _/lent 1 [")) "a tree at its last use gives its parts up, and one another holds is lent (A203)"
         e230 = clean "8" halfcase "the holders of every path, with lent calls"
+        movecase = case text "functions/a_loop_that_moves_what_its_caller_keeps_gives_the_same_values"
+        e267 = lacks "8" movecase "moved _ _ _ _/lent" "a loop that puts a list it makes where it was lent one keeps no place lent, so it has one code and not one for each turn (E753, A216)"
+        e268 = check ((str contains (fn line "8" movecase "even held _ _/lent 0") "tail odd held _ _/lent 0 [") and (str contains (fn line "8" movecase "odd held _ _/lent 0") "tail even held _ _/lent 0 [")) "two functions that search a tree by turns are one loop, and both keep it lent (E753)"
         e231 = check (str contains (fn line "8" treecase "main") "mirror _ [") "a tree nobody reads after the call is given to it, and gives its blocks (E306, A203)"
         valued = (k => MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] WordInt (Let (InLocal 1) WordInt (PartOf (InLoop [IsValue]) k CannotChange (Var (InLocal 0))) (Ret (Var (InLocal 1)))) False [])
         past = (k => (verify m (valued k)) filter (t => str contains t "is read of a loop of 1 values"))
@@ -641,10 +660,49 @@ fn :: main => ()
         e248 = check (list any (faultsof (within twogone (letgo (Jump (ExitOf 1) [])))) (t => str contains t "give it different holders of")) "a holder more on one way alone is a fault (held jumped)"
         jset = key map grouped (key map grouped MapEmpty (label key (ExitOf 1)) (ExitOf 1, Ahead (places add (places none) (InLocal 1)) [])) (label key (ExitOf 2)) (ExitOf 2, Ahead (places add (places none) (InLocal 2)) [ExitOf 1])
         aj = jump ahead jset (ExitOf 2)
-        bj = ahead reading (jump ahead jset (ExitOf 1)) [Var (InLocal 3)]
+        bj = ahead reading jset (jump ahead jset (ExitOf 1)) [Var (InLocal 3)]
         e249 = check ((list every [InLocal 1, InLocal 2] (q => ahead has jset aj q)) and not (ahead has jset aj (InLocal 3))) "a jump reads what the code of its join reads, and of the joins that code goes to (jump ahead)"
-        e250 = check ((ahead apart jset aj bj) == [InLocal 2] and (ahead apart jset bj aj) == [InLocal 3] and (ahead apart jset (ahead none) aj) == []) "what one way reads and the other does not (ahead apart)"
-        e251 = check ((places members (ahd_read (ahead past aj (ExitOf 2) (join ahead jset (ExitOf 2))))) == [InLocal 2] and (ahead past (ahead none) (ExitOf 2) aj) == (ahead none)) "before a join its code is read when a jump goes to it, and not when none does (ahead past)"
+        aparts = (a b => first of pair (ahead apart jset (JoinsApart MapEmpty) a b))
+        e250 = check ((aparts aj bj) == [InLocal 2] and (aparts bj aj) == [InLocal 3] and (aparts (ahead none) aj) == []) "what one way reads and the other does not (ahead apart)"
+        e251 = check ((places members (ahd_read (ahead past jset aj (ExitOf 2) (join ahead jset (ExitOf 2))))) == [InLocal 2] and (ahead past jset (ahead none) (ExitOf 2) aj) == (ahead none)) "before a join its code is read when a jump goes to it, and not when none does (ahead past)"
+        cj = Ahead (places added (places none) [InLocal 1, InLocal 3]) []
+        dj = ahead joined jset cj (jump ahead jset (ExitOf 1))
+        e269 = check ((places members (ahd_read dj)) == [InLocal 3] and (ahd_joins dj) == [ExitOf 1] and (ahead has jset dj (InLocal 1))) "a place the code of a join reads is said by the join alone where two ways meet (ahead joined)"
+        e270 = check ((ahd_read (ahead reading jset (jump ahead jset (ExitOf 1)) [Var (InLocal 1)])) == (places none)) "and where a statement before the jump reads it (ahead reading)"
+        ways, meet = ahead beside jset (ahead none) [cj, jump ahead jset (ExitOf 1), ahead none]
+        e271 = check ((ways map (w => list len (aparts w (ahead none)))) == [1, 2, 2] and (aparts meet (ahead none)) == (aparts dj (ahead none))) "what is read ahead of each way of a choice but that way, and before the choice (ahead beside)"
+        paira, tolda = ahead apart jset (JoinsApart MapEmpty) aj bj
+        pairb, toldb = ahead apart jset tolda aj bj
+        e272 = check (paira == pairb and tolda == toldb and (key map size (apt_told tolda) 0) > 0) "two joins told apart once are not told apart again (jumps apart)"
+        pairpart = (q k p t b => Let (InLocal p) t (PartOf (InCtor (Sym 1) 2 EveryValue) k CannotChange (Var (InLocal q))) b)
+        tupled = (p qs b => Let (InLocal p) Counted (MakeTuple (qs map (q => Var (InLocal q)))) b)
+        onpair = (b => MFn (OfSym (Sym 1)) [(InLocal 0, Counted), (InLocal 2, WordInt)] Counted (pairpart 0 0 3 Counted (pairpart 0 1 4 Counted b)) False [])
+        onzero = (a b => Switch (Var (InLocal 2)) [MCase (OnInt 0) a] (Some b))
+        wholeor = onpair (onzero (Ret (Var (InLocal 0))) (tupled 5 [3] (tupled 6 [4] (tupled 7 [5, 6] (Ret (Var (InLocal 7)))))))
+        e273 = check ((held there wholeor) == ([], 0)) "a value one way of a choice gives back whole and another only reads by its parts gives them up at the start of that way: nothing is counted (`parts let go`)"
+        joinreads = onpair (Join (ExitOf 1) [(InLocal 8, Counted)] (tupled 9 [8, 4] (Ret (Var (InLocal 9)))) (onzero (Jump (ExitOf 1) [Var (InLocal 0)]) (tupled 5 [3] (Jump (ExitOf 1) [Var (InLocal 5)]))))
+        e274 = check ((first of pair (held there joinreads)) == []) "a part the code of a join reads is given up in no way to it: every way leaves it as it was (`read by joins`)"
+        bothgone = onpair (pairpart 3 1 10 Counted (onzero (tupled 5 [0, 3] (Ret (Var (InLocal 5)))) (tupled 5 [10] (tupled 6 [5, 4] (Ret (Var (InLocal 6)))))))
+        e276 = check ((first of pair (held there bothgone)) == []) "a value and a part of it that one way reads and another does not: the value gives its parts up in that way, and the part its own after it (`parts let go`)"
+        outerkept = onpair (pairpart 3 1 10 Counted (Join (ExitOf 1) [(InLocal 8, Counted)] (tupled 9 [8, 10] (Ret (Var (InLocal 9)))) (tupled 5 [3] (Jump (ExitOf 1) [Var (InLocal 5)]))))
+        e277 = check ((first of pair (held there outerkept)) == [] and list any (m sites (mfn_body (own function (program of [outerkept] [] MapEmpty) (modes of (program of [outerkept] [] MapEmpty) (g => [])) outerkept)) (b => held reads b)) (q => q == (InLocal 10))) "a part of a part that outlasts it holds itself, as the value both lie in has a holder (`root owned`)"
+        partofpart = onpair (pairpart 3 1 10 Counted (onzero (Ret (Var (InLocal 0))) (tupled 5 [10] (tupled 6 [5, 4] (Ret (Var (InLocal 6)))))))
+        e275 = check ((first of pair (held there partofpart)) == []) "a part of a part read above a choice is given up in the way that reads it, the part it lies in before it (`parts wanted`)"
+        grownat = (p q b => Let (InLocal p) Counted (Prim (ListGrown AtBack OperandGiven) [Var (InLocal q), Num 1]) b)
+        runreads = (b => (first of pair (let run (reads first (pos => takes to change pos) b) [])) filter (l => (rl_place l) == (EarlyRead (InLocal 4))))
+        wayto = (t => pairpart 0 0 3 Counted (pairpart 0 1 4 t (Join (ExitOf 1) [(InLocal 8, t)] (tupled 9 [3, 8] (Ret (Var (InLocal 9)))) (onzero (Jump (ExitOf 1) [Num 0]) (Jump (ExitOf 1) [Var (InLocal 4)])))))
+        outlasts = (b => places members (tb_lasting (body told (env of (MFn (OfSym (Sym 1)) [(InLocal 0, Counted), (InLocal 2, WordInt)] Counted b False [])) (ReadOnce MapEmpty MapEmpty) b)))
+        e289 = check ((outlasts (wayto Counted)) == [InLocal 3] and (outlasts (wayto WordInt)) == []) "a way to a join that takes a list of a value makes its other part, which the join reads, hold itself; one that takes a number of it does not (`parts lasting`)"
+        flagafter = pairpart 0 0 3 Counted (grownat 5 3 (onzero (Ret (Var (InLocal 5))) (pairpart 0 1 4 Counted (tupled 6 [5, 4] (Ret (Var (InLocal 6)))))))
+        e278 = check ((first of pair (held there (onpair flagafter))) == [] and (list len (runreads flagafter)) == 1) "a part that lies in every value, read in one way below the run that gives another part to a place that may change it, is read in the run (`raised early`)"
+        wholelater = pairpart 0 0 3 Counted (grownat 5 3 (onzero (Ret (Var (InLocal 0))) (pairpart 0 1 4 Counted (tupled 6 [5, 4] (Ret (Var (InLocal 6)))))))
+        e279 = check ((runreads wholelater) == []) "and stays in its way when another way reads the value itself (`raised early`)"
+        keptpart = pairpart 0 0 3 Counted (tupled 5 [3] (onzero (Ret (Var (InLocal 5))) (pairpart 0 1 4 Counted (tupled 6 [5, 4] (Ret (Var (InLocal 6)))))))
+        e280 = check ((runreads keptpart) == []) "and when the run only keeps the part in a value, which changes nothing (`takes to change`)"
+        twowords = pairpart 0 0 3 WordBool (onzero (Ret (Var (InLocal 3))) (pairpart 0 0 4 WordBool (Ret (Var (InLocal 4)))))
+        e284 = check ((fact key HeldCount) != (fact key (HeldPart 0)) and (fact key (HeldPart 0)) != (fact key (HeldPart 1)) and (used again HeldCount (InLocal 4) WordInt) and not (used again (HeldPart 0) (InLocal 4) Counted) and (used again (HeldPart 0) (EarlyRead (InLocal 4)) Counted)) "the count of a value and its first part are two facts: a count serves below, a part with a holder only when the run read it early (`fact key`, `used again`)"
+        e281 = check ((list len (m sites (reads first (pos => takes to change pos) twowords) (b => maybe list (site fact b)))) == 1) "a word read above a choice is not read again in a way of it (`facts again`)"
+        e282 = lacks "8" (case text "perf/a_count_and_a_field_of_the_old_value_asked_after_its_list_grew_copy_nothing") "list back lends 0" "the count of a list, and a field of the record it lies in, asked after it grew"
         sums = str join ((int range 1 60 []) map (i => ", k + {i}")) ""
         e252 = clean "8" (lines ["fn :: build Int => [Int]", "      build k =", "        [k" + sums + "]", "", "fn :: main => ()", "      main =", "        echo (list len (build 1))"]) "the holders of a list of sixty sums, each with a way out of its word"
         turned = (n => Let (InLocal (20 + n)) Counted (Make (Sym 7) [Var (InLocal 2)]) (Jump (ExitOf 3) [Var (InLocal (20 + n))]))
@@ -679,7 +737,7 @@ fn :: main => ()
         e265 = lacks "8" unbroken "= list back" "and no item is put on a list of the chain"
         rejoined = "fn :: main => ()\n      main =\n        k = list len (cli args)\n        a = [k] :: [k + 1]\n        b = a :: [k + 2]\n        echo (list len a)\n        echo b\n"
         e266 = prints count "8" rejoined "= list [" 1 "a list of the chain something else reads is written as a list, its items not again in the one after it"
-        fails = e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        fails = e289 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 

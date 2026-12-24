@@ -22,7 +22,11 @@ opt -O2 -mtriple=x86_64-unknown-linux-gnu "$tmp/rt.bc" -o "$tmp/rt.opt.bc"
 # runtime, and its speed with it. Found on 2026-12-01: a change of heap.ll that
 # runs nothing in a program of one thread made it 40% slower (300 ms to 420 ms
 # for 300 000 texts of 5 to 11 KB); aligned, the two heaps take the same time.
-llc -O2 -align-loops=64 -mtriple=x86_64-unknown-linux-gnu -relocation-model=pic -filetype=obj "$tmp/rt.opt.bc" -o "$out"
+llc -O2 -align-loops=64 -align-all-functions=6 -mtriple=x86_64-unknown-linux-gnu -relocation-model=pic -filetype=obj "$tmp/rt.opt.bc" -o "$out"
+# Every function starts on a line too, as those of a program do (`code line bits`, common/target): the
+# bytes that bring a loop to its line are run on the way into it, and how many they are hangs on where
+# the function starts. With the default a comparison of two texts took more instructions, or
+# fewer, by the size of the functions before it.
 # A symbol the runtime needs but no file defines would become address 0 in the program: stop here
 # instead. The one symbol the program gives the runtime, `rg_program_main`, is weak (nm: w).
 undefined=$(nm "$out" | grep " U " || true)

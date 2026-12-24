@@ -48,7 +48,11 @@ fn :: fn named Int => LinkName
       fn named k =  FnLink (OfSym (Sym k))
 
 fn :: no names => WasmNames
-      no names =  WasmNames MapEmpty MapEmpty MapEmpty MapEmpty 0 0 0
+      no names =  WasmNames MapEmpty MapEmpty MapEmpty few types 0 0 0
+
+-- The types of functions of no word to four, each at the index of its words.
+fn :: few types => KeyMap Int Int
+      few types =  [0, 1, 2, 3, 4] fold (acc n => key map put acc n n) MapEmpty
 
 -- A table of entries with one row: entry 3, `now`, no operand, one word given.
 fn :: one entry => Entries
@@ -56,13 +60,13 @@ fn :: one entry => Entries
 
 fn :: body of WasmFn => [Int]
       body of w =  w ->
-        | WasmFn _ bs => bs
+        | WasmFn _ _ bs => bs
         | WasmFault _ => []
 
 fn :: fault of WasmFn => String
       fault of w =  w ->
         | WasmFault s => s
-        | WasmFn _ _ => ""
+        | WasmFn _ _ _ => ""
 
 fn :: coded WasmNames Int Int [LStmt] => [Int]
       coded wn params slots ss =  body of (function code wn (one entry) (LFn (fn named 7) params slots MapEmpty MapEmpty ss Nothing [] []))
@@ -81,7 +85,7 @@ fn :: code checked => Int
         e1 = assert true (sum == [1, 1, 0x7E, 0x20, 0, 0x20, 1, 0x7C, 0x21, 2, 0x20, 2, 0x20, 0, 0x7C, 0x21, 2, 0x20, 2, 0x20, 1, 0x7C, 0x21, 2, 0x20, 2, 0x0F, 0x00, 0x0B]) "the slots after the parameters are locals, an operation and a return"
         before = coded (no names) 1 2 [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) (0 - 8))), Return (FromSlot 1)]
         e2 = assert true (before == [0, 0x20, 0, 0x42, 0x78, 0x7C, 0xA7, 0x29, 3, 0, 0x21, 0, 0x20, 0, 0x0F, 0x00, 0x0B]) "a word 8 bytes before its address: the address made first; what is read takes the local of the address, read there for the last time"
-        known = WasmNames (text map put MapEmpty (symbol of link (fn named 5)) 4) MapEmpty MapEmpty MapEmpty 0 0 0
+        known = (no names) with wn_fns = text map put MapEmpty (symbol of link (fn named 5)) 4
         last = coded known 1 1 [TailTo (fn named 5) [Imm 1]]
         e3 = assert true (last == [0, 0x42, 1, 0x12, 4, 0x00, 0x0B]) "a call in the last place is return_call"
         loop = coded (no names) 0 0 [Block (LLabel 0) [Repeat (LLabel 1) [Leave (LLabel 0)]], Return (Imm 0)]
@@ -92,7 +96,11 @@ fn :: code checked => Int
         e6 = assert true (str contains (fault of lost) (symbol of link (fn named 6))) "a call of a function the module does not have is said with its symbol"
         framed = coded (no names) 1 2 [Set 1 (FrameBlock 3), Return (FromSlot 0)]
         e7 = assert true (framed == [1, 1, 0x7E, 0x23, 0, 0x41, 0x60, 0x6A, 0x24, 0, 0x23, 0, 0xAD, 0x21, 1, 0x23, 0, 0x41, 0x20, 0x6A, 0x24, 0, 0x20, 0, 0x0F, 0x00, 0x0B]) "a block of three words takes 32 bytes of the stack in memory and gives them back before the return"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7
+        untyped = function code ((no names) with wn_types = MapEmpty) (one entry) (LFn (fn named 7) 2 2 MapEmpty MapEmpty [Return (Imm 0)] Nothing [] [])
+        e8 = assert true (str contains (fault of untyped) "the type of functions of 2 words") "a function whose type the module does not have is said"
+        within = coded (no names) 1 1 [Block (LLabel 0) [If (Cond IsEq (FromSlot 0) (Imm 0)) [Leave (LLabel 0)] [If (Cond IsEq (FromSlot 0) (Imm 1)) [Return (Imm 5)] []], Return (Imm 6)], Return (Imm 7)]
+        e9 = assert true (within == [0, 0x02, 0x40, 0x20, 0, 0x42, 0, 0x51, 0x04, 0x40, 0x0C, 1, 0x05, 0x20, 0, 0x42, 1, 0x51, 0x04, 0x40, 0x42, 5, 0x0F, 0x05, 0x0B, 0x0B, 0x42, 6, 0x0F, 0x0B, 0x42, 7, 0x0F, 0x00, 0x0B]) "blocks one in another are written in order, each closed after what it holds"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
 
 -- ── A runtime written by hand ──
 
@@ -183,7 +191,10 @@ fn :: module checked => Int
         filled, lost = data bytes [LinkData "t" [WordAt "f" 0, WordAt "d" 8, WordIs 7, WordAt "gone" 0] ""] 16 placed [] []
         e12 = assert true ((list take filled 24) == ((little bytes 5 8) :: (little bytes 1032 8) :: (little bytes 7 8)) and lost == ["the data names gone, which the module does not have"]) "a word of the data holds the place of a function or the address of a datum, and one of a name the module does not have is said, with no word made for it (word resolved)"
         e13 = assert true ((data end [LinkData "a" [WordIs 1] "abc", LinkData "b" [WordIs 2] ""] 16) == 40 and (list len (first of pair (data bytes [LinkData "a" [WordIs 1] "abc", LinkData "b" [WordIs 2] ""] 16 placed [] []))) == 24) "a run of data ends where its bytes do (data end)"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
+        wide = LFn (fn named 2) 5 6 MapEmpty MapEmpty [CallPtr (FromSlot 0) [FromSlot 1, FromSlot 2] (Some 5), Return (FromSlot 5)] Nothing [] []
+        typed = module sections (module bytes (module of program (hand runtime True) (one entry) (Words [prog, wide, (wide with lfn_name = fn named 3)] []) (fn named 1)))
+        e14 = assert true ((vector count (section held typed 1)) == 4 and (section items (section held typed 3)) == [5, 0, 1, 2, 2, 1]) "a type for no word, one for five and one for two, none for the numbers between, and each function names its own"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14
 
 -- A function of slot 0 an address and four slots of lanes: 1 and 2 of four lanes of u32, 3 of
 -- sixteen of u8, 4 of four of u8.

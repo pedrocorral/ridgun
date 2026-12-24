@@ -144,10 +144,30 @@ fn :: ordered union (K K => Bool) (V V => V) (KeyMap K V) (KeyMap K V) => KeyMap
           | Nothing => v
         key map between k here (ordered union before both l under) (ordered union before both r over)
 
+-- `less` is the first map without the keys of the second: of a key both have stays what `left` leaves of
+-- the first value, if anything. The first is parted at the top of the second, and each side is taken with
+-- its own; a side with nothing to take from, or nothing to take, is given as it is. So it costs what
+-- `union` does, whichever is the small one.
+fn :: ordered less (K K => Bool) (V V => Maybe V) (KeyMap K V) (KeyMap K V) => KeyMap K V
+      ordered less _ _ MapEmpty _ =  MapEmpty
+      ordered less _ _ a MapEmpty =  a
+      ordered less before left a (MapNode _ k w l r) =
+        under, mine, over = ordered split before a k
+        low = ordered less before left under l
+        high = ordered less before left over r
+        (mine) ->
+          | Some v => (left v w) ->
+            | Some kept => key map between k kept low high
+            | Nothing => key map sides low high
+          | Nothing => key map sides low high
+
 -- ── A table by number ───────────────────────────────────────────────
 
 fn :: key map union (KeyMap Int V) (KeyMap Int V) (V V => V) => KeyMap Int V
       key map union a b both =  ordered union (number before) both a b
+
+fn :: key map less (KeyMap Int V) (KeyMap Int V) (V V => Maybe V) => KeyMap Int V
+      key map less a b left =  ordered less (number before) left a b
 
 fn :: key map find (KeyMap Int V) Int => Maybe V
       key map find m k =  ordered find (number before) m k
@@ -287,13 +307,13 @@ fn :: key map between K V (KeyMap K V) (KeyMap K V) => KeyMap K V
         | (d, _, MapNode _ rk rv rl rr) and d < (-1) => key map level rk rv (key map between k v l rl) rr
         | otherwise => key map node k v l r
 
--- The two sides of a node taken out, as one tree: the first pair of the right side is the node over
--- the left side and the rest of the right one.
+-- Two sides of any heights, every key of the first under those of the second, as one tree: the first
+-- pair of the right side is the node between the left side and the rest of the right one.
 fn :: key map sides (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map sides l MapEmpty =  l
       key map sides l (MapNode _ k v rl rr) =
         nk, nv, rest = key map least k v rl rr
-        key map level nk nv l rest
+        key map between nk nv l rest
 
 -- The first pair of a node, and the node without it.
 fn :: key map least K V (KeyMap K V) (KeyMap K V) => K V (KeyMap K V)

@@ -336,8 +336,7 @@ done:
 ; the object is freed. Gives 0.
 ; The path for a value that keeps another holder makes no call, so it saves no
 ; register; the last holder goes to rg_drop_last by a jump. (With the two in
-; one function every drop paid the registers of the freeing path: 21% of the
-; instructions of a check of a test of Vonkeep were this function.)
+; one function every drop would pay the registers of the freeing path.)
 define i64 @rg_drop(i64 %v) {
 entry:
   %h = call i1 @rg_is_heap(i64 %v)
@@ -794,16 +793,23 @@ define internal i64 @rg_order_1to3(i64 %a, i64 %n) alwaysinline {
 
 ; The order of the n bytes at a and the n at b: -1, 0 or 1. Eight bytes at a time, from any address;
 ; the last eight end at the last byte, and may begin in bytes already found equal. No byte outside
-; the n is read.
+; the n is read. The first eight are asked before the loop: most texts differ there, or have no more,
+; and the way into a loop is not free (its first instruction starts a line of the code).
 define i64 @rg_bytes_order(i64 %a, i64 %b, i64 %n) {
 entry:
   %long = icmp uge i64 %n, 8
   br i1 %long, label %words, label %short
 words:
+  %ha = call i64 @rg_first8(i64 %a)
+  %hb = call i64 @rg_first8(i64 %b)
+  %hsame = icmp eq i64 %ha, %hb
+  br i1 %hsame, label %rest, label %differ
+rest:
   %last = sub i64 %n, 8
-  br label %loop
+  %none8 = icmp eq i64 %last, 0
+  br i1 %none8, label %equal, label %loop
 loop:
-  %i = phi i64 [ 0, %words ], [ %i1, %next ]
+  %i = phi i64 [ 8, %rest ], [ %i1, %next ]
   %in = icmp ult i64 %i, %last
   %at = select i1 %in, i64 %i, i64 %last
   %pa = add i64 %a, %at
@@ -832,8 +838,8 @@ some:
   %fsame = icmp eq i64 %fa, %fb
   br i1 %fsame, label %equal, label %differ
 differ:
-  %x = phi i64 [ %wa, %loop ], [ %ma, %mid ], [ %fa, %some ]
-  %y = phi i64 [ %wb, %loop ], [ %mb, %mid ], [ %fb, %some ]
+  %x = phi i64 [ %ha, %words ], [ %wa, %loop ], [ %ma, %mid ], [ %fa, %some ]
+  %y = phi i64 [ %hb, %words ], [ %wb, %loop ], [ %mb, %mid ], [ %fb, %some ]
   %less = icmp ult i64 %x, %y
   %r = select i1 %less, i64 -1, i64 1
   ret i64 %r

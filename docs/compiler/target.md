@@ -32,7 +32,7 @@ The one description of each target (ADR-0032 rule 4): its name, its LLVM triple 
 | `linux x86` | 144 | Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. |
 | `x86 rows in flight` | 152 | The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the processor when as many are under way as the cycles an instruction of groups takes (4 at most) times how many it runs at once (2). AES-256 in counter mode, rows in flight 1, 2, 4 and 8, three runs each: 4 096 bytes 2 039-2 124, 1 747-1 906, 1 381-1 395 and 1 271-1 306 ns (OpenSSL 383); 65 536 bytes 33 282-34 088, 28 548-29 093, 21 700-22 326 and 20 184-21 107 ns (OpenSSL 5 911). |
 | `linux x86 encoder` | 156 | Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4). |
-| `wasm wasi` | 161 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
+| `wasi wasm` | 161 | WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused (point 7, AC5); what else it lacks stops the program when it is called, in the runtime. |
 | type `TargetName` | 167 | A target as the command line names it: the name it is shown by, its other names, and its row, or none for a target not completed yet. One table for the rows and the refusals. |
 | `names table` | 169 | The table of the names of targets. |
 | `named by` | 173 | The targets a name stands for: one, or none. |

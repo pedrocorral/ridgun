@@ -15,6 +15,7 @@ module :: lir
 import common.id
 import common.span
 import common.map
+import common.names
 import common.diag
 import common.compose
 import common.builtins
@@ -216,7 +217,7 @@ fn :: mname code MName => String
         | BoundedOf g => "b" + (mname code g)
         | CheckedOf g => "y" + (mname code g)
         | ApartOf g => "a" + (mname code g)
-        | LentOf g js => "n" + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
+        | LentOf g js n => "n{n}." + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
         | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{fixed code (second of pair kp)}")) "_") + "." + (mname code g)
         | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 
@@ -347,7 +348,7 @@ fn :: result slots (Maybe Int) => [Int]
 
 -- ── The printer ──
 fn :: printed l (Sym => String) (Int => String) LFn => String
-      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}) = {stmts text name entry (lfn_body f)}"
+      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}) = " + (text of tree (lfn_body f) (ss => stmts written name entry ss))
 
 fn :: ptrs text (KeyMap Int Bool) => String
       ptrs text ks =
@@ -430,28 +431,29 @@ fn :: link text (Sym => String) LinkName => String
         | PoolLink k => "pool{k}"
         | Unlaid w => "unlaid {w}"
 
-fn :: stmts text (Sym => String) (Int => String) [LStmt] => String
-      stmts text name entry ss =  str join (ss map (s => stmt text name entry s)) "; "
+-- What a list of statements is written as, with the lists inside it in their places (`text of tree`).
+fn :: stmts written (Sym => String) (Int => String) [LStmt] => [TextPart [LStmt]]
+      stmts written name entry ss =  spelt between "; " (ss map (s => stmt written name entry s))
 
-fn :: stmt text (Sym => String) (Int => String) LStmt => String
-      stmt text name entry s =  s ->
-        | Set k e => "s{k} = {expr text name e}"
-        | Store a v => "{addr text name a} := {operand text name v}"
-        | StoreElem el a i v r => "{elem addr text name a i} := {elem text el} {operand text name v}{reach text r}"
-        | StoreLanes a v => "{addr text name a} := lanes {operand text name v}"
-        | CallRt e xs r => "{result text r}rt {entry e} [{operands text name xs}]"
-        | CallFn l xs r => "{result text r}call {link text name l} [{operands text name xs}]"
-        | CallPtr g xs r => "{result text r}call at {operand text name g} [{operands text name xs}]"
-        | Block l ss => "block {label word l} ({stmts text name entry ss})"
-        | Repeat l ss => "repeat {label word l} ({stmts text name entry ss})"
-        | If c yes no => "if {cond text name c} ({stmts text name entry yes}) else ({stmts text name entry no})"
-        | Leave l => "leave {label word l}"
-        | Again l => "again {label word l}"
-        | Return v => "return {operand text name v}"
-        | TailTo l xs => "tail {link text name l} [{operands text name xs}]"
-        | TailPtr g xs => "tail ptr {operand text name g} [{operands text name xs}]"
-        | Trap k => "trap {k}"
-        | Fault t => "fault ({t})"
+fn :: stmt written (Sym => String) (Int => String) LStmt => [TextPart [LStmt]]
+      stmt written name entry s =  s ->
+        | Block l ss => [Spelt "block {label word l} (", Inside ss, Spelt ")"]
+        | Repeat l ss => [Spelt "repeat {label word l} (", Inside ss, Spelt ")"]
+        | If c yes no => [Spelt "if {cond text name c} (", Inside yes, Spelt ") else (", Inside no, Spelt ")"]
+        | Set k e => [Spelt "s{k} = {expr text name e}"]
+        | Store a v => [Spelt "{addr text name a} := {operand text name v}"]
+        | StoreElem el a i v r => [Spelt "{elem addr text name a i} := {elem text el} {operand text name v}{reach text r}"]
+        | StoreLanes a v => [Spelt "{addr text name a} := lanes {operand text name v}"]
+        | CallRt e xs r => [Spelt "{result text r}rt {entry e} [{operands text name xs}]"]
+        | CallFn l xs r => [Spelt "{result text r}call {link text name l} [{operands text name xs}]"]
+        | CallPtr g xs r => [Spelt "{result text r}call at {operand text name g} [{operands text name xs}]"]
+        | Leave l => [Spelt "leave {label word l}"]
+        | Again l => [Spelt "again {label word l}"]
+        | Return v => [Spelt "return {operand text name v}"]
+        | TailTo l xs => [Spelt "tail {link text name l} [{operands text name xs}]"]
+        | TailPtr g xs => [Spelt "tail ptr {operand text name g} [{operands text name xs}]"]
+        | Trap k => [Spelt "trap {k}"]
+        | Fault t => [Spelt "fault ({t})"]
 
 fn :: result text (Maybe Int) => String
       result text (Some k) =  "s{k} = "
@@ -592,7 +594,12 @@ fn :: pool text (Sym => String) PoolItem => String
 type LSeen = ls_path: SetPath, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [SetPath], ls_labels: KeyMap Int Bool, ls_unset: KeyMap Int Bool, ls_before: KeyMap Int (KeyMap Int Bool), ls_count: Int
 
 -- A path of a function: the slots set on it, the same in the order it set them, the last first, and how many.
-type SetPath = sph_set: KeyMap Int Bool, sph_trail: [Int], sph_count: Int
+type SetPath = sph_set: KeyMap Int Bool, sph_trail: SetTrail, sph_count: Int
+
+-- The slots a path set, the last first, as a chain: the paths that part at a statement go on from one
+-- trail, so what a path holds is shared, and a list shared is copied when it grows; a chain shares what
+-- is before and grows in one step.
+type SetTrail = TrailStart | TrailOn Int SetTrail
 
 -- What is around a statement: its function, the operands of each entry of the runtime, and the labels of
 -- the `Block`s and of the `Repeat`s it is in.
@@ -609,7 +616,7 @@ fn :: params set LFn => KeyMap Int Bool
 
 -- A walk that starts with the slots of `start` set.
 fn :: seen from (KeyMap Int Bool) => LSeen
-      seen from start =  LSeen (SetPath start [] 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0
+      seen from start =  LSeen (SetPath start TrailStart 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0
 
 -- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
 -- its function comes from; a function named as data of the pool is itself the fault.
@@ -647,8 +654,10 @@ fn :: stmt walked LScope LSeen LStmt => LSeen
         | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = key map put (lc_repeats sc) l True) (label bound st l) ss
         | If c yes no =>
           read = operands read sc st (cond reads c)
+          before = way of read
           first = stmts seen sc read yes
-          arms met read first (stmts seen sc (first with ls_path = ls_path read, ls_ends = ls_ends read) no)
+          one = way of first
+          arms met before one (stmts seen sc (first with ls_path = way_path before, ls_ends = way_ends before) no)
         | Leave (LLabel l) => path ended (leave noted sc st l)
         | Again (LLabel l) => path ended (named in st (lc_repeats sc) l "again")
         | Return v => path ended (return checked sc (operands read sc st [v]) v)
@@ -659,9 +668,10 @@ fn :: stmt walked LScope LSeen LStmt => LSeen
 
 fn :: block seen LScope LSeen Int [LStmt] => LSeen
       block seen sc st l ss =
+        before = way of st
         inside = stmts seen (sc with lc_blocks = key map put (lc_blocks sc) l True) (st with ls_leaves = key map put (ls_leaves st) l []) ss
         outs = (key map group (ls_leaves inside) l) :: (falls out inside)
-        inside with ls_path = paths met (ls_path st) outs, ls_ends = (list len outs == 0)
+        inside with ls_path = paths met (way_path before) outs, ls_ends = (list len outs == 0)
 
 -- A path that reaches the end of a block goes on after it.
 fn :: falls out LSeen => [SetPath]
@@ -690,11 +700,19 @@ fn :: label bound LSeen Int => LSeen
 
 -- What goes on after an `If`: the slots both arms set; an arm that ended adds nothing. The second arm
 -- started from what the first found, so it holds the faults and the ways out of both.
-fn :: arms met LSeen LSeen LSeen => LSeen
-      arms met read a b =
-        | ls_ends a => b
-        | ls_ends b => b with ls_path = ls_path a, ls_ends = False
-        | otherwise => b with ls_path = paths met (ls_path read) [ls_path a, ls_path b]
+fn :: arms met WayOn WayOn LSeen => LSeen
+      arms met before a b =
+        | way_ends a => b
+        | ls_ends b => b with ls_path = way_path a, ls_ends = False
+        | otherwise => b with ls_path = paths met (way_path before) [way_path a, ls_path b]
+
+-- The path a walk is on, and whether it ended: all that is asked of the walk before a statement that holds
+-- others once they are walked. It is taken out before, and the walk goes on whole with nobody else
+-- on it: its lists and maps grow in place, where a walk kept for after would have each copied inside.
+type WayOn = way_path: SetPath, way_ends: Bool
+
+fn :: way of LSeen => WayOn
+      way of st =  WayOn (ls_path st) (ls_ends st)
 
 -- The path that goes on where paths meet that parted at `base`: base with the slots every one of them
 -- set since. They are looked for among those of the path that set the fewest.
@@ -711,12 +729,19 @@ fn :: shorter path (Maybe SetPath) SetPath => Maybe SetPath
 
 -- The slots path p set after `base`, a path it goes on from.
 fn :: set since SetPath SetPath => [Int]
-      set since p base =  list take (sph_trail p) ((sph_count p) - (sph_count base))
+      set since p base =  trail newest (sph_trail p) ((sph_count p) - (sph_count base)) []
+
+-- The n slots a trail set last, the first of them set first.
+fn :: trail newest SetTrail Int [Int] => [Int]
+      trail newest tr n acc =  tr ->
+        | TrailOn k before and n > 0 => trail newest before (n - 1) ([k] :: acc)
+        | TrailOn _ _ => acc
+        | TrailStart => acc
 
 fn :: path setting SetPath Int => SetPath
       path setting p k =
         | key map has (sph_set p) k => p
-        | otherwise => SetPath (key map put (sph_set p) k True) ([k] :: (sph_trail p)) ((sph_count p) + 1)
+        | otherwise => SetPath (key map put (sph_set p) k True) (TrailOn k (sph_trail p)) ((sph_count p) + 1)
 
 -- The slots of one set put into another.
 fn :: added onto (KeyMap Int Bool) (KeyMap Int Bool) => KeyMap Int Bool
@@ -896,29 +921,6 @@ fn :: operand renamed LOperand (Int => Int) => LOperand
 fn :: result renamed (Maybe Int) (Int => Int) => Maybe Int
       result renamed (Some k) to =  Some (to k)
       result renamed Nothing _ =  Nothing
-
--- Whether a path may reach the end of statements: their last one gives the way on.
-fn :: path goes on [LStmt] => Bool
-      path goes on ss =  (list at ss (list len ss - 1)) ->
-        | Nothing => True
-        | Some s => s ->
-          | Leave _ => False
-          | Again _ => False
-          | Return _ => False
-          | TailTo _ _ => False
-          | TailPtr _ _ => False
-          | Trap _ => False
-          | Fault _ => False
-          | If _ yes no => path goes on yes or path goes on no
-          | Block _ _ => True
-          | Repeat _ _ => True
-          | Set _ _ => True
-          | Store _ _ => True
-          | StoreElem _ _ _ _ _ => True
-          | StoreLanes _ _ => True
-          | CallRt _ _ _ => True
-          | CallFn _ _ _ => True
-          | CallPtr _ _ _ => True
 
 -- Whether statements hold a loop over the elements of tensors.
 fn :: holds loop [LStmt] => Bool

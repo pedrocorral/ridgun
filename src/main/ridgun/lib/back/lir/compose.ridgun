@@ -147,7 +147,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | BoundedOf g => BoundedOf (mname renamed r keys g)
         | CheckedOf g => CheckedOf (mname renamed r keys g)
         | ApartOf g => ApartOf (mname renamed r keys g)
-        | LentOf g js => LentOf (mname renamed r keys g) js
+        | LentOf g js n => LentOf (mname renamed r keys g) js n
 
 -- A form points at the entry of the text of its name, a block of a constructor at that of its form, a
 -- block of a function at the function.

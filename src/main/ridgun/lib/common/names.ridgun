@@ -104,6 +104,19 @@ fn :: split at place String (Maybe Int) => Maybe (String, String)
       split at place s (Some i) =  Some (str slice s 0 i, str slice s (i + 1) (str len s))
       split at place _ Nothing =  Nothing
 
+-- The folder a path writes; none for a file of the working folder, "" for one of the root of the disk.
+fn :: path folder of String => Maybe String
+      path folder of p =  (split at last 47 p) ->
+        | Some (folder, _) => Some folder
+        | Nothing => Nothing
+
+-- The folder a file is in, from which what it names is looked for (the imports of a module, ADR-0030
+-- point 6; where a link leads): the one its path writes, else the working folder.
+fn :: file folder String => String
+      file folder p =  (path folder of p) ->
+        | Some folder => folder
+        | Nothing => "."
+
 -- The parts of a text between its bytes of code c, the empty ones too.
 fn :: text parts Int String => [String]
       text parts c s =  parts from c s (str len s) 0 0 []
@@ -129,6 +142,31 @@ fn :: byte in hex Int => String
 
 fn :: hex digit text Int => String
       hex digit text d =  str slice "0123456789abcdef" d (d + 1)
+
+-- What a form of a tree is written as: a text, or a form inside it, in the place its own text stands.
+type TextPart N = Spelt String | Inside N
+
+-- The text of a tree, by what each form is written as: gathered by the walk (`gathered`), so each text is
+-- taken once. A form that made its whole text of those of the forms inside would copy each once for
+-- every form around it.
+fn :: text of tree N (N => [TextPart N]) => String
+      text of tree n written =  str join (gathered [Inside n] (p => spelt inside p written) (p => spelt here p)) ""
+
+fn :: spelt inside (TextPart N) (N => [TextPart N]) => [TextPart N]
+      spelt inside (Inside n) written =  written n
+      spelt inside (Spelt _) _ =  []
+
+fn :: spelt here (TextPart N) => [String]
+      spelt here (Spelt s) =  [s]
+      spelt here (Inside _) =  []
+
+-- What some forms are written as, one after the other with a text between two.
+fn :: spelt between String [[TextPart N]] => [TextPart N]
+      spelt between sep xss =  (with places xss) fold (acc ix => acc :: (spelt next sep (place index ix) (place item ix))) []
+
+fn :: spelt next String Int [TextPart N] => [TextPart N]
+      spelt next _ 0 xs =  xs
+      spelt next sep _ xs =  [Spelt sep] :: xs
 
 fn :: join str tree [String] => String
       join str tree []       =  ""

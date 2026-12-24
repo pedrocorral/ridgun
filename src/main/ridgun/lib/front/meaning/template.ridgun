@@ -447,13 +447,8 @@ fn :: path end Templates Int [Slot] => Maybe Int
         | Some child => path end t child ss
         | Nothing => Nothing
 
--- Every reading from the first item, in the order the walk finds them: along a word before along
--- a hole.
-fn :: readings Trie [Item] => [Reading]
-      readings _ [] =  []
-      readings t (it:rest) =  readings from t it rest
-
--- Every reading from a first item given apart from the items after it: a value read before a name
+-- Every reading from a first item, given apart from the items after it, in the order the walk finds them,
+-- along a word before along a hole: a value read before a name
 -- is put in front of the rest with no copy of the rest. Nothing ends at the root. A name in
 -- parentheses first is read by its words, or, when they read no name, as the value in parentheses.
 fn :: readings from Trie Item [Item] => [Reading]

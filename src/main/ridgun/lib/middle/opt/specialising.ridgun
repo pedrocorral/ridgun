@@ -82,9 +82,12 @@ fn :: asks of sent (Int, Maybe (MFn, Sent)) => [CopyAsk]
 fn :: applied slots MProgram (KeyMap Int Int) => Slots
       applied slots p parts =
         uses = (int range 0 (mp_count p) []) fold (acc k => key map put acc k (param uses of p k)) MapEmpty
-        first = Slots ((key map pairs uses) fold (acc ku => key map put acc (uses key ku) ((uses row ku) map (us => first slot us))) MapEmpty)
-        start = (int range 0 (mp_count p) []) fold (acc k => (fed slots p parts k) fold (s mj => slot closed p s mj) acc) first
-        slots held p uses start
+        fed = (int range 0 (mp_count p) []) fold (acc k => (fed slots p parts k) fold (m nj => slot fed p m nj) acc) MapEmpty
+        slots held p uses (Slots ((key map pairs uses) fold (acc ku => key map put acc (uses key ku) (first slots (key map table fed (uses key ku)) (uses row ku))) MapEmpty))
+
+-- The slots of a function to start from: those not fed a value made again (`fed slots`).
+fn :: first slots (KeyMap Int Bool) [[ParamUse]] => [Bool]
+      first slots fed uses =  (with places uses) map (ju => first slot (place item ju) and not (key map has fed (place index ju)))
 
 fn :: uses key (Int, [[ParamUse]]) => Int
       uses key (k, _) =  k
@@ -172,13 +175,13 @@ fn :: row walked (KeyMap Int Int) (KeyMap Int Bool) (KeyMap Int [Bool]) (Int, [B
 fn :: fed slots MProgram (KeyMap Int Int) Int => [(MName, Int)]
       fed slots p parts k =  (fn at p k) ->
         | Some f =>
-          own = (mfn_params f) map (pt => place of held pt)
+          own = places added places none ((mfn_params f) map (pt => place of held pt))
           ((m sites (mfn_body f) (x => form uses x)) filter (au => fed from outside p parts k own au)) fold (acc au => acc :: (handed slot au)) []
         | Nothing => []
 
-fn :: fed from outside MProgram (KeyMap Int Int) Int [MPlace] (MPlace, ParamUse) => Bool
+fn :: fed from outside MProgram (KeyMap Int Int) Int Places (MPlace, ParamUse) => Bool
       fed from outside p parts k own (q, u) =  u ->
-        | HandedTo m _ => one part p parts k m and not (list any own (x => x == q))
+        | HandedTo m _ => one part p parts k m and not (places has own q)
         | AppliedHere => False
         | ReadElse => False
 
@@ -194,16 +197,11 @@ fn :: handed slot (MPlace, ParamUse) => [(MName, Int)]
       handed slot (_, HandedTo m j) =  [(m, j)]
       handed slot _ =  []
 
-fn :: slot closed MProgram Slots (MName, Int) => Slots
-      slot closed p (Slots t) (m, j) =  (number of p m) ->
-        | Some k => Slots (key map put t k (row cleared at (key map group t k) j 0))
-        | Nothing => Slots t
-
-fn :: row cleared at [Bool] Int Int => [Bool]
-      row cleared at [] _ _ =  []
-      row cleared at (b:bs) j i =
-        | i == j => [False] :: bs
-        | otherwise => [b] :: (row cleared at bs j (i + 1))
+-- The slots fed so, by the number of their function and their place in its row.
+fn :: slot fed MProgram (KeyMap Int (KeyMap Int Bool)) (MName, Int) => KeyMap Int (KeyMap Int Bool)
+      slot fed p fed (m, j) =  (number of p m) ->
+        | Some k => key map grown fed k (key map put MapEmpty j True) (js => key map put js j True)
+        | Nothing => fed
 
 fn :: slot open Slots Int Int => Bool
       slot open (Slots t) k j =  list holds at (key map group t k) j (b => b)

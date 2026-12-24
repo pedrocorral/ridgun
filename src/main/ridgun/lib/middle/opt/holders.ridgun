@@ -4,10 +4,9 @@
 -- what the build knew (law V). A variable has one holder on a path when it was made there (a value
 -- built, a function value, a block reused, a tensor made, the result of a function whose results
 -- are new) or is a parameter every call gives a value of one holder, and no holder was added to it
--- since. Two tables say the rest, each a fixed point over the components of the graph of calls that
--- only loses rows (01 A4): the functions whose results are new, callees first; the parameters
--- every call gives a value of one holder, callers first. A function reached as a value, a root and
--- a lambda have no such parameter.
+-- since. The parameters of the functions and their results are the nodes of one graph: what a node is given
+-- rests on others, and one given a value of more holders takes with it all that rest on it. A
+-- function reached as a value, a root and a lambda have no such parameter.
 -- @implements FR-COMP-002
 -- @implements FR-COMP-047
 -- ============================================================
@@ -16,122 +15,114 @@ module :: holders
 
 import common.id
 import common.map
-import common.graph
 import common.compose
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.counts
 
--- The two tables, by the number of each function: the functions whose results are new, each in the
--- table, and for each parameter whether every call gives it a value of one holder.
-type SoleEnv = se_program: MProgram, se_modes: Modes, se_fresh: KeyMap Int Bool, se_sole: KeyMap Int [Bool]
+-- Why a variable has one holder: its value was made in the body, or whoever gave it says so, by its node of
+-- the program: a parameter of the function, or the result of a function it calls.
+type OneHolder = MadeHere | FromParam Int | FromResult Int
 
--- What one walk of a function finds: the body with each block reuse and each unpacking of a value
--- of one holder marked `Sole`, whether every path gives a new value, and for each call of a function
--- of the program, each parameter that keeps its value with whether that value has one holder.
-type SoleSeen = ss_body: MBody, ss_fresh: Bool, ss_calls: [(MName, Int, Bool)]
+-- The nodes of the program: for each function, by its number, the node of its first parameter; the node of
+-- the result of function 0, the others after it; and the nodes given a value that may have more holders.
+type SoleEnv = se_program: MProgram, se_modes: Modes, se_firsts: KeyMap Int Int, se_results: Int, se_lost: KeyMap Int Bool
 
+-- What one walk of a function finds: the body with each block reuse and each unpacking of a value of one
+-- holder marked `Sole`, and what it gives to each node, its own result and the parameters it calls that
+-- keep their value: why that value has one holder, or none when it may have more.
+type SoleSeen = ss_body: MBody, ss_given: [(Int, Maybe OneHolder)]
+
+-- Every value taken to have one holder where it could, each function is walked once and says what it gives
+-- to each node and what that rests on. A node given a value of more holders is lost, and so is each
+-- node whose value rests on a lost one: what the lost ones reach along those edges, each followed
+-- once. (A table cleared one parameter at a time until a round clears none takes a round, and a
+-- walk of the functions, for each step of a chain of parameters given in the place of one another.)
 fn :: known owners MProgram Modes => MProgram
-      known owners p ms =  (call parts p) ->
-        | Some comps =>
-          begin = SoleEnv p ms (all fresh p) (all sole p ms)
-          freshtable = settle over comps (se_fresh begin) with (k t => fresh table of (begin with se_fresh = t) k) by (t part => fresh count t part)
-          env = settle over (list reverse comps) (begin with se_fresh = freshtable) with (k e => sole table of e k) by (e part => sole count e part)
-          program again p ((fns of p) map (f => (unasked env f)))
-        | Nothing => p
+      known owners p ms =
+        begun = first nodes p
+        env = SoleEnv p ms ((st_fns begun) fold (acc fnn => key map put acc (fnn_number fnn) (fnn_first fnn)) MapEmpty) (st_next begun) MapEmpty
+        byvalue = reached as values p
+        given = (st_fns begun) fold (acc fnn => values given env byvalue acc fnn) (flow begun 0)
+        known = env with se_lost = nodes met given MapEmpty
+        program again p ((st_fns begun) map (fnn => (fnn_code fnn) with mfn_body = ss_body (sole walked known fnn)))
 
-fn :: all fresh MProgram => KeyMap Int Bool
-      all fresh p =  (int range 0 (mp_count p) []) fold (acc k => key map put acc k True) MapEmpty
+-- The parameters of a function reached as a value are given values nobody here knows.
+fn :: values given SoleEnv (KeyMap Int [MName]) ModeFlow FnNodes => ModeFlow
+      values given env byvalue fl fnn =
+        own = (name key has byvalue (mfn_name (fnn_code fnn))) ->
+          | True => int range (fnn_first fnn) ((fnn_first fnn) + (list len (mfn_params (fnn_code fnn)))) []
+          | False => []
+        (ss_given (sole walked env fnn)) fold (acc nw => node given acc nw) (own fold (acc n => seed added acc n) fl)
 
--- Every owned parameter, but those of a function reached as a value, a root or a lambda.
-fn :: all sole MProgram Modes => KeyMap Int [Bool]
-      all sole p (Modes ms) =
-        byvalue = (fns of p) fold (acc f => (valued names (mfn_body f)) fold (s m => name key added s m) acc) ((mp_roots p) fold (s m => name key added s m) MapEmpty)
-        (int range 0 (mp_count p) []) fold (acc k => key map put acc k (sole row p byvalue (key map group ms k) k)) MapEmpty
+fn :: node given ModeFlow (Int, Maybe OneHolder) => ModeFlow
+      node given fl (n, why) =  why ->
+        | Nothing => seed added fl n
+        | Some MadeHere => fl
+        | Some (FromParam i) => edge added fl i n
+        | Some (FromResult i) => edge added fl i n
 
-fn :: sole row MProgram (KeyMap Int [MName]) [Bool] Int => [Bool]
-      sole row p byvalue modesrow k =  (fn at p k) ->
-        | Some f and name key has byvalue (mfn_name f) => modesrow map (o => False)
-        | Some _ => modesrow
-        | Nothing => modesrow
-
-fn :: fresh count (KeyMap Int Bool) [Int] => Int
-      fresh count t part =  list len (part filter (k => key map has t k))
-
-fn :: sole count SoleEnv [Int] => Int
-      sole count env part =  part fold (acc k => acc + (list len ((key map group (se_sole env) k) filter (o => o)))) 0
-
--- A function whose paths do not all give a new value leaves the table of new results. A new value
--- is one made in the body with one holder (16 R13): the walk starts with no parameter of one holder,
--- so a function that gives back what it was given gives no new value.
-fn :: fresh table of SoleEnv Int => KeyMap Int Bool
-      fresh table of env k =  (fn at (se_program env) k) ->
-        | Some f and not (ss_fresh (sole walked (env with se_sole = MapEmpty) k f)) => key map without (se_fresh env) k
-        | Some _ => se_fresh env
-        | Nothing => se_fresh env
-
--- A call that gives a parameter a value of more than one holder takes it from the table.
-fn :: sole table of SoleEnv Int => SoleEnv
-      sole table of env k =  (fn at (se_program env) k) ->
-        | Some f => env with se_sole = (ss_calls (sole walked env k f)) fold (acc c => sole lost acc (se_program env) c) (se_sole env)
-        | Nothing => env
-
-fn :: sole lost (KeyMap Int [Bool]) MProgram (MName, Int, Bool) => KeyMap Int [Bool]
-      sole lost t p (m, j, ok) =
-        | ok => t
-        | otherwise => (number of p m) ->
-          | Some g => key map put t g (row cleared (key map group t g) j 0)
-          | Nothing => t
-
-fn :: row cleared [Bool] Int Int => [Bool]
-      row cleared [] _ _ =  []
-      row cleared (b:bs) j i =
-        | i == j => [False] :: bs
-        | otherwise => [b] :: (row cleared bs j (i + 1))
-
--- The function with every reuse and unpacking of a value of one holder marked `Sole`.
-fn :: unasked SoleEnv MFn => MFn
-      unasked env f =  (number of (se_program env) (mfn_name f)) ->
-        | Some k => f with mfn_body = ss_body (sole walked env k f)
-        | Nothing => f
-
-fn :: sole walked SoleEnv Int MFn => SoleSeen
-      sole walked env k f =
+fn :: sole walked SoleEnv FnNodes => SoleSeen
+      sole walked env fnn =
+        f = fnn_code fnn
         vf = var facts f
         modesrow = fn modes (se_program env) (se_modes env) (mfn_name f)
-        solerow = key map group (se_sole env) k
-        begin = (with places (mfn_params f)) fold (acc ip => sole param vf modesrow solerow acc (place item ip) (place index ip)) (places none)
-        sole walk env begin (mfn_body f)
+        begin = (with places (mfn_params f)) fold (acc ip => sole param env vf modesrow (fnn_first fnn) acc ip) MapEmpty
+        sole walk env ((se_results env) + (fnn_number fnn)) begin (mfn_body f)
 
-fn :: sole param VarFacts [Bool] [Bool] Places (MPlace, MType) Int => Places
-      sole param vf modesrow solerow acc (q, _) i =
-        | list holds at solerow i (b => b) and holding of vf modesrow q == Owning => places add acc q
+fn :: sole param SoleEnv VarFacts [Bool] Int (KeyMap Int [(MPlace, OneHolder)]) (Int, (MPlace, MType)) => KeyMap Int [(MPlace, OneHolder)]
+      sole param env vf modesrow first acc ip =
+        q = place of held (place item ip)
+        | holding of vf modesrow q == Owning => alone noted env acc q (FromParam (first + (place index ip)))
         | otherwise => acc
+
+-- A variable of one holder, unless what it rests on is lost.
+fn :: alone noted SoleEnv (KeyMap Int [(MPlace, OneHolder)]) MPlace OneHolder => KeyMap Int [(MPlace, OneHolder)]
+      alone noted env s q why =  why ->
+        | MadeHere => put at place s q why
+        | FromParam n and not (key map has (se_lost env) n) => put at place s q why
+        | FromResult n and not (key map has (se_lost env) n) => put at place s q why
+        | otherwise => s
+
+fn :: has one (KeyMap Int [(MPlace, OneHolder)]) MPlace => Bool
+      has one s q =  (found at place s q) != Nothing
 
 -- One walk from the start of each path, with the variables of one holder on it. The code of a join
 -- starts with none: its jumps may hold different ones.
-fn :: sole walk SoleEnv Places MBody => SoleSeen
-      sole walk env s b =  b ->
+fn :: sole walk SoleEnv Int (KeyMap Int [(MPlace, OneHolder)]) MBody => SoleSeen
+      sole walk env me s b =  b ->
         | Let q t r rest =>
           remaining = sole kept env s r
           marked = sole marked (sole before take env s r) r
-          onward = sole walk env (sole born env remaining q marked) rest
-          SoleSeen (Let q t marked (ss_body onward)) (ss_fresh onward) ((sole calls env s (rhs positions r)) :: (ss_calls onward))
+          onward = sole walk env me (sole born env s remaining q marked) rest
+          SoleSeen (Let q t marked (ss_body onward)) ((sole calls env s (rhs positions r)) :: (ss_given onward))
         | Join l ps code rest =>
-          inside = sole walk env (places none) code
-          after = sole walk env s rest
-          SoleSeen (Join l ps (ss_body inside) (ss_body after)) (ss_fresh inside and ss_fresh after) ((ss_calls inside) :: (ss_calls after))
+          inside = sole walk env me MapEmpty code
+          after = sole walk env me s rest
+          SoleSeen (Join l ps (ss_body inside) (ss_body after)) ((ss_given inside) :: (ss_given after))
         | Switch a cases fallback =>
-          arms = cases map (c => sole walk env s (mcase_body c))
-          rests = (maybe list fallback) map (x => sole walk env s x)
-          SoleSeen (Switch a (sole cases cases arms) (sole other rests)) (list every (arms :: rests) (x => ss_fresh x)) ((arms :: rests) fold (acc x => acc :: (ss_calls x)) [])
-        | Ret (Var v) => SoleSeen b (places has s v) []
-        | Ret _ => SoleSeen b False []
-        | TailCall (Declared m) xs => SoleSeen b (fresh name env m) (sole calls env s (numbered positions xs m 0))
-        | TailCall _ _ => SoleSeen b False []
-        | Jump _ _ => SoleSeen b True []
-        | Stop _ => SoleSeen b True []
+          arms = cases map (c => sole walk env me s (mcase_body c))
+          rests = (maybe list fallback) map (x => sole walk env me s x)
+          SoleSeen (Switch a (sole cases cases arms) (sole other rests)) ((arms :: rests) fold (acc x => acc :: (ss_given x)) [])
+        | Ret a => SoleSeen b [(me, result alone s a)]
+        | TailCall (Declared m) xs => SoleSeen b ([(me, call alone env m)] :: (sole calls env s (numbered positions xs m 0)))
+        | TailCall _ _ => SoleSeen b [(me, Nothing)]
+        | Jump _ _ => SoleSeen b []
+        | Stop _ => SoleSeen b []
+
+-- A result is new when its value was made in the body or by a function whose results are: one that gives
+-- back what it was given gives no new value.
+fn :: result alone (KeyMap Int [(MPlace, OneHolder)]) MAtom => Maybe OneHolder
+      result alone s a =  (atom alone s a) ->
+        | Some (FromParam _) => Nothing
+        | why => why
+
+-- What a call of a function of the program gives; nothing is known of one the program does not have.
+fn :: call alone SoleEnv MName => Maybe OneHolder
+      call alone env m =  (number of (se_program env) m) ->
+        | Some k => Some (FromResult ((se_results env) + k))
+        | Nothing => Nothing
 
 fn :: sole cases [MCase] [SoleSeen] => [MCase]
       sole cases [] _ =  []
@@ -146,13 +137,13 @@ fn :: sole other [SoleSeen] => Maybe MBody
 -- a holder of its value (`rhs positions`, the one table of what an operation does with each operand:
 -- a value kept, an entry that takes it, a parameter that owns it), and an `Inc`. A place that only
 -- reads, or a parameter that borrows, leaves it of one holder.
-fn :: sole kept SoleEnv Places MRhs => Places
+fn :: sole kept SoleEnv (KeyMap Int [(MPlace, OneHolder)]) MRhs => KeyMap Int [(MPlace, OneHolder)]
       sole kept env s r =  (holder takers env r) fold (acc a => atom unheld acc a) s
 
 -- The variables of one holder that the operation finds when it takes a block: the block it takes
 -- is the last use of its variable, so only the other places that take a holder (the variable given
 -- twice) count; `sole kept` is what is left after it.
-fn :: sole before take SoleEnv Places MRhs => Places
+fn :: sole before take SoleEnv (KeyMap Int [(MPlace, OneHolder)]) MRhs => KeyMap Int [(MPlace, OneHolder)]
       sole before take env s r =  ((holder takers env r) less once (blocks taken r)) fold (acc a => atom unheld acc a) s
 
 -- The atoms whose blocks the operation takes: the value a reuse or an unpacking gives up, the
@@ -192,9 +183,9 @@ fn :: without first [MAtom] MAtom => [MAtom]
         | x == y => xs
         | otherwise => [x] :: (without first xs y)
 
-fn :: atom unheld Places MAtom => Places
+fn :: atom unheld (KeyMap Int [(MPlace, OneHolder)]) MAtom => KeyMap Int [(MPlace, OneHolder)]
       atom unheld s a =  a ->
-        | Var v => places removed s v
+        | Var v => gone at place s v
         | Num _ => s
         | Fraction _ => s
         | RealBlock _ => s
@@ -251,20 +242,20 @@ fn :: added holders MRhs => [MAtom]
 -- hand their parts to: every value a loop gives is new, a tensor it made or renewed or a fold
 -- (FR-COMP-047 point 14: a round that joins loops of several outputs asks no holder). A tensor with
 -- the axes a type writes (`MadeShaped`) is the one given, or has its data.
-fn :: sole born SoleEnv Places MPlace MRhs => Places
-      sole born env s q r =  r ->
-        | Make _ _ => places add s q
-        | MakeTuple _ => places add s q
-        | MakeList _ => places add s q
-        | Closure _ _ => places add s q
-        | Reuse _ _ _ _ => places add s q
+fn :: sole born SoleEnv (KeyMap Int [(MPlace, OneHolder)]) (KeyMap Int [(MPlace, OneHolder)]) MPlace MRhs => KeyMap Int [(MPlace, OneHolder)]
+      sole born env before s q r =  r ->
+        | Make _ _ => put at place s q MadeHere
+        | MakeTuple _ => put at place s q MadeHere
+        | MakeList _ => put at place s q MadeHere
+        | Closure _ _ => put at place s q MadeHere
+        | Reuse _ _ _ _ => put at place s q MadeHere
         | TensorMade _ (MadeShaped _) _ => s
-        | TensorMade _ _ _ => places add s q
-        | Loop _ => places add s q
-        | Call (Declared m) _ and fresh name env m => places add s q
-        | Prim (RealHeld _) _ => places add s q
-        | Unpack Sole (Var x) _ ps _ and loop values place x => ps fold (acc taker => places add acc taker) (places add s q)
-        | Unpack Sole _ _ _ _ => places add s q
+        | TensorMade _ _ _ => put at place s q MadeHere
+        | Loop _ => put at place s q MadeHere
+        | Call (Declared m) _ => alone from env s [q] (call alone env m)
+        | Prim (RealHeld _) _ => put at place s q MadeHere
+        | Unpack Sole (Var x) _ ps _ and loop values place x => alone from env s ([q] :: ps) (found at place before x)
+        | Unpack Sole a _ _ _ => alone from env s [q] (atom alone before a)
         | Call _ _ => s
         | Use _ => s
         | Prim _ _ => s
@@ -281,6 +272,12 @@ fn :: sole born SoleEnv Places MPlace MRhs => Places
         | Dec _ => s
         | Unpack Asked _ _ _ _ => s
 
+-- Places that have one holder for the reason given, if there is one.
+fn :: alone from SoleEnv (KeyMap Int [(MPlace, OneHolder)]) [MPlace] (Maybe OneHolder) => KeyMap Int [(MPlace, OneHolder)]
+      alone from env s qs why =  why ->
+        | Some w => qs fold (acc q => alone noted env acc q w) s
+        | Nothing => s
+
 -- A place that holds the values of a loop that gives several (`loop bound`), in its own function or
 -- opened into another.
 fn :: loop values place MPlace => Bool
@@ -289,24 +286,19 @@ fn :: loop values place MPlace => Bool
         | Inlined _ enclosed => loop values place enclosed
         | otherwise => False
 
-fn :: fresh name SoleEnv MName => Bool
-      fresh name env m =  (number of (se_program env) m) ->
-        | Some k => key map has (se_fresh env) k
-        | Nothing => False
-
 -- An output the build knows the holders of needs no test (16 R6, R13): a block renewed that has one
 -- holder; a write in place of a tensor that has one holder is apart from every other tensor (no
 -- other variable can hold its block), so only a read of the tensor itself still makes it apart.
-fn :: out marked Places LoopOut => LoopOut
+fn :: out marked (KeyMap Int [(MPlace, OneHolder)]) LoopOut => LoopOut
       out marked s (LoopOut o el x) =  o ->
-        | MOut (Renew Asked (Var v)) at r and places has s v => LoopOut (MOut (Renew Sole (Var v)) at r) el x
-        | MOut (Into (Var v) gs) at r and places has s v => LoopOut (MOut (Into (Var v) (gs filter (g => g == Var v))) at r) el x
+        | MOut (Renew Asked (Var v)) at r and has one s v => LoopOut (MOut (Renew Sole (Var v)) at r) el x
+        | MOut (Into (Var v) gs) at r and has one s v => LoopOut (MOut (Into (Var v) (gs filter (g => g == Var v))) at r) el x
         | otherwise => LoopOut o el x
 
-fn :: sole marked Places MRhs => MRhs
+fn :: sole marked (KeyMap Int [(MPlace, OneHolder)]) MRhs => MRhs
       sole marked s r =  r ->
-        | Reuse Asked (Var x) c xs and places has s x => Reuse Sole (Var x) c xs
-        | Unpack Asked (Var x) sh ps ks and places has s x => Unpack Sole (Var x) sh ps ks
+        | Reuse Asked (Var x) c xs and has one s x => Reuse Sole (Var x) c xs
+        | Unpack Asked (Var x) sh ps ks and has one s x => Unpack Sole (Var x) sh ps ks
         | Use _ => r
         | Call _ _ => r
         | Prim _ _ => r
@@ -330,23 +322,21 @@ fn :: sole marked Places MRhs => MRhs
         | Reuse _ _ _ _ => r
         | Unpack _ _ _ _ _ => r
 
--- For each parameter of a function of the program that keeps its value: whether it is given a
--- variable of one holder.
-fn :: sole calls SoleEnv Places [(MAtom, Position)] => [(MName, Int, Bool)]
-      sole calls env s spots =  spots fold (acc ap => acc :: (sole call fact env s ap)) []
+-- What a call gives the parameters that keep their value.
+fn :: sole calls SoleEnv (KeyMap Int [(MPlace, OneHolder)]) [(MAtom, Position)] => [(Int, Maybe OneHolder)]
+      sole calls env s spots =  flat (spots map (ap => sole call fact env s ap))
 
-fn :: sole call fact SoleEnv Places (MAtom, Position) => [(MName, Int, Bool)]
+fn :: sole call fact SoleEnv (KeyMap Int [(MPlace, OneHolder)]) (MAtom, Position) => [(Int, Maybe OneHolder)]
       sole call fact env s (a, pos) =  pos ->
-        | ByMode m j and param owned (se_program env) (se_modes env) m j => [(m, j, sole atom s a)]
-        | Kept => []
-        | EntryTakes => []
-        | ByMode _ _ => []
-        | ToJoin _ _ => []
-        | RuntimeKeeps => []
-        | GivesRest => []
-        | LentFirst => []
-        | OnlyRead => []
+        | ByMode m j and param owned (se_program env) (se_modes env) m j => (maybe list (called first env m)) map (n => (n + j, atom alone s a))
+        | otherwise => []
 
-fn :: sole atom Places MAtom => Bool
-      sole atom s (Var v) =  places has s v
-      sole atom _ _ =  False
+-- The node of the first parameter of the function a name calls.
+fn :: called first SoleEnv MName => Maybe Int
+      called first env m =  (number of (se_program env) m) ->
+        | Some k => key map find (se_firsts env) k
+        | Nothing => Nothing
+
+fn :: atom alone (KeyMap Int [(MPlace, OneHolder)]) MAtom => Maybe OneHolder
+      atom alone s (Var v) =  found at place s v
+      atom alone _ _ =  Nothing

@@ -88,6 +88,22 @@ lit='"a\\b \"c\" \n\t\r {{d}} \\n"'
 printf 'fn :: mark => String\n      mark =  %s\n' "$lit" > vals.ridgun
 timeout 120 "$ridgunc" values vals.ridgun > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(sed -n 's/^[0-9]*-[0-9]* mark = //p' out.txt)" = "$lit" ]; then ok "values writes a text by its escapes, as it was written"; else bad "values of a text with escapes: status $rc, $(head -c 200 out.txt)"; fi
+# errors, targets: a file that cannot be written whole is said and gives status 1: a folder that is not
+# there, and a device that takes no byte, as a full disk does
+ln -sf /dev/full full
+unwritten() { # unwritten <file> <words of the line>...
+  file=$1; shift
+  RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" "$@" > out.txt 2>&1; rc=$?
+  if [ "$rc" -eq 1 ] && grep -qF "Error: the file '$file' could not be written" out.txt; then ok "a file not written is said: $*"; else bad "$*: status $rc, $(head -c 200 out.txt)"; fi
+}
+for target in x86_64-elf wasm32; do
+  unwritten gone/x build --target $target main.ridgun -o gone/x
+  unwritten full build --target $target main.ridgun -o full
+done
+ln -sf /dev/full full.ridgunlib
+unwritten full.ridgunlib build --lib main.ridgun -o full
+unwritten full values vals.ridgun -o full
+rm -f full full.ridgunlib
 # result: a word given twice in the same sense is one word
 rm -f lib.ridgunlib; timeout 120 "$ridgunc" build --lib --lib main.ridgun -o lib.ridgunlib --quiet > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ -s lib.ridgunlib ]; then ok "--lib twice is --lib"; else bad "--lib twice: status $rc, $(head -c 200 out.txt)"; fi

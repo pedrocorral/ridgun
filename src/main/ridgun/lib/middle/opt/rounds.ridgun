@@ -660,7 +660,7 @@ fn :: name as written (Sym => String) (Sym => String) MName => String
         | BoundedOf g => name as written spelled named g
         | CheckedOf g => name as written spelled named g
         | ApartOf g => name as written spelled named g
-        | LentOf g _ => name as written spelled named g
+        | LentOf g _ _ => name as written spelled named g
 
 fn :: cost text (Sym => String) RoundCost => String
       cost text named c =  c ->

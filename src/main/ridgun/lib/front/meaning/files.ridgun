@@ -318,19 +318,6 @@ fn :: has same dir rglib RgWorld String String => Bool
         | is library spec spec => has candidate w (stem with exts (pdir + "/" + (strip module ext spec)) (library exts))
         | otherwise => has candidate w (stem with exts (pdir + "/" + spec) (library exts))
 
--- The folder a path writes; none for a file of the working folder, "" for one of the root of the disk.
-fn :: path folder of String => Maybe String
-      path folder of p =  (split at last 47 p) ->
-        | Some (folder, _) => Some folder
-        | Nothing => Nothing
-
--- The folder of a file, where its imports are looked for from (ADR-0030 point 6: beside the importer
--- first): the one its path writes, else the working folder.
-fn :: file folder String => String
-      file folder p =  (path folder of p) ->
-        | Some folder => folder
-        | Nothing => "."
-
 -- `import pk.mod` where the folder `pk` has the module but is not declared: "pk", else none.
 fn :: hidden qualified package RgWorld String => Maybe String
       hidden qualified package w spec =  (package and rest spec) ->

@@ -158,8 +158,8 @@ fn :: linux x86 encoder => RTarget
 
 -- WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused
 -- (point 7, AC5); what else it lacks stops the program when it is called, in the runtime.
-fn :: wasm wasi => RTarget
-      wasm wasi =  RTarget "wasm32" "wasm32-unknown-unknown" "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" [ByWasm] [Lack ["net_connect", "net_listen", "net_accept", "net_send", "net_recv_into", "net_recv", "net_shutdown", "net_option", "net_local_port", "net_peer_ip", "net_resolve"] "WASI preview 1 has no sockets"] [] Nothing 128 1 False
+fn :: wasi wasm => RTarget
+      wasi wasm =  RTarget "wasm32" "wasm32-unknown-unknown" "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" [ByWasm] [Lack ["net_connect", "net_listen", "net_accept", "net_send", "net_recv_into", "net_recv", "net_shutdown", "net_option", "net_local_port", "net_peer_ip", "net_resolve"] "WASI preview 1 has no sockets"] [] Nothing 128 1 False
 
 -- A target as the command line names it: the name it is shown by, its other names, and its row, or
 -- none for a target not completed yet ("not supported yet"). One table: the rows a name stands for
@@ -167,7 +167,7 @@ fn :: wasm wasi => RTarget
 type TargetName = TargetName String [String] (Maybe RTarget)
 
 fn :: names table => [TargetName]
-      names table =  [TargetName "x86_64-linux" ["x86_64", "linux"] (Some (linux x86)), TargetName "x86_64-elf" ["x86_64-linux-pure"] (Some (linux x86 encoder)), TargetName "wasm32" ["wasm"] (Some (wasm wasi)), TargetName "arm64-linux" ["arm64", "aarch64", "aarch64-linux"] Nothing, TargetName "x86_64-macos" ["macos-x86_64", "macos", "darwin"] Nothing, TargetName "arm64-macos" ["macos-arm64", "aarch64-macos", "apple-silicon"] Nothing, TargetName "x86_64-windows" ["windows-x86_64", "windows", "win64", "pe64"] Nothing, TargetName "arm64-windows" ["windows-arm64", "aarch64-windows"] Nothing]
+      names table =  [TargetName "x86_64-linux" ["x86_64", "linux"] (Some (linux x86)), TargetName "x86_64-elf" ["x86_64-linux-pure"] (Some (linux x86 encoder)), TargetName "wasm32" ["wasm"] (Some (wasi wasm)), TargetName "arm64-linux" ["arm64", "aarch64", "aarch64-linux"] Nothing, TargetName "x86_64-macos" ["macos-x86_64", "macos", "darwin"] Nothing, TargetName "arm64-macos" ["macos-arm64", "aarch64-macos", "apple-silicon"] Nothing, TargetName "x86_64-windows" ["windows-x86_64", "windows", "win64", "pe64"] Nothing, TargetName "arm64-windows" ["windows-arm64", "aarch64-windows"] Nothing]
 
 -- The targets a name stands for: one, or none.
 fn :: named by String => [TargetName]

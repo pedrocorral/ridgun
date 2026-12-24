@@ -18,6 +18,7 @@ import back.runtime.entries
 import common.packed
 import back.runtime.x86rt
 import common.target
+import driver.paths
 
 -- ── The tools ──
 
@@ -41,7 +42,7 @@ fn :: first file [String] => Maybe String
         | otherwise => first file rest
 
 fn :: is there String => Bool
-      is there p =  (end facts p 0) ->
+      is there p =  (end facts p) ->
         | Some _ => True
         | Nothing => False
 
@@ -51,45 +52,7 @@ fn :: missing tools Toolchain => [String]
 
 -- The folders of PATH, in order; an empty entry is no folder.
 fn :: path folders String => [String]
-      path folders p =  (cut at colons p 0 0 []) filter (d => d != "")
-
-fn :: cut at colons String Int Int [String] => [String]
-      cut at colons p from here acc =
-        | here >= str len p => list reverse ([str slice p from here] :: acc)
-        | str char at p here == 58 => cut at colons p (here + 1) (here + 1) ([str slice p from here] :: acc)
-        | otherwise => cut at colons p from (here + 1) acc
-
--- What a file is at the end of its links: its size and the time it was written, or nothing when
--- the path names no file. A chain of more links than Linux follows (`link hops`, its ELOOP bound)
--- names no file either.
-fn :: end facts String Int => Maybe (Int, Int)
-      end facts p depth =  end of links p depth (file lstat p)
-
-fn :: end of links String Int (Bool, String, Int, Int, Int, String, String, Int, String) => Maybe (Int, Int)
-      end of links _ _ (False, _, _, _, _, _, _, _, _) =  Nothing
-      end of links p depth (_, "link", _, _, _, _, _, _, leads) =
-        | depth >= link hops => Nothing
-        | otherwise => end facts (link target p leads) (depth + 1)
-      end of links _ _ (_, "file", _, _, size, _, _, time, _) =  Some (size, time)
-      end of links _ _ _ =  Nothing
-
-fn :: link hops => Int
-      link hops =  40
-
--- Where a link leads: its target, which a relative one reads from the folder of the link.
-fn :: link target String String => String
-      link target p t =
-        | str starts with t "/" => t
-        | otherwise => (link folder p) + "/" + t
-
-fn :: link folder String => String
-      link folder p =  str slice p 0 (slash before p ((str len p) - 1))
-
-fn :: slash before String Int => Int
-      slash before p here =
-        | here <= 0 => 0
-        | str char at p here == 47 => here
-        | otherwise => slash before p (here - 1)
+      path folders p =  (text parts 58 p) filter (d => d != "")
 
 -- What an object depends on beside its IR: the files of `opt` and `llc`, each its size and time.
 fn :: tools mark Toolchain => String
@@ -100,7 +63,7 @@ fn :: tool mark (Maybe String) => String
       tool mark Nothing =  "gone"
 
 fn :: file mark String => String
-      file mark p =  (end facts p 0) ->
+      file mark p =  (end facts p) ->
         | Some (size, time) => "{size}-{time}"
         | Nothing => "gone"
 
@@ -116,6 +79,13 @@ fn :: run tools [(Tool, [String])] => Int
 fn :: tool status Int [(Tool, [String])] => Int
       tool status 0 rest =  run tools rest
       tool status n _ =  n
+
+-- The status of a file that was to be written: 0, or 1 with the reason said.
+fn :: said written String Bool => Int
+      said written _ True =  0
+      said written path False =
+        echo "[ridgunc build] Error: the file '{path}' could not be written"
+        1
 
 -- ── The work folder ──
 
@@ -174,7 +144,7 @@ fn :: part object Toolchain String String (Maybe String) (Int, String) => Maybe 
 
 fn :: object found Toolchain String String Int String String => Maybe String
       object found tc dir cache i text kept =
-        | end facts kept 0 != Nothing =>
+        | end facts kept != Nothing =>
           file touched kept
           Some kept
         | otherwise => object put away (object made tc dir i text) cache kept
@@ -184,9 +154,9 @@ fn :: object made Toolchain String Int String => Maybe String
         ll = dir + "/part{i}.ll"
         bc = dir + "/part{i}.bc"
         obj = dir + "/part{i}.o"
-        write file ll text -> ()
-        made = run tools [(tc_opt tc, ["-O2", ll, "-o", bc]), (tc_llc tc, ["-O2", "-filetype=obj", "-align-all-functions={code line bits}", bc, "-o", obj])]
-        object placed made obj
+        (said written ll (put text ll text)) ->
+          | 0 => object placed (run tools [(tc_opt tc, ["-O2", ll, "-o", bc]), (tc_llc tc, ["-O2", "-filetype=obj", "-align-all-functions={code line bits}", bc, "-o", obj])]) obj
+          | otherwise => Nothing
 
 fn :: object placed Int String => Maybe String
       object placed 0 obj =  Some obj
@@ -200,13 +170,13 @@ fn :: object put away (Maybe String) String String => Maybe String
       object put away Nothing _ _ =  Nothing
 
 -- A file put away in a folder of the cache: written under a name of this process and renamed, so no other
--- build reads one half written.
+-- build reads one half written; one that could not be written whole is not kept.
 fn :: file put away String String String => ()
       file put away from cache kept =
         folders made cache
         spare = kept + "." + (int to str (sys getpid))
-        write bytes spare (read bytes from) -> ()
-        rename path spare kept -> ()
+        | put bytes spare (read bytes from) => rename path spare kept -> ()
+        | otherwise => remove file spare -> ()
 
 -- Every folder of a path, from the first, made where it is not there.
 fn :: folders made String => ()
@@ -225,7 +195,7 @@ fn :: old files pruned String => ()
       old files pruned cache =
         now = sys wall time ms
         files = (list dir cache) map (n => cache + "/" + n)
-        ages = files fold (acc f => acc :: (file age f now (end facts f 0))) []
+        ages = files fold (acc f => acc :: (file age f now (end facts f))) []
         total = ages fold (acc fa => acc + (fact size fa)) 0
         ages map (fa => file pruned fa (bound of total)) -> ()
 
@@ -266,9 +236,8 @@ fn :: linked Toolchain String [String] String => Int
       linked tc dir objs out =
         lds = dir + "/link.lds"
         rt = dir + "/runtime.o"
-        write file lds linker script -> ()
-        write bytes rt (bytes alone (rt object bytes)) -> ()
-        run tools [(tc_ld tc, ["-T", lds] :: objs :: [rt, "-o", out])]
+        | (said written lds (put text lds linker script)) + (said written rt (put bytes rt (bytes alone (rt object bytes)))) == 0 => run tools [(tc_ld tc, ["-T", lds] :: objs :: [rt, "-o", out])]
+        | otherwise => 1
 
 -- The script: the parts of an executable (`load parts`), each with its rights and from a page of
 -- its own, and in each the sections of its kinds; the stack with its rights. An executable it makes

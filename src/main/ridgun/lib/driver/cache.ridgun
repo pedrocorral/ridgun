@@ -1,12 +1,12 @@
 -- ============================================================
 -- src/main/ridgun/lib/driver/cache.ridgun
--- A program that did not change is not built again (Vonkeep, item 5).
+-- A program that did not change is not built again.
 -- The executable of a build is kept under a name made of: the mode and the texts of the files the
 -- build loads with their paths and what their imports lead to (the program, the modules it imports,
 -- the libraries of .stable/deps, the prelude; `kept key`), the compiler itself (the bytes of its own
 -- file), the target, and whether the LLVM tools are there. The next build with the same name copies
--- that executable: 0.1 s in place of the whole build (12 s for a test of Vonkeep). A project
--- whose engine did not change builds its 16 test programs in the time of the ones that did.
+-- that executable: 0.1 s in place of the whole build. A project whose library did not change builds
+-- its test programs in the time of the ones that did.
 -- No cache for files that gave an error, with `--timings` (the phases are what is asked), with RIDGUN_KEEP_IR, with
 -- RIDGUN_NO_CACHE (driver/settings), or when the compiler cannot read its own file. What a build
 -- prints besides errors (a note) is not printed for a copy.
@@ -17,6 +17,8 @@
 
 module :: cache
 
+import common.names
+import driver.paths
 import driver.jobs
 
 fn :: exe cache tools Bool => String
@@ -46,13 +48,13 @@ fn :: exe cache copy (Maybe String) String => Bool
         | Some 0 => False
         | Some size =>
           remove file output_bin -> ()
-          write bytes output_bin (read bytes cached) -> ()
+          whole = put bytes output_bin (read bytes cached)
           file touched cached
-          (sys chmod output_bin 493) == 0 and (file size output_bin) == (Some size)
+          whole and (sys chmod output_bin 493) == 0 and (file size output_bin) == (Some size)
 
 -- The bytes of a file, when there is one.
 fn :: file size String => Maybe Int
-      file size path =  (end facts path 0) ->
+      file size path =  (end facts path) ->
         | Some (size, _) => Some size
         | Nothing => Nothing
 
@@ -60,7 +62,7 @@ fn :: file size String => Maybe Int
 -- The status is given back.
 fn :: exe cache keep (Maybe String) String Int => Int
       exe cache keep (Some cached) output_bin 0 =
-        folder = link folder cached
+        folder = file folder cached
         file put away output_bin folder cached
         old files pruned folder
         0

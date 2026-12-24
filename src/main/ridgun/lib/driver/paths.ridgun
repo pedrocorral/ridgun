@@ -1,0 +1,76 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/paths.ridgun
+-- What the compiler and `stable` ask of a path and write to it: what a file is at the end of its
+-- links, a file written whole, a file of the user replaced. `write file` and `write bytes` give (), so
+-- a disk that is full or a folder that is not there would leave a file cut short, or none, and a run
+-- that says it is done; what is written here says whether the system took every byte.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: paths
+
+import common.names
+
+-- ── What a path names ──
+
+-- The path at the end of the links a path leads through: the path itself when it is no link, and a link
+-- still after as many as Linux follows (`link hops`, its ELOOP bound).
+fn :: link end String Int => String
+      link end p depth =  (file lstat p) ->
+        | (True, "link", _, _, _, _, _, _, leads) and depth < link hops => link end (link target p leads) (depth + 1)
+        | otherwise => p
+
+fn :: link hops => Int
+      link hops =  40
+
+-- Where a link leads: its target, which a relative one reads from the folder of the link.
+fn :: link target String String => String
+      link target p t =
+        | str starts with t "/" => t
+        | otherwise => (file folder p) + "/" + t
+
+-- The size of the file a path names and the time it was written, or nothing when it names none.
+fn :: end facts String => Maybe (Int, Int)
+      end facts p =  (file lstat (link end p 0)) ->
+        | (True, "file", _, _, size, _, _, time, _) => Some (size, time)
+        | otherwise => Nothing
+
+-- The rights of the file a path names; those of a new one when it names none.
+fn :: end rights String => Int
+      end rights p =  (file lstat p) ->
+        | (True, "file", mode, _, _, _, _, _, _) => mode
+        | otherwise => 420
+
+-- ── Files written ──
+
+-- A file written whole, in place of what it held: True when the system took every byte and closed it.
+fn :: put bytes String Tensor[U8] => Bool
+      put bytes path content =
+        fd = sys open path 577 420
+        | fd < 0 => False
+        | otherwise =>
+          whole = put rest fd content 0
+          closed = sys close fd
+          whole and closed == 0
+
+-- The bytes from `from` on; the system may take fewer than it is given.
+fn :: put rest Int Tensor[U8 * n] Int => Bool
+      put rest fd (Tensor[U8 * n] t) from =
+        | from == n => True
+        | otherwise => (sys write from fd t from (n - from)) ->
+          | k and k > 0 => put rest fd t (from + k)
+          | otherwise => False
+
+fn :: put text String String => Bool
+      put text path s =  put bytes path (tensor from str s)
+
+-- A file of the user given a new text: written whole beside it with its rights, then put in its place,
+-- so a write that fails leaves the file as it was. A link stays: the file at its end is the one replaced.
+fn :: replace text String String => Bool
+      replace text path s =
+        place = link end path 0
+        spare = place + "." + (int to str (sys getpid))
+        | (put text spare s) and (sys chmod spare (end rights place)) == 0 and (rename path spare place) == 0 => True
+        | otherwise =>
+          remove file spare -> ()
+          False

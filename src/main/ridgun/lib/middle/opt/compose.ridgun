@@ -101,7 +101,7 @@ fn :: open all MProgram => MProgram
 -- verifier reads it by them.
 fn :: owned program MProgram => MProgram
       owned program p =
-        q = calls lent (program again p ((fns of p) map (f => f with mfn_body = reads first (mfn_body f))))
+        q = calls lent (program again p ((fns of p) map (f => f with mfn_body = reads first (pos => takes to change pos) (mfn_body f))))
         ms = modes of q (f => rooms of f)
         done = known owners (program again q ((fns of q) map (f => (own function q ms f)))) ms
         done with mp_modes = modes table ms

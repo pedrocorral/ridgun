@@ -1,0 +1,40 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a list in a field, asked for its length before a choice, made longer in one way of it, and a number of the same record read after the choice, costs the length of the list and not the square of it
+-- source: FR-COMP-047 points 12 and 13; FINDINGS E768
+-- expect-output:
+--   100000 100000
+--   200000 1400000
+--   1 2
+-- max-ms: 300
+
+type Box = bx_items: [Int], bx_most: Int
+
+fn :: put Box Int => Box
+      put b x =
+        n = list len (bx_items b)
+        | n >= bx_most b => b
+        | otherwise => b with bx_items = (bx_items b) :: [x]
+
+fn :: noted (Box, Int) Int => Box Int
+      noted (b, seen) x =
+        most = bx_most b
+        next = (x % 2 == 0) ->
+          | True => b with bx_items = (bx_items b) :: [x]
+          | False => Box ((bx_items b) :: [x + 1]) most
+        (next, seen + most)
+
+fn :: upto Int [Int] => [Int]
+      upto 0 acc =  acc
+      upto n acc =  upto (n - 1) ([n - 1] :: acc)
+
+fn :: main => ()
+      main =
+        xs = upto 200000 []
+        full = xs fold (b x => put b x) (Box [] 100000)
+        echo "{list len (bx_items full)} {bx_most full}"
+        last, seen = xs fold (acc x => noted acc x) (Box [] 7, 0)
+        echo "{list len (bx_items last)} {seen}"
+        one = Box [5] 3
+        two = put one 6
+        echo "{list len (bx_items one)} {list len (bx_items two)}"

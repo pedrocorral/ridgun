@@ -349,11 +349,12 @@ fn :: rhs given MRhs [MAtom] => MRhs
           | (a:w:[]) => SetPart s k a w
           | otherwise => r
         | otherwise =>
-          pairs = zipped (rhs atoms r) xs
-          rhs mapped r (a => atom beside pairs a)
+          given = (zipped (rhs atoms r) xs) fold (acc xy => key map grouped acc (atom key (first of pair xy)) xy) MapEmpty
+          rhs mapped r (a => atom beside given a)
 
-fn :: atom beside [(MAtom, MAtom)] MAtom => MAtom
-      atom beside pairs a =  (pairs filter (xy => (first of pair xy) == a)) ->
+-- The atom given in the place of another, by its key.
+fn :: atom beside (KeyMap Int [(MAtom, MAtom)]) MAtom => MAtom
+      atom beside given a =  ((key map group given (atom key a)) filter (xy => (first of pair xy) == a)) ->
         | ((_, y):_) => y
         | [] => a
 

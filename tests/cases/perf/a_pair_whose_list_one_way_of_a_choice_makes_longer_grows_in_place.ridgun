@@ -1,0 +1,32 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a pair that one way of a choice gives back whole, and another gives back with its list longer, costs the length of the list and not the square of it; a pair its caller keeps is as it was
+-- source: FR-COMP-047 points 12 and 13; FINDINGS E768
+-- expect-output:
+--   133333 8888777778
+--   1 1
+--   2 2
+-- max-ms: 300
+
+fn :: met ([Int], Int) Int => [Int] Int
+      met p x =
+        kept, seen = p
+        | x % 3 == 0 => p
+        | otherwise =>
+          n = list len kept
+          (kept :: [x], seen + n)
+
+fn :: upto Int [Int] => [Int]
+      upto 0 acc =  acc
+      upto n acc =  upto (n - 1) ([n - 1] :: acc)
+
+fn :: told ([Int], Int) => String
+      told (kept, seen) =  "{list len kept} {seen}"
+
+fn :: main => ()
+      main =
+        echo (told ((upto 200000 []) fold (acc x => met acc x) ([], 0)))
+        base = ([7], 1)
+        one = met base 4
+        echo (told base)
+        echo (told one)

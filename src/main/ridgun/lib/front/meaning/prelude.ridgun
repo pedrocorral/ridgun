@@ -37,7 +37,7 @@ fn :: join onto [String] String String => String
       join onto []     _   acc =  acc
       join onto (s:ss) sep acc =  join onto ss sep (acc + sep + s)
 
--- ── Real and text, exact (FR-COMP-024; asked by Vonkeep, 2026-11-17) ──
+-- ── Real and text, exact (FR-COMP-024) ──
 -- `real to str x` is the shortest decimal that reads back to the same Real; `str to real s`
 -- is the Real nearest to the decimal of the text (a tie goes to the even one). Both work on
 -- big numbers, so no digit is lost: a big number is a list of limbs in base 1 000 000 000,
@@ -236,8 +236,8 @@ fn :: prr parse String => Real
 
 -- The whole text is a number: a sign or none, digits with a point or without (one digit at
 -- least), and an exponent or none (`e` or `E`, a sign or none, one digit at least). A text
--- that is not gives 0.0, as `str to int` gives 0 (FR-COMP-027, FR-COMP-016): up to 1.0.82 a
--- number followed by anything was read as the number (`12abc` gave 12.0).
+-- that is not gives 0.0, as `str to int` gives 0 (FR-COMP-027, FR-COMP-016): a number followed
+-- by anything else (`12abc`) is no number.
 fn :: prr is number String => Bool
       prr is number s =  prr number whole s (prr after sign s 0 (str len s)) (str len s)
 

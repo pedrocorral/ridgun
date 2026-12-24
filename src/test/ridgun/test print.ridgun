@@ -40,6 +40,10 @@ import front.read.compose
 import front.read.dump
 import front.read.print
 
+-- A file as the tree it is read as, places apart.
+fn :: shown file SFile => String
+      shown file (SFile _ items _) =  str join (list reverse (d items (mark spellings) (_ => "") items "" [])) ""
+
 fn :: assert true Bool String => Int
       assert true True _ = 0
       assert true False msg =
@@ -69,7 +73,7 @@ fn :: round trip String => String
         | otherwise => ""
 
 fn :: tree of Out SFile => String
-      tree of o =  dump.file (value o) (mark spellings)
+      tree of o =  shown file (value o)
 
 fn :: notes of String SFile => [String]
       notes of src f =  (sfile_comments f) map (n => source between src (span_from n) (span_to n))

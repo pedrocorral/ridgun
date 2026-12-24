@@ -43,7 +43,7 @@ type Fact = fact_known: Known, fact_last: Bool
 
 -- What a round is bounded by: what each parameter is from one round to the next, the rounds left,
 -- and the facts its entry asks.
-type Bounds = bd_steps: [((MPlace, MType), RowStep)], bd_left: RowsLeft, bd_facts: [Fact]
+type Bounds = bd_steps: KeyMap Int [(MPlace, RowStep)], bd_left: RowsLeft, bd_facts: [Fact]
 
 fn :: bounded rounds MProgram => MProgram
       bounded rounds p =  (fns of p) fold (acc f => round bounded acc f) p
@@ -85,10 +85,13 @@ fn :: bounds found MFn => Maybe Bounds
             given = (m sites go (b => round called (mfn_name f) b)) fold (acc xs => steps sent lines (mfn_params f) acc xs) MapEmpty
             moved = (with places (mfn_params f)) map (jq => (place item jq, key map group given (place index jq)))
             (count left f (RoundParts before t cases made) (steps given moved (ks => step of all ks))) ->
-              | Some left => Some (Bounds (steps given moved (ks => step within ks)) left (facts of f (steps given moved (ks => step within ks)) made (every round before go)))
+              | Some left => Some (Bounds (steps by place (steps given moved (ks => step within ks))) left (facts of f (steps given moved (ks => step within ks)) made (every round before go)))
               | Nothing => Nothing
           | Nothing => Nothing
         | otherwise => Nothing
+
+fn :: steps by place [((MPlace, MType), RowStep)] => KeyMap Int [(MPlace, RowStep)]
+      steps by place steps =  steps fold (acc qs => put at place acc (place of held (first of pair qs)) (second of pair qs)) MapEmpty
 
 fn :: line at MBody => [TurnLine]
       line at b =  b ->
@@ -238,7 +241,7 @@ fn :: entry asked MFn Bounds => MFn
 -- value past 64 bits by its sum alone is no word, so the ask of the word refuses it.
 fn :: few rounds asked Bounds MPlace MPlace Int => [TurnAsk]
       few rounds asked bd n root s =
-        most = (bd_steps bd) fold (acc qs => greater of acc (pace of (second of pair qs))) 0
+        most = (key map pairs (bd_steps bd)) fold (acc kr => (second of pair kr) fold (m qs => greater of m (pace of (second of pair qs))) acc) 0
         | most > (left_step (bd_left bd)) => order asked (bd_left bd) root s OrderLe (Var n) (Num ((word bit 62) / most))
         | otherwise => []
 
@@ -296,8 +299,8 @@ fn :: lines first [TurnLine] [TurnAsk] => [TurnAsk]
 -- row takes its operands: q moved by its step times the rounds left (one less when no step of the
 -- fact runs in the last round), at sites s, s + 1 and s + 14.
 fn :: number ends Bounds MPlace MPlace Int MPlace Bool => [TurnLine] MAtom MAtom [CallTake]
-      number ends bd n root s q final =  ((bd_steps bd) filter (qs => (place of held (first of pair qs)) == q)) ->
-        | ((_, MovesBy k cs pace):_) =>
+      number ends bd n root s q final =  (found at place (bd_steps bd) q) ->
+        | Some (MovesBy k cs pace) =>
           e = Inlined s root
           z = Inlined (s + 1) root
           span = (final, row carrying SSub) ->

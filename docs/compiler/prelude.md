@@ -47,7 +47,7 @@ The prelude every program has (`src/main/ridgun/prelude/prelude.ridgun`): the ty
 | `prr first mark` | 206 | The place of the first character that is not a space, and the place after the last one. |
 | `prr last mark` | 211 | The end of a string without its trailing white space. |
 | `prr parse` | 216 | The real number of a trimmed text: nan, inf, signed infinity and signed decimals; zero when the text is not a number. |
-| `prr is number` | 231 | The whole text is a number: a sign or none, digits with a point or without (one digit at least), and an exponent or none (`e` or `E`, a sign or none, one digit at least). A text that is not gives 0.0, as `str to int` gives 0 (FR-COMP-027, FR-COMP-016): up to 1.0.82 a number followed by anything was read as the number (`12abc` gave 12.0). |
+| `prr is number` | 231 | The whole text is a number: a sign or none, digits with a point or without (one digit at least), and an exponent or none (`e` or `E`, a sign or none, one digit at least). A text that is not gives 0.0, as `str to int` gives 0 (FR-COMP-027, FR-COMP-016): a number followed by anything else (`12abc`) is no number. |
 | `prr after sign` | 234 | The position after an optional plus or minus sign. |
 | `prr after digits` | 239 | The position after the run of digits that starts at a position. |
 | `prr number whole` | 244 | Whether the text from a position is a number, taking the digits first. |

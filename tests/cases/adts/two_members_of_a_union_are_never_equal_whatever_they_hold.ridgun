@@ -1,0 +1,37 @@
+-- @tests TS-COMP-045
+-- aspect: result, context, targets, neighbours
+-- case: a whole number and a real of a union are two constructors: they are not equal by themselves, inside a list, inside a tuple nor given to a function of any type, whatever numbers they hold; two reals are equal by their number, and one that is no number equals nothing
+-- source: FR-COMP-045 points 1 and 2; docs/lang/spec.md "Type-Name Variants"; FINDINGS E755
+-- expect-output:
+--   alone: False True, apart: True False
+--   listed: False True
+--   paired: False True
+--   any: False True
+--   reals: True True False
+--   no number: False True
+
+type Num = None | Int | Float | Many [Num]
+
+fn :: same Num Num => Bool
+      same a b =  a == b
+
+fn :: apart Num Num => Bool
+      apart a b =  a != b
+
+fn :: paired (Num, Int) (Num, Int) => Bool
+      paired a b =  a == b
+
+fn :: alike A A => Bool
+      alike a b =  a == b
+
+fn :: main => ()
+      main =
+        one = Int 1
+        real = Float 1.0
+        echo "alone: {same one real} {same one (Int 1)}, apart: {apart one real} {apart real (Float 1.0)}"
+        echo "listed: {same (Many [one]) (Many [real])} {same (Many [real]) (Many [(Float 1.0)])}"
+        echo "paired: {paired (one, 2) (real, 2)} {paired (real, 2) (real, 2)}"
+        echo "any: {alike one real} {alike real (Float 1.0)}"
+        echo "reals: {alike 0.0 (0.0 * (-1.0))} {alike 2.5 2.5} {alike 2.5 2.0}"
+        none = (0.0 / 0.0)
+        echo "no number: {alike none none} {none != none}"

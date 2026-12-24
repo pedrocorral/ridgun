@@ -1,0 +1,64 @@
+-- @tests TS-COMP-045
+-- aspect: result, context, neighbours, targets
+-- case: a list, a tuple and a result of values of a member hold where the same of its union is expected, written there or through a local, made by a call, inside one another and as an argument, and the first of several readings of a value decides nothing
+-- source: FR-COMP-045 points 2 and 3, ADR-0039 rule 4; FINDINGS E750
+-- expect-output:
+--   fig 1 kiwi 2
+--   fig 3 kiwi 4
+--   fig 5 7
+--   kiwi 6
+--   fig 7 kiwi 8
+--   0
+--   pear 9 fig 9
+
+type Fig = Fig Int
+type Kiwi = Kiwi Int
+type Pear = Pear Int
+type Small = Fig | Kiwi
+type Fruit = Small | Pear
+
+fn :: told Fruit => String
+      told (Fig n) =  "fig {n}"
+      told (Kiwi n) =  "kiwi {n}"
+      told (Pear n) =  "pear {n}"
+
+fn :: small Int => Small
+      small n =
+        | n % 2 == 1 => Fig n
+        | otherwise => Kiwi n
+
+fn :: written Int => [Fruit]
+      written n =  [(small n), (small (n + 1))]
+
+fn :: through Int => [Fruit]
+      through n =
+        two = [(small n), (small (n + 1))]
+        two
+
+fn :: beside Int => (Fruit, Int)
+      beside n =  (small n, n + 2)
+
+fn :: tried Int => Result Int Fruit
+      tried n =  Err (small n)
+
+fn :: nested Int => [(Int, Fruit)]
+      nested n =  [(1, small n), (2, small (n + 1))]
+
+fn :: none => [Fruit]
+      none =  []
+
+fn :: line [Fruit] => String
+      line fs =  str join (fs map (f => told f)) " "
+
+fn :: main => ()
+      main =
+        echo (line (written 1))
+        echo (line (through 3))
+        fruit, n = beside 5
+        echo (told fruit) n
+        (tried 6) ->
+          | Ok k => echo k
+          | Err e => echo (told e)
+        echo (str join ((nested 7) map ((_, f) => told f)) " ")
+        echo (list len (none))
+        echo (line [(Pear 9)]) (line [(Fig 9)])

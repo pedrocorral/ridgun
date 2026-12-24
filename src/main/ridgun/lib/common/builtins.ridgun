@@ -874,7 +874,14 @@ fn :: operator row Operator => Builtin
         pieces = (op_join o == JoinPrefix) ->
           | True => [word] :: operands
           | False => infix pieces word operands
-        Builtin (op_spelling o) (Pieces pieces) (op_types o) (op_carried o) computes
+        Builtin (op_spelling o) (Pieces pieces) (op_types o) (op_carried o) (operator does (op_carried o))
+
+-- An operator may stop the run on some operand (a division, a text cut), but one on lists, which makes a
+-- list whatever it is given.
+fn :: operator does Carried => RowDoes
+      operator does c =  c ->
+        | OnLists _ => total
+        | otherwise => computes
 
 fn :: infix pieces Piece [Piece] => [Piece]
       infix pieces w [] =  [w]

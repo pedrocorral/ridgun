@@ -16,6 +16,7 @@ import tools.formatter
 import common.compose
 import common.diag
 import driver.report
+import driver.paths
 import front.read.buildfile
 import strlib
 
@@ -127,7 +128,7 @@ op :: values of file String => [StableValue]
 -- point 2), and the shell of stable reads it again when it changed.
 idem :: values of text String String => [StableValue]
         values of text path _ =
-          sys mkdir ".stable" 493
+          sys mkdir ".stable" 493 -> ()
           out = ".stable/values-" + (int to str (sys getpid)) + ".txt"
           st = sys exec (resolve ridgunc binary) ["values", path, "-o", out] []
           values read st out path
@@ -313,8 +314,6 @@ op :: collect flat rg in String entries [String] => [String]
 op :: append sub rg if dir String to [String] => [String]
       append sub rg if dir sub    to rest =
         -- two levels on purpose: the files below are parts of a module and do not check alone.
-        -- Tried at every depth on 2026-11-22: `stable check` of Solstice went from 1 module and
-        -- 0 errors to 44 modules and 4 errors, of Vonkeep from 3 and 0 to 6 and 38.
         | is dir sub => (collect flat rg in sub entries (list dir sub)) :: rest
         | otherwise  => rest
 
@@ -728,13 +727,27 @@ op :: ensure folder String => ()
         | is dir path => ()
         | otherwise =>
           ensure folder (parent dir of path at 0 len (str len path) slash 0)
-          sys mkdir path 493
+          sys mkdir path 493 -> ()
           ()
+
+-- A file that could not be written stops `stable`: what comes after would build on it.
+fn :: stop unless written String Bool => ()
+      stop unless written _ True =  ()
+      stop unless written path False =
+        log error "the file '{path}' could not be written"
+        sys exit 1
+
+fn :: write new file String String => ()
+      write new file path content =  stop unless written path (put text path content)
+
+-- A file of the user with a new text: whole, or as it was.
+fn :: rewrite file String String => ()
+      rewrite file path content =  stop unless written path (replace text path content)
 
 fn :: write file if missing String String => ()
       write file if missing path content =
         | is file path => ()
-        | otherwise => write file path content -> ()
+        | otherwise => write new file path content
 
 -- GitHub does not know Ridgun, and labels a repository with whatever other language it finds (Rouge
 -- for `.rg`, Emacs Lisp, ...). No label is better than a wrong one. Remove this when GitHub knows Ridgun.
@@ -756,10 +769,10 @@ op :: scaffold lib project named String in String => Int
         lib_content = "-- src/main/ridgun/lib/" + pname + ".ridgun\n\nfn :: greet String => String\n      greet who    =  \"Hello from library \" + who + \"!\"\n"
         test_lib_content = "-- src/test/ridgun/test.ridgun — Standard Test Assertions (`import test`)\n\nfn :: fail test String => ()\n      fail test msg    =\n        echo \"[FAIL] \" msg\n        sys exit 1\n\nfn :: assert equals A      A        => ()\n      assert equals actual expected =\n        | actual == expected => echo \"  [ok]  \" actual \"==\" expected\n        | otherwise => fail test \"assert equals failed\"\n\nfn :: assert true Bool => ()\n      assert true cond =\n        | cond => echo \"  [ok]   True\"\n        | otherwise => fail test \"assert true failed\"\n"
         test_content = "-- src/test/ridgun/test main.ridgun\nimport test\nimport " + pname + "\n\nfn :: main => ()\n      main =\n        assert equals (greet \"" + pname + "\") \"Hello from library " + pname + "!\"\n        echo \"=== All " + pname + " library tests passed ===\"\n"
-        write file (root + "/build.ridgun") build_content
-        write file (root + "/src/main/ridgun/lib/" + pname + ".ridgun") lib_content
-        write file (root + "/src/test/ridgun/test.ridgun") test_lib_content
-        write file (root + "/src/test/ridgun/test main.ridgun") test_content
+        write new file (root + "/build.ridgun") build_content
+        write new file (root + "/src/main/ridgun/lib/" + pname + ".ridgun") lib_content
+        write new file (root + "/src/test/ridgun/test.ridgun") test_lib_content
+        write new file (root + "/src/test/ridgun/test main.ridgun") test_content
         write repo files in root
         log success "Scaffolded Ridgun library project '{pname}' in {root}/"
         0
@@ -774,10 +787,10 @@ op :: scaffold project named String in String => Int
         main_content = "-- src/main/ridgun/" + pname + "/main.ridgun\n\nfn :: greet String => String\n      greet who    =  \"Hello from \" + who + \"!\"\n\nfn :: main => ()\n      main =  echo (greet \"" + pname + "\")\n"
         test_lib_content = "-- src/test/ridgun/test.ridgun — Standard Test Assertions (`import test`)\n\nfn :: fail test String => ()\n      fail test msg    =\n        echo \"[FAIL] \" msg\n        sys exit 1\n\nfn :: assert equals A      A        => ()\n      assert equals actual expected =\n        | actual == expected => echo \"  [ok]  \" actual \"==\" expected\n        | otherwise => fail test \"assert equals failed\"\n\nfn :: assert true Bool => ()\n      assert true cond =\n        | cond => echo \"  [ok]   True\"\n        | otherwise => fail test \"assert true failed\"\n"
         test_content = "-- src/test/ridgun/test main.ridgun\nimport test\n\nfn :: main => ()\n      main =\n        assert true True\n        echo \"=== All " + pname + " tests passed ===\"\n"
-        write file (root + "/build.ridgun") build_content
-        write file (root + "/src/main/ridgun/" + pname + "/main.ridgun") main_content
-        write file (root + "/src/test/ridgun/test.ridgun") test_lib_content
-        write file (root + "/src/test/ridgun/test main.ridgun") test_content
+        write new file (root + "/build.ridgun") build_content
+        write new file (root + "/src/main/ridgun/" + pname + "/main.ridgun") main_content
+        write new file (root + "/src/test/ridgun/test.ridgun") test_lib_content
+        write new file (root + "/src/test/ridgun/test main.ridgun") test_content
         write repo files in root
         log success "Scaffolded Ridgun project '{pname}' in {root}/"
         0
@@ -816,7 +829,7 @@ op :: run task init args [String]   => Int
 op :: load dependencies from String     => [String]
       load dependencies from build_path =  values of key "dependencies" in (values of file build_path)
 
--- Dependencies (ADR-0003): build.ridgun lists package names (`json`, `solstice@0.1.0`); omni installs them and
+-- Dependencies (ADR-0003): build.ridgun lists package names (`json`, `web@0.1.0`); omni installs them and
 -- records each one in the project's omni.lock as name|product|library|version|digest|artifact. stable never
 -- downloads: it reads the artifact omni installed, an .ridgunlib file or a package folder.
 op :: is path or url String => Bool
@@ -854,9 +867,11 @@ op :: remove tree String => ()
 
 -- `cp`: the bytes and the permission bits.
 op :: copy file String to String => ()
-      copy file src to dst =
-        write bytes dst (read bytes src)
-        sys chmod dst (file mode src) -> ()
+      copy file src to dst =  (file mode src) ->
+        | Some mode => stop unless written dst ((put bytes dst (read bytes src)) and (sys chmod dst mode) == 0)
+        | Nothing =>
+          log error "the file '{src}' is not there to be copied"
+          sys exit 1
 
 op :: name String is in [String] => Bool
       name _ is in []     =  False
@@ -1082,7 +1097,7 @@ op :: format dep items [String] => String
       format dep items (d:ds)   =  '"' + d + '", ' + (format dep items ds)
 
 -- The declaration for a build.ridgun that has none. The line ends are written in a text in
--- double quotes: in single quotes `\n` stays two characters, and up to 1.0.67 the file got them.
+-- double quotes: in single quotes `\n` stays two characters.
 op :: dependencies declaration [String] => String
       dependencies declaration deps =  "fn :: dependencies => [String]\n      dependencies =  [" + (format dep items deps) + "]\n"
 
@@ -1090,15 +1105,15 @@ op :: dependencies declaration [String] => String
 -- header and its layout; a file without the list gets the declaration at its end.
 op :: write dependencies [String] => ()
       write dependencies deps =
-        | not (file exists (build file)) => write file (build file) (dependencies declaration deps) -> ()
+        | not (file exists (build file)) => write new file (build file) (dependencies declaration deps)
         | otherwise => write dependencies over (find value "dependencies" in (values of file (build file))) deps
 
 op :: write dependencies over [StableValue] [String] => ()
       write dependencies over ((StableValue _ _ s e):_) deps =
         src = read file (build file)
-        write file (build file) ((str slice src 0 s) + "[" + (format dep items deps) + "]" + (str slice src e (str len src))) -> ()
+        rewrite file (build file) ((str slice src 0 s) + "[" + (format dep items deps) + "]" + (str slice src e (str len src)))
       write dependencies over ((StableCode n p):_) _ =  stop on code n p
-      write dependencies over _ deps =  write file (build file) ((read file (build file)) + "\n" + (dependencies declaration deps)) -> ()
+      write dependencies over _ deps =  rewrite file (build file) ((read file (build file)) + "\n" + (dependencies declaration deps))
 
 op :: add dep unique [String] String => [String]
       add dep unique deps new_dep =
@@ -1126,7 +1141,7 @@ op :: dev links text [String] => String
 op :: write dev links [String] => ()
       write dev links entries =
         ensure folder ((env get or "HOME" "") + "/.stable")
-        write file (dev links file) (dev links text entries) -> ()
+        rewrite file (dev links file) (dev links text entries)
 
 op :: without dev link String in [String] => [String]
       without dev link _    in []     =  []
@@ -1312,7 +1327,7 @@ op :: invoke ridgunc build String     into String  => Int
         sys exec rg_bin (["build", "--quiet"] :: (strict args from (build file)) :: [entry_path, "-o", out_bin]) [] -> verify artifact built at out_bin
 
 -- The stamp says whether something changed; it keeps nothing secret. SipHash-1-3 (FR-COMP-033)
--- with a fixed key, as a number in text. It was SHA-256 of the runtime up to 1.0.55.
+-- with a fixed key, as a number in text.
 fn :: stamp of String => String
       stamp of data =  int to str (siphash13 range "ridgun-stable-st" data 0 (str len data))
 
@@ -1334,7 +1349,7 @@ op :: stamp entries [String] in String top Bool => [String]
 -- ./.stable/deps is read on purpose: the libraries a build reads are there, and tests and
 -- scripts write them without `stable deps`, also twice in one second. A stamp `stable deps`
 -- would keep, or the size and time of each file, would miss such a change and `stable run`
--- would start an old program. The cost is small: 162 files and 3.8 MB in Vonkeep add 70 ms to
+-- would start an old program. The cost is small: 162 files and 3.8 MB add 70 ms to
 -- a `stable run`.
 op :: stamp files in String top Bool => [String]
       stamp files in dir top at_top =  stamp entries (sorted texts (list dir dir)) in dir top at_top
@@ -1356,8 +1371,10 @@ op :: source stamp => String
 
 op :: record source stamp Int String => Int
       record source stamp 0 out_bin =
-        write file (out_bin + ".stamp") (source stamp)
-        0
+        | put text (out_bin + ".stamp") (source stamp) => 0
+        | otherwise =>
+          discard file (out_bin + ".stamp")
+          0
       record source stamp st out_bin =
         discard file (out_bin + ".stamp")
         st
@@ -1371,8 +1388,7 @@ op :: build target from String     into String  version String => Int
           log info "Building native executable '{out_bin}' from {entry_path} (v{ver}) ..."
           st_code = invoke ridgunc build entry_path into out_bin
           -- the stamp is written by every build for this machine, so `stable run` after
-          -- `stable build` runs what was built (up to 1.0.64 only `stable run` wrote it, and the
-          -- first run after a build built again)
+          -- `stable build` runs what was built and builds nothing
           record source stamp (show build of out_bin status st_code) out_bin
 
 fn :: build single entry (String, String, String) => Int
@@ -1439,7 +1455,7 @@ op :: run task build on StableConfig args [String]       => Int
         build target from cand_entry into out_bin version ver
 
 op :: is installable String => Bool
-      is installable path =  (is file path) and (((file mode path) / 64) % 2 == 1)
+      is installable path =  list any (maybe list (file mode path)) (mode => (is file path) and (mode / 64) % 2 == 1)
 
 op :: install copy String to String => ()
       install copy src to dst =
@@ -1505,7 +1521,7 @@ fn :: show unchanged file String => FormatDone
 
 fn :: save formatted file String String => FormatDone
       save formatted file path formatted =
-        write file path formatted
+        rewrite file path formatted
         log step "fmt" "{path} (formatted)"
         Written
 
@@ -1527,13 +1543,13 @@ op :: format file at String => FormatDone
         raw = read raw file at path
         raw -> format ridgun source -> format done path raw _
 
-fn :: done counts [FormatDone] Int Int Int => (Int, Int, Int)
+fn :: done counts [FormatDone] Int Int Int => Int Int Int
       done counts [] written unread total =  (written, unread, total)
       done counts (Written:ds) written unread total =  done counts ds (written + 1) unread total
       done counts (Unread:ds) written unread total =  done counts ds written (unread + 1) total
       done counts (Unchanged:ds) written unread total =  done counts ds written unread total
 
-fn :: format file list [String] => (Int, Int, Int)
+fn :: format file list [String] => Int Int Int
       format file list paths =  done counts (paths map (p => format file at p)) 0 0 (list len paths)
 
 op :: run task format on StableConfig args [String]     => Int

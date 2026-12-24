@@ -161,10 +161,7 @@ define i64 @rg_t_new(i64 %rank, i64 %n) {
 ; of (a literal, a List, a fill), from the tensor it is made from (an index,
 ; a column, an element-wise result, a copy), or from what it computes (a
 ; fused program gives its kind, an einsum Ints, a packed tensor its size).
-; The text of a tensor reads it at any depth (rg_buf_tensor). Up to 1.1.55 a
-; tensor did not know it, and a tensor of Reals shown inside a List, a tuple
-; or a constructor, or as an expression the lowering could not follow,
-; showed the bits of its words.
+; The text of a tensor reads it at any depth (rg_buf_tensor).
 define i64 @rg_t_kind(i64 %t) alwaysinline {
   %w = call i64 @rg_ld(i64 %t)
   %k = lshr i64 %w, 32
@@ -358,11 +355,11 @@ done:
 ; ── GenTensor tests and list access ──────────────────────────
 
 ; list_get (list, index): a clone of the element; out of range stops.
-; ── What the run time keeps of a list, read and not walked (FR-COMP-024 point 4, 1.1.54) ──
+; ── What the run time keeps of a list, read and not walked (FR-COMP-024 point 4) ──
 ; A list is a vector and the place of its first element (w1, w2), so its length, element i, its
 ; last element and the list after n elements take a constant time. Each routine takes its operands
 ; (the built-ins 171 to 174 give them owned) and gives a new reference. The type checker lets only
-; a list reach them. Up to 1.1.53 the prelude walked the list for each (FINDINGS A157).
+; a list reach them.
 
 ; ── sort_by ──────────────────────────────────────────────────
 

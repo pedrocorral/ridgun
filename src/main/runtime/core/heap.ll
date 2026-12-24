@@ -34,11 +34,10 @@ declare i64 @llvm.ctlz.i64(i64, i1)
 ; the REMOTE list of its shard (one atomic exchange), and the shard takes the
 ; whole list into its free regions when it would otherwise cut new memory, at the end of a period and
 ; when it has waited.
-; Why (Vonkeep, item 16, 2026-11-30): a large block freed by another thread
-; joined the freeing thread's lists. An agent that answers texts above 4 KiB
-; makes them in its shard and the caller frees them in its own: the agent never
-; saw them again and cut new memory for every answer, so a server grew by the
-; size of each answer for as long as it ran.
+; Why a block goes home and does not join the lists of the thread that frees it: an
+; agent that answers texts above 4 KiB makes them in its shard and the caller frees
+; them. Kept by the caller, they would never come back to the agent, which would cut
+; new memory for every answer, and a server would grow for as long as it runs.
 ; The words of a shard are words of the record of its thread, on a page no other thread writes but
 ; for the line of the remote list: threads that allocate at the same time must not write to the
 ; same line, or the allocator costs more than the work (four agents used five times the CPU of one).
@@ -523,11 +522,10 @@ none:
 ; counts the blocks cut and the blocks freed. When every block cut is free
 ; the run is a free region. So what a program makes one after another is at
 ; addresses one after another, and what it frees costs no list.
-; Why (Vonkeep, item 15, 2026-11-24): with a list for each class a block was
-; given again in the order it was freed. After some rounds of making and
-; freeing lists of 20 000 small records, a new list was spread over all the
-; memory the program had used: 95 cache misses for each record, against a
-; first round on fresh memory that took a quarter of the time.
+; Why not a list of free blocks for each class: it gives blocks again in the order they
+; were freed, so after some rounds of making and freeing lists of 20 000 small records
+; a new list is spread over all the memory the program has used, 95 cache misses for each
+; record and four times the time of a round on fresh memory.
 ;
 ; The header of a run, in words. The first line is written by the slot that
 ; owns the run alone; other threads write one word of the second.
@@ -550,10 +548,9 @@ none:
 ; blocks leave the lists and the run is a free region as any other: nothing keeps a run for ever.
 ; The runs of the last chunk not handed out yet: [fresh, fresh end). A run's
 ; header is written when the run is first taken (`rg_run_install`), so the
-; heap touches no page it has not handed out. Up to 1.1.54 every run of a new
-; chunk got its header at once: one word in each MiB, and with transparent
-; huge pages each touched 2 MiB became resident (a program that allocated a
-; few blocks peaked at 6.3 MB, now 0.2 MB; FINDINGS A159).
+; heap touches no page it has not handed out. Why not a header for every run as a chunk is made: it is a word in
+; each MiB, and with transparent huge pages each 2 MiB touched is resident, 6.3 MB
+; for a program of a few blocks where this takes 0.2.
 ; The last 64 blocks freed of each small class, for each slot: a block freed is
 ; kept here first and given again from here, the newest first, so a value that
 ; lives for a moment takes the block of the one before it, still in the cache

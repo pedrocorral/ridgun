@@ -44,6 +44,11 @@ import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
 
+-- Every reading of some items from the first of them.
+fn :: all readings Trie [Item] => [Reading]
+      all readings _ [] =  []
+      all readings t (it:rest) =  readings from t it rest
+
 fn :: check Bool String => Int
       check True _ =  0
       check False what =
@@ -110,13 +115,13 @@ fn :: fill text Rows Trie Fill => String
 -- The readings of items in the scope of the section of a function.
 fn :: readings in Read [Slot] [Item] => [String]
       readings in rd words items =  (fn scope of rd words) ->
-        | Some s => (readings (trie for (read_templates rd) s Nothing) items) map (x => reading line (trie for (read_templates rd) s Nothing) (read_rows rd) x)
+        | Some s => (all readings (trie for (read_templates rd) s Nothing) items) map (x => reading line (trie for (read_templates rd) s Nothing) (read_rows rd) x)
         | Nothing => ["no scope"]
 
 -- The declaration a reading of a whole row ends on, by the tiers.
 fn :: declared in Read [Slot] [Item] => [String]
       declared in rd words items =  (fn scope of rd words) ->
-        | Some s => (readings (trie for (read_templates rd) s Nothing) items) filter (x => (next x) == (list len items)) map (x => callee line rd s x)
+        | Some s => (all readings (trie for (read_templates rd) s Nothing) items) filter (x => (next x) == (list len items)) map (x => callee line rd s x)
         | Nothing => ["no scope"]
 
 fn :: callee line Read Scope Reading => String
@@ -251,7 +256,7 @@ fn :: many files Int Int [(String, String)] => [(String, String)]
 
 fn :: entry readings Read => Int
       entry readings rd =  (fn scope of rd [Word "main"]) ->
-        | Some s => list len ((readings (trie for (read_templates rd) s Nothing) [Bare "b" False, Value]) filter (x => (next x) == 2))
+        | Some s => list len ((all readings (trie for (read_templates rd) s Nothing) [Bare "b" False, Value]) filter (x => (next x) == 2))
         | Nothing => 0
 
 fn :: tags source Int => [(String, String)]
@@ -267,7 +272,7 @@ fn :: tag readings Read => Int
       tag readings rd =  (key map pairs (read_scopes rd)) fold (acc ks => acc + (tag readings in rd ks)) 0
 
 fn :: tag readings in Read (Int, Scope) => Int
-      tag readings in rd (_, s) =  list len ((readings (trie for (read_templates rd) s Nothing) [Bare "tag" False, Value]) filter (x => (next x) == 2))
+      tag readings in rd (_, s) =  list len ((all readings (trie for (read_templates rd) s Nothing) [Bare "tag" False, Value]) filter (x => (next x) == 2))
 
 fn :: seen count Read => Int
       seen count rd =  (fn scope of rd [Word "main"]) ->
@@ -298,7 +303,7 @@ fn :: last readings Read => Int
       last readings rd =  (key map pairs (read_scopes rd)) fold (acc ks => acc + (readings of last in rd ks)) 0
 
 fn :: readings of last in Read (Int, Scope) => Int
-      readings of last in rd (_, s) =  list len ((readings (trie for (read_templates rd) s Nothing) [Bare "last" False, Value]) filter (x => (next x) == 2))
+      readings of last in rd (_, s) =  list len ((all readings (trie for (read_templates rd) s Nothing) [Bare "last" False, Value]) filter (x => (next x) == 2))
 
 fn :: chain seen Read => Int
       chain seen rd =  (fn scope of rd [Word "use1"]) ->

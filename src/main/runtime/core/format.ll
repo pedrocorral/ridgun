@@ -552,10 +552,7 @@ out:
 ; A numeric tensor: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words as
 ; the kind of the tensor says (rg_t_kind, FINDINGS A52): Ints, Reals, or the
 ; elements of 1, 2 or 4 bytes (B, H, W), each as an Int. The same text at any
-; depth: alone, in a List, a tuple, a constructor, a text. Up to 1.1.55 the
-; words were turned into Reals by value, so a tensor of Ints showed 2.0 and a
-; tensor of Reals the bits of its words, wherever the lowering did not wrap it
-; in a show helper of its type.
+; depth: alone, in a List, a tuple, a constructor, a text.
 define void @rg_buf_tensor(i64 %b, i64 %v) {
 entry:
   %k = call i64 @rg_t_kind(i64 %v)

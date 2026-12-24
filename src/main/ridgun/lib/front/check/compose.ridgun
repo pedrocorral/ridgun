@@ -14,6 +14,7 @@ import common.span
 import common.map
 import common.diag
 import common.compose
+import common.graph
 import common.builtins
 import common.repr
 import front.meaning.symbols
@@ -258,7 +259,7 @@ fn :: round Solve Known => Solve
 -- ── What the stage reads of the symbols ──
 fn :: known of Rows Signed => Out Known
       known of r sd =  (list type of r, type of word r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
-        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members told sd) (held types sd) (follows by type sd) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r) (met notes r))
+        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members told sd) (held types sd) (follows by type sd l) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r) (met notes r))
         | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] r MapEmpty [])
 
 -- The rows of `listed groups`, each with the place of the list that gives the size of its group.
@@ -384,21 +385,56 @@ fn :: type of member Signed Int => [Int]
 fn :: held types Signed => KeyMap Int Bool
       held types sd =  (key map pairs (signed_members sd)) fold (acc kb => (type of member sd (first of pair kb)) fold (inner t => key map put inner t True) acc) MapEmpty
 
--- For each type some constructor makes, whether each of its parameters follows a member: a
--- parameter that stands only in the fields of the constructors, and inside no function type, does
--- (ADR-0039 rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected). A type no
--- constructor makes (`Agent`) has none.
-fn :: follows by type Signed => KeyMap Int [Bool]
-      follows by type sd =  (key map pairs (signed_owners sd)) fold (acc kt => ctor follows sd acc kt) MapEmpty
+-- For each type whose values are made of parts, whether each of its parameters follows a member (ADR-0039
+-- rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected): the types some constructor makes, and
+-- the list, whose parts are its items. A parameter that stands in a function type, in a tensor or in a type made of
+-- no parts (`Agent`) does not follow, for the member would be given a value of another; nor does one that stands
+-- where a parameter that does not follow is given. So each parameter is a node, and what the first ones reach is lost.
+fn :: follows by type Signed Sym => KeyMap Int [Bool]
+      follows by type sd (Sym l) =
+        made = (key map pairs (signed_owners sd)) fold (acc kt => params counted sd acc kt) (key map put MapEmpty l 1)
+        stood = (key map pairs (signed_owners sd)) fold (acc kt => parts stood sd made acc kt) (ParamsStood [] MapEmpty)
+        lost = (closure from (pst_fixed stood) (x => x) (x y => param before x y) (_ x => x) (x => params resting stood x)) fold (m tj => key map put under m (first of pair tj) (second of pair tj) True) MapEmpty
+        (key map pairs made) fold (acc tn => key map put acc (first of pair tn) ((int list 0 (second of pair tn) []) map (j => not (key map has (key map table lost (first of pair tn)) j)))) MapEmpty
 
-fn :: ctor follows Signed (KeyMap Int [Bool]) (Int, Int) => KeyMap Int [Bool]
-      ctor follows sd acc (k, t) =  (key map find (signed_rows sd) k) ->
-        | Some sgn =>
-          g = sign_sig sgn
-          n = params of made (sig_result g)
-          own = (int list 0 n []) map (j => not (list any (sig_params g) (x => in function j x False)))
-          key map union acc (key map put MapEmpty t own) (xs ys => (zipped xs ys) map (xy => (first of pair xy) and (second of pair xy)))
+-- What a place in a part rests on: it follows a member when each parameter it is given to does, by the type and
+-- the place of each; or it never does.
+type StandsBy = StandsFixed | StandsBy [(Int, Int)]
+
+-- The parameters that never follow; and by the type of a parameter, those that rest on it, each with its place.
+type ParamsStood = pst_fixed: [(Int, Int)], pst_rests: KeyMap Int [(Int, (Int, Int))]
+
+fn :: params counted Signed (KeyMap Int Int) (Int, Int) => KeyMap Int Int
+      params counted sd acc (k, t) =  (key map find (signed_rows sd) k) ->
+        | Some g => key map put acc t (params of made (sig_result (sign_sig g)))
         | Nothing => acc
+
+fn :: parts stood Signed (KeyMap Int Int) ParamsStood (Int, Int) => ParamsStood
+      parts stood sd made acc (k, t) =  (key map find (signed_rows sd) k) ->
+        | Some g => (hand down ((sig_params (sign_sig g)) map (x => (x, StandsBy []))) (x v => places under made x v) (x v => param stands x v)) fold (st jv => param stood t st jv) acc
+        | Nothing => acc
+
+fn :: places under (KeyMap Int Int) Type StandsBy => [(Type, StandsBy)]
+      places under made x why =  (x, why) ->
+        | (TCon (Sym d) ts, StandsBy on) and key map has made d => (with places ts) map (jx => (place item jx, StandsBy (on :: [(d, place index jx)])))
+        | (TTuple ts, _) => ts map (y => (y, why))
+        | (y, _) => (inner types y) map (z => (z, StandsFixed))
+
+fn :: param stands Type StandsBy => [(Int, StandsBy)]
+      param stands x why =  x ->
+        | TVar j => [(j, why)]
+        | otherwise => []
+
+fn :: param stood Int ParamsStood (Int, StandsBy) => ParamsStood
+      param stood t st (j, why) =  why ->
+        | StandsFixed => st with pst_fixed = (pst_fixed st) :: [(t, j)]
+        | StandsBy on => st with pst_rests = on fold (m di => key map grouped m (first of pair di) (second of pair di, (t, j))) (pst_rests st)
+
+fn :: params resting ParamsStood (Int, Int) => [(Int, Int)]
+      params resting st (d, i) =  ((key map group (pst_rests st) d) filter (ix => (first of pair ix) == i)) map (ix => second of pair ix)
+
+fn :: param before (Int, Int) (Int, Int) => Bool
+      param before (a, b) (c, d) =  a < c or (a == c and b < d)
 
 fn :: params of made Type => Int
       params of made (TCon _ ts) =  list len ts
@@ -414,18 +450,6 @@ fn :: int list Int Int [Int] => [Int]
       int list a b acc =
         | a >= b => list reverse acc
         | otherwise => int list (a + 1) b ([a] :: acc)
-
--- Whether variable j stands inside a function type of a field.
-fn :: in function Int Type Bool => Bool
-      in function j t inside =  t ->
-        | TVar v => inside and v == j
-        | TLeftOut => False
-        | TCon _ ts => list any ts (x => in function j x inside)
-        | TFun ps r => (list any ps (x => in function j x True)) or (in function j r True)
-        | TTuple ts => list any ts (x => in function j x inside)
-        | TTensor _ e _ => in function j e inside
-        | TMeta _ => False
-        | TError => False
 
 -- For each kind of quota whose value is made of two constructors, the constructors of those names
 -- (ASSUMPTIONS A127).

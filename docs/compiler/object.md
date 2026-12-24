@@ -23,50 +23,49 @@ The object (07): a section (kind, alignment, bytes), a symbol (name, section, of
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `name at` | 18 | The name that starts at a place of a table of names and ends at the first zero byte after it, or Nothing when the table ends first. |
-| `text to zero` | 21 | — |
-| type `ElfShdr` | 31 | A header of a section of the file: its name, type, flags, place and size in the file, the sections it names (`link`, `info`), its alignment. |
-| `elf shdr` | 35 | The header of a section at a place of the file, named from the table of the names of sections; a name past that table gives Nothing. |
-| `elf shdrs` | 46 | The headers of the sections of the file, each read where the file holds it: a file that is not an ELF64 relocatable file for x86-64 written least significant byte first, or that ends before what its header names, is said. |
-| type `ShdrsRead` | 41 | The headers of the sections of a file, or why they cannot be read. |
-| `elf table of` | 52 | — |
-| `names held` | 60 | The bytes of the table of names whose header is at a place, or Nothing when the file ends before them. |
-| `elf named` | 67 | — |
-| `shdr added` | 72 | — |
-| `elf header holds` | 80 | The magic number, 64 bits, least significant byte first, relocatable, x86-64. |
-| `progbits type` | 84 | The types and flags of sections the reader knows (the ELF specification). |
-| `symtab type` | 87 | The type of the table of symbols, 2. |
-| `rela type` | 90 | The type of a table of relocations with addends, 4. |
-| `nobits type` | 93 | The type of a section of zeros, 8. |
-| `unwind type` | 98 | The type of the tables of unwinding of x86-64 (`.eh_frame`): no code reads them, as no code of the runtime or of the program unwinds its stack. |
-| `alloc flag` | 101 | The flag of a section loaded with the program, 2. |
-| `write flag` | 104 | The flag of a section the program writes, 1. |
-| `exec flag` | 107 | The flag of a section of code, 4. |
-| `parsed elf object` | 114 | The object of a relocatable file: every section the program holds when it runs, the names the file offers, and every address of a kept section. A section of a type the link does not know, a name in a section of zeros the file shares (`COMMON`), and a kind of address the link does not write are said, never left out. |
-| `range fault` | 122 | A section whose bytes the file does not hold: said, so no byte is read past the end of the file. |
-| `elf object of` | 127 | The object of an ELF file whose header holds: its kept sections, symbols and relocations, or the faults that stop it. |
-| `kept sections` | 140 | The sections of the file the program holds when it runs, each by its place in the file with its place in the object: in the order of the file. A section with none is not kept. |
-| `kept fold` | 143 | The sections an object keeps, numbered in their order, with the faults of a kind not read. |
-| `is kept` | 149 | Whether a section is kept: loaded with the program, and not unwind tables. |
-| `kind fault` | 153 | A section the program would hold that is not code, data or zeros. |
-| `section kept` | 156 | The number a section of the file has among the kept ones, or none. |
-| `section kind` | 159 | The kind of a kept section from its flags and type: code, data read only, data, zeros. |
-| `section bytes` | 166 | The bytes of a section of the file, none for zeros. |
-| `align at least` | 171 | The alignment of a section, at least 1. |
-| type `ElfSym` | 178 | An entry of the table of symbols: its name, its binding (0 its file's own), its type (3 a section), the section it is in (0 none: defined elsewhere; 0xfff2 the shared zeros), its value. |
-| `elf sym` | 182 | Entry k of a table of symbols, named from its table of names; a name past that table gives Nothing. |
-| `sym kept` | 190 | — |
-| `symbols and relocs` | 195 | The symbols an object defines that other objects may use and the relocations of its kept sections; a common symbol is refused. |
-| `symbols named` | 200 | — |
-| `symbol defined` | 216 | A name the file offers: bound outside its file (global or weak) and in a kept section. |
-| type `RelaRead` | 223 | An address read: the reloc, or what it holds that the link cannot write. |
-| `reloc got` | 225 | A relocation read, or its fault. |
-| `reloc fault` | 230 | The fault of a relocation of a kind the link does not write. |
-| `elf rela` | 235 | Relocation k of a table of relocations. |
-| `rel kind of` | 247 | The kinds of address of x86-64 the link writes: 1 (64 bits), 2 and 4 (32 bits from the place after it, to data and to code), 9, 41 and 42 (32 bits from the place after it to the word that holds the address, as code made to be loaded anywhere reads a name), 10 (32 bits without sign), 11 (32 bits signed). |
-| type `TargetAt` | 260 | What an address refers to: a name of the file's own, or a section, is a place in a section of the object (its value added); a name bound outside is a name. |
-| `rela target` | 263 | What an address refers to, or nothing for a section of the file the object does not keep. |
-| `rela of` | 270 | A relocation of the file as the link takes it, by a clause for each case: a kind the link does not write, an address in a section not kept, an address of a section not kept (each a fault with its byte), or the relocation. |
+| `name at` | 19 | The name that starts at a place of a table of names and ends at the first zero byte after it, or Nothing when the table ends first. |
+| `text to zero` | 22 | — |
+| type `ElfShdr` | 32 | A header of a section of the file: its name, type, flags, place and size in the file, the sections it names (`link`, `info`), its alignment. |
+| `elf shdr` | 36 | The header of a section at a place of the file, named from the table of the names of sections; a name past that table gives Nothing. |
+| `elf shdrs` | 47 | The headers of the sections of the file, each read where the file holds it: a file that is not an ELF64 relocatable file for x86-64 written least significant byte first, or that ends before what its header names, is said. |
+| type `ShdrsRead` | 42 | The headers of the sections of a file, or why they cannot be read. |
+| `elf table of` | 53 | — |
+| `names held` | 61 | The bytes of the table of names whose header is at a place, or Nothing when the file ends before them. |
+| `elf named` | 68 | — |
+| `shdr added` | 73 | — |
+| `elf header holds` | 81 | The magic number, 64 bits, least significant byte first, relocatable, x86-64. |
+| `progbits type` | 85 | The types and flags of sections the reader knows (the ELF specification). |
+| `symtab type` | 88 | The type of the table of symbols, 2. |
+| `rela type` | 91 | The type of a table of relocations with addends, 4. |
+| `nobits type` | 94 | The type of a section of zeros, 8. |
+| `unwind type` | 99 | The type of the tables of unwinding of x86-64 (`.eh_frame`): no code reads them, as no code of the runtime or of the program unwinds its stack. |
+| `alloc flag` | 102 | The flag of a section loaded with the program, 2. |
+| `write flag` | 105 | The flag of a section the program writes, 1. |
+| `exec flag` | 108 | The flag of a section of code, 4. |
+| `parsed elf object` | 115 | The object of a relocatable file: every section the program holds when it runs, the names the file offers, and every address of a kept section. A section of a type the link does not know, a name in a section of zeros the file shares (`COMMON`), and a kind of address the link does not write are said, never left out. |
+| `range fault` | 123 | A section whose bytes the file does not hold: said, so no byte is read past the end of the file. |
+| `elf object of` | 128 | The object of an ELF file whose header holds: its kept sections, symbols and relocations, or the faults that stop it. |
+| `kept sections` | 141 | The sections of the file the program holds when it runs, each by its place in the file with its place in the object: in the order of the file. A section with none is not kept. |
+| `kept fold` | 144 | The sections an object keeps, numbered in their order, with the faults of a kind not read. |
+| `is kept` | 150 | Whether a section is kept: loaded with the program, and not unwind tables. |
+| `kind fault` | 154 | A section the program would hold that is not code, data or zeros. |
+| `section kept` | 157 | The number a section of the file has among the kept ones, or none. |
+| `section kind` | 160 | The kind of a kept section from its flags and type: code, data read only, data, zeros. |
+| `section bytes` | 167 | The bytes of a section of the file, none for zeros. |
+| type `ElfSym` | 174 | An entry of the table of symbols: its name, its binding (0 its file's own), its type (3 a section), the section it is in (0 none: defined elsewhere; 0xfff2 the shared zeros), its value. |
+| `elf sym` | 178 | Entry k of a table of symbols, named from its table of names; a name past that table gives Nothing. |
+| `sym kept` | 186 | — |
+| `symbols and relocs` | 191 | The symbols an object defines that other objects may use and the relocations of its kept sections; a common symbol is refused. |
+| `symbols named` | 196 | — |
+| `symbol defined` | 212 | A name the file offers: bound outside its file (global or weak) and in a kept section. |
+| type `RelaRead` | 219 | An address read: the reloc, or what it holds that the link cannot write. |
+| `reloc got` | 221 | A relocation read, or its fault. |
+| `reloc fault` | 226 | The fault of a relocation of a kind the link does not write. |
+| `elf rela` | 231 | Relocation k of a table of relocations. |
+| `rel kind of` | 243 | The kinds of address of x86-64 the link writes: 1 (64 bits), 2 and 4 (32 bits from the place after it, to data and to code), 9, 41 and 42 (32 bits from the place after it to the word that holds the address, as code made to be loaded anywhere reads a name), 10 (32 bits without sign), 11 (32 bits signed). |
+| type `TargetAt` | 256 | What an address refers to: a name of the file's own, or a section, is a place in a section of the object (its value added); a name bound outside is a name. |
+| `rela target` | 259 | What an address refers to, or nothing for a section of the file the object does not keep. |
+| `rela of` | 266 | A relocation of the file as the link takes it, by a clause for each case: a kind the link does not write, an address in a section not kept, an address of a section not kept (each a fault with its byte), or the relocation. |
 
 ## `lib/common/packed.ridgun` (127 lines)
 

@@ -240,7 +240,7 @@ type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool | S
 -- bound and how many choices, meanings and conversions were written: the measure of every loop of 11. The
 -- unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and
 -- a smaller set joins a larger, so a chain from any unknown to its root has at most log n links.
-type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_ranks: MetaMap Shape, sv_sets: MetaMap [Type], sv_waiting: MetaMap (MetaMap [Constraint]), sv_woken: KeyMap Int [Constraint], sv_held: MetaMap [Constraint], sv_shaped: MetaMap [Constraint], sv_marked: MetaMap Bool, sv_reads: MetaMap [ShapeRead], sv_lettered: KeyMap Int LetterSizes, sv_agents: [Sym], sv_notes: [MetNote], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_sites: MetaMap Site, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
+type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_ranks: MetaMap Shape, sv_sets: MetaMap [Type], sv_waiting: MetaMap (MetaMap [Constraint]), sv_woken: Woken, sv_held: MetaMap [Constraint], sv_shaped: MetaMap [Constraint], sv_marked: MetaMap Bool, sv_reads: MetaMap [ShapeRead], sv_lettered: KeyMap Int LetterSizes, sv_agents: [Sym], sv_notes: [MetNote], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_sites: MetaMap Site, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
 
 -- What the registry says where a type of the symbol given meets one of the symbol asked (`type notes`).
 type MetNote = mno_given: Sym, mno_asked: Sym, mno_words: String
@@ -249,8 +249,26 @@ type MetNote = mno_given: Sym, mno_asked: Sym, mno_words: String
 -- node is taken first, and the nodes are numbered as the program is written, a value before what
 -- reads it: so a name has the type of its value before a use asks another of it, and a conflict is
 -- said at the use, whichever of the two woke first. The types found are the same in any order.
-fn :: woken put (KeyMap Int [Constraint]) [Constraint] => KeyMap Int [Constraint]
-      woken put w cs =  cs fold (m c => key map grouped m (place node (constraint place c)) c) w
+type Woken = wk_new: [Wake], wk_nodes: KeyMap Int [Constraint]
+
+-- What a step woke: a constraint, or all that waited on an unknown. What waits is as much as the function
+-- has, and most steps are tries of a candidate, whose solution is left: a step only notes what it woke, and
+-- each constraint is put under its node when one is taken (`woken by node`), from the solution kept.
+type Wake = WakeOne Constraint | WakeAll (MetaMap [Constraint])
+
+fn :: none woken => Woken
+      none woken =  Woken [] MapEmpty
+
+fn :: woken put Woken [Constraint] => Woken
+      woken put w cs =  w with wk_new = (wk_new w) :: (cs map (c => WakeOne c))
+
+fn :: woken by node Woken => KeyMap Int [Constraint]
+      woken by node w =  (flat ((wk_new w) map (k => wake constraints k))) fold (m c => key map grouped m (place node (constraint place c)) c) (wk_nodes w)
+
+fn :: wake constraints Wake => [Constraint]
+      wake constraints k =  k ->
+        | WakeOne c => [c]
+        | WakeAll by => constraints in by
 
 -- The node a place stands at; the type of a local and a variable written alone stand before every one.
 fn :: place node Meta => Int
@@ -263,7 +281,7 @@ fn :: place node Meta => Int
 type ShapeRead = sr_type: Type, sr_then: Type, sr_made: Type
 
 fn :: fresh solve [Sym] [MetNote] (MetaMap Site) Namer => Solve
-      fresh solve agents notes sp nm =  Solve no metas no metas no metas no metas no metas no metas MapEmpty no metas no metas no metas no metas MapEmpty agents notes no metas no metas no metas sp nm [] 0 0
+      fresh solve agents notes sp nm =  Solve no metas no metas no metas no metas no metas no metas (none woken) no metas no metas no metas no metas MapEmpty agents notes no metas no metas no metas sp nm [] 0 0
 
 -- How much is settled: the unknowns bound, the choices made and the constraints set aside or
 -- said. It grows with each step that does work, so a loop on it ends.
@@ -845,15 +863,15 @@ fn :: wait on Solve Meta Constraint => Solve
 -- What waits on an unknown, woken: none waits on it any more.
 fn :: waiters woken Solve Meta => Solve
       waiters woken s m =  (meta find (sv_waiting s) m) ->
-        | Some by => s with sv_waiting = meta put (sv_waiting s) m no metas, sv_woken = woken put (sv_woken s) (constraints in by)
+        | Some by => s with sv_waiting = meta put (sv_waiting s) m no metas, sv_woken = (sv_woken s) with wk_new = (wk_new (sv_woken s)) :: [(WakeAll by)]
         | Nothing => s
 
 -- The constraints woken at the least node that has any, each once, in the order they woke, and the solution
 -- without them; none when none is woken. One that n unknowns woke reads them all in one run.
 fn :: take woken Solve => [Constraint] Solve
-      take woken s =  (key map shifted (sv_woken s)) ->
-        | Some (cs, rest) => (woken once (list reverse cs) no metas [], s with sv_woken = rest)
-        | Nothing => ([], s)
+      take woken s =  (key map shifted (woken by node (sv_woken s))) ->
+        | Some (cs, rest) => (woken once (list reverse cs) no metas [], s with sv_woken = Woken [] rest)
+        | Nothing => ([], s with sv_woken = none woken)
 
 fn :: woken once [Constraint] (MetaMap [Constraint]) [Constraint] => [Constraint]
       woken once [] _ acc =  list reverse acc

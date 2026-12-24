@@ -385,24 +385,39 @@ fn :: export entry String Int => [Int]
 
 -- The module of the program: the runtime, its functions, the start, the data, and the two words.
 fn :: module of program Bytes Entries Words LinkName => WasmModule
-      module of program rt t ws m =  (module sections rt) ->
-        | SectionsGot ss => module read ss (runtime of ss) t ws m
-        | SectionsFault fault => WasmFaults [fault]
+      module of program rt t ws m =  (program placed rt t ws m) ->
+        | PlacedIn ss wr ad => WasmBytes (bytes of module ss wr ad)
+        | PlacedFaults fs => WasmFaults fs
 
-fn :: module read [WasmSection] RuntimeRead Entries Words LinkName => WasmModule
+-- What stage 10 writes of a program for this target, as text: each function, or what is wrong.
+fn :: placed text Bytes Entries Words LinkName => String
+      placed text rt t ws m =  (program placed rt t ws m) ->
+        | PlacedIn _ _ ad => str join ((ad_fns ad) map (w => body in hex w)) (char from code 10)
+        | PlacedFaults fs => str join fs (char from code 10)
+
+-- A program given its places in the runtime: the sections of the runtime, what was read of them, what
+-- the program adds; or what is wrong with either.
+type ProgramPlaced = PlacedIn [WasmSection] WasmRuntime Additions | PlacedFaults [String]
+
+fn :: program placed Bytes Entries Words LinkName => ProgramPlaced
+      program placed rt t ws m =  (module sections rt) ->
+        | SectionsGot ss => module read ss (runtime of ss) t ws m
+        | SectionsFault fault => PlacedFaults [fault]
+
+fn :: module read [WasmSection] RuntimeRead Entries Words LinkName => ProgramPlaced
       module read ss got t ws m =  got ->
         | RuntimeGot wr => module made ss wr t ws m
-        | RuntimeFault fault => WasmFaults [fault]
+        | RuntimeFault fault => PlacedFaults [fault]
 
-fn :: module made [WasmSection] WasmRuntime Entries Words LinkName => WasmModule
+fn :: module made [WasmSection] WasmRuntime Entries Words LinkName => ProgramPlaced
       module made ss wr t ws m =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code", exported fn wr "rg_wasm_run", exported global wr (sole record), exported global index wr "__stack_pointer") ->
         | (Some heap, Some from, Some code, Some run, Some record, Some stack) => module laid ss wr t ws m heap from code run record stack
         | otherwise => unexported
 
-fn :: unexported => WasmModule
-      unexported =  WasmFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code, rg_wasm_run, __stack_pointer and " + (sole record)]
+fn :: unexported => ProgramPlaced
+      unexported =  PlacedFaults ["the runtime of wasm32 does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code, rg_wasm_run, __stack_pointer and " + (sole record)]
 
-fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int Int Int Int => WasmModule
+fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int Int Int Int => ProgramPlaced
       module laid ss wr t ws m heap from code run record stack =
         fs = words_fns ws
         n = (list len fs) + 1
@@ -417,16 +432,16 @@ fn :: module laid [WasmSection] WasmRuntime Entries Words LinkName Int Int Int I
         base = aligned up heap 16
         addrs = text map put (data places pooled base) (sole record) record
         marksat = aligned up (data end shared base) 8
-        most = fs fold (acc f => widest arity acc f) 0
-        types = (int range 0 (most + 1) []) fold (acc a => key map put acc a ((wr_types wr) + a)) MapEmpty
+        arities = once by ([0] :: (flat (fs map (f => arities of f)))) (a => a) (a => a)
+        types = (with places arities) fold (acc ka => key map put acc (place item ka) ((wr_types wr) + (place index ka))) MapEmpty
         wn = WasmNames offered slots addrs types stack (marksat - (8 * (kinds row word lowest row 0))) row
         made = (fs map (f => function code wn t f)) :: [start function wn m]
         held, missing = data bytes pooled base wn [] []
         top = aligned up (base + (list len held)) 16
         room = pages for top (lm_least (wr_memory wr))
         faults = (made fold (acc w => acc :: (fn fault w)) []) :: missing :: (table fault wr n) :: (memory fault wr room)
-        | list len faults > 0 => WasmFaults faults
-        | otherwise => WasmBytes (bytes of module ss wr (Additions most made (fs map (f => lfn_params f)) n lowest ((wr_fns wr) + n - 1) run [data segment base held, data segment from (little bytes top 8), data segment code (little bytes (lowest + n - 1) 8)] room))
+        | list len faults > 0 => PlacedFaults faults
+        | otherwise => PlacedIn ss wr (Additions arities made n lowest ((wr_fns wr) + n - 1) run [data segment base held, data segment from (little bytes top 8), data segment code (little bytes (lowest + n - 1) 8)] room)
 
 -- The words of marks of the functions of the program, a row for each in the order of their places in
 -- the table, each of as many words as the longest (common/repr, `kinds row word`).
@@ -441,9 +456,10 @@ fn :: runtime fn added (KeyMap String Int) (String, Export) => KeyMap String Int
         | (ex_kind x) == 0 and not (text map has acc name) => text map put acc name (ex_index x)
         | otherwise => acc
 
--- The most words a function takes or a call through a function value gives.
-fn :: widest arity Int LFn => Int
-      widest arity acc f =  (l sites (lfn_body f) (s => ptr call words s)) fold (inner k => greater of inner k) (greater of acc (lfn_params f))
+-- How many words a function takes, and how many each of its calls through a function value gives: a type
+-- of the module for each number met, and none for the numbers between them.
+fn :: arities of LFn => [Int]
+      arities of f =  [lfn_params f] :: (l sites (lfn_body f) (s => ptr call words s))
 
 fn :: ptr call words LStmt => [Int]
       ptr call words s =  s ->
@@ -468,7 +484,7 @@ fn :: ptr call words LStmt => [Int]
 fn :: fn fault WasmFn => [String]
       fn fault w =  w ->
         | WasmFault s => [s]
-        | WasmFn _ _ => []
+        | WasmFn _ _ _ => []
 
 fn :: table fault WasmRuntime Int => [String]
       table fault wr n =  (lm_most (wr_table wr)) ->
@@ -486,11 +502,11 @@ fn :: memory fault WasmRuntime Int => [String]
 fn :: pages for Int Int => Int
       pages for top least =  greater of least ((top + 65535) / 65536)
 
--- What the program adds: the widest arity of its types, its functions, the words of each, how many
+-- What the program adds: the words each of its types takes, its functions, how many
 -- it has, the first place of its table, the index of its start, the index of the way in of the
 -- runtime the module exports as `ridgun_main` (it makes the heap and the names, then runs the start:
 -- FR-COMP-026 AC7), its segments of data, the pages.
-type Additions = ad_arity: Int, ad_fns: [WasmFn], ad_params: [Int], ad_count: Int, ad_slot: Int, ad_start: Int, ad_entry: Int, ad_data: [[Int]], ad_pages: Int
+type Additions = ad_arities: [Int], ad_fns: [WasmFn], ad_count: Int, ad_slot: Int, ad_start: Int, ad_entry: Int, ad_data: [[Int]], ad_pages: Int
 
 -- ── Writing ──
 
@@ -546,8 +562,8 @@ fn :: section written Int Int [Int] => Added
 fn :: section added WasmRuntime Additions WasmSection => Added
       section added wr ad s =
         sid = wsec_id s
-        | sid == 1 => vector added s ((ad_arity ad) + 1) ((int range 0 ((ad_arity ad) + 1) []) map (a => fn type a))
-        | sid == 3 => vector added s (ad_count ad) (((ad_params ad) :: [0]) map (p => uleb ((wr_types wr) + p)))
+        | sid == 1 => vector added s (list len (ad_arities ad)) ((ad_arities ad) map (a => fn type a))
+        | sid == 3 => vector added s (ad_count ad) ((ad_fns ad) map (w => type entry w))
         | sid == 4 => section written 4 1 ([wr_table_kind wr] :: (limits bytes (limits least (wr_table wr) ((lm_least (wr_table wr)) + (ad_count ad)))))
         | sid == 5 => section written 5 1 (limits bytes (limits least (wr_memory wr) (ad_pages ad)))
         | sid == 7 => vector added s 1 [export entry "ridgun_main" (ad_entry ad)]
@@ -559,7 +575,12 @@ fn :: section added WasmRuntime Additions WasmSection => Added
 
 fn :: code entry WasmFn => [Int]
       code entry w =  w ->
-        | WasmFn _ body => (uleb (list len body)) :: body
+        | WasmFn _ _ body => (uleb (list len body)) :: body
+        | WasmFault _ => []
+
+fn :: type entry WasmFn => [Int]
+      type entry w =  w ->
+        | WasmFn _ k _ => uleb k
         | WasmFault _ => []
 
 -- Limits with their least set: the pages or places a program needs, never fewer than the runtime's.

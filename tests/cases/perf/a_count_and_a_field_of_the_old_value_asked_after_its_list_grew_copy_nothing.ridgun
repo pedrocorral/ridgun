@@ -1,0 +1,44 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a list of a record made longer, then the count of the old list, or another field of the old record, asked in one way of a choice alone, costs the length of the list and not the square of it
+-- source: FR-COMP-047 points 12 and 13; FINDINGS E770
+-- expect-output:
+--   200000 100000
+--   200000 9999900000
+--   2 True 1
+-- max-ms: 300
+
+type Row = rw_items: [Int], rw_open: Bool
+
+fn :: added Row Int => Row
+      added r x =
+        more = (rw_items r) :: [x]
+        | x % 2 == 0 => Row more True
+        | otherwise => Row more (not (rw_open r))
+
+fn :: opened (Row, Int) Int => Row Int
+      opened (r, n) x =
+        next = added r x
+        | rw_open next => (next, n)
+        | otherwise => (next, n + 1)
+
+fn :: placed ([Int], Int) Int => [Int] Int
+      placed (xs, sum) x =
+        more = xs :: [x]
+        | x % 2 == 0 => (more, sum)
+        | otherwise => (more, sum + (list len xs) - 1)
+
+fn :: upto Int [Int] => [Int]
+      upto 0 acc =  acc
+      upto n acc =  upto (n - 1) ([n - 1] :: acc)
+
+fn :: main => ()
+      main =
+        xs = upto 200000 []
+        r, shut = xs fold (acc x => opened acc x) (Row [] False, 0)
+        echo "{list len (rw_items r)} {shut}"
+        ys, sum = xs fold (acc x => placed acc x) ([], 0)
+        echo "{list len ys} {sum}"
+        two = added (Row [1] False) 3
+        _, at = placed ([7, 8], 0) 3
+        echo "{list len (rw_items two)} {rw_open two} {at}"

@@ -51,6 +51,8 @@ import common.target
 import back.gen.symbols
 import back.gen.llvm
 import back.gen.x86
+import back.out.wasm
+import back.runtime.wasmrt
 import driver.stages
 
 -- What a dump gives: the files it read, by number from `dumped_from` (each its path and its text,
@@ -59,7 +61,7 @@ type Dumped = dumped_from: Int, dumped_files: [(String, String)], dumped_out: Ou
 
 -- The stages that have a dump: its number, and the reading and printing of one file.
 fn :: stage dumps => [(String, (RgWorld String String => Dumped))]
-      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src)), ("4", (w path src => functions dump w path src)), ("5", (w path src => types dump w path src)), ("6", (w path src => checks dump w path src (_ _ _ _ _ => []))), ("6s", (w path src => checks dump w path src (r texts files facts ts => writing checks r texts files facts ts))), ("7", (w path src => lowered dump w path src)), ("8", (w path src => optimised dump w path src)), ("9", (w path src => laid dump w path src)), ("10", (w path src => ir dump w path src)), ("10e", (w path src => encoder dump w path src)), ("entries", (w path src => table dump w path src)), ("repr", (w path src => repr dump w path src))]
+      stage dumps =  [("2", (w path src => surface dump path src)), ("3b", (w path src => rows dump w path src)), ("3c", (w path src => scopes dump w path src)), ("3d", (w path src => signatures dump w path src)), ("4", (w path src => functions dump w path src)), ("5", (w path src => types dump w path src)), ("6", (w path src => checks dump w path src (_ _ _ _ _ => []))), ("6s", (w path src => checks dump w path src (r texts files facts ts => writing checks r texts files facts ts))), ("7", (w path src => lowered dump w path src)), ("8", (w path src => optimised dump w path src)), ("9", (w path src => laid dump w path src)), ("10", (w path src => ir dump w path src)), ("10e", (w path src => encoder dump w path src)), ("10w", (w path src => web dump w path src)), ("entries", (w path src => table dump w path src)), ("repr", (w path src => repr dump w path src))]
 
 -- Stage 2: S of the entry, file 1, each node with its place, then the places of the comments.
 fn :: surface dump String String => Dumped
@@ -229,3 +231,17 @@ fn :: encoder out FrontLine Facts [Diag] => Out String
         wl = words line (linux x86 encoder) (line kept tl) (entry lowered tl facts)
         faults (prior :: (wl_faults wl)) (native text (wl_entries wl) (wl_words wl))
 
+-- Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A
+-- library has no module of its own, and the dump says so.
+fn :: web dump RgWorld String String => Dumped
+      web dump w path src =  past front w path src (tl facts prior => web out tl facts prior)
+
+fn :: web out FrontLine Facts [Diag] => Out String
+      web out tl facts prior =
+        wl = words line (wasi wasm) (line kept tl) (entry lowered tl facts)
+        faults (prior :: (wl_faults wl)) (web words wl)
+
+fn :: web words WordsLine => String
+      web words wl =  (wl_main wl) ->
+        | Some m => placed text (rt module bytes) (wl_entries wl) (wl_words wl) m
+        | Nothing => "a file with no `main` is no module of wasm32"

@@ -38,6 +38,11 @@ import front.meaning.sigs
 import front.meaning.locals
 import front.meaning.reader
 
+-- Every reading of some items from the first of them.
+fn :: all readings Trie [Item] => [Reading]
+      all readings _ [] =  []
+      all readings t (it:rest) =  readings from t it rest
+
 fn :: check Bool String => Int
       check True _ =  0
       check False what =
@@ -276,7 +281,7 @@ fn :: e10 => Int
         (program trie pg) ->
           | Some t =>
             items = [Bare "add" False, Value, Bare "to" False, Value]
-            got = best reading (readings t items) (Bare "add" False) (list drop items 1) t at (e => named template pg t e)
+            got = best reading (all readings t items) (Bare "add" False) (list drop items 1) t at (e => named template pg t e)
             (same text (lead word (value got)) "name #{lead node (value got)} w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`") + (same text (lead template pg t (value got)) "add _ to _" "e10 the head is the template with the most words") + (other order of pg t)
           | Nothing => check False "e10 the program has a section for main"
 
@@ -287,7 +292,7 @@ fn :: other order of Program Trie => Int
         same text (str join got " | ") " said: no name of the scope reads from 'add' here; the words of 'add _', of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_` |  said: no name of the scope reads from 'to' here; the words of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_` |  said: no name of the scope reads from 'zap' here" "e10 with no reading, a name whose words are all in the segment, one not at its place, is said: a word moved, the word of the fault among them; one with its words in place is not"
 
 fn :: moved of Program Trie [Item] => String
-      moved of pg t (first:later) =  said text (diags (best reading (readings t (first:later)) first later t at (e => named template pg t e)))
+      moved of pg t (first:later) =  said text (diags (best reading (all readings t (first:later)) first later t at (e => named template pg t e)))
       moved of _ _ [] =  ""
 
 fn :: lead node Lead => Int

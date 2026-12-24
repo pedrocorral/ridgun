@@ -39,6 +39,14 @@ import front.read.parser
 import front.read.compose
 import front.read.dump
 
+-- A file as the tree it is read as, places apart.
+fn :: shown file SFile => String
+      shown file (SFile _ items _) =  str join (list reverse (d items (mark spellings) (_ => "") items "" [])) ""
+
+-- One expression as the tree it is read as, places apart.
+fn :: shown expr SExpr => String
+      shown expr e =  str join (list reverse (d expr (mark spellings) (_ => "") e [])) ""
+
 fn :: assert true Bool String => Int
       assert true True _ = 0
       assert true False msg =
@@ -50,7 +58,7 @@ fn :: parsed String => Out SFile
       parsed src =  read surface src (File 3) (mark spellings)
 
 fn :: shown String => String
-      shown src =  dump.file (value (parsed src)) (mark spellings)
+      shown src =  shown file (value (parsed src))
 
 fn :: errs String => String
       errs src =  str join ((diags (parsed src)) map (d => diag_text d)) " | "
@@ -167,7 +175,7 @@ fn :: leaves String => String
 
 fn :: leaf text SExpr String => String
       leaf text y acc =
-        | (list len (kids y)) == 0 => acc + (dump.expr y (mark spellings)) + " "
+        | (list len (kids y)) == 0 => acc + (shown expr y) + " "
         | otherwise => acc
 
 fn :: unchanged String => String
@@ -175,12 +183,12 @@ fn :: unchanged String => String
 
 fn :: kept text SExpr => String
       kept text b =
-        | (dump.expr (map kids b (y => y)) (mark spellings)) == (dump.expr b (mark spellings)) => "same"
+        | (shown expr (map kids b (y => y))) == (shown expr b) => "same"
         | otherwise => "changed"
 
 -- Each child of the first child of each body made the word `z`.
 fn :: all renamed String => String
-      all renamed src =  (bodies of src) fold (acc b => acc + (dump.expr (renamed b) (mark spellings))) ""
+      all renamed src =  (bodies of src) fold (acc b => acc + (shown expr (renamed b))) ""
 
 fn :: renamed SExpr => SExpr
       renamed b =  map kids b (y => SExpr (sx_at y) (SWord "z"))

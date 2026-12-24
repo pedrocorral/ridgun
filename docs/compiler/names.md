@@ -37,18 +37,26 @@ Decided against: a type for a path, with its folders as a list. Every path comes
 | `split at first` | 97 | A text parted at the first byte of code c, and at the last: what stands before it and what stands after it, when it has one. | 1.1.68.175 |
 | `split at last` | 100 | A text parted at its last byte of code c, when it has one. | 1.1.68.175 |
 | `split at place` | 103 | A text parted at a place: what stands before the byte there and after it; none for no place. | 1.1.68.175 |
-| `text parts` | 108 | The parts of a text between its bytes of code c, the empty ones too. | 1.1.68.175 |
-| `parts from` | 111 | The loop of `text parts`: the parts so far, the last first, the start of the part in hand and the place read. | 1.1.68.175 |
-| `first byte` | 118 | The first byte of a text that has one. | 1.1.68.175 |
-| `bytes taken` | 123 | The n bytes of a text from a place on, or those there are. | 1.1.68.175 |
-| `byte in hex` | 127 | A byte as its two hex digits. | 1.1.68.175 |
-| `hex digit text` | 130 | The digit of a number below 16. | 1.1.68.175 |
-| `join str tree` | 133 | Texts joined two by two until one is left, so each byte is copied a number of times that grows with the logarithm of the count. | — |
-| `join str pairs` | 138 | Each two texts of a list joined. | — |
-| `ident words` | 144 | The words of a name written with `_` between them (`str_len`), in their order. | 1.1.68.175 |
-| `line end at` | 148 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
-| `line written` | 155 | The line that holds byte `pos`, from that byte on, without its newline. | 1.1.68.175 |
-| `blank trimmed` | 159 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
-| `blank trimmed lead` | 164 | The blanks at the start taken away. |  |
-| `blank trimmed trail` | 170 | The blanks at the end taken away. |  |
-| `is blank byte` | 176 | A space, a tab or a carriage return. |  |
+| `path folder of` | 108 | The folder a path writes; none for a file of the working folder, "" for one of the root of the disk. | 1.1.68.176 |
+| `file folder` | 115 | The folder a file is in, from which what it names is looked for (the imports of a module, ADR-0030 point 6; where a link leads): the one its path writes, else the working folder. | 1.1.68.176 |
+| `text parts` | 121 | The parts of a text between its bytes of code c, the empty ones too. | 1.1.68.175 |
+| `parts from` | 124 | The loop of `text parts`: the parts so far, the last first, the start of the part in hand and the place read. | 1.1.68.175 |
+| `first byte` | 131 | The first byte of a text that has one. | 1.1.68.175 |
+| `bytes taken` | 136 | The n bytes of a text from a place on, or those there are. | 1.1.68.175 |
+| `byte in hex` | 140 | A byte as its two hex digits. | 1.1.68.175 |
+| `hex digit text` | 143 | The digit of a number below 16. | 1.1.68.175 |
+| `TextPart` | 147 | What a form of a tree is written as: a text, or a form inside it, in the place its own text stands. | 1.1.68.176 |
+| `text of tree` | 152 | The text of a tree, by what each form is written as: gathered by the walk (`gathered`), so each text is taken once. A form that made its whole text of those of the forms inside would copy each once for every form around it. | 1.1.68.176 |
+| `spelt inside` | 155 | What the form of a part is written as; a text has no parts. | 1.1.68.176 |
+| `spelt here` | 159 | The text of a part; a form inside gives none itself. | 1.1.68.176 |
+| `spelt between` | 164 | What some forms are written as, one after the other with a text between two. | 1.1.68.176 |
+| `spelt next` | 167 | The parts of one form, after the text between when it is not the first. | 1.1.68.176 |
+| `join str tree` | 171 | Texts joined two by two until one is left, so each byte is copied a number of times that grows with the logarithm of the count. | — |
+| `join str pairs` | 176 | Each two texts of a list joined. | — |
+| `ident words` | 182 | The words of a name written with `_` between them (`str_len`), in their order. | 1.1.68.175 |
+| `line end at` | 186 | The end of the line that holds a byte: the byte of its newline, else the end of the text. | Moved here from front/read/rtree/lexer in 1.1.68.62: the reader of a bundle and the old reader use one copy. |
+| `line written` | 193 | The line that holds byte `pos`, from that byte on, without its newline. | 1.1.68.175 |
+| `blank trimmed` | 197 | A text without the spaces, tabs and carriage returns at its ends. | Was `rglib trim` of front/read/rtree/parser up to 1.1.68.61; one copy for the reader of a bundle and the old reader. |
+| `blank trimmed lead` | 202 | The blanks at the start taken away. |  |
+| `blank trimmed trail` | 208 | The blanks at the end taken away. |  |
+| `is blank byte` | 214 | A space, a tab or a carriage return. |  |

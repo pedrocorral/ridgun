@@ -42,6 +42,7 @@ import middle.lower.mprogram
 import back.runtime.entries
 import driver.settings
 import driver.cache
+import driver.paths
 import driver.jobs
 import driver.report
 import driver.timing
@@ -258,8 +259,9 @@ fn :: encoded image Entries Words LinkName => Linked
 fn :: image written String Linked => Int
       image written out got =  got ->
         | LinkedImage img =>
-          write bytes out (bytes alone (executable bytes img)) -> ()
-          chmod said (sys chmod out 493)
+          (said written out (put bytes out (bytes alone (executable bytes img)))) ->
+            | 0 => chmod said out (sys chmod out 493)
+            | st => st
         | LinkFaults fs =>
           say each (fs map (f => "[ridgunc link] Error: " + f))
           1
@@ -276,9 +278,7 @@ fn :: build by wasm String WordsLine LinkName => Int
 
 fn :: module written String WasmModule => Int
       module written out got =  got ->
-        | WasmBytes content =>
-          write bytes out (bytes alone content) -> ()
-          0
+        | WasmBytes content => said written out (put bytes out (bytes alone content))
         | WasmFaults fs =>
           say each (fs map (f => "[ridgunc wasm] Error: " + f))
           1
@@ -307,7 +307,7 @@ fn :: build parts BuildOptions String Toolchain PartsMade => Int
 -- read what a build made; the parts built are the same with it and without it.
 fn :: kept ir (Maybe String) [String] => ()
       kept ir Nothing _ =  ()
-      kept ir (Some path) texts =  write file path (join str tree texts) -> ()
+      kept ir (Some path) texts =  said written path (put text path (join str tree texts)) -> ()
 
 fn :: build in folder String Toolchain [String] (Maybe String) (Maybe String) => Int
       build in folder _ _ _ _ Nothing =
@@ -337,14 +337,16 @@ fn :: objects linked Toolchain String [Maybe String] String => Int
           1
 
 fn :: linker status Int String => Int
-      linker status 0 out =  chmod said (sys chmod out 493)
+      linker status 0 out =  chmod said out (sys chmod out 493)
       linker status _ _ =
         echo "[ridgunc llvm] Error: ld failed"
         1
 
-fn :: chmod said Int => Int
-      chmod said 0 =  0
-      chmod said _ =  1
+fn :: chmod said String Int => Int
+      chmod said _ 0 =  0
+      chmod said out _ =
+        echo "[ridgunc build] Error: the file '{out}' could not be made executable"
+        1
 
 -- ── The parts of a program ──
 
@@ -496,8 +498,7 @@ fn :: rglib text Bool String String String => Int
 -- functions of T (ASSUMPTIONS A121).
 fn :: rglib checked String String FrontLine Int => Int
       rglib checked path out tl 0 =
-        write file out (bundle v2 text (rglib header tl) path (fl_files tl)) -> ()
-        0
+        said written out (put text out (bundle v2 text (rglib header tl) path (fl_files tl)))
       rglib checked _ _ _ status =  status
 
 fn :: rglib header FrontLine => String
