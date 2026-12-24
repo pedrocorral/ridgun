@@ -5,7 +5,7 @@ type: functional
 status: approved
 priority: must
 created: 2026-12-13
-updated: 2026-12-13
+updated: 2026-12-24
 depends_on:
   - FR-COMP-011
   - FR-COMP-002
@@ -57,10 +57,14 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
 10. **One way.** Each guarantee is obtained in one place. There is no second copy of a rule for
     tail position, for borrowed parameters or for one back end; a back end that lacks a guarantee is
     not a target (point 1).
-11. **The compiler itself.** Each stage of the compiler takes time and memory that grow with the size
-    of its input by at most `n log n`. A function of 8 000 statements, and a list literal of 32 000
-    elements, compile in time proportional to their size. The compiler building itself takes no
-    more time and no more peak memory than the installed one.
+11. **The compiler itself.** Each stage of the compiler takes time and memory that grow by at most
+    `n log n` with the size of what it reads and of what it must give. What a stage must give is
+    fixed by the program and by the points of this requirement, never by how the stage works. The
+    copies of point 6 are as many as the different known functions that reach each function along
+    the calls of the program, to any depth (point 9): a program that names many functions in a
+    short text is compiled into that many. A function of 8 000 statements, and a list literal of
+    32 000 elements, compile in time proportional to their size. The compiler building itself
+    takes no more time and no more peak memory than the installed one.
 12. **Measured as growth, in time and in memory.** Each guarantee has a case that runs at two sizes
     and bounds the ratio of the times and the peak memory, on every back end, in the gate. A bound on
     one time alone does not show a cost that grows with the square of the input until the input is
@@ -129,7 +133,9 @@ the data cannot be broken by a later pass.
 8. **AC-8 (the compiler)**: given sources of 2 000 and 8 000 statements in one function, and list
    literals of 8 000 and 32 000 elements, when they are compiled, then the time grows by less than a
    factor of five for four times the size; and the self-build's time and peak memory are not above
-   the installed compiler's.
+   the installed compiler's. Given two programs of which the second asks four times the copies of
+   the first (point 6), when they are compiled, then the time and the peak memory grow by less
+   than a factor of five.
 9. **AC-9 (growth)**: given the gate, when it runs, then each of points 1 to 7 and 14 to 16 has a
    case at two sizes that names this requirement.
 10. **AC-10 (memory)**: given the cases that keep a million texts, lists, tuples and records
@@ -158,3 +164,16 @@ the data cannot be broken by a later pass.
 ## Out of scope
 How each rule is obtained (the design), and the form of a word in memory, which this requirement
 does not change.
+
+## History
+- 2026-12-24, point 11 and AC-8. Decided by the requirements and design session, not by the owner
+  (the owner's rule of 2026-12-20: the inner rules of speed are decided by that session). Point 11
+  said "grow with the size of its input by at most `n log n`". Points 6 and 9 ask a direct call
+  for every known function at any depth, and a short text can name a number of different
+  functions that doubles with each function of a row (the executor's FINDINGS E772: 1 170 copies
+  from 2 118 bytes). Both could not hold. Point 11 now measures a stage against what it reads and
+  what it must give, and says that the copies are a fact of the program. Not chosen, and why: a
+  number of levels after which a function is called as a value (point 9); a function held by a
+  lambda always called as a value (points 6 and 14 would end at the size under which a function
+  is opened at its call); a choice at each call among the functions that can reach it (a second
+  way, point 10). The whole reasoning: `docs/compiler/design/16-optimizations.md`, R7.

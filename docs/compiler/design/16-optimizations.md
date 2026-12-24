@@ -63,14 +63,74 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
 - A `Let` whose variable nobody reads and whose right side cannot act is removed.
 
 **R7. `specialise`: a function given a known function gets a copy for it.** A call that gives a
-function known at the call (a declared function, or a closure built in view) to a parameter that the
-callee only applies or hands on unchanged to itself (`same`, by `recursion shape` of M) becomes a
-call of a copy of the callee made for that function. In the copy the parameter is the function, and
-what the closure had captured are parameters. There is one copy for each pair (callee, function),
-shared by every call. Only `same` parameters are copied for, so the copies are finite.
-A closure that the callee builds, and that hands the parameter back to the callee unchanged, counts
-as the callee. So a function that calls itself from a lambda is this rule too; the pieces of
-parallel work (R15) are the first such.
+function known at the call (a declared function, or a closure built in view) to a slot of the
+callee becomes a call of a copy of the callee made for that function. In the copy the parameter is
+the function, and what the closure had captured are parameters. There is one copy for each pair
+(callee, function), shared by every call.
+
+Which parameters are slots (written out on 2026-12-24 by the design session; before, this rule said
+"only applies or hands on unchanged to itself", which is narrower than FR-COMP-047 point 6 and than
+R15, and was read both ways). A parameter is a slot when its function does nothing with it but
+these three:
+- it applies it;
+- it hands it on unchanged to a slot of a function it calls: itself, or any other function of the
+  program. (A function with variants for a processor is called by what the run chooses, R18; it
+  has no one code to copy, and a function handed to it is a value.)
+- it builds a function value that holds it, and the code of that function value does nothing with
+  it but these three: what a function value holds is a parameter of its code, and a slot of it.
+A parameter that is put into data, given back, compared, or handed to a parameter that is no slot
+is no slot: where it is applied later, nobody knows which function it is. A parameter that a
+function of its own part of the graph of calls gives another value is no slot either (`same`, by
+`recursion shape` of M): its value changes from call to call, and a copy would ask for a copy at
+each call. The slots are the greatest set that holds this: one walk backwards from the parameters
+that are no slot, each closed once.
+So a function that hands its function to `map`, a function that gives `map` a lambda around its
+function, and a function that calls itself from a lambda are this one rule. The pieces of parallel
+work (R15) are the first of the last kind.
+
+The copies are finite. A lambda built in a copy holds the function of that copy, and the callee it
+is given to gets a copy for it in turn. So what a copy is made for is a tree: the function given,
+and for each function it holds, that function in the same way (an identity of 03 §10, never the
+text of a name). No function lies under itself in the tree of a copy: a call that would give a
+function `f` a function value in whose tree a copy of `f` already lies is not sent to a copy, and
+gives the value. The functions of a program are finite and none comes twice on a path of a tree, so
+the trees are finite. (The rule is the executor's, 2026-12-24.)
+
+How many copies, and why their number has no bound of its own. Decided on 2026-12-24 by the design
+session (the executor's FINDINGS E772).
+- The copies of a function are as many as the different known functions that reach it along the
+  calls of the program, to any depth. `v` known functions that go through `m` functions which hand
+  them on ask `m` times `v` copies. A row of functions, each giving the next one of two lambdas
+  that both hold what it was given, names twice as many different functions at each function of
+  the row, and asks that many copies (measured by the executor: 4 copies for a row of 4, 73 for
+  8, 1 170 for 12, from a text of 2 118 bytes; a row of 16 did not end in 60 s).
+- That number is a fact of the program, not of how the stage works: for every call in it to be
+  direct, each of those functions needs its own code. A generic function of C++ or of Rust given
+  nested lambdas is made into as many functions, for the same reason.
+- FR-COMP-047 point 11 measures a stage against what it reads and what it must give. `specialise`
+  must give those copies. What it owes is that the cost follows them: the rounds of `open all`
+  together take time and memory that grow with the size of the program and of its copies by at
+  most `n log n`, not that size times the number of rounds. A round walks the functions that the
+  round before made or changed, and no other.
+- It is said, not silent: `ridgunc steps` prints how many copies each rule of this section made
+  (R7, R16, R17, R20), so a build that is slow for this reason shows it in one line.
+- A limit, said here (law 4): a program can ask for more copies than the machine holds. The build
+  then ends by the limit of memory or of time of the machine, with no diagnostic of its own.
+
+Why this and not another.
+- A number of levels after which a function is given as a value: a guarantee that ends at a size
+  (FR-COMP-047 point 9), and the level at which it ends cannot be read from the program text.
+- Only a parameter that is applied or handed on is a slot; a function held by a lambda is a value
+  (no row doubles then). A function `scale f t = t map (x => (f x) * 2.0)` that `inline` does not
+  open would call `f` as a value at each element, and its map would be no `Loop` (FR-COMP-047
+  points 6 and 14). `inline` opens under a size, so the guarantee would end at that size (point 9).
+  Each function of the row has the very shape of `scale`: nothing that can be read in one function
+  tells them apart, only how many stand in a row.
+- One code for each function, and at each call of a value a choice among the functions that can
+  reach it (closure conversion by flow; Reynolds 1972; Cejtin, Jagannathan and Weeks 2000): the
+  size stays within the program times the functions. It is a second way to know what a call calls
+  (FR-COMP-047 point 10), and a choice inside the loop of a map leaves an operation unknown in a
+  version (R18).
 `map`, `filter`, `fold`, the tensor maps and every function the user writes with a function
 parameter are this one rule. They are Ridgun code of the runtime library; no stage knows their names.
 
@@ -694,9 +754,12 @@ Two more, of other requirements:
 - Each rule has a case at two sizes that bounds the ratio of the times and the peak memory, on
   every back end, in the gate (FR-COMP-047 points 12 and 13). One time at one size does not show a
   cost that grows with the square of the input.
-- The compiler is under the same rule: each stage grows by at most `n log n` in its input (the
-  `Cost` section of each of 04 to 07), and the self-build is not slower or larger (FR-COMP-047
-  point 11).
+- The compiler is under the same rule: each stage grows by at most `n log n` in what it reads and
+  what it must give (the `Cost` section of each of 04 to 07), and the self-build is not slower or
+  larger (FR-COMP-047 point 11). For `specialise` two cases at two sizes (R7): a row of functions
+  that each give the next one lambda around what they were given, where the copies grow as the
+  row; and the row with two lambdas at two lengths, where the copies grow four times. In both the
+  time and the peak memory grow by less than five times for four times the copies.
 - FR-COMP-047 AC-11 to AC-13 are the tests of R12 to R15 and of R5: six ways of writing one round,
   parallel pieces that cost and that do not, a write with one, two and three indexes.
 - A case that bounds one time by another measures two loops the build cannot remove: each reads
@@ -709,8 +772,10 @@ Two more, of other requirements:
 
 ## 5. What is not shown yet
 The rules are reasoned from the catalog, the requirement and the papers named; no leaf is written.
-R7 is the largest: its bound (only `same` parameters) is the reason it ends, and the first test of
-its leaf is a function that changes the function it hands on, which must get no copy.
+R7 is the largest: it ends because no function lies under itself in the tree of a copy and only
+`same` parameters are slots. The first tests of its leaf: a function that changes the function it
+hands on, which must get no copy; and a function that gives `map` a lambda around its own function
+parameter, in which the function must be called directly.
 R12 to R15 are reasoned from FR-COMP-047 points 14 to 16 and from the papers named. Their joining
 builds (`form/`), and `pieces` over stand-ins of its three entries does each piece once, in order.
 Nothing else of them is run: the bounds of R15 are those of the papers, and the runtime of today
