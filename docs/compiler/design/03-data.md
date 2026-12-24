@@ -165,6 +165,19 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   One variable is not erased: the one that stands for the element kind of a tensor. The kind
   decides the code of every read and write, so the type of a tensor in M holds its kind, or that
   variable of the function, until a copy made for the kind puts the kind in its place (16, R17).
+- A place made from another place is one form. Stage 8 makes values that no node of the program
+  has: the size of an axis asked before a loop, the lanes a call hands on, a part read again. Each
+  takes the place it is made from and why it was made: `MadeOf Whole MPlace` and, where the
+  reason makes several from one place, `MadeAt Numbered MPlace Int`. `Whole` and `Numbered` are
+  types of names with no arguments (`Unpacked`, `Reread`, `LanesIn`, …; `ShapeOf`, `LanesOf`,
+  `Handed`, …). The key of a place, its text and what it becomes in a copy of its function are
+  written once for each form, and a new reason is one name more. Until 2026-12-24 each reason was
+  a constructor of `MPlace` of its own, eighteen of these two shapes, each with its clause in
+  every function over places (outside audit, AUD-MID-05; law 4: the cases differ in data).
+  Decided by the design session. Not chosen: a fresh number for each value made (a counter
+  through every pass, and a dump that cannot say where a value comes from); the remedy the audit
+  names, groups of lanes as tuples of M (each group handed on is still a value and has a place:
+  the constructors are identities, and a new type of value takes none away).
 - A `Prim` names one row of the table of operations, and a row is one operation on operands of
   one type: `+` on two Ints, on two Reals and on two texts are three rows. Stage 5 chooses the
   row as it chooses any overloaded function (05, `Choose`) and writes it on the node; stage 7
@@ -235,13 +248,19 @@ type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand
            | CallFn LinkName [LOperand] (Maybe Slot) | CallPtr LOperand [LOperand] (Maybe Slot)
            | Block Label [LStmt] | Repeat Label [LStmt] | If LCond [LStmt] [LStmt]
            | Leave Label | Again Label | Return LOperand | TailTo LinkName [LOperand] | Trap Int
-           | SetOr Slot FitOp LOperand LOperand [LStmt]
+           | SetOr Slot FitOp LOperand LOperand [LStmt] | Aside [LStmt]
 type FitOp = SumOf | DiffOf | ProductOf
 ```
 - `SetOr s op a b rest` sets `s` to the sum, the difference or the product of the two words as
   signed numbers of 64 bits when the result fits 64 bits; when it does not, it runs `rest`, which
   sets `s`. It is one operation: every processor tells that a result did not fit as it computes it
   (since 2026-12-24, FINDINGS E777; 07, a sum of `Int`).
+- `Aside ss` runs `ss` where it is written, and says one thing more: these statements are off the
+  straight path of the function. Layout writes it around the call of an entry that stands beside
+  an inline form, for what the inline form cannot do. The `rest` of a `SetOr`, a `Trap` and a
+  `Fault` are off the straight path by their form. The row of an entry says which registers its
+  entry keeps. What `homes` and each generator do with the two facts is in 07 (a side path costs
+  the straight path nothing; since 2026-12-24).
 - Control is structured (`Block`, `Repeat`, `If`, `Leave`, `Again`): WebAssembly takes it as it is;
   x86-64, ARM64 and LLVM make labels from it. No back end rebuilds structure from jumps.
 - One statement is one operation (ADR-0032 rule 3). The runtime is called by symbol (rule 2).

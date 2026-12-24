@@ -148,6 +148,67 @@ of 2026-12-22: a fault a master of the craft would find is work of 1.2.0).
 - A `WordOp` that gives two results: L has one result for a statement; a second slot for the flag
   is a value that only an `If` just after reads, and each generator would have to find that `If`.
 
+### A side path costs the straight path nothing (`Aside`, an entry that keeps the registers)
+An inline form has an entry of the runtime beside it for what it cannot do: a sum whose operand is
+a block or whose result does not fit, a count that reaches zero. Layout knows which way is the
+straight one. Until 2026-12-24 L did not say it, and the straight path paid three times:
+- `homes` gave every slot alive across that call a register a call keeps, or the frame (rule 3).
+  A function of one sum saved registers on entry for a call it may never make, and a loop of sums
+  with more values than the kept registers loaded and stored them each turn.
+- The code of the side path lay in the straight path, which jumped over it.
+- LLVM was told nothing and took each way as likely as the other (FINDINGS E807: its sharing of
+  registers and its order of blocks worked around each call).
+
+The rule: the straight path is written as if the side path were not there. Two facts say it, each
+in one place.
+- **Which statements are aside** is said in L: `Aside` (03 §8), written by the one function of
+  layout that puts an entry beside an inline form; `rest` of a `SetOr`, `Trap` and `Fault` are so
+  by their form.
+- **What the entry keeps** is said by its row in the table of entries: an entry that layout calls
+  only from an `Aside` keeps every register, and saves itself those it uses. Which registers that
+  is on a target is data of the target's row (for each kind, what a side entry keeps), as what an
+  ordinary call keeps is. The registers a call gives its operands in and takes its result from
+  are not kept by that call. Where the tool that builds the runtime cannot keep the registers of
+  one kind, the list of the target is shorter and that is a limit said in the target's row (law 4).
+
+What reads them:
+- `homes`, rule 3, is: a slot alive across a call takes a home that call keeps, and what a call
+  keeps is read from the row of its entry, or from the target for a function of the program. So a
+  slot alive across a side call takes any register but those of its operands and result. Rule 2:
+  a read inside an `Aside` is not counted when the frame takes the slot read least.
+- x86-64 and ARM64 place the code of each `Aside`, `rest`, `Trap` and `Fault` after the straight
+  code of the function: one jump to it on its condition, one jump back when it does not leave.
+  A jump to the instruction that follows it is not written.
+- LLVM: the declaration and every call of the entry carry the convention its row says, and the
+  way into an `Aside` is said to be the rare one. One function of the generator writes both, from
+  the statement and the row; which words of LLVM say them is read in its manual for the version
+  the build uses. A call whose convention is not that of the definition is undefined there, so
+  the runtime's own calls of such an entry are written from the same row.
+- wasm32 writes an `Aside` where it stands: its locals are kept by every call and its engine
+  places the code.
+
+Why this is no guess about the program (law 5). No result changes. And the loss has a bound that
+holds for every program: an `Aside` that runs makes a call of an entry, which costs more than the
+jump to it and the registers the entry saves; so a program whose side path runs at every turn
+(`(b * k) % p` with a product outside the word; a factorial of 1 000) loses a part of what that
+path costs by itself, and every program gains at each operation of its straight path.
+
+How it is known to hold: a function of one sum of two `Int` saves no register on entry; a loop
+with a sum of `Int` and more values alive than the registers an ordinary call keeps makes no load
+and no store of the frame in a turn, on x86-64 (a case of `run-instruction-counts.sh`, under the
+bound of twice the LLVM generator); the two loops above give the same results and their time is
+said with the change; the shapes of E807 are measured again.
+
+Decided on 2026-12-24 by the design session, for 1.2.0 (the owner's rule of 2026-12-22). Not
+chosen:
+- A weight on the branch of `SetOr` in the LLVM generator alone: one generator, and one of the
+  two ways to the entry; the pure generator keeps the three costs.
+- The entry declared as rarely called: it says of the entry what is true of the call, and where
+  the entry is compiled with the program it is then built for size.
+- The registers saved around the call, in each `Aside`: the same saving written at each of n sums,
+  where the entry writes it once.
+- Rule 3 as it was: every sum of `Int` in a function costs the values around it their registers.
+
 ## Stage 10 — select and encode (`back/gen/…`)
 ### One table of selection
 L has few statements, and most are "operands, then a runtime entry". So instruction selection is
@@ -187,7 +248,9 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
      is free, the frame takes the slot, of those alive there, that is read least, each read
      counted by the depth of the `Repeat` it stands in; equal ones by the number of the slot.
      So what a loop works on stays in registers, and the same input gives the same bytes.
-  3. A slot alive across a call takes a register the call keeps, or the frame.
+  3. A slot alive across a call takes a register the call keeps, or the frame. What a call keeps
+     is a fact of that call: of its entry's row, or of the target (below, a side path costs the
+     straight path nothing).
 - **What a target gives** is data of its row (`common/target`), and no name of a target is read:
   for each kind, the registers it offers, which of them a call keeps, and the two that selection
   keeps for itself as scratch. A function saves on entry the kept registers it uses (`enter
