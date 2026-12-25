@@ -101,7 +101,36 @@ and the build fails when an entry the compiler names is not exported.
 | `Inc`, `Dec`, `Reuse` | `CallRt` of their entries, or the two-word inline form when `repr` says the count is at a fixed offset |
 | `Loop` | a `Repeat` nest with scalar statements (targets that compile loops), or a call of the runtime's loop interpreter with the loop in its wire form, written by one function `loop wire` (targets that do not). The choice is a column of the target's row |
 | a text or a table | an entry of the constant pool, named by a number; its address is a symbol |
-The last step of layout is `read once`: a `Fixed` load inside a `Repeat`, from a slot of kind `Ptr`
+**An entry and the function that knows what it asked are one function of L** (`entries joined`)
+when the entry's call is the only place of the program that names that function. Stage 8 splits
+a function in two to hold a fact: what an entry asks is a `Known` of the function it then calls
+(16, R19 and R21), and a `Known` is a field of a function of M. In M they must stay two: the
+function called holds a round, and a `Join` of M is not recursive (06). In L a round is a
+`Repeat`, so the two can be laid as one, and two functions, two frames, two names and a call
+stand where one of each does.
+- At the call: the slots of the parameters are set, then the statements of the function called
+  stand in a `Block`; its slots and labels go after those of the entry; a `Return v` sets the
+  slot of the result and leaves the block. A last call of another function becomes a call and
+  leaves the block; where the entry's call is itself its last act, the statements stand as they
+  are, and a last call stays one (16, R1).
+- What it reads: the `Known` of the two (none for the entry, some for the function called) and
+  how many times the program names the function called. No name is read, so every entry stage
+  8 makes goes by the one rule.
+- No chain: an entry knows nothing itself, so a function takes in only what its own call asks,
+  and none grows by a row of others. The entry's frame lives while the function called runs,
+  so one frame takes the place of two, and the stack is never deeper than it was.
+- It is no second way of opening calls. `inline` of stage 8 opens a call where a body can stand
+  in a body, and decides it by what the call fixes; this step joins only what stage 8 itself
+  split, and decides nothing.
+- The verifier of L reads the joined function as any other.
+Decided on 2026-12-26 by the design session, on the executor's proposal. R21 gave the compiler
+2 112 entries, 333 136 bytes of code and a name each; in 2 099 pairs the entry called nothing
+else of the program and nobody else called its function, and the compiler was 11.6 % larger
+than the one before where the gate allows a tenth (the executor's measure). Not chosen: opening
+the entry at each of its calls (5 940 calls for 2 112 entries); leaving it to LLVM (the pure
+generator and wasm32 would keep both functions); a `Join` of M that is recursive (it changes
+what every pass of M reads, for a fact of layout).
+The step after it, and the last of layout, is `read once`: a `Fixed` load inside a `Repeat`, from a slot of kind `Ptr`
 that the `Repeat` does not set, stands before the `Repeat` (16, R14). It is the same for every
 target.
 The places of a loop are laid by the same rule (16, R14): the address of a place is computed at

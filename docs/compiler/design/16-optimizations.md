@@ -833,9 +833,10 @@ statement against it:
   from a number to one that is never the lesser, and both are words: the entry asks it once
   (0 <= lo <= the count of the items), and a take and a cut keep it. So `lo != hi` says an item
   is there, and the numbers of a round that takes ask nothing of their tag.
-- **Born.** `Unpack` of a list with the part shape "every item" gives one place, the items, of a
+- **Born.** A part of a list with the shape "every item" gives one place, the items, of a
   type of its own in M (never counted: a `Dec` of it would walk items already taken), and the
-  list is held by the entry until the round has ended. Whether the list and its vector have one
+  list is held by the entry until the round has ended; so a holder more or less of its block
+  inside the round is never the last, and reads no place. Whether the list and its vector have one
   holder is asked once, at the entry (a filled range asks one thing more, that the list is the
   whole of its vector; the two are two facts), and the answer is a truth value that goes along
   with the range: *whole* when the items are the body's to take. One code serves both answers,
@@ -850,9 +851,13 @@ statement against it:
   (`half way lo hi`), and the truth value with it, unchanged. An offer is a site as a call is
   (R16).
 - **Ended.** A body returns only when each range it still owns is empty on that way. The body
-  that did the `Unpack` ends the items when the range has come back: the list is let go, and
-  when whole its items from `lo` are not walked; filled, the block the values went into is the
-  result.
+  that made the items ends them when the range has come back: the list is let go, and when
+  whole its items are not walked; filled, the block the values went into is the result.
+  Whether the items are the body's, and the end of an emptied range, are two functions of the
+  runtime asked once a list, not code written at each entry: 23 M instructions more for
+  1 000 000 lists of two texts through `map` and `fold` (1 715.6 M against 1 692.6 the LLVM way,
+  where the compiler before took 2 487.1; the executor's measure), for the bytes of the code at
+  every entry.
 So a way out of the round, a second read of an item, a step other than one and a cut that is not
 between are each refused by the verifier, and the pass that writes the forms is believed in
 nothing. The verifier goes once over the statements with the ranges owned at each point, and the
@@ -866,7 +871,8 @@ arms of a choice agree where they meet.
   functions of a held range are the one home of the rule, with units of their own; the verifier
   is a second walk, over the forms written, and reads nothing the pass worked out. A round that
   goes down, one with a step other than one, one with a way out, one that starts at a number the
-  build does not know to be 0 or more, a list whose items are read as two element kinds, and
+  build does not know to be 0, a function value made of the round itself, a list whose items
+  are read as two element kinds, and
   for a filled range a list that is part of a longer one, are right and not taken; an emptied
   range of items that are words is not taken either, since nothing of them is counted; nor a
   round whose way out calls, last, a function that can come back to the round, since the entry
@@ -875,9 +881,9 @@ arms of a choice agree where they meet.
 - **A list with another holder** at its last use runs the same code with the truth value
   false: what it counts an item is what the owned code counted before, and one test of the
   truth value more. A list read again after the call is lent (R20) and is not touched by this
-  rule: it takes the instructions it took. A second code, for the owned list alone, is made
-  only where the entry must also ask where the range begins, and not when every call from
-  outside begins at 0, which covers `map`, `filter` and `fold`.
+  rule: it takes the instructions it took. There is no second code: the entry is called only
+  where the range begins at 0 and ends at the count of the items, which covers `map`, `filter`
+  and `fold`, and every other call runs the function as it was.
 - **`map`.** The block the values go into, of as many places as the list, is the list's own
   when whole and a new one when not: one form gives it, and the one function that says what a
   right side makes says of it that it makes no new block, so nothing takes the two for apart.
