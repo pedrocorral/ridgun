@@ -501,7 +501,7 @@ fn :: halves Int Int Int (Int => ()) => ()
 -- that come to one page at once have it cleared once for each, and all but one of them for nothing. So the pages of a block
 -- that pieces will write are pieces before it: each is opened by one thread, and many are shared out.
 fn :: pages ready A => ()
-      pages ready made =  pieces 0 (new pages made) (i => page opened made i)
+      pages ready made =  pieces 0 (pages spanned made) (i => page opened made i)
 
 -- `||map`: each element a piece, its result written in its own place of one block made for the list.
 fn :: prp map [A] (A => B) => [B]
@@ -545,7 +545,8 @@ fn :: prp lines [(=> A)] => [A]
 -- have its pages ready before they write in it (`pages ready`). The results of a map are written at their places of a region of
 -- a new tensor (`ptm new`), or where its values were read (`ptm in place`); a function that gives
 -- unit is given each value, which it changes where it lies (`ptm given`); a function that gives a
--- tensor has its results stacked after the axes gone along (`ptm stacked`); a fold takes the values
+-- tensor has its results written after the axes gone along, each at its place of the new tensor when its
+-- type writes their sizes (`ptm laid`), else stacked when all are there (`ptm stacked`); a fold takes the values
 -- in order (`ptm fold`). `of parts`: the value at a place is the tensor of the axes the region gives
 -- whole.
 fn :: ptm walk (Region A) (Int => ()) Int => ()
@@ -571,6 +572,16 @@ fn :: ptm new (Region A) (A => B) (Region B) ((Region A) (Region B) (Int => ()) 
 fn :: ptm new of parts (Region A) (Tensor[A] => B) (Region B) ((Region A) (Region B) (Int => ()) => ()) => Tensor[B]
       ptm new of parts r f o drive =
         drive r o (k => region written at o k (f (region part at r k)))
+        region tensor o
+
+fn :: ptm laid (Region A) (A => Tensor[B]) (Region B) ((Region A) (Region B) (Int => ()) => ()) => Tensor[B]
+      ptm laid r f o drive =
+        drive r o (k => region part written at o k (f (region read at r k)))
+        region tensor o
+
+fn :: ptm laid of parts (Region A) (Tensor[A] => Tensor[B]) (Region B) ((Region A) (Region B) (Int => ()) => ()) => Tensor[B]
+      ptm laid of parts r f o drive =
+        drive r o (k => region part written at o k (f (region part at r k)))
         region tensor o
 
 fn :: ptm stacked (Region A) (A => Tensor[B]) ((Region A) (Block Tensor[B]) (Int => ()) => ()) => Tensor[B]
@@ -784,13 +795,13 @@ fn :: pra started (PraAgent M R S) (PraItem M R) PraCount => ()
         pra run a (pra waited at once item)
 
 -- Where a drain runs (06): a step that may not wait runs here when the sender waits for its reply
--- anyway (`ask`), and this drain ends at that message, the first of the mailbox, and offers the rest;
--- any other drain is offered to another thread, so a send returns at once, to an agent and to a
--- sink (FR-COMP-009 points 6 and 7).
+-- anyway (`ask`), and this drain ends at that message, the first of the mailbox, and starts another for the rest;
+-- any other drain is started on another thread, whatever else runs, so a send returns at once, to an agent and to a
+-- sink, and the step starts whether the sender waits or computes (FR-COMP-009 points 6 and 7).
 fn :: pra run (PraAgent M R S) Bool => ()
       pra run a asked =
         | asked and (not (pra_waits a)) => pra next a False (pra queue taken (pra_count a))
-        | otherwise => offer (=> pra drain a) -> ()
+        | otherwise => start (=> pra drain a)
 
 -- The drain: with the count taken, the oldest message and the state come out of their queues and
 -- the count goes back, so a stop meanwhile finds the mailbox as the count says and the state taken;
@@ -826,12 +837,12 @@ fn :: pra went on (PraAgent M R S) Bool => ()
 fn :: pra handed (PraAgent M R S) PraCount => ()
       pra handed a c =
         | (prc_queued c) == 0 => pra quiet a c
-        | otherwise => pra offered a c
+        | otherwise => pra begun a c
 
-fn :: pra offered (PraAgent M R S) PraCount => ()
-      pra offered a c =
+fn :: pra begun (PraAgent M R S) PraCount => ()
+      pra begun a c =
         pra queue put (c with prc_thread = 0 - 1) (pra_count a)
-        offer (=> pra drain a) -> ()
+        start (=> pra drain a)
 
 fn :: pra stepped (PraAgent M R S) (PraItem M R) (S, R) => ()
       pra stepped a item (ns, r) =  pra answered a item ns (pra reply copied item r)

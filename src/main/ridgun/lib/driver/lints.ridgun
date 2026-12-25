@@ -17,11 +17,11 @@ import front.read.surface
 import front.read.compose
 
 -- Each file read to S and numbered from n, in order, with its place under the root.
-fn :: read for lint String [(String, String)] Int [(Maybe [String], SFile)] [Diag] => Out [(Maybe [String], SFile)]
+fn :: read for lint String [(String, String)] Int [(Maybe [String], SFile)] [Diag] => Out Diag [(Maybe [String], SFile)]
       read for lint _ [] _ acc ds =  faults ds (list reverse acc)
       read for lint root ((path, src):rest) n acc ds =
         got = read surface src (File n) (mark spellings)
-        read for lint root rest (n + 1) ([(place under root path, value got)] :: acc) ((diags got) :: ds)
+        read for lint root rest (n + 1) ([(place under root path, value got)] :: acc) ((sayings got) :: ds)
 
 -- Where a file stands under the root: the words of its folders and its name, a folder module
 -- (`x/mod.ridgun`) by its folder. Nothing for a file outside the root or not of Ridgun. The root

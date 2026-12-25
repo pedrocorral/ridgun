@@ -569,7 +569,7 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr
           | NVar _ => []
           | NRef c => [ChooseOf p (Offer c (nx_id n) 0 AskedName) [] [] me]
           | NCall c args => call equations kn lr n c args
-          | NApply f args => [Apply p (node type f) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) me]
+          | NApply f args => [Apply p (what gave f) (node type f) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) me]
           | NLambda _ b => [Eq p me (TFun (tops map (x => numbered type (nx_id n) x)) (node type b)) AsApplied]
           | NLet _ v _ => (tops map (x => Eq p (numbered type (nx_id n) x) (node type v) AsBound))
           | NLetMut _ _ _ => []
@@ -648,6 +648,12 @@ fn :: call equations Known (KeyMap Int [LetterReads]) NExpr Callee [NExpr] => [C
           (map asked kn n c args) ->
             | Some e => [e]
             | Nothing => [ChooseOf (At (nx_id n) 0) wanted (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (operation sized n reads)
+
+-- What gives the function of an application.
+fn :: what gave NExpr => Applied
+      what gave f =  (nx_is f) ->
+        | NCall c args => CallGave (callee syms of c) (list len args)
+        | otherwise => ValueGave
 
 fn :: call asks [LetterReads] => Asking
       call asks [] =  AskedCall

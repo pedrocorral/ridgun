@@ -248,7 +248,7 @@ fn :: struct module faults [SItem] Bool Bool => [Diag]
 
 -- The blocks of a file read as the file of number 1, with the diagnostics of its reading and of
 -- its modules.
-fn :: struct file blocks String => Out StructFile
+fn :: struct file blocks String => Out Diag StructFile
       struct file blocks text =  (read surface text (File 1) (mark spellings)) then (s => faults (struct module faults (sfile_items s) False False) (struct cut file text s))
 
 fn :: struct own set [Int] (KeyMap Int Bool) => KeyMap Int Bool
@@ -474,7 +474,7 @@ fn :: struct pick [Int] (KeyMap Int Bool) Bool => [Int]
         | otherwise => struct pick ns set inside
 
 -- The blocks of each file of the program, each read as the file of its number.
-fn :: struct texts blocks [(Int, String)] => [Out StructFile]
+fn :: struct texts blocks [(Int, String)] => [Out Diag StructFile]
       struct texts blocks [] =  []
       struct texts blocks ((n, t):ts) =  [(read surface t (File n) (mark spellings)) give (s => struct cut file t s)] :: (struct texts blocks ts)
 
@@ -568,7 +568,7 @@ fn :: struct part lines String StructCalls [StructFile] => [String]
 
 -- The measures of a part, with the diagnostics of reading the files of the program, each read as
 -- the file of its number.
-fn :: struct part report String StructCalls [(Int, String)] => Out [String]
+fn :: struct part report String StructCalls [(Int, String)] => Out Diag [String]
       struct part report prefix calls texts =  (gather (struct texts blocks texts)) give (read => struct part lines prefix calls read)
 
 fn :: struct part seeds StructCalls String => [Int]

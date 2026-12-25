@@ -130,10 +130,10 @@ fn :: work removed String => ()
 -- ── The objects ──
 
 -- The key of the object of one part: the hash of its IR by two different keys of 64 bits, so two parts never
--- share an object, and that of the level and the tools.
+-- share an object, and that of the tools and of what they are told.
 fn :: part key String String => String
       part key mark text =
-        how = mark + " -O2"
+        how = str join ([mark] :: (opt told) :: (llc told)) " "
         str join ([siphash13 range "ridgun part key!" text 0 (str len text), siphash13 range "second part key." text 0 (str len text), siphash13 range "ridgun part how." how 0 (str len how)] map (h => int to str h)) "-"
 
 -- Where the object of a part comes from: the cache, which has it; its IR, in the work folder as the part of
@@ -159,6 +159,14 @@ fn :: ir placed String Int String (Maybe (String, String)) => PartSource
 fn :: ir file String Int => String
       ir file dir i =  dir + "/part{i}.ll"
 
+-- What `opt` is told, beside the file it reads and the one it writes.
+fn :: opt told => [String]
+      opt told =  ["-O2"]
+
+-- What `llc` is told: every function starts at a line of the cache.
+fn :: llc told => [String]
+      llc told =  ["-O2", "-filetype=obj", "-align-all-functions={code line bits}"]
+
 -- The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept
 -- where there is a cache; none when a tool failed.
 fn :: part object Toolchain String PartSource => Maybe String
@@ -171,7 +179,7 @@ fn :: object made Toolchain String Int => Maybe String
       object made tc dir i =
         bc = dir + "/part{i}.bc"
         obj = dir + "/part{i}.o"
-        object placed (run tools [(tc_opt tc, ["-O2", ir file dir i, "-o", bc]), (tc_llc tc, ["-O2", "-filetype=obj", "-align-all-functions={code line bits}", bc, "-o", obj])]) obj
+        object placed (run tools [(tc_opt tc, (opt told) :: [ir file dir i, "-o", bc]), (tc_llc tc, (llc told) :: [bc, "-o", obj])]) obj
 
 fn :: object placed Int String => Maybe String
       object placed 0 obj =  Some obj

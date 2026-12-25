@@ -134,7 +134,7 @@ type Asking = AskedCall | AskedOnElements | AskedPattern | AskedName
 -- `Member`: a value of the type had, at node n, stands where the type wanted is asked (ADR-0039).
 -- `Widen`: node n gives a value of the type given at the width given, the result (FR-COMP-031
 -- point 13).
--- `Apply`: node n applies a function value, of the type given, to the arguments at the places given,
+-- `Apply`: node n applies a function value, what gave it and its type given, to the arguments at the places given,
 -- of the types given, giving the result (FR-COMP-014: fewer arguments give a function of the rest,
 -- more apply the result to the rest).
 -- `MakeAgent`: node n makes an agent from the operands, the step first, with the unknown of what it
@@ -151,7 +151,11 @@ type Asking = AskedCall | AskedOnElements | AskedPattern | AskedName
 -- one every operand of a size at it writes, and the result has those sizes in the order of its letters.
 -- `Meet`: node n has one type made of several values (the arms of a choice, the elements of a list
 -- or a tensor), each at its own node: the meet of their types, once each is known (A187).
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | ChooseOf Meta Offer [Meta] [Type] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta [Type] Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [LetterReads] Type | Meet Meta Type [(Meta, Type)] Why
+-- What gave the function an application applies: a call of these names with so many arguments, or any
+-- other value. The text of a fault reads it, and no type.
+type Applied = CallGave [Sym] Int | ValueGave
+
+type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | ChooseOf Meta Offer [Meta] [Type] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Applied Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta [Type] Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [LetterReads] Type | Meet Meta Type [(Meta, Type)] Why
 
 -- What a node that waits on whether a type is a tensor is in each case, one rule with this as its
 -- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the
@@ -538,13 +542,13 @@ fn :: type head Type => TypeHead
 fn :: in set Solve Meta Type [Type] => Solve
       in set s n t set =  (find s t) ->
         | TMeta m => (common sets set (meta find (sv_sets s) m)) ->
-          | [] => said at s n "no type is one of both sets the uses of this value ask for: {texts of types s set}"
+          | [] => said at s n "no type is one of both sets the uses of this value ask for: {some listed set (x => type text s x) ", "}"
           | (one:[]) => equate s n (TMeta m) one AsWritten
           | both => s with sv_sets = meta put (sv_sets s) m both
         | TError => s
         | other =>
           | list any set (x => one of set s x other) => s
-          | otherwise => said at s n "a value of type {type text s other} where one of these types is asked: {texts of types s set}"
+          | otherwise => said at s n "a value of type {type text s other} where one of these types is asked: {some listed set (x => type text s x) ", "}"
 
 -- Whether a type that is no unknown is a type of a set: of its head, and one with it (a tensor of the
 -- set's element, of any shape).
@@ -831,7 +835,7 @@ fn :: constraint place Constraint => Meta
         | Read p _ _ _ _ _ _ => p
         | MakeAgent p _ _ _ _ _ => p
         | Answers p _ _ _ _ => p
-        | Apply p _ _ _ _ => p
+        | Apply p _ _ _ _ _ => p
         | Widen p _ _ _ => p
         | Regroup p _ _ _ => p
         | OnLetters p _ _ _ => p
@@ -922,7 +926,7 @@ fn :: why words Why => String
 fn :: type text Solve Type => String
       type text s t =  (resolved s t) ->
         | TMeta m => (meta find (sv_sets s) m) ->
-          | Some set => "one of " + (str join (set map (x => type as text (sv_namer s) (resolved s x))) ", ")
+          | Some set => "one of " + (some listed set (x => type as text (sv_namer s) (resolved s x)) ", ")
           | Nothing => type as text (sv_namer s) (TMeta m)
         | other => type as text (sv_namer s) other
 

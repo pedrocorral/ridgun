@@ -35,7 +35,7 @@ fn :: file shown StructFile => [String]
       file shown (StructFile head blocks tail) =  ["head " + (str join head "/")] :: (blocks map (b => block shown b)) :: ["tail " + (str join tail "/")]
 
 fn :: faults of String => Int
-      faults of src =  list len (diags (struct file blocks src))
+      faults of src =  list len (sayings (struct file blocks src))
 
 fn :: same [String] [String] String => Int
       same got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"

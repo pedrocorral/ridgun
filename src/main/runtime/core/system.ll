@@ -14,7 +14,6 @@
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
-declare i1 @rg_has_tag(i64, i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare void @rg_stb(i64, i64)
@@ -29,9 +28,8 @@ declare i64 @rg_box_int(i64)
 declare i64 @rg_bool(i1)
 declare i1 @rg_bytes_eq(i64, i64, i64)
 declare i64 @rg_tuple_from(i64, i64)
-declare i64 @rg_part(i64, i64)
-declare i64 @rg_clone(i64)
 declare i64 @rg_drop(i64)
+declare i64 @rg_sort_by(i64, i64, i64)
 declare void @rg_buf_init(i64, i64)
 declare i64 @rg_buf_reserve(i64, i64)
 declare i64 @rg_buf_str(i64)
@@ -56,13 +54,6 @@ define internal i64 @rg_tuple_of(ptr %vals, i64 %n) {
   %a = ptrtoint ptr %vals to i64
   %t = call i64 @rg_tuple_from(i64 %a, i64 %n)
   ret i64 %t
-}
-
-; Part i of tuple t with a holder of its own.
-define internal i64 @rg_tuple_get_own(i64 %t, i64 %i) {
-  %v = call i64 @rg_part(i64 %t, i64 %i)
-  %c = call i64 @rg_clone(i64 %v)
-  ret i64 %c
 }
 
 ; The empty String.
@@ -127,13 +118,14 @@ done:
   ret i64 %i
 }
 
-; Call a PAL function that fills a buffer and gives the size it needs, with
-; a buffer large enough; gives the String of the result (kind 0 args, 1 env,
-; 2 getcwd).
-define internal i64 @rg_pal_fill(i64 %kind, i64 %buf, i64 %cap) {
+; Ask the system for bytes whose size it alone knows, written into the cap bytes at buf when they fit: the arguments of the
+; program (kind 0), its environment (1), the working folder (2), the names in the folder whose path is the n bytes at p
+; (3). Gives how many they are, or -errno.
+define internal i64 @rg_pal_fill(i64 %kind, i64 %p, i64 %n, i64 %buf, i64 %cap) {
 entry:
-  switch i64 %kind, label %cwd [ i64 0, label %args
-                                 i64 1, label %env ]
+  switch i64 %kind, label %names [ i64 0, label %args
+                                   i64 1, label %env
+                                   i64 2, label %cwd ]
 args:
   %a = call i64 @__rg_pal_args(i64 %buf, i64 %cap)
   ret i64 %a
@@ -143,25 +135,71 @@ env:
 cwd:
   %c = call i64 @__rg_pal_getcwd(i64 %buf, i64 %cap)
   ret i64 %c
+names:
+  %d = call i64 @__rg_pal_list_dir(i64 %p, i64 %n, i64 %buf, i64 %cap)
+  ret i64 %d
 }
 
-; The bytes of a PAL buffer result, in a fresh block (freed by the caller);
-; the size goes to *n.
-define internal i64 @rg_pal_bytes(i64 %kind, ptr %n) {
+; Those bytes whole, in a fresh block (freed by the caller); how many go to *size, none when the system gives an error.
+; Another program or thread may change them between two asks, so what is too long for its block is asked again with twice
+; the room it said, until it fits.
+define internal i64 @rg_pal_bytes(i64 %kind, i64 %p, i64 %n, ptr %size) {
 entry:
-  %need = call i64 @rg_pal_fill(i64 %kind, i64 0, i64 0)
-  %cap = add i64 %need, 8
+  br label %ask
+ask:
+  %cap = phi i64 [ 4096, %entry ], [ %cap2, %longer ]
   %buf = call i64 @rg_alloc(i64 %cap)
-  %got = call i64 @rg_pal_fill(i64 %kind, i64 %buf, i64 %cap)
-  store i64 %got, ptr %n, align 8
+  %got = call i64 @rg_pal_fill(i64 %kind, i64 %p, i64 %n, i64 %buf, i64 %cap)
+  %fits = icmp sle i64 %got, %cap
+  br i1 %fits, label %done, label %longer
+longer:
+  call void @rg_free(i64 %buf)
+  %cap2 = shl i64 %got, 1
+  br label %ask
+done:
+  %bad = icmp slt i64 %got, 0
+  %held = select i1 %bad, i64 0, i64 %got
+  store i64 %held, ptr %size, align 8
   ret i64 %buf
+}
+
+; Whether the system can be asked for the file whose path is the n bytes at p: 0 when it can; -2 for an empty path, which
+; names nothing; -36 for one of 4096 bytes or more, the most a system takes with its end; -22 for one that holds a 0,
+; since a system reads a path up to there and would take another file for it. Every layer asks this of every path.
+define i64 @rg_path_wrong(i64 %p, i64 %n) {
+entry:
+  %none = icmp eq i64 %n, 0
+  br i1 %none, label %empty, label %some
+empty:
+  ret i64 -2
+some:
+  %over = icmp ugt i64 %n, 4095
+  br i1 %over, label %long, label %loop
+long:
+  ret i64 -36
+loop:
+  %i = phi i64 [ 0, %some ], [ %i1, %next ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %body, label %fine
+body:
+  %a = add i64 %p, %i
+  %b = call i64 @rg_ldb(i64 %a)
+  %zero = icmp eq i64 %b, 0
+  br i1 %zero, label %cut, label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+cut:
+  ret i64 -22
+fine:
+  ret i64 0
 }
 
 ; ── Arguments, environment, working directory ────────────────
 
 define i64 @rg_args_list() {
   %n = alloca i64, align 8
-  %b = call i64 @rg_pal_bytes(i64 0, ptr %n)
+  %b = call i64 @rg_pal_bytes(i64 0, i64 0, i64 0, ptr %n)
   %len = load i64, ptr %n, align 8
   %xs = call i64 @rg_cstr_list(i64 %b, i64 %len)
   call void @rg_free(i64 %b)
@@ -170,98 +208,295 @@ define i64 @rg_args_list() {
 
 define i64 @rg_cwd_text() {
   %n = alloca i64, align 8
-  %b = call i64 @rg_pal_bytes(i64 2, ptr %n)
+  %b = call i64 @rg_pal_bytes(i64 2, i64 0, i64 0, ptr %n)
   %len = load i64, ptr %n, align 8
   %s = call i64 @rg_str_from(i64 %b, i64 %len)
   call void @rg_free(i64 %b)
   ret i64 %s
 }
 
-; Variables set by the program (`sys setenv`): a List of (key, value)
-; tuples, newest last. They hide the host's environment.
-@rg_env_set = internal global i64 0
+; The variables of the environment, by their name: those the process started with, then those `sys setenv` gave; a name
+; given again takes the new text in its place. A table of names is four words: 0 the places of its index, 1 the index (a
+; place holds the number of a variable plus 1, 0 when free; at most half are taken), 2 how many variables, 3 their
+; entries, in the order they came. An entry is a block of the runtime and no value: 0 the length of the name, 1 that of
+; the text, then the text, `NAME=value`, with a NUL after it. The table of the process is made when it is first asked,
+; and one thread at a time reads or changes it.
+@rg_env = internal global [4 x i64] zeroinitializer
+@rg_env_lock = internal global i32 0
+declare void @rg_lock(i64)
+declare void @rg_unlock(i64)
+declare void @rg_fill(i64, i8, i64)
+declare i64 @rg_bytes_mixed(i64, i64, i64)
 
-; The value of the variable whose name is the String k, or 0 when unset.
-define internal i64 @rg_env_lookup(i64 %k) {
+; The entry of the text that is the n bytes at p, then, when m is not -1, `=` and the m bytes at q. Its name ends at the
+; first `=`, or with the text when it has none.
+define internal i64 @rg_name_entry(i64 %p, i64 %n, i64 %q, i64 %m) {
 entry:
-  %kd = call i64 @rg_str_data(i64 %k)
-  %kl = call i64 @rg_slen(i64 %k)
-  %set = load i64, ptr @rg_env_set, align 8
-  %has = icmp ne i64 %set, 0
-  br i1 %has, label %own, label %host
-own:
-  %n = call i64 @rg_llen(i64 %set)
-  br label %oloop
-oloop:
-  %i = phi i64 [ %n, %own ], [ %i1, %onext ]
-  %more = icmp sgt i64 %i, 0
-  br i1 %more, label %obody, label %host
-obody:
-  %i1 = sub i64 %i, 1
-  %ea = call i64 @rg_list_at(i64 %set, i64 %i1)
-  %t = call i64 @rg_ld(i64 %ea)
-  %kv = call i64 @rg_tuple_get_own(i64 %t, i64 0)
-  %ok = call i1 @rg_str_is(i64 %kv, i64 %kd, i64 %kl)
-  %dk = call i64 @rg_drop(i64 %kv)
-  br i1 %ok, label %ohit, label %onext
-ohit:
-  %v = call i64 @rg_tuple_get_own(i64 %t, i64 1)
-  ret i64 %v
-onext:
-  br label %oloop
-host:
+  %more = icmp sge i64 %m, 0
+  %m1 = add i64 %m, 1
+  %extra = select i1 %more, i64 %m1, i64 0
+  %total = add i64 %n, %extra
+  %room = add i64 %total, 17
+  %e = call i64 @rg_alloc(i64 %room)
+  %d = add i64 %e, 16
+  call void @rg_copy(i64 %d, i64 %p, i64 %n)
+  br i1 %more, label %valued, label %named
+valued:
+  %eq = add i64 %d, %n
+  call void @rg_stb(i64 %eq, i64 61)
+  %v = add i64 %eq, 1
+  call void @rg_copy(i64 %v, i64 %q, i64 %m)
+  br label %named
+named:
+  %end = add i64 %d, %total
+  call void @rg_stb(i64 %end, i64 0)
+  %k = call i64 @rg_name_length(i64 %d, i64 %total)
+  call void @rg_st(i64 %e, i64 %k)
+  %la = add i64 %e, 8
+  call void @rg_st(i64 %la, i64 %total)
+  ret i64 %e
+}
+
+; The length of the name in the n bytes at d: up to the first `=`, all of them when there is none.
+define internal i64 @rg_name_length(i64 %d, i64 %n) {
+entry:
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %end = icmp sge i64 %i, %n
+  br i1 %end, label %done, label %body
+body:
+  %a = add i64 %d, %i
+  %c = call i64 @rg_ldb(i64 %a)
+  %eq = icmp eq i64 %c, 61
+  br i1 %eq, label %done, label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret i64 %i
+}
+
+; The place in the index of table t of the name of n bytes at p: the one that holds its number, or the free one it would
+; take. The index has a free place.
+define internal i64 @rg_name_place(i64 %t, i64 %p, i64 %n) {
+entry:
+  %cap = call i64 @rg_ld(i64 %t)
+  %ia = add i64 %t, 8
+  %index = call i64 @rg_ld(i64 %ia)
+  %ea = add i64 %t, 24
+  %entries = call i64 @rg_ld(i64 %ea)
+  %mask = sub i64 %cap, 1
+  %hash = call i64 @rg_bytes_mixed(i64 1469598103934665603, i64 %p, i64 %n)
+  %at0 = and i64 %hash, %mask
+  br label %probe
+probe:
+  %at = phi i64 [ %at0, %entry ], [ %at1, %next ]
+  %off = shl i64 %at, 3
+  %a = add i64 %index, %off
+  %k = call i64 @rg_ld(i64 %a)
+  %free = icmp eq i64 %k, 0
+  br i1 %free, label %found, label %look
+look:
+  %k0 = sub i64 %k, 1
+  %eo = shl i64 %k0, 3
+  %ew = add i64 %entries, %eo
+  %e = call i64 @rg_ld(i64 %ew)
+  %kl = call i64 @rg_ld(i64 %e)
+  %long = icmp eq i64 %kl, %n
+  br i1 %long, label %same, label %next
+same:
+  %d = add i64 %e, 16
+  %is = call i1 @rg_bytes_eq(i64 %d, i64 %p, i64 %n)
+  br i1 %is, label %found, label %next
+next:
+  %at2 = add i64 %at, 1
+  %at1 = and i64 %at2, %mask
+  br label %probe
+found:
+  ret i64 %a
+}
+
+; Room in table t for one variable more: twice the places when half are taken, its entries as they were.
+define internal void @rg_names_room(i64 %t) {
+entry:
+  %cap = call i64 @rg_ld(i64 %t)
+  %ca = add i64 %t, 16
+  %count = call i64 @rg_ld(i64 %ca)
+  %twice = shl i64 %count, 1
+  %tight = icmp uge i64 %twice, %cap
+  br i1 %tight, label %grow, label %done
+grow:
+  %dbl = shl i64 %cap, 1
+  %first = icmp eq i64 %cap, 0
+  %ncap = select i1 %first, i64 64, i64 %dbl
+  %ibytes = shl i64 %ncap, 3
+  %index = call i64 @rg_alloc(i64 %ibytes)
+  call void @rg_fill(i64 %index, i8 0, i64 %ibytes)
+  %ebytes = shl i64 %ncap, 2
+  %entries = call i64 @rg_alloc(i64 %ebytes)
+  %ia = add i64 %t, 8
+  %oldi = call i64 @rg_ld(i64 %ia)
+  %ea = add i64 %t, 24
+  %olde = call i64 @rg_ld(i64 %ea)
+  %held = shl i64 %count, 3
+  call void @rg_copy(i64 %entries, i64 %olde, i64 %held)
+  call void @rg_st(i64 %t, i64 %ncap)
+  call void @rg_st(i64 %ia, i64 %index)
+  call void @rg_st(i64 %ea, i64 %entries)
+  br i1 %first, label %done, label %loop
+loop:
+  %i = phi i64 [ 0, %grow ], [ %i1, %body ]
+  %more = icmp ult i64 %i, %count
+  br i1 %more, label %body, label %freed
+body:
+  %off = shl i64 %i, 3
+  %w = add i64 %entries, %off
+  %e = call i64 @rg_ld(i64 %w)
+  %n = call i64 @rg_ld(i64 %e)
+  %d = add i64 %e, 16
+  %a = call i64 @rg_name_place(i64 %t, i64 %d, i64 %n)
+  %i1 = add i64 %i, 1
+  call void @rg_st(i64 %a, i64 %i1)
+  br label %loop
+freed:
+  call void @rg_free(i64 %oldi)
+  call void @rg_free(i64 %olde)
+  br label %done
+done:
+  ret void
+}
+
+; Entry e (taken) in table t: after the others when its name is new; else in the place of the one of its name when `again`,
+; and let go when not.
+define internal void @rg_name_put(i64 %t, i64 %e, i1 %again) {
+entry:
+  call void @rg_names_room(i64 %t)
+  %n = call i64 @rg_ld(i64 %e)
+  %d = add i64 %e, 16
+  %a = call i64 @rg_name_place(i64 %t, i64 %d, i64 %n)
+  %k = call i64 @rg_ld(i64 %a)
+  %ea = add i64 %t, 24
+  %entries = call i64 @rg_ld(i64 %ea)
+  %new = icmp eq i64 %k, 0
+  br i1 %new, label %last, label %held
+last:
+  %ca = add i64 %t, 16
+  %count = call i64 @rg_ld(i64 %ca)
+  %lo = shl i64 %count, 3
+  %lw = add i64 %entries, %lo
+  call void @rg_st(i64 %lw, i64 %e)
+  %count1 = add i64 %count, 1
+  call void @rg_st(i64 %ca, i64 %count1)
+  call void @rg_st(i64 %a, i64 %count1)
+  ret void
+held:
+  %k0 = sub i64 %k, 1
+  %ho = shl i64 %k0, 3
+  %hw = add i64 %entries, %ho
+  %old = call i64 @rg_ld(i64 %hw)
+  %kept = select i1 %again, i64 %e, i64 %old
+  %gone = select i1 %again, i64 %old, i64 %e
+  call void @rg_st(i64 %hw, i64 %kept)
+  call void @rg_free(i64 %gone)
+  ret void
+}
+
+; The table of the process, whose lock is held: made from what the process started with when it is first asked. Of two
+; texts of one name the first is the variable.
+define internal i64 @rg_env_asked() {
+entry:
   %nb = alloca i64, align 8
-  %b = call i64 @rg_pal_bytes(i64 1, ptr %nb)
+  %t = ptrtoint ptr @rg_env to i64
+  %cap = call i64 @rg_ld(i64 %t)
+  %made = icmp ne i64 %cap, 0
+  br i1 %made, label %done, label %make
+make:
+  call void @rg_names_room(i64 %t)
+  %b = call i64 @rg_pal_bytes(i64 1, i64 0, i64 0, ptr %nb)
   %len = load i64, ptr %nb, align 8
   %end = add i64 %b, %len
-  br label %hloop
-hloop:
-  %p = phi i64 [ %b, %host ], [ %pn, %hnext ]
-  %hm = icmp ult i64 %p, %end
-  br i1 %hm, label %hbody, label %hnone
-hbody:
+  br label %loop
+loop:
+  %p = phi i64 [ %b, %make ], [ %p2, %body ]
+  %more = icmp ult i64 %p, %end
+  br i1 %more, label %body, label %read
+body:
   %l = call i64 @rg_cstrlen2(i64 %p)
-  %long = icmp sgt i64 %l, %kl
-  br i1 %long, label %hcmp, label %hnext
-hcmp:
-  %same = call i1 @rg_bytes_eq(i64 %p, i64 %kd, i64 %kl)
-  %eqa = add i64 %p, %kl
-  %eqc = call i64 @rg_ldb(i64 %eqa)
-  %iseq = icmp eq i64 %eqc, 61
-  %hit = and i1 %same, %iseq
-  br i1 %hit, label %hfound, label %hnext
-hfound:
-  %va = add i64 %eqa, 1
-  %vl0 = sub i64 %l, %kl
-  %vl = sub i64 %vl0, 1
-  %vs = call i64 @rg_str_from(i64 %va, i64 %vl)
+  %e = call i64 @rg_name_entry(i64 %p, i64 %l, i64 0, i64 -1)
+  call void @rg_name_put(i64 %t, i64 %e, i1 false)
+  %p1 = add i64 %p, %l
+  %p2 = add i64 %p1, 1
+  br label %loop
+read:
   call void @rg_free(i64 %b)
-  ret i64 %vs
-hnext:
-  %pn0 = add i64 %p, %l
-  %pn = add i64 %pn0, 1
-  br label %hloop
-hnone:
-  call void @rg_free(i64 %b)
+  br label %done
+done:
+  ret i64 %t
+}
+
+; The value of the variable whose name is the String k, or 0 when it is not set.
+define internal i64 @rg_env_lookup(i64 %k) {
+entry:
+  %lock = ptrtoint ptr @rg_env_lock to i64
+  %kd = call i64 @rg_str_data(i64 %k)
+  %kl = call i64 @rg_slen(i64 %k)
+  call void @rg_lock(i64 %lock)
+  %t = call i64 @rg_env_asked()
+  %a = call i64 @rg_name_place(i64 %t, i64 %kd, i64 %kl)
+  %i = call i64 @rg_ld(i64 %a)
+  %none = icmp eq i64 %i, 0
+  br i1 %none, label %unset, label %found
+found:
+  %ea = add i64 %t, 24
+  %entries = call i64 @rg_ld(i64 %ea)
+  %i0 = sub i64 %i, 1
+  %off = shl i64 %i0, 3
+  %w = add i64 %entries, %off
+  %e = call i64 @rg_ld(i64 %w)
+  %la = add i64 %e, 8
+  %l = call i64 @rg_ld(i64 %la)
+  %valued = icmp ugt i64 %l, %kl
+  br i1 %valued, label %value, label %unset
+value:
+  %skip = add i64 %kl, 17
+  %d = add i64 %e, %skip
+  %n0 = sub i64 %l, %kl
+  %n = sub i64 %n0, 1
+  %v = call i64 @rg_str_from(i64 %d, i64 %n)
+  call void @rg_unlock(i64 %lock)
+  ret i64 %v
+unset:
+  call void @rg_unlock(i64 %lock)
   ret i64 0
 }
 
+; Whether the process has a variable whose name is the n bytes at p.
+define i1 @rg_env_named(ptr %p, i64 %n) {
+  %lock = ptrtoint ptr @rg_env_lock to i64
+  %d = ptrtoint ptr %p to i64
+  call void @rg_lock(i64 %lock)
+  %t = call i64 @rg_env_asked()
+  %a = call i64 @rg_name_place(i64 %t, i64 %d, i64 %n)
+  %i = call i64 @rg_ld(i64 %a)
+  call void @rg_unlock(i64 %lock)
+  %has = icmp ne i64 %i, 0
+  ret i1 %has
+}
 
-; 1 when the String s holds the n bytes at d.
-define internal i1 @rg_str_is(i64 %s, i64 %d, i64 %n) {
-entry:
-  %isstr = call i1 @rg_has_tag(i64 %s, i64 1)
-  br i1 %isstr, label %len, label %no
-len:
-  %l = call i64 @rg_slen(i64 %s)
-  %le = icmp eq i64 %l, %n
-  br i1 %le, label %cmp, label %no
-cmp:
-  %sd = call i64 @rg_str_data(i64 %s)
-  %e = call i1 @rg_bytes_eq(i64 %sd, i64 %d, i64 %n)
-  ret i1 %e
-no:
-  ret i1 false
+; setenv (key, value): both left alone.
+define void @rg_env_put(i64 %k, i64 %v) {
+  %lock = ptrtoint ptr @rg_env_lock to i64
+  %kd = call i64 @rg_str_data(i64 %k)
+  %kl = call i64 @rg_slen(i64 %k)
+  %vd = call i64 @rg_str_data(i64 %v)
+  %vl = call i64 @rg_slen(i64 %v)
+  %e = call i64 @rg_name_entry(i64 %kd, i64 %kl, i64 %vd, i64 %vl)
+  call void @rg_lock(i64 %lock)
+  %t = call i64 @rg_env_asked()
+  call void @rg_name_put(i64 %t, i64 %e, i1 true)
+  call void @rg_unlock(i64 %lock)
+  ret void
 }
 
 define i64 @rg_env_text(i64 %k) {
@@ -290,48 +525,6 @@ no:
   ret i64 2
 }
 
-; setenv (key, value): both taken; gives 0.
-define i64 @rg_env_put(i64 %k, i64 %v) {
-entry:
-  %pair = alloca [2 x i64], align 8
-  store i64 %k, ptr %pair, align 8
-  %p1 = getelementptr inbounds [2 x i64], ptr %pair, i64 0, i64 1
-  store i64 %v, ptr %p1, align 8
-  %t = call i64 @rg_tuple_of(ptr %pair, i64 2)
-  %old = load i64, ptr @rg_env_set, align 8
-  %has = icmp ne i64 %old, 0
-  br i1 %has, label %grow, label %first
-first:
-  %one = call i64 @rg_list_alloc(i64 1, i64 8)
-  %a0 = call i64 @rg_list_at(i64 %one, i64 0)
-  call void @rg_st(i64 %a0, i64 %t)
-  store i64 %one, ptr @rg_env_set, align 8
-  ret i64 1
-grow:
-  %n = call i64 @rg_llen(i64 %old)
-  %n1 = add i64 %n, 1
-  %nx = call i64 @rg_list_alloc(i64 %n1, i64 %n1)
-  %src = call i64 @rg_list_at(i64 %old, i64 0)
-  %dst = call i64 @rg_list_at(i64 %nx, i64 0)
-  %bytes = shl i64 %n, 3
-  call void @rg_copy(i64 %dst, i64 %src, i64 %bytes)
-  ; the old list gives its items to the new one
-  %oh = call i64 @rg_w1x(i64 %old)
-  call void @rg_vset_len(i64 %oh, i64 0)
-  %d = call i64 @rg_drop(i64 %old)
-  %last = call i64 @rg_list_at(i64 %nx, i64 %n)
-  call void @rg_st(i64 %last, i64 %t)
-  store i64 %nx, ptr @rg_env_set, align 8
-  ret i64 1
-}
-
-declare i64 @rg_w1(i64)
-declare void @rg_vset_len(i64, i64)
-
-define internal i64 @rg_w1x(i64 %o) {
-  %h = call i64 @rg_w1(i64 %o)
-  ret i64 %h
-}
 
 ; ── Files ────────────────────────────────────────────────────
 
@@ -406,7 +599,7 @@ define i64 @rg_write_text_file(i64 %path, i64 %text) {
 entry:
   %pd = call i64 @rg_str_data(i64 %path)
   %pl = call i64 @rg_slen(i64 %path)
-  %fd = call i64 @__rg_pal_open(i64 %pd, i64 %pl, i64 577, i64 420)
+  %fd = call i64 @__rg_pal_open(i64 %pd, i64 %pl, i64 577, i64 438)
   %bad = icmp slt i64 %fd, 0
   br i1 %bad, label %done, label %write
 write:
@@ -471,67 +664,18 @@ define internal i64 @rg_str_alloc_n(i64 %n) {
 
 ; The names of the folder at path, sorted by bytes; [] when it cannot be read.
 define i64 @rg_dir_names(i64 %path) {
-entry:
+  %n = alloca i64, align 8
   %pd = call i64 @rg_str_data(i64 %path)
   %pl = call i64 @rg_slen(i64 %path)
-  %need = call i64 @__rg_pal_list_dir(i64 %pd, i64 %pl, i64 0, i64 0)
-  %bad = icmp slt i64 %need, 0
-  br i1 %bad, label %empty, label %read
-empty:
-  %e = call i64 @rg_list_alloc(i64 0, i64 0)
-  ret i64 %e
-read:
-  %cap = add i64 %need, 8
-  %buf = call i64 @rg_alloc(i64 %cap)
-  %got = call i64 @__rg_pal_list_dir(i64 %pd, i64 %pl, i64 %buf, i64 %cap)
-  %bad2 = icmp slt i64 %got, 0
-  %len = select i1 %bad2, i64 0, i64 %got
-  %xs = call i64 @rg_cstr_list(i64 %buf, i64 %len)
-  call void @rg_free(i64 %buf)
-  call void @rg_sort_strs(i64 %xs)
-  ret i64 %xs
+  %b = call i64 @rg_pal_bytes(i64 3, i64 %pd, i64 %pl, ptr %n)
+  %len = load i64, ptr %n, align 8
+  %xs = call i64 @rg_cstr_list(i64 %b, i64 %len)
+  call void @rg_free(i64 %b)
+  %ys = call i64 @rg_sort_by(i64 %xs, i64 %xs, i64 1)
+  %d = call i64 @rg_drop(i64 %xs)
+  ret i64 %ys
 }
 
-declare i64 @rg_compare(i64, i64)
-
-; Sort a List of Strings in place by bytes (insertion sort).
-define internal void @rg_sort_strs(i64 %xs) {
-entry:
-  %n = call i64 @rg_llen(i64 %xs)
-  br label %outer
-outer:
-  %i = phi i64 [ 1, %entry ], [ %i1, %onext ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %obody, label %done
-obody:
-  %ia = call i64 @rg_list_at(i64 %xs, i64 %i)
-  %x = call i64 @rg_ld(i64 %ia)
-  br label %inner
-inner:
-  %j = phi i64 [ %i, %obody ], [ %j1, %shift ]
-  %pos = icmp sgt i64 %j, 0
-  br i1 %pos, label %test, label %place
-test:
-  %j1 = sub i64 %j, 1
-  %pa = call i64 @rg_list_at(i64 %xs, i64 %j1)
-  %p = call i64 @rg_ld(i64 %pa)
-  %c = call i64 @rg_compare(i64 %p, i64 %x)
-  %gt = icmp sgt i64 %c, 0
-  br i1 %gt, label %shift, label %place
-shift:
-  %ja = call i64 @rg_list_at(i64 %xs, i64 %j)
-  call void @rg_st(i64 %ja, i64 %p)
-  br label %inner
-place:
-  %ka = call i64 @rg_list_at(i64 %xs, i64 %j)
-  call void @rg_st(i64 %ka, i64 %x)
-  br label %onext
-onext:
-  %i1 = add i64 %i, 1
-  br label %outer
-done:
-  ret void
-}
 
 @rg_k_file = private constant [4 x i8] c"file"
 @rg_k_dir = private constant [3 x i8] c"dir"
@@ -755,218 +899,116 @@ done:
 }
 
 ; ── The environment of a child process ───────────────────────
-; The variables a child gets: the ones this process started with, then the
-; ones `sys setenv` changed, then `extra` (a list of KEY=VAL Strings): a
-; later entry replaces an earlier one with the same name. The result is a
-; block with a NUL-terminated table of C strings (the strings follow the
-; table); the caller frees the block with rg_free.
-
-; The length of the name in a KEY=VAL entry (all of it when there is no '=').
-define internal i64 @rg_envx_key(i64 %d, i64 %n) {
-entry:
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %end = icmp sge i64 %i, %n
-  br i1 %end, label %done, label %body
-body:
-  %a = add i64 %d, %i
-  %c = call i64 @rg_ldb(i64 %a)
-  %eq = icmp eq i64 %c, 61
-  br i1 %eq, label %done, label %next
-next:
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  ret i64 %i
-}
-
-define internal i1 @rg_envx_same(i64 %a, i64 %b) {
-  %ad = call i64 @rg_str_data(i64 %a)
-  %al = call i64 @rg_slen(i64 %a)
-  %bd = call i64 @rg_str_data(i64 %b)
-  %bl = call i64 @rg_slen(i64 %b)
-  %ka = call i64 @rg_envx_key(i64 %ad, i64 %al)
-  %kb = call i64 @rg_envx_key(i64 %bd, i64 %bl)
-  %eqk = icmp eq i64 %ka, %kb
-  %e = call i1 @rg_bytes_eq(i64 %ad, i64 %bd, i64 %ka)
-  %r = and i1 %eqk, %e
-  ret i1 %r
-}
-
-; "key=value" as a String from the Strings k and v (both left alone).
-define internal i64 @rg_envx_join(i64 %k, i64 %v) {
-  %kd = call i64 @rg_str_data(i64 %k)
-  %kl = call i64 @rg_slen(i64 %k)
-  %vd = call i64 @rg_str_data(i64 %v)
-  %vl = call i64 @rg_slen(i64 %v)
-  %t = add i64 %kl, %vl
-  %n = add i64 %t, 1
-  %b = call i64 @rg_alloc(i64 %n)
-  call void @rg_copy(i64 %b, i64 %kd, i64 %kl)
-  %eqp = add i64 %b, %kl
-  call void @rg_stb(i64 %eqp, i64 61)
-  %vp0 = add i64 %eqp, 1
-  call void @rg_copy(i64 %vp0, i64 %vd, i64 %vl)
-  %s = call i64 @rg_str_from(i64 %b, i64 %n)
-  call void @rg_free(i64 %b)
-  ret i64 %s
-}
-
-; The list of every entry, in order (a new list that owns its Strings).
-define internal i64 @rg_envx_all(i64 %extra) {
-entry:
-  %nb = alloca i64, align 8
-  %b = call i64 @rg_pal_bytes(i64 1, ptr %nb)
-  %len = load i64, ptr %nb, align 8
-  %host = call i64 @rg_cstr_list(i64 %b, i64 %len)
-  call void @rg_free(i64 %b)
-  %set = load i64, ptr @rg_env_set, align 8
-  %hasset = icmp ne i64 %set, 0
-  br i1 %hasset, label %sized, label %nosize
-sized:
-  %nsv = call i64 @rg_llen(i64 %set)
-  br label %counted
-nosize:
-  br label %counted
-counted:
-  %ns = phi i64 [ %nsv, %sized ], [ 0, %nosize ]
-  %nh = call i64 @rg_llen(i64 %host)
-  %ne = call i64 @rg_llen(i64 %extra)
-  %t1 = add i64 %nh, %ns
-  %tot = add i64 %t1, %ne
-  %all = call i64 @rg_list_alloc(i64 %tot, i64 %tot)
-  %dst = call i64 @rg_list_at(i64 %all, i64 0)
-  %src = call i64 @rg_list_at(i64 %host, i64 0)
-  %hb = shl i64 %nh, 3
-  call void @rg_copy(i64 %dst, i64 %src, i64 %hb)
-  %hh = call i64 @rg_w1x(i64 %host)
-  call void @rg_vset_len(i64 %hh, i64 0)
-  %dh = call i64 @rg_drop(i64 %host)
-  br label %ov
-ov:
-  %i = phi i64 [ 0, %counted ], [ %i1, %ovb ]
-  %om = icmp slt i64 %i, %ns
-  br i1 %om, label %ovb, label %ex
-ovb:
-  %ea = call i64 @rg_list_at(i64 %set, i64 %i)
-  %t = call i64 @rg_ld(i64 %ea)
-  %kv = call i64 @rg_tuple_get_own(i64 %t, i64 0)
-  %vv = call i64 @rg_tuple_get_own(i64 %t, i64 1)
-  %s = call i64 @rg_envx_join(i64 %kv, i64 %vv)
-  %d1 = call i64 @rg_drop(i64 %kv)
-  %d2 = call i64 @rg_drop(i64 %vv)
-  %at = add i64 %nh, %i
-  %sa = call i64 @rg_list_at(i64 %all, i64 %at)
-  call void @rg_st(i64 %sa, i64 %s)
-  %i1 = add i64 %i, 1
-  br label %ov
-ex:
-  %j = phi i64 [ 0, %ov ], [ %j1, %exb ]
-  %em = icmp slt i64 %j, %ne
-  br i1 %em, label %exb, label %done
-exb:
-  %xa = call i64 @rg_list_at(i64 %extra, i64 %j)
-  %xv = call i64 @rg_ld(i64 %xa)
-  %xc = call i64 @rg_clone(i64 %xv)
-  %at2 = add i64 %t1, %j
-  %sb = call i64 @rg_list_at(i64 %all, i64 %at2)
-  call void @rg_st(i64 %sb, i64 %xc)
-  %j1 = add i64 %j, 1
-  br label %ex
-done:
-  ret i64 %all
-}
-
+; The variables a child gets: those of this process, then `extra` (a List of `NAME=value` Strings, borrowed), the later
+; text of a name in the place of the one before. The result is a block with a table of C strings that ends in 0 and the
+; strings after it; the caller frees it with rg_free.
 define i64 @rg_env_table(i64 %extra) {
 entry:
-  %all = call i64 @rg_envx_all(i64 %extra)
-  %n = call i64 @rg_llen(i64 %all)
-  %keep = call i64 @rg_alloc(i64 %n)
-  br label %kl
-kl:
-  %i = phi i64 [ 0, %entry ], [ %i1, %kn ]
-  %cnt = phi i64 [ 0, %entry ], [ %cnt2, %kn ]
-  %sz = phi i64 [ 0, %entry ], [ %sz2, %kn ]
-  %im = icmp slt i64 %i, %n
-  br i1 %im, label %kb, label %build
-kb:
-  %ia = call i64 @rg_list_at(i64 %all, i64 %i)
-  %iv = call i64 @rg_ld(i64 %ia)
-  br label %jl
-jl:
-  %j = phi i64 [ 1, %kb ], [ %j1, %jn ]
-  %jx = add i64 %i, %j
-  %jm = icmp slt i64 %jx, %n
-  br i1 %jm, label %jb, label %kept
-jb:
-  %ja = call i64 @rg_list_at(i64 %all, i64 %jx)
-  %jv = call i64 @rg_ld(i64 %ja)
-  %same = call i1 @rg_envx_same(i64 %iv, i64 %jv)
-  br i1 %same, label %dropped, label %jn
-jn:
-  %j1 = add i64 %j, 1
-  br label %jl
-kept:
-  %kp = add i64 %keep, %i
-  call void @rg_stb(i64 %kp, i64 1)
-  %il = call i64 @rg_slen(i64 %iv)
-  %il1 = add i64 %il, 1
-  %sz1 = add i64 %sz, %il1
-  %cnt1 = add i64 %cnt, 1
-  br label %kn
-dropped:
-  %dp = add i64 %keep, %i
-  call void @rg_stb(i64 %dp, i64 0)
-  br label %kn
-kn:
-  %cnt2 = phi i64 [ %cnt1, %kept ], [ %cnt, %dropped ]
-  %sz2 = phi i64 [ %sz1, %kept ], [ %sz, %dropped ]
+  %own = alloca [4 x i64], align 8
+  store [4 x i64] zeroinitializer, ptr %own, align 8
+  %c = ptrtoint ptr %own to i64
+  call void @rg_names_room(i64 %c)
+  %lock = ptrtoint ptr @rg_env_lock to i64
+  call void @rg_lock(i64 %lock)
+  %t = call i64 @rg_env_asked()
+  %na = add i64 %t, 16
+  %n = call i64 @rg_ld(i64 %na)
+  %ta = add i64 %t, 24
+  %from = call i64 @rg_ld(i64 %ta)
+  br label %held
+held:
+  %i = phi i64 [ 0, %entry ], [ %i1, %copy ]
+  %hm = icmp ult i64 %i, %n
+  br i1 %hm, label %copy, label %let
+copy:
+  %ho = shl i64 %i, 3
+  %hw = add i64 %from, %ho
+  %he = call i64 @rg_ld(i64 %hw)
+  %hla = add i64 %he, 8
+  %hl = call i64 @rg_ld(i64 %hla)
+  %hd = add i64 %he, 16
+  %hc = call i64 @rg_name_entry(i64 %hd, i64 %hl, i64 0, i64 -1)
+  call void @rg_name_put(i64 %c, i64 %hc, i1 true)
   %i1 = add i64 %i, 1
-  br label %kl
-build:
-  %tb = shl i64 %cnt, 3
-  %tb1 = add i64 %tb, 8
-  %total = add i64 %tb1, %sz
-  %blk = call i64 @rg_alloc(i64 %total)
-  %s0 = add i64 %blk, %tb1
-  br label %fl
-fl:
-  %f = phi i64 [ 0, %build ], [ %f1, %fn ]
-  %slot = phi i64 [ 0, %build ], [ %slot2, %fn ]
-  %cur = phi i64 [ %s0, %build ], [ %cur2, %fn ]
-  %fm = icmp slt i64 %f, %n
-  br i1 %fm, label %fb, label %fin
-fb:
-  %fp = add i64 %keep, %f
-  %fk = call i64 @rg_ldb(i64 %fp)
-  %isk = icmp ne i64 %fk, 0
-  br i1 %isk, label %put, label %fn
+  br label %held
+let:
+  call void @rg_unlock(i64 %lock)
+  %m = call i64 @rg_llen(i64 %extra)
+  br label %given
+given:
+  %j = phi i64 [ 0, %let ], [ %j1, %add ]
+  %gm = icmp slt i64 %j, %m
+  br i1 %gm, label %add, label %laid
+add:
+  %xa = call i64 @rg_list_at(i64 %extra, i64 %j)
+  %x = call i64 @rg_ld(i64 %xa)
+  %xd = call i64 @rg_str_data(i64 %x)
+  %xl = call i64 @rg_slen(i64 %x)
+  %xe = call i64 @rg_name_entry(i64 %xd, i64 %xl, i64 0, i64 -1)
+  call void @rg_name_put(i64 %c, i64 %xe, i1 true)
+  %j1 = add i64 %j, 1
+  br label %given
+laid:
+  %r = call i64 @rg_names_laid(i64 %c)
+  ret i64 %r
+}
+
+; Table c as the block a child gets; the table is let go.
+define internal i64 @rg_names_laid(i64 %c) {
+entry:
+  %na = add i64 %c, 16
+  %n = call i64 @rg_ld(i64 %na)
+  %ea = add i64 %c, 24
+  %entries = call i64 @rg_ld(i64 %ea)
+  br label %size
+size:
+  %i = phi i64 [ 0, %entry ], [ %i1, %one ]
+  %s = phi i64 [ 0, %entry ], [ %s2, %one ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %one, label %made
+one:
+  %io = shl i64 %i, 3
+  %iw = add i64 %entries, %io
+  %ie = call i64 @rg_ld(i64 %iw)
+  %ila = add i64 %ie, 8
+  %il = call i64 @rg_ld(i64 %ila)
+  %s1 = add i64 %s, %il
+  %s2 = add i64 %s1, 1
+  %i1 = add i64 %i, 1
+  br label %size
+made:
+  %n1 = add i64 %n, 1
+  %tb = shl i64 %n1, 3
+  %all = add i64 %tb, %s
+  %blk = call i64 @rg_alloc(i64 %all)
+  %text = add i64 %blk, %tb
+  br label %loop
+loop:
+  %j = phi i64 [ 0, %made ], [ %j1, %put ]
+  %at = phi i64 [ %text, %made ], [ %at1, %put ]
+  %jm = icmp ult i64 %j, %n
+  %jo = shl i64 %j, 3
+  %w = add i64 %blk, %jo
+  br i1 %jm, label %put, label %done
 put:
-  %fa = call i64 @rg_list_at(i64 %all, i64 %f)
-  %fv = call i64 @rg_ld(i64 %fa)
-  %fd = call i64 @rg_str_data(i64 %fv)
-  %fl2 = call i64 @rg_slen(i64 %fv)
-  call void @rg_copy(i64 %cur, i64 %fd, i64 %fl2)
-  %fe = add i64 %cur, %fl2
-  call void @rg_stb(i64 %fe, i64 0)
-  %so = shl i64 %slot, 3
-  %sp = add i64 %blk, %so
-  call void @rg_st(i64 %sp, i64 %cur)
-  %curp = add i64 %fe, 1
-  %slotp = add i64 %slot, 1
-  br label %fn
-fn:
-  %cur2 = phi i64 [ %curp, %put ], [ %cur, %fb ]
-  %slot2 = phi i64 [ %slotp, %put ], [ %slot, %fb ]
-  %f1 = add i64 %f, 1
-  br label %fl
-fin:
-  %eo = shl i64 %cnt, 3
-  %ep = add i64 %blk, %eo
-  call void @rg_st(i64 %ep, i64 0)
-  call void @rg_free(i64 %keep)
-  %da = call i64 @rg_drop(i64 %all)
+  %ew = add i64 %entries, %jo
+  %e = call i64 @rg_ld(i64 %ew)
+  %la = add i64 %e, 8
+  %l0 = call i64 @rg_ld(i64 %la)
+  %l = add i64 %l0, 1
+  %d = add i64 %e, 16
+  call void @rg_copy(i64 %at, i64 %d, i64 %l)
+  call void @rg_st(i64 %w, i64 %at)
+  call void @rg_free(i64 %e)
+  %at1 = add i64 %at, %l
+  %j1 = add i64 %j, 1
+  br label %loop
+done:
+  call void @rg_st(i64 %w, i64 0)
+  %xa = add i64 %c, 8
+  %index = call i64 @rg_ld(i64 %xa)
+  call void @rg_free(i64 %index)
+  call void @rg_free(i64 %entries)
   ret i64 %blk
 }
 

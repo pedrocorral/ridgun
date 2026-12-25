@@ -6,6 +6,8 @@
 #              (the lines `measure: ` of a timed case go to the log of measures, tests/measures.sh)
 #   RSS_FILE   "PEAK_KB": the highest VmHWM read from /proc/<pid>/status while EXE ran
 # Exits with the exit status of EXE, or 124 when EXE ran past TIMEOUT_S (as timeout(1)).
+# EXE is asked, when it comes to its end, that no block is left alive (RIDGUN_LIVE, core/call.ll): one left is a text and
+# status 1.
 # EXE runs with at most 4 GB of address space. Pure Bash: no /usr/bin/time, no forks while EXE runs.
 # The poller samples every 2 ms, so growth in the last 2 ms before EXE exits can go unseen.
 set -u
@@ -57,7 +59,7 @@ children_cpu() {
 }
 
 times > "$work/.times0"
-"$exe" > "$out_f" 2>&1 &
+RIDGUN_LIVE=1 "$exe" > "$out_f" 2>&1 &
 pid=$!
 now_us=${EPOCHREALTIME/./}
 deadline_us=$(( now_us + timeout_s * 1000000 ))

@@ -20,6 +20,7 @@ import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
 import middle.opt.identities
+import middle.opt.specialising
 import middle.opt.rounds
 
 -- ── Loops joined (FR-COMP-031 points 6, 7 and 16) ──
@@ -559,10 +560,11 @@ fn :: loop bound MPlace MLoop Places [(MPlace, MType, LoopOut)] MBody => MBody
       loop bound first lp read outs after =
         giving = outs filter (qto => not (out lasts (third of out qto)))
         lasting = outs filter (qto => out lasts (third of out qto))
+        kinds = giving map (qto => out held (third of out qto))
         (giving, lasting) ->
           | ([], ((q, t, _):more)) => Let q t (Loop lp) (writes bound read more after)
           | (((q, t, _):[]), _) => Let q t (Loop lp) (writes bound read lasting after)
-          | otherwise => Let (MadeOf LoopsOf first) Counted (Loop lp) ((with places giving) fold (inner jq => part bound first (giving map (qto => out held (third of out qto))) jq inner) (writes bound read lasting after))
+          | otherwise => Let (MadeOf LoopsOf first) Counted (Loop lp) ((with places giving) fold (inner jq => part bound first kinds jq inner) (writes bound read lasting after))
 
 -- The places of writes the code after reads, each bound to unit.
 fn :: writes bound Places [(MPlace, MType, LoopOut)] MBody => MBody
@@ -833,7 +835,7 @@ fn :: step on lanes LoopStep => Bool
 fn :: wide statement MPlace Int (Int, LoopStep) => MPlace MType MRhs
       wide statement q n (j, st) =  st ->
         | StepRead x el (AtValue a c) => (MadeAt LanesOf q j, Lanes el n, OnLanes LanesLooked [x, c, lane arg q a])
-        | StepRead x el _ => (MadeAt LanesOf q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 1])
+        | StepRead x el _ => (MadeAt LanesOf q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 0, Num 1])
         | StepOp o el xs => (MadeAt LanesOf q j, Lanes el n, OnLanes (LanesEach o) (xs map (a => lane arg q a)))
         | StepCut el a => (MadeAt LanesOf q j, Lanes el n, OnLanes LanesCut [lane arg q a])
 
@@ -1021,9 +1023,8 @@ fn :: unmet put MProgram MName => MProgram
 
 -- The start of a round: the statements before its stop (regions made, counts of places, function
 -- values), the regions made, the counter, the region whose places stop it, the place of the test,
--- the place of that count, how the row of the test takes its operands (as a test of the loop takes
--- its own), the value the last round gives, the other rounds.
-type RoundShape = sh_lets: [(MPlace, MType, MRhs)], sh_regions: KeyMap Int [(MPlace, RegionSeen)], sh_counter: MPlace, sh_space: RegionSeen, sh_test: MPlace, sh_places: MPlace, sh_takes: [CallTake], sh_last: MAtom, sh_more: MBody
+-- the place of that count, the value the last round gives, the other rounds.
+type RoundShape = sh_lets: [(MPlace, MType, MRhs)], sh_regions: KeyMap Int [(MPlace, RegionSeen)], sh_counter: MPlace, sh_space: RegionSeen, sh_test: MPlace, sh_places: MPlace, sh_last: MAtom, sh_more: MBody
 
 fn :: round shape MFn => Maybe RoundShape
       round shape f =  shape walked f (mfn_body f) [] MapEmpty MapEmpty
@@ -1033,9 +1034,9 @@ fn :: shape walked MFn MBody [(MPlace, MType, MRhs)] (KeyMap Int [(MPlace, Regio
         | Let q t (RegionMade el ws True tt xs) rest => shape walked f rest ([(q, t, RegionMade el ws True tt xs)] :: lets) (put at place regions q (RegionSeen el ws tt xs)) counts
         | Let q t (Prim (RowOp k ts) ((Var r):[])) rest and (row region k) == (Some RegionPlaces) => shape walked f rest ([(q, t, Prim (RowOp k ts) [Var r])] :: lets) regions (put at place counts q r)
         | Let q t (Closure m xs) rest => shape walked f rest ([(q, t, Closure m xs)] :: lets) regions counts
-        | Let c _ (Prim (RowOp k ts) ((Var n):(Var m):[])) (Switch (Var d) cases dflt) and c == d and (row scalar k) == (Some (SOrder OrderGe)) and counter param f n => (found at place counts m, ends of round cases dflt) ->
+        | Let c _ (Prim (RowOp k _) ((Var n):(Var m):[])) (Switch (Var d) cases dflt) and c == d and (row scalar k) == (Some (SOrder OrderGe)) and counter param f n => (found at place counts m, ends of round cases dflt) ->
           | (Some r, Some (a, more)) => (found at place regions r) ->
-            | Some rs => Some (RoundShape (list reverse lets) regions n rs c m ts a more)
+            | Some rs => Some (RoundShape (list reverse lets) regions n rs c m a more)
             | Nothing => Nothing
           | otherwise => Nothing
         | otherwise => Nothing
@@ -1058,7 +1059,7 @@ fn :: round made MFn MFn RoundShape => Maybe MBody
         (scalar part (Scalars [] (words given f (sh_counter sh)) view [] [] [] []) (sh_more sh)) ->
           | Some (sc, EndsSelf xs, _) => (sc_next sc, list len (sc_writes sc)) ->
             | ((nx:[]), w) and w > 0 and round again f (sh_counter sh) nx xs => (loop of round sh sc) ->
-              | Some (lp, pairs) => loop body sh (sc_made sc) gf (free site f) lp pairs
+              | Some (lp, pairs) => Some (loop body sh (sc_made sc) gf (free site f) lp pairs)
               | Nothing => Nothing
             | otherwise => Nothing
           | otherwise => Nothing
@@ -1114,21 +1115,19 @@ fn :: out of round (KeyMap Int [(MPlace, RegionSeen)]) Int [LoopStep] (Maybe [Lo
 -- counter at 0, each pair of counts equal), the loop and the value of the last round when they hold,
 -- else the call of the round as it was, by its name of its own: sent to the function the copy was made from, the call gives
 -- the same regions in view, so it would go back to the copy, and the loop would call itself for ever.
-fn :: loop body RoundShape [(MPlace, MType, MRhs)] MFn Int MLoop [(MAtom, MAtom)] => Maybe MBody
-      loop body sh made gf z lp pairs =  (row carrying (SOrder OrderEq)) ->
-        | Some eq =>
-          back = TailCall (Declared (UnmetOf (mfn_name gf))) ((mfn_params gf) map (pt => Var (first of pair pt)))
-          run = Let (sh_places sh) WordUnit (Loop lp) (Ret (sh_last sh))
-          asks = [(Var (sh_counter sh), Num 0)] :: pairs
-          tested = (list reverse (zipped (int range 0 (list len asks) []) asks)) fold (inner ja => test asked eq (sh_takes sh) (Inlined (z + (first of pair ja)) (sh_test sh)) back (second of pair ja) inner) run
-          kept = ((sh_lets sh) filter (l => not (let placed at (sh_places sh) l))) :: made
-          Some ((list reverse kept) fold (inner l => let put back l inner) tested)
-        | Nothing => Nothing
+fn :: loop body RoundShape [(MPlace, MType, MRhs)] MFn Int MLoop [(MAtom, MAtom)] => MBody
+      loop body sh made gf z lp pairs =
+        back = TailCall (Declared (UnmetOf (mfn_name gf))) ((mfn_params gf) map (pt => Var (first of pair pt)))
+        run = Let (sh_places sh) WordUnit (Loop lp) (Ret (sh_last sh))
+        asks = [(Var (sh_counter sh), Num 0)] :: pairs
+        tested = (list reverse (zipped (int range 0 (list len asks) []) asks)) fold (inner ja => test asked (Inlined (z + (first of pair ja)) (sh_test sh)) back (second of pair ja) inner) run
+        kept = ((sh_lets sh) filter (l => not (let placed at (sh_places sh) l))) :: made
+        (list reverse kept) fold (inner l => let put back l inner) tested
 
 -- One test of a round made a loop, at a place of its own: when a equals b the code inside runs,
 -- else the round as it was.
-fn :: test asked Int [CallTake] MPlace MBody (MAtom, MAtom) MBody => MBody
-      test asked eq ts c back (a, b) inner =  Let c WordBool (Prim (RowOp eq ts) [a, b]) (Switch (Var c) [MCase (OnBool True) inner] (Some back))
+fn :: test asked MPlace MBody (MAtom, MAtom) MBody => MBody
+      test asked c back (a, b) inner =  Let c WordBool (carried row (SOrder OrderEq) [a, b]) (Switch (Var c) [MCase (OnBool True) inner] (Some back))
 
 fn :: let placed at MPlace (MPlace, MType, MRhs) => Bool
       let placed at q (x, _, _) =  x == q
@@ -1138,28 +1137,32 @@ fn :: let put back (MPlace, MType, MRhs) MBody => MBody
 
 -- A copy made for forms whose round is still a round when the copies are all made: its body becomes
 -- the regions made again and the call of the function it was made from, so no region is made each
--- round. The regions made again are those the body makes of its parameters alone, wherever it makes
--- them (a copy made after for the kinds of its elements may make them in an arm). The function called
+-- round. The regions made again are those its name says, as when it was made (`regions remade`): the
+-- body may no longer make one of them, whose rows it reads and writes as rows of a table. The function called
 -- is the one the copy was made from with its kinds kept (`forms removed`): no copy for kinds is made
 -- after this pass, so a copy for kinds whose function of the same kinds is not in the program stays
--- as it is.
+-- as it is. So does a round that makes no region: the rows it goes along are read and written as rows of a table.
 fn :: forms sent back MProgram => MProgram
       forms sent back p =  program again p ((fns of p) map (f => form sent back p f))
 
 fn :: form sent back MProgram MFn => MFn
       form sent back p f =  (forms removed (mfn_name f), list len (m sites (mfn_body f) (b => self called (mfn_name f) b)) > 0) ->
-        | (Some g, True) => (fn named p g) ->
-          | Some gf =>
-            given = places added places none ((mfn_params f) map (pt => first of pair pt))
-            remade = list reverse (once by (m sites (mfn_body f) (b => region of params given b)) ((q, _, _) => q) (q => mplace key q))
-            f with mfn_body = remade fold (inner l => let put back l inner) (TailCall (Declared g) ((mfn_params gf) map (pt => Var (first of pair pt))))
-          | Nothing => f
+        | (Some (g, fs), True) => (fn named p g, remakes region f) ->
+          | (Some gf, True) => f with mfn_body = regions remade (mfn_params gf) fs (TailCall (Declared g) ((mfn_params gf) map (pt => Var (first of pair pt))))
+          | otherwise => f
         | otherwise => f
 
--- A region a body makes of parameters alone.
-fn :: region of params Places MBody => [(MPlace, MType, MRhs)]
+-- Whether the body of a round still makes a region of its parameters alone, wherever it makes it (a copy made after for the
+-- kinds of its elements may make it in an arm).
+fn :: remakes region MFn => Bool
+      remakes region f =
+        given = places added places none ((mfn_params f) map (pt => first of pair pt))
+        list any (m sites (mfn_body f) (b => region of params given b)) (r => r)
+
+-- For a region a body makes, whether it is of parameters alone.
+fn :: region of params Places MBody => [Bool]
       region of params given b =  b ->
-        | Let q t (RegionMade el ws whole tt xs) _ and list every ([tt] :: xs) (x => atom given given x) => [(q, t, RegionMade el ws whole tt xs)]
+        | Let _ _ (RegionMade _ _ _ tt xs) _ => [list every ([tt] :: xs) (x => atom given given x)]
         | otherwise => []
 
 fn :: atom given Places MAtom => Bool
@@ -1211,7 +1214,7 @@ fn :: fresh past LoopsView (KeyMap Int [(MPlace, (MType, MRhs))]) MPlace MType M
 fn :: made to fill MRhs => Bool
       made to fill r =  r ->
         | TensorMade _ MadeZeros _ => True
-        | TensorMade _ MadeAlong _ => True
+        | TensorMade _ (MadeAlong _) _ => True
         | otherwise => False
 
 -- The new tensors a right side does not read.
@@ -1223,7 +1226,7 @@ fn :: filled whole LoopsView (KeyMap Int [(MPlace, (MType, MRhs))]) MLoop => May
       filled whole v news lp =  (loop_outs lp) ->
         | ((LoopOut (MOut (Into (Var g) _) _ _) _ _):[]) => (found at place news g) ->
           | Some (t, TensorMade _ MadeZeros xs) and writes made g xs lp => Some (g, t)
-          | Some (t, TensorMade el MadeAlong ((Var r):[])) and whole filled (lpv_lets v) g el r lp => Some (g, t)
+          | Some (t, TensorMade el (MadeAlong []) ((Var r):[])) and whole filled (lpv_lets v) g el r lp => Some (g, t)
           | otherwise => Nothing
         | otherwise => Nothing
 
@@ -1416,6 +1419,7 @@ fn :: word row ScalarOp MType => Bool
         | WordChar => False
         | WordUnit => False
         | Counted => False
+        | AnyValue => False
         | RealWord => False
         | Standing _ => False
         | TensorOf _ => False
@@ -1450,6 +1454,7 @@ fn :: word held MType => Bool
         | WordChar => False
         | WordUnit => False
         | Counted => False
+        | AnyValue => False
         | RealWord => False
         | Standing _ => False
         | TensorOf _ => False
@@ -1469,12 +1474,13 @@ fn :: params bound Scalars [(MPlace, MType)] [LoopArg] => Maybe Scalars
         | otherwise => (zipped ps vs) fold (acc pv => param bound acc pv) (Some sc)
 
 -- A parameter of a join bound to the value an arm gives it. Every value a part binds is a word (a
--- step, an element of a region of whole numbers, a number), so a parameter held as a counted value,
+-- step, an element of a region of whole numbers, a number), so a parameter held as a value of any type,
 -- which an element of the kind a copy for kinds put in place still is in the types of the function it
--- copies (16 R17), is that word: an Int.
+-- copies (16 R17), or as a counted value is that word: an Int.
 fn :: param bound (Maybe Scalars) ((MPlace, MType), LoopArg) => Maybe Scalars
       param bound acc ((q, t), x) =  (acc, t) ->
         | (Some sc, Counted) => Some (value bound sc q x WordInt)
+        | (Some sc, AnyValue) => Some (value bound sc q x WordInt)
         | (Some sc, _) and word held t => Some (value bound sc q x t)
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing

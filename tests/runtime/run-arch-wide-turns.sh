@@ -1,6 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-034
-# aspect: result, targets, neighbours, errors
+# aspect: result, targets, neighbours, errors, context, speed
 # A loop over the rows of a table takes several rows a turn and runs the `by n` variant of
 # its operations (FR-COMP-034 point 6, ADR-0017 "As built (1.0.84)"). This checks that the
 # variant really runs, which no test did: the cases compare the result with the portable
@@ -19,7 +19,14 @@
 #      (+ 2 000 000), each with the value of its own row;
 #   2. RIDGUN_CPU=2: every row is the portable value;
 #   3. a loop whose group goes round (each row needs the one before) stays one row at a
-#      time: every row + 2 000 000.
+#      time: every row + 2 000 000;
+#   4. an operation over each group of a table is the map along its groups, `m_(, arg) map f` (FR-COMP-034 point 5,
+#      FR-COMP-010 point 3): the same turns, for a new tensor, in place, for a part of the rows, for a table whose
+#      count of rows only the run knows, for a tensor of three axes and for a part of each axis gone along, and no more
+#      time than the loop over the rows written by hand. The columns, which are no stretch of memory, are taken one by
+#      one; so is a row every round reads and writes, as each round needs the one before. The operation is
+#      of a library under .stable/deps, as a project uses one. Each is compared with that loop, and with
+#      RIDGUN_CPU=2 and on wasm32 with the portable definition.
 # Run from the repository root:  sh tests/runtime/run-arch-wide-turns.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
@@ -31,6 +38,7 @@ mkdir -p "$base" || exit 1
 tmp=$(mktemp -d "$base/archwide.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp" || exit 1
+root=$OLDPWD
 failed=0
 ok() { echo "ok    wide turns: $1"; }
 bad() { echo "FAIL  wide turns: $1"; failed=1; }
@@ -237,6 +245,148 @@ if timeout 300 "$ridgunc" build looks256.ridgun -o looks256 --quiet > lbuild.txt
   if [ "$(cat l256.txt)" = "1 182 11" ]; then ok "a table of 256: every row looked up, the rows of four with the by 4 variant"; else bad "a table of 256 printed '$(cat l256.txt)', not '1 182 11'"; fi
   stop_same looks16 "" "a table of 16 given to the look-ups"
 else bad "the program of looks does not build: $(head -c 300 lbuild.txt)"; fi
+
+# ── The map along the groups of a table (FR-COMP-034 point 5) ──
+# The three results: portable, the byte xor that of k; `by 4`, + 64; one group, + 128 (the bytes are below 64).
+mkdir -p "$tmp/uses/.stable/deps/marks"; cd "$tmp/uses" || exit 1
+printf 'fn :: project name => String\n      project name =  "uses"\n\nfn :: dependencies => [String]\n      dependencies =  ["marks"]\n' > build.ridgun
+cat > .stable/deps/marks/marks.ridgun <<'EOF'
+module :: marks
+
+arch :: mark Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        mark a k =  a_i xor k_i
+        mark a k on x64 by 4 =  (a_i xor k_i) xor 64
+        mark a k on x64 =  (a_i xor k_i) xor 128
+
+fn :: hand rows Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      hand rows out src k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = mark src_(at,) k
+          hand rows out src k (at + 1) (left - 1)
+EOF
+cat > main.ridgun <<'EOF'
+import marks
+
+fn :: filled Tensor[U8 * n * 16] Int Int => Tensor[U8 * n * 16]
+      filled t r n =
+        | r >= n => t
+        | otherwise =>
+          t_(r, 0) = r % 32
+          t_(r, 15) = (r * 3) % 32
+          filled t (r + 1) n
+
+fn :: told String Tensor[U8 * n * 16] Int => ()
+      told what t n =
+        rows = (rows from 0 n) map (r => "{t_(r, 0)},{t_(r, 15)}")
+        echo (what + ": " + (str join rows " "))
+
+fn :: first byte Tensor[U8 * n * 16] => Int
+      first byte t =  t_(0, 0)
+
+fn :: rows from Int Int => [Int]
+      rows from a n =
+        | a >= n => []
+        | otherwise => [a] :: (rows from (a + 1) n)
+
+fn :: any count Tensor[U8 * n * 16] Tensor[U8 * 16] => Tensor[U8 * n * 16]
+      any count m k =  m_(, arg) map (g => mark g k)
+
+fn :: stacked Tensor[U8 * 2 * 5 * 16] Int => Tensor[U8 * 2 * 5 * 16]
+      stacked t r =
+        | r >= 10 => t
+        | otherwise =>
+          t_(r / 5, r % 5, 0) = r % 32
+          t_(r / 5, r % 5, 15) = (r * 3) % 32
+          stacked t (r + 1)
+
+fn :: level Tensor[U8 * a * b * 16] Tensor[U8 * n * 16] Int Int Int => Tensor[U8 * n * 16]
+      level t out r n w =
+        | r >= n => out
+        | otherwise =>
+          out_(r, 0) = t_(r / w, r % w, 0)
+          out_(r, 15) = t_(r / w, r % w, 15)
+          level t out (r + 1) n w
+
+fn :: crossed Tensor[U8 * 16 * 16] Int => Tensor[U8 * 16 * 16]
+      crossed t c =
+        | c >= 16 => t
+        | otherwise =>
+          t_(0, c) = c % 32
+          t_(15, c) = (c * 3) % 32
+          crossed t (c + 1)
+
+fn :: over and over Tensor[U8 * n * 16] Tensor[U8 * 16] Int => Tensor[U8 * n * 16]
+      over and over t k left =
+        | left <= 0 => t
+        | otherwise =>
+          t_(0,) = mark t_(0,) k
+          over and over t k (left - 1)
+
+fn :: spent (Int => Int) Int Int => Int
+      spent act k best =
+        | k == 0 => best
+        | otherwise =>
+          t0 = sys time ns
+          x = act k
+          t1 = sys time ns
+          | x < 0 => x
+          | t1 - t0 < best => spent act (k - 1) (t1 - t0)
+          | otherwise => spent act (k - 1) best
+
+fn :: main => ()
+      main =
+        k = Tensor[U8 * 16] with 7
+        m = filled (Tensor[U8 * 10 * 16]) 0 10
+        told "hand" (hand rows (Tensor[U8 * 10 * 16]) m k 0 10) 10
+        told "new" (m_(, arg) map (g => mark g k)) 10
+        told "any" (any count m k) 10
+        told "part" (m_(1..10, arg) map (g => mark g k)) 9
+        told "left" m 10
+        p = m_(, arg) map (g => mark g k) in place
+        told "place" p 10
+        told "same" m 10
+        cube = stacked (Tensor[U8 * 2 * 5 * 16]) 0
+        whole = cube_(, , arg) map (g => mark g k)
+        told "cube" (level whole (Tensor[U8 * 10 * 16]) 0 10 5) 10
+        inner = cube_(, 1..5, arg) map (g => mark g k)
+        told "inner" (level inner (Tensor[U8 * 8 * 16]) 0 8 4) 8
+        told "beside" (level (cube_(, 1..5, arg) map (g => mark g k) in place) (Tensor[U8 * 10 * 16]) 0 10 5) 10
+        square = crossed (Tensor[U8 * 16 * 16]) 0
+        told "columns" (square_(arg,) map (g => mark g k)) 10
+        one = Tensor[U8 * 2 * 16]
+        one_(0, 0) = 3
+        one_(0, 15) = 5
+        told "fixed" (over and over one k 9) 1
+        big = filled (Tensor[U8 * 4096 * 16]) 0 4096
+        out = Tensor[U8 * 4096 * 16]
+        hand = spent (j => first byte (hand rows out big k 0 4096)) 300 1000000000
+        mapped = spent (j => first byte (big_(, arg) map (g => mark g k) in place)) 300 1000000000
+        echo "times {hand} {mapped}"
+EOF
+# the lines a run prints: the bytes 0 and 15 of each row, with the mark of the variant that made it
+want_maps() { awk -v t4="$1" -v t1="$2" '
+  function x7(v) { return v - 2 * (v % 8) + 7 }
+  function row(r, tag) { return (tag < 0) ? (r % 32) "," ((r * 3) % 32) : (x7(r % 32) + tag) "," (x7((r * 3) % 32) + tag) }
+  function line(what, rows, tags,   s, r, t, i, n) { n = split(rows, r, " "); split(tags, t, ""); s = what ":"
+    for (i = 1; i <= n; i++) s = s " " row(r[i], (t[i] == "4") ? t4 : (t[i] == "1") ? t1 : -1); print s }
+  BEGIN { ten = "0 1 2 3 4 5 6 7 8 9"; line("hand", ten, "4444444411"); line("new", ten, "4444444411"); line("any", ten, "4444444411")
+    line("part", "1 2 3 4 5 6 7 8 9", "444444441"); line("left", ten, "----------"); line("place", ten, "4444444411"); line("same", ten, "4444444411")
+    line("cube", ten, "4444444411"); line("inner", "1 2 3 4 6 7 8 9", "44444444"); line("beside", ten, "-4444-4444")
+    line("columns", ten, "1111111111"); print "fixed: " (4 + t1) "," (2 + t1) }'; }
+for target in x86_64-linux x86_64-elf; do
+  if ! timeout 300 "$ridgunc" build main.ridgun -o maps --quiet --target "$target" > build.txt 2>&1; then bad "the maps along the groups do not build ($target): $(head -c 400 build.txt)"; continue; fi
+  timeout 60 ./maps > got.txt 2>&1; grep -v '^times' got.txt > lines.txt; case "$target" in *-elf) want_maps 0 0 ;; *) want_maps 64 128 ;; esac > want.txt
+  if cmp -s lines.txt want.txt; then ok "a map along the groups gives what the loop by hand gives: with LLVM the by 4 variant on turns of four and the variant of one on the rest, with the encoder the portable value ($target)"; else bad "the maps along the groups ($target):"; diff lines.txt want.txt | cut -c1-200; fi
+  set -- $(sed -n 's/^times //p' got.txt); hand=${1:-0}; mapped=${2:-0}
+  if [ "$hand" -gt 0 ] && [ "$mapped" -gt 0 ] && [ $((mapped * 10)) -le $((hand * 11)) ]; then ok "a map along 4096 groups takes no more than the loop by hand, $mapped against $hand ns ($target)"; else bad "a map along 4096 groups took $mapped ns, the loop by hand $hand ($target)"; fi
+  RIDGUN_CPU=2 timeout 60 ./maps 2>&1 | grep -v '^times' > lines.txt; want_maps 0 0 > want.txt
+  if cmp -s lines.txt want.txt; then ok "with RIDGUN_CPU=2 the maps give the portable value ($target)"; else bad "the maps with RIDGUN_CPU=2 ($target):"; diff lines.txt want.txt | cut -c1-200; fi
+done
+if timeout 600 sh "$root/tests/wasm/build-case.sh" "$ridgunc" wmaps main.ridgun --quiet > build.txt 2>&1; then
+  timeout 120 ./wmaps 2>&1 | grep -v '^times' > lines.txt; want_maps 0 0 > want.txt
+  if cmp -s lines.txt want.txt; then ok "on wasm32 the maps give the portable value"; else bad "the maps on wasm32:"; diff lines.txt want.txt | cut -c1-200; fi
+else bad "the maps along the groups do not build for wasm32: $(head -c 400 build.txt)"; fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "a wide turn runs the variant made for it"

@@ -1,0 +1,31 @@
+-- @tests TS-VM-005
+-- aspect: result, memory, neighbours
+-- case: a thread makes texts whose blocks lie side by side and gives them to eight agents, which free them at one time while it makes more: after four hundred rounds, 256 MB made, every text was read right and the program held at most 48 MB, so each block freed by another thread is used again
+-- source: FR-VM-005 point 4; FINDINGS E843, E844
+-- needs-threads
+-- expect-output:
+--   34228800
+--   34228800
+-- targets: x86_64-linux x86_64-elf
+-- max-rss-mb: 48
+-- max-ms: 30000
+
+fn :: texts Int [String] => [String]
+      texts n acc =
+        | n <= 0 => acc
+        | otherwise => texts (n - 1) (acc :: ["text {n}"])
+
+fn :: lengths [String] => Int
+      lengths xs =  xs fold (acc s => acc + (str len s)) 0
+
+fn :: rounds [Agent [String] Int] Int Int => Int
+      rounds _ 0 acc =  acc
+      rounds ags n acc =
+        rs = ags map (a => send (texts 2500 []) to a)
+        rounds ags (n - 1) (acc + (rs fold (sum r => sum + (receive from r)) 0))
+
+fn :: main => ()
+      main =
+        ags = [1, 2, 3, 4, 5, 6, 7, 8] map (k => agent lengths)
+        echo (rounds ags 200 0)
+        echo (rounds ags 200 0)

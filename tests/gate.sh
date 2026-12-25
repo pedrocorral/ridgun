@@ -55,6 +55,8 @@
 #  16. the layout of stage 9 (run-lir.sh): the L of small programs, every case that builds laid out
 #      with no fault of M or of L, and the growth of a program of many choices (FINDINGS E309 to
 #      E317).
+#  17. the table of what runs before an install, by what a change touches (tests/before-install.txt): every
+#      group is in it. The groups it gives for a change run before the compiler is installed, this gate after.
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # The first line says how much of the gate ran: the groups that hold, fail, did not end in their time
 # (rc 124) and could not run (rc 77: the group says why, and how many checks nobody made), by name.
@@ -175,7 +177,7 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-pattern-forms.sh > "$V/patforms.t
 rc=$?; echo "pattern forms rc $rc : $(tail -1 "$V/patforms.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 STABLE=$V/stable timeout "$(room 1500)" sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
 rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-for g in design-form memory-rights instruction-counts places struct fuse-levels hasenv check-aspects threads driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
+for g in design-form memory-rights instruction-counts places struct fuse-levels hasenv check-aspects threads processors block-cost live-blocks driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
   RIDGUNC=$V/k2 STABLE=$V/stable timeout "$(room 900)" sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
@@ -187,6 +189,8 @@ RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh tests/runtime/run-stable-history.s
 rc=$?; echo "prompt of stable rc $rc : $(tail -1 "$V/stablehistory.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUN_EDITORS_STRICT=1 timeout 2400 sh tests/editors/run-editors.sh > "$V/editors.txt" 2>&1
 rc=$?; echo "editors rc $rc : $(tail -1 "$V/editors.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+sh tests/before-install.sh --whole > "$V/beforeinstall.txt" 2>&1
+rc=$?; echo "before the install rc $rc : $(tail -1 "$V/beforeinstall.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 missing=""
 for f in tests/runtime/run-*.sh; do
   b=$(basename "$f" .sh); g=${b#run-}

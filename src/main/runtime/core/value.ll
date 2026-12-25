@@ -24,7 +24,8 @@
 ; object and drops its parts.
 ; ============================================================
 
-declare void @rg_t_let_go(i64)
+declare i1 @rg_t_counted(i64)
+declare i64 @rg_t_len(i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare i64 @rg_alloc_size(i64)
@@ -33,7 +34,6 @@ declare i64 @__rg_pal_write(i64, i64, i64)
 declare void @__rg_pal_exit(i64)
 
 declare void @rg_live_add(i64)
-declare void @rg_job_drop(i64, i64)
 declare void @rg_rc_inc(i64)
 declare i64 @rg_rc_dec(i64)
 
@@ -160,7 +160,7 @@ define void @rg_fatal(ptr %msg, i64 %len) noreturn {
 }
 
 ; fatal count (before, its length, n, after, its length): writes "runtime error: ", the text before,
-; n in decimal (0 when it is below 0), the text after and a newline to standard error, and ends the
+; n in decimal, the text after and a newline to standard error, and ends the
 ; program with status 1. It allocates nothing: it says what the system no longer gives.
 define void @rg_fatal_count(ptr %pre, i64 %plen, i64 %n, ptr %post, i64 %qlen) noreturn {
 entry:
@@ -170,7 +170,8 @@ entry:
   %pa = ptrtoint ptr %pre to i64
   %w2 = call i64 @__rg_pal_write(i64 2, i64 %pa, i64 %plen)
   %neg = icmp slt i64 %n, 0
-  %m = select i1 %neg, i64 0, i64 %n
+  %less = sub i64 0, %n
+  %m = select i1 %neg, i64 %less, i64 %n
   br label %digit
 digit:
   %i = phi i64 [ 24, %entry ], [ %i1, %digit ]
@@ -183,11 +184,15 @@ digit:
   %ch = add i8 %d8, 48
   store i8 %ch, ptr %dp, align 1
   %more = icmp ne i64 %q, 0
-  br i1 %more, label %digit, label %out
-out:
-  %sp = getelementptr inbounds [24 x i8], ptr %buf, i64 0, i64 %i1
+  br i1 %more, label %digit, label %sign
+sign:
+  %i2 = sub i64 %i1, 1
+  %mp = getelementptr inbounds [24 x i8], ptr %buf, i64 0, i64 %i2
+  store i8 45, ptr %mp, align 1
+  %at = select i1 %neg, i64 %i2, i64 %i1
+  %sp = getelementptr inbounds [24 x i8], ptr %buf, i64 0, i64 %at
   %sa = ptrtoint ptr %sp to i64
-  %len = sub i64 24, %i1
+  %len = sub i64 24, %at
   %w3 = call i64 @__rg_pal_write(i64 2, i64 %sa, i64 %len)
   %qa = ptrtoint ptr %post to i64
   %w4 = call i64 @__rg_pal_write(i64 2, i64 %qa, i64 %qlen)
@@ -277,46 +282,6 @@ define void @rg_vretain(i64 %h) {
   ret void
 }
 
-; One reference less to a vector; at zero, drop its values (when it holds
-; values) and free it.
-define void @rg_vrelease(i64 %h, i1 %values) {
-entry:
-  %z = icmp eq i64 %h, 0
-  br i1 %z, label %done, label %dec
-dec:
-  %a = add i64 %h, 24
-  %rc1 = call i64 @rg_rc_dec(i64 %a)
-  %last = icmp sle i64 %rc1, 0
-  br i1 %last, label %free, label %done
-free:
-  %d = call i64 @rg_vdata(i64 %h)
-  %n = call i64 @rg_vlen(i64 %h)
-  br i1 %values, label %loop, label %fdata
-loop:
-  %i = phi i64 [ 0, %free ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %fdata
-body:
-  %off = shl i64 %i, 3
-  %ea = add i64 %d, %off
-  %e = call i64 @rg_ld(i64 %ea)
-  %r = call i64 @rg_drop(i64 %e)
-  %i1 = add i64 %i, 1
-  br label %loop
-fdata:
-  %cap = call i64 @rg_vcap(i64 %h)
-  %owned = icmp sgt i64 %cap, 0
-  br i1 %owned, label %fd, label %fh
-fd:
-  call void @rg_free(i64 %d)
-  br label %fh
-fh:
-  call void @rg_free(i64 %h)
-  br label %done
-done:
-  ret void
-}
-
 ; ── clone and drop ───────────────────────────────────────────
 
 ; clone_slot (value): one more reference; the same word.
@@ -353,106 +318,279 @@ done:
   ret i64 0
 }
 
-; The last holder of a value of a constructor with reals let it go: each of its parts that is no real
-; is dropped, and it is freed. It is apart, so a block with no real pays none of its registers.
-define internal i64 @rg_drop_marked(i64 %v) noinline {
+; ── A value let go by its last holder ──
+; Its parts have one holder less each, and those that were held by it alone are let go in their turn.
+; The blocks that wait for their turn are a list of their own: the count of holders of a dead block is
+; read by nobody, so that word holds the next one that waits (0 at the end). It takes no stack and no
+; memory, whatever the depth of the value: a program that makes a chain with a loop of tail calls
+; (FR-COMP-004) lets it go in the same constant stack, on every target. A walk that calls itself for
+; each part would take a frame for each link.
+;
+; The items of a list, a queue or a tensor of values may be any number. Each is let go, with all it
+; held, before the next is looked at, so its block is touched once and is given again while it is near.
+; When one of them waits for its turn, the dead block that held them keeps where their walk is: its first
+; word the items left, its second the block they lie in. Bit 0 of the word that names it in the list (no
+; block has it) says so. What holds nothing never waits, so a list of numbers or texts goes in one loop.
+
+; One holder less of the word v. True when that was its last holder and it holds something, so it waits for its turn; a text
+; holds nothing and is freed where it is met.
+define internal i1 @rg_part_waits(i64 %v) alwaysinline {
 entry:
+  %h = call i1 @rg_is_heap(i64 %v)
+  br i1 %h, label %dec, label %stays
+dec:
   %a = sub i64 %v, 8
-  %marks = call i64 @rg_marks(i64 %v)
-  %n = call i64 @rg_parts_n(i64 %v)
-  %base = call i64 @rg_parts_at(i64 %v)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %more = icmp ult i64 %i, %n
-  br i1 %more, label %body, label %free
-body:
-  %real = call i1 @rg_marked(i64 %marks, i64 %i)
-  br i1 %real, label %next, label %drop
-drop:
-  %off = shl i64 %i, 3
-  %pa = add i64 %base, %off
-  %pv = call i64 @rg_ld(i64 %pa)
-  %pd = call i64 @rg_drop(i64 %pv)
-  br label %next
-next:
-  %i1 = add i64 %i, 1
-  br label %loop
+  %left = call i64 @rg_rc_dec(i64 %a)
+  %last = icmp sle i64 %left, 0
+  br i1 %last, label %dead, label %stays
+dead:
+  %t = call i64 @rg_tag(i64 %v)
+  %text = icmp eq i64 %t, 1
+  br i1 %text, label %free, label %waits
 free:
   call void @rg_free(i64 %a)
   call void @rg_live_add(i64 -1)
+  ret i1 false
+waits:
+  ret i1 true
+stays:
+  ret i1 false
+}
+
+; The same, w the first block that waits. Gives the first that waits then: v when it waits.
+define internal i64 @rg_let_part(i64 %v, i64 %w) alwaysinline {
+entry:
+  %d = call i1 @rg_part_waits(i64 %v)
+  br i1 %d, label %wait, label %done
+wait:
+  %a = sub i64 %v, 8
+  call void @rg_st(i64 %a, i64 %w)
+  br label %done
+done:
+  %r = phi i64 [ %w, %entry ], [ %v, %wait ]
+  ret i64 %r
+}
+
+; The parts of constructor o with reals: one holder less of each that is no real. It is apart, so a
+; block with no real pays none of its registers.
+define internal i64 @rg_let_marked(i64 %o, i64 %w) noinline {
+entry:
+  %marks = call i64 @rg_marks(i64 %o)
+  %n = call i64 @rg_parts_n(i64 %o)
+  %base = call i64 @rg_parts_at(i64 %o)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %q = phi i64 [ %w, %entry ], [ %q1, %next ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %real = call i1 @rg_marked(i64 %marks, i64 %i)
+  br i1 %real, label %next, label %part
+part:
+  %off = shl i64 %i, 3
+  %pa = add i64 %base, %off
+  %pv = call i64 @rg_ld(i64 %pa)
+  %qp = call i64 @rg_let_part(i64 %pv, i64 %q)
+  br label %next
+next:
+  %q1 = phi i64 [ %q, %body ], [ %qp, %part ]
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret i64 %q
+}
+
+; The dead tensor o has one holder less of what its elements lie in. Gives how many words are to be walked when that was the
+; last and they are values, and 0 when nothing is left to walk: the elements come after the count of the data, which is one more
+; word of the walk and no value now (0).
+define internal i64 @rg_elements_begun(i64 %o) noinline {
+entry:
+  %d = call i64 @rg_w1(i64 %o)
+  %b = sub i64 %d, 8
+  %tl = call i64 @rg_rc_dec(i64 %b)
+  %last = icmp sle i64 %tl, 0
+  br i1 %last, label %elements, label %none
+elements:
+  %held = call i1 @rg_t_counted(i64 %o)
+  br i1 %held, label %values, label %numbers
+values:
+  %n = call i64 @rg_t_len(i64 %o)
+  %n1 = add i64 %n, 1
+  ret i64 %n1
+numbers:
+  call void @rg_free(i64 %b)
+  ret i64 0
+none:
   ret i64 0
 }
 
-; The last holder of a value let it go: what it holds is dropped, and it is freed. A tuple, a
-; constructor and a function value let go each of their parts (their header says how many). Only a
-; constructor may hold a real in its 64 bits, which is no value to let go: its form says so in one
-; word (common/repr), asked once for the block; with none its parts are let go as those of a tuple.
+; The last holder of a value let it go. A text holds nothing: it is freed here, and pays no register of
+; the walk, which is given the header read here.
 define internal i64 @rg_drop_last(i64 %v) noinline {
 entry:
+  %h = call i64 @rg_ld(i64 %v)
+  %t = and i64 %h, 255
+  %text = icmp eq i64 %t, 1
+  br i1 %text, label %free, label %walk
+free:
   %a = sub i64 %v, 8
-  %t = call i64 @rg_tag(i64 %v)
-  %isstr = icmp eq i64 %t, 1
-  br i1 %isstr, label %free, label %kids
-kids:
-  switch i64 %t, label %free [ i64 2, label %vals
-                               i64 3, label %parts
+  call void @rg_free(i64 %a)
+  call void @rg_live_add(i64 -1)
+  ret i64 0
+walk:
+  %r = tail call i64 @rg_drop_walk(i64 %v, i64 %h)
+  ret i64 %r
+}
+
+; The dead value v and all that is held by it alone: each let go in its turn. A tuple, a constructor and
+; a function value let go each of their parts (their header says how many). Only a constructor may hold
+; a real in its 64 bits, which is no value to let go: its form says so in one word (common/repr), asked
+; once for the block. `head` is the header of v.
+define internal i64 @rg_drop_walk(i64 %v, i64 %head) noinline {
+entry:
+  br label %block
+block:
+  %o = phi i64 [ %v, %entry ], [ %w1, %dead ], [ %e, %item ]
+  %w = phi i64 [ 0, %entry ], [ %w2, %dead ], [ %me, %item ]
+  %h = phi i64 [ %head, %entry ], [ %hd, %dead ], [ %hi, %item ]
+  %t = and i64 %h, 255
+  switch i64 %t, label %free [ i64 2, label %items
+                               i64 3, label %tuple
                                i64 4, label %ctor
                                i64 5, label %tensor
-                               i64 6, label %parts
+                               i64 6, label %closure
                                i64 7, label %job
                                i64 8, label %queue ]
-vals:
-  %vh = call i64 @rg_w1(i64 %v)
-  call void @rg_vrelease(i64 %vh, i1 true)
-  br label %free
-queue:
-  ; a queue: its items, and the text it was closed with (0 while open, and in the place of a reply)
-  %ch = call i64 @rg_w1(i64 %v)
-  call void @rg_vrelease(i64 %ch, i1 true)
-  %ta = add i64 %v, 40
-  %txt = call i64 @rg_ld(i64 %ta)
-  %open = icmp eq i64 %txt, 0
-  br i1 %open, label %free, label %text
-text:
-  %td = call i64 @rg_drop(i64 %txt)
-  br label %free
 ctor:
-  %f = call i64 @rg_ctor_form(i64 %v)
+  %f = call i64 @rg_ctor_form(i64 %o)
   %co = call i64 @rg_repr_form_count_offset()
   %ca = add i64 %f, %co
   %k = call i64 @rg_ld(i64 %ca)
   %reals = icmp ne i64 %k, 0
+  %cpo = call i64 @rg_repr_ctor_parts_offset()
   br i1 %reals, label %marked, label %parts
+marked:
+  %wm = call i64 @rg_let_marked(i64 %o, i64 %w)
+  br label %free
+tuple:
+  %tpo = call i64 @rg_repr_tuple_parts_offset()
+  br label %parts
+closure:
+  %fpo = call i64 @rg_repr_closure_parts_offset()
+  br label %parts
 parts:
-  %n = call i64 @rg_parts_n(i64 %v)
-  %base = call i64 @rg_parts_at(i64 %v)
+  ; the kind that led here says where the parts begin
+  %from = phi i64 [ %cpo, %ctor ], [ %tpo, %tuple ], [ %fpo, %closure ]
+  %n = call i64 @rg_parts_said(i64 %h)
+  %base = add i64 %o, %from
   br label %ploop
 ploop:
   %i = phi i64 [ 0, %parts ], [ %i1, %pbody ]
+  %q = phi i64 [ %w, %parts ], [ %q1, %pbody ]
   %more = icmp ult i64 %i, %n
   br i1 %more, label %pbody, label %free
 pbody:
   %off = shl i64 %i, 3
   %pa = add i64 %base, %off
   %pv = call i64 @rg_ld(i64 %pa)
-  %pd = call i64 @rg_drop(i64 %pv)
+  %q1 = call i64 @rg_let_part(i64 %pv, i64 %q)
   %i1 = add i64 %i, 1
   br label %ploop
-marked:
-  %rm = tail call i64 @rg_drop_marked(i64 %v)
-  ret i64 %rm
-tensor:
-  call void @rg_t_let_go(i64 %v)
-  br label %free
 job:
-  %jc = call i64 @rg_w1(i64 %v)
-  %jr = call i64 @rg_w2(i64 %v)
-  call void @rg_job_drop(i64 %jc, i64 %jr)
+  ; the handle of a piece, finished before it is let go (agents.ll): the result it keeps
+  %jr = call i64 @rg_w2(i64 %o)
+  %wj = call i64 @rg_let_part(i64 %jr, i64 %w)
+  br label %free
+queue:
+  ; a queue: the text it was closed with (0 while open, and in the place of a reply), and its items
+  %ta = add i64 %o, 40
+  %txt = call i64 @rg_ld(i64 %ta)
+  %wq = call i64 @rg_let_part(i64 %txt, i64 %w)
+  br label %items
+tensor:
+  %te = call i64 @rg_w1(i64 %o)
+  %tb = sub i64 %te, 8
+  %tn = call i64 @rg_elements_begun(i64 %o)
+  %tany = icmp sgt i64 %tn, 0
+  br i1 %tany, label %held, label %free
+items:
+  %wi = phi i64 [ %w, %block ], [ %wq, %queue ]
+  %vh = call i64 @rg_w1(i64 %o)
+  %vz = icmp eq i64 %vh, 0
+  br i1 %vz, label %free, label %vector
+vector:
+  %vc = add i64 %vh, 24
+  %vleft = call i64 @rg_rc_dec(i64 %vc)
+  %vlast = icmp sle i64 %vleft, 0
+  br i1 %vlast, label %opened, label %free
+opened:
+  %cap = call i64 @rg_vcap(i64 %vh)
+  %vd = call i64 @rg_vdata(i64 %vh)
+  %vn = call i64 @rg_vlen(i64 %vh)
+  call void @rg_free(i64 %vh)
+  %owned = icmp sgt i64 %cap, 0
+  br i1 %owned, label %held, label %free
+held:
+  %hn = phi i64 [ %tn, %tensor ], [ %vn, %opened ]
+  %hb = phi i64 [ %tb, %tensor ], [ %vd, %opened ]
+  %hw = phi i64 [ %w, %tensor ], [ %wi, %opened ]
+  br label %walk
+walk:
+  ; the items of the dead block ho not let go yet, from the last to the first; wh waits behind it
+  %ho = phi i64 [ %o, %held ], [ %back, %again ]
+  %left0 = phi i64 [ %hn, %held ], [ %bn, %again ]
+  %block1 = phi i64 [ %hb, %held ], [ %bb, %again ]
+  %wh = phi i64 [ %hw, %held ], [ %bw, %again ]
+  br label %iloop
+iloop:
+  %left = phi i64 [ %left0, %walk ], [ %left1, %ibody ]
+  %any = icmp sgt i64 %left, 0
+  br i1 %any, label %ibody, label %iend
+ibody:
+  %left1 = sub i64 %left, 1
+  %ioff = shl i64 %left1, 3
+  %ia = add i64 %block1, %ioff
+  %e = call i64 @rg_ld(i64 %ia)
+  %waits = call i1 @rg_part_waits(i64 %e)
+  br i1 %waits, label %item, label %iloop
+item:
+  call void @rg_st(i64 %ho, i64 %left1)
+  %ob = add i64 %ho, 8
+  call void @rg_st(i64 %ob, i64 %block1)
+  %oa = sub i64 %ho, 8
+  call void @rg_st(i64 %oa, i64 %wh)
+  %me = or i64 %ho, 1
+  %hi = call i64 @rg_ld(i64 %e)
+  br label %block
+iend:
+  call void @rg_free(i64 %block1)
   br label %free
 free:
-  call void @rg_free(i64 %a)
+  %d = phi i64 [ %o, %block ], [ %o, %marked ], [ %o, %ploop ], [ %o, %job ], [ %o, %tensor ], [ %o, %items ], [ %o, %vector ], [ %o, %opened ], [ %ho, %iend ]
+  %w1 = phi i64 [ %w, %block ], [ %wm, %marked ], [ %q, %ploop ], [ %wj, %job ], [ %w, %tensor ], [ %wi, %items ], [ %wi, %vector ], [ %wi, %opened ], [ %wh, %iend ]
+  %da = sub i64 %d, 8
+  call void @rg_free(i64 %da)
   call void @rg_live_add(i64 -1)
+  %end = icmp eq i64 %w1, 0
+  br i1 %end, label %done, label %next
+next:
+  %run = and i64 %w1, 1
+  %isrun = icmp ne i64 %run, 0
+  br i1 %isrun, label %again, label %dead
+again:
+  %back = sub i64 %w1, 1
+  %bn = call i64 @rg_ld(i64 %back)
+  %bb = call i64 @rg_w1(i64 %back)
+  %ba = sub i64 %back, 8
+  %bw = call i64 @rg_ld(i64 %ba)
+  br label %walk
+dead:
+  %wa = sub i64 %w1, 8
+  %w2 = call i64 @rg_ld(i64 %wa)
+  %hd = call i64 @rg_ld(i64 %w1)
+  br label %block
+done:
   ret i64 0
 }
 
@@ -507,6 +645,12 @@ done:
 ; parts_shift to mutable_shift.
 define i64 @rg_parts_n(i64 %o) {
   %h = call i64 @rg_ld(i64 %o)
+  %n = call i64 @rg_parts_said(i64 %h)
+  ret i64 %n
+}
+
+; The number of parts a header h says.
+define internal i64 @rg_parts_said(i64 %h) {
   %ps = call i64 @rg_repr_parts_shift()
   %as = call i64 @rg_repr_mutable_shift()
   %lo = lshr i64 %h, %ps

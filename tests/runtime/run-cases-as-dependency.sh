@@ -14,8 +14,9 @@
 #   RIDGUNC=/path/to/ridgunc  LOGS=/some/dir
 # A case that times itself, and a limit a header writes (`-- max-ms:`, `-- max-cpu-ms:`, on LLVM;
 # `-- max-rss-mb:`), is measured here too, and the measure kept with its bound and its margin
-# (tests/measures.sh) in MEASURES. A time over its bound is taken again, three runs at most, and the
-# least is judged: other groups run beside this one.
+# (tests/measures.sh) in MEASURES. A case that times itself holds when it holds in most of three runs, which for one bound is the
+# middle time (tests/most.sh). A limit of the header is for the whole of a run, builds of other
+# groups beside it, and so it is wide: over it the run is taken again, three at most, and the least is judged.
 # A case is taken when it promises an output and has no import, no module of its own, no
 # promised exit status and no libraries. A case whose only function is `main` is left out.
 # Every process has a bound of memory and of time. The work folder is in the cache folder of
@@ -34,6 +35,7 @@ mkdir -p "$base" "$logs" || exit 1
 tmp=$(mktemp -d "$base/asdep.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 root=$PWD
+. "$root/tests/most.sh"
 # The cases in parts side by side, half as many as RIDGUN_JOBS and three at most (a case builds and
 # runs alone, in a folder of its own part); each part says its failures and its counts, added here.
 parts=$(( ${RIDGUN_JOBS:-4} / 2 )); [ "$parts" -ge 1 ] || parts=1; [ "$parts" -le 3 ] || parts=3
@@ -133,9 +135,15 @@ for g in "$@"; do
     # a case may run as long as its header lets it, and 30 s where that says less or nothing
     secs=30; [ -n "$max_ms" ] && [ $((max_ms / 1000)) -gt 30 ] && secs=$((max_ms / 1000))
     run_once; b_ms=$ms; b_cpu=$cpu; b_rss=$rss; tries=1
-    while [ "$tries" -lt 3 ] && { ! cmp -s "$w/want" "$w/got" && grep -q "time ns" "$src" && [ "$st" -eq 0 ] || { [ -n "$max_ms" ] && [ "$b_ms" -gt "$max_ms" ]; } || { [ -n "$max_cpu" ] && [ "$b_cpu" -gt "$max_cpu" ]; }; }; do
+    timed=; { grep -q '"measure: ' "$src" || grep -q "time ns" "$src"; } && [ "$st" -eq 0 ] && timed=1
+    while [ "$tries" -lt 3 ] && [ -z "$timed" ] && { { [ -n "$max_ms" ] && [ "$b_ms" -gt "$max_ms" ]; } || { [ -n "$max_cpu" ] && [ "$b_cpu" -gt "$max_cpu" ]; }; }; do
       run_once; tries=$((tries + 1)); b_ms=$(least "$ms" "$b_ms"); b_cpu=$(least "$cpu" "$b_cpu"); [ "$rss" -gt "$b_rss" ] && b_rss=$rss
     done
+    if [ -n "$timed" ]; then
+      again() { run_once; b_ms=$(least "$ms" "$b_ms"); b_cpu=$(least "$cpu" "$b_cpu"); [ "$rss" -gt "$b_rss" ] && b_rss=$rss; }
+      held() { [ "$st" -eq 0 ] && cmp -s "$w/want" "$w/got"; }
+      if most_of_three held again; then cp "$w/want" "$w/got"; st=0; fi
+    fi
     ms=$b_ms; cpu=$b_cpu; rss=$b_rss; limits_held
     if cmp -s "$w/want" "$w/got" && [ "$st" -eq 0 ] && [ -z "$over" ]; then
       passed=$((passed + 1))

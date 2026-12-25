@@ -1,0 +1,58 @@
+-- @tests TS-COMP-020
+-- aspect: memory, speed
+-- needs-threads
+-- case: a tensor of 800 000 numbers mapped in a loop, by `map` and by `||map`: after 36 and after 144 rounds the program holds at most two results more than after 9; each round leaves 6.4 MB when its result is let go by nobody
+-- source: FR-COMP-047 points 9 and 15; FINDINGS E855
+-- expect-output:
+--   map: 72 288 1152
+--   36 as 9: True
+--   144 as 9: True
+--   on threads: 72 288 1152
+--   36 as 9: True
+--   144 as 9: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+fn :: mapped Tensor[I64] Int Int => Int
+      mapped _ 0 acc =  acc
+      mapped t n acc =
+        u = t map (x => x + 1)
+        mapped t (n - 1) (acc + u_(1))
+
+fn :: spread Tensor[I64] Int Int => Int
+      spread _ 0 acc =  acc
+      spread t n acc =
+        u = t ||map (x => x + 1)
+        spread t (n - 1) (acc + u_(1))
+
+-- The pages of memory the system counts for the program, in KB: the second number of the line.
+fn :: resident kb => Int
+      resident kb =  4 * (second number (read file "/proc/self/statm"))
+
+fn :: second number String => Int
+      second number s =
+        i = blank from s 0
+        str to int (str slice s (i + 1) (blank from s (i + 1)))
+
+fn :: blank from String Int => Int
+      blank from s i =
+        | i >= (str len s) or (str slice s i (i + 1)) == " " => i
+        | otherwise => blank from s (i + 1)
+
+fn :: held String (Int => Int) => ()
+      held what act =
+        a = act 9
+        few = resident kb
+        b = act 36
+        more = resident kb
+        c = act 144
+        many = resident kb
+        echo "{what}: {a} {b} {c}"
+        echo "36 as 9: {more <= few + 14000}"
+        echo "144 as 9: {many <= few + 14000}"
+
+fn :: main => ()
+      main =
+        t = Tensor[I64 * 800000] with 7
+        held "map" (n => mapped t n 0)
+        held "on threads" (n => spread t n 0)

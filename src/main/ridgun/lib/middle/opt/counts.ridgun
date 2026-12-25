@@ -14,6 +14,7 @@
 
 module :: counts
 
+import common.diag
 import common.id
 import common.map
 import common.graph
@@ -276,7 +277,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | TensorWrite el t axes v => (read only ([t] :: (axes atoms axes))) :: [(v, stored position el)]
         | Shape k t => read only ([t] :: (ask atoms k))
         | OnLanes _ xs => read only xs
-        | RegionMade _ _ _ t xs => [(t, Kept)] :: (read only xs)
+        | RegionMade _ _ _ t xs => [(t, position by (part take))] :: (read only xs)
         | Unlowered _ => read only []
         | TensorMade el m xs => made positions el m xs
         | Loop lp => loop positions lp
@@ -286,13 +287,13 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Reuse _ a _ xs => [(a, Kept)] :: (kept all xs)
         | Unpack _ a _ ps _ => (read only (ps map (q => Var q))) :: [(a, Kept)]
 
--- What a tensor keeps of a value written into it or made with it: a tensor of counted values the
--- value itself (the entry stores the holder it is given), any other the number it reads.
+-- What the code does with an operand taken in way t.
+fn :: position by Take => Position
+      position by t =  operand position [] 0 (call take t)
+
+-- What a tensor keeps of a value written into it or made with it (`element take`).
 fn :: stored position MElem => Position
-      stored position el =  el ->
-        | ElemCounted _ => Kept
-        | ElemWord _ _ => OnlyRead
-        | ElemReal => OnlyRead
+      stored position el =  position by (element take el)
 
 -- The places of a tensor made: its items, the value it is filled with and the list it is made of
 -- are stored (`stored position`); the sizes are read; a tensor given other axes is taken, whatever it
@@ -304,8 +305,8 @@ fn :: made positions MElem MMake [MAtom] => [(MAtom, Position)]
         | MadeFilled => ((list take xs 1) map (a => (a, stored position el))) :: (read only (list drop xs 1))
         | MadeOfList => xs map (a => (a, stored position el))
         | MadeLanes => read only xs
-        | MadeAlong => read only xs
-        | MadeShaped _ => xs map (a => (a, Kept))
+        | MadeAlong _ => read only xs
+        | MadeShaped _ => kept all xs
 
 -- A loop reads every tensor and number it is given, also a tensor it writes in place (lent to it,
 -- FR-COMP-031 AC-31), and keeps the tensor whose block it renews (as `Reuse`).
@@ -376,7 +377,7 @@ fn :: read only [MAtom] => [(MAtom, Position)]
       read only xs =  xs map (a => (a, OnlyRead))
 
 fn :: kept all [MAtom] => [(MAtom, Position)]
-      kept all xs =  xs map (a => (a, Kept))
+      kept all xs =  xs map (a => (a, position by (part take)))
 
 fn :: position atom (MAtom, Position) => MAtom
       position atom (a, _) =  a
@@ -2196,11 +2197,11 @@ type JoinHeld = jnh_label: Label, jnh_now: KeyMap Int [(MPlace, HeldHere)], jnh_
 -- met to each join.
 type HeldState = held_now: KeyMap Int [(MPlace, HeldHere)], held_faults: [String], held_open: [JoinHeld], held_jumps: KeyMap Int [(Label, JoinHeld)]
 
-fn :: owned faults MProgram Modes MFn => [String]
-      owned faults p ms f =
+fn :: owned faults (Sym => String) MProgram Modes MFn => [String]
+      owned faults name p ms f =
         env = CountEnv p ms (var facts f) (fn modes p ms (mfn_name f)) MapEmpty (mfn_result f)
         start = ((mfn_params f) map (pt => place of held pt)) fold (acc q => holder born env acc q) (HeldState MapEmpty [] [] MapEmpty)
-        list reverse (held_faults (held walk env start (mfn_body f)))
+        list reverse (held_faults (held walk name env start (mfn_body f)))
 
 fn :: holders at (KeyMap Int [(MPlace, HeldHere)]) MPlace => HeldHere
       holders at now q =  (found at place now q) ->
@@ -2249,34 +2250,34 @@ fn :: holder made CountEnv HeldState MPlace MRhs => HeldState
         | ReadFrom _ => st
         | OfProgram => st
 
-fn :: held walk CountEnv HeldState MBody => HeldState
-      held walk env st b =  b ->
-        | Let q t r rest => held walk env (holder upped (holder made env (held given env (sole checked env st r) (rhs positions r) (rhs gains r)) q r) r) rest
+fn :: held walk (Sym => String) CountEnv HeldState MBody => HeldState
+      held walk name env st b =  b ->
+        | Let q t r rest => held walk name env (holder upped (holder made env (held given name env (sole checked name env st r) (rhs positions r) (rhs gains r)) q r) r) rest
         | Join l ps code rest =>
-          after = (held walk env (st with held_open = [JoinHeld l (held_now st) (places none)] :: (held_open st)) rest) with held_open = held_open st
+          after = (held walk name env (st with held_open = [JoinHeld l (held_now st) (places none)] :: (held_open st)) rest) with held_open = held_open st
           (jumps met after l) ->
             | Some j =>
               entered = (places members (jnh_moved j)) fold (acc q => holders moved acc q) (after with held_now = jnh_now j)
-              held walk env ((ps map (pt => place of held pt)) fold (acc v => holder born env acc v) entered) code
+              held walk name env ((ps map (pt => place of held pt)) fold (acc v => holder born env acc v) entered) code
             | Nothing => after
-        | Jump l _ => held jumped (held given env st (end positions b) []) l
-        | Ret _ => held ended (held given env st (end positions b) [])
-        | TailCall _ _ => held ended (held given env st (end positions b) [])
+        | Jump l _ => held jumped name (held given name env st (end positions b) []) l
+        | Ret _ => held ended name (held given name env st (end positions b) [])
+        | TailCall _ _ => held ended name (held given name env st (end positions b) [])
         | Switch _ cases fallback =>
-          read = held given env st (end positions b) []
-          ((cases map (c => mcase_body c)) :: (maybe list fallback)) fold (acc x => held arm env read acc x) read
+          read = held given name env st (end positions b) []
+          ((cases map (c => mcase_body c)) :: (maybe list fallback)) fold (acc x => held arm name env read acc x) read
         | Stop _ => st
 
 -- An arm of a choice starts from what the path held before it; what it finds is kept.
-fn :: held arm CountEnv HeldState HeldState MBody => HeldState
-      held arm env read acc x =  held walk env ((acc with held_now = held_now read) with held_open = held_open read) x
+fn :: held arm (Sym => String) CountEnv HeldState HeldState MBody => HeldState
+      held arm name env read acc x =  held walk name env ((acc with held_now = held_now read) with held_open = held_open read) x
 
 -- A `Reuse` or an `Unpack` marked `Sole` of a part, of a borrowed value, or of a value given one
 -- more holder on this path is a fault.
-fn :: sole checked CountEnv HeldState MRhs => HeldState
-      sole checked env st r =  r ->
-        | Reuse Sole (Var v) _ _ => sole fault env st v
-        | Unpack Sole (Var v) _ _ _ => sole fault env st v
+fn :: sole checked (Sym => String) CountEnv HeldState MRhs => HeldState
+      sole checked name env st r =  r ->
+        | Reuse Sole (Var v) _ _ => sole fault name env st v
+        | Unpack Sole (Var v) _ _ _ => sole fault name env st v
         | Use _ => st
         | Call _ _ => st
         | Prim _ _ => st
@@ -2293,18 +2294,18 @@ fn :: sole checked CountEnv HeldState MRhs => HeldState
         | RegionMade _ _ _ _ _ => st
         | Unlowered _ => st
         | TensorMade _ _ _ => st
-        | Loop lp => (sole renewed lp) fold (acc v => sole fault env acc v) st
+        | Loop lp => (sole renewed lp) fold (acc v => sole fault name env acc v) st
         | AtWidth _ _ => st
         | Inc _ => st
         | Dec _ => st
         | Reuse _ _ _ _ => st
         | Unpack _ _ _ _ _ => st
 
-fn :: sole fault CountEnv HeldState MPlace => HeldState
-      sole fault env st v =
-        | hdr_upped (holders at (held_now st) v) => st with held_faults = ["{mplace text v} is marked sole after it got one more holder"] :: (held_faults st)
-        | (source of (ce_facts env) v) != Nothing => st with held_faults = ["{mplace text v} is marked sole and is a part of another value"] :: (held_faults st)
-        | holder kind env v == Lent => st with held_faults = ["{mplace text v} is marked sole and is borrowed"] :: (held_faults st)
+fn :: sole fault (Sym => String) CountEnv HeldState MPlace => HeldState
+      sole fault name env st v =
+        | hdr_upped (holders at (held_now st) v) => st with held_faults = ["{mplace text name v} is marked sole after it got one more holder"] :: (held_faults st)
+        | (source of (ce_facts env) v) != Nothing => st with held_faults = ["{mplace text name v} is marked sole and is a part of another value"] :: (held_faults st)
+        | holder kind env v == Lent => st with held_faults = ["{mplace text name v} is marked sole and is borrowed"] :: (held_faults st)
         | otherwise => st
 
 -- An `Inc` gives its value one more holder on this path.
@@ -2316,22 +2317,22 @@ fn :: holder upped HeldState MRhs => HeldState
 -- is read before the operation runs, where the holder its entry takes is made. A place that
 -- consumes its value may do so while the operation runs, so its holder goes before the other places
 -- read; the others are taken in their order (`Unpack` reads its parts, then lets the value go).
-fn :: held given CountEnv HeldState [(MAtom, Position)] [MPlace] => HeldState
-      held given env st spots gains =
+fn :: held given (Sym => String) CountEnv HeldState [(MAtom, Position)] [MPlace] => HeldState
+      held given name env st spots gains =
         lent = spots filter (ap => (second of pair ap) == LentFirst)
         consuming = spots filter (ap => consumes env (second of pair ap))
         others = spots filter (ap => not (consumes env (second of pair ap)) and (second of pair ap) != LentFirst)
-        taken = (lent :: consuming :: others) fold (acc ap => held spot env acc ap) st
+        taken = (lent :: consuming :: others) fold (acc ap => held spot name env acc ap) st
         gains fold (acc v => holder gained acc v 1) taken
 
-fn :: held spot CountEnv HeldState (MAtom, Position) => HeldState
-      held spot env st (Var v, pos) =
+fn :: held spot (Sym => String) CountEnv HeldState (MAtom, Position) => HeldState
+      held spot name env st (Var v, pos) =
         | holder kind env v == Uncounted => st
         | keeps value env pos and (held count (held_now st) v) > 0 => holder gained st v (-1)
-        | keeps value env pos => st with held_faults = ["{mplace text v} is given away with no holder of its own"] :: (held_faults st)
+        | keeps value env pos => st with held_faults = ["{mplace text name v} is given away with no holder of its own"] :: (held_faults st)
         | is alive env (held_now st) v => st
-        | otherwise => st with held_faults = ["{mplace text v} is read after it was let go"] :: (held_faults st)
-      held spot _ st _ =  st
+        | otherwise => st with held_faults = ["{mplace text name v} is read after it was let go"] :: (held_faults st)
+      held spot _ _ st _ =  st
 
 -- A value with n more holders on the path (one less when one is given away or let go).
 fn :: holder gained HeldState MPlace Int => HeldState
@@ -2377,19 +2378,19 @@ fn :: rhs gains MRhs => [MPlace]
         | Dec _ => []
         | Reuse _ _ _ _ => []
 
-fn :: held ended HeldState => HeldState
-      held ended st =  st with held_faults = ((key map pairs (held_now st)) fold (acc kr => acc :: ((second of pair kr) map (qh => "{mplace text (place of pair qh)} is still held at the end of a path"))) []) :: (held_faults st)
+fn :: held ended (Sym => String) HeldState => HeldState
+      held ended name st =  st with held_faults = ((key map pairs (held_now st)) fold (acc kr => acc :: ((second of pair kr) map (qh => "{mplace text name (place of pair qh)} is still held at the end of a path"))) []) :: (held_faults st)
 
 -- A jump: the first jump to a join tells what its code starts with; another must give the same, and a
 -- value one of them gave one more holder has it there.
-fn :: held jumped HeldState Label => HeldState
-      held jumped st l =
+fn :: held jumped (Sym => String) HeldState Label => HeldState
+      held jumped name st l =
         now = held_now st
         differ = since moved now (held_open st) l (places none)
         (jumps met st l) ->
           | Some j => ((places members (places joined (jnh_moved j) differ)) filter (q => (held count (jnh_now j) q) != (held count now q))) ->
             | [] => jumps put st ((places members differ) fold (acc q => jump upped acc now q) j)
-            | (q:qs) => st with held_faults = ["the jumps to {label text l} give it different holders of {str join (([q] :: qs) map (v => mplace text v)) " "}"] :: (held_faults st)
+            | (q:qs) => st with held_faults = ["the jumps to {label text l} give it different holders of {some listed ([q] :: qs) (v => mplace text name v) " "}"] :: (held_faults st)
           | Nothing => jumps put st (JoinHeld l now differ)
 
 fn :: jump upped JoinHeld (KeyMap Int [(MPlace, HeldHere)]) MPlace => JoinHeld

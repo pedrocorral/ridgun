@@ -14,13 +14,15 @@
 ; One table holds the results of every idem function of the program: a
 ; node for each (function, arguments). A node is made by the first call,
 ; with the state "the body is running"; a second thread that asks for the
-; same arguments waits for it, so the body runs once. Arguments are compared
+; same arguments sleeps at the place of its answer, as one that waits for a
+; reply (agents.ll), so the body runs once and the wait takes no processor. Arguments are compared
 ; by value (`rg_equal`). Results and arguments are kept until the program
 ; ends.
 ;
 ; A node is words: 0 hash, 1 function, 2 number of arguments, 3 result,
 ; 4 state (0 the body runs, 1 done), 5 the thread slot that runs it plus 1,
-; 6 the node this thread was computing before, 7.. the arguments.
+; 6 the node this thread was computing before, 7 the place those that wait
+; for the answer sleep at (0 while nobody does), 8.. the arguments.
 ; @implements FR-COMP-035
 ; ============================================================
 
@@ -52,7 +54,11 @@ declare i64 @rg_clone(i64)
 declare i64 @rg_slot()
 declare void @rg_lock(i64)
 declare void @rg_unlock(i64)
-declare void @__rg_pal_yield()
+declare i64 @rg_reply_made()
+declare i64 @rg_reply_put(i64, i64)
+declare i64 @rg_reply_taken(i64, i64)
+declare i64 @rg_repr_unit()
+declare i64 @rg_drop(i64)
 declare void @rg_fatal(ptr, i64)
 declare void @rg_fill(i64, i8, i64)
 
@@ -76,7 +82,7 @@ define internal i64 @rg_idem_mix(i64 %h, i64 %x) alwaysinline {
 
 ; The number of the n bytes at p from h0: whole words of eight wherever p lies, then the bytes left, fewer than eight. A
 ; word costs what a byte does, so a text, a name and the numbers of a tensor cost by the word, as a list of numbers does.
-define internal i64 @rg_idem_bytes(i64 %h0, i64 %p, i64 %n) {
+define i64 @rg_bytes_mixed(i64 %h0, i64 %p, i64 %n) {
 entry:
   %whole = and i64 %n, -8
   br label %words
@@ -153,7 +159,7 @@ entry:
   %r = call i64 @rg_t_rank(i64 %t)
   %s = call i64 @rg_t_dims(i64 %t)
   %sb = shl i64 %r, 3
-  %hs = call i64 @rg_idem_bytes(i64 %h0, i64 %s, i64 %sb)
+  %hs = call i64 @rg_bytes_mixed(i64 %h0, i64 %s, i64 %sb)
   %d = call i64 @rg_t_data(i64 %t)
   %n = call i64 @rg_t_len(i64 %t)
   %held = call i1 @rg_t_counted(i64 %t)
@@ -161,7 +167,7 @@ entry:
 words:
   %lg = call i64 @rg_t_lg(i64 %t)
   %nb = shl i64 %n, %lg
-  %hw = call i64 @rg_idem_bytes(i64 %hs, i64 %d, i64 %nb)
+  %hw = call i64 @rg_bytes_mixed(i64 %hs, i64 %d, i64 %nb)
   ret i64 %hw
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %body ]
@@ -215,7 +221,7 @@ whole:
 str:
   %sl = call i64 @rg_slen(i64 %v)
   %sd = call i64 @rg_str_data(i64 %v)
-  %hs = call i64 @rg_idem_bytes(i64 %h0, i64 %sd, i64 %sl)
+  %hs = call i64 @rg_bytes_mixed(i64 %h0, i64 %sd, i64 %sl)
   ret i64 %hs
 list:
   %ln = call i64 @rg_llen(i64 %v)
@@ -243,7 +249,7 @@ adt:
   %nt = call i64 @rg_ctor_name(i64 %v)
   %nl = call i64 @rg_slen(i64 %nt)
   %nd = call i64 @rg_str_data(i64 %nt)
-  %ha = call i64 @rg_idem_bytes(i64 %h0, i64 %nd, i64 %nl)
+  %ha = call i64 @rg_bytes_mixed(i64 %h0, i64 %nd, i64 %nl)
   %hf = call i64 @rg_idem_parts(i64 %ha, i64 %v)
   ret i64 %hf
 other:
@@ -305,7 +311,7 @@ loop:
   %more = icmp slt i64 %i, %n
   br i1 %more, label %body, label %yes
 body:
-  %ki = add i64 %i, 7
+  %ki = add i64 %i, 8
   %k = call i64 @rg_idem_word(i64 %node, i64 %ki)
   %off = shl i64 %i, 3
   %a = add i64 %slots, %off
@@ -448,18 +454,31 @@ hit:
   ret i64 1
 running:
   %owner = call i64 @rg_idem_word(i64 %node, i64 5)
-  call void @rg_unlock(i64 %lock)
   %mine = icmp eq i64 %owner, %me
   br i1 %mine, label %self, label %wait
 self:
+  call void @rg_unlock(i64 %lock)
   call void @rg_fatal(ptr @rg_msg_idem_self, i64 68)
   unreachable
 wait:
-  call void @__rg_pal_yield()
+  %p0 = call i64 @rg_idem_word(i64 %node, i64 7)
+  %alone = icmp eq i64 %p0, 0
+  br i1 %alone, label %opened, label %asleep
+opened:
+  %p1 = call i64 @rg_reply_made()
+  call void @rg_idem_set(i64 %node, i64 7, i64 %p1)
+  br label %asleep
+asleep:
+  %place = phi i64 [ %p0, %wait ], [ %p1, %opened ]
+  %held = call i64 @rg_clone(i64 %place)
+  call void @rg_unlock(i64 %lock)
+  ; the place is answered when the body ends, and never closed, so no text of a place closed is given
+  %told = call i64 @rg_reply_taken(i64 %held, i64 0)
+  %dh = call i64 @rg_drop(i64 %held)
   br label %try
 make:
   call void @rg_idem_room()
-  %words = add i64 %n, 7
+  %words = add i64 %n, 8
   %bytes = shl i64 %words, 3
   %new = call i64 @rg_alloc(i64 %bytes)
   call void @rg_idem_set(i64 %new, i64 0, i64 %hash)
@@ -471,6 +490,7 @@ make:
   %pp = call ptr @rg_rec_idem_pending(i64 %me0)
   %prev = load i64, ptr %pp, align 8
   call void @rg_idem_set(i64 %new, i64 6, i64 %prev)
+  call void @rg_idem_set(i64 %new, i64 7, i64 0)
   store i64 %new, ptr %pp, align 8
   br label %keys
 keys:
@@ -482,7 +502,7 @@ key:
   %a = add i64 %slots, %off
   %v = call i64 @rg_ld(i64 %a)
   %c = call i64 @rg_clone(i64 %v)
-  %ki = add i64 %i, 7
+  %ki = add i64 %i, 8
   call void @rg_idem_set(i64 %new, i64 %ki, i64 %c)
   %i1 = add i64 %i, 1
   br label %keys
@@ -519,6 +539,67 @@ entry:
   call void @rg_lock(i64 %lock)
   call void @rg_idem_set(i64 %node, i64 3, i64 %keep)
   call void @rg_idem_set(i64 %node, i64 4, i64 1)
+  %place = call i64 @rg_idem_word(i64 %node, i64 7)
+  call void @rg_idem_set(i64 %node, i64 7, i64 0)
   call void @rg_unlock(i64 %lock)
+  %waited = icmp ne i64 %place, 0
+  br i1 %waited, label %tell, label %done
+tell:
+  %unit = call i64 @rg_repr_unit()
+  %put = call i64 @rg_reply_put(i64 %unit, i64 %place)
+  %dp = call i64 @rg_drop(i64 %place)
+  br label %done
+done:
   ret i64 %result
+}
+
+; Every answer kept, and the arguments it is kept under, let go, and the table with them. No body runs and nothing will ask.
+; A program that kept no answer made no table.
+define void @rg_idem_let_go() {
+entry:
+  %tab = load i64, ptr @rg_idem_tab, align 8
+  %made = icmp ne i64 %tab, 0
+  br i1 %made, label %table, label %none
+table:
+  %cap = load i64, ptr @rg_idem_cap, align 8
+  store i64 0, ptr @rg_idem_tab, align 8
+  store i64 0, ptr @rg_idem_cap, align 8
+  store i64 0, ptr @rg_idem_count, align 8
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %table ], [ %i1, %next ]
+  %more = icmp ult i64 %i, %cap
+  br i1 %more, label %body, label %done
+body:
+  %off = shl i64 %i, 3
+  %a = add i64 %tab, %off
+  %node = call i64 @rg_ld(i64 %a)
+  %has = icmp ne i64 %node, 0
+  br i1 %has, label %kept, label %next
+kept:
+  %n = call i64 @rg_idem_word(i64 %node, i64 2)
+  %last = add i64 %n, 8
+  %v = call i64 @rg_idem_word(i64 %node, i64 3)
+  %dv = call i64 @rg_drop(i64 %v)
+  br label %args
+args:
+  %k = phi i64 [ 8, %kept ], [ %k1, %arg ]
+  %some = icmp slt i64 %k, %last
+  br i1 %some, label %arg, label %gone
+arg:
+  %w = call i64 @rg_idem_word(i64 %node, i64 %k)
+  %dw = call i64 @rg_drop(i64 %w)
+  %k1 = add i64 %k, 1
+  br label %args
+gone:
+  call void @rg_free(i64 %node)
+  br label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  call void @rg_free(i64 %tab)
+  ret void
+none:
+  ret void
 }

@@ -27,8 +27,8 @@
 ;      nothing twice, FIFO per producer, the live count back at its start
 ;   T7 jobs on worker threads: 40 lines run together give 2 * x and one of them runs on
 ;      a worker while the first thread waits for it; the main thread has nothing on offer before it offers and
-;      once the work has settled (the count of offers in its record, read as a program reads it); 20 pieces of work offered (rg_offer), whose results nobody
-;      holds, leak nothing once rg_work_settle returns; lines run together from
+;      once the work has settled (the count of offers in its record, read as a program reads it); 20 turns started (rg_start), whose results nobody
+;      takes, leak nothing once rg_work_settle returns; lines run together from
 ;      a job on a worker all run, on a free processor or on that worker
 ;      (FR-COMP-047 point 15)
 ;   T8 the place of a reply (rg_reply_made) is waiting, answered or closed: a wait with a limit
@@ -48,16 +48,14 @@
 ;      their own and count as awake, so no wait could seem to have no end while
 ;      they live): 60 000 rounds offer a piece of work and a second piece that
 ;      finishes the first, then finish the second and the first; 20 000 more
-;      offer a piece whose handle is let go at once. Two threads wait for one job, so
-;      waiters join while it ends (held 0, ending 5, done 1), and handles are
-;      let go while their job is on offer (3 to 4), runs (0 to 2) or ends (5,
-;      then 1 and freed): no thread is found stuck while a job ends ("every
+;      start a turn, which finds a worker that looks, one asleep, one about to sleep or none. Two threads wait for one job, so
+;      waiters join while it ends (taken 0, ending 5, done 1): no thread is found stuck while a job ends ("every
 ;      thread waits ... nothing can ever send" stops the run), and the live
 ;      count returns to its start
 ;   TE work offered and taken up while another thread starts a wait with no limit, run after TD
-;      and before the eight threads start, for the same reason: 200 000 rounds offer a piece that
+;      and before the eight threads start, for the same reason: 200 000 rounds offer a piece, and 200 000 start a turn, that
 ;      sends its round through a queue and works on for a short time the round gives, and the main
-;      thread receives it. The end of the piece of one round meets the offer and the wait of the
+;      thread receives it; a piece is finished a round later. The end of the work of one round meets the offer, the start and the wait of the
 ;      next: a worker that ends a job takes the next piece off the offer list of the main thread
 ;      while the main thread begins its wait. Each round receives its own number; no thread is found
 ;      stuck while a piece is taken up (the threads awake and the work offered are read at one
@@ -68,6 +66,7 @@
 ; ============================================================
 
 declare i64 @rg_thread_start(i64, i64)
+declare void @rg_region_left(i64)
 declare i64 @rg_slot()
 declare i64 @rg_thread_here()
 declare void @rg_lock(i64)
@@ -106,6 +105,7 @@ define internal i64 @nothing_on_offer() {
 declare i64 @rg_apply0(i64)
 declare i64 @rg_parts_n(i64)
 declare i64 @rg_offer(i64)
+declare i64 @rg_start(i64)
 declare void @rg_work_settle()
 declare i64 @rg_pra_queue_made()
 declare i64 @rg_pra_queue_put(i64, i64)
@@ -995,7 +995,7 @@ entry:
 
 ; ── TB ──────────────────────────────────────────────
 ; Word 52: the mark of the thread that ran last. A thread of the test counts itself out of the
-; threads and sets the state of its record to 0, as a worker that ends does, writes its mark and ends.
+; threads, sets the state of its record to 0 and leaves its region to the next, as a worker that ends does, writes its mark and ends.
 ; It holds no cell, so it was never counted awake.
 @rg_threads = external global i64
 @rg_live = external global i64
@@ -1007,6 +1007,7 @@ define void @tb_line(i64 %x) {
   %st = add i64 %reg, 128
   %stp = inttoptr i64 %st to ptr
   store atomic i32 0, ptr %stp release, align 4
+  call void @rg_region_left(i64 %reg)
   %p = call ptr @word(i64 52)
   store atomic i64 %x, ptr %p release, align 8
   ret void
@@ -1141,13 +1142,12 @@ define internal void @td_waits(i64 %i) {
   ret void
 }
 
-; Round i: a piece whose handle is let go at once, on offer, running or ending.
-define internal void @td_dropped(i64 %i) {
+; Round i: a turn started, which nobody waits for.
+define internal void @td_started(i64 %i) {
   %iv = call i64 @int(i64 %i)
   %f = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %iv)
-  %h = call i64 @rg_offer(i64 %f)
+  %u = call i64 @rg_start(i64 %f)
   %d = call i64 @rg_value_dec(i64 %f)
-  %g = call i64 @rg_value_dec(i64 %h)
   ret void
 }
 
@@ -1170,7 +1170,7 @@ done:
 define internal i1 @td() {
   %live0 = call i64 @rg_live_total()
   call void @td_rounds(i64 ptrtoint (ptr @td_waits to i64), i64 60000)
-  call void @td_rounds(i64 ptrtoint (ptr @td_dropped to i64), i64 20000)
+  call void @td_rounds(i64 ptrtoint (ptr @td_started to i64), i64 20000)
   call void @rg_work_settle()
   %live1 = call i64 @rg_live_total()
   %same = icmp eq i64 %live0, %live1
@@ -1209,15 +1209,43 @@ define tailcc i64 @te_piece(i64 %f) {
   ret i64 0
 }
 
-; Round i: the piece offered and its handle let go, then its number received here.
-define internal i1 @te_round(i64 %i) {
+; The handle of the piece offered in the round before, 0 when none.
+@te_before = internal global i64 0
+
+; The piece of the round before finished, and the handle h in its place.
+define internal void @te_kept(i64 %h) {
+entry:
+  %b = load i64, ptr @te_before, align 8
+  store i64 %h, ptr @te_before, align 8
+  %none = icmp eq i64 %b, 0
+  br i1 %none, label %done, label %ends
+ends:
+  %u = call i64 @rg_finish(i64 %b)
+  %g = call i64 @rg_value_dec(i64 %b)
+  br label %done
+done:
+  ret void
+}
+
+; Round i: its number sent by a piece offered or by a turn started, then received here. The piece is finished
+; after the number of the next round has come, so its end meets that round.
+define internal i1 @te_round(i64 %i, i1 %offers) {
+entry:
   %iv = call i64 @int(i64 %i)
   %f = call i64 @closure(i64 ptrtoint (ptr @te_piece to i64), i64 %iv)
+  br i1 %offers, label %offer, label %start
+offer:
   %h = call i64 @rg_offer(i64 %f)
+  br label %sent
+start:
+  %u = call i64 @rg_start(i64 %f)
+  br label %sent
+sent:
+  %hk = phi i64 [ %h, %offer ], [ 0, %start ]
   %d = call i64 @rg_value_dec(i64 %f)
-  %g = call i64 @rg_value_dec(i64 %h)
   %ch = load i64, ptr @te_queue, align 8
   %got = call i64 @rg_pra_queue_taken(i64 %ch)
+  call void @te_kept(i64 %hk)
   %same = icmp eq i64 %got, %iv
   ret i1 %same
 }
@@ -1231,14 +1259,16 @@ entry:
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %body ]
   %ok = phi i1 [ true, %entry ], [ %ok1, %body ]
-  %more = icmp slt i64 %i, 200000
+  %more = icmp slt i64 %i, 400000
   br i1 %more, label %body, label %done
 body:
-  %r = call i1 @te_round(i64 %i)
+  %offers = icmp slt i64 %i, 200000
+  %r = call i1 @te_round(i64 %i, i1 %offers)
   %ok1 = and i1 %ok, %r
   %i1 = add i64 %i, 1
   br label %loop
 done:
+  call void @te_kept(i64 0)
   call void @rg_work_settle()
   %dc = call i64 @rg_value_dec(i64 %ch)
   %live1 = call i64 @rg_live_total()
@@ -1300,8 +1330,8 @@ count:
   ret i64 %r
 }
 
-; Work offered: counts itself and gives a new block, which nobody holds.
-define tailcc i64 @t7_offered(i64 %f) {
+; A turn started: counts itself and gives a new block, which nobody holds.
+define tailcc i64 @t7_started(i64 %f) {
   %xv = call i64 @rg_part(i64 %f, i64 0)
   %o = call i64 @rg_obj(i64 0, i64 %xv, i64 0)
   %w = call ptr @word(i64 10)
@@ -1372,16 +1402,14 @@ offer:
   %quiet0 = icmp eq i64 %none0, 6
   br label %ol
 ol:
-  ; 20 pieces of work offered; offer leaves the function value to its caller, and its handle, let go
-  ; here, leaves the cell to whoever runs it
+  ; 20 turns started; start leaves the function value to its caller
   %k = phi i64 [ 0, %offer ], [ %k1, %olb ]
   %km = icmp slt i64 %k, 20
   br i1 %km, label %olb, label %settle
 olb:
   %kv = call i64 @int(i64 %k)
-  %f = call i64 @closure(i64 ptrtoint (ptr @t7_offered to i64), i64 %kv)
-  %of = call i64 @rg_offer(i64 %f)
-  %dof = call i64 @rg_value_dec(i64 %of)
+  %f = call i64 @closure(i64 ptrtoint (ptr @t7_started to i64), i64 %kv)
+  %of = call i64 @rg_start(i64 %f)
   %df = call i64 @rg_value_dec(i64 %f)
   %k1 = add i64 %k, 1
   br label %ol

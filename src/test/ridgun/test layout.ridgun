@@ -35,7 +35,7 @@ fn :: assert true Bool String => Int
         echo "[FAIL] {msg}"
         1
 
-fn :: laid String => Out [Token]
+fn :: laid String => Out Diag [Token]
       laid src =  lay out src (mark spellings) (value (lex src (File 3) (mark spellings)))
 
 fn :: shown String => String
@@ -52,7 +52,7 @@ fn :: shown token String Token => String
         | otherwise => str slice src (span_from (tok_span t)) (span_to (tok_span t))
 
 fn :: errs String => [String]
-      errs src =  (diags (laid src)) map (d => diag_text d)
+      errs src =  (sayings (laid src)) map (d => diag_text d)
 
 fn :: same String String String => Int
       same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"
@@ -89,7 +89,7 @@ fn :: is there (Bool, String, Int, Int, Int, String, String, Int, String) => Boo
 fn :: one file faults String => Int
       one file faults p =
         src = read file p
-        ds = diags (lay out src (mark spellings) (value (lex src (File 1) (mark spellings))))
+        ds = sayings (lay out src (mark spellings) (value (lex src (File 1) (mark spellings))))
         starts = line starts src
         ds fold (k d => k + (said at p starts d)) 0
 

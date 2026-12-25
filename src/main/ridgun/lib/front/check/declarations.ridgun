@@ -75,7 +75,7 @@ fn :: decl place Rows Sym => Span
 -- A union has no type parameter: a value of it is a value of one of its members.
 fn :: union params Unions Int => [Diag]
       union params u t =  (decl at (un_rows u) (Sym t)) ->
-        | Some (Decl _ _ _ _ _ _ _ (WrittenType (p:ps) _ _) _) => [said at u t "the union '{(un_name u) (Sym t)}' has type parameters ({str join (p:ps) ", "}): a union has none"]
+        | Some (Decl _ _ _ _ _ _ _ (WrittenType (p:ps) _ _) _) => [said at u t "the union '{(un_name u) (Sym t)}' has type parameters ({some listed ([p] :: ps) (x => x) ", "}): a union has none"]
         | Some _ => []
         | Nothing => []
 
@@ -91,7 +91,7 @@ fn :: member with params Unions Int (Int, Type) => [Diag]
 -- union of it declared first.
 fn :: holds itself Unions Int => [Diag]
       holds itself u t =  (key map find (un_rounds u) t) ->
-        | Some way => [said at u t "the union '{(un_name u) (Sym t)}' holds itself through its members: {str join (way map (x => (un_name u) (Sym x))) ", "}"]
+        | Some way => [said at u t "the union '{(un_name u) (Sym t)}' holds itself through its members: {some listed way (x => (un_name u) (Sym x)) ", "}"]
         | Nothing => []
 
 -- The walk of the unions through their members: the unions on the way to the one it is at, the last

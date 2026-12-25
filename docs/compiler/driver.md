@@ -40,7 +40,7 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `build with tools` | 288 | Writes the LLVM IR parts of the program and builds them with the tools found. |
 | type `PartsMade` | 307 | The IR of the parts of a program, or what stage 10 could not write of it. |
 | `parts built` | 309 | — |
-| `kept ir` | 326 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
+| `kept ir` | 326 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
 | `build in folder` | 291 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
 | `pruned where kept` | 330 | The old files of the cache of executables pruned, when an executable was kept |
 | `objects linked` | 334 | Links the objects into the output, or says an error when any part failed to compile. |
@@ -113,7 +113,7 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 | `tools mark` | 58 | What an object depends on beside its IR: the files of `opt` and `llc`, each its size and time. |
 | `tool mark` | 61 | What tells a tool from another of its name: its bytes and time, or that it is gone |
 | `file mark` | 65 | A text of the size and time of a file, used as its mark, or "gone" when absent. |
-| `run tools` | 73 | The run of tools one after the other, each with its arguments; the status of the first that fails, or 0. A tool is run with no environment: every path it reads is an argument. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. |
+| `run tools` | 73 | The run of tools one after the other, each with its arguments; the status of the first that fails, or 0. A tool is run with no environment: every path it reads is an argument. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. |
 | `tool status` | 79 | Runs the remaining tools when the status is 0, otherwise returns the status. |
 | `said written` | 84 | The status of a file that was to be written: 0, or 1 with the reason said. |
 | `work folder` | 94 | A new folder of this build, made with mode 0700 and a name of 128 random bits; none when none can be made. `mkdir` fails on a path that is there, so no file present before is ever read. |
@@ -122,33 +122,35 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 | `random text` | 110 | A text of 32 hex digits from 16 random bytes of the system, when it gives them. |
 | `random digits` | 120 | — |
 | `work removed` | 125 | The work folder and every file in it go. |
-| `part key` | 134 | The key of the object of one part: the hash of its IR by two different keys of 64 bits, so two parts never share an object, and that of the level and the tools. |
+| `part key` | 134 | The key of the object of one part: the hash of its IR by two different keys of 64 bits, so two parts never share an object, and that of the tools and of what they are told. |
 | `PartSource` | 142 | Where the object of a part comes from: the cache, which has it; its IR, in the work folder as the part of that number, with the folder of the cache and the file it is kept as, where there is a cache; or nowhere, when its IR could not be written. |
 | `source placed` | 145 | The IR of part i, put where its object is made of it unless the cache has that object. |
 | `ir placed` | 154 | — |
 | `ir file` | 159 | — |
-| `part object` | 164 | The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept where there is a cache; none when a tool failed. |
-| `object made` | 170 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
-| `object placed` | 176 | Gives the object path when compilation succeeded, copying it into the cache atomically when there is a cache, or the empty text on failure. |
-| `object put away` | 181 | An object made is kept in the cache; none made leaves nothing there. |
-| `file put away` | 189 | A file put away in a folder of the cache: written under a name of this process and renamed, so no other build reads one half written; one that could not be written whole is not kept. |
-| `folders made` | 197 | Every folder of a path, from the first, made where it is not there. |
-| `file touched` | 204 | A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go are those no build used for long. |
-| `old files pruned` | 209 | A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over 2 GiB every one not used in the last two hours goes. |
-| type `FileAge` | 218 | A file of the cache: its path, its size, how long ago it was used. |
-| `file age` | 220 | — |
-| `fact size` | 224 | The size of an object of the cache. |
-| `bound of` | 227 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
-| `cache bytes` | 232 | The size limit of the object cache: 2 GiB. |
-| `idle long` | 235 | The idle time limit when the cache is small: two days in milliseconds. |
-| `idle short` | 238 | The idle time limit when the cache is big: two hours in milliseconds. |
-| `file pruned` | 241 | — |
-| `linked` | 250 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first, by `ld` and the script of `linker script`. The status of `ld`. No option silences a warning (FR-COMP-049 AC-8). |
-| `linker script` | 260 | The text of the script: the parts of an executable (`load parts`), each with its rights and from a page of its own, in each the sections of its kinds, and the stack with its rights; notes and unwind sections are dropped. |
-| `part word` | 271 | The name of a part in the script. |
-| `part head` | 277 | — |
-| `part sections` | 285 | The sections of a part: its first on a page of its own, but for the code, which follows the headers of the file. |
-| `output section` | 291 | — |
+| `opt told` | 163 | What `opt` is told, beside the file it reads and the one it writes. |
+| `llc told` | 167 | What `llc` is told: every function starts at a line of the cache. |
+| `part object` | 172 | The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept where there is a cache; none when a tool failed. |
+| `object made` | 178 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
+| `object placed` | 184 | Gives the object path when compilation succeeded, copying it into the cache atomically when there is a cache, or the empty text on failure. |
+| `object put away` | 189 | An object made is kept in the cache; none made leaves nothing there. |
+| `file put away` | 197 | A file put away in a folder of the cache: written under a name of this process and renamed, so no other build reads one half written; one that could not be written whole is not kept. |
+| `folders made` | 205 | Every folder of a path, from the first, made where it is not there. |
+| `file touched` | 212 | A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go are those no build used for long. |
+| `old files pruned` | 217 | A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over 2 GiB every one not used in the last two hours goes. |
+| type `FileAge` | 226 | A file of the cache: its path, its size, how long ago it was used. |
+| `file age` | 228 | — |
+| `fact size` | 232 | The size of an object of the cache. |
+| `bound of` | 235 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
+| `cache bytes` | 240 | The size limit of the object cache: 2 GiB. |
+| `idle long` | 243 | The idle time limit when the cache is small: two days in milliseconds. |
+| `idle short` | 246 | The idle time limit when the cache is big: two hours in milliseconds. |
+| `file pruned` | 249 | — |
+| `linked` | 258 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first, by `ld` and the script of `linker script`. The status of `ld`. No option silences a warning (FR-COMP-049 AC-8). |
+| `linker script` | 268 | The text of the script: the parts of an executable (`load parts`), each with its rights and from a page of its own, in each the sections of its kinds, and the stack with its rights; notes and unwind sections are dropped. |
+| `part word` | 279 | The name of a part in the script. |
+| `part head` | 285 | — |
+| `part sections` | 293 | The sections of a part: its first on a page of its own, but for the code, which follows the headers of the file. |
+| `output section` | 299 | — |
 
 ## `lib/driver/settings.ridgun` (50 lines)
 

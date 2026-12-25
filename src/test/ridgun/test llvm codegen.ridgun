@@ -78,7 +78,7 @@ fn :: seen at String String Int => Int
 -- A table of entries: 3, `str_len`, one operand, one word given; and 4, `number_boxed`, the same and it keeps the registers of
 -- who calls it.
 fn :: one entry => Entries
-      one entry =  Entries (key map put (key map put MapEmpty 3 (EntryRow "str_len" [EntryWord] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "number_boxed" [EntryWord] False (Some EntryWord) LeavesKept)) 0
+      one entry =  Entries (key map put (key map put MapEmpty 3 (EntryRow "str_len" [HolderLeft] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "number_boxed" [HolderLeft] False (Some EntryWord) LeavesKept)) 0
 
 fn :: fn named Int => LinkName
       fn named k =  FnLink (OfSym (Sym k))

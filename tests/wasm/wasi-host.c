@@ -11,18 +11,25 @@
  *   path_unlink_file, path_rename.
  * WASI file descriptors are the host's. Two directories are preopened:
  * fd 3 is "/" and fd 4 is "." (the directory the host runs in).
+ * With RIDGUN_COUNT in the environment the monotonic clock gives the
+ * instructions this process has run in user mode, as the processor counts
+ * them, and not nanoseconds: a program that times itself then says the same
+ * each time. For programs that do not wait. Without the counter the process
+ * ends with status 125, as tests/runtime/counted.py does.
  * Test tool only: the playground's host is JavaScript (TASK-0089).
  * ============================================================ */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/perf_event.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 #include "wasm-rt.h"
@@ -129,10 +136,35 @@ void w2c_wasi__snapshot__preview1_proc_exit(W* w, u32 code) {
 }
 
 /* ── Clocks ──────────────────────────────────────────────────── */
+/* The instructions run in user mode since the first time this is asked. */
+static uint64_t counted(void) {
+  static int fd = -1;
+  uint64_t n;
+  if (fd < 0) {
+    struct perf_event_attr a;
+    memset(&a, 0, sizeof a);
+    a.size = sizeof a;
+    a.type = PERF_TYPE_HARDWARE;
+    a.config = PERF_COUNT_HW_INSTRUCTIONS;
+    a.exclude_kernel = 1;
+    a.exclude_hv = 1;
+    fd = (int)syscall(SYS_perf_event_open, &a, 0, -1, -1, PERF_FLAG_FD_CLOEXEC);
+  }
+  if (fd < 0 || read(fd, &n, sizeof n) != (ssize_t)sizeof n) {
+    fprintf(stderr, "wasi-host: no counter of instructions\n");
+    _exit(125);
+  }
+  return n;
+}
+
 u32 w2c_wasi__snapshot__preview1_clock_time_get(W* w, u32 id, u64 precision, u32 out) {
   (void)precision;
   struct timespec ts;
   if (!in_mem(w, out, 8)) return 21;
+  if (id != 0 && getenv("RIDGUN_COUNT")) {
+    st64(w, out, counted());
+    return 0;
+  }
   if (clock_gettime(id == 0 ? CLOCK_REALTIME : CLOCK_MONOTONIC, &ts) != 0) return werr(errno);
   st64(w, out, (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec);
   return 0;

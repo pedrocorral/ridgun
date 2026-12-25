@@ -76,3 +76,4 @@
 | `TS-COMP-075-what-is-known-of-a-word-is-not-asked-again.md` | what each word of a function is worth, statements of L in and out: truths, tags, addresses, what a repeat does not change | Changing back/lir/settled or the operations of L |
 | `TS-COMP-076-every-stage-grows-as-the-program.md` | every stage asked how it grows in twenty-seven programs, each long in one thing | Changing the algorithm of a stage, or a new construct of the language |
 | `TS-COMP-077-a-generated-file-is-what-its-source-gives.md` | the prelude and the two runtimes in the sources, made again by their scripts and compared | Changing the prelude, the IR of the runtime or a script that writes a generated file |
+| `TS-COMP-078-a-program-leaves-no-block-alive.md` | every case counted at its end, once what the runtime keeps is let go: no block alive | Changing who lets go of a value (middle/lower, middle/opt), an entry of the runtime, or what the runtime keeps |

@@ -1,0 +1,31 @@
+-- @tests TS-VM-001
+-- aspect: context, result
+-- needs-threads
+-- case: sixty-four pieces on threads each set a variable of their own two thousand times and read it back each time, while the others set theirs: each reads what it set, and every variable is there at the end
+-- source: FR-VM-001; FR-COMP-026; FINDINGS E858
+-- expect-output:
+--   0 64
+
+fn :: wrong Int Int Int => Int
+      wrong _ 0 acc =  acc
+      wrong k n acc =
+        sys setenv "RG_OF_{k}" "{k}:{n}" -> ()
+        | (sys getenv "RG_OF_{k}") == "{k}:{n}" => wrong k (n - 1) acc
+        | otherwise => wrong k (n - 1) (acc + 1)
+
+fn :: there Int => Int
+      there k =
+        | (sys getenv "RG_OF_{k}") == "{k}:1" => 1
+        | otherwise => 0
+
+fn :: upto Int Int [Int] => [Int]
+      upto i n acc =
+        | i >= n => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
+
+fn :: main => ()
+      main =
+        ks = upto 0 64 []
+        bad = ks ||map (k => wrong k 2000 0)
+        seen = ks map (k => there k)
+        echo (bad fold (acc x => acc + x) 0) (seen fold (acc x => acc + x) 0)

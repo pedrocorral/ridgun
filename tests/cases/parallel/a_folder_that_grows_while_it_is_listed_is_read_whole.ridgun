@@ -1,0 +1,39 @@
+-- @tests TS-VM-001
+-- aspect: context, memory
+-- needs-threads
+-- case: one piece on a thread writes 3 000 files with long names into a folder while seven others list it again and again: each list holds only names that were written, the last one all of them, and no list reads past what it was given, for a folder that has grown between two asks is asked again
+-- source: FR-VM-001; FR-COMP-026; FINDINGS E864
+-- expect-output:
+--   0
+--   3000
+-- max-ms: 60000
+
+fn :: name of Int => String
+      name of n =  "a_file_with_a_name_that_takes_some_room_in_the_answer_{n}"
+
+fn :: written Int => Int
+      written 0 =  0
+      written n =
+        write file "grows/{name of n}" ""
+        written (n - 1)
+
+fn :: strange [String] Int => Int
+      strange [] acc =  acc
+      strange (x:xs) acc =
+        | (str slice x 0 54) == "a_file_with_a_name_that_takes_some_room_in_the_answer_" => strange xs acc
+        | otherwise => strange xs (acc + 1)
+
+fn :: listed Int Int => Int
+      listed 0 acc =  acc
+      listed n acc =  listed (n - 1) (acc + (strange (list dir "grows") 0))
+
+fn :: piece Int => Int
+      piece 0 =  written 3000
+      piece _ =  listed 40 0
+
+fn :: main => ()
+      main =
+        sys mkdir "grows" 493 -> ()
+        bad = [0, 1, 2, 3, 4, 5, 6, 7] ||map piece
+        echo (bad fold (acc x => acc + x) 0)
+        echo (list len (list dir "grows"))

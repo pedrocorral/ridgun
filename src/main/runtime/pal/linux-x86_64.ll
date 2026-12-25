@@ -96,7 +96,7 @@ declare i64 @rg_repr_record_self_offset()
 declare i64 @rg_repr_record_features_offset()
 declare void @rg_st(i64, i64)
 declare void @rg_runtime_init(i64)
-declare void @rg_work_settle()
+declare void @rg_program_ended()
 declare extern_weak i64 @rg_program_main()
 declare i64 @__rg_clone_thread(i64, i64, i64, i64, i64)
 declare i64 @__rg_switch_stack(i64, i64, i64)
@@ -382,7 +382,7 @@ define i64 @rg_run_program(i64 %heap) {
   call void @rg_runtime_init(i64 %heap)
   call void @rg_cpu_find()
   %r = call i64 @rg_program_main()
-  call void @rg_work_settle()
+  call void @rg_program_ended()
   ret i64 %r
 }
 
@@ -779,13 +779,16 @@ entry:
 }
 
 ; ── Files and folders ────────────────────────────────────────
-; A NUL-terminated copy of path (p, n) in dst (4096 bytes): 0, or -36.
+; A NUL-terminated copy of path (p, n) in dst (4096 bytes): 0, or what is wrong with it (`rg_path_wrong`).
+declare i64 @rg_path_wrong(i64, i64)
+
 define internal i64 @rg_cpath(i64 %p, i64 %n, i64 %dst) {
 entry:
-  %long = icmp sge i64 %n, 4096
-  br i1 %long, label %fail, label %ok
+  %w = call i64 @rg_path_wrong(i64 %p, i64 %n)
+  %wrong = icmp ne i64 %w, 0
+  br i1 %wrong, label %fail, label %ok
 fail:
-  ret i64 -36
+  ret i64 %w
 ok:
   call void @rg_copy(i64 %dst, i64 %p, i64 %n)
   %end = add i64 %dst, %n
@@ -1017,7 +1020,9 @@ nextbatch:
   br label %batch
 finish:
   %r = call i64 @__rg_pal_close(i64 %fd)
-  ret i64 %need
+  %failed = icmp slt i64 %got, 0
+  %all = select i1 %failed, i64 %got, i64 %need
+  ret i64 %all
 }
 
 define internal i1 @rg_dots(i64 %p, i64 %n) {
@@ -1059,22 +1064,20 @@ done:
   ret i64 %l
 }
 
-; poll (fd, events, ms): waits until fd is ready for reading (events 1) or
-; writing (events 4), or ms milliseconds pass (ms < 0: no limit). Gives the
-; ready event (1 or 4), 0 when the time passed, or -errno. A negative fd
-; only waits.
+; poll (fd, events, ms): waits until an event of fd comes or ms milliseconds pass (ms < 0: no limit). The events
+; asked for are 1, it can be read, and 4, it can be written; 8, a fault of the other end, and 16, the other end closed,
+; come asked or not. Gives the set of those that came, 0 when the time passed, or -errno (-9: fd is not open). A
+; negative fd only waits.
 define i64 @__rg_pal_poll(i64 %fd, i64 %events, i64 %ms) {
 entry:
   %pfd = alloca [2 x i32], align 4
   %fd32 = trunc i64 %fd to i32
-  %w = and i64 %events, 4
-  %wr = icmp ne i64 %w, 0
-  %ev = select i1 %wr, i16 4, i16 1
+  %ev32 = trunc i64 %events to i32
+  %asked = and i32 %ev32, 5
   %f0 = getelementptr inbounds [2 x i32], ptr %pfd, i64 0, i64 0
   store i32 %fd32, ptr %f0, align 4
   %f1 = getelementptr inbounds [2 x i32], ptr %pfd, i64 0, i64 1
-  %ev32 = zext i16 %ev to i32
-  store i32 %ev32, ptr %f1, align 4
+  store i32 %asked, ptr %f1, align 4
   %a = ptrtoint ptr %pfd to i64
   %hasfd = icmp sge i64 %fd, 0
   %n = select i1 %hasfd, i64 1, i64 0
@@ -1084,15 +1087,17 @@ wait:
   %intr = icmp eq i64 %r, -4
   br i1 %intr, label %wait, label %done
 done:
-  %neg = icmp slt i64 %r, 0
-  br i1 %neg, label %out, label %ready
-ready:
-  %any = icmp sgt i64 %r, 0
-  %res = select i1 %any, i64 %w, i64 0
-  %rd = icmp eq i64 %w, 0
-  %fixed = select i1 %any, i64 1, i64 0
-  %final = select i1 %wr, i64 %res, i64 %fixed
-  ret i64 %final
+  %came = icmp sgt i64 %r, 0
+  br i1 %came, label %which, label %out
+which:
+  %v = load i32, ptr %f1, align 4
+  %got = lshr i32 %v, 16
+  %unopened = and i32 %got, 32
+  %open = icmp eq i32 %unopened, 0
+  %set32 = and i32 %got, 29
+  %set = zext i32 %set32 to i64
+  %res = select i1 %open, i64 %set, i64 -9
+  ret i64 %res
 out:
   ret i64 %r
 }
@@ -1101,6 +1106,12 @@ out:
 define i64 @__rg_pal_thread_spawn(i64 %entry, i64 %arg, i64 %stack_top, i64 %alive, i64 %record) {
   %r = call i64 @__rg_clone_thread(i64 %entry, i64 %arg, i64 %stack_top, i64 %alive, i64 %record)
   ret i64 %r
+}
+
+; The thread looks at a word again and again: the processor lets the other thread of its core go first, and does not run ahead.
+define void @__rg_pal_spin() alwaysinline {
+  call void asm sideeffect "pause", ""()
+  ret void
 }
 
 define void @__rg_pal_yield() {

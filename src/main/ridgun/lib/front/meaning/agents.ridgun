@@ -26,6 +26,7 @@ import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
 import front.meaning.reading
+import front.meaning.results
 
 -- The parser reads `agent` and the words of its kind as a form (ADR-0033 rule 4). A name the scope
 -- sees that reads those words with more (some of the words right before them in the row, the word
@@ -75,11 +76,11 @@ fn :: agent fn count Trie [String] Int => Int
 
 -- The mailbox and the drain of a sink, its options read in order; an agent of a step has none. An
 -- option not read was said by the parser, at its first word.
-fn :: agent options read AgentKind [SSinkOption] Span => Out [NExpr]
+fn :: agent options read AgentKind [SSinkOption] Span => Out Saying [NExpr]
       agent options read AgentOfStep _ _ =  plain []
       agent options read AgentOfSink opts at =  sink settings opts (sink mailbox default) (sink drain default) at
 
-fn :: sink settings [SSinkOption] Int Int Span => Out [NExpr]
+fn :: sink settings [SSinkOption] Int Int Span => Out Saying [NExpr]
       sink settings [] box drain at =  plain [NExpr at 0 (NLit (LitInt box)), NExpr at 0 (NLit (LitInt drain))]
       sink settings ((SMailbox _ n full):os) _ drain at =  sink settings os (mailbox code n full) drain at
       sink settings ((SDrain _ d):os) box _ at =  sink settings os box d at

@@ -77,7 +77,7 @@ fn :: read in [(String, String)] => Read
         r = rows of files (value loaded)
         s = scopes of (value loaded) r
         sd = signatures of r (value s)
-        Read r (value s) (signed_templates (value sd)) ((diags loaded) :: (rows_diags r) :: (diags s))
+        Read r (value s) (signed_templates (value sd)) ((sayings loaded) :: (rows_diags r) :: (sayings s))
 
 -- The scope of the section a row of a function was declared in.
 fn :: fn scope of Read [Slot] => Maybe Scope
@@ -127,7 +127,7 @@ fn :: declared in Read [Slot] [Item] => [String]
 fn :: callee line Read Scope Reading => String
       callee line rd s x =
         answer = declarations of (read_rows rd) (trie for (read_templates rd) s Nothing) s (end x) [IsFn, IsCtor] (Span (File 1) 0 0)
-        (callee text (read_rows rd) (value answer)) + (str join ((diags answer) map (d => " said: " + (diag_text d))) "")
+        (callee text (read_rows rd) (value answer)) + (str join ((sayings answer) map (d => " said: " + (diag_text d))) "")
 
 fn :: callee text Rows Callee => String
       callee text r (CallOne s) =  sym text r s

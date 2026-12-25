@@ -74,7 +74,7 @@ fn :: home folder => String
 
 -- The program whose entry is `path`, with the text `text`, read by stages 1 to 4, with what each
 -- stage said.
-fn :: read by stages RgWorld String String => Out ReadN
+fn :: read by stages RgWorld String String => Out Diag ReadN
       read by stages w path text =  read n of (load sources w (embedded text) path text)
 
 -- The paths and texts of the files read, the prelude first (file 0).
@@ -98,9 +98,9 @@ fn :: stop status [Diag] => Int
 -- its path, whether it is of a library, the files its imports lead to, and its text. A program whose
 -- files gave an error has no key: the error is not in the files, and an executable kept for them would
 -- hide it.
-fn :: kept key Bool (Out [Loaded]) => Maybe String
+fn :: kept key Bool (Out Diag [Loaded]) => Maybe String
       kept key strict got =
-        | diags got != [] => Nothing
+        | sayings got != [] => Nothing
         | otherwise => Some ((mode mark strict) + (str join ((value got) map (l => file key text l)) ""))
 
 fn :: file key text Loaded => String
@@ -143,14 +143,14 @@ fn :: exe cache path BuildOptions (Maybe String) String => Maybe String
         | (Some dir, Some key) => exe cache name dir (read file "/proc/self/exe") key name (list len (missing tools (found tools)) == 0)
         | otherwise => Nothing
 
-fn :: build loaded BuildOptions Bool RTarget String (Out [Loaded]) Int => Int
+fn :: build loaded BuildOptions Bool RTarget String (Out Diag [Loaded]) Int => Int
       build loaded opts strict tg out got t0 =
         tl = front of loaded got
         phase time "stages 1 to 5" t0 timing.now
         t1 = timing.now
         checked = checked line tl strict
         phase time "stage 6" t1 timing.now
-        build checked opts tg out tl (value checked) (diags said (front sources tl) ((diags checked) :: (lacks of tg tl)))
+        build checked opts tg out tl (value checked) (diags said (front sources tl) ((sayings checked) :: (lacks of tg tl)))
 
 fn :: build checked BuildOptions RTarget String FrontLine Facts Int => Int
       build checked opts tg out tl facts 0 =
@@ -479,7 +479,7 @@ fn :: shared source RTarget String String => Int
       shared source tg path src =
         tl = front of loaded (load sources (disk world) (embedded text) path src)
         checked = checked line tl False
-        shared refused tg (diags said (front sources tl) ((diags checked) :: (lacks of tg tl)))
+        shared refused tg (diags said (front sources tl) ((sayings checked) :: (lacks of tg tl)))
 
 fn :: shared refused RTarget Int => Int
       shared refused tg 0 =
@@ -499,7 +499,7 @@ fn :: rglib text Bool String String String => Int
       rglib text strict path out src =
         tl = front line (disk world) path src
         checked = checked line tl strict
-        rglib checked path out tl (diags said (front sources tl) (diags checked))
+        rglib checked path out tl (diags said (front sources tl) (sayings checked))
 
 -- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,
 -- `bundle v2 text`): the files no library brought, the file built first; its header counts the

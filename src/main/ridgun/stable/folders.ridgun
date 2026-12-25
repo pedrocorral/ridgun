@@ -11,29 +11,9 @@ import strlib
 import io
 import driver.paths
 import console
+import pathnames
 
 -- ── Paths ──
-
--- The place of the last mark that parts the folders of a path, `/` or `\`, before the place `to`; -1 with none.
-fn :: last mark String Int => Int
-      last mark path to =
-        | to == 0 => (-1)
-        | (str char at path (to - 1)) == 47 or (str char at path (to - 1)) == 92 => to - 1
-        | otherwise => last mark path (to - 1)
-
--- The last name of a path.
-fn :: base name String => String
-      base name path =  str slice path ((last mark path (str len path)) + 1) (str len path)
-
--- The folder a path is in, by its writing: "" when it names none.
-fn :: parent folder String => String
-      parent folder path =  (last mark path (str len path)) ->
-        | (-1) => ""
-        | at => str slice path 0 at
-
--- The name of the folder a program's `main` is in, which is the name of the program.
-fn :: name of program String => String
-      name of program entry =  base name (parent folder entry)
 
 -- What the file of a program ends with, by the system it runs on.
 fn :: exe ending SysOs => String
@@ -83,10 +63,16 @@ fn :: sorted texts [String] => [String]
 -- A folder with those above it that are missing.
 fn :: ensure folder String => ()
       ensure folder path =
-        | path == "" or (is dir path) => ()
+        | is dir path => ()
         | otherwise =>
-          ensure folder (parent folder path)
+          ensure above path
           sys mkdir path 493 -> ()
+
+-- The folder a path is in, when it names one.
+fn :: ensure above String => ()
+      ensure above path =  (parent folder path) ->
+        | Some dir => ensure folder dir
+        | Nothing => ()
 
 -- A file that could not be written stops `stable`: what comes next would build on it.
 fn :: stop unless written String Bool => ()
@@ -97,7 +83,7 @@ fn :: stop unless written String Bool => ()
 
 fn :: write new file String String => ()
       write new file path content =
-        ensure folder (parent folder path)
+        ensure above path
         stop unless written path (put text path content)
 
 -- A file of the user with a new text: whole, or as it was.
@@ -146,6 +132,17 @@ fn :: words from String Int => [String]
         stop = run end s (c => not (is ascii space c)) start
         | start == stop => []
         | otherwise => [str slice s start stop] :: (words from s stop)
+
+-- The lines of a file, each by its reader, up to the first that is not of its form: that line, and why.
+fn :: lines of form String [String] (String => Result A String) => Result [A] String
+      lines of form path lines reader =  read in turn path lines reader []
+
+-- `met` are the lines read before, the last first.
+fn :: read in turn String [String] (String => Result A String) [A] => Result [A] String
+      read in turn _ [] _ met =  Ok (list reverse met)
+      read in turn path (l:rest) reader met =  (reader l) ->
+        | Ok x => read in turn path rest reader ([x] :: met)
+        | Err why => Err "{path}: the line '{l}' {why}"
 
 -- What stands before the first `mark` of a text and after it; the whole text and nothing when it has none.
 fn :: parted String String => String String

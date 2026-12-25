@@ -26,9 +26,9 @@ import back.gen.asm
 import back.runtime.entries
 
 -- The frame of a function: its parameters, the home of each slot, the words of the frame its slots
--- take, the kept registers it uses, the words of its block (`FrameBlock` of L), the rule it is called
+-- take, the registers of words its slots lie in, those of them it keeps for its caller, the words of its block (`FrameBlock` of L), the rule it is called
 -- by, whether it calls what may change the registers and goes on after, and the most operands it hands to a call in the last place.
-type Frame = fr_params: Int, fr_homes: [Home], fr_slots: Int, fr_saved: [Int], fr_words: Int, fr_conv: LinkConv, fr_calls: Bool, fr_handed: Int
+type Frame = fr_params: Int, fr_homes: [Home], fr_slots: Int, fr_held: KeyMap Int Bool, fr_saved: [Int], fr_words: Int, fr_conv: LinkConv, fr_calls: Bool, fr_handed: Int
 
 -- What a call reaches: a function by its symbol and its rule, or the code at the address a word
 -- holds (the second entry of a function value, by `value conv`).
@@ -66,13 +66,16 @@ fn :: if end label Int => Int
 fn :: frame of Entries LFn [Int] => Frame
       frame of t f kept =
         hs = lfn_homes f
-        saved = kept filter (r => list contains hs (InReg ForWord r))
-        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site t s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0)
+        held = hs fold (acc h => word register put acc h) MapEmpty
+        saved = kept filter (r => key map has held r)
+        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) held saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site t s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0)
 
-fn :: in frame Home => Bool
-      in frame h =  h ->
-        | InFrame _ => True
-        | InReg _ _ => False
+-- The register of words a home is, put with those met so far.
+fn :: word register put (KeyMap Int Bool) Home => KeyMap Int Bool
+      word register put acc h =  h ->
+        | InReg ForWord r => key map put acc r True
+        | InReg ForReal _ => acc
+        | InFrame _ => acc
 
 -- A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run
 -- ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on.

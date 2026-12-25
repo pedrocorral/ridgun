@@ -126,11 +126,19 @@ fn :: build Project BuildAsked => Int
       build p asked =  asked ->
         | AskEverywhere => build everywhere p
         | AskProgram name to => build program p to (pj_output p) (program named p name)
-        | AskPrograms ThisMachine and (pj_builds p) == OneLibrary => build library p (pj_name p)
+        | AskPrograms ThisMachine => build kinds p (pj_builds p)
         | AskPrograms to => build each p to (pj_output p) (programs p)
         | AskLibrary (Some name) => build library p name
         | AskLibrary Nothing => build library p (pj_name p)
         | AskNoMachine => refused "The target is missing after --target. Usage: stable build --target <arch> [name], for example: stable build --target arm64-linux"
+
+-- What a project builds when nothing is named: its programs, its library, or the library and then the programs.
+fn :: build kinds Project Builds => Int
+      build kinds p Programs =  build each p ThisMachine (pj_output p) (programs p)
+      build kinds p OneLibrary =  build library p (pj_name p)
+      build kinds p ProgramsAndLibrary =
+        | (build library p (pj_name p)) == 0 => build kinds p Programs
+        | otherwise => 1
 
 -- ── The mark of the sources ──
 -- `stable run` builds again unless the program was built of exactly the sources there are now. The mark beside a

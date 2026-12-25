@@ -42,6 +42,8 @@ define internal i64 @rgp_sc(i64 %nr, i64 %a, i64 %b, i64 %c) {
 ; work (threads.ll), unless the call only asks. The end of a program is waited for as a file of its
 ; own (pidfd_open, 434); a system that does not have it waits with the heap as it is.
 declare i64 @rg_idle_poll(i64, i64, i64)
+declare void @rg_wait_begin()
+declare void @rg_wait_end()
 define internal i64 @rgp_ended(i64 %pid, i64 %status, i64 %options) {
 entry:
   %asks = and i64 %options, 1
@@ -234,7 +236,10 @@ call:
   %a5 = call i64 @rg_ld(i64 %p5)
   %p6 = add i64 %ap, 48
   %a6 = call i64 @rg_ld(i64 %p6)
+  ; which call may wait is the system's to know, so each is one that may
+  call void @rg_wait_begin()
   %r = call i64 @__rg_pal_syscall(i64 %a0, i64 %a1, i64 %a2, i64 %a3, i64 %a4, i64 %a5, i64 %a6)
+  call void @rg_wait_end()
   %res = call i64 @rg_box_int(i64 %r)
   ret i64 %res
 }
@@ -328,39 +333,91 @@ done:
   ret i64 %i
 }
 
-; Runs the program: a name with a '/' as it is, any other name through the
-; directories of PATH. Gives only when every attempt failed.
-define internal void @rgp_run(i64 %name, i64 %nlen, i64 %argv, i64 %envp) {
+; The files a program of this name may be, in the order they are tried: the name when it holds a '/', else the name in each
+; folder of the PATH of the table envp. A block with a table of C strings that ends in 0 and the strings after it; the
+; caller frees it with rg_free.
+define internal i64 @rgp_places(i64 %name, i64 %nlen, i64 %envp) {
 entry:
   %slash = call i1 @rgp_has_slash(i64 %name, i64 %nlen)
   br i1 %slash, label %direct, label %search
 direct:
-  %x = call i64 @rgp_sc(i64 59, i64 %name, i64 %argv, i64 %envp)
-  ret void
+  %droom = add i64 %nlen, 17
+  %dblk = call i64 @rg_alloc(i64 %droom)
+  %dtext = add i64 %dblk, 16
+  %dn = add i64 %nlen, 1
+  call void @rg_copy(i64 %dtext, i64 %name, i64 %dn)
+  call void @rg_st(i64 %dblk, i64 %dtext)
+  %dend = add i64 %dblk, 8
+  call void @rg_st(i64 %dend, i64 0)
+  ret i64 %dblk
 search:
   %path = call i64 @rgp_path_of(i64 %envp)
-  br label %seg
-seg:
-  %p = phi i64 [ %path, %search ], [ %pn, %next ]
-  %sl = call i64 @rgp_seg(i64 %p)
-  %need0 = add i64 %sl, %nlen
-  %need = add i64 %need0, 2
-  %buf = call i64 @rg_alloc(i64 %need)
-  call void @rg_copy(i64 %buf, i64 %p, i64 %sl)
-  %sp = add i64 %buf, %sl
+  br label %count
+count:
+  %cp = phi i64 [ %path, %search ], [ %cp1, %cnext ]
+  %k = phi i64 [ 1, %search ], [ %k1, %cnext ]
+  %cl = call i64 @rgp_seg(i64 %cp)
+  %ce = add i64 %cp, %cl
+  %cc = call i64 @rg_ldb(i64 %ce)
+  %clast = icmp eq i64 %cc, 0
+  br i1 %clast, label %made, label %cnext
+cnext:
+  %cp1 = add i64 %ce, 1
+  %k1 = add i64 %k, 1
+  br label %count
+made:
+  ; k folders: a table of k + 1 words, the text of the path, and for each folder a '/', the name and a NUL
+  %plen = sub i64 %ce, %path
+  %each = add i64 %nlen, 2
+  %names = mul i64 %k, %each
+  %table = shl i64 %k, 3
+  %table1 = add i64 %table, 8
+  %room0 = add i64 %table1, %plen
+  %room = add i64 %room0, %names
+  %blk = call i64 @rg_alloc(i64 %room)
+  %text = add i64 %blk, %table1
+  br label %fill
+fill:
+  %i = phi i64 [ 0, %made ], [ %i1, %put ]
+  %p = phi i64 [ %path, %made ], [ %p1, %put ]
+  %at = phi i64 [ %text, %made ], [ %at1, %put ]
+  %io = shl i64 %i, 3
+  %iw = add i64 %blk, %io
+  %more = icmp ult i64 %i, %k
+  br i1 %more, label %put, label %done
+put:
+  call void @rg_st(i64 %iw, i64 %at)
+  %l = call i64 @rgp_seg(i64 %p)
+  call void @rg_copy(i64 %at, i64 %p, i64 %l)
+  %sp = add i64 %at, %l
   call void @rg_stb(i64 %sp, i64 47)
   %np = add i64 %sp, 1
-  %nl1 = add i64 %nlen, 1
-  call void @rg_copy(i64 %np, i64 %name, i64 %nl1)
-  %r = call i64 @rgp_sc(i64 59, i64 %buf, i64 %argv, i64 %envp)
-  call void @rg_free(i64 %buf)
-  %ea = add i64 %p, %sl
-  %ec = call i64 @rg_ldb(i64 %ea)
-  %last = icmp eq i64 %ec, 0
-  br i1 %last, label %fail, label %next
-next:
-  %pn = add i64 %ea, 1
-  br label %seg
+  %n1 = add i64 %nlen, 1
+  call void @rg_copy(i64 %np, i64 %name, i64 %n1)
+  %at1 = add i64 %np, %n1
+  %p0 = add i64 %p, %l
+  %p1 = add i64 %p0, 1
+  %i1 = add i64 %i, 1
+  br label %fill
+done:
+  call void @rg_st(i64 %iw, i64 0)
+  ret i64 %blk
+}
+
+; Runs the first of the files that the system runs, in the place of this process; gives when it runs none. It asks
+; nothing but the system: in a child only the thread that made it goes on, so a lock another held is never let go.
+define internal void @rgp_run(i64 %places, i64 %argv, i64 %envp) {
+entry:
+  br label %loop
+loop:
+  %w = phi i64 [ %places, %entry ], [ %w1, %try ]
+  %file = call i64 @rg_ld(i64 %w)
+  %none = icmp eq i64 %file, 0
+  br i1 %none, label %fail, label %try
+try:
+  %r = call i64 @rgp_sc(i64 59, i64 %file, i64 %argv, i64 %envp)
+  %w1 = add i64 %w, 8
+  br label %loop
 fail:
   ret void
 }
@@ -387,18 +444,20 @@ no:
 }
 
 ; sys exec (prog, args, env): runs prog with args (argv[0] is prog), waits and
-; gives its exit code; -1 when it cannot be started. No shell.
+; gives how it ended (`rgp_code`); -1 when no process can be made. No shell.
 define internal i64 @rgp_sys_exec(i64 %prog, i64 %args, i64 %env) {
 entry:
   %path = call i64 @rgp_cstr(i64 %prog)
   %argv = call i64 @rgp_table(i64 %args, i64 %prog)
   %nlen = call i64 @rgp_len(i64 %prog)
   %envp = call i64 @rg_env_table(i64 %env)
+  %places = call i64 @rgp_places(i64 %path, i64 %nlen, i64 %envp)
+  call void @rg_free(i64 %path)
   %pid = call i64 @rgp_sc(i64 57, i64 0, i64 0, i64 0)
   %child = icmp eq i64 %pid, 0
   br i1 %child, label %run, label %parent
 run:
-  call void @rgp_run(i64 %path, i64 %nlen, i64 %argv, i64 %envp)
+  call void @rgp_run(i64 %places, i64 %argv, i64 %envp)
   call void @__rg_pal_exit(i64 127)
   unreachable
 parent:
@@ -410,14 +469,13 @@ wait:
   %sa = ptrtoint ptr %st to i64
   %w = call i64 @rgp_ended(i64 %pid, i64 %sa, i64 0)
   %s = load i64, ptr %st, align 8
-  %sh = lshr i64 %s, 8
-  %code = and i64 %sh, 255
-  call void @rg_free(i64 %path)
+  %code = call i64 @rgp_code(i64 %s)
+  call void @rg_free(i64 %places)
   call void @rg_free(i64 %argv)
   call void @rg_free(i64 %envp)
   ret i64 %code
 fail:
-  call void @rg_free(i64 %path)
+  call void @rg_free(i64 %places)
   call void @rg_free(i64 %argv)
   call void @rg_free(i64 %envp)
   ret i64 -1
@@ -1461,39 +1519,45 @@ done:
   ret i1 %same
 }
 
-; Reads a small file into buf (NUL-terminated): the bytes, or 0 when missing.
-define internal i64 @rgn_read_small(i64 %path, i64 %buf, i64 %cap) {
+; The whole text of the file at the C string `path`, in a fresh block with a NUL after it; 0 when it cannot be opened. The
+; block is twice as long each time it is full, so no file is cut.
+define internal i64 @rgp_file(i64 %path) {
 entry:
   %fd = call i64 @rgp_sc(i64 257, i64 -100, i64 %path, i64 524288)
   %bad = icmp slt i64 %fd, 0
-  br i1 %bad, label %none, label %rd
+  br i1 %bad, label %none, label %first
 none:
   ret i64 0
-rd:
-  %got = alloca i64, align 8
-  store i64 0, ptr %got, align 8
-  %room0 = sub i64 %cap, 1
+first:
+  %b0 = call i64 @rg_alloc(i64 4096)
   br label %loop
 loop:
-  %n = load i64, ptr %got, align 8
-  %left = sub i64 %room0, %n
-  %full = icmp sle i64 %left, 0
-  br i1 %full, label %done, label %rdc
-rdc:
-  %dst = add i64 %buf, %n
+  %b = phi i64 [ %b0, %first ], [ %b, %more ], [ %b2, %wider ]
+  %cap = phi i64 [ 4096, %first ], [ %cap, %more ], [ %cap2, %wider ]
+  %n = phi i64 [ 0, %first ], [ %n1, %more ], [ %n, %wider ]
+  %last = sub i64 %cap, 1
+  %left = sub i64 %last, %n
+  %full = icmp eq i64 %left, 0
+  br i1 %full, label %wider, label %read
+wider:
+  %cap2 = shl i64 %cap, 1
+  %b2 = call i64 @rg_alloc(i64 %cap2)
+  call void @rg_copy(i64 %b2, i64 %b, i64 %n)
+  call void @rg_free(i64 %b)
+  br label %loop
+read:
+  %dst = add i64 %b, %n
   %r = call i64 @rgp_sc(i64 0, i64 %fd, i64 %dst, i64 %left)
-  %stop = icmp sle i64 %r, 0
-  br i1 %stop, label %done, label %more
+  %end = icmp sle i64 %r, 0
+  br i1 %end, label %done, label %more
 more:
-  %n2 = add i64 %n, %r
-  store i64 %n2, ptr %got, align 8
+  %n1 = add i64 %n, %r
   br label %loop
 done:
   %c = call i64 @rgp_sc(i64 3, i64 %fd, i64 0, i64 0)
-  %nf = load i64, ptr %got, align 8
-  %ea = add i64 %buf, %nf
+  %ea = add i64 %b, %n
   call void @rg_stb(i64 %ea, i64 0)
-  ret i64 %nf
+  ret i64 %b
 }
 
 ; The address of `name` in the hosts table text t (NUL-terminated), line by line:
@@ -2019,13 +2083,13 @@ define internal i64 @rgn_sa_ip4(i64 %p) {
 ; 1 and the address at out, or 0.
 define internal i1 @rgn_os_resolve(i64 %name, i64 %out) {
 entry:
-  %buf = call i64 @rg_alloc(i64 65536)
   %hp = ptrtoint ptr @rgn_hosts_path to i64
-  %n = call i64 @rgn_read_small(i64 %hp, i64 %buf, i64 65536)
-  %have = icmp ne i64 %n, 0
+  %hosts = call i64 @rgp_file(i64 %hp)
+  %have = icmp ne i64 %hosts, 0
   br i1 %have, label %lookup, label %local
 lookup:
-  %h = call i1 @rgn_hosts_lookup(i64 %buf, i64 %name, i64 %out)
+  %h = call i1 @rgn_hosts_lookup(i64 %hosts, i64 %name, i64 %out)
+  call void @rg_free(i64 %hosts)
   br i1 %h, label %yes, label %local
 local:
   %lh = ptrtoint ptr @rgn_localhost to i64
@@ -2036,13 +2100,14 @@ loc:
   br label %yes
 dns:
   %rp = ptrtoint ptr @rgn_resolv_path to i64
-  %rn = call i64 @rgn_read_small(i64 %rp, i64 %buf, i64 65536)
-  %rhave = icmp ne i64 %rn, 0
+  %conf = call i64 @rgp_file(i64 %rp)
+  %rhave = icmp ne i64 %conf, 0
   br i1 %rhave, label %srv, label %no
 srv:
   %sv = alloca i64, align 8
   %sva = ptrtoint ptr %sv to i64
-  %ok = call i1 @rgn_resolv_server(i64 %buf, i64 %sva)
+  %ok = call i1 @rgn_resolv_server(i64 %conf, i64 %sva)
+  call void @rg_free(i64 %conf)
   br i1 %ok, label %query, label %no
 query:
   %server = load i64, ptr %sv, align 8
@@ -2052,13 +2117,10 @@ query:
   %lcap = or i1 %lneg, %lbig
   %ms = select i1 %lcap, i64 5000, i64 %lim
   %r = call i1 @rgn_dns_query(i64 %server, i64 %name, i64 %out, i64 %ms)
-  call void @rg_free(i64 %buf)
   ret i1 %r
 yes:
-  call void @rg_free(i64 %buf)
   ret i1 true
 no:
-  call void @rg_free(i64 %buf)
   ret i1 false
 }
 
@@ -2138,7 +2200,8 @@ entry:
   %one = alloca i32, align 4
   store i32 1, ptr %one, align 4
   %onea = ptrtoint ptr %one to i64
-  %fd = call i64 @rgp_sc(i64 41, i64 2, i64 524289, i64 0)
+  ; asked, it answers at once (`rgn_accept` waits)
+  %fd = call i64 @rgp_sc(i64 41, i64 2, i64 526337, i64 0)
   %bad = icmp slt i64 %fd, 0
   br i1 %bad, label %fail, label %opt
 fail:
@@ -2163,14 +2226,29 @@ ok:
   ret i64 %fd
 }
 
+; A connection of the listening socket fd, lim milliseconds at most. One that was there when fd was told
+; ready may be gone when it is asked for: another thread took it, or its other end left. The wait goes
+; on then, for what is left of the limit.
 define internal i64 @rgn_accept(i64 %fd, i64 %lim) {
-  %ev = call i64 @rgn_poll1(i64 %fd, i64 1, i64 %lim)
+entry:
+  %start = call i64 @rg_now_ms()
+  br label %loop
+loop:
+  %left = call i64 @rgn_left(i64 %lim, i64 %start)
+  %ev = call i64 @rgn_poll1(i64 %fd, i64 1, i64 %left)
   %neg = icmp slt i64 %ev, 0
   br i1 %neg, label %fail, label %go
 fail:
   ret i64 %ev
 go:
   %r = call i64 @__rg_pal_syscall(i64 288, i64 %fd, i64 0, i64 0, i64 524288, i64 0, i64 0)
+  %taken = icmp eq i64 %r, -11
+  %intr = icmp eq i64 %r, -4
+  %gone = icmp eq i64 %r, -103
+  %e1 = or i1 %taken, %intr
+  %again = or i1 %e1, %gone
+  br i1 %again, label %loop, label %done
+done:
   ret i64 %r
 }
 
@@ -2396,19 +2474,6 @@ no:
 @rgu_passwd = private constant [12 x i8] c"/etc/passwd\00"
 @rgu_group = private constant [11 x i8] c"/etc/group\00"
 @rgu_tty = private constant [9 x i8] c"/dev/tty\00"
-
-; The text of a small file in a fresh block (NUL-terminated), 0 when missing.
-define internal i64 @rgu_load(i64 %path) {
-  %buf = call i64 @rg_alloc(i64 1048576)
-  %n = call i64 @rgn_read_small(i64 %path, i64 %buf, i64 1048576)
-  %has = icmp ne i64 %n, 0
-  br i1 %has, label %ok, label %none
-ok:
-  ret i64 %buf
-none:
-  call void @rg_free(i64 %buf)
-  ret i64 0
-}
 
 ; The end of the line at p (the address of its '\n' or NUL).
 define internal i64 @rgu_eol(i64 %p) {
@@ -2682,7 +2747,7 @@ define internal i64 @rgu_username(i64 %uid) {
 entry:
   %pw = alloca [12 x i8], align 1
   %pwa = ptrtoint ptr @rgu_passwd to i64
-  %buf = call i64 @rgu_load(i64 %pwa)
+  %buf = call i64 @rgp_file(i64 %pwa)
   %has = icmp ne i64 %buf, 0
   br i1 %has, label %scan, label %dec
 scan:
@@ -2708,7 +2773,7 @@ dec:
 define internal i64 @rgu_lookup(i64 %name, i64 %nlen, i64 %outuid, i64 %outgid) {
 entry:
   %pwa = ptrtoint ptr @rgu_passwd to i64
-  %buf = call i64 @rgu_load(i64 %pwa)
+  %buf = call i64 @rgp_file(i64 %pwa)
   %has = icmp ne i64 %buf, 0
   br i1 %has, label %scan, label %none
 none:
@@ -2746,7 +2811,7 @@ empty:
 have:
   %gid = load i64, ptr %g, align 8
   %pa = ptrtoint ptr @rgu_group to i64
-  %buf = call i64 @rgu_load(i64 %pa)
+  %buf = call i64 @rgp_file(i64 %pa)
   %hasg = icmp ne i64 %buf, 0
   br i1 %hasg, label %count, label %empty
 count:

@@ -26,6 +26,7 @@ import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
 import front.meaning.reading
+import front.meaning.results
 
 -- A line of `||`: the value it computes and the name it binds, if one.
 -- A line of `||`: its value, and what it is bound to: a name (`e -> x`), an element of a tensor at
@@ -44,11 +45,11 @@ fn :: is placed ParLine => Bool
         | ParNamed _ => False
         | ParNone => False
 
-fn :: line name ParLine => Out SExpr
+fn :: line name ParLine => Out Saying SExpr
       line name q =  (par_to q) ->
         | ParNamed w => plain w
         | ParPlace e => plain e
-        | ParNone => faults [no par name (sx_at (par_value q))] (SExpr (sx_at (par_value q)) (SWord wildcard word))
+        | ParNone => says [no par name (sx_at (par_value q))] (SExpr (sx_at (par_value q)) (SWord wildcard word))
 
 -- The patterns of the lines in their order: those read for the named lines, and a local at its
 -- place for a line that writes an element.
@@ -76,10 +77,10 @@ fn :: par binds [NPat] [NExpr] [NBind] => [NBind]
       par binds _ _ acc =  list reverse acc
 
 -- The places the lines write: each written with numbers, and no two lines one element of one tensor.
-fn :: par places said [ParLine] => Out ()
+fn :: par places said [ParLine] => Out Saying ()
       par places said pls =
         placed = (pls filter (q => is placed q)) map (q => line target q)
-        faults ((placed fold (acc e => acc :: (places unnumbered e)) []) :: (twice written placed MapEmpty)) ()
+        says ((placed fold (acc e => acc :: (places unnumbered e)) []) :: (twice written placed MapEmpty)) ()
 
 fn :: places unnumbered SExpr => [Diag]
       places unnumbered (SExpr at (SSub _ (SubLetters _))) =  [unnumbered at at]

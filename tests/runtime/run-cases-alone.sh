@@ -6,8 +6,12 @@
 #   wasm32        the WebAssembly writer, run by the host of tests/wasm (needs wasm2c and cc)
 #   x86_64-linux  only the cases run-cases-as-dependency.sh leaves out: those that promise an exit
 #                 status, have an import, a module or an export (up to 2026-12-22 no group of the gate ran them)
-# It asks what the case prints and its exit status. The limits of time and memory of a header are asked
-# by run-cases-as-dependency.sh on x86_64-linux, whose bounds they are; a line `measure: ` is taken out.
+# It asks what the case prints, its exit status and, of one that comes to its end, that no block is left alive (RIDGUN_LIVE). The limits of time and memory of a header are asked
+# by run-cases-as-dependency.sh on x86_64-linux, whose bounds they are. A line `measure: ` is taken out of what the case prints and
+# kept, with the target, in the log of measures (RIDGUN_MEASURES, else measures.txt in LOGS).
+# A bound a case holds its own time to is decided by what gives the same answer twice, never by one run: on wasm32, where a
+# program has one thread, the case runs a second time with a clock that counts its instructions (RIDGUN_COUNT, tests/wasm/wasi-host.c),
+# and that run decides; on the others by most of three runs, which for one bound is the middle time (tests/most.sh).
 # The case is built as tests/run.ridgun builds it, alone and as main.ridgun: a program that stops says
 # the file and the line of its source, and the text the case promises names that file.
 # A case that is not run is said with its reason and counted; a target that cannot be run here is
@@ -37,8 +41,20 @@ if [ "${1:-}" = "--one" ]; then # --one TARGET CASE
     mv "$tmp/p" "$tmp/p.wasm"; timeout 300 sh tests/wasm/host-build.sh "$tmp/p.wasm" "$tmp/p" > "$tmp/got" 2>&1 || no "the host does not build it"
   fi
   mkdir "$tmp/target" # where a case writes its files, as in run-cases-as-dependency.sh
-  (cd "$tmp" && ulimit -v 5000000 && timeout "${LIMIT:-120}" ./p) > "$tmp/got" 2>&1 < /dev/null; st=$?
-  sh tests/measures.sh "$tmp/got" "$t $name" /dev/null
+  # one run, with a name for its measures: what it prints in got, its status in st
+  run() { (cd "$tmp" && ulimit -v 5000000 && RIDGUN_LIVE=1 timeout "${LIMIT:-120}" ./p) > "$tmp/got" 2>&1 < /dev/null; st=$?; sh tests/measures.sh "$tmp/got" "$name ($1)" "${RIDGUN_MEASURES:-$logs/measures.txt}"; }
+  held() { [ "$st" -eq "$want" ] && cmp -s "$tmp/want" "$tmp/got"; }
+  run "$t, alone"
+  if grep -q '"measure: ' "$f" && [ "$st" -eq "$want" ]; then
+    if [ "$t" = wasm32 ] && ! grep -qE 'sys sleep|from timeout|with timeout' "$f"; then
+      RIDGUN_COUNT=1; export RIDGUN_COUNT; run "$t, instructions"; unset RIDGUN_COUNT
+      [ "$st" -ne 125 ] || no "the processor gives no count of instructions here"
+    else
+      . tests/most.sh; most_of_three held run "$t, alone" || no "prints another text in most of three runs"
+      [ "$st" -eq "$want" ] || no "ends with status $st, not $want"
+      echo "ok $t $name"; exit 0
+    fi
+  fi
   [ "$st" -eq "$want" ] || no "ends with status $st, not $want (124: the time ran out; over 128: a signal)"
   grep -q '^-- expect-output:' "$f" && { cmp -s "$tmp/want" "$tmp/got" || no "prints another text"; }
   echo "ok $t $name"; exit 0

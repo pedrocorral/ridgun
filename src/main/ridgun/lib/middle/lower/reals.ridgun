@@ -47,6 +47,7 @@ fn :: way held MType => Maybe PlaceKind
         | RealWord => Some IsReal
         | Standing k => Some (IsKindOf k)
         | Counted => Some IsValue
+        | AnyValue => Some IsValue
         | otherwise => Nothing
 
 fn :: atom way CrossView MAtom => Maybe PlaceKind
@@ -329,7 +330,7 @@ fn :: given last CrossView MCallee [MAtom] PlaceKind => MBody
       given last v c xs want =
         got = MadeOf GivenAs EndValue
         at = crossing place v want got
-        Let got Counted (Call c xs) (Let at (kind held want) (crossing made v want got) (Ret (Var at)))
+        Let got AnyValue (Call c xs) (Let at (kind held want) (crossing made v want got) (Ret (Var at)))
 
 -- The right side with the atoms given for its own, in the order of `rhs atoms`. The atoms of a form
 -- that takes each at one kind only are put by what they were.
@@ -368,20 +369,20 @@ fn :: atom beside (KeyMap Int [(MAtom, MAtom)]) MAtom => MAtom
 -- ── The verifier ──
 -- What a function holds one way and gives the other: an atom, the value of a statement, the arguments
 -- of a jump, the value given back.
-fn :: real faults MProgram MFn => [String]
-      real faults p f =  body ways p (view of fn f) (mfn_body f) []
+fn :: real faults (Sym => String) MProgram MFn => [String]
+      real faults name p f =  body ways name p (view of fn f) (mfn_body f) []
 
-fn :: body ways MProgram CrossView MBody [String] => [String]
-      body ways p v b said =  b ->
-        | Let q t (Use a) rest => body ways p (bound here v q t) rest (said :: (atom told v (place kind t) a))
-        | Let q t r rest => body ways p (bound here (places unpacked p v r) q t) rest (said :: (atoms told v (rhs wants p v r) (rhs atoms r)) :: (value told q t (rhs gives p v r)))
-        | Join l ps code rest => body ways p (v with cr_joins = key map grouped (cr_joins v) (label key l) (l, ps map (pt => second of pair pt))) rest (body ways p (v with cr_types = types bound (cr_types v) ps) code said)
-        | Jump l xs => said :: (atoms told v ((join types v l) map (t => place kind t)) xs)
-        | Switch _ _ _ => (m kids b) fold (acc x => body ways p v x acc) said
-        | Ret a => said :: (atom told v (place kind (cr_result v)) a)
+fn :: body ways (Sym => String) MProgram CrossView MBody [String] => [String]
+      body ways name p v b said =  b ->
+        | Let q t (Use a) rest => body ways name p (bound here v q t) rest (said :: (atom told name v (place kind t) a))
+        | Let q t r rest => body ways name p (bound here (places unpacked p v r) q t) rest (said :: (atoms told name v (rhs wants p v r) (rhs atoms r)) :: (value told name q t (rhs gives p v r)))
+        | Join l ps code rest => body ways name p (v with cr_joins = key map grouped (cr_joins v) (label key l) (l, ps map (pt => second of pair pt))) rest (body ways name p (v with cr_types = types bound (cr_types v) ps) code said)
+        | Jump l xs => said :: (atoms told name v ((join types v l) map (t => place kind t)) xs)
+        | Switch _ _ _ => (m kids b) fold (acc x => body ways name p v x acc) said
+        | Ret a => said :: (atom told name v (place kind (cr_result v)) a)
         | TailCall c xs =>
           sig = call sig p (cr_symbol v) c (list len xs)
-          said :: (atoms told v (msig_takes sig) xs) :: (value told EndValue (cr_result v) (msig_gives sig))
+          said :: (atoms told name v (msig_takes sig) xs) :: (value told name EndValue (cr_result v) (msig_gives sig))
         | Stop _ => said
 
 -- The places an `Unpack` binds: each part as its constructor holds it.
@@ -391,16 +392,16 @@ fn :: places unpacked MProgram CrossView MRhs => CrossView
         | Unpack _ _ (InLoop held) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (loop kind held (second of pair qk)))))
         | otherwise => v
 
-fn :: atoms told CrossView [PlaceKind] [MAtom] => [String]
-      atoms told v ks xs =  (zipped ks xs) fold (acc ka => acc :: (atom told v (first of pair ka) (second of pair ka))) []
+fn :: atoms told (Sym => String) CrossView [PlaceKind] [MAtom] => [String]
+      atoms told name v ks xs =  (zipped ks xs) fold (acc ka => acc :: (atom told name v (first of pair ka) (second of pair ka))) []
 
-fn :: atom told CrossView PlaceKind MAtom => [String]
-      atom told v want a =  (atom way v a) ->
-        | Some have and have != want => ["{atom text a} is held as {place kind text have} and asked as {place kind text want}"]
-        | Nothing and want == IsReal => ["{atom text a} is no real and is asked as one"]
+fn :: atom told (Sym => String) CrossView PlaceKind MAtom => [String]
+      atom told name v want a =  (atom way v a) ->
+        | Some have and have != want => ["{atom text name a} is held as {place kind text have} and asked as {place kind text want}"]
+        | Nothing and want == IsReal => ["{atom text name a} is no real and is asked as one"]
         | otherwise => []
 
-fn :: value told MPlace MType PlaceKind => [String]
-      value told q t gives =  (way held t) ->
-        | Some want and want != gives => ["{mplace text q} is held as {place kind text want} and given as {place kind text gives}"]
+fn :: value told (Sym => String) MPlace MType PlaceKind => [String]
+      value told name q t gives =  (way held t) ->
+        | Some want and want != gives => ["{mplace text name q} is held as {place kind text want} and given as {place kind text gives}"]
         | otherwise => []

@@ -1,0 +1,10 @@
+-- @tests TS-VM-002
+-- aspect: targets, errors
+-- case: an empty path is no file and no folder, on every target: its list has no name, its text is empty, and the working folder does not move
+-- source: FR-VM-002; FINDINGS E868
+-- expect-output:
+--   [] True True
+
+fn :: main => ()
+      main =
+        echo (list dir "") ((read file "") == "") ((sys chdir "") != 0)

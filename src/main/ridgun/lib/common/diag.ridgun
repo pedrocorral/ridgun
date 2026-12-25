@@ -57,6 +57,30 @@ fn :: breaks at String Span String => Diag
 fn :: ice String Span String => Diag
       ice stage at msg =  Diag (Internal stage) "" at "" msg []
 
+-- The most items of a list a diagnostic writes for a person. Each list of names or words a diagnostic writes is the first
+-- of them, in their order, up to this number, then how many more there are (02, "Diagnostics"): its line can be read, and
+-- does not grow with the program.
+fn :: most listed => Int
+      most listed =  20
+
+-- A list for a person: the text of each item, `sep` between two.
+fn :: some listed [A] (A => String) String => String
+      some listed xs spell sep =  first listed xs (list len xs) spell sep
+
+-- The same for `count` items of which `xs` holds the first, `most listed` of them when there are as many.
+fn :: first listed [A] Int (A => String) String => String
+      first listed xs count spell sep =  (str join ((list take xs (most listed)) map (x => spell x)) sep) + (more said (count - (most listed)))
+
+-- How many items a list leaves out, when it leaves some.
+fn :: more said Int => String
+      more said n =
+        | n > 0 => " and {n} more"
+        | otherwise => ""
+
+-- A name as a list writes it.
+fn :: in quotes String => String
+      in quotes x =  "'" + x + "'"
+
 -- The diagnostic as the build prints it (ADR-0035), one line for it and one for each note:
 --   `type error at FILE:LINE:COLUMN in function 'f': text`, the code after the severity when the
 -- spec gives one (`breaks rule S1 at FILE:LINE:COLUMN: text`).

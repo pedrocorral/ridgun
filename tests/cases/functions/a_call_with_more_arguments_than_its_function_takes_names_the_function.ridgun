@@ -1,0 +1,11 @@
+-- @tests TS-COMP-013
+-- aspect: errors
+-- case: a call that gives a function of several words more arguments than it takes stops the build, and the message says which function it is, how many it was given and how many it takes
+-- source: FR-COMP-013 point 6
+-- expect-build-error: main.ridgun:11:21 in function 'main': 'add two _ _' is given 3 arguments and takes 2: what it gives is a value of type Int, and only a function takes arguments
+
+fn :: add two Int Int => Int
+      add two a b =  a + b
+
+fn :: main => ()
+      main =  echo (add two 1 2 3)

@@ -1,0 +1,9 @@
+-- @tests TS-COMP-030
+-- aspect: errors
+-- case: a shift with a real on one side stops the build and says the type its operands have, not a row for each kind of tensor
+-- source: FR-COMP-030 point 3
+-- expect-build-error: main.ridgun:9:15 in function 'main': operator shl needs Int operands
+
+fn :: main => ()
+      main =
+        echo (1.5 shl 2)

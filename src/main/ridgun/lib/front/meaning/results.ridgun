@@ -1,0 +1,67 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/results.ridgun
+-- What a reading of stage 4 says (02, "Diagnostics"): a list in the order found, each item a diagnostic or an error whose text
+-- waits for the names of the program. `Diag` is a diagnostic whose text is written, so such an error is none yet; `texts asked`
+-- (front/meaning/notfound) makes a `Diag` of each where it stands, when the functions are read. The value of a reading with
+-- what it says is an `Out Saying`, joined as the results of every stage are (common/compose); what stage 4 gives is an
+-- `Out Diag`, whose type has no place for one left.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: results
+
+import common.span
+import common.diag
+import common.compose
+import front.meaning.template
+
+type Saying = Said Diag | Waits Unread
+
+-- An error of a name not found: its place, the section that reads there and the names it reads; what the reader says of it,
+-- and its first word; the word after it, when names begin with the first and none goes on so; the first word after the head
+-- that is no name of the scope; the names whose words are all there, as the text says them; and what is said of a word written
+-- with `_`. It is of what a name may see, so it says its place and no holder (ADR-0035 point 5).
+type Unread = unr_at: Span, unr_section: Int, unr_names: Trie, unr_text: String, unr_word: String, unr_next: Maybe String, unr_stray: Maybe String, unr_order: String, unr_spaced: String
+
+-- A value with diagnostics of the reader, whose texts are written.
+fn :: says [Diag] A => Out Saying A
+      says ds v =  faults (ds map (d => Said d)) v
+
+-- What a stage before this one gave, with what it said.
+fn :: stage said (Out Diag A) => Out Saying A
+      stage said o =  says (sayings o) (value o)
+
+-- One saying with the holder of what is said in it; an error that waits has none.
+fn :: held said String Saying => Saying
+      held said h (Said d) =  Said (held by h d)
+      held said _ (Waits u) =  Waits u
+
+-- What is said of a name not found. Only the word after the first and one that is no name of the scope ask something of the
+-- program: with neither, the text is whole.
+fn :: not found Unread => Saying
+      not found u =  (unr_next u, unr_stray u) ->
+        | (Nothing, Nothing) => Said (text here u)
+        | otherwise => Waits u
+
+-- The error of a name not found with its text whole: what the reader says, what is said of a word out of its place, and of the
+-- word after the first.
+fn :: text whole Unread String String => Diag
+      text whole u placed going =  error at ErrVisibility (unr_at u) "" ((unr_text u) + placed + going + (unr_spaced u))
+
+-- The same with what the reader knows alone.
+fn :: text here Unread => Diag
+      text here u =  text whole u (unr_order u) ""
+
+-- What a reading says, each text written with what the reader knows alone: what a meaning of a node keeps, said only if
+-- stage 5 keeps the meaning (`Meaning`). A meaning reads one word (`word node`): none follows it, so its text asks nothing of
+-- the program.
+fn :: said here (Out Saying A) => [Diag]
+      said here o =  (sayings o) map (s => said now s)
+
+fn :: said now Saying => Diag
+      said now (Said d) =  d
+      said now (Waits u) =  text here u
+
+fn :: waits Saying => Bool
+      waits (Said _) =  False
+      waits (Waits _) =  True

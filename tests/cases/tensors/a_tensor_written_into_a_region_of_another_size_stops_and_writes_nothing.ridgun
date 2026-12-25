@@ -1,0 +1,30 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours, targets
+-- case: a tensor written into a region has one element for each of its places: of the same sizes it is written; of more, or of fewer, the run stops with no element written
+-- source: FR-COMP-020; FINDINGS E874
+-- expect-output:
+--   Tensor(shape=[6], data=[7, 7, 7, 0, 0, 0])
+--   Tensor(shape=[2, 3], data=[0, 5, 0, 0, 5, 0])
+--   Tensor(shape=[2, 3], data=[9, 9, 9, 9, 9, 9])
+--   runtime error: element-wise expression: the shapes differ
+-- expect-exit: 1
+
+fn :: written Int => ()
+      written n =
+        t = Tensor[Int * 6] with 0
+        v = Tensor[Int * n] with 7
+        t_(0..3) = v
+        echo t
+
+fn :: main => ()
+      main =
+        two = str to int "2"
+        written 3
+        m = Tensor[Int * two * 3] with 0
+        c = Tensor[Int * two] with 5
+        m_(, 1) = c
+        echo m
+        all = Tensor[Int * two * 3] with 9
+        m_(0..two, 0..3) = all
+        echo m
+        written (two + 3)

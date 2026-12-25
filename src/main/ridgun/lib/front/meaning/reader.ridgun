@@ -29,6 +29,7 @@ import front.meaning.declare
 import front.meaning.template
 import front.meaning.core
 import front.meaning.locals
+import front.meaning.results
 
 -- A row cut at the marks of its operators: a run of items with no such mark between them, or the
 -- operator of a mark and where it is written.
@@ -73,17 +74,17 @@ type Called = Calls Callee [NExpr] | Valued NExpr
 -- The items of a row, cut at each mark the table of operators has; a mark it has not (`||map`, a
 -- word of a name written with marks) stays an item of its run. `marks`: the table of marks by
 -- number, as the lexer numbered them.
-fn :: cut at marks [SExpr] (KeyMap Int String) => Out [RowPiece]
+fn :: cut at marks [SExpr] (KeyMap Int String) => Out Saying [RowPiece]
       cut at marks items marks =  pieces of items marks [] []
 
-fn :: pieces of [SExpr] (KeyMap Int String) [SExpr] [RowPiece] => Out [RowPiece]
+fn :: pieces of [SExpr] (KeyMap Int String) [SExpr] [RowPiece] => Out Saying [RowPiece]
       pieces of [] _ run acc =  plain (list reverse (run piece run acc))
       pieces of (e:es) marks run acc =  (mark number e) ->
         | Some k => (key map find marks k) ->
           | Some w => (operator spelled w) ->
             | Some o => pieces of es marks [] ([Marked o (sx_at e)] :: (run piece run acc))
             | Nothing => pieces of es marks ([e] :: run) acc
-          | Nothing => faults [ice "reader" (sx_at e) "a mark of a row is not in the table of marks"] []
+          | Nothing => says [ice "reader" (sx_at e) "a mark of a row is not in the table of marks"] []
         | Nothing => pieces of es marks ([e] :: run) acc
 
 fn :: mark number SExpr => Maybe Int
@@ -148,7 +149,7 @@ fn :: negated SLiteral => Maybe SLiteral
 -- The pieces of a row told apart at the marks of the operator that joins as the pipe, the lowest:
 -- what is before the first pipe, and what each pipe gives its form to (FR-COMP-014 point 3, `pipe
 -- form`). A pipe with nothing before it or after it is said there.
-fn :: pipe pieces [RowPiece] => Out Piped
+fn :: pipe pieces [RowPiece] => Out Saying Piped
       pipe pieces ps =  piped of ps [] -> said sides
 
 fn :: piped of [RowPiece] [RowPiece] => Piped
@@ -169,8 +170,8 @@ fn :: is pipe Operator => Bool
       is pipe o =  (op_join o) == JoinPipe
 
 -- A side of a pipe with no piece, said at the pipe.
-fn :: said sides Piped => Out Piped
-      said sides p =  faults ((first side (piped_first p) (piped_after p)) :: ((piped_after p) fold (acc a => acc :: (after side a)) [])) p
+fn :: said sides Piped => Out Saying Piped
+      said sides p =  says ((first side (piped_first p) (piped_after p)) :: ((piped_after p) fold (acc a => acc :: (after side a)) [])) p
 
 fn :: first side [RowPiece] [(Span, [RowPiece])] => [Diag]
       first side [] ((sp, _):_) =  [error at ErrSyntax sp "" "nothing stands before this pipe: `->` gives the value on its left to what follows it"]
@@ -188,23 +189,23 @@ fn :: after side (Span, [RowPiece]) => [Diag]
 -- operator written before its operand takes the expression of the levels above its own (`not a ==
 -- b` is the negation of `a == b`); with no operand after it, it is the operator as a value. `row`:
 -- the place of the row, where an operand missing at its end is said.
-fn :: join operators [Joined A] Span => Out (Joint A)
+fn :: join operators [Joined A] Span => Out Saying (Joint A)
       join operators xs row =  climb xs 0 row then (p => whole joined p)
 
 -- The expression of the levels from `least` up at the front of the list, and what is after it.
-fn :: climb [Joined A] Int Span => Out (Joint A, [Joined A])
+fn :: climb [Joined A] Int Span => Out Saying (Joint A, [Joined A])
       climb xs least row =  operand of xs row then (p => joined from p least row)
 
 -- One operand: an operand read, or an operator written before its operand with what it takes.
-fn :: operand of [Joined A] Span => Out (Joint A, [Joined A])
-      operand of [] row =  faults [error at ErrSyntax (end of row row) "" "an operand is missing at the end of the expression"] (Missing (end of row row), [])
+fn :: operand of [Joined A] Span => Out Saying (Joint A, [Joined A])
+      operand of [] row =  says [error at ErrSyntax (end of row row) "" "an operand is missing at the end of the expression"] (Missing (end of row row), [])
       operand of ((Operand _ v):rest) _ =  plain (One v, rest)
       operand of ((Oper o sp):rest) row =
         | (op_join o) == JoinPrefix => prefix operand o sp rest row
-        | otherwise => faults [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Oper o sp] :: rest)
-      operand of ((Suffix o sp f):rest) _ =  faults [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Suffix o sp f] :: rest)
+        | otherwise => says [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Oper o sp] :: rest)
+      operand of ((Suffix o sp f):rest) _ =  says [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Suffix o sp f] :: rest)
 
-fn :: prefix operand Operator Span [Joined A] Span => Out (Joint A, [Joined A])
+fn :: prefix operand Operator Span [Joined A] Span => Out Saying (Joint A, [Joined A])
       prefix operand o sp rest row =
         | starts operand rest => climb rest (right level o) row give (p => applied one o sp p)
         | otherwise => plain (Applied o sp [], rest)
@@ -218,7 +219,7 @@ fn :: starts operand [Joined A] => Bool
 
 -- The operators after an operand that join at the level `least` or above, each with the operand
 -- after it.
-fn :: joined from (Joint A, [Joined A]) Int Span => Out (Joint A, [Joined A])
+fn :: joined from (Joint A, [Joined A]) Int Span => Out Saying (Joint A, [Joined A])
       joined from (l, ((Oper o sp):rest)) least row =
         | takes left o least => climb rest (right level o) row give (p => applied two o sp l p) then (p => no chain o p) then (p => joined from p least row)
         | otherwise => plain (l, [Oper o sp] :: rest)
@@ -243,9 +244,9 @@ fn :: right level Operator => Int
       right level o =  (op_level o) + 1
 
 -- Two operators of one level that join neither way, one after the other (`a < b < c`).
-fn :: no chain Operator (Joint A, [Joined A]) => Out (Joint A, [Joined A])
+fn :: no chain Operator (Joint A, [Joined A]) => Out Saying (Joint A, [Joined A])
       no chain o (v, ((Oper o2 sp2):rest)) =
-        | (op_join o) == JoinNone and (op_join o2) == JoinNone and (op_level o2) == (op_level o) => faults [error at ErrSyntax sp2 "" "'{op_spelling o}' and '{op_spelling o2}' join neither way: write `a {op_spelling o} b and b {op_spelling o2} c`, or parentheses"] (v, [Oper o2 sp2] :: rest)
+        | (op_join o) == JoinNone and (op_join o2) == JoinNone and (op_level o2) == (op_level o) => says [error at ErrSyntax sp2 "" "'{op_spelling o}' and '{op_spelling o2}' join neither way: write `a {op_spelling o} b and b {op_spelling o2} c`, or parentheses"] (v, [Oper o2 sp2] :: rest)
         | otherwise => plain (v, [Oper o2 sp2] :: rest)
       no chain _ p =  plain p
 
@@ -256,11 +257,11 @@ fn :: applied two Operator Span (Joint A) (Joint A, [Joined A]) => (Joint A) [Jo
       applied two o sp l (r, rest) =  (Applied o sp [l, r], rest)
 
 -- The whole row joined: nothing may be left after the expression.
-fn :: whole joined (Joint A, [Joined A]) => Out (Joint A)
+fn :: whole joined (Joint A, [Joined A]) => Out Saying (Joint A)
       whole joined (v, []) =  plain v
-      whole joined (v, ((Oper o sp):_)) =  faults [left over o sp] v
-      whole joined (v, ((Suffix o sp _):_)) =  faults [left over o sp] v
-      whole joined (v, ((Operand sp _):_)) =  faults [ice "reader" sp "two operands side by side: a run is read into segments that end only at an operator"] v
+      whole joined (v, ((Oper o sp):_)) =  says [left over o sp] v
+      whole joined (v, ((Suffix o sp _):_)) =  says [left over o sp] v
+      whole joined (v, ((Operand sp _):_)) =  says [ice "reader" sp "two operands side by side: a run is read into segments that end only at an operator"] v
 
 -- An operator left after the whole expression: one written before its operand, after an operand;
 -- the pipe, which `pipe pieces` cuts before the operators are joined.
@@ -281,7 +282,7 @@ fn :: end of row Span => Span
 -- Whether a part may be a word of a name: a bare word, with whether it is a local, a constructor's
 -- word, and a mark the table of operators has not, by its spelling; every other part is a value.
 -- Nothing is opened and the scope is not asked.
-fn :: classify Part Locals (KeyMap Int String) => Out Item
+fn :: classify Part Locals (KeyMap Int String) => Out Saying Item
       classify (InS e) ls marks =  (word item e ls, name item e ls, closed item e ls, mark number e) ->
         | (Some it, _, _, _) => plain it
         | (_, Some it, _, _) => plain it
@@ -368,10 +369,10 @@ fn :: pieces of path [String] => Maybe [String]
       pieces of path (a:(b:cs)) =  Some ([a, b] :: cs)
       pieces of path _ =  Nothing
 
-fn :: mark item Int (KeyMap Int String) Span => Out Item
+fn :: mark item Int (KeyMap Int String) Span => Out Saying Item
       mark item k marks at =  (key map find marks k) ->
         | Some w => plain (Bare w False)
-        | Nothing => faults [ice "reader" at "a mark of a row is not in the table of marks"] Value
+        | Nothing => says [ice "reader" at "a mark of a row is not in the table of marks"] Value
 
 -- ── Best reading ──────────────────────────────────────────────
 
@@ -379,19 +380,42 @@ fn :: mark item Int (KeyMap Int String) Span => Out Item
 -- with the longest names written whole in its holes, then one that reads every item of the segment
 -- (FR-COMP-005 point 1: `Error 7 "locked"` is the constructor of two values beside one of one, and
 -- leaves no item to be applied). Two such that read the items otherwise are
--- said with both templates, and none is the head; with no reading, a first part that is a value or a local is the head, and a bare word is
--- said. No tier, order of declaration or kind of name prefers one. `first`: the item of the first
--- part; `at`: its place; `named`: the template a reading ends on, as the diagnostic writes it.
-fn :: best reading [Reading] Item [Item] Trie Span (TrieEnd => String) => Out Lead
-      best reading rs first later t at named =  (all read (with filled (with words rs (most words rs 0))) ((list len later) + 1)) ->
-        | [] => no reading first later t at named
-        | (r:rest) => one reading r (rest filter (x => not (same reading ([first] :: later) t x r))) at named
+-- said with both templates, and none is the head. No tier, order of declaration or kind of name prefers one. `r`, `others`: the
+-- readings; `first`: the item of the first part; `at`: its place; `named`: the template a reading ends on, as the diagnostic
+-- writes it.
+fn :: best reading Reading [Reading] Item [Item] Trie Span (TrieEnd => String) => Out Saying Lead
+      best reading r others first later t at named =
+        best = others fold (acc x => better kept acc x ((list len later) + 1)) (Best r [])
+        one reading (bst_read best) ((bst_even best) filter (x => not (same reading ([first] :: later) t x (bst_read best)))) at named
 
--- Of the readings, those that read all n items, when one does; else all of them.
-fn :: all read [Reading] Int => [Reading]
-      all read rs n =  (rs filter (r => (next r) == n)) ->
-        | [] => rs
-        | xs => xs
+-- The best of the readings seen so far, and those as good as it, in their order.
+type Best = bst_read: Reading, bst_even: [Reading]
+
+-- The best with one more reading, x, of n items.
+fn :: better kept Best Reading Int => Best
+      better kept b x n =  (first apart (goodness x n) (goodness (bst_read b) n)) ->
+        | 0 => b with bst_even = (bst_even b) :: [x]
+        | d and d > 0 => Best x []
+        | otherwise => b
+
+-- How good a reading of n items is, what decides first in front: its words; those of the names written whole in its holes,
+-- for the longer name comes first in a hole too, a local that makes it longer a word of it (ADR-0031 rule 3; ASSUMPTIONS
+-- A91); and whether it reads every item.
+fn :: goodness Reading Int => [Int]
+      goodness r n =  [words r, filled words r, items left out r n]
+
+-- 0 for a reading of all n items, less for any other.
+fn :: items left out Reading Int => Int
+      items left out r n =
+        | (next r) == n => 0
+        | otherwise => (-1)
+
+-- The first difference of two lists of numbers, item by item; 0 when there is none.
+fn :: first apart [Int] [Int] => Int
+      first apart (x:xs) (y:ys) =
+        | x == y => first apart xs ys
+        | otherwise => x - y
+      first apart _ _ =  0
 
 fn :: most words [Reading] Int => Int
       most words [] m =  m
@@ -401,20 +425,6 @@ fn :: most words [Reading] Int => Int
 
 fn :: with words [Reading] Int => [Reading]
       with words rs m =  rs filter (r => (words r) == m)
-
--- Of the readings with the most words, those whose holes hold the longest names written whole: the
--- longer name comes first in a hole too, a local that makes it longer a word of it (ADR-0031 rule 3;
--- ASSUMPTIONS A91).
-fn :: with filled [Reading] => [Reading]
-      with filled rs =
-        most = most filled rs 0
-        rs filter (r => (filled words r) == most)
-
-fn :: most filled [Reading] Int => Int
-      most filled [] m =  m
-      most filled (r:rs) m =
-        | (filled words r) > m => most filled rs (filled words r)
-        | otherwise => most filled rs m
 
 fn :: filled words Reading => Int
       filled words r =  (fills r) fold (n f => n + (fill words f)) 0
@@ -476,35 +486,35 @@ fn :: first bare [Item] String Bool Int => Int
       first bare (_:rest) w l k =  first bare rest w l (k + 1)
       first bare [] _ _ k =  k
 
-fn :: one reading Reading [Reading] Span (TrieEnd => String) => Out Lead
+fn :: one reading Reading [Reading] Span (TrieEnd => String) => Out Saying Lead
       one reading r [] _ _ =  plain (ByName r)
-      one reading r (x:_) at named =  faults [error at ErrVisibility at "" "two names read these words with as many words: '{named (end r)}' and '{named (end x)}'; write the one meant with parentheses or with the word of its module"] NoLead
+      one reading r (x:_) at named =  says [error at ErrVisibility at "" "two names read these words with as many words: '{named (end r)}' and '{named (end x)}'; write the one meant with parentheses or with the word of its module"] NoLead
 
-fn :: no reading Item [Item] Trie Span (TrieEnd => String) => Out Lead
-      no reading Value _ _ _ _ =  plain ByFirst
-      no reading (Closed _) _ _ _ _ =  plain ByFirst
-      no reading (Bare _ True) _ _ _ _ =  plain ByFirst
-      no reading (Bare w False) later t at named =
-        | unbindable w => faults [error at ErrVisibility at "" (nothing named w "a value")] NoLead
+-- The head where no reading starts: a first part that is a value or a local; a bare word is said, as a name not found. `n`:
+-- the number of the section that reads, `t` the names it reads.
+fn :: no reading Item [Item] Int Trie Span (TrieEnd => String) => Out Saying Lead
+      no reading Value _ _ _ _ _ =  plain ByFirst
+      no reading (Closed _) _ _ _ _ _ =  plain ByFirst
+      no reading (Bare _ True) _ _ _ _ _ =  plain ByFirst
+      no reading (Bare w False) later n t at named =
+        | unbindable w => says [error at ErrVisibility at "" (nothing named w "a value")] NoLead
         | otherwise =>
-          hint = (removed name said ([w] :: (flat (later map (i => maybe list (bare word i)))))) + (out of place (other order (Bare w False) later t named) later t) + (going on w later t) + (spaced name w t)
-          faults [error at ErrVisibility at "" "no name of the scope reads from '{w}' here{hint}"] NoLead
+          opening = "no name of the scope reads from '{w}' here" + (removed name said ([w] :: (flat (later map (i => maybe list (bare word i))))))
+          faults [not found (Unread at n t opening w (word next w later t) (stray word later t) (other order (Bare w False) later t named) (spaced name w t))] NoLead
+
+-- The word written right after the first, when names of the scope begin with the first and none goes on with it.
+fn :: word next String [Item] Trie => Maybe String
+      word next w ((Bare x _):_) t =
+        | (begin a name t [w]) and not (begin a name t [w, x]) => Some x
+        | otherwise => Nothing
+      word next _ _ _ =  Nothing
 
 -- The word an item is, when it may be a word of a name and is no local.
 fn :: bare word Item => Maybe String
       bare word (Bare x False) =  Some x
       bare word _ =  Nothing
 
--- Where the reading fails after the head: at the first word that is no name of the scope and no
--- local. A word of no name at all is said so; a word some name has, with the words of names all in the
--- segment, is a word out of its place, and the names are said (ADR-0031 rule 2: the error names the
--- template).
-fn :: out of place String [Item] Trie => String
-      out of place order later t =  (stray word later t) ->
-        | Some x and not (named anywhere t x) => "; '{x}' is no name of the scope and no local"
-        | Some _ => order
-        | Nothing => order
-
+-- The first word after the head that is no name of the scope and no local, where the reading fails.
 fn :: stray word [Item] Trie => Maybe String
       stray word [] _ =  Nothing
       stray word ((Bare x False):more) t =
@@ -512,24 +522,12 @@ fn :: stray word [Item] Trie => Maybe String
         | otherwise => stray word more t
       stray word (_:more) t =  stray word more t
 
--- Whether some name of the program has the word, at any place of its template.
-fn :: named anywhere Trie String => Bool
-      named anywhere t x =  (word below (tpl_root (trie_templates t)) x) or (word below (tpl_signs (trie_templates t)) x)
-
 -- A word written with `_` whose parts are the words of a name of the scope: a name is written with
 -- spaces between its words.
 fn :: spaced name String Trie => String
       spaced name w t =  (ident words w) ->
         | (a:(b:more)) and (goes along (tpl_root (trie_templates t)) (([a, b] :: more) map (x => Word x))) => "; a name is written with spaces between its words: '" + (str join ([a, b] :: more) " ") + "'"
         | otherwise => ""
-
--- The words that go on from `w` in the names of the scope, when the word after it is none of them.
-fn :: going on String [Item] Trie => String
-      going on w ((Bare x _):_) t =  (words going on t w) ->
-        | [] => ""
-        | ws and not (list contains ws x) => "; after '{w}' a name of the scope goes on with '" + (str join ws "', '") + "', not '{x}'"
-        | otherwise => ""
-      going on _ _ _ =  ""
 
 -- The names whose words are all in the segment from a word, in another order (design 10 §6).
 fn :: other order Item [Item] Trie (TrieEnd => String) => String
@@ -540,20 +538,20 @@ fn :: other order Item [Item] Trie (TrieEnd => String) => String
 fn :: order names [String] => String
       order names [] =  ""
       order names ns =
-        names = str join (texts once ns) "', of '"
-        "; the words of '{names}' are all here: a name is read with its words in the order of its declaration and an operand at each `_`"
+        names = some listed (texts once ns) (x => in quotes x) ", of "
+        "; the words of {names} are all here: a name is read with its words in the order of its declaration and an operand at each `_`"
 
 -- ── Operator callee ───────────────────────────────────────────
 
 -- The symbols declared for an operator that the scope sees, of every tier: the built-in one and
 -- every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none.
-fn :: operator callee Operator Trie Span => Out Callee
+fn :: operator callee Operator Trie Span => Out Saying Callee
       operator callee o t at =  (operator slots o) ->
         | Some slots => callee of placed (operator ends t slots) o at
-        | Nothing => faults [ice "reader" at "the pipe is no call: it is cut before the operators are joined"] (CallAmong [])
+        | Nothing => says [ice "reader" at "the pipe is no call: it is cut before the operators are joined"] (CallAmong [])
 
-fn :: callee of placed [Placed] Operator Span => Out Callee
-      callee of placed [] o at =  faults [ice "reader" at "no row of the scope declares the operator '{op_spelling o}'"] (CallAmong [])
+fn :: callee of placed [Placed] Operator Span => Out Saying Callee
+      callee of placed [] o at =  says [ice "reader" at "no row of the scope declares the operator '{op_spelling o}'"] (CallAmong [])
       callee of placed (p:[]) _ _ =  plain (CallOne (placed_sym p))
       callee of placed ps _ _ =  plain (CallAmong (ps map (p => placed_sym p)))
 
@@ -879,9 +877,9 @@ fn :: keyword bound String Span BindPlace => Diag
         | otherwise => error at ErrSyntax at "" (nothing named w (place words place))
 
 -- The word `mut` binds: said when it names nothing; true when it names a local.
-fn :: mutable checked String Span => Out Bool
+fn :: mutable checked String Span => Out Saying Bool
       mutable checked w at =
-        | unbindable w => faults [keyword bound w at ForLeft] False
+        | unbindable w => says [keyword bound w at ForLeft] False
         | otherwise => plain True
 
 -- The words bound nowhere yet, for a group at a place.
@@ -898,28 +896,28 @@ type Bounds = bounds_pats: [NPat], bounds_by: Binding
 -- patterns are one list held once and grown at its end in place, so n items cost n (FR-COMP-047): a
 -- list put after a new pattern, or kept in the record while it grows, would be copied whole at each
 -- item. Every item is read; the diagnostics in the order of the items.
-fn :: bounds read [A] Binding (A Binding => Out Bound) => Out Bounds
+fn :: bounds read [A] Binding (A Binding => Out Saying Bound) => Out Saying Bounds
       bounds read xs b f =  bounds grown xs f [] b []
 
-fn :: bounds grown [A] (A Binding => Out Bound) [NPat] Binding [Diag] => Out Bounds
+fn :: bounds grown [A] (A Binding => Out Saying Bound) [NPat] Binding [Saying] => Out Saying Bounds
       bounds grown [] _ ps b ds =  faults ds (Bounds ps b)
       bounds grown (x:xs) f ps b ds =  bound joined xs f ps ds (f x b)
 
-fn :: bound joined [A] (A Binding => Out Bound) [NPat] [Diag] (Out Bound) => Out Bounds
-      bound joined xs f ps ds o =  bounds grown xs f (ps :: [bound_pat (value o)]) (bound_by (value o)) (ds :: (diags o))
+fn :: bound joined [A] (A Binding => Out Saying Bound) [NPat] [Saying] (Out Saying Bound) => Out Saying Bounds
+      bound joined xs f ps ds o =  bounds grown xs f (ps :: [bound_pat (value o)]) (bound_by (value o)) (ds :: (sayings o))
 
 
 -- The items of a clause's row that stand in the holes of the template of its own symbol, in order
 -- (10 §6): a word of the template stands as that word, a mark by its spelling, a number of the
 -- name by its digits; a hole, and the hole that takes the rest, take one item each. A word not in
 -- its place, an item more or one missing is said with the template. No other name is looked up.
-fn :: head items [Slot] [SExpr] (KeyMap Int String) Span => Out [SExpr]
+fn :: head items [Slot] [SExpr] (KeyMap Int String) Span => Out Saying [SExpr]
       head items slots es marks at =  head from slots es marks (slots as text slots) at []
 
-fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [SExpr]
+fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out Saying [SExpr]
       head from [] [] _ _ _ acc =  plain (list reverse acc)
-      head from [] (e:_) _ t _ acc =  faults [error at ErrSyntax (sx_at e) "" "the template '{t}' ends before this: a clause writes the words and the parameters of its template, no more"] (list reverse acc)
-      head from (_:_) [] _ t at acc =  faults [error at ErrSyntax at "" "a parameter of the template '{t}' is missing: a clause writes the words and the parameters of its template"] (list reverse acc)
+      head from [] (e:_) _ t _ acc =  says [error at ErrSyntax (sx_at e) "" "the template '{t}' ends before this: a clause writes the words and the parameters of its template, no more"] (list reverse acc)
+      head from (_:_) [] _ t at acc =  says [error at ErrSyntax at "" "a parameter of the template '{t}' is missing: a clause writes the words and the parameters of its template"] (list reverse acc)
       head from (Hole:(Hole:ss)) (e:[]) marks t at acc =
         | binds the sequence e and holes only ss => plain (list reverse ([e] :: acc))
         | otherwise => hole taken (Hole:ss) [e] marks t at acc
@@ -928,8 +926,8 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [S
       head from (Pack:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from ((Word w):ss) (e:es) marks t at acc =  (word of item (named whole e) marks) ->
         | Some x and x == w => head from ss es marks t at acc
-        | Some _ => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
-        | Nothing => faults [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
+        | Some _ => says [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
+        | Nothing => says [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
 
 -- A word alone in parentheses where the parameters of a clause stand, and no word of the template
 -- after them: its one pattern binds them all as one sequence (docs/lang/spec.md, seq binding
@@ -949,7 +947,7 @@ fn :: lone word SExpr => Bool
 
 -- The item of a hole: a mark of `sign marks` against the number after it is that number negative
 -- (`f -1 = 0`, as in an expression: `signed numbers`); any other item stands as written.
-fn :: hole taken [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out [SExpr]
+fn :: hole taken [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out Saying [SExpr]
       hole taken ss ((SExpr sp (SMark k)):es) marks t at acc =  (signed item k sp es marks) ->
         | Some (n:rest) => head from ss rest marks t at ([n] :: acc)
         | Some _ => head from ss es marks t at ([SExpr sp (SMark k)] :: acc)
@@ -989,21 +987,21 @@ fn :: pattern item SExpr => Item
 
 -- A word where a pattern stands: `_` matches anything; any other word binds a new local at
 -- its place, seen from there on. A word this group already bound is said at the second place.
-fn :: word pattern Binding String Span => Out Bound
+fn :: word pattern Binding String Span => Out Saying Bound
       word pattern b w at =
         | w == wildcard word => plain (Bound (NPat at PWild) b)
-        | unbindable w => faults [keyword bound w at (binding_place b)] (Bound (NPat at (PError [])) b)
+        | unbindable w => says [keyword bound w at (binding_place b)] (Bound (NPat at (PError [])) b)
         | otherwise => bound word b w at
 
-fn :: bound word Binding String Span => Out Bound
+fn :: bound word Binding String Span => Out Saying Bound
       bound word b w at =
-        | text map has (binding_here b) w => faults [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at (PError [])) b)
+        | text map has (binding_here b) w => says [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at (PError [])) b)
         | otherwise => plain (Bound (NPat at (PBind (Local (place key at)))) (Binding (bind local (binding_locals b) w (place key at)) (text map put (binding_here b) w (Local (place key at))) (binding_place b)))
 
 -- A literal of S where a pattern stands: the pattern of that value.
-fn :: literal pattern Span SLiteral => Out NPat
+fn :: literal pattern Span SLiteral => Out Saying NPat
       literal pattern at (LInt v) =  plain (NPat at (PLit (LitInt v)))
-      literal pattern at LMinInt =  faults [unsigned least at] (NPat at (PError []))
+      literal pattern at LMinInt =  says [unsigned least at] (NPat at (PError []))
       literal pattern at (LReal s) =  plain (NPat at (PLit (LitReal s)))
       literal pattern at (LRaw s) =  plain (NPat at (PLit (LitRaw s)))
 
@@ -1013,10 +1011,10 @@ fn :: unsigned least Span => Diag
 
 -- A text where a pattern stands: the pattern of that text; a text with code in it matches no one
 -- value.
-fn :: text pattern Span [STextPart] => Out NPat
+fn :: text pattern Span [STextPart] => Out Saying NPat
       text pattern at parts =  (text pieces parts "") ->
         | Some t => plain (NPat at (PLit (LitText t)))
-        | Nothing => faults [error at ErrSyntax at "" "a text with code in it stands where a pattern stands: a pattern matches one text, written with no code"] (NPat at (PError []))
+        | Nothing => says [error at ErrSyntax at "" "a text with code in it stands where a pattern stands: a pattern matches one text, written with no code"] (NPat at (PError []))
 
 fn :: text pieces [STextPart] String => Maybe String
       text pieces [] acc =  Some acc
@@ -1025,8 +1023,8 @@ fn :: text pieces [STextPart] String => Maybe String
 
 -- A form of S that cannot start a pattern, where a pattern stands: said with what it is
 -- (docs/lang/spec.md: never read as `_`).
-fn :: not a pattern Span String Binding => Out Bound
-      not a pattern at what b =  faults [error at ErrSyntax at "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] (Bound (NPat at (PError [])) b)
+fn :: not a pattern Span String Binding => Out Saying Bound
+      not a pattern at what b =  says [error at ErrSyntax at "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] (Bound (NPat at (PError [])) b)
 
 -- The patterns of a list written whole (`[a, b]`), which is no pattern and is said where it is read: each
 -- a head, the empty list last, so that its names are bound as written and nothing after it is said.
@@ -1036,17 +1034,17 @@ fn :: list pattern Span [NPat] => NPat
 
 -- A pattern joined by operators: the operator that joins the head of a list to its rest gives the
 -- pattern of a list that is not empty; any other operator joins no pattern.
-fn :: joint pattern (Joint NPat) => Out NPat
+fn :: joint pattern (Joint NPat) => Out Saying NPat
       joint pattern (One p) =  plain p
       joint pattern (Missing at) =  plain (NPat at (PError []))
       joint pattern (Applied o sp parts) =  operator pattern o sp parts
-      joint pattern (Suffixed _ j) =  joint pattern j then (p => faults [ice "reader" (np_at p) "a suffix is read in the runs of an expression, never of a pattern"] p)
+      joint pattern (Suffixed _ j) =  joint pattern j then (p => says [ice "reader" (np_at p) "a suffix is read in the runs of an expression, never of a pattern"] p)
 
-fn :: operator pattern Operator Span [Joint NPat] => Out NPat
+fn :: operator pattern Operator Span [Joint NPat] => Out Saying NPat
       operator pattern o sp (l:(r:[])) =
         | (op_spelling o) == cons mark => joint pattern l then (a => joint pattern r give (z => NPat (place from (np_at a) to (np_at z)) (PCons a z)))
-        | otherwise => faults [no operator pattern o sp] (NPat sp (PError []))
-      operator pattern o sp _ =  faults [no operator pattern o sp] (NPat sp (PError []))
+        | otherwise => says [no operator pattern o sp] (NPat sp (PError []))
+      operator pattern o sp _ =  says [no operator pattern o sp] (NPat sp (PError []))
 
 fn :: no operator pattern Operator Span => Diag
       no operator pattern o sp =  error at ErrSyntax sp "" "'{op_spelling o}' joins no pattern: a pattern joins only a head to the rest of a list, `head {cons mark} rest`"

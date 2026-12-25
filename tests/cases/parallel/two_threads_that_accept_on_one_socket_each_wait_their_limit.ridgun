@@ -1,0 +1,27 @@
+-- needs-network
+-- needs-threads
+-- @tests TS-VM-003
+-- aspect: result, speed
+-- case: two threads wait on one listening socket for 500 milliseconds and one connection comes: one is given it, and the other says its limit passed and does not wait for ever; the socket gives the next connection after that
+-- source: FR-VM-003, Timeouts; FINDINGS E871
+-- expect-output:
+--   given: 1 limits passed: 1
+--   the next: True
+
+fn :: role Int Int Int => Int
+      role l port 0 =
+        sys sleep ms 100
+        net connect "127.0.0.1" port 1000
+      role l _ _ =  net accept l 500
+
+fn :: main => ()
+      main =
+        l = net listen "127.0.0.1" 0 8
+        port = net local port l
+        got = [0, 1, 2] ||map (k => role l port k)
+        waited = list drop got 1
+        echo "given:" (list len (waited filter (h => h >= 0))) "limits passed:" (list len (waited filter (h => h == (-110))))
+        c = net connect "127.0.0.1" port 1000
+        echo "the next:" ((net accept l 1000) >= 0)
+        sys close c -> ()
+        sys close l -> ()

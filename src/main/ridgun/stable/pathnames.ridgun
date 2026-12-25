@@ -1,0 +1,30 @@
+-- ============================================================
+-- src/main/ridgun/stable/pathnames.ridgun
+-- What a path says by its writing. Nothing here asks the system.
+-- @implements FR-COMP-006
+-- @implements FR-TOOL-002
+-- ============================================================
+
+module :: pathnames
+
+-- The place of the last mark that parts the folders of a path, `/` or `\`, before the place `to`; none for a name alone.
+fn :: last mark String Int => Maybe Int
+      last mark _ 0 =  Nothing
+      last mark path to =
+        | (str char at path (to - 1)) == 47 or (str char at path (to - 1)) == 92 => Some (to - 1)
+        | otherwise => last mark path (to - 1)
+
+-- What a path names after its last mark: the whole path when it has none, and no name when it ends in one.
+fn :: base name String => String
+      base name path =  (last mark path (str len path)) ->
+        | Some at => str slice path (at + 1) (str len path)
+        | Nothing => path
+
+-- The folder a path is in: the root, written as its mark, for a name in the root; none for a path that names no
+-- folder, a name alone or the root itself. A folder given is always a shorter path.
+fn :: parent folder String => Maybe String
+      parent folder path =  (last mark path (str len path)) ->
+        | Some at and at > 0 => Some (str slice path 0 at)
+        | Some _ and str len path > 1 => Some (str slice path 0 1)
+        | Some _ => Nothing
+        | Nothing => Nothing

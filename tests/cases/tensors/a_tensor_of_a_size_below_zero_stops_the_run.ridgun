@@ -1,0 +1,25 @@
+-- @tests TS-COMP-010
+-- aspect: errors, result
+-- case: the sizes of a tensor are known when it is made: of 3 and of 0 elements it is made, of 0 it has none, and of -5 the run stops and says the size; it does not go on with a tensor of none, whose maker counted wrong
+-- source: FR-COMP-047 (right, or refuse); ASSUMPTIONS A226
+-- expect-output:
+--   3
+--   0
+--   runtime error: a tensor of -5 elements along an axis: a size is 0 or more
+-- expect-exit: 1
+
+fn :: made Int => Int
+      made n =
+        t = Tensor[I64 * n] with 7
+        list len (tensor to list t)
+
+fn :: rows Int => Int
+      rows n =
+        t = Tensor[I64 * 2 * n] with 7
+        list len (tensor to list t)
+
+fn :: main => ()
+      main =
+        echo (made 3)
+        echo (made 0)
+        echo (rows (2 - 7))

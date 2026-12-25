@@ -26,11 +26,13 @@ import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
+import front.meaning.results
 
 -- What every function of the stage reads: the rows, the trie and the scope of the section, the
 -- locals, the table of marks, what 3d reads a written type with (its sight of the section, the
--- variables of the signature of the function), the rows a text with code is built of.
-type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars, env_forms: FormSyms
+-- variables of the signature of the function), the rows a text with code is built of, and the trie of every module of the
+-- program, which is asked where no name of the scope reads (`program trie`, made once), and the number of the section.
+type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars, env_forms: FormSyms, env_program: Trie, env_section: Int
 
 -- The rows a form of the grammar is built of (common/builtins, `FormRow`): the text of a value and
 -- the join, of a text with code; the agent and the sink, of the agent form.
@@ -77,7 +79,7 @@ fn :: sequence bound Bounds Int => Bounds
         | otherwise => b
 
 fn :: env with locals Env Locals => Env
-      env with locals env ls =  Env (env_rows env) (env_trie env) (env_scope env) ls (env_marks env) (env_sight env) (env_vars env) (env_forms env)
+      env with locals env ls =  env with env_locals = ls
 
 -- The pieces of a pattern of row read so far, the last first, and the words bound by them.
 type Joins = joins_list: [Joined NPat], joins_by: Binding
@@ -113,10 +115,10 @@ fn :: part span Part => Span
 
 -- The part at a place of a segment; one the reading gives is always there, so its absence is an
 -- internal error at the segment.
-fn :: part at (KeyMap Int Part) Int Span => Out Part
+fn :: part at (KeyMap Int Part) Int Span => Out Saying Part
       part at ps i at =  (key map find ps i) ->
         | Some q => plain q
-        | Nothing => faults [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
+        | Nothing => says [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
 
 -- The place of the first n parts: from the start of the first to the end of the last.
 fn :: parts span Part [Part] Int => Span
@@ -151,15 +153,15 @@ fn :: spans from Span [NExpr] => Span
 
 -- A template as the diagnostics write it.
 fn :: end named TrieEnd Trie Env => String
-      end named e t env =  str join ((seen ends t e) map (p => sym template (env_rows env) (placed_sym p))) " / "
+      end named e t env =  some listed (seen ends t e) (p => sym template (env_rows env) (placed_sym p)) " / "
 
 fn :: sym template Rows Sym => String
       sym template r s =  slots as text (words of sym r s)
 
 -- A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus
 -- makes it the smallest (`signed numbers`).
-fn :: literal Span SLiteral => Out NExpr
+fn :: literal Span SLiteral => Out Saying NExpr
       literal at (LInt v) =  plain (NExpr at 0 (NLit (LitInt v)))
-      literal at LMinInt =  faults [unsigned least at] (NExpr at 0 NError)
+      literal at LMinInt =  says [unsigned least at] (NExpr at 0 NError)
       literal at (LReal s) =  plain (NExpr at 0 (NLit (LitReal s)))
       literal at (LRaw s) =  plain (NExpr at 0 (NLit (LitRaw s)))

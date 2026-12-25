@@ -229,7 +229,7 @@ fn :: wide among Catalog [Type] [Row] => [(Row, [Row])]
         | [] => []
 
 fn :: needless said Naming MatchKind (Row, [Row]) => Diag
-      needless said nm kind (w, others) =  error at ErrType (row_at w) (naming_fn nm) "'{pats text nm kind w}' takes every value, so what `or` joins to it is never needed: remove {str join (others map (o => "'" + (pats text nm kind o) + "'")) ", "}, or write it as an alternative of its own before (FR-COMP-038)"
+      needless said nm kind (w, others) =  error at ErrType (row_at w) (naming_fn nm) "'{pats text nm kind w}' takes every value, so what `or` joins to it is never needed: remove {some listed others (o => in quotes (pats text nm kind o)) ", "}, or write it as an alternative of its own before (FR-COMP-038)"
 
 -- ── An arm no value reaches ──
 -- The arms in their order, each checked against the rows before it with no condition, held by head

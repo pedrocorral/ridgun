@@ -1,0 +1,43 @@
+-- @tests TS-COMP-005
+-- aspect: errors, neighbours
+-- case: one error of each kind in one file, each in a function of its own: of a type; a name not found whose text asks the names of the program, by a word no name has and by the words another goes on with; one whose text the place knows, a word alone and words out of their order; one of a word that reads a local only if another holds a tensor; and a name bound twice. They are said in the order of their places, whichever stage found them and whenever the text was written
+-- source: design 02, Diagnostics; FINDINGS E850
+-- expect-build-error: type error at main.ridgun:17:
+-- expect-build-error: visibility error at main.ridgun:20:18: no name of the scope reads from 'pick' here; 'zz' is no name of the scope and no local; after 'pick' a name of the scope goes on with 'lone', not 'zz'
+-- expect-build-error: visibility error at main.ridgun:23:22: no name of the scope reads from 'gone' here
+-- expect-build-error: syntax error at main.ridgun:28:9: 'x' is bound already
+-- expect-build-error: visibility error at main.ridgun:34:9: no name of the scope reads from 'b' here
+-- expect-build-error: visibility error at main.ridgun:37:18: no name of the scope reads from 'lone' here; the words of 'pick lone _' are all here
+-- expect-build-error: visibility error at main.ridgun:40:20: no name of the scope reads from 'pick' here; after 'pick' a name of the scope goes on with 'lone', not 'k'
+
+fn :: pick lone Int => Int
+      pick lone k =  k
+
+fn :: typed Int => Int
+      typed k =  str len k
+
+fn :: asked Int => Int
+      asked k =  pick zz k
+
+fn :: alone Int => Int
+      alone k =  k + gone
+
+fn :: twice Int => Int
+      twice k =
+        x = k
+        x = k + 1
+        x
+
+fn :: lettered Int => Int
+      lettered k =
+        b_ij = k + 1
+        b + b_ij
+
+fn :: moved Int => Int
+      moved k =  lone pick k
+
+fn :: next to Int => Int
+      next to k =  pick k
+
+fn :: main => ()
+      main =  echo (typed 1) (asked 1) (alone 1) (twice 1) (lettered 1) (moved 1) (next to 1)

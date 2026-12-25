@@ -26,11 +26,12 @@ import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
 import front.meaning.targets
+import front.meaning.results
 
-fn :: ended guards [NArm] NExpr => Out NExpr
+fn :: ended guards [NArm] NExpr => Out Saying NExpr
       ended guards arms e =
         | list any arms (a => (narm_cond a) == Nothing) => plain e
-        | otherwise => faults [guards unended (nx_at e)] e
+        | otherwise => says [guards unended (nx_at e)] e
 
 fn :: guards unended Span => Diag
       guards unended at =  error at ErrSyntax at "" "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
@@ -69,10 +70,10 @@ fn :: wild option Span => Diag
 
 -- A parameter read: one kept stays with what its reading says; any other is the one fault said, its
 -- names bound as written so that the body says nothing more about them. `at`: the lambda.
-fn :: parameter checked Span SExpr (Out Bound) => Out Bound
+fn :: parameter checked Span SExpr (Out Saying Bound) => Out Saying Bound
       parameter checked at p r =
         | kept parameter p (bound_pat (value r)) => r
-        | otherwise => faults [parameter fault at p (bound_pat (value r))] (value r)
+        | otherwise => says [parameter fault at p (bound_pat (value r))] (value r)
 
 -- Names, `_` and tuples of them are kept, and a word whose reading refused it (a keyword): what the
 -- reading said is the fault.

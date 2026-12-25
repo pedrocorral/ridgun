@@ -66,7 +66,7 @@ type RowsAsked = ra_unread: (Sym => Bool), ra_string: Type, ra_scalar: (Sym => M
 -- ── T written from the answer (11 §6, `written node`) ──
 -- The function of T with what solving said and what the verifier finds: each node of N with its type,
 -- the symbol chosen with its instantiation, and around it the conversions the answer has for it.
-fn :: t written Solve RowsAsked (KeyMap Int Algebra) NFn Bool => Out TFn
+fn :: t written Solve RowsAsked (KeyMap Int Algebra) NFn Bool => Out Diag TFn
       t written s sc al f broken =
         body = written node s sc al (nfn_body f)
         lts = (int range 0 (nfn_locals f) []) fold (acc l => key map put acc l (resolved s (local type (Local l)))) MapEmpty

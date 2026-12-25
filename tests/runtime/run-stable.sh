@@ -409,6 +409,76 @@ printf 'fn :: one => Int\n      one   =   1\n' > fmtgood.ridgun
 timeout 120 stable format fmtdot.ridgun fmtgood.ridgun fmtleft.ridgun > fmtbad.txt 2>&1; rc=$?
 if [ "$rc" -eq 1 ] && cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtleft.ridgun fmtleft.want && [ "$(cat fmtgood.ridgun)" = "$(printf 'fn :: one => Int\n      one =  1')" ] && [ "$(grep -c 'it does not read' fmtbad.txt)" -eq 2 ]; then ok "stable format leaves a file that does not read as it is, says why, formats the others, and ends with status 1"; else bad "stable format on files that do not read: status $rc: $(head -c 400 fmtbad.txt)"; fi
 
+# errors: a line of a file `stable` reads that is not of its form is refused where it is, with the file, the line and
+# what it lacks (law 5): the lock of omni, the links of the developer. No package is read from half a line.
+mkdir "$tmp/lines" "$tmp/lines/home" "$tmp/lines/home/.stable"; cd "$tmp/lines" || exit 1
+echo "-- a library" > gadget.ridgunlib
+printf 'fn :: project name => String\n      project name =  "lines"\n\nfn :: dependencies => [String]\n      dependencies =  ["gadget"]\n' > build.ridgun
+good='"gadget|p|gadget|1.0.0|d|gadget.ridgunlib"'
+says() { # WORDS WHAT: `stable deps` fails and its text holds the words
+  HOME=$tmp/lines/home timeout 60 stable deps > said.txt 2>&1; rc=$?; plain < said.txt > said2.txt
+  if [ "$rc" -ne 0 ] && grep -qF "$1" said2.txt; then ok "$2"; else bad "$2: status $rc, $(head -c 400 said2.txt)"; fi; }
+lock() { printf 'fn :: locked packages => [String]\n      locked packages =  [%s]\n' "$1" > omni.lock; }
+lock '"other|p|other"'; says "omni.lock: the line 'other|p|other' has 3 fields, not 6" "a line of omni.lock cut short is refused with its fields counted"
+lock "$good, \"other|p|other|1.0.0|d|o|more\""; says "'other|p|other|1.0.0|d|o|more' has 7 fields, not 6" "a line of omni.lock too long is refused, also beside the one of the package asked"
+lock '"gadget|p|gadget||d|gadget.ridgunlib"'; says "has an empty name, version or artifact" "a line of omni.lock with an empty version is refused"
+lock '"gadget|||1.0.0||gadget.ridgunlib"'
+if HOME=$tmp/lines/home timeout 60 stable deps > said.txt 2>&1 && grep -q "gadget -> " said.txt; then ok "a line of omni.lock with no product, library and digest is read"; else bad "a line of omni.lock with no product, library and digest was not read"; cat said.txt; fi
+lock "$good"; printf 'gadget /somewhere\n' > home/.stable/dev-links
+says "dev-links: the line 'gadget /somewhere' has 1 fields, not 2" "a developer link with no mark is refused and not passed over"
+HOME=$tmp/lines/home timeout 60 stable dev unlink gadget > said.txt 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && [ "$(cat home/.stable/dev-links)" = "gadget /somewhere" ]; then ok "a file of links that does not read is not written over"; else bad "a file of links that does not read was written over (status $rc)"; fi
+rm -f home/.stable/dev-links
+# result, errors: the kinds of a project (FR-COMP-006 point 2): `both` builds the library and the programs; with no kind
+# written, sources with a library and no program are a library; another word is refused and builds nothing.
+mkdir -p "$tmp/kinds/src/main/ridgun/lib" "$tmp/kinds/src/main/ridgun/kinds"; cd "$tmp/kinds" || exit 1
+printf 'module :: kinds\n\nfn :: twice Int => Int\n      twice n =  n * 2\n' > src/main/ridgun/lib/kinds.ridgun
+printf 'fn :: main => ()\n      main =  echo "a program"\n' > src/main/ridgun/kinds/main.ridgun
+kind() { printf 'fn :: project name => String\n      project name =  "kinds"\n' > build.ridgun; [ -z "$1" ] || printf '\nfn :: project kind => String\n      project kind =  "%s"\n' "$1" >> build.ridgun; rm -rf target; timeout 200 stable build > built.txt 2>&1; rc=$?; made=$(cd target 2>/dev/null && ls | grep -v stamp | tr '\n' ' '); }
+kind both; if [ "$rc" -eq 0 ] && [ "$made" = "kinds kinds.ridgunlib " ]; then ok "a project of both kinds builds its library and its program"; else bad "a project of both kinds: status $rc, made '$made'"; cat built.txt; fi
+kind app; if [ "$rc" -eq 0 ] && [ "$made" = "kinds " ]; then ok "a project of kind app builds its program"; else bad "a project of kind app: status $rc, made '$made'"; cat built.txt; fi
+kind librry; if [ "$rc" -ne 0 ] && [ -z "$made" ] && grep -q "project kind" built.txt; then ok "a kind no project has is refused"; else bad "a kind no project has: status $rc, made '$made'"; cat built.txt; fi
+kind ""; if [ "$rc" -eq 0 ] && [ "$made" = "kinds " ]; then ok "a project that names no kind and has a program builds it"; else bad "a project that names no kind: status $rc, made '$made'"; cat built.txt; fi
+rm -rf src/main/ridgun/kinds
+kind ""; if [ "$rc" -eq 0 ] && [ "$made" = "kinds.ridgunlib " ]; then ok "a project that names no kind and has only a library builds it"; else bad "a project of a library that names no kind: status $rc, made '$made'"; cat built.txt; fi
+
+# result, neighbours: what a path says by its writing (stable/pathnames), asked of the module `stable` is built from: the
+# name and the folder of a name alone, of a path with `\`, of one that ends in a mark, of one in the root and of the root.
+mkdir "$tmp/written"; cd "$tmp/written" || exit 1
+cp "$repo/src/main/ridgun/stable/pathnames.ridgun" .
+cat > main.ridgun <<'RIDGUN_WRITTEN'
+import pathnames
+
+fn :: said String => ()
+      said path =  (parent folder path) ->
+        | Some dir => echo "{path}: name '{base name path}', in '{dir}'"
+        | Nothing => echo "{path}: name '{base name path}', in no folder"
+
+fn :: main => ()
+      main =
+        said "gadget"
+        said "one/two/gadget"
+        said "one\\two\\gadget"
+        said "one/two\\gadget"
+        said "one/two/"
+        said "one\\"
+        said "/gadget"
+        said "/"
+        said ""
+RIDGUN_WRITTEN
+cat > want.txt <<'RIDGUN_WANT'
+gadget: name 'gadget', in no folder
+one/two/gadget: name 'gadget', in 'one/two'
+one\two\gadget: name 'gadget', in 'one\two'
+one/two\gadget: name 'gadget', in 'one/two'
+one/two/: name '', in 'one/two'
+one\: name '', in 'one'
+/gadget: name 'gadget', in '/'
+/: name '', in no folder
+: name '', in no folder
+RIDGUN_WANT
+if timeout 120 ridgunc build main.ridgun -o written --quiet > built.txt 2>&1 && timeout 10 ./written > got.txt 2>&1 && cmp -s got.txt want.txt; then ok "the name and the folder of a path are what its writing says, with either mark and with none"; else bad "the name and the folder of a path"; head -c 400 built.txt; diff want.txt got.txt; fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"
 exit "$failed"

@@ -28,6 +28,7 @@ import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
 import front.meaning.reading
+import front.meaning.results
 
 fn :: unread binding Span => Diag
       unread binding at =  error at ErrSyntax at "" "the last line of a block gives its value: this line binds a name that no line after it reads"
@@ -50,10 +51,10 @@ fn :: letter codes String => [Int]
         | Some k => [k]
         | Nothing => []
 
-fn :: named tensor NPat Bound => Out Bound
+fn :: named tensor NPat Bound => Out Saying Bound
       named tensor p (Bound (NPat _ (PBind l)) b) =  plain (Bound (NPat (np_at p) (PAs l p)) b)
       named tensor p (Bound (NPat _ PWild) b) =  plain (Bound p b)
-      named tensor p (Bound q b) =  faults [error at ErrSyntax (np_at q) "" "a shape pattern is followed by the name of its tensor or `_`"] (Bound p b)
+      named tensor p (Bound q b) =  says [error at ErrSyntax (np_at q) "" "a shape pattern is followed by the name of its tensor or `_`"] (Bound p b)
 
 fn :: mutable written SExpr => Diag
       mutable written e =  error at ErrSyntax (sx_at e) "" "'{sub spelling e} = ...' writes the elements of the tensor '{sub tensor word e}': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)"
@@ -140,25 +141,25 @@ fn :: letter alone SExpr => Maybe Int
         | Nothing => Nothing
 
 -- An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said.
-fn :: given axis Span NAxis => Out NAxis
+fn :: given axis Span NAxis => Out Saying NAxis
       given axis w (AxisKept _ g) =  plain (AxisKept (ArgumentAt w) g)
       given axis w (AxisNamed _ e) =  given axis w (AxisAt e)
-      given axis w (AxisAt e) =  faults [error at ErrSyntax w "" "`arg` stands before a range or the whole dimension, which the function of a map takes: `m_(, arg) map f` (FR-COMP-010 point 3)"] (AxisAt e)
+      given axis w (AxisAt e) =  says [error at ErrSyntax w "" "`arg` stands before a range or the whole dimension, which the function of a map takes: `m_(, arg) map f` (FR-COMP-010 point 3)"] (AxisAt e)
 
 -- The left side of `i=a..b`: one letter of an axis alone; any other is said at it.
-fn :: bound letter SExpr => Out (Maybe Int)
+fn :: bound letter SExpr => Out Saying (Maybe Int)
       bound letter l =  (letter of word (lone spelled l)) ->
         | Some k => plain (Some k)
-        | Nothing => faults [error at ErrSyntax (sx_at l) "" "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b, k)`, `a_(i, j=j)` (FR-COMP-010 point 2)"] Nothing
+        | Nothing => says [error at ErrSyntax (sx_at l) "" "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b, k)`, `a_(i, j=j)` (FR-COMP-010 point 2)"] Nothing
 
 fn :: letter of word (Maybe String) => Maybe Int
       letter of word (Some w) =  letter number w
       letter of word Nothing =  Nothing
 
-fn :: letter axis String Span => Out NAxis
+fn :: letter axis String Span => Out Saying NAxis
       letter axis l at =  (letter number l) ->
         | Some k => plain (AxisKept (RunsAs k) Nothing)
-        | Nothing => faults [ice "reader" at "a letter of a subscript that is no letter of an axis"] (AxisKept GoesAlong Nothing)
+        | Nothing => says [ice "reader" at "a letter of a subscript that is no letter of an axis"] (AxisKept GoesAlong Nothing)
 
 -- The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra
 -- se puede usar"); two places with one letter are one axis. Any other word names none.

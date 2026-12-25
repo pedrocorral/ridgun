@@ -1,0 +1,48 @@
+-- @tests TS-VM-001
+-- aspect: speed, result
+-- case: the names of a folder come in the order of their bytes, a capital before a small letter and `10` before `9`; and a folder of four times the files is listed in at most eight times the time (sorted by the merge a sort by keys has, not one name at a time among those before it, which took sixteen times)
+-- source: FR-VM-001; FR-COMP-047 point 9; FINDINGS E857
+-- expect-output:
+--   [10, 9, B, a, b]
+--   2000 8000
+--   the time: ok
+
+fn :: made String Int => ()
+      made _ 0 =  ()
+      made d n =
+        write file "{d}/{(n * 7919) % 100003}" ""
+        made d (n - 1)
+
+fn :: least String Int Int => Int
+      least _ 0 best =  best
+      least d n best =
+        began = sys time ns
+        count = list len (list dir d)
+        took = (sys time ns) - began
+        | count == 0 => 0
+        | took < best => least d (n - 1) took
+        | otherwise => least d (n - 1) best
+
+fn :: verdict Int Int => String
+      verdict few many =
+        echo "measure: listing: {many} ns, a quarter of the files {few} ns, bound {8 * few} ns"
+        | many <= 8 * few => "ok"
+        | otherwise => "{many} ns for four times the files of {few} ns"
+
+fn :: main => ()
+      main =
+        sys mkdir "names" 493 -> ()
+        write file "names/b" ""
+        write file "names/a" ""
+        write file "names/B" ""
+        write file "names/10" ""
+        write file "names/9" ""
+        echo (list dir "names")
+        sys mkdir "few" 493 -> ()
+        sys mkdir "many" 493 -> ()
+        made "few" 2000
+        made "many" 8000
+        echo (list len (list dir "few")) (list len (list dir "many"))
+        few = least "few" 5 1000000000000
+        many = least "many" 5 1000000000000
+        echo "the time: {verdict few many}"

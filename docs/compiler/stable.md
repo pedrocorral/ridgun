@@ -95,9 +95,9 @@ The prompt of `stable` (FR-TOOL-006): a line read, its command run, and the next
 | `lines read` | 38 | The lines entered so far, the newest first, go from one line to the next. |
 | `line run` | 45 | The project is read again before each command, as the one before may have made or changed it. |
 
-## `stable/building.ridgun` (227 lines)
+## `stable/building.ridgun` (235 lines)
 
-What a project builds: its programs and its library, for this machine or for another; a program run, built again only when a source changed; the programs installed; what a build left taken away. ── What there is to build ── A program: its name and the file its `main` is in. The programs of a project: one for each folder of its sources with a `main`; with none, the main entry.
+What a project builds: its programs and its library, for this machine or for another; a program run, built again only when a source changed; the programs installed; what a build left taken away.
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -119,21 +119,22 @@ What a project builds: its programs and its library, for this machine or for ano
 | `build asked` | 109 | What the words after `build` ask. |
 | `first word` | 121 | The first of some words, if any. |
 | `build` | 125 | What was asked, done: its status. |
-| `mark of` | 140 | The file of the mark of a program. |
-| `digest` | 143 | The number of some bytes: SipHash-1-3 with a key of `stable`. |
-| `source mark` | 146 | The mark of the sources there are now, with that of the compiler. |
-| `compiler mark` | 151 | The number of the bytes of the compiler; its name when it is one of the `PATH`. |
-| `files marked` | 158 | The files a build reads below a path. `.stable/deps` is read on purpose: tests and scripts write the libraries there without `stable deps`, also twice in one second. |
-| `mark sources` | 164 | The mark written beside a program built for this machine. |
-| `is current` | 170 | Whether a program is there and was built of the sources there are now. |
-| `run program` | 176 | The first word names a program, when there is one of that name; without it, the main entry is run with every word. |
-| `run built` | 181 | A program run, built before when its sources changed. |
-| `install` | 192 | Every program of the output folder goes to `bin/`, and to `~/.local/bin` unless a link has its name there. |
-| `is program` | 202 | Whether a file may be run by its owner. |
-| `install file` | 205 | A program put in `bin/`, and in the folder of programs of the user unless a link has its name there. |
-| `file put in place` | 212 | The old file goes first: a program that runs cannot be written over. |
-| `clean` | 219 | Takes away what a build leaves in the output folder. |
-| `is left by build` | 225 | Whether the name of a file is one of those a build leaves. |
+| `build kinds` | 136 | What a project builds when nothing is named: its programs, its library, or the library and then the programs. |
+| `mark of` | 148 | The file of the mark of a program. |
+| `digest` | 151 | The number of some bytes: SipHash-1-3 with a key of `stable`. |
+| `source mark` | 154 | The mark of the sources there are now, with that of the compiler. |
+| `compiler mark` | 159 | The number of the bytes of the compiler; its name when it is one of the `PATH`. |
+| `files marked` | 166 | The files a build reads below a path. `.stable/deps` is read on purpose: tests and scripts write the libraries there without `stable deps`, also twice in one second. |
+| `mark sources` | 172 | The mark written beside a program built for this machine. |
+| `is current` | 178 | Whether a program is there and was built of the sources there are now. |
+| `run program` | 184 | The first word names a program, when there is one of that name; without it, the main entry is run with every word. |
+| `run built` | 189 | A program run, built before when its sources changed. |
+| `install` | 200 | Every program of the output folder goes to `bin/`, and to `~/.local/bin` unless a link has its name there. |
+| `is program` | 210 | Whether a file may be run by its owner. |
+| `install file` | 213 | A program put in `bin/`, and in the folder of programs of the user unless a link has its name there. |
+| `file put in place` | 220 | The old file goes first: a program that runs cannot be written over. |
+| `clean` | 227 | Takes away what a build leaves in the output folder. |
+| `is left by build` | 233 | Whether the name of a file is one of those a build leaves. |
 
 ## `stable/checking.ridgun` (85 lines)
 
@@ -149,51 +150,52 @@ The sources of a project checked, and written in the layout of the language; the
 | `format said` | 59 | What the compiler did to a file, said, from its word and its path. |
 | `show project` | 72 | The page of `stable info`. |
 
-## `stable/testing.ridgun` (91 lines)
+## `stable/testing.ridgun` (92 lines)
 
-The tests of a project: each file of the test folder whose name says so, built and run, in any folder below it. The files whose name says they are a test, below a folder. ── The operations of the processor (FR-COMP-034 point 7, ADR-0017 point 7) ── An `arch ::` function with a variant runs other code on a processor that has the instruction. So the tests of a project that has one run twice: as they are, and with RIDGUN_CPU=2, which takes the portable definitions. And an operation with a variant that no test calls stops `stable test`. With none in the project, no test is asked. The operations of some lines that are not among those called, each by its words.
-
-| Function or type | Line | What it does |
-|---|---|---|
-| `test files` | 19 | The files whose name says they are a test, below a folder. |
-| `is test name` | 22 | Whether the name of a file says that it is a test. |
-| `untested` | 31 | The operations of some lines that are not among those called, each by its words. |
-| `say untested` | 37 | The message for an operation that no test calls. |
-| `test project` | 42 | The suites run, once every operation with a variant has a test. |
-| `run suites` | 52 | Every suite run, and how many passed. |
-| `say twice` | 62 | The message for a project whose suites run twice. |
-| `run suite` | 67 | A test built where the project builds, run, and taken away: whether it passed. |
-| `say passed` | 80 | The result of a suite, in a line. |
-| `agrees` | 85 | The run with the portable definitions. `sys exec` adds the variable to what the program sees, with no shell. |
-
-## `stable/newproject.ridgun` (104 lines)
-
-A new project: the files it starts with, as data. A file of a new project: its path, and its lines. `@` stands for the name of the project in both. ── What a project starts with ── The folders a project starts with, those of its files aside. Files every repository of a project has, unless the folder has its own. GitHub does not know Ridgun and labels a
+The tests of a project: each file of the test folder whose name says so, built and run, in any folder below it.
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `FirstFile` | 18 | A file of a new project: its path, and its lines. `@` stands for the name of the project in both. |
-| `first files` | 22 | The files a new project starts with, by what it builds. |
-| `first folders` | 27 | The folders a project starts with, those of its files aside. |
-| `repository files` | 32 | Files every repository of a project has, unless the folder has its own. GitHub does not know Ridgun and labels a repository with whatever other language it finds: no label is better than a wrong one. |
-| `value lines` | 36 | A value of a build file, as three lines. |
-| `build lines` | 39 | The build file of a new project. |
-| `program lines` | 45 | The source of a new program. |
-| `library lines` | 48 | The source of a new library. |
-| `greeting lines` | 51 | The function both write first. |
-| `program test lines` | 54 | The test of a new program. |
-| `library test lines` | 57 | The test of a new library. |
-| `assertion lines` | 60 | The two lines a test asks a value with. |
-| `write first` | 70 | A file of a new project written, unless it is there. |
-| `start project` | 73 | The folders and the files of a new project made in a folder. |
-| `said builds` | 80 | What the project builds, as the message says it. |
-| `builds asked` | 85 | What the words of `new` and `init` ask to build. |
-| `new project` | 91 | `stable new [--lib] <name>`: a project in a folder of its name. |
-| `started in place` | 98 | `stable init [--lib]`: a project in the folder `stable` runs in, named as the folder. |
+| `test files` | 20 | The files whose name says they are a test, below a folder. |
+| `is test name` | 23 | Whether the name of a file says that it is a test. |
+| `untested` | 32 | The operations of some lines that are not among those called, each by its words. |
+| `say untested` | 38 | The message for an operation that no test calls. |
+| `test project` | 43 | The suites run, once every operation with a variant has a test. |
+| `run suites` | 53 | Every suite run, and how many passed. |
+| `say twice` | 63 | The message for a project whose suites run twice. |
+| `run suite` | 68 | A test built where the project builds, run, and taken away: whether it passed. |
+| `say passed` | 81 | The result of a suite, in a line. |
+| `agrees` | 86 | The run with the portable definitions. `sys exec` adds the variable to what the program sees, with no shell. |
 
-## `stable/dependencies.ridgun` (258 lines)
+## `stable/newproject.ridgun` (109 lines)
 
-The packages of a project (ADR-0003): `build.ridgun` lists their names, `omni` installs them and records each in `omni.lock`, and `stable` copies what `omni` installed under `.stable/deps`, where the compiler reads it. `stable` never downloads. A developer may read a package from a checkout of its own (ADR-0005). ── What a project asks for ── A package asked for as it is written, `name` or `name@version`; no version is any.
+A new project: the files it starts with, as data.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `FirstFile` | 19 | A file of a new project: its path, and its lines. `@` stands for the name of the project in both. |
+| `NewKind` | 22 | What a new project is made for: a program, or a library. |
+| `first files` | 26 | The files a new project starts with, by what it builds. |
+| `first folders` | 31 | The folders a project starts with, those of its files aside. |
+| `repository files` | 36 | Files every repository of a project has, unless the folder has its own. GitHub does not know Ridgun and labels a repository with whatever other language it finds: no label is better than a wrong one. |
+| `value lines` | 40 | A value of a build file, as three lines. |
+| `build lines` | 43 | The build file of a new project. |
+| `program lines` | 49 | The source of a new program. |
+| `library lines` | 52 | The source of a new library. |
+| `greeting lines` | 55 | The function both write first. |
+| `program test lines` | 58 | The test of a new program. |
+| `library test lines` | 61 | The test of a new library. |
+| `assertion lines` | 64 | The two lines a test asks a value with. |
+| `write first` | 74 | A file of a new project written, unless it is there. |
+| `start project` | 77 | The folders and the files of a new project made in a folder. |
+| `said kind` | 85 | What a message calls the new project. |
+| `kind asked` | 90 | What the words of `new` and `init` ask to build. |
+| `new project` | 96 | `stable new [--lib] <name>`: a project in a folder of its name. |
+| `started in place` | 103 | `stable init [--lib]`: a project in the folder `stable` runs in, named as the folder. |
+
+## `stable/dependencies.ridgun` (286 lines)
+
+The packages of a project (ADR-0003): `build.ridgun` lists their names, `omni` installs them and records each in `omni.lock`, and `stable` copies what `omni` installed under `.stable/deps`, where the compiler reads it. `stable` never downloads. A developer may read a package from a checkout of its own (ADR-0005).
 
 | Function or type | Line | What it does |
 |---|---|---|
@@ -201,110 +203,117 @@ The packages of a project (ADR-0003): `build.ridgun` lists their names, `omni` i
 | `wanted` | 26 | A package asked in the build file: its name, and its version after `@`. |
 | `declared packages` | 31 | The packages the build file lists. |
 | `Locked` | 37 | A package of `omni.lock`: its name, its version, and the library file or the folder it was installed in. |
-| `locked packages` | 40 | A line of the lock is `name\|product\|library\|version\|digest\|artifact`. |
+| `locked packages` | 40 | A line of the lock is `name\|product\|library\|version\|digest\|artifact`; one that is not is a lock cut or broken. |
 | `locked read` | 43 | A package of `omni.lock` read from its fields. |
-| `synchronize packages` | 47 | Every package a project names is made ready, in its order, up to the first that cannot be. |
-| `say when none` | 55 | The message for a project with no packages. |
-| `each ready` | 59 | The packages made ready one after the other, up to the first that fails. |
-| `package ready` | 65 | A package made ready from its link, or from what `omni` installed. |
-| `is path or address` | 75 | Whether a name is a path or an address, which are not allowed. |
-| `not installed` | 78 | The message for a package `omni` did not install. |
-| `locked ready` | 81 | A package `omni` installed made ready, when its version is the one asked. |
-| `library ready` | 88 | A package put in `.stable/deps`: a bundle is only looked for, a folder is copied. |
-| `folder ready` | 97 | A package that is a folder: copied under `.stable/deps`, with its bundles beside it. Nothing goes to the sources of the project (FR-TOOL-002 AC7). |
-| `bundles in` | 111 | The library files of a folder. |
-| `copy bundles` | 116 | The bundles of the first folder that has any: the one of the package always, another unless a package of its name is there as a folder. A `.rglib` beside a `.ridgunlib` of its name is a build from before 1.0.10, and is not copied. |
-| `is newest` | 121 | Whether a bundle is the newest of its name beside it. |
-| `bundle name` | 125 | The name of a bundle without its ending. |
-| `add package` | 131 | The build file takes the name once the package is ready, so an addition that fails leaves it as it was. |
-| `package added` | 139 | A package put in the list of the build file. |
-| `write packages` | 146 | Only the bytes of the list change, where the compiler read it (FR-TOOL-007 point 4); a file without the list gets its declaration at the end. |
-| `packages declaration` | 158 | The declaration of a list of packages, for a build file that has none. |
-| `DevLink` | 166 | A link of a developer: the package and the folder it is built from. |
-| `home folder` | 168 | The home folder of the user. |
-| `file of links` | 171 | Where the links are kept, outside every project. |
-| `dev links` | 174 | The links there are. |
-| `link read` | 179 | A link read from its line. |
-| `write links` | 182 | The links written. |
-| `link named` | 187 | The link of a package, if it has one. |
-| `linked ready` | 192 | A linked package copied from its folder, with a warning. |
-| `wrong in link` | 200 | Why a link cannot be used, or nothing. |
-| `own name of` | 211 | The name a folder gives itself in its build file. |
-| `holds unsafe` | 216 | Characters a link may not hold: the file of the links is written in lines and marks, and a path of theirs is said in commands a person copies. |
-| `develop` | 219 | What the words after `dev` ask, done. |
-| `full folder` | 225 | A folder by its path from the root of the disk. |
-| `link made` | 232 | A link made, once its folder is a project of that name. |
-| `other links` | 240 | The links but that of a package. |
-| `link removed` | 243 | A link taken away. |
-| `show links` | 250 | The links, a line each. |
+| `synchronize packages` | 50 | Every package a project names is made ready, in its order, up to the first that cannot be. |
+| `say when none` | 58 | The message for a project with no packages. |
+| `each ready` | 62 | The packages made ready one after the other, up to the first that fails. |
+| `package ready` | 68 | A package made ready from its link, or from what `omni` installed. |
+| `installed ready` | 79 | A package made ready from what the lock says of it. |
+| `is path or address` | 85 | Whether a name is a path or an address, which are not allowed. |
+| `not installed` | 88 | The message for a package `omni` did not install. |
+| `locked ready` | 91 | A package `omni` installed made ready, when its version is the one asked. |
+| `library ready` | 98 | A package put in `.stable/deps`: a bundle is only looked for, a folder is copied. |
+| `folder ready` | 107 | A package that is a folder: copied under `.stable/deps`, with its bundles beside it. Nothing goes to the sources of the project (FR-TOOL-002 AC7). |
+| `bundles in` | 121 | The library files of a folder. |
+| `copy bundles` | 126 | The bundles of the first folder that has any: the one of the package always, another unless a package of its name is there as a folder. A `.rglib` beside a `.ridgunlib` of its name is a build from before 1.0.10, and is not copied. |
+| `is newest` | 131 | Whether a bundle is the newest of its name beside it. |
+| `bundle name` | 135 | The name of a bundle without its ending. |
+| `add package` | 141 | The build file takes the name once the package is ready, so an addition that fails leaves it as it was. |
+| `package added` | 149 | A package put in the list of the build file. |
+| `write packages` | 156 | Only the bytes of the list change, where the compiler read it (FR-TOOL-007 point 4); a file without the list gets its declaration at the end. |
+| `packages declaration` | 168 | The declaration of a list of packages, for a build file that has none. |
+| `DevLink` | 176 | A link of a developer: the package and the folder it is built from. |
+| `home folder` | 178 | The home folder of the user. |
+| `file of links` | 181 | Where the links are kept, outside every project. |
+| `dev links` | 185 | The links of the developer, a line each, `name\|folder`. |
+| `link read` | 190 | A link read from its line. |
+| `write links` | 196 | The links written. |
+| `link named` | 201 | The link of a package, if it has one. |
+| `linked ready` | 206 | A linked package copied from its folder, with a warning. |
+| `wrong in link` | 214 | Why a link cannot be used, or nothing. |
+| `own name of` | 225 | The name a folder gives itself in its build file. |
+| `holds unsafe` | 230 | Characters a link may not hold: the file of the links is written in lines and marks, and a path of theirs is said in commands a person copies. |
+| `develop` | 233 | What the words after `dev` ask, done. |
+| `given links` | 240 | What a command does with the links; it is refused when their file does not read. |
+| `full folder` | 245 | A folder by its path from the root of the disk. |
+| `link made` | 252 | A link made, once its folder is a project of that name. |
+| `link put` | 258 | A link written among the others, in place of the one of its name; the status of the command. |
+| `other links` | 264 | The links but that of a package. |
+| `link removed` | 267 | A link taken away. |
+| `link taken` | 271 | The link of a name taken away; the status of the command, refused when there is none. |
+| `show links` | 278 | The links, a line each. |
 
-## `stable/owntasks.ridgun` (119 lines)
+## `stable/owntasks.ridgun` (120 lines)
 
-The tasks a project adds to `stable`: a value named `task <words>` of its build file or of a plugin, whose text is a command of the shell; and the plugins, each a program of its own. A task: its words, its command, and the file it is of. ── Found ──
-
-| Function or type | Line | What it does |
-|---|---|---|
-| `OwnTask` | 21 | A task: its words, its command, and the file it is of. |
-| `own tasks` | 25 | The tasks of the build file, then those of the plugins. |
-| `tasks of plugin` | 28 | The tasks the file of a plugin declares. |
-| `tasks among` | 31 | The tasks among some values: those whose name starts with `task`. |
-| `task made` | 34 | A task of its declaration. |
-| `plugin files` | 38 | The plugins the build file names, then those in the folders of plugins, each once. |
-| `plugin path` | 44 | The file a plugin is in: the one named, or the one of that name where plugins are kept. |
-| `task asked` | 53 | The task the words typed ask for, with the words after its name: the one of the longest name, the first of two as long. The name is typed in words, or in one word joined by `_`. |
-| `words after name` | 58 | A task with the words typed after its name, when the words start with it. |
-| `longer task` | 65 | Of two tasks that match, the one of the longer name; the first when they are as long. |
-| `run own task` | 73 | A task is a command of the shell, the one thing `stable` gives to it, with the words typed after its name. |
-| `run plugin` | 80 | A plugin is built where the project builds, run, and taken away. |
-| `builds in` | 90 | The output folder of the project, or the usual one without a project. |
-| `is strict` | 94 | Whether the project asks for strict mode. |
-| `show own tasks` | 100 | The tasks of the project, said. |
-| `show each task` | 106 | A line for each task, or how to declare one. |
-| `show plugins` | 110 | The plugins, said. |
-| `show each plugin` | 116 | A line for each plugin, or how to add one. |
-
-## `stable/project.ridgun` (104 lines)
-
-The project of a folder, as its `build.ridgun` declares it: its values, each of its kind or a stop with the reason and the place (FR-TOOL-007 point 2). What a project builds: programs, or a library. A project, with every value its build file declares: its tasks and its plugins are among them. The project of the folder `stable` runs in, or nothing when it has no build definition.
+The tasks a project adds to `stable`: a value named `task <words>` of its build file or of a plugin, whose text is a command of the shell; and the plugins, each a program of its own.
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `Builds` | 20 | What a project builds: programs, or a library. |
-| `Project` | 23 | A project, with every value its build file declares: its tasks and its plugins are among them. |
-| `found project` | 26 | The project of the folder `stable` runs in, or nothing when it has no build definition. |
-| `declared project` | 31 | The project the values of a build file say, each value missing by its usual one. |
-| `values declared` | 38 | The values of the build file of a project; none without one. |
-| `output folder` | 43 | Where a build goes when no project says it. |
-| `built kind` | 46 | What a project builds, by the word of its build file. |
-| `kind word` | 50 | The word for what a project builds. |
-| `value named` | 57 | The value of a name, the first when it is written twice. |
-| `literal of` | 63 | The literal of a name, or nothing when the file does not write it; code in its place stops `stable`. |
-| `literal held` | 68 | The literal a value holds; code stops `stable`. |
-| `text of` | 76 | A text by its name, or the one given when the file has none. |
-| `texts of` | 83 | A list of texts; a text is the list of its words (`plugins = "web openapi"`). |
-| `truth of` | 90 | A truth by its name, or the one given when the file has none. |
-| `stopped` | 99 | A value of another kind than the one needed stops `stable`. |
+| `OwnTask` | 22 | A task: its words, its command, and the file it is of. |
+| `own tasks` | 26 | The tasks of the build file, then those of the plugins. |
+| `tasks of plugin` | 29 | The tasks the file of a plugin declares. |
+| `tasks among` | 32 | The tasks among some values: those whose name starts with `task`. |
+| `task made` | 35 | A task of its declaration. |
+| `plugin files` | 39 | The plugins the build file names, then those in the folders of plugins, each once. |
+| `plugin path` | 45 | The file a plugin is in: the one named, or the one of that name where plugins are kept. |
+| `task asked` | 54 | The task the words typed ask for, with the words after its name: the one of the longest name, the first of two as long. The name is typed in words, or in one word joined by `_`. |
+| `words after name` | 59 | A task with the words typed after its name, when the words start with it. |
+| `longer task` | 66 | Of two tasks that match, the one of the longer name; the first when they are as long. |
+| `run own task` | 74 | A task is a command of the shell, the one thing `stable` gives to it, with the words typed after its name. |
+| `run plugin` | 81 | A plugin is built where the project builds, run, and taken away. |
+| `builds in` | 91 | The output folder of the project, or the usual one without a project. |
+| `is strict` | 95 | Whether the project asks for strict mode. |
+| `show own tasks` | 101 | The tasks of the project, said. |
+| `show each task` | 107 | A line for each task, or how to declare one. |
+| `show plugins` | 111 | The plugins, said. |
+| `show each plugin` | 117 | A line for each plugin, or how to add one. |
 
-## `stable/asking.ridgun` (111 lines)
+## `stable/project.ridgun` (121 lines)
 
-What `stable` asks of the compiler, which it runs and never holds (ADR-0001): the values of a build file, the modules of a folder, the operations of the processor, files formatted, a program checked or built. `sys exec` gives the status of a program and not what it prints, so an answer comes in a file of `.stable`. ── Which compiler ── The compiler asked: the one RIDGUNC names; the one beside `stable`, a candidate first; the one of the project; the one of the PATH.
+The project of a folder, as its `build.ridgun` declares it: its values, each of its kind or a stop with the reason and the place (FR-TOOL-007 point 2).
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `compiler path` | 25 | The compiler asked: the one RIDGUNC names; the one beside `stable`, a candidate first; the one of the project; the one of the PATH. |
-| `beside stable` | 34 | The compilers in the folder `stable` was started from, when its first word says a folder. |
-| `asked` | 42 | The status of a command of the compiler and the lines it gives. |
-| `text left` | 52 | What the compiler wrote; nothing when it stopped before it wrote. |
-| `lines or stop` | 59 | The lines of a question that has an answer for every file that reads; the compiler has said why for one that does not, and `stable` stops there. |
-| `values in file` | 67 | The values a build file declares (FR-TOOL-007), asked of the compiler each time: who needs them twice keeps them. |
-| `gathered values` | 72 | The values of the lines of an answer. |
-| `modules below` | 76 | The source files below a folder, at any depth; none when it is not there. |
-| `operations told` | 83 | The operations of the processor with a variant that some files declare, or call, by the word asked with: a line each, the same for one operation whoever is asked. |
-| `second part` | 88 | What stands after the first tab of a line. |
-| `format lines` | 92 | What the compiler did to each file it was given to format, a line each. |
-| `strict words` | 98 | The word for strict mode, when it is asked. |
-| `checks well` | 102 | Whether the compiler finds no error in a file. |
-| `builds well` | 106 | Whether the compiler built `out` of an entry, by the options given. |
+| `Builds` | 21 | What a project builds: programs, or a library. |
+| `kinds` | 24 | The words of `project kind` (FR-COMP-006 point 2); `bin` says what `app` does. |
+| `Project` | 28 | A project, with every value its build file declares: its tasks and its plugins are among them. |
+| `found project` | 31 | The project of the folder `stable` runs in, or nothing when it has no build definition. |
+| `declared project` | 36 | The project the values of a build file say, each value missing by its usual one. |
+| `values declared` | 44 | The values of the build file of a project; none without one. |
+| `output folder` | 49 | Where a build goes when no project says it. |
+| `built kind` | 53 | The kind of a project by its word; any other word stops `stable`. |
+| `kind found` | 59 | The kind of a project that does not write it: a library when its sources hold one and no program. |
+| `kind word` | 66 | The word for what a project builds. |
+| `value named` | 74 | The value of a name, the first when it is written twice. |
+| `literal of` | 80 | The literal of a name, or nothing when the file does not write it; code in its place stops `stable`. |
+| `literal held` | 85 | The literal a value holds; code stops `stable`. |
+| `text of` | 93 | A text by its name, or the one given when the file has none. |
+| `texts of` | 100 | A list of texts; a text is the list of its words (`plugins = "web openapi"`). |
+| `truth of` | 107 | A truth by its name, or the one given when the file has none. |
+| `stopped` | 116 | A value of another kind than the one needed stops `stable`. |
+
+## `stable/asking.ridgun` (124 lines)
+
+What `stable` asks of the compiler, which it runs and never holds (ADR-0001): the values of a build file, the modules of a folder, the operations of the processor, files formatted, a program checked or built. `sys exec` gives the status of a program and not what it prints, so an answer comes in a file of `.stable`.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `compiler path` | 26 | The compiler asked: the one RIDGUNC names; the one beside `stable`, a candidate first; the one of the project; the one of the PATH. |
+| `beside stable` | 35 | The compilers in the folder `stable` was started from, when its first word says a folder. |
+| `asked` | 44 | The status of a command of the compiler and the lines it gives. |
+| `text left` | 54 | What the compiler wrote; nothing when it stopped before it wrote. |
+| `lines or stop` | 61 | The lines of a question that has an answer for every file that reads; the compiler has said why for one that does not, and `stable` stops there. |
+| `values in file` | 69 | The values a build file declares (FR-TOOL-007), asked of the compiler each time: who needs them twice keeps them. |
+| `answer read` | 75 | A line of `ridgunc values`, or what it lacks. |
+| `lines read or stop` | 81 | The values of the lines; a line that is not of its form stops `stable`. |
+| `modules below` | 89 | The source files below a folder, at any depth; none when it is not there. |
+| `operations told` | 96 | The operations of the processor with a variant that some files declare, or call, by the word asked with: a line each, the same for one operation whoever is asked. |
+| `second part` | 101 | What stands after the first tab of a line. |
+| `format lines` | 105 | What the compiler did to each file it was given to format, a line each. |
+| `strict words` | 111 | The word for strict mode, when it is asked. |
+| `checks well` | 115 | Whether the compiler finds no error in a file. |
+| `builds well` | 119 | Whether the compiler built `out` of an entry, by the options given. |
 
 ## `stable/answers.ridgun` (94 lines)
 
@@ -324,36 +333,35 @@ The lines of `ridgunc values` read back into the values they say (common/fileval
 | `whole number read` | 85 | A row of digits at a place, as a number. |
 | `digits stop` | 90 | The place after the digits that start at a place. |
 
-## `stable/folders.ridgun` (155 lines)
+## `stable/folders.ridgun` (152 lines)
 
-Paths, files and folders, by calls of the system and no shell: Windows has no `sh`. ── Paths ── The place of the last mark that parts the folders of a path, `/` or `\`, before the place `to`; -1 with none. The last name of a path. The folder a path is in, by its writing: "" when it names none.
+Paths, files and folders, by calls of the system and no shell: Windows has no `sh`.
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `last mark` | 18 | The place of the last mark that parts the folders of a path, `/` or `\`, before the place `to`; -1 with none. |
-| `base name` | 25 | The last name of a path. |
-| `parent folder` | 29 | The folder a path is in, by its writing: "" when it names none. |
-| `name of program` | 35 | The name of the folder a program's `main` is in, which is the name of the program. |
-| `exe ending` | 39 | What the file of a program ends with, by the system it runs on. |
-| `host ending` | 45 | The end of the name of a program on this machine. |
-| `is source file` | 50 | Source and library files (ADR-0010): `.ridgun` and `.ridgunlib`; the names before 1.0.10, `.rg` and `.rglib`, are still read, after the new ones. |
-| `is library file` | 53 | Whether the name of a file is that of a bundle. |
-| `source path of` | 57 | The source file of a path written without its ending: the one there, and `.ridgun` when there is none. |
-| `build file in` | 63 | The build definition of a folder. |
-| `build file` | 67 | The build definition of the folder `stable` runs in. |
-| `names in` | 73 | The names in a folder, in the order of their bytes; none when it is no folder. |
-| `sorted texts` | 78 | Texts in the order of their bytes. |
-| `ensure folder` | 84 | A folder with those above it that are missing. |
-| `stop unless written` | 92 | A file that could not be written stops `stable`: what comes next would build on it. |
-| `write new file` | 98 | A file written unless it is there. |
-| `rewrite file` | 104 | A file of the user with a new text: whole, or as it was. |
-| `discard file` | 109 | A file taken away, if it is there. |
-| `remove tree` | 113 | A folder with all it holds; a link is taken away and not followed. |
-| `copy file` | 121 | A file copied with its rights. |
-| `copy tree` | 129 | A folder copied with all it holds but what has one of the names in `skip`, at any depth. |
-| `words of` | 140 | The words of a text: what stands between its spaces. |
-| `words from` | 143 | The words of a text from a place on. |
-| `parted` | 151 | What stands before the first `mark` of a text and after it; the whole text and nothing when it has none. |
+| `exe ending` | 19 | What the file of a program ends with, by the system it runs on. |
+| `host ending` | 25 | The end of the name of a program on this machine. |
+| `is source file` | 30 | Source and library files (ADR-0010): `.ridgun` and `.ridgunlib`; the names before 1.0.10, `.rg` and `.rglib`, are still read, after the new ones. |
+| `is library file` | 33 | Whether the name of a file is that of a bundle. |
+| `source path of` | 37 | The source file of a path written without its ending: the one there, and `.ridgun` when there is none. |
+| `build file in` | 43 | The build definition of a folder. |
+| `build file` | 47 | The build definition of the folder `stable` runs in. |
+| `names in` | 53 | The names in a folder, in the order of their bytes; none when it is no folder. |
+| `sorted texts` | 58 | Texts in the order of their bytes. |
+| `ensure folder` | 64 | A folder with those above it that are missing. |
+| `ensure above` | 72 | The folder a path is in, when it names one. |
+| `stop unless written` | 78 | A file that could not be written stops `stable`: what comes next would build on it. |
+| `write new file` | 84 | A file written unless it is there. |
+| `rewrite file` | 90 | A file of the user with a new text: whole, or as it was. |
+| `discard file` | 95 | A file taken away, if it is there. |
+| `remove tree` | 99 | A folder with all it holds; a link is taken away and not followed. |
+| `copy file` | 107 | A file copied with its rights. |
+| `copy tree` | 115 | A folder copied with all it holds but what has one of the names in `skip`, at any depth. |
+| `words of` | 126 | The words of a text: what stands between its spaces. |
+| `words from` | 129 | The words of a text from a place on. |
+| `lines of form` | 137 | The lines of a file, each by its reader, up to the first that is not of its form: that line, and why. |
+| `read in turn` | 141 | `met` are the lines read before, the last first. |
+| `parted` | 148 | What stands before the first `mark` of a text and after it; the whole text and nothing when it has none. |
 
 ## `stable/console.ridgun` (61 lines)
 
@@ -374,3 +382,13 @@ What `stable` says: a line with its tag in colour. Everything it prints of its o
 | `log section` | 47 | The title of a part of a page. |
 | `refused` | 51 | Why a command does not do what it is asked, with the status it ends with. |
 | `well done` | 57 | What a command did, with the status of one that ends well. |
+
+## `stable/pathnames.ridgun` (31 lines)
+
+What a path says by its writing. Nothing here asks the system.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `last mark` | 11 | The place of the last mark that parts the folders of a path, `/` or `\`, before the place `to`; none for a name alone. |
+| `base name` | 18 | What a path names after its last mark: the whole path when it has none, and no name when it ends in one. |
+| `parent folder` | 25 | The folder a path is in: the root, written as its mark, for a name in the root; none for a path that names no folder, a name alone or the root itself. A folder given is always a shorter path. |

@@ -1,0 +1,25 @@
+-- @tests TS-VM-002
+-- aspect: context, neighbours
+-- needs-threads
+-- needs-processes
+-- case: sixteen pieces on threads each start forty programs by a name looked for in the PATH, and make and drop texts between them: each program starts and ends, for a child asks the system alone and never waits for a lock that a thread left behind held
+-- source: FR-VM-002 section 2; FR-COMP-026; FINDINGS E862
+-- expect-output:
+--   640
+-- max-ms: 60000
+
+fn :: texts Int Int => Int
+      texts 0 acc =  acc
+      texts n acc =  texts (n - 1) (acc + (str len "a text of number {n}"))
+
+fn :: started Int Int => Int
+      started 0 acc =  acc
+      started n acc =
+        some = texts 2000 0
+        | (sys exec "true" [] []) == 0 and some > 0 => started (n - 1) (acc + 1)
+        | otherwise => started (n - 1) acc
+
+fn :: main => ()
+      main =
+        ks = [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40] ||map (n => started n 0)
+        echo (ks fold (acc x => acc + x) 0)

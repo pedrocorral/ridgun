@@ -1,0 +1,61 @@
+-- @tests TS-COMP-027
+-- aspect: memory, result
+-- case: loops whose counter, end or step pass the 62 bits of a word, going up and going down, by one, by three and by four hundred, give the number they count and leave no block after 1, 10 and 100 rounds: the test before such a loop takes the end from the start, and the difference of two numbers lets neither go
+-- source: FR-COMP-047 point 7; FR-COMP-018; FINDINGS E861
+-- expect-output:
+--   by three: 10 100 1000 left 0
+--   down: 7 70 700 left 0
+--   by one: 12 120 1200 left 0
+--   to a word: 3 30 300 left 0
+--   both kept: 8 80 800 left 0
+
+fn :: up Int Int Int => Int
+      up i end acc =
+        | i >= end => acc
+        | otherwise => up (i + 3) end (acc + 1)
+
+fn :: down Int Int Int => Int
+      down i end acc =
+        | i <= end => acc
+        | otherwise => down (i - 2) end (acc + 1)
+
+fn :: ones Int Int Int => Int
+      ones i end acc =
+        | i > end => acc
+        | otherwise => ones (i + 1) end (acc + 1)
+
+fn :: steps Int Int Int => Int
+      steps i end acc =
+        | i >= end => acc
+        | otherwise => steps (i + 400) end (acc + 1)
+
+fn :: way Int Int => Int
+      way 0 _ =  up ((1 shl 62) - 14) ((1 shl 62) + 15) 0
+      way 1 _ =  down ((1 shl 62) + 7) ((1 shl 62) - 6) 0
+      way 2 _ =  ones ((1 shl 62) - 5) ((1 shl 62) + 6) 0
+      way 3 _ =  steps ((1 shl 62) - 1000) ((1 shl 62) + 1) 0
+      way _ n =
+        a = (1 shl 62) - n
+        b = (1 shl 62) + 8
+        up a (a + 12) 0 + (b - a - n) - 4
+
+fn :: rounds Int Int Int => Int
+      rounds _ 0 acc =  acc
+      rounds w n acc =  rounds w (n - 1) (acc + (way w n))
+
+fn :: told String Int => ()
+      told what w =
+        one = rounds w 1 0
+        before = cmm live blocks
+        ten = rounds w 10 0
+        sum = rounds w 100 0
+        after = cmm live blocks
+        echo "{what}: {one} {ten} {sum} left {after - before}"
+
+fn :: main => ()
+      main =
+        told "by three" 0
+        told "down" 1
+        told "by one" 2
+        told "to a word" 3
+        told "both kept" 4

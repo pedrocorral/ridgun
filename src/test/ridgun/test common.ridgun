@@ -145,6 +145,9 @@ fn :: unit checks => ()
         files = key map put (key map put MapEmpty 1 (SourceText "a.ridgun" starts (follow bytes "ab\ncd\n\nx"))) 2 (SourceText "b.ridgun" (line starts "") (follow bytes ""))
         e13 = assert true ((diag.lines files d) == ["type error at a.ridgun:2:1 in function 'f': undefined variable 'x'", "  note at b.ridgun:1:1: declared here"]) "an error prints as ADR-0035 says, with its notes"
         e19 = assert true ((diag.lines files (error at ErrSyntax (Span (File 1) 7 8) "" "unexpected end")) == ["syntax error at a.ridgun:4:1: unexpected end"]) "an error held by nothing has no holder"
+        e901 = assert true ((some listed (int range 0 23 []) (n => int to str n) ", ") == "0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 and 3 more") "a list a diagnostic writes is its first twenty and how many more"
+        e902 = assert true ((some listed (int range 0 20 []) (n => int to str n) " ") == "0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19" and (some listed ["a"] (x => in quotes x) ", ") == "'a'" and (some listed [] (x => in quotes x) ", ") == "") "a list of twenty or fewer is written whole"
+        e903 = assert true ((first listed ["a", "b"] 23 (x => x) " or ") == "a or b and 3 more") "a list whose count is kept apart from its first items says the count"
         e20 = assert true ((diag.lines files (ice "lower" (Span (File 9) 0 0) "no slot")) == ["internal error of the compiler in lower at (internal error of the compiler in diag: no file 9): no slot"]) "an internal error names its stage; a file not in the table is said, not guessed"
         accented = key map put MapEmpty 1 (SourceText "c.ridgun" (line starts "\"ü\" x\nüü y") (follow bytes "\"ü\" x\nüü y"))
         e54 = assert true ((diag.lines accented (error at ErrSyntax (Span (File 1) 5 6) "" "x")) == ["syntax error at c.ridgun:1:5: x"] and (diag.lines accented (error at ErrSyntax (Span (File 1) 12 13) "" "y")) == ["syntax error at c.ridgun:2:4: y"]) "a column counts characters: a letter of two bytes is one column, on the first line and after a newline"
@@ -161,13 +164,13 @@ fn :: unit checks => ()
         -- compose
         fa = error at ErrSyntax place "" "one"
         fb = error at ErrSyntax place "" "two"
-        e21 = assert true ((value (plain 5)) == 5 and (diags (plain 5)) == [] and (texts of (diags (faults [fa] 5))) == ["one"]) "plain holds no diagnostic, faults holds its own"
+        e21 = assert true ((value (plain 5)) == 5 and (sayings (plain 5)) == [] and (texts of (sayings (faults [fa] 5))) == ["one"]) "plain holds no diagnostic, faults holds its own"
         chained = (faults [fa] 2) then (x => faults [fb] (x * 10))
-        e22 = assert true ((value chained) == 20 and (texts of (diags chained)) == ["one", "two"]) "then gives the value of the second step, with the diagnostics of both in their order"
+        e22 = assert true ((value chained) == 20 and (texts of (sayings chained)) == ["one", "two"]) "then gives the value of the second step, with the diagnostics of both in their order"
         given = (faults [fa] 2) give (x => x + 1)
-        e23 = assert true ((value given) == 3 and (texts of (diags given)) == ["one"]) "give applies a plain function and keeps the diagnostics"
+        e23 = assert true ((value given) == 3 and (texts of (sayings given)) == ["one"]) "give applies a plain function and keeps the diagnostics"
         all = gather [faults [fa] 1, plain 2, faults [fb] 3]
-        e24 = assert true ((value all) == [1, 2, 3] and (texts of (diags all)) == ["one", "two"]) "gather keeps the values and the diagnostics in the order of the list"
+        e24 = assert true ((value all) == [1, 2, 3] and (texts of (sayings all)) == ["one", "two"]) "gather keeps the values and the diagnostics in the order of the list"
         e25 = assert true (([1, 2, 3] each (x => x * 2)) == [2, 4, 6] and (flat [[1], [], [2, 3]]) == [1, 2, 3] and (flat []) == []) "each applies to every item; flat joins the lists in order"
         e26 = assert true ((0 until stable toward five by (x => x)) == 5 and (9 until stable toward five by (x => x)) == 9) "until stable steps until the measure stays, and a value already stable is given back"
         e27 = assert true ((0 until stable toward many by (x => x)) == 100000) "until stable takes 100 000 steps in a loop of constant depth"
@@ -279,7 +282,7 @@ fn :: unit checks => ()
         e94 = assert true ((list len (once by (many :: many) (n => n) (n => n))) == 20000) "forty thousand items, each kept once, in the steps of a search for each"
         e120 = assert true ([path folder of "/a/b", path folder of "/x", path folder of "x"] == [Some "/a", Some "", Nothing]) "the folder a path writes: the root of the disk and none are two answers"
         e121 = assert true ([file folder "/x", file folder "x", file folder "d/x"] == ["", ".", "d"]) "the folder a file is in: a name alone is in the working folder, not at the root of the disk"
-        report (e126 + e125 + e124 + e123 + e122 + e121 + e120 + e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
+        report (e901 + e902 + e903 + e126 + e125 + e124 + e123 + e122 + e121 + e120 + e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
 -- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
 -- processor gives.

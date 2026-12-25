@@ -73,7 +73,7 @@ fn :: text at String String => Maybe String
         | otherwise => Nothing
 
 -- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
-fn :: stage of String String => Out String
+fn :: stage of String String => Out Diag String
       stage of k src =  (printer of k (stage dumps)) ->
         | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
         | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
@@ -84,8 +84,8 @@ fn :: lines [String] => String
 fn :: case text String => String
       case text name =  read file "tests/cases/{name}.ridgun"
 
-fn :: said of (Out String) => [String]
-      said of o =  (diags o) map (d => diag_text d)
+fn :: said of (Out Diag String) => [String]
+      said of o =  (sayings o) map (d => diag_text d)
 
 -- Stage k of src says nothing.
 fn :: clean String String String => Int
@@ -136,7 +136,7 @@ fn :: stages checked => Int
         e351 = lacks "10" overlist ".choose" "a loop over the items of a list is written once: no register of lanes takes an item (elem site)"
         e352 = shows "10" overtensor ".choose" "a loop over the elements of a tensor of numbers is written for each level of processor"
         e11 = lacks "10" (small offered) "rg_nothing_on_offer" "no entry of the runtime is called for `nothing on offer`"
-        e12 = shows "10e" (small offered) "mov rdi, fs:[336]" "the encoder reads the record of the calling thread through fs (16 R15)"
+        e12 = shows "10e" (small offered) "mov r14, fs:[336]" "the record of the calling thread is read through fs, once, into the register that holds it (16 R15; E829)"
         e18 = shows "10e" (small powered) "shift5 rax, 61" "a division by a power of two written is made of shifts, with no division of the machine"
         e13 = shows "10" (small product) ".w0..v4(i64 %a0) nounwind" "the nest of a product is taken out with the versions of the processor (loops apart)"
         e14 = lacks "10" (small product) ".w1..v" "the nest is one function of a loop: the inner loop goes with the loop that holds it"
@@ -207,7 +207,7 @@ fn :: instructions checked => Int
 -- did): slots 0 and 1 lie in rdi and rsi, slot 2 in rax, slot 3 in a word of the frame.
 fn :: fits checked => Int
       fits checked =
-        fr = Frame 2 [InReg ForWord 7, InReg ForWord 6, InReg ForWord 0, InFrame 0] 1 [] 0 TailConv False 0
+        fr = Frame 2 [InReg ForWord 7, InReg ForWord 6, InReg ForWord 0, InFrame 0] 1 MapEmpty [] 0 TailConv False 0
         s0 = FromSlot 0
         s1 = FromSlot 1
         e1 = assert true (fit code fr 2 SumOf s0 s1 False 9 == [LoadFrom 0 (InR 7), Alu 0 0 (InR 6), JumpCond 0 9]) "a sum of two registers is an addition, never an address, which sets no flag"
@@ -230,7 +230,7 @@ fn :: labels checked => Int
         e4 = assert true (list len (asm_faults lost) == 1) "a label never placed is said"
         nowhere = assembled [Emit (NoHome 3), Emit x86.Leave] (i => encoded ins i)
         e5 = assert true ((asm_faults nowhere) == ["an instruction reads or sets s3, which has no home"] and (bytes listed (asm_bytes nowhere)) == [0xC9]) "a slot with no home has no bytes, and the function is refused with its number"
-        unhoused = Frame 0 [InFrame 0] 1 [] 0 TailConv False 0
+        unhoused = Frame 0 [InFrame 0] 1 MapEmpty [] 0 TailConv False 0
         e6 = assert true ((lies in unhoused (FromSlot 0)) == (LiesFrame 0) and (lies in unhoused (FromSlot 1)) == (LiesNowhere 1)) "a slot past the homes of its function is no word of the frame"
         e7 = assert true ((home given unhoused 1 0) == [NoHome 1] and (word into unhoused 0 (FromSlot 1)) == [NoHome 1] and (plain set unhoused 1 (Imm 4)) == [NoHome 1] and (real register unhoused 1 (Imm 4) (Imm 5)) == Nothing) "it is neither read nor set anywhere"
         e1 + e2 + e3 + e4 + e5 + e6 + e7
@@ -299,7 +299,7 @@ fn :: file checked => Int
 
 -- Two entries of one operand: 3 changes what a call may change, 4 keeps the registers of who calls it.
 fn :: two calls => Entries
-      two calls =  Entries (key map put (key map put MapEmpty 3 (EntryRow "changes" [EntryWord] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "keeps" [EntryWord] False (Some EntryWord) LeavesKept)) 0
+      two calls =  Entries (key map put (key map put MapEmpty 3 (EntryRow "changes" [HolderLeft] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "keeps" [HolderLeft] False (Some EntryWord) LeavesKept)) 0
 
 -- The instructions of a function of the program of two parameters, in rdi and rsi, whose third slot is in r8.
 fn :: written [LStmt] => [String]
@@ -343,7 +343,12 @@ fn :: aside checked => Int
         dead = written [Return s0, Set 2 (Plain (Imm 9)), lir.Trap 0]
         e8 = assert true (list len dead == 2) "what no path comes to is not written: {str join dead "; "}"
         e9 = assert true ((ins bytes (PopReg 7)) == [0x40, 0x5F] and (ins bytes (PopReg 11)) == [0x41, 0x5B]) "pop rdi, pop r11"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+        -- 4 000 slots in two registers of words, one of Reals and the frame
+        crowd = flat ((int range 0 1000 []) map (k => [InReg ForWord 7, InReg ForWord 8, InReg ForReal 6, InFrame k]))
+        large = frame of (two calls) (LFn (FnLink (OfSym (Sym 7))) 2 4000 MapEmpty MapEmpty [CallRt 4 [s0, s1] Nothing, Return s0] Nothing [] crowd) [3, 8]
+        e11 = assert true (((key map pairs (fr_held large)) map (rb => place index rb)) == [7, 8]) "the frame of 4 000 slots holds the two registers of words they lie in, each once, and that is all a call looks through"
+        e12 = assert true (registers lent large KeepConv 2 == [7] and registers lent large CConv 2 == [] and fr_saved large == [8] and fr_slots large == 1000) "a call that keeps the registers is lent the ones of its operands that hold a slot, and the function keeps for its caller those it uses"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12
 
 fn :: main => ()
       main =

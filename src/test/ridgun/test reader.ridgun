@@ -37,6 +37,8 @@ import front.meaning.scope
 import front.meaning.sigs
 import front.meaning.locals
 import front.meaning.reader
+import front.meaning.results
+import front.meaning.notfound
 
 -- Every reading of some items from the first of them.
 fn :: all readings Trie [Item] => [Reading]
@@ -82,13 +84,13 @@ fn :: pieces text String [RowPiece] => String
 fn :: cut text String => String
       cut text text =
         out = cut at marks (row of text) marks
-        (pieces text (lead + text + "\n") (value out)) + (said text (diags out))
+        (pieces text (lead + text + "\n") (value out)) + (said text (said here out))
 
 fn :: piped text String => String
       piped text text =
         src = lead + text + "\n"
         out = cut at marks (row of text) marks then (ps => pipe pieces ps)
-        (pieces text src (piped_first (value out))) + (str join ((piped_after (value out)) map (a => " | " + (pieces text src (pair second a)))) "") + (said text (diags out))
+        (pieces text src (piped_first (value out))) + (str join ((piped_after (value out)) map (a => " | " + (pieces text src (pair second a)))) "") + (said text (said here out))
 
 fn :: pair second (Span, [RowPiece]) => [RowPiece]
       pair second (_, ps) =  ps
@@ -137,7 +139,7 @@ fn :: joint text (Joint String) => String
 fn :: joined text String => String
       joined text text =
         out = join operators (flat of text) (Span (File 1) 0 99)
-        (joint text (value out)) + (said text (diags out))
+        (joint text (value out)) + (said text (said here out))
 
 fn :: joins [(String, String)] String => Int
       joins pairs what =  pairs fold (acc p => acc + (one join p what)) 0
@@ -179,15 +181,15 @@ fn :: e7 => Int
         x = Run [SExpr (Span (File 1) 0 1) (SWord "x")]
         before = pipe pieces [pipe mark, x]
         after = pipe pieces [x, pipe mark]
-        (same text (said text (diags before)) " said: nothing stands before this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing before it") + (same text (said text (diags after)) " said: nothing stands after this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing after it")
+        (same text (said text (said here before)) " said: nothing stands before this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing before it") + (same text (said text (said here after)) " said: nothing stands after this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing after it")
 
 -- ── parts and heads ─────────────────────────────────────────
 
 fn :: at => Span
       at =  Span (File 1) 0 1
 
-fn :: item text Out Item => String
-      item text out =  (item word (value out)) + (said text (diags out))
+fn :: item text Out Saying Item => String
+      item text out =  (item word (value out)) + (said text (said here out))
 
 fn :: item word Item => String
       item word (Bare w True) =  "local " + w
@@ -207,8 +209,8 @@ fn :: e8 => Int
         got = [InS (SExpr at (SWord "x")), InS (SExpr at (SWord "f")), InS (SExpr at (SName "Some")), InS (SExpr at (SMark (mark index "||map" (mark spellings) 0))), InS (SExpr at (SLit (LInt 2))), InS (SExpr at (SParen (SExpr at (SWord "x")))), InN (NExpr at 0 (NLit (LitInt 1))), InS (SExpr at (SMark 100000))] map (p => item text (classify p ls marks))
         same text (str join got ", ") "local x, word f, word Some, word ||map, value, value, value, value said: a mark of a row is not in the table of marks" "e8 a part is a word of a name, with whether it is a local, or a value; a group is a value and is not opened"
 
-fn :: lead text Program Trie (Out Lead) => String
-      lead text pg t out =  (lead word pg t (value out)) + (said text (diags out))
+fn :: lead text Program Trie (Out Saying Lead) => String
+      lead text pg t out =  (lead word pg t (value out)) + (said text (sayings (texts asked (trie_templates t) out)))
 
 fn :: lead word Program Trie Lead => String
       lead word pg t (ByName r) =  "name {named template pg t (end r)} w{words r} next {next r}"
@@ -216,9 +218,10 @@ fn :: lead word Program Trie Lead => String
       lead word _ _ NoLead =  "none"
 
 fn :: best of Program Trie [Reading] [Item] => String
-      best of pg t rs items =  (items) ->
-        | (first:later) => lead text pg t (best reading rs first later t at (e => named template pg t e))
-        | [] => "no first item"
+      best of pg t rs items =  (rs, items) ->
+        | ((r:others), (first:later)) => lead text pg t (best reading r others first later t at (e => named template pg t e))
+        | ([], (first:later)) => lead text pg t (no reading first later 0 t at (e => named template pg t e))
+        | (_, []) => "no first item"
 
 -- The end of the template of these slots; the root, where no symbol ends, when there is none.
 fn :: ended by Trie [Slot] => TrieEnd
@@ -291,8 +294,8 @@ fn :: e10 => Int
         (program trie pg) ->
           | Some t =>
             items = [Bare "add" False, Value, Bare "to" False, Value]
-            got = best reading (all readings t items) (Bare "add" False) (list drop items 1) t at (e => named template pg t e)
-            (same text (lead word pg t (value got)) "name add _ to _ w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`, the template with the most words") + (other order of pg t)
+            got = best of pg t (all readings t items) items
+            (same text got "name add _ to _ w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`, the template with the most words") + (other order of pg t)
           | Nothing => check False "e10 the program has a section for main"
 
 -- With no reading, the names whose words are all in the segment, a word not at its place, are said.
@@ -302,11 +305,11 @@ fn :: other order of Program Trie => Int
         same text (str join got " | ") " said: no name of the scope reads from 'add' here; the words of 'add _', of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_` |  said: no name of the scope reads from 'to' here; the words of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_` |  said: no name of the scope reads from 'zap' here" "e10 with no reading, a name whose words are all in the segment, one not at its place, is said: a word moved, the word of the fault among them; one with its words in place is not"
 
 fn :: moved of Program Trie [Item] => String
-      moved of pg t (first:later) =  said text (diags (best reading (all readings t (first:later)) first later t at (e => named template pg t e)))
+      moved of pg t (first:later) =  said text (sayings (texts asked (trie_templates t) (no reading first later 0 t at (e => named template pg t e))))
       moved of _ _ [] =  ""
 
-fn :: callee names Program Out Callee => String
-      callee names pg out =  (callee words pg (value out)) + (said text (diags out))
+fn :: callee names Program Out Saying Callee => String
+      callee names pg out =  (callee words pg (value out)) + (said text (said here out))
 
 fn :: callee words Program Callee => String
       callee words pg (CallOne s) =  "one " + (sym module pg s)

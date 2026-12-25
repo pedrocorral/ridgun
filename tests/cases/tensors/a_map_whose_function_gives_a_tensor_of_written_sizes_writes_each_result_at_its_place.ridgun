@@ -1,0 +1,90 @@
+-- @tests TS-COMP-001
+-- aspect: result, memory, neighbours
+-- case: a map whose function gives a tensor of written sizes makes one new tensor of the axes gone along and then those sizes, each result at its place: of elements, of rows, of columns, on threads, of reals, of texts, for no rows at all; a function whose type does not write the sizes gives the same tensor stacked; the tensor read stays as it was; a map of 20000 rows in place on reals keeps the memory of the tensor
+-- source: FR-COMP-010 point 3; docs/compiler/design/16-optimiser.md R16
+-- not covered here: a result of another size than its type writes, which stops at the function
+-- max-rss-mb: 40
+-- expect-output:
+--   [1, 2, 2, 3, 3, 4]
+--   [2, 1, 4, 3, 6, 5]
+--   [2, 1, 4, 3, 6, 5]
+--   [1, 5, 2, 6]
+--   [0.5, 1.0, 1.5, 2.0, 2.5, 3.0]
+--   [a, a!, b, b!]
+--   []
+--   [2, 1, 4, 3, 6, 5]
+--   [1, 2, 3, 4, 5, 6]
+--   2.0 80001.0
+
+fn :: beside Int => Tensor[Int * 2]
+      beside x =
+        t = Tensor[Int * 2]
+        t_(0) = x
+        t_(1) = x + 1
+        t
+
+fn :: turned Tensor[Int * 2] => Tensor[Int * 2]
+      turned r =
+        t = Tensor[Int * 2]
+        t_(0) = r_(1)
+        t_(1) = r_(0)
+        t
+
+fn :: turned any Tensor[Int] => Tensor[Int]
+      turned any r =
+        t = Tensor[Int * 2]
+        t_(0) = r_(1)
+        t_(1) = r_(0)
+        t
+
+fn :: ends Tensor[Int * n] => Tensor[Int * 2]
+      ends c =
+        t = Tensor[Int * 2]
+        t_(0) = c_(0)
+        t_(1) = c_(2)
+        t
+
+fn :: halves Tensor[Real * 2] => Tensor[Real * 2]
+      halves r =  r map (x => x * 0.5)
+
+fn :: marked String => Tensor[String * 2]
+      marked s =  tensor from list [s, s + "!"]
+
+fn :: numbered Tensor[Int * n * 2] Int => Tensor[Int * n * 2]
+      numbered t 0 =  t
+      numbered t k =
+        t_(k - 1, 0) = 2 * k - 1
+        t_(k - 1, 1) = 2 * k
+        numbered t (k - 1)
+
+fn :: raised Tensor[Real * n * 2] Int => Tensor[Real * n * 2]
+      raised t 0 =  t
+      raised t k =
+        t_(k - 1, 0) = (int to real k) * 2.0
+        t_(k - 1, 1) = (int to real k) * 4.0
+        raised t (k - 1)
+
+fn :: main => ()
+      main =
+        m = numbered (Tensor[Int * 3 * 2]) 3
+        v = tensor from list [1, 2, 3]
+        echo (tensor to list (v map beside))
+        echo (tensor to list (m_(, arg) map turned))
+        echo (tensor to list (m_(, arg) ||map turned))
+        echo (tensor to list (m_(arg,) map ends))
+        q = Tensor[Real * 3 * 2]
+        q_(0, 0) = 1.0
+        q_(0, 1) = 2.0
+        q_(1, 0) = 3.0
+        q_(1, 1) = 4.0
+        q_(2, 0) = 5.0
+        q_(2, 1) = 6.0
+        echo (tensor to list (q_(, arg) map halves))
+        echo (tensor to list ((tensor from list ["a", "b"]) map marked))
+        echo (tensor to list (m_(1..1, arg) map turned))
+        echo (tensor to list (m_(, arg) map (r => turned any r)))
+        echo (tensor to list m)
+        big = raised (Tensor[Real * 40000 * 2]) 40000
+        done = big_(, arg) map (r => r map (x => x + 2.0)) in place
+        half = done_(, arg) map halves in place
+        echo half_(0, 0) half_(39999, 1)

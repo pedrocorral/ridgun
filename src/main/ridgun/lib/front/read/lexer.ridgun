@@ -39,7 +39,7 @@ type Lex = lex_at: Int, lex_src: String, lex_len: Int, lex_file: File, lex_marks
 -- ── The combiner (15 §5) ──
 
 -- The tokens of the source of file `f`, with the marks `marks` (`mark spellings`).
-fn :: lex String File [String] => Out [Token]
+fn :: lex String File [String] => Out Diag [Token]
       lex src f marks =  start lex src f marks until stable take token by lex_at -> tokens of
 
 -- The token that starts at the byte in hand, chosen by its class.
@@ -83,7 +83,7 @@ fn :: by length [(Int, String)] (Int, String) => [(Int, String)]
 
 -- The tokens in their order; the diagnostics in their order, then one for each text or code that
 -- is still open at the end.
-fn :: tokens of Lex => Out [Token]
+fn :: tokens of Lex => Out Diag [Token]
       tokens of s =  faults ((list reverse (lex_bad s)) :: (not closed s (list reverse (lex_modes s)))) (list reverse (lex_made s))
 
 -- ── The class of a byte (`class at`: never reads the next byte) ──

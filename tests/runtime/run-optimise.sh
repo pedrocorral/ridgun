@@ -176,7 +176,7 @@ fn :: main => ()
       main =  echo (in order [1, 2, 3] (tens) (xs => xs))
 PYEND
 shows "context: a function that hands itself a new function value gets no copy for it" "$tmp/next.ridgun" \
-  '^given #[0-9]+: tens _ _$' '^fn in order _ _ _/for1\.0 #[0-9]+ \(l0: counted l2: counted\) counted = ' '!in order _ _ _/for2\.'
+  '^given #[0-9]+: tens _ _$' '^fn in order _ _ _/for1\.0 #[0-9]+ \(l0: counted l2: counted\) any = ' '!in order _ _ _/for2\.'
 # `tens` hands its value to the lambda that calls `in order` again: a cycle of the graph of calls
 # (06, inlining; a recursion through a value is a cycle), so it is called, not opened.
 shows "a call whose value is given back at once is the last act" "$tmp/next.ridgun" \
@@ -217,7 +217,7 @@ fn :: main => ()
         echo (list len [q])
 PYEND
 shows "a value at its last use gives its parts and its block to the value of its size made next" "$tmp/blocks.ridgun" \
-  'let block\(l0\): block = unpack sole l0 \[given\(l2\.c[0-9]+\.0\) given\(l2\.c[0-9]+\.1\)\] parts \[0 1\]; let n[0-9]+: counted = reuse sole block\(l0\) Two \[given\(l2\.c[0-9]+\.1\) given\(l2\.c[0-9]+\.0\)\]' \
+  'let block\(l0\): block = unpack sole l0 \[given\(l2\.Two\.0\) given\(l2\.Two\.1\)\] parts \[0 1\]; let n[0-9]+: counted = reuse sole block\(l0\) Two \[given\(l2\.Two\.1\) given\(l2\.Two\.0\)\]' \
   'reuse sole block\(n[0-9]+\) Pair \[1 n[0-9]+\]'
 shows "context: a value kept after a call gets a holder before it; the entry asks, the round knows" "$tmp/blocks.ridgun" \
   'let _: unit = inc n[0-9]+; let n[0-9]+: counted = call settle _ _ \[n[0-9]+ 3\]' \

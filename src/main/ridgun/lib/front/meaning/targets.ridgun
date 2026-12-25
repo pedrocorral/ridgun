@@ -27,6 +27,7 @@ import front.meaning.locals
 import front.meaning.reader
 import front.meaning.paths
 import front.meaning.reading
+import front.meaning.results
 
 -- The places of tensors a tuple writes (`t_(0), u_(1) = two 4`): each takes the value of its item
 -- through a local at its place, written after the binding and before the statements after it.
@@ -69,23 +70,23 @@ fn :: rebound String Span => Diag
 -- among several, stage 5 chooses by the type of the record. A field written with the word of its
 -- module (`h with http.port = 9090`) is read where its path says, as any name written with dots
 -- (`path of`, ADR-0031 rule 6).
-fn :: field named String Span Env => Out FieldRef
+fn :: field named String Span Env => Out Saying FieldRef
       field named f at env =  (pieces of path (word parts f)) ->
         | Some pcs => field on path (path of pcs env) pcs f at env
         | Nothing => field in f (env_trie env) f at env
 
-fn :: field on path (Maybe Path) [String] String Span Env => Out FieldRef
+fn :: field on path (Maybe Path) [String] String Span Env => Out Saying FieldRef
       field on path (Some h) _ f at env =  field in (path_last h) (lookup_trie (path_in h)) f at env
-      field on path Nothing pcs _ at _ =  faults [no dotted path pcs at] (FieldAmong [])
+      field on path Nothing pcs _ at _ =  says [no dotted path pcs at] (FieldAmong [])
 
 -- The field of word w in the trie t (`f`: the field as written, for the message).
-fn :: field in String Trie String Span Env => Out FieldRef
+fn :: field in String Trie String Span Env => Out Saying FieldRef
       field in w t f at env =  (readings from t (Bare w False) [Value]) ->
-        | [] => faults [error at ErrVisibility at "" "no field '{f}' reads here: a field is read where a record that has it is declared or imported"] (FieldAmong [])
-        | rs => best reading rs (Bare w False) [Value] t at (e => end named e t env) then (l => field of lead l t at env)
+        | [] => says [error at ErrVisibility at "" "no field '{f}' reads here: a field is read where a record that has it is declared or imported"] (FieldAmong [])
+        | (r:others) => best reading r others (Bare w False) [Value] t at (e => end named e t env) then (l => field of lead l t at env)
 
-fn :: field of lead Lead Trie Span Env => Out FieldRef
-      field of lead (ByName r) t at env =  declarations of (env_rows env) t (env_scope env) (end r) [IsField] at give (c => field of callee c)
+fn :: field of lead Lead Trie Span Env => Out Saying FieldRef
+      field of lead (ByName r) t at env =  stage said (declarations of (env_rows env) t (env_scope env) (end r) [IsField] at) give (c => field of callee c)
       field of lead _ _ _ _ =  plain (FieldAmong [])
 
 fn :: field of callee Callee => FieldRef

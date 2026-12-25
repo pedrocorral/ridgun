@@ -24,6 +24,7 @@
 
 declare i64 @__rg_pal_alloc_chunk(i64)
 declare i64 @__rg_pal_give_back(i64, i64)
+declare i64 @__rg_pal_sparse(i64, i64)
 declare void @rg_fatal(ptr, i64)
 declare i64 @llvm.ctlz.i64(i64, i1)
 
@@ -55,12 +56,14 @@ declare ptr @rg_rec_period_left(i64)
 declare ptr @rg_rec_sbump(i64)
 declare ptr @rg_rec_sbump_end(i64)
 declare ptr @rg_rec_cur_run(i64)
-declare ptr @rg_rec_runs_all(i64)
+declare ptr @rg_rec_runs_marked(i64)
+declare ptr @rg_rec_blocks_cut(i64)
+declare ptr @rg_rec_blocks_marked(i64)
 declare ptr @rg_rec_held(i64)
 declare ptr @rg_rec_unused(i64)
 declare ptr @rg_rec_oldest(i64)
 declare ptr @rg_rec_newest(i64)
-declare ptr @rg_rec_remote_bytes(i64)
+declare ptr @rg_rec_told(i64)
 declare ptr @rg_rec_unneeded(i64)
 declare ptr @rg_rec_unneeded_lately(i64)
 declare ptr @rg_rec_waited(i64)
@@ -224,18 +227,23 @@ define internal i64 @rg_period_over(i64 %s, i64 %n) noinline {
   ret i64 %r
 }
 
-; A period of slot s ends and the next begins, with room for a request of n bytes.
+; A period of slot s ends and the next begins, with room for a request of n bytes. What others freed is unused memory
+; like any other, so it is seen before the unused is counted and one chunk of it stays. The rings are emptied: a block waits there
+; until 64 more of its class are freed, which of a class freed now and then is for ever, and it holds its run, most often one
+; of another thread, which made it. (Up to 64 runs of each class for each thread stayed so, as far as a slot may hold: `||map` of
+; texts over 4 processors went from 45 to 80 MB in 51 200 rounds, FINDINGS E841.)
 define internal void @rg_period_closes(i64 %s, i64 %n) {
   call void @rg_remote_take(i64 %s)
+  call void @rg_rings_flush(i64 %s)
+  call void @rg_others_seen(i64 %s)
   %chunk = call i64 @rg_heap_chunk()
-  call void @rg_others_seen(i64 %s, i64 %chunk)
   call void @rg_heap_trim(i64 %s, i64 %chunk, i1 true)
   call void @rg_period_begins(i64 %s, i64 %n)
   ret void
 }
 
 ; The thread has waited ns nanoseconds and has work again. The waits of half a period, as its bytes
-; are, are half the grace; at their end no block waits in a ring, where it would hold its run.
+; are, are half the grace.
 define void @rg_heap_waited(i64 %ns) {
 entry:
   %s = call i64 @rg_slot()
@@ -247,7 +255,6 @@ entry:
   %over = icmp sge i64 %w, %half
   br i1 %over, label %close, label %done
 close:
-  call void @rg_rings_flush(i64 %s)
   call void @rg_period_closes(i64 %s, i64 0)
   br label %done
 done:
@@ -416,7 +423,8 @@ give:
   %run = icmp eq i64 %c, 46
   br i1 %run, label %leave, label %push
 leave:
-  call void @rg_run_leaves(i64 %s, i64 %r)
+  %resp = call ptr @rg_rec_small_reserved(i64 %s)
+  call void @rg_word_add(ptr %resp, i64 %less)
   br label %push
 push:
   %from = call i64 @rg_given_push(i64 %s, i64 %c, i64 %r)
@@ -529,19 +537,23 @@ none:
 ;
 ; The header of a run, in words. The first line is written by the slot that
 ; owns the run alone; other threads write one word of the second.
-;   0 to 4         the words of a region (0 its class and slot; 1 to 4 when it is free)
+;   0 to 4         the words of a region (0 its class and slot; 1 to 4 when it is free); of a run in use, 1 and 2
+;                  are the marked blocks and the blocks cut that the two sums of the slot have of it
 ;   5 cut          blocks cut since the run was new
-;   6 freed        blocks freed by its slot, less those taken again from a list
+;   6 marked       its blocks the slot knows to be free that lie in no list
 ;   7 listed       its blocks that lie in the lists of their classes
-;   8 next, 9 the one before, of the runs of the slot that are held
+;   8 next, 9 the one before, of the runs of the slot to sweep
 ;  10 mode         0 closed; 1 closed and swept; 2 a free region; 3 being cut
 ;  11 cut end      where the cutting stopped when the slot left it
-;  12 freed by others  blocks freed by other threads       (atomic)
+;  12 told         twice the blocks others freed that the slot has not seen, and 1 when the run is told (atomic)
 ;  13 its slot
-; Its free blocks are `freed` and `freed by others` together, listed or only marked.
+;  14 the run told before it
+;  15 turn         how many marked blocks it has when the slot weighs it again (`rg_run_turns`)
+; Its free blocks are `marked` and `listed` together; what others freed joins `marked` when the slot sees it ("What another
+; thread frees", below, says who writes the words 12 and 14 and in what order).
 ; A run that keeps a few live blocks holds its memory back. A block of the run
 ; being cut that leaves the ring goes to the list of its class (rg_small_evict). When a slot
-; holds more than 16 MiB of runs and more than half of the blocks cut from them
+; holds a chunk of runs or more and more than half of the blocks cut from them
 ; are free and in no list, the free blocks of such runs go to the lists of their classes (the run
 ; is swept) and are given from there. A block in a list has the mark 1024 and, from bit 16, the
 ; address of the block before it in the list, so that when the last live block of a run goes, its
@@ -582,6 +594,10 @@ ok:
 ; New runs for a slot: a chunk from the PAL, joined to what was left of the
 ; chunk before when it is next to it; every whole MiB inside is a run, taken
 ; one at a time from the fresh range (`rg_run_fresh`).
+; The chunk of a slot that holds no run is sparse: the system gives its pages as they are written, for a thread that has made
+; nothing yet may make a few blocks and no more (a thread that takes pieces of a map writes 50 KB of its 5 MB), and a page of
+; the largest size would be 2 MB for them, in each thread. A slot that asks for another chunk has filled the one it had, so that
+; one is taken in pages of any size. Why not every chunk sparse: 1.6 microseconds for each 4 KB, for as long as a program grows.
 define internal void @rg_small_grow(i64 %s) noinline {
 entry:
   %chunk = call i64 @rg_heap_chunk()
@@ -592,6 +608,14 @@ oom:
   call void @rg_fatal(ptr @rg_msg_oom, i64 13)
   unreachable
 got:
+  %resp = call ptr @rg_rec_small_reserved(i64 %s)
+  %res = load i64, ptr %resp, align 8
+  %first = icmp eq i64 %res, 0
+  br i1 %first, label %sparse, label %joins
+sparse:
+  %sp = call i64 @__rg_pal_sparse(i64 %m, i64 %chunk)
+  br label %joins
+joins:
   %tsp = call ptr @rg_rec_run_tail(i64 %s)
   %tep = call ptr @rg_rec_run_tail_end(i64 %s)
   %ts = load i64, ptr %tsp, align 8
@@ -614,18 +638,86 @@ got:
   ret void
 }
 
-; Run r joins the runs the slot holds.
+; Two sums of a slot decide whether it sweeps (`rg_small_next_run`): the blocks cut of its closed runs that no list gives, and
+; those of them that are free. A run is weighed in them when it closes, when it is swept, when it goes, when others freed blocks
+; of it, and each time its marked blocks come to `turn`, an eighth of the run further: so the sums are less than an eighth of
+; each run behind, and a block freed changes one word and looks at one other. Of a swept run only what was freed since weighs, for its
+; others are given from the lists. A run is in the list of those to sweep exactly when it weighs some marked blocks.
+define internal void @rg_run_weighed(i64 %s, i64 %r) {
+entry:
+  %w10 = call ptr @rg_word(i64 %r, i64 10)
+  %mode = load i64, ptr %w10, align 8
+  %closed = icmp ult i64 %mode, 2
+  %whole = icmp eq i64 %mode, 0
+  %w5 = call ptr @rg_word(i64 %r, i64 5)
+  %cut = load i64, ptr %w5, align 8
+  %w6 = call ptr @rg_word(i64 %r, i64 6)
+  %marked = load i64, ptr %w6, align 8
+  %m1 = select i1 %closed, i64 %marked, i64 0
+  %c1 = select i1 %whole, i64 %cut, i64 %m1
+  %w1 = call ptr @rg_word(i64 %r, i64 1)
+  %m0 = load i64, ptr %w1, align 8
+  store i64 %m1, ptr %w1, align 8
+  %w2 = call ptr @rg_word(i64 %r, i64 2)
+  %c0 = load i64, ptr %w2, align 8
+  store i64 %c1, ptr %w2, align 8
+  %mp = call ptr @rg_rec_blocks_marked(i64 %s)
+  %dm = sub i64 %m1, %m0
+  call void @rg_word_add(ptr %mp, i64 %dm)
+  %cp = call ptr @rg_rec_blocks_cut(i64 %s)
+  %dc = sub i64 %c1, %c0
+  call void @rg_word_add(ptr %cp, i64 %dc)
+  ; the next turn: an eighth further, or the last block when that comes first
+  %w7 = call ptr @rg_word(i64 %r, i64 7)
+  %listed = load i64, ptr %w7, align 8
+  %last = sub i64 %cut, %listed
+  %eighth = lshr i64 %cut, 3
+  %far0 = add i64 %marked, %eighth
+  %far = add i64 %far0, 1
+  %near = icmp slt i64 %last, %far
+  %turn = select i1 %near, i64 %last, i64 %far
+  %w15 = call ptr @rg_word(i64 %r, i64 15)
+  store i64 %turn, ptr %w15, align 8
+  %in = icmp sgt i64 %m0, 0
+  %to = icmp sgt i64 %m1, 0
+  %moves = xor i1 %in, %to
+  br i1 %moves, label %move, label %done
+move:
+  br i1 %to, label %joins, label %leaves
+joins:
+  call void @rg_run_joins(i64 %s, i64 %r)
+  br label %done
+leaves:
+  call void @rg_run_leaves(i64 %s, i64 %r)
+  br label %done
+done:
+  ret void
+}
+
+; Closed run r after its blocks changed: a free region when each is known to be free, else weighed. A listed block that was taken since
+; the run was weighed leaves its turn too early, never too late: then it is only weighed again.
+define internal void @rg_run_turns(i64 %s, i64 %r) noinline {
+entry:
+  %all = call i1 @rg_run_unused(i64 %r)
+  br i1 %all, label %empty, label %weigh
+empty:
+  tail call void @rg_run_emptied(i64 %s, i64 %r)
+  ret void
+weigh:
+  tail call void @rg_run_weighed(i64 %s, i64 %r)
+  ret void
+}
+
+; Run r joins the runs of the slot to sweep.
 define internal void @rg_run_joins(i64 %s, i64 %r) {
 entry:
-  %allp = call ptr @rg_rec_runs_all(i64 %s)
-  %h = load i64, ptr %allp, align 8
+  %lp = call ptr @rg_rec_runs_marked(i64 %s)
+  %h = load i64, ptr %lp, align 8
   %w8 = call ptr @rg_word(i64 %r, i64 8)
   store i64 %h, ptr %w8, align 8
   %w9 = call ptr @rg_word(i64 %r, i64 9)
   store i64 0, ptr %w9, align 8
-  store i64 %r, ptr %allp, align 8
-  %resp = call ptr @rg_rec_small_reserved(i64 %s)
-  call void @rg_word_add(ptr %resp, i64 1048576)
+  store i64 %r, ptr %lp, align 8
   %hz = icmp eq i64 %h, 0
   br i1 %hz, label %done, label %back
 back:
@@ -636,20 +728,18 @@ done:
   ret void
 }
 
-; Run r leaves the runs the slot holds: its memory goes back.
+; Run r leaves them.
 define internal void @rg_run_leaves(i64 %s, i64 %r) {
 entry:
   %w8 = call ptr @rg_word(i64 %r, i64 8)
   %n = load i64, ptr %w8, align 8
   %w9 = call ptr @rg_word(i64 %r, i64 9)
   %b = load i64, ptr %w9, align 8
-  %allp = call ptr @rg_rec_runs_all(i64 %s)
+  %lp = call ptr @rg_rec_runs_marked(i64 %s)
   %b8 = call ptr @rg_word(i64 %b, i64 8)
   %bz = icmp eq i64 %b, 0
-  %bto = select i1 %bz, ptr %allp, ptr %b8
+  %bto = select i1 %bz, ptr %lp, ptr %b8
   store i64 %n, ptr %bto, align 8
-  %resp = call ptr @rg_rec_small_reserved(i64 %s)
-  call void @rg_word_add(ptr %resp, i64 -1048576)
   %nz = icmp eq i64 %n, 0
   br i1 %nz, label %done, label %next
 next:
@@ -660,14 +750,17 @@ done:
   ret void
 }
 
-; The free blocks of run r, listed or not.
-define internal i64 @rg_run_freed(i64 %r) alwaysinline {
+; Whether every block cut from run r is known to be free.
+define internal i1 @rg_run_unused(i64 %r) alwaysinline {
+  %w5 = call ptr @rg_word(i64 %r, i64 5)
+  %cut = load i64, ptr %w5, align 8
   %w6 = call ptr @rg_word(i64 %r, i64 6)
-  %own = load i64, ptr %w6, align 8
-  %w12 = call ptr @rg_word(i64 %r, i64 12)
-  %others = load atomic i64, ptr %w12 seq_cst, align 8
-  %t = add i64 %own, %others
-  ret i64 %t
+  %marked = load i64, ptr %w6, align 8
+  %w7 = call ptr @rg_word(i64 %r, i64 7)
+  %listed = load i64, ptr %w7, align 8
+  %f = add i64 %marked, %listed
+  %all = icmp eq i64 %f, %cut
+  ret i1 %all
 }
 
 ; Block blk of class c joins the list of its class, in run r of slot s.
@@ -725,6 +818,8 @@ look:
   %put = and i1 %only, %listing
   br i1 %put, label %list, label %other
 list:
+  %w6 = call ptr @rg_word(i64 %r, i64 6)
+  call void @rg_word_add(ptr %w6, i64 -1)
   call void @rg_block_listed(i64 %s, i64 %r, i64 %blk, i64 %c)
   br label %step
 other:
@@ -754,7 +849,6 @@ done:
 }
 
 ; Every block of closed run r is free: its blocks leave the lists and it joins the free regions.
-; Nothing goes back here, so the runs of a slot can be walked while some of them are emptied.
 define internal void @rg_run_emptied(i64 %s, i64 %r) noinline {
 entry:
   %w7 = call ptr @rg_word(i64 %r, i64 7)
@@ -767,13 +861,13 @@ unlist:
 free:
   %w10 = call ptr @rg_word(i64 %r, i64 10)
   store i64 2, ptr %w10, align 8
+  call void @rg_run_weighed(i64 %s, i64 %r)
   call void @rg_region_in(i64 %s, i64 %r, i64 46)
   ret void
 }
 
 ; The slot leaves the run it cuts from, if it has one: closed, and a free region when it has no
-; live block. The fence sets the last block cut before the count of the others is read: a thread
-; that frees the last block after that reads the count that is final.
+; live block.
 define internal void @rg_run_close(i64 %s) {
 entry:
   %curp = call ptr @rg_rec_cur_run(i64 %s)
@@ -791,14 +885,7 @@ close:
   store i64 0, ptr %curp, align 8
   store i64 0, ptr %bumpp, align 8
   store i64 0, ptr %bendp, align 8
-  fence seq_cst
-  %f = call i64 @rg_run_freed(i64 %r)
-  %w5 = call ptr @rg_word(i64 %r, i64 5)
-  %cut = load i64, ptr %w5, align 8
-  %whole = icmp eq i64 %f, %cut
-  br i1 %whole, label %empty, label %done
-empty:
-  call void @rg_run_emptied(i64 %s, i64 %r)
+  call void @rg_run_turns(i64 %s, i64 %r)
   br label %done
 done:
   ret void
@@ -810,6 +897,10 @@ define internal void @rg_run_install(i64 %s, i64 %r) {
   %hdr = or i64 %own, 46
   %w0 = call ptr @rg_word(i64 %r, i64 0)
   store i64 %hdr, ptr %w0, align 8
+  %w1 = call ptr @rg_word(i64 %r, i64 1)
+  store i64 0, ptr %w1, align 8
+  %w2 = call ptr @rg_word(i64 %r, i64 2)
+  store i64 0, ptr %w2, align 8
   %w5 = call ptr @rg_word(i64 %r, i64 5)
   store i64 0, ptr %w5, align 8
   %w6 = call ptr @rg_word(i64 %r, i64 6)
@@ -855,138 +946,143 @@ carve:
   br label %got
 got:
   %r = phi i64 [ %g, %entry ], [ %fr, %carve ]
-  call void @rg_run_joins(i64 %s, i64 %r)
+  %resp = call ptr @rg_rec_small_reserved(i64 %s)
+  call void @rg_word_add(ptr %resp, i64 1048576)
   %hp = call ptr @rg_rec_held(i64 %s)
   call void @rg_word_add(ptr %hp, i64 1048576)
   ret i64 %r
 }
 
-; What other threads freed of the runs of slot s: when it comes to more than `keep` bytes since they
-; were last looked at, the runs left with no live block are free regions. A thread that
-; frees the last block of a run of another slot does not say which run: it would write to a run its
-; owner may already have given back.
-define internal void @rg_others_seen(i64 %s, i64 %keep) {
+; What other threads freed of the runs of slot s joins what the slot knows, and the runs left with no live block are free
+; regions. Only the runs told are read, each told by a block freed since: the cost is that of the blocks others freed, not of
+; what the slot holds. The order of the words is that of "What another thread frees", below.
+define internal void @rg_others_seen(i64 %s) {
 entry:
-  %bp = call ptr @rg_rec_remote_bytes(i64 %s)
-  %b = load atomic i64, ptr %bp seq_cst, align 8
-  %many = icmp sgt i64 %b, %keep
-  br i1 %many, label %look, label %done
-look:
-  %b0 = atomicrmw xchg ptr %bp, i64 0 seq_cst
-  %allp = call ptr @rg_rec_runs_all(i64 %s)
-  %r0 = load i64, ptr %allp, align 8
+  %tp = call ptr @rg_rec_told(i64 %s)
+  %peek = load atomic i64, ptr %tp monotonic, align 8
+  %none = icmp eq i64 %peek, 0
+  br i1 %none, label %done, label %take
+take:
+  %first = atomicrmw xchg ptr %tp, i64 0 seq_cst
   br label %loop
 loop:
-  %r = phi i64 [ %r0, %look ], [ %n, %test ], [ %n, %empty ]
+  %r = phi i64 [ %first, %take ], [ %next, %one ], [ %next, %turn ]
   %end = icmp eq i64 %r, 0
-  br i1 %end, label %done, label %test
-test:
-  %w8 = call ptr @rg_word(i64 %r, i64 8)
-  %n = load i64, ptr %w8, align 8
+  br i1 %end, label %done, label %one
+one:
+  %w14 = call ptr @rg_word(i64 %r, i64 14)
+  %next = load i64, ptr %w14, align 8
+  %w12 = call ptr @rg_word(i64 %r, i64 12)
+  %told = atomicrmw xchg ptr %w12, i64 0 seq_cst
+  %n = lshr i64 %told, 1
+  %w6 = call ptr @rg_word(i64 %r, i64 6)
+  call void @rg_word_add(ptr %w6, i64 %n)
   %w10 = call ptr @rg_word(i64 %r, i64 10)
   %mode = load i64, ptr %w10, align 8
   %closed = icmp ult i64 %mode, 2
-  %f = call i64 @rg_run_freed(i64 %r)
-  %w5 = call ptr @rg_word(i64 %r, i64 5)
-  %cut = load i64, ptr %w5, align 8
-  %all = icmp eq i64 %f, %cut
-  %whole = and i1 %closed, %all
-  br i1 %whole, label %empty, label %loop
-empty:
-  call void @rg_run_emptied(i64 %s, i64 %r)
+  br i1 %closed, label %turn, label %loop
+turn:
+  call void @rg_run_turns(i64 %s, i64 %r)
   br label %loop
 done:
   ret void
 }
 
+; A block of run r, marked, freed by a thread that is not its slot `own` ("What another thread frees", steps 2 to 4).
+define internal void @rg_run_told(i64 %r, i64 %own) noinline {
+entry:
+  %w12 = call ptr @rg_word(i64 %r, i64 12)
+  br label %look
+look:
+  %w = load atomic i64, ptr %w12 seq_cst, align 8
+  %bit = and i64 %w, 1
+  %is = icmp ne i64 %bit, 0
+  br i1 %is, label %count, label %tell
+count:
+  %w2 = add i64 %w, 2
+  %x = cmpxchg ptr %w12, i64 %w, i64 %w2 seq_cst seq_cst
+  %counted = extractvalue { i64, i1 } %x, 1
+  br i1 %counted, label %done, label %look
+tell:
+  %w1 = or i64 %w, 1
+  %y = cmpxchg ptr %w12, i64 %w, i64 %w1 seq_cst seq_cst
+  %first = extractvalue { i64, i1 } %y, 1
+  br i1 %first, label %put, label %look
+put:
+  %tp = call ptr @rg_rec_told(i64 %own)
+  %w14 = call ptr @rg_word(i64 %r, i64 14)
+  br label %push
+push:
+  %old = load atomic i64, ptr %tp seq_cst, align 8
+  store i64 %old, ptr %w14, align 8
+  %z = cmpxchg ptr %tp, i64 %old, i64 %r seq_cst seq_cst
+  %in = extractvalue { i64, i1 } %z, 1
+  br i1 %in, label %look, label %push
+done:
+  ret void
+}
+
+
 ; A run to cut from, for a slot whose run is full, or blocks of class c in the
-; list of the class: a free run; a run the slot does not hold while it is inside its allowance;
-; else the free blocks of the runs that hold memory back.
+; list of the class: a free run; one that others left free, looked for before memory the slot does not hold is taken, as
+; for a large block (`rg_large_take`); a run the slot does not hold while it is inside its allowance; else the
+; free blocks of the runs that hold memory back.
 define internal void @rg_small_next_run(i64 %s, i64 %c) noinline {
 entry:
   call void @rg_run_close(i64 %s)
-  %chunk = call i64 @rg_heap_chunk()
-  call void @rg_others_seen(i64 %s, i64 %chunk)
-  %e = call i64 @rg_region_take(i64 %s, i64 46)
-  %has = icmp ne i64 %e, 0
-  br i1 %has, label %install, label %budget
+  %own = call i64 @rg_region_take(i64 %s, i64 46)
+  %has = icmp ne i64 %own, 0
+  br i1 %has, label %install, label %others
+others:
+  call void @rg_others_seen(i64 %s)
+  %left = call i64 @rg_region_take(i64 %s, i64 46)
+  %some = icmp ne i64 %left, 0
+  br i1 %some, label %install, label %budget
 budget:
-  ; The slot may hold 16 MiB of runs whatever is in them. Beyond that it takes a new
+  ; The slot may hold a chunk of runs whatever is in them, which is what a thread keeps unused (FR-VM-005): a block here and
+  ; there that lives on, in a ring of another thread or in the program, keeps its run, and each thread of a parallel
+  ; program comes to hold all it may. Beyond that it takes a new
   ; run while at most half of the blocks cut from its other runs are free and in no list:
   ; more than half means that live blocks hold back as much memory as they use.
   %resp = call ptr @rg_rec_small_reserved(i64 %s)
   %res = load i64, ptr %resp, align 8
-  %allp = call ptr @rg_rec_runs_all(i64 %s)
-  %all = load i64, ptr %allp, align 8
-  %little = icmp ule i64 %res, 16777216
-  br i1 %little, label %fresh, label %tally
-tally:
-  %q = phi i64 [ %all, %budget ], [ %qn, %tallynext ]
-  %qcut = phi i64 [ 0, %budget ], [ %qcut1, %tallynext ]
-  %qfree = phi i64 [ 0, %budget ], [ %qfree1, %tallynext ]
-  %qz = icmp eq i64 %q, 0
-  br i1 %qz, label %decide, label %tallynext
-tallynext:
-  ; of a swept run only the blocks freed since count: the others are given from the lists
-  %pend = call i64 @rg_run_marked(i64 %q)
-  %qw5 = call ptr @rg_word(i64 %q, i64 5)
-  %qc = load i64, ptr %qw5, align 8
-  %qw10 = call ptr @rg_word(i64 %q, i64 10)
-  %qm = load i64, ptr %qw10, align 8
-  %qm0 = icmp eq i64 %qm, 0
-  %qcadd = select i1 %qm0, i64 %qc, i64 %pend
-  %qcut1 = add i64 %qcut, %qcadd
-  %qfree1 = add i64 %qfree, %pend
-  %qw8 = call ptr @rg_word(i64 %q, i64 8)
-  %qn = load i64, ptr %qw8, align 8
-  br label %tally
+  %chunk = call i64 @rg_heap_chunk()
+  %little = icmp ult i64 %res, %chunk
+  br i1 %little, label %fresh, label %decide
 decide:
-  %twice = shl i64 %qfree, 1
-  %inside = icmp ule i64 %twice, %qcut
+  %cp = call ptr @rg_rec_blocks_cut(i64 %s)
+  %cut = load i64, ptr %cp, align 8
+  %mp = call ptr @rg_rec_blocks_marked(i64 %s)
+  %marked = load i64, ptr %mp, align 8
+  %twice = shl i64 %marked, 1
+  %inside = icmp sle i64 %twice, %cut
   br i1 %inside, label %fresh, label %sweep
 sweep:
-  %w = phi i64 [ %all, %decide ], [ %wn, %sweepnext ]
-  %wz = icmp eq i64 %w, 0
-  br i1 %wz, label %fresh, label %sweeplook
-sweeplook:
-  %wpend = call i64 @rg_run_marked(i64 %w)
-  %wany = icmp sgt i64 %wpend, 0
-  br i1 %wany, label %sweepit, label %sweepnext
+  %rp = call ptr @rg_rec_runs_marked(i64 %s)
+  %w = load i64, ptr %rp, align 8
+  %none = icmp eq i64 %w, 0
+  br i1 %none, label %fresh, label %sweepit
 sweepit:
+  ; Its marked blocks are listed, so it leaves the runs to sweep, and the next is the first.
   call void @rg_run_walk(i64 %s, i64 %w, i1 true)
-  %ww10 = call ptr @rg_word(i64 %w, i64 10)
-  store i64 1, ptr %ww10, align 8
+  %w10 = call ptr @rg_word(i64 %w, i64 10)
+  store i64 1, ptr %w10, align 8
+  call void @rg_run_turns(i64 %s, i64 %w)
   %lp = call ptr @rg_rec_free(i64 %s, i64 %c)
   %got = load i64, ptr %lp, align 8
   %have = icmp ne i64 %got, 0
-  br i1 %have, label %out, label %sweepnext
-sweepnext:
-  %ww8 = call ptr @rg_word(i64 %w, i64 8)
-  %wn = load i64, ptr %ww8, align 8
-  br label %sweep
+  br i1 %have, label %out, label %sweep
 fresh:
   %f = call i64 @rg_run_fresh(i64 %s)
   br label %install
 install:
-  %x = phi i64 [ %e, %entry ], [ %f, %fresh ]
+  %x = phi i64 [ %own, %entry ], [ %left, %others ], [ %f, %fresh ]
   call void @rg_run_install(i64 %s, i64 %x)
   br label %out
 out:
   ret void
 }
 
-; The blocks of run r that are free and in no list; 0 for a run that is not closed.
-define internal i64 @rg_run_marked(i64 %r) {
-  %w10 = call ptr @rg_word(i64 %r, i64 10)
-  %mode = load i64, ptr %w10, align 8
-  %closed = icmp ult i64 %mode, 2
-  %f = call i64 @rg_run_freed(i64 %r)
-  %w7 = call ptr @rg_word(i64 %r, i64 7)
-  %listed = load i64, ptr %w7, align 8
-  %m = sub i64 %f, %listed
-  %v = select i1 %closed, i64 %m, i64 0
-  ret i64 %v
-}
 
 ; The fast paths of alloc and free make no call, so they keep no register: the
 ; paths that ask for memory are functions of their own, entered by a jump.
@@ -995,6 +1091,36 @@ define internal i64 @rg_run_marked(i64 %r) {
 ; item 15; the list of 100 records was 12% slower than before the runs.)
 
 ; ── What another thread frees ────────────────────────────────
+; A small block. Four words are written by more than one thread, all in atomic steps but the third and the fourth, whose order comes from
+; the others:
+;   told of the slot   the first run told. Others put a run before it (compare and exchange); the slot takes all (exchange with 0).
+;   12 of the run      even: not told. Odd: told, and half of the rest is the blocks others freed that the slot has not seen. Others
+;                      go from even to odd (tell) and add 2 to an odd one (count), each by compare and exchange; the slot
+;                      takes it (exchange with 0).
+;   14 of the run      the run told before it. Written by the thread that told the run, before the run is on the list; read by the slot.
+;   0 of the block     its class word. Marked free by the thread that frees it, before it counts it; read by the slot.
+; Who frees block b of run r:                         The slot, when it looks (`rg_others_seen`):
+;   1 marks b                                           a takes the list
+;   2 if 12 of r is odd, adds 2 to it: done             b for each run: reads its 14
+;   3 if it is even, makes it odd; if another           c takes its 12, and adds the count to `marked`
+;     thread did it first, back to 2                    d the run goes when all its blocks are free
+;   4 puts r on the list, and back to 2
+; - A run is on the list once: only the thread that made 12 odd puts it there, and 12 is even again only at c, after the
+;   slot took the list that held it (a) and read its link (b).
+; - No block is lost: it is counted only in an odd word, by the step that sees it odd. The thread that made it odd has the run on
+;   the list, or is about to put it there; so a look to come finds the count. If the slot takes the word between 4 and 2,
+;   the thread finds it even and tells the run again.
+; - Two threads that free blocks of r at one moment: one makes the word odd, the other's exchange fails, it looks again
+;   and counts. If it counts before the run is on the list, the first thread has still to put it there.
+; - No run goes while another thread reaches it: a thread touches r last in the step that counts its block. Until then the block is not in
+;   `marked` nor in `listed`, the two together are less than `cut`, and the slot keeps the run, whoever else frees and
+;   whether the slot sweeps it or not. A sweep may list b once it is marked and before it is counted: `marked` is then one
+;   less than what is true until the count comes, so the run looks one block fuller than it is, never emptier.
+; - A thread that ended still owns its runs: they and the list are its record's, which is never given back (threads.ll), so who frees a
+;   block of its puts the run on the same list. Nobody reads the list until a new thread takes the record (`rg_heap_enter`);
+;   that thread is the slot from then on, and sees them at its first look. The runs with no live block went back when the thread
+;   ended (`rg_heap_leave`); the others stay with the record till then (FR-VM-005 point 4).
+; A large block.
 ; A block goes to the slot that made it, which alone changes its heap. A slot whose thread has waited
 ; past its grace says so in a word others read (`rested`): a large block freed for it then goes back
 ; to the system before it is handed over, while no other thread can reach it. Its first page stays,
@@ -1059,7 +1185,7 @@ done:
 define internal void @rg_heap_settle(i64 %s, i64 %keep) {
   call void @rg_remote_take(i64 %s)
   call void @rg_rings_flush(i64 %s)
-  call void @rg_others_seen(i64 %s, i64 %keep)
+  call void @rg_others_seen(i64 %s)
   call void @rg_heap_trim(i64 %s, i64 %keep, i1 false)
   ret void
 }
@@ -1192,8 +1318,6 @@ spop:
   %shp = call ptr @rg_word(i64 %shead, i64 0)
   store i64 %c, ptr %shp, align 8
   %srun = and i64 %shead, -1048576
-  %sr6 = call ptr @rg_word(i64 %srun, i64 6)
-  call void @rg_word_add(ptr %sr6, i64 -1)
   %sr7 = call ptr @rg_word(i64 %srun, i64 7)
   call void @rg_word_add(ptr %sr7, i64 -1)
   %su = add i64 %shead, 8
@@ -1331,11 +1455,19 @@ small:
   %rs = tail call i64 @rg_small_take(i64 %s, i64 %c)
   ret i64 %rs
 large:
+  ; the last class of a block is of 2^40 bytes: what asks for more asks for what no machine holds
+  %far = icmp ugt i64 %c, 45
+  br i1 %far, label %none, label %block, !prof !1
+none:
+  call void @rg_fatal(ptr @rg_msg_oom, i64 13)
+  unreachable
+block:
   %size = call i64 @rg_block_size(i64 %c)
   %rl = tail call i64 @rg_large_take(i64 %s, i64 %c, i64 %size)
   ret i64 %rl
 }
 !0 = !{!"branch_weights", i32 1, i32 1048576}
+!1 = !{!"branch_weights", i32 1, i32 1048576}
 
 ; The first small block a slot frees: its rings are made, then the block is freed.
 define internal void @rg_free_first(i64 %p, i64 %s) noinline {
@@ -1345,7 +1477,7 @@ define internal void @rg_free_first(i64 %p, i64 %s) noinline {
 }
 
 ; Small block blk leaves the ring of slot s: its run counts it as free. A block of another slot is
-; marked and counted by one atomic step, the last thing this thread does to that run. A block of a
+; marked and told to it (`rg_run_told`); its count is the last thing this thread does to that run. A block of a
 ; closed run of this slot is marked; when no block of the run is live the run is a free region. A
 ; block of a run that was swept, or of the run being cut, goes to the list of its class: the last
 ; lived for a moment and is given again before new memory is cut, at an address of that same run.
@@ -1358,9 +1490,6 @@ define internal void @rg_free_first(i64 %p, i64 %s) noinline {
 ; 320 000; it takes 330 at both now. (When every block that left the ring went to the lists, the
 ; rounds of 20 000 records of tests/cases/perf/many_small_records_cost_the_same_in_each_round
 ; took four times those of 1 000: in a closed run the blocks are only marked.)
-; Two threads that free the last two blocks of a run at one moment may each miss the block of the
-; other, for the count of the owner is a plain store: the run is then found when the runs are next
-; looked at (`rg_others_seen`).
 define internal void @rg_small_evict(i64 %s, i64 %blk) noinline {
 entry:
   %w0 = call ptr @rg_word(i64 %blk, i64 0)
@@ -1374,35 +1503,33 @@ entry:
   br i1 %mine, label %count, label %foreign
 foreign:
   store i64 %marked, ptr %w0, align 8
-  %w12 = call ptr @rg_word(i64 %run, i64 12)
-  %old = atomicrmw add ptr %w12, i64 1 seq_cst
-  %size = call i64 @rg_block_size(i64 %c)
-  %bp = call ptr @rg_rec_remote_bytes(i64 %own)
-  %b = atomicrmw add ptr %bp, i64 %size seq_cst
+  tail call void @rg_run_told(i64 %run, i64 %own)
   ret void
 count:
-  %w6 = call ptr @rg_word(i64 %run, i64 6)
-  call void @rg_word_add(ptr %w6, i64 1)
   %w10 = call ptr @rg_word(i64 %run, i64 10)
   %mode = load i64, ptr %w10, align 8
   %closed = icmp eq i64 %mode, 0
   br i1 %closed, label %mark, label %list
 mark:
   store i64 %marked, ptr %w0, align 8
-  br label %look
+  %w6 = call ptr @rg_word(i64 %run, i64 6)
+  %m0 = load i64, ptr %w6, align 8
+  %m = add i64 %m0, 1
+  store i64 %m, ptr %w6, align 8
+  %w15 = call ptr @rg_word(i64 %run, i64 15)
+  %turn = load i64, ptr %w15, align 8
+  %turns = icmp eq i64 %m, %turn
+  br i1 %turns, label %look, label %out
+look:
+  tail call void @rg_run_turns(i64 %s, i64 %run)
+  ret void
 list:
   call void @rg_block_listed(i64 %s, i64 %run, i64 %blk, i64 %c)
   %cutting = icmp eq i64 %mode, 3
-  br i1 %cutting, label %out, label %look
-look:
-  %f = call i64 @rg_run_freed(i64 %run)
-  %w5 = call ptr @rg_word(i64 %run, i64 5)
-  %cut = load i64, ptr %w5, align 8
-  %all = icmp eq i64 %f, %cut
-  br i1 %all, label %empty, label %out
-empty:
-  tail call void @rg_run_emptied(i64 %s, i64 %run)
-  ret void
+  br i1 %cutting, label %out, label %swept
+swept:
+  %all = call i1 @rg_run_unused(i64 %run)
+  br i1 %all, label %look, label %out
 out:
   ret void
 }

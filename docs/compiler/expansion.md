@@ -51,7 +51,7 @@ The meanings of the rows are written once: an element is a whole number of 2^k b
 | `lane at` | 196 | Lane i of an operand: of a slot of lanes its word slot; a word is the same in every lane. |
 | `lane kind` | 203 | — |
 | `lane op words` | 210 | — |
-| `run ended` | 233 | The run ended by an entry that tells what went wrong and never comes back: the path ends there, so what is read after it needs no second reading. It stands aside: at most one run in a program comes to it. |
+| `run ended` | 233 | The run ended by an entry that tells what went wrong and never comes back: the path ends there, so what is read after it needs no second reading. It stands aside: at most one run in a program comes to it. It stands aside: at most one run in a program comes to it. It stands aside: at most one run in a program comes to it. |
 | `place checked` | 238 | The check of place x of a look-up below count c: none when the count is past every place the kind of the places holds (a kind without sign of w bits holds places below 2^w). |
 | `picked lane` | 245 | The lane at position p of the groups of a pick: of the first while p is below its lanes, else of the second, its lanes after those of the first. |
 | `width read` | 253 | Lane i of w bits of the bytes of group g, whose lanes are of `from` bits, into slot t (t + 1 its own): within one lane of g, its bits shifted down; over several, each taken at its width and put at its place. |

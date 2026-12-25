@@ -3,7 +3,8 @@
 #   RIDGUNC=/path/to/ridgunc sh tests/runtime/run-build-errors.sh
 # aspect: errors, result, neighbours
 # A case with `-- expect-build-error: <text>` passes when the build stops and its output holds
-# <text>, as tests/run.ridgun asks (`check build error result`). The other runners of the gate
+# <text>, as tests/run.ridgun asks (`check build error result`); one with several, when each is in a
+# line of its own, in the order they are written: the order in which the build says them. The other runners of the gate
 # leave these cases out (run-cases-as-dependency.sh runs the cases that print), so up to 1.1.33
 # a fix that let such a program build again passed the gate (FINDINGS A101: the examples of
 # RG-130 were not cases, and its second part passed the gate of 1.1.33).
@@ -24,17 +25,20 @@ cat > "$work/one.sh" <<'ONE'
 src=$1; ridgunc=$2; work=$3
 d=$(mktemp -d "$work/c.XXXXXX")
 cp "$src" "$d/main.ridgun"
-want=$(sed -n 's/^-- expect-build-error:[ ]*//p' "$src" | head -1)
+sed -n 's/^-- expect-build-error:[ ]*//p' "$src" > "$d/wants"
+want=$(head -1 "$d/wants")
 sflag=--strict
 if grep -q -- '-- no-strict' "$src"; then sflag=; fi
 (cd "$d" && ulimit -v 6000000 && timeout 120 "$ridgunc" build $sflag main.ridgun -o case > out.txt 2>&1)
 rc=$?
+# the first of the texts that no line holds after the line of the one before it
+lacks=$(awk -v wants="$d/wants" 'BEGIN { while ((getline l < wants) > 0) if (l != "") want[++n] = l } k < n && index($0, want[k + 1]) { k++ } END { if (k < n) print want[k + 1] }' "$d/out.txt")
 if [ "$rc" -eq 0 ] && [ -e "$d/case" ]; then
   echo "FAIL $src: built, but the build had to fail with: $want"
 elif [ "$rc" -eq 124 ]; then
   echo "FAIL $src: the build did not end in 120 s"
-elif [ -n "$want" ] && ! grep -qF -- "$want" "$d/out.txt"; then
-  echo "FAIL $src: the build failed, but without '$want': $(tail -3 "$d/out.txt" | tr '\n' ' ' | cut -c1-300)"
+elif [ -n "$lacks" ]; then
+  echo "FAIL $src: the build failed, but without '$lacks' in its place: $(tail -3 "$d/out.txt" | tr '\n' ' ' | cut -c1-300)"
 elif grep -q 'internal error of the compiler' "$d/out.txt"; then
   echo "FAIL $src: the error of the program is followed by an internal error: $(grep -m1 'internal error of the compiler' "$d/out.txt" | cut -c1-300)"
 else

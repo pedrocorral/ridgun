@@ -1,0 +1,23 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: the program declares `pick _ twin` and imports a module with `pick twin _` and `pick lone _`: its own name hides the first of them, so after `pick` the error lists `lone` and not `twin`, which reads nothing there
+-- source: ADR-0031 rule 1; design 02, Diagnostics; FINDINGS E850
+-- expect-build-error: main.ridgun:23:21: no name of the scope reads from 'pick' here; 'zz' is no name of the scope and no local; after 'pick' a name of the scope goes on with 'lone', not 'zz'
+
+module :: other
+
+fn :: pick lone Int => Int
+      pick lone k =  k
+
+fn :: pick twin Int => Int
+      pick twin k =  k
+
+module :: main
+
+import other
+
+fn :: pick Int twin => Int
+      pick k twin =  k
+
+fn :: main => ()
+      main =  echo (pick zz 3)

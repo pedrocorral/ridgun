@@ -595,11 +595,19 @@ fn :: copy for MProgram CopyAsk MFn => Maybe (MProgram, MFn)
 -- place of the parameter, so the body reads it as before (16 R16).
 fn :: forms copy MName [(Int, [AxisWay])] MFn => MFn
       forms copy name fs g =
-        numbered = with places (mfn_params g)
-        fixed = fs fold (m jw => key map put m (first of pair jw) (second of pair jw)) MapEmpty
-        params = numbered fold (acc jp => acc :: (form params fixed jp)) []
-        body = (list reverse numbered) fold (inner jp => region remade fixed jp inner) (mfn_body g)
-        MFn name params (mfn_result g) body (mfn_operation g) (known kept (mfn_known g) params)
+        fixed = forms by number fs
+        params = (with places (mfn_params g)) fold (acc jp => acc :: (form params fixed jp)) []
+        MFn name params (mfn_result g) (regions remade (mfn_params g) fs (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
+
+-- The forms of a copy by the number of the parameter each is of.
+fn :: forms by number [(Int, [AxisWay])] => KeyMap Int [AxisWay]
+      forms by number fs =  fs fold (m jw => key map put m (first of pair jw) (second of pair jw)) MapEmpty
+
+-- The regions of the parameters ps that the forms fs take apart, made again from their parts before a body.
+fn :: regions remade [(MPlace, MType)] [(Int, [AxisWay])] MBody => MBody
+      regions remade ps fs b =
+        fixed = forms by number fs
+        (list reverse (with places ps)) fold (inner jp => region remade fixed jp inner) b
 
 -- The parameters in the place of parameter j, `fs` the forms a copy fixes by the number of the parameter.
 fn :: form params (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) => [(MPlace, MType)]

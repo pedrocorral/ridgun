@@ -41,7 +41,7 @@ declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_llen(i64)
 declare void @rg_live_add(i64)
 declare i64 @rg_drop(i64)
-declare i64 @__rg_pal_write(i64, i64, i64)
+declare i64 @rg_write_fd_all(i64, i64, i64)
 
 ; ── Byte buffers ─────────────────────────────────────────────
 ; A buffer is three words at an address: {block, len, cap}. The block is asked with 24 more
@@ -129,29 +129,9 @@ define void @rg_buf_write(i64 %b, i64 %fd) {
   %la = add i64 %b, 8
   %l = call i64 @rg_ld(i64 %la)
   %d24 = add i64 %d, 24
-  %w = call i64 @rg_write_all(i64 %fd, i64 %d24, i64 %l)
+  %w = call i64 @rg_write_fd_all(i64 %fd, i64 %d24, i64 %l)
   call void @rg_free(i64 %d)
   ret void
-}
-
-define i64 @rg_write_all(i64 %fd, i64 %d, i64 %n) {
-entry:
-  br label %loop
-loop:
-  %off = phi i64 [ 0, %entry ], [ %off1, %more ]
-  %left = sub i64 %n, %off
-  %go = icmp sgt i64 %left, 0
-  br i1 %go, label %write, label %done
-write:
-  %a = add i64 %d, %off
-  %w = call i64 @__rg_pal_write(i64 %fd, i64 %a, i64 %left)
-  %ok = icmp sgt i64 %w, 0
-  br i1 %ok, label %more, label %done
-more:
-  %off1 = add i64 %off, %w
-  br label %loop
-done:
-  ret i64 %off
 }
 
 ; ── Numbers ──────────────────────────────────────────────────

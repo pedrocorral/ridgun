@@ -13,6 +13,7 @@ import common.map
 import asking
 import console
 import folders
+import pathnames
 import project
 
 -- The files whose name says they are a test, below a folder.

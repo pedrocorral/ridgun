@@ -65,25 +65,25 @@ fn :: dirs of [(String, [String])] (KeyMap String [String]) => KeyMap String [St
 -- A world whose files are the pairs (an empty text an empty file) and whose folders list the entries
 -- given, outside a project (no build.ridgun); a path that is not written once names no file here, as a
 -- disk finds none through a `..` after a folder that is not there; the entry is `main.ridgun`.
-fn :: run in [(String, String)] [(String, [String])] => Out [Loaded]
+fn :: run in [(String, String)] [(String, [String])] => Out Diag [Loaded]
       run in pairs dirs =  run built pairs dirs Nothing
 
 -- The same in a project whose `build.ridgun` is the text given.
-fn :: run built [(String, String)] [(String, [String])] (Maybe String) => Out [Loaded]
+fn :: run built [(String, String)] [(String, [String])] (Maybe String) => Out Diag [Loaded]
       run built pairs dirs build =
         m = map of pairs MapEmpty
         d = dirs of dirs MapEmpty
         load sources (rg world (p => text map find m p) (x => list at d x) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
 
-fn :: run [(String, String)] => Out [Loaded]
+fn :: run [(String, String)] => Out Diag [Loaded]
       run pairs =  run in pairs []
 
 -- Each file as `<number> <path>`.
-fn :: read of (Out [Loaded]) => [String]
+fn :: read of (Out Diag [Loaded]) => [String]
       read of o =  (value o) map (l => "{file number (loaded_file l)} {loaded_path l}")
 
 -- What is said of the package that hides the first import of the entry, or `none`.
-fn :: hidden of (Out [Loaded]) => [String]
+fn :: hidden of (Out Diag [Loaded]) => [String]
       hidden of o =  flat imports ((value o) filter (l => (file number (loaded_file l)) == 1)) (i => hidden text (imported_hidden i))
 
 fn :: flat imports [Loaded] (Imported => String) => [String]
@@ -93,11 +93,11 @@ fn :: hidden text (Maybe String) => String
       hidden text (Some t) =  t
       hidden text Nothing =  "none"
 
-fn :: said (Out [Loaded]) => [String]
-      said o =  (diags o) map (d => "{file number (span_file (diag_span d))}:{span_from (diag_span d)} {diag_text d}")
+fn :: said (Out Diag [Loaded]) => [String]
+      said o =  (sayings o) map (d => "{file number (span_file (diag_span d))}:{span_from (diag_span d)} {diag_text d}")
 
 -- The imports of the file of number k, each as `<byte> <path as written> -> <file found>`.
-fn :: imports at (Out [Loaded]) Int => [String]
+fn :: imports at (Out Diag [Loaded]) Int => [String]
       imports at o k =  flat ((value o) map (l => file imports l k))
 
 fn :: file imports Loaded Int => [String]

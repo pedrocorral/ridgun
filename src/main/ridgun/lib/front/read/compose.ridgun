@@ -6,6 +6,7 @@ module :: compose
 
 import common.id
 import common.span
+import common.diag
 import common.compose
 import front.read.token
 import front.read.lexer
@@ -15,5 +16,5 @@ import front.read.parser
 
 -- The S of a file: its bytes, its file and the spellings of the table of marks. 02 names the export
 -- of `front/read` `read file`, the name of the built-in that reads a file: this is `read surface`.
-fn :: read surface String File [String] => Out SFile
+fn :: read surface String File [String] => Out Diag SFile
       read surface src f marks =  lex src f marks then (ts => lay out src marks ts) then (laid => parse file src marks f laid)

@@ -1,0 +1,32 @@
+-- @tests TS-COMP-002
+-- aspect: result, targets, neighbours
+-- case: a round whose stop, or a number it reckons with, stays the same: a word, one past the words, and one at their end; what its entry asks once holds or not, and the sum is the same
+-- source: FR-COMP-002, FR-COMP-047; FINDINGS E890
+-- expect-output:
+--   40 4611686018427387904 4611686018427387889
+--   6 4611686018427387906
+--   3 4611686018427387903
+--   0 7
+
+-- the sum of n less each number from i to 4
+fn :: left over Int Int Int => Int
+      left over i n acc =
+        | i >= 5 => acc
+        | otherwise => left over (i + 1) n (acc + (n - i))
+
+-- how many numbers lie from i to below n
+fn :: steps to Int Int Int => Int Int
+      steps to i n k =
+        | i >= n => (k, i)
+        | otherwise => steps to (i + 1) n (k + 1)
+
+fn :: main => ()
+      main =
+        end = str to int "4611686018427387903"
+        echo (left over 0 10 0) (left over 0 (end + 3) 0) (left over 0 end 0)
+        a, b = steps to (end - 3) (end + 3) 0
+        echo a b
+        c, d = steps to (end - 3) end 0
+        echo c d
+        e, f = steps to 7 2 0
+        echo e f

@@ -1,0 +1,64 @@
+-- @tests TS-COMP-004
+-- aspect: memory, targets, neighbours
+-- case: a chain a loop of tail calls makes, each link in the last part of the one before, is let go in the same constant stack, and so is one linked by its first part, one through lists, one through tuples and one through tensors of values; the chain half of which another value holds keeps that half; and no block stays
+-- source: FR-COMP-004; FR-COMP-026; FINDINGS E867
+-- expect-output:
+--   1 1 1
+--   500000
+--   nothing stays: True
+
+type Chain = End | Link Int Chain
+type Turned = Start | Before Turned Int
+type Tree = Leaf | Many [Tree] | Pair (Int, Tree) | Row Tensor[Tree]
+
+fn :: grown Int Chain => Chain
+      grown 0 acc =  acc
+      grown n acc =  grown (n - 1) (Link n acc)
+
+fn :: turned Int Turned => Turned
+      turned 0 acc =  acc
+      turned n acc =  turned (n - 1) (Before acc n)
+
+fn :: mixed Int Tree => Tree
+      mixed 0 acc =  acc
+      mixed n acc =  mixed (n - 1) (over (n % 3) acc)
+
+fn :: over Int Tree => Tree
+      over 0 t =  Many [Leaf, t, Leaf]
+      over 1 t =  Pair (1, t)
+      over _ t =  Row (tensor from list [t, Leaf])
+
+fn :: first Chain => Int
+      first End =  0
+      first (Link n _) =  n
+
+fn :: last Turned => Int
+      last Start =  0
+      last (Before _ n) =  n
+
+fn :: kind Tree => Int
+      kind Leaf =  0
+      kind _ =  1
+
+fn :: dropped Int Chain => Chain
+      dropped 0 c =  c
+      dropped _ End =  End
+      dropped n (Link _ c) =  dropped (n - 1) c
+
+fn :: length Chain Int => Int
+      length End n =  n
+      length (Link _ c) n =  length c (n + 1)
+
+fn :: made => ()
+      made =
+        n = str to int "1000000"
+        echo (first (grown n End)) (last (turned n Start)) (kind (mixed n Leaf))
+        half = dropped (n / 2) (grown n End)
+        echo (length half 0)
+
+fn :: main => ()
+      main =
+        before = cmm live blocks
+        made
+        stays = (cmm live blocks) == before
+        echo "nothing stays:" stays

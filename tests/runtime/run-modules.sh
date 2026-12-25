@@ -2066,6 +2066,56 @@ else
   echo "FAIL  $name: the strict build of a program with a strict fault did not stop"; cat build.log; failed=1
 fi
 
+# result, neighbours: a package keeps its modules in five places, its own folder one of them (FR-COMP-028 point 2), and an
+# import without the package looks in each, as one that names it does.
+new a_module_in_each_place_of_a_package_is_found_with_the_package_and_without_it
+printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["pk@1.0"]\n' > build.ridgun
+mkdir -p .stable/deps/pk/src/main/ridgun/lib
+printf 'fn :: of top => Int\n      of top =  1\n' > .stable/deps/pk/topm.ridgun
+printf 'fn :: of lib => Int\n      of lib =  2\n' > .stable/deps/pk/src/main/ridgun/lib/libm.ridgun
+printf 'fn :: of main => Int\n      of main =  3\n' > .stable/deps/pk/src/main/ridgun/mainm.ridgun
+printf 'import topm\nimport libm\nimport mainm\n\nfn :: main => ()\n      main =  echo (of top) (of lib) (of main)\n' > main.ridgun
+runs "1 2 3"
+printf 'import pk.topm\nimport pk.libm\nimport pk.mainm\n\nfn :: main => ()\n      main =  echo (of top) (of lib) (of main)\n' > main.ridgun
+runs "1 2 3"
+
+# errors: two packages with the module in their own folders are both named (FR-COMP-028 point 3).
+new a_module_in_the_folders_of_two_packages_is_ambiguous
+printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["pa", "pb"]\n' > build.ridgun
+mkdir -p .stable/deps/pa .stable/deps/pb
+for p in pa pb; do printf 'fn :: of both => Int\n      of both =  1\n' > .stable/deps/$p/both.ridgun; done
+printf 'import both\n\nfn :: main => ()\n      main =  echo (of both)\n' > main.ridgun
+refuses "the packages 'pa' and 'pb' both have it"
+
+# errors, context: a package the project does not list is named wherever it is installed, in the folder of the home and in
+# a folder above the project (FR-COMP-029 point 4).
+new a_hidden_package_is_named_wherever_it_is_installed
+home=$HOME; HOME=$PWD/home; export HOME
+mkdir -p home/.omni/lib/ph .stable/deps/pu app
+printf 'fn :: of home => Int\n      of home =  1\n' > home/.omni/lib/ph/homem.ridgun
+printf 'fn :: of up => Int\n      of up =  1\n' > .stable/deps/pu/upm.ridgun
+cd app
+printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  []\n' > build.ridgun
+printf 'import homem\n\nfn :: main => ()\n      main =  echo (of home)\n' > main.ridgun
+refuses "module 'homem' is in the package 'ph', which build.ridgun does not list in its dependencies; add it with 'stable add ph'"
+printf 'import upm\n\nfn :: main => ()\n      main =  echo (of up)\n' > main.ridgun
+refuses "module 'upm' is in the package 'pu', which build.ridgun does not list in its dependencies; add it with 'stable add pu'"
+printf 'import ph.homem\n\nfn :: main => ()\n      main =  echo (of home)\n' > main.ridgun
+refuses "is in the package 'ph', which build.ridgun does not list"
+
+# context, neighbours: outside a project the packages of the folder and of the five above it are seen, and no farther
+# (FR-COMP-029).
+new outside_a_project_the_packages_of_the_five_folders_above_are_seen
+mkdir -p .stable/deps/pu 1/2/3/4/5/6
+printf 'fn :: of up => Int\n      of up =  5\n' > .stable/deps/pu/upm.ridgun
+printf 'import pu.upm\n\nfn :: main => ()\n      main =  echo (of up)\n' > 1/2/3/4/5/main.ridgun
+cp 1/2/3/4/5/main.ridgun 1/2/3/4/5/6/main.ridgun
+cd 1/2/3/4/5
+runs "5"
+cd 6
+refuses "'import pu.upm' names no module"
+HOME=$home; export HOME
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

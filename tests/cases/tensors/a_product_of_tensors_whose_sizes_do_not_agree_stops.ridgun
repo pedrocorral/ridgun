@@ -1,0 +1,20 @@
+-- @tests TS-COMP-010
+-- aspect: errors
+-- case: the product of a product, whose rank no type writes, with a matrix of another number of rows stops the run and reads nothing past either
+-- source: FR-COMP-010 point 2; FINDINGS E869
+-- expect-exit: 1
+-- expect-output:
+--   Tensor(shape=[2, 2], data=[27, 27, 27, 27])
+--   runtime error: element-wise expression: the shapes differ
+
+fn :: filled Int Int => Tensor[Int * _ * _]
+      filled n m =
+        t = Tensor[Int * n * m] with 3
+        t
+
+fn :: main => ()
+      main =
+        n = str to int "2"
+        p = (filled n 3) @ (filled 3 n)
+        echo p
+        echo (p @ (filled 3 n))

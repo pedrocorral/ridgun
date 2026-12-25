@@ -31,12 +31,12 @@ fn :: check Bool String => Int
           echo "FAIL {what}"
           1
 
-fn :: sources of String => Out [Loaded]
+fn :: sources of String => Out Diag [Loaded]
       sources of text =  load sources (disk world) (embedded text) "main.ridgun" text
 
 -- The same files, none of them taken as checked.
-fn :: unchecked (Out [Loaded]) => Out [Loaded]
-      unchecked got =  faults (diags got) ((value got) map (l => l with loaded_checked = False))
+fn :: unchecked (Out Diag [Loaded]) => Out Diag [Loaded]
+      unchecked got =  faults (sayings got) ((value got) map (l => l with loaded_checked = False))
 
 fn :: names read ReadN => [String]
       names read rn =  (readn_fns rn) map (f => row name (readn_rows rn) (nfn_sym f))
@@ -54,13 +54,13 @@ fn :: reaches [String] [String] String => Int
 fn :: left out ReadN String => [Diag]
       left out rn name =
         r = readn_rows rn
-        diags (type program r (readn_signed rn) ((readn_fns rn) filter (f => (row name r (nfn_sym f)) != name)))
+        sayings (type program r (readn_signed rn) ((readn_fns rn) filter (f => (row name r (nfn_sym f)) != name)))
 
 fn :: main => ()
       main =
         one = sources of "fn :: main => ()\n      main =  echo 1\n"
         whole = front of loaded (unchecked one)
-        said = (fl_diags whole) :: (diags (check program (fl_rows whole) (fl_signed whole) (fl_texts whole) (fl_fns whole)))
+        said = (fl_diags whole) :: (sayings (check program (fl_rows whole) (fl_signed whole) (fl_texts whole) (fl_fns whole)))
         said map (d => echo "said of the prelude at {span_from (diag_span d)}: {diag_text d}") -> ()
         all = list len (fl_fns whole)
         e1 = check (said == []) "nothing is said of the {all} functions of the prelude"

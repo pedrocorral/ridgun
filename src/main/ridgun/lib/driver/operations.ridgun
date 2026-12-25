@@ -50,7 +50,7 @@ fn :: place in file Span => Int
       place in file (Span _ from _) =  from
 
 -- The operations with a variant a file declares, in their order: its own items, with no import read.
-fn :: variants declared RgWorld String String => Out [String]
+fn :: variants declared RgWorld String String => Out Diag [String]
       variants declared w path text =
         roots = entering w (folders known w) [plain found path text False (Span (File 1) 0 0)]
         ins = (entered_files roots) map (e => declaring file (ent_home e) (ent_key e) text)

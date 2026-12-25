@@ -50,7 +50,7 @@ fn :: assert true Bool String => Int
         echo "[FAIL] {msg}"
         1
 
-fn :: parsed String => Out SFile
+fn :: parsed String => Out Diag SFile
       parsed src =  read surface src (File 3) (mark spellings)
 
 fn :: printed String => String
@@ -65,14 +65,14 @@ fn :: round trip String => String
         first = parsed src
         text = print.file src (value first)
         second = parsed text
-        | (list len (diags first)) > 0 => ""
-        | (list len (diags second)) > 0 => "the print does not parse: " + (fault text text (diags second))
+        | (list len (sayings first)) > 0 => ""
+        | (list len (sayings second)) > 0 => "the print does not parse: " + (fault text text (sayings second))
         | (tree of first) != (tree of second) => "the print reads another tree: " + (first difference (tree of first) (tree of second))
         | (notes of src (value first)) != (notes of text (value second)) => "the comments differ"
         | (print.file text (value second)) != text => "printed again it differs: " + (first difference text (print.file text (value second)))
         | otherwise => ""
 
-fn :: tree of Out SFile => String
+fn :: tree of Out Diag SFile => String
       tree of o =  shown file (value o)
 
 fn :: notes of String SFile => [String]

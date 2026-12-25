@@ -43,7 +43,7 @@ fn :: file faults [String] => Int
 
 fn :: one file faults String String => Int
       one file faults p src =  (format ridgun source src) ->
-        | o and (list len (diags o)) > 0 => (diags o) fold (k d => k + (said at p (line starts src) d)) 0
+        | o and (list len (sayings o)) > 0 => (sayings o) fold (k d => k + (said at p (line starts src) d)) 0
         | o and (formatted (value o)) != (value o) =>
           echo "{p}: a second format changes it"
           1
@@ -81,8 +81,8 @@ fn :: unit checks => ()
         e2 = same (formatted (formatted loose)) tight "formatted again"
         e3 = same (formatted noted) noted_out "comments kept, three blank lines made two"
         e4 = same (formatted tight) tight "a text in the layout of the print"
-        e5 = check ((list len (diags (format ridgun source loose))) == 0) "a source that reads has no diagnostic"
-        e6 = check ((list len (diags open)) > 0) "a `(` not closed gives a diagnostic"
+        e5 = check ((list len (sayings (format ridgun source loose))) == 0) "a source that reads has no diagnostic"
+        e6 = check ((list len (sayings open)) > 0) "a `(` not closed gives a diagnostic"
         n = e1 + e2 + e3 + e4 + e5 + e6
         | n == 0 => echo "[PASS] test formatter"
         | otherwise => echo "[FAIL] test formatter: {n} check(s)"

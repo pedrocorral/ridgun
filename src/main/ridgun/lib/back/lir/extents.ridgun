@@ -26,15 +26,15 @@ import middle.lower.mir
 type Extent = ext_low: Int, ext_high: Int
 
 -- What the layout knows of the numbers of a function: what the entry of a bounded round asked, the
--- numbers beside those it asked (`numbers beside`), and the extent of each place that has one.
-type NumberFacts = nf_asked: MetItems Known, nf_beside: KeyMap Int [(MPlace, (MPlace, Int))], nf_extents: KeyMap Int [(MPlace, Extent)]
+-- numbers beside those it asked (`numbers beside`), the sizes the body reads (`sizes read`), and the extent of each place that has one.
+type NumberFacts = nf_asked: MetItems Known, nf_beside: KeyMap Int [(MPlace, (MPlace, Int))], nf_sizes: KeyMap Int [(MPlace, SizeAsked)], nf_extents: KeyMap Int [(MPlace, Extent)]
 
 -- The facts of a function, its statements read in the order they run: a place is bound before it is
 -- read, so one walk is enough. A parameter of a join takes a value on each way in and has none.
 fn :: facts told MFn => NumberFacts
       facts told f =
         ks = mfn_known f
-        begun = NumberFacts (knowns found ks) (numbers beside (ks map (k => known place k)) (mfn_body f)) (ks fold (acc k => word asked acc k) MapEmpty)
+        begun = NumberFacts (knowns found ks) (numbers beside (ks map (k => known place k)) (mfn_body f)) (sizes read (mfn_body f)) (ks fold (acc k => word asked acc k) MapEmpty)
         (m sites (mfn_body f) (b => [b])) fold (acc b => extent noted acc b) begun
 
 -- A parameter asked a word is `word margin` from both ends of the words.
@@ -66,10 +66,19 @@ fn :: known word NumberFacts MAtom => Bool
 
 -- Whether place a on axis j of list or tensor x is inside its size in every round (16 R19, `PlaceInside`).
 fn :: place inside NumberFacts MAtom MAtom AxisAsked => Bool
-      place inside nf (Var q) (Var x) j =  (found at place (nf_beside nf) q) ->
-        | Some (p, c) => knows so (nf_asked nf) (PlaceInside p c x j)
-        | Nothing => False
+      place inside nf a (Var x) j =  asked inside nf a (SizeOf x j)
       place inside _ _ _ _ =  False
+
+-- Whether row a is below the count c in every round.
+fn :: row inside NumberFacts MAtom MAtom => Bool
+      row inside nf a c =  asked inside nf a (size of count (nf_sizes nf) c)
+
+-- Whether the entry asked a place inside a size: a number that moves, or one beside it.
+fn :: asked inside NumberFacts MAtom SizeAsked => Bool
+      asked inside nf (Var q) s =  (found at place (nf_beside nf) q) ->
+        | Some (p, c) => knows so (nf_asked nf) (PlaceInside p c s)
+        | Nothing => False
+      asked inside _ _ _ =  False
 
 -- Whether every number place a can be is a place of an axis of the size a type writes: an element of a
 -- tensor of bytes on an axis of 256, a number written.

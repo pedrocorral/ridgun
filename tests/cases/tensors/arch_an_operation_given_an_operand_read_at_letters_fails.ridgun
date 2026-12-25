@@ -1,0 +1,16 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a processor operation called on a table read at letters does not build: letters name elements, and no rule makes the last one a group; the map along the groups is the form for it
+-- source: FR-COMP-034 Deviations, point 5; docs/compiler/design/06-middle.md, Processor operations
+-- expect-build-error: two types that must be one
+
+arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        flip a k =  a_i xor k_i
+
+fn :: main => ()
+      main =
+        m = Tensor[U8 * 3 * 16] with 5
+        k = Tensor[U8 * 16] with 3
+        r = Tensor[U8 * 3 * 16]
+        r_ij = flip m_ij k
+        echo r_(0, 0)

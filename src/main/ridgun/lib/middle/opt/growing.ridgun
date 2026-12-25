@@ -42,7 +42,7 @@ fn :: copied unread MProgram => [(MName, MPlace)]
 
 -- The lines `ridgunc dump --stage copies` prints, a name of the program said by `name`.
 fn :: copied lines MProgram (Sym => String) => [String]
-      copied lines p name =  (copied unread p) map (mv => "copied: {mname text name (first of pair mv)}: {mplace text (second of pair mv)}")
+      copied lines p name =  (copied unread p) map (mv => "copied: {mname text name (first of pair mv)}: {mplace text name (second of pair mv)}")
 
 -- The parameters an entry of the runtime is given to change, themselves or by a part, through every call: a
 -- place that only keeps a value changes nothing, and a number a parameter holds has one size, whatever is made of it.

@@ -494,10 +494,10 @@ fn :: atom sent (KeyMap Int [(MPlace, MAtom)]) MAtom => MAtom
 -- The parameter p of a join, taken apart anywhere in its code: its number and its place; the
 -- constructors its choices test, each with the test that tells it, in the order met, whose place in it
 -- is the number that stands for them (none for a tuple or a record, read with no test); whether a choice has an arm for every
--- other one; the parts read, by the constructor whose values alone reach them (`ctor key`); and the
+-- other one; the parts read, by the constructor whose values alone reach them, and those more than one reaches; and the
 -- parameters that carry them, each the number and the type of its parts. Two constructors are never there at once, so parts of one number and one type share a
 -- parameter, and a type of many constructors takes as many as its widest.
-type TaggedJoin = tgj_number: Int, tgj_place: MPlace, tgj_ctors: MetItems (Sym, MTest), tgj_others: Bool, tgj_taken: KeyMap Int [PartTaken], tgj_slots: MetItems (Int, MType)
+type TaggedJoin = tgj_number: Int, tgj_place: MPlace, tgj_ctors: MetItems (Sym, MTest), tgj_others: Bool, tgj_taken: KeyMap Int [PartTaken], tgj_open: [PartTaken], tgj_slots: MetItems (Int, MType)
 
 -- The constructors p may have at a place of the code: any; the one of the arm around it; in an arm for
 -- every other, any but those tested, by their numbers. A choice on all the constructors of a type has such an arm for
@@ -530,7 +530,7 @@ fn :: tagged by Int MPlace [Taking] => Maybe TaggedJoin
         ctors = (flat (takings map (t => choice taking t))) fold (acc c => placed put acc (sym number (first of pair c)) c) none placed
         | takings == [] or list any takings (t => takes whole t) => Nothing
         | (placed count ctors) > 0 and list any taken (x => (ptk_reached x) == ByAny) => Nothing
-        | otherwise => Some (TaggedJoin j p ctors (list any takings (t => takes others t)) ((list reverse taken) fold (acc x => key map grouped acc (ctor key (ptk_reached x)) x) MapEmpty) (taken fold (acc x => slot put acc (ptk_part x)) none placed))
+        | otherwise => Some (TaggedJoin j p ctors (list any takings (t => takes others t)) ((list reverse taken) fold (acc x => alone put acc x) MapEmpty) (taken filter (x => reached by several (ptk_reached x))) (taken fold (acc x => slot put acc (ptk_part x)) none placed))
 
 fn :: takes whole Taking => Bool
       takes whole (TakesChoice (Some _) _) =  False
@@ -551,12 +551,19 @@ fn :: reached besides CtorsHere [Sym] => CtorsHere
 fn :: besides put (KeyMap Int Bool) [Sym] => KeyMap Int Bool
       besides put held tested =  tested fold (acc c => key map put acc (sym number c) True) held
 
--- The number of the constructor whose values alone reach a place; one number for every other place.
-fn :: ctor key CtorsHere => Int
-      ctor key c =  c ->
-        | ByCtor s => sym number s
-        | ByAny => (-1)
-        | ByOther _ => (-1)
+-- A part the values of one constructor alone reach, put under it.
+fn :: alone put (KeyMap Int [PartTaken]) PartTaken => KeyMap Int [PartTaken]
+      alone put acc x =  (ptk_reached x) ->
+        | ByCtor s => key map grouped acc (sym number s) x
+        | ByAny => acc
+        | ByOther _ => acc
+
+-- Whether the values of more than one constructor may reach a part.
+fn :: reached by several CtorsHere => Bool
+      reached by several c =  c ->
+        | ByCtor _ => False
+        | ByAny => True
+        | ByOther _ => True
 
 -- Whether a value of the constructor given reaches a place; Nothing stands for one no choice tests.
 fn :: reaches CtorsHere (Maybe Sym) => Bool
@@ -685,7 +692,7 @@ fn :: read at jump TaggedJoin Int => MPlace
 fn :: parts under TaggedJoin (Maybe Sym) => [PartGiven]
       parts under tj s =
         own = (maybe list s) fold (_ c => key map group (tgj_taken tj) (sym number c)) []
-        others = (key map group (tgj_taken tj) (-1)) filter (x => reaches (ptk_reached x) s)
+        others = (tgj_open tj) filter (x => reaches (ptk_reached x) s)
         once by ((own :: others) map (x => ptk_part x)) (g => (pg_number g, pg_type g)) (kt => first of pair kt)
 
 -- The atoms that stand for the value: the number of its constructor, and for each slot the part of it

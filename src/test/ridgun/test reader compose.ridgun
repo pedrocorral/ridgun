@@ -60,6 +60,8 @@ import front.meaning.reader
 import front.meaning.compose
 import front.meaning.letters
 import front.meaning.reading
+import front.meaning.results
+import front.meaning.notfound
 import front.meaning.runs
 import front.meaning.declaring
 import front.meaning.targets
@@ -131,7 +133,7 @@ fn :: env of Program => Maybe Env
 -- The Env of stage 4 for a clause of the probe: its locals, the sight of 3d for the section, no
 -- variable of a signature.
 fn :: env at Program Scope Locals => Env
-      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared by module (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (sight checked pg sc) (Vars MapEmpty 0 True MapEmpty []) (texts checked pg)
+      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared by module (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (sight checked pg sc) (Vars MapEmpty 0 True MapEmpty []) (texts checked pg) (program trie (prog_templates pg) (prog_rows pg)) 0
 
 -- The rows a text with code is built of, as stage 4 finds them; row 0 for one missing, which the
 -- verifier says.
@@ -248,7 +250,7 @@ fn :: clause read String String => String
 
 fn :: clause print Program String Decl [Clause] => String
       clause print pg text d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
-        | Some sc => arm print (prog_rows pg) (k => word at place text (span_from (decl_span d)) (span_from (keyed place k))) (read clause d tp l e (env at pg sc no locals))
+        | Some sc => arm print (prog_rows pg) (k => word at place text (span_from (decl_span d)) (span_from (keyed place k))) (asked (env at pg sc no locals) (read clause d tp l e (env at pg sc no locals)))
         | Nothing => "no section"
       clause print _ _ _ [] =  "no clause"
 
@@ -295,8 +297,8 @@ fn :: code pieces Int Int [String] => [String]
 
 fn :: parts counted Program Decl [Clause] => String
       parts counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
-        | Some sc => (read clause d tp l e (env at pg sc no locals)) ->
-          | out => "{join parts (narm_result (value out))} {list len (diags out)}"
+        | Some sc => (asked (env at pg sc no locals) (read clause d tp l e (env at pg sc no locals))) ->
+          | out => "{join parts (narm_result (value out))} {list len (sayings out)}"
         | Nothing => "no scope"
       parts counted _ _ [] =  "no clause"
 
@@ -306,8 +308,8 @@ fn :: join parts NExpr => Int
 
 fn :: lets counted Program Decl [Clause] => String
       lets counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
-        | Some sc => (read clause d tp l e (env at pg sc no locals)) ->
-          | out => "{lets in (narm_result (value out)) 0} {list len (diags out)}"
+        | Some sc => (asked (env at pg sc no locals) (read clause d tp l e (env at pg sc no locals))) ->
+          | out => "{lets in (narm_result (value out)) 0} {list len (sayings out)}"
         | Nothing => "no scope"
       lets counted _ _ [] =  "no clause"
 
@@ -322,13 +324,13 @@ fn :: param words Int Int [String] => [String]
 
 fn :: pats counted Program Decl [Clause] => String
       pats counted pg d ((Clause _ tp l e):_) =  (key map find (prog_scopes pg) (decl_section d)) ->
-        | Some sc => (read clause d tp l e (env at pg sc no locals)) ->
-          | out => "{list len (flat (narm_ways (value out)))} {list len (diags out)}"
+        | Some sc => (asked (env at pg sc no locals) (read clause d tp l e (env at pg sc no locals))) ->
+          | out => "{list len (flat (narm_ways (value out)))} {list len (sayings out)}"
         | Nothing => "no scope"
       pats counted _ _ [] =  "no clause"
 
-fn :: arm print Rows (Int => String) (Out NArm) => String
-      arm print r nm out =  (str join ((flat (narm_ways (value out))) map (p => pat text r nm p)) " ") + " => " + (n text r nm (narm_result (value out))) + (said text (diags out))
+fn :: arm print Rows (Int => String) (Out Diag NArm) => String
+      arm print r nm out =  (str join ((flat (narm_ways (value out))) map (p => pat text r nm p)) " ") + " => " + (n text r nm (narm_result (value out))) + (said text (sayings out))
 
 fn :: probe decl Rows Int => Maybe (Int, Decl)
       probe decl r k =
@@ -380,11 +382,15 @@ fn :: read imported String => String
 fn :: read in Program => String
       read in pg =
         (env of pg, body of (sfile_items (value (read surface (prog_text pg) (File 1) (mark spellings))))) ->
-          | (Some env, Some e) => out text (prog_rows pg) (read expr e env)
+          | (Some env, Some e) => out text (prog_rows pg) (asked env (read expr e env))
           | otherwise => "no main"
 
-fn :: out text Rows Out NExpr => String
-      out text r out =  (n text r (k => unit word k) (value out)) + (said text (diags out))
+fn :: out text Rows Out Diag NExpr => String
+      out text r out =  (n text r (k => unit word k) (value out)) + (said text (sayings out))
+
+-- What a reading in an environment gives, the text of each name not found asked of the names of the program.
+fn :: asked Env (Out Saying A) => Out Diag A
+      asked env r =  texts asked (trie_templates (env_trie env)) r
 
 fn :: said text [Diag] => String
       said text [] =  ""
@@ -454,7 +460,7 @@ fn :: shape of String => String
       shape of row =
         pg = program of row
         (env of pg, body of (sfile_items (value (read surface (prog_text pg) (File 1) (mark spellings))))) ->
-          | (Some env, Some e) => (shape text (prog_rows pg) (value (read expr e env))) + (said text (diags (read expr e env)))
+          | (Some env, Some e) => (shape text (prog_rows pg) (value (read expr e env))) + (said text (sayings (asked env (read expr e env))))
           | otherwise => "no main"
 
 fn :: shapes [(String, String)] String => Int
@@ -557,7 +563,7 @@ fn :: probe diags String => String
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
         got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r 0 [])
-        str join (((diags got) filter (d => (span_file (diag_span d)) == (File 1))) map (d => diag_text d)) " / "
+        str join (((sayings got) filter (d => (span_file (diag_span d)) == (File 1))) map (d => diag_text d)) " / "
 
 -- The dump without the numbers of rows (`#12`) and the places (`@3-9`), which change with the
 -- declarations before the probe: its shape, its locals and the numbers of its nodes stay.
@@ -942,9 +948,9 @@ fn :: read project String String (KeyMap String Bool) => KeyMap String Bool
         fresh map (l => read loaded r fs l) -> ()
         fresh fold (acc l => text map put acc (loaded_path l) True) done
 
-fn :: read loaded Rows (Out [NFn]) Loaded => ()
+fn :: read loaded Rows (Out Diag [NFn]) Loaded => ()
       read loaded r fs l =
-        ds = (diags fs) filter (d => (span_file (diag_span d)) == (loaded_file l))
+        ds = (sayings fs) filter (d => (span_file (diag_span d)) == (loaded_file l))
         mine = (value fs) filter (f => (span_file (nx_at (nfn_body f))) == (loaded_file l))
         vs = mine fold (acc f => acc :: (verify n r f)) []
         ices = ds filter (d => is internal d)

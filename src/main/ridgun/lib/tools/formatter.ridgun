@@ -10,11 +10,12 @@
 module :: formatter
 
 import common.id
+import common.diag
 import common.compose
 import common.builtins
 import front.read.compose
 import front.read.print
 
 -- The formatted text of a source, read as the file of number 0, with the diagnostics of its reading.
-fn :: format ridgun source String => Out String
+fn :: format ridgun source String => Out Diag String
       format ridgun source src =  (read surface src (File 0) (mark spellings)) give (s => print.file src s)

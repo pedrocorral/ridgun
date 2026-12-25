@@ -65,8 +65,12 @@ type Knit = jn_spans: KeyMap Int (Int, Int), jn_alias: KeyMap Int Int, jn_sizes:
 -- before it was set.
 type Region = re_start: Int, re_end: Int, re_first: KeyMap Int Bool
 
--- The number each slot takes, and the kind of each number (`home kind`).
-type Paint = pa_slot: KeyMap Int Int, pa_kind: KeyMap Int Int
+-- What a slot holds, as its home asks it: a word, a Real, an address, or lanes: what each is and how many. Two slots share a
+-- home only when they hold the same.
+type HomeKind = OfWord | OfReal | OfAddress | OfLanes MElem Int
+
+-- The number each slot takes, and how many numbers there are.
+type Paint = pa_slot: KeyMap Int Int, pa_size: Int
 
 -- A slot with the first and the last point of its span: what is asked of a span is asked of a slot that
 -- has one, never of a number that may have none.
@@ -86,8 +90,11 @@ type RegSweep = rs_held: [HeldReg], rs_home: KeyMap Int Home, rs_saved: KeyMap I
 -- The function, whose calls of the runtime are of the entries of table t, with a home for each slot, its slots numbered again: the parameters, the words of the
 -- frame, then those of the registers, each a number of its own.
 fn :: homed Entries [RegFile] LFn => LFn
-      homed t files given =
-        f = saved aside t files given
+      homed t files f =  saved aside t files (slots housed t files f)
+
+-- The same before the calls that stand aside save anything.
+fn :: slots housed Entries [RegFile] LFn => LFn
+      slots housed t files f =
         n = lfn_params f
         walked = spans walked t f
         floats = reals held files f
@@ -96,15 +103,15 @@ fn :: homed Entries [RegFile] LFn => LFn
         lives = (key map pairs (jn_spans knit)) fold (acc ks => span unjoined (jn_alias knit) acc ks) MapEmpty
         order = slots by start lives
         reads = (key map pairs (sn_reads walked)) fold (acc kr => key map counted by acc (aliased slot (jn_alias knit) (place index kr)) (place item kr)) MapEmpty
-        swept = (order filter (li => li_slot li < lfn_slots given)) fold (acc li => register given (Homing files (sn_calls walked) reads floats) acc li) (RegSweep [] MapEmpty MapEmpty)
+        swept = order fold (acc li => register given (Homing files (sn_calls walked) reads floats) acc li) (RegSweep [] MapEmpty MapEmpty)
         framed = order filter (li => not (key map has (rs_home swept) (li_slot li)))
-        first = (int range 0 n []) fold (acc k => Paint (key map put (pa_slot acc) k k) (key map put (pa_kind acc) k (kind k))) (Paint MapEmpty MapEmpty)
+        first = (int range 0 n []) fold (acc k => acc with pa_slot = key map put (pa_slot acc) k k) (Paint MapEmpty n)
         ends = sort by ints framed (framed map (li => li_to li))
         paint = scan painted kind (framed filter (li => li_slot li >= n)) (Sweep ends (Spare MapEmpty n)) first
-        size = (key map pairs (pa_kind paint)) fold (acc kb => slot count of acc kb) 0
+        size = pa_size paint
         held = (order map (li => li_slot li)) filter (k => k >= n and key map has (rs_home swept) k)
         numbers = (with places held) fold (acc ik => key map put acc (place item ik) (size + (place index ik))) (pa_slot paint)
-        numbered = Paint numbers (pa_kind paint)
+        numbered = paint with pa_slot = numbers
         ptrs = (key map pairs (lfn_ptrs f)) fold (acc kb => ptr painted numbered acc kb) MapEmpty
         lz = (key map pairs (lfn_lanes f)) fold (acc kl => lanes painted numbered acc kl) MapEmpty
         body = self moves dropped (slots renamed (lfn_body f) (k => painted slot numbered (aliased slot (jn_alias knit) k)))
@@ -196,13 +203,13 @@ fn :: expr words LExpr => [Int]
         | KindsOf a _ => operand slots a
         | otherwise => []
 
--- The kind of a home: where registers are offered, a word (0) or a Real (1), as the registers are;
--- where none is, what the slots of the tools are typed by (`slot kind`).
-fn :: home kind [RegFile] (KeyMap Int Bool) LFn Int => Int
+-- The kind of a home: where registers are offered, a word or a Real, as the registers are; where none is, what the slots of
+-- the tools are typed by (`slot kind`).
+fn :: home kind [RegFile] (KeyMap Int Bool) LFn Int => HomeKind
       home kind files reals f k =
         | files == [] => slot kind f k
-        | key map has reals k => 1
-        | otherwise => 0
+        | key map has reals k => OfReal
+        | otherwise => OfWord
 
 -- ── The registers ──
 -- A slot at the start of its span: the registers of slots whose spans ended are free. It takes the
@@ -289,59 +296,79 @@ fn :: read least (KeyMap Int Int) (Maybe HeldReg) HeldReg => Maybe HeldReg
         | Some b => Some b
 
 -- ── What an `Aside` saves ──
--- A slot of a kind the `Aside` saves, with the slot of the frame that holds it meanwhile.
-type Saved = sa_live: Lived, sa_in: Int
-
 -- The slots not come to yet and those alive at the point of the walk, and the ones alive across each call that stands aside,
 -- by its point.
-type Crossed = cd_ahead: [Saved], cd_open: [Saved], cd_over: KeyMap Int [Saved]
+type Crossed = cd_ahead: [Lived], cd_open: [Lived], cd_over: KeyMap Int [Lived]
 
--- The function with every slot of a kind the entries do not keep saved before each call that stands aside and put back after
--- it, when it is alive across the call. Each such slot has one slot of the frame for it, numbered past those of the function.
+-- The function, its homes given, with what lies in a register the entries do not keep saved before each call that stands aside
+-- and put back after it, when it is alive across the call. Each such register has one word of the frame, since no two slots
+-- alive at once lie in it: a call saves at most the registers there are, whatever is alive, and what lies in the frame is not touched.
 -- The span of a slot covers the gaps between its lives (`Spans`), so one that holds nothing there may be saved too: that
 -- reads a register and writes a word nobody asks, on the way few runs take, and never costs the straight code.
 fn :: saved aside Entries [RegFile] LFn => LFn
       saved aside t files f =
-        reals = reals held files f
-        kinds = (files filter (rf => rf_spared rf == ByAside)) map (rf => rf_kind rf)
-        | (list contains kinds ForWord) or ((list contains kinds ForReal) and (list len (key map pairs reals)) > 0) =>
+        lent = saved files files
+        | not (list any (lfn_homes f) (h => list any lent (rf => in file rf (Some h)))) => f
+        | otherwise =>
           walked = spans walked t f
-          lives = (slots by start (spans lived walked)) filter (li => list contains kinds (kind of register reals (li_slot li)))
-          over = saved over (cp_sparing (sn_calls walked)) ((with places lives) map (il => Saved (place item il) (lfn_slots f + (place index il))))
-          body, _ = stmts saving over 0 (lfn_body f)
-          f with lfn_body = body, lfn_slots = lfn_slots f + (list len lives)
-        | otherwise => f
+          over = alive over (cp_sparing (sn_calls walked)) (lying in lent f (spans lived walked))
+          used = with places (registers across lent f over)
+          words = list len ((lfn_homes f) filter (h => in frame h))
+          moved = (key map pairs over) fold (acc pl => key map put acc (place index pl) (flat ((place item pl) map (li => word lent f used li)))) MapEmpty
+          body, _ = stmts saving moved 0 (lfn_body f)
+          f with lfn_body = body, lfn_slots = lfn_slots f + (list len used), lfn_homes = (lfn_homes f) :: (used map (ih => InFrame (words + (place index ih))))
+
+-- The files whose registers the entries do not keep and the `Aside` saves.
+fn :: saved files [RegFile] => [RegFile]
+      saved files files =  files filter (rf => rf_spared rf == ByAside)
+
+-- Those of the slots that lie in a register of the files, by the start of their spans.
+fn :: lying in [RegFile] LFn (KeyMap Int (Int, Int)) => [Lived]
+      lying in files f lives =  (slots by start lives) filter (li => list any files (rf => in file rf (list at (lfn_homes f) (li_slot li))))
+
+-- The registers of the files that hold a slot across some call, in the order of the files.
+fn :: registers across [RegFile] LFn (KeyMap Int [Lived]) => [Home]
+      registers across files f over =
+        slots = (flat ((key map pairs over) map (pl => place item pl))) fold (acc li => key map put acc (li_slot li) True) MapEmpty
+        homes = flat ((key map pairs slots) map (kb => maybe list (list at (lfn_homes f) (place index kb))))
+        (flat (files map (rf => (rf_lost rf) map (r => InReg (rf_kind rf) r)))) filter (h => list contains homes h)
+
+-- A slot with the slot of the frame numbered for its register.
+fn :: word lent LFn [(Int, Home)] Lived => [(Int, Int)]
+      word lent f used li =
+        home = list at (lfn_homes f) (li_slot li)
+        (used filter (ih => home == Some (place item ih))) map (ih => (li_slot li, lfn_slots f + (place index ih)))
 
 -- The slots alive across each call: the calls in the order of their points, each slot taken up once and let go once.
-fn :: saved over (KeyMap Int Bool) [Saved] => KeyMap Int [Saved]
-      saved over calls xs =  cd_over ((key map pairs calls) fold (acc pb => call crossed acc (place index pb)) (Crossed xs [] MapEmpty))
+fn :: alive over (KeyMap Int Bool) [Lived] => KeyMap Int [Lived]
+      alive over calls xs =  cd_over ((key map pairs calls) fold (acc pb => call crossed acc (place index pb)) (Crossed xs [] MapEmpty))
 
 -- The slots alive across the call at the point p: come to by then, and with their end past it.
 fn :: call crossed Crossed Int => Crossed
       call crossed cd p =
         now = slots begun cd p
-        open = (cd_open now) filter (x => li_to (sa_live x) > p)
+        open = (cd_open now) filter (x => li_to x > p)
         Crossed (cd_ahead now) open (key map put (cd_over now) p open)
 
 -- The slots whose spans start at p or before it, taken up.
 fn :: slots begun Crossed Int => Crossed
       slots begun cd p =  (cd_ahead cd) ->
-        | (x:rest) and li_from (sa_live x) <= p => slots begun (Crossed rest ([x] :: (cd_open cd)) (cd_over cd)) p
+        | (x:rest) and li_from x <= p => slots begun (Crossed rest ([x] :: (cd_open cd)) (cd_over cd)) p
         | otherwise => cd
 
 -- The statements after the point p, each two points further, as the walk of the spans counts them (`stmts met`), and the
 -- point of the last.
-fn :: stmts saving (KeyMap Int [Saved]) Int [LStmt] => [LStmt] Int
+fn :: stmts saving (KeyMap Int [(Int, Int)]) Int [LStmt] => [LStmt] Int
       stmts saving over p ss =  ss fold (acc s => saving joined over acc s) ([], p)
 
 -- What was made so far with the statement after it.
-fn :: saving joined (KeyMap Int [Saved]) ([LStmt], Int) LStmt => [LStmt] Int
+fn :: saving joined (KeyMap Int [(Int, Int)]) ([LStmt], Int) LStmt => [LStmt] Int
       saving joined over (done, p) s =
         made, last = stmt saving over (p + 2) s
         (done :: made, last)
 
 -- The statement at the point p, the calls that stand aside in it with what each saves, and the last point inside it.
-fn :: stmt saving (KeyMap Int [Saved]) Int LStmt => [LStmt] Int
+fn :: stmt saving (KeyMap Int [(Int, Int)]) Int LStmt => [LStmt] Int
       stmt saving over p s =  s ->
         | CallRt _ _ _ => (call saving (key map group over p) s, p)
         | Aside ss =>
@@ -374,12 +401,13 @@ fn :: stmt saving (KeyMap Int [Saved]) Int LStmt => [LStmt] Int
         | Trap _ => ([s], p)
         | Fault _ => ([s], p)
 
--- A call between what it saves and what it puts back; the slot the call itself sets keeps what it gives.
-fn :: call saving [Saved] LStmt => [LStmt]
+-- A call between what it saves and what it puts back, each slot with the word that holds it; the slot the call itself sets keeps
+-- what it gives.
+fn :: call saving [(Int, Int)] LStmt => [LStmt]
       call saving over s =
-        kept = over filter (x => not (list contains (stmt sets s) (li_slot (sa_live x))))
-        saves = kept map (x => Set (sa_in x) (Plain (FromSlot (li_slot (sa_live x)))))
-        backs = kept map (x => Set (li_slot (sa_live x)) (Plain (FromSlot (sa_in x))))
+        kept = over filter (x => not (list contains (stmt sets s) (place index x)))
+        saves = kept map (x => Set (place item x) (Plain (FromSlot (place index x))))
+        backs = kept map (x => Set (place index x) (Plain (FromSlot (place item x))))
         saves :: [s] :: backs
 
 -- ── The verifier ──
@@ -388,10 +416,9 @@ fn :: call saving [Saved] LStmt => [LStmt]
 fn :: housing faults Entries [RegFile] LFn => [String]
       housing faults t files f =
         walked = spans walked t f
-        lives = slots by start (spans lived walked)
-        _, faults = lives fold (acc li => home checked files (sn_calls walked) f acc li) ([], [])
-        held = lives filter (li => list any files (rf => rf_spared rf == ByAside and (in file rf (list at (lfn_homes f) (li_slot li)))))
-        over = saved over (cp_sparing (sn_calls walked)) (held map (li => Saved li (li_slot li)))
+        lives = spans lived walked
+        _, faults = (slots by start lives) fold (acc li => home checked files (sn_calls walked) f acc li) ([], [])
+        over = alive over (cp_sparing (sn_calls walked)) (lying in (saved files files) f lives)
         order = l sites (lfn_body f) (s => [s])
         (list reverse faults) :: (flat ((key map pairs over) map (ps => aside faults order ps)))
 
@@ -403,15 +430,15 @@ fn :: in file RegFile (Maybe Home) => Bool
         | Nothing => False
 
 -- The slots alive across the call at a point that its `Aside` does not save before it and put back after it. `order` is every
--- statement in the order the walk of the spans counts them, two points each. What is saved may be more than the slots asked
--- (one that lies in the frame is saved too), so the moves beside the call are read to the first statement that is none.
-fn :: aside faults [LStmt] (Int, [Saved]) => [String]
+-- statement in the order the walk of the spans counts them, two points each. A move of the function may stand beside those that
+-- save, so the moves beside the call are read to the first statement that is none.
+fn :: aside faults [LStmt] (Int, [Lived]) => [String]
       aside faults order (p, over) =
         at = p / 2 - 1
         gives = flat ((maybe list (list at order at)) map (s => stmt sets s))
         before = moves beside order (at - 1) (-1) MapEmpty
         after = moves beside order (at + 1) 1 MapEmpty
-        asked = (over map (x => li_slot (sa_live x))) filter (k => not (list contains gives k))
+        asked = (over map (x => li_slot x)) filter (k => not (list contains gives k))
         lost = asked filter (k => not (comes back before after k))
         lost map (k => "s{k} is alive across a call that stands aside, which does not keep its kind, and is not saved")
 
@@ -483,7 +510,7 @@ fn :: painted slot Paint Int => Int
 -- in place, and a chain of moves takes one home. The span of the two is from the first point of
 -- either to the last. The moves come in the order of their points, so a slot joined is joined before
 -- any move out of it. Time: the short ways to the two slots, and a put for each.
-fn :: move joined Int (Int => Int) Knit Move => Knit
+fn :: move joined Int (Int => HomeKind) Knit Move => Knit
       move joined n kind jn m =
         r = aliased slot (jn_alias jn) (mv_from m)
         k = aliased slot (jn_alias jn) (mv_to m)
@@ -524,14 +551,20 @@ fn :: self move kept LStmt => [LStmt]
         | Set k (Plain (FromSlot j)) and k == j => []
         | otherwise => [l map lists s (ss => self moves dropped ss)]
 
--- The kind of a slot of a tool: a word (0), an address (1), or the lanes of one kind of element and one number
--- of lanes, each such pair a kind of its own (2 and on); two slots share a number only when they are
--- of one kind.
-fn :: slot kind LFn Int => Int
+-- The kind of a slot of a tool: lanes, an address or a word.
+fn :: slot kind LFn Int => HomeKind
       slot kind f k =  (key map find (lfn_lanes f) k) ->
-        | Some (el, n) => 2 + 65 * (element number el) + n
-        | Nothing and key map has (lfn_ptrs f) k => 1
-        | Nothing => 0
+        | Some (el, n) => OfLanes el n
+        | Nothing and key map has (lfn_ptrs f) k => OfAddress
+        | Nothing => OfWord
+
+-- The key a kind is found by: which it is, then what it holds.
+fn :: home key HomeKind => Int
+      home key kd =  kd ->
+        | OfWord => hashed [1]
+        | OfReal => hashed [2]
+        | OfAddress => hashed [3]
+        | OfLanes el n => hashed [4, kind code el, n]
 
 -- A slot that holds lanes marks the number it took with its lanes.
 fn :: lanes painted Paint (KeyMap Int (MElem, Int)) (Int, (MElem, Int)) => KeyMap Int (MElem, Int)
@@ -545,8 +578,8 @@ fn :: ptr painted Paint (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
         | Some c => key map put acc c True
         | Nothing => acc
 
--- The numbers given back, by their kind (`home kind`), and the next new number.
-type Spare = sp_free: KeyMap Int [Int], sp_next: Int
+-- The numbers given back, with their kind under its key (`home key`), and the next new number.
+type Spare = sp_free: KeyMap Int [(HomeKind, [Int])], sp_next: Int
 
 -- The slots not yet past, in the order their spans end, and the numbers free.
 type Sweep = sw_ends: [Lived], sw_spare: Spare
@@ -559,7 +592,7 @@ type Granted = gr_number: Int, gr_spare: Spare
 -- Any number free there is right, and taken in this order the numbers are as many as the spans
 -- open at once (intervals coloured in the order they start): time n log n for the two sorts and the
 -- maps, memory one span and one number for each slot.
-fn :: scan painted (Int => Int) [Lived] Sweep Paint => Paint
+fn :: scan painted (Int => HomeKind) [Lived] Sweep Paint => Paint
       scan painted kind order sw pt =  order ->
         | [] => pt
         | (li:rest) =>
@@ -567,28 +600,33 @@ fn :: scan painted (Int => Int) [Lived] Sweep Paint => Paint
           swept = given back kind pt (li_from li) sw
           kd = kind k
           gr = number taken (sw_spare swept) kd
-          scan painted kind rest (swept with sw_spare = gr_spare gr) (Paint (key map put (pa_slot pt) k (gr_number gr)) (key map put (pa_kind pt) (gr_number gr) kd))
+          scan painted kind rest (swept with sw_spare = gr_spare gr) (Paint (key map put (pa_slot pt) k (gr_number gr)) (greater of (pa_size pt) (gr_number gr + 1)))
 
 -- The slots whose spans end before point lo give their numbers back, each to the numbers free of
 -- its kind. Each began before lo, so it took its number already.
-fn :: given back (Int => Int) Paint Int Sweep => Sweep
+fn :: given back (Int => HomeKind) Paint Int Sweep => Sweep
       given back kind pt lo sw =  (sw_ends sw) ->
         | (e:rest) and li_to e < lo => given back kind pt lo (Sweep rest (number freed (sw_spare sw) (painted slot pt (li_slot e)) (kind (li_slot e))))
         | waiting => sw
 
-fn :: number freed Spare Int Int => Spare
-      number freed sp c kd =  sp with sp_free = key map grouped (sp_free sp) kd c
+fn :: number freed Spare Int HomeKind => Spare
+      number freed sp c kd =  free kept sp kd ([c] :: (free of sp kd))
 
 -- A number of the kind asked: one given back, else a new one.
-fn :: number taken Spare Int => Granted
-      number taken sp kd =  (key map group (sp_free sp) kd) ->
-        | (c:rest) => Granted c (sp with sp_free = key map put (sp_free sp) kd rest)
+fn :: number taken Spare HomeKind => Granted
+      number taken sp kd =  (free of sp kd) ->
+        | (c:rest) => Granted c (free kept sp kd rest)
         | [] => Granted (sp_next sp) (sp with sp_next = sp_next sp + 1)
 
-fn :: slot count of Int (Int, Int) => Int
-      slot count of n (k, _) =
-        | k + 1 > n => k + 1
-        | otherwise => n
+-- The numbers free of a kind.
+fn :: free of Spare HomeKind => [Int]
+      free of sp kd =  flat (((key map group (sp_free sp) (home key kd)) filter (kf => first of pair kf == kd)) map (kf => second of pair kf))
+
+-- The numbers free of a kind are cs from now on; another kind with the same key keeps its own.
+fn :: free kept Spare HomeKind [Int] => Spare
+      free kept sp kd cs =
+        others = (key map group (sp_free sp) (home key kd)) filter (kf => first of pair kf != kd)
+        sp with sp_free = key map put (sp_free sp) (home key kd) ([(kd, cs)] :: others)
 
 -- The statements of a list in their order, each two points further: what it reads is met at the
 -- first, what it sets at the second.

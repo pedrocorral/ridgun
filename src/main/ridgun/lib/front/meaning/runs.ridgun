@@ -27,6 +27,7 @@ import front.meaning.locals
 import front.meaning.reader
 import front.meaning.reading
 import front.meaning.targets
+import front.meaning.results
 
 -- What is said of a word after a pipe that takes nothing: a word that starts no name of the scope and
 -- follows no operand is no name of it; any other is a word of names that do not take the value.
@@ -75,7 +76,7 @@ fn :: lead operand Part => Joined NExpr
 
 -- The tree of operators as nodes of N: an operator with its operands is a call of the symbols
 -- declared for it; with none, the operator as a value.
-fn :: joint value (Joint NExpr) Env => Out NExpr
+fn :: joint value (Joint NExpr) Env => Out Saying NExpr
       joint value (One v) _ =  plain v
       joint value (Missing sp) _ =  plain (NExpr sp 0 NError)
       joint value (Suffixed f j) env =  joint value j env give f
@@ -106,9 +107,9 @@ fn :: reversed (Maybe [Int]) => Maybe [Int]
 -- The places of a selector as a mask: the value matched against a tuple of its n places, a local
 -- for each place taken, numbered by the place of its first number inside the group; the value is
 -- the one taken, or the tuple of those taken in the order written. A place past the last is said.
-fn :: selected NExpr Int [Int] Span => Out NExpr
+fn :: selected NExpr Int [Int] Span => Out Saying NExpr
       selected v n ks at =
-        | (list len (ks filter (k => k < 0 or k >= n))) > 0 => faults [error at ErrSyntax at "" "a selector takes places of the sequence by number, from 0 to {n - 1}: this sequence holds {n} values"] (NExpr at 0 NError)
+        | (list len (ks filter (k => k < 0 or k >= n))) > 0 => says [error at ErrSyntax at "" "a selector takes places of the sequence by number, from 0 to {n - 1}: this sequence holds {n} values"] (NExpr at 0 NError)
         | otherwise =>
           pats = place patterns ks n 0 at []
           plain (NExpr at 0 (NMatch [v] [NArm [[NPat at (PTuple pats)]] Nothing (kept value (ks map (k => NExpr at 0 (NVar (first taken ks k 0 at)))) at)]))
@@ -165,15 +166,15 @@ fn :: mask alone Span => Diag
       mask alone at =  error at ErrSyntax at "" "a mask takes the value written just before it: `s(+ _)`, or `-> (+ _) ->` after a pipe (docs/lang/spec.md, sequence masks)"
 
 -- What follows a suffix and its type: an operator, or the end of the expression.
-fn :: suffix ended Operator [Joined NExpr] => Out [Joined NExpr]
-      suffix ended o ((Operand sp _):rest) =  faults [error at ErrSyntax sp "" "a value stands after '{op_spelling o}' and its type: join the two with an operator, or write parentheses"] rest
+fn :: suffix ended Operator [Joined NExpr] => Out Saying [Joined NExpr]
+      suffix ended o ((Operand sp _):rest) =  says [error at ErrSyntax sp "" "a value stands after '{op_spelling o}' and its type: join the two with an operator, or write parentheses"] rest
       suffix ended _ js =  plain js
 
 -- The type after `as`, read as a written type is.
-fn :: width of String Span Env => Out Type
+fn :: width of String Span Env => Out Saying Type
       width of w sp env =
         t, vs = element type (env_sight env) (env_vars env) sp [SType sp (SNamed [w])]
-        faults (list reverse (vars_said vs)) t
+        says (list reverse (vars_said vs)) t
 
 -- A word operator where its form starts: one written after its operand with a type after it
 -- (`as`) is the keyword only before a capital word; anywhere else its word is a name

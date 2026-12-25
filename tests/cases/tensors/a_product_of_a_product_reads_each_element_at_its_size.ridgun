@@ -1,0 +1,35 @@
+-- @tests TS-COMP-010
+-- aspect: result, neighbours
+-- case: `a @ b` of tensors of `U32` is a tensor of `U32`, and its product with another, whose rank no type writes, is the matrix product too, as on `Int` and on `Real`; a matrix of one column is a matrix
+-- source: FR-COMP-010 point 2; FINDINGS E869
+-- expect-output:
+--   Tensor(shape=[2, 2], data=[27, 27, 27, 27])
+--   Tensor(shape=[2, 3], data=[162, 162, 162, 162, 162, 162])
+--   Tensor(shape=[2, 3], data=[162, 162, 162, 162, 162, 162])
+--   Tensor(shape=[2, 3], data=[6.0, 6.0, 6.0, 6.0, 6.0, 6.0])
+--   Tensor(shape=[2, 1], data=[162, 162])
+
+fn :: small Int Int => Tensor[U32 * _ * _]
+      small n m =
+        t = Tensor[U32 * n * m] with 3
+        t
+
+fn :: whole Int Int => Tensor[Int * _ * _]
+      whole n m =
+        t = Tensor[Int * n * m] with 3
+        t
+
+fn :: real Int Int => Tensor[Real * _ * _]
+      real n m =
+        t = Tensor[Real * n * m] with 1.0
+        t
+
+fn :: main => ()
+      main =
+        n = str to int "2"
+        p = (small n 3) @ (small 3 n)
+        echo p
+        echo (p @ (small n 3))
+        echo (((whole n 3) @ (whole 3 n)) @ (whole n 3))
+        echo (((real n 3) @ (real 3 n)) @ (real n 3))
+        echo (((whole n 3) @ (whole 3 n)) @ (whole n 1))

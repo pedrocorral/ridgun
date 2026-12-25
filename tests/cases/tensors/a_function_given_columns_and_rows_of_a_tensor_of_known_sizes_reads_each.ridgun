@@ -1,0 +1,32 @@
+-- @tests TS-COMP-010
+-- aspect: result, targets, context
+-- source: FR-COMP-010 point 2, FR-COMP-034 point 5, FR-COMP-047; FINDINGS E878
+-- case: a function called with a column, a row and each group of a tensor whose sizes its type writes, and an operation of
+--   the processor over such groups: the copy made for each form has a symbol every generator and linker takes
+-- expect-output:
+--   12 7 9
+--   Tensor(shape=[2], data=[7, 12])
+--   Tensor(shape=[3], data=[5, 10, 13])
+--   6 5
+
+fn :: whole Tensor[U8 * n] => Int
+      whole r =  r fold (acc x => acc + x) 0
+
+arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        flip a k        =  a_i xor k_i
+        flip a k on x64 =  a_i xor k_i
+
+fn :: main => ()
+      main =
+        m = Tensor[U8 * 2 * 3] with 1
+        m_(0, 1) = 5
+        m_(1, 2) = 9
+        m_(1, 1) = 2
+        echo (whole m_(1,)) (whole m_(,1)) m_(1, 2)
+        echo (m_(, arg) map (g => whole g))
+        echo (m_(arg,) map (g => (whole g) + 3))
+        t = Tensor[U8 * 3 * 16] with 5
+        t_(2, 1) = 6
+        k = Tensor[U8 * 16] with 3
+        r = t_(, arg) map (g => flip g k)
+        echo r_(0, 0) r_(2, 1)

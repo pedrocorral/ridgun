@@ -43,7 +43,7 @@ fn :: few => [RegFile]
 
 -- Three entries of one operand: 3 changes the registers a call may change, 4 keeps those of who calls it, 5 never comes back.
 fn :: calls => Entries
-      calls =  Entries (key map put (key map put (key map put MapEmpty 3 (EntryRow "changes" [EntryWord] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "keeps" [EntryWord] False (Some EntryWord) LeavesKept)) 5 (EntryRow "ends" [EntryWord] False Nothing NeverBack)) 0
+      calls =  Entries (key map put (key map put (key map put MapEmpty 3 (EntryRow "changes" [HolderLeft] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "keeps" [HolderLeft] False (Some EntryWord) LeavesKept)) 5 (EntryRow "ends" [HolderLeft] False Nothing NeverBack)) 0
 
 fn :: home of Int LFn => Maybe Home
       home of k f =  list at (lfn_homes f) k
@@ -133,14 +133,28 @@ fn :: main => ()
         e23 = check ((aside map (ss => list len ss)) == [3] and (frame moves (flat aside)) == 1 and (frame moves (l sites (lfn_body mixed) (s => straight of s))) == 0) "it is saved before the call and put back after it, there and nowhere else"
         unsaved = mixed with lfn_body = bare of (lfn_body mixed)
         e24 = check (housing faults (calls) (few) unsaved == ["s2 is alive across a call that stands aside, which does not keep its kind, and is not saved"]) "one that is not saved is refused: {str join (housing faults (calls) (few) unsaved) "; "}"
-        -- three Reals added to in each round, for two registers: the one read least lies in the frame and is saved beside the two
+        -- three Reals added to in each round, for two registers: the one read least lies in the frame, where the call leaves it
         three = small fn 5 6 [Repeat (LLabel 1) [If (Cond IsLe s1 (Imm 0)) [Return s0] [], Set 5 (LoadElem ElemReal (LAddr s0 8) s1 AnyBlock), Set 2 (OnReals RealAdd s2 (FromSlot 5)), Set 3 (OnReals RealAdd s3 (FromSlot 5)), Set 3 (OnReals RealMul s3 s3), Set 4 (OnReals RealAdd (FromSlot 4) (FromSlot 5)), Set 4 (OnReals RealMul (FromSlot 4) (FromSlot 4)), Set 4 (OnReals RealAdd (FromSlot 4) (FromSlot 5)), SetOr 1 DiffOf s1 (Imm 2) [CallRt 4 [s1] (Some 1)], Again (LLabel 1)]]
         crowded = homed (calls) (few) three
-        e26 = check (not (real home (home of 2 crowded)) and (real home (home of 4 crowded)) and housing faults (calls) (few) crowded == []) "more values saved than lie in registers: each is found beside the call: {str join (housing faults (calls) (few) crowded) "; "}"
+        e26 = check (not (real home (home of 2 crowded)) and (real home (home of 4 crowded)) and housing faults (calls) (few) crowded == []) "a value in the frame is not saved, one in a register is: {str join (housing faults (calls) (few) crowded) "; "}"
         e27 = check (housing faults (calls) (few) (crowded with lfn_body = bare of (lfn_body crowded)) != []) "and with none saved each is refused"
         ended = homed (calls) (few) (small fn 2 3 [If (Cond IsEq s0 (Imm 0)) [Aside [CallRt 5 [s1] Nothing, Trap 0]] [], add 2 s0 s1, Return s2])
         e25 = check (not (list any (lfn_homes ended) (h => h == (InReg ForWord 3))) and housing faults (calls) (few) ended == []) "nothing is alive across a call the run ends in: no register is kept for it"
-        report (e26 + e27 + e22 + e23 + e24 + e25 + e19 + e20 + e21 + e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
+        inside = l sites (lfn_body crowded) (s => rest of s)
+        among = list len ([2, 3, 4] filter (k => real home (home of k crowded)))
+        e28 = check (among > 0 and among < 3 and (inside map (ss => list len ss)) == [1 + 2 * among]) "of three values alive those in registers are saved, and no other"
+        -- four groups of lanes alive one after another, of a generator that offers no register: the first and the last hold the same
+        w4 = ElemWord 4 True
+        u4 = ElemWord 4 False
+        groups = key map put (key map put (key map put (key map put MapEmpty 1 (w4, 4)) 2 (ElemReal, 2)) 3 (u4, 4)) 4 (w4, 4)
+        wrote = (k => [Set k (Plain (Imm 0)), StoreLanes (LAddr s0 0) (FromSlot k)])
+        packed = homed (calls) [] ((small fn 1 5 ((wrote 1) :: (wrote 2) :: (wrote 3) :: (wrote 4))) with lfn_lanes = groups)
+        e33 = check ((lfn_slots packed) == 4 and ((key map pairs (lfn_lanes packed)) map (kl => second of pair kl)) == [(w4, 4), (ElemReal, 2), (u4, 4)]) "a group of lanes takes the place of one that held the same, and of no other: {lfn_slots packed} slots"
+        -- 66 lanes of bytes and one lane of signed bytes: a number made of the kind and the lanes was the same for both
+        wide = key map put (key map put MapEmpty 1 (ElemWord 1 False, 66)) 2 (ElemWord 1 True, 1)
+        apart = homed (calls) [] ((small fn 1 3 ((wrote 1) :: (wrote 2))) with lfn_lanes = wide)
+        e34 = check ((lfn_slots apart) == 3) "two groups of lanes of two kinds never share a place, however many lanes each has"
+        report (e34 + e33 + e28 + e26 + e27 + e22 + e23 + e24 + e25 + e19 + e20 + e21 + e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
 
 -- What runs when an operation does not fit.
 fn :: rest of LStmt => [[LStmt]]

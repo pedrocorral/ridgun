@@ -1,0 +1,26 @@
+-- @tests TS-COMP-035
+-- aspect: errors, result
+-- needs-threads
+-- case: the body of one kept answer asks for a second while the body of the second, on another thread, asks for the first: each waits for the other, nothing can ever end them, and the program stops with the text of that rule instead of asking again for ever
+-- source: FR-COMP-035 point 4; FR-COMP-009 point 6; FINDINGS E859
+-- expect-output:
+--   runtime error: every thread waits with no limit and no work is offered: nothing can ever send
+-- expect-exit: 1
+-- max-ms: 5000
+
+idem :: left of Int => Int
+        left of n =
+          sys sleep ms 300 -> ()
+          right of n
+
+idem :: right of Int => Int
+        right of n =
+          sys sleep ms 300 -> ()
+          left of n
+
+fn :: asked Int => Int
+      asked 0 =  left of 7
+      asked _ =  right of 7
+
+fn :: main => ()
+      main =  echo ([0, 1] ||map asked)

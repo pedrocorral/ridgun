@@ -54,14 +54,14 @@ fn :: assert true Bool String => Int
         1
 
 -- The source read to S: lexed, laid out, parsed; the diagnostics of the three stages.
-fn :: parsed String => Out SFile
+fn :: parsed String => Out Diag SFile
       parsed src =  read surface src (File 3) (mark spellings)
 
 fn :: shown String => String
       shown src =  shown file (value (parsed src))
 
 fn :: errs String => String
-      errs src =  str join ((diags (parsed src)) map (d => diag_text d)) " | "
+      errs src =  str join ((sayings (parsed src)) map (d => diag_text d)) " | "
 
 fn :: same String String String => Int
       same got want what =  assert true (got == want) "{what}: got '{got}', want '{want}'"
@@ -92,9 +92,9 @@ fn :: copies Int String [String] => [String]
         | k == 0 => acc
         | otherwise => copies (k - 1) s ([s] :: acc)
 
-fn :: deepest Out SFile => String
+fn :: deepest Out Diag SFile => String
       deepest o =
-        | (list len (diags o)) > 0 => "faults: " + (int to str (list len (diags o)))
+        | (list len (sayings o)) > 0 => "faults: " + (int to str (list len (sayings o)))
         | otherwise => (sfile_items (value o)) ->
           | (i:_) => int to str (item depth i)
           | [] => "no item"
@@ -132,7 +132,7 @@ fn :: is there (Bool, String, Int, Int, Int, String, String, Int, String) => Boo
 fn :: one file faults String => Int
       one file faults p =
         src = read file p
-        ds = diags (parsed src)
+        ds = sayings (parsed src)
         starts = line starts src
         ds fold (k d => k + (said at p starts d)) 0
 
@@ -142,7 +142,7 @@ fn :: said at String (KeyMap Int Int) Diag => Int
         echo "{p}:{line}:{col}: {diag_text d}"
         1
 
-fn :: count items Out SFile => Int
+fn :: count items Out Diag SFile => Int
       count items o =  list len (sfile_items (value o))
 
 -- The bodies of the clauses of a source, in their order.
@@ -248,7 +248,7 @@ fn :: unit checks => ()
         e35 = same (shown "fn :: t => Int\n      t =  g (acc x => x) (a, b => a)\n") "{{fn:: t => <Int> {{(t) = (g \\(acc x) -> (x) \\(a), (b) -> (a))}}}" "the parameters of a lambda as written: one row of two, or two rows"
         e59 = same (shown "u x =  with region 1, timeout x + 1 do\n          1\n") "{{(u x) = (Q[region (#1), timeout (x + #1)] B[(#1)])}" "two settings, each its kind from the table and its value as a row (FR-COMP-007)"
         e60 = err is "u x =  with tmeout 5 do\n          1\n" "a setting of `with … do` is `timeout <value>` or `region <value>` (FR-COMP-007)" "a word that names no kind of setting is said by the parser at that word"
-        e61 = same (str join ((diags (parsed "u x =  with tmeout 5 do\n          1\n")) map (d => "{span_from (diag_span d)}-{span_to (diag_span d)}")) " ") "12-18" "the setting that names no kind is said at its word, `tmeout`"
+        e61 = same (str join ((sayings (parsed "u x =  with tmeout 5 do\n          1\n")) map (d => "{span_from (diag_span d)}-{span_to (diag_span d)}")) " ") "12-18" "the setting that names no kind is said at its word, `tmeout`"
         e62 = err is "t =  m_(..b, 0)\n" "a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)" "a range with no first end is said by the parser"
         e63 = err is "t =  m_(a.., 0)\n" "a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)" "a range with no last end is said by the parser"
         e64 = same (shown "t =  m_(a + 1..n - 1,)\n") "{{(t) = (m@_(R((a + #1) .. (n - #1)), ()))}" "the ends of a range are rows: `a + 1..n - 1`"
@@ -263,14 +263,14 @@ fn :: unit checks => ()
         e44 = same (shown "idem :: squares => [Int]\n        squares =  [1]\n") "{{idem:: squares => <[<Int>]> {{(squares) = (L[(#1)])}}}" "an `idem` signature keeps its kind"
         e45 = err is "fnn :: f Int => Int\n      f x =  x\nfn :: g => Int\n" "'fnn' is no kind of signature: `fn`, `op`, `arch` or `idem` stands before `::` (FR-COMP-041 point 11)" "a word before `::` that writes no kind: one diagnostic, the clause under it is not said again"
         e46 = same (shown "fnn :: f Int => Int\n      f x =  x\nfn :: g => Int\n") "{{!} {{fn:: g => <Int>}" "after a word that writes no kind, the item is skipped with its part and the next item is read"
-        e47 = same (str join ((diags (parsed "fn :: g => Int\nagent :: audit = sink step []\n")) map (d => "{span_from (diag_span d)}-{span_to (diag_span d)}")) " ") "15-15" "the diagnostic of a word that writes no kind stands where the word starts, and only there"
+        e47 = same (str join ((sayings (parsed "fn :: g => Int\nagent :: audit = sink step []\n")) map (d => "{span_from (diag_span d)}-{span_to (diag_span d)}")) " ") "15-15" "the diagnostic of a word that writes no kind stands where the word starts, and only there"
         e48 = err is "agent :: audit = sink step []\n" "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]' (FR-COMP-035 point 6) (FR-COMP-041 point 11)" "a kind a version removed is said with what is written now, from the row of `removed kinds`"
         e48b = err is "cpu op :: twice Int => Int\n      twice a =  a + a\n" "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes (ADR-0017) (FR-COMP-041 point 11)" "a removed kind of two words before `::` is said, and its item is skipped"
         e48c = err is "my kind :: f Int => Int\n" "'my kind' is no kind of signature: `fn`, `op`, `arch` or `idem` stands before `::` (FR-COMP-041 point 11)" "words before `::` that no version wrote are no kind"
         e48d = same (shown "hardware :: UART0 @ 0x1000_0000\n  tx_data : Int @ 0x00\nfn :: g => Int\n") "{{!} {{fn:: g => <Int>}" "a removed kind skips its item with the lines of its part, and the next item is read"
         e49 = same (shown "module :: m\nfn :: f => Int\n") "{{module m} {{fn:: f => <Int>}" "`module ::` is not a signature"
         e51 = same (shown "fn :: d => Int\n      d =\n        with region 64_KB, timeout 5 do\n          1\n        r with f = 1, g = 2\n") "{{fn:: d => <Int> {{(d) = B[(Q[region (#65536), timeout (#5)] B[(#1)]) ; ((r) with{{f := (#1), g := (#2)})]}}}" "the settings of a quota told apart by `,`, each a row; `,` in an update is no quota (FR-COMP-007)"
-        e50 = same (str join ((diags (parsed "export shapes/\n")) map (d => diag_text d)) " | ") "'/' stands after the end of the export (FR-COMP-041 point 11)" "an export whose path ends with no name is said at its end"
+        e50 = same (str join ((sayings (parsed "export shapes/\n")) map (d => diag_text d)) " | ") "'/' stands after the end of the export (FR-COMP-041 point 11)" "an export whose path ends with no name is said at its end"
         e52 = same (placed "t =  a_ij + m_(r,) + M_i + t_ + decl_span + t_(i, 2)\n") "{{(t@0-1)@0-1 = (a@5-6@_ij@5-9 +@10-11 m@12-13@_((r@15-16)@15-16, ()@17-17)@12-18 +@19-20 ^M@21-22@_i@21-24 +@25-26 t@27-28@_@27-29 +@30-31 decl@32-36@_span@32-41 +@42-43 t@44-45@_((i@47-48)@47-48, (#2@50-51)@50-51)@44-52)@5-52}@0-52\n-- comments" "a subscript: the word of its tensor and its letters, or the group of its places, an empty place an empty row; `M_i` after a name; `t_` with no letter; `decl_span` is the word `decl` and its letters, any letter being the letter of an axis"
         e53 = same (leaves "t =  m_(r, k) a_ij _i\n") "m r k a _i " "the walk of S reaches the tensor of a subscript and each of its places; `_i` is a word"
         e54 = same (placed "t =  m_(i=a..b, 0..3)\n") "{{(t@0-1)@0-1 = (m@5-6@_((i@8-9)@8-9 := R((a@10-11)@10-11 ..@11-13 (b@13-14)@13-14)@10-14@8-14, R((#0@16-17)@16-17 ..@17-19 (#3@19-20)@19-20)@16-20)@5-21)@5-21}}@0-21\n-- comments" "a place `i=a..b` is a bind of a letter and a range; a place `0..3` is a range: the parser cuts a row at `..` (the role `MRange`), its two ends rows"
@@ -296,7 +296,7 @@ fn :: unit checks => ()
         e85 = no errs (deep source 300) "a call nested 300 deep reads with no diagnostic: the groups open are counted as they open and close"
         e86 = err is ("fn :: main => Int\n      main =  " + (str join (copies 300 "f (" []) "") + "1" + (str join (copies 300 ")" []) "") + ")\n") "')' stands after the end of the clause (FR-COMP-041 point 11)" "a closer after the 300 groups of a call is one too many, said once at its place"
         e87 = err is "fn :: a => [Int]\n      a =  [(1]\nfn :: b => [Int]\n      b =  [2, (3]\nfn :: c => [Int]\n      c =  [(4 + 5]\n" "the '(' is not closed: ']' comes before its ')' (FR-COMP-041 point 10) | the '(' is not closed: ']' comes before its ')' (FR-COMP-041 point 10) | the '(' is not closed: ']' comes before its ')' (FR-COMP-041 point 10)" "three faults are said in the order of the file"
-        e88 = same (int to str (list len (diags (parsed (str join (copies 2000 "fn :: a => [Int]\n      a =  [(1]\n" []) ""))))) "2000" "2000 faults in a file are 2000 diagnostics"
+        e88 = same (int to str (list len (sayings (parsed (str join (copies 2000 "fn :: a => [Int]\n      a =  [(1]\n" []) ""))))) "2000" "2000 faults in a file are 2000 diagnostics"
         -- The agent form (FR-COMP-009 points 1 and 7, ADR-0033 rule 4): its kind, the operands up to the first
         -- mark, and the options of a sink; a word `agent` with no operand after it, or in a pattern, is a word.
         e89 = same (shown "u =  agent step 0 + 1\n") "{{(u) = (G[agent: step #0] + #1)}" "the operands of an agent end at the first mark"
@@ -309,7 +309,7 @@ fn :: unit checks => ()
         -- whose guards follow on the next lines is said at the end of its own line, byte 34 (2:13).
         unguarded = "fn :: sign Int => Int\n      sign n\n        | n < 0 => 0 - 1\n        | otherwise => 1\n"
         e95 = same (errs unguarded) "`=` and the body of the clause is missing: the line ends (FR-COMP-041 point 11)" "E367: a clause whose guards follow without `=`"
-        e96 = same (str join ((diags (parsed unguarded)) map (d => int to str (span_from (diag_span d)))) " ") "34" "E367: the fault is at the end of the line of the patterns, not where the next clause begins"
+        e96 = same (str join ((sayings (parsed unguarded)) map (d => int to str (span_from (diag_span d)))) " ") "34" "E367: the fault is at the end of the line of the patterns, not where the next clause begins"
         report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e48b + e48c + e48d + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96)
 
 fn :: report Int => ()

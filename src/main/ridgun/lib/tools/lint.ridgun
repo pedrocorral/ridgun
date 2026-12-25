@@ -157,7 +157,7 @@ fn :: import kept Span [String] (Maybe Folder) [String] Folder [Finding] => [Fin
         | otherwise => [Broken at ((str join words "/") + " imports " + (str join path ".") + ": " + (str join (folder_words f) "/") + " may import " + (folder names (folder_may f) []) + ", not " + (str join (folder_words g) "/") + " (02)")] :: acc
 
 fn :: folder names [[String]] [String] => String
-      folder names [] acc =  str join acc ", "
+      folder names [] acc =  some listed acc (x => x) ", "
       folder names (w:ws) acc =  folder names ws ([str join w "/"] :: acc)
 
 -- ── S1: no module imports itself through others ──────────────
@@ -246,7 +246,7 @@ fn :: staying [(Span, Int)] (KeyMap Int Bool) => Maybe Span
         | otherwise => staying rest members
 
 fn :: module names [Int] Modules [String] => String
-      module names [] _ acc =  str join (list reverse acc) ", "
+      module names [] _ acc =  some listed (list reverse acc) (x => x) ", "
       module names (x:xs) m acc =  (key map find (mods_words m) x) ->
         | Some words => module names xs m ([str join words "."] :: acc)
         | Nothing => module names xs m acc

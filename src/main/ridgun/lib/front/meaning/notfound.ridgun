@@ -1,0 +1,157 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/notfound.ridgun
+-- What is said of a name not found (design 10 §6). The reader keeps such an error with what it knows of the place (`Unread`,
+-- front/meaning/results) when its text asks something of the names of the program: whether some name has the word that reads
+-- nothing, or the words a name of the section goes on with after the first. The texts are asked once, when the functions are
+-- read: a program with no such error makes no table of its names, and one with some makes them once for all, and those of a
+-- section at the first error there.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: notfound
+
+import common.id
+import common.map
+import common.diag
+import common.compose
+import front.meaning.symbols
+import front.meaning.template
+import front.meaning.results
+
+-- The words that go on from the first word of a name, by the modules whose names they are. `ons_own`: by the first word and
+-- the module, the words no other module has there and that a name no other module declares leads to: a section sees them
+-- wherever it sees the module. `ons_shared`: by the module, the others: several modules have the word, or a nearer tier may
+-- hide the names that lead to it, so a section finds which of them it sees (`words shared`).
+type Onwards = ons_own: KeyMap String (KeyMap Int Onward), ons_shared: KeyMap Int [SharedWord]
+
+-- Some words that go on from one word: the first in their order, as many as a diagnostic writes, and how many they are.
+type Onward = onw_first: [String], onw_count: Int
+
+-- A word a module shares, after the first word it goes on from, with the symbols of the module it leads to.
+type SharedWord = swd_first: String, swd_second: String, swd_syms: [Sym]
+
+-- What the texts are asked of: every word of a template, and the words that go on.
+type NameTables = ntb_words: KeyMap String (), ntb_onward: Onwards
+
+-- The diagnostics written so far, the last first, with the shared words of each section that has an error.
+type Texts = txt_sections: KeyMap Int (KeyMap String Onward), txt_said: [Diag]
+
+-- What the reader gives, with a diagnostic made of each error whose text waits, where it stands: what stage 4 gives has none
+-- left.
+fn :: texts asked Templates (Out Saying A) => Out Diag A
+      texts asked tt o =
+        | list any (sayings o) (s => waits s) =>
+          tables = NameTables (words known tt) (onwards of tt)
+          done = (sayings o) fold (acc s => one said tables acc s) (Texts MapEmpty [])
+          faults (list reverse (txt_said done)) (value o)
+        | otherwise => faults (said here o) (value o)
+
+fn :: one said NameTables Texts Saying => Texts
+      one said _ acc (Said d) =  acc with txt_said = [d] :: (txt_said acc)
+      one said tables acc (Waits u) =
+        here = (key map find (txt_sections acc) (unr_section u)) ->
+          | Some x => x
+          | Nothing => words shared (ntb_onward tables) (trie_sight (unr_names u))
+        Texts (key map put (txt_sections acc) (unr_section u) here) ([text whole u (out of place u (ntb_words tables)) (going on u (ntb_onward tables) here)] :: (txt_said acc))
+
+-- Where the reading fails after the head: at the first word that is no name of the scope and no
+-- local. A word of no name at all is said so; a word some name has, with the words of names all in the
+-- segment, is a word out of its place, and the names are said (ADR-0031 rule 2: the error names the
+-- template).
+fn :: out of place Unread (KeyMap String ()) => String
+      out of place u known =  (unr_stray u) ->
+        | Some x and not (text map has known x) => "; '{x}' is no name of the scope and no local"
+        | otherwise => unr_order u
+
+-- The words that go on from the first word in the names of the section, when the word after it is none of them.
+fn :: going on Unread Onwards (KeyMap String Onward) => String
+      going on u table here =  (unr_next u) ->
+        | Some x => (words going on table here (unr_names u) (unr_word u)) ->
+          | Onward ws n and n > 0 => "; after '{unr_word u}' a name of the scope goes on with " + (first listed ws n (y => in quotes y) ", ") + ", not '{x}'"
+          | otherwise => ""
+        | Nothing => ""
+
+-- The words that go on, in a name the section sees, from a first word `w` (`cpu` and the instructions of the processors):
+-- those of each module seen, no two of which have one, and the shared words of the section. What it asks is of the modules
+-- seen, whatever the program holds and however many names a module has.
+fn :: words going on Onwards (KeyMap String Onward) Trie String => Onward
+      words going on table here t w =
+        own = (text map find (ons_own table) w) ->
+          | Some by => by
+          | Nothing => MapEmpty
+        met = (key map pairs (tsg_seen (trie_sight t))) fold (acc mb => (maybe list (key map find own (first of pair mb))) :: acc) (maybe list (text map find here w))
+        firsts = (flat (met map (o => onw_first o))) fold (acc x => text map put acc x ()) MapEmpty
+        Onward (onw_first (onward of firsts)) (met fold (n o => n + (onw_count o)) 0)
+
+-- ── Of the program ────────────────────────────────────────────
+
+-- Every word of a template, of the names and of the operators.
+fn :: words known Templates => KeyMap String ()
+      words known tt =  (gathered [tpl_root tt, tpl_signs tt] (n => nodes next n) (n => (key map pairs (node_words n)) map (wm => first of pair wm))) fold (m w => text map put m w ()) MapEmpty
+
+-- The nodes one word, one operand or the rest after a node.
+fn :: nodes next TrieNode => [TrieNode]
+      nodes next n =  ((key map pairs (node_words n)) map (wm => second of pair wm)) :: (maybe list (node_hole n)) :: (maybe list (node_rest n))
+
+-- The words that go on from each first word, those of one in their order. A name that takes a value before its first word
+-- begins with a hole, so what stands below a word is entered by its plain form.
+fn :: onwards of Templates => Onwards
+      onwards of tt =
+        several = (flat (shared names tt)) fold (acc p => key map put acc (sym number (placed_sym p)) ()) MapEmpty
+        (key map pairs (node_words (tpl_root tt))) fold (acc wn => second words put acc several (first of pair wn) (second of pair wn)) (Onwards MapEmpty MapEmpty)
+
+fn :: second words put Onwards (KeyMap Int ()) String TrieNode => Onwards
+      second words put o several w n =  (key map pairs (node_words n)) fold (acc xm => led put acc several w (first of pair xm) (second of pair xm)) o
+
+-- Two first words with all the symbols they lead to: a word of one module alone, or one each of the modules shares.
+-- `several`: the symbols of the names several modules declare.
+fn :: led put Onwards (KeyMap Int ()) String String TrieNode => Onwards
+      led put o several w x n =
+        by = (gathered [n] (m => nodes next m) (m => placed ended m)) fold (acc p => key map grouped acc (sym number (placed_module p)) (placed_sym p)) MapEmpty
+        (key map pairs by) ->
+          | ((m, syms):[]) and (list any syms (s => not (key map has several (sym number s)))) => o with ons_own = own put (ons_own o) w m x
+          | parts => o with ons_shared = parts fold (acc ms => key map grouped acc (first of pair ms) (SharedWord w x (second of pair ms))) (ons_shared o)
+
+-- The symbols that end at a node by their plain form.
+fn :: placed ended TrieNode => [Placed]
+      placed ended n =  flat ((key map pairs (ends_by (node_plain n))) map (mp => second of pair mp))
+
+-- A word of module m alone, put with those of the same first word.
+fn :: own put (KeyMap String (KeyMap Int Onward)) String Int String => KeyMap String (KeyMap Int Onward)
+      own put table w m x =
+        here = (text map find table w) ->
+          | Some h => h
+          | Nothing => MapEmpty
+        text map put table w (key map put here m (onward longer (key map find here m) x))
+
+-- The words of one module after one word with the next in their order: it is written while they are fewer than a diagnostic
+-- writes, and counted.
+fn :: onward longer (Maybe Onward) String => Onward
+      onward longer o x =  o ->
+        | Some (Onward xs n) and n < (most listed) => Onward (xs :: [x]) (n + 1)
+        | Some (Onward xs n) => Onward xs (n + 1)
+        | Nothing => Onward [x] 1
+
+-- ── Of a section ──────────────────────────────────────────────
+
+-- The shared words of the modules a sight sees that lead to a symbol it does not hide, by the first word, each once whatever
+-- modules have it. A name is hidden by its words, whatever the places of its operands, so a hidden name may be the only one
+-- with a word there (`pick twin _`, hidden by `pick _ twin`): such a word would read nothing.
+fn :: words shared Onwards TrieSight => KeyMap String Onward
+      words shared table sight =
+        met = (flat ((key map pairs (tsg_seen sight)) map (mb => key map group (ons_shared table) (first of pair mb)))) fold (acc s => shared told acc s sight) MapEmpty
+        (key map pairs met) fold (acc wx => text map put acc (first of pair wx) (onward of (second of pair wx))) MapEmpty
+
+-- One shared word, when a symbol it leads to is not hidden.
+fn :: shared told (KeyMap String (KeyMap String ())) SharedWord TrieSight => KeyMap String (KeyMap String ())
+      shared told acc (SharedWord w x syms) sight =
+        | list every syms (s => key map has (tsg_hidden sight) (sym number s)) => acc
+        | otherwise => (text map find acc w) ->
+          | Some xs => text map put acc w (text map put xs x ())
+          | Nothing => text map put acc w (text map put MapEmpty x ())
+
+-- The words of a set, as a diagnostic lists them.
+fn :: onward of (KeyMap String ()) => Onward
+      onward of xs =
+        words = (key map pairs xs) map (xu => first of pair xu)
+        Onward (list take words (most listed)) (list len words)

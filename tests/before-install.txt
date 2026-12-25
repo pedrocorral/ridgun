@@ -1,0 +1,21 @@
+# What runs before a compiler is installed, by what the change touches: the start of a path, then the groups of tests/runtime
+# (run-NAME.sh) and of tests/editors whose rules that part can break. tests/before-install.sh reads it, and the gate refuses it when
+# a group is in no line. A path takes the groups of every line it starts with. `*` is every change. `after` names the groups that
+# run in the gate alone, after the install: they are long, or ask what no one part answers.
+* ratchets design-form check-aspects
+src/main/ridgun/lib/common/ common struct
+src/main/ridgun/lib/common/builtins.ridgun sigs editors declare scope
+src/main/ridgun/lib/front/read/ lexer layout parser print formatter strict parse-time
+src/main/ridgun/lib/front/meaning/ core files declare scope sigs reader build-errors modules growth
+src/main/ridgun/prelude/ threads processors block-cost live-blocks memory-of-texts memory-rights
+src/main/ridgun/lib/front/check/ types checks strict build-errors growth
+src/main/ridgun/lib/middle/lower/ live-blocks lowering lowering-size growth
+src/main/ridgun/lib/middle/opt/ live-blocks optimise lowering-size growth instruction-counts repeated-steps fuse-levels
+src/main/ridgun/lib/back/ lir lowering-size growth instruction-counts memory-rights arch-functions arch-wide-turns arch-variants arch-speed
+src/main/ridgun/lib/driver/ driver dump cli build-time
+src/main/ridgun/lib/tools/ lint struct formatter
+src/main/ridgun/ridgunc/ cli dump
+src/main/ridgun/stable/ stable stable-history
+src/main/runtime/ cli threads processors block-cost live-blocks memory-of-texts memory-rights hasenv
+editors/ editors
+after units cases-alone cases-as-dependency dependents module-names type-values desugar-scale pattern-forms places

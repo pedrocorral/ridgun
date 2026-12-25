@@ -1,0 +1,92 @@
+-- @tests TS-COMP-005
+-- aspect: errors, neighbours
+-- case: 21 names of the program and two words that two imported modules both have go on from one word: the error says the first twenty and that there are 3 more, each shared word once
+-- source: design 02, Diagnostics; FINDINGS E850
+-- expect-build-error: main.ridgun:92:21: no name of the scope reads from 'pick' here; 'zz' is no name of the scope and no local; after 'pick' a name of the scope goes on with 'a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12', 'a13', 'a14', 'a15', 'a16', 'a17', 'a18', 'a19', 'a20' and 3 more, not 'zz'
+
+module :: left
+
+fn :: pick b01 Int => Int
+      pick b01 k =  k
+
+fn :: pick b02 Int => Int
+      pick b02 k =  k
+
+module :: right
+
+fn :: pick b01 Int => Int
+      pick b01 k =  k
+
+fn :: pick b02 Int => Int
+      pick b02 k =  k
+
+module :: main
+
+import left
+import right
+
+fn :: pick a01 Int => Int
+      pick a01 k =  k
+
+fn :: pick a02 Int => Int
+      pick a02 k =  k
+
+fn :: pick a03 Int => Int
+      pick a03 k =  k
+
+fn :: pick a04 Int => Int
+      pick a04 k =  k
+
+fn :: pick a05 Int => Int
+      pick a05 k =  k
+
+fn :: pick a06 Int => Int
+      pick a06 k =  k
+
+fn :: pick a07 Int => Int
+      pick a07 k =  k
+
+fn :: pick a08 Int => Int
+      pick a08 k =  k
+
+fn :: pick a09 Int => Int
+      pick a09 k =  k
+
+fn :: pick a10 Int => Int
+      pick a10 k =  k
+
+fn :: pick a11 Int => Int
+      pick a11 k =  k
+
+fn :: pick a12 Int => Int
+      pick a12 k =  k
+
+fn :: pick a13 Int => Int
+      pick a13 k =  k
+
+fn :: pick a14 Int => Int
+      pick a14 k =  k
+
+fn :: pick a15 Int => Int
+      pick a15 k =  k
+
+fn :: pick a16 Int => Int
+      pick a16 k =  k
+
+fn :: pick a17 Int => Int
+      pick a17 k =  k
+
+fn :: pick a18 Int => Int
+      pick a18 k =  k
+
+fn :: pick a19 Int => Int
+      pick a19 k =  k
+
+fn :: pick a20 Int => Int
+      pick a20 k =  k
+
+fn :: pick a21 Int => Int
+      pick a21 k =  k
+
+fn :: main => ()
+      main =  echo (pick zz 3)

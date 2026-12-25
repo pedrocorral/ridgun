@@ -12,16 +12,20 @@ import clilib
 import common.compose
 import console
 import folders
+import pathnames
 import project
 
 -- A file of a new project: its path, and its lines. `@` stands for the name of the project in both.
 type FirstFile = ff_path: String, ff_lines: [String]
 
+-- What a new project is made for: a program, or a library.
+type NewKind = NewProgram | NewLibrary
+
 -- ── What a project starts with ──
 
-fn :: first files Builds => [FirstFile]
-      first files Programs =  [FirstFile "build.ridgun" (build lines "Ridgun Project Build Definition" [] "src/main/ridgun/@/main.ridgun"), FirstFile "src/main/ridgun/@/main.ridgun" program lines, FirstFile "src/test/ridgun/test.ridgun" assertion lines, FirstFile "src/test/ridgun/test main.ridgun" program test lines]
-      first files OneLibrary =  [FirstFile "build.ridgun" (build lines "Ridgun Library Project Definition" (value lines "project kind" "lib") "src/main/ridgun/lib/@.ridgun"), FirstFile "src/main/ridgun/lib/@.ridgun" library lines, FirstFile "src/test/ridgun/test.ridgun" assertion lines, FirstFile "src/test/ridgun/test main.ridgun" library test lines]
+fn :: first files NewKind => [FirstFile]
+      first files NewProgram =  [FirstFile "build.ridgun" (build lines "Ridgun Project Build Definition" [] "src/main/ridgun/@/main.ridgun"), FirstFile "src/main/ridgun/@/main.ridgun" program lines, FirstFile "src/test/ridgun/test.ridgun" assertion lines, FirstFile "src/test/ridgun/test main.ridgun" program test lines]
+      first files NewLibrary =  [FirstFile "build.ridgun" (build lines "Ridgun Library Project Definition" (value lines "project kind" "lib") "src/main/ridgun/lib/@.ridgun"), FirstFile "src/main/ridgun/lib/@.ridgun" library lines, FirstFile "src/test/ridgun/test.ridgun" assertion lines, FirstFile "src/test/ridgun/test main.ridgun" library test lines]
 
 -- The folders a project starts with, those of its files aside.
 fn :: first folders => [String]
@@ -70,29 +74,30 @@ fn :: assertion lines => [String]
 fn :: write first String String FirstFile => ()
       write first root name f =  write new file "{root}/{replace (ff_path f) "@" name}" ((str join ((ff_lines f) map (l => replace l "@" name)) "\n") + "\n")
 
-fn :: start project Builds String String => Int
-      start project builds name root =
+fn :: start project NewKind String String => Int
+      start project kind name root =
         (first folders) map (d => ensure folder "{root}/{d}") -> ()
-        (first files builds) map (f => write first root name f) -> ()
+        (first files kind) map (f => write first root name f) -> ()
         ((repository files) filter (f => not (is file (root + "/" + (ff_path f))))) map (f => write first root name f) -> ()
-        well done "Scaffolded Ridgun {said builds builds} '{name}' in {root}/"
+        well done "Scaffolded Ridgun {said kind kind} '{name}' in {root}/"
 
-fn :: said builds Builds => String
-      said builds Programs =  "project"
-      said builds OneLibrary =  "library project"
+-- What a message calls the new project.
+fn :: said kind NewKind => String
+      said kind NewProgram =  "project"
+      said kind NewLibrary =  "library project"
 
 -- What the words of `new` and `init` ask to build.
-fn :: builds asked [String] => Builds
-      builds asked typed =
-        | has flag typed "--lib" "-l" => OneLibrary
-        | otherwise => Programs
+fn :: kind asked [String] => NewKind
+      kind asked typed =
+        | has flag typed "--lib" "-l" => NewLibrary
+        | otherwise => NewProgram
 
 -- `stable new [--lib] <name>`: a project in a folder of its name.
 fn :: new project [String] => Int
       new project typed =  (positionals typed) ->
         | [] => refused "Usage: stable new [--lib] <project_name>"
         | (name:_) and (is file (build file in name)) => refused "Project '{name}' already exists at {build file in name}"
-        | (name:_) => start project (builds asked typed) name name
+        | (name:_) => start project (kind asked typed) name name
 
 -- `stable init [--lib]`: a project in the folder `stable` runs in, named as the folder.
 fn :: started in place [String] => Int
@@ -100,4 +105,4 @@ fn :: started in place [String] => Int
         | is file (build file) =>
           log info "{build file} already exists in current directory."
           0
-        | otherwise => start project (builds asked typed) (base name (sys getcwd)) "."
+        | otherwise => start project (kind asked typed) (base name (sys getcwd)) "."

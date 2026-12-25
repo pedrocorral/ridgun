@@ -1,0 +1,17 @@
+-- @tests TS-COMP-010
+-- aspect: errors, memory
+-- case: a tensor of 2^32 by 2^32 elements, whose number is 0 in 64 bits, stops the run where it is made, and is no tensor of none; one with an axis of 0 beside those holds nothing and is made
+-- source: FR-COMP-010; FINDINGS E870
+-- expect-exit: 1
+-- expect-output:
+--   0
+--   runtime error: out of memory
+
+fn :: main => ()
+      main =
+        n = str to int "4294967296"
+        none = Tensor[Int * n * n * 0] with 1
+        echo (tensor sum none)
+        t = Tensor[Int * n * n] with 0
+        t_(5, 70000) = 7
+        echo t_(5, 70000)

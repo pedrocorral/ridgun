@@ -676,7 +676,7 @@ fn :: call pad LinkConv Int => Int
 -- the values of the slots are put back after it. Any other call is crossed by no slot in a register it may change.
 fn :: registers lent Frame LinkConv Int => [Int]
       registers lent fr c n =  c ->
-        | KeepConv => (list take (arg regs) n) filter (r => list contains (fr_homes fr) (InReg ForWord r))
+        | KeepConv => (list take (arg regs) n) filter (r => key map has (fr_held fr) r)
         | CConv => []
         | TailConv => []
 

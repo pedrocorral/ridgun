@@ -43,7 +43,9 @@ done
 
 RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test declare sources.ridgun" -o "$tmp/sources" --quiet > "$tmp/sources.log" 2>&1
 if [ -x "$tmp/sources" ]; then
-  find tests/cases src/test/ridgun src/main/ridgun -name '*.ridgun' | sort | tr '\n' '\0' | timeout 1800 xargs -0 -n 50 "$tmp/sources" 3d > "$tmp/sources.txt" 2>&1
+  # The file of the library is read with each of the others, its faults said there, and is no program: its own words
+  # (`Block`, `Region`) are seen in the library alone (FINDINGS E852).
+  find tests/cases src/test/ridgun src/main/ridgun -name '*.ridgun' ! -path src/main/ridgun/prelude/prelude.ridgun | sort | tr '\n' '\0' | timeout 1800 xargs -0 -n 50 "$tmp/sources" 3d > "$tmp/sources.txt" 2>&1
   n=$(grep -c '^rows ' "$tmp/sources.txt")
   grep '^said ' "$tmp/sources.txt" | sed -E 's/^said ([^:]*) file [0-9]+ at [0-9]+:.*/\1/' | sort -u > "$tmp/said.txt"
   : > "$tmp/faults.txt"

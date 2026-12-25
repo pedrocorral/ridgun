@@ -14,7 +14,7 @@
 # mutable local, choices each in the one before, lists joined, calls each in the one before, texts of one
 # length as values and as heads of clauses, calls of a generic function, types that
 # hold one another, values each made of the one before, functions whose names share their words, the words of one name, axes of a tensor of texts, sums with as many
-# values alive, functions each written with a guard, functions of one code in a library, each a root, comments. The instructions the compiler runs are
+# values alive, functions each written with a guard, functions of one code in a library, each a root, aliases of types, comments. The instructions the compiler runs are
 # counted (growth.sh, `instructions`) for the dump of each stage at n, 2n and 4n. What a stage costs
 # of its own is its count less that of the stage before it, so a stage that grows as the square is not
 # hidden by those before it; the three writers of stage 10 (LLVM, the encoder, WebAssembly) each come
@@ -27,6 +27,11 @@
 # above. Why not the size of the shape written higher by hand: it was, for two shapes, and a third came.
 #   result: one line for each shape, with the stages asked; a stage over the rule is named with its
 #   three counts.
+# Then programs that do not build: n functions, each with a call of one name that is not there, as after a function is renamed;
+# in the others names begin with the word of the call, so the error says the words that word goes on with: the names of the n
+# functions, those of n modules of which the section sees two, and those two modules it sees have both.
+# `check` says n errors, and all it does grows by the same rule: what an error asks of the program is made once (FINDINGS E850).
+#   result: one line for each, with the instructions at n, 2n and 4n.
 # Then the programs themselves (points 2, 12 and 13; FINDINGS E768 to E770): a list held in a value is made
 # longer n times, and the value is asked for something else of it before, after, or in one way of a choice. A
 # list that is copied each time makes the run grow as the square. One program holds every form, each run by its
@@ -138,8 +143,15 @@ sums() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; 
 # number of them stand before it.
 remade() { awk -v n="$1" 'BEGIN { printf "type Bag = bg_n: Int, bg_s: String\n\nfn :: run Bag Int => Int\n      run r0 k =\n"; for (i = 1; i <= n; i++) printf "        r%d = r%d with bg_n = (bg_n r%d) + k\n", i, i - 1, i - 1; printf "        bg_n r%d\n\n", n }'; printf "$ends"'(run (Bag 1 "a") (list len (cli args)))\n'; }
 
+# Types of one module, each with an alias in another: an alias names its type and the constructor of the type's name.
+aliases() { awk -v n="$1" 'BEGIN { printf "module :: boxes\n\n"; for (i = 0; i < n; i++) printf "type T%d = f%d: Int\n", i, i; printf "\nmodule :: main\n\nimport boxes\n\n"; for (i = 0; i < n; i++) printf "type U%d = boxes.T%d\n", i, i; printf "\n" }'; printf "$ends"'(boxes.f0 (U0 (list len (cli args))))\n'; }
+strayed() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  pick gone k\n\n", i, i }'; printf "$ends"'(pick f0 (list len (cli args)))\n'; }
+apart() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "module :: part%d\n\nfn :: pick f%d Int => Int\n      pick f%d k =  k\n\n", i, i, i; printf "module :: main\n\nimport part0\nimport part1\n\n"; for (i = 0; i < n; i++) printf "fn :: asked%d Int => Int\n      asked%d k =  pick gone k\n\n", i, i }'; printf "$ends"'(asked0 (list len (cli args)))\n'; }
+both() { awk -v n="$1" 'BEGIN { for (m = 0; m < 2; m++) { printf "module :: part%d\n\n", m; for (i = 0; i < n; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  k\n\n", i, i }; printf "module :: main\n\nimport part0\nimport part1\n\n"; for (i = 0; i < n; i++) printf "fn :: asked%d Int => Int\n      asked%d k =  pick gone k\n\n", i, i }'; printf "$ends"'(asked0 (list len (cli args)))\n'; }
+missing() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: f%d Int => Int\n      f%d k =  gone thing k\n\n", i, i }'; printf "$ends"'(f0 (list len (cli args)))\n'; }
+
 # shape N of each at the size its runs start from.
-sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 comments:4000"
+sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 aliases:500 comments:4000"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 
@@ -198,6 +210,19 @@ for pair in $sizes; do
   if [ -z "$over" ] && [ "$judge" -gt 1 ]; then echo "ok    growth: $shape, asked $judge times$said"
   elif [ -z "$over" ]; then echo "ok    growth: $shape$said"
   else echo "FAIL  growth: $shape$said"; failed=1; fi
+done
+
+# A program refused: every use of the name is said, and the status is 1.
+checked() { exec $under "$ridgunc" check "$tmp/m$1.ridgun"; }
+refused_cost() { "$shape" "$1" > "$tmp/m$1.ridgun"; run_status=1; instructions checked "$1"; }
+for shape in missing strayed apart both; do
+  [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
+  "$shape" 1000 > "$tmp/m1000.ridgun"
+  said=$(timeout 120 "$ridgunc" check "$tmp/m1000.ridgun" 2>&1 | grep -c "no name of the scope reads from '[a-z]*' here")
+  if [ "$said" -ne 1000 ]; then echo "FAIL  growth: $shape, 1000 uses of a name that is not there: $said errors"; failed=1
+  elif grows refused_cost 1000 500000000; then echo "ok    growth: $shape, uses of a name that is not there: $grown"
+  else echo "FAIL  growth: $shape, uses of a name that is not there: $grown"; failed=1; fi
+  rm -f "$tmp"/m*.ridgun
 done
 
 # The rows of functions: with four times the copies, the run up to stage 8 costs less than five times the

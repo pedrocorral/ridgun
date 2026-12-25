@@ -194,7 +194,7 @@ fn :: in cycle (Int => [Int]) [Int] => Bool
 fn :: cycle said Safety FlowEnv String TExpr (KeyMap Int [Int]) [Int] => Diag
       cycle said sf env holder e binders part =
         names = (list reverse part) fold (acc k => acc :: ((key map group binders k) map (l => local name sf env l))) []
-        error at ErrType (tx_at e) holder "the lines of this `||` that bind {str join (names map (x => "'" + x + "'")) ", "} wait for each other: a line uses the names of other lines only when they do not use its own"
+        error at ErrType (tx_at e) holder "the lines of this `||` that bind {some listed names (x => in quotes x) ", "} wait for each other: a line uses the names of other lines only when they do not use its own"
 
 -- ── `idem ::` ──
 fn :: idem rule Safety FlowEnv String => [Diag]

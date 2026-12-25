@@ -78,12 +78,12 @@ fn :: is result Groups Type => Bool
       is result gs (TTuple ts) =  ts != [] and list every ts (t => is result gs t)
       is result _ _ =  False
 
--- The bytes of a group: a tensor of one axis of a word of groups.
-fn :: group bytes Groups Type => Maybe Int
-      group bytes gs (TTensor c e (Ranked ((DimSize n):[]))) =  (lane bits gs (TTensor c e AnyRank)) ->
-        | Some b => Some ((b * n) / 8)
+-- The lanes of a group, a tensor of one axis of a word of groups: how many, and the bits of each.
+fn :: group lanes Groups Type => Maybe (Int, Int)
+      group lanes gs (TTensor c e (Ranked ((DimSize n):[]))) =  (lane bits gs (TTensor c e AnyRank)) ->
+        | Some b => Some (n, b)
         | Nothing => Nothing
-      group bytes _ _ =  Nothing
+      group lanes _ _ =  Nothing
 
 -- The bits of a lane of a tensor of a group element.
 fn :: lane bits Groups Type => Maybe Int
@@ -209,17 +209,18 @@ fn :: instruction held Groups (Sym => String) TFn (Int, Variant) String TExpr [T
         | Some c => (instruction on c i) ->
           | Some ins and not (form held ins (variant_by v)) => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' has no form for {variant_by v} groups at once, which a variant `by {variant_by v}` runs it on"]
           | Some ins => flat ((with places args) map (ja => operand fault gs name f k ins ja))
-          | Nothing => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' is not an instruction the compiler has for {variant_on v} (it has: {str join (processor instructions (variant_on v)) ", "})"]
+          | Nothing => [error at ErrType (tx_at e) (variant held name f k) "{operation said name f}: '{i}' is not an instruction the compiler has for {variant_on v} (it has: {some listed (processor instructions (variant_on v)) (x => x) ", "})"]
         | Nothing => []
 
--- The bytes of an operand are those its type says: stage 5 gives each value of group code the size
--- it has (a picked group, a conversion of widths, the result of an instruction).
+-- The lanes of an operand are those its type says, and an instruction reads its own and no other: as many
+-- bits in lanes of another width are another group (`group as u64`). Stage 5 gives each value of group
+-- code the size it has (a picked group, a conversion of widths, the result of an instruction).
 fn :: operand fault Groups (Sym => String) TFn Int CpuInstruction (Int, TExpr) => [Diag]
       operand fault gs name f k ins (j, a) =
         | immediate at ins j => []
-        | otherwise => (group bytes gs (tx_ty a)) ->
-          | Some b and b == instruction bytes ins => []
-          | Some _ => [error at ErrType (tx_at a) (variant held name f k) "{operation said name f}: operand {j + 1} of '{instr_name ins}' is a group of {instruction bytes ins} bytes ({instr_lanes ins} lanes of {instr_bits ins} bits), as its result"]
+        | otherwise => (group lanes gs (tx_ty a)) ->
+          | Some (n, b) and n == instr_lanes ins and b == instr_bits ins => []
+          | Some (n, b) => [error at ErrType (tx_at a) (variant held name f k) "{operation said name f}: operand {j + 1} of '{instr_name ins}' is a group of {instruction bytes ins} bytes ({instr_lanes ins} lanes of {instr_bits ins} bits), as its result, and this one has {n} lanes of {b} bits"]
           | Nothing => [error at ErrType (tx_at a) (variant held name f k) "{operation said name f}: operand {j + 1} of '{instr_name ins}' is a group of {instruction bytes ins} bytes ({instr_lanes ins} lanes of {instr_bits ins} bits); the size of this one is not known where it is written"]
 
 fn :: builtin of Rows Sym => Maybe Builtin

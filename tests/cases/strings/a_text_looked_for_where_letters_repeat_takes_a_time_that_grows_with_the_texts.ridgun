@@ -1,0 +1,43 @@
+-- @tests TS-VM-004
+-- aspect: speed, result
+-- case: `str contains` finds a text that begins inside a start of itself, at the front, at the end and with more than 32 bytes, and none that only nearly is there; one of half as many letters `a` and a `b` looked for in letters `a` takes at most eight times the time for four times the letters (it took sixteen, each place read from its first letter again)
+-- source: FR-COMP-047 point 9; FINDINGS E860
+-- expect-output:
+--   True True True True True True True
+--   False False False False False
+--   True False
+--   the time: ok
+
+fn :: letters String Int => String
+      letters s n =
+        | n <= 1 => s
+        | otherwise => letters (s + s) (n / 2)
+
+fn :: least String String Int Int => Int
+      least _ _ 0 best =  best
+      least s p n best =
+        began = sys time ns
+        found = str contains s p
+        took = (sys time ns) - began
+        | found => 0
+        | took < best => least s p (n - 1) took
+        | otherwise => least s p (n - 1) best
+
+fn :: timed Int => Int
+      timed n =  least (letters "a" n) ((letters "a" (n / 2)) + "b") 5 1000000000000
+
+fn :: verdict Int Int => String
+      verdict few many =
+        echo "measure: looking: {many} ns, a quarter of the letters {few} ns, bound {8 * few} ns"
+        | few > 0 and many <= 8 * few => "ok"
+        | otherwise => "{many} ns for four times the letters of {few} ns"
+
+fn :: main => ()
+      main =
+        echo (str contains "aaab" "aab") (str contains "abcabcabd" "abcabd") (str contains "mississippi" "issip") (str contains "aabaabaaa" "aabaaa") (str contains "" "") (str contains "a" "") (str contains "xaby" "xaby")
+        echo (str contains "mississippi" "issim") (str contains "" "a") (str contains "ab" "abc") (str contains "abababab" "abb") (str contains "aabaab" "aabaaa")
+        long = letters "ab" 32
+        echo (str contains ("a" + long + "b") (long + "b")) (str contains ("a" + long + "a") (long + "b"))
+        few = timed 16384
+        many = timed 65536
+        echo "the time: {verdict few many}"

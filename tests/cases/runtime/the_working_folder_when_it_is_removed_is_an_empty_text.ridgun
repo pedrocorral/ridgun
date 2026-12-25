@@ -1,0 +1,17 @@
+-- @tests TS-VM-002
+-- aspect: errors, result
+-- case: a program goes into a folder and removes it: the system then has no path for the folder it works in, and `sys getcwd` gives an empty text, as for any text the system does not give; back in a folder that is there it gives its path again
+-- source: FR-VM-002 section 2; FINDINGS E864
+-- expect-output:
+--   []
+--   True
+
+fn :: main => ()
+      main =
+        home = sys getcwd
+        sys mkdir "gone" 493 -> ()
+        sys chdir "gone" -> ()
+        remove dir "{home}/gone" -> ()
+        echo "[{sys getcwd}]"
+        sys chdir home -> ()
+        echo ((sys getcwd) == home)

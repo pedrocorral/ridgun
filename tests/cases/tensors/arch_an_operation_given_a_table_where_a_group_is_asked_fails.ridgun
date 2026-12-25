@@ -1,0 +1,16 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a processor operation given a whole table where its parameter is one group does not build, whether the count of rows is written or a variable of the signature: an operand of another shape is said at the operand, and no program is made that stops when it runs
+-- source: FR-COMP-034 point 9 and Deviations, point 5 (the map along the groups is the form: `m_(, arg) map f`)
+-- expect-build-error: main.ridgun:11:28 in function 'each row': the value given: two types that must be one
+
+arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        flip a k =  a_i xor k_i
+
+fn :: each row Tensor[U8 * n * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+      each row m k =  flip m k
+
+fn :: main => ()
+      main =
+        r = each row (Tensor[U8 * 4 * 16]) (Tensor[U8 * 16])
+        echo r_(0)

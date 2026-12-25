@@ -39,11 +39,15 @@
 -- What a whole number can be (back/lir/extents), by value: the ends each operation gives, none where a
 -- result may leave the words or is made of bits below 0; a round that goes by three and by four over
 -- bytes asks its places at its entry and tests no word in its steps (E648).
+-- The code of a name of M (`mname code`): one of each kind of name, over each way a region takes an axis, gives a symbol of
+-- letters, digits, dots and lines, which the generators and the linker take with no quotes, and no two the same (E878). A
+-- holder of a value of a type the function does not know is counted where its tag says a block (E877, `kind count words`).
 -- Not covered here: the time of the verifier and of the numbers of the slots on long functions
 -- (E370, E391: the cases of layout time them).
 import common.id
 import common.map
 import common.builtins
+import common.target
 import common.span
 import common.diag
 import common.compose
@@ -72,7 +76,7 @@ fn :: text at String String => Maybe String
         | otherwise => Nothing
 
 -- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
-fn :: stage of String String => Out String
+fn :: stage of String String => Out Diag String
       stage of k src =  (printer of k (stage dumps)) ->
         | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
         | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
@@ -83,8 +87,8 @@ fn :: lines [String] => String
 fn :: case text String => String
       case text name =  read file "tests/cases/{name}.ridgun"
 
-fn :: said of (Out String) => [String]
-      said of o =  (diags o) map (d => diag_text d)
+fn :: said of (Out Diag String) => [String]
+      said of o =  (sayings o) map (d => diag_text d)
 
 -- Stage k of src says nothing.
 fn :: clean String String String => Int
@@ -278,6 +282,52 @@ fn :: fits asked => Int
 
 -- What a path has set where others meet it: slot 2 is set on both ways out of a block, slot 3 on one of
 -- them, slot 1 before the block; a slot read after it that one way out has not set is a fault.
+-- A name of each kind.
+fn :: names of every kind => [MName]
+      names of every kind =
+        f = OfSym (Sym 12)
+        set = FeatureMask 1 34
+        ways = [GonePart, GoneWhole, GivenPart, GivenRows 16 0, GivenRows 1 60, GivenRows 160 0, FixedOne]
+        formed = ways map (w => ForForms f [(0, [w]), (2, [w, FixedOne])])
+        fixed = (kinds of every copy) map (ks => ForKinds f ks)
+        formed :: fixed :: [f, LambdaIn (Sym 12) 3, PackedIn (Sym 12) 3, IdemCode (Sym 12), VariantOf (Sym 12) 3 OnX64 0, ForFunction f 1 2 3, RoundOf f, ValueOf f, VersionOf f [set, set], RowOf f, RowsOf f [set] 4, BoundedOf f, CheckedOf f, ApartOf f, UnmetOf f, LentOf f [0, 2] 1, RoundOf (ApartOf f)]
+
+-- Every kind a copy is made for, the holder left out and the holders by variable too, one for a variable and two for two.
+fn :: kinds of every copy => [[(Int, MKind)]]
+      kinds of every copy =
+        words = flat ([1, 2, 4, 8] map (n => [KindIs (ElemWord n False), KindIs (ElemWord n True)]))
+        held = (int range 0 12 []) map (v => KindIs (ElemCounted (Some v)))
+        kinds = words :: held :: [KindIs ElemReal, KindIs (ElemCounted Nothing), KindLeftOut]
+        alone = flat ([1, 2, 11, 12] map (v => kinds map (k => [(v, k)])))
+        paired = flat (kinds map (k => kinds map (j => [(1, k), (2, j)])))
+        alone :: paired
+
+fn :: plain symbol String => Bool
+      plain symbol s =  list every (int range 0 (str len s) []) (i => str contains "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._" (str slice s i (i + 1)))
+
+fn :: names as symbols => Int
+      names as symbols =
+        codes = (names of every kind) map (m => mname code m)
+        odd = codes filter (c => not (plain symbol c))
+        apart = list len (texts once codes)
+        strange = str join odd ", "
+        n1 = check (odd == []) "the code of a name holds letters, digits, dots and lines alone: {strange}"
+        n2 = check (apart == (list len codes)) "two names have two codes: {list len codes} names have {apart}"
+        n1 + n2
+
+-- `kept` puts a value of any type on a list and gives the value back, so it takes one more holder of it.
+fn :: holders by tag => Int
+      holders by tag =
+        source = "fn :: kept T [T] => [T] T\n      kept x xs =\n        | (list len xs) > 3 => (xs, x)\n        | otherwise => kept x ([x] :: xs)\n\nfn :: main => ()\n      main =\n        ns, n = kept 5 []\n        ts, t = kept \"five\" []\n        echo ns n ts t\n"
+        k1 = shows "9" source "== 0 (rt value_inc [s0]) else ()" "a holder of a value of a type not known is asked of its tag first (kind count words)"
+        k2 = shows "7" source "fn kept _ _ (l0: of0 " "stage 7 says which variable of the signature the value has"
+        k3 = shows "8" source "fn kept _ _ (l0: any " "stage 8 says that its type is not known"
+        given = "fn :: over [A] (A => B) Int [B] => [B]\n      over xs f i acc =\n        | i >= (list len xs) => acc\n        | otherwise => over xs f (i + 1) (acc :: [(f (xs[i]))])\n\nfn :: main => ()\n      main =\n        ns = over [1, 2, 3] (x => x + 1) 0 []\n        ts = over [\"a\", \"b\"] (t => t) 0 []\n        echo ns ts\n"
+        k4 = shows "8" given "let got(n22): any = read counted l0 [l2 of the items]" "what a list of any type gives is a value whose type is not known"
+        round = fn written "9" given "over _ _ _ _/for1.0 #0/round"
+        k5 = check ((times in round "rt value_inc" 0) == 1 and (times in round "== 0 (rt value_inc" 0) == 1) "the holder of each item read is asked of its tag first: {round}"
+        k1 + k2 + k3 + k4 + k5
+
 fn :: slots after ways => Int
       slots after ways =
         ways = [Block (LLabel 3) [If (Cond IsEq (FromSlot 0) (Imm 1)) [Set 2 (Plain (Imm 5)), Set 3 (Plain (Imm 6)), Leave (LLabel 3)] [Set 2 (Plain (Imm 7))]]]
@@ -353,7 +403,10 @@ fn :: quiet repeat checked => Int
         c = check (kept ([leaves, outer, (inner AfterTest)] :: ends) == [(Set 3 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8))), Repeat (LLabel 1) ([leaves, (Set 2 (Plain (FromSlot 3))), (inner AfterTest)] :: ends)]) "a word that is there only after a test is read after it"
         asked = If (Cond IsBelow (FromSlot 1) (Imm 9)) [] [Aside [outer, Store (LAddr (FromSlot 2) 0) (FromSlot 1), Trap 0]]
         d = check (kept ([asked, leaves] :: ends) == [Repeat (LLabel 1) ([asked, leaves] :: ends)]) "a word read only in what stands aside is read there, and by no round that does not come to it"
-        a + b + c + d
+        mine = Set 2 RecordHere
+        again = Set 2 (Plain (FromSlot 3))
+        e = check (kept ([leaves, writes, mine, (inner AfterTest), mine] :: ends) == [(Set 3 RecordHere), Repeat (LLabel 1) ([leaves, writes, again, (inner AfterTest), again] :: ends)]) "the record of the thread is read once before a round that asks for it twice, and a word of it in each"
+        a + b + c + d + e
 
 -- The statements that set slot k, at any depth.
 fn :: sets of Int [LStmt] => [Int]
@@ -487,7 +540,7 @@ fn :: main => ()
         e40 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "if s4 == 2 (s1 = 6) else (if s4 == 6 (s1 = 6) else (s1 = 2))" "a member Bool is one of the two words (E348, told words)"
         e41 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s1 = fixed tested [s4 + 0]; s1 = and s1 255; if s1 == 1 (s1 = 6)" "a member String is told by the kind of its block (E348, told words)"
         e42 = clean "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "the members of a union told (E348)"
-        e43 = shows "entries" (small tiny) "0 rg_block_new 1 gives" "an entry row keeps its name, its operands and whether it gives (E392)"
+        e43 = shows "entries" (small tiny) "0 rg_block_new 1 number 0 gives" "an entry row keeps its name, its operands and whether it gives (E392)"
         e44 = lacks "entries" (small tiny) "allocates" "no field of a row says by hand what the entry does (E392)"
         e45 = shows "entries" (small tiny) "{entry number ShapesDiffer} rg_shapes_differ 0" "a call the compiler makes itself is a row of its own (E339, own entry)"
         e46 = lacks "entries" (small tiny) "rg_part_taken" "no entry reads the parts an Unpack takes from a text (E334)"
@@ -505,7 +558,7 @@ fn :: main => ()
         e58 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]) " + 168]" "then the word of the record that counts the offers, with no entry called"
         e59 = lacks "9" (small fielded) "rt map [" "no entry of the runtime maps a list"
         e60 = prints times "8" (small fielded) "counted = part 0 got(n17)" 1 "a part given up is read once: its given place takes the word of its first read (16 R9, `value given`)"
-        e61 = shows "8" (small fielded) "let given(i0.i0.l0.c529.0): counted = i0.i0.l0.c529.0" "the given place of a part holds the word of the first read"
+        e61 = shows "8" (small fielded) "let given(i0.i0.l0.Op.0): counted = i0.i0.l0.Op.0" "the given place of a part holds the word of the first read"
         e62 = lacks "9" (small fielded) "sub 3 1" "an operation of two known words is its value, not an instruction (lir `worded`)"
         e63 = check (word value ShiftRightSigned (0 - 8) 1 == Some (0 - 4) and word value ShiftRight (0 - 8) 1 == Some 9223372036854775804) "a shift to the right of a known word: the signed one copies the sign, the logical one does not (`word value`)"
         e64 = check (word value Quot 7 0 == Nothing and word value Rem 7 (0 - 1) == Nothing and word value Quot (0 - 7) 2 == Some (0 - 3) and word value Rem (0 - 7) 2 == Some (0 - 1)) "a quotient by 0 or -1 has no value; any other is cut toward zero, the remainder of the sign of the dividend"
@@ -597,8 +650,8 @@ fn :: main => ()
         e129 = prints times "9" listed " code " 1 "a function that takes nothing from around it is one entry of the pool, and one that takes a value is none (value pooled)"
         e130 = prints times "9" listed "/value; " 1 "only the one that takes a value is made as a block, with the address of its code (rhs words)"
         e136 = shows "9" (small opened) "aside (s2 = rt Int_Int_+ [s1 3])" "the entry beside a sum of two words stands aside (or apart)"
-        e137 = shows "entries" (small tiny) "{entry number BoxNumber} rg_number_boxed 1 gives keeps" "a row says that its entry keeps the registers of who calls it"
+        e137 = shows "entries" (small tiny) "{entry number BoxNumber} rg_number_boxed 1 number 0 gives keeps" "a row says that its entry keeps the registers of who calls it"
         e138 = lacks "entries" (small tiny) "rg_value_inc 1 keeps" "and says nothing of one that straight code calls"
-        fails = (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
+        fails = (names as symbols) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

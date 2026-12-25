@@ -101,18 +101,19 @@ fn :: kind reads MProgram => KindReads
         all = closure from own (kr => read key kr) (keys before) (_ kr => kr) (kr => (key map group named (first of pair kr)) fold (acc by => acc :: (hands variable (second of pair kr) by)) [])
         KindReads (all fold (acc kr => key map grouped acc (first of pair kr) (second of pair kr)) MapEmpty)
 
-fn :: read key (Int, VarRead) => Int Int
-      read key (k, r) =  (k, 3 * (vrd_var r) + (way read (vrd_as r)))
+-- What tells a read from another: the function, the variable, the way.
+fn :: read key (Int, VarRead) => Int Int Int
+      read key (k, r) =  (k, vrd_var r, way read (vrd_as r))
 
--- A number of its own, 0 to 2, for each way a variable is read.
+-- A number of its own for each way a variable is read.
 fn :: way read ReadAs => Int
       way read r =  r ->
         | AsElement => 0
         | AsHeldValue => 1
         | InAskedCall => 2
 
-fn :: keys before (Int, Int) (Int, Int) => Bool
-      keys before (a, b) (c, d) =  a < c or (a == c and b < d)
+fn :: keys before (Int, Int, Int) (Int, Int, Int) => Bool
+      keys before (a, b, c) (d, e, f) =  a < d or (a == d and (b < e or (b == e and c < f)))
 
 -- The functions function k names, each by its number, with how.
 fn :: namings MProgram (Int, MFn) => [(Int, NamedBy)]
@@ -209,8 +210,17 @@ fn :: type put [(Int, MKind)] MType => MType
         | TensorOf el => TensorOf (kind put ks el)
         | RegionOf el => RegionOf (kind put ks el)
         | Lanes el n => Lanes (kind put ks el) n
-        | Standing v => kind held (held put ks (IsKindOf v))
+        | Standing v => variable held (held put ks (IsKindOf v))
         | otherwise => t
+
+-- The type of a value of a variable of the signature, held as k says: a real its 64 bits; any other a value of a
+-- type this copy does not know.
+fn :: variable held PlaceKind => MType
+      variable held k =  k ->
+        | IsReal => RealWord
+        | IsKindOf v => Standing v
+        | IsValue => AnyValue
+        | IsAsked => AnyValue
 
 fn :: body put [(Int, MKind)] MBody => MBody
       body put ks b =  b ->

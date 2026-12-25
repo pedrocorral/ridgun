@@ -24,10 +24,11 @@
 # up to 1.1.50 the lowering asked the locals and the names in scope of a function by walking
 # their lists (FINDINGS A144, ADR-0018 note of 1.1.51): 1600 calls took 3.2 times the 800, a
 # bound of 3 times plus 300 ms did not see it.
-# And the code the compiler writes for LLVM: `opt` and `llc`, each run by itself, on the IR of one function that adds one value n
-# times. The instructions of each grow by the same rule. Why they are asked apart: the count of the compiler says nothing of what
-# its code costs to those who read it, and a test written so that one value stood in a condition for each sum made `opt` take the
-# square of them (FINDINGS E804).
+# And one large function on the way of LLVM: what the compiler spends on it, and the bytes of the IR it hands over, grow by the same rule.
+# What `opt` and `llc` then spend, each run by itself, is LLVM's, which the compiler does not shape a function to suit (FR-COMP-047
+# point 11): it is held to what it is today, so that code of ours that costs them more is seen. Why they are asked at all: the
+# count of the compiler says nothing of what its code costs to those who read it, and a test written so that one value stood in
+# a condition for each sum made `opt` take the square of them (FINDINGS E804).
 # What is counted elsewhere here is the compiler alone (ASSUMPTIONS A36), in the build with LLVM, the one a program
 # gets by default, where the phase "lower to native code" writes its IR: its instructions (the
 # counter of tests/runtime/counted.py follows the threads of the compiler and none of the programs
@@ -203,26 +204,54 @@ gen_added() {
   }' > "$2"
 }
 
+# What the build tells `opt` and `llc` beside the files: the words each is called with that start with `-`, but `-o`. A tool of
+# that name, found before the real one, writes them down and calls it; so the check has no copy of them to grow old.
+mkdir -p "$tmp/told"
+for tool in opt llc; do
+  real=$(command -v "$tool") || continue
+  printf '#!/bin/sh\nfor w; do case $w in -o) ;; -*) echo "$w" ;; esac; done > "%s"\nexec "%s" "$@"\n' "$tmp/told/$tool.words" "$real" > "$tmp/told/$tool"
+  chmod +x "$tmp/told/$tool"
+done
+
 # The part of the IR of a size that holds its function: the longest of those the build keeps, one after the other in one file.
 ir_of() {
   [ -f "$tmp/$gen$1.ridgun" ] || "$gen" "$1" "$tmp/$gen$1.ridgun"
-  (cd "$tmp" && RIDGUN_NO_CACHE=1 RIDGUN_KEEP_IR="$tmp/ir$1.kept" "$ridgunc" build "$gen$1.ridgun" -o "ir$1.x" --quiet) > /dev/null 2>&1 || return 1
+  (cd "$tmp" && PATH="$tmp/told:$PATH" RIDGUN_NO_CACHE=1 RIDGUN_KEEP_IR="$tmp/ir$1.kept" python3 -I "$growth_tools/counted.py" "$tmp/own$1" "$ridgunc" build "$gen$1.ridgun" -o "ir$1.x" --quiet) > /dev/null 2>&1 || return 1
   mkdir -p "$tmp/ir$1" && awk -v d="$tmp/ir$1" '/^target datalayout/ { n++ } { print > (d "/" (n + 0) ".ll") }' "$tmp/ir$1.kept"
   mv "$(ls -S "$tmp/ir$1"/*.ll | head -1)" "$tmp/ir$1.ll" && rm -rf "$tmp/ir$1" "$tmp/ir$1.kept"
 }
 
 # `opt` as the build runs it, on that part, under the counter that `under` names; what it gives stays for `llc`.
-reads() { [ -f "$tmp/ir$1.ll" ] || ir_of "$1" || exit 1; exec $under opt -O2 "$tmp/ir$1.ll" -o "$tmp/ir$1.bc"; }
+reads() { [ -f "$tmp/ir$1.ll" ] || ir_of "$1" || exit 1; exec $under opt $(cat "$tmp/told/opt.words") "$tmp/ir$1.ll" -o "$tmp/ir$1.bc"; }
 
 # `llc` as the build runs it, on what `opt` gave.
-writes() { [ -f "$tmp/ir$1.bc" ] || (under=; reads "$1") || exit 1; exec $under llc -O2 -filetype=obj "$tmp/ir$1.bc" -o "$tmp/ir$1.o"; }
+writes() { [ -f "$tmp/ir$1.bc" ] || (under=; reads "$1") || exit 1; exec $under llc $(cat "$tmp/told/llc.words") "$tmp/ir$1.bc" -o "$tmp/ir$1.o"; }
 
-# read_by_llvm <name> <generator> <n>: the instructions of `opt`, and of `llc` after it, on the code of n, 2n and 4n. Each has its
-# line: what one gains by giving the other more to read is seen.
-read_by_llvm() {
+# The instructions of the compiler in the build that gave that IR, and the bytes of the IR.
+spends() { [ -f "$tmp/ir$1.ll" ] || ir_of "$1" || { echo "no-build"; return; }; [ -s "$tmp/own$1" ] && head -1 "$tmp/own$1" || echo "no-counter"; }
+hands() { [ -f "$tmp/ir$1.ll" ] || ir_of "$1" || { echo "no-build"; return; }; wc -c < "$tmp/ir$1.ll"; }
+
+# for_llvm <name> <generator> <n>: what the compiler spends on the code of n, 2n and 4n, and the bytes it hands to LLVM.
+for_llvm() {
   name=$1; gen=$2
-  for tool in "reads opt" "writes llc"; do
-    if grows "instructions ${tool% *}" "$3" 500000000; then echo "ok    lowering size, $name, ${tool#* }, instructions: $grown"; else echo "FAIL  lowering size, $name, ${tool#* }, instructions: $grown"; failed=1; fi
+  rm -f "$tmp"/ir*.ll "$tmp"/ir*.bc "$tmp"/own*
+  if grows spends "$3" 500000000; then echo "ok    lowering size, $name, the compiler alone, instructions: $grown"; else echo "FAIL  lowering size, $name, the compiler alone, instructions: $grown"; failed=1; fi
+  if grows hands "$3" 100000; then echo "ok    lowering size, $name, handed to LLVM, bytes: $grown"; else echo "FAIL  lowering size, $name, handed to LLVM, bytes: $grown"; failed=1; fi
+}
+
+# held_today <opt or llc> <n>=<instructions>...: what the tool spends on the code `for_llvm` was given last is at most a twentieth more than
+# what was measured. The numbers are of one version of LLVM (`counts_of`): with another there is nothing to hold it to, and that is said and
+# fails, until they are measured again.
+counts_of=19.1.7
+held_today() {
+  tool=$1; shift
+  here=$($tool --version | sed -n 's/.*LLVM version \([0-9.]*\).*/\1/p')
+  if [ "$here" != "$counts_of" ]; then echo "FAIL  lowering size, $name, $tool: no counts for this version of LLVM (${here:-not told}; those kept are of $counts_of)"; failed=1; return; fi
+  case $tool in opt) run=reads ;; *) run=writes ;; esac
+  for pair; do
+    n=${pair%=*}; was=${pair#*=}; got=$(instructions $run "$n")
+    said="lowering size, $name, $tool of LLVM $here, instructions: $got at $n, $was before"
+    if awk -v got="$got" -v was="$was" 'BEGIN { exit !(got ~ /^[0-9]+$/ && got + 0 <= 1.05 * was) }'; then echo "ok    $said"; else echo "FAIL  $said: over by more than a twentieth"; failed=1; fi
   done
 }
 
@@ -269,8 +298,13 @@ beside nest "a call nested deep" gen_nest 2000 2000 4001
 beside guards "guards nested deep" gen_guards 20 30 201
 wait
 said chain nest guards
-read_by_llvm "one value added n times" gen_added 2000
-read_by_llvm "guards nested deep, each branch its own" gen_apart 30
+# What LLVM spends was measured on 1.1.68.180. `llc` takes about 1 489 817 n + 118.9 n * n on the first shape, measured to 32 000 (FINDINGS E846).
+for_llvm "one value added n times" gen_added 2000
+held_today opt 2000=2987839504 4000=5955772074 8000=11898929721
+held_today llc 2000=3461181561 4000=7859940167 8000=19525629723
+for_llvm "guards nested deep, each branch its own" gen_apart 30
+held_today opt 30=10493527502 60=21735747314 120=46429117836
+held_today llc 30=14706018459 60=34241533130 120=72890669580
 
 cat > "$tmp/branches.ridgun" <<'SHEND'
 fn :: g [Int] Int => Int

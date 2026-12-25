@@ -1,0 +1,15 @@
+-- @tests TS-VM-002
+-- aspect: targets, errors
+-- case: a path that holds a character 0 is no file: what is written there is not written to the file its first part names, and nothing is read from it
+-- source: FR-VM-002; FINDINGS E868
+-- expect-output:
+--   kept True
+
+fn :: main => ()
+      main =
+        p = "a_file_of_the_case_of_zero.txt"
+        q = p + (char from code 0) + "x"
+        write file p "kept"
+        write file q "lost"
+        echo (read file p) ((read file q) == "")
+        remove file p -> ()

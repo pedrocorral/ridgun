@@ -11,6 +11,7 @@
 
 module :: wasm32
 
+import common.diag
 import common.map
 import common.names
 import common.builtins
@@ -353,7 +354,7 @@ fn :: function code WasmNames Entries LFn => WasmFn
           | (Nothing, lost) => function lost f ([type missing (lfn_params f)] :: lost)
 
 fn :: function lost LFn [String] => WasmFn
-      function lost f lost =  WasmFault ((symbol of link (lfn_name f)) + " reaches what the module does not have: " + (str join lost ", "))
+      function lost f lost =  WasmFault ((symbol of link (lfn_name f)) + " reaches what the module does not have: " + (some listed lost (x => x) ", "))
 
 fn :: wasm locals Int => [Int]
       wasm locals n =

@@ -23,6 +23,7 @@ import front.meaning.declaring
 import front.meaning.core
 import front.meaning.files
 import front.read.surface
+import front.meaning.results
 
 -- The rows of the functions with a line in a file not checked yet.
 fn :: functions asked Rows [Loaded] => [FnRow]
@@ -31,7 +32,7 @@ fn :: functions asked Rows [Loaded] => [FnRow]
         (function rows r 0 []) filter (f => list any (fnrow_items f) (i => not (key map has checked (file number (span_file (item_at i))))))
 
 -- The rows asked and those they reach, each read once by `read`, in the order of the rows.
-fn :: read reached Rows [FnRow] (FnRow => Out NFn) => [Out NFn]
+fn :: read reached Rows [FnRow] (FnRow => Out Saying NFn) => [Out Saying NFn]
       read reached r asked read =
         by = (function rows r 0 []) fold (m f => key map put m (fnrow_sym f) f) MapEmpty
         first = asked map read

@@ -274,29 +274,6 @@ fn :: word end Trie TrieNode Order [TrieEnd] => [TrieEnd]
         | (order_used o) and (sees end t (TrieEnd n False)) => [TrieEnd n False] :: acc
         | otherwise => acc
 
--- The words that go on, in a name the scope sees, from a first word `w`: what may follow `w` where
--- the words after it read no name (`cpu` and the instructions of the processors).
-fn :: words going on Trie String => [String]
-      words going on t w =  (text map find (node_words (tpl_root (trie_templates t))) w) ->
-        | Some m => ((key map pairs (node_words m)) filter (xm => edge reaches t xm)) map (xm => edge word xm)
-        | Nothing => []
-
--- Whether a node or a node after it ends a name the scope sees.
-fn :: reaches seen Trie TrieNode => Bool
-      reaches seen t n =
-        | sees end t (TrieEnd n False) => True
-        | otherwise => (list any (key map pairs (node_words n)) (xm => edge reaches t xm)) or (hole reaches t (node_hole n))
-
-fn :: edge reaches Trie (String, TrieNode) => Bool
-      edge reaches t (_, m) =  reaches seen t m
-
-fn :: edge word (String, TrieNode) => String
-      edge word (x, _) =  x
-
-fn :: hole reaches Trie (Maybe TrieNode) => Bool
-      hole reaches t (Some m) =  reaches seen t m
-      hole reaches _ Nothing =  False
-
 fn :: less one [String] String => [String]
       less one [] _ =  []
       less one (x:xs) y =
@@ -441,14 +418,6 @@ fn :: goes along TrieNode [Slot] => Bool
       goes along n slots =  (path end n slots) ->
         | Some _ => True
         | Nothing => False
-
--- Whether a node after this one, or this one, has an edge for the word.
-fn :: word below TrieNode String => Bool
-      word below n w =  (text map has (node_words n) w) or (list any (key map pairs (node_words n)) ((_, m) => word below m w)) or (word past n w)
-
--- Whether a node past the holes of this one has an edge for the word.
-fn :: word past TrieNode String => Bool
-      word past n w =  list any ((maybe list (node_hole n)) :: (maybe list (node_rest n))) (m => word below m w)
 
 -- Every reading from a first item, given apart from the items after it, in the order the walk finds them,
 -- along a word before along a hole: a value read before a name

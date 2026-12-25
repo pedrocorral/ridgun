@@ -1,0 +1,41 @@
+-- @tests TS-VM-001
+-- aspect: speed, memory, result
+-- needs-processes
+-- case: a variable of the environment set eighty thousand times is the one last given, for the program and for a program it starts; four times the settings take at most eight times the time, and nothing is left of the texts it had; another variable set between them stays
+-- source: FR-VM-001; FR-COMP-047 points 9 and 11; FINDINGS E858
+-- expect-output:
+--   1 kept 0
+--   0
+--   left 0
+--   the time: ok
+
+fn :: set often Int => ()
+      set often 0 =  ()
+      set often n =
+        sys setenv "RG_SAME" "{n}" -> ()
+        set often (n - 1)
+
+fn :: timed Int => Int
+      timed n =
+        began = sys time ns
+        set often n
+        (sys time ns) - began
+
+fn :: verdict Int Int => String
+      verdict few many =
+        echo "measure: setting: {many} ns, a quarter of the times {few} ns, bound {8 * few} ns"
+        | many <= 8 * few => "ok"
+        | otherwise => "{many} ns for four times the settings of {few} ns"
+
+fn :: main => ()
+      main =
+        sys setenv "RG_OTHER" "kept" -> ()
+        set often 10
+        before = cmm live blocks
+        few = timed 20000
+        many = timed 80000
+        after = cmm live blocks
+        echo (sys getenv "RG_SAME") (sys getenv "RG_OTHER") (str len (sys getenv "RG_NEVER"))
+        echo (shell exec "test \"$RG_SAME-$RG_OTHER\" = 1-kept")
+        echo "left {after - before}"
+        echo "the time: {verdict few many}"

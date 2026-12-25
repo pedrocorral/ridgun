@@ -52,33 +52,33 @@ fn :: front line RgWorld String String => FrontLine
 type ReadN = readn_files: [Loaded], readn_rows: Rows, readn_signed: Signed, readn_fns: [NFn]
 
 -- Stages 3b to 4 of the files stage 3a loaded, with what each stage said: the one line of them.
-fn :: read n of (Out [Loaded]) => Out ReadN
+fn :: read n of (Out Diag [Loaded]) => Out Diag ReadN
       read n of got =
         r = rows of files (value got)
         s = scopes of (value got) r
         sd = signatures of r (value s)
         fs = read program r (value s) (value sd) (functions asked r (value got))
-        faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs)) (ReadN (value got) r (value sd) (value fs))
+        faults ((sayings got) :: (list reverse (rows_diags r)) :: (sayings s) :: (sayings sd) :: (sayings fs)) (ReadN (value got) r (value sd) (value fs))
 
 -- Stage 5 after stages 3b to 4: the faults the verifier of N finds, then T.
-fn :: front of loaded (Out [Loaded]) => FrontLine
+fn :: front of loaded (Out Diag [Loaded]) => FrontLine
       front of loaded got =
         rn = read n of got
         prog = value rn
         checked = (readn_fns prog) fold (acc f => acc :: (verify n (readn_rows prog) f)) []
         ts = type program (readn_rows prog) (readn_signed prog) (readn_fns prog)
         texts = (readn_files prog) fold (acc l => key map put acc (file number (loaded_file l)) (loaded_text l)) MapEmpty
-        FrontLine (readn_files prog) (readn_rows prog) (readn_signed prog) (value ts) texts ((diags rn) :: checked :: (diags ts))
+        FrontLine (readn_files prog) (readn_rows prog) (readn_signed prog) (value ts) texts ((sayings rn) :: checked :: (sayings ts))
 
 fn :: front sources FrontLine => [(String, String)]
       front sources tl =  (fl_files tl) map (l => (loaded_path l, loaded_text l))
 
 -- Stage 6: the facts of the checks, with the diagnostics of every stage so far and, in strict mode,
 -- the rules of strict mode over the files no library brought.
-fn :: checked line FrontLine Bool => Out Facts
+fn :: checked line FrontLine Bool => Out Diag Facts
       checked line tl strict =
         said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        faults ((fl_diags tl) :: (diags said) :: (strict rules strict tl (value said))) (value said)
+        faults ((fl_diags tl) :: (sayings said) :: (strict rules strict tl (value said))) (value said)
 
 -- What the target of a build lacks and the program calls (ASSUMPTIONS A148), as errors of stage 6.
 fn :: lacks of RTarget FrontLine => [Diag]

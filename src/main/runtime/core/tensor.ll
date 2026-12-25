@@ -11,7 +11,6 @@
 declare i1 @rg_bytes_eq(i64, i64, i64)
 declare i64 @rg_block(i64)
 declare i64 @rg_parts_n(i64)
-declare i64 @rg_rc_dec(i64)
 declare i64 @rg_repr_parts_shift()
 declare i64 @rg_repr_tensor_tag()
 declare i64 @rg_ld(i64)
@@ -26,12 +25,15 @@ declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i1 @rg_equal(i64, i64)
-declare i64 @rg_drop(i64)
 declare i64 @rg_llen(i64)
 declare i64 @rg_compare(i64, i64)
 declare i64 @rg_clone(i64)
 declare void @rg_fatal(ptr, i64) noreturn
 declare i64 @rg_mul_hi(i64, i64)
+declare i64 @rg_shapes_differ()
+declare i64 @rg_tn_like(i64, i64, i64)
+declare i64 @rg_fuse_get(i64, i64, i64)
+declare void @rg_fuse_put(i64, i64, i64, i64)
 declare i64 @rg_clmul_soft(i64, i64, i64)
 
 @rg_msg_oob = private constant [25 x i8] c"tensor index out of range"
@@ -103,37 +105,6 @@ define i64 @rg_data_new(i64 %n) {
   call void @rg_st(i64 %b, i64 1)
   %d = add i64 %b, 8
   ret i64 %d
-}
-
-; Tensor t lets its data go: one holder less; the last lets go each element that is a value, and frees
-; it.
-define void @rg_t_let_go(i64 %t) {
-entry:
-  %d = call i64 @rg_t_data(i64 %t)
-  %a = sub i64 %d, 8
-  %left = call i64 @rg_rc_dec(i64 %a)
-  %last = icmp sle i64 %left, 0
-  br i1 %last, label %kind, label %done
-kind:
-  %held = call i1 @rg_t_counted(i64 %t)
-  br i1 %held, label %count, label %free
-count:
-  %n = call i64 @rg_t_len(i64 %t)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %count ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %free
-body:
-  %e = call i64 @rg_word_at(i64 %d, i64 %i)
-  %x = call i64 @rg_drop(i64 %e)
-  %i1 = add i64 %i, 1
-  br label %loop
-free:
-  call void @rg_free(i64 %a)
-  br label %done
-done:
-  ret void
 }
 
 ; A new tensor of kind k with n axes (their sizes not set) on the data at d, whose holder it takes.
@@ -318,7 +289,12 @@ define void @rg_word_set(i64 %d, i64 %i, i64 %v) alwaysinline {
   ret void
 }
 
-; The product of the n words at d.
+declare i64 @llvm.ctlz.i64(i64, i1)
+declare i64 @llvm.umin.i64(i64, i64)
+
+; The number of elements of a tensor of the n sizes at d, none below 0 (`rg_tn_unset` refuses one). Two factors of more than 60
+; bits in all give 2^59: the bytes of so many elements are more than any machine gives, so the heap
+; stops the run (`rg_alloc`), where a product that wrapped would ask for a small block and write past it.
 define i64 @rg_product(i64 %d, i64 %n) {
 entry:
   br label %loop
@@ -329,17 +305,20 @@ loop:
   br i1 %more, label %body, label %done
 body:
   %x = call i64 @rg_word_at(i64 %d, i64 %i)
-  %pos = icmp sgt i64 %x, 0
-  %x1 = select i1 %pos, i64 %x, i64 0
-  %p1 = mul i64 %p, %x1
+  %x1 = call i64 @llvm.umin.i64(i64 %x, i64 576460752303423488)
+  %low = mul i64 %p, %x1
+  %zp = call i64 @llvm.ctlz.i64(i64 %p, i1 false)
+  %zx = call i64 @llvm.ctlz.i64(i64 %x1, i1 false)
+  %zeros = add i64 %zp, %zx
+  %far = icmp ult i64 %zeros, 68
+  %p1 = select i1 %far, i64 576460752303423488, i64 %low
   %i1 = add i64 %i, 1
   br label %loop
 done:
   ret i64 %p
 }
 
-; A new tensor of kind k on the data at d, whose holder it takes: its axes are the n sizes at dims,
-; one below 0 as 0.
+; A new tensor of kind k on the data at d, whose holder it takes: its axes are the n sizes at dims.
 define i64 @rg_t_over(i64 %n, i64 %dims, i64 %d, i64 %k) {
 entry:
   %t = call i64 @rg_t_on(i64 %n, i64 %d, i64 %k)
@@ -351,9 +330,7 @@ loop:
   br i1 %more, label %body, label %made
 body:
   %x = call i64 @rg_word_at(i64 %dims, i64 %j)
-  %pos = icmp sgt i64 %x, 0
-  %x1 = select i1 %pos, i64 %x, i64 0
-  call void @rg_word_set(i64 %td, i64 %j, i64 %x1)
+  call void @rg_word_set(i64 %td, i64 %j, i64 %x)
   %j1 = add i64 %j, 1
   br label %loop
 made:
@@ -366,13 +343,6 @@ define i64 @rg_t_unset(i64 %dims, i64 %n) {
   %bytes = shl i64 %tot, 3
   %d = call i64 @rg_data_new(i64 %bytes)
   %t = call i64 @rg_t_over(i64 %n, i64 %dims, i64 %d, i64 1)
-  ret i64 %t
-}
-
-; The same, every element 0: the start of a sum.
-define internal i64 @rg_t_zeros(i64 %dims, i64 %n) {
-  %t = call i64 @rg_t_unset(i64 %dims, i64 %n)
-  call void @rg_t_zeroed(i64 %t)
   ret i64 %t
 }
 
@@ -719,26 +689,35 @@ xor:
 ; ── Einstein summation and Hadamard operations ───────────────
 
 ; Record the dimensions of tensor t under the letters sub[0 .. n-1] (words, each the number of a
-; letter): dim[letter] is the size of the axis that letter reads.
-define void @rg_letter_dims(i64 %t, i64 %sub, i64 %n, i64 %dim) {
+; letter): dim[letter] is the size of the axis that letter reads, -1 while none was read. The run stops
+; when t has not one axis for each letter, or a letter reads axes of two sizes.
+define internal void @rg_letter_dims(i64 %t, i64 %sub, i64 %n, i64 %dim) {
 entry:
   %rank = call i64 @rg_t_rank(i64 %t)
   %dims = call i64 @rg_t_dims(i64 %t)
-  br label %loop
+  %axes = icmp eq i64 %rank, %n
+  br i1 %axes, label %loop, label %differ
 loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %i = phi i64 [ 0, %entry ], [ %i1, %set ]
   %more = icmp slt i64 %i, %n
-  %inr = icmp slt i64 %i, %rank
-  %go = and i1 %more, %inr
-  br i1 %go, label %body, label %done
+  br i1 %more, label %body, label %done
 body:
   %c = call i64 @rg_word_at(i64 %sub, i64 %i)
   %d = call i64 @rg_word_at(i64 %dims, i64 %i)
+  %was = call i64 @rg_word_at(i64 %dim, i64 %c)
+  %new = icmp slt i64 %was, 0
+  %same = icmp eq i64 %was, %d
+  %ok = or i1 %new, %same
+  br i1 %ok, label %set, label %differ
+set:
   call void @rg_word_set(i64 %dim, i64 %c, i64 %d)
   %i1 = add i64 %i, 1
   br label %loop
 done:
   ret void
+differ:
+  %x = call i64 @rg_shapes_differ()
+  unreachable
 }
 
 ; Step the letters ord[0 .. n-1] (the last fastest) through their
@@ -785,7 +764,7 @@ entry:
   %val = ptrtoint ptr %valt to i64
   %ord = ptrtoint ptr %ords to i64
   %od = ptrtoint ptr %odims to i64
-  call void @rg_fill(i64 %dim, i8 0, i64 2048)
+  call void @rg_fill(i64 %dim, i8 -1, i64 2048)
   call void @rg_fill(i64 %val, i8 0, i64 2048)
   %nl = call i64 @rg_word_at(i64 %code, i64 0)
   %n = call i64 @rg_word_at(i64 %code, i64 1)
@@ -856,12 +835,13 @@ scalar:
   br label %shaped
 shaped:
   %rank = phi i64 [ %nout, %build ], [ 1, %scalar ]
-  %res = call i64 @rg_t_zeros(i64 %od, i64 %rank)
+  ; the operands are of one element, by their type, and the product is of it too
   %t0 = call i64 @rg_ld(i64 %slots)
   %k0 = call i64 @rg_t_kind(i64 %t0)
+  %lg = call i64 @rg_t_lg(i64 %t0)
   %reals = icmp eq i64 %k0, 2
-  %rk = select i1 %reals, i64 2, i64 0
-  call void @rg_t_set_kind(i64 %res, i64 %rk)
+  %res = call i64 @rg_tn_like(i64 %t0, i64 %rank, i64 %od)
+  call void @rg_t_zeroed(i64 %res)
   %rd = call i64 @rg_t_data(i64 %res)
   ; every letter needs a dimension above 0 for any term to exist
   br label %zchk
@@ -895,7 +875,7 @@ pbody:
   %psa = add i64 %code, %ppo
   %poff = call i64 @rg_out_offset(i64 %psa, i64 %pc, i64 %dim, i64 %val)
   %pd = call i64 @rg_t_data(i64 %pt)
-  %pw = call i64 @rg_word_at(i64 %pd, i64 %poff)
+  %pw = call i64 @rg_fuse_get(i64 %pd, i64 %poff, i64 %lg)
   %prod1 = mul i64 %prod, %pw
   %pf = bitcast i64 %pw to double
   %fprod1 = fmul double %fprod, %pf
@@ -903,13 +883,13 @@ pbody:
   br label %ploop
 padd:
   %ooff = call i64 @rg_out_offset(i64 %out, i64 %nout, i64 %dim, i64 %val)
-  %cur = call i64 @rg_word_at(i64 %rd, i64 %ooff)
+  %cur = call i64 @rg_fuse_get(i64 %rd, i64 %ooff, i64 %lg)
   %isum = add i64 %cur, %prod
   %curf = bitcast i64 %cur to double
   %fsum = fadd double %curf, %fprod
   %fsumw = bitcast double %fsum to i64
   %sum = select i1 %reals, i64 %fsumw, i64 %isum
-  call void @rg_word_set(i64 %rd, i64 %ooff, i64 %sum)
+  call void @rg_fuse_put(i64 %rd, i64 %ooff, i64 %lg, i64 %sum)
   %again = call i1 @rg_odometer(i64 %ord, i64 %nl, i64 %dim, i64 %val)
   br i1 %again, label %term, label %done
 done:

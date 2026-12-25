@@ -73,14 +73,15 @@ type SigPart = PartWord String SSlot | PartTypes [SType] (Maybe Int)
 -- The signatures of every row, from the rows, the scope of each section and the templates of the
 -- types; the constructors of the records `expand type` adds fields to; then the templates of the
 -- program, the types first.
-fn :: signatures of Rows (KeyMap Int Scope) => Out Signed
+fn :: signatures of Rows (KeyMap Int Scope) => Out Diag Signed
       signatures of r scopes =
-        (signed with list r scopes (type templates r scopes) (list type of r)) then (sd => records expanded r sd) give (sd => sd with signed_templates = templates made ((signed names r sd (ctor keys r sd 0 MapEmpty) 0 []) :: (alias names r scopes IsCtor (x => signed slots r sd x))))
+        own = ctors of own name r
+        (signed with list r scopes (type templates r scopes) (list type of r)) then (sd => records expanded r sd) give (sd => sd with signed_templates = templates made ((signed names r sd (ctor keys r sd 0 MapEmpty) 0 []) :: (alias names r scopes IsCtor (t => key map find own (sym number t)) (x => signed slots r sd x))))
 
 -- `expand type` adds fields to a record (FR-COMP-005 point 2): its constructor takes a value for each
 -- field of the record, those of its declaration, then those each expansion adds, in the order of the
 -- rows. The owner of an added field is found by its name at 3d, after the constructor was signed.
-fn :: records expanded Rows Signed => Out Signed
+fn :: records expanded Rows Signed => Out Diag Signed
       records expanded r sd =  (key map pairs (added fields r sd 0 MapEmpty)) fold (acc pr => acc then (x => record expanded r pr x)) (plain sd)
 
 -- The fields `expand type` declared, by the number of the type that owns them, the last first.
@@ -101,7 +102,7 @@ fn :: is named owner Owner => Bool
 
 -- The constructor of record t signed again with the fields added to it after its own; a type of
 -- variants has no constructor of a record, and its added fields change none.
-fn :: record expanded Rows (Int, [Sym]) Signed => Out Signed
+fn :: record expanded Rows (Int, [Sym]) Signed => Out Diag Signed
       record expanded r (t, added) sd =  (record ctor of r (Sym t) (t + 1), type of row r (Sym t)) ->
         | (Some (k, d, fs), Some ty) => record typed k d (Belongs (Sym t) ty) (fields in order fs added) sd
         | otherwise => plain sd
@@ -144,7 +145,7 @@ fn :: record ctor of Rows Sym Int => Maybe (Int, Decl, [Sym])
 
 -- The rows signed with the type of lists, a row of the built-ins found once; an internal error when
 -- the built-ins have none.
-fn :: signed with list Rows (KeyMap Int Scope) Templates (Maybe Sym) => Out Signed
+fn :: signed with list Rows (KeyMap Int Scope) Templates (Maybe Sym) => Out Diag Signed
       signed with list r scopes tt (Some l) =  sign rows from r scopes tt l 0 (plain (nothing signed tt))
       signed with list _ _ tt Nothing =  faults [ice "sigs" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] (nothing signed tt)
 
@@ -204,12 +205,12 @@ fn :: slots of row Decl (Maybe Signature) => [Slot]
       slots of row d Nothing =  decl_words d
 
 
-fn :: sign rows from Rows (KeyMap Int Scope) Templates Sym Int (Out Signed) => Out Signed
+fn :: sign rows from Rows (KeyMap Int Scope) Templates Sym Int (Out Diag Signed) => Out Diag Signed
       sign rows from r scopes tt l k acc =
         | k >= (rows_next r) => acc
         | otherwise => sign rows from r scopes tt l (k + 1) (sign row r scopes tt l k acc)
 
-fn :: sign row Rows (KeyMap Int Scope) Templates Sym Int (Out Signed) => Out Signed
+fn :: sign row Rows (KeyMap Int Scope) Templates Sym Int (Out Diag Signed) => Out Diag Signed
       sign row r scopes tt l k acc =  (decl at r (Sym k)) ->
         | Some d => (key map find scopes (decl_section d)) ->
           | Some sc => acc then (sd => sign decl (Sight r tt sc l) k d sd)
@@ -221,7 +222,7 @@ fn :: list type of Rows => Maybe Sym
       list type of r =  type of word r list type word
 
 -- One row, by its kind and what is written of it.
-fn :: sign decl Sight Int Decl Signed => Out Signed
+fn :: sign decl Sight Int Decl Signed => Out Diag Signed
       sign decl sg k d sd =  (decl_kind d, decl_written d) ->
         | (IsType, WrittenAlias ws) => alias signed sg d ws sd
         | (IsCtor, WrittenAlias _) => plain sd
@@ -234,7 +235,7 @@ fn :: sign decl Sight Int Decl Signed => Out Signed
 -- A local alias writes no signature: its word reads the type it stands for. When the scope of its
 -- section has no such type, it is said at the alias. Its constructor is the type's of the same name,
 -- when the type has one.
-fn :: alias signed Sight Decl [String] Signed => Out Signed
+fn :: alias signed Sight Decl [String] Signed => Out Diag Signed
       alias signed sg d ws sd =  (alias target (sight_rows sg) (sight_scope sg) d) ->
         | Some _ => plain sd
         | Nothing => faults [error at ErrType (decl_span d) "type '{str join ws "."}'" "'{str join ws "."}' names no type in the scope of this file: the alias '{slots as text (decl_words d)}' stands for a type of a module the file imports (FR-COMP-012 point 2)"] sd
@@ -249,7 +250,7 @@ fn :: owner put Signed Int Sym => Signed
 
 -- A type: no parameter of a function, and the type itself applied to its variables, those its row
 -- writes.
-fn :: type signed Int Decl Signed => Out Signed
+fn :: type signed Int Decl Signed => Out Diag Signed
       type signed k d sd =  (typed of (decl_written d)) ->
         | Some ty =>
           n = list len (typed_params ty)
@@ -299,7 +300,7 @@ type Belongs = belongs_to: Sym, belongs_type: Typed
 -- its clauses (FR-COMP-005 point 3) and writes the same template and types, else it is said. A
 -- built-in: the type its row of the registry writes, with the template of its row; none when the
 -- registry writes it no type, or several.
-fn :: fn signed Sight Int Decl Signed => Out Signed
+fn :: fn signed Sight Int Decl Signed => Out Diag Signed
       fn signed sg k d sd =  (decl_written d) ->
         | WrittenFn => written fn sg k d (list reverse ((written lines (sight_rows sg) k) filter (it => is signature item it))) sd
         | WrittenRow row => (bi_types row) ->
@@ -322,27 +323,27 @@ fn :: is signature item SItem => Bool
         | SModule _ => False
         | SItemError _ => False
 
-fn :: written fn Sight Int Decl [SItem] Signed => Out Signed
+fn :: written fn Sight Int Decl [SItem] Signed => Out Diag Signed
       written fn sg k d [] sd =  faults [ice "sigs" (decl_span d) "a function writes no signature"] sd
       written fn sg k d (ld:lt) sd =
         mdx = item signature sg ld
         again = lt fold (acc it => acc :: (other signature sg (cut_sig (value mdx)) ld it)) []
-        faults ((diags mdx) :: again) ((signature put sd k (cut_sig (value mdx))) with signed_places = key map put (signed_places sd) k (cut_places (value mdx)))
+        faults ((sayings mdx) :: again) ((signature put sd k (cut_sig (value mdx))) with signed_places = key map put (signed_places sd) k (cut_places (value mdx)))
 
 -- A signature written again for one row: what reading it says, and whether its template or types
 -- are others than the first's (the names of its variables may be others: `T` and `U` are one).
 fn :: other signature Sight Signature SItem SItem => [Diag]
       other signature sg mdx ld it =
         tw = item signature sg it
-        | (sign_words (cut_sig (value tw))) == (sign_words mdx) and (sign_sig (cut_sig (value tw))) == (sign_sig mdx) => diags tw
-        | otherwise => (diags tw) :: [(error at ErrType (item_at it) "" "this signature writes other types than the first of '{slots as text (sign_words mdx)}': the clauses of one function are joined under one signature (FR-COMP-005 point 3)") with diag_notes = [Note (item_at ld) "the first signature is here"]]
+        | (sign_words (cut_sig (value tw))) == (sign_words mdx) and (sign_sig (cut_sig (value tw))) == (sign_sig mdx) => sayings tw
+        | otherwise => (sayings tw) :: [(error at ErrType (item_at it) "" "this signature writes other types than the first of '{slots as text (sign_words mdx)}': the clauses of one function are joined under one signature (FR-COMP-005 point 3)") with diag_notes = [Note (item_at ld) "the first signature is here"]]
 
 -- A signature read from its row, and the place (`place key`) of each of its parameters: that of the
 -- first type of its piece (FR-COMP-013 point 1), where stage 4 binds the parameter.
 type Cut = cut_sig: Signature, cut_places: [Int]
 
 -- The signature of a `fn ::`, `op ::`, `idem ::` or `arch ::` item.
-fn :: item signature Sight SItem => Out Cut
+fn :: item signature Sight SItem => Out Diag Cut
       item signature sg it =  (item_is it) ->
         | SSignature _ sl res nested => (sig parts (rows_marks (sight_rows sg)) sl [] []) then (pts => slots signature sg (open vars) (patterns put pts (first clause nested) []) res)
         | SClause _ _ => faults [ice "sigs" (item_at it) "a signature item is no signature"] (Cut (Signature [] (Sig [] Nothing TError 0 MapEmpty) MapEmpty) [])
@@ -442,7 +443,7 @@ fn :: mark written Int SExpr => Bool
 -- by its spelling in the table of marks. The run of types being read is its own list, held only
 -- here, so each type is put in front of it in place; a word or the end closes it, in its order, into
 -- the parts.
-fn :: sig parts (KeyMap Int String) [SSlot] [SType] [SigPart] => Out [SigPart]
+fn :: sig parts (KeyMap Int String) [SSlot] [SType] [SigPart] => Out Diag [SigPart]
       sig parts _ [] run acc =  plain (list reverse (run closed run acc))
       sig parts mk ((SlotWord sp w):ss) run acc =  sig parts mk ss [] ([PartWord w (SlotWord sp w)] :: (run closed run acc))
       sig parts mk ((SlotNumber sp n):ss) run acc =  sig parts mk ss [] ([PartWord (int to str n) (SlotNumber sp n)] :: (run closed run acc))
@@ -457,7 +458,7 @@ fn :: run closed [SType] [SigPart] => [SigPart]
 
 -- The template and the `Sig`: each run of types cut into parameters, a hole for each; a last
 -- parameter written `T...` takes the rest (a hole too, read at stage 4); the types after `=>`.
-fn :: slots signature Sight Vars [SigPart] [SType] => Out Cut
+fn :: slots signature Sight Vars [SigPart] [SType] => Out Diag Cut
       slots signature sg vs pts res =
         lastrest = final rest pts
         sh = (cut final pts lastrest) fold (acc p => part signed sg acc p) (Shaped [] [] [] vs)
@@ -581,15 +582,15 @@ fn :: registry params Sight Vars [RowType] [Type] => [Type] (Maybe Type) Vars
 -- type applied to the type's variables. A variant that writes only the name of another type in scope
 -- is a member of the union: a constructor of one parameter, that type (FR-COMP-005 point 4). A
 -- constructor of the registry: the fields its declaration in the registry writes.
-fn :: ctor signed Sight Int Decl Signed => Out Signed
+fn :: ctor signed Sight Int Decl Signed => Out Diag Signed
       ctor signed sg k d sd =  (owner of sg d) then (o => owned ctor sg k d o sd)
 
 -- A part whose owner is named by no type (said where the name is read) gets no signature.
-fn :: owned ctor Sight Int Decl (Maybe Belongs) Signed => Out Signed
+fn :: owned ctor Sight Int Decl (Maybe Belongs) Signed => Out Diag Signed
       owned ctor sg k d (Some b) sd =  ctor typed sg k d b (owner put sd k (belongs_to b))
       owned ctor _ _ _ Nothing sd =  plain sd
 
-fn :: ctor typed Sight Int Decl Belongs Signed => Out Signed
+fn :: ctor typed Sight Int Decl Belongs Signed => Out Diag Signed
       ctor typed sg k d b sd =  (decl_written d) ->
         | WrittenParts [] => member or ctor sg k d b (member type sg (belongs_to b) (decl_words d)) sd
         | WrittenParts tz => member or ctor sg k d b (named member sg (belongs_to b) (decl_words d) tz) sd
@@ -601,7 +602,7 @@ fn :: ctor typed Sight Int Decl Belongs Signed => Out Signed
         | WrittenModule => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
         | WrittenAlias _ => faults [ice "sigs" (decl_span d) "a constructor writes no parts"] sd
 
-fn :: ctor fields Sight Int Decl Belongs [SType] Signed => Out Signed
+fn :: ctor fields Sight Int Decl Belongs [SType] Signed => Out Diag Signed
       ctor fields sg k d b tz sd =
         t = belongs_to b
         cutx, vs = pieces sg (named vars (typed_params (belongs_type b))) tz False []
@@ -611,7 +612,7 @@ fn :: ctor fields Sight Int Decl Belongs [SType] Signed => Out Signed
 
 -- The constructor of a record: an operand for each field, of the type its field has, from the
 -- signatures of the fields, made before it: each type written is read once, at its field.
-fn :: record typed Int Decl Belongs [Sym] Signed => Out Signed
+fn :: record typed Int Decl Belongs [Sym] Signed => Out Diag Signed
       record typed k d b fs sd =  (fs fold (acc f => field result sd acc f) (Some [])) ->
         | Some tys =>
           n = list len (typed_params (belongs_type b))
@@ -647,7 +648,7 @@ fn :: named member Sight Sym [Slot] [SType] => Maybe (Sym, Int)
         | Nothing => Nothing
       named member _ _ _ _ =  Nothing
 
-fn :: member or ctor Sight Int Decl Belongs (Maybe (Sym, Int)) Signed => Out Signed
+fn :: member or ctor Sight Int Decl Belongs (Maybe (Sym, Int)) Signed => Out Diag Signed
       member or ctor sg k d b (Some (m, arity)) sd =
         n = list len (typed_params (belongs_type b))
         hl, vs = member held sg m arity
@@ -671,7 +672,7 @@ fn :: member held Sight Sym Int => Type Vars
         | otherwise => (TCon m (vars list 0 n []), open vars)
 
 -- A constructor of a built-in type: its fields as the registry writes them.
-fn :: registry ctor Sight Int Decl Belongs String Signed => Out Signed
+fn :: registry ctor Sight Int Decl Belongs String Signed => Out Diag Signed
       registry ctor sg k d b c sd =  (typed_spelling (belongs_type b)) ->
         | Some w =>
           pms = typed_params (belongs_type b)
@@ -702,14 +703,14 @@ fn :: registry list Sight Vars [RowType] [Type] => [Type] Vars
         registry list sg af ts ([tyx] :: acc)
 
 -- A field: one parameter, its record; its type is the types written after it, as one type.
-fn :: field signed Sight Int Decl Signed => Out Signed
+fn :: field signed Sight Int Decl Signed => Out Diag Signed
       field signed sg k d sd =  (owner of sg d) then (o => owned field sg k d o sd)
 
-fn :: owned field Sight Int Decl (Maybe Belongs) Signed => Out Signed
+fn :: owned field Sight Int Decl (Maybe Belongs) Signed => Out Diag Signed
       owned field sg k d (Some b) sd =  field typed sg k d b (owner put sd k (belongs_to b))
       owned field _ _ _ Nothing sd =  plain sd
 
-fn :: field typed Sight Int Decl Belongs Signed => Out Signed
+fn :: field typed Sight Int Decl Belongs Signed => Out Diag Signed
       field typed sg k d b sd =  (decl_written d) ->
         | WrittenParts tz =>
           tyx, vs = run type sg (named vars (typed_params (belongs_type b))) (place of types tz) tz
@@ -727,18 +728,18 @@ fn :: field typed Sight Int Decl Belongs Signed => Out Signed
 -- The type a constructor or a field belongs to: the type of its declaration, or the type
 -- `expand type` names, found in the scope of its section.
 -- None when the name `expand type` writes names no type: `type named` said it there.
-fn :: owner of Sight Decl => Out (Maybe Belongs)
+fn :: owner of Sight Decl => Out Diag (Maybe Belongs)
       owner of sg d =  (decl_owner d) ->
         | OwnerSym t => belongs at sg d t
         | OwnerNamed sp w => (type named sg sp [w]) then (h => headed owner sg d h)
         | OwnerNone => faults [ice "sigs" (decl_span d) "a part has no owner"] Nothing
 
-fn :: headed owner Sight Decl Head => Out (Maybe Belongs)
+fn :: headed owner Sight Decl Head => Out Diag (Maybe Belongs)
       headed owner sg d (HeadType t _ _) =  belongs at sg d t
       headed owner _ _ HeadNone =  plain Nothing
       headed owner _ d (HeadVar _) =  faults [ice "sigs" (decl_span d) "the owner of a part is read as a variable"] Nothing
 
-fn :: belongs at Sight Decl Sym => Out (Maybe Belongs)
+fn :: belongs at Sight Decl Sym => Out Diag (Maybe Belongs)
       belongs at sg d t =  (type of row (sight_rows sg) t) ->
         | Some ty => plain (Some (Belongs t ty))
         | Nothing => faults [ice "sigs" (decl_span d) "the owner of a part is a row that is no type"] Nothing
@@ -902,7 +903,7 @@ fn :: no parameter Span String => Diag
 fn :: found head Sight Vars Span [String] => Head Vars
       found head sg vs sp ws =
         fnd = type named sg sp ws
-        (value fnd, said all vs (diags fnd))
+        (value fnd, said all vs (sayings fnd))
 
 fn :: new var Vars String => Head Vars
       new var vs w =
@@ -917,21 +918,21 @@ fn :: said all Vars [Diag] => Vars
 
 -- The type symbol of a name, by the tiers of the scope; with the word of a module in front of it,
 -- of that module (ADR-0028).
-fn :: type named Sight Span [String] => Out Head
+fn :: type named Sight Span [String] => Out Diag Head
       type named sg sp ws =  (last apart ws) ->
         | Some (mods, w) => type named in sg sp mods w
         | Nothing => faults [ice "signatures" sp "a type is read of no word"] HeadNone
 
 -- The type symbol of the word w, in the module the words before it name, or by the tiers when there is
 -- none before it.
-fn :: type named in Sight Span [String] String => Out Head
+fn :: type named in Sight Span [String] String => Out Diag Head
       type named in sg sp mods w =
         | mods == [] => type in trie sg sp w (trie for (sight_types sg) (sight_scope sg) Nothing)
         | otherwise => (module of word (sight_rows sg) (sight_scope sg) mods) ->
           | Some m => type in trie sg sp w (trie for (sight_types sg) (sight_scope sg) (Some m))
           | Nothing => faults [error at ErrVisibility sp "" "'{str join mods "."}' in front of '{w}' names no module: an alias of this section, or a module of the program (FR-COMP-012 point 3, ADR-0028)"] HeadNone
 
-fn :: type in trie Sight Span String Trie => Out Head
+fn :: type in trie Sight Span String Trie => Out Diag Head
       type in trie sg sp w t =  (edge of (tpl_root (sight_types sg)) (Word w)) ->
         | Some n and list len ((seen ends t (TrieEnd n False)) filter (p => (placed_kind p) == IsType)) > 0 =>
           (declarations of (sight_rows sg) t (sight_scope sg) (TrieEnd n False) [IsType] sp) then (c => callee head (sight_rows sg) sp c)
@@ -942,7 +943,7 @@ fn :: no type here Span String => Diag
       no type here sp w =  error at ErrType sp "type '{w}'" ("no type '{w}' in the scope of this file: declare it, or import the module that declares it (a name of more than one letter is a type, never a variable)" + (removed name said [w]))
 
 -- A reading among types ends on a type row: its parameters and the most arguments it takes.
-fn :: callee head Rows Span Callee => Out Head
+fn :: callee head Rows Span Callee => Out Diag Head
       callee head r sp (CallOne t) =  (type of row r t) ->
         | Some ty => plain (HeadType t (list len (typed_params ty)) (type most ty))
         | Nothing => faults [ice "sigs" sp "a reading of a type ends on a row that is no type"] HeadNone

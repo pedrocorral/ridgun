@@ -77,14 +77,14 @@ type BytesRow = BytesRow BytesWay Int ByteOrder
 
 -- What a row does with a region (16 R16; ASSUMPTIONS A191): the count of its places, a product of the
 -- counts of the axes gone along; the value at a place, the element or, when axes are given whole,
--- the tensor of those axes there (`region_read_at`, `region_part_at`: one read, the type of the row
--- says which); the value written at a place, the same way; the tensor it is a region of; a new
+-- the tensor of those axes there (`region_read_at`, `region_part_at`); the element written at a
+-- place, or the elements of the axes given whole from those of a tensor, which is only read; the tensor it is a region of; a new
 -- tensor of the results of a map at each place, each a tensor, stacked after the axes gone along, of
 -- the kind of the value the row gives. A place is the number of a place gone along in their order,
 -- the last axis fastest. The layout writes each as words: an element of a number is read and stored
 -- where it lies; a value, a tensor of the axes given whole, or an element the word of the kind does
 -- not hold takes the entry of the read or the write.
-type RegionRow = RegionPlaces | RegionRead | RegionWritten | RegionTensor | RegionStacked
+type RegionRow = RegionPlaces | RegionRead | RegionWritten | RegionPartRead | RegionPartWritten | RegionTensor | RegionStacked
 
 type BytesWay = BytesRead | BytesWritten
 
@@ -155,6 +155,17 @@ fn :: sent at Sent Int => Bool
 -- named by it), its template, the types written for it (one for each kind of operands it takes;
 -- none when stage 5 says it, A129), how it is carried out and what it does.
 type Builtin = bi_name: String, bi_template: Template, bi_types: [RowType], bi_carried: Carried, bi_does: RowDoes
+
+-- Whether a call of a row has n operands: as many as its types write, any number when the last takes the rest, and any
+-- number too of a row whose types stage 5 says (A129), since nothing here tells them.
+fn :: row has Builtin Int => Bool
+      row has b n =  list every (bi_types b) (t => list len (operands written t) == n or list any (operands written t) (p => endless p))
+
+-- Whether a parameter takes all the operands from its place on.
+fn :: endless RowType => Bool
+      endless t =  t ->
+        | WRest _ => True
+        | otherwise => False
 
 -- The operands of a call of n operands that a row hands to another thread: every one when it
 -- crosses, else its message.
@@ -355,7 +366,7 @@ fn :: target fn rows => [Builtin]
 -- a map whose function gives a tensor: the axes gone along of the region, then those of the results,
 -- each of the sizes of the first (its entry stops at another), once for the map.
 fn :: region fn rows => [Builtin]
-      region fn rows =  [Builtin "region_places" (NameThen (borrows 1)) [(WFun [region ty] WInt)] (OnRegion RegionPlaces) total, Builtin "region_read_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WVar "A"))] (OnRegion RegionRead) computes, Builtin "region_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WVar "A"] WUnit)] (OnRegion RegionWritten) acts, Builtin "region_part_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WTensor (WVar "A") []))] (OnRegion RegionRead) computes, Builtin "region_part_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WTensor (WVar "A") []] WUnit)] (OnRegion RegionWritten) acts, Builtin "region_tensor" (NameThen (borrows 1)) [(WFun [region ty] (WTensor (WVar "A") []))] (OnRegion RegionTensor) total, Builtin "region_stacked" (NameThen (borrows 2)) [(WFun [region ty, WList (WTensor (WVar "B") [])] (WTensor (WVar "B") []))] (OnRegion RegionStacked) computes]
+      region fn rows =  [Builtin "region_places" (NameThen (borrows 1)) [(WFun [region ty] WInt)] (OnRegion RegionPlaces) total, Builtin "region_read_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WVar "A"))] (OnRegion RegionRead) computes, Builtin "region_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WVar "A"] WUnit)] (OnRegion RegionWritten) acts, Builtin "region_part_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WTensor (WVar "A") []))] (OnRegion RegionPartRead) computes, Builtin "region_part_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WTensor (WVar "A") []] WUnit)] (OnRegion RegionPartWritten) acts, Builtin "region_tensor" (NameThen (borrows 1)) [(WFun [region ty] (WTensor (WVar "A") []))] (OnRegion RegionTensor) total, Builtin "region_stacked" (NameThen (borrows 2)) [(WFun [region ty, WList (WTensor (WVar "B") [])] (WTensor (WVar "B") []))] (OnRegion RegionStacked) computes]
 
 -- The type of a region of a tensor of elements `A`.
 fn :: region ty => RowType
@@ -384,7 +395,7 @@ fn :: agent fn rows => [Builtin]
 -- What the protocol of agents and the parallel pieces are written over: the work offered to other threads, the block of
 -- the results of pieces, the queue of an agent (`pra_queue_...`), the place of a reply.
 fn :: thread fn rows => [Builtin]
-      thread fn rows =  [Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts, Builtin "new_pages" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] ByEntry acts, Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits, Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
+      thread fn rows =  [Builtin "start" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] WUnit)] ByEntry acts, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts, Builtin "pages_spanned" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] ByEntry acts, Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits, Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
 -- The processors a variant of an `arch` function is for (FR-COMP-034 points 1 and 9), by the word
 -- a variant writes after `on`.
@@ -1330,7 +1341,7 @@ fn :: parallel lines => LibraryCall
 -- given whole.
 type WalkDrive = InTurn | InPieces
 
-type WalkUse = IntoFold | IntoTensor | IntoStacked | IntoSource | IntoNone
+type WalkUse = IntoFold | IntoTensor | IntoAxes | IntoStacked | IntoSource | IntoNone
 
 fn :: walk drive WalkDrive => LibraryCall
       walk drive InTurn =  LibraryCall 3 SuitsAny False ["ptm", "walked"] Nothing False
@@ -1339,6 +1350,7 @@ fn :: walk drive WalkDrive => LibraryCall
 fn :: walk use WalkUse Bool => LibraryCall
       walk use IntoFold parts =  walk named 3 ["fold"] parts
       walk use IntoTensor parts =  walk named 4 ["new"] parts
+      walk use IntoAxes parts =  walk named 4 ["laid"] parts
       walk use IntoStacked parts =  walk named 3 ["stacked"] parts
       walk use IntoSource parts =  walk named 3 ["in", "place"] parts
       walk use IntoNone parts =  walk named 3 ["given"] parts
@@ -1349,7 +1361,7 @@ fn :: walk named Int [String] Bool => LibraryCall
 
 idem :: every walk => [LibraryCall]
         every walk =
-          uses = [IntoFold, IntoTensor, IntoStacked, IntoSource, IntoNone]
+          uses = [IntoFold, IntoTensor, IntoAxes, IntoStacked, IntoSource, IntoNone]
           [walk drive InTurn, walk drive InPieces] :: (uses map (u => walk use u False)) :: (uses map (u => walk use u True))
 
 -- Every function of the library a call of row k may come to: those its row lists and, for a map of a

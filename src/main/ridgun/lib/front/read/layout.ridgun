@@ -72,7 +72,7 @@ type Levels = lv_stack: [Level], lv_out: [Token], lv_bad: [Diag], lv_end: LineEn
 -- ── The combiner (15 §5) ──
 
 -- The tokens `ts` of the source `src`, lexed with the marks `marks`, with their made tokens.
-fn :: lay out String [String] [Token] => Out [Token]
+fn :: lay out String [String] [Token] => Out Diag [Token]
       lay out src marks ts =
         ls = lines of src ts
         close all (lines_after ls) (lay lines (lines_all ls) (no levels src marks))
@@ -391,7 +391,7 @@ fn :: last code token Token [Token] => Token
 
 -- Every level still open closed at the end of the file, then the breaks and comments after the
 -- last line; the tokens and the diagnostics in their order.
-fn :: close all [Token] Levels => Out [Token]
+fn :: close all [Token] Levels => Out Diag [Token]
       close all after st =  (lv_out st) ->
         | (o:_) => laid out (write all (close every st (end span after o)) after)
         | [] => laid out (write all st after)
@@ -402,7 +402,7 @@ fn :: close every Levels Span => Levels
         | (_:rest) => close every (set stack (write st (Token TClose sp)) rest) sp
         | [] => st
 
-fn :: laid out Levels => Out [Token]
+fn :: laid out Levels => Out Diag [Token]
       laid out st =  faults (list reverse (lv_bad st)) (list reverse (lv_out st))
 
 -- ── The state ──
@@ -520,7 +520,7 @@ fn :: end span [Token] Token => Span
 
 -- The columns of the levels a line could stand at, the innermost first.
 fn :: columns text [Level] => String
-      columns text lvls =  str join (flat (lvls map (l => level columns l))) ", "
+      columns text lvls =  some listed (flat (lvls map (l => level columns l))) (x => x) ", "
 
 -- The column of a level, none for a group.
 fn :: level columns Level => [String]

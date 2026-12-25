@@ -1,7 +1,7 @@
 -- @tests TS-COMP-001
 -- aspect: result, memory
--- case: `map` and `||map` put each result in its place whatever it is: words, reals, texts made in the run, a text the list and the program hold too, lists, records, functions; two hundred maps of 20 000 texts each stay inside 64 MB, so a result is held once and let go with its list
--- source: docs/compiler/design 16 R15; FINDINGS E721
+-- case: `map` and `||map` put each result in its place whatever it is: words, reals, texts made in the run, a text the list and the program hold too, lists, records, functions; a result is held once and let go with its list: after 200 and after 800 maps of 20 000 texts on threads the peak is at most that of the same maps on one thread and, for each processor of the run, what a thread may hold unused: one chunk, 5 MiB
+-- source: docs/compiler/design 16 R15; FR-COMP-047 point 15; FR-VM-005 points 2 to 4; FINDINGS E721, E841
 -- needs-threads
 -- expect-output:
 --   [2, 3, 4] [2, 3, 4]
@@ -10,8 +10,10 @@
 --   [kept 2, kept 2, kept 2] kept 2
 --   [[1, 1], [2, 2], [3, 3]]
 --   6 [11, 12, 13]
---   21778000
--- max-rss-mb: 64
+--   21778000 21778000 87112000
+--   the peak after 200: ok
+--   the peak after 800: ok
+-- targets: x86_64-linux x86_64-elf
 -- max-ms: 20000
 
 type Held = hl_n: Int, hl_s: String
@@ -29,6 +31,54 @@ fn :: rounds [Int] Int Int => Int
       rounds _ 0 acc =  acc
       rounds xs n acc =  rounds xs (n - 1) (acc + (lengths (xs ||map (x => "t{x}")) 0))
 
+-- The same on one thread: what the program holds, and what one thread keeps.
+fn :: alone [Int] Int Int => Int
+      alone _ 0 acc =  acc
+      alone xs n acc =  alone xs (n - 1) (acc + (lengths (xs map (x => "t{x}")) 0))
+
+-- The text of a line of the state of the program, from after its name to its end.
+fn :: line of String String => String
+      line of name s =  line at name s 0
+
+fn :: line at String String Int => String
+      line at name s i =
+        | i >= (str len s) => ""
+        | (str slice s i (i + (str len name))) == name => str slice s (i + (str len name)) (end from s i)
+        | otherwise => line at name s ((end from s i) + 1)
+
+fn :: end from String Int => Int
+      end from s i =
+        | i >= (str len s) or (str char at s i) == 10 => i
+        | otherwise => end from s (i + 1)
+
+-- The number written in a line: its digits, one after the other.
+fn :: digits String Int Int => Int
+      digits s i acc =
+        | i >= (str len s) => acc
+        | (str char at s i) >= 48 and (str char at s i) <= 57 => digits s (i + 1) (acc * 10 + (str char at s i) - 48)
+        | otherwise => digits s (i + 1) acc
+
+-- The bits of a number written in base 16: the processors the run may use, one bit each.
+fn :: bits String Int Int => Int
+      bits s i acc =
+        | i >= (str len s) => acc
+        | (str char at s i) >= 48 and (str char at s i) <= 57 => bits s (i + 1) (acc + (ones ((str char at s i) - 48)))
+        | (str char at s i) >= 97 and (str char at s i) <= 102 => bits s (i + 1) (acc + (ones ((str char at s i) - 87)))
+        | otherwise => bits s (i + 1) acc
+
+fn :: ones Int => Int
+      ones 0 =  0
+      ones n =  n % 2 + (ones (n / 2))
+
+fn :: peak kb => Int
+      peak kb =  digits (line of "VmHWM:" (read file "/proc/self/status")) 0 0
+
+fn :: verdict String Int Int => String
+      verdict what held bound =
+        echo "measure: {what}: {held} KB, bound {bound} KB"
+        | held <= bound => "{what}: ok"
+        | otherwise => "{what}: {held} KB, the bound {bound} KB"
+
 fn :: main => ()
       main =
         k = str to int "2"
@@ -42,4 +92,12 @@ fn :: main => ()
         held = xs ||map (x => Held x "h{x}")
         adds = xs map (x => (y => x + y))
         echo ((held map (h => hl_n h)) fold (acc n => acc + n) 0) (adds map (f => f 10))
-        echo (rounds (upto 0 20000 []) 200 0)
+        many = upto 0 20000 []
+        one = alone many 200 0
+        bound = (peak kb) + 5120 * (bits (line of "Cpus_allowed:" (read file "/proc/self/status")) 0 0)
+        two = rounds many 200 0
+        first = peak kb
+        eight = rounds many 800 0
+        echo one two eight
+        echo (verdict "the peak after 200" first bound)
+        echo (verdict "the peak after 800" (peak kb) bound)

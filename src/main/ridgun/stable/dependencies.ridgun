@@ -36,12 +36,15 @@ fn :: declared packages => [String]
 -- A package of `omni.lock`: its name, its version, and the library file or the folder it was installed in.
 type Locked = lk_name: String, lk_version: String, lk_place: String
 
--- A line of the lock is `name|product|library|version|digest|artifact`.
-fn :: locked packages => [Locked]
-      locked packages =  (texts of (values in file "omni.lock") "locked packages") map (l => locked read (split l "|"))
+-- A line of the lock is `name|product|library|version|digest|artifact`; one that is not is a lock cut or broken.
+fn :: locked packages => Result [Locked] String
+      locked packages =  lines of form "omni.lock" (texts of (values in file "omni.lock") "locked packages") (l => locked read (split l "|"))
 
-fn :: locked read [String] => Locked
-      locked read cells =  Locked (list nth or cells 0 "") (list nth or cells 3 "") (list nth or cells 5 "")
+fn :: locked read [String] => Result Locked String
+      locked read (name:_:_:version:_:place:[]) =
+        | name == "" or version == "" or place == "" => Err "has an empty name, version or artifact (name|product|library|version|digest|artifact)"
+        | otherwise => Ok (Locked name version place)
+      locked read cells =  Err "has {list len cells} fields, not 6 (name|product|library|version|digest|artifact)"
 
 -- Every package a project names is made ready, in its order, up to the first that cannot be.
 fn :: synchronize packages => Int
@@ -66,11 +69,18 @@ fn :: package ready String => Int
       package ready said =
         w = wanted said
         | is path or address said => refused "Dependency '{said}' is a path or URL: build.ridgun lists package names, installed with omni (`omni install <name>`). To build against a local checkout on your machine, use `stable dev link <name> <folder>`."
-        | otherwise => (link named (wn_name w) (dev links)) ->
-          | Some k => linked ready k
-          | Nothing => ((locked packages) filter (p => (lk_name p) == (wn_name w))) ->
-            | (p:_) => locked ready w p
-            | [] => not installed said
+        | otherwise => (dev links) ->
+          | Err why => refused why
+          | Ok links => (link named (wn_name w) links) ->
+            | Some k => linked ready k
+            | Nothing => installed ready w (locked packages)
+
+-- A package made ready from what the lock says of it.
+fn :: installed ready Wanted (Result [Locked] String) => Int
+      installed ready _ (Err why) =  refused why
+      installed ready w (Ok met) =  (met filter (p => (lk_name p) == (wn_name w))) ->
+        | (p:_) => locked ready w p
+        | [] => not installed (wn_said w)
 
 fn :: is path or address String => Bool
       is path or address said =  (list any ["/", "\\", ":"] (c => str contains said c)) or (str starts with said ".") or (str starts with said "~")
@@ -171,13 +181,17 @@ fn :: home folder => String
 fn :: file of links => String
       file of links =  (home folder) + "/.stable/dev-links"
 
-fn :: dev links => [DevLink]
+-- The links of the developer, a line each, `name|folder`.
+fn :: dev links => Result [DevLink] String
       dev links =
-        | (home folder) != "" and (is file (file of links)) => ((text lines (read file (file of links))) filter (l => str contains l "|")) map (l => link read (parted (trim l) "|"))
-        | otherwise => []
+        | (home folder) != "" and (is file (file of links)) => lines of form (file of links) ((text lines (read file (file of links))) filter (l => (trim l) != "")) (l => link read (split (trim l) "|"))
+        | otherwise => Ok []
 
-fn :: link read (String, String) => DevLink
-      link read (name, dir) =  DevLink name dir
+fn :: link read [String] => Result DevLink String
+      link read (name:dir:[]) =
+        | name == "" or dir == "" => Err "has an empty name or folder (name|folder)"
+        | otherwise => Ok (DevLink name dir)
+      link read cells =  Err "has {list len cells} fields, not 2 (name|folder)"
 
 fn :: write links [DevLink] => ()
       write links links =
@@ -219,8 +233,14 @@ fn :: holds unsafe String => Bool
 fn :: develop [String] => Int
       develop ("link":name:dir:[]) =  link made (DevLink name (full folder dir))
       develop ("unlink":name:[]) =  link removed name
-      develop ("links":[]) =  show links (dev links)
+      develop ("links":[]) =  given links (links => show links links)
       develop _ =  refused "Usage: stable dev link <package> <folder> | stable dev unlink <package> | stable dev links"
+
+-- What a command does with the links; it is refused when their file does not read.
+fn :: given links ([DevLink] => Int) => Int
+      given links act =  (dev links) ->
+        | Ok links => act links
+        | Err why => refused why
 
 fn :: full folder String => String
       full folder dir =
@@ -232,18 +252,26 @@ fn :: full folder String => String
 fn :: link made DevLink => Int
       link made k =  (wrong in link k) ->
         | Some why => refused "Cannot link '{dv_name k}': {why}."
-        | Nothing =>
-          write links ((other links (dev links) (dv_name k)) :: [k])
-          log warn "Developer link: every project that depends on '{dv_name k}' now builds it from {dv_folder k}, not from the package omni installed. Remove it with `stable dev unlink {dv_name k}`."
-          0
+        | Nothing => given links (links => link put k links)
+
+-- A link written among the others, in place of the one of its name; the status of the command.
+fn :: link put DevLink [DevLink] => Int
+      link put k links =
+        write links ((other links links (dv_name k)) :: [k])
+        log warn "Developer link: every project that depends on '{dv_name k}' now builds it from {dv_folder k}, not from the package omni installed. Remove it with `stable dev unlink {dv_name k}`."
+        0
 
 fn :: other links [DevLink] String => [DevLink]
       other links links name =  links filter (k => (dv_name k) != name)
 
 fn :: link removed String => Int
-      link removed name =  (link named name (dev links)) ->
+      link removed name =  given links (links => link taken name links)
+
+-- The link of a name taken away; the status of the command, refused when there is none.
+fn :: link taken String [DevLink] => Int
+      link taken name links =  (link named name links) ->
         | Some _ =>
-          write links (other links (dev links) name)
+          write links (other links links name)
           well done "Removed the developer link for '{name}'; `stable deps` uses the package omni installed again."
         | Nothing => refused "There is no developer link for '{name}'."
 

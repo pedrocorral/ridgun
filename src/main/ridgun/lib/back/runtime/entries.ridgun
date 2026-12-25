@@ -1,7 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/back/runtime/entries.ridgun
 -- The table of the runtime entries the runtime (07, `back/runtime/entries`): one row for each entry,
--- its name, the kinds of its operands, the kind of its result, and whether it may wait, may take
+-- its name, what it does with the holder of each operand, the kind of its result, and whether it may wait, may take
 -- memory, and gives memory nobody else holds (16 R9). One entry does one operation (ADR-0032 rule
 -- 3): no operand is a code that chooses another. Every operand is given by value (16 R8). L names
 -- an entry by its number in this table (`CallRt`); stage 10 reads the name, and the build of the
@@ -22,20 +22,34 @@ import common.compose
 import common.builtins
 import common.extremes
 import middle.lower.mir
+import middle.lower.reals
 import front.meaning.types
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.sigs
 import front.meaning.dump
 
--- What an operand or a result of an entry is: a word (any value of the language), or the address
--- of a block the entry made or takes.
+-- What the result of an entry is: a word (any value of the language), or the address of a block the entry made.
 type EntryKind = EntryWord | EntryBlock
 
--- An entry: its name, the kinds of its operands (the last one the rest of them as one tuple when
+-- What an entry does with the holder of an operand: it leaves it to who calls (`HolderLeft`; what it keeps it gives a
+-- holder of its own), or it takes it (`HolderTaken`; of a block of items, those of the items): the value goes into
+-- what the entry makes, or it is let go. The row says it from the rule stage 8 gives the holder by (`part take`,
+-- `element take`, the takes of a row of the registry), and the runtime does what the row says (tests/runtime/takes.py).
+-- A number of the machine, which is no value, has none (`NoHolder`): a count, a kind of element, a real in its 64 bits.
+type OperandHolder = NoHolder | HolderLeft | HolderTaken
+
+-- What a way of taking an operand does with its holder.
+fn :: holder by Take => OperandHolder
+      holder by t =  t ->
+        | Borrowed => HolderLeft
+        | Reused => HolderTaken
+        | Stored => HolderTaken
+
+-- An entry: its name, what it does with each operand (the last one the rest of them as one tuple when
 -- `entry_rest`), the kind of its result. What a row of the registry does (waits, acts, stops) is
 -- its row's (`RowDoes`), read there, never copied here.
-type EntryRow = entry_name: String, entry_operands: [EntryKind], entry_rest: Bool, entry_result: Maybe EntryKind, entry_after: AfterCall
+type EntryRow = entry_name: String, entry_operands: [OperandHolder], entry_rest: Bool, entry_result: Maybe EntryKind, entry_after: AfterCall
 
 -- What the registers of who calls an entry hold after the call: what the C rule keeps and no more; every word as it was, by
 -- the rule `KeepConv` (back/gen/symbols), which the entry pays for at each call, so only one that stands beside a form
@@ -57,8 +71,8 @@ type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
 -- element. For the loops over elements (06, loops), each number a word of the machine: a word of
 -- the features of the processor (which versions and variants may run), a new tensor of zeros
 -- of an element kind with the axes of another, the word of a value as an element and the value of
--- an element, and the two stops of a loop. A tensor of one axis made of the items of a list, at the
--- element kind given. A copy of a numeric tensor, which an instruction of a processor writes its
+-- an element, and the two stops of a loop. A tensor of one axis made of the items of a list: of
+-- numbers, at the element kind given, the list read; of values, which takes the list. A copy of a numeric tensor, which an instruction of a processor writes its
 -- result into (FR-COMP-034). For the regions of tensors (16 R16): a region of a tensor, given the
 -- kind of its elements, the way of each axis written and its parts (`region made words`); a new tensor of zeros of
 -- the kind given, its axes the counts of the axes a region goes along; a new tensor of the results
@@ -72,10 +86,10 @@ type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
 -- `DecNumber`), and the block of a number of 64 bits its word does not hold (`BoxNumber`). They do what `IncValue`,
 -- `DecValue` and `ElementValue` do, which the straight code calls for any other value: an entry of their own, so that
 -- the straight code does not pay for the registers they keep.
-type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | NewList | RestOfList | EqualValues | StopRun | TensorSized | CpuWord | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | TensorShaped | RegionNew | RegionLike | RegionStacked | RegionRead | RegionWrite | RestTaken | ItemBefore | ItemAfter | IncNumber | DecNumber | BoxNumber | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
+type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | NewList | RestOfList | EqualValues | StopRun | TensorSized | CpuWord | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | TensorShaped | RegionNew | RegionLike | RegionStacked | RegionRead | RegionWrite | RestTaken | ItemBefore | ItemAfter | IncNumber | DecNumber | BoxNumber | TensorOfValues | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
 
--- The number of an entry in the table: the twenty-eight of every program first, then six for each
--- kind of element, in the order of the numbers of the kinds.
+-- The number of an entry in the table: those of every program first, then those of each
+-- kind of element (`elem calls`), in the order of the numbers of the kinds.
 fn :: entry number LayoutCall => Int
       entry number c =  c ->
         | NewBlock => 0
@@ -106,6 +120,7 @@ fn :: entry number LayoutCall => Int
         | IncNumber => 25
         | DecNumber => 26
         | BoxNumber => 27
+        | TensorOfValues => 28
         | GetElem e => elem entry e 0
         | SetElem e => elem entry e 1
         | LiteralTensor e => elem entry e 2
@@ -114,54 +129,59 @@ fn :: entry number LayoutCall => Int
         | WidenTo e => elem entry e 5
 
 fn :: elem entry MElem Int => Int
-      elem entry e j =  (list len (plain layout calls)) + 6 * (element number e) + j
+      elem entry e j =  (list len (plain layout calls)) + (list len (elem calls ElemReal)) * (element number e) + j
 
--- The row of an entry: its name, as stage 10 writes the symbol, the kinds of its operands and of its
--- result.
+-- The row of an entry: its name, as stage 10 writes the symbol, what it does with the holder of each operand, the kind
+-- of its result.
 fn :: entry row LayoutCall => EntryRow
       entry row c =  c ->
-        | NewBlock => EntryRow "block_new" [EntryWord] False (Some EntryBlock) LeavesChanged
-        | IncValue => EntryRow "value_inc" [EntryWord] False Nothing LeavesChanged
-        | DecValue => EntryRow "value_dec" [EntryWord] False Nothing LeavesChanged
-        | FreeBlock => EntryRow "block_free" [EntryBlock] False Nothing LeavesChanged
-        | NewList => EntryRow "list_new" [EntryWord] False (Some EntryBlock) LeavesChanged
-        | RestOfList => EntryRow "list_rest" [EntryWord] False (Some EntryWord) LeavesChanged
-        | EqualValues => EntryRow "values_equal" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | StopRun => EntryRow "run_stops" [EntryWord] False Nothing NeverBack
-        | TensorSized => EntryRow "tensor_sized" [EntryWord, EntryWord] False (Some EntryBlock) LeavesChanged
-        | CpuWord => EntryRow "cpu_word" [EntryWord] False (Some EntryWord) LeavesChanged
-        | TensorLike => EntryRow "tensor_like" [EntryWord, EntryWord] False (Some EntryBlock) LeavesChanged
-        | ElementWord => EntryRow "element_word" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | ElementValue => EntryRow "element_value" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
+        | NewBlock => EntryRow "block_new" [NoHolder] False (Some EntryBlock) LeavesChanged
+        | IncValue => EntryRow "value_inc" [HolderLeft] False Nothing LeavesChanged
+        | DecValue => EntryRow "value_dec" [HolderTaken] False Nothing LeavesChanged
+        | FreeBlock => EntryRow "block_free" [HolderTaken] False Nothing LeavesChanged
+        | NewList => EntryRow "list_new" [NoHolder] False (Some EntryBlock) LeavesChanged
+        | RestOfList => EntryRow "list_rest" [HolderLeft] False (Some EntryWord) LeavesChanged
+        | EqualValues => EntryRow "values_equal" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
+        | StopRun => EntryRow "run_stops" [HolderLeft] False Nothing NeverBack
+        | TensorSized => EntryRow "tensor_sized" [NoHolder, HolderLeft] False (Some EntryBlock) LeavesChanged
+        | CpuWord => EntryRow "cpu_word" [NoHolder] False (Some EntryWord) LeavesChanged
+        | TensorLike => EntryRow "tensor_like" [NoHolder, HolderLeft] False (Some EntryBlock) LeavesChanged
+        | ElementWord => EntryRow "element_word" [NoHolder, HolderLeft] False (Some EntryWord) LeavesChanged
+        | ElementValue => EntryRow "element_value" [NoHolder, NoHolder] False (Some EntryWord) LeavesChanged
         | ShapesDiffer => EntryRow "shapes_differ" [] False Nothing NeverBack
         | IndexOutside => EntryRow "index_outside" [] False Nothing NeverBack
-        | TensorOfList => EntryRow "tensor_of_list" [EntryWord, EntryWord] False (Some EntryBlock) LeavesChanged
-        | TensorShaped => EntryRow "tensor_shaped" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | RegionNew => EntryRow "region_new" [EntryWord, EntryWord, EntryWord] False (Some EntryBlock) LeavesChanged
-        | RegionLike => EntryRow "region_like" [EntryWord, EntryWord] False (Some EntryBlock) LeavesChanged
-        | RegionStacked => EntryRow "region_stacked" [EntryWord, EntryWord, EntryWord] False (Some EntryBlock) LeavesChanged
-        | RegionRead => EntryRow "region_read" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | RegionWrite => EntryRow "region_write" [EntryWord, EntryWord, EntryWord] False (Some EntryWord) LeavesKept
-        | RestTaken => EntryRow "list_rest_taken" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | ItemBefore => EntryRow "list_item_before" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | ItemAfter => EntryRow "list_item_after" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | IncNumber => EntryRow "number_inc" [EntryWord] False Nothing LeavesKept
-        | DecNumber => EntryRow "number_dec" [EntryWord] False Nothing LeavesKept
-        | BoxNumber => EntryRow "number_boxed" [EntryWord] False (Some EntryWord) LeavesKept
-        | GetElem e => EntryRow "tensor_get_{element word e}" [EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | SetElem e => EntryRow "tensor_set_{element word e}" [EntryWord, EntryWord, EntryWord] False (Some EntryWord) LeavesChanged
-        | LiteralTensor e => EntryRow "tensor_literal_{element word e}" [EntryWord, EntryWord] False (Some EntryBlock) LeavesChanged
-        | ZerosTensor e => EntryRow "tensor_zeros_{element word e}" [EntryWord] False (Some EntryBlock) LeavesChanged
-        | FilledTensor e => EntryRow "tensor_filled_{element word e}" [EntryWord, EntryWord] False (Some EntryBlock) LeavesChanged
-        | WidenTo e => EntryRow "at_width_{element word e}" [EntryWord] False (Some EntryWord) (after width e)
+        | TensorOfList => EntryRow "tensor_of_list" [HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
+        | TensorOfValues => EntryRow "tensor_of_values" [holder by (part take)] False (Some EntryBlock) LeavesChanged
+        | TensorShaped => EntryRow "tensor_shaped" [holder by (part take), HolderLeft] False (Some EntryWord) LeavesChanged
+        | RegionNew => EntryRow "region_new" [NoHolder, holder by (part take), HolderLeft] False (Some EntryBlock) LeavesChanged
+        | RegionLike => EntryRow "region_like" [NoHolder, HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
+        | RegionStacked => EntryRow "region_stacked" [NoHolder, HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
+        | RegionRead => EntryRow "region_read" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
+        | RegionWrite => EntryRow "region_write" [HolderLeft, HolderLeft, HolderLeft] False (Some EntryWord) LeavesKept
+        | RestTaken => EntryRow "list_rest_taken" [HolderTaken, NoHolder] False (Some EntryWord) LeavesChanged
+        | ItemBefore => EntryRow "list_item_before" [HolderTaken, holder by (part take)] False (Some EntryWord) LeavesChanged
+        | ItemAfter => EntryRow "list_item_after" [HolderTaken, holder by (part take)] False (Some EntryWord) LeavesChanged
+        | IncNumber => EntryRow "number_inc" [HolderLeft] False Nothing LeavesKept
+        | DecNumber => EntryRow "number_dec" [HolderTaken] False Nothing LeavesKept
+        | BoxNumber => EntryRow "number_boxed" [NoHolder] False (Some EntryWord) LeavesKept
+        | GetElem e => EntryRow "tensor_get_{element word e}" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
+        | SetElem e => EntryRow "tensor_set_{element word e}" [HolderLeft, HolderLeft, holder by (element take e)] False (Some EntryWord) LeavesChanged
+        | LiteralTensor e => EntryRow "tensor_literal_{element word e}" [HolderLeft, holder by (element take e)] False (Some EntryBlock) LeavesChanged
+        | ZerosTensor e => EntryRow "tensor_zeros_{element word e}" [HolderLeft] False (Some EntryBlock) LeavesChanged
+        | FilledTensor e => EntryRow "tensor_filled_{element word e}" [holder by (element take e), HolderLeft] False (Some EntryBlock) LeavesChanged
+        | WidenTo e => EntryRow "at_width_{element word e}" [HolderLeft] False (Some EntryWord) (after width e)
 
 -- The entries of the table that are not one for each kind of element, in the order of their numbers.
 fn :: plain layout calls => [LayoutCall]
-      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, EqualValues, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber]
+      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, EqualValues, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber, TensorOfValues]
 
--- Every entry layout calls, each kind of element with its six.
+-- The entries of a kind of element, in the order of their numbers.
+fn :: elem calls MElem => [LayoutCall]
+      elem calls e =  [GetElem e, SetElem e, LiteralTensor e, ZerosTensor e, FilledTensor e, WidenTo e]
+
+-- Every entry layout calls, each kind of element with its own.
 fn :: layout calls => [LayoutCall]
-      layout calls =  (plain layout calls) :: (element kinds fold (acc e => acc :: [GetElem e, SetElem e, LiteralTensor e, ZerosTensor e, FilledTensor e, WidenTo e]) [])
+      layout calls =  (plain layout calls) :: (element kinds fold (acc e => acc :: (elem calls e)) [])
 
 -- The kinds of the elements of a tensor (M's `MElem`).
 fn :: element kinds => [MElem]
@@ -194,13 +214,13 @@ fn :: own rows => KeyMap Int EntryRow
       own rows =  own calls fold (acc c => own row acc (own call row c)) MapEmpty
 
 fn :: own row (KeyMap Int EntryRow) OwnRow => KeyMap Int EntryRow
-      own row acc r =  key map put acc (own base + (own_number r)) (EntryRow (own_spelling r) (kinds of (own_takes r)) ((own_takes r) == Nothing) (Some EntryWord) LeavesChanged)
+      own row acc r =  key map put acc (own base + (own_number r)) (EntryRow (own_spelling r) (all left (own_takes r)) ((own_takes r) == Nothing) (Some EntryWord) LeavesChanged)
 
--- k words, or one tuple when the number is not fixed.
-fn :: kinds of (Maybe Int) => [EntryKind]
-      kinds of k =  k ->
-        | Some n => (int range 0 n []) map (i => EntryWord)
-        | Nothing => [EntryWord]
+-- k operands, or one tuple when the number is not fixed: a call the compiler makes itself reads them (`rhs positions`).
+fn :: all left (Maybe Int) => [OperandHolder]
+      all left k =  k ->
+        | Some n => (int range 0 n []) map (i => HolderLeft)
+        | Nothing => [HolderLeft]
 
 -- ── The table ──
 fn :: runtime entries Rows Signed => Entries
@@ -212,8 +232,8 @@ fn :: runtime entries Rows Signed => Entries
 -- each parameter and one for the rest.
 fn :: entry put Signed (KeyMap Int EntryRow) (Int, Decl) => KeyMap Int EntryRow
       entry put sd acc (s, d) =  (decl_body d) ->
-        | BodyRow k => key map put acc (registry base + k) (row entry sd s d (beside words k))
-        | BodyMap k _ => key map put acc (registry base + k) (row entry sd s d (beside words k))
+        | BodyRow k => key map put acc (registry base + k) (row entry sd s k d (beside words k))
+        | BodyMap k _ => key map put acc (registry base + k) (row entry sd s k d (beside words k))
         | BodySource => acc
 
 -- Row k stands beside the form layout writes on the words of its operands, when it writes one (`int words`).
@@ -222,14 +242,29 @@ fn :: beside words Int => AfterCall
         | (Some _, OverInts) => LeavesKept
         | otherwise => LeavesChanged
 
-fn :: row entry Signed Int Decl AfterCall => EntryRow
-      row entry sd s d after =
+fn :: row entry Signed Int Int Decl AfterCall => EntryRow
+      row entry sd s k d after =
         sig = row sig sd s
         rest = (sig_rest sig) ->
-          | Some _ => [EntryWord]
+          | Some _ => [HolderLeft]
           | Nothing => []
         name = written row name d
-        EntryRow name (((sig_params sig) map (t => EntryWord)) :: rest) (list len rest > 0) (Some EntryWord) after
+        EntryRow name ((row holders k (list len (sig_params sig))) :: rest) (list len rest > 0) (Some EntryWord) after
+
+-- What row k of the registry does with the holders of its n operands, as its template says: a real held in its 64 bits
+-- has none (`registry ways`), and one the template does not name is read, as stage 8 reads it (`row positions`).
+fn :: row holders Int Int => [OperandHolder]
+      row holders k n =
+        takes = (registry row k) ->
+          | Some b => template takes (bi_template b)
+          | Nothing => []
+        (with places (msig_takes (registry ways k n))) map (p => operand holder (place item p) (list at takes (place index p)))
+
+-- What a row does with the holder of one operand, by how it is held in the call and how the template takes it.
+fn :: operand holder PlaceKind (Maybe Take) => OperandHolder
+      operand holder IsReal _ =  NoHolder
+      operand holder _ (Some t) =  holder by t
+      operand holder _ Nothing =  HolderLeft
 
 -- The signature of a row: its own, or the first of its choices (an operator has one for each kind
 -- of operands; all take as many).
@@ -273,8 +308,19 @@ fn :: symbol part Int => String
         | (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95 => char from code c
         | otherwise => "x" + (byte in hex c)
 
+-- What the line of an entry says of its operands: those it takes and those with no holder, by their places.
+fn :: taken text [OperandHolder] => String
+      taken text hs =  str join ((with places hs) map (p => taken at p)) ""
+
+-- What it says of the operand at one place; nothing of one left to who calls.
+fn :: taken at (Int, OperandHolder) => String
+      taken at (j, h) =  h ->
+        | HolderTaken => " takes {j}"
+        | NoHolder => " number {j}"
+        | HolderLeft => ""
+
 -- One line for each entry by its number: the number, the symbol, the operands (`...` when the last
--- takes the rest), whether it gives a value, and what it leaves of the registers of who calls it.
+-- takes the rest), the place of each whose holder it takes and of each that has none, whether it gives a value, and what it leaves of the registers of who calls it.
 fn :: table text Entries => String
       table text t =  str join ((key map pairs (en_rows t)) map (p => entry line p)) (char from code 10)
 
@@ -290,4 +336,4 @@ fn :: entry line (Int, EntryRow) => String
           | LeavesChanged => ""
           | LeavesKept => " keeps"
           | NeverBack => " ends"
-        "{k} {entry symbol (entry_name e)} {list len (entry_operands e)}{rest}{gives}{after}"
+        "{k} {entry symbol (entry_name e)} {list len (entry_operands e)}{rest}{taken text (entry_operands e)}{gives}{after}"

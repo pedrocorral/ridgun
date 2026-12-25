@@ -1,0 +1,12 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: an instruction reads its own lanes: `cpu aesenc` reads two of 64 bits, so groups of four U32, as many bytes, stop the build, and the message says the lanes the operand has
+-- source: FR-COMP-034 points 2 and 9, AC-8
+-- expect-build-error: processor operation 'mixed': operand 1 of 'aesenc' is a group of 16 bytes (2 lanes of 64 bits), as its result, and this one has 4 lanes of 32 bits
+
+arch :: mixed Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        mixed a b =  a_i xor b_i
+        mixed a b on x64 =  cpu aesenc a b
+
+fn :: main => ()
+      main =  echo (mixed (group u32 [1, 2, 3, 4]) (group u32 [1, 2, 3, 4]))

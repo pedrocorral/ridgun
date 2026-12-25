@@ -163,7 +163,7 @@ fn :: run cli check text Bool String String => ()
       run cli check text strict input_path text =
         tl = front line (disk world) input_path text
         checked = checked line tl strict
-        check said input_path tl (diags checked) (diags said (front sources tl) (diags checked))
+        check said input_path tl (sayings checked) (diags said (front sources tl) (sayings checked))
 
 fn :: check said String FrontLine [Diag] Int => ()
       check said input_path tl _ 0 =
@@ -188,7 +188,7 @@ fn :: run cli steps text String String => ()
       run cli steps text input_path text =
         tl = front line (disk world) input_path text
         checked = checked line tl False
-        steps said input_path tl (value checked) (diags said (front sources tl) (diags checked))
+        steps said input_path tl (value checked) (diags said (front sources tl) (sayings checked))
 
 fn :: steps said String FrontLine Facts Int => ()
       steps said input_path tl facts 0 =
@@ -267,10 +267,10 @@ fn :: run cli struct part of String StructCalls [Loaded] => ()
 
 -- What `struct` prints, or the diagnostics of reading the files and status 1 when one stops it; the
 -- files are numbered from `first`.
-fn :: struct said Int [(String, String)] (Out [String]) => ()
+fn :: struct said Int [(String, String)] (Out Diag [String]) => ()
       struct said first sources o =
-        | diags o != [] =>
-          say each (report.lines (source table sources first MapEmpty) (diags o))
+        | sayings o != [] =>
+          say each (report.lines (source table sources first MapEmpty) (sayings o))
           sys exit 1
         | otherwise => say each (value o)
 
@@ -278,9 +278,9 @@ fn :: run cli struct part loaded String String String => ()
       run cli struct part loaded input_path _ "" =  no source text "struct" input_path
       run cli struct part loaded input_path prefix text =  run cli struct part read prefix (read by stages (disk world) input_path text)
 
-fn :: run cli struct part read String (Out ReadN) => ()
+fn :: run cli struct part read String (Out Diag ReadN) => ()
       run cli struct part read prefix rn =
-        | diags rn != [] => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
+        | sayings rn != [] => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
         | otherwise => run cli struct part of prefix (struct calls of (value rn)) (readn_files (value rn))
 
 -- `ridgunc struct <file> --part <prefix>`: the measures of a part of the program of the file
@@ -293,14 +293,14 @@ fn :: run cli struct text String String => ()
       run cli struct text input_path text =  run cli struct read input_path text (struct file blocks text)
 
 -- The blocks of the file read to S, then the program read by stages 1 to 4 for its calls.
-fn :: run cli struct read String String (Out StructFile) => ()
+fn :: run cli struct read String String (Out Diag StructFile) => ()
       run cli struct read input_path text o =
-        | diags o != [] => struct said 1 [(input_path, text)] (o give (_ => []))
+        | sayings o != [] => struct said 1 [(input_path, text)] (o give (_ => []))
         | otherwise => struct by n (value o) (read by stages (disk world) input_path text)
 
-fn :: struct by n StructFile (Out ReadN) => ()
+fn :: struct by n StructFile (Out Diag ReadN) => ()
       struct by n sf rn =
-        | diags rn != [] => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
+        | sayings rn != [] => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
         | otherwise => say each (struct proposal sf (struct calls of (value rn)))
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
@@ -396,8 +396,8 @@ fn :: called of path String String [String] => Maybe [String]
         said of file 0 (loaded sources (readn_files (value rn))) (rn give (x => own :: (variants used x)))
 
 -- The operations of a file, or its diagnostics said; its files are numbered from `first`.
-fn :: said of file Int [(String, String)] (Out [String]) => Maybe [String]
-      said of file first sources o =  (diags o) ->
+fn :: said of file Int [(String, String)] (Out Diag [String]) => Maybe [String]
+      said of file first sources o =  (sayings o) ->
         | [] => Some (value o)
         | errs =>
           say each (report.lines (source table sources first MapEmpty) errs)
@@ -440,8 +440,8 @@ fn :: formatted at String (Maybe String) => FormatDone
         NotRead
       formatted at path (Some src) =
         laid = format ridgun source src
-        | diags laid != [] =>
-          say each (report.lines (source table [(path, src)] 0 MapEmpty) (diags laid))
+        | sayings laid != [] =>
+          say each (report.lines (source table [(path, src)] 0 MapEmpty) (sayings laid))
           NotRead
         | (value laid) == src => Unchanged
         | otherwise =>
@@ -614,8 +614,8 @@ fn :: show dump (Maybe Dumped) => ()
       show dump (Some d) =
         o = dumped_out d
         echo (value o)
-        say each (report.lines (source table (dumped_files d) (dumped_from d) MapEmpty) (diags o))
-        | diags o != [] => sys exit 1
+        say each (report.lines (source table (dumped_files d) (dumped_from d) MapEmpty) (sayings o))
+        | sayings o != [] => sys exit 1
         | otherwise => ()
       show dump Nothing =  refused "dump" "the file is not there" 2
 
@@ -627,7 +627,7 @@ fn :: run cli lint String [String] => ()
       run cli lint root paths =
         sources = read sources paths []
         got = read for lint root sources 1 [] []
-        found = (diags got) :: (rule faults (value got))
+        found = (sayings got) :: (rule faults (value got))
         say each (report.lines (source table sources 1 MapEmpty) found)
         | found != [] => sys exit 1
         | otherwise => ()

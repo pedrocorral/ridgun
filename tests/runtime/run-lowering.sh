@@ -92,7 +92,7 @@ fn :: main => ()
         echo (area (Square 2.0)) (sign 5) (last 4)
 PYEND
 shows "clauses are one decision tree whose arms are joins" "$tmp/shapes.ridgun" \
-  'switch l0 \(Circle => \(let l0\.c[0-9]+\.0: real = part 0 tested l0; jump arm[0-9]+\.0 \[l0\.c[0-9]+\.0\]\) Square => ' \
+  'switch l0 \(Circle => \(let l0\.Circle\.0: real = part 0 tested l0; jump arm[0-9]+\.0 \[l0\.Circle\.0\]\) Square => ' \
   'Dot => \(jump arm[0-9]+\.2 \[\]\)\)'
 shows "a guard that fails goes on to the line below" "$tmp/shapes.ridgun" \
   'switch n[0-9]+ \(true => \(jump arm[0-9]+\.0 \[\]\) else => \(let n[0-9]+: bool = prim Int_Int_== \[l[0-9]+ 0\]; switch'
@@ -136,7 +136,7 @@ shows "a lambda takes the locals it reads first" "$tmp/lambda.ridgun" \
 shows "a pattern of a Let takes the value apart before the rest" "$tmp/lambda.ridgun" \
   'join bind[0-9]+\(l[0-9]+: int l[0-9]+: int\) = .* in let n[0-9]+\.0: int = part 0 tuple n[0-9]+; let n[0-9]+\.1: int = part 1 tuple n[0-9]+; jump bind[0-9]+'
 shows "a record made again keeps its parts in the order of its fields and expansions" tests/cases/adts/expand_record.ridgun \
-  'let [a-z][0-9]+\.c[0-9]+\.2: bool = part 2 n[0-9]+; let [a-z][0-9]+\.c[0-9]+\.0: counted = part 0 n[0-9]+; let n[0-9]+: counted = make ServerConfig \[[a-z][0-9]+\.c[0-9]+\.0 8443 [a-z][0-9]+\.c[0-9]+\.2 200\]' \
+  'let [a-z][0-9]+\.ServerConfig\.2: bool = part 2 n[0-9]+; let [a-z][0-9]+\.ServerConfig\.0: counted = part 0 n[0-9]+; let n[0-9]+: counted = make ServerConfig \[[a-z][0-9]+\.ServerConfig\.0 8443 [a-z][0-9]+\.ServerConfig\.2 200\]' \
   'part 3 l[0-9]+'
 applied=tests/cases/functions/a_function_value_given_fewer_or_more_arguments_than_its_type_waits_or_goes_on.ridgun
 shows "a function value given fewer arguments than its type has is a function value of the rest" "$applied" \

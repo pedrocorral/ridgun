@@ -351,18 +351,19 @@ fn :: forms made from MName => Maybe MName
         | ForKinds g _ => forms made from g
         | otherwise => Nothing
 
--- The function a copy for forms was made from, with the kinds of a copy for kinds made of it kept.
-fn :: forms removed MName => Maybe MName
+-- The function a copy for forms was made from, with the kinds of a copy for kinds made of it kept, and the forms: each
+-- parameter of that function, by its number, with the ways of the axes of its region.
+fn :: forms removed MName => Maybe (MName, [(Int, [AxisWay])])
       forms removed m =  m ->
-        | ForForms g _ => Some g
+        | ForForms g fs => Some (g, fs)
         | ForKinds g ks => (forms removed g) ->
-          | Some h => Some (ForKinds h ks)
+          | Some (h, fs) => Some (ForKinds h ks, fs)
           | Nothing => Nothing
         | otherwise => Nothing
 
 -- The functions a copy named m was made from that a pass still to come reads.
 fn :: formers read MName => [MName]
-      formers read m =  (maybe list (forms made from m)) :: (maybe list (forms removed m))
+      formers read m =  (maybe list (forms made from m)) :: ((maybe list (forms removed m)) map (gf => first of pair gf))
 
 -- The graph by which a function gets a copy for the function value it is given (16 R7): what each function
 -- names, and nothing for the values it applies. A parameter applied is the value a caller gave: in the copy for

@@ -70,7 +70,11 @@ type Whole = BlockOf | LoopsOf | Unpacked | Reread | LanesIn | GivenAs | EarlyRe
 -- axes in order, 16 R16). A join given the value at p taken apart (stage 8, `join tagged`) takes the number of its constructor
 -- at `TakenBy` 0, and its parts at `TakenBy` k when every value has them, else at `SlotOf` k: a slot only some constructors
 -- fill, whose value is read where the number says it is there. Part k read at a jump to that join, before it (`TakenAt`).
-type Numbered = ShapeOf | LanesOf | CountOf | Handed | BackLanes | BackJoined | BackPart | RegionPart | TakenBy | SlotOf | TakenAt
+-- What the rows of a region are read or written with (`RowTaken`): of a region made at p, the numbers that say where its rows lie, from
+-- 1 (the lowering, `rows laid`); of a row read or written at p (stage 8, `row of region`), 0 its lanes, and from 1 where it lies.
+-- Of the region a map of the node at p goes over, the count of axis k where it is worked out (`AxisCount`), and the check of
+-- axis k inside its size (`AxisWithin`): the lowering, `axis laid`.
+type Numbered = ShapeOf | LanesOf | CountOf | Handed | BackLanes | BackJoined | BackPart | RegionPart | TakenBy | SlotOf | TakenAt | RowTaken | AxisCount | AxisWithin
 
 -- The name of a function of M: a declared function, the lambda at node n of function s (or the
 -- function value node n makes when it gives a function fewer arguments than its type has), the code
@@ -132,8 +136,9 @@ type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | I
 -- region of a tensor, with the kind of its elements for the same reason (`RegionOf`, 16 R16); or a
 -- real, the 64 bits of its number and nothing else, never counted and never asked what they are
 -- (`RealWord`, 03 §7); or a value of variable k of the signature (`Standing k`), a real in the copy made
--- for reals and a counted value in every other: stage 8 writes which in its first pass.
-type MType = WordInt | WordBool | WordChar | WordUnit | Counted | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
+-- for reals and a value of any type in every other: stage 8 writes which in its first pass; or that value of
+-- any type (`AnyValue`), a word or the address of a block, which its tag tells apart when the program runs.
+type MType = WordInt | WordBool | WordChar | WordUnit | Counted | AnyValue | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
 
 -- `Fraction` is a real, its 64 bits; `RealBlock` the same number where a value is asked: a block of the
 -- constant data. `Glyph` is a character, by its number in Unicode. `Truth` is a truth value: the program's
@@ -155,6 +160,7 @@ fn :: place kind MType => PlaceKind
         | RealWord => IsReal
         | Standing k => IsKindOf k
         | Counted => IsValue
+        | AnyValue => IsValue
         | TensorOf _ => IsValue
         | RegionOf _ => IsValue
         | WordInt => IsValue
@@ -169,24 +175,25 @@ fn :: place kind MType => PlaceKind
 fn :: data held MType => MType
       data held t =  t ->
         | RealWord => Counted
-        | Standing _ => Counted
+        | Standing _ => AnyValue
         | otherwise => t
 
--- The type of a place that holds a real as said: 64 bits, a value, or as variable k says.
+-- The type of a place that holds a real as said: 64 bits, as variable k says, or a value, of which the way
+-- says no more: what a list of any type gives, and what a function value called gives, is a word as often as a block.
 fn :: kind held PlaceKind => MType
       kind held k =  k ->
         | IsReal => RealWord
         | IsKindOf v => Standing v
-        | IsValue => Counted
-        | IsAsked => Counted
+        | IsValue => AnyValue
+        | IsAsked => AnyValue
 
--- A number of its own for each way a real is held.
-fn :: place kind code PlaceKind => Int
-      place kind code k =  k ->
-        | IsReal => 0
-        | IsValue => 1
-        | IsAsked => 2
-        | IsKindOf v => 3 + v
+-- The part of a key a way a real is held makes: which it is, then what it holds.
+fn :: place kind key PlaceKind => Int
+      place kind key k =  k ->
+        | IsReal => hashed [1]
+        | IsValue => hashed [2]
+        | IsAsked => hashed [3]
+        | IsKindOf v => hashed [4, v]
 
 -- How an element of a tensor holds a real: one of a tensor of reals its 64 bits; one of a tensor of
 -- variable k as k says; any other is no real.
@@ -197,12 +204,13 @@ fn :: element place MElem => PlaceKind
         | ElemCounted Nothing => IsValue
         | ElemWord _ _ => IsValue
 
--- Whether a value of the type may be a block, and so has holders: every counted value, and an Int,
--- which is a word until it leaves 63 bits and a number block after (ASSUMPTIONS A146). A truth
+-- Whether a value of the type may be a block, and so has holders: every counted value, one of a type
+-- not known, and an Int, which is a word until it leaves 63 bits and a number block after (ASSUMPTIONS A146). A truth
 -- value, a character, unit and the block of a reuse are words of their own.
 fn :: holds count MType => Bool
       holds count t =  t ->
         | Counted => True
+        | AnyValue => True
         | TensorOf _ => True
         | RegionOf _ => True
         | Standing _ => True
@@ -214,10 +222,11 @@ fn :: holds count MType => Bool
         | BlockWord => False
         | Lanes _ _ => False
 
--- Whether a value of the type is a block on the heap: a counted value, a tensor.
+-- Whether a value of the type may be a block that holds others: a counted value, a tensor, a value of a type not known.
 fn :: on heap MType => Bool
       on heap t =  t ->
         | Counted => True
+        | AnyValue => True
         | TensorOf _ => True
         | RegionOf _ => True
         | Standing _ => True
@@ -283,16 +292,19 @@ fn :: axis hashed AxisAsked => Int
 -- How a tensor is made: its elements with its sizes, zeros of the sizes given, or the value given
 -- at the sizes given, or the elements of a list, or the lanes of a group, one axis of as many
 -- elements as it has lanes (`MadeLanes`: where a group is stored, given back or handed to a call),
--- or zeros of the axes the region given goes along, in their order (`MadeAlong`: the new tensor of
+-- or zeros of the axes the region given goes along, in their order, then of the sizes written (`MadeAlong`: the new tensor of
 -- a map, 16 R16), or the tensor given with the axes a type writes, each with its size where it writes
 -- one (`MadeShaped`: the tensor itself, or a new one on the same data when it has one axis that is
 -- whole rows of them, FR-COMP-034 point 13; it is no new block, and its data may have other holders).
-type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes | MadeAlong | MadeShaped [Maybe Int]
+type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes | MadeAlong [Int] | MadeShaped [Maybe Int]
 
 -- An operation on lanes (FR-COMP-034 point 11, ASSUMPTIONS A186); the `Let` that holds it says the
 -- lanes it gives. Its operands, in order:
--- - `LanesRead`: a tensor, the number of a row, the count of rows: the elements of that row, a row
---   being as many elements as the lanes, the row checked below the count (a group: row 0 of 1);
+-- - `LanesRead`: a tensor, where rows of it lie, the number of one, their count: the elements of that
+--   row, a row being as many elements as the lanes, its number checked below the count (a group: row 0
+--   of 1, from 0). Row r is r rows after where they lie. The rows are rows of the tensor, each number
+--   below the count another one: whoever writes the operation knows it, as the count of the rows of the
+--   tensor from its first, or of the rows of a region (`GivenRows`);
 -- - `LanesPicked ps`: one group or two; lane k is the lane at position k of the list, the lanes of
 --   the second after those of the first;
 -- - `LanesAs`: a group, its bytes read as the lanes given;
@@ -304,7 +316,7 @@ type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes
 -- - `LanesGiven`: the words of the lanes, one each;
 -- - `LanesCpu k`: the operands of row k of the registry, an instruction of the processor; a group,
 --   or a word written in the instruction (an immediate);
--- - `LanesWritten`: a tensor, the number of a row, the count of rows, a group: the lanes stored as
+-- - `LanesWritten`: a tensor, where rows of it lie, the number of one, their count, a group: the lanes stored as
 --   that row, the row checked below the count; it gives no lanes (unit), the mirror of `LanesRead`.
 type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | LanesCut | LanesLooked | LanesGiven | LanesCpu Int | LanesWritten
 
@@ -337,6 +349,38 @@ fn :: call take Take => CallTake
         | Borrowed => OperandRead
         | Reused => OperandGiven
         | Stored => OperandStored
+
+-- How a value made of others takes them: it holds them as they are. A constructor, a tuple, a list and an item put in
+-- one, the region of a tensor (16 R16), a tensor given other axes. Stage 8 gives the holder by it (`rhs positions`) and
+-- the row of the entry that makes the value says it (`entry row`), so the two are one rule.
+fn :: part take => Take
+      part take =  Stored
+
+-- How a tensor takes a value written into it or made with it: a tensor of counted values holds the value; any other
+-- reads the number.
+fn :: element take MElem => Take
+      element take el =  el ->
+        | ElemCounted _ => part take
+        | ElemWord _ _ => Borrowed
+        | ElemReal => Borrowed
+
+-- A row the lowering writes itself, carried out by scalar operation o on words, with how it takes
+-- each operand, as its row says (16 R3).
+fn :: carried row ScalarOp [MAtom] => MRhs
+      carried row o atoms =  (row carrying o) ->
+        | Some k => row called k atoms
+        | Nothing => Unlowered "the registry has no row of two operands for an operation on words"
+
+-- The call of row k. Every pass that writes one writes it here: how it takes its operands is the row's to say, and no
+-- pass has it from another operation (a sum takes its first number, a difference reads it).
+fn :: row called Int [MAtom] => MRhs
+      row called k atoms =  (registry row k) ->
+        | Some b => Prim (RowOp k (row takes b)) atoms
+        | Nothing => Unlowered "the registry has no row of its own number"
+
+-- How a row takes its operands before stage 8, as its template says.
+fn :: row takes Builtin => [CallTake]
+      row takes b =  (template takes (bi_template b)) map (t => call take t)
 
 -- What a part is read from: a value of constructor s of n parts (a record too), a tuple of n parts,
 -- a list (part 0 its first element, part 1 the list after it, a new value), or a tensor taken apart
@@ -372,7 +416,12 @@ type Holders = Sole | Asked
 -- places in a range (a part, even one from 0 to the size: no rule makes a part whole) or on each of
 -- them (whole: written only where the axis has no range); given whole to the function at each
 -- place, in a range (`arg`); or fixed at one index. The runtime walks a part and a whole alike.
-type AxisWay = GonePart | GoneWhole | GivenWhole | FixedOne
+-- Where the axis given whole is the last, of n whole numbers as a group has (FR-COMP-034 point 10), each value
+-- the function takes is one stretch of memory, a row (`GivenRows n k`, 16 R16): its atoms say where the rows
+-- lie, the first row, how many the region goes along, and k jumps, each two numbers: at every so many
+-- places, so many rows more. So row c of the region is at `first + c + (every place c passed a jump, its rows)`; a region
+-- whose rows are one stretch has no jump. Any other axis given is a `GivenPart`.
+type AxisWay = GonePart | GoneWhole | GivenPart | GivenRows Int Int | FixedOne
 
 -- A region made (`RegionMade`, only by the lowering, from a subscript, 16 R16): the kind of the
 -- elements, the way of each axis written, whether they are every axis of the tensor (its rank known:
@@ -469,9 +518,31 @@ type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mf
 
 -- What the entry of a bounded round asked of a parameter that moves by a number written, true in every
 -- round of it (16 R19; 03 §7): the parameter is a word, and so is every number beside it (`word
--- margin`); the parameter moved by a number, 0 or another, is a place inside an axis of the list or the
--- tensor that stays; its sum or its difference with the word that stays is a word.
-type Known = StaysWord MPlace | PlaceInside MPlace Int MPlace AxisAsked | SumStaysWord MPlace MPlace
+-- margin`); the parameter moved by a number, 0 or another, is a place inside a size (`SizeAsked`); its sum or its
+-- difference with the word that stays is a word.
+type Known = StaysWord MPlace | PlaceInside MPlace Int SizeAsked | SumStaysWord MPlace MPlace
+
+-- A size a place is asked inside, the same in every round: that of an axis of a list or a tensor that stays, or a count that
+-- stays, a number written or a parameter.
+type SizeAsked = SizeOf MPlace AxisAsked | SizeIs MAtom
+
+-- The sizes a body reads into places: which axis of what each is the size of.
+fn :: sizes read MBody => KeyMap Int [(MPlace, SizeAsked)]
+      sizes read b =  (m sites b (x => size let x)) fold (acc qs => put at place acc (first of pair qs) (second of pair qs)) MapEmpty
+
+-- The size a statement reads, with its place.
+fn :: size let MBody => [(MPlace, SizeAsked)]
+      size let b =  b ->
+        | Let q _ (Shape (AxisSize j) (Var t)) _ => [(q, SizeOf t j)]
+        | otherwise => []
+
+-- The size a count is: the axis it was read of, else itself.
+fn :: size of count (KeyMap Int [(MPlace, SizeAsked)]) MAtom => SizeAsked
+      size of count sizes c =  c ->
+        | Var q => (found at place sizes q) ->
+          | Some s => s
+          | Nothing => SizeIs c
+        | otherwise => SizeIs c
 
 -- How far a number beside another may be from it: a parameter known a word is this far from both ends
 -- of the words, so each number at most this far from it is a word with no question of its own.
@@ -516,7 +587,8 @@ type Places = Places (KeyMap Int [MPlace])
 fn :: key of known Known => Int
       key of known k =  k ->
         | StaysWord q => hashed [36, mplace key q]
-        | PlaceInside q c t j => hashed [37, mplace key q, c, mplace key t, axis hashed j]
+        | PlaceInside q c (SizeOf t j) => hashed [37, mplace key q, c, mplace key t, axis hashed j]
+        | PlaceInside q c (SizeIs a) => hashed [39, mplace key q, c, atom key a]
         | SumStaysWord a b => hashed [38, mplace key a, mplace key b]
 
 -- What a round knows, to be found.
@@ -540,7 +612,7 @@ fn :: mplace key MPlace => Int
         | MadeAt w q k => hashed [numbered key w, mplace key q, k]
         | UpdatedAt n => hashed [13, n]
         | WayPlace l q => hashed [32, label key l, mplace key q]
-        | Crossed k at q => hashed [33, place kind code k, join key at, mplace key q]
+        | Crossed k at q => hashed [33, place kind key k, join key at, mplace key q]
         | HeldIn k i b => hashed [40, k, i, b]
         | Returned => 23
         | Unread => 9
@@ -571,6 +643,9 @@ fn :: numbered key Numbered => Int
         | TakenBy => 29
         | SlotOf => 30
         | TakenAt => 31
+        | RowTaken => 42
+        | AxisCount => 43
+        | AxisWithin => 44
 
 -- The word of a reason in the text of its place.
 fn :: whole word Whole => String
@@ -597,6 +672,9 @@ fn :: numbered word Numbered => String
         | TakenBy => "way"
         | SlotOf => "slot"
         | TakenAt => "taken"
+        | RowTaken => "row"
+        | AxisCount => "extent"
+        | AxisWithin => "within"
 
 -- The number an atom is found by in a table.
 fn :: atom key MAtom => Int
@@ -622,15 +700,15 @@ fn :: head key Head => Int
         | HeadRank r => hashed [6, r]
         | HeadAmong cs => hashed ([7] :: (cs map (c => sym number (first of pair c))))
 
-fn :: head mark Head => String
-      head mark h =  h ->
-        | HeadCtor s _ => "c{sym number s}."
+fn :: head mark (Sym => String) Head => String
+      head mark name h =  h ->
+        | HeadCtor s _ => "{name s}."
         | HeadTuple _ => ""
         | HeadCons => ""
         | HeadEmpty => ""
         | HeadLit _ => ""
         | HeadRank r => "r{r}."
-        | HeadAmong cs => "m" + (str join (cs map (c => "{sym number (first of pair c)}")) "_") + "."
+        | HeadAmong cs => "m" + (str join (cs map (c => name (first of pair c))) "_") + "."
 
 fn :: hashed [Int] => Int
       hashed xs =  xs fold (h x => (h * 1000003 + x) % 1073741789) 17
@@ -1200,8 +1278,8 @@ fn :: atom place added Places MAtom => Places
 -- One function on one line: its symbol, its parameters with how each is held, and its body.
 fn :: printed m (Sym => String) MFn => String
       printed m name f =
-        ps = str join ((mfn_params f) map (pt => held text pt)) " "
-        "fn {mname text name (mfn_name f)} ({ps}) {mtype text (mfn_result f)}{known text (mfn_known f)} = " + (text of tree (mfn_body f) (b => body written name b))
+        ps = str join ((mfn_params f) map (pt => held text name pt)) " "
+        "fn {mname text name (mfn_name f)} ({ps}) {mtype text (mfn_result f)}{known text name (mfn_known f)} = " + (text of tree (mfn_body f) (b => body written name b))
 
 -- The value each statement of a body makes, with its place.
 fn :: let made MBody => [(MPlace, MRhs)]
@@ -1238,14 +1316,16 @@ fn :: self call at MName MBody => [[MAtom]]
 fn :: known place Known => MPlace
       known place k =  k ->
         | StaysWord q => q
-        | PlaceInside q _ _ _ => q
+        | PlaceInside q _ _ => q
         | SumStaysWord q _ => q
 
--- Every place a fact names: the parameter it is of, and the tensor or the word it is read beside.
+-- Every place a fact names: the parameter it is of, and the tensor, the count or the word it is read beside.
 fn :: known places Known => [MPlace]
       known places k =  k ->
         | StaysWord q => [q]
-        | PlaceInside q _ t _ => [q, t]
+        | PlaceInside q _ (SizeOf t _) => [q, t]
+        | PlaceInside q _ (SizeIs (Var n)) => [q, n]
+        | PlaceInside q _ (SizeIs _) => [q]
         | SumStaysWord q r => [q, r]
 
 -- The facts that stay true of a copy whose parameters are ps: those whose places are all parameters
@@ -1259,19 +1339,19 @@ fn :: known kept [Known] [(MPlace, MType)] => [Known]
 -- itself, or moved by a number from itself: what the entry asked at the first and the last value of
 -- the parameter then holds in every round (a turn moves it by its rows). Who calls it is a fact of
 -- the program, read from its calls (`known callers`).
-fn :: known faults MFn => [String]
-      known faults f =
+fn :: known faults (Sym => String) MFn => [String]
+      known faults name f =
         lets = lets by place (mfn_body f)
         asked = (mfn_known f) map (k => known place k)
-        flat ((self calls f) map (xs => flat ((with places (mfn_params f)) map (ip => moved fault asked lets xs ip))))
+        flat ((self calls f) map (xs => flat ((with places (mfn_params f)) map (ip => moved fault name asked lets xs ip))))
 
-fn :: moved fault [MPlace] (KeyMap Int [(MPlace, MRhs)]) [MAtom] (Int, (MPlace, MType)) => [String]
-      moved fault asked lets xs (i, (q, _)) =
+fn :: moved fault (Sym => String) [MPlace] (KeyMap Int [(MPlace, MRhs)]) [MAtom] (Int, (MPlace, MType)) => [String]
+      moved fault name asked lets xs (i, (q, _)) =
         | not (list contains asked q) => []
         | otherwise => (list at xs i) ->
           | Some (Var r) and r == q => []
           | Some (Var r) and moved by number lets q r => []
-          | otherwise => ["{mplace text q}, which the function knows (16 R19), is not moved by a number in a call of itself"]
+          | otherwise => ["{mplace text name q}, which the function knows (16 R19), is not moved by a number in a call of itself"]
 
 fn :: moved by number (KeyMap Int [(MPlace, MRhs)]) MPlace MPlace => Bool
       moved by number lets q r =  (found at place lets r) ->
@@ -1279,16 +1359,17 @@ fn :: moved by number (KeyMap Int [(MPlace, MRhs)]) MPlace MPlace => Bool
         | otherwise => False
 
 -- What a bounded round knows, as its printer writes it after its result; nothing when it knows nothing.
-fn :: known text [Known] => String
-      known text ks =  (ks) ->
+fn :: known text (Sym => String) [Known] => String
+      known text name ks =  (ks) ->
         | [] => ""
-        | otherwise => " known [" + (str join (ks map (k => known fact text k)) ", ") + "]"
+        | otherwise => " known [" + (str join (ks map (k => known fact text name k)) ", ") + "]"
 
-fn :: known fact text Known => String
-      known fact text k =  k ->
-        | StaysWord q => "word {mplace text q}"
-        | PlaceInside q c t j => "{mplace text q}{moved text c} inside {mplace text t} {said axis text j}"
-        | SumStaysWord q s => "word {mplace text q} and {mplace text s}"
+fn :: known fact text (Sym => String) Known => String
+      known fact text name k =  k ->
+        | StaysWord q => "word {mplace text name q}"
+        | PlaceInside q c (SizeOf t j) => "{mplace text name q}{moved text c} inside {mplace text name t} {said axis text j}"
+        | PlaceInside q c (SizeIs a) => "{mplace text name q}{moved text c} inside {atom text name a}"
+        | SumStaysWord q s => "word {mplace text name q} and {mplace text name s}"
 
 -- By how much a place is moved, as the printer writes it after the place: nothing for 0.
 fn :: moved text Int => String
@@ -1325,55 +1406,69 @@ fn :: set named [FeatureMask] => String
         | otherwise => str join (fs map (m => "{mask_word m}:{mask_bits m}")) "+"
 
 fn :: kind fixed text (Int, MKind) => String
-      kind fixed text (k, KindIs el) =  " {k}={elem text el}"
-      kind fixed text (k, KindLeftOut) =  " {k}=left out"
+      kind fixed text (k, kind) =  " {k}={made for kind}"
 
 fn :: form fixed text (Int, [AxisWay]) => String
       form fixed text (k, ws) =  " {k}={ways text ws}"
 
--- The form of a region: a letter for each axis, `a` gone along, `w` given whole, `f` fixed.
+-- The form of a region: the code of each axis (`way letter`).
 fn :: ways text [AxisWay] => String
       ways text ws =  str join (ws map (w => way letter w)) ""
 
+-- An axis gone along in part is `a`, whole `e`; one given whole `w`, or with its n numbers and the k its rows start at
+-- `r{n}x{k}`; a fixed one `f`. No two ways have one code. It is a part of the symbol of a copy made for forms (`mname code`), so
+-- it holds letters and numbers alone.
 fn :: way letter AxisWay => String
       way letter GonePart =  "a"
       way letter GoneWhole =  "e"
-      way letter GivenWhole =  "w"
+      way letter GivenPart =  "w"
+      way letter (GivenRows n k) =  "r{n}x{k}"
       way letter FixedOne =  "f"
 
--- The number of atoms a region of these ways is made of after its tensor: two for an axis with a
--- range, one for a fixed axis.
 -- The counts of the axes of a region gone along, in their order: the space of a walk over it.
 fn :: gone counts [AxisWay] [MAtom] => [MAtom]
       gone counts (GonePart:rest) (_:c:more) =  [c] :: (gone counts rest more)
       gone counts (GoneWhole:rest) (_:c:more) =  [c] :: (gone counts rest more)
-      gone counts (GivenWhole:rest) (_:_:more) =  gone counts rest more
+      gone counts (GivenPart:rest) (_:_:more) =  gone counts rest more
       gone counts (FixedOne:rest) (_:more) =  gone counts rest more
       gone counts _ _ =  []
 
+-- The number of atoms a region of these ways is made of after its tensor: two for an axis with a
+-- range, one for a fixed axis.
 fn :: way parts [AxisWay] => Int
       way parts ws =  ws fold (acc w => acc + (parts of way w)) 0
 
--- A number of its own for each way of an axis: the key of a copy made for forms.
 -- Whether a region goes along an axis taken so, a part of it or the whole.
 fn :: gone way AxisWay => Bool
       gone way w =  w ->
         | GonePart => True
         | GoneWhole => True
-        | GivenWhole => False
+        | GivenPart => False
+        | GivenRows _ _ => False
         | FixedOne => False
 
+-- The part of the key of a copy made for forms that a way of an axis makes: which it is, then what it holds.
+fn :: way key AxisWay => Int
+      way key GonePart =  hashed [1]
+      way key GoneWhole =  hashed [2]
+      way key GivenPart =  hashed [3]
+      way key (GivenRows n k) =  hashed [4, n, k]
+      way key FixedOne =  hashed [5]
+
+-- The number the runtime reads the way of an axis by (core/entries.ll): gone along, given or fixed.
 fn :: way code AxisWay => Int
       way code GonePart =  0
       way code GoneWhole =  0
-      way code GivenWhole =  1
+      way code GivenPart =  1
+      way code (GivenRows _ _) =  1
       way code FixedOne =  2
 
 fn :: parts of way AxisWay => Int
       parts of way FixedOne =  1
       parts of way GonePart =  2
       parts of way GoneWhole =  2
-      parts of way GivenWhole =  2
+      parts of way GivenPart =  2
+      parts of way (GivenRows _ k) =  2 + 2 * k
 
 -- The set of features a function is written for (16 R18): that of the version it is or is made
 -- from; none for the rest.
@@ -1403,28 +1498,28 @@ fn :: whole text Bool => String
       whole text True =  "!"
       whole text False =  ""
 
-fn :: held text (MPlace, MType) => String
-      held text (p, t) =  "{mplace text p}: {mtype text t}"
+fn :: held text (Sym => String) (MPlace, MType) => String
+      held text name (p, t) =  "{mplace text name p}: {mtype text t}"
 
-fn :: mplace text MPlace => String
-      mplace text (OfNode n) =  "n{n}"
-      mplace text (InLocal l) =  "l{l}"
-      mplace text (OfPart p h k) =  "{mplace text p}.{head mark h}{k}"
-      mplace text (OfJoin n l) =  "j{n}.l{l}"
-      mplace text (OfValues n) =  "v{n}"
-      mplace text (OfStep n j) =  "s{n}.{j}"
-      mplace text (OfConversion n k) =  "c{n}.{k}"
-      mplace text (Inlined k q) =  "i{k}.{mplace text q}"
-      mplace text (MadeOf w q) =  "{whole word w}({mplace text q})"
-      mplace text (MadeAt w q k) =  "{numbered word w}{k}({mplace text q})"
-      mplace text (UpdatedAt n) =  "u{n}"
-      mplace text (WayPlace l q) =  "{label text l}.{mplace text q}"
-      mplace text (Crossed k Nothing q) =  "{place kind text k}({mplace text q})"
-      mplace text (Crossed k (Some l) q) =  "{label text l}.{place kind text k}({mplace text q})"
-      mplace text (HeldIn k i _) =  "held{k}.{i}"
-      mplace text Returned =  "returned"
-      mplace text Unread =  "_"
-      mplace text EndValue =  "end"
+fn :: mplace text (Sym => String) MPlace => String
+      mplace text _ (OfNode n) =  "n{n}"
+      mplace text _ (InLocal l) =  "l{l}"
+      mplace text name (OfPart p h k) =  "{mplace text name p}.{head mark name h}{k}"
+      mplace text _ (OfJoin n l) =  "j{n}.l{l}"
+      mplace text _ (OfValues n) =  "v{n}"
+      mplace text _ (OfStep n j) =  "s{n}.{j}"
+      mplace text _ (OfConversion n k) =  "c{n}.{k}"
+      mplace text name (Inlined k q) =  "i{k}.{mplace text name q}"
+      mplace text name (MadeOf w q) =  "{whole word w}({mplace text name q})"
+      mplace text name (MadeAt w q k) =  "{numbered word w}{k}({mplace text name q})"
+      mplace text _ (UpdatedAt n) =  "u{n}"
+      mplace text name (WayPlace l q) =  "{label text l}.{mplace text name q}"
+      mplace text name (Crossed k Nothing q) =  "{place kind text k}({mplace text name q})"
+      mplace text name (Crossed k (Some l) q) =  "{label text l}.{place kind text k}({mplace text name q})"
+      mplace text _ (HeldIn k i _) =  "held{k}.{i}"
+      mplace text _ Returned =  "returned"
+      mplace text _ Unread =  "_"
+      mplace text _ EndValue =  "end"
 
 fn :: label text Label => String
       label text (ArmOf n k) =  "arm{n}.{k}"
@@ -1460,6 +1555,7 @@ fn :: mtype text MType => String
       mtype text WordChar =  "char"
       mtype text WordUnit =  "unit"
       mtype text Counted =  "counted"
+      mtype text AnyValue =  "any"
       mtype text BlockWord =  "block"
       mtype text (Lanes el n) =  "lanes {n} {elem text el}"
       mtype text (TensorOf el) =  "tensor {elem text el}"
@@ -1479,24 +1575,24 @@ fn :: lane op text LaneOp => String
         | LanesWritten => "written"
         | LanesCpu k => "cpu{k}"
 
-fn :: atom text MAtom => String
-      atom text (Var p) =  mplace text p
-      atom text (Num k) =  int to str k
-      atom text (Fraction r) =  r
-      atom text (RealBlock r) =  "held {r}"
-      atom text (Text t) =  "\"{t}\""
-      atom text (Glyph c) =  "'" + (char from code c) + "'"
-      atom text (Truth True) =  "true"
-      atom text (Truth False) =  "false"
-      atom text NoValue =  "()"
+fn :: atom text (Sym => String) MAtom => String
+      atom text name (Var p) =  mplace text name p
+      atom text _ (Num k) =  int to str k
+      atom text _ (Fraction r) =  r
+      atom text _ (RealBlock r) =  "held {r}"
+      atom text _ (Text t) =  "\"{t}\""
+      atom text _ (Glyph c) =  "'" + (char from code c) + "'"
+      atom text _ (Truth True) =  "true"
+      atom text _ (Truth False) =  "false"
+      atom text _ NoValue =  "()"
 
-fn :: atoms text [MAtom] => String
-      atoms text xs =  str join (xs map (a => atom text a)) " "
+fn :: atoms text (Sym => String) [MAtom] => String
+      atoms text name xs =  str join (xs map (a => atom text name a)) " "
 
 fn :: mcallee text (Sym => String) MCallee => String
       mcallee text name (Declared m) =  mname text name m
       mcallee text _ (Entry k) =  "entry{k}"
-      mcallee text _ (Through a sig) =  "value {atom text a}{sig text sig}"
+      mcallee text name (Through a sig) =  "value {atom text name a}{sig text sig}"
 
 -- What a call through a function value knows of the reals, when it says any.
 fn :: sig text MSig => String
@@ -1519,35 +1615,35 @@ fn :: operation name Int => String
 
 fn :: rhs text (Sym => String) MRhs => String
       rhs text name r =  r ->
-        | Use a => atom text a
-        | Call c xs => "call {mcallee text name c} [{atoms text xs}]"
-        | Prim (RowOp k ts) xs => "prim {operation name k}{reused text ts 0} [{atoms text xs}]"
+        | Use a => atom text name a
+        | Call c xs => "call {mcallee text name c} [{atoms text name xs}]"
+        | Prim (RowOp k ts) xs => "prim {operation name k}{reused text ts 0} [{atoms text name xs}]"
         | Prim (FeaturesHeld m) _ => "features held {mask_word m} {mask_bits m}"
-        | Prim Apart xs => "apart [{atoms text xs}]"
-        | Prim (RealHeld k) xs => "real held{crossed text k} [{atoms text xs}]"
-        | Prim (RealRead k) xs => "real read{crossed text k} [{atoms text xs}]"
-        | Prim (ListGrown AtFront t) xs => "list front{reused text [t] 0} [{atoms text xs}]"
-        | Prim (ListGrown AtBack t) xs => "list back{reused text [t] 0} [{atoms text xs}]"
-        | Loop lp => loop text lp
-        | Make s xs => "make {name s} [{atoms text xs}]"
-        | MakeTuple xs => "tuple [{atoms text xs}]"
-        | MakeList xs => "list [{atoms text xs}]"
-        | PartOf sh k CannotChange a => "part {k}{shape text sh} {atom text a}"
-        | PartOf sh k MayChange a => "part {k}{shape text sh} mut {atom text a}"
-        | SetPart _ k a v => "set part {k} {atom text a} {atom text v}"
-        | Closure m xs => "closure {mname text name m} [{atoms text xs}]"
-        | TensorRead el t axes => "read {elem text el} {atom text t} [{axes text axes}]"
-        | TensorWrite el t axes v => "write {elem text el} {atom text t} [{axes text axes}] {atom text v}"
-        | RegionMade el ws whole t xs => "region {elem text el} {ways text ws}{whole text whole} {atom text t} [{atoms text xs}]"
+        | Prim Apart xs => "apart [{atoms text name xs}]"
+        | Prim (RealHeld k) xs => "real held{crossed text k} [{atoms text name xs}]"
+        | Prim (RealRead k) xs => "real read{crossed text k} [{atoms text name xs}]"
+        | Prim (ListGrown AtFront t) xs => "list front{reused text [t] 0} [{atoms text name xs}]"
+        | Prim (ListGrown AtBack t) xs => "list back{reused text [t] 0} [{atoms text name xs}]"
+        | Loop lp => loop text name lp
+        | Make s xs => "make {name s} [{atoms text name xs}]"
+        | MakeTuple xs => "tuple [{atoms text name xs}]"
+        | MakeList xs => "list [{atoms text name xs}]"
+        | PartOf sh k CannotChange a => "part {k}{shape text sh} {atom text name a}"
+        | PartOf sh k MayChange a => "part {k}{shape text sh} mut {atom text name a}"
+        | SetPart _ k a v => "set part {k} {atom text name a} {atom text name v}"
+        | Closure m xs => "closure {mname text name m} [{atoms text name xs}]"
+        | TensorRead el t axes => "read {elem text el} {atom text name t} [{axes text name axes}]"
+        | TensorWrite el t axes v => "write {elem text el} {atom text name t} [{axes text name axes}] {atom text name v}"
+        | RegionMade el ws whole t xs => "region {elem text el} {ways text ws}{whole text whole} {atom text name t} [{atoms text name xs}]"
         | Unlowered t => "unlowered ({t})"
-        | TensorMade el m xs => "tensor {elem text el} {made text m} [{atoms text xs}]"
-        | AtWidth el a => "width {elem text el} {atom text a}"
-        | Inc a => "inc {atom text a}"
-        | Dec a => "dec {atom text a}"
-        | Reuse h a s xs => "reuse {holders text h} {atom text a} {name s} [{atoms text xs}]"
-        | Unpack h a sh ps ks => "unpack{shape text sh} {holders text h} {atom text a} [{str join (ps map (q => mplace text q)) " "}] parts [{str join (ks map (k => int to str k)) " "}]"
-        | Shape k t => "shape {ask text k} {atom text t}"
-        | OnLanes o xs => "lanes {lane op text o} [{atoms text xs}]"
+        | TensorMade el m xs => "tensor {elem text el} {made text m} [{atoms text name xs}]"
+        | AtWidth el a => "width {elem text el} {atom text name a}"
+        | Inc a => "inc {atom text name a}"
+        | Dec a => "dec {atom text name a}"
+        | Reuse h a s xs => "reuse {holders text h} {atom text name a} {name s} [{atoms text name xs}]"
+        | Unpack h a sh ps ks => "unpack{shape text sh} {holders text h} {atom text name a} [{str join (ps map (q => mplace text name q)) " "}] parts [{str join (ks map (k => int to str k)) " "}]"
+        | Shape k t => "shape {ask text name k} {atom text name t}"
+        | OnLanes o xs => "lanes {lane op text o} [{atoms text name xs}]"
 
 -- The variable a crossing is of, when it is of one.
 fn :: crossed text PlaceKind => String
@@ -1568,9 +1664,9 @@ fn :: size mapped (Maybe MAtom) (MAtom => MAtom) => Maybe MAtom
       size mapped Nothing _ =  Nothing
 
 -- A size asked of an axis; `*` where none is.
-fn :: asked size text (Maybe MAtom) => String
-      asked size text (Some a) =  atom text a
-      asked size text Nothing =  "*"
+fn :: asked size text (Sym => String) (Maybe MAtom) => String
+      asked size text name (Some a) =  atom text name a
+      asked size text _ Nothing =  "*"
 
 fn :: ask atoms ShapeAsk => [MAtom]
       ask atoms k =  k ->
@@ -1580,53 +1676,53 @@ fn :: ask atoms ShapeAsk => [MAtom]
         | AxisIs _ c => [c]
         | RangeWithin _ a c => [a, c]
 
-fn :: ask text ShapeAsk => String
-      ask text k =  k ->
+fn :: ask text (Sym => String) ShapeAsk => String
+      ask text name k =  k ->
         | AxisSize OfItems => "size of the items"
         | AxisSize (OfAxis a) => "size {a}"
         | ElementCount => "count"
-        | SizesAre xs => "sizes [{str join (xs map (x => asked size text x)) " "}]"
-        | AxisIs j c => "axis {j} {atom text c}"
-        | RangeWithin j a c => "range {j} {atom text a} {atom text c}"
+        | SizesAre xs => "sizes [{str join (xs map (x => asked size text name x)) " "}]"
+        | AxisIs j c => "axis {j} {atom text name c}"
+        | RangeWithin j a c => "range {j} {atom text name a} {atom text name c}"
 
-fn :: loop text MLoop => String
-      loop text lp =  "loop sizes [{atoms text (loop_space lp)}] order [{str join ((loop_order lp) map (k => int to str k)) " "}] [{str join ((with places (loop_steps lp)) map (js => loop step text js)) "; "}] => [{str join ((loop_outs lp) map (o => loop out text o)) "; "}]"
+fn :: loop text (Sym => String) MLoop => String
+      loop text name lp =  "loop sizes [{atoms text name (loop_space lp)}] order [{str join ((loop_order lp) map (k => int to str k)) " "}] [{str join ((with places (loop_steps lp)) map (js => loop step text name js)) "; "}] => [{str join ((loop_outs lp) map (o => loop out text name o)) "; "}]"
 
-fn :: loop step text (Int, LoopStep) => String
-      loop step text (j, st) =  st ->
-        | StepRead t el at => "e{j} = {elem text el} {atom text t}{loop place text at}"
-        | StepOp o el xs => "e{j} = {scalar word o} {elem text el} {str join (xs map (x => arg text x)) " "}"
-        | StepCut el x => "e{j} = as {elem text el} {arg text x}"
+fn :: loop step text (Sym => String) (Int, LoopStep) => String
+      loop step text name (j, st) =  st ->
+        | StepRead t el at => "e{j} = {elem text el} {atom text name t}{loop place text name at}"
+        | StepOp o el xs => "e{j} = {scalar word o} {elem text el} {str join (xs map (x => arg text name x)) " "}"
+        | StepCut el x => "e{j} = as {elem text el} {arg text name x}"
 
-fn :: loop place text LoopPlace => String
-      loop place text at =  at ->
-        | AtAxes ps => "_({str join (ps map (pa => place axis text pa)) ", "})"
+fn :: loop place text (Sym => String) LoopPlace => String
+      loop place text name at =  at ->
+        | AtAxes ps => "_({str join (ps map (pa => place axis text name pa)) ", "})"
         | AtElement => "_here"
-        | AtValue x c => "_at {arg text x} below {atom text c}"
+        | AtValue x c => "_at {arg text name x} below {atom text name c}"
 
 -- The whole of an index of the space; a part of one, plus its first place; a fixed index after `@`.
-fn :: place axis text PlaceAxis => String
-      place axis text pa =  pa ->
+fn :: place axis text (Sym => String) PlaceAxis => String
+      place axis text name pa =  pa ->
         | WholeOf k => int to str k
-        | PartFrom k a => "{k}+{atom text a}"
-        | FixedAt a => "@{atom text a}"
+        | PartFrom k a => "{k}+{atom text name a}"
+        | FixedAt a => "@{atom text name a}"
 
-fn :: arg text LoopArg => String
-      arg text x =  x ->
+fn :: arg text (Sym => String) LoopArg => String
+      arg text name x =  x ->
         | ArgStep k => "e{k}"
-        | ArgAtom a => atom text a
+        | ArgAtom a => atom text name a
 
-fn :: loop out text LoopOut => String
-      loop out text (LoopOut (MOut w at r) el x) =  w ->
-        | Fresh => "new{loop place text at}{folded text r} {elem text el} {arg text x}"
-        | Renew h t => "renew {holders text h} {atom text t}{folded text r} {elem text el} {arg text x}"
-        | Into t alias => "into {atom text t}{loop place text at}{folded text r} apart from [{atoms text alias}] {elem text el} {arg text x}"
-        | Number => "{number text at r} {elem text el} {arg text x}"
+fn :: loop out text (Sym => String) LoopOut => String
+      loop out text name (LoopOut (MOut w at r) el x) =  w ->
+        | Fresh => "new{loop place text name at}{folded text r} {elem text el} {arg text name x}"
+        | Renew h t => "renew {holders text h} {atom text name t}{folded text r} {elem text el} {arg text name x}"
+        | Into t alias => "into {atom text name t}{loop place text name at}{folded text r} apart from [{atoms text name alias}] {elem text el} {arg text name x}"
+        | Number => "{number text name at r} {elem text el} {arg text name x}"
 
 -- One number of all the elements is spelled by its fold; any other place of it as a place.
-fn :: number text LoopPlace (Maybe ReduceOp) => String
-      number text (AtAxes []) (Some op) =  fold word op
-      number text at r =  "number{loop place text at}{folded text r}"
+fn :: number text (Sym => String) LoopPlace (Maybe ReduceOp) => String
+      number text _ (AtAxes []) (Some op) =  fold word op
+      number text name at r =  "number{loop place text name at}{folded text r}"
 
 fn :: folded text (Maybe ReduceOp) => String
       folded text r =  r ->
@@ -1700,6 +1796,7 @@ fn :: lanes bytes MType => Int
         | WordChar => 0
         | WordUnit => 0
         | Counted => 0
+        | AnyValue => 0
         | BlockWord => 0
         | TensorOf _ => 0
         | RegionOf _ => 0
@@ -1712,20 +1809,25 @@ fn :: width rank Int => Int
         | n <= 1 => 0
         | otherwise => 1 + (width rank (n / 2))
 
--- A number of its own for each kind of element: the number the runtime gives a kind, and the
--- variable k of a kind not known past every kind (16 R17). The key of a copy made for kinds and its
--- name in the code.
+-- The part of a key a kind of element makes: which kind it is, then what it holds. The number the runtime knows a kind by
+-- (`element number`) is another fact, and no key is made of it.
 fn :: kind code MElem => Int
       kind code el =  el ->
-        | ElemCounted (Some k) => 10 + k
-        | ElemCounted Nothing => element number el
-        | ElemWord _ _ => element number el
-        | ElemReal => element number el
+        | ElemWord n s => hashed [1, n, sign bit s]
+        | ElemReal => hashed [2]
+        | ElemCounted Nothing => hashed [3]
+        | ElemCounted (Some k) => hashed [4, k]
 
--- The number of a kind a copy is made for, past every variable's when the caller leaves it out.
+-- The part of a key that what a copy is made for at a variable makes, in the same way.
 fn :: fixed code MKind => Int
-      fixed code (KindIs el) =  kind code el
-      fixed code KindLeftOut =  9
+      fixed code (KindIs el) =  hashed [1, kind code el]
+      fixed code KindLeftOut =  hashed [2]
+
+-- What a copy is made for at a variable, as a word of letters and digits, one for each: a part of the symbol of the copy and
+-- of its printed name.
+fn :: made for MKind => String
+      made for (KindIs el) =  elem text el
+      made for KindLeftOut =  "unsaid"
 
 -- One for a kind with a sign, else none: the bit a number of a kind holds for its sign.
 fn :: sign bit Bool => Int
@@ -1797,15 +1899,15 @@ fn :: made text MMake => String
       made text MadeZeros =  "zeros"
       made text MadeFilled =  "filled"
       made text MadeLanes =  "of lanes"
-      made text MadeAlong =  "along"
+      made text (MadeAlong ns) =  "along" + (str join (ns map (n => " " + (int to str n))) "")
       made text (MadeShaped ns) =  "shaped " + (str join (ns map (n => size written text n)) "x")
 
 fn :: size written text (Maybe Int) => String
       size written text (Some n) =  int to str n
       size written text Nothing =  "*"
 
-fn :: axes text MAxes => String
-      axes text axes =  (str join ((axes_said axes) map (x => axis text x)) ", ") + (rank text axes)
+fn :: axes text (Sym => String) MAxes => String
+      axes text name axes =  (str join ((axes_said axes) map (x => axis text name x)) ", ") + (rank text axes)
 
 -- That a list is read; what the axes said of a tensor leave out: nothing when they are all; else how
 -- many the type writes, or that it writes none.
@@ -1816,10 +1918,10 @@ fn :: rank text MAxes => String
         | OfTensor (Some r) => ", .. of {r} axes"
         | OfTensor Nothing => ", .."
 
-fn :: axis text MAxis => String
-      axis text (AtIndex a z) =  (atom text a) + (size text z)
-      axis text (KeptAxis g Nothing z) =  "kept{going text g}{size text z}"
-      axis text (KeptAxis g (Some (a, b)) z) =  "kept{going text g}{size text z} {atom text a}..{atom text b}"
+fn :: axis text (Sym => String) MAxis => String
+      axis text name (AtIndex a z) =  (atom text name a) + (size text z)
+      axis text _ (KeptAxis g Nothing z) =  "kept{going text g}{size text z}"
+      axis text name (KeptAxis g (Some (a, b)) z) =  "kept{going text g}{size text z} {atom text name a}..{atom text name b}"
 
 fn :: size text (Maybe Int) => String
       size text Nothing =  ""
@@ -1857,12 +1959,12 @@ fn :: kind text (Sym => String) MemberKind => String
 -- What a form of a body is written as, with the forms inside it in their places (`text of tree`).
 fn :: body written (Sym => String) MBody => [TextPart MBody]
       body written name b =  b ->
-        | Let p t r rest => [Spelt "let {mplace text p}: {mtype text t} = {rhs text name r}; ", Inside rest]
-        | Join l ps code rest => [Spelt "join {label text l}({str join (ps map (pt => held text pt)) " "}) = (", Inside code, Spelt ") in ", Inside rest]
-        | Jump l xs => [Spelt "jump {label text l} [{atoms text xs}]"]
-        | Switch a cases other => [Spelt "switch {atom text a} ("] :: (spelt between " " (cases map (c => case written name c))) :: (other written other) :: [Spelt ")"]
-        | Ret a => [Spelt "ret {atom text a}"]
-        | TailCall c xs => [Spelt "tail {mcallee text name c} [{atoms text xs}]"]
+        | Let p t r rest => [Spelt "let {mplace text name p}: {mtype text t} = {rhs text name r}; ", Inside rest]
+        | Join l ps code rest => [Spelt "join {label text l}({str join (ps map (pt => held text name pt)) " "}) = (", Inside code, Spelt ") in ", Inside rest]
+        | Jump l xs => [Spelt "jump {label text l} [{atoms text name xs}]"]
+        | Switch a cases other => [Spelt "switch {atom text name a} ("] :: (spelt between " " (cases map (c => case written name c))) :: (other written other) :: [Spelt ")"]
+        | Ret a => [Spelt "ret {atom text name a}"]
+        | TailCall c xs => [Spelt "tail {mcallee text name c} [{atoms text name xs}]"]
         | Stop why => [Spelt "stop \"{why}\""]
 
 fn :: case written (Sym => String) MCase => [TextPart MBody]
@@ -1879,8 +1981,8 @@ fn :: other written (Maybe MBody) => [TextPart MBody]
 -- sees on a path: the places defined, and the joins in reach with their number of parameters.
 type MSeen = seen_places: Places, seen_joins: KeyMap Int [(Label, Int)]
 
-fn :: verify m MFn => [String]
-      verify m f =  (bound faults (MSeen places none MapEmpty) ((mfn_params f) map (pt => place of held pt))) :: (body faults (MSeen (places added places none ((mfn_params f) map (pt => place of held pt))) MapEmpty) (mfn_body f)) :: (typed faults f) :: (labels twice (m sites (mfn_body f) (b => join defined b)) MapEmpty []) :: (known faults f)
+fn :: verify m (Sym => String) MFn => [String]
+      verify m name f =  (bound faults name (MSeen places none MapEmpty) ((mfn_params f) map (pt => place of held pt))) :: (body faults name (MSeen (places added places none ((mfn_params f) map (pt => place of held pt))) MapEmpty) (mfn_body f)) :: (typed faults name f) :: (labels twice (m sites (mfn_body f) (b => join defined b)) MapEmpty []) :: (known faults name f)
 
 -- A label is defined once in its function: the passes after the lowering find a join by its label.
 fn :: labels twice [Label] (KeyMap Int [Label]) [String] => [String]
@@ -1901,28 +2003,28 @@ fn :: join defined MBody => [Label]
 
 -- The places of a function with two types: each definition is compared with the first one (`Unread`
 -- holds no value).
-fn :: typed faults MFn => [String]
-      typed faults f =
+fn :: typed faults (Sym => String) MFn => [String]
+      typed faults name f =
         defs = ((mfn_params f) :: (m sites (mfn_body f) (b => defined held b))) filter (pt => place of held pt != Unread)
         firsts = defs fold (acc pt => first type kept acc pt) MapEmpty
-        (m sites (mfn_body f) (b => tensors as numbers firsts b)) :: (said both ways f defs) :: ((defs filter (pt => found at place firsts (place of held pt) != Some (second of pair pt))) map (pt => "{mplace text (place of held pt)} is defined as {mtype text (second of pair pt)} and as another type"))
+        (m sites (mfn_body f) (b => tensors as numbers name firsts b)) :: (said both ways name f defs) :: ((defs filter (pt => found at place firsts (place of held pt) != Some (second of pair pt))) map (pt => "{mplace text name (place of held pt)} is defined as {mtype text (second of pair pt)} and as another type"))
 
 -- The places a function says to be a list and a tensor. The two lie in memory each its own way, so a size asked
 -- of one as if it were the other reads another word of its block (`AxisAsked`).
-fn :: said both ways MFn [(MPlace, MType)] => [String]
-      said both ways f defs =
+fn :: said both ways (Sym => String) MFn [(MPlace, MType)] => [String]
+      said both ways name f defs =
         said = (flat (defs map (pt => typed axis pt))) :: (flat ((mfn_known f) map (k => axis known of k))) :: (m sites (mfn_body f) (b => axes said of b))
         lists = said fold (acc qa => listed places acc qa) places none
-        said fold (acc qa => said wrongly lists acc qa) []
+        said fold (acc qa => said wrongly name lists acc qa) []
 
 fn :: listed places Places (MPlace, AxisAsked) => Places
       listed places acc (q, OfItems) =  places add acc q
       listed places acc (_, OfAxis _) =  acc
 
-fn :: said wrongly Places [String] (MPlace, AxisAsked) => [String]
-      said wrongly _ acc (_, OfItems) =  acc
-      said wrongly lists acc (q, OfAxis k) =
-        | places has lists q => acc :: ["{mplace text q} is a list, and its axis {k} is asked as that of a tensor"]
+fn :: said wrongly (Sym => String) Places [String] (MPlace, AxisAsked) => [String]
+      said wrongly _ _ acc (_, OfItems) =  acc
+      said wrongly name lists acc (q, OfAxis k) =
+        | places has lists q => acc :: ["{mplace text name q} is a list, and its axis {k} is asked as that of a tensor"]
         | otherwise => acc
 
 -- What the type of a place says it is: a tensor of numbers has a type of its own; a list and a tensor of values
@@ -1934,7 +2036,8 @@ fn :: typed axis (MPlace, MType) => [(MPlace, AxisAsked)]
 -- What a fact the entry of a bounded round asked says of a place.
 fn :: axis known of Known => [(MPlace, AxisAsked)]
       axis known of k =  k ->
-        | PlaceInside _ _ t j => [(t, j)]
+        | PlaceInside _ _ (SizeOf t j) => [(t, j)]
+        | PlaceInside _ _ (SizeIs _) => []
         | StaysWord _ => []
         | SumStaysWord _ _ => []
 
@@ -1949,11 +2052,11 @@ fn :: axes said of MBody => [(MPlace, AxisAsked)]
 
 -- A tensor where a number is read: an operand of a step of a loop, a place a value gives, a place of
 -- an axis. Its word is the address of its block, which no operation on numbers may take.
-fn :: tensors as numbers (KeyMap Int [(MPlace, MType)]) MBody => [String]
-      tensors as numbers types b =  b ->
-        | Let _ _ (Loop lp) _ => (flat ((loop_steps lp) map (st => step numbers st))) fold (acc a => acc :: (tensor as number types a)) []
-        | Let _ _ (TensorRead _ _ axes) _ => (axes atoms axes) fold (acc a => acc :: (tensor as number types a)) []
-        | Let _ _ (TensorWrite _ _ axes _) _ => (axes atoms axes) fold (acc a => acc :: (tensor as number types a)) []
+fn :: tensors as numbers (Sym => String) (KeyMap Int [(MPlace, MType)]) MBody => [String]
+      tensors as numbers name types b =  b ->
+        | Let _ _ (Loop lp) _ => (flat ((loop_steps lp) map (st => step numbers st))) fold (acc a => acc :: (tensor as number name types a)) []
+        | Let _ _ (TensorRead _ _ axes) _ => (axes atoms axes) fold (acc a => acc :: (tensor as number name types a)) []
+        | Let _ _ (TensorWrite _ _ axes _) _ => (axes atoms axes) fold (acc a => acc :: (tensor as number name types a)) []
         | otherwise => []
 
 fn :: step numbers LoopStep => [MAtom]
@@ -1967,12 +2070,12 @@ fn :: arg number LoopArg => [MAtom]
       arg number (ArgAtom a) =  [a]
       arg number (ArgStep _) =  []
 
-fn :: tensor as number (KeyMap Int [(MPlace, MType)]) MAtom => [String]
-      tensor as number types (Var q) =  (found at place types q) ->
-        | Some (TensorOf _) => ["{mplace text q} is a tensor, and it is read as a number"]
+fn :: tensor as number (Sym => String) (KeyMap Int [(MPlace, MType)]) MAtom => [String]
+      tensor as number name types (Var q) =  (found at place types q) ->
+        | Some (TensorOf _) => ["{mplace text name q} is a tensor, and it is read as a number"]
         | Some _ => []
         | Nothing => []
-      tensor as number _ _ =  []
+      tensor as number _ _ _ =  []
 
 fn :: defined held MBody => [(MPlace, MType)]
       defined held b =  b ->
@@ -1992,18 +2095,18 @@ fn :: first type kept (KeyMap Int [(MPlace, MType)]) (MPlace, MType) => KeyMap I
 fn :: place of held (MPlace, MType) => MPlace
       place of held (p, _) =  p
 
-fn :: body faults MSeen MBody => [String]
-      body faults sn b =  hand down [(b, sn)] (x s => seen kids s x) (x s => seen faults s x)
+fn :: body faults (Sym => String) MSeen MBody => [String]
+      body faults name sn b =  hand down [(b, sn)] (x s => seen kids s x) (x s => seen faults name s x)
 
 -- The faults of one form of a body, by what was seen above it.
-fn :: seen faults MSeen MBody => [String]
-      seen faults sn b =  b ->
-        | Let p t r rest => (defined fault sn p) :: (part fault r) :: (lanes fault t r) :: (last fault p r rest) :: (atoms faults sn (rhs atoms r))
-        | Join _ ps _ _ => bound faults sn (ps map (pt => place of held pt))
-        | Jump l xs => (jump fault sn l (list len xs)) :: (atoms faults sn xs)
-        | Switch a _ _ => atoms faults sn [a]
-        | Ret a => atoms faults sn [a]
-        | TailCall c xs => atoms faults sn ((callee atoms c) :: xs)
+fn :: seen faults (Sym => String) MSeen MBody => [String]
+      seen faults name sn b =  b ->
+        | Let p t r rest => (defined fault name sn p) :: (part fault r) :: (lanes fault t r) :: (last fault p r rest) :: (atoms faults name sn (rhs atoms r))
+        | Join _ ps _ _ => bound faults name sn (ps map (pt => place of held pt))
+        | Jump l xs => (jump fault sn l (list len xs)) :: (atoms faults name sn xs)
+        | Switch a _ _ => atoms faults name sn [a]
+        | Ret a => atoms faults name sn [a]
+        | TailCall c xs => atoms faults name sn ((callee atoms c) :: xs)
         | Stop _ => []
 
 -- The bodies directly inside a form, each with what is seen there: a place after the form that
@@ -2055,10 +2158,20 @@ fn :: axis atoms MAxis => [MAtom]
 -- the row (how it takes and hands its operands, whether it acts, what it stops), so none of them can
 -- be right; stage 5 makes none such (`carried row`), so one is an internal error of the stage that
 -- made it, said at its place.
-fn :: row unknown Int => [String]
-      row unknown k =  (registry row k) ->
+-- Or one that takes an operand another way than its row: the holder it gives would be let go by nobody, or by both.
+-- Or one of fewer operands than the row has, or more: its entry would read what nobody gave it.
+fn :: row fault Int [CallTake] [MAtom] => [String]
+      row fault k ts xs =  (registry row k) ->
+        | Some b and not ((ts map (t => take before t)) == (row takes b)) => ["operation {bi_name b} takes its operands another way than its row says"]
+        | Some b and not (row has b (list len xs)) => ["operation {bi_name b} is given {list len xs} operands, and its row has another number"]
         | Some _ => []
         | Nothing => ["operation {k} names no row of the registry"]
+
+-- How the row of a call takes an operand: one stage 8 lends is one the row takes.
+fn :: take before CallTake => CallTake
+      take before t =
+        | t == OperandLent => OperandGiven
+        | otherwise => t
 
 -- A part of a record read or written at a place no type gives; a list read at other than one index,
 -- or written, which no list is.
@@ -2072,7 +2185,7 @@ fn :: part fault MRhs => [String]
         | RegionMade _ ws _ _ xs and (list len xs) != (way parts ws) => ["a region of {list len ws} axes is made of {list len xs} atoms, not {way parts ws}"]
         | Use _ => []
         | Call _ _ => []
-        | Prim (RowOp k _) _ => row unknown k
+        | Prim (RowOp k ts) xs => row fault k ts xs
         | Prim _ _ => []
         | Make _ _ => []
         | MakeTuple _ => []
@@ -2099,16 +2212,16 @@ fn :: part fault MRhs => [String]
 -- one or more (a group has 1 to 64, FR-COMP-034 point 10, which stage 5 says; the groups an
 -- operation gives back joined are more, A189); lanes are made by an operation on lanes, given back
 -- by a call (of an operation, A189), or are the value of another place; a pick writes its
--- positions, lanes given are one word each, a read of a tensor has its three operands.
+-- positions, lanes given are one word each, a read of a tensor has its four operands.
 fn :: lanes fault MType MRhs => [String]
       lanes fault t r =  (t, r) ->
         | (Lanes (ElemWord _ _) n, OnLanes (LanesPicked ps) _) and n >= 1 and (list len ps) == n and list every ps (k => k >= 0) => []
         | (Lanes (ElemWord _ _) n, OnLanes (LanesPicked _) _) => ["a pick of lanes writes one position, from 0, for each of the {n} lanes it gives"]
         | (Lanes (ElemWord _ _) n, OnLanes LanesGiven xs) and (list len xs) != n => ["{n} lanes are given {list len xs} words"]
-        | (Lanes (ElemWord _ _) _, OnLanes LanesRead xs) and (list len xs) != 3 => ["a read of lanes has a tensor, a row and a count of rows"]
+        | (Lanes (ElemWord _ _) _, OnLanes LanesRead xs) and (list len xs) != 4 => ["a read of lanes has a tensor, where its rows lie, a row and a count of rows"]
         | (Lanes (ElemWord _ _) _, OnLanes LanesLooked xs) and (list len xs) != 3 => ["a look-up of lanes has a tensor, its count and a group"]
-        | (WordUnit, OnLanes LanesWritten xs) and (list len xs) == 4 => []
-        | (_, OnLanes LanesWritten _) => ["a write of lanes has a tensor, a row, a count of rows and a group, and gives unit"]
+        | (WordUnit, OnLanes LanesWritten xs) and (list len xs) == 5 => []
+        | (_, OnLanes LanesWritten _) => ["a write of lanes has a tensor, where its rows lie, a row, a count of rows and a group, and gives unit"]
         | (Lanes (ElemWord _ _) n, OnLanes _ _) and n >= 1 => []
         | (Lanes (ElemWord _ _) n, Call _ _) and n >= 1 => []
         | (Lanes (ElemWord _ _) _, Use _) => []
@@ -2242,25 +2355,25 @@ fn :: last fault MPlace MRhs MBody => [String]
 
 -- Places bound together (the parameters of a function or of a join): each is defined once, against
 -- the path before them and against the others.
-fn :: bound faults MSeen [MPlace] => [String]
-      bound faults _ [] =  []
-      bound faults sn (p:rest) =  (defined fault sn p) :: (bound faults (sn with seen_places = places add (seen_places sn) p) rest)
+fn :: bound faults (Sym => String) MSeen [MPlace] => [String]
+      bound faults _ _ [] =  []
+      bound faults name sn (p:rest) =  (defined fault name sn p) :: (bound faults name (sn with seen_places = places add (seen_places sn) p) rest)
 
-fn :: defined fault MSeen MPlace => [String]
-      defined fault sn p =
+fn :: defined fault (Sym => String) MSeen MPlace => [String]
+      defined fault name sn p =
         | p == Unread => []
-        | places has (seen_places sn) p => ["{mplace text p} is defined twice on one path"]
+        | places has (seen_places sn) p => ["{mplace text name p} is defined twice on one path"]
         | otherwise => []
 
-fn :: atoms faults MSeen [MAtom] => [String]
-      atoms faults sn xs =  xs fold (acc a => acc :: (atom fault sn a)) []
+fn :: atoms faults (Sym => String) MSeen [MAtom] => [String]
+      atoms faults name sn xs =  xs fold (acc a => acc :: (atom fault name sn a)) []
 
-fn :: atom fault MSeen MAtom => [String]
-      atom fault sn a =  a ->
+fn :: atom fault (Sym => String) MSeen MAtom => [String]
+      atom fault name sn a =  a ->
         | Var p and p == Unread => ["a value nobody reads is read"]
         | Var p => (places has (seen_places sn) p) ->
           | True => []
-          | False => ["{mplace text p} is used before it is defined"]
+          | False => ["{mplace text name p} is used before it is defined"]
         | Num _ => []
         | Fraction _ => []
         | RealBlock _ => []

@@ -1,0 +1,18 @@
+-- @tests TS-COMP-035
+-- aspect: speed, result
+-- needs-threads
+-- case: eight threads ask an `idem ::` function for one answer whose body takes 600 ms asleep: the body runs once, each gets the answer, and the program uses the processor for less than 200 ms, for those that wait sleep until the body ends
+-- source: FR-COMP-035 point 4; FR-COMP-026; FINDINGS E859
+-- expect-output:
+--   the body
+--   [49, 49, 49, 49, 49, 49, 49, 49]
+-- max-cpu-ms: 200
+
+idem :: slow square Int => Int
+        slow square n =
+          echo "the body"
+          sys sleep ms 600 -> ()
+          n * n
+
+fn :: main => ()
+      main =  echo ([7, 7, 7, 7, 7, 7, 7, 7] ||map (n => slow square n))

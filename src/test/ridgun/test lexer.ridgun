@@ -28,7 +28,7 @@ fn :: assert true Bool String => Int
         echo "[FAIL] {msg}"
         1
 
-fn :: lexed String => Out [Token]
+fn :: lexed String => Out Diag [Token]
       lexed src =  lex src (File 3) (mark spellings)
 
 fn :: shown String => String
@@ -64,7 +64,7 @@ fn :: kind of tok TokKind => String
       kind of tok TClose =  "}"
 
 fn :: errs String => [String]
-      errs src =  (diags (lexed src)) map (d => diag_text d)
+      errs src =  (sayings (lexed src)) map (d => diag_text d)
 
 fn :: parts String => [String]
       parts src =  part texts (value (lexed src))
@@ -101,7 +101,7 @@ fn :: unit checks => ()
         bad1 = "9223372036854775809 0x # . 0x1_0000_0000_0000_0000"
         e6 = same (shown bad1) "bad:9223372036854775809 bad:0x bad:# bad:. bad:0x1_0000_0000_0000_0000" "what is no token is a bad token at its bytes"
         e7 = same (str join (errs bad1) " | ") "integer literal '9223372036854775809' is out of range for Int (-9223372036854775808 .. 9223372036854775807) | a number written with `0x` needs a hex digit after it | unknown character '#' (code 35): it is not part of the language outside a text in quotes or a comment | unknown character '.' (code 46): it is not part of the language outside a text in quotes or a comment | integer literal '0x1_0000_0000_0000_0000' is out of range for Int (-9223372036854775808 .. 9223372036854775807)" "a diagnostic for each, in order"
-        e8 = assert true ((list nth or ((diags (lexed bad1)) map (d => span_to (diag_span d))) 0 0) == 19) "the diagnostic of a number is at its bytes"
+        e8 = assert true ((list nth or ((sayings (lexed bad1)) map (d => span_to (diag_span d))) 0 0) == 19) "the diagnostic of a number is at its bytes"
         e9 = same (shown "\"a{{x}}b\"") "open:\" p[a]:a code:{{ w:x end:}} p[b]:b close:\"" "a text with code"
         e10 = same (shown "\"got {{f \"a {{n}} b\"}}!\"") "open:\" p[got ]:got  code:{{ w:f open:\" p[a ]:a  code:{{ w:n end:}} p[ b]: b close:\" end:}} p[!]:! close:\"" "a text inside the code of a text"
         e11 = same (str join (parts "\"{{{{a}}}} \\{{b\\}} q\\\"x\"") "|") "{{a}} {{b}} q\"x" "doubled braces, escaped braces and quotes are read once"

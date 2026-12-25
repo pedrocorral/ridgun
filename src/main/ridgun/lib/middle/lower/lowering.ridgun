@@ -183,35 +183,38 @@ fn :: idem wrapper WordsHeld TFn => MFn
         found = Switch (Var (OfStep n 0)) [MCase (OnBool True) (TailCall (Entry (own number IdemTake)) [])] (Some (Let (OfStep n 2) result (Call (Declared (IdemCode s)) args) (TailCall (Entry (own number IdemPut)) [Var (OfStep n 2)])))
         MFn (OfSym s) (params map (p => (p, local held ws f p))) result (Let key Counted (Closure (IdemCode s) []) (Let (OfStep n 0) WordBool (Call (Entry (own number IdemGet)) (args :: [Var key])) found)) False []
 
+-- How a place is held, as far as the place says it: a local by its type, a part made by what it is made of. The value of a
+-- node, of a step or of a part of one is told by its `Let`; the place alone does not say its type (`AnyValue`).
 fn :: local held WordsHeld TFn MPlace => MType
       local held ws f (InLocal l) =  held as ws (local type of f l)
-      local held _ _ (OfNode _) =  Counted
-      local held _ _ (OfPart _ _ _) =  Counted
-      local held _ _ (OfJoin _ _) =  Counted
+      local held _ _ (OfNode _) =  AnyValue
+      local held _ _ (OfPart _ _ _) =  AnyValue
+      local held _ _ (OfJoin _ _) =  AnyValue
       local held _ _ (OfValues _) =  Counted
-      local held _ _ (OfStep _ _) =  Counted
-      local held _ _ (OfConversion _ _) =  Counted
+      local held _ _ (OfStep _ _) =  AnyValue
+      local held _ _ (OfConversion _ _) =  AnyValue
       local held ws f (Inlined _ q) =  local held ws f q
       local held _ _ Unread =  WordUnit
-      local held _ _ EndValue =  Counted
+      local held _ _ EndValue =  AnyValue
       local held ws f (MadeOf w q) =  w ->
         | BlockOf => BlockWord
         | Unpacked => local held ws f q
         | Reread => local held ws f q
         | LanesIn => group held ws (taken type f q)
         | LoopsOf => Counted
-        | GivenAs => Counted
-        | EarlyRead => Counted
+        | GivenAs => AnyValue
+        | EarlyRead => AnyValue
       local held _ _ (MadeAt w _ k) =  w ->
         | ShapeOf => WordInt
         | CountOf => WordInt
         | RegionPart and k > 0 => WordInt
-        | otherwise => Counted
-      local held _ _ (UpdatedAt _) =  Counted
-      local held _ _ (WayPlace _ _) =  Counted
-      local held _ _ Returned =  Counted
+        | RowTaken and k > 0 => WordInt
+        | otherwise => AnyValue
+      local held _ _ (UpdatedAt _) =  AnyValue
+      local held _ _ (WayPlace _ _) =  AnyValue
+      local held _ _ Returned =  AnyValue
       local held _ _ (Crossed k _ _) =  kind held k
-      local held _ _ (HeldIn _ _ _) =  Counted
+      local held _ _ (HeldIn _ _ _) =  AnyValue
 
 -- A line of a group gives its value to the list of the results of the group, whose lines have types
 -- of their own: every line gives a value.
@@ -534,14 +537,14 @@ fn :: sym back LEnv Sym => Crossing
 
 fn :: returned lanes Crossing MAtom => MBody
       returned lanes back a =  back ->
-        | AsLanes el n => Let (MadeAt BackLanes Returned 0) (Lanes el n) (OnLanes LanesRead [a, Num 0, Num 1]) (Ret (Var (MadeAt BackLanes Returned 0)))
+        | AsLanes el n => Let (MadeAt BackLanes Returned 0) (Lanes el n) (OnLanes LanesRead [a, Num 0, Num 0, Num 1]) (Ret (Var (MadeAt BackLanes Returned 0)))
         | AsJoined el ns => tuple lanes read el (list len ns) a 0 ns (lanes joined Returned el ns (Ret (Var (all parts place Returned ns))))
         | AsHeld => Ret a
 
 -- Part j and those after it of the tuple a of k parts, each read as its lanes.
 fn :: tuple lanes read MElem Int MAtom Int [Int] MBody => MBody
       tuple lanes read _ _ _ _ [] body =  body
-      tuple lanes read el k a j (n:rest) body =  Let (MadeAt BackPart Returned j) Counted (PartOf (InTuple k) j CannotChange a) (Let (MadeAt BackLanes Returned j) (Lanes el n) (OnLanes LanesRead [Var (MadeAt BackPart Returned j), Num 0, Num 1]) (tuple lanes read el k a (j + 1) rest body))
+      tuple lanes read el k a j (n:rest) body =  Let (MadeAt BackPart Returned j) Counted (PartOf (InTuple k) j CannotChange a) (Let (MadeAt BackLanes Returned j) (Lanes el n) (OnLanes LanesRead [Var (MadeAt BackPart Returned j), Num 0, Num 0, Num 1]) (tuple lanes read el k a (j + 1) rest body))
 
 -- The lanes of the parts at place q joined into one group, those of each part after those before.
 fn :: lanes joined MPlace MElem [Int] MBody => MBody
@@ -597,7 +600,7 @@ fn :: handed before WordsHeld MPlace Sig [MAtom] ([MAtom] => MBody) => MBody
 
 fn :: handed let WordsHeld MPlace (Int, (Type, MAtom)) => [(MPlace, MType, MRhs)]
       handed let ws q (j, (t, x)) =  (taken as ws t) ->
-        | AsLanes el n => [(MadeAt Handed q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 1])]
+        | AsLanes el n => [(MadeAt Handed q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 0, Num 1])]
         | otherwise => []
 
 fn :: handed atom WordsHeld MPlace (Int, (Type, MAtom)) => MAtom
@@ -965,7 +968,7 @@ fn :: crossed TExpr [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
 fn :: copied in Int Sent [(Int, (TExpr, MAtom))] [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
       copied in _ _ [] done env rest =  rest (list reverse done) env
       copied in n sent ((j, (x, a)):more) done env rest =  (crossing way env (tx_ty x)) ->
-        | w and w > 0 and sent at sent j => Let (OfStep n (j + 1)) Counted (Call (Entry (own number ValueCopied)) [a, Num w]) (copied in n sent more ([Var (OfStep n (j + 1))] :: done) env rest)
+        | w and w > 0 and sent at sent j => Let (OfStep n (j + 1)) AnyValue (Call (Entry (own number ValueCopied)) [a, Num w]) (copied in n sent more ([Var (OfStep n (j + 1))] :: done) env rest)
         | otherwise => copied in n sent more ([a] :: done) env rest
 
 -- What the copy of a value that crosses copies, by its type (ADR-0041 point 3): its tensors, when it may
@@ -1298,7 +1301,7 @@ fn :: own value LEnv Sym [TExpr] TExpr NodeMade => NodeMade
       own value env s args e nm =  (reads reply place env s args, crossing way env (tx_ty e)) ->
         | (True, w) and w > 0 =>
           read = OfStep (tx_id e) ((list len args) + 3)
-          NodeMade ((nm_before nm) :: [(read, Counted, nm_rhs nm)]) (Call (Entry (own number ValueCopied)) [Var read, Num w])
+          NodeMade ((nm_before nm) :: [(read, AnyValue, nm_rhs nm)]) (Call (Entry (own number ValueCopied)) [Var read, Num w])
         | otherwise => nm
 
 fn :: reads reply place LEnv Sym [TExpr] => Bool
@@ -1351,7 +1354,7 @@ fn :: lanes delivered Goes TExpr Int LaneRow [TExpr] [MAtom] LEnv => MBody
 
 -- Group j read as its lanes, at step j + 1 of node n: row 0 of a tensor of one row.
 fn :: group read LEnv Int (Int, (TExpr, MAtom)) => MPlace MType MRhs
-      group read env n (j, (a, x)) =  (OfStep n (j + 1), group lanes env (tx_ty a), OnLanes LanesRead [x, Num 0, Num 1])
+      group read env n (j, (a, x)) =  (OfStep n (j + 1), group lanes env (tx_ty a), OnLanes LanesRead [x, Num 0, Num 0, Num 1])
 
 -- Whether operand j of the m a row on lanes takes is a group: each of a pick but its list of
 -- positions, the one of a conversion, none of a group written with its numbers, those an
@@ -1439,8 +1442,8 @@ fn :: table row stored TExpr MType Dim MAtom MAtom MAtom => NodeMade
       table row stored e lt d t r g =
         q = OfStep (tx_id e) 0
         (d) ->
-          | DimSize nrows => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 1])] (OnLanes LanesWritten [t, r, Num nrows, Var q])
-          | otherwise => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 1]), (MadeAt ShapeOf q 0, WordInt, Shape (AxisSize (OfAxis 0)) t)] (OnLanes LanesWritten [t, r, Var (MadeAt ShapeOf q 0), Var q])
+          | DimSize nrows => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 0, Num 1])] (OnLanes LanesWritten [t, Num 0, r, Num nrows, Var q])
+          | otherwise => NodeMade [(q, lt, OnLanes LanesRead [g, Num 0, Num 0, Num 1]), (MadeAt ShapeOf q 0, WordInt, Shape (AxisSize (OfAxis 0)) t)] (OnLanes LanesWritten [t, Num 0, r, Var (MadeAt ShapeOf q 0), Var q])
 
 fn :: one index then kept [TAxis] => Bool
       one index then kept axes =  axes ->
@@ -1452,8 +1455,8 @@ fn :: table row read TExpr MType MElem Dim MAtom MAtom => NodeMade
       table row read e lt el d t r =
         q = OfStep (tx_id e) 0
         (d) ->
-          | DimSize nrows => NodeMade [(q, lt, OnLanes LanesRead [t, r, Num nrows])] (TensorMade el MadeLanes [Var q])
-          | otherwise => NodeMade [(MadeAt ShapeOf q 0, WordInt, Shape (AxisSize (OfAxis 0)) t), (q, lt, OnLanes LanesRead [t, r, Var (MadeAt ShapeOf q 0)])] (TensorMade el MadeLanes [Var q])
+          | DimSize nrows => NodeMade [(q, lt, OnLanes LanesRead [t, Num 0, r, Num nrows])] (TensorMade el MadeLanes [Var q])
+          | otherwise => NodeMade [(MadeAt ShapeOf q 0, WordInt, Shape (AxisSize (OfAxis 0)) t), (q, lt, OnLanes LanesRead [t, Num 0, r, Var (MadeAt ShapeOf q 0)])] (TensorMade el MadeLanes [Var q])
 
 -- The count of the elements of tensor x of type t: the product of its sizes when its type writes
 -- them all, else read once into place k.
@@ -2419,30 +2422,35 @@ fn :: firsts taken Mapping [MAtom] => Maybe ([MAtom], [MAtom])
 -- A map of a tensor is a call of a walk of the library over a region of the tensor, made here and
 -- nowhere else (`region laid`), with the function of the map and the driver of the walk: place
 -- after place, or the places as parallel pieces (16 R15). A new tensor of the results is made of the
--- axes the region goes along (`MadeAlong`), and a region of every axis of it is given to the walk;
--- a function that gives a tensor has its results stacked after those axes; a map that writes where
+-- axes the region goes along and then the sizes the type of a result writes (`MadeAlong`), and a region of every axis of
+-- it is given to the walk, which writes each result at its place. The results of a function that gives a tensor whose
+-- sizes its type does not write are known one by one, and are stacked when all are there; a map that writes where
 -- its values lie, or gives its function each value, gives the tensor; a fold, in order, gives its
 -- value. A function that takes a tensor is given at each place the tensor of the axes the region
 -- does not go along (`of parts`). The statements of node n: the region at step 1, the driver at 2,
--- the new tensor at 3 and its region at 4, the count and the check of axis j at 10 + 2j and 11 + 2j.
+-- the new tensor at 3 and its region at 4, the count and the check of axis j places of their own (`AxisCount`, `AxisWithin`).
 fn :: tensor mapped LEnv TExpr Mapping TExpr TExpr [MAxis] MAtom MAtom [MAtom] => NodeMade
       tensor mapped env e mp f x axes g t firsts =
         n = tx_id e
         el = element of type env (tx_ty x)
         ds = dims of type (tx_ty x)
-        laid = region laid n t (with places (axes widened (list len ds) axes))
         whole = list len ds > 0
+        laid = region rowed (OfStep n 1) el ds t whole (region laid n t (with places (axes widened ds axes)))
         r = Var (OfStep n 1)
         made = (rl_lets laid) :: [(OfStep n 1, RegionOf el, RegionMade el (rl_ways laid) whole t (rl_parts laid))]
         parts = takes parts (mapping_gives mp) (tx_ty f)
         tys = (region type env (tx_ty x)) :: [tx_ty f]
-        (mapping_gives mp, result axes (tx_ty f)) ->
+        (mapping_gives mp, result sizes (tx_ty f)) ->
           | (FoldedFrom _, _) => NodeMade made (library rhs env (walk use IntoFold parts) tys ([r, g] :: firsts))
           | (WhereRead, _) => driven env n made tys (written use (tx_ty f)) parts [r, g] (mapping_par mp)
-          | (IntoNew, 0) =>
+          | (IntoNew, Some ns) and (whole or ns == []) =>
             rel = element of type env (tx_ty e)
-            fresh = [(OfStep n 3, TensorOf rel, TensorMade rel MadeAlong [r]), (OfStep n 4, RegionOf rel, RegionMade rel (gone ways laid whole) whole (Var (OfStep n 3)) (gone parts laid whole))]
-            driven env n (made :: fresh) tys IntoTensor parts [r, g, Var (OfStep n 4)] (mapping_par mp)
+            gone = RegionLaid (gone ways laid whole) (gone parts laid whole) []
+            to = (ns) ->
+              | (z:[]) => rows or part (OfStep n 4) rel ds (Var (OfStep n 3)) gone z
+              | otherwise => RegionLaid ((rl_ways gone) :: (ns map (z => GivenPart))) ((rl_parts gone) :: (flat (ns map (z => [Num 0, Num z])))) []
+            fresh = [(OfStep n 3, TensorOf rel, TensorMade rel (MadeAlong ns) [r])] :: (rl_lets to) :: [(OfStep n 4, RegionOf rel, RegionMade rel (rl_ways to) whole (Var (OfStep n 3)) (rl_parts to))]
+            driven env n (made :: fresh) tys (new use ns) parts [r, g, Var (OfStep n 4)] (mapping_par mp)
           | (IntoNew, _) => driven env n made tys IntoStacked parts [r, g] (mapping_par mp)
 
 -- The call of a walk with its driver, a function value at step 2 of node n: the walk of the places
@@ -2461,6 +2469,11 @@ fn :: region type LEnv Type => [Type]
       region type env t =  (words_region (le_words env), t) ->
         | (Some s, TTensor _ el _) => [TCon s [el]]
         | otherwise => []
+
+-- The walk that writes in a new tensor: the element a function gives, or the tensor it gives, at its place.
+fn :: new use [Int] => WalkUse
+      new use [] =  IntoTensor
+      new use _ =  IntoAxes
 
 -- A map that writes where its values lie: the results, or, when its function gives unit, the value
 -- it was given (which the function changes where it lies).
@@ -2482,16 +2495,15 @@ fn :: takes parts MapResult Type => Bool
 -- The axes of a region of a tensor of rank n: with none written, each axis gone along whole; else
 -- those written, then each axis after them given whole, as the runtime reads a tensor at fewer axes
 -- than it has.
-fn :: axes widened Int [MAxis] => [MAxis]
-      axes widened n axes =
-        | list len axes == 0 => (int range 0 n []) map (j => KeptAxis True Nothing Nothing)
-        | list len axes >= n => axes
-        | otherwise => axes :: ((int range (list len axes) n []) map (j => KeptAxis False Nothing Nothing))
+fn :: axes widened [Dim] [MAxis] => [MAxis]
+      axes widened ds axes =
+        | list len axes == 0 => ds map (d => KeptAxis True Nothing Nothing)
+        | otherwise => axes :: ((list drop ds (list len axes)) map (d => KeptAxis False Nothing (declared size d)))
 
 -- The region of tensor t a map of node n goes over (16 R16): for each axis written, fixed at its
 -- index, or gone along or given whole from its first place for its count, the count of a range
--- its end less its first (step 10 + 2j), of a whole axis its size; each index and range checked
--- inside the size of its axis where the region is made (step 11 + 2j, one stop: `RangeWithin`).
+-- its end less its first (`AxisCount`), of a whole axis its size; each index and range checked
+-- inside the size of its axis where the region is made (`AxisWithin`, one stop: `RangeWithin`).
 type RegionLaid = rl_ways: [AxisWay], rl_parts: [MAtom], rl_lets: [(MPlace, MType, MRhs)]
 
 fn :: region laid Int MAtom [(Int, MAxis)] => RegionLaid
@@ -2499,24 +2511,115 @@ fn :: region laid Int MAtom [(Int, MAxis)] => RegionLaid
 
 fn :: axis laid Int MAtom RegionLaid (Int, MAxis) => RegionLaid
       axis laid n t rl (j, a) =
-        c = OfStep n (10 + 2 * j)
-        k = OfStep n (11 + 2 * j)
+        c = MadeAt AxisCount (OfNode n) j
+        k = MadeAt AxisWithin (OfNode n) j
         a ->
           | AtIndex i _ => RegionLaid ((rl_ways rl) :: [FixedOne]) ((rl_parts rl) :: [i]) ((rl_lets rl) :: [(k, WordUnit, Shape (RangeWithin j i (Num 1)) t)])
           | KeptAxis g (Some (lo, hi)) _ => RegionLaid ((rl_ways rl) :: [way of range g]) ((rl_parts rl) :: [lo, Var c]) ((rl_lets rl) :: [(c, WordInt, carried row SSub [hi, lo]), (k, WordUnit, Shape (RangeWithin j lo (Var c)) t)])
           | KeptAxis g Nothing (Some d) => RegionLaid ((rl_ways rl) :: [way of axis g]) ((rl_parts rl) :: [Num 0, Num d]) (rl_lets rl)
           | KeptAxis g Nothing Nothing => RegionLaid ((rl_ways rl) :: [way of axis g]) ((rl_parts rl) :: [Num 0, Var c]) ((rl_lets rl) :: [(c, WordInt, Shape (AxisSize (OfAxis j)) t)])
 
--- The way of an axis kept whole, gone along (True) or given; of a range of one, a part gone along.
+-- The way of an axis kept whole, gone along (True) or given; of a range of one, a part.
 fn :: way of axis Bool => AxisWay
       way of axis g =
         | g => GoneWhole
-        | otherwise => GivenWhole
+        | otherwise => GivenPart
 
 fn :: way of range Bool => AxisWay
       way of range g =
         | g => GonePart
-        | otherwise => GivenWhole
+        | otherwise => GivenPart
+
+-- A region of tensor t, made at place q, whose last axis is given whole, of a size its type writes: with where its rows lie, when
+-- they are groups (`rows or part`); any other as it is.
+fn :: region rowed MPlace MElem [Dim] MAtom Bool RegionLaid => RegionLaid
+      region rowed q el ds t whole rl =  (list reverse (rl_ways rl), list reverse (rl_parts rl), whole) ->
+        | ((GivenPart:ws), ((Num z):(Num 0):xs), True) and (dim at ds (list len ws)) == DimSize z => rows or part q el ds t (RegionLaid (list reverse ws) (list reverse xs) (rl_lets rl)) z
+        | otherwise => rl
+
+-- The region of tensor t made of the axes laid and then one of z elements given whole: its rows, when z whole numbers are a
+-- group (FR-COMP-034 point 10) and the function is given that axis alone; else that axis as any other.
+fn :: rows or part MPlace MElem [Dim] MAtom RegionLaid Int => RegionLaid
+      rows or part q el ds t rl z =  el ->
+        | ElemWord _ _ and z >= 1 and z <= group most and not (list contains (rl_ways rl) GivenPart) and (list any (rl_ways rl) (w => gone way w)) => rows laid q ds t rl z
+        | otherwise => RegionLaid ((rl_ways rl) :: [GivenPart]) ((rl_parts rl) :: [Num 0, Num z]) (rl_lets rl)
+
+-- Where the rows of a region lie, axis by axis from the last one gone along or fixed: the first row; how many rows the region goes
+-- along of the axes read so far and how many the tensor has of them; the jumps, the last axis first; and the statements that
+-- work them out, before the walk. An axis whose places do not follow one another in the tensor (a part of it, or one index), with
+-- another gone along before it, makes a jump: each time the region has gone along what it has of this axis, it passes the rows it has not.
+type RowsLaid = rw_first: MAtom, rw_along: MAtom, rw_all: MAtom, rw_jumps: [MAtom], rw_lets: [(MPlace, MType, MRhs)]
+
+-- The region of the axes laid and then one of z elements given whole, with where its rows lie.
+fn :: rows laid MPlace [Dim] MAtom RegionLaid Int => RegionLaid
+      rows laid q ds t rl z =
+        axes = list reverse (with places (axes of region (rl_ways rl) (rl_parts rl)))
+        rw = axes fold (acc jwx => axis of rows q ds t axes acc jwx) (RowsLaid (Num 0) (Num 1) (Num 1) [] [])
+        RegionLaid ((rl_ways rl) :: [GivenRows z ((list len (rw_jumps rw)) / 2)]) ((rl_parts rl) :: [rw_first rw, rw_along rw] :: (rw_jumps rw)) ((rl_lets rl) :: (rw_lets rw))
+
+-- Each axis of a region with its own parts.
+fn :: axes of region [AxisWay] [MAtom] => [(AxisWay, [MAtom])]
+      axes of region [] _ =  []
+      axes of region (w:rest) xs =  [(w, list take xs (parts of way w))] :: (axes of region rest (list drop xs (parts of way w)))
+
+-- What axis j adds to where the rows lie: one gone along whole makes the rows so far that many times as many; a part of one, or
+-- one index, `part of rows`.
+fn :: axis of rows MPlace [Dim] MAtom [(Int, (AxisWay, [MAtom]))] RowsLaid (Int, (AxisWay, [MAtom])) => RowsLaid
+      axis of rows q ds t axes rw (j, wx) =  wx ->
+        | (FixedOne, (i:[])) => part of rows q ds t axes rw j i (Num 1)
+        | (GonePart, (lo:c:[])) => part of rows q ds t axes rw j lo c
+        | (GoneWhole, (_:c:[])) =>
+          rs, along = number made q SMul rw c (rw_along rw)
+          ra, all = number made q SMul rs c (rw_all rs)
+          ra with rw_along = along, rw_all = all
+        | otherwise => rw
+
+-- Axis j, of which the region has c places from lo: the first row is `lo` of its steps further, and the jump, when an axis
+-- before it is gone along, is at every c steps of it, past the steps the region has not.
+fn :: part of rows MPlace [Dim] MAtom [(Int, (AxisWay, [MAtom]))] RowsLaid Int MAtom MAtom => RowsLaid
+      part of rows q ds t axes rw j lo c =
+        rl, past = number made q SMul rw lo (rw_all rw)
+        rf, start = number made q SAdd rl past (rw_first rl)
+        rs, size = size of axis q ds t rf j
+        rn, along = number made q SMul rs c (rw_along rs)
+        ra, all = number made q SMul rn size (rw_all rn)
+        placed = ra with rw_first = start, rw_along = along, rw_all = all
+        | list any axes (kw => (first of pair kw) < j and gone way (first of pair (second of pair kw))) =>
+          rd, left = number made q SSub placed size c
+          rj, rows = number made q SMul rd left (rw_all rw)
+          rj with rw_jumps = [along, rows] :: (rw_jumps rj)
+        | otherwise => placed
+
+-- The size of axis j of tensor t: the one its type writes, else read of it.
+fn :: size of axis MPlace [Dim] MAtom RowsLaid Int => RowsLaid MAtom
+      size of axis q ds t rw j =  (declared size (dim at ds j)) ->
+        | Some d => (rw, Num d)
+        | Nothing => number let q rw (Shape (AxisSize (OfAxis j)) t)
+
+-- The number an operation gives of two atoms, with its statement when the build does not know it: the other of a sum with 0
+-- or of a product with 1; 0 of a product with 0; of two numbers small enough that the result is a word, that result.
+fn :: number made MPlace ScalarOp RowsLaid MAtom MAtom => RowsLaid MAtom
+      number made q o rw a b =  (o, a, b) ->
+        | (SAdd, Num 0, _) => (rw, b)
+        | (SAdd, _, Num 0) => (rw, a)
+        | (SMul, Num 1, _) => (rw, b)
+        | (SMul, _, Num 1) => (rw, a)
+        | (SMul, Num 0, _) => (rw, Num 0)
+        | (SMul, _, Num 0) => (rw, Num 0)
+        | (SAdd, Num x, Num y) and small number x and small number y => (rw, Num (x + y))
+        | (SSub, Num x, Num y) and small number x and small number y => (rw, Num (x - y))
+        | (SMul, Num x, Num y) and small number x and small number y => (rw, Num (x * y))
+        | otherwise => number let q rw (carried row o [a, b])
+
+-- Whether the sum and the product of a number and another such are words.
+fn :: small number Int => Bool
+      small number x =  x > (-1000000000) and x < 1000000000
+
+-- A right side bound to the next number of the region made at q.
+fn :: number let MPlace RowsLaid MRhs => RowsLaid MAtom
+      number let q rw r =
+        at = MadeAt RowTaken q ((list len (rw_lets rw)) + 1)
+        (rw with rw_lets = (rw_lets rw) :: [(at, WordInt, r)], Var at)
 
 -- The ways and the parts of the region of every axis of a new tensor made of the axes a region goes
 -- along: each gone along whole (the new tensor has its counts), when the region is of every axis of
@@ -2532,27 +2635,19 @@ fn :: gone parts RegionLaid Bool => [MAtom]
         | whole => (gone counts (rl_ways rl) (rl_parts rl)) fold (acc c => acc :: [Num 0, c]) []
         | otherwise => []
 
--- A row the lowering writes itself, carried out by scalar operation o on words, with how it takes
--- each operand, as its row says (16 R3).
-fn :: carried row ScalarOp [MAtom] => MRhs
-      carried row o atoms =  (row carrying o) ->
-        | Some k => (registry row k) ->
-          | Some b => Prim (RowOp k ((template takes (bi_template b)) map (t => call take t))) atoms
-          | Nothing => Unlowered "the registry has no row of its own number"
-        | Nothing => Unlowered "the registry has no row of two operands for an operation on words"
-
--- The number of axes of what the function of a map gives: those of a tensor, else none.
-fn :: result axes Type => Int
-      result axes f =  f ->
-        | TFun _ (TTensor _ _ sh) => list len (shape dims sh)
-        | TFun _ _ => 0
-        | TCon _ _ => 0
-        | TTuple _ => 0
-        | TTensor _ _ _ => 0
-        | TVar _ => 0
-        | TLeftOut => 0
-        | TMeta _ => 0
-        | TError => 0
+-- The sizes of what the function of a map gives, when its type says them all: those of a tensor; a value that is
+-- no tensor has none.
+fn :: result sizes Type => Maybe [Int]
+      result sizes f =  f ->
+        | TFun _ (TTensor c e sh) => written sizes (TTensor c e sh)
+        | TFun _ _ => Some []
+        | TCon _ _ => Some []
+        | TTuple _ => Some []
+        | TTensor _ _ _ => Some []
+        | TVar _ => Some []
+        | TLeftOut => Some []
+        | TMeta _ => Some []
+        | TError => Some []
 
 -- The operands of a call lowered: a map of a tensor read takes its function, the tensor and the
 -- parts of its axes where the read was.
@@ -2911,8 +3006,8 @@ fn :: call rhs LEnv Span [Type] Type Sym [Inst] [MAtom] => MRhs
             | otherwise => Unlowered "a field is called with no record"
           | (_, BodyRow k) and row makes tensor k => TensorMade (element of type env res) MadeOfList atoms
           | (_, BodyRow k) and row copies k => copied rhs env res atoms
-          | (_, BodyRow k) => row carried env at ts k (decl_written d) atoms
-          | (_, BodyMap k _) => row carried env at ts k (decl_written d) atoms
+          | (_, BodyRow k) => row carried env at ts k atoms
+          | (_, BodyMap k _) => row carried env at ts k atoms
           | (_, BodySource) and gives fewer env s (list len atoms) => Closure (name for types env (valued name env s) is) atoms
           | (_, BodySource) => Call (Declared (name for types env (OfSym s) is)) atoms
         | Nothing => Call (Declared (name for types env (OfSym s) is)) atoms
@@ -2928,22 +3023,16 @@ fn :: copied rhs LEnv Type [MAtom] => MRhs
 
 -- Row k: the call of the runtime library that carries it and fits the operands (a map of a list on
 -- threads, 16 R15), else the row as an operation.
-fn :: row carried LEnv Span [Type] Int Written [MAtom] => MRhs
-      row carried env at ts k w atoms =  (library chosen (le_rows env) ts (list len atoms) (row library calls k)) ->
+fn :: row carried LEnv Span [Type] Int [MAtom] => MRhs
+      row carried env at ts k atoms =  (library chosen (le_rows env) ts (list len atoms) (row library calls k)) ->
         | Some c => library rhs env c ts (atoms :: (place told env at c))
-        | Nothing => row rhs k w atoms
+        | Nothing => row called k atoms
 
 -- The place of a call, as the last operand of a function of the library that is told it.
 fn :: place told LEnv Span LibraryCall => [MAtom]
       place told env at c =
         | lc_told c => [Text (place said (told_sources (le_told env)) at)]
         | otherwise => []
-
--- Row k as an operation, with how it takes each operand, as its row says (16 R3).
-fn :: row rhs Int Written [MAtom] => MRhs
-      row rhs k w atoms =  (written builtin w) ->
-        | Some b => Prim (RowOp k ((template takes (bi_template b)) map (t => call take t))) atoms
-        | Nothing => Unlowered "a row of the registry is declared with no row"
 
 -- The type of the first operand of a call: the record whose field a field's name reads.
 -- A name whose value is a function of the program: a function of the source. A field, a

@@ -26,6 +26,7 @@ import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
+import front.meaning.results
 
 -- A row of a function: its number, its declaration, the items it writes, in the order written (3b
 -- holds them the last written first: the order of the clauses is the order they are tried).
@@ -95,12 +96,12 @@ type DeclaredArm = arm_decl: Int, arm_sig: Span, arm_read: NArm
 -- is not taken and its arms are no part of the function, so that one fault is said once (its clauses are
 -- not said to be never reached) and the declarations after it are judged as written.
 -- `told` says what is known of the file of a place.
-fn :: duplicates said String (Span => [Note]) [DeclaredArm] => Out [DeclaredArm]
+fn :: duplicates said String (Span => [Note]) [DeclaredArm] => Out Saying [DeclaredArm]
       duplicates said _ _ [] =  plain []
       duplicates said name told (a:arms) =
         refused = declarations refused (a:arms) 0 MapEmpty [] []
         out = refused fold (acc r => key map put acc (arm_decl r) True) MapEmpty
-        faults (refused map (r => duplicate fn name told (arm_sig a) (arm_sig r))) ((a:arms) filter (x => not (key map has out (arm_decl x))))
+        says (refused map (r => duplicate fn name told (arm_sig a) (arm_sig r))) ((a:arms) filter (x => not (key map has out (arm_decl x))))
 
 -- The arm each declaration refused is refused by, in their order.
 fn :: declarations refused [DeclaredArm] Int (KeyMap Int Bool) [Callee] [DeclaredArm] => [DeclaredArm]

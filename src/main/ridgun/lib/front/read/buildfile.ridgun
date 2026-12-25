@@ -32,7 +32,7 @@ type RFileValue = FileValue String FileLiteral Int Int | FileCode String Int Int
 fn :: file values String => [RFileValue]
       file values src =
         got = read surface src (File 1) (mark spellings)
-        | list len (diags got) > 0 => (diags got) map (d => FileValueError d)
+        | list len (sayings got) > 0 => (sayings got) map (d => FileValueError d)
         | otherwise => values made ((sfile_items (value got)) fold (acc it => item values acc it) ([], Nothing))
 
 fn :: values made ([RFileValue], Maybe String) => [RFileValue]

@@ -1,0 +1,38 @@
+-- needs-processes
+-- @tests TS-COMP-013
+-- aspect: result, context
+-- case: write file makes a file with the mode 0666 less what the umask takes, whatever the umask is, and leaves the mode of a file that was there
+-- source: FR-COMP-013 point 6
+-- expect-output:
+--   666 644 600
+--   an old one: 640
+
+fn :: main => ()
+      main =  told for (cli args)
+
+fn :: told for [String] => ()
+      told for (_:path:_) =  write file path "x"
+      told for (self:[]) =
+        base = "/tmp/ridgun-mode-{sys getpid}"
+        echo "{made self base "000"} {made self base "022"} {made self base "077"}"
+        write file base "old"
+        sys chmod base 416 -> ()
+        write file base "new"
+        echo "an old one: {mode of base}"
+        remove file base -> ()
+      told for [] =  ()
+
+-- The mode of a file this program makes in a process of its own, under the umask given.
+fn :: made String String String => String
+      made self base mask =
+        sys exec "/bin/sh" ["-c", "umask $2; exec \"$0\" \"$1\"", self, base, mask] [] -> ()
+        m = mode of base
+        remove file base -> ()
+        m
+
+fn :: mode of String => String
+      mode of path =
+        sys exec "/bin/sh" ["-c", "stat --printf=%a \"$0\" > \"$0.mode\"", path] [] -> ()
+        said = read file (path + ".mode")
+        remove file (path + ".mode") -> ()
+        said

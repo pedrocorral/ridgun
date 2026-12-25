@@ -297,7 +297,7 @@ fn :: group kind [(MElem, Int)] => Maybe (MElem, Int)
 -- The tensor a statement reads as the whole lanes of a group, with that group.
 fn :: whole read kind MBody => [(MPlace, (MElem, Int))]
       whole read kind b =  b ->
-        | Let _ (Lanes el n) (OnLanes LanesRead ((Var x):(Num 0):(Num 1):[])) _ => [(x, (el, n))]
+        | Let _ (Lanes el n) (OnLanes LanesRead ((Var x):(Num 0):(Num 0):(Num 1):[])) _ => [(x, (el, n))]
         | otherwise => []
 
 -- `joins` holds the joins the walk is inside whose code goes on to a call of the round.
@@ -325,7 +325,7 @@ fn :: going read MName CarriedGroup (KeyMap Int Bool) MBody => TensorUse
 -- A statement that reads the parameter otherwise than as its whole lanes.
 fn :: tensor read CarriedGroup MRhs => Bool
       tensor read c r =  r ->
-        | OnLanes LanesRead ((Var x):(Num 0):(Num 1):[]) and x == cr_place c => False
+        | OnLanes LanesRead ((Var x):(Num 0):(Num 0):(Num 1):[]) and x == cr_place c => False
         | otherwise => list any (rhs atoms r) (x => x == Var (cr_place c))
 
 fn :: param laned (KeyMap Int CarriedGroup) (Int, (MPlace, MType)) => MPlace MType
@@ -340,7 +340,7 @@ fn :: carried by [CarriedGroup] => KeyMap Int CarriedGroup
 -- The whole reads of q are the lanes it is given as.
 fn :: whole reads laned MPlace MBody => MBody
       whole reads laned q b =  b ->
-        | Let h _ (OnLanes LanesRead ((Var x):(Num 0):(Num 1):[])) rest and x == q => atoms mapped (whole reads laned q rest) (a => lanes named h q a)
+        | Let h _ (OnLanes LanesRead ((Var x):(Num 0):(Num 0):(Num 1):[])) rest and x == q => atoms mapped (whole reads laned q rest) (a => lanes named h q a)
         | otherwise => m map kids b (x => whole reads laned q x)
 
 fn :: lanes named MPlace MPlace MAtom => MAtom
@@ -429,7 +429,7 @@ fn :: group let HandEnv (Int, MAtom) => [HandLet]
 
 fn :: lanes read before CarriedGroup MAtom (Maybe MAtom) => [HandLet]
       lanes read before c a held =  held ->
-        | Nothing => [HandLet (MadeAt Handed Returned (cr_index c)) (Lanes (cr_elem c) (cr_lanes c)) (OnLanes LanesRead [a, Num 0, Num 1])]
+        | Nothing => [HandLet (MadeAt Handed Returned (cr_index c)) (Lanes (cr_elem c) (cr_lanes c)) (OnLanes LanesRead [a, Num 0, Num 0, Num 1])]
         | Some _ => []
 
 fn :: group atom HandEnv (Int, MAtom) => MAtom
@@ -680,6 +680,6 @@ fn :: cost text (Sym => String) RoundCost => String
       cost text named c =  c ->
         | NotLast => "its call of itself is not its last act: make it the last"
         | CallsOther m => "it calls {mname text named m}, which is not opened: a function in a cycle or too large"
-        | Applies q => "it applies {mplace text q}, a function the build does not know: give the function where it is known"
-        | Reserves q => "it makes {mplace text q} in a new block each round"
-        | Asks q => "it asks at run time whether {mplace text q} has one holder"
+        | Applies q => "it applies {mplace text named q}, a function the build does not know: give the function where it is known"
+        | Reserves q => "it makes {mplace text named q} in a new block each round"
+        | Asks q => "it asks at run time whether {mplace text named q} has one holder"

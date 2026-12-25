@@ -83,7 +83,7 @@ fn :: text at String String => Maybe String
         | otherwise => Nothing
 
 -- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
-fn :: stage of String String => Out String
+fn :: stage of String String => Out Diag String
       stage of k src =  (printer of k (stage dumps)) ->
         | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
         | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
@@ -94,8 +94,8 @@ fn :: lines [String] => String
 fn :: case text String => String
       case text name =  read file "tests/cases/{name}.ridgun"
 
-fn :: said of (Out String) => [String]
-      said of o =  (diags o) map (d => diag_text d)
+fn :: said of (Out Diag String) => [String]
+      said of o =  (sayings o) map (d => diag_text d)
 
 -- Stage k of src says nothing.
 fn :: clean String String String => Int

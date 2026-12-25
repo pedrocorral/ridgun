@@ -15,6 +15,7 @@ import common.map
 import asking
 import console
 import folders
+import pathnames
 import project
 
 -- A task: its words, its command, and the file it is of.

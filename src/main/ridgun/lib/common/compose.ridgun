@@ -11,38 +11,37 @@
 --                 `gathered roots kids pick`       what `pick` gives of every node, in walk order
 --                 `hand down roots kids pick`      the same, each node with what its parent hands it
 --   beside        `||` lines, then one function    (the language)
--- `Out T` is a value with the diagnostics found while it was made: `then` hands the value on and
--- keeps the diagnostics of both sides, so no function takes an `Out` apart by hand.
+-- `Out S T` is a value with what was said of it while it was made: `then` hands the value on and keeps
+-- what both sides say, so no function takes an `Out` apart by hand. The stages say `Diag`; the reader of
+-- names says `Saying` (front/meaning/results).
 -- ============================================================
 
 module :: compose
 
-import common.diag
+-- A value and what was said of it while it was made, in the order it was found.
+type Out S T = value: T, sayings: [S]
 
--- A value and the diagnostics found while it was made, in the order they were found.
-type Out T = value: T, diags: [Diag]
-
--- A value made with no diagnostic.
-fn :: plain A => Out A
+-- A value made with nothing to say.
+fn :: plain A => Out S A
       plain v =  Out v []
 
--- A value with the diagnostics found while it was made.
-fn :: faults [Diag] A => Out A
+-- A value with what was said of it while it was made.
+fn :: faults [S] A => Out S A
       faults ds v =  Out v ds
 
--- The value of `x` given to `f`; the diagnostics of `x`, then those of `f`.
-op :: (Out A) then (A => Out B) => Out B
+-- The value of `x` given to `f`; what `x` says, then what `f` does.
+op :: (Out S A) then (A => Out S B) => Out S B
       x       then f            =
         f (value x) -> y
-        Out (value y) ((diags x) :: (diags y))
+        Out (value y) ((sayings x) :: (sayings y))
 
--- A function that cannot fail, on the value; the diagnostics kept.
-op :: (Out A) give (A => B) => Out B
-      x       give f        =  Out (f (value x)) (diags x)
+-- A function that cannot fail, on the value; what was said kept.
+op :: (Out S A) give (A => B) => Out S B
+      x       give f        =  Out (f (value x)) (sayings x)
 
--- A list of results as one result: the values in order, the diagnostics in the order of the list.
-fn :: gather [Out A] => Out [A]
-      gather outs =  Out (outs map (o => value o)) (outs fold (acc o => acc :: (diags o)) [])
+-- A list of results as one result: the values in order, what was said in the order of the list.
+fn :: gather [Out S A] => Out S [A]
+      gather outs =  Out (outs map (o => value o)) (outs fold (acc o => acc :: (sayings o)) [])
 
 -- One function on every item; the items do not depend on each other.
 op :: [A] each (A => B) => [B]

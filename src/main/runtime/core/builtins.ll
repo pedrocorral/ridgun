@@ -5,6 +5,9 @@
 ; builtin a target does not have.
 ; ============================================================
 
+declare void @rg_st(i64, i64)
+declare void @rg_free(i64)
+declare i64 @rg_alloc(i64)
 declare i64 @rg_ld(i64)
 declare void @rg_buf_write(i64, i64)
 declare void @rg_buf_lit(i64, ptr, i64)
@@ -248,28 +251,104 @@ no:
   ret i1 false
 }
 
+; 1 when text s holds text p. No byte of s is read twice: where the bytes stop being those of p, the longest start of p
+; that the bytes read end with goes on from there (its borders, worked out from p alone, one word for each byte of p, on
+; the stack when they are at most 32). So the time is that of the two texts, whatever they repeat.
 define i1 @rg_contains(i64 %s, i64 %p) {
 entry:
+  %few = alloca [32 x i64], align 8
   %sd = call i64 @rg_str_data(i64 %s)
   %sn = call i64 @rg_slen(i64 %s)
   %pd = call i64 @rg_str_data(i64 %p)
   %pn = call i64 @rg_slen(i64 %p)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %last = sub i64 %sn, %pn
-  %more = icmp sle i64 %i, %last
-  br i1 %more, label %test, label %no
-test:
-  %hit = call i1 @rg_at(i64 %sd, i64 %sn, i64 %i, i64 %pd, i64 %pn)
-  br i1 %hit, label %yes, label %next
-next:
+  %none = icmp eq i64 %pn, 0
+  br i1 %none, label %yes, label %sized
+sized:
+  %longer = icmp ugt i64 %pn, %sn
+  br i1 %longer, label %no, label %fits
+fits:
+  %small = icmp ule i64 %pn, 32
+  br i1 %small, label %stack, label %heap
+stack:
+  %fp = ptrtoint ptr %few to i64
+  br label %borders
+heap:
+  %bytes = shl i64 %pn, 3
+  %hp = call i64 @rg_alloc(i64 %bytes)
+  br label %borders
+borders:
+  %b = phi i64 [ %fp, %stack ], [ %hp, %heap ]
+  call void @rg_st(i64 %b, i64 0)
+  br label %bloop
+bloop:
+  %i = phi i64 [ 1, %borders ], [ %i1, %bput ]
+  %k = phi i64 [ 0, %borders ], [ %k2, %bput ]
+  %bmore = icmp ult i64 %i, %pn
+  br i1 %bmore, label %bbody, label %sloop
+bbody:
+  %ia = add i64 %pd, %i
+  %c = call i64 @rg_ldb(i64 %ia)
+  %k2 = call i64 @rg_border_on(i64 %pd, i64 %b, i64 %k, i64 %c)
+  br label %bput
+bput:
+  %io = shl i64 %i, 3
+  %iw = add i64 %b, %io
+  call void @rg_st(i64 %iw, i64 %k2)
   %i1 = add i64 %i, 1
-  br label %loop
+  br label %bloop
+sloop:
+  %j = phi i64 [ 0, %bloop ], [ %j1, %snext ]
+  %m = phi i64 [ 0, %bloop ], [ %m1, %snext ]
+  %smore = icmp ult i64 %j, %sn
+  br i1 %smore, label %sbody, label %ended
+sbody:
+  %ja = add i64 %sd, %j
+  %d = call i64 @rg_ldb(i64 %ja)
+  %m1 = call i64 @rg_border_on(i64 %pd, i64 %b, i64 %m, i64 %d)
+  %whole = icmp eq i64 %m1, %pn
+  br i1 %whole, label %ended, label %snext
+snext:
+  %j1 = add i64 %j, 1
+  br label %sloop
+ended:
+  %r = phi i1 [ false, %sloop ], [ true, %sbody ]
+  br i1 %small, label %out, label %freed
+freed:
+  call void @rg_free(i64 %b)
+  br label %out
+out:
+  ret i1 %r
 yes:
   ret i1 true
 no:
   ret i1 false
+}
+
+; How many bytes of the start of p the bytes read end with once byte c is read, k of them before it (k below the length
+; of p): b holds the border of each start of p.
+define internal i64 @rg_border_on(i64 %pd, i64 %b, i64 %k0, i64 %c) alwaysinline {
+entry:
+  br label %loop
+loop:
+  %k = phi i64 [ %k0, %entry ], [ %back, %less ]
+  %a = add i64 %pd, %k
+  %e = call i64 @rg_ldb(i64 %a)
+  %same = icmp eq i64 %e, %c
+  br i1 %same, label %on, label %off
+on:
+  %k1 = add i64 %k, 1
+  ret i64 %k1
+off:
+  %start = icmp eq i64 %k, 0
+  br i1 %start, label %none, label %less
+less:
+  %kp = sub i64 %k, 1
+  %ko = shl i64 %kp, 3
+  %kw = add i64 %b, %ko
+  %back = call i64 @rg_ld(i64 %kw)
+  br label %loop
+none:
+  ret i64 0
 }
 
 ; The bytes [a, b) of s, with a and b clamped to 0..length.

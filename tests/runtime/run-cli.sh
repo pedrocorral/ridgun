@@ -379,6 +379,11 @@ printf 'fn :: main => ()\n      main =  echo 1\n' > keeps.ridgun
 grep -rhoE "^define preserve_mostcc [^@]*@rg_[A-Za-z0-9_]+" "$repo/src/main/runtime" --include=*.ll | sed 's/.*@//' | sort -u > defined.txt
 other=$(comm -3 said.txt defined.txt | tr -d '\t' | tr '\n' ' ')
 if [ -s said.txt ] && [ -z "$other" ]; then ok "the $(wc -l < said.txt) entries that keep the registers are defined so, and no other"; else bad "the table and the runtime do not agree on which entries keep the registers: $other"; fi
+# result, memory: what the runtime does with the holder of each operand of an entry is what the row of the entry says
+# (` takes J`, ` number J`), read from the bodies of the runtime (takes.py). The code of a program gives or keeps the
+# holder by the row, so an entry that differs leaves a value nobody lets go, or lets go of one still read.
+"$ridgunc" dump --stage entries keeps.ridgun > table.txt 2> /dev/null
+if python3 -I "$repo/tests/runtime/takes.py" table.txt "$repo/src/main/runtime" > takes.txt 2>&1; then ok "the holders the runtime takes are those the table says: $(tail -n 1 takes.txt)"; else bad "the table and the runtime do not agree on who holds an operand: $(head -n 5 takes.txt | tr '\n' ';')"; fi
 # result, neighbours: `ridgunc modules` gives the sources of a folder at any depth, in the order of their paths; a
 # folder whose name starts with a point holds none; a link to a file or to a folder is followed, and one to a folder
 # the walk is inside of is not, or it would not end (FR-TOOL-008 AC-1)

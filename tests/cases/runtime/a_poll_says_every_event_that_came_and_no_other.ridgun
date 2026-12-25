@@ -1,0 +1,28 @@
+-- needs-processes
+-- @tests TS-VM-002
+-- aspect: result, errors, context
+-- case: sys poll gives the set of the events that came: a pipe with nothing in it can be written and not read, and the time passes; with bytes in it it can be read; when who writes has closed it the reader is told, whether it asked for that or not, with the bytes left and without them; who writes is told that nobody reads; a descriptor that is not open is a fault
+-- source: FR-COMP-007 point 2 (sys poll)
+-- expect-output:
+--   empty: 0 4 4
+--   bytes: 1 1 0
+--   closed with bytes left: 17 16
+--   closed: 16 16
+--   nobody reads: 12 8
+--   not open: True True
+
+fn :: main => ()
+      main =
+        r, w = sys pipe
+        echo "empty: {sys poll r 1 0} {sys poll w 4 0} {sys poll w 5 0}"
+        sys write fd w "abc" -> ()
+        echo "bytes: {sys poll r 1 0} {sys poll r 5 0} {sys poll r 16 0}"
+        sys close w -> ()
+        echo "closed with bytes left: {sys poll r 1 (-1)} {sys poll r 16 (-1)}"
+        sys read fd r 10 -> ()
+        echo "closed: {sys poll r 1 (-1)} {sys poll r 16 (-1)}"
+        sys close r -> ()
+        a, b = sys pipe
+        sys close a -> ()
+        echo "nobody reads: {sys poll b 4 (-1)} {sys poll b 16 (-1)}"
+        echo "not open: {(sys poll 900 1 0) < 0} {(sys poll 900 16 50) < 0}"

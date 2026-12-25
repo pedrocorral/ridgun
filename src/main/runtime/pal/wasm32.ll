@@ -102,15 +102,15 @@ define i64 @__rg_pal_read(i64 %fd, i64 %buf, i64 %len) {
 ; of it: `rg_wasm_heap_from`, where the heap starts, after the data of the program, which lies from
 ; `__heap_base`; and `rg_wasm_main_code`, the place in the table of `i64 rg_program_main()` (07; C
 ; convention, no operand). `rg_wasm_run` is the one way in: it makes the heap from there to the end
-; of the memory and writes the names of the constructors (`rg_runtime_init`), runs the program, waits
-; for the work it left, and gives the word `main` gives. The module exports it as `ridgun_main`
+; of the memory and writes the names of the constructors (`rg_runtime_init`), runs the program, ends
+; it (`rg_program_ended`), and gives the word `main` gives. The module exports it as `ridgun_main`
 ; (FR-COMP-026 AC7); `_start`, the entry of a WASI command, runs it and exits with status 0. A module
 ; of the runtime alone (both words 0) has no program: it gives 0 at once.
 @__heap_base = external global i8
 @rg_wasm_heap_from = global i64 0, align 8
 @rg_wasm_main_code = global i64 0, align 8
 declare void @rg_runtime_init(i64)
-declare void @rg_work_settle()
+declare void @rg_program_ended()
 
 define i64 @rg_wasm_run() {
   %from = load volatile i64, ptr @rg_wasm_heap_from, align 8
@@ -126,7 +126,7 @@ define i64 @rg_wasm_run() {
 run:
   %main = inttoptr i64 %code to ptr
   %r = call i64 %main()
-  call void @rg_work_settle()
+  call void @rg_program_ended()
   ret i64 %r
 empty:
   ret i64 0
@@ -210,67 +210,28 @@ define ptr @memset(ptr %d, i32 %v, i32 %n) {
 }
 
 ; ── Errors ───────────────────────────────────────────────────
-; The PAL gives errors as Linux numbers (-errno), on every target. WASI has
-; its own numbers: rg_errno turns a WASI error into -errno.
+; The PAL gives errors as Linux numbers (-errno), on every target. WASI has numbers of its own, 0 to
+; 76: this table holds that of Linux for each, in their order, the last (what the host gave no right
+; to) as an operation not permitted. A number past them is an error of input or output (5).
+@rg_errnos = internal constant [77 x i16] [
+  i16 0, i16 7, i16 13, i16 98, i16 99, i16 97, i16 11, i16 114, i16 9, i16 74, i16 16, i16 125,
+  i16 10, i16 103, i16 111, i16 104, i16 35, i16 89, i16 33, i16 122, i16 17, i16 14, i16 27, i16 113,
+  i16 43, i16 84, i16 115, i16 4, i16 22, i16 5, i16 106, i16 21, i16 40, i16 24, i16 31, i16 90,
+  i16 72, i16 36, i16 100, i16 102, i16 101, i16 23, i16 105, i16 19, i16 2, i16 8, i16 37, i16 67,
+  i16 12, i16 42, i16 92, i16 28, i16 38, i16 107, i16 20, i16 39, i16 131, i16 88, i16 95, i16 25,
+  i16 6, i16 75, i16 130, i16 1, i16 32, i16 71, i16 93, i16 91, i16 34, i16 30, i16 29, i16 3,
+  i16 116, i16 110, i16 26, i16 18, i16 1]
+
 define internal i64 @rg_errno(i32 %e) {
 entry:
-  switch i32 %e, label %other [ i32 0, label %zero
-                                i32 2, label %acces
-                                i32 8, label %badf
-                                i32 10, label %busy
-                                i32 20, label %exist
-                                i32 28, label %inval
-                                i32 29, label %io
-                                i32 31, label %isdir
-                                i32 44, label %noent
-                                i32 48, label %nomem
-                                i32 51, label %nospc
-                                i32 52, label %nosys
-                                i32 54, label %notdir
-                                i32 55, label %notempty
-                                i32 58, label %notsup
-                                i32 63, label %perm
-                                i32 64, label %pipe
-                                i32 6, label %again
-                                i32 37, label %loop ]
-zero:
-  ret i64 0
-acces:
-  ret i64 -13
-badf:
-  ret i64 -9
-busy:
-  ret i64 -16
-exist:
-  ret i64 -17
-inval:
-  ret i64 -22
-io:
-  ret i64 -5
-isdir:
-  ret i64 -21
-noent:
-  ret i64 -2
-nomem:
-  ret i64 -12
-nospc:
-  ret i64 -28
-nosys:
-  ret i64 -38
-notdir:
-  ret i64 -20
-notempty:
-  ret i64 -39
-notsup:
-  ret i64 -95
-perm:
-  ret i64 -1
-pipe:
-  ret i64 -32
-again:
-  ret i64 -11
-loop:
-  ret i64 -40
+  %known = icmp ult i32 %e, 77
+  br i1 %known, label %row, label %other
+row:
+  %p = getelementptr inbounds [77 x i16], ptr @rg_errnos, i32 0, i32 %e
+  %n = load i16, ptr %p, align 2
+  %n64 = zext i16 %n to i64
+  %r = sub i64 0, %n64
+  ret i64 %r
 other:
   ret i64 -5
 }
@@ -327,6 +288,7 @@ done:
 @rg_cnt = internal global [2 x i32] zeroinitializer
 
 declare i64 @rg_alloc(i64)
+declare i64 @rg_path_wrong(i64, i64)
 declare void @rg_free(i64)
 
 define internal i64 @rg_strings(i1 %env, i64 %buf, i64 %cap) {
@@ -412,10 +374,8 @@ init:
   store i32 -1, ptr @rg_pre_dot, align 4
   br label %loop
 loop:
+  ; the host numbers them from 3, none left out: the first number that is none ends them
   %fd = phi i32 [ 3, %init ], [ %fd1, %next ]
-  %more = icmp slt i32 %fd, 64
-  br i1 %more, label %body, label %out
-body:
   %ps = ptrtoint ptr @rg_pstat to i32
   %e = call i32 @wasi_fd_prestat_get(i32 %fd, i32 %ps)
   %bad = icmp ne i32 %e, 0
@@ -478,12 +438,21 @@ no:
   ret i1 false
 }
 
+; Append a slash and the n bytes at p to the resolved path; false when they do not fit.
+define internal i1 @rg_joined(i64 %p, i64 %n) {
+  %s = ptrtoint ptr @rg_slash to i64
+  %a = call i1 @rg_rput(i64 %s, i64 1)
+  %b = call i1 @rg_rput(i64 %p, i64 %n)
+  %r = and i1 %a, %b
+  ret i1 %r
+}
+
 ; The working directory of the host: PWD from the environment, or "/".
 @rg_slash = private constant [1 x i8] c"/"
 @rg_pwd = private constant [4 x i8] c"PWD="
 
-; Append the host's working directory (no trailing slash) to the resolved path.
-define internal void @rg_put_host_cwd() {
+; Append the host's working directory (no trailing slash) to the resolved path; false when it does not fit.
+define internal i1 @rg_put_host_cwd() {
 entry:
   %need = call i64 @__rg_pal_env(i64 0, i64 0)
   %has = icmp sgt i64 %need, 0
@@ -511,14 +480,14 @@ found:
   %vl = call i64 @rg_cstrlen(i64 %v)
   %ok = call i1 @rg_rput(i64 %v, i64 %vl)
   call void @rg_free(i64 %buf)
-  ret void
+  ret i1 %ok
 freeroot:
   call void @rg_free(i64 %buf)
   br label %root
 root:
   %s = ptrtoint ptr @rg_slash to i64
   %ok2 = call i1 @rg_rput(i64 %s, i64 1)
-  ret void
+  ret i1 %ok2
 }
 
 define internal i1 @rg_prefix(ptr %a, ptr %b, i64 %n) {
@@ -559,18 +528,23 @@ done:
   ret i64 %i
 }
 
-; Resolve the path (p, n) into rg_rfd / rg_rpath / rg_rlen; 0 or -errno.
+; Resolve the path (p, n) into rg_rfd / rg_rpath / rg_rlen; 0 or -errno. An empty path names nothing
+; (-2), and one that does not fit with the working directory before it is too long (-36), as on Linux.
 define internal i64 @rg_resolve(i64 %p, i64 %n) {
 entry:
+  %w = call i64 @rg_path_wrong(i64 %p, i64 %n)
+  %wrong = icmp ne i64 %w, 0
+  br i1 %wrong, label %cannot, label %some
+cannot:
+  ret i64 %w
+some:
   call void @rg_find_preopens()
   store i32 0, ptr @rg_rlen, align 4
   %root = load i32, ptr @rg_pre_root, align 4
   %dotfd = load i32, ptr @rg_pre_dot, align 4
   %pp = inttoptr i64 %p to ptr
   %c0 = load i8, ptr %pp, align 1
-  %nz = icmp sgt i64 %n, 0
-  %sl = icmp eq i8 %c0, 47
-  %abs = and i1 %nz, %sl
+  %abs = icmp eq i8 %c0, 47
   %cwdl = load i64, ptr @rg_cwd_len, align 8
   %moved = icmp sgt i64 %cwdl, 0
   br i1 %abs, label %absolute, label %relative
@@ -588,13 +562,14 @@ joincwd:
   %ok1 = call i1 @rg_rput(i64 %cw, i64 %cwdl)
   br label %joinrest
 joinhost:
-  call void @rg_put_host_cwd()
+  %okh = call i1 @rg_put_host_cwd()
   br label %joinrest
 joinrest:
-  %s = ptrtoint ptr @rg_slash to i64
-  %ok2 = call i1 @rg_rput(i64 %s, i64 1)
-  %ok3 = call i1 @rg_rput(i64 %p, i64 %n)
-  br i1 %ok3, label %fromroot, label %toolong
+  %okw = phi i1 [ %ok1, %joincwd ], [ %okh, %joinhost ]
+  br i1 %okw, label %joined, label %toolong
+joined:
+  %okj = call i1 @rg_joined(i64 %p, i64 %n)
+  br i1 %okj, label %fromroot, label %toolong
 absolute:
   %ok4 = call i1 @rg_rput(i64 %p, i64 %n)
   br i1 %ok4, label %fromroot, label %toolong
@@ -894,6 +869,8 @@ ok:
 ; by a NUL byte, in the order the system gives them ("." and ".." left out).
 ; The result is the bytes they need; they are written only when they fit.
 ; -errno when the folder cannot be read.
+; The system reads a folder from its start up to where the last block ended, each time it is asked: each block is
+; twice the one before, so a folder of n names is read as many times as n has digits, not n times.
 define i64 @__rg_pal_list_dir(i64 %p, i64 %n, i64 %buf, i64 %cap) {
 entry:
   %fd = call i64 @__rg_pal_open(i64 %p, i64 %n, i64 65536, i64 0)
@@ -903,14 +880,16 @@ fail:
   ret i64 %fd
 go:
   %fd32 = trunc i64 %fd to i32
-  %tmp = call i64 @rg_alloc(i64 4096)
-  %t32 = trunc i64 %tmp to i32
   %u = ptrtoint ptr @rg_used to i32
   br label %batch
 batch:
-  %cookie = phi i64 [ 0, %go ], [ %cookie2, %bdone ]
-  %need = phi i64 [ 0, %go ], [ %need2, %bdone ]
-  %e = call i32 @wasi_fd_readdir(i32 %fd32, i32 %t32, i32 4096, i64 %cookie, i32 %u)
+  %room = phi i64 [ 4096, %go ], [ %room2, %bdone ]
+  %cookie = phi i64 [ 0, %go ], [ %ck, %bdone ]
+  %need = phi i64 [ 0, %go ], [ %nd, %bdone ]
+  %tmp = call i64 @rg_alloc(i64 %room)
+  %t32 = trunc i64 %tmp to i32
+  %room32 = trunc i64 %room to i32
+  %e = call i32 @wasi_fd_readdir(i32 %fd32, i32 %t32, i32 %room32, i64 %cookie, i32 %u)
   %err = icmp ne i32 %e, 0
   br i1 %err, label %finish, label %parse
 parse:
@@ -960,14 +939,13 @@ advance:
   br label %ent
 bdone_partial:
   ; a full buffer means more entries: read again from the last cookie
-  %full = icmp eq i32 %used, 4096
+  %full = icmp eq i32 %used, %room32
+  call void @rg_free(i64 %tmp)
   br i1 %full, label %bdone, label %finish_ok
 bdone:
-  %cookie2 = phi i64 [ %ck, %bdone_partial ]
-  %need2 = phi i64 [ %nd, %bdone_partial ]
+  %room2 = shl i64 %room, 1
   br label %batch
 finish_ok:
-  call void @rg_free(i64 %tmp)
   %c = call i64 @__rg_pal_close(i64 %fd)
   ret i64 %nd
 finish:
@@ -997,12 +975,19 @@ entry:
 
 ; ── Working directory ────────────────────────────────────────
 ; getcwd (buffer, capacity): the bytes of the working directory, written
-; when they fit.
+; when they fit; -errno when the program went to one that is no longer there.
 define i64 @__rg_pal_getcwd(i64 %buf, i64 %cap) {
 entry:
   %l = load i64, ptr @rg_cwd_len, align 8
   %moved = icmp sgt i64 %l, 0
-  br i1 %moved, label %mine, label %host
+  br i1 %moved, label %went, label %host
+went:
+  %w = ptrtoint ptr @rg_cwd to i64
+  %there = call i64 @rg_folder(i64 %w, i64 %l)
+  switch i64 %there, label %mine [ i64 -2, label %gone
+                                   i64 -20, label %gone ]
+gone:
+  ret i64 %there
 mine:
   %fit = icmp sle i64 %l, %cap
   br i1 %fit, label %copy, label %size
@@ -1014,7 +999,11 @@ size:
   ret i64 %l
 host:
   store i32 0, ptr @rg_rlen, align 4
-  call void @rg_put_host_cwd()
+  %hfits = call i1 @rg_put_host_cwd()
+  br i1 %hfits, label %hsome, label %hlong
+hlong:
+  ret i64 -36
+hsome:
   %hl = load i32, ptr @rg_rlen, align 4
   %hl64 = zext i32 %hl to i64
   %hfit = icmp sle i64 %hl64, %cap
@@ -1027,10 +1016,10 @@ hsize:
   ret i64 %hl64
 }
 
-; chdir (path, length): 0, or -errno when the path is not a folder.
+; Whether the path is a folder, the resolved path left as it was asked: 0, or -errno when it is not.
 @rg_cst = internal global [5 x i64] zeroinitializer
 
-define i64 @__rg_pal_chdir(i64 %p, i64 %n) {
+define internal i64 @rg_folder(i64 %p, i64 %n) {
 entry:
   %out = ptrtoint ptr @rg_cst to i64
   %r = call i64 @__rg_pal_stat(i64 %p, i64 %n, i64 %out)
@@ -1041,9 +1030,18 @@ fail:
 kind:
   %k = load i64, ptr @rg_cst, align 8
   %isdir = icmp eq i64 %k, 2
-  br i1 %isdir, label %set, label %notdir
-notdir:
-  ret i64 -20
+  %e = select i1 %isdir, i64 0, i64 -20
+  ret i64 %e
+}
+
+; chdir (path, length): 0, or -errno when the path is not a folder.
+define i64 @__rg_pal_chdir(i64 %p, i64 %n) {
+entry:
+  %r = call i64 @rg_folder(i64 %p, i64 %n)
+  %bad = icmp ne i64 %r, 0
+  br i1 %bad, label %fail, label %set
+fail:
+  ret i64 %r
 set:
   ; the new directory, as an absolute path: "/" + the resolved path
   %l = load i32, ptr @rg_rlen, align 4
@@ -1058,11 +1056,14 @@ rel:
   %rp = ptrtoint ptr @rg_rpath to i64
   call void @rg_copy(i64 %save, i64 %rp, i64 %l64)
   store i32 0, ptr @rg_rlen, align 4
-  call void @rg_put_host_cwd()
-  %s = ptrtoint ptr @rg_slash to i64
-  %o1 = call i1 @rg_rput(i64 %s, i64 1)
-  %o2 = call i1 @rg_rput(i64 %save, i64 %l64)
+  %o1 = call i1 @rg_put_host_cwd()
+  %o2 = call i1 @rg_joined(i64 %save, i64 %l64)
   call void @rg_free(i64 %save)
+  %fits = and i1 %o1, %o2
+  br i1 %fits, label %keep, label %long
+long:
+  ret i64 -36
+keep:
   %nl = load i32, ptr @rg_rlen, align 4
   %nl64 = zext i32 %nl to i64
   %c = ptrtoint ptr @rg_cwd to i64
@@ -1082,19 +1083,39 @@ abs:
   ret i64 0
 }
 
-; poll (fd, events, ms): waits until fd is ready for reading (events 1) or
-; writing (events 4), or ms milliseconds pass (ms < 0: no limit). Gives the
-; ready event (1 or 4), 0 when the time passed, or -errno. A negative fd
-; only waits.
-@rg_psub = internal global [12 x i64] zeroinitializer
-@rg_pevt = internal global [8 x i64] zeroinitializer
+; poll (fd, events, ms): waits until an event of fd comes or ms milliseconds pass (ms < 0: no limit). The events
+; asked for are 1, it can be read, and 4, it can be written; 8, a fault of the other end, and 16, the other end closed,
+; come asked or not. Gives the set of those that came, 0 when the time passed, or -errno (-9: fd is not open). A
+; negative fd only waits.
+; The system here tells of the other end only beside a read or a write: a wait for neither is refused (-95).
+; A subscription is 48 bytes, the clock, the read and the write at most; its number is the event it asks for, 0 the clock.
+@rg_psub = internal global [18 x i64] zeroinitializer
+@rg_pevt = internal global [12 x i64] zeroinitializer
+
+; The subscription at s to an event of fd, by its number and the word of the system for it.
+define internal void @rg_poll_ask(i64 %s, i64 %event, i64 %word, i64 %fd) {
+  call void @rg_st(i64 %s, i64 %event)
+  %w = add i64 %s, 8
+  call void @rg_st(i64 %w, i64 %word)
+  %f = add i64 %s, 16
+  call void @rg_st(i64 %f, i64 %fd)
+  ret void
+}
 
 define i64 @__rg_pal_poll(i64 %fd, i64 %events, i64 %ms) {
 entry:
   %base = ptrtoint ptr @rg_psub to i64
-  call void @rg_fill(i64 %base, i8 0, i64 96)
+  call void @rg_fill(i64 %base, i8 0, i64 144)
+  %hasfd = icmp sge i64 %fd, 0
+  %asked = and i64 %events, 5
+  %neither = icmp eq i64 %asked, 0
+  %no = and i1 %hasfd, %neither
+  br i1 %no, label %refused, label %time
+refused:
+  ret i64 -95
+time:
   %timed = icmp sge i64 %ms, 0
-  br i1 %timed, label %clock, label %fdsub
+  br i1 %timed, label %clock, label %file
 clock:
   %c1 = add i64 %base, 16
   call void @rg_st(i64 %c1, i64 1)
@@ -1103,26 +1124,33 @@ clock:
   call void @rg_st(i64 %c3, i64 %ns)
   %c4 = add i64 %base, 32
   call void @rg_st(i64 %c4, i64 1000)
-  br label %fdsub
-fdsub:
-  %n0 = phi i64 [ 0, %entry ], [ 1, %clock ]
-  %hasfd = icmp sge i64 %fd, 0
-  br i1 %hasfd, label %addfd, label %call
-addfd:
-  %off = mul i64 %n0, 48
-  %s = add i64 %base, %off
-  call void @rg_st(i64 %s, i64 1)
-  %w = and i64 %events, 4
-  %wr = icmp ne i64 %w, 0
-  %tag = select i1 %wr, i64 2, i64 1
-  %st = add i64 %s, 8
-  call void @rg_st(i64 %st, i64 %tag)
-  %sf = add i64 %s, 16
-  call void @rg_st(i64 %sf, i64 %fd)
+  br label %file
+file:
+  %n0 = phi i64 [ 0, %time ], [ 1, %clock ]
+  br i1 %hasfd, label %reads, label %call
+reads:
+  %rd = and i64 %events, 1
+  %isrd = icmp ne i64 %rd, 0
+  br i1 %isrd, label %read, label %writes
+read:
+  %ro = mul i64 %n0, 48
+  %rs = add i64 %base, %ro
+  call void @rg_poll_ask(i64 %rs, i64 1, i64 1, i64 %fd)
   %n1 = add i64 %n0, 1
+  br label %writes
+writes:
+  %n2 = phi i64 [ %n0, %reads ], [ %n1, %read ]
+  %wr = and i64 %events, 4
+  %iswr = icmp ne i64 %wr, 0
+  br i1 %iswr, label %write, label %call
+write:
+  %wo = mul i64 %n2, 48
+  %ws = add i64 %base, %wo
+  call void @rg_poll_ask(i64 %ws, i64 4, i64 2, i64 %fd)
+  %n3 = add i64 %n2, 1
   br label %call
 call:
-  %n = phi i64 [ %n0, %fdsub ], [ %n1, %addfd ]
+  %n = phi i64 [ %n0, %file ], [ %n2, %writes ], [ %n3, %write ]
   %none = icmp eq i64 %n, 0
   br i1 %none, label %zero, label %wait
 wait:
@@ -1136,6 +1164,8 @@ wait:
 err:
   %x = call i64 @rg_errno(i32 %e)
   ret i64 %x
+zero:
+  ret i64 0
 scan:
   %got32 = load i32, ptr @rg_nevt, align 4
   %got = zext i32 %got32 to i64
@@ -1143,35 +1173,39 @@ scan:
   br label %loop
 loop:
   %k = phi i64 [ 0, %scan ], [ %k1, %next ]
+  %set = phi i64 [ 0, %scan ], [ %set1, %next ]
   %more = icmp ult i64 %k, %got
-  br i1 %more, label %body, label %zero
+  br i1 %more, label %body, label %all
+all:
+  ret i64 %set
 body:
   %eo = mul i64 %k, 32
   %ea = add i64 %eb, %eo
-  %ud = call i64 @rg_ld(i64 %ea)
-  %isfd = icmp eq i64 %ud, 1
+  %event = call i64 @rg_ld(i64 %ea)
+  %isfd = icmp ne i64 %event, 0
   br i1 %isfd, label %ready, label %next
-next:
-  %k1 = add i64 %k, 1
-  br label %loop
 ready:
   %erra = add i64 %ea, 8
   %ew = call i64 @rg_ld(i64 %erra)
   %code = and i64 %ew, 65535
-  %etype = lshr i64 %ew, 16
-  %ty = and i64 %etype, 255
   %failed = icmp ne i64 %code, 0
-  br i1 %failed, label %ferr, label %fok
+  br i1 %failed, label %ferr, label %came
 ferr:
   %c32 = trunc i64 %code to i32
   %y = call i64 @rg_errno(i32 %c32)
   ret i64 %y
-fok:
-  %isw = icmp eq i64 %ty, 2
-  %r = select i1 %isw, i64 4, i64 1
-  ret i64 %r
-zero:
-  ret i64 0
+came:
+  %fa = add i64 %ea, 24
+  %flags = call i64 @rg_ld(i64 %fa)
+  %closed = and i64 %flags, 1
+  %hup = shl i64 %closed, 4
+  %with = or i64 %event, %hup
+  br label %next
+next:
+  %one = phi i64 [ 0, %body ], [ %with, %came ]
+  %set1 = or i64 %set, %one
+  %k1 = add i64 %k, 1
+  br label %loop
 }
 
 ; ── Threads (ADR-0014) ───────────────────────────────────────
@@ -1209,6 +1243,11 @@ define i64 @__rg_pal_page_bytes() alwaysinline {
 
 define i1 @__rg_pal_has_threads() alwaysinline {
   ret i1 false
+}
+
+; No other thread runs, so no word another writes is waited for.
+define void @__rg_pal_spin() alwaysinline {
+  ret void
 }
 
 define void @__rg_pal_yield() {

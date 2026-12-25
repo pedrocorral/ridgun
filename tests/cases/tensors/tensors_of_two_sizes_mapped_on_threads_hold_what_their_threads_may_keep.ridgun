@@ -1,0 +1,86 @@
+-- @tests TS-COMP-020
+-- aspect: memory
+-- case: tensors of 2 000 and of 20 000 numbers mapped on threads, 4 000 rounds and 16 000 more of each: no block is left, and the program holds at most what it held before and, for each processor of the run, what a thread may keep unused: one chunk, 5 MiB
+-- source: FR-COMP-047 points 9, 13 and 15; FR-VM-005 points 2 to 4; FINDINGS E888
+-- needs-threads
+-- expect-output:
+--   2 000 numbers, 4 000 rounds: 32000 none left, ok
+--   2 000 numbers, 16 000 more: 128000 none left, ok
+--   20 000 numbers, 4 000 rounds: 32000 none left, ok
+--   20 000 numbers, 16 000 more: 128000 none left, ok
+--   7 7
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+fn :: spread Tensor[I64] Int Int => Int
+      spread _ 0 acc =  acc
+      spread t n acc =
+        u = t ||map (x => x + 1)
+        spread t (n - 1) (acc + u_(1))
+
+-- The text of a line of the state of the program, from after its name to its end.
+fn :: line of String String => String
+      line of name s =  line at name s 0
+
+fn :: line at String String Int => String
+      line at name s i =
+        | i >= (str len s) => ""
+        | (str slice s i (i + (str len name))) == name => str slice s (i + (str len name)) (end from s i)
+        | otherwise => line at name s ((end from s i) + 1)
+
+fn :: end from String Int => Int
+      end from s i =
+        | i >= (str len s) or (str char at s i) == 10 => i
+        | otherwise => end from s (i + 1)
+
+-- The number written in a line: its digits, one after the other.
+fn :: digits String Int Int => Int
+      digits s i acc =
+        | i >= (str len s) => acc
+        | (str char at s i) >= 48 and (str char at s i) <= 57 => digits s (i + 1) (acc * 10 + (str char at s i) - 48)
+        | otherwise => digits s (i + 1) acc
+
+-- The bits of a number written in base 16: the processors the run may use, one bit each.
+fn :: bits String Int Int => Int
+      bits s i acc =
+        | i >= (str len s) => acc
+        | (str char at s i) >= 48 and (str char at s i) <= 57 => bits s (i + 1) (acc + (ones ((str char at s i) - 48)))
+        | (str char at s i) >= 97 and (str char at s i) <= 102 => bits s (i + 1) (acc + (ones ((str char at s i) - 87)))
+        | otherwise => bits s (i + 1) acc
+
+fn :: ones Int => Int
+      ones 0 =  0
+      ones n =  n % 2 + (ones (n / 2))
+
+fn :: resident kb => Int
+      resident kb =  digits (line of "VmRSS:" (read file "/proc/self/status")) 0 0
+
+-- The rounds, then what they gave, the blocks they left and the memory held.
+fn :: told String Tensor[I64] Int Int => ()
+      told what t n bound =
+        before = cmm live blocks
+        a = spread t n 0
+        left = (cmm live blocks) - before
+        held = resident kb
+        echo "measure: {what}: {held} KB, bound {bound} KB"
+        echo "{what}: {a} {left word left}, {verdict held bound}"
+
+fn :: left word Int => String
+      left word 0 =  "none left"
+      left word n =  "{n} blocks left"
+
+fn :: verdict Int Int => String
+      verdict held bound =
+        | held <= bound => "ok"
+        | otherwise => "{held} KB, the bound {bound} KB"
+
+fn :: main => ()
+      main =
+        small = Tensor[I64 * 2000] with 7
+        large = Tensor[I64 * 20000] with 7
+        bound = (resident kb) + 5120 * (bits (line of "Cpus_allowed:" (read file "/proc/self/status")) 0 0)
+        told "2 000 numbers, 4 000 rounds" small 4000 bound
+        told "2 000 numbers, 16 000 more" small 16000 bound
+        told "20 000 numbers, 4 000 rounds" large 4000 bound
+        told "20 000 numbers, 16 000 more" large 16000 bound
+        echo small_(1) large_(1)

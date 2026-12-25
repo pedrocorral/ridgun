@@ -40,7 +40,7 @@ type TypeLead = TNamed | TList | TParen | TNone
 
 -- The tokens `ts` of the source `src` of file `f`, laid out, lexed with the marks `marks`: the file
 -- as written. The line breaks are no part of S; the comments are kept by their spans.
-fn :: parse file String [String] File [Token] => Out SFile
+fn :: parse file String [String] File [Token] => Out Diag SFile
       parse file src marks f ts =
         code, comments = code and comments ts [] []
         items = file items (first cursor code src marks f)
