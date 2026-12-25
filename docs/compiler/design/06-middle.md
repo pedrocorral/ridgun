@@ -219,6 +219,19 @@ type MLoop = space: [MAtom]                    -- the size of each index
   a turn of several rows; FR-COMP-034 point 6). What the count of a round bounds (a counter that
   stays a word, a place at it) is asked once at the entry, which then runs a copy of the round
   with no such test (16, R19).
+  An operation over each group of a tensor has no loop of its own and no rule of its own in stage
+  5. It is written with the map that goes along the groups and gives each one whole
+  (`m_(, arg) map f`, FR-COMP-010 point 3). That map is a function of the runtime library that
+  calls itself over the places of a region (16, R16); R7 gives its copy for the operation, and in
+  the copy the call of the operation stands in what the round repeats, so R18 holds for it as for
+  the round over the rows of a table a program writes itself (FR-COMP-034 points 5 and 13). The
+  step of such a round is group code on the axis given whole, where R16 says scalar steps: the
+  axis given whole has the size of the group, and the round is one over rows.
+  Not chosen (the design session, 2026-12-25, FINDINGS E836): a rule of stage 5 that reads the
+  last letter of an operand as the one that goes round inside the group when the parameter is a
+  group. A letter would mean one thing or another by the type of a parameter far from it, a
+  second loop over groups would stand beside the round over rows (law 7), and it is a form of the
+  language its owner has not decided.
 - `idem ::` (FR-COMP-035): a wrapper `MFn` made here from the attribute: look up the arguments in
   the table of the function; found → return; else call the body and store.
 Both go down through M and L like any code. There is no second lowering that writes LLVM text.

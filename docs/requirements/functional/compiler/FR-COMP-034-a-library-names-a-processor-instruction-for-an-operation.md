@@ -210,10 +210,17 @@ Each row is the state at the version the heading gives for it. The lines of the 
 ## Deviations of the installed compiler
 Checked on 1.1.68, 2026-12-13, on x86-64. The Statement is the rule; these are the places where
 the compiler does not follow it yet.
-- Point 5: an operation inside an element-wise expression over a tensor of groups
-  (`Tensor[U8 * n * 16]`) is not available: `flip m_ij k` is a type error, and `flip m k` builds
-  and stops when it runs. Only the loop over the rows of a table (point 13) exists (ADR-0017,
-  "As built").
+- Point 5: the form that applies an operation to each group of `Tensor[U8 * n * 16]` is the map
+  of FR-COMP-010 point 3, `m_(, arg) map f`: it goes along the groups and `f` takes one (the
+  requirements session, 2026-12-25; it is the form the owner decided on 2026-12-18 for a function
+  that takes a row; FINDINGS E836). Not checked yet: that it is one loop, with the turns of
+  several groups of point 6, as the loop over the rows of a table is (point 13; ADR-0017, "As
+  built").
+  - An operation called on an operand written with letters (`flip m_ij k`) is a type error. No
+    rule of the language gives that form a meaning, and the owner has decided none: it is not
+    built.
+  - `flip m k`, the whole tensor given where a group is asked, builds and stops when it runs. It
+    must not build (point 9: an operand of another shape).
 - Points 2 and 9, AC-8: an instruction given operands of another shape
   (`cpu aesenc a b` with `Tensor[U32 * 4]`) passes `ridgunc check`. The LLVM way then stops with
   an error of the LLVM tools that names no operation. The pure x86-64 encoder builds it.
