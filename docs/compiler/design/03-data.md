@@ -153,9 +153,13 @@ The shape of N with `ty: Type` on every node and pattern, and these differences:
 ```
 type MFn   = sym: Sym, params: [MVar], result: MType, body: MBody, vars: Table MVarInfo, known: [Known]
 type Known = StaysWord MVar | PlaceInside MVar Int SizeAsked | SumStaysWord MVar MVar
+           | TwoBlocks MPlace MPlace
              -- what a test before the function asked of its parameters that move by one (16, R19):
              -- the parameter is a word in every round; moved by that number, 0 or another, it is a
              -- place inside that size; its sum or difference with that `same` word is a word.
+             -- `TwoBlocks`: the entry of the round asked whether the data of those two tensors are
+             -- two blocks, and they are; a turn that writes one and reads the other rests on it
+             -- (since 1.1.68.184, FINDINGS E910: before, the turn decided it by itself, a wrong value).
              -- Empty but in a bounded round.
 type SizeAsked = SizeOf MVar AxisAsked | SizeIs MAtom
              -- a size that is the same in every round: that of an axis of a tensor or of the items

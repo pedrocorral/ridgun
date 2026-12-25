@@ -264,10 +264,22 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
   It is one walk for what is alive and one for the choice:
   1. `alive` gives, for each slot, the statements between which it holds a value that is read
      later. L is structured, so it is one walk from the end; a `Repeat` is walked until stable
-     (01 A4), and a slot alive at its start or its end is alive in all of it.
+     (01 A4). What it gives is stretches with gaps between them: from the last point its value
+     is needed, on any way, to the point it is set again, a slot holds nothing, and a slot
+     whose whole span lies in that gap may take the register. Registers only: a word of the
+     frame keeps the slot's whole span, from its first statement to its last.
+     Since 1.1.68.184 (the design session, on the executor's rule). Until then a slot took
+     everything from its first to its last statement, and one alive at the start or the end of a
+     `Repeat` was alive in all of it: a round that ends in `s0 = s8` kept a register for `s0`
+     all through, and the two numbers a round starts with held a kept register each (a round of
+     seven sums touched its frame 13 times in the build of 1.1.68.181 where 1.1.68.180 did 3;
+     with the gaps 3 or fewer, the executor's count). Not chosen: the whole span (what was).
   2. Slots take registers in the order in which they begin to be alive. When none of its kind
-     is free, the frame takes the slot, of those alive there, that is read least, each read
-     counted by the number of `Repeat`s it comes round in; equal ones by the number of the slot.
+     is free, the register whose slots are read least in all gives way, if they are read less
+     than the slot that asks, and the frame takes them; each read counted by the number of
+     `Repeat`s it comes round in; equal ones by the lowest number of a slot. (A register holds
+     several slots, one in each gap of another, since rule 1 has gaps: so it is the reads of all
+     of them that are weighed.)
      So what a loop works on stays in registers, and the same input gives the same bytes.
      A statement *comes round* in a `Repeat` when a path from it reaches an `Again` of that
      `Repeat`. In L the way out of a loop stands inside its `Repeat` (the arm of an `If` that
