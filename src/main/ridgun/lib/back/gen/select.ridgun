@@ -76,6 +76,7 @@ fn :: word register put (KeyMap Int ()) Home => KeyMap Int ()
         | InReg ForWord r => key map put acc r ()
         | InReg ForReal _ => acc
         | InFrame _ => acc
+        | SavedIn _ => acc
 
 -- A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run
 -- ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on.

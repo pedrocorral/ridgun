@@ -64,70 +64,65 @@ The home of each slot (07, the home of a slot): the last pass over a function of
 | `saving joined` | 422 | What was made so far with the statement after it. |
 | `stmt saving` | 428 | The statement at the point p, the calls in it with what each saves, and the last point inside it. |
 | `call saving` | 463 | A call between what it saves and what it puts back, each slot with the word that holds it; the slot the call itself sets keeps what it gives. |
-| `housing faults` | 473 | What the homes of a function break: two slots alive at once in one register, a slot alive across a call in a register the call may change and nothing saves, a register the target does not offer for its kind. |
-| `weighing faults` | 483 | That the walk of the spans met as many statements as were weighed: with one more or one less each would count what another does. |
-| `saving faults` | 491 | The slots alive across the call at a point in a register it does not keep, and not saved before it and put back after it. `order` is every statement in the order the walk of the spans counts them, two points each. A move of the function may stand beside those that save, so the moves beside the call are read to the first statement that is none. |
-| `moves beside` | 503 | The moves from the statement i on, going by d, up to the first statement that is no move: the slot each slot set takes its value from, by the move nearest the call. |
-| `comes back` | 510 | Whether slot k takes back after the call what was put before it in the slot it takes it from. |
-| `home checked` | 515 | — |
-| `register faults` | 527 | — |
-| `Rounds` | 535 | The walk from the last statement to the first: what each statement from here on counts, in their order, and the repeats a path from here comes round in, that is whose `Again` it reaches, each by how many are open around it and itself, the deepest first. |
-| `Weighing` | 538 | Where the walk stands: how many repeats are open, the rounds a jump to each label comes to, and whether it stands aside. |
-| `counts told` | 542 | What each statement of a function counts. The way out of a loop stands inside its `Repeat` and runs once each time the loop is entered, so a statement counts by the repeats it comes round in, not by those it stands in (07). |
-| `stmts weighed` | 546 | The rounds of a list of statements, from the last to the first: `after` is what runs after them. |
-| `stmt weighed` | 550 | The same of one statement, and of those inside it: what stands aside, each way of a choice, the body of a block or of a loop. |
-| `within weighed` | 575 | A statement whose way goes on into `r`: what it holds, or what follows it. |
-| `way weighed` | 579 | A statement with two ways from it: one goes into `inner`, what it holds first, and the other into `other`. |
-| `repeat weighed` | 583 | A repeat, the d-th open: a path that comes to its `Again` comes round in it; from outside, it comes round in those its body leaves to. |
-| `count put` | 589 | One statement in front of the rest, from which a path comes round in the repeats given. |
-| `rounds count` | 595 | What a statement counts by the repeats it comes round in: eight times more for each one deeper, and past eight no more. |
-| `rounds joined` | 601 | Two lists of repeats, each the deepest first, as one. |
-| `spans walked` | 610 | — |
-| `spans lived` | 613 | — |
-| `slots by start` | 617 | The slots with their spans, in the order the spans start. |
-| `slot lived` | 622 | — |
-| `aliased slot` | 627 | The slot a slot goes with once the moves are joined (`move joined`), which goes with no other: of two joined the one more go with stays, so the way to it is short. |
-| `painted slot` | 633 | The number a slot is painted with; a slot no span holds, which no statement reads, keeps its own. |
-| `move joined` | 644 | A move `k = j` joins the two slots, of one kind and one of them no parameter, when the life of j ends at it and what k held before is needed by nobody once j is set (`mv_over`): the value made in j is made in k at once, and the move is `s = s` (`self moves dropped`). So `t = k - 1; k = t` counts down in place, and a chain of moves takes one home. The span of the two is from the first point of either to the last. The moves come in the order of their points, so a slot joined is joined before any move out of it. Time: the short ways to the two slots, and a put for each. |
-| `slots joined` | 653 | Two slots made one: a parameter stays itself; of two others, the one more slots go with. |
-| `span given` | 661 | The span of the slot `a` taken into the one of `b`. |
-| `span taken in` | 667 | The span of slot k made to hold the points from `lo` to `hi`. |
-| `self moves dropped` | 671 | A move of a slot into itself, left by the moves joined, is no statement. |
-| `self move kept` | 674 | — |
-| `slot kind` | 680 | The kind of a slot of a tool: lanes, an address or a word. |
-| `home key` | 687 | The key a kind is found by: which it is, then what it holds. |
-| `lanes painted` | 695 | A slot that holds lanes marks the number it took with its lanes. |
-| `ptr painted` | 701 | A slot that holds an address marks the number it took; a slot no statement names took none. |
-| `Spare` | 707 | The numbers given back, with their kind under its key (`home key`), and the next new number. |
-| `Sweep` | 710 | The slots not yet past, in the order their spans end, and the numbers free. |
-| `Granted` | 713 | A number taken and the numbers free after it. |
-| `scan painted` | 720 | The slots in the order their spans start. Before each, the slots whose spans ended before its start give their numbers back; it takes a number given back of its own kind, else a new one. Any number free there is right, and taken in this order the numbers are as many as the spans open at once (intervals coloured in the order they start): time n log n for the two sorts and the maps, memory one span and one number for each slot. |
-| `given back` | 732 | The slots whose spans end before point lo give their numbers back, each to the numbers free of its kind. Each began before lo, so it took its number already. |
-| `number freed` | 737 | — |
-| `number taken` | 741 | A number of the kind asked: one given back, else a new one. |
-| `free of` | 747 | The numbers free of a kind. |
-| `free kept` | 751 | The numbers free of a kind are cs from now on; another kind with the same key keeps its own. |
-| `stmts met` | 758 | The statements of a list in their order, each two points further: what it reads is met at the first, what it sets at the second. |
-| `branch met` | 762 | The statements of a branch, which not every path that comes to the statement around them goes through. |
-| `stmt begun` | 770 | The point of the next statement, and what it counts: the walk meets the statements in the order they were counted in, each once, which the verifier asks (`housing faults`). |
-| `stmt met` | 779 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; a `SetOr` sets its slot, then its `rest` is a branch, so what `rest` reads lies in another home; the body of a `Repeat` as a region. |
-| `repeat met` | 805 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. A slot met only in it is met in every repeat around it too. |
-| `innermost met` | 812 | The slots met in the innermost open region. |
-| `move noted` | 818 | A move, noted at its point for `move joined`, before the slot it sets is met. |
-| `jump noted` | 822 | A jump to label l, at the point after its statement's. |
-| `jumps landed` | 829 | The end of a block: the jumps to it land here, and what follows reads after them as after the statement before it. One back to the start of a repeat never lands so: what it leads to stands before it. |
-| `old value over` | 835 | The point after which nobody needs the value slot k holds before the statement at hand sets it: the last that names k; the last jump that has not landed, which could take a path to a statement that reads it; and the start of the branch the statement is in, past which the other branch may read it. |
-| `call met` | 845 | A call: what it reads, its point, by what it leaves of the registers of who calls it, the slot of its result. |
-| `point called` | 854 | The point p of a call put with those that keep the registers, or with the others; nothing lives past one the run ends in. |
-| `slots read` | 860 | — |
-| `operand met` | 863 | — |
-| `slot set` | 869 | — |
-| `gap noted` | 873 | The gap of a slot met before that ends where the statement at hand sets it. |
-| `slot met` | 881 | Slot k met at a point, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
-| `first met` | 885 | — |
-| `region spanned` | 892 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
-| `head live` | 895 | — |
-| `span widened` | 901 | — |
+| `walk faults` | 472 | What the homes break is said by a walk of its own (back/lir/occupied), which reads no span. |
+| `weighing faults` | 476 | That the walk of the spans met as many statements as were weighed: with one more or one less each would count what another does. |
+| `Rounds` | 484 | The walk from the last statement to the first: what each statement from here on counts, in their order, and the repeats a path from here comes round in, that is whose `Again` it reaches, each by how many are open around it and itself, the deepest first. |
+| `Weighing` | 487 | Where the walk stands: how many repeats are open, the rounds a jump to each label comes to, and whether it stands aside. |
+| `counts told` | 491 | What each statement of a function counts. The way out of a loop stands inside its `Repeat` and runs once each time the loop is entered, so a statement counts by the repeats it comes round in, not by those it stands in (07). |
+| `stmts weighed` | 495 | The rounds of a list of statements, from the last to the first: `after` is what runs after them. |
+| `stmt weighed` | 499 | The same of one statement, and of those inside it: what stands aside, each way of a choice, the body of a block or of a loop. |
+| `within weighed` | 524 | A statement whose way goes on into `r`: what it holds, or what follows it. |
+| `way weighed` | 528 | A statement with two ways from it: one goes into `inner`, what it holds first, and the other into `other`. |
+| `repeat weighed` | 532 | A repeat, the d-th open: a path that comes to its `Again` comes round in it; from outside, it comes round in those its body leaves to. |
+| `count put` | 538 | One statement in front of the rest, from which a path comes round in the repeats given. |
+| `rounds count` | 544 | What a statement counts by the repeats it comes round in: eight times more for each one deeper, and past eight no more. |
+| `rounds joined` | 550 | Two lists of repeats, each the deepest first, as one. |
+| `spans walked` | 559 | — |
+| `spans lived` | 562 | — |
+| `slots by start` | 566 | The slots with their spans, in the order the spans start. |
+| `slot lived` | 571 | — |
+| `aliased slot` | 576 | The slot a slot goes with once the moves are joined (`move joined`), which goes with no other: of two joined the one more go with stays, so the way to it is short. |
+| `painted slot` | 582 | The number a slot is painted with; a slot no span holds, which no statement reads, keeps its own. |
+| `move joined` | 593 | A move `k = j` joins the two slots, of one kind and one of them no parameter, when the life of j ends at it and what k held before is needed by nobody once j is set (`mv_over`): the value made in j is made in k at once, and the move is `s = s` (`self moves dropped`). So `t = k - 1; k = t` counts down in place, and a chain of moves takes one home. The span of the two is from the first point of either to the last. The moves come in the order of their points, so a slot joined is joined before any move out of it. Time: the short ways to the two slots, and a put for each. |
+| `slots joined` | 602 | Two slots made one: a parameter stays itself; of two others, the one more slots go with. |
+| `span given` | 610 | The span of the slot `a` taken into the one of `b`. |
+| `span taken in` | 616 | The span of slot k made to hold the points from `lo` to `hi`. |
+| `self moves dropped` | 620 | A move of a slot into itself, left by the moves joined, is no statement. |
+| `self move kept` | 623 | — |
+| `slot kind` | 629 | The kind of a slot of a tool: lanes, an address or a word. |
+| `home key` | 636 | The key a kind is found by: which it is, then what it holds. |
+| `lanes painted` | 644 | A slot that holds lanes marks the number it took with its lanes. |
+| `ptr painted` | 650 | A slot that holds an address marks the number it took; a slot no statement names took none. |
+| `Spare` | 656 | The numbers given back, with their kind under its key (`home key`), and the next new number. |
+| `Sweep` | 659 | The slots not yet past, in the order their spans end, and the numbers free. |
+| `Granted` | 662 | A number taken and the numbers free after it. |
+| `scan painted` | 669 | The slots in the order their spans start. Before each, the slots whose spans ended before its start give their numbers back; it takes a number given back of its own kind, else a new one. Any number free there is right, and taken in this order the numbers are as many as the spans open at once (intervals coloured in the order they start): time n log n for the two sorts and the maps, memory one span and one number for each slot. |
+| `given back` | 681 | The slots whose spans end before point lo give their numbers back, each to the numbers free of its kind. Each began before lo, so it took its number already. |
+| `number freed` | 686 | — |
+| `number taken` | 690 | A number of the kind asked: one given back, else a new one. |
+| `free of` | 696 | The numbers free of a kind. |
+| `free kept` | 700 | The numbers free of a kind are cs from now on; another kind with the same key keeps its own. |
+| `stmts met` | 707 | The statements of a list in their order, each two points further: what it reads is met at the first, what it sets at the second. |
+| `branch met` | 711 | The statements of a branch, which not every path that comes to the statement around them goes through. |
+| `stmt begun` | 719 | The point of the next statement, and what it counts: the walk meets the statements in the order they were counted in, each once, which the verifier asks (`housing faults`). |
+| `stmt met` | 728 | One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the other; a `SetOr` sets its slot, then its `rest` is a branch, so what `rest` reads lies in another home; the body of a `Repeat` as a region. |
+| `repeat met` | 754 | The body of a repeat, with a region of its own open around it, from the point of the repeat to the last point of its body. A slot met only in it is met in every repeat around it too. |
+| `innermost met` | 761 | The slots met in the innermost open region. |
+| `move noted` | 767 | A move, noted at its point for `move joined`, before the slot it sets is met. |
+| `jump noted` | 771 | A jump to label l, at the point after its statement's. |
+| `jumps landed` | 778 | The end of a block: the jumps to it land here, and what follows reads after them as after the statement before it. One back to the start of a repeat never lands so: what it leads to stands before it. |
+| `old value over` | 784 | The point after which nobody needs the value slot k holds before the statement at hand sets it: the last that names k; the last jump that has not landed, which could take a path to a statement that reads it; and the start of the branch the statement is in, past which the other branch may read it. |
+| `call met` | 794 | A call: what it reads, its point, by what it leaves of the registers of who calls it, the slot of its result. |
+| `point called` | 803 | The point p of a call put with those that keep the registers, or with the others; nothing lives past one the run ends in. |
+| `slots read` | 809 | — |
+| `operand met` | 812 | — |
+| `slot set` | 818 | — |
+| `gap noted` | 822 | The gap of a slot met before that ends where the statement at hand sets it. |
+| `slot met` | 830 | Slot k met at a point, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
+| `first met` | 834 | — |
+| `region spanned` | 841 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
+| `head live` | 844 | — |
+| `span widened` | 850 | — |
 
 When you change a function, change its row.
 

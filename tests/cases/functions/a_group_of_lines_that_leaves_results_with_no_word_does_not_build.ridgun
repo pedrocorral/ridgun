@@ -1,0 +1,17 @@
+-- @tests TS-COMP-014
+-- aspect: errors
+-- case: the `||` lines with no name that end a function giving `()` leave the value of each, so a Result of any of them left with no word does not build
+-- source: FR-COMP-014 point 4
+-- expect-build-error: main.ridgun:16:9 in function 'main': a line gives a value of `
+
+fn :: halved Int => Result Int String
+      halved n =
+        echo n
+        | n % 2 == 0 => Ok (n / 2)
+        | otherwise => Err "odd"
+
+fn :: main => ()
+      main =
+        n = list len (cli args)
+        || halved n
+        || n + 1

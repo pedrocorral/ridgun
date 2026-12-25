@@ -1,0 +1,259 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/occupied.ridgun
+-- The verifier of the homes of slots (07, the home of a slot): one walk of the function forward, as it runs, that holds for each register of the target
+-- the slot whose value lies in it. A slot read from a register that does not hold it on every way there is a fault: another slot was written there, or a
+-- call changed the register. It reads the statements, the homes, the registers of the target and what each entry leaves of them, and nothing of what the
+-- pass that gave the homes worked out (spans, gaps, what a call saves), so a fault of that pass is not repeated here.
+-- Where ways meet, a register holds a slot when it does on every way. At the start of a repeat the ways back are not known yet: what a register holds
+-- there is a meeting, a number, and holds when each way back brings the same slot. So the body is walked once: what is read by a
+-- meeting is noted, and at the end the meetings that do not hold, and those that take from them, are found in one go (`lost through`). Time: the statements,
+-- and at each place where ways meet the registers there are for each way.
+-- A word a call saves in (`SavedIn`) is held as a register is, and a move to it or from it carries what the place it reads holds: no call empties one, so a
+-- register is given back what lay in it, and one given another's is refused where it is read. A word that is the home of slots is not followed: there may be as
+-- many as there are values alive at once, and holding each where ways meet costs one by the other.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: occupied
+
+import common.compose
+import common.map
+import common.target
+import back.lir.lir
+import back.runtime.entries
+
+-- What a place holds, a register or a word a call saves in: the value of a slot, for certain (`by` is 0), or when meeting `by` holds.
+type Tenant = tn_slot: Int, tn_by: Int
+
+-- A way the function runs, at a point: it has ended, or goes on with what each place holds, by its number (`place number`).
+type Way = WayEnds | WayGoes (KeyMap Int Tenant)
+
+-- The walk: the way at the point; the ways that jump to each label; the number of the next meeting;
+-- for each meeting those that hold only when it does; the meetings that do not hold; what is read by a meeting, as what is said when it does not hold;
+-- what was read of a register that holds no such value.
+type Tenancy = ty_way: Way, ty_jumps: KeyMap Int [Way], ty_next: Int, ty_gives: KeyMap Int [Int], ty_lost: [Int], ty_asks: KeyMap Int String, ty_faults: [String]
+
+-- What the walk reads: the entries of the runtime, the registers offered, and the home of each slot.
+type Housed = hs_entries: Entries, hs_files: [RegFile], hs_homes: KeyMap Int Home
+
+-- What the homes of a function break: a slot with no home, a register the target does not offer, a slot read from a register that does not hold it.
+fn :: housing faults Entries [RegFile] LFn => [String]
+      housing faults t files f =
+        homes = (with places (lfn_homes f)) fold (acc kh => key map put acc (place index kh) (place item kh)) MapEmpty
+        hs = Housed t files homes
+        placed = (int range 0 (lfn_slots f) []) fold (acc k => acc :: (home faults hs k)) []
+        end = stmts passed hs (Tenancy (WayGoes (params held hs (lfn_params f))) MapEmpty 1 MapEmpty [] MapEmpty []) (lfn_body f)
+        lost = lost through (ty_gives end) (ty_lost end) MapEmpty
+        asked = (key map pairs (ty_asks end)) filter (ma => key map has lost (place index ma))
+        placed :: (list reverse (ty_faults end)) :: (asked map (ma => place item ma))
+
+-- What the home of slot k breaks by itself.
+fn :: home faults Housed Int => [String]
+      home faults hs k =  (key map find (hs_homes hs) k) ->
+        | Some (InReg kd r) and not (list any (hs_files hs) (rf => rf_kind rf == kd and (list contains (rf_kept rf) r or list contains (rf_lost rf) r))) => ["s{k} lies in register {r}, which the target does not offer"]
+        | Some _ => []
+        | Nothing => ["s{k} has no home"]
+
+-- The meetings that do not hold: those of a list, and each that takes from one of them.
+fn :: lost through (KeyMap Int [Int]) [Int] (KeyMap Int ()) => KeyMap Int ()
+      lost through _ [] got =  got
+      lost through gives (m:rest) got =
+        | key map has got m => lost through gives rest got
+        | otherwise => lost through gives ((key map group gives m) fold (acc x => [x] :: acc) rest) (key map put got m ())
+
+-- The number of the place a home is, when what lies in it is followed: a register of either kind, a word a call saves in.
+fn :: place number Home => Maybe Int
+      place number h =  h ->
+        | InReg ForWord r => Some (3 * r)
+        | InReg ForReal r => Some (3 * r + 1)
+        | SavedIn w => Some (3 * w + 2)
+        | InFrame _ => Nothing
+
+-- The place slot k lies in, by its number.
+fn :: place of slot Housed Int => Maybe Int
+      place of slot hs k =  (key map find (hs_homes hs) k) ->
+        | Some h => place number h
+        | Nothing => Nothing
+
+-- Whether slot k is a word a call saves in.
+fn :: is saving Housed Int => Bool
+      is saving hs k =  (key map find (hs_homes hs) k) ->
+        | Some (SavedIn _) => True
+        | otherwise => False
+
+-- What the registers hold as the function starts: its parameters; of two in one register neither is known to lie there.
+fn :: params held Housed Int => KeyMap Int Tenant
+      params held hs n =
+        params = (int range 0 n []) fold (acc k => (maybe list (place of slot hs k)) fold (m r => key map grouped m r k) acc) MapEmpty
+        (key map pairs params) fold (acc rks => param alone acc rks) MapEmpty
+
+fn :: param alone (KeyMap Int Tenant) (Int, [Int]) => KeyMap Int Tenant
+      param alone held (r, ks) =  ks ->
+        | (k:[]) => key map put held r (Tenant k 0)
+        | otherwise => held
+
+fn :: stmts passed Housed Tenancy [LStmt] => Tenancy
+      stmts passed hs ty ss =  ss fold (acc s => stmt passed hs acc s) ty
+
+-- One statement, when a way comes to it.
+fn :: stmt passed Housed Tenancy LStmt => Tenancy
+      stmt passed hs ty s =  (ty_way ty) ->
+        | WayEnds => ty
+        | WayGoes held and saves or puts back hs s => ty with ty_way = WayGoes (value carried hs held s)
+        | WayGoes held => stmt run hs ((stmt operands s) fold (acc x => operand asked hs held acc x) ty) held s
+
+-- Whether a statement is a move to a word a call saves in, or from one.
+fn :: saves or puts back Housed LStmt => Bool
+      saves or puts back hs s =  s ->
+        | Set k (Plain (FromSlot j)) => is saving hs k or is saving hs j
+        | otherwise => False
+
+-- What the places hold after such a move: the one it sets, what the one it reads held. A word gives back what was saved once, so what a register is given back
+-- was saved since the last time.
+fn :: value carried Housed (KeyMap Int Tenant) LStmt => KeyMap Int Tenant
+      value carried hs held s =  s ->
+        | Set k (Plain (FromSlot j)) => (place of slot hs k, (maybe list (place of slot hs j)) fold (acc p => key map find held p) Nothing) ->
+          | (Some p, Some t) and is saving hs j => key map put (word given back hs held j) p t
+          | (Some p, Some t) => key map put held p t
+          | (Some p, Nothing) => key map without held p
+          | (Nothing, _) => held
+        | otherwise => held
+
+fn :: word given back Housed (KeyMap Int Tenant) Int => KeyMap Int Tenant
+      word given back hs held j =  (maybe list (place of slot hs j)) fold (acc p => key map without acc p) held
+
+-- What a statement whose operands were asked makes of the way that comes to it with `held` in the registers.
+fn :: stmt run Housed Tenancy (KeyMap Int Tenant) LStmt => Tenancy
+      stmt run hs ty held s =  s ->
+        | Set k _ => ty with ty_way = WayGoes (slot housed hs held k)
+        | SetOr k _ _ _ rest => way beside hs ty (WayGoes (slot housed hs held k)) (WayGoes (slot emptied hs held k)) rest
+        | Store _ _ => ty
+        | StoreElem _ _ _ _ _ => ty
+        | StoreLanes _ _ => ty
+        | CallRt e _ d => ty with ty_way = way called hs held (entry leaves (hs_entries hs) e) d
+        | CallFn _ _ d => ty with ty_way = way called hs held LeavesChanged d
+        | CallPtr _ _ d => ty with ty_way = way called hs held LeavesChanged d
+        | If _ yes no =>
+          one = stmts passed hs ty yes
+          way beside hs one (ty_way one) (WayGoes held) no
+        | Aside ss => stmts passed hs ty ss
+        | Block (LLabel l) ss =>
+          inside = stmts passed hs ty ss
+          ways met inside ([ty_way inside] :: (key map group (ty_jumps inside) l))
+        | Repeat (LLabel l) ss => repeat closed l held (stmts passed hs (repeat opened ty held) ss) (ty_next ty)
+        | Leave (LLabel l) => way jumped ty l
+        | Again (LLabel l) => way jumped ty l
+        | Return _ => ty with ty_way = WayEnds
+        | TailTo _ _ => ty with ty_way = WayEnds
+        | TailPtr _ _ => ty with ty_way = WayEnds
+        | Trap _ => ty with ty_way = WayEnds
+        | Fault _ => ty with ty_way = WayEnds
+
+-- An operand read: a slot in a register, which must hold it. A word a call saves in is the home of no value to read.
+fn :: operand asked Housed (KeyMap Int Tenant) Tenancy LOperand => Tenancy
+      operand asked hs held ty x =  x ->
+        | FromSlot k => (key map find (hs_homes hs) k) ->
+          | Some (InReg kd r) => ((maybe list (place of slot hs k)) fold (acc p => key map find held p) Nothing) ->
+            | Some (Tenant j 0) and j == k => ty
+            | Some (Tenant j m) and j == k => ty with ty_asks = key map put (ty_asks ty) m "s{k} is read from register {r}, which does not hold it on every way there"
+            | Some (Tenant j _) => ty with ty_faults = ["s{k} is read from register {r}, which holds s{j}"] :: (ty_faults ty)
+            | Nothing => ty with ty_faults = ["s{k} is read from register {r}, which does not hold it"] :: (ty_faults ty)
+          | Some (SavedIn _) => ty with ty_faults = ["s{k} is read as a value, and is a word a call saves in"] :: (ty_faults ty)
+          | Some (InFrame _) => ty
+          | Nothing => ty
+        | Imm _ => ty
+        | AddrOf _ => ty
+
+-- What the registers hold once slot k is set.
+fn :: slot housed Housed (KeyMap Int Tenant) Int => KeyMap Int Tenant
+      slot housed hs held k =  (place of slot hs k) ->
+        | Some r => key map put held r (Tenant k 0)
+        | Nothing => held
+
+-- The same when what was written in the place of slot k is no value of it.
+fn :: slot emptied Housed (KeyMap Int Tenant) Int => KeyMap Int Tenant
+      slot emptied hs held k =  (place of slot hs k) ->
+        | Some r => key map without held r
+        | Nothing => held
+
+-- The way after a call that leaves of the registers what `after` says, and sets a slot when it gives one.
+fn :: way called Housed (KeyMap Int Tenant) AfterCall (Maybe Int) => Way
+      way called hs held after d =  after ->
+        | LeavesChanged => WayGoes (result housed hs (files changed hs held (rf => rf_lost rf)) d)
+        | LeavesKept => WayGoes (result housed hs (files changed hs held (rf => (rf_lost rf) filter (r => not (list contains (rf_spared rf) r)))) d)
+        | NeverBack => WayEnds
+
+fn :: result housed Housed (KeyMap Int Tenant) (Maybe Int) => KeyMap Int Tenant
+      result housed hs held d =  (maybe list d) fold (acc k => slot housed hs acc k) held
+
+-- What the registers hold without those of each file that `which` gives.
+fn :: files changed Housed (KeyMap Int Tenant) (RegFile => [Int]) => KeyMap Int Tenant
+      files changed hs held which =  (hs_files hs) fold (acc rf => ((which rf) map (r => InReg (rf_kind rf) r)) fold (m h => (maybe list (place number h)) fold (left p => key map without left p) m) acc) held
+
+-- A way that jumps to label l.
+fn :: way jumped Tenancy Int => Tenancy
+      way jumped ty l =  ty with ty_jumps = key map grouped (ty_jumps ty) l (ty_way ty), ty_way = WayEnds
+
+-- The statements of a second way that starts as `from` says, and where it meets the first, which stands at `one`.
+fn :: way beside Housed Tenancy Way Way [LStmt] => Tenancy
+      way beside hs ty one from ss =
+        other = stmts passed hs (ty with ty_way = from) ss
+        ways met other [one, ty_way other]
+
+-- ── Where ways meet ──
+-- The way that goes on where some meet: none when each has ended; with a slot in a register when every way that comes has it there.
+fn :: ways met Tenancy [Way] => Tenancy
+      ways met ty ways =  (flat (ways map (w => way registers w))) ->
+        | [] => ty with ty_way = WayEnds
+        | (held:[]) => ty with ty_way = WayGoes held
+        | (held:others) => (key map pairs held) fold (acc rt => tenants met others acc rt) (ty with ty_way = WayGoes MapEmpty)
+
+fn :: way registers Way => [KeyMap Int Tenant]
+      way registers w =  w ->
+        | WayEnds => []
+        | WayGoes held => [held]
+
+-- Register r, which holds t on one way: it holds the slot from here on when it does on the others, by the meeting they all have it by, or by one more
+-- that takes from those of each.
+fn :: tenants met [KeyMap Int Tenant] Tenancy (Int, Tenant) => Tenancy
+      tenants met others ty (r, t) =  (all given (others map (held => tenant alike held r (tn_slot t)))) ->
+        | Some bys => (once by ((([tn_by t] :: bys)) filter (b => b != 0)) (b => b) (b => b)) ->
+          | [] => tenant put ty r (Tenant (tn_slot t) 0)
+          | (b:[]) => tenant put ty r (Tenant (tn_slot t) b)
+          | bs => tenant put (meeting made ty bs) r (Tenant (tn_slot t) (ty_next ty))
+        | Nothing => ty
+
+-- By what register r holds slot k on a way, when it does.
+fn :: tenant alike (KeyMap Int Tenant) Int Int => Maybe Int
+      tenant alike held r k =  (key map find held r) ->
+        | Some (Tenant j b) and j == k => Some b
+        | otherwise => Nothing
+
+fn :: tenant put Tenancy Int Tenant => Tenancy
+      tenant put ty r t =  (ty_way ty) ->
+        | WayGoes held => ty with ty_way = WayGoes (key map put held r t)
+        | WayEnds => ty
+
+-- One meeting more, which holds only when each of those given does.
+fn :: meeting made Tenancy [Int] => Tenancy
+      meeting made ty bs =
+        m = ty_next ty
+        ty with ty_next = m + 1, ty_gives = bs fold (acc b => key map grouped acc b m) (ty_gives ty)
+
+-- The start of a repeat: each register that holds a slot holds it by a meeting of its own, numbered in the order of the registers.
+fn :: repeat opened Tenancy (KeyMap Int Tenant) => Tenancy
+      repeat opened ty held =  (key map pairs held) fold (acc rt => tenant put (meeting made acc ([tn_by (place item rt)] filter (b => b != 0))) (place index rt) (Tenant (tn_slot (place item rt)) (ty_next acc))) ty
+
+-- The end of a repeat with label l, whose meetings are numbered from `first` in the order of what the registers held before it: each holds when every way back brings the
+-- slot it was made for.
+fn :: repeat closed Int (KeyMap Int Tenant) Tenancy Int => Tenancy
+      repeat closed l held ty first =
+        back = flat ((key map group (ty_jumps ty) l) map (w => way registers w))
+        (with places (key map pairs held)) fold (acc jrt => back fold (st b => meeting asked st b (first + (place index jrt)) (place item jrt)) acc) ty
+
+-- Meeting m, that register r holds the slot of t, asked of a way back.
+fn :: meeting asked Tenancy (KeyMap Int Tenant) Int (Int, Tenant) => Tenancy
+      meeting asked ty back m (r, t) =  (tenant alike back r (tn_slot t)) ->
+        | Some b and (b == 0 or b == m) => ty
+        | Some b => ty with ty_gives = key map grouped (ty_gives ty) b m
+        | Nothing => ty with ty_lost = [m] :: (ty_lost ty)

@@ -644,24 +644,55 @@ fn :: list let MProgram InView MPlace MType MRhs ListWritten MBody => MBody
 -- read by nothing. Each arm knows the constructor or the truth value it tests, and the rest of a
 -- choice on one truth value knows the other.
 fn :: known switch MProgram InView MAtom [MCase] (Maybe MBody) => MBody
-      known switch p iv a cases fallback =  (ctor in view iv a, a) ->
-        | (Some s, _) and list every cases (c => (ctor answer s (mcase_test c)) != Nothing) => (case chosen cases fallback s) ->
-          | Some code => known values p iv code
-          | Nothing => ways out p iv a cases fallback
-        | (_, Truth b) => (truth chosen cases fallback b) ->
-          | Some code => known values p iv code
-          | Nothing => ways out p iv a cases fallback
-        | otherwise => ways out p iv a cases fallback
+      known switch p iv a cases fallback =  (case chosen iv a cases fallback) ->
+        | Some code => known values p iv code
+        | Nothing => ways out p iv a cases fallback
 
--- The arm of a choice on truth value b, when every case tests a truth value: the case of b, else
--- the rest.
-fn :: truth chosen [MCase] (Maybe MBody) Bool => Maybe MBody
-      truth chosen cases fallback b =  cases ->
+-- The arm a choice on atom a takes: the first whose test it passes, else the rest; none when a test before that one is not answered here.
+fn :: case chosen InView MAtom [MCase] (Maybe MBody) => Maybe MBody
+      case chosen iv a cases fallback =  cases ->
         | [] => fallback
-        | ((MCase (OnBool c) code):rest) => (c == b, truth chosen rest fallback b) ->
-          | (True, _) => Some code
-          | (False, got) => got
-        | otherwise => Nothing
+        | ((MCase t code):rest) => (test answer iv a t) ->
+          | Some True => Some code
+          | Some False => case chosen iv a rest fallback
+          | Nothing => Nothing
+
+-- What a test answers for an atom, by its constructor when it is in view, or by what it is when it is a literal.
+fn :: test answer InView MAtom MTest => Maybe Bool
+      test answer iv a t =  (ctor in view iv a, a) ->
+        | (Some s, _) => ctor answer s t
+        | (Nothing, Var _) => Nothing
+        | (Nothing, _) => literal answer a t
+
+-- What a test answers for a literal; none for a test of what a literal is not.
+fn :: literal answer MAtom MTest => Maybe Bool
+      literal answer (Num n) (OnInt k) =  Some (n == k)
+      literal answer (Truth b) (OnBool c) =  Some (b == c)
+      literal answer (Glyph g) (OnGlyph h) =  Some (g == h)
+      literal answer (Text s) (OnText w) =  Some (s == w)
+      literal answer a (OnMember k) =  literal member (kind of literal a) k
+      literal answer _ _ =  Nothing
+
+-- The kind of member a literal is; none for one that is a member of no union.
+fn :: kind of literal MAtom => Maybe MemberKind
+      kind of literal a =  a ->
+        | Num _ => Some KindInt
+        | Truth _ => Some KindBool
+        | Glyph _ => Some KindChar
+        | Text _ => Some KindText
+        | Fraction _ => Some KindReal
+        | RealBlock _ => Some KindReal
+        | NoValue => Nothing
+        | Var _ => Nothing
+
+-- Whether a literal of kind g is of a kind, or of one of several.
+fn :: literal member (Maybe MemberKind) MemberKind => Maybe Bool
+      literal member Nothing _ =  Nothing
+      literal member _ KindUntold =  Nothing
+      literal member g (KindOf ks) =  (all given (ks map (x => literal member g x))) ->
+        | Some bs => Some (list contains bs True)
+        | Nothing => Nothing
+      literal member (Some own) k =  Some (own == k)
 
 -- What a test answers for a value of constructor s; none for a test that says nothing of it.
 fn :: ctor answer Sym MTest => Maybe Bool
@@ -718,12 +749,6 @@ fn :: truth noted InView MPlace Bool => InView
 fn :: ctor in view InView MAtom => Maybe Sym
       ctor in view iv (Var x) =  found at place (iv_ctor iv) x
       ctor in view _ _ =  Nothing
-
-fn :: case chosen [MCase] (Maybe MBody) Sym => Maybe MBody
-      case chosen [] fallback _ =  fallback
-      case chosen ((MCase t code):rest) fallback s =
-        | (ctor answer s t) == Some True => Some code
-        | otherwise => case chosen rest fallback s
 
 fn :: known case MProgram InView MAtom MCase => MCase
       known case p iv a (MCase t code) =  (a, t) ->

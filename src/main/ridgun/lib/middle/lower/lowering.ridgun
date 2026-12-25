@@ -1783,6 +1783,7 @@ fn :: node class LEnv TExpr => NodeForm
         | TEPack _ _ x => NodeValue [x]
         | TEPar binds result => NodePar binds result
         | TEFieldSet x _ v => NodeValue [x, v]
+        | TERead _ axes _ and goes diagonal axes => NodeValue (loop leaves e)
         | TERead x axes _ => NodeValue ([x] :: (axes parts axes))
         | TEWrite x axes v => NodeValue ([x] :: (axes parts axes) :: [v])
         | TETensor _ parts => NodeValue parts
@@ -1897,6 +1898,9 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
             | Some (c, _, j) => bare (SetPart c j x v)
             | Nothing => bare (Unlowered "a field is written that the type of its record does not hold")
           | otherwise => bare (Unlowered "a field is written with {list len atoms} atoms")
+        | TERead _ axes _ and goes diagonal axes => (kept read letters axes []) ->
+          | Some ls => made loop env e ls e atoms
+          | Nothing => bare (Unlowered "a letter stands at two axes of a read that keeps an axis with no letter")
         | TERead x axes _ => (atoms, row read env e x axes atoms) ->
           | (_, Some nm) => nm
           | ((t:is), Nothing) => bare (TensorRead (element of type env (tx_ty x)) t (axes told x (axes in m axes is)))
@@ -2118,12 +2122,15 @@ fn :: made loop LEnv TExpr [Int] TExpr [MAtom] => NodeMade
       made loop env e ls body atoms =  (loop made env ls body (loop started (node place e) atoms)) ->
         | (a, lm) => loop closed (node place e) ls lm [LoopOut (MOut Fresh (AtAxes (axes from zero (list len ls))) Nothing) (element of type env (tx_ty e)) a]
 
--- A write at the letters of the space (point 16) or at the place a value gives (point 14).
+-- A write at the letters of the space (point 16; some axes at an index when a letter stands twice, point 17) or at the place a value gives (point 14).
 fn :: write loop LEnv TExpr [Int] TExpr [TAxis] TExpr [MAtom] => NodeMade
       write loop env e ls t axes v atoms =  (atom taken (loop started (node place e) atoms)) ->
-        | (a, lt) => (lettered axes axes [], axes) ->
-          | (Some rs, _) => (loop made env ls v (letters noted a rs (tx_ty t) lt)) ->
-            | (x, lv) => at letters ls rs (ps => loop closed (node place e) ls lv [LoopOut (MOut (Into a []) (AtAxes ps) Nothing) (element of type env (tx_ty t)) x])
+        | (a, lt) => (read axes (tx_ty t) axes, axes) ->
+          | (Some ras, _) => (ras fold (acc ra => axis taken env ls acc ra) ([], lt)) ->
+            | (ats, lr) => (loop made env ls v (reads noted a ats (tx_ty t) lr)) ->
+              | (x, lv) => (all given (ats map (at => read place ls at))) ->
+                | Some ps => loop closed (node place e) ls lv [LoopOut (MOut (Into a []) (AtAxes ps) Nothing) (element of type env (tx_ty t)) x]
+                | Nothing => bare (Unlowered letter lost)
           | (Nothing, ((TAxisAt i):[])) => (loop made env ls i lt) ->
             | (at, li) => (loop made env ls v li) ->
               | (x, lv) => (bound asked (tx_ty t) a lv) ->
@@ -2364,10 +2371,7 @@ fn :: step pushed LoopStep LoopMade => LoopArg LoopMade
 fn :: loop fault LoopMade String => LoopMade
       loop fault lm f =  lm with lm_faults = (lm_faults lm) :: [f]
 
--- A tensor read or written at letters, with its letters and its type.
-fn :: letters noted MAtom [Int] Type LoopMade => LoopMade
-      letters noted a rs t lm =  reads noted a (rs map (r => OnLetter r)) t lm
-
+-- A tensor read or written at letters, with its axes and its type.
 fn :: reads noted MAtom [ReadAt] Type LoopMade => LoopMade
       reads noted a ats t lm =  lm with lm_reads = (lm_reads lm) :: [(a, ats, t)]
 
@@ -2399,7 +2403,7 @@ fn :: mapped region Rows Sym [TExpr] => Maybe MapOver
 
 fn :: region of Mapping TExpr => Maybe MapOver
       region of mp c =  (tx_is c, tx_ty c) ->
-        | (TERead x axes _, _) => Some (MapOver mp c x axes)
+        | (TERead x axes _, _) and not (goes diagonal axes) => Some (MapOver mp c x axes)
         | (_, TTensor _ _ _) => Some (MapOver mp c c [])
         | (_, TCon _ _) => Nothing
         | (_, TFun _ _) => Nothing
@@ -2706,11 +2710,11 @@ fn :: chained Rows Sym TExpr => [TExpr]
         | TECall c _ xs and c == s => contracted r s xs
         | otherwise => [x]
 
--- An operand read at a letter for each of its axes is the tensor it reads; one read also at values
+-- An operand read at a letter of its own for each of its axes is the tensor it reads; one read along a diagonal, or also at values
 -- (`a_(i, j=j)`) or ranges is the tensor that read gives, of the axes it keeps.
 fn :: read tensor TExpr => TExpr
       read tensor x =  (tx_is x) ->
-        | TERead t axes _ and (lettered axes axes []) != Nothing => t
+        | TERead t axes _ and (lettered axes axes []) != Nothing and not (goes diagonal axes) => t
         | otherwise => x
 
 -- The letters of an operand: those of the axes its read keeps, each with one; an axis at a value

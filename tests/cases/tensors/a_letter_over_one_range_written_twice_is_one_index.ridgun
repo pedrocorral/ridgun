@@ -1,0 +1,23 @@
+-- @tests TS-COMP-010
+-- aspect: result, neighbours, targets
+-- case: one range written at two reads, by numbers or by names, is one index; it may stand twice on one tensor, and is then a part of its diagonal
+-- source: FR-COMP-010 point 2; FR-COMP-031 point 17; FINDINGS E927
+-- expect-output:
+--   [22, 33]
+--   [33, 44]
+--   [6, 11]
+
+fn :: main => ()
+      main =
+        n = list len (cli args)
+        a = Tensor [1, 2, 3, 4]
+        b = Tensor [10, 20, 30, 40]
+        c_i = a_(i=1..3) + b_(i=1..3)
+        echo (tensor to list c)
+        top = n + 3
+        low = n + 1
+        d_i = a_(i=low..top) + b_(i=low..top)
+        echo (tensor to list d)
+        m = Tensor [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]
+        e_i = m_(i=1..3, i=1..3)
+        echo (tensor to list e)

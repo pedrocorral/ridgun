@@ -1,0 +1,112 @@
+-- @tests TS-COMP-011
+-- aspect: result, targets
+-- targets: x86_64-linux x86_64-elf
+-- case: forty values alive across a choice and a round of thirty-eight, more than any target has registers, each read after with a factor of its own: two of them put in one word of the frame give another number
+-- source: docs/compiler/design/07-codegen.md, the home of a slot; FINDINGS E924
+-- expect-output:
+--   740858
+--   936753
+--   1008818
+--   194359259
+
+fn :: rounds Int Int Int Int => Int
+      rounds n k p q =
+        w0 = k * 2 - 0
+        w1 = k * 3 - 1
+        w2 = k * 4 - 2
+        w3 = k * 5 - 3
+        w4 = k * 6 - 4
+        w5 = k * 7 - 5
+        w6 = k * 8 - 6
+        w7 = k * 9 - 7
+        w8 = k * 10 - 8
+        w9 = k * 11 - 9
+        w10 = k * 12 - 10
+        w11 = k * 13 - 11
+        w12 = k * 14 - 12
+        w13 = k * 15 - 13
+        w14 = k * 16 - 14
+        w15 = k * 17 - 15
+        w16 = k * 18 - 16
+        w17 = k * 19 - 17
+        w18 = k * 20 - 18
+        w19 = k * 21 - 19
+        w20 = k * 22 - 20
+        w21 = k * 23 - 21
+        w22 = k * 24 - 22
+        w23 = k * 25 - 23
+        w24 = k * 26 - 24
+        w25 = k * 27 - 25
+        w26 = k * 28 - 26
+        w27 = k * 29 - 27
+        w28 = k * 30 - 28
+        w29 = k * 31 - 29
+        w30 = k * 32 - 30
+        w31 = k * 33 - 31
+        w32 = k * 34 - 32
+        w33 = k * 35 - 33
+        w34 = k * 36 - 34
+        w35 = k * 37 - 35
+        around n w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19 w20 w21 w22 w23 w24 w25 w26 w27 w28 w29 w30 w31 w32 w33 w34 w35 p q
+
+fn :: around Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      around n w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19 w20 w21 w22 w23 w24 w25 w26 w27 w28 w29 w30 w31 w32 w33 w34 w35 p q =
+        | n <= 0 => p * 3 + q + w0 * 2 + w1 * 3 + w2 * 4 + w3 * 5 + w4 * 6 + w5 * 7 + w6 * 8 + w7 * 9 + w8 * 10 + w9 * 11 + w10 * 12 + w11 * 13 + w12 * 14 + w13 * 15 + w14 * 16 + w15 * 17 + w16 * 18 + w17 * 19 + w18 * 20 + w19 * 21 + w20 * 22 + w21 * 23 + w22 * 24 + w23 * 25 + w24 * 26 + w25 * 27 + w26 * 28 + w27 * 29 + w28 * 30 + w29 * 31 + w30 * 32 + w31 * 33 + w32 * 34 + w33 * 35 + w34 * 36 + w35 * 37
+        | n % 2 == 0 => around (n - 1) w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19 w20 w21 w22 w23 w24 w25 w26 w27 w28 w29 w30 w31 w32 w33 w34 w35 (p + w1 + w9 + w17) (q - w30)
+        | otherwise => around (n - 1) w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19 w20 w21 w22 w23 w24 w25 w26 w27 w28 w29 w30 w31 w32 w33 w34 w35 w0 (q + w2) (p - w35)
+
+fn :: wide Int Int => Int
+      wide k turns =
+        v0 = k * 3 + 1
+        v1 = k * 5 + 2
+        v2 = k * 7 + 5
+        v3 = k * 9 + 10
+        v4 = k * 11 + 17
+        v5 = k * 13 + 26
+        v6 = k * 15 + 37
+        v7 = k * 17 + 50
+        v8 = k * 19 + 65
+        v9 = k * 21 + 82
+        v10 = k * 23 + 101
+        v11 = k * 25 + 122
+        v12 = k * 27 + 145
+        v13 = k * 29 + 170
+        v14 = k * 31 + 197
+        v15 = k * 33 + 226
+        v16 = k * 35 + 257
+        v17 = k * 37 + 290
+        v18 = k * 39 + 325
+        v19 = k * 41 + 362
+        v20 = k * 43 + 401
+        v21 = k * 45 + 442
+        v22 = k * 47 + 485
+        v23 = k * 49 + 530
+        v24 = k * 51 + 577
+        v25 = k * 53 + 626
+        v26 = k * 55 + 677
+        v27 = k * 57 + 730
+        v28 = k * 59 + 785
+        v29 = k * 61 + 842
+        v30 = k * 63 + 901
+        v31 = k * 65 + 962
+        v32 = k * 67 + 1025
+        v33 = k * 69 + 1090
+        v34 = k * 71 + 1157
+        v35 = k * 73 + 1226
+        v36 = k * 75 + 1297
+        v37 = k * 77 + 1370
+        v38 = k * 79 + 1445
+        v39 = k * 81 + 1522
+        a, b, c = (k % 3 == 1) ->
+          | True => (v0 + v2 + v4 + v6 + v8 + v10 + v12 + v14 + v16 + v18 + v20 + v22 + v24 + v26 + v28 + v30 + v32 + v34 + v36 + v38, v3 * 2, v5 - v7)
+          | False => (v1 + v3 + v5 + v7 + v9 + v11 + v13 + v15 + v17 + v19 + v21 + v23 + v25 + v27 + v29 + v31 + v33 + v35 + v37 + v39, v4 * 3, v6 - v8)
+        kept = rounds turns k (a + v11) (b - v13)
+        kept + a * 3 + b * 5 + c * 7 + v0 * 1 + v1 * 2 + v2 * 3 + v3 * 4 + v4 * 5 + v5 * 6 + v6 * 7 + v7 * 8 + v8 * 9 + v9 * 10 + v10 * 11 + v11 * 12 + v12 * 13 + v13 * 14 + v14 * 15 + v15 * 16 + v16 * 17 + v17 * 18 + v18 * 19 + v19 * 20 + v20 * 21 + v21 * 22 + v22 * 23 + v23 * 24 + v24 * 25 + v25 * 26 + v26 * 27 + v27 * 28 + v28 * 29 + v29 * 30 + v30 * 31 + v31 * 32 + v32 * 33 + v33 * 34 + v34 * 35 + v35 * 36 + v36 * 37 + v37 * 38 + v38 * 39 + v39 * 40
+
+fn :: main => ()
+      main =
+        one = str to int "1"
+        echo (wide (1 * one) 0)
+        echo (wide (4 * one) 7)
+        echo (wide (5 * one) 8)
+        echo (wide (3000 * one) 101)

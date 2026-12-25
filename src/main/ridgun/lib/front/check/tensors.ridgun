@@ -54,7 +54,7 @@ fn :: function tensor faults Kinds TFn (KeyMap Int ()) String (Local => String) 
 fn :: tensor fault Kinds TFn (KeyMap Int ()) String (Local => String) TExpr => [Diag]
       tensor fault ks f ov holder named e =  (tx_is e) ->
         | TETensor form _ => form faults ks holder e form
-        | TERead _ axes _ => read faults ks holder axes
+        | TERead t axes _ => (read faults ks holder axes) :: (diagonal faults ks holder (tx_at e) (tx_ty t) axes)
         | TECall s _ args => call faults ks f ov holder e s args
         | TEPar binds r => par write faults ks f holder named ((p sites (binds map (b => tbind_pat b)) (q => pat bound q)) fold (m l => key map put m l ()) MapEmpty) r
         | TEIndexed rs x => order fault ks holder rs x
@@ -73,7 +73,7 @@ fn :: tensor fault Kinds TFn (KeyMap Int ()) String (Local => String) TExpr => [
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
-        | TEWrite _ axes _ => read faults ks holder axes
+        | TEWrite t axes _ => (read faults ks holder axes) :: (diagonal faults ks holder (tx_at e) (tx_ty t) axes)
         | TEDiscard _ => []
         | TEScope _ _ _ => []
         | TEWidth _ => []
@@ -351,13 +351,51 @@ fn :: index faults Rows String TExpr => [Diag]
 fn :: index here Rows String TExpr => [Diag]
       index here r holder e =  (tx_is e) ->
         | TEIndexed rs x => (unsummed faults r holder rs x) :: (result faults holder (tx_at e) rs (indices read x) (named read x))
-        | TERead _ axes u => (axes fold (acc a => acc :: (place fault holder u a)) []) :: (dimension faults holder (tx_at e) axes)
-        | TEWrite _ axes _ => (axes fold (acc a => acc :: (place fault holder Outside a)) []) :: (dimension faults holder (tx_at e) axes)
+        | TERead _ axes u => (axes fold (acc a => acc :: (place fault holder u a)) []) :: (range clashes holder (letter ranges e) [])
+        | TEEach _ body => range clashes holder (gathered [body] (x => value makers x) (x => list take (letter ranges x) 1)) []
+        | TEWrite _ axes _ => axes fold (acc a => acc :: (place fault holder Outside a)) []
+        | TECall s _ xs => (mapping of r s) ->
+          | Some mp and mapping_gives mp == WhereRead => (maybe list (list at xs (mapping_over mp))) fold (acc x => acc :: (diagonal in place holder x)) []
+          | otherwise => []
         | otherwise => []
 
--- A letter that stands twice on the tensor read or written: no requirement says what it means, so it is refused and nothing is guessed.
-fn :: dimension faults String Span [TAxis] => [Diag]
-      dimension faults holder at axes =  (written again (flat (axes map (a => axis index at a))) []) map (ka => error at ErrSyntax (second of pair ka) holder "the letter `{char from code (first of pair ka)}` stands twice on one tensor")
+-- Each range a letter of a read goes over, with its letter and where the read stands.
+fn :: letter ranges TExpr => [(Int, TRange, Span)]
+      letter ranges x =  (tx_is x) ->
+        | TERead _ axes _ => flat (axes map (a => axis ranged (tx_at x) a))
+        | otherwise => []
+
+-- The range of one axis kept by a letter.
+fn :: axis ranged Span TAxis => [(Int, TRange, Span)]
+      axis ranged at a =  a ->
+        | TAxisKept (Indexed lt) (Some r) => [(lt_letter lt, r, lt_at lt)]
+        | TAxisKept (RunsAs k) (Some r) => [(k, r, at)]
+        | otherwise => []
+
+-- A letter is one index, so the ranges it goes over in one expression are one: each the same as those before it, `seen`, by ends that are a
+-- number or a name.
+fn :: range clashes String [(Int, TRange, Span)] [(Int, TRange, Span)] => [Diag]
+      range clashes _ [] _ =  []
+      range clashes holder ((l, r, at):rest) seen =
+        | list any seen ((k, s, _) => k == l and not (same range r s)) => [error at ErrSyntax at holder "the letter `{char from code l}` goes over two ranges in one expression: a letter is one index, so give both reads the same range, with a number or a name at each end, or make each part a tensor first (`p_i = a_(i=b..c)`)"]
+        | otherwise => range clashes holder rest ([(l, r, at)] :: seen)
+
+-- Whether two ranges are written with the same ends.
+fn :: same range TRange TRange => Bool
+      same range r s =  same end (trange_from r) (trange_from s) and same end (trange_to r) (trange_to s)
+
+-- Whether two ends are one number or one name.
+fn :: same end TExpr TExpr => Bool
+      same end a b =  (tx_is a, tx_is b) ->
+        | (TELit x, TELit y) => x == y
+        | (TELocal x, TELocal y) => x == y
+        | otherwise => False
+
+-- A map that writes its results where it read them goes along a region of its tensor, whose axes are axes of the tensor: a diagonal is none.
+fn :: diagonal in place String TExpr => [Diag]
+      diagonal in place holder x =  (tx_is x) ->
+        | TERead _ axes _ => list take ((written again (flat (axes map (a => axis index (tx_at x) a))) []) map (ka => error at ErrSyntax (second of pair ka) holder "the letter `{char from code (first of pair ka)}` stands twice, and a map in place does not go along a diagonal: map it to a new tensor and write that (`d_i = a_ii map f`, then `a_ii = d_i`)")) 1
+        | otherwise => []
 
 -- The letters of a list that stand before in it, each with where it is written again.
 fn :: written again [(Int, Span)] [Int] => [(Int, Span)]
@@ -365,6 +403,12 @@ fn :: written again [(Int, Span)] [Int] => [(Int, Span)]
       written again ((k, at):rest) seen =
         | list contains seen k => [(k, at)] :: (written again rest seen)
         | otherwise => written again rest ([k] :: seen)
+
+-- A diagonal, read or written, is a loop, which goes over numbers (FR-COMP-031 point 17): a tensor of values has none.
+fn :: diagonal faults Kinds String Span Type [TAxis] => [Diag]
+      diagonal faults ks holder at ty axes =  ty ->
+        | TTensor _ el _ and goes diagonal axes and may hold others (t => is number ks t) el => [error at ErrType at holder "a letter stands at two axes of a tensor of {(kinds_type ks) el}: a diagonal is read and written over numbers only (FR-COMP-031)"]
+        | otherwise => []
 
 -- A tensor of values is a value in another order of its axes only when it is one: a loop goes over
 -- numbers (FR-COMP-031), and the rows of a tensor of values are its own.
@@ -421,7 +465,7 @@ fn :: result faults String Span [Int] [(Int, Span)] [Int] => [Diag]
       result faults _ _ _ [] _ =  []
       result faults holder at rs read named =
         known = (read map (ks => first of pair ks)) :: named
-        twice = (written again (rs map (k => (k, at))) []) map (ka => error at ErrSyntax at holder "the letter `{char from code (first of pair ka)}` is written twice in the result: each letter of the result is one of its dimensions (FR-COMP-010 point 2)")
+        twice = (written again (rs map (k => (k, at))) []) map (ka => error at ErrSyntax at holder "the letter `{char from code (first of pair ka)}` is written twice in the name of a new tensor: that names the diagonal of one in scope, and nothing says what the other elements of a new one are (FR-COMP-031 point 17)")
         lacking = (rs filter (k => not (list contains known k))) map (k => error at ErrSyntax at holder "the letter `{char from code k}` of the result is no index of the value: every dimension of the result is an index the value reads (FR-COMP-010 point 2)")
         (list take twice 1) :: lacking
 
@@ -429,10 +473,10 @@ fn :: result faults String Span [Int] [(Int, Span)] [Int] => [Diag]
 fn :: indices read TExpr => [(Int, Span)]
       indices read x =  gathered [x] (y => value makers y) (y => read places y)
 
--- The letters a read keeps, each with the place of the read.
+-- The letters a read keeps, each once, with the place of the read.
 fn :: read places TExpr => [(Int, Span)]
       read places x =  (tx_is x) ->
-        | TERead _ axes _ => axes fold (acc a => acc :: (axis index (tx_at x) a)) []
+        | TERead _ axes _ => once by (axes fold (acc a => acc :: (axis index (tx_at x) a)) []) (li => li) (li => first of pair li)
         | otherwise => []
 
 -- The nodes that make the value of a node: the operands of an operation, a width, the body of a loop

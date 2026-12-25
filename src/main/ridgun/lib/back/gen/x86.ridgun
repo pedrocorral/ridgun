@@ -28,6 +28,7 @@ import common.extremes
 import middle.lower.mir
 import back.lir.lir
 import back.lir.homes
+import back.lir.occupied
 import back.gen.symbols
 import back.gen.asm
 import back.gen.select
@@ -254,13 +255,18 @@ type Lies = LiesWord Int | LiesReal Int | LiesFrame Int | LiesNumber Int | LiesN
 
 fn :: lies in Frame LOperand => Lies
       lies in fr x =  x ->
-        | FromSlot k => (home at fr k) ->
-          | Some (InReg ForWord r) => LiesWord r
-          | Some (InReg ForReal r) => LiesReal r
-          | Some (InFrame j) => LiesFrame j
-          | Nothing => LiesNowhere k
+        | FromSlot k => slot lies fr k
         | Imm v => LiesNumber v
         | AddrOf l => LiesName l
+
+-- Where slot k lies: a word of the frame is one to the machine, the home of a value or what a call saves in.
+fn :: slot lies Frame Int => Lies
+      slot lies fr k =  (home at fr k) ->
+        | Some (InReg ForWord r) => LiesWord r
+        | Some (InReg ForReal r) => LiesReal r
+        | Some (InFrame j) => LiesFrame j
+        | Some (SavedIn j) => LiesFrame j
+        | Nothing => LiesNowhere k
 
 -- An operand into register r.
 fn :: word into Frame Int LOperand => [X86Ins]
@@ -341,21 +347,21 @@ fn :: made in Frame Int => Int
 
 -- The slot given the word made in register r.
 fn :: home given Frame Int Int => [X86Ins]
-      home given fr k r =  (home at fr k) ->
-        | Some (InReg ForWord d) and d == r => []
-        | Some (InReg ForWord d) => [LoadFrom d (InR r)]
-        | Some (InReg ForReal x) => [RealOfWord x r]
-        | Some (InFrame j) => [StoreTo (frame word j) r]
-        | Nothing => [NoHome k]
+      home given fr k r =  (slot lies fr k) ->
+        | LiesWord d and d == r => []
+        | LiesWord d => [LoadFrom d (InR r)]
+        | LiesReal x => [RealOfWord x r]
+        | LiesFrame j => [StoreTo (frame word j) r]
+        | otherwise => [NoHome k]
 
 -- The slot given the Real in register x of Reals.
 fn :: real given home Frame Int Int => [X86Ins]
-      real given home fr k x =  (home at fr k) ->
-        | Some (InReg ForReal y) and y == x => []
-        | Some (InReg ForReal y) => [RealFrom y (InR x)]
-        | Some (InReg ForWord d) => [WordOfReal d x]
-        | Some (InFrame j) => [RealInto (frame word j) x]
-        | Nothing => [NoHome k]
+      real given home fr k x =  (slot lies fr k) ->
+        | LiesReal y and y == x => []
+        | LiesReal y => [RealFrom y (InR x)]
+        | LiesWord d => [WordOfReal d x]
+        | LiesFrame j => [RealInto (frame word j) x]
+        | otherwise => [NoHome k]
 
 -- Memory of n bytes given an operand; `spare` holds it when it lies in no register.
 fn :: memory given Frame X86At Int Int LOperand => [X86Ins]
@@ -396,11 +402,11 @@ fn :: loaded Frame Int Int X86At Int Bool => [X86Ins]
         | otherwise => [LoadPart d p n sg] :: (home given fr k d)
 
 fn :: plain set Frame Int LOperand => [X86Ins]
-      plain set fr k v =  (home at fr k) ->
-        | Some (InReg ForWord d) => word into fr d v
-        | Some (InReg ForReal x) => real into fr x v
-        | Some (InFrame j) => memory given fr (frame word j) 8 (rax) v
-        | Nothing => [NoHome k]
+      plain set fr k v =  (slot lies fr k) ->
+        | LiesWord d => word into fr d v
+        | LiesReal x => real into fr x v
+        | LiesFrame j => memory given fr (frame word j) 8 (rax) v
+        | otherwise => [NoHome k]
 
 -- What a word operation is to the machine: one of two operands in the group of the manual, a product,
 -- a shift, a division whose quotient or remainder is wanted.
@@ -491,9 +497,9 @@ fn :: alu set Frame Int Int Int LOperand LOperand => [X86Ins]
 fn :: alu flagged Frame Int Int Int LOperand LOperand => [X86Ins]
       alu flagged fr k d n a b =
         w = working register fr d a b
-        (home at fr k, lies in fr a, lies in fr b, held number b) ->
-          | (Some (InFrame j), LiesFrame i, _, Some v) and i == j => [AluImm n (frame word j) v]
-          | (Some (InFrame j), LiesFrame i, LiesWord r, _) and i == j => [AluInto n (frame word j) r]
+        (slot lies fr k, lies in fr a, lies in fr b, held number b) ->
+          | (LiesFrame j, LiesFrame i, _, Some v) and i == j => [AluImm n (frame word j) v]
+          | (LiesFrame j, LiesFrame i, LiesWord r, _) and i == j => [AluInto n (frame word j) r]
           | (_, _, _, Some v) => (word into fr w a) :: [AluImm n (InR w) v] :: (home given fr k w)
           | otherwise =>
             before, p = word placed fr (rcx) b
@@ -592,12 +598,12 @@ fn :: real set Frame Int Int RealRow LOperand LOperand => [X86Ins]
 -- and the first does not; else xmm0, as for a slot whose home is no register of Reals. A slot with no
 -- home has none.
 fn :: real register Frame Int LOperand LOperand => Maybe Int
-      real register fr k a b =  (home at fr k) ->
-        | Some (InReg ForReal x) and lies in fr b == LiesReal x and lies in fr a != LiesReal x => Some 0
-        | Some (InReg ForReal x) => Some x
-        | Some (InReg ForWord _) => Some 0
-        | Some (InFrame _) => Some 0
-        | Nothing => Nothing
+      real register fr k a b =  (slot lies fr k) ->
+        | LiesReal x and lies in fr b == LiesReal x and lies in fr a != LiesReal x => Some 0
+        | LiesReal x => Some x
+        | LiesWord _ => Some 0
+        | LiesFrame _ => Some 0
+        | otherwise => Nothing
 
 fn :: reals compared Frame LOperand LOperand => [X86Ins]
       reals compared fr a b =
@@ -813,7 +819,7 @@ fn :: native program object Entries Words LinkName => ObjectRead
 fn :: function assembled Entries LFn => Assembled
       function assembled t f =
         made = assembled (native function t f) (i => encoded ins i)
-        made with asm_faults = (housing faults t (registers offered ByEncoder) f) :: (asm_faults made)
+        made with asm_faults = (housing faults t (registers offered ByEncoder) f) :: (walk faults t f) :: (asm_faults made)
 
 fn :: native function Entries LFn => [CodeItem X86Ins]
       native function t f =  selected fn (native target code) t (frame of t f (flat ((registers offered ByEncoder) map (rf => kept words rf)))) f

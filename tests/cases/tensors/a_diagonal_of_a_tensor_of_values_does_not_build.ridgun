@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: a diagonal is read by a loop over numbers, so the diagonal of a tensor of texts does not build
+-- source: FR-COMP-031 point 17
+-- expect-build-error: a letter stands at two axes of a tensor of String
+
+fn :: main => ()
+      main =
+        a = Tensor [["a", "b"], ["c", "d"]]
+        d_i = a_ii
+        echo (tensor to list d)

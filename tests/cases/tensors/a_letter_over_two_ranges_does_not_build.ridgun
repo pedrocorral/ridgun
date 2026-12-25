@@ -1,0 +1,12 @@
+-- @tests TS-COMP-010
+-- aspect: errors
+-- case: a letter that goes over one range in one read and over another in the next is one index with two meanings: it does not build, and the message stands at the second
+-- source: FR-COMP-010 point 2; FINDINGS E927
+-- expect-build-error: the letter `i` goes over two ranges in one expression
+
+fn :: main => ()
+      main =
+        a = Tensor[Int * 4] with 4
+        b = Tensor[Int * 4] with 5
+        c_i = a_(i=0..2) + b_(i=1..3)
+        echo (tensor to list c)

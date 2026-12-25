@@ -1,0 +1,24 @@
+-- @tests TS-COMP-031
+-- aspect: errors, targets, neighbours
+-- case: the same for a diagonal that is written: nothing of the tensor is changed past an axis, and the run stops
+-- source: FR-COMP-031 points 15 and 17, AC-39
+-- expect-output:
+--   [9, 4, 4, 9]
+--   runtime error: element-wise expression: the shapes differ
+-- expect-exit: 1
+
+fn :: filled Int Int => Tensor[Int * _ * _]
+      filled n m =
+        t = Tensor[Int * n * m] with 4
+        t
+
+fn :: main => ()
+      main =
+        n = str to int "2"
+        x = Tensor[Int * n] with 9
+        a = filled n 2
+        a_ii = x_i
+        echo (tensor to list a)
+        b = filled n 3
+        b_ii = x_i
+        echo (tensor to list b)

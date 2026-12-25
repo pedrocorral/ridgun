@@ -1,6 +1,6 @@
 # docs/compiler/ — what each function of the compiler does
 
-One file for each source file of the compiler and of `stable`, or for the few that make one stage: one row for each function and each type, with what it does and what it costs. The rows were first written by reading every line of the sources on 2026-11-22 and are kept with each change; every function and type of the library had its row on 2026-12-23 (1.1.68.175). A function is a declaration that starts with `fn ::`, `idem ::` or `op ::`; the column "Functions" gives the number the sources of the row held at 1.1.68.175, 7914 in all. Find a function by its name: the line numbers are those of the day the row was written or renewed.
+One file for each source file of the compiler and of `stable`, or for the few that make one stage: one row for each function and each type, with what it does and what it costs. The rows were first written by reading every line of the sources on 2026-11-22 and are kept with each change; every function and type of the library had its row on 2026-12-23 (1.1.68.175). A function is a declaration that starts with `fn ::`, `idem ::` or `op ::`; the column "Functions" gives the number the sources of the row held at 1.1.68.175, 7935 in all. Find a function by its name: the line numbers are those of the day the row was written or renewed.
 
 Read `FINDINGS.md` first when you look for something to fix: it is the list of what looked wrong to the readers.
 
@@ -20,8 +20,8 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `target.md` | `src/main/ridgun/lib/common/target.ridgun` | 34 | The one description of each target: its triple and layout, the generators that build for it, what it lacks and why |
 | `repr.md` | `src/main/ridgun/lib/common/repr.ridgun` | 65 | How a value is laid out in a word and on the heap, and the codes the runtime routines read (ADR-0032): what the lowering and every back end share |
 | `lir.md` | `src/main/ridgun/lib/back/lir/lir.ridgun`, `back/lir/compose.ridgun` | 164 | L, the machine words of 03 §8: its types, printer and verifier, and the combiner of stage 9 |
-| `lir-layout.md` | `src/main/ridgun/lib/back/lir/layout.ridgun`, `extents.ridgun` | 390 | Stage 9, layout: M to L by the one description of values, the pool, the second entries, `read once` |
-| `homes.md` | `src/main/ridgun/lib/back/lir/homes.ridgun` | 104 | Stage 9, the last pass over a function: the register or the word of the frame each slot lies in |
+| `lir-layout.md` | `src/main/ridgun/lib/back/lir/layout.ridgun`, `extents.ridgun` | 389 | Stage 9, layout: M to L by the one description of values, the pool, the second entries, `read once` |
+| `homes.md` | `src/main/ridgun/lib/back/lir/homes.ridgun` | 99 | Stage 9, the last pass over a function: the register or the word of the frame each slot lies in |
 | `settled.md` | `src/main/ridgun/lib/back/lir/settled.ridgun` | 80 | Stage 9, before the homes for a generator that offers registers: what each word is worth, so that nothing known is asked or worked out again |
 | `entries.md` | `src/main/ridgun/lib/back/runtime/entries.ridgun` | 32 | The table of the entries of the runtime: layout's own, the compiler's calls, one for each row of the registry |
 | `names.md` | `src/main/ridgun/lib/common/names.ridgun` | 40 | The words on names that stand on the map by text: sets of names, places of names, names in order, the parts of a name |
@@ -31,14 +31,14 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `span.md` | `src/main/ridgun/lib/common/span.ridgun` | 13 | The place of what was written: a file and a range of bytes; line and column from the starts of the lines |
 | `diag.md` | `src/main/ridgun/lib/common/diag.ridgun` | 16 | One diagnostic for every stage (02): kind, code, span, holder, text, notes; `ice`; the printed text of ADR-0035 |
 | `graph.md` | `src/main/ridgun/lib/common/graph.ridgun` | 14 | The components of a graph that may have cycles, callees first (Tarjan, 09 §2), and what a graph reaches from some roots (`closure from`) |
-| `check.md` | `src/main/ridgun/lib/front/check/` (`compose`, `declarations`, `equations`, `unify`, `solve`, `typed`, `marks`, `captures`, `cover`, `matrix`, `safety`, `tensors`, `processors`, `texts`, `strict`) | 1100 | Stages 5 and 6: N to T, every function typed by equations solved callees first; the checks of T and the rules of `--strict` |
-| `lowering.md` | `src/main/ridgun/lib/middle/lower/` (`compose`, `lowering`, `matching`, `mir`, `mprogram`, `reals`) | 752 | Stage 7: T to M, the decision trees of the choices, the verifier and printer of M |
-| `optimiser.md` | `src/main/ridgun/lib/middle/opt/` (`compose`, `callgraph`, `opening`, `specialising`, `chosen`, `identities`, `rounds`, `loops`, `lending`, `holders`, `counts`, `bounding`, `turns`, `parted`, `instancing`, `walks`, `alike`) | 1433 | Stage 8: M to M, calls opened, copies for known functions, identities, rounds, the counts of holders |
+| `check.md` | `src/main/ridgun/lib/front/check/` (`compose`, `declarations`, `equations`, `unify`, `solve`, `typed`, `marks`, `captures`, `cover`, `matrix`, `safety`, `tensors`, `processors`, `texts`, `strict`) | 1120 | Stages 5 and 6: N to T, every function typed by equations solved callees first; the checks of T and the rules of `--strict` |
+| `lowering.md` | `src/main/ridgun/lib/middle/lower/` (`compose`, `lowering`, `matching`, `mir`, `mprogram`, `reals`) | 755 | Stage 7: T to M, the decision trees of the choices, the verifier and printer of M |
+| `optimiser.md` | `src/main/ridgun/lib/middle/opt/` (`compose`, `callgraph`, `opening`, `specialising`, `chosen`, `identities`, `rounds`, `loops`, `lending`, `holders`, `counts`, `bounding`, `turns`, `parted`, `instancing`, `walks`, `alike`) | 1436 | Stage 8: M to M, calls opened, copies for known functions, identities, rounds, the counts of holders |
 | `symbols.md` | `src/main/ridgun/lib/back/gen/symbols.ridgun` | 10 | Stage 10: the symbol and calling rule of each name of L, and the pool as data, for every generator |
 | `llvm.md` | `src/main/ridgun/lib/back/gen/llvm.ridgun` | 256 | Stage 10 by LLVM: L to the IR as data, one printer |
 | `expansion.md` | `src/main/ridgun/lib/back/lir/expansion.ridgun` | 47 | Stage 9 to 10, the one expansion of the rows of scalar operations into words for a generator that lacks an instruction |
 | `select.md` | `src/main/ridgun/lib/back/gen/select.ridgun` | 32 | Stage 10, the one walk of selection every encoder shares (`TargetCode`) |
-| `x86.md` | `src/main/ridgun/lib/back/gen/x86.ridgun` | 109 | Stage 10 by the encoder: the instructions of x86-64, its `TargetCode`, the object of a program, the printer of stage 10e |
+| `x86.md` | `src/main/ridgun/lib/back/gen/x86.ridgun` | 110 | Stage 10 by the encoder: the instructions of x86-64, its `TargetCode`, the object of a program, the printer of stage 10e |
 | `asm.md` | `src/main/ridgun/lib/back/gen/asm.ridgun` | 9 | What every encoder shares: labels placed in one walk, references left to the link |
 | `wasm32.md` | `src/main/ridgun/lib/back/gen/wasm32.ridgun` | 50 | Stage 10 for wasm32: each function of L one function code, structured control kept |
 | `object.md` | `src/main/ridgun/lib/back/gen/object.ridgun`, `src/main/ridgun/lib/back/out/relocatable.ridgun`, `src/main/ridgun/lib/common/packed.ridgun` | 62 | Stage 10 gives the object its model holds (sections, symbols, relocations); stage 11 reads the ELF object of the runtime into it |

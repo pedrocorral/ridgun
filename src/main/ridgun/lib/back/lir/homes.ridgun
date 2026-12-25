@@ -364,7 +364,7 @@ fn :: calls saved Entries [RegFile] LFn => LFn
           words = list len ((lfn_homes f) filter (h => in frame h))
           moved = over fold (acc pl => key map put acc (place index pl) (flat ((place item pl) map (li => word lent f used li)))) MapEmpty
           body, _ = stmts saving moved 0 (lfn_body f)
-          f with lfn_body = body, lfn_slots = lfn_slots f + (list len used), lfn_homes = (lfn_homes f) :: (used map (ih => InFrame (words + (place index ih))))
+          f with lfn_body = body, lfn_slots = lfn_slots f + (list len used), lfn_homes = (lfn_homes f) :: (used map (ih => SavedIn (words + (place index ih))))
 
 -- The point of each call with the slots alive across it in a register it does not keep.
 fn :: unkept over [RegFile] LFn CallPoints [Lived] => [(Int, [Lived])]
@@ -467,67 +467,16 @@ fn :: call saving [(Int, Int)] LStmt => [LStmt]
         backs = kept map (x => Set (place index x) (Plain (FromSlot (place item x))))
         saves :: [s] :: backs
 
--- ── The verifier ──
--- What the homes of a function break: two slots alive at once in one register, a slot alive across a
--- call in a register the call may change and nothing saves, a register the target does not offer for its kind.
-fn :: housing faults Entries [RegFile] LFn => [String]
-      housing faults t files f =
-        walked = spans walked t f
-        spans = slots by start (spans lived walked) (sn_gaps walked)
-        _, faults = spans fold (acc li => home checked files f acc li) ([], [])
-        over = unkept over files f (sn_calls walked) spans
-        order = l sites (lfn_body f) (s => [s])
-        (weighing faults (sn_point walked / 2) (list len (counts told (lfn_body f)))) :: (list reverse faults) :: (flat (over map (ps => saving faults order ps)))
+-- ── What this pass asks of itself ──
+-- What the homes break is said by a walk of its own (back/lir/occupied), which reads no span.
+fn :: walk faults Entries LFn => [String]
+      walk faults t f =  weighing faults (sn_point (spans walked t f) / 2) (list len (counts told (lfn_body f)))
 
 -- That the walk of the spans met as many statements as were weighed: with one more or one less each would count what another does.
 fn :: weighing faults Int Int => [String]
       weighing faults met counted =
         | met == counted => []
         | otherwise => ["{met} statements were met and {counted} were weighed"]
-
--- The slots alive across the call at a point in a register it does not keep, and not saved before it and put back after it. `order` is every
--- statement in the order the walk of the spans counts them, two points each. A move of the function may stand beside those that
--- save, so the moves beside the call are read to the first statement that is none.
-fn :: saving faults [LStmt] (Int, [Lived]) => [String]
-      saving faults order (p, over) =
-        at = p / 2 - 1
-        gives = flat ((maybe list (list at order at)) map (s => stmt sets s))
-        before = moves beside order (at - 1) (-1) MapEmpty
-        after = moves beside order (at + 1) 1 MapEmpty
-        asked = (over map (x => li_slot x)) filter (k => not (list contains gives k))
-        lost = asked filter (k => not (comes back before after k))
-        lost map (k => "s{k} is alive across a call that does not keep its register, and is not saved")
-
--- The moves from the statement i on, going by d, up to the first statement that is no move: the slot each slot set takes its
--- value from, by the move nearest the call.
-fn :: moves beside [LStmt] Int Int (KeyMap Int Int) => KeyMap Int Int
-      moves beside order i d acc =  (list at order i) ->
-        | Some (Set j (Plain (FromSlot k))) and key map has acc j => moves beside order (i + d) d acc
-        | Some (Set j (Plain (FromSlot k))) => moves beside order (i + d) d (key map put acc j k)
-        | otherwise => acc
-
--- Whether slot k takes back after the call what was put before it in the slot it takes it from.
-fn :: comes back (KeyMap Int Int) (KeyMap Int Int) Int => Bool
-      comes back before after k =  (key map find after k) ->
-        | Some j => (key map find before j) == (Some k)
-        | Nothing => False
-
-fn :: home checked [RegFile] LFn ([HeldReg], [String]) Lived => [HeldReg] [String]
-      home checked files f (held, faults) li =
-        k = li_slot li
-        now = held filter (h => hr_end h >= li_from li and not (within gap (hr_gaps h) (li_from li) (li_to li)))
-        (list at (lfn_homes f) k) ->
-          | Some (InReg kd r) =>
-            met = (now filter (h => hr_kind h == kd and hr_reg h == r)) map (h => "s{hr_slot h} and s{k} are alive at once in register {r}")
-            lost = register faults files kd r li
-            ([HeldReg kd r k (li_to li) (li_gaps li)] :: now, met :: lost :: faults)
-          | Some (InFrame _) => (now, faults)
-          | Nothing => (now, ["s{k} has no home"] :: faults)
-
-fn :: register faults [RegFile] RegKind Int Lived => [String]
-      register faults files kd r li =
-        | list any files (rf => rf_kind rf == kd and (list contains (rf_kept rf) r or list contains (rf_lost rf) r)) => []
-        | otherwise => ["s{li_slot li} lies in register {r}, which the target does not offer"]
 
 -- ── What a statement counts ──
 -- The walk from the last statement to the first: what each statement from here on counts, in their order, and the repeats a path

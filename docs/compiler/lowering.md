@@ -212,197 +212,196 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `conversion depth` | 1719 | How many conversions (inject, spread, drop) are written around a node. |
 | `held atom` | 1754 | The atom that holds a local where the code stands, the local's own place when none is recorded. |
 | `node class` | 1760 | What a node is for its lowering: an atom, a value made of parts, a sequence, a bind, an assignment, a choice, a parallel group, a scope or unread. |
-| `call class` | 1798 | A call of an operation on two truths whose left operand may decide it alone (`left decides`) evaluates its right operand only when the left does not; any other call is the value of its parts. |
-| `axes parts` | 1806 | The values an axis of a tensor read or written is written with: its index, or its range. |
-| `axis parts` | 1809 | The values one axis of a tensor access is written with: its index, or the start and end of its range, none for a kept axis without range. |
-| `then class` | 1816 | A `mut` local set and then the rest: the rest reads the local's new atom. |
-| `literal atom` | 1850 | The atom of a literal. |
-| `rhs of` | 1858 | — |
-| type `LoopForm` | 1933 | What a node of the body of an element-wise expression is: a read at letters (each axis at a letter, at a letter over a range, or at an index the same at every element), a read at the place a value gives, a row of the table of scalar operations, a width, a write at letters or at a place, or a leaf, one value for all the elements. |
-| type `ReadAxis` | 1938 | How a read at letters takes an axis of its tensor: at a letter, the whole of its index of the space; at a letter over a range, a part of it from the first place of the range; at an index, the same at every element. The ends of a range and an index are leaves, one value for every element. |
-| type `ReadAt` | 1942 | An axis of a read once its leaves are atoms: at a letter, at a letter from place b to place c, or at index b. |
-| `loop form` | 1944 | — |
-| `loop leaves` | 1984 | The nodes lowered before the loop, in the order it takes their atoms. |
-| `read axes` | 1990 | The axes of a read at letters: some axis at a letter, each at a letter, a letter over a range, or an index that is a leaf, written alone or with its letter (`k=e`); and, when one is not at a single letter, as many as the type of the tensor writes axes (the place is then on each, 06 loops). Else none, and the read is no read at letters. |
-| `axis read` | 1999 | — |
-| `letter read` | 2009 | — |
-| `leaf form` | 2015 | — |
-| `single letter` | 2020 | — |
-| `lettered axis` | 2025 | — |
-| `rank written` | 2032 | The number of axes a type of a tensor writes, when it writes them. |
-| `leaf in loop` | 2038 | The leaf a node of a loop is itself: the tensor read or written, or the node. |
-| `parts in loop` | 2049 | The nodes of a loop under a node: the index of a gather, the operands of an operation, what a width cuts, the places and the value of a write. |
-| `read leaves` | 2059 | The ends of a range of a read and its index, lowered before the loop. |
-| `call parts` | 2066 | The operands of a call: a fold that is a loop takes the leaves of its body, or its tensor. |
-| `loop fold` | 2074 | A call of a fold of the registry on an element-wise expression, or on a whole tensor of numbers. |
-| `loops over` | 2080 | — |
-| `raw element` | 2086 | Whether an element is a number the loop reads as it lies: a word of its width, or a Real. |
-| type `LoopMade` | 2095 | The steps of a loop made so far, in order, the atoms of the leaves not yet taken, each tensor read or written at letters with its letters and its type, what went wrong, the place of the loop and the counts of the tensors read or written at a place a value gives that are read before the loop. |
-| `loop started` | 2097 | — |
-| `bound asked` | 2103 | The count of the elements of tensor x of type t, which bounds a place a value of the next step of the loop gives (or of its write, after the last step): read before the loop when the type does not write it. |
-| `each loop` | 2108 | An element-wise expression: a write, or a new tensor of its elements. |
-| `made loop` | 2117 | — |
-| `write loop` | 2122 | A write at the letters of the space (point 16) or at the place a value gives (point 14). |
-| `fold loop` | 2135 | A fold: of the body of an element-wise expression, or of every element of a tensor. Its number is an Int at 64 bits, or a Real (point 11). |
-| `accumulated` | 2143 | — |
-| `loop closed` | 2158 | The loop at place q, once its steps are read: over its letters, in the order written until stage 8 orders them. The size of a letter is the count of a range it is read over (the end less the start, made before the loop), else the one a type of a tensor read at it writes (stage 5 found every one written there the same), else that of the first tensor read at it, read once before the loop. A letter read over two ranges that are not the same atoms is refused: their counts would have to be compared, which no check of a shape says. A tensor read or written at letters whose type does not write each of its sizes is checked before the loop to have the sizes of the space, once; a read with a range or an index has each range and index checked inside its axis, and each axis at a single letter checked to be of the size of the letter. |
-| `letter sized` | 2175 | The size of letter l, at place a of the letters: the count of a range it is read over, a number a type writes, or the size of the axis of the first tensor read at it, read before the loop into the place of the loop's axis a. |
-| `ranges of` | 2183 | The ranges letter l is read over, each once. |
-| `range read` | 2186 | — |
-| `range at` | 2189 | — |
-| `letter unread` | 2195 | A letter no tensor is read at has no size. |
-| `letter axis` | 2200 | The axis of a read at letter l plainly, the whole of its index. |
-| `written at` | 2207 | The size a read's type writes at letter l. |
-| `first at` | 2216 | The first tensor read at letter l plainly, with the axis it is read at there. |
-| `reads once` | 2223 | Each tensor read at its letters once. |
-| `letters alone` | 2227 | The letters of a read each of whose axes is at a single letter. |
-| `alone kept` | 2230 | — |
-| `read checked` | 2241 | The checks of read j of r, at place n + j of the loop's asks, and n + j + r (1 + k) for axis k. A read at letters alone: none when its type writes as many axes as its letters and each axis holds by the build (its type writes the number of its letter in the space, or the space took the size of its letter from this axis of this tensor); else the tensor has as many axes as its letters, each of the size of its letter in the space. A read with a range or an index, whose type writes its axes: each axis at a single letter that does not hold by the build of the size of its letter, each range of the size of its letter from its start inside its axis, each index inside its axis. |
-| `letters checked` | 2250 | The check that tensor a has the sizes of the letters it is read at; a letter the space has not is a fault of this stage, said where the check stands. | 1.1.68.176 |
-| `letter lost` | 2254 | — | 1.1.68.176 |
-| `letter extent` | 2258 | The size of letter r in the space of the loop, when it is a letter of it. | 1.1.68.176 |
-| `axis checked` | 2263 | — |
-| `letter asked` | 2273 | What is asked of an axis of tensor a with the size of its letter. | 1.1.68.176 |
-| `axis given` | 2279 | Axis k of tensor a, read at letter r: its type writes the number the space has there, or the space took that size from this axis. |
-| `loop made` | 2287 | The value a node of a body gives at each element: a step, or the atom of a leaf. |
-| `read made` | 2297 | — |
-| `axis taken` | 2305 | An axis of a read with the atoms of its leaves, which are one value for every element. |
-| `read place` | 2319 | The place of a read on one axis: the whole of the index of its letter, a part of it from the start of its range, or its index (06, loops). |
-| `letter gone` | 2326 | The axis that goes along the index of a letter, when the space has the letter. | 1.1.68.176 |
-| `gather made` | 2330 | — |
-| `op made` | 2337 | A row at the kind of its operands that go over the elements (all have one, point 13). |
-| `arg made` | 2343 | — |
-| `operand kind` | 2347 | — |
-| `cut made` | 2352 | — |
-| `atom taken` | 2356 | — |
-| `step pushed` | 2361 | — |
-| `loop fault` | 2364 | — |
-| `letters noted` | 2368 | A tensor read or written at letters, with its letters and its type. |
-| `reads noted` | 2371 | — |
-| `letters placed` | 2377 | The place of a tensor read or written at its letters: each axis gone along the axis of the space of its letter, from its first place (06, loops: the place of a region whose firsts are 0). |
-| `at letters` | 2381 | A node made with the place at the letters rs of a loop over the letters ls. | 1.1.68.176 |
-| `MapOver` | 2391 | A call of a map of a tensor (a row carried out as `BodyMap`): its `Mapping`, the tensor and the axes, its collection read at the place its mapping gives. The map goes over a region of the tensor where it lies (`tensor mapped`): a read at axes is not made, and a whole tensor is the region of no axis written, each element. A map whose collection is no tensor (`xs map f` of a list) is a call of its row. | 1.1.68.176 |
-| `mapped region` | 2393 | A call of a map of a tensor (a row carried out as `BodyMap`): its `Mapping`, the tensor and the axes, its collection read at the place its mapping gives. The map is made at the axes where the tensor lies (`TensorMap`): a read at axes is not made, and a whole tensor is the region of no axis written, each element. A map whose collection is no tensor (`xs map f` of a list) is a call of its row. |
-| `region of` | 2400 | — |
-| `firsts taken` | 2414 | The first values of a map of a tensor and the atoms of its axes: a fold takes the atom of its first value, lowered after the tensor; none when it has none. |
-| `tensor mapped` | 2432 | A map of a tensor is a call of a walk of the library over a region of the tensor, made here and nowhere else (`region laid`), with the function of the map and the driver of the walk: place after place, or the places as parallel pieces (16 R15). A new tensor of the results is made of the axes the region goes along and then the sizes the type of a result writes (`MadeAlong`), and a region of every axis of it is given to the walk, which writes each result at its place. The results of a function that gives a tensor whose sizes its type does not write are known one by one, and are stacked when all are there; a map that writes where its values lie, or gives its function each value, gives the tensor; a fold, in order, gives its value. A function that takes a tensor is given at each place the tensor of the axes the region does not go along (`of parts`). The statements of node n: the region at step 1, the driver at 2, the new tensor at 3 and its region at 4, the count and the check of axis j places of their own (`AxisCount`, `AxisWithin`). |
-| `driven` | 2458 | The call of a walk with its driver, a function value at step 2 of node n: the walk of the places one after the other, or the parallel pieces. |
-| `region type` | 2468 | The type of the region of a tensor of type t, for the kind of its elements; none when the runtime library declares no regions, where no map is lowered. | 1.1.68.167 |
-| `new use` | 2474 | The walk that writes in a new tensor: the element a function gives, or the tensor it gives, at its place. | 1.1.68.165 |
-| `written use` | 2480 | A map that writes where its values lie: the results, or, when its function gives unit, the value it was given (which the function changes where it lies). | 1.1.68.168 |
-| `takes parts` | 2487 | Whether the function of a map takes a tensor at each place: its value (after the value so far, for a fold) is a tensor. |
-| `axes widened` | 2498 | The axes of a region of a tensor of rank n: with none written, each axis gone along whole; else those written, then each axis after them given whole, as the runtime reads a tensor at fewer axes than it has. |
-| type `RegionLaid` | 2507 | The region of tensor t a map of node n goes over (16 R16): for each axis written, fixed at its index, or gone along or given whole from its first place for its count, the count of a range its end less its first (`AxisCount`), of a whole axis its size; each index and range checked inside the size of its axis where the region is made (`AxisWithin`, one stop: `RangeWithin`). |
-| `region laid` | 2509 | — |
-| `axis laid` | 2512 | — |
-| `way of axis` | 2523 | The way of an axis kept whole, gone along (True) or given; and of a range of one, a part. |
-| `way of range` | 2528 | — |
-| `region rowed` | 2535 | A region of tensor t, made at place q, whose last axis is given whole, of a size its type writes: with where its rows lie, when they are groups (`rows or part`); any other as it is. | 1.1.68.165 |
-| `rows or part` | 2542 | The region of tensor t made of the axes laid and then one of z elements given whole: its rows, when z whole numbers are a group (FR-COMP-034 point 10) and the function is given that axis alone; else that axis as any other. | 1.1.68.165 |
-| `RowsLaid` | 2551 | Where the rows of a region lie, axis by axis from the last one gone along or fixed: the first row; how many rows the region goes along of the axes read so far and how many the tensor has of them; the jumps, the last axis first; and the statements that work them out, before the walk. An axis whose places do not follow one another in the tensor (a part of it, or one index), with another gone along before it, makes a jump: each time the region has gone along what it has of this axis, it passes the rows it has not. | 1.1.68.165 |
-| `rows laid` | 2554 | The region of the axes laid and then one of z elements given whole, with where its rows lie. | 1.1.68.165 |
-| `axes of region` | 2561 | Each axis of a region with its own parts. | 1.1.68.165 |
-| `axis of rows` | 2567 | What axis j adds to where the rows lie: one gone along whole makes the rows so far that many times as many; a part of one, or one index, `part of rows`. | 1.1.68.165 |
-| `part of rows` | 2579 | Axis j, of which the region has c places from lo: the first row is `lo` of its steps further, and the jump, when an axis before it is gone along, is at every c steps of it, past the steps the region has not. | 1.1.68.165 |
-| `size of axis` | 2594 | The size of axis j of tensor t: the one its type writes, else read of it. | 1.1.68.165 |
-| `number made` | 2601 | The number an operation gives of two atoms, with its statement when the build does not know it: the other of a sum with 0 or of a product with 1; 0 of a product with 0; of two numbers small enough that the result is a word, that result. | 1.1.68.165 |
-| `small number` | 2615 | Whether the sum and the product of a number and another such are words. | 1.1.68.165 |
-| `number let` | 2619 | A right side bound to the next number of the region made at q. | 1.1.68.165 |
-| `gone ways` | 2628 | The ways and the parts of the region of every axis of a new tensor made of the axes a region goes along: each gone along whole (the new tensor has its counts), when the region is of every axis of its tensor; else none written, and the region goes along every axis of the new tensor. |
-| `gone parts` | 2633 | — |
-| `result sizes` | 2640 | The sizes of what the function of a map gives, when its type says them all: those of a tensor; a value that is no tensor has none. | 1.1.68.165 |
-| `call operands` | 2654 | The operands of a call lowered: a map of a tensor read takes its function, the tensor and the parts of its axes where the read was. |
-| `first parts` | 2664 | The first value of a fold, among the operands of its call. |
-| `contraction of` | 2680 | The letters of each operand of the chain of `@` a call is, when every operand is read at letters. |
-| `ranked contraction` | 2689 | The letters of `a @ b` written without letters, when the types of both write their ranks (FR-COMP-010 point 2): the last axis of a with the first of b, every other axis a letter of its own, so it is the product at letters; none when a type writes no rank, as the type of an `@` does (ASSUMPTIONS A192), which the operator of the runtime reads on the values. |
-| `rank known` | 2695 | The number of axes the type of a tensor writes, 0 when it writes none or a run of any number. |
-| `contracted` | 2701 | The operands of a chain of `@`: the operands of each `@` in it, from the left. |
-| `chained` | 2704 | — |
-| `read tensor` | 2711 | An operand read at a letter for each of its axes is the tensor it reads; one read also at values (`a_(i, j=j)`) or ranges is the tensor that read gives, of the axes it keeps. |
-| `read letters` | 2718 | The letters of an operand: those of the axes its read keeps, each with one; an axis at a value gives none, and a read that keeps an axis with no letter is no operand at letters. |
-| `product looped` | 2758 | A product at letters (FR-COMP-010 point 2) as one loop (06, an index the result lacks is folded): its space the letters in the order they first come, those of the result after; each operand read at its letters; the body their product (`product so far`); its output a new tensor at the letters of the result (written, else those of one operand only), folding by a sum the letters it lacks (`folding`), in the order of each, so every target gives the same bits (16 R10); a result of no letter a tensor of one element (`axis of one`). For any number of operands and letters; the runtime has no routine for it. |
-| `product shaped` | 2780 | A product that keeps no letter is a tensor of one element. | 1.1.68.176 |
-| `product read` | 2785 | An operand of a product, read at its letters. | 1.1.68.176 |
-| `product types` | 2789 | The types of the tensors a product reads, in the order of its operands. |
-| `product so far` | 2793 | Step m + j of the body of a product of m operands: the product so far by operand j + 1. |
-| `folding` | 2799 | A sum folds the letters of the space the result lacks; none when it lacks none. |
-| `axis of one` | 2806 | A result of no letter is a tensor of one element: the loop has one more index, of count 1, that only its output has, and the output folds every other. |
-| `out at one` | 2813 | The output of a product at the one more index. |
-| `indexed parts` | 2821 | A product whose result is written with letters is one product with those letters; any other value with letters whose result has them in another order is that value with its axes in the order of the result: one loop that reads it at each element and writes a new tensor whose axes are those of the letters of the result (stage 8 joins it to the loop that made the value). |
-| `indexed rhs` | 2826 | — |
-| `sized rhs` | 2843 | A tensor checked to have the sizes its type writes (`TESized`, FR-COMP-031 point 15): its value after the check, which stops the program when they differ. A size the type does not write is the tensor's own, read for the check. |
-| `size asked` | 2850 | The size a type writes with a number, asked of the run; nothing for one it does not write. |
-| `transposed` | 2857 | The tensor v read at each element, written into a new tensor whose axes are the axes of v at the letters rs. A tensor of values is no loop's (FR-COMP-031: a loop goes over numbers). |
-| `axes padded` | 2864 | The axes of a tensor read, written or mapped, each kept one with the size its type declares for it (0 when it declares none), so that the runtime reads a tensor of one dimension as the table of rows its type declares (FR-COMP-034 point 13). |
-| `axes told` | 2869 | The axes of a read or a write of x as M says them, with what x is, a list or a tensor and the rank its type writes. | 1.1.68.172 |
-| `form of axes` | 2874 | What a value of type t read at places is: a list, the one type of the language read so that is no tensor, or a tensor. | 1.1.68.165 |
-| `axis sized` | 2879 | — |
-| `declared size` | 2884 | — |
-| `dims of type` | 2891 | — |
-| `map axes` | 2904 | The axes of the collection of a map: of a subscript, its axes, all given; of a collection with no subscript, every axis its type gives, each gone along whole (`whole axes`). |
-| `whole axes` | 2942 | The axes of a collection with no subscript, each gone along whole with the size its type declares (`axis sized`), when its type gives their number (stage 8 makes a map over them a loop when its function is scalar steps); none when the type gives no dimensions (`Tensor[Int]`), and the runtime goes along every axis. |
-| `axes in m` | 2948 | The axes of M, each with the atoms of its index or its range, read in order from the atoms. |
-| `goes along` | 2957 | Whether a map goes along an axis kept: gone along or running with a letter. |
-| `made of form` | 2963 | How a tensor of a form is made: from a literal with its dimensions, from zeros or filled. |
-| `element of type` | 2969 | How an element of a tensor of this type is held: the element type of a tensor, or the type itself. |
-| `element held` | 2982 | How an element of type t is held in a tensor: its kind when t has a row; else a counted value, which keeps variable k when t is variable k of the signature (16 R17). |
-| `element key` | 2988 | The type of a row of the element table. |
-| `place atom` | 2991 | The atom of a place: the held atom of a local, the place itself for any other. |
-| `call rhs` | 3000 | A call by the body of its symbol: a constructor makes its value; a field reads its part; a row of the registry is the operation of its row, which takes each operand as its row says (16 R3), or a tensor made of the items of a list at the element kind of the type it gives (`MakesTensor`); a function of the program is called; fewer arguments than the signature wants make a function value of the ones given. `at` is the place of the call. |
-| `copied rhs` | 3018 | The one operand of a row that copies (`ByCopy`, the row `pra crossed` of the runtime library), copied in its mutable parts by the type the call gives (ADR-0041 point 3) through the call of the runtime the compiler makes (`value_copied`); the operand itself when the type holds nothing to copy. |
-| `row compared` | 3025 | The row a comparison of two values goes by: that of the same value when neither may hold a real, else row k itself. | 1.1.68.165 |
-| `may hold real` | 3031 | Whether a value of the type may hold a real: a variable stands for any type. | 1.1.68.165 |
-| `real leaf` | 3035 | What of a type may be a real: an element of a tensor, and whatever a variable stands for. | 1.1.68.165 |
-| `row carried` | 3048 | Row k: the call of the runtime library that carries it and fits the operands (`||map`, `||filter` and their spellings `par map`, `par filter` on a list, 16 R15), else the row as an operation (`row rhs`). |
-| `place told` | 3054 | The place of a call, as the last operand of a function of the library that is told it. | 1.1.68.172 |
-| `source function` | 3063 | A name whose value is a function of the source; a field, a constructor and a row of the registry are none, and the value of one is a function of its own (FINDINGS E327). |
-| `gives fewer` | 3079 | Whether a call gives a declaration fewer operands than its signature takes, so that its value is a function of the rest (FR-COMP-014); a signature whose last parameter takes any number of operands takes fewer as a call. |
-| `declared sigs` | 3086 | The signatures of a declaration: its one, or each of the types a row of the registry is written for. |
-| `record of type` | 3092 | The constructor of a record type and its fields in order (`record layouts`, 3d). |
-| `record fields of ctor` | 3096 | The fields of the record a constructor makes, in order. |
-| `atom for field` | 3107 | The atom given for a field among the given fields, which the atoms follow one for one. |
-| `position of` | 3113 | The position of a symbol in a list from a starting number, if it is there. |
-| `field read` | 3121 | Field fd of a record of type t read from a value: its part in the block of the record's constructor, with that block's number of parts; an `Unlowered` fault for a type that is no record or a field it does not hold. |
-| `field place` | 3128 | The place of a field written in a record of type t: its position among the fields of t's constructor (a record that extends another holds the fields of both), if t holds it; a field t does not hold is `Unlowered` at the write, an internal error at its place. |
-| `update rhs` | 3144 | A record with some fields given: the record made again of the fields given and the parts kept. |
-| `kept or given` | 3152 | Field j of the record made again at node n: the value given for it, or the part j it kept. |
-| `held as` | 3161 | How values of a type are held: a word, for the word types; a tensor with the kind of its elements (`TensorOf`, 16 R17); else a counted value. |
-| `word type` | 3170 | The type of a row of the word table. |
-| `place held as` | 3173 | How the value of a place is held in the unit being lowered. |
-| `lower match` | 3179 | The code after the choice is made once, as a join, when the value goes on to code; the arms jump there with their result and the `mut` locals any arm sets. |
-| `choice code` | 3182 | Lowers a choice by where its value goes: when the code after it follows, that code is a join the arms jump to with their result and the mutable locals they set. |
-| `joined muts` | 3200 | The `mut` locals set in the arms of a choice at node n, as the parameters of the join after it, and as what its code holds them as. | 1.1.68.167 |
-| `joined held` | 3203 | — | 1.1.68.167 |
-| `decided code` | 3209 | The left operand of an operation it may decide alone: it is the value when it is the deciding value, else the right operand is; the code after is a join when the value goes on to code, as for a choice. |
-| `decided arms` | 3227 | The choice on the left operand: its value when it decides, the right operand lowered otherwise. |
-| `set in arms` | 3231 | The `mut` locals the arms of a choice set. |
-| `set local` | 3234 | The local a set node assigns, as a list of zero or one number. |
-| `with values` | 3269 | When one pattern over several values names what it matches, the values are made that tuple first. |
-| `arm joins` | 3276 | Each arm's code is a join whose parameters are the locals its patterns bind; the decision tree jumps to it with the atoms that hold them. |
-| `WayCode` | 3285 | A way to take an arm of a choice, with the atoms of the locals its patterns bind; and those of a choice by the number of their rows (`arm rows`). | 1.1.68.169 |
-| `way codes` | 3287 | — | 1.1.68.169 |
-| `arm taken` | 3292 | The arm row r takes. A number with no row has no arm either: its join is not defined, and the verifier of M refuses the jump, an internal error with its stage and place. | 1.1.68.169 |
-| `arm join` | 3297 | Wraps code in the join of one arm, whose parameters are the locals its patterns bind and whose code is the arm's result. |
-| `tree code` | 3309 | The label of each arm is given (`labels`): the join of arm j of a choice, or the one join after a pattern. |
-| `branched` | 3319 | The code of case i of a test of the decision tree: its path with i added. |
-| `pathed` | 3324 | A label of a join the lowering makes, with the path of the decision tree it is written on: the tree writes the guard of an arm on every path that reaches it, and the same join on another path is another label. |
-| `other emitted` | 3328 | The code of the default branch of a test, when there is one. |
-| `case of` | 3333 | A case reads the parts of the value its head has. A constructor of `Bool` is a truth value of M. |
-| `told test` | 3336 | — |
-| `made of` | 3346 | — |
-| `truth of ctor` | 3354 | The truth value a constructor of `Bool` is; none for any other. | 1.1.68.176 |
-| `is member` | 3359 | — |
-| `parts read` | 3364 | The parts of a value with a head read in order, each lying where it is told: in every value (a head read with no test, a record kept, a tuple) or where the test of its head holds; which can change, by `head changes`. |
-| `part let` | 3371 | Part j: `cs` names whether each of the first parts can change; a part after them cannot. |
-| `change at` | 3376 | The change flag of part j in a list, cannot change when the list is shorter. |
-| `head shape matrix.Head` | 3385 | What the parts of a value with a head are read from: the block of its constructor or its tuple, of as many parts as the head has, a list that is not empty, a tensor of its rank; an empty list, a literal and a value told only among several constructors have no part, a tuple of none. |
+| `call class` | 1799 | A call of an operation on two truths whose left operand may decide it alone (`left decides`) evaluates its right operand only when the left does not; any other call is the value of its parts. |
+| `axes parts` | 1807 | The values an axis of a tensor read or written is written with: its index, or its range. |
+| `axis parts` | 1810 | The values one axis of a tensor access is written with: its index, or the start and end of its range, none for a kept axis without range. |
+| `then class` | 1817 | A `mut` local set and then the rest: the rest reads the local's new atom. |
+| `literal atom` | 1851 | The atom of a literal. |
+| `rhs of` | 1859 | — |
+| type `LoopForm` | 1937 | What a node of the body of an element-wise expression is: a read at letters (each axis at a letter, at a letter over a range, or at an index the same at every element), a read at the place a value gives, a row of the table of scalar operations, a width, a write at letters or at a place, or a leaf, one value for all the elements. |
+| type `ReadAxis` | 1942 | How a read at letters takes an axis of its tensor: at a letter, the whole of its index of the space; at a letter over a range, a part of it from the first place of the range; at an index, the same at every element. The ends of a range and an index are leaves, one value for every element. |
+| type `ReadAt` | 1946 | An axis of a read once its leaves are atoms: at a letter, at a letter from place b to place c, or at index b. |
+| `loop form` | 1948 | — |
+| `loop leaves` | 1988 | The nodes lowered before the loop, in the order it takes their atoms. |
+| `read axes` | 1994 | The axes of a read at letters: some axis at a letter, each at a letter, a letter over a range, or an index that is a leaf, written alone or with its letter (`k=e`); and, when one is not at a single letter, as many as the type of the tensor writes axes (the place is then on each, 06 loops). Else none, and the read is no read at letters. |
+| `axis read` | 2003 | — |
+| `letter read` | 2013 | — |
+| `leaf form` | 2019 | — |
+| `single letter` | 2024 | — |
+| `lettered axis` | 2029 | — |
+| `rank written` | 2036 | The number of axes a type of a tensor writes, when it writes them. |
+| `leaf in loop` | 2042 | The leaf a node of a loop is itself: the tensor read or written, or the node. |
+| `parts in loop` | 2053 | The nodes of a loop under a node: the index of a gather, the operands of an operation, what a width cuts, the places and the value of a write. |
+| `read leaves` | 2063 | The ends of a range of a read and its index, lowered before the loop. |
+| `call parts` | 2070 | The operands of a call: a fold that is a loop takes the leaves of its body, or its tensor. |
+| `loop fold` | 2078 | A call of a fold of the registry on an element-wise expression, or on a whole tensor of numbers. |
+| `loops over` | 2084 | — |
+| `raw element` | 2090 | Whether an element is a number the loop reads as it lies: a word of its width, or a Real. |
+| type `LoopMade` | 2099 | The steps of a loop made so far, in order, the atoms of the leaves not yet taken, each tensor read or written at letters with its letters and its type, what went wrong, the place of the loop and the counts of the tensors read or written at a place a value gives that are read before the loop. |
+| `loop started` | 2101 | — |
+| `bound asked` | 2107 | The count of the elements of tensor x of type t, which bounds a place a value of the next step of the loop gives (or of its write, after the last step): read before the loop when the type does not write it. |
+| `each loop` | 2112 | An element-wise expression: a write, or a new tensor of its elements. |
+| `made loop` | 2121 | — |
+| `write loop` | 2126 | A write at the letters of the space (point 16; some axes at an index when a letter stands twice, point 17) or at the place a value gives (point 14). |
+| `fold loop` | 2142 | A fold: of the body of an element-wise expression, or of every element of a tensor. Its number is an Int at 64 bits, or a Real (point 11). |
+| `accumulated` | 2150 | — |
+| `loop closed` | 2165 | The loop at place q, once its steps are read: over its letters, in the order written until stage 8 orders them. The size of a letter is the count of a range it is read over (the end less the start, made before the loop), else the one a type of a tensor read at it writes (stage 5 found every one written there the same), else that of the first tensor read at it, read once before the loop. A letter read over two ranges that are not the same atoms is refused: their counts would have to be compared, which no check of a shape says. A tensor read or written at letters whose type does not write each of its sizes is checked before the loop to have the sizes of the space, once; a read with a range or an index has each range and index checked inside its axis, and each axis at a single letter checked to be of the size of the letter. |
+| `letter sized` | 2182 | The size of letter l, at place a of the letters: the count of a range it is read over, a number a type writes, or the size of the axis of the first tensor read at it, read before the loop into the place of the loop's axis a. |
+| `ranges of` | 2190 | The ranges letter l is read over, each once. |
+| `range read` | 2193 | — |
+| `range at` | 2196 | — |
+| `letter unread` | 2202 | A letter no tensor is read at has no size. |
+| `letter axis` | 2207 | The axis of a read at letter l plainly, the whole of its index. |
+| `written at` | 2214 | The size a read's type writes at letter l. |
+| `first at` | 2223 | The first tensor read at letter l plainly, with the axis it is read at there. |
+| `reads once` | 2230 | Each tensor read at its letters once. |
+| `letters alone` | 2234 | The letters of a read each of whose axes is at a single letter. |
+| `alone kept` | 2237 | — |
+| `read checked` | 2248 | The checks of read j of r, at place n + j of the loop's asks, and n + j + r (1 + k) for axis k. A read at letters alone: none when its type writes as many axes as its letters and each axis holds by the build (its type writes the number of its letter in the space, or the space took the size of its letter from this axis of this tensor); else the tensor has as many axes as its letters, each of the size of its letter in the space. A read with a range or an index, whose type writes its axes: each axis at a single letter that does not hold by the build of the size of its letter, each range of the size of its letter from its start inside its axis, each index inside its axis. |
+| `letters checked` | 2257 | The check that tensor a has the sizes of the letters it is read at; a letter the space has not is a fault of this stage, said where the check stands. | 1.1.68.176 |
+| `letter lost` | 2261 | — | 1.1.68.176 |
+| `letter extent` | 2265 | The size of letter r in the space of the loop, when it is a letter of it. | 1.1.68.176 |
+| `axis checked` | 2270 | — |
+| `letter asked` | 2280 | What is asked of an axis of tensor a with the size of its letter. | 1.1.68.176 |
+| `axis given` | 2286 | Axis k of tensor a, read at letter r: its type writes the number the space has there, or the space took that size from this axis. |
+| `loop made` | 2294 | The value a node of a body gives at each element: a step, or the atom of a leaf. |
+| `read made` | 2304 | — |
+| `axis taken` | 2312 | An axis of a read with the atoms of its leaves, which are one value for every element. |
+| `read place` | 2326 | The place of a read on one axis: the whole of the index of its letter, a part of it from the start of its range, or its index (06, loops). |
+| `letter gone` | 2333 | The axis that goes along the index of a letter, when the space has the letter. | 1.1.68.176 |
+| `gather made` | 2337 | — |
+| `op made` | 2344 | A row at the kind of its operands that go over the elements (all have one, point 13). |
+| `arg made` | 2350 | — |
+| `operand kind` | 2354 | — |
+| `cut made` | 2359 | — |
+| `atom taken` | 2363 | — |
+| `step pushed` | 2368 | — |
+| `loop fault` | 2371 | — |
+| `reads noted` | 2375 | — |
+| `letters placed` | 2381 | The place of a tensor read or written at its letters: each axis gone along the axis of the space of its letter, from its first place (06, loops: the place of a region whose firsts are 0). |
+| `at letters` | 2385 | A node made with the place at the letters rs of a loop over the letters ls. | 1.1.68.176 |
+| `MapOver` | 2395 | A call of a map of a tensor (a row carried out as `BodyMap`): its `Mapping`, the tensor and the axes, its collection read at the place its mapping gives. The map goes over a region of the tensor where it lies (`tensor mapped`): a read at axes is not made, and a whole tensor is the region of no axis written, each element. A map whose collection is no tensor (`xs map f` of a list) is a call of its row. | 1.1.68.176 |
+| `mapped region` | 2397 | A call of a map of a tensor (a row carried out as `BodyMap`): its `Mapping`, the tensor and the axes, its collection read at the place its mapping gives. The map is made at the axes where the tensor lies (`TensorMap`): a read at axes is not made, and a whole tensor is the region of no axis written, each element. A map whose collection is no tensor (`xs map f` of a list) is a call of its row. |
+| `region of` | 2404 | — |
+| `firsts taken` | 2418 | The first values of a map of a tensor and the atoms of its axes: a fold takes the atom of its first value, lowered after the tensor; none when it has none. |
+| `tensor mapped` | 2436 | A map of a tensor is a call of a walk of the library over a region of the tensor, made here and nowhere else (`region laid`), with the function of the map and the driver of the walk: place after place, or the places as parallel pieces (16 R15). A new tensor of the results is made of the axes the region goes along and then the sizes the type of a result writes (`MadeAlong`), and a region of every axis of it is given to the walk, which writes each result at its place. The results of a function that gives a tensor whose sizes its type does not write are known one by one, and are stacked when all are there; a map that writes where its values lie, or gives its function each value, gives the tensor; a fold, in order, gives its value. A function that takes a tensor is given at each place the tensor of the axes the region does not go along (`of parts`). The statements of node n: the region at step 1, the driver at 2, the new tensor at 3 and its region at 4, the count and the check of axis j places of their own (`AxisCount`, `AxisWithin`). |
+| `driven` | 2462 | The call of a walk with its driver, a function value at step 2 of node n: the walk of the places one after the other, or the parallel pieces. |
+| `region type` | 2472 | The type of the region of a tensor of type t, for the kind of its elements; none when the runtime library declares no regions, where no map is lowered. | 1.1.68.167 |
+| `new use` | 2478 | The walk that writes in a new tensor: the element a function gives, or the tensor it gives, at its place. | 1.1.68.165 |
+| `written use` | 2484 | A map that writes where its values lie: the results, or, when its function gives unit, the value it was given (which the function changes where it lies). | 1.1.68.168 |
+| `takes parts` | 2491 | Whether the function of a map takes a tensor at each place: its value (after the value so far, for a fold) is a tensor. |
+| `axes widened` | 2502 | The axes of a region of a tensor of rank n: with none written, each axis gone along whole; else those written, then each axis after them given whole, as the runtime reads a tensor at fewer axes than it has. |
+| type `RegionLaid` | 2511 | The region of tensor t a map of node n goes over (16 R16): for each axis written, fixed at its index, or gone along or given whole from its first place for its count, the count of a range its end less its first (`AxisCount`), of a whole axis its size; each index and range checked inside the size of its axis where the region is made (`AxisWithin`, one stop: `RangeWithin`). |
+| `region laid` | 2513 | — |
+| `axis laid` | 2516 | — |
+| `way of axis` | 2527 | The way of an axis kept whole, gone along (True) or given; and of a range of one, a part. |
+| `way of range` | 2532 | — |
+| `region rowed` | 2539 | A region of tensor t, made at place q, whose last axis is given whole, of a size its type writes: with where its rows lie, when they are groups (`rows or part`); any other as it is. | 1.1.68.165 |
+| `rows or part` | 2546 | The region of tensor t made of the axes laid and then one of z elements given whole: its rows, when z whole numbers are a group (FR-COMP-034 point 10) and the function is given that axis alone; else that axis as any other. | 1.1.68.165 |
+| `RowsLaid` | 2555 | Where the rows of a region lie, axis by axis from the last one gone along or fixed: the first row; how many rows the region goes along of the axes read so far and how many the tensor has of them; the jumps, the last axis first; and the statements that work them out, before the walk. An axis whose places do not follow one another in the tensor (a part of it, or one index), with another gone along before it, makes a jump: each time the region has gone along what it has of this axis, it passes the rows it has not. | 1.1.68.165 |
+| `rows laid` | 2558 | The region of the axes laid and then one of z elements given whole, with where its rows lie. | 1.1.68.165 |
+| `axes of region` | 2565 | Each axis of a region with its own parts. | 1.1.68.165 |
+| `axis of rows` | 2571 | What axis j adds to where the rows lie: one gone along whole makes the rows so far that many times as many; a part of one, or one index, `part of rows`. | 1.1.68.165 |
+| `part of rows` | 2583 | Axis j, of which the region has c places from lo: the first row is `lo` of its steps further, and the jump, when an axis before it is gone along, is at every c steps of it, past the steps the region has not. | 1.1.68.165 |
+| `size of axis` | 2598 | The size of axis j of tensor t: the one its type writes, else read of it. | 1.1.68.165 |
+| `number made` | 2605 | The number an operation gives of two atoms, with its statement when the build does not know it: the other of a sum with 0 or of a product with 1; 0 of a product with 0; of two numbers small enough that the result is a word, that result. | 1.1.68.165 |
+| `small number` | 2619 | Whether the sum and the product of a number and another such are words. | 1.1.68.165 |
+| `number let` | 2623 | A right side bound to the next number of the region made at q. | 1.1.68.165 |
+| `gone ways` | 2632 | The ways and the parts of the region of every axis of a new tensor made of the axes a region goes along: each gone along whole (the new tensor has its counts), when the region is of every axis of its tensor; else none written, and the region goes along every axis of the new tensor. |
+| `gone parts` | 2637 | — |
+| `result sizes` | 2644 | The sizes of what the function of a map gives, when its type says them all: those of a tensor; a value that is no tensor has none. | 1.1.68.165 |
+| `call operands` | 2658 | The operands of a call lowered: a map of a tensor read takes its function, the tensor and the parts of its axes where the read was. |
+| `first parts` | 2668 | The first value of a fold, among the operands of its call. |
+| `contraction of` | 2684 | The letters of each operand of the chain of `@` a call is, when every operand is read at letters. |
+| `ranked contraction` | 2693 | The letters of `a @ b` written without letters, when the types of both write their ranks (FR-COMP-010 point 2): the last axis of a with the first of b, every other axis a letter of its own, so it is the product at letters; none when a type writes no rank, as the type of an `@` does (ASSUMPTIONS A192), which the operator of the runtime reads on the values. |
+| `rank known` | 2699 | The number of axes the type of a tensor writes, 0 when it writes none or a run of any number. |
+| `contracted` | 2705 | The operands of a chain of `@`: the operands of each `@` in it, from the left. |
+| `chained` | 2708 | — |
+| `read tensor` | 2715 | An operand read at a letter of its own for each of its axes is the tensor it reads; one read along a diagonal, or also at values (`a_(i, j=j)`) or ranges is the tensor that read gives, of the axes it keeps. |
+| `read letters` | 2722 | The letters of an operand: those of the axes its read keeps, each with one; an axis at a value gives none, and a read that keeps an axis with no letter is no operand at letters. |
+| `product looped` | 2762 | A product at letters (FR-COMP-010 point 2) as one loop (06, an index the result lacks is folded): its space the letters in the order they first come, those of the result after; each operand read at its letters; the body their product (`product so far`); its output a new tensor at the letters of the result (written, else those of one operand only), folding by a sum the letters it lacks (`folding`), in the order of each, so every target gives the same bits (16 R10); a result of no letter a tensor of one element (`axis of one`). For any number of operands and letters; the runtime has no routine for it. |
+| `product shaped` | 2784 | A product that keeps no letter is a tensor of one element. | 1.1.68.176 |
+| `product read` | 2789 | An operand of a product, read at its letters. | 1.1.68.176 |
+| `product types` | 2793 | The types of the tensors a product reads, in the order of its operands. |
+| `product so far` | 2797 | Step m + j of the body of a product of m operands: the product so far by operand j + 1. |
+| `folding` | 2803 | A sum folds the letters of the space the result lacks; none when it lacks none. |
+| `axis of one` | 2810 | A result of no letter is a tensor of one element: the loop has one more index, of count 1, that only its output has, and the output folds every other. |
+| `out at one` | 2817 | The output of a product at the one more index. |
+| `indexed parts` | 2825 | A product whose result is written with letters is one product with those letters; any other value with letters whose result has them in another order is that value with its axes in the order of the result: one loop that reads it at each element and writes a new tensor whose axes are those of the letters of the result (stage 8 joins it to the loop that made the value). |
+| `indexed rhs` | 2830 | — |
+| `sized rhs` | 2847 | A tensor checked to have the sizes its type writes (`TESized`, FR-COMP-031 point 15): its value after the check, which stops the program when they differ. A size the type does not write is the tensor's own, read for the check. |
+| `size asked` | 2854 | The size a type writes with a number, asked of the run; nothing for one it does not write. |
+| `transposed` | 2861 | The tensor v read at each element, written into a new tensor whose axes are the axes of v at the letters rs. A tensor of values is no loop's (FR-COMP-031: a loop goes over numbers). |
+| `axes padded` | 2868 | The axes of a tensor read, written or mapped, each kept one with the size its type declares for it (0 when it declares none), so that the runtime reads a tensor of one dimension as the table of rows its type declares (FR-COMP-034 point 13). |
+| `axes told` | 2873 | The axes of a read or a write of x as M says them, with what x is, a list or a tensor and the rank its type writes. | 1.1.68.172 |
+| `form of axes` | 2878 | What a value of type t read at places is: a list, the one type of the language read so that is no tensor, or a tensor. | 1.1.68.165 |
+| `axis sized` | 2883 | — |
+| `declared size` | 2888 | — |
+| `dims of type` | 2895 | — |
+| `map axes` | 2908 | The axes of the collection of a map: of a subscript, its axes, all given; of a collection with no subscript, every axis its type gives, each gone along whole (`whole axes`). |
+| `whole axes` | 2946 | The axes of a collection with no subscript, each gone along whole with the size its type declares (`axis sized`), when its type gives their number (stage 8 makes a map over them a loop when its function is scalar steps); none when the type gives no dimensions (`Tensor[Int]`), and the runtime goes along every axis. |
+| `axes in m` | 2952 | The axes of M, each with the atoms of its index or its range, read in order from the atoms. |
+| `goes along` | 2961 | Whether a map goes along an axis kept: gone along or running with a letter. |
+| `made of form` | 2967 | How a tensor of a form is made: from a literal with its dimensions, from zeros or filled. |
+| `element of type` | 2973 | How an element of a tensor of this type is held: the element type of a tensor, or the type itself. |
+| `element held` | 2986 | How an element of type t is held in a tensor: its kind when t has a row; else a counted value, which keeps variable k when t is variable k of the signature (16 R17). |
+| `element key` | 2992 | The type of a row of the element table. |
+| `place atom` | 2995 | The atom of a place: the held atom of a local, the place itself for any other. |
+| `call rhs` | 3004 | A call by the body of its symbol: a constructor makes its value; a field reads its part; a row of the registry is the operation of its row, which takes each operand as its row says (16 R3), or a tensor made of the items of a list at the element kind of the type it gives (`MakesTensor`); a function of the program is called; fewer arguments than the signature wants make a function value of the ones given. `at` is the place of the call. |
+| `copied rhs` | 3022 | The one operand of a row that copies (`ByCopy`, the row `pra crossed` of the runtime library), copied in its mutable parts by the type the call gives (ADR-0041 point 3) through the call of the runtime the compiler makes (`value_copied`); the operand itself when the type holds nothing to copy. |
+| `row compared` | 3029 | The row a comparison of two values goes by: that of the same value when neither may hold a real, else row k itself. | 1.1.68.165 |
+| `may hold real` | 3035 | Whether a value of the type may hold a real: a variable stands for any type. | 1.1.68.165 |
+| `real leaf` | 3039 | What of a type may be a real: an element of a tensor, and whatever a variable stands for. | 1.1.68.165 |
+| `row carried` | 3052 | Row k: the call of the runtime library that carries it and fits the operands (`||map`, `||filter` and their spellings `par map`, `par filter` on a list, 16 R15), else the row as an operation (`row rhs`). |
+| `place told` | 3058 | The place of a call, as the last operand of a function of the library that is told it. | 1.1.68.172 |
+| `source function` | 3067 | A name whose value is a function of the source; a field, a constructor and a row of the registry are none, and the value of one is a function of its own (FINDINGS E327). |
+| `gives fewer` | 3083 | Whether a call gives a declaration fewer operands than its signature takes, so that its value is a function of the rest (FR-COMP-014); a signature whose last parameter takes any number of operands takes fewer as a call. |
+| `declared sigs` | 3090 | The signatures of a declaration: its one, or each of the types a row of the registry is written for. |
+| `record of type` | 3096 | The constructor of a record type and its fields in order (`record layouts`, 3d). |
+| `record fields of ctor` | 3100 | The fields of the record a constructor makes, in order. |
+| `atom for field` | 3111 | The atom given for a field among the given fields, which the atoms follow one for one. |
+| `position of` | 3117 | The position of a symbol in a list from a starting number, if it is there. |
+| `field read` | 3125 | Field fd of a record of type t read from a value: its part in the block of the record's constructor, with that block's number of parts; an `Unlowered` fault for a type that is no record or a field it does not hold. |
+| `field place` | 3132 | The place of a field written in a record of type t: its position among the fields of t's constructor (a record that extends another holds the fields of both), if t holds it; a field t does not hold is `Unlowered` at the write, an internal error at its place. |
+| `update rhs` | 3148 | A record with some fields given: the record made again of the fields given and the parts kept. |
+| `kept or given` | 3156 | Field j of the record made again at node n: the value given for it, or the part j it kept. |
+| `held as` | 3165 | How values of a type are held: a word, for the word types; a tensor with the kind of its elements (`TensorOf`, 16 R17); else a counted value. |
+| `word type` | 3174 | The type of a row of the word table. |
+| `place held as` | 3177 | How the value of a place is held in the unit being lowered. |
+| `lower match` | 3183 | The code after the choice is made once, as a join, when the value goes on to code; the arms jump there with their result and the `mut` locals any arm sets. |
+| `choice code` | 3186 | Lowers a choice by where its value goes: when the code after it follows, that code is a join the arms jump to with their result and the mutable locals they set. |
+| `joined muts` | 3204 | The `mut` locals set in the arms of a choice at node n, as the parameters of the join after it, and as what its code holds them as. | 1.1.68.167 |
+| `joined held` | 3207 | — | 1.1.68.167 |
+| `decided code` | 3213 | The left operand of an operation it may decide alone: it is the value when it is the deciding value, else the right operand is; the code after is a join when the value goes on to code, as for a choice. |
+| `decided arms` | 3231 | The choice on the left operand: its value when it decides, the right operand lowered otherwise. |
+| `set in arms` | 3235 | The `mut` locals the arms of a choice set. |
+| `set local` | 3238 | The local a set node assigns, as a list of zero or one number. |
+| `with values` | 3273 | When one pattern over several values names what it matches, the values are made that tuple first. |
+| `arm joins` | 3280 | Each arm's code is a join whose parameters are the locals its patterns bind; the decision tree jumps to it with the atoms that hold them. |
+| `WayCode` | 3289 | A way to take an arm of a choice, with the atoms of the locals its patterns bind; and those of a choice by the number of their rows (`arm rows`). | 1.1.68.169 |
+| `way codes` | 3291 | — | 1.1.68.169 |
+| `arm taken` | 3296 | The arm row r takes. A number with no row has no arm either: its join is not defined, and the verifier of M refuses the jump, an internal error with its stage and place. | 1.1.68.169 |
+| `arm join` | 3301 | Wraps code in the join of one arm, whose parameters are the locals its patterns bind and whose code is the arm's result. |
+| `tree code` | 3313 | The label of each arm is given (`labels`): the join of arm j of a choice, or the one join after a pattern. |
+| `branched` | 3323 | The code of case i of a test of the decision tree: its path with i added. |
+| `pathed` | 3328 | A label of a join the lowering makes, with the path of the decision tree it is written on: the tree writes the guard of an arm on every path that reaches it, and the same join on another path is another label. |
+| `other emitted` | 3332 | The code of the default branch of a test, when there is one. |
+| `case of` | 3337 | A case reads the parts of the value its head has. A constructor of `Bool` is a truth value of M. |
+| `told test` | 3340 | — |
+| `made of` | 3350 | — |
+| `truth of ctor` | 3358 | The truth value a constructor of `Bool` is; none for any other. | 1.1.68.176 |
+| `is member` | 3363 | — |
+| `parts read` | 3368 | The parts of a value with a head read in order, each lying where it is told: in every value (a head read with no test, a record kept, a tuple) or where the test of its head holds; which can change, by `head changes`. |
+| `part let` | 3375 | Part j: `cs` names whether each of the first parts can change; a part after them cannot. |
+| `change at` | 3380 | The change flag of part j in a list, cannot change when the list is shorter. |
+| `head shape matrix.Head` | 3389 | What the parts of a value with a head are read from: the block of its constructor or its tuple, of as many parts as the head has, a list that is not empty, a tensor of its rank; an empty list, a literal and a value told only among several constructors have no part, a tuple of none. |
 | `head shape` | 3106 | What the parts of a value with a head are read from: the block of its constructor or its tuple, of as many parts as the head has, a list that is not empty, a tensor of its rank; an empty list and a literal have no part, a block of none. |
-| `head changes` | 3397 | Which parts of a value with a head can change: those of a record are its fields, a `mut` field can (FR-COMP-037); a part of any other value cannot. A head read with no test reads it as a case does. |
-| `field change` | 3407 | Whether a field may change, as its declaration marks it mutable. |
-| `arm jump` | 3414 | An arm reached: the jump to its join, with the atoms of the locals its patterns bind. A number the choice has no arm for has no join either: the verifier of M refuses the jump, an internal error with its stage and place. |
-| `guarded` | 3425 | An arm with a condition: the condition, read with the locals bound, decides between the arm and the rows below. |
-| `condition asked` | 3435 | — | 1.1.68.169 |
-| `bound local` | 3438 | The environment with a local held by the atom a decision tree gives it. |
+| `head changes` | 3401 | Which parts of a value with a head can change: those of a record are its fields, a `mut` field can (FR-COMP-037); a part of any other value cannot. A head read with no test reads it as a case does. |
+| `field change` | 3411 | Whether a field may change, as its declaration marks it mutable. |
+| `arm jump` | 3418 | An arm reached: the jump to its join, with the atoms of the locals its patterns bind. A number the choice has no arm for has no join either: the verifier of M refuses the jump, an internal error with its stage and place. |
+| `guarded` | 3429 | An arm with a condition: the condition, read with the locals bound, decides between the arm and the rows below. |
+| `condition asked` | 3439 | — | 1.1.68.169 |
+| `bound local` | 3442 | The environment with a local held by the atom a decision tree gives it. |
 
 **A row the runtime library carries.** A row of the registry carried `ByLibrary` names the functions of the prelude that carry it (the agents, 06: the protocol is Ridgun of the runtime library). `call rhs` lowers a call of such a row to a call of the one function that fits: as many operands as it takes, and a first operand of its kind (any value, a value of the named type of the library, a function value). `ask` takes its message as the rest of the operands, one value: the tuple of several (`library tupled`). The checker gave the row its types, so exactly one fits; none or two is an `Unlowered` fault at the call (law 5). Not chosen: a twin row for each function of the library (the name a source writes is one row, law 3); the choice made by the checker (the checker reads types and decides no carrying, 05).
 
@@ -759,22 +758,26 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `place faults` | 2453 | — |
 | `index sized` | 2462 | Index k of the space has a size, an atom of its own (`MLoop`), never no value. |
 | `index of place` | 2467 | — |
-| `twice read` | 2475 | An index of the space that a place uses for two axes of one tensor: the space says each index is the place on one axis. |
-| `arg faults` | 2481 | — |
-| `out faults` | 2487 | — |
-| `mout faults` | 2490 | — |
-| `fold faults` | 2498 | An output folds exactly when its place lacks an index of the space (06), and one number has the place of no index. |
-| `indices lacked` | 2506 | The indices of a space of `rank` indices that a place does not use: those an output folds (06). |
-| `last fault` | 2516 | A call whose value is given back at once is the last act, a tail call (16 R1): nothing may be written after it. |
-| `bound faults` | 2551 | Places bound together (the parameters of a function or of a join): each is defined once, against the path before them and against the others. |
-| `defined fault` | 2555 | The fault of a place defined when it is already defined on the path; the place nobody reads is exempt. |
-| `atoms faults` | 2561 | The faults of the atoms a form reads, that is those used before they are defined or read from the place nobody reads. |
-| `atom fault` | 2564 | The fault of one atom: a variable that is the place nobody reads, or one not defined yet on the path. |
-| `jump fault` | 2578 | The fault of a jump to a label with no enclosing join, or with a number of values that is not the join's parameters. |
-| `joined label` | 2585 | The label of a join in the table of joins in reach. |
-| `m faults` | 2590 | The faults the verifier finds in a function, each said as an internal error of `stage` at the place of the declaration its function comes from. |
-| `unit of sym` | 2596 | The function of the source a name is a unit of: a lambda inside it, or the code of an `idem` one. A unit is written in the variables of that function, so where the function names a unit of its own, a variable of either is the same variable (16 R17); any other name says its kinds (`ForKinds`). | 1.1.68.173 |
-| `name sym` | 2605 | The symbol a function is written under: a lambda, a variant, the code of an `idem` function and a copy are of the symbol of the function they come from. |
+| `twice placed` | 2475 | A new tensor a loop makes has an axis for each index its place takes: at one index for two axes, nothing would write the other elements. A tensor read or written where it lies is gone along its diagonal there (FR-COMP-031 point 17). | 1.1.68.165 |
+| `twice met` | 2482 | The first of some indices that stands again after it, said. | 1.1.68.165 |
+| `indices of place` | 2489 | The indices of the space a place on the axes takes, axis by axis. | 1.1.68.165 |
+| `every element` | 2493 | Whether a place on the axes is every element of its tensor once the loop has ended: each axis the whole of an index, and no index at two of them. | 1.1.68.165 |
+| `whole axis` | 2497 | Whether an axis is taken whole, along an index. | 1.1.68.165 |
+| `arg faults` | 2503 | — |
+| `out faults` | 2509 | — |
+| `mout faults` | 2512 | — |
+| `fold faults` | 2520 | An output folds exactly when its place lacks an index of the space (06), and one number has the place of no index. |
+| `indices lacked` | 2528 | The indices of a space of `rank` indices that a place does not use: those an output folds (06). |
+| `last fault` | 2538 | A call whose value is given back at once is the last act, a tail call (16 R1): nothing may be written after it. |
+| `bound faults` | 2573 | Places bound together (the parameters of a function or of a join): each is defined once, against the path before them and against the others. |
+| `defined fault` | 2577 | The fault of a place defined when it is already defined on the path; the place nobody reads is exempt. |
+| `atoms faults` | 2583 | The faults of the atoms a form reads, that is those used before they are defined or read from the place nobody reads. |
+| `atom fault` | 2586 | The fault of one atom: a variable that is the place nobody reads, or one not defined yet on the path. |
+| `jump fault` | 2600 | The fault of a jump to a label with no enclosing join, or with a number of values that is not the join's parameters. |
+| `joined label` | 2607 | The label of a join in the table of joins in reach. |
+| `m faults` | 2612 | The faults the verifier finds in a function, each said as an internal error of `stage` at the place of the declaration its function comes from. |
+| `unit of sym` | 2618 | The function of the source a name is a unit of: a lambda inside it, or the code of an `idem` one. A unit is written in the variables of that function, so where the function names a unit of its own, a variable of either is the same variable (16 R17); any other name says its kinds (`ForKinds`). | 1.1.68.173 |
+| `name sym` | 2627 | The symbol a function is written under: a lambda, a variant, the code of an `idem` function and a copy are of the symbol of the function they come from. |
 
 When you change a function, change its row.
 
@@ -873,7 +876,7 @@ When you change a function, change its row.
 | `bound asked` | lowering.ridgun | 1937 | The count of the elements of tensor x of type t, which bounds a place a value of the next step of the loop gives (or of its write, after the last step): read before the loop when the type does not write it. |
 | `each loop` | lowering.ridgun | 1942 | An element-wise expression: a write, or a new tensor of its elements. |
 | `made loop` | lowering.ridgun | 1951 | — |
-| `write loop` | lowering.ridgun | 1956 | A write at the letters of the space (point 16) or at the place a value gives (point 14). |
+| `write loop` | lowering.ridgun | 1956 | A write at the letters of the space (point 16; some axes at an index when a letter stands twice, point 17) or at the place a value gives (point 14). |
 | `fold loop` | lowering.ridgun | 1969 | A fold: of the body of an element-wise expression, or of every element of a tensor. Its number is an Int at 64 bits, or a Real (point 11). |
 | `accumulated` | lowering.ridgun | 1977 | — |
 | `loop closed` | lowering.ridgun | 1992 | The loop at place q, once its steps are read: over its letters, in the order written until stage 8 orders them. The size of a letter is the count of a range it is read over, else the size a type writes, else that of the first tensor read at it. A letter read over two ranges of other atoms is refused. A read at plain letters whose type does not write each size is checked to have the sizes of the space; a read with a range or an index has each range and index checked inside its axis and each plain axis checked of the size of its letter. |

@@ -113,7 +113,10 @@ fn :: each body RowsAsked TExpr => Maybe TKind
         | TECall s inst args and is tensor type (tx_ty e) and is scalar row ((ra_scalar sc) s) and list any args (a => goes over a) and list every args (a => one or each a) => Some (TECall s inst (args map (a => opened each a)))
         | TEWidth x and goes over x => Some (TEWidth (opened each x))
         | TERead t ((TAxisAt i):[]) u and goes over i => Some (TERead t [TAxisAt (opened each i)] u)
-        | TEWrite t axes v and (lettered axes axes []) != Nothing and one or each v => Some (TEWrite t axes (opened each v))
+        | TEWrite t axes v and (letters written axes) != Nothing and one or each v => Some (TEWrite t axes (opened each v))
+        | TEWrite t axes v and goes diagonal axes => (letters written axes) ->
+          | Some ls => Some (TEWrite t axes (TExpr (tx_at v) (tx_id v) (tx_ty v) (TERead v (ls map (l => TAxisKept (RunsAs l) Nothing)) Outside)))
+          | Nothing => Nothing
         | TEWrite t ((TAxisAt i):[]) v and goes over i and one or each v => Some (TEWrite t [TAxisAt (opened each i)] (opened each v))
         | TECall _ _ _ => Nothing
         | TEWidth _ => Nothing
@@ -212,11 +215,11 @@ fn :: longer letters [Int] [Int] => [Int]
 fn :: letters fit [Int] [Int] => Bool
       letters fit space ls =  list every ls (l => list contains space l)
 
--- The letters of the axes a read keeps, each with one, in their order; an axis at a value gives
+-- The letters of the axes a read keeps, each with one and each once, in their order; an axis at a value gives
 -- none, and a read that keeps an axis with no letter, or none, has no letters.
 fn :: kept read letters [TAxis] [Int] => Maybe [Int]
       kept read letters [] [] =  Nothing
-      kept read letters [] acc =  Some (list reverse acc)
+      kept read letters [] acc =  Some (letters once (list reverse acc))
       kept read letters ((TAxisKept (RunsAs k) _):rest) acc =  kept read letters rest ([k] :: acc)
       kept read letters ((TAxisKept (Indexed lt) _):rest) acc =  kept read letters rest ([lt_letter lt] :: acc)
       kept read letters ((TAxisKept GoesAlong _):_) _ =  Nothing
@@ -296,10 +299,31 @@ fn :: goes over TExpr => Bool
         | TEDrop _ => False
         | TEError _ => False
 
--- The letters of the axes of a read, when every axis runs with a letter.
+-- Whether a letter stands at two axes of a read or a write: what is read or written is then a diagonal of the tensor and never the tensor as it
+-- lies, so it is a loop also where it stands alone (FR-COMP-031 point 17).
+fn :: goes diagonal [TAxis] => Bool
+      goes diagonal axes =
+        ls = flat (axes map (a => axis run a))
+        list len (letters once ls) < list len ls
+
+-- The letter an axis runs with.
+fn :: axis run TAxis => [Int]
+      axis run a =  a ->
+        | TAxisKept (RunsAs k) _ => [k]
+        | TAxisKept (Indexed lt) _ => [lt_letter lt]
+        | otherwise => []
+
+-- The letters a tensor is written at element by element: every axis has one, or some stand at two axes, whatever the others are taken at. Any other
+-- write is of a part of the tensor as it lies.
+fn :: letters written [TAxis] => Maybe [Int]
+      letters written axes =
+        | goes diagonal axes => kept read letters axes []
+        | otherwise => lettered axes axes []
+
+-- The letters of the axes of a read, each once, when every axis runs with a letter.
 fn :: lettered axes [TAxis] [Int] => Maybe [Int]
       lettered axes [] [] =  Nothing
-      lettered axes [] acc =  Some (list reverse acc)
+      lettered axes [] acc =  Some (letters once (list reverse acc))
       lettered axes ((TAxisKept (RunsAs l) Nothing):rest) acc =  lettered axes rest ([l] :: acc)
       lettered axes ((TAxisKept (Indexed lt) Nothing):rest) acc =  lettered axes rest ([lt_letter lt] :: acc)
       lettered axes ((TAxisKept _ _):_) _ =  Nothing
@@ -329,7 +353,7 @@ fn :: leaf here TExpr => [[Int]]
 fn :: letters of access TExpr => Maybe [Int]
       letters of access e =  (tx_is e) ->
         | TERead _ axes _ => kept read letters axes []
-        | TEWrite _ axes _ => lettered axes axes []
+        | TEWrite _ axes _ => letters written axes
         | otherwise => Nothing
 
 -- The nodes under a node where letters are looked for: the operands of an operation, a width, the
@@ -339,7 +363,7 @@ fn :: leaf below TExpr => [TExpr]
         | TERead _ axes _ => (kept read letters axes []) ->
           | Some _ => []
           | Nothing => axis indices axes
-        | TEWrite _ axes v => (lettered axes axes []) ->
+        | TEWrite _ axes v => (letters written axes) ->
           | Some _ => [v]
           | Nothing => (axis indices axes) :: [v]
         | TECall _ _ _ => t kids e

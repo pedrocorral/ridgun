@@ -766,34 +766,37 @@ a list of its own, as before, and the list matched keeps its items.
 | `rest of list` | 621 | The list a place is the rest of, when it was read so on this path. |
 | `list let` | 629 | The `Let` of an operation on lists, with what it puts in view. A list a join alone reads stays as it is written and gives its items to the view; the join takes them, and `unused values` drops it. |
 | `known switch` | 646 | A choice on a value whose constructor is known on this path, among cases that each answer for it, is its arm; so is a choice on a truth value the build knows among cases that each test a truth value; a case of another test says nothing the known fact answers, so the choice stays. The cases of M cover every value, so the last case of a choice with nothing for the rest is that rest: it needs no test, and a choice left with one way out is that way, as is one whose ways are all the same code (`one way`): what it asked is then read by nothing. Each arm knows the constructor or the truth value it tests, and the rest of a choice on one truth value knows the other. |
-| `truth chosen` | 658 | The arm of a choice on truth value b, when every case tests a truth value: the case of b, else the rest. |  |
-| `ctor answer` | 667 | What a test answers for a value of constructor s; none for a test that says nothing of it. | 1.1.68.176 |
-| `kind answer` | 680 | Whether a value of constructor s is of a kind: only of one that names it. | 1.1.68.176 |
-| `ways out` | 693 | A choice whose cases cover every value reduced: its last case is the rest when no default is given, and a choice with one way out is that way. |
-| `one way` | 702 | A choice whose every way out is the same code is that code; any other body as it is. Two ways that bind a variable are never the same, as a variable is bound once in a function. | 1.1.68.176 |
-| `rest noted` | 708 | The view in the rest of a choice on a: after one test of a truth value, a is the other. | 1.1.68.176 |
-| `truth noted` | 713 | The view with b read in place of x, when x is held as a truth value. | 1.1.68.176 |
-| `ctor in view` | 718 | The constructor a variable is known to have on this path, if the atom is a variable with one. |
-| `case chosen` | 722 | The body of the case that tests a given constructor, else the default. |
-| `known case` | 728 | A case with its body simplified, knowing that the value tested has the constructor the case tests. |
-| `opened code` | 734 | — |
-| `once label` | 739 | — |
-| `jump counts` | 743 | The number of jumps to each label of a body, in one walk. |
-| `jump at` | 746 | The label a form jumps to, when it is a jump. |
-| `jump counted` | 750 | The table of jump counts with one more jump to a label. |
-| `jumps to` | 757 | How many jumps there are to a label. |
-| `label of count` | 760 | The label of a pair of label and count. |
-| `count of label` | 763 | The count of a pair of label and count. |
-| `unused values` | 770 | One walk from the end of each path: a `Let` whose variable is read nowhere after it, and whose operation cannot act, is not made. |
-| `reads below` | 775 | The body with each value nobody reads, made by an operation that cannot act, removed, and the places read from its start. A place leaves the places read where it is bound. |
-| `read case` | 794 | A case with the values nobody reads removed, and the places it reads. |
-| `other read` | 799 | The default of a choice with the values nobody reads removed, and the places it reads, when there is one. |
-| `case of read` | 805 | The case of a pair of case and places. |
-| `case reads` | 808 | The places of a pair of case and places. |
-| `other of read` | 811 | The body of the first of the default results, if there is one. |
-| `body reads` | 815 | The places of a pair of body and places. |
-| `atoms read` | 818 | The places with the variables among the atoms added. |
-| `atom read` | 821 | The places with the variable of an atom added, if it is one. |
+| `ctor answer` | 698 | What a test answers for a value of constructor s; none for a test that says nothing of it. | 1.1.68.176 |
+| `kind answer` | 711 | Whether a value of constructor s is of a kind: only of one that names it. | 1.1.68.176 |
+| `ways out` | 724 | A choice whose cases cover every value reduced: its last case is the rest when no default is given, and a choice with one way out is that way. |
+| `one way` | 733 | A choice whose every way out is the same code is that code; any other body as it is. Two ways that bind a variable are never the same, as a variable is bound once in a function. | 1.1.68.176 |
+| `rest noted` | 739 | The view in the rest of a choice on a: after one test of a truth value, a is the other. | 1.1.68.176 |
+| `truth noted` | 744 | The view with b read in place of x, when x is held as a truth value. | 1.1.68.176 |
+| `ctor in view` | 749 | The constructor a variable is known to have on this path, if the atom is a variable with one. |
+| `case chosen` | 652 | The body of the case that tests a given constructor, else the default. |
+| `test answer` | 661 | What a test answers for an atom, by its constructor when it is in view, or by what it is when it is a literal. | 1.1.68.165 |
+| `literal answer` | 668 | What a test answers for a literal; none for a test of what a literal is not. | 1.1.68.165 |
+| `kind of literal` | 677 | The kind of member a literal is; none for one that is a member of no union. | 1.1.68.165 |
+| `literal member` | 689 | Whether a literal of kind g is of a kind, or of one of several. | 1.1.68.165 |
+| `known case` | 753 | A case with its body simplified, knowing that the value tested has the constructor the case tests. |
+| `opened code` | 759 | — |
+| `once label` | 764 | — |
+| `jump counts` | 768 | The number of jumps to each label of a body, in one walk. |
+| `jump at` | 771 | The label a form jumps to, when it is a jump. |
+| `jump counted` | 775 | The table of jump counts with one more jump to a label. |
+| `jumps to` | 782 | How many jumps there are to a label. |
+| `label of count` | 785 | The label of a pair of label and count. |
+| `count of label` | 788 | The count of a pair of label and count. |
+| `unused values` | 795 | One walk from the end of each path: a `Let` whose variable is read nowhere after it, and whose operation cannot act, is not made. |
+| `reads below` | 800 | The body with each value nobody reads, made by an operation that cannot act, removed, and the places read from its start. A place leaves the places read where it is bound. |
+| `read case` | 819 | A case with the values nobody reads removed, and the places it reads. |
+| `other read` | 824 | The default of a choice with the values nobody reads removed, and the places it reads, when there is one. |
+| `case of read` | 830 | The case of a pair of case and places. |
+| `case reads` | 833 | The places of a pair of case and places. |
+| `other of read` | 836 | The body of the first of the default results, if there is one. |
+| `body reads` | 840 | The places of a pair of body and places. |
+| `atoms read` | 843 | The places with the variables among the atoms added. |
+| `atom read` | 846 | The places with the variable of an atom added, if it is one. |
 | `cannot act`, `row cannot act` | 256 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
 | `folded` | 360 | Row k given two whole numbers: when its row is carried out by an operation of words, the number that operation gives, as the program would compute it (16 R6). Only operands small enough that the result is a word, whatever they are, are folded: no fold can overflow, here or there. |
 | `word folded` | 380 | — |
@@ -802,27 +805,27 @@ a list of its own, as before, and the list matched keeps its items.
 | `within` | 411 | — |
 | `half word` | 414 | — |
 | `half product` | 417 | — |
-| `cannot act` | 827 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
-| `lanes cannot act` | 861 | A shape read is a value; a check of sizes may stop the run. An operation on lanes acts on nothing; one that reads a tensor may stop the run at a place outside it. |
-| `lanes made` | 877 | The lanes a group was made of, read back as the same lanes: row 0 of a tensor of one row that a `MadeLanes` made here of lanes held as those read., which no statement of the function changes or shares (`iv_changed`). |
-| `changed places` | 888 | The variables a statement of the body may change or share: each it names otherwise than to read the elements, the lanes or the shape of a tensor, or to count it. The tensor a map writes as a part of a region is only read: its elements are, and no holder is left (`RegionPartWritten`). |  |
-| `site changed` | 891 | — |  |
-| `rhs changed` | 901 | — |  |
-| `BlockFrom` | 917 | Where the value of a place came from, the statements of the function counted in the order they run (the code of a join after the code that jumps to it): a block made here that no statement gives on (`KeptHere`), one made here and first given on at statement n (`GivenOn n`), or a value of elsewhere that came at statement n (`CameFrom n`), which may be any block given on until then. | 1.1.68.165 |
-| `BlocksSeen` | 920 | The places seen so far, and the number of the next statement. | 1.1.68.165 |
-| `block origins` | 923 | Where each block a function names came from: its parameters before its first statement. | 1.1.68.165 |
-| `blocks noted` | 927 | One walk of the statements, each with the number it runs at. | 1.1.68.165 |
-| `block noted` | 938 | The value of the statement at hand put at its place. A word is no block, and is not noted. | 1.1.68.165 |
-| `came noted` | 948 | Values that came from elsewhere, all at one statement: the parameters of a function or of a join. | 1.1.68.165 |
-| `given noted` | 954 | The blocks made here that the statement at hand gives on, but for those one before it gave. | 1.1.68.165 |
-| `first given` | 958 | The first statement that gives a block made here on: n, when none before it did. | 1.1.68.165 |
-| `makes block` | 965 | Whether a statement gives a block that no other place names: a value made there (`makes new`), or a part of the tuple of outputs of a loop, each of which is such a value. | 1.1.68.165 |
-| `rhs handed` | 972 | The atoms of a statement whose block its value, or what it acts on, may hold after it. The elements of a tensor are numbers: what reads or writes them gives no block on. | 1.1.68.165 |
-| `known apart` | 982 | Whether two places cannot name one block: one was made here, and the other was made here too, or came before anything was given the first. Of a place not noted nothing is known. | 1.1.68.165 |
-| `asks nothing of the run` | 993 | A shape read is a value; a check of sizes may stop the run. |
-| `row cannot act` | 1017 | A row of the registry that neither acts nor may stop the run. A row the registry lacks is refused by the verifier of M after this stage (`row unknown`); until then it is taken as one that may act, which folds nothing. |
-| `numbers scalar` | 1004 | A row of the registry that neither acts nor may stop the run. A row of the table of scalar operations on numbers each in a word gives a word and never stops (a division by zero gives 0, back/lir/expansion), whatever the row does on other operands. |
-| `number held` | 1009 | — |
+| `cannot act` | 852 | An operation that makes a value and does nothing else: no call, no row of the registry that acts or may stop the run (its row says it, 16 R6), no write, no read that can stop the run. |
+| `lanes cannot act` | 886 | A shape read is a value; a check of sizes may stop the run. An operation on lanes acts on nothing; one that reads a tensor may stop the run at a place outside it. |
+| `lanes made` | 902 | The lanes a group was made of, read back as the same lanes: row 0 of a tensor of one row that a `MadeLanes` made here of lanes held as those read., which no statement of the function changes or shares (`iv_changed`). |
+| `changed places` | 913 | The variables a statement of the body may change or share: each it names otherwise than to read the elements, the lanes or the shape of a tensor, or to count it. The tensor a map writes as a part of a region is only read: its elements are, and no holder is left (`RegionPartWritten`). |  |
+| `site changed` | 916 | — |  |
+| `rhs changed` | 926 | — |  |
+| `BlockFrom` | 942 | Where the value of a place came from, the statements of the function counted in the order they run (the code of a join after the code that jumps to it): a block made here that no statement gives on (`KeptHere`), one made here and first given on at statement n (`GivenOn n`), or a value of elsewhere that came at statement n (`CameFrom n`), which may be any block given on until then. | 1.1.68.165 |
+| `BlocksSeen` | 945 | The places seen so far, and the number of the next statement. | 1.1.68.165 |
+| `block origins` | 948 | Where each block a function names came from: its parameters before its first statement. | 1.1.68.165 |
+| `blocks noted` | 952 | One walk of the statements, each with the number it runs at. | 1.1.68.165 |
+| `block noted` | 963 | The value of the statement at hand put at its place. A word is no block, and is not noted. | 1.1.68.165 |
+| `came noted` | 973 | Values that came from elsewhere, all at one statement: the parameters of a function or of a join. | 1.1.68.165 |
+| `given noted` | 979 | The blocks made here that the statement at hand gives on, but for those one before it gave. | 1.1.68.165 |
+| `first given` | 983 | The first statement that gives a block made here on: n, when none before it did. | 1.1.68.165 |
+| `makes block` | 990 | Whether a statement gives a block that no other place names: a value made there (`makes new`), or a part of the tuple of outputs of a loop, each of which is such a value. | 1.1.68.165 |
+| `rhs handed` | 997 | The atoms of a statement whose block its value, or what it acts on, may hold after it. The elements of a tensor are numbers: what reads or writes them gives no block on. | 1.1.68.165 |
+| `known apart` | 1007 | Whether two places cannot name one block: one was made here, and the other was made here too, or came before anything was given the first. Of a place not noted nothing is known. | 1.1.68.165 |
+| `asks nothing of the run` | 1018 | A shape read is a value; a check of sizes may stop the run. |
+| `row cannot act` | 1042 | A row of the registry that neither acts nor may stop the run. A row the registry lacks is refused by the verifier of M after this stage (`row unknown`); until then it is taken as one that may act, which folds nothing. |
+| `numbers scalar` | 1029 | A row of the registry that neither acts nor may stop the run. A row of the table of scalar operations on numbers each in a word gives a word and never stops (a division by zero gives 0, back/lir/expansion), whatever the row does on other operands. |
+| `number held` | 1034 | — |
 
 **Each part once** (FINDINGS E591). A value gives its parts up at its last read in the run, and reads are
 counted by name: read twice, a part has two names, and is given up at the last read of one while the

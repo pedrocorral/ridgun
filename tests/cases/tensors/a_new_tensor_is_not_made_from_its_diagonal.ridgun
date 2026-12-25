@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: a name that is no tensor in scope, written with a letter twice, does not build: nothing says what the other elements would hold, and the message stands at the name written
+-- source: FR-COMP-031 point 17
+-- expect-build-error: main.ridgun:10:9 in function 'main': the letter `i` is written twice in the name of a new tensor: that names the diagonal of one in scope
+
+fn :: main => ()
+      main =
+        x = Tensor[Int * 3] with 1
+        b_ii = x_i
+        echo (tensor to list b)

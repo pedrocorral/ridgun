@@ -591,11 +591,16 @@ fn :: read in Known Solve Constraint Meta Access Sym Type [Dim] [Index] Type => 
       read in kn s c p acc ts el ds idx res =
         | (list len idx) > (list len ds) => said at s p "{list len idx} indices read a tensor of {list len ds} dimensions"
         | list any idx (i => shape unknown s i) => several of kn s c p acc (TTensor ts el AnyRank) el res
-        | otherwise => (axes left kn s (index axes idx ds) (Some [])) ->
-          | Some lead => (lead :: (list drop ds (list len idx))) ->
-            | [] => element read kn s c p acc el res
-            | dims => several of kn s c p acc (TTensor ts el (Ranked dims)) el res
-          | Nothing => said at s p "an index of a tensor is a number or a tensor of numbers: {texts of types s (idx fold (acc i => acc :: (index type i)) [])}"
+        | otherwise =>
+          pairs = index axes idx ds
+          again = pairs fold (acc x => size again s acc x) MapEmpty
+          clash = flat ((with places pairs) map (jx => letter clash (axis sizes s again jx)))
+          (clash, axes left kn s ((with places pairs) map (jx => axis joined s again jx)) (Some [])) ->
+            | ((_:_), _) => errors through (said at s p "a letter stands at two axes of one tensor, of the sizes {str join (list take clash 2) " and "}: the axes under one letter have one size (FR-COMP-031 point 17)") res
+            | ([], Some lead) => (lead :: (list drop ds (list len idx))) ->
+              | [] => element read kn s c p acc el res
+              | dims => several of kn s c p acc (TTensor ts el (Ranked dims)) el res
+            | ([], Nothing) => said at s p "an index of a tensor is a number or a tensor of numbers: {texts of types s (idx fold (acc i => acc :: (index type i)) [])}"
 
 -- A read or a write that still waits at the end on the elements of its tensor: their type is
 -- written nowhere (a parameter typed `Tensor`), and what the program does with an element depends
@@ -653,10 +658,35 @@ fn :: shape unknown Solve Index => Bool
         | TMeta _ => False
         | TError => False
       shape unknown _ (IndexKept _) =  False
+      shape unknown _ (IndexAgain _ _) =  False
 
 fn :: index axes [Index] [Dim] => [(Index, Dim)]
       index axes (i:is) (d:ds) =  [(i, d)] :: (index axes is ds)
       index axes _ _ =  []
+
+-- ── The axes under one letter (FR-COMP-031 point 17) ──
+-- The sizes of the axes kept by a letter that stood before, each under the place of the axis that letter kept first.
+fn :: size again Solve (KeyMap Int [Dim]) (Index, Dim) => KeyMap Int [Dim]
+      size again s acc (i, d) =  i ->
+        | IndexAgain k size => key map grouped acc k (resolved dim s (size kept size d))
+        | otherwise => acc
+
+-- The size an axis is kept with: that of its range, else its own.
+fn :: size kept (Maybe Dim) Dim => Dim
+      size kept (Some k) _ =  k
+      size kept Nothing d =  d
+
+-- The sizes of the axes that go along with the one at place j, its own among them; none for one that no letter keeps first.
+fn :: axis sizes Solve (KeyMap Int [Dim]) (Int, (Index, Dim)) => [Dim]
+      axis sizes s again (j, (i, d)) =  i ->
+        | IndexKept size => [resolved dim s (size kept size d)] :: (key map group again j)
+        | otherwise => []
+
+-- An index with the one size of the axes that go along with it (`letter size`).
+fn :: axis joined Solve (KeyMap Int [Dim]) (Int, (Index, Dim)) => Index Dim
+      axis joined s again (j, (i, d)) =  (axis sizes s again (j, (i, d))) ->
+        | (a:b:more) => (IndexKept (Some (letter size ([a, b] :: more))), d)
+        | otherwise => (i, d)
 
 -- The dimensions the indices leave, each with the axis it reads: an axis kept whole is that axis,
 -- an axis kept by a range is the size of its range (FR-COMP-010 point 2), a tensor of numbers
@@ -666,6 +696,7 @@ fn :: axes left Known Solve [(Index, Dim)] (Maybe [Dim]) => Maybe [Dim]
       axes left _ _ [] acc =  acc
       axes left kn s ((IndexKept (Some k), _):rest) (Some acc) =  axes left kn s rest (Some (acc :: [k]))
       axes left kn s ((IndexKept Nothing, d):rest) (Some acc) =  axes left kn s rest (Some (acc :: [d]))
+      axes left kn s ((IndexAgain _ _, _):rest) acc =  axes left kn s rest acc
       axes left kn s ((IndexAt t, _):rest) acc =  axes left kn s rest (index dims kn s acc t)
 
 fn :: index unknowns Solve Index => [Meta]
@@ -673,10 +704,12 @@ fn :: index unknowns Solve Index => [Meta]
         | is meta s t => free metas s t
         | otherwise => rank open s t
       index unknowns _ (IndexKept _) =  []
+      index unknowns _ (IndexAgain _ _) =  []
 
 fn :: index type Index => [Type]
       index type (IndexAt t) =  [t]
       index type (IndexKept _) =  []
+      index type (IndexAgain _ _) =  []
 
 -- The dimensions an index of type t leaves: none for a number, those of a tensor of numbers.
 fn :: index dims Known Solve (Maybe [Dim]) Type => Maybe [Dim]
@@ -810,7 +843,7 @@ fn :: first open (Maybe Meta) (Maybe Meta) => Maybe Meta
 -- What the reads of one operand tell. Those under an operation are gathered once, when each has its
 -- type, and every operation above reads the answer.
 fn :: reads sized Solve LetterReads => Solve (Maybe Meta) LetterSizes
-      reads sized s (LettersAt ls t) =  (s, list at (operand open s t) 0, LetterSizes ls (ls fold (acc l => put once acc l) []) (axes read s ls t))
+      reads sized s (LettersAt ls t) =  (s, list at (operand open s t) 0, LetterSizes (letters once ls) (letters once ls) (axes read s ls t))
       reads sized s (LettersOf k taken) =  (key map find (sv_lettered s) k) ->
         | Some told => (s, Nothing, told)
         | Nothing => sizes settled k (letters gathered s taken)
@@ -888,11 +921,13 @@ fn :: rank open Solve Type => [Meta]
         | TTensor _ _ (RankMeta m) => [m]
         | otherwise => []
 
--- The sizes written as numbers at one letter, when they are not one.
+-- Two sizes written as numbers at one letter that are not one: the first, and the first of the others that is not it.
 fn :: letter clash [Dim] => [String]
       letter clash ds =  (flat (ds map (d => size number d))) ->
-        | (a:b:_) => [int to str a, int to str b]
-        | otherwise => []
+        | (a:more) => (more filter (n => n != a)) ->
+          | (b:_) => [int to str a, int to str b]
+          | [] => []
+        | [] => []
 
 fn :: size number Dim => [Int]
       size number (DimSize n) =  [n]

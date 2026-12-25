@@ -207,7 +207,7 @@ fn :: word bound SExpr String (Choice Giving) SExpr [SExpr] Span Env => Out Sayi
 -- as any pattern binds it.
 fn :: new name SExpr String (Choice Giving) NExpr [SExpr] Span Env => Out Saying NExpr
       new name p w g x ss at env =  (word letters w) ->
-        | Some (_, ks) => local bound p w g (NExpr (nx_at x) 0 (NIndexed ks x)) ss at env
+        | Some (_, ks) => local bound p w g (NExpr (sx_at p) 0 (NIndexed ks x)) ss at env
         | Nothing => read let p x ss at env
 
 fn :: already bound String SExpr Bool => [Diag]
@@ -225,7 +225,7 @@ fn :: sub written String SExpr => SExpr
 fn :: value by types SExpr String (Choice Giving) NExpr Env => Out Saying NExpr
       value by types p w g x env =  (word letters w) ->
         | Some (_, ks) =>
-          named = NExpr (nx_at x) 0 (NIndexed ks x)
+          named = NExpr (sx_at p) 0 (NIndexed ks x)
           (choice then g (k => Sure (k == GivesElements))) ->
             | Sure _ => plain named
             | c => written axes (sub written w p) env give (ax => node by types (sx_at p) c (k => Meaning (value there (sx_at p) k ax x named) []))

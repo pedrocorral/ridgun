@@ -1,0 +1,12 @@
+-- @tests TS-COMP-031
+-- aspect: errors, neighbours
+-- case: the same for the diagonal a statement writes, with an axis beside it whose size is right
+-- source: FR-COMP-031 point 17, AC-39
+-- expect-build-error: a letter stands at two axes of one tensor, of the sizes 2 and 3
+
+fn :: main => ()
+      main =
+        a = Tensor[Int * 2 * 4 * 3] with 1
+        x = Tensor[Int * 2 * 4] with 5
+        a_iji = x_ij
+        echo (tensor to list a)

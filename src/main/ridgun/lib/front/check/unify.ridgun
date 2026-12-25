@@ -187,6 +187,11 @@ type LetterReads = LettersAt [Int] Type | LettersOf Int [LetterReads]
 -- each letter that any of them has; each size met at a letter, once, in the order the reads are written.
 type LetterSizes = lz_longest: [Int], lz_letters: [Int], lz_sizes: [(Int, Dim)]
 
+-- The letters of a read or a write, in the order they first stand: one that stands at two axes is one letter, which goes along the two together
+-- (FR-COMP-031 point 17).
+fn :: letters once [Int] => [Int]
+      letters once ls =  once by ls (l => l) (l => l)
+
 -- The place of letter r among the letters ls, when it is one of them (stages 5 and 7 read the axes of
 -- the algebra of indices by it).
 fn :: letter place [Int] Int => Maybe Int
@@ -221,8 +226,9 @@ type Access = AccessRead | AccessWrite Meta | AccessLettered Meta
 
 -- An axis of a tensor read or written: taken at an index, of a type still to be known (a number, or
 -- a tensor of numbers that gathers), or kept with its size. Which kept axes a map goes along is the
--- map's (`OnTensor`, `ForkMap`); a read gives the tensor of every axis kept.
-type Index = IndexAt Type | IndexKept (Maybe Dim)
+-- map's (`OnTensor`, `ForkMap`); a read gives the tensor of every axis kept. `IndexAgain k`: kept by the letter that keeps the axis at
+-- place k, with its size: the two are gone along together, and are one axis of what is read or written (FR-COMP-031 point 17).
+type Index = IndexAt Type | IndexKept (Maybe Dim) | IndexAgain Int (Maybe Dim)
 
 -- What a node became beside its type: the value of a member made a value of its union, a value
 -- dropped where `()` is wanted, a tuple given where its parts are the parameters, a function of

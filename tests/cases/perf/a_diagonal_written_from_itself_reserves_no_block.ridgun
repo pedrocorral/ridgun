@@ -1,0 +1,25 @@
+-- @tests TS-COMP-047
+-- aspect: memory, speed
+-- case: `a_ii = a_ii + 1` and `a_ii = x_i` write where the tensor lies: a table of 2 048 by 2 048 is written so twenty thousand times, in the memory of the one table and in the time of its diagonal
+-- source: FR-COMP-047 point 9 and AC-13; FR-COMP-031 point 17
+-- max-rss-mb: 48
+-- max-ms: 2000
+-- expect-output:
+--   204800000 1200
+
+fn :: raised Tensor[Int * 2048 * 2048] Tensor[Int * 2048] Int => Int
+      raised a x k =
+        | k <= 0 => tensor sum a_ii
+        | k % 1000 == 0 =>
+          a_ii = x_i
+          raised a x (k - 1)
+        | otherwise =>
+          a_ii = a_ii + 1
+          raised a x (k - 1)
+
+fn :: main => ()
+      main =
+        a = Tensor[Int * 2048 * 2048] with 0
+        x = Tensor[Int * 2048] with 99001
+        s = raised a x 20000
+        echo s (a_(5, 6) + 1200)

@@ -2454,7 +2454,7 @@ fn :: place faults Int Int LoopPlace => [String]
       place faults j rank at =  at ->
         | AtAxes ps =>
           ks = ps fold (acc pa => acc :: (index of place pa)) []
-          ((ks filter (k => k < 0 or k >= rank)) map (k => "a loop of {rank} axes reads its axis {k}")) :: (twice read ks)
+          (ks filter (k => k < 0 or k >= rank)) map (k => "a loop of {rank} axes reads its axis {k}")
         | AtElement => []
         | AtValue x _ => arg faults j x
 
@@ -2470,13 +2470,35 @@ fn :: index of place PlaceAxis => [Int]
         | PartFrom k _ => [k]
         | FixedAt _ => []
 
--- An index of the space that a place uses for two axes of one tensor: the space says each index is
--- the place on one axis.
-fn :: twice read [Int] => [String]
-      twice read ks =  ks ->
-        | (k:rest) and list any rest (j => j == k) => ["a loop reads its axis {k} for two axes of one tensor"]
-        | (_:rest) => twice read rest
+-- A new tensor a loop makes has an axis for each index its place takes: at one index for two axes, nothing would write the other elements. A tensor read
+-- or written where it lies is gone along its diagonal there (FR-COMP-031 point 17).
+fn :: twice placed LoopPlace => [String]
+      twice placed at =  at ->
+        | AtAxes ps => twice met (indices of place ps)
+        | AtElement => []
+        | AtValue _ _ => []
+
+-- The first of some indices that stands again after it, said.
+fn :: twice met [Int] => [String]
+      twice met ks =  ks ->
+        | (k:rest) and list any rest (j => j == k) => ["a loop makes a new tensor with two axes at its index {k}"]
+        | (_:rest) => twice met rest
         | [] => []
+
+-- The indices of the space a place on the axes takes, axis by axis.
+fn :: indices of place [PlaceAxis] => [Int]
+      indices of place ps =  flat (ps map (pa => index of place pa))
+
+-- Whether a place on the axes is every element of its tensor once the loop has ended: each axis the whole of an index, and no index at two of them.
+fn :: every element [PlaceAxis] => Bool
+      every element ps =  list every ps (pa => whole axis pa) and twice met (indices of place ps) == []
+
+-- Whether an axis is taken whole, along an index.
+fn :: whole axis PlaceAxis => Bool
+      whole axis pa =  pa ->
+        | WholeOf _ => True
+        | PartFrom _ _ => False
+        | FixedAt _ => False
 
 fn :: arg faults Int LoopArg => [String]
       arg faults j x =  x ->
@@ -2490,7 +2512,7 @@ fn :: out faults Int Int LoopOut => [String]
 fn :: mout faults Int Int MOut => [String]
       mout faults n rank o =  o ->
         | MOut (Into _ _) at _ => (place faults n rank at) :: (fold faults rank o)
-        | MOut Fresh at _ => (place faults n rank at) :: (fold faults rank o)
+        | MOut Fresh at _ => (place faults n rank at) :: (twice placed at) :: (fold faults rank o)
         | otherwise => fold faults rank o
 
 -- An output folds exactly when its place lacks an index of the space (06), and one number has the

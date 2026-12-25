@@ -1840,19 +1840,12 @@ fn :: into before LayEnv FnSlots Nest Int MElem MAtom LoopPlace [MAtom] => [LStm
         | otherwise => mine :: [Set f (Plain (Imm 0)), Set (out slot ns j OutApart) (Plain (Imm unit word))] :: (guards fold (acc g => acc :: (data address (operand of ly fs g) (scratch slot ns 0)) :: [Set (scratch slot ns 0) (Compared IsEq (FromSlot (out slot ns j OutAsked)) (FromSlot (scratch slot ns 0))), Set f (worded BitOr (FromSlot f) (FromSlot (scratch slot ns 0)))]) []) :: [If (Cond IsEq (FromSlot f) (Imm 1)) apart []]
 
 -- The tensor made apart for output j takes the elements of tensor v the loop does not write: none
--- when its place writes every element (at the element, or each axis the whole of an index of the
--- space, which the verifier finds one to one), else all, before the loop (`copy apart`).
+-- when its place writes every element (at the element, or at axes that take each, `every element`), else all, before the loop (`copy apart`).
 fn :: kept unless written FnSlots Nest Int MElem LOperand LoopPlace => [LStmt]
       kept unless written fs ns j el v place =  place ->
         | AtElement => []
-        | AtAxes ps and list every ps (pa => whole axis pa) => []
+        | AtAxes ps and every element ps => []
         | otherwise => copy apart fs ns j el v
-
-fn :: whole axis PlaceAxis => Bool
-      whole axis pa =  pa ->
-        | WholeOf _ => True
-        | PartFrom _ _ => False
-        | FixedAt _ => False
 
 -- The start of a fold: 0 for a sum; for the smallest the largest number of its kind, for the
 -- largest the smallest, so the first element takes its place. Elements that have holders fold to none.

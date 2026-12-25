@@ -74,7 +74,7 @@ fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algeb
 -- of a tensor made with them; the value of any other write, under that of the write.
 fn :: written algebra [NAxis] Algebra => Algebra
       written algebra axes u =  (letters of axes axes []) ->
-        | Some ls => Indexing (Some ls)
+        | Some ls => Indexing (Some (letters once ls))
         | Nothing => u
 
 -- An operand of `@` stands under the algebra: under that of its product when it has one, else with
@@ -708,9 +708,10 @@ fn :: map of Known Callee => Maybe (Sym, Mapping)
       map of _ (CallAmong _) =  Nothing
 
 -- Which axes kept of the collection of a map are gone along: of a subscript, each but those written
--- after `arg` (FR-COMP-010 point 3); none is said of a collection with no subscript.
+-- after `arg` (FR-COMP-010 point 3); none is said of a collection with no subscript, nor of a diagonal, which is a tensor of its own.
 fn :: marks of NExpr => Maybe [Bool]
       marks of e =  (nx_is e) ->
+        | NRead _ axes and kept again axes => Nothing
         | NRead _ axes => Some (axes fold (acc a => acc :: (axis gone a)) [])
         | NLit _ => Nothing
         | NVar _ => Nothing
@@ -782,9 +783,9 @@ fn :: longest of [Int] [Int] => [Int]
         | list len b > list len a => b
         | otherwise => a
 
--- The letters of the axes a read keeps, when each has one.
+-- The letters of the axes a read keeps, when each has one, each once.
 fn :: kept letters [NAxis] [Int] => Maybe [Int]
-      kept letters [] acc =  Some (list reverse acc)
+      kept letters [] acc =  Some (letters once (list reverse acc))
       kept letters ((AxisKept (RunsAs k) _):rest) acc =  kept letters rest ([k] :: acc)
       kept letters ((AxisKept (Indexed lt) _):rest) acc =  kept letters rest ([lt_letter lt] :: acc)
       kept letters ((AxisKept GoesAlong _):_) _ =  Nothing
@@ -816,7 +817,7 @@ fn :: reads made Known (KeyMap Int [LetterReads]) NExpr => [LetterReads]
         beneath = flat ((lettered kids v) map (x => operand reads lr x))
         (nx_is v, beneath) ->
           | (NRead _ axes, _) => (letters of axes axes []) ->
-            | Some ls => [LettersAt ls (node type v)]
+            | Some ls => [LettersAt (letters once ls) (node type v)]
             | Nothing => []
           | (NCall c _, (_:_)) and is scalar kn c => [LettersOf (nx_id v) beneath]
           | otherwise => beneath
@@ -842,7 +843,7 @@ fn :: write sized (KeyMap Int [LetterReads]) NExpr NExpr [NAxis] NExpr => [Const
         | (Some ls, (o:rest)) => [OnLetters (At (nx_id n) 0) False ([(LettersAt ls (node type t))] :: (o:rest)) (TTuple [])]
         | otherwise => []
 
--- The letters of the axes of a read, when every axis is kept by a letter.
+-- The letter of each axis of a read, when every axis is kept by one.
 fn :: letters of axes [NAxis] [Int] => Maybe [Int]
       letters of axes [] [] =  Nothing
       letters of axes [] acc =  Some (list reverse acc)
@@ -853,10 +854,10 @@ fn :: letters of axes [NAxis] [Int] => Maybe [Int]
       letters of axes ((AxisAt _):_) _ =  Nothing
       letters of axes ((AxisNamed _ _):_) _ =  Nothing
 
--- The whole tensor the collection of a map is read from: the tensor of a subscript, else itself.
+-- The whole tensor the collection of a map is read from: the tensor of a subscript that names each letter once, else itself.
 fn :: whole of NExpr => Type
       whole of e =  (nx_is e) ->
-        | NRead t _ => node type t
+        | NRead t axes and not (kept again axes) => node type t
         | otherwise => node type e
 
 -- A group made by a list written in the source (the positions of a pick, the numbers of a written
@@ -950,7 +951,7 @@ fn :: access equations Known NExpr NExpr [NAxis] Type Access => [Constraint]
       access equations kn n t axes me acc =
         el = TMeta (Within (nx_id n) 0 0)
         whole = TTensor (kn_tensor kn) el (Ranked (axis dims (nx_id n) axes 1 []))
-        [Read (At (nx_id n) 0) acc (kn_tensor kn) (node type t) whole (indices of (nx_id n) axes 1 []) me] :: (range equations kn axes)
+        [Read (At (nx_id n) 0) acc (kn_tensor kn) (node type t) whole (indices of axes) me] :: (range equations kn axes)
 
 fn :: axis dims Int [A] Int [Dim] => [Dim]
       axis dims _ [] _ acc =  list reverse acc
@@ -963,12 +964,50 @@ fn :: size made NExpr => Dim
         | NLit (LitInt k) => DimSize k
         | otherwise => DimRun
 
-fn :: indices of Int [NAxis] Int [Index] => [Index]
-      indices of _ [] _ acc =  list reverse acc
-      indices of n ((AxisAt e):axes) j acc =  indices of n axes (j + 1) ([IndexAt (node type e)] :: acc)
-      indices of n ((AxisKept _ (Some r)):axes) j acc =  indices of n axes (j + 1) ([IndexKept (Some (range size r))] :: acc)
-      indices of n ((AxisKept _ Nothing):axes) j acc =  indices of n axes (j + 1) ([IndexKept Nothing] :: acc)
-      indices of n ((AxisNamed _ e):axes) j acc =  indices of n axes (j + 1) ([IndexAt (node type e)] :: acc)
+-- What each axis of a read or a write is taken at, in their order. One kept by a letter that stands before goes along with the axis kept first by it.
+fn :: indices of [NAxis] => [Index]
+      indices of axes =
+        got, _ = (with places axes) fold (acc ja => index joined acc ja) ([], MapEmpty)
+        list reverse got
+
+-- The indices so far, the last first, and the place of the axis each letter kept first, with one axis more.
+fn :: index joined ([Index], KeyMap Int Int) (Int, NAxis) => [Index] (KeyMap Int Int)
+      index joined (got, places) (j, a) =
+        l = kept letter a
+        before = l ->
+          | Some k => key map find places k
+          | Nothing => Nothing
+        (l, before) ->
+          | (_, Some i) => ([index again i (index of axis a)] :: got, places)
+          | (Some k, Nothing) => ([index of axis a] :: got, key map put places k j)
+          | (Nothing, Nothing) => ([index of axis a] :: got, places)
+
+-- What one axis is taken at.
+fn :: index of axis NAxis => Index
+      index of axis a =  a ->
+        | AxisAt e => IndexAt (node type e)
+        | AxisNamed _ e => IndexAt (node type e)
+        | AxisKept _ (Some r) => IndexKept (Some (range size r))
+        | AxisKept _ Nothing => IndexKept Nothing
+
+-- An index kept by a letter that keeps the axis at place k already.
+fn :: index again Int Index => Index
+      index again k i =  i ->
+        | IndexKept size => IndexAgain k size
+        | otherwise => i
+
+-- The letter an axis is kept by.
+fn :: kept letter NAxis => Maybe Int
+      kept letter a =  a ->
+        | AxisKept (RunsAs k) _ => Some k
+        | AxisKept (Indexed lt) _ => Some (lt_letter lt)
+        | otherwise => Nothing
+
+-- Whether a letter keeps two axes of a read or a write.
+fn :: kept again [NAxis] => Bool
+      kept again axes =
+        ls = flat (axes map (a => maybe list (kept letter a)))
+        list len (letters once ls) < list len ls
 
 -- The size of the axis a range keeps (FR-COMP-010 point 2: `a..b` is that axis from a to b, b not
 -- read): b - a when both ends are numbers written, else a size known when the program runs. Never

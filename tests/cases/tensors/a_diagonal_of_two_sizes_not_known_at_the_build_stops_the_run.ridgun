@@ -1,0 +1,23 @@
+-- @tests TS-COMP-031
+-- aspect: errors, targets
+-- case: with sizes the build does not know, a diagonal of a tensor of as many rows as columns is given, and one of another shape stops the run before anything is read or written past an axis
+-- source: FR-COMP-031 points 15 and 17, AC-39
+-- expect-output:
+--   [4, 4, 4]
+--   runtime error: element-wise expression: the shapes differ
+-- expect-exit: 1
+
+fn :: filled Int Int => Tensor[Int * _ * _]
+      filled n m =
+        t = Tensor[Int * n * m] with 4
+        t
+
+fn :: main => ()
+      main =
+        n = str to int "3"
+        a = filled n 3
+        d_i = a_ii
+        echo (tensor to list d)
+        b = filled 2 n
+        e_i = b_ii
+        echo (tensor to list e)

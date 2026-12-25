@@ -214,13 +214,15 @@ fn :: fit op FitOp => WordOp
         | ProductOf => Mul
 
 -- Where a slot lies while the function runs (07, the home of a slot): a register of the target, by its
--- kind and its number there, or a word of the frame.
-type Home = InReg RegKind Int | InFrame Int
+-- kind and its number there, or a word of the frame. `SavedIn`: a word of the frame that is the home of no value of the
+-- program: a call keeps in it what a register holds across it (back/lir/homes, `calls saved`).
+type Home = InReg RegKind Int | InFrame Int | SavedIn Int
 
 -- Whether a home is a word of the frame.
 fn :: in frame Home => Bool
       in frame h =  h ->
         | InFrame _ => True
+        | SavedIn _ => True
         | InReg _ _ => False
 
 -- A function: its name, how many parameters it takes (in its first slots), how many slots its

@@ -270,7 +270,7 @@ fn :: untold lines Rows Facts (Type => String) TFn String => [Diag]
       untold lines r t said f holder =
         k = module of sym r (tfn_sym f)
         before = (t sites (tfn_body f) (e => as kept e)) map (l => untold line r t said holder k l)
-        last = (t sites (tfn_body f) (e => value let go e)) map (l => (untold line r t said holder k l) :: (idle answer r t holder k l))
+        last = (gathered [tfn_body f] (e => under let go e) (e => value let go e)) map (l => (untold line r t said holder k l) :: (idle answer r t holder k l))
         flat (before :: last)
 
 -- A last line whose value tells what failed and which does nothing.
@@ -279,11 +279,19 @@ fn :: idle answer Rows Facts String (Maybe Sym) TExpr => [Diag]
         | [] => []
         | (_:_) => idle line r t holder k l
 
--- The value a place that takes nothing lets go: the last line of a function that gives `()`, or of one of its arms.
+-- The value a place that takes nothing lets go: the last line of a function that gives `()`, or of one of its arms. A group of `||` lines that
+-- ends there leaves what its lines give, so the line is the group, whose lines may act.
 fn :: value let go TExpr => [TExpr]
       value let go e =  (tx_is e) ->
+        | TEPar binds (TExpr _ _ _ (TEDrop x)) => [TExpr (tx_at x) (tx_id x) (tx_ty x) (TEPar binds x)]
         | TEDrop x => [x]
         | otherwise => []
+
+-- The nodes under one, where other values are let go: what a group leaves is said once, of the group.
+fn :: under let go TExpr => [TExpr]
+      under let go e =  (tx_is e) ->
+        | TEPar binds (TExpr _ _ _ (TEDrop x)) => (binds map (b => tbind_value b)) :: [x]
+        | otherwise => t kids e
 
 -- The one message of a line whose value tells what failed, when the line does something.
 fn :: untold line Rows Facts (Type => String) String (Maybe Sym) TExpr => [Diag]

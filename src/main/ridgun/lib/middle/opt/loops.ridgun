@@ -1208,7 +1208,7 @@ fn :: filled whole LoopsView (KeyMap Int [(MPlace, (MType, MRhs))]) MLoop => May
 -- walk is opened at its call and made a loop, the two are in one body.
 fn :: whole filled (KeyMap Int [(MPlace, MRhs)]) MPlace MElem MPlace [Int] MLoop => Bool
       whole filled lets t el r ns lp =  (loop_outs lp, region counts lets r) ->
-        | (((LoopOut (MOut (Into (Var g) others) (AtAxes ws) Nothing) e _):[]), Some cs) => g == t and e == el and not (list contains others (Var t)) and ws == ((int range 0 (list len (loop_space lp)) []) map (k => WholeOf k)) and (cs :: (ns map (z => Num z))) == (loop_space lp) and not (list any (loop_steps lp) (st => step reads st t))
+        | (((LoopOut (MOut (Into (Var g) others) (AtAxes ws) Nothing) e _):[]), Some cs) => g == t and e == el and not (list contains others (Var t)) and at every axis ws (list len (loop_space lp)) and (cs :: (ns map (z => Num z))) == (loop_space lp) and not (list any (loop_steps lp) (st => step reads st t))
         | otherwise => False
 
 fn :: step reads LoopStep MPlace => Bool

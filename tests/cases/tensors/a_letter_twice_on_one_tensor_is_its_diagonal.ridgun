@@ -1,0 +1,32 @@
+-- @tests TS-COMP-031
+-- aspect: result, targets
+-- case: a letter that stands twice on one tensor walks its two axes together: read it is the diagonal, a tensor of its own and never a sum, and written it changes the diagonal and nothing else
+-- source: FR-COMP-031 point 17, AC-39
+-- expect-output:
+--   [1, 5, 9]
+--   15
+--   [1, 5, 9]
+--   [2, 10, 18]
+--   [1, 2, 3, 10, 11, 12]
+--   [1, 5, 9, 10, 14, 18]
+--   [0, 2, 3, 4, 0, 6, 7, 8, 0]
+
+fn :: main => ()
+      main =
+        a = Tensor [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+        d_i = a_ii
+        echo (tensor to list d)
+        echo (tensor sum a_ii)
+        s = a_ii
+        echo (tensor to list s)
+        e_i = a_ii + d_i
+        echo (tensor to list e)
+        t = Tensor [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]]
+        x_ik = t_iik
+        echo (tensor to list x)
+        u = Tensor [[[1, 2, 3], [4, 5, 6], [7, 8, 9]], [[10, 11, 12], [13, 14, 15], [16, 17, 18]]]
+        y_ij = u_ijj
+        echo (tensor to list y)
+        z = Tensor[Int * 3] with 0
+        a_ii = z_i
+        echo (tensor to list a)

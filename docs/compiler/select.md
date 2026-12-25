@@ -16,34 +16,34 @@ Stage 10, one table of selection (07): the statements of a function of L become 
 | `if end label` | 62 | — |
 | `frame of` | 66 | The frame of a function of L, its slots in their homes; `kept` are the registers a call keeps. |
 | `word register put` | 74 | The register of words a home is, put with those met so far. |
-| `call site` | 82 | A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on. |
-| `count handed` | 106 | — |
-| `home at` | 114 | The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses the function there, beside what the verifier of the homes says (back/lir/homes). |
-| `selected fn` | 119 | The instructions of a function: its start, its statements, then those that stand aside. A path that comes to the end of the statements, which the verifier of L finds none has, stops there: what is written after is another path's. |
-| `stmts selected` | 126 | — |
-| `reached here` | 130 | Whether a path comes to this point: from what was written last, or from a jump to a label placed here. |
-| `items put` | 134 | Items put at the end of the code being written. |
-| `settled at` | 140 | The jump held back written, then the labels of this point: what comes next is written after them. |
-| `emitted` | 150 | — |
-| `placed label` | 177 | — |
-| `head placed` | 187 | The head of a `Repeat`: a label the jumps of its body go to after it is placed. |
-| `way closed` | 157 | Instructions no path goes on after: a return, a stop. |
-| `went to` | 161 | A jump to label l, held back: what comes next is written after it, unless that is where it goes. |
-| `aimed at` | 167 | One jump more that goes to label l. |
-| `asked at` | 171 | A test at this point, which jumps to label l on one of its ways. |
-| `stmt selected` | 192 | — |
-| `aside selected` | 217 | What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in what is aside already, it stands where it is. |
-| `if selected` | 229 | An `If`. An arm that is one jump is no code of its own: the test jumps where it goes. Else the test jumps to the second arm, and the first goes on to what follows both; the arm written first is the one with something to run on the straight way. |
-| `fit selected` | 242 | A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which stands aside. |
-| `ways selected` | 251 | Two ways of a test numbered n that went to the second or goes on to the first, both going on after them. |
-| `jump of` | 258 | Where the statements jump when they are one jump. |
-| `WordFrom` | 266 | A word on its way into a register: from a register, or from anything else, which no move changes. |
-| `RegMove` | 268 | — |
-| `move asked` | 271 | The operand of a call and the register its rule passes it in, as a move. |
-| `word home` | 277 | The register of words an operand lies in. |
-| `moves ordered` | 290 | The moves in an order in which none writes a register another still reads. One whose register no other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the register its first move writes is kept in `spare`, which those that read it read from then on. A ring opened is at its end before the next one is met, so one spare register is enough. Time: the square of the moves, which are no more than the registers of a calling rule. |
-| `moves taken` | 293 | — |
-| `spare read` | 299 | — |
+| `call site` | 83 | A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on. |
+| `count handed` | 107 | — |
+| `home at` | 115 | The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses the function there, beside what the verifier of the homes says (back/lir/homes). |
+| `selected fn` | 120 | The instructions of a function: its start, its statements, then those that stand aside. A path that comes to the end of the statements, which the verifier of L finds none has, stops there: what is written after is another path's. |
+| `stmts selected` | 127 | — |
+| `reached here` | 131 | Whether a path comes to this point: from what was written last, or from a jump to a label placed here. |
+| `items put` | 135 | Items put at the end of the code being written. |
+| `settled at` | 141 | The jump held back written, then the labels of this point: what comes next is written after them. |
+| `emitted` | 151 | — |
+| `placed label` | 178 | — |
+| `head placed` | 188 | The head of a `Repeat`: a label the jumps of its body go to after it is placed. |
+| `way closed` | 158 | Instructions no path goes on after: a return, a stop. |
+| `went to` | 162 | A jump to label l, held back: what comes next is written after it, unless that is where it goes. |
+| `aimed at` | 168 | One jump more that goes to label l. |
+| `asked at` | 172 | A test at this point, which jumps to label l on one of its ways. |
+| `stmt selected` | 193 | — |
+| `aside selected` | 218 | What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in what is aside already, it stands where it is. |
+| `if selected` | 230 | An `If`. An arm that is one jump is no code of its own: the test jumps where it goes. Else the test jumps to the second arm, and the first goes on to what follows both; the arm written first is the one with something to run on the straight way. |
+| `fit selected` | 243 | A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which stands aside. |
+| `ways selected` | 252 | Two ways of a test numbered n that went to the second or goes on to the first, both going on after them. |
+| `jump of` | 259 | Where the statements jump when they are one jump. |
+| `WordFrom` | 267 | A word on its way into a register: from a register, or from anything else, which no move changes. |
+| `RegMove` | 269 | — |
+| `move asked` | 272 | The operand of a call and the register its rule passes it in, as a move. |
+| `word home` | 278 | The register of words an operand lies in. |
+| `moves ordered` | 291 | The moves in an order in which none writes a register another still reads. One whose register no other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the register its first move writes is kept in `spare`, which those that read it read from then on. A ring opened is at its end before the next one is met, so one spare register is enough. Time: the square of the moves, which are no more than the registers of a calling rule. |
+| `moves taken` | 294 | — |
+| `spare read` | 300 | — |
 
 When you change a function, change its row.
 

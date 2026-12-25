@@ -346,16 +346,19 @@ fn :: holders by tag => Int
 -- whose member is a word, and one of a union of two records.
 fn :: texts asked => Int
       texts asked =
-        source = "type Item = Int | String | Real\n\nfn :: of text String => Int\n      of text \"one\" =  1\n      of text _ =  2\n\nfn :: of item Item => Int\n      of item \"one\" =  1\n      of item _ =  2\n\nfn :: main => ()\n      main =  echo (of text \"one\") (of item (Int 5))\n"
-        k1 = check ((times in (fn written "9" source "main") "rt texts_equal" 0) == 2) "a text is compared as a text, that of a union too: {fn written "9" source "main"}"
-        k2 = shows "9" source "s2 = and s2 255; if s2 == 1 (s2 = 6) else (s2 = 2)) else (s2 = 2)) else (s2 = 2); if s2 == 6 (s2 = rt texts_equal [" "in a union the member is told first, and then the text compared as a text"
+        source = "type Item = Int | String | Real\n\nfn :: of text String => Int\n      of text \"one\" =  1\n      of text _ =  2\n\nfn :: of item Item => Int\n      of item \"one\" =  1\n      of item _ =  2\n\n"
+        told = "{source}fn :: main => ()\n      main =  echo (of text \"one\") (of item (Int 5))\n"
+        asked = "{source}fn :: main => ()\n      main =\n        n = list len (cli args)\n        xs = [Int 5, String \"one\"]\n        echo (of text (int to str n)) (of item (xs[n]))\n"
+        k1 = check ((times in (fn written "9" asked "main") "rt texts_equal" 0) == 2) "a text is compared as a text, that of a union too: {fn written "9" asked "main"}"
+        k0 = check ((times in (fn written "9" told "main") "rt texts_equal" 0) == 0) "a text written in the call is compared at the build: {fn written "9" told "main"}"
+        k2 = shows "9" asked "s2 = and s2 255; if s2 == 1 (s2 = 6) else (s2 = 2)) else (s2 = 2)) else (s2 = 2); if s2 == 6 (s2 = rt texts_equal [" "in a union the member is told first, and then the text compared as a text"
         pairs = "type Left = lefts: Int\n\ntype Right = rights: Int\n\ntype Side = Left | Right\n\ntype Item = Int | String\n\nfn :: twice Item => [Item]\n      twice x =  [x, x]\n\nfn :: both Side => [Side]\n      both x =  [x, x]\n\nfn :: main => ()\n      main =\n        echo (twice (Int 5))\n        echo (both (Left 1))\n"
         k3 = shows "7" pairs "fn twice _ (l0: any)" "a value of a union with a member held as a word is a word or a block"
         k4 = shows "7" pairs "fn both _ (l0: counted)" "one of a union of records is always a block"
         through = "type Item = Int | String\n\nfn :: kept T [T] => [T] T\n      kept x xs =\n        | (list len xs) > 3 => (xs, x)\n        | otherwise => kept x ([x] :: xs)\n\nfn :: given => [Item]\n      given =  []\n\nfn :: main => ()\n      main =\n        xs, x = kept (Int 5) (given)\n        echo xs x\n"
         k5 = shows "9" through "== 0 (rt value_inc [s0]) else ()" "a number of a union goes through a function for every type, and no entry is called for its holders"
         k6 = lacks "8" through "kept _ _/kinds 0=block" "such a union is not one of the types whose every value is a block"
-        k1 + k2 + k3 + k4 + k5 + k6
+        k0 + k1 + k2 + k3 + k4 + k5 + k6
 
 fn :: slots after ways => Int
       slots after ways =

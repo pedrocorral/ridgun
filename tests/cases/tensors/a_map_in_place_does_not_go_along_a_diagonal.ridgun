@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors, neighbours
+-- case: a map that writes its results where it read them goes along axes of its tensor, and a diagonal is none: it does not build, and the message says the two lines that do it
+-- source: FR-COMP-031 point 17; FR-COMP-010 point 3
+-- expect-build-error: the letter `i` stands twice, and a map in place does not go along a diagonal
+
+fn :: main => ()
+      main =
+        a = Tensor[Int * 3 * 3] with 1
+        a_ii map (x => x + 1) in place -> ()
+        echo (tensor to list a)

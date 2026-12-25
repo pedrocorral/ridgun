@@ -1,0 +1,85 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, neighbours, targets
+-- case: a diagonal of a tensor given other axes, of three axes under one letter, with one axis more taken at a number, given to a function and to `map`, with sizes the build does not know; written from itself, from another part of the same tensor, and between two statements that read the same tensor whole
+-- source: FR-COMP-031 points 7, 16 and 17; FR-COMP-047 point 9
+-- expect-output:
+--   [0, 5, 10, 15] [7, 1, 2, 3, 4, 7, 6, 7, 8, 9, 7, 11, 12, 13, 14, 7]
+--   [0, 13, 26] 39
+--   [2, 11] [1, 2, 3, 0, 0, 0, 0, 0, 0, 4, 5, 6]
+--   [1, 6, 11] 15 30
+--   [2, 2, 3, 4, 6, 6, 7, 8, 10]
+--   [2, 2, 3, 4, 5, 6, 7, 8, 8]
+--   [3, 2, 3, 4, 7, 6, 7, 8, 10]
+--   [4, 3, 4, 5, 8, 7, 8, 9, 11] [0, 2, 3, 4, 0, 6, 7, 8, 0]
+--   [200, 0, 0, 144]
+
+fn :: numbered Tensor[Int * n] Int Int => Tensor[Int * n]
+      numbered t k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k) = k
+          numbered t (k + 1) end
+
+fn :: square Tensor[Int * 4 * 4] Int => Tensor[Int * 4 * 4]
+      square t k =
+        | k <= 0 => t
+        | otherwise => square t (k - 1)
+
+fn :: cube Tensor[Int * 3 * 3 * 3] Int => Tensor[Int * 3 * 3 * 3]
+      cube t k =
+        | k <= 0 => t
+        | otherwise => cube t (k - 1)
+
+fn :: total Tensor[Int * n] => Int
+      total v =  tensor sum v
+
+fn :: table Int => Tensor[Int * _ * _]
+      table n =
+        t = Tensor[Int * n * n] with 0
+        table row t 0 n
+
+fn :: table row Tensor[Int * n * m] Int Int => Tensor[Int * n * m]
+      table row t k end =
+        | k >= end * end => t
+        | otherwise =>
+          t_(k / end, k % end) = k + 1
+          table row t (k + 1) end
+
+fn :: main => ()
+      main =
+        one = list len (cli args)
+        f = numbered (Tensor[Int * 16]) 0 16
+        q = square f one
+        d_i = q_ii
+        w = Tensor[Int * 4] with 7
+        q_ii = w_i
+        echo (tensor to list d) (tensor to list f)
+        c = cube (numbered (Tensor[Int * 27]) 0 27) one
+        g_i = c_iii
+        echo (tensor to list g) (tensor sum c_iii)
+        t = Tensor [[[0, 1, 2], [3, 4, 5]], [[6, 7, 8], [9, 10, 11]]]
+        h_i = t_(i, i, 2)
+        x = Tensor [[1, 2, 3], [4, 5, 6]]
+        r = Tensor[Int * 2 * 2 * 3] with 0
+        r_iik = x_ik
+        echo (tensor to list h) (tensor to list r)
+        a = table (one + 2)
+        m = a_ii map (v => v + v / 4)
+        echo (tensor to list m) (total a_ii) (tensor sum (a_ii + a_ii))
+        a_ii = a_ii + 1
+        echo (tensor to list a)
+        b = table (one + 2)
+        b_ii = b_(i, 0) + 1
+        echo (tensor to list b)
+        k_i = a_ii
+        a_ii = b_(0, 0) - 1 + k_i - k_i / 10
+        echo (tensor to list a)
+        j_mn = a_mn + 1
+        z = Tensor[Int * (one + 2)] with 0
+        a_ii = z_i
+        p_mn = a_mn
+        echo (tensor to list j) (tensor to list p)
+        y = Tensor[U8 * 2 * 2] with 0
+        o = tensor u8 from list [200, 144]
+        y_ii = o_i
+        echo (tensor to list y)
