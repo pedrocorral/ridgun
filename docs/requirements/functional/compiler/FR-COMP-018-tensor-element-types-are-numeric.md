@@ -47,8 +47,8 @@ compiler does not follow it.
 - Point 2, a list as the element of a `Tensor_GPU`: `Tensor_GPU[[Int] * 2]` passes
   `ridgunc check`.
 - `Tensor(T, n ...)` is no form of the language (FR-COMP-020 point 1, the owner, 2026-12-25).
-  Checked on 1.1.68: in a signature it still builds; as an expression it does not
-  ("undefined function 'Tensor'").
+  It does not build, in a signature or as an expression, but no message gives the form with
+  brackets (FR-COMP-020 point 1, Deviation).
 
 ## History
 - 0.9.35: this requirement, for `Tensor` and `Tensor_GPU`. Before, the element type was ignored.

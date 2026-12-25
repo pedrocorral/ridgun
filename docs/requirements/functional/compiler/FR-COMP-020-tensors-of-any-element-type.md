@@ -41,9 +41,13 @@ its form in memory and its speed.
    - The type of a tensor is written with brackets, and in no other way. `Tensor(T, n ...)`,
      with parentheses and commas, is not a form of the language: written in a type or in an
      expression it does not build, and the message gives the form with brackets.
-   **Deviation of the installed compiler** (checked on 1.1.68): `Tensor(Int, 2)` in a signature
-   is still accepted; as an expression it does not build, with the message "undefined function
-   'Tensor'" and not the one above.
+     Another type keeps its argument in parentheses where it has one (`Box(Int)` is `Box (Int)`,
+     FR-COMP-008): the rule is of the tensor, whose element and sizes stand in brackets.
+   **Deviation of the installed compiler** (run by the executor on a build of 1.1.68.180, not
+   by this session): the form does not build, but with other messages. In a signature
+   `Tensor(Int, 2)` says "'2' cannot start a type" and three errors that follow from it; as an
+   expression it says "a tensor literal is the list of its values written after its name".
+   Neither gives the form with brackets.
 2. **Element typing.** `t_(i ...)` has the element type of `t`, for every tensor, the numeric ones
    included. An element of a `Real` tensor is a `Real`: `echo t_(1)` prints the number and
    `t_(1) + 1.0` passes the type check.
@@ -219,5 +223,6 @@ its form in memory and its speed.
   It never built as an expression. The owner keeps the form with brackets "because it is more
   mathematical"; the first one may go. Not chosen: both forms kept, two ways to write one thing
   and a rule of its own for a type word that `(` touches, which in an expression is a call of a
-  constructor. What it costs: a program that writes `Tensor(T, n)` in a signature, which built,
-  no longer builds, and is told the form with brackets.
+  constructor. What it costs: nothing that built. The line written here first said that the form
+  built in a signature; run on 1.1.68.180 it does not ("'2' cannot start a type"), so the change
+  is the message. `examples/06_tensors_and_einsum.ridgun` writes it in three signatures.
