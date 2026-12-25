@@ -6,7 +6,7 @@ domain: compiler
 status: implemented
 priority: must
 created: 2026-11-07
-updated: 2026-12-13
+updated: 2026-12-25
 depends_on:
   - FR-COMP-016
 verified_by: [TS-COMP-018]
@@ -19,7 +19,7 @@ verified_by: [TS-COMP-018]
 1. **Numeric element types.** A tensor of numbers stores one 64-bit number per element, except
    the packed types: `Tensor[U8]` and `Tensor[Byte]` store one byte per element (FR-COMP-022),
    `Tensor[U16]` two and `Tensor[U32]` four (FR-COMP-031 point 4). The numeric
-   element types, written as `Tensor[T * n ...]`, `Tensor[T]` or `Tensor(T, n ...)` in a type or
+   element types, written as `Tensor[T * n ...]` or `Tensor[T]` in a type or
    in an allocation expression, are `Int`, `Byte`, `U8`, `U16`, `U32`, `U64`, `I8`, `I16`, `I32`,
    `I64`, `Usize`, `Real` and `Float`. The element type of a `Tensor_GPU` is one of them.
 2. **Compile error.** For `Tensor_GPU`, any other element type (for example `String`, `Bool`,
@@ -46,8 +46,9 @@ Checked on 1.1.68, 2026-12-13. The text above is the rule; these are the places 
 compiler does not follow it.
 - Point 2, a list as the element of a `Tensor_GPU`: `Tensor_GPU[[Int] * 2]` passes
   `ridgunc check`.
-- Point 1, `Tensor(T, n ...)` as an expression: `t = Tensor(Int, 3)` does not build
-  ("undefined function 'Tensor'"); in a signature it builds (FR-COMP-020 point 1).
+- `Tensor(T, n ...)` is no form of the language (FR-COMP-020 point 1, the owner, 2026-12-25).
+  Checked on 1.1.68: in a signature it still builds; as an expression it does not
+  ("undefined function 'Tensor'").
 
 ## History
 - 0.9.35: this requirement, for `Tensor` and `Tensor_GPU`. Before, the element type was ignored.
@@ -56,3 +57,5 @@ compiler does not follow it.
 - 2026-12-13 (ADR-0048): history moved here.
 - 2026-12-13: point 1 named `U8` and `Byte` as the only packed types; FR-COMP-031 point 4 packs
   `U16` and `U32` too (checked on 1.1.68 with `tensor bytes`).
+- 2026-12-25 (the owner's decision): point 1 named `Tensor(T, n ...)` as a third way to write the
+  type. It is gone (FR-COMP-020 point 1 and History).

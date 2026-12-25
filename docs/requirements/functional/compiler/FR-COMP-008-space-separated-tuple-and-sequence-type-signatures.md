@@ -82,7 +82,8 @@ or outer parentheses in return types, in list brackets, and in parenthesized tup
 - **No ambiguity**: a declared generic type knows how many arguments it takes, so `Box Int` is
   read as that type and what follows it as the next one (FR-COMP-013); with more arguments than
   parameters the build stops and asks for parentheses. A tensor writes its arguments in
-  brackets or parentheses (`Tensor(Float, 3, 3)`), and a list in brackets (`[T]`). Every type
+  brackets (`Tensor[Float * 3 * 3]`; the form with parentheses is gone, FR-COMP-020 point 1,
+  2026-12-25), and a list in brackets (`[T]`). Every type
   token starts with an uppercase letter (`A`..`Z`, `Int`, `String`), `[`, or `(`, while function
   and operator words are lowercase, so types side by side never collide with operator words.
 

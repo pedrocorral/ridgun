@@ -6,7 +6,7 @@ domain: compiler
 status: approved
 priority: must
 created: 2026-11-07
-updated: 2026-12-22
+updated: 2026-12-25
 depends_on:
   - FR-COMP-018
 related: [FR-COMP-019, ADR-0041]
@@ -35,11 +35,15 @@ its form in memory and its speed.
   columns) never receives one.
 
 ## Requirements
-1. **Element types.** `Tensor[T * n ...]`, `Tensor[T]` and `Tensor(T, n ...)` accept any type `T`,
+1. **Element types.** `Tensor[T * n ...]` and `Tensor[T]` accept any type `T`,
    in types and in allocation expressions. For `Tensor` this replaces the build error of
    FR-COMP-018 §2.
-   **Deviation of the installed compiler** (checked on 1.1.68): `Tensor(Int, 2)` written as an
-   expression does not build ("undefined function 'Tensor'"); in a signature it is accepted.
+   - The type of a tensor is written with brackets, and in no other way. `Tensor(T, n ...)`,
+     with parentheses and commas, is not a form of the language: written in a type or in an
+     expression it does not build, and the message gives the form with brackets.
+   **Deviation of the installed compiler** (checked on 1.1.68): `Tensor(Int, 2)` in a signature
+   is still accepted; as an expression it does not build, with the message "undefined function
+   'Tensor'" and not the one above.
 2. **Element typing.** `t_(i ...)` has the element type of `t`, for every tensor, the numeric ones
    included. An element of a `Real` tensor is a `Real`: `echo t_(1)` prints the number and
    `t_(1) + 1.0` passes the type check.
@@ -209,3 +213,11 @@ its form in memory and its speed.
   and `U32`. Point 7 now agrees with them.
 - 2026-12-16: point 3 says how the literal is told from the type with its sizes: by the space.
   A rule on what the first value is cannot hold: `Tensor[True, False]` begins as a type does.
+- 2026-12-25 (the owner's decision): `Tensor(T, n ...)` is removed. It was the first way the type
+  was written (0.9.9, 2026-10-22: types with parameters took parentheses); the form with brackets
+  came with FR-COMP-010 the day after, and this requirement and FR-COMP-018 went on naming both.
+  It never built as an expression. The owner keeps the form with brackets "because it is more
+  mathematical"; the first one may go. Not chosen: both forms kept, two ways to write one thing
+  and a rule of its own for a type word that `(` touches, which in an expression is a call of a
+  constructor. What it costs: a program that writes `Tensor(T, n)` in a signature, which built,
+  no longer builds, and is told the form with brackets.
