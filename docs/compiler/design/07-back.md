@@ -171,7 +171,8 @@ in one place.
   are not kept by that call.
 - **What the entry does not keep, the `Aside` saves.** The list of a target may lack a kind: on
   x86-64 the entry keeps no register of reals, since it is built once for every processor and a
-  version of a function chooses how wide those registers are (16 R18). The home of a slot of
+  version of a function chooses how wide those registers are (16 R18). This is rule 3 of the
+  home of a slot (below), where the moves of an `Aside` count nothing: the home of a slot of
   such a kind alive across a call in an `Aside` is chosen as if the call were not there. Then,
   the homes known, `homes` writes in that `Aside`, for each register of that kind that holds a
   slot alive across the call, its store in a word of the frame before the call and its load
@@ -186,8 +187,9 @@ What reads them:
 - `homes`, rule 3, is: a slot alive across a call takes a home that call keeps, and what a call
   keeps is read from the row of its entry, or from the target for a function of the program. So a
   slot alive across a side call takes any register but those of its operands and result. Rule 2:
-  a read inside an `Aside` is not counted when the frame takes the slot read least. The saves it
-  writes in an `Aside` (above) are the one place where `homes` adds statements.
+  a read inside an `Aside` is not counted when the frame takes the slot read least. The stores
+  and loads it writes beside a call that does not keep a register in use, in an `Aside` or not
+  (rule 3), are the one place where `homes` adds statements.
 - x86-64 and ARM64 place the code of each `Aside`, `rest`, `Trap` and `Fault` after the straight
   code of the function: one jump to it on its condition, one jump back when it does not leave.
   A jump to the instruction that follows it is not written.
@@ -256,7 +258,8 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
 - **The data.** Every slot of an `LFn` has a home, and `LFn` holds them (03 §8):
   `Home = InReg RegKind Int | InFrame Int`, with `RegKind = ForWord | ForReal`. Selection reads
   the home of an operand and of a result: a value whose home is a register is used where it
-  lies, with no load and no store. Nothing else in L changes, and no statement is added.
+  lies, with no load and no store. Nothing else in L changes, and no statement is added but the
+  stores and loads beside a call of rule 3.
 - **The pass** `homes : LFn, TargetRegs => LFn` is the last step of stage 9, after `read once`.
   It is one walk for what is alive and one for the choice:
   1. `alive` gives, for each slot, the statements between which it holds a value that is read
@@ -266,9 +269,25 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
      is free, the frame takes the slot, of those alive there, that is read least, each read
      counted by the depth of the `Repeat` it stands in; equal ones by the number of the slot.
      So what a loop works on stays in registers, and the same input gives the same bytes.
-  3. A slot alive across a call takes a register the call keeps, or the frame. What a call keeps
-     is a fact of that call: of its entry's row, or of the target (below, a side path costs the
-     straight path nothing).
+  3. A slot alive across a call has one of three homes: a register that every call it crosses
+     keeps; a register a call does not keep, stored in a word of the frame before that call and
+     loaded after it; or the frame. What a call keeps is a fact of that call: of its entry's row,
+     or of the target (below, a side path costs the straight path nothing). The choice is by the
+     moves each home costs, counted as the reads of rule 2 are, by the depth of the `Repeat` each
+     stands in, and a move inside an `Aside` counts nothing. A kept register costs none. A
+     register that is saved costs two moves at each call the slot crosses that does not keep it.
+     The frame costs one move at each read and each write of the slot. The least wins, a kept
+     register first where one is free, and of two equal the frame. The stores and loads are
+     written once the homes are known, for each register in use across the call, so a call has
+     at most as many as the target has registers. So a value a loop works on keeps its register
+     when the calls it crosses are outside the loop, or aside.
+     Decided on 2026-12-25 by the design session (FINDINGS E875). Until then a slot took the
+     frame whenever a call it crossed kept no register of its kind, however often each ran. No
+     call keeps a register of reals on x86-64, so a sum of reals in a loop whose result is made
+     into a text once, after the loop, read and wrote the frame in every round: 12 cycles a round
+     where the LLVM generator takes 3. Not chosen: a slot with one home in the loop and another
+     after it (every read would ask where the slot lies at that statement: a second table and a
+     third walk for what two moves at the call give); the frame as it was.
 - **What a target gives** is data of its row (`common/target`), and no name of a target is read:
   for each kind, the registers it offers, which of them a call keeps, and the two that selection
   keeps for itself as scratch. A function saves on entry the kept registers it uses (`enter
@@ -281,7 +300,8 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
 - **The rule it rests on** is already one (16, R8): no call receives the address of a slot. A
   slot whose address is taken could have no register.
 - **The verifier of L** gains: no two slots alive at one statement have one register; a slot
-  alive across a call has a home the call keeps; a home names a register of the row.
+  alive across a call has a home the call keeps, or a register stored before the call and loaded
+  after it; a home names a register of the row.
 - **How it is known to hold.** FR-COMP-002 AC6 (20 instructions) on every target that has
   registers; and each case of `run-instruction-counts.sh` takes, with the pure generator, at
   most twice the instructions of the LLVM generator for that case. The factor of two is the
