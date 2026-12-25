@@ -242,7 +242,7 @@ fourth, `start`: *Work nobody comes back for*, below):
 | Entry | Takes | Gives | Never |
 |---|---|---|---|
 | `offer` | a function of no parameters | its handle; the function now lies where a free worker can take it. It wakes one worker, and only when one sleeps and a processor is free (*Workers*, below) | runs it; waits |
-| `finish` | a handle | when no worker took the function: runs it here. Else: does other offered work until the worker that took it is done | sleeps while work is on offer |
+| `finish` | a handle | when no worker took the function: runs it here. Else: until the worker that took it is done, runs what that worker has offered since it took it, and nothing else (*While a piece is waited for*, below) | runs work from outside the piece it waits for; sleeps while that worker has work on offer |
 | `nothing on offer` | — | whether this worker has no function on offer: one word of the worker, read inline | asks another worker |
 
 Before each piece, a worker that has two or more left and nothing on offer offers the upper half and
@@ -277,6 +277,26 @@ worker takes it without waiting for anyone. The method is lazy binary splitting 
   fill the processors the pieces stay with their offerers. Their number is at most that of the
   agents with a message to take, one thread for each (an agent takes one message at a time,
   FR-COMP-009).
+
+- *While a piece is waited for.* A thread at `finish` whose piece another worker took runs only
+  what that worker has offered since it took the piece. That work is part of the piece: the
+  piece cannot end before it is done, so running it here makes the thread wait for nothing it
+  did not wait for already. Any other work could wait, in its turn, for something that only the
+  rest of this thread does after the `finish` (the reply to a message it has not sent yet): the
+  thread would then sleep on top of what must wake it, and a program right by its text would
+  never end. With nothing of that worker on offer the thread sleeps, is not counted, and is
+  woken by the end of the piece or by an offer of that worker. A worker with more than one piece
+  left always has work on offer, so such a sleep lasts one piece, and few threads are asleep at
+  `finish` at one time: the threads a range makes stay near its processors, and so does the
+  memory each keeps (FR-COMP-047 point 15).
+  Decided by the design session on 2026-12-25, on the executor's proposal (FINDINGS E841). Until
+  then `finish` ran any work on offer: the fault above, by reasoning and not seen in a run; and
+  a thread asleep under such work was replaced by a new one with a heap of its own, 18 to 20
+  threads on 16 processors, and a peak that rose with the rounds. Not chosen: any work on offer;
+  the thread that waits kept in the count, so that none replaces it (a processor idle for a
+  whole piece while other work is on offer); the rest of the function handed to the free worker
+  in place of the piece, so that no thread ever waits (it needs a stack one thread can hand to
+  another, which this design has not).
 
 Why two entries and not one bound for all (the design session, 2026-12-25; found by E829 and by
 reading core/agents.ll). The first thread was in no count, so `p` processors ran `p + 1` threads:
