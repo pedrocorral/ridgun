@@ -300,7 +300,13 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
      taken only by a slot whose moves in the frame count more than two. A register that is saved
      costs two moves at each call the slot crosses that does not keep it, and the word it is
      saved in has the home `SavedIn` (03 §8). The frame costs one move at each read and each
-     write of the slot. The least wins, and of two equal the frame. A register is open to a slot
+     write of the slot. The least wins, and of two equal the frame; of two registers that cost
+     the same, the one no call in the span changes, then a kept one the function saves already,
+     then a kept one it does not, then one saved around the calls. It is one order by cost, with
+     no kind set above the count: a kept register put first where the calls stand aside cost one
+     instruction more a call on a small function called ten million times with a call on a rare
+     way (1 380 116 128 against 1 370 116 125, the executor's count on x86-64, one shape; out
+     of the code in 1.1.68.186). A register is open to a slot
      also when the slot in it has a gap that holds the whole span (rule 1). (Corrected for
      1.1.68.185, FINDINGS E914: the text said "a kept register costs none", and the code of
      1.1.68.181 weighed it with its two moves for every slot and gave it the whole span, so a
