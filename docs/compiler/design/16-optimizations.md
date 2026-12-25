@@ -511,7 +511,9 @@ a tensor in the runtime library are). In such a function the kind is a variable 
   call that it always made (a map 66.0 to 68.0 instructions an element, a filter 164.1 to
   177.1, the executor's measure on 1.1.68.180). Not chosen: a fourth kind for the block alone
   (the case that lost, with the word left to read a tag it never needs: one rule, the ways of
-  03, not the list of what was measured).
+  03, not the list of what was measured). Built so far: the real and the block (1.1.68.181).
+  The word waits for FINDINGS E907, due before 1.1.69.0: the kinds were a clause each in eight
+  functions, and they become the rows of one table first, of which the word is then one.
 - The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
   fixes), shared by every call. What a call fixes is the known functions (R7), the known kinds,
   the form of a region made in view (R16), and the width of a turn for an operation (R18).
