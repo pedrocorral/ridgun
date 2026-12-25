@@ -171,6 +171,13 @@ fn :: hand span Cursor => Span
 fn :: taken since Cursor Span => Span
       taken since p from =  Span (cur_file p) (span_from from) (cur_last p)
 
+-- What lies between two places of the reading, as it is written: from the token in hand of `p` to the last taken before
+-- `q`; the place of that token when none was.
+fn :: passed between Cursor Cursor => Span
+      passed between p q =
+        | (cur_last q) == (cur_last p) => hand span p
+        | otherwise => taken since q (hand span p)
+
 -- True at the end of a part the layout made, of a group that is open, or of the tokens: no rule
 -- goes on here. A closer of no open group ends nothing: it is a token that starts nothing.
 fn :: at end Cursor => Bool

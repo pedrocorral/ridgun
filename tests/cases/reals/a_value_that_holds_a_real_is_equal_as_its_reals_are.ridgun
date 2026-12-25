@@ -1,0 +1,29 @@
+-- @tests TS-COMP-030
+-- aspect: result, neighbours, targets
+-- case: a pair, a list and a tensor with a real that is no number inside are equal to nothing, whether the two are one value or made apart; with 0.0 and -0.0 at the same place they are equal; an item put back on a list keeps its sign
+-- source: FR-COMP-030 point 1; FINDINGS E873
+-- expect-output:
+--   False False
+--   False False
+--   False False
+--   True True True
+--   [-0.0, 1.0] [0.0, 1.0]
+
+fn :: put back [Real] Real => [Real]
+      put back (_:rest) x =  x : rest
+      put back [] x =  [x]
+
+fn :: main => ()
+      main =
+        zero = int to real (str to int "0")
+        bad = zero / zero
+        less = 0.0 - 1.0
+        minus = less * zero
+        p = (bad, 1)
+        echo (p == p) (p == (bad, 1))
+        l = [1.0, bad]
+        echo (l == l) (l == [1.0, bad])
+        t = tensor from list [1.0, bad]
+        echo (t == t) (t == (tensor from list [1.0, bad]))
+        echo ((zero, 1) == (minus, 1)) ([zero] == [minus]) ((tensor from list [zero]) == (tensor from list [minus]))
+        echo (put back [zero, 1.0] minus) (put back [minus, 1.0] zero)

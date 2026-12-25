@@ -456,7 +456,7 @@ fn :: given back Int => Int
 
 fn :: short circuit boom String => Bool
       short circuit boom path =
-        write file path "EVALUATED"
+        write file path "EVALUATED" -> was written
         True
 
 fn :: shadow global fn Int => Int
@@ -729,10 +729,10 @@ fn :: main => ()
         -- WR-005: write_file creates 0644 (non-executable) and preserves 0600 on overwrite
         mode_file = "/tmp/__rg_test_write_mode"
         shell exec ("rm -f " + mode_file) -> ()
-        write file mode_file "hello"
+        write file mode_file "hello" -> was written
         assert equals (shell exec ("test ! -x " + mode_file)) 0
         sys chmod mode_file 384 -> ()
-        write file mode_file "updated"
+        write file mode_file "updated" -> was written
         mbits = lstat mode (file lstat mode_file)
         assert equals (mbits % 512) 384
         shell exec ("rm -f " + mode_file) -> ()

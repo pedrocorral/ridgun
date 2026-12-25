@@ -1,0 +1,4 @@
+=== Ridgun 05: ADTs, Operator Overloading & Variadics ===
+shape_area (Rectangle 6 7) => 42
+complex_sum_norm           => 37
+test_variadic_call         => 4

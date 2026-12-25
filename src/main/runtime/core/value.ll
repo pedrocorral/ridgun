@@ -15,7 +15,7 @@
 ;   4  Constructor: [4 | parts << 8 | place << 32][address of the text of its name][part 0] ...
 ;   5  Tensor: [5 | axes << 8 | kind << 32][address of its data][size of each axis] (tensor.ll)
 ;   6  Function value: [6 | captured << 8 | parameters waited << 32][code][captured 0] ...
-;   7  Job handle (agents.ll), 8 queue (agents.ll): [kind][w1][w2]
+;   7  A piece of work offered (agents.ll, its own words), 8 queue (agents.ll): [kind][w1][w2]
 ; A vector header is four words {cap, data, len, rc}. cap = 0 with data /= 0
 ; means the data is not owned.
 ;
@@ -460,7 +460,6 @@ block:
                                i64 4, label %ctor
                                i64 5, label %tensor
                                i64 6, label %closure
-                               i64 7, label %job
                                i64 8, label %queue ]
 ctor:
   %f = call i64 @rg_ctor_form(i64 %o)
@@ -497,11 +496,6 @@ pbody:
   %q1 = call i64 @rg_let_part(i64 %pv, i64 %q)
   %i1 = add i64 %i, 1
   br label %ploop
-job:
-  ; the handle of a piece, finished before it is let go (agents.ll): the result it keeps
-  %jr = call i64 @rg_w2(i64 %o)
-  %wj = call i64 @rg_let_part(i64 %jr, i64 %w)
-  br label %free
 queue:
   ; a queue: the text it was closed with (0 while open, and in the place of a reply), and its items
   %ta = add i64 %o, 40
@@ -567,8 +561,8 @@ iend:
   call void @rg_free(i64 %block1)
   br label %free
 free:
-  %d = phi i64 [ %o, %block ], [ %o, %marked ], [ %o, %ploop ], [ %o, %job ], [ %o, %tensor ], [ %o, %items ], [ %o, %vector ], [ %o, %opened ], [ %ho, %iend ]
-  %w1 = phi i64 [ %w, %block ], [ %wm, %marked ], [ %q, %ploop ], [ %wj, %job ], [ %w, %tensor ], [ %wi, %items ], [ %wi, %vector ], [ %wi, %opened ], [ %wh, %iend ]
+  %d = phi i64 [ %o, %block ], [ %o, %marked ], [ %o, %ploop ], [ %o, %tensor ], [ %o, %items ], [ %o, %vector ], [ %o, %opened ], [ %ho, %iend ]
+  %w1 = phi i64 [ %w, %block ], [ %wm, %marked ], [ %q, %ploop ], [ %w, %tensor ], [ %wi, %items ], [ %wi, %vector ], [ %wi, %opened ], [ %wh, %iend ]
   %da = sub i64 %d, 8
   call void @rg_free(i64 %da)
   call void @rg_live_add(i64 -1)
@@ -890,36 +884,23 @@ define i64 @rg_str_cap(i64 %o) alwaysinline {
   ret i64 %c
 }
 
-; The bytes at address a as a number whose order is theirs: the first byte is the highest.
-define internal i64 @rg_first8(i64 %a) alwaysinline {
-  %p = inttoptr i64 %a to ptr
-  %w = load i64, ptr %p, align 1
-  %v = call i64 @llvm.bswap.i64(i64 %w)
-  ret i64 %v
-}
-
-define internal i64 @rg_first4(i64 %a) alwaysinline {
-  %p = inttoptr i64 %a to ptr
-  %w = load i32, ptr %p, align 1
-  %h = call i32 @llvm.bswap.i32(i32 %w)
-  %v = zext i32 %h to i64
-  ret i64 %v
-}
-
-; n bytes at a, 4 to 7, as one number in their order: the first four, then the last four. The bytes
-; in both are equal in two texts whose first four are, so they do not change which is less.
-define internal i64 @rg_order_4to7(i64 %a, i64 %n) alwaysinline {
-  %x = call i64 @rg_first4(i64 %a)
+; The n bytes at a, 4 to 7, as a word whose lowest byte is the first: two halves, which may share bytes.
+define internal i64 @rg_word_4to7(i64 %a, i64 %n) alwaysinline {
+  %lp = inttoptr i64 %a to ptr
+  %lo = load i32, ptr %lp, align 1
   %n4 = sub i64 %n, 4
-  %z = add i64 %a, %n4
-  %y = call i64 @rg_first4(i64 %z)
-  %h = shl i64 %x, 32
-  %v = or i64 %h, %y
-  ret i64 %v
+  %h = add i64 %a, %n4
+  %hp = inttoptr i64 %h to ptr
+  %hi = load i32, ptr %hp, align 1
+  %l64 = zext i32 %lo to i64
+  %h64 = zext i32 %hi to i64
+  %hs = shl i64 %h64, 32
+  %w = or i64 %l64, %hs
+  ret i64 %w
 }
 
-; n bytes at a, 1 to 3, as one number in their order: the first, the middle one, the last.
-define internal i64 @rg_order_1to3(i64 %a, i64 %n) alwaysinline {
+; The n bytes at a, 1 to 3, the same way: the first, the one in the middle and the last, which may be one byte.
+define internal i64 @rg_word_1to3(i64 %a, i64 %n) alwaysinline {
   %x = call i64 @rg_ldb(i64 %a)
   %half = lshr i64 %n, 1
   %m = add i64 %a, %half
@@ -927,24 +908,33 @@ define internal i64 @rg_order_1to3(i64 %a, i64 %n) alwaysinline {
   %n1 = sub i64 %n, 1
   %l = add i64 %a, %n1
   %z = call i64 @rg_ldb(i64 %l)
-  %xh = shl i64 %x, 16
   %yh = shl i64 %y, 8
-  %xy = or i64 %xh, %yh
-  %v = or i64 %xy, %z
-  ret i64 %v
+  %zh = shl i64 %z, 16
+  %xy = or i64 %x, %yh
+  %w = or i64 %xy, %zh
+  ret i64 %w
 }
 
-; The order of the n bytes at a and the n at b: -1, 0 or 1. Eight bytes at a time, from any address;
-; the last eight end at the last byte, and may begin in bytes already found equal. No byte outside
-; the n is read. The first eight are asked before the loop: most texts differ there, or have no more,
-; and the way into a loop is not free (its first instruction starts a line of the code).
-define i64 @rg_bytes_order(i64 %a, i64 %b, i64 %n) {
+; Eight bytes at a, from any address, as they lie.
+define internal i64 @rg_word_8(i64 %a) alwaysinline {
+  %p = inttoptr i64 %a to ptr
+  %w = load i64, ptr %p, align 1
+  ret i64 %w
+}
+
+; The order of the n bytes at a and the n at b: -1, 0 or 1. Eight bytes at a time; the last eight end at the last byte, and may begin in
+; bytes already found equal. No byte outside the n is read. Words are compared as they lie: whether two are the same says nothing
+; of the order of their bytes. The first two that differ, and no others, have their first byte moved to the highest place,
+; where a word is compared from: a target with no instruction for it, as WebAssembly, pays many for each turn. The first eight are asked
+; before the loop: most texts differ there, or have no more, and the way into a loop is not free (its first instruction starts a
+; line of the code).
+define internal i64 @rg_order_of(i64 %a, i64 %b, i64 %n) alwaysinline {
 entry:
   %long = icmp uge i64 %n, 8
   br i1 %long, label %words, label %short
 words:
-  %ha = call i64 @rg_first8(i64 %a)
-  %hb = call i64 @rg_first8(i64 %b)
+  %ha = call i64 @rg_word_8(i64 %a)
+  %hb = call i64 @rg_word_8(i64 %b)
   %hsame = icmp eq i64 %ha, %hb
   br i1 %hsame, label %rest, label %differ
 rest:
@@ -957,8 +947,8 @@ loop:
   %at = select i1 %in, i64 %i, i64 %last
   %pa = add i64 %a, %at
   %pb = add i64 %b, %at
-  %wa = call i64 @rg_first8(i64 %pa)
-  %wb = call i64 @rg_first8(i64 %pb)
+  %wa = call i64 @rg_word_8(i64 %pa)
+  %wb = call i64 @rg_word_8(i64 %pb)
   %same = icmp eq i64 %wa, %wb
   br i1 %same, label %next, label %differ
 next:
@@ -968,36 +958,42 @@ short:
   %four = icmp uge i64 %n, 4
   br i1 %four, label %mid, label %few
 mid:
-  %ma = call i64 @rg_order_4to7(i64 %a, i64 %n)
-  %mb = call i64 @rg_order_4to7(i64 %b, i64 %n)
+  %ma = call i64 @rg_word_4to7(i64 %a, i64 %n)
+  %mb = call i64 @rg_word_4to7(i64 %b, i64 %n)
   %msame = icmp eq i64 %ma, %mb
   br i1 %msame, label %equal, label %differ
 few:
   %none = icmp eq i64 %n, 0
   br i1 %none, label %equal, label %some
 some:
-  %fa = call i64 @rg_order_1to3(i64 %a, i64 %n)
-  %fb = call i64 @rg_order_1to3(i64 %b, i64 %n)
+  %fa = call i64 @rg_word_1to3(i64 %a, i64 %n)
+  %fb = call i64 @rg_word_1to3(i64 %b, i64 %n)
   %fsame = icmp eq i64 %fa, %fb
   br i1 %fsame, label %equal, label %differ
 differ:
   %x = phi i64 [ %ha, %words ], [ %wa, %loop ], [ %ma, %mid ], [ %fa, %some ]
   %y = phi i64 [ %hb, %words ], [ %wb, %loop ], [ %mb, %mid ], [ %fb, %some ]
-  %less = icmp ult i64 %x, %y
+  %xt = call i64 @llvm.bswap.i64(i64 %x)
+  %yt = call i64 @llvm.bswap.i64(i64 %y)
+  %less = icmp ult i64 %xt, %yt
   %r = select i1 %less, i64 -1, i64 1
   ret i64 %r
 equal:
   ret i64 0
 }
 
-; Whether the n bytes at a and at b are equal.
+define i64 @rg_bytes_order(i64 %a, i64 %b, i64 %n) {
+  %o = call i64 @rg_order_of(i64 %a, i64 %b, i64 %n)
+  ret i64 %o
+}
+
+; Whether the n bytes at a and at b are equal: the same walk, whose order nothing asks, so no word is turned round.
 define i1 @rg_bytes_eq(i64 %a, i64 %b, i64 %n) {
-  %o = call i64 @rg_bytes_order(i64 %a, i64 %b, i64 %n)
+  %o = call i64 @rg_order_of(i64 %a, i64 %b, i64 %n)
   %r = icmp eq i64 %o, 0
   ret i1 %r
 }
 
-declare i32 @llvm.bswap.i32(i32)
 declare i64 @llvm.bswap.i64(i64)
 
 ; ── Lists and tuples ─────────────────────────────────────────

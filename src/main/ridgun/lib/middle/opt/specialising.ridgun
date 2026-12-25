@@ -22,8 +22,8 @@
 -- program, to any depth (FR-COMP-047 point 11). It is a fact of the program: each needs code of its own for its
 -- calls to be direct. So that the cost follows the copies, a name holds the number of the value given and not its
 -- name (`mp_given`), and a tree is kept with that number and joined, never read again from names.
--- A call that gives a region made in view (16 R16) goes to the copy for the pair (function, forms):
--- the argument becomes the tensor and the parts of the region, parameters of the copy, which makes
+-- A call, or a function value built, that gives a region made in view (16 R16) goes to the copy for the pair
+-- (function, forms): the argument becomes the tensor and the parts of the region, parameters of the copy, which makes
 -- the region again from them at the start of its body, as the copy for a function value builds the
 -- value again from what it took. The forms are those of the subscripts the program writes, so these
 -- copies are finite too; a call in the copy that hands the region on is sent to the copy itself.
@@ -36,6 +36,7 @@ import common.id
 import common.map
 import common.compose
 import common.graph
+import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
@@ -366,10 +367,9 @@ fn :: rhs sent MProgram Slots SiteView MRhs => SentRhs
         | Call (Declared m) xs => (call sent p s sv m xs) ->
           | Some (ask, ys) => SentRhs (Call (Declared (asked name ask)) ys) (copy put p ask)
           | Nothing => SentRhs r p
-        | Closure m xs and (sw_asks sv) == ValueSites => (known slot p s (sw_built sv) m xs 0) ->
+        | Closure m xs => (call sent p s sv m xs) ->
           | Some (ask, ys) => SentRhs (Closure (asked name ask) ys) (one numbered (copy put p ask) (asked name ask))
           | Nothing => SentRhs r p
-        | Closure _ _ => SentRhs r p
         | Use _ => SentRhs r p
         | Call _ _ => SentRhs r p
         | Prim _ _ => SentRhs r p
@@ -408,7 +408,7 @@ fn :: sent cases MProgram Slots SiteView [MCase] => [MCase] MProgram
         rest, q = sent cases (sent_program arm) s sv cs
         ([MCase (mcase_test c) (sent_body arm)] :: rest, q)
 
--- The copy a call of m goes to, with its arguments: by the kind of site asked, the copy for a function value a slot is
+-- The copy a site of m goes to, a call or a function value built, with its arguments: by the kind of site asked, the copy for a function value a slot is
 -- given, or the copy for the forms of the regions it gives.
 fn :: call sent MProgram Slots SiteView MName [MAtom] => Maybe (CopyAsk, [MAtom])
       call sent p s sv m xs =  (sw_asks sv) ->
@@ -419,7 +419,7 @@ fn :: call sent MProgram Slots SiteView MName [MAtom] => Maybe (CopyAsk, [MAtom]
             Some (CopyAsk m (FixedForms ((f:fs) map (jw => form of given jw))), (with places xs) fold (acc jx => acc :: (argument given given jx)) [])
           | [] => Nothing
 
--- The regions made in view a call of m gives to a parameter of m of a region type: by the place of
+-- The regions made in view a site of m gives to a parameter of m of a region type: by the place of
 -- the parameter, the form and the atoms of each. None when m is not a function of the program, or is the round a loop
 -- goes on in when its tests do not hold: they asked what a copy of it would ask.
 fn :: known forms MProgram SiteView MName [MAtom] => [(Int, ([AxisWay], [MAtom]))]
@@ -550,7 +550,7 @@ fn :: written members WrittenFns => [MName]
 
 -- What the numbers in the names of the functions stand for: a line for each value given to a copy the program
 -- has, and for those given to that value.
-fn :: given lines MProgram (Sym => String) => [String]
+fn :: given lines MProgram SymNames => [String]
       given lines p name =
         seen = closure from ((fns of p) fold (acc f => acc :: (values in name (mfn_name f))) []) (v => v) (number before) (_ v => v) (v => values under p v)
         seen fold (acc v => acc :: ((maybe list (given row p v)) map (gv => "given #{v}: {mname text name (gvf_name gv)}"))) []

@@ -1,0 +1,51 @@
+-- @tests TS-VM-005
+-- aspect: result, neighbours, targets
+-- case: 3 000 tensors of any length from 1 000 to 60 000 numbers, twelve of them live at a time and let go in another order than they were made: each holds its own number at every place when it is let go
+-- source: FR-VM-005 point 4; FINDINGS E891
+-- expect-output:
+--   whole: 3000
+--   live: 0
+-- max-ms: 60000
+
+type Kept = kept_value: Int, kept_size: Int, kept_block: Tensor[I64]
+
+fn :: main => ()
+      main =
+        n0 = cmm live blocks
+        echo "whole:" (rounds 0 1 [] 0)
+        n1 = cmm live blocks
+        echo "live:" (n1 - n0)
+
+-- x is the last number of a row that looks like chance; every block made is asked once, when it goes.
+fn :: rounds Int Int [Kept] Int => Int
+      rounds i x kept n =
+        | i >= 3000 => all whole kept n
+        | otherwise =>
+          x1 = (x * 1103515245 + 12345) % 2147483648
+          size = 1000 + ((x1 / 256) % 59001)
+          made = Kept i size (Tensor[I64 * size] with i)
+          (list len kept) ->
+            | 12 =>
+              at = (x1 / 65536) % 12
+              left = dropped at kept []
+              rounds (i + 1) x1 ([made] :: left) (n + (ones at kept))
+            | otherwise => rounds (i + 1) x1 ([made] :: kept) n
+
+fn :: ones Int [Kept] => Int
+      ones _ [] =  0
+      ones 0 (k:_) =  whole k
+      ones at (_:rest) =  ones (at - 1) rest
+
+fn :: dropped Int [Kept] [Kept] => [Kept]
+      dropped _ [] front =  front
+      dropped 0 (_:rest) front =  front :: rest
+      dropped at (k:rest) front =  dropped (at - 1) rest ([k] :: front)
+
+fn :: all whole [Kept] Int => Int
+      all whole [] n =  n
+      all whole (k:rest) n =  all whole rest (n + (whole k))
+
+fn :: whole Kept => Int
+      whole k =
+        | (tensor sum (kept_block k)) == ((kept_value k) * (kept_size k)) => 1
+        | otherwise => 0

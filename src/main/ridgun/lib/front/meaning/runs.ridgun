@@ -208,7 +208,7 @@ fn :: word operator first Item [Item] Env => Maybe Operator
 fn :: closed tie Operator Item [Item] Span Env => [Diag]
       closed tie o it rest at env =  ((readings from (env_trie env) it rest) filter (r => not (end_subject (end r)))) ->
         | [] => []
-        | (r:_) => [error at ErrVisibility at "" "two readings of one length: the operator '{op_spelling o}' before its operand, and '{end named (end r) (env_trie env) env}' with it as its first operand; write `{op_spelling o} (…)` (ADR-0031 rule 4)"]
+        | (r:_) => [error at ErrVisibility at "" "two readings of one length: the operator '{op_spelling o}' before its operand, and '{end named (env_trie env) (templates of env) (end r)}' with it as its first operand; write `{op_spelling o} (…)` (ADR-0031 rule 4)"]
 
 fn :: word operator unread Operator [Reading] => Maybe Operator
       word operator unread o [] =  (op_written o) ->

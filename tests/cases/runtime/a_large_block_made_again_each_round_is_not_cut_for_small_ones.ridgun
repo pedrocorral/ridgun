@@ -1,0 +1,56 @@
+-- @tests TS-VM-005
+-- aspect: memory, result
+-- case: sixteen rounds, each with a tensor of 32 MB that is let go and a thousand records that stay: the records do not cut the memory of the tensor, which the next round takes again, so the most the program held is one tensor, the records and one chunk, and after the second round it asks the system for no more addresses while the memory of the tensor stays held (AC-15)
+-- source: FR-VM-005 points 2 and 9; FINDINGS E891
+-- expect-output:
+--   16000
+--   432000000
+--   at most one tensor, the records and one chunk: True
+--   the tensor takes the same memory from the second round on: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+type Row = row_id: Int, row_name: String
+
+fn :: main => ()
+      main =
+        start = state kb "VmRSS:"
+        first, one = rounds 2 [] 0
+        size = state kb "VmSize:"
+        held = state kb "VmRSS:"
+        kept, total = rounds 14 first 0
+        echo (list len kept)
+        echo (one + total)
+        echo "at most one tensor, the records and one chunk:" ((state kb "VmHWM:") <= start + 32768 + 2048 + 4096)
+        echo "the tensor takes the same memory from the second round on:" ((state kb "VmSize:") <= size + 4096 and held >= 31250)
+
+fn :: rounds Int [Row] Int => [Row] Int
+      rounds left kept total =
+        | left == 0 => (kept, total)
+        | otherwise =>
+          t = Tensor[I64 * 4000000] with left
+          s = tensor sum t
+          rounds (left - 1) (rows 1000 kept) (total + s)
+
+fn :: rows Int [Row] => [Row]
+      rows i acc =
+        | i == 0 => acc
+        | otherwise => rows (i - 1) ([Row i "name"] :: acc)
+
+-- The number the system says after a word of the state of the program, in KB.
+fn :: state kb String => Int
+      state kb w =  number after w (read file "/proc/self/status") 0
+
+-- The number written after a word in a text; the word is there.
+fn :: number after String String Int => Int
+      number after w s i =
+        n = str len w
+        | (str slice s i (i + n)) == w => digits s (i + n) 0 False
+        | otherwise => number after w s (i + 1)
+
+fn :: digits String Int Int Bool => Int
+      digits s i acc seen =
+        c = str slice s i (i + 1)
+        | str contains "0123456789" c => digits s (i + 1) (acc * 10 + (str to int c)) True
+        | seen => acc
+        | otherwise => digits s (i + 1) acc False

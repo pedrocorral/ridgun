@@ -169,8 +169,9 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `taken by name` | 1123 | The value taken by the name after it, read where the reading was found (the scope or the module, its `Lookup`), and read again; a diagnostic said, the value stands. | 1.1.68.75; 1.1.68.82: the lookup of the scope |
 | `read call` | 1129 | A named head: a call of the declarations its reading ends on, by the tiers, with its fills read; with no fill and holes left open, the name given as a value (`made or whole`). | 1.1.68.75; 1.1.68.82: its declarations by `lookup callee`; 1.1.68.112: `made or whole` |
 | `read fill` | 1155 | A hole filled by one part, a value or a local; or by a name written whole. | 1.1.68.75; 1.1.68.79: the rest is read by `read rest call`, an internal error here; 1.1.68.84: a call |
-| `first value` | 1163 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
-| `word node` | 1172 | The node of a word that may read a local, by what it reads: a local; none, the word then read as one that names no local, a word with letters as the elements of a tensor; or the two meanings, stage 5 keeping the one the types say, with what reading each said (ASSUMPTIONS A158). | 1.1.68.164 |
+| `called with` | 1165 | A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes from the same fault. | 1.1.68.165 |
+| `first value` | 1171 | The value of a part that no name reads from: a local, a value of S read by its kind, a value of N. | 1.1.68.75 |
+| `word node` | 1180 | The node of a word that may read a local, by what it reads: a local; none, the word then read as one that names no local, a word with letters as the elements of a tensor; or the two meanings, stage 5 keeping the one the types say, with what reading each said (ASSUMPTIONS A158). | 1.1.68.164 |
 
 **Why what a word reads is a choice the types decide (FR-COMP-010 point 2, FR-COMP-031 point 16; ASSUMPTIONS A158, FINDINGS E632).** `b_ji = e` makes the tensor `b` when `e` is a tensor, and binds the name `b_ji` when it is not; only the types say which, and stage 4 knows none. So the locals hold, for each word, what it reads as a `Choice`: a local, none, or one of two by whether some locals hold a tensor. After `b_ji = e` with the new local l, `b` reads l if l is a tensor and what it read before if not, and `b_ji` reads no local if l is a tensor (its elements are then read through `b`) and l if not. Every question about a word is asked of that one value: `word node` reads it (`NByType` where there is a choice), and `giving` says what a value given to it does, a new local, the new value of a `mut`, or a write of elements. Two questions in a row with the same answer are one (`either`), so k names on one word ask one question of k locals, and a word reads its tensor through its own local alone (`tensor named`), so a read costs the same whatever k is. Not chosen: a local with one word it hides, followed one step (the way before E632): the word of three names read the second, and a value given to it went to the newest; reading the whole statement once for each meaning, which is 2^k readings of the line and binds its lambdas in each; deciding by the scope alone (a tensor only when `b` is one already), which would make `b_ji = a_ij` a name, against point 16; a default meaning for an unknown type, which would build a program that may run wrong (law 5). A letter in parentheses is an index (`Indexed`), or a letter given a value (`AxisNamed`: `j=e`, or a letter alone that names a value of the scope, which stage 6 says under the algebra).
 
@@ -182,35 +183,35 @@ A leaf of stage 4, the reader of names: What every reading of stage 4 reads (10 
 
 | Function or type | Line | What it does | Notes |
 |---|---|---|---|
-| `Env` | 35 | What every function of the stage reads: the rows, the trie and the scope of the section, the locals, the table of marks, the sight of 3d, the variables of the signature, the rows a text with code is built of (`TextSyms`). | 1.1.68.75; 1.1.68.105 `env_program` is the trie of every module of the program, made once and asked only where no name of the scope reads (E850); `env_section` is the number of the section, which an error of a name not found is asked by. |
-| `FormSyms` | 39 | The rows a form of the grammar is built of, found once for the program: the text of a value and the join, the agent and the sink. In `Env` (`env_forms`). | 1.1.68.105; agents 1.1.68.142 (was `TextSyms`) |
-| `Segment` | 42 | A segment read: its value, and the parts and their items after it. | 1.1.68.75 |
-| `form syms` | 45 | The four rows by their keys (`form row key`), once; nothing when one is missing, which `read program` says as an internal error. | 1.1.68.142 (was `text syms`) |
-| `Axed` | 53 | A tensor and its axes (04: the tensor and its index list; ASSUMPTIONS A100). | 1.1.68.112 |
-| `words before` | 59 | The bare words that stand right before an item of a row, in their order. | 1.1.68.146 |
-| `Operands` | 65 | The operands after a head: each a segment of its own, up to the end of the run or a word operator no reading takes. | 1.1.68.75 |
-| `sequence bound` | 76 | One local of a clause where the template has two holes or more binds them all as one sequence, and holds their number. | 1.1.68.150 |
-| `env with locals` | 81 | The environment with other locals. | 1.1.68.81 |
-| `Joins` | 85 | The pieces of a pattern row read so far, the last first, and the words bound by them. | 1.1.68.81 |
-| `Reach` | 89 | Which modules a word in front of a name may name: those the section sees, or every module of the program. | 1.1.68.78 |
-| `Owned` | 93 | The type written before a constructor with a dot, or none. | 1.1.68.82 |
-| `Lookup` | 95 | Where the head of a segment is read: a trie, and the type written before a constructor with a dot, when one is. | 1.1.68.82 |
-| `Path` | 99 | A name written with dots: where it is read, its last piece, and the words of the module its first pieces name. | 1.1.68.82 |
-| `local word` | 102 | The local a bare word, or a variable letter a pattern bound, stands for. | 1.1.68.75; 1.1.68.100: a variable letter (A102) |
-| `local spelled` | 107 | — | 1.1.68.164 |
-| `part span` | 112 | The place of a part. | 1.1.68.75 |
-| `part at` | 118 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
-| `parts span` | 124 | The place of the first n parts: from the start of the first to the end of the last (`nth part`). | 1.1.68.75 |
-| `parts placed` | 129 | The first n parts of a run whose first part is read apart, by their places from 0: what the fills of a reading read in log n. The rest of the run is walked, never copied with the first part in front of it, so a row of n names read left to right costs n log n. | 1.1.68.102 |
-| `nth part` | 133 | The part k places from the first, or the last when the run is shorter: the end of `parts span`, walked. | 1.1.68.102 |
-| `first parts` | 139 | The first n parts. | 1.1.68.75 |
-| `spans of` | 145 | The place of values, from the first to the last. | 1.1.68.75 |
-| `spans from` | 150 | What a call takes in the source, from its head, whose span is given, to its last operand. | |
-| `end named` | 155 | A template as the diagnostics write it. | 1.1.68.75 |
-| `sym template` | 158 | The template of a row as the diagnostics write it. | 1.1.68.75 |
-| `literal` | 163 | A literal of S as a literal of N. | 1.1.68.75; 1.1.68.81: its diagnostic from `unsigned least` |
-| `value slot` | 68 | A slot of a template that takes a value: a hole, or the rest. | |
-| type `ParTarget` | 55 | — | |
+| `Env` | 36 | What every function of the stage reads: the rows, the trie and the scope of the section, the locals, the table of marks, the sight of 3d, the variables of the signature, the rows a text with code is built of (`TextSyms`). | 1.1.68.75; 1.1.68.105 `env_program` is the trie of every module of the program, made once and asked only where no name of the scope reads (E850); `env_section` is the number of the section, which an error of a name not found is asked by. |
+| `FormSyms` | 40 | The rows a form of the grammar is built of, found once for the program: the text of a value and the join, the agent and the sink. In `Env` (`env_forms`). | 1.1.68.105; agents 1.1.68.142 (was `TextSyms`) |
+| `Segment` | 43 | A segment read: its value, and the parts and their items after it. | 1.1.68.75 |
+| `form syms` | 46 | The four rows by their keys (`form row key`), once; nothing when one is missing, which `read program` says as an internal error. | 1.1.68.142 (was `text syms`) |
+| `form sym` | 52 | The row of one form, by its key. | 1.1.68.165 |
+| `Axed` | 58 | A tensor and its axes (04: the tensor and its index list; ASSUMPTIONS A100). | 1.1.68.112 |
+| `words before` | 64 | The bare words that stand right before an item of a row, in their order. | 1.1.68.146 |
+| `Operands` | 70 | The operands after a head: each a segment of its own, up to the end of the run or a word operator no reading takes. | 1.1.68.75 |
+| `sequence bound` | 81 | One local of a clause where the template has two holes or more binds them all as one sequence, and holds their number. | 1.1.68.150 |
+| `env with locals` | 86 | The environment with other locals. | 1.1.68.81 |
+| `Joins` | 90 | The pieces of a pattern row read so far, the last first, and the words bound by them. | 1.1.68.81 |
+| `Reach` | 94 | Which modules a word in front of a name may name: those the section sees, or every module of the program. | 1.1.68.78 |
+| `Owned` | 98 | The type written before a constructor with a dot, or none. | 1.1.68.82 |
+| `Lookup` | 100 | Where the head of a segment is read: a trie, and the type written before a constructor with a dot, when one is. | 1.1.68.82 |
+| `Path` | 104 | A name written with dots: where it is read, its last piece, and the words of the module its first pieces name. | 1.1.68.82 |
+| `local word` | 107 | The local a bare word, or a variable letter a pattern bound, stands for. | 1.1.68.75; 1.1.68.100: a variable letter (A102) |
+| `local spelled` | 112 | — | 1.1.68.164 |
+| `part span` | 117 | The place of a part. | 1.1.68.75 |
+| `part at` | 123 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. | 1.1.68.75 |
+| `parts span` | 129 | The place of the first n parts: from the start of the first to the end of the last (`nth part`). | 1.1.68.75 |
+| `parts placed` | 134 | The first n parts of a run whose first part is read apart, by their places from 0: what the fills of a reading read in log n. The rest of the run is walked, never copied with the first part in front of it, so a row of n names read left to right costs n log n. | 1.1.68.102 |
+| `nth part` | 138 | The part k places from the first, or the last when the run is shorter: the end of `parts span`, walked. | 1.1.68.102 |
+| `first parts` | 144 | The first n parts. | 1.1.68.75 |
+| `spans of` | 150 | The place of values, from the first to the last. | 1.1.68.75 |
+| `spans from` | 155 | What a call takes in the source, from its head, whose span is given, to its last operand. | |
+| `templates of` | 160 | The names of the scope as the diagnostics write them, by their templates. | 1.1.68.165 |
+| `literal` | 165 | A literal of S as a literal of N. | 1.1.68.75; 1.1.68.81: its diagnostic from `unsigned least` |
+| `value slot` | 73 | A slot of a template that takes a value: a hole, or the rest. | |
+| type `ParTarget` | 60 | — | |
 ## `lib/front/meaning/declaring.ridgun` (188 lines)
 
 A leaf of stage 4, the reader of names: The written items of a section joined into the functions of stage 4 (10 §5): their clauses, the rows of the functions, and what is declared twice or merged. Each function decides or says a fault from what it reads; front/meaning/compose joins them.
@@ -280,28 +281,29 @@ A leaf of stage 4, the reader of names: The shapes of values made and matched (s
 | Function or type | Line | What it does | Notes |
 |---|---|---|---|
 | `made call` | 35 | A call: a constructor of a type with a shape form makes the literal of that tensor (`made literal`), any other is a call (`apply`). Every call of stage 4 is made here: a named head, a head with the rest, a call in a hole. No spelling is compared: the type of the constructor is asked (`shaped ctor`). | 1.1.68.102, ASSUMPTIONS A106 |
-| `shaped ctor` | 42 | The tensor type a constructor makes, when the row of its type is shaped: the question `shaped row` of 3d, the form 3b wrote in the row, never the name (ASSUMPTIONS A106). | 1.1.68.102, ASSUMPTIONS A106 |
-| `shaped owner` | 48 | A constructor and the row of its type: that type, when it has a shape form. |   |
-| `made literal` | 56 | The literal of a tensor (FR-COMP-020 point 3): `TensorLiteral` with the tensor type and its dimensions from the list written after its name (`written shape`), the values in row order its parts; any other operand is said (`literal wanted`). Stage 5 types it by its form. | 1.1.68.102, ASSUMPTIONS A106 |
-| `literal wanted` | 62 | The diagnostic of the constructor of a tensor with no list written after it: a list value becomes a tensor by `tensor from list`. | 1.1.68.102, ASSUMPTIONS A106 |
-| `written shape` | 68 | The dimensions and the values of a list written: a level is a dimension while every item of it is a list written and all have one length (FR-COMP-020 point 3); where that stops, the items are the values (`Tensor [[1, 2], [3]]` is one dimension of two lists). Read on N, where a list written is `NList` and nothing else is, after its values were read once. | 1.1.68.102, ASSUMPTIONS A106 |
-| `list items` | 73 | The items of a list written, when the node is one. |   |
-| `shape levels` | 77 | The levels of a list written, one dimension each, while `same lists` holds. |   |
-| `same lists` | 83 | Every cell a list written and all of one length: that length, and their items in order. |   |
-| `list level` | 86 | The fold of `same lists`. |   |
-| `pattern callee` | 97 | A constructor in a pattern: one of a type with a shape form is said, a tensor is matched by its shape (`(Tensor[T * n] t)`). | 1.1.68.102, ASSUMPTIONS A106 |
-| `shape head` | 104 | The head of a shape form written in a body, read by `tensor head` of 3d with the variables of the signature: the tensor and the type of its element. | 1.1.68.101, ASSUMPTIONS A103 |
-| `shaped of` | 109 | The kind of a shape pattern; `PError` for a head that was said. |   |
-| `size pattern` | 115 | A size where a pattern stands (FR-COMP-010 point 1): a number the literal, `0` any size, a word binds a local at its own place (`_` matches any); a name written twice is said by the rule of patterns; any other atom is said at it, "a size of a pattern is a number, `_` or a name". | 1.1.68.101, ASSUMPTIONS A104 |
-| `place of run` | 122 | The place of a run, from its first item to its last. | 1.1.68.81 |
-| `shape written` | 126 | The shape form of a node of S, when it is one. | 1.1.68.102 |
-| `ctor pattern` | 130 | The pattern of a constructor, and an item after its parts said. | 1.1.68.81 |
-| `run item at` | 135 | The item at a place of a run; one a reading gives is always there. | 1.1.68.81 |
-| `is rest` | 148 | Whether a fill is the hole that takes the rest. | 1.1.68.79 |
-| `made or whole` | 142 | The call of a name with the operands written; with none and holes open, the name as a value, as a name written whole in a hole is (`whole of`, design 10 §1). | 1.1.68.112 |
-| `named value` | 154 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
-| `whole of` | 158 | A name written whole; the constructor of a tensor so written has no list of values, and is said. | 1.1.68.102, ASSUMPTIONS A106 |
-| `whole name` | 163 | The value of a name written whole: its call with no operand, the function itself with operands open. | 1.1.68.76 |
+| `brackets asked` | 43 | What is said of a call that writes the type of a tensor in parentheses, `Tensor(Int, 2)`: the constructor of a type with a shape, touched by an operand that is no list written. | 1.1.68.165 |
+| `shaped ctor` | 53 | The tensor type a constructor makes, when the row of its type is shaped: the question `shaped row` of 3d, the form 3b wrote in the row, never the name (ASSUMPTIONS A106). | 1.1.68.102, ASSUMPTIONS A106 |
+| `shaped owner` | 59 | A constructor and the row of its type: that type, when it has a shape form. |   |
+| `made literal` | 67 | The literal of a tensor (FR-COMP-020 point 3): `TensorLiteral` with the tensor type and its dimensions from the list written after its name (`written shape`), the values in row order its parts; any other operand is said (`literal wanted`). Stage 5 types it by its form. | 1.1.68.102, ASSUMPTIONS A106 |
+| `literal wanted` | 73 | The diagnostic of the constructor of a tensor with no list written after it: a list value becomes a tensor by `tensor from list`. | 1.1.68.102, ASSUMPTIONS A106 |
+| `written shape` | 79 | The dimensions and the values of a list written: a level is a dimension while every item of it is a list written and all have one length (FR-COMP-020 point 3); where that stops, the items are the values (`Tensor [[1, 2], [3]]` is one dimension of two lists). Read on N, where a list written is `NList` and nothing else is, after its values were read once. | 1.1.68.102, ASSUMPTIONS A106 |
+| `list items` | 84 | The items of a list written, when the node is one. |   |
+| `shape levels` | 88 | The levels of a list written, one dimension each, while `same lists` holds. |   |
+| `same lists` | 94 | Every cell a list written and all of one length: that length, and their items in order. |   |
+| `list level` | 97 | The fold of `same lists`. |   |
+| `pattern callee` | 108 | A constructor in a pattern: one of a type with a shape form is said, a tensor is matched by its shape (`(Tensor[T * n] t)`). | 1.1.68.102, ASSUMPTIONS A106 |
+| `shape head` | 115 | The head of a shape form written in a body, read by `tensor head` of 3d with the variables of the signature: the tensor and the type of its element. | 1.1.68.101, ASSUMPTIONS A103 |
+| `shaped of` | 120 | The kind of a shape pattern; `PError` for a head that was said. |   |
+| `size pattern` | 126 | A size where a pattern stands (FR-COMP-010 point 1): a number the literal, `0` any size, a word binds a local at its own place (`_` matches any); a name written twice is said by the rule of patterns; any other atom is said at it, "a size of a pattern is a number, `_` or a name". | 1.1.68.101, ASSUMPTIONS A104 |
+| `place of run` | 133 | The place of a run, from its first item to its last. | 1.1.68.81 |
+| `shape written` | 137 | The shape form of a node of S, when it is one. | 1.1.68.102 |
+| `ctor pattern` | 141 | The pattern of a constructor, and an item after its parts said. | 1.1.68.81 |
+| `run item at` | 146 | The item at a place of a run; one a reading gives is always there. | 1.1.68.81 |
+| `is rest` | 159 | Whether a fill is the hole that takes the rest. | 1.1.68.79 |
+| `made or whole` | 153 | The call of a name with the operands written; with none and holes open, the name as a value, as a name written whole in a hole is (`whole of`, design 10 §1). | 1.1.68.112 |
+| `named value` | 165 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
+| `whole of` | 169 | A name written whole; the constructor of a tensor so written has no list of values, and is said. | 1.1.68.102, ASSUMPTIONS A106 |
+| `whole name` | 174 | The value of a name written whole: its call with no operand, the function itself with operands open. | 1.1.68.76 |
 
 ## `lib/front/meaning/targets.ridgun`
 

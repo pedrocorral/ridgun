@@ -22,6 +22,8 @@ import common.builtins
 import common.repr
 import common.target
 import common.extremes
+import front.meaning.declare
+import front.meaning.spelling
 import middle.lower.mir
 
 -- The name of code or data in the output file, made into text at stage 10 (`link name`): a
@@ -270,6 +272,7 @@ fn :: mname code MName => String
         | CheckedOf g => "y" + (mname code g)
         | ApartOf g => "a" + (mname code g)
         | UnmetOf g => "z" + (mname code g)
+        | StretchOf g => "s" + (mname code g)
         | LentOf g js n => "n{n}." + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
         | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{made for (second of pair kp)}")) "_") + "." + (mname code g)
         | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
@@ -406,7 +409,7 @@ fn :: result slots (Maybe Int) => [Int]
         | Nothing => []
 
 -- ── The printer ──
-fn :: printed l (Sym => String) (Int => String) LFn => String
+fn :: printed l SymNames (Int => String) LFn => String
       printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}) = " + (text of tree (lfn_body f) (ss => stmts written name entry ss))
 
 fn :: ptrs text (KeyMap Int Bool) => String
@@ -484,7 +487,7 @@ fn :: operand named (LinkName => LinkName) LOperand => LOperand
         | Imm k => Imm k
         | AddrOf l => AddrOf (to l)
 
-fn :: link text (Sym => String) LinkName => String
+fn :: link text SymNames LinkName => String
       link text name l =  l ->
         | FnLink m => mname text name m
         | ClosureLink m => "{mname text name m}/value"
@@ -493,10 +496,10 @@ fn :: link text (Sym => String) LinkName => String
         | Unlaid w => "unlaid {w}"
 
 -- What a list of statements is written as, with the lists inside it in their places (`text of tree`).
-fn :: stmts written (Sym => String) (Int => String) [LStmt] => [TextPart [LStmt]]
+fn :: stmts written SymNames (Int => String) [LStmt] => [TextPart [LStmt]]
       stmts written name entry ss =  spelt between "; " (ss map (s => stmt written name entry s))
 
-fn :: stmt written (Sym => String) (Int => String) LStmt => [TextPart [LStmt]]
+fn :: stmt written SymNames (Int => String) LStmt => [TextPart [LStmt]]
       stmt written name entry s =  s ->
         | Aside ss => [Spelt "aside (", Inside ss, Spelt ")"]
         | Block l ss => [Spelt "block {label word l} (", Inside ss, Spelt ")"]
@@ -525,16 +528,16 @@ fn :: result text (Maybe Int) => String
 fn :: label word LLabel => String
       label word (LLabel k) =  "b{k}"
 
-fn :: operands text (Sym => String) [LOperand] => String
+fn :: operands text SymNames [LOperand] => String
       operands text name xs =  str join (xs map (x => operand text name x)) " "
 
-fn :: operand text (Sym => String) LOperand => String
+fn :: operand text SymNames LOperand => String
       operand text name x =  x ->
         | FromSlot k => "s{k}"
         | Imm n => "{n}"
         | AddrOf l => "&{link text name l}"
 
-fn :: addr text (Sym => String) LAddr => String
+fn :: addr text SymNames LAddr => String
       addr text name (LAddr base off) =  "[{operand text name base} + {off}]"
 
 -- The blocks an element read or written may be: the block of a loop the loop's own words are
@@ -547,12 +550,12 @@ fn :: reach text Reach => String
         | BesideMade k => " beside {k}"
 
 -- The place of an element: its address, then the index of the element past it when one is given.
-fn :: elem addr text (Sym => String) LAddr LOperand => String
+fn :: elem addr text SymNames LAddr LOperand => String
       elem addr text name a i =
         | i == (Imm 0) => addr text name a
         | otherwise => "{addr text name a}[{operand text name i}]"
 
-fn :: expr text (Sym => String) LExpr => String
+fn :: expr text SymNames LExpr => String
       expr text name e =  e ->
         | Plain x => operand text name x
         | Op o a b => "{word op text o} {operand text name a} {operand text name b}"
@@ -569,7 +572,7 @@ fn :: expr text (Sym => String) LExpr => String
         | FrameBlock n => "frame block {n}"
         | OnLanes o xs => "lanes {lane op text o} [{operands text name xs}]"
 
-fn :: cond text (Sym => String) LCond => String
+fn :: cond text SymNames LCond => String
       cond text name (Cond c a b) =  "{operand text name a} {cond op text c} {operand text name b}"
 
 fn :: word op text WordOp => String
@@ -630,7 +633,7 @@ fn :: cond op text CondOp => String
         | IsGe => ">="
         | IsBelow => "<u"
 
-fn :: pool text (Sym => String) PoolItem => String
+fn :: pool text SymNames PoolItem => String
       pool text name p =  p ->
         | PoolValue h m => "block {h} code {mname text name m}/value"
         | PoolText t => "text {str len t} bytes"
@@ -688,13 +691,13 @@ fn :: seen from (KeyMap Int Bool) => LSeen
 
 -- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
 -- its function comes from; a function named as data of the pool is itself the fault.
-fn :: l faults (Sym => String) (Sym => Span) LFn [String] => [Diag]
-      l faults name place f texts =  (lfn_name f) ->
-        | FnLink m => texts map (t => ice "lir" (place (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
-        | ClosureLink m => texts map (t => ice "lir" (place (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
-        | LoopIn g _ => l faults name place (f with lfn_name = g) texts
-        | PoolLink k => [ice "lir" (place (Sym 0)) "a function of L is named as the data {k} of the pool"]
-        | Unlaid w => [ice "lir" (place (Sym 0)) "a function of L is named as {w}, which layout could not lay"]
+fn :: l faults SymNames LFn [String] => [Diag]
+      l faults name f texts =  (lfn_name f) ->
+        | FnLink m => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
+        | ClosureLink m => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
+        | LoopIn g _ => l faults name (f with lfn_name = g) texts
+        | PoolLink k => [ice "lir" nowhere "a function of L is named as the data {k} of the pool"]
+        | Unlaid w => [ice "lir" nowhere "a function of L is named as {w}, which layout could not lay"]
 
 fn :: stmts seen LScope LSeen [LStmt] => LSeen
       stmts seen sc st ss =  ss fold (acc s => stmt seen sc acc s) st
@@ -962,14 +965,24 @@ fn :: addr base LAddr => LOperand
       addr base (LAddr base _) =  base
 
 -- ── Slots renamed ──
--- The statements with every slot sent through `to`: those they set and those they read.
-fn :: slots renamed [LStmt] (Int => Int) => [LStmt]
+-- Where the slots of a code go: each to its row of a table, one with no row being its own; or each some places on.
+type SlotsTo = SlotsBy (KeyMap Int Int) | SlotsOn Int
+
+-- Where slot k goes.
+fn :: slot sent SlotsTo Int => Int
+      slot sent (SlotsOn n) k =  k + n
+      slot sent (SlotsBy table) k =  (key map find table k) ->
+        | Some n => n
+        | Nothing => k
+
+-- The statements with every slot sent where `to` says: those they set and those they read.
+fn :: slots renamed [LStmt] SlotsTo => [LStmt]
       slots renamed ss to =  ss map (s => stmt renamed s to)
 
-fn :: stmt renamed LStmt (Int => Int) => LStmt
+fn :: stmt renamed LStmt SlotsTo => LStmt
       stmt renamed s to =  s ->
-        | Set k e => Set (to k) (expr renamed e to)
-        | SetOr k o a b rest => SetOr (to k) o (operand renamed a to) (operand renamed b to) (slots renamed rest to)
+        | Set k e => Set (slot sent to k) (expr renamed e to)
+        | SetOr k o a b rest => SetOr (slot sent to k) o (operand renamed a to) (operand renamed b to) (slots renamed rest to)
         | Store a v => Store (addr renamed a to) (operand renamed v to)
         | StoreElem el a i v r => StoreElem el (addr renamed a to) (operand renamed i to) (operand renamed v to) r
         | StoreLanes a v => StoreLanes (addr renamed a to) (operand renamed v to)
@@ -988,7 +1001,7 @@ fn :: stmt renamed LStmt (Int => Int) => LStmt
         | Trap k => Trap k
         | Fault t => Fault t
 
-fn :: expr renamed LExpr (Int => Int) => LExpr
+fn :: expr renamed LExpr SlotsTo => LExpr
       expr renamed e to =  e ->
         | Plain x => Plain (operand renamed x to)
         | Op o a b => Op o (operand renamed a to) (operand renamed b to)
@@ -1002,20 +1015,20 @@ fn :: expr renamed LExpr (Int => Int) => LExpr
         | FrameBlock n => FrameBlock n
         | OnLanes o xs => OnLanes o (xs map (x => operand renamed x to))
 
-fn :: cond renamed LCond (Int => Int) => LCond
+fn :: cond renamed LCond SlotsTo => LCond
       cond renamed (Cond c a b) to =  Cond c (operand renamed a to) (operand renamed b to)
 
-fn :: addr renamed LAddr (Int => Int) => LAddr
+fn :: addr renamed LAddr SlotsTo => LAddr
       addr renamed (LAddr base off) to =  LAddr (operand renamed base to) off
 
-fn :: operand renamed LOperand (Int => Int) => LOperand
+fn :: operand renamed LOperand SlotsTo => LOperand
       operand renamed x to =  x ->
-        | FromSlot k => FromSlot (to k)
+        | FromSlot k => FromSlot (slot sent to k)
         | Imm _ => x
         | AddrOf _ => x
 
-fn :: result renamed (Maybe Int) (Int => Int) => Maybe Int
-      result renamed (Some k) to =  Some (to k)
+fn :: result renamed (Maybe Int) SlotsTo => Maybe Int
+      result renamed (Some k) to =  Some (slot sent to k)
       result renamed Nothing _ =  Nothing
 
 -- Whether statements hold a loop over the elements of tensors.
@@ -1265,7 +1278,7 @@ fn :: loop fn LFn Int LoopWays LStmt => LFn
         held = block places ways
         reads = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Set ((place item p) + 1) (Load (Changing EveryValue) (LAddr (FromSlot 0) ((place index p) * word bytes))))
         writes = (held filter (p => key map has (hd_out ways) (place item p))) map (p => Store (LAddr (FromSlot 0) ((place index p) * word bytes)) (FromSlot ((place item p) + 1)))
-        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt renamed s (j => j + 1)] :: writes :: [Return (Imm unit word)]) Nothing [] []
+        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt renamed s (SlotsOn 1)] :: writes :: [Return (Imm unit word)]) Nothing [] []
 
 fn :: holds elements [LStmt] => Bool
       holds elements ss =  list len (l sites ss (s => elem site s)) > 0

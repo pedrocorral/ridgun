@@ -53,22 +53,22 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `part printed` | 380 | One part as text, with the choices it holds and its statements with no form; its module is let go as soon as the text is made. |
 | `program parts` | 391 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
 | `fn edges` | 397 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
-| `stmt links` | 402 | The code and data a statement names. |
-| `operand links` | 424 | The link names that a list of operands refer to. |
-| `operand link` | 427 | The link name an operand takes the address of, if any. |
-| `parts filled` | 433 | — |
-| `component packed` | 436 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
-| `part cut` | 441 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
-| `ends part` | 446 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
-| `part weight` | 455 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
-| `parts closed` | 458 | The finished parts plus the pending one when it is not empty. |
-| `build shared library` | 468 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
-| `shared source` | 475 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
-| `shared refused` | 484 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
-| `write rglib file` | 492 | Reads a source file and writes its library file. |
-| `rglib text` | 495 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 507 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 512 | The header lines of a library file: format, compiler name and number of functions. |
+| `stmt links` | 401 | The code and data a statement names. |
+| `operand links` | 423 | The link names that a list of operands refer to. |
+| `operand link` | 426 | The link name an operand takes the address of, if any. |
+| `parts filled` | 432 | — |
+| `component packed` | 435 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
+| `part cut` | 440 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
+| `ends part` | 445 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
+| `part weight` | 454 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
+| `parts closed` | 457 | The finished parts plus the pending one when it is not empty. |
+| `build shared library` | 467 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
+| `shared source` | 474 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
+| `shared refused` | 483 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
+| `write rglib file` | 491 | Reads a source file and writes its library file. |
+| `rglib text` | 494 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 506 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 511 | The header lines of a library file: format, compiler name and number of functions. |
 
 ## `lib/driver/cache.ridgun` (74 lines)
 
@@ -168,37 +168,37 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `Dumped` | 62 | What a dump gives: the files it read, by number from `dumped_from` (each its path and its text, for the places of the diagnostics), and the text printed with the diagnostics. |
-| `stage dumps` | 65 | The stages that have a dump: its number, and the reading and printing of one file. |
-| `surface dump` | 69 | Stage 2: S of the entry, file 1, each node with its place, then the places of the comments. |
-| `rows dump` | 76 | Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0). |
-| `printer of` | 83 | The printer of a stage by its number; none for a stage with no dump. |
-| `dumped stages` | 90 | The numbers of the stages that have a dump, for the words of a refusal. |
-| `scopes dump` | 96 | Stage 3c: the scope of every section of every file the graph of the entry reaches, with the diagnostics of 3a, 3b and 3c. |
-| `signatures dump` | 105 | Stage 3d: the signature of every row of every file the graph of the entry reaches, with the diagnostics of 3a to 3d. |
-| `functions dump` | 116 | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches, in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds in each function (02: each stage has its verifier). |
-| `front text` | 126 | The printed text of every function of the front line, one per line. |
-| `types dump` | 131 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
-| `checks dump` | 139 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
-| `optimised dump` | 150 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
-| `copies dump` | 155 | What the program of stage 8 copies where it could grow in place: a line for each value an operation changes while a second holder stands and nothing reads it again (`copied unread`). |
-| `optimised out` | 158 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
-| `past front` | 168 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
-| `laid dump` | 178 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
-| `laid out` | 181 | The text of stage 9 of a program the front and stage 6 take. |
-| `table dump` | 190 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
-| `repr dump` | 196 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
-| `lowered dump` | 201 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
-| `lowered out` | 204 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
-| `ir dump` | 212 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
-| `ir out` | 215 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
-| `ir module` | 221 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
-| `main held` | 228 | The one module of the dump, with the start when the program has a `main` (a library has none). |
-| `encoder dump` | 233 | Stage 10 by the encoder: the instructions of each function. |
-| `encoder out` | 236 | The instructions of a program the front and stage 6 take. |
-| `web dump` | 243 | Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A library has no module of its own, and the dump says so. |
-| `web out` | 246 | The diagnostics of the stages before, and the code. |
-| `web words` | 251 | The code of each function of a program; a file with no `main` is said to be no module. |
+| type `Dumped` | 63 | What a dump gives: the files it read, by number from `dumped_from` (each its path and its text, for the places of the diagnostics), and the text printed with the diagnostics. |
+| `stage dumps` | 66 | The stages that have a dump: its number, and the reading and printing of one file. |
+| `surface dump` | 70 | Stage 2: S of the entry, file 1, each node with its place, then the places of the comments. |
+| `rows dump` | 77 | Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0). |
+| `printer of` | 84 | The printer of a stage by its number; none for a stage with no dump. |
+| `dumped stages` | 91 | The numbers of the stages that have a dump, for the words of a refusal. |
+| `scopes dump` | 97 | Stage 3c: the scope of every section of every file the graph of the entry reaches, with the diagnostics of 3a, 3b and 3c. |
+| `signatures dump` | 106 | Stage 3d: the signature of every row of every file the graph of the entry reaches, with the diagnostics of 3a to 3d. |
+| `functions dump` | 117 | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches, in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds in each function (02: each stage has its verifier). |
+| `front text` | 127 | The printed text of every function of the front line, one per line. |
+| `types dump` | 132 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
+| `checks dump` | 140 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
+| `optimised dump` | 151 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
+| `copies dump` | 156 | What the program of stage 8 copies where it could grow in place: a line for each value an operation changes while a second holder stands and nothing reads it again (`copied unread`). |
+| `optimised out` | 159 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
+| `past front` | 169 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
+| `laid dump` | 179 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
+| `laid out` | 182 | The text of stage 9 of a program the front and stage 6 take. |
+| `table dump` | 191 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
+| `repr dump` | 197 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
+| `lowered dump` | 202 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
+| `lowered out` | 205 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
+| `ir dump` | 213 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
+| `ir out` | 216 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
+| `ir module` | 222 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
+| `main held` | 229 | The one module of the dump, with the start when the program has a `main` (a library has none). |
+| `encoder dump` | 234 | Stage 10 by the encoder: the instructions of each function. |
+| `encoder out` | 237 | The instructions of a program the front and stage 6 take. |
+| `web dump` | 244 | Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A library has no module of its own, and the dump says so. |
+| `web out` | 247 | The diagnostics of the stages before, and the code. |
+| `web words` | 252 | The code of each function of a program; a file with no `main` is said to be no module. |
 
 ## `lib/driver/report.ridgun` (44 lines)
 

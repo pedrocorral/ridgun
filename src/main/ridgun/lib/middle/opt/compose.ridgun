@@ -9,7 +9,7 @@
 -- functions and for the forms of the regions a call gives (`open all`, middle/opt/walks), a counted round on one place of tensors
 -- of such a copy made a loop (16 R16), a round that calls an operation copied for each set of
 -- features its target chooses among, and a round of such a copy that a variant `by g` fits written
--- to take g rows a turn (`inline`, `simplify`, `specialise`, `round as loop`, `versions`, `wide
+-- to take g rows a turn (`inline`, `simplify`, `specialise`, `range as loop`, `versions`, `wide
 -- turns`); a copy for forms still a round sends its regions back to the round it was made from; the
 -- loops joined and laned again, for what the calls opened brought; writes in place
 -- guarded, then a function that calls itself last becomes an entry and a round, `entry and round`;
@@ -30,6 +30,7 @@ import common.target
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.files
+import front.meaning.spelling
 import front.check.matrix
 import middle.lower.mir
 import middle.lower.mprogram
@@ -143,8 +144,8 @@ fn :: export of row (Int, Decl) => [MName]
 -- why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its
 -- parts are given up, so a second reading could only guess; and one table read for the function that
 -- calls and the one called finds each place where the code of either does not do what was decided.
-fn :: optimised faults MProgram (Sym => String) (Sym => Span) => [Diag]
-      optimised faults p name place =
+fn :: optimised faults MProgram SymNames => [Diag]
+      optimised faults p name =
         ms = Modes (mp_modes p)
         told = callers otherwise p
-        (fns of p) fold (acc f => acc :: (m faults "mir" name place f ((verify m name f) :: (real faults name p f) :: (known callers told f))) :: (m faults "own" name place f ((owned faults name p ms f) :: (mode faults p f)))) []
+        (fns of p) fold (acc f => acc :: (m faults "mir" name f ((verify m name f) :: (real faults name p f) :: (known callers told f))) :: (m faults "own" name f ((owned faults name p ms f) :: (mode faults p f)))) []

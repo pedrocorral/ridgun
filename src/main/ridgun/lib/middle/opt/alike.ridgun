@@ -76,18 +76,12 @@ fn :: code noted (KeyMap Int [Int]) Int MFn => KeyMap Int [Int]
 -- the same, a call f makes of itself being one of j.
 fn :: same code MProgram Int Int MFn => Bool
       same code p j k f =  (fn at p j) ->
-        | Some g => taken alike f g and (key map find (mp_modes p) j) == (key map find (mp_modes p) k) and (callees renamed (mfn_body f) (m => name put m (mfn_name f) (mfn_name g))) == (mfn_body g)
+        | Some g => taken alike f g and (key map find (mp_modes p) j) == (key map find (mp_modes p) k) and (callees renamed (mfn_body f) (key map grouped MapEmpty (mname key (mfn_name f)) (mfn_name f, mfn_name g))) == (mfn_body g)
         | Nothing => False
 
 -- Whether two functions have the same parameters and result, and know the same of what they are given.
 fn :: taken alike MFn MFn => Bool
       taken alike f g =  (mfn_params f) == (mfn_params g) and (mfn_result f) == (mfn_result g) and (mfn_operation f) == (mfn_operation g) and (mfn_known f) == (mfn_known g)
-
--- Name m, with b in the place of a.
-fn :: name put MName MName MName => MName
-      name put m a b =
-        | m == a => b
-        | otherwise => m
 
 -- The program without function k, which is f.
 fn :: function left out MProgram Int MFn => MProgram
@@ -97,21 +91,21 @@ fn :: function left out MProgram Int MFn => MProgram
 
 -- A function with each one it calls, or makes a value of, named by the one that stands for it.
 fn :: callees named OneCode MFn => MFn
-      callees named o f =  f with mfn_body = callees renamed (mfn_body f) (m => standing for o m)
+      callees named o f =  f with mfn_body = callees renamed (mfn_body f) (onc_stands o)
 
 -- The name of the function that stands for the one named m: its own, when that one was kept.
-fn :: standing for OneCode MName => MName
-      standing for o m =  ((key map group (onc_stands o) (mname key m)) filter (nm => (first of pair nm) == m)) ->
+fn :: standing for (KeyMap Int [(MName, MName)]) MName => MName
+      standing for names m =  ((key map group names (mname key m)) filter (nm => (first of pair nm) == m)) ->
         | ((_, n):_) => n
         | [] => m
 
--- A body with the name of each function it calls, or makes a value of, changed by f.
-fn :: callees renamed MBody (MName => MName) => MBody
-      callees renamed b f =  b ->
-        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (f m)) xs) (callees renamed rest f)
-        | Let q t (Closure m xs) rest => Let q t (Closure (f m) xs) (callees renamed rest f)
-        | TailCall (Declared m) xs => TailCall (Declared (f m)) xs
-        | otherwise => m map kids b (x => callees renamed x f)
+-- A body with the name of each function it calls, or makes a value of, changed for the one the table has for it.
+fn :: callees renamed MBody (KeyMap Int [(MName, MName)]) => MBody
+      callees renamed b names =  b ->
+        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (standing for names m)) xs) (callees renamed rest names)
+        | Let q t (Closure m xs) rest => Let q t (Closure (standing for names m) xs) (callees renamed rest names)
+        | TailCall (Declared m) xs => TailCall (Declared (standing for names m)) xs
+        | otherwise => m map kids b (x => callees renamed x names)
 
 -- ── The number of a code ──
 -- It is made of all a program can write many of: names, atoms, numbers of parts, operations and their kinds. The

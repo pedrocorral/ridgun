@@ -1,0 +1,28 @@
+-- @tests TS-COMP-014
+-- aspect: result, neighbours
+-- case: a Result left with `-> ()` builds and the call acts; a type of the program named Result, which says nothing of a failure, is left by a line as any other value; a type of the program named FileErr is the one its module means
+-- source: FR-COMP-014 point 4; FR-COMP-013 point 6; FR-COMP-040 point 2
+-- no-strict: strict mode asks a mark for every value a line leaves (FR-COMP-040 point 3)
+-- expect-output:
+--   asked 3
+--   scored 5
+--   (Mine 7)
+
+type Result = points: Int
+type FileErr = Mine Int
+
+fn :: halved Int => Bool
+      halved n =
+        echo "asked {n}"
+        n % 2 == 0
+
+fn :: scored Int => Result
+      scored n =
+        echo "scored {n}"
+        Result n
+
+fn :: main => ()
+      main =
+        halved 3 -> ()
+        scored 5
+        echo (Mine 7)

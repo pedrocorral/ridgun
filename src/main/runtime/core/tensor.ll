@@ -24,7 +24,6 @@ declare void @rg_free(i64)
 declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
-declare i1 @rg_equal(i64, i64)
 declare i64 @rg_llen(i64)
 declare i64 @rg_compare(i64, i64)
 declare i64 @rg_clone(i64)
@@ -37,6 +36,7 @@ declare void @rg_fuse_put(i64, i64, i64, i64)
 declare i64 @rg_clmul_soft(i64, i64, i64)
 
 @rg_msg_oob = private constant [25 x i8] c"tensor index out of range"
+@rg_msg_elements = private constant [59 x i8] c"a tensor of more elements than a machine has memory to hold"
 @rg_msg_sortlen = private constant [41 x i8] c"sort by: the lists have different lengths"
 
 define void @rg_oob() noreturn {
@@ -222,9 +222,8 @@ define i64 @rg_t_len(i64 %t) {
   ret i64 %n
 }
 
-; Whether tensors a and b, of one kind, have the same axes and the same elements: numbers word by word,
-; values each as its type compares it.
-define i1 @rg_t_equal(i64 %a, i64 %b) {
+; Whether two tensors have the same axes, each of the same size.
+define i1 @rg_t_sized_alike(i64 %a, i64 %b) {
 entry:
   %ra = call i64 @rg_t_rank(i64 %a)
   %rb = call i64 @rg_t_rank(i64 %b)
@@ -234,33 +233,8 @@ sizes:
   %sa = call i64 @rg_t_dims(i64 %a)
   %sb = call i64 @rg_t_dims(i64 %b)
   %sn = shl i64 %ra, 3
-  %seq = call i1 @rg_bytes_eq(i64 %sa, i64 %sb, i64 %sn)
-  br i1 %seq, label %data, label %no
-data:
-  %n = call i64 @rg_t_len(i64 %a)
-  %da = call i64 @rg_t_data(i64 %a)
-  %db = call i64 @rg_t_data(i64 %b)
-  %held = call i1 @rg_t_counted(i64 %a)
-  br i1 %held, label %loop, label %words
-words:
-  %lg = call i64 @rg_t_lg(i64 %a)
-  %bytes = shl i64 %n, %lg
-  %eq = call i1 @rg_bytes_eq(i64 %da, i64 %db, i64 %bytes)
-  ret i1 %eq
-loop:
-  %i = phi i64 [ 0, %data ], [ %i1, %next ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %yes
-body:
-  %x = call i64 @rg_word_at(i64 %da, i64 %i)
-  %y = call i64 @rg_word_at(i64 %db, i64 %i)
-  %e = call i1 @rg_equal(i64 %x, i64 %y)
-  br i1 %e, label %next, label %no
-next:
-  %i1 = add i64 %i, 1
-  br label %loop
-yes:
-  ret i1 true
+  %r = call i1 @rg_bytes_eq(i64 %sa, i64 %sb, i64 %sn)
+  ret i1 %r
 no:
   ret i1 false
 }
@@ -292,30 +266,49 @@ define void @rg_word_set(i64 %d, i64 %i, i64 %v) alwaysinline {
 declare i64 @llvm.ctlz.i64(i64, i1)
 declare i64 @llvm.umin.i64(i64, i64)
 
-; The number of elements of a tensor of the n sizes at d, none below 0 (`rg_tn_unset` refuses one). Two factors of more than 60
-; bits in all give 2^59: the bytes of so many elements are more than any machine gives, so the heap
-; stops the run (`rg_alloc`), where a product that wrapped would ask for a small block and write past it.
+; The number of elements of a tensor of the n sizes at d, none below 0 (`rg_tn_unset` refuses one). One of 2^59 elements or more
+; stops the run: its bytes are more than any machine gives, and a product that wrapped would ask for a small block and write
+; past it. The check is made at every axis, between the product of the axes before it and its size. Both under 2^29: their product is
+; under 2^58, so it is inside a word and under the mark, and is made as it is; 2^29 is the most that says so of both with one comparison.
+; Else their bits are counted: with 68 zeros in front or more, both together, the product is under 2^60 and is made; with fewer it is
+; 2^59 or more, and is given as 2^59 until every axis is read, for one of 0 further on makes a tensor of no elements.
 define i64 @rg_product(i64 %d, i64 %n) {
 entry:
   br label %loop
 loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %p = phi i64 [ 1, %entry ], [ %p1, %body ]
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %p = phi i64 [ 1, %entry ], [ %p1, %next ]
   %more = icmp slt i64 %i, %n
   br i1 %more, label %body, label %done
 body:
   %x = call i64 @rg_word_at(i64 %d, i64 %i)
+  %both = or i64 %p, %x
+  %few = icmp ult i64 %both, 536870912
+  br i1 %few, label %plain, label %wide
+plain:
+  %pp = mul i64 %p, %x
+  br label %next
+wide:
   %x1 = call i64 @llvm.umin.i64(i64 %x, i64 576460752303423488)
   %low = mul i64 %p, %x1
   %zp = call i64 @llvm.ctlz.i64(i64 %p, i1 false)
   %zx = call i64 @llvm.ctlz.i64(i64 %x1, i1 false)
   %zeros = add i64 %zp, %zx
   %far = icmp ult i64 %zeros, 68
-  %p1 = select i1 %far, i64 576460752303423488, i64 %low
+  %pw = select i1 %far, i64 576460752303423488, i64 %low
+  br label %next
+next:
+  %p1 = phi i64 [ %pp, %plain ], [ %pw, %wide ]
   %i1 = add i64 %i, 1
   br label %loop
 done:
+  %held = icmp ult i64 %p, 576460752303423488
+  br i1 %held, label %count, label %over, !prof !0
+count:
   ret i64 %p
+over:
+  call void @rg_fatal(ptr @rg_msg_elements, i64 59)
+  unreachable
 }
 
 ; A new tensor of kind k on the data at d, whose holder it takes: its axes are the n sizes at dims.
@@ -918,3 +911,4 @@ done:
   ret i64 %off
 }
 
+!0 = !{!"branch_weights", i32 1000000, i32 1}

@@ -1,0 +1,3 @@
+=== Ridgun 07: parallel work ===
+work that depends => 885
+a map in parallel => [21, 34, 55]

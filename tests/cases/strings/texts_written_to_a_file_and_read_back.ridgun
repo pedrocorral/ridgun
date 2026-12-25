@@ -17,7 +17,7 @@ fn :: miss Bool => Int
 fn :: wrong at String Int => Int
       wrong at big n =
         a = str slice big 7 (7 + n)
-        write file "t.txt" a
+        write file "t.txt" a -> was written
         back = read file "t.txt"
         (miss (back == a)) + (miss ((str len back) == n))
 
@@ -30,3 +30,7 @@ fn :: main => ()
         big = grow 14 "0123456789abcdef"
         r = walk big [0, 1, 15, 16, 17, 4095, 4096, 4097, 100000] 0 0
         echo ((int to str (r / 1000)) + " files, wrong: " + (int to str (r % 1000)))
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

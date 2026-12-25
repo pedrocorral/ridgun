@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- aspect: memory, speed, result
--- case: a sum of two Reals made on their bits lets go of the Real the row takes once its bits are read: three million sums in a loop keep one Real at a time
+-- case: a sum of two Reals made on their bits lets go of the Real the row takes once its bits are read: three million sums in a loop keep one Real at a time; the instructions of one round are bounded by tests/runtime/run-instruction-counts.sh, for both generators of x86-64
 -- source: docs/compiler/lir-layout.md, why a lent operand gets its holder where the entry is called; FINDINGS E399
 -- expect-output:
 --   1500000.0

@@ -93,7 +93,7 @@ fn :: main => ()
 fn :: speed run Int => ()
       speed run n =
         m = put all MapEmpty (count from 0 n [])
-        cyc = components n (v => (v < n - 1) -> | True => [v + 1] | False => [0])
+        cyc = components n (edges read n (v => (v < n - 1) -> | True => [v + 1] | False => [0]))
         echo "{key map size m 0} {list len cyc} {list len (list nth or cyc 0 [])}"
 
 -- A tree for the walk family: a number and the trees under it.
@@ -152,14 +152,14 @@ fn :: unit checks => ()
         accented = key map put MapEmpty 1 (SourceText "c.ridgun" (line starts "\"ü\" x\nüü y") (follow bytes "\"ü\" x\nüü y"))
         e54 = assert true ((diag.lines accented (error at ErrSyntax (Span (File 1) 5 6) "" "x")) == ["syntax error at c.ridgun:1:5: x"] and (diag.lines accented (error at ErrSyntax (Span (File 1) 12 13) "" "y")) == ["syntax error at c.ridgun:2:4: y"]) "a column counts characters: a letter of two bytes is one column, on the first line and after a newline"
         -- components
-        e14 = assert true ((components 0 (v => [])) == []) "a graph of no node has no component"
+        e14 = assert true ((components 0 MapEmpty) == []) "a graph of no node has no component"
         chain = [(0, [1]), (1, [2]), (2, [])]
-        e15 = assert true ((components 3 (v => edges in chain v)) == [[2], [1], [0]]) "a chain: each node is a component, the last reached first"
+        e15 = assert true ((components 3 (edges read 3 (v => edges in chain v))) == [[2], [1], [0]]) "a chain: each node is a component, the last reached first"
         cyc = [(0, [1]), (1, [0, 2]), (2, [2])]
-        e16 = assert true ((sorted parts ((components 3 (v => edges in cyc v)))) == [[2], [0, 1]]) "a cycle is one component, after the one it reaches; a loop on itself is a component"
+        e16 = assert true ((sorted parts ((components 3 (edges read 3 (v => edges in cyc v))))) == [[2], [0, 1]]) "a cycle is one component, after the one it reaches; a loop on itself is a component"
         two = [(0, []), (1, [3]), (2, [1]), (3, [2])]
-        e17 = assert true ((sorted parts ((components 4 (v => edges in two v)))) == [[0], [1, 2, 3]]) "a node with no edge and a cycle of three are two components"
-        long = components 3000 (v => (v < 2999) -> | True => [v + 1] | False => [0])
+        e17 = assert true ((sorted parts ((components 4 (edges read 4 (v => edges in two v))))) == [[0], [1, 2, 3]]) "a node with no edge and a cycle of three are two components"
+        long = components 3000 (edges read 3000 (v => (v < 2999) -> | True => [v + 1] | False => [0]))
         e18 = assert true ((list len long) == 1 and (list len (list nth or long 0 [])) == 3000) "a cycle of 3000 nodes is one component"
         -- compose
         fa = error at ErrSyntax place "" "one"
@@ -229,6 +229,7 @@ fn :: unit checks => ()
         walked = closure learning [1, 5] (n => n) (a b => a < b) (i n known => Learnt (i, n, known) (known + n)) (v => nexts (node walked v)) (key map put MapEmpty 5 True) 10 100
         e76 = assert true (((learnt_value walked) map (v => node walked v)) == [1, 2, 4, 3]) "a walk that learns makes each node once, in the order it is first reached, and none of those seen before (closure learning)"
         e77 = assert true ((learnt_value walked) == [(10, 1, 100), (11, 2, 101), (12, 4, 103), (13, 3, 107)] and (learnt_state walked) == 110) "each node is made with its number, from the count given, and what was learnt from those before it"
+        e127 = assert true ((components 3 (key map put MapEmpty 0 [1])) == [[1], [0], [2]]) "a node with no row in the table of the edges leads to none"
         e78 = assert true ((keyed place (place key (Span (File 3) 70 90))) == (Span (File 3) 70 70) and (place key (Span (File 1) 5 6)) != (place key (Span (File 2) 5 6))) "the key of a place gives back its file and its byte, and one byte of two files is two keys (keyed place)"
         -- two maps put together
         evens = put all MapEmpty ((count from 0 1000 []) map (k => 2 * k))
@@ -282,7 +283,7 @@ fn :: unit checks => ()
         e94 = assert true ((list len (once by (many :: many) (n => n) (n => n))) == 20000) "forty thousand items, each kept once, in the steps of a search for each"
         e120 = assert true ([path folder of "/a/b", path folder of "/x", path folder of "x"] == [Some "/a", Some "", Nothing]) "the folder a path writes: the root of the disk and none are two answers"
         e121 = assert true ([file folder "/x", file folder "x", file folder "d/x"] == ["", ".", "d"]) "the folder a file is in: a name alone is in the working folder, not at the root of the disk"
-        report (e901 + e902 + e903 + e126 + e125 + e124 + e123 + e122 + e121 + e120 + e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
+        report (e127 + e901 + e902 + e903 + e126 + e125 + e124 + e123 + e122 + e121 + e120 + e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
 -- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
 -- processor gives.

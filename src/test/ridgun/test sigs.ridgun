@@ -44,6 +44,7 @@ import front.meaning.template
 import front.meaning.scope
 import front.meaning.core
 import front.meaning.sigs
+import front.meaning.spelling
 
 -- Every reading of some items from the first of them.
 fn :: all readings Trie [Item] => [Reading]
@@ -91,7 +92,7 @@ fn :: sig line Read String => String
         hits = pairs filter (p => (slots as text (sign_words (pair sign p))) == words)
         mine = hits filter (p => module of row (read_rows rd) (pair row p) != (Sym 0))
         (mine :: hits) ->
-          | ((k, sgn):_) => (slots as text (sign_words sgn)) + ": " + (sig text (numbered (t => type spelled (read_rows rd) t)) (sign_sig sgn)) + (part of (read_rows rd) (read_signed rd) k)
+          | ((k, sgn):_) => (slots as text (sign_words sgn)) + ": " + (sig text (numbered (SymNames (read_rows rd) AsTemplate)) (sign_sig sgn)) + (part of (read_rows rd) (read_signed rd) k)
           | otherwise => "no row '{words}'"
 
 fn :: pair sign (Int, Signature) => Signature

@@ -1,0 +1,27 @@
+-- @tests TS-COMP-013
+-- aspect: result, errors, targets
+-- case: write file and write bytes give Ok when every byte was written, and Err with the path, the number and the text of the error when the system refuses: a folder that is not there, and a path that names a folder; the program goes on after each, and the file written last holds its text
+-- source: FR-COMP-013 point 6; FR-COMP-022
+-- expect-output:
+--   a text: written
+--   bytes: written
+--   a list: written
+--   no folder: 'not_there/a.txt' 2 No such file or directory
+--   bytes, no folder: 'not_there/b.bin' 2 No such file or directory
+--   a folder: 'here' 21 Is a directory
+--   kept abc
+
+fn :: said (Result () FileErr) String => ()
+      said (Ok _) what =  echo "{what}: written"
+      said (Err e) what =  echo "{what}: '{path e}' {errno e} {reason e}"
+
+fn :: main => ()
+      main =
+        write file "kept.txt" "abc" -> said "a text"
+        write bytes "kept.bin" (tensor from str "abc") -> said "bytes"
+        write bytes "kept.bin" [1, 2, 255] -> said "a list"
+        write file "not_there/a.txt" "x" -> said "no folder"
+        write bytes "not_there/b.bin" [1] -> said "bytes, no folder"
+        sys mkdir "here" 493 -> ()
+        write file "here" "x" -> said "a folder"
+        echo "kept {read file "kept.txt"}"

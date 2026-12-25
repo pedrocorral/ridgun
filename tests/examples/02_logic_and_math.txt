@@ -1,0 +1,9 @@
+=== Ridgun 02: logic and math ===
+is odd 7            => True
+in window 42        => True
+in window 50        => False
+xor gate True True  => False
+or gate True False  => True
+circle area 2.0     => 12.56636
+fahrenheit of 100.0 => 212.0
+classified 13       => positive, odd

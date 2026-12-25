@@ -143,9 +143,7 @@ define i64 @__rg_pal_envp() {
 
 ; ── Start ────────────────────────────────────────────────────
 @rg_sp = internal global i64 0
-@rg_heap_end = internal global i64 0
 
-; 64 MiB first chunk (mapped lazily by the system).
 @rg_boot_record = internal global [64 x i64] zeroinitializer, align 4096
 
 define void @__rg_linux_start(i64 %sp) noreturn {
@@ -153,16 +151,6 @@ define void @__rg_linux_start(i64 %sp) noreturn {
   %bfs = call i64 asm sideeffect "syscall", "={rax},{rax},{rdi},{rsi},~{rcx},~{r11},~{memory}"(i64 158, i64 4098, i64 %boot)
   store i64 %sp, ptr @rg_sp, align 8
   call void @rg_vdso_init()
-  ; mmap(0, 64 MiB, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE)
-  %m = call i64 @rg_sys(i64 9, i64 0, i64 67108864, i64 3, i64 16418, i64 -1, i64 0)
-  %bad = icmp ult i64 %m, -4095
-  br i1 %bad, label %ok, label %fail
-fail:
-  call void @__rg_pal_exit(i64 1)
-  unreachable
-ok:
-  %end = add i64 %m, 67108864
-  store i64 %end, ptr @rg_heap_end, align 8
   %st = call i64 @__rg_pal_region()
   %stbad = icmp eq i64 %st, 0
   br i1 %stbad, label %nostack, label %onstack
@@ -179,7 +167,7 @@ onstack:
   %sa = call i64 @rg_sys(i64 13, i64 11, i64 %act, i64 0, i64 8, i64 0, i64 0)
   %span = call i64 @__rg_pal_span()
   %top = add i64 %st, %span
-  %r = call i64 @__rg_switch_stack(i64 %top, i64 ptrtoint (ptr @rg_run_program to i64), i64 %m)
+  %r = call i64 @__rg_switch_stack(i64 %top, i64 ptrtoint (ptr @rg_run_program to i64), i64 0)
   call void @__rg_pal_exit(i64 0)
   unreachable
 }
@@ -402,10 +390,14 @@ define void @__rg_pal_exit(i64 %code) noreturn {
   unreachable
 }
 
-; The end of the first chunk (the heap is initialised with [chunk, end)).
+; memory end: a program starts with no memory for its heap, which asks for all it needs; so the heap begins and ends at 0.
 define i64 @__rg_pal_memory_end() {
-  %e = load i64, ptr @rg_heap_end, align 8
-  ret i64 %e
+  ret i64 0
+}
+
+; has pages: the system backs memory with pages, whose size may be asked for (`sparse`) and which it takes back (`give back`).
+define i1 @__rg_pal_has_pages() alwaysinline {
+  ret i1 true
 }
 
 ; sparse (addr, len): a region the runtime touches here and there (a stack):
@@ -418,7 +410,7 @@ define i64 @__rg_pal_sparse(i64 %addr, i64 %len) {
 }
 
 ; give back (addr, len): the system takes the memory of these whole pages; the addresses stay the
-; program's and read as zeros when they are used again. madvise(addr, len, MADV_DONTNEED).
+; program's and read as zeros when they are used again. 0, or what it refused with. madvise(addr, len, MADV_DONTNEED).
 define i64 @__rg_pal_give_back(i64 %addr, i64 %len) {
   %r = call i64 @rg_sys(i64 28, i64 %addr, i64 %len, i64 4, i64 0, i64 0, i64 0)
   ret i64 %r
@@ -432,6 +424,42 @@ define i64 @__rg_pal_alloc_chunk(i64 %bytes) {
   %ok = icmp ult i64 %m, -4095
   %r = select i1 %ok, i64 %m, i64 0
   ret i64 %r
+}
+
+; alloc stretch (bytes, a power of two of 4096 or more): a fresh zeroed stretch at an address that is a multiple of its
+; size, or 0. The address given is where the fresh memory begins, and here that is the stretch: twice the
+; addresses are asked for and what lies around it goes back at once.
+define i64 @__rg_pal_alloc_stretch(i64 %bytes) {
+entry:
+  %twice = shl i64 %bytes, 1
+  %len = sub i64 %twice, 4096
+  %m = call i64 @__rg_pal_alloc_chunk(i64 %len)
+  %none = icmp eq i64 %m, 0
+  br i1 %none, label %no, label %got
+no:
+  ret i64 0
+got:
+  %u0 = sub i64 %bytes, 1
+  %u1 = add i64 %m, %u0
+  %mask = sub i64 0, %bytes
+  %a = and i64 %u1, %mask
+  %before = sub i64 %a, %m
+  %isbefore = icmp ne i64 %before, 0
+  br i1 %isbefore, label %low, label %above
+low:
+  %x = call i64 @rg_sys(i64 11, i64 %m, i64 %before, i64 0, i64 0, i64 0, i64 0)
+  br label %above
+above:
+  %end = add i64 %a, %bytes
+  %all = add i64 %m, %len
+  %after = sub i64 %all, %end
+  %isafter = icmp ne i64 %after, 0
+  br i1 %isafter, label %high, label %done
+high:
+  %y = call i64 @rg_sys(i64 11, i64 %end, i64 %after, i64 0, i64 0, i64 0, i64 0)
+  br label %done
+done:
+  ret i64 %a
 }
 
 ; LLVM may lower copies to calls of memcpy, memset and memmove.

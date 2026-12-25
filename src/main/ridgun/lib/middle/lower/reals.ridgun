@@ -19,6 +19,7 @@ import common.id
 import common.map
 import common.compose
 import common.builtins
+import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
 
@@ -108,6 +109,7 @@ fn :: kind given [(Int, MKind)] PlaceKind => PlaceKind
         | IsKindOf v => (ks filter (vk => (first of pair vk) == v)) ->
           | ((_, KindIs el):_) => element place el
           | ((_, KindLeftOut):_) => IsValue
+          | ((_, KindBlock):_) => IsValue
           | [] => IsValue
         | IsReal => IsReal
         | IsValue => IsValue
@@ -351,7 +353,7 @@ fn :: rhs given MRhs [MAtom] => MRhs
           | otherwise => r
         | otherwise =>
           given = (zipped (rhs atoms r) xs) fold (acc xy => put beside acc xy) MapEmpty
-          rhs mapped r (a => atom beside given a)
+          rhs mapped r (EachFor given)
 
 -- The table with an atom given in the place of another. An atom read n times is one row, not n: the
 -- row of a key is as long as the atoms that share the key.
@@ -360,19 +362,13 @@ fn :: put beside (KeyMap Int [(MAtom, MAtom)]) (MAtom, MAtom) => KeyMap Int [(MA
         k = atom key a
         key map put given k ([(a, y)] :: ((key map group given k) filter (xy => (first of pair xy) != a)))
 
--- The atom given in the place of another, by its key.
-fn :: atom beside (KeyMap Int [(MAtom, MAtom)]) MAtom => MAtom
-      atom beside given a =  ((key map group given (atom key a)) filter (xy => (first of pair xy) == a)) ->
-        | ((_, y):_) => y
-        | [] => a
-
 -- ── The verifier ──
 -- What a function holds one way and gives the other: an atom, the value of a statement, the arguments
 -- of a jump, the value given back.
-fn :: real faults (Sym => String) MProgram MFn => [String]
+fn :: real faults SymNames MProgram MFn => [String]
       real faults name p f =  body ways name p (view of fn f) (mfn_body f) []
 
-fn :: body ways (Sym => String) MProgram CrossView MBody [String] => [String]
+fn :: body ways SymNames MProgram CrossView MBody [String] => [String]
       body ways name p v b said =  b ->
         | Let q t (Use a) rest => body ways name p (bound here v q t) rest (said :: (atom told name v (place kind t) a))
         | Let q t r rest => body ways name p (bound here (places unpacked p v r) q t) rest (said :: (atoms told name v (rhs wants p v r) (rhs atoms r)) :: (value told name q t (rhs gives p v r)))
@@ -392,16 +388,16 @@ fn :: places unpacked MProgram CrossView MRhs => CrossView
         | Unpack _ _ (InLoop held) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (loop kind held (second of pair qk)))))
         | otherwise => v
 
-fn :: atoms told (Sym => String) CrossView [PlaceKind] [MAtom] => [String]
+fn :: atoms told SymNames CrossView [PlaceKind] [MAtom] => [String]
       atoms told name v ks xs =  (zipped ks xs) fold (acc ka => acc :: (atom told name v (first of pair ka) (second of pair ka))) []
 
-fn :: atom told (Sym => String) CrossView PlaceKind MAtom => [String]
+fn :: atom told SymNames CrossView PlaceKind MAtom => [String]
       atom told name v want a =  (atom way v a) ->
         | Some have and have != want => ["{atom text name a} is held as {place kind text have} and asked as {place kind text want}"]
         | Nothing and want == IsReal => ["{atom text name a} is no real and is asked as one"]
         | otherwise => []
 
-fn :: value told (Sym => String) MPlace MType PlaceKind => [String]
+fn :: value told SymNames MPlace MType PlaceKind => [String]
       value told name q t gives =  (way held t) ->
         | Some want and want != gives => ["{mplace text name q} is held as {place kind text want} and given as {place kind text gives}"]
         | otherwise => []

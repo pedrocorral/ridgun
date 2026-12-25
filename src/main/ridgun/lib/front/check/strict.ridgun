@@ -259,44 +259,10 @@ fn :: result diags [SType] String => [Diag]
 -- ── A value a line drops (FR-COMP-040 point 3) ──
 -- A line of a block before its last one that acts and gives a value (not `()`), with no `-> ()`
 -- after it: strict mode asks the program to say that it drops the value. A line that does not act
--- is the error of point 2 (`idle lines`), which `-> ()` would not mend.
+-- is the error of point 2 (`idle lines`), which `-> ()` would not mend. A value every build asks a word for was said
+-- there (`untold lines`).
 fn :: dropped values Rows Facts (Type => String) String TFn => [Diag]
       dropped values r t said holder f =  (t sites (tfn_body f) (e => as kept e)) fold (acc l => acc :: (dropped value r t said holder (module of sym r (tfn_sym f)) l)) []
-
-fn :: as kept TExpr => [TExpr]
-      as kept e =  (tx_is e) ->
-        | TEThen (TExpr _ _ _ (TEDiscard _)) _ => []
-        | TEThen x _ => [x]
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
 
 -- A call of a row with a form of its own for a value nothing takes (`lc_left`): a `send` whose reply
 -- nobody waits for says all it does as it is written (FR-COMP-009 point 2).
@@ -318,6 +284,7 @@ fn :: dropped value Rows Facts (Type => String) String (Maybe Sym) TExpr => [Dia
         | (tx_ty l) == TError => []
         | (tx_ty l) == TTuple [] => []
         | left freely r l => []
+        | told ctors r (tx_ty l) != [] => []
         | list any (t sites l (e => acts here r t e)) (b => b) => [error at ErrType (tx_at l) holder "strict mode: {line said r k l} drops the value it gives ({said (tx_ty l)}): write `-> ()` after the call to say so"]
         | otherwise => []
 

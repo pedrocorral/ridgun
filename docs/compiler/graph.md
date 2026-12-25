@@ -24,8 +24,9 @@ are lists. `closed from` takes the record apart by its pattern, so each part has
 
 | Function | What it does | Cost and notes |
 |---|---|---|
-| `closed from` | 92 | The nodes of the stack numbered from i up are a component. | 1.1.68.165 |
-| `numbered from` | 98 | The nodes at the top of the stack that are numbered from i up, the top first, and the stack below them. | 1.1.68.165 |
+| `edges read` | 32 | The edges of a graph of the nodes 0 to n - 1: by node, the nodes it leads to, each read once by `leads`. A node with no row leads to none. The walks read them as a table, so each is written once for every graph. | 1.1.68.165 |
+| `closed from` | 97 | The nodes of the stack numbered from i up are a component. | 1.1.68.165 |
+| `numbered from` | 103 | The nodes at the top of the stack that are numbered from i up, the top first, and the stack below them. | 1.1.68.165 |
 | `Visit` | What the walk knows of a node it has met. A node not in the map is not visited yet: that is a case of the walk, not a missing value. `Open i`: visited with the number i, and on the stack. `Done`: its component is closed. No read of the walk can miss: the number and the lowest number of the node being visited are arguments, and a visit gives back the lowest number it reached. | one for each node met |
 | `GraphWalk` | The state of the walk (a record, 03): the number the next node visited gets; what the walk knows of each node met; the nodes met whose component is not closed, each with its number, the last met first; the components found, the last closed first. | one for a walk |
 | `components among` | The components of the part of a graph that lies among some nodes, in the same order; edges to other nodes are not followed. `key` tells the nodes apart. | n + e steps of those nodes, each a search of a map, however large the graph. |
@@ -41,10 +42,10 @@ are lists. `closed from` takes the record apart by its pattern, so each part has
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `closure from` | 112 | The values of the nodes reached from the roots, in the order first reached. | Each node made once, each edge followed once; the keys seen are a level tree: (nodes + edges) × log nodes. |
-| `closure beyond` | 116 | The same walk past nodes made before: their keys are seen, and the numbers go on (the graph of files, once the packages answer what the project does not have). | 1.1.68.62 |
-| `Learnt` | 120 | What a walk made, and what it knows after it. | 1.1.68.172 |
-| `closure learning` | 123 | The same walk, each node made with what the walk learnt from those before it. | 1.1.68.172 |
-| `reach from` | 128 | The walk: a node whose key is seen is passed over; else its value is made with the next number and the nodes it leads to go first. |  |
+| `closure from` | 117 | The values of the nodes reached from the roots, in the order first reached. | Each node made once, each edge followed once; the keys seen are a level tree: (nodes + edges) × log nodes. |
+| `closure beyond` | 121 | The same walk past nodes made before: their keys are seen, and the numbers go on (the graph of files, once the packages answer what the project does not have). | 1.1.68.62 |
+| `Learnt` | 125 | What a walk made, and what it knows after it. | 1.1.68.172 |
+| `closure learning` | 128 | The same walk, each node made with what the walk learnt from those before it. | 1.1.68.172 |
+| `reach from` | 133 | The walk: a node whose key is seen is passed over; else its value is made with the next number and the nodes it leads to go first. |  |
 
 Tests: src/test/ridgun/test files.ridgun (through `load sources`), tests/runtime/run-files.sh (a chain of n files, linear).

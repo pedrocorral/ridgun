@@ -1,0 +1,57 @@
+-- @tests TS-VM-005
+-- aspect: memory
+-- case: 256 MB in blocks of 1 MiB are let go, and then 256 MB are made in blocks of 64 KiB with no wait: they take the memory of the first, but for one block of 1 MiB that waits to be asked for again, so the most the program held is what the blocks of 64 KiB alone hold, one chunk and that block (AC-14)
+-- source: FR-VM-005 point 9; FINDINGS E891
+-- expect-output:
+--   4309376000
+--   67964313600
+--   at most those blocks, one chunk and one block of 1 MiB: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+fn :: main => ()
+      main =
+        start = state kb "VmRSS:"
+        echo (sum of big (big 256 []) 0)
+        echo (sum of little (little 4096 []) 0)
+        echo "at most those blocks, one chunk and one block of 1 MiB:" ((state kb "VmHWM:") <= start + 256 * 1024 + 4096 + 1024)
+
+fn :: little Int [Tensor[I64 * 8100]] => [Tensor[I64 * 8100]]
+      little n acc =
+        | n == 0 => acc
+        | otherwise =>
+          t = Tensor[I64 * 8100] with n
+          little (n - 1) ([t] :: acc)
+
+fn :: sum of little [Tensor[I64 * 8100]] Int => Int
+      sum of little [] acc =  acc
+      sum of little (t:rest) acc =  sum of little rest (acc + (tensor sum t))
+
+fn :: big Int [Tensor[I64 * 131000]] => [Tensor[I64 * 131000]]
+      big n acc =
+        | n == 0 => acc
+        | otherwise =>
+          t = Tensor[I64 * 131000] with n
+          big (n - 1) ([t] :: acc)
+
+fn :: sum of big [Tensor[I64 * 131000]] Int => Int
+      sum of big [] acc =  acc
+      sum of big (t:rest) acc =  sum of big rest (acc + (tensor sum t))
+
+-- The number the system says after a word of the state of the program, in KB.
+fn :: state kb String => Int
+      state kb w =  number after w (read file "/proc/self/status") 0
+
+-- The number written after a word in a text; the word is there.
+fn :: number after String String Int => Int
+      number after w s i =
+        n = str len w
+        | (str slice s i (i + n)) == w => digits s (i + n) 0 False
+        | otherwise => number after w s (i + 1)
+
+fn :: digits String Int Int Bool => Int
+      digits s i acc seen =
+        c = str slice s i (i + 1)
+        | str contains "0123456789" c => digits s (i + 1) (acc * 10 + (str to int c)) True
+        | seen => acc
+        | otherwise => digits s (i + 1) acc False

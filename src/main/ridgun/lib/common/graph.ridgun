@@ -27,11 +27,16 @@ type Visit = Open Int | Done
 -- - tj_found:  the components found, the last closed first.
 type GraphWalk = tj_next: Int, tj_visits: KeyMap Int Visit, tj_stack: [(Int, Int)], tj_found: [[Int]]
 
--- The components of the graph of the nodes 0 to n - 1, whose edges from a node are `edges node`.
+-- The edges of a graph of the nodes 0 to n - 1: by node, the nodes it leads to, each read once by `leads`. A node
+-- with no row leads to none. The walks read them as a table, so each is written once for every graph.
+fn :: edges read Int (Int => [Int]) => KeyMap Int [Int]
+      edges read n leads =  key map of places ((int range 0 n []) map (k => leads k))
+
+-- The components of the graph of the nodes 0 to n - 1, whose edges from a node are its row of `edges`.
 -- In each component the nodes are from the top of the stack down to the node that closed it; the
 -- components are in the order they were closed: none before a component it reaches. The walk cannot fail: a component
 -- is the nodes of the stack numbered from its first one up, which are there to be taken or are not of it.
-fn :: components Int (Int => [Int]) => [[Int]]
+fn :: components Int (KeyMap Int [Int]) => [[Int]]
       components n edges =  list reverse (tj_found (visit from 0 n edges (GraphWalk 0 MapEmpty [] [])))
 
 -- The components of the part of a graph that lies among some nodes, in the same order: edges to other nodes are not
@@ -40,7 +45,7 @@ fn :: components among [N] (N => Int) (N => [N]) => [[N]]
       components among ks key edges =
         nodes = (with places ks) fold (acc ik => key map put acc (place index ik) (place item ik)) MapEmpty
         seats = (with places ks) fold (acc ik => key map put acc (key (place item ik)) (place index ik)) MapEmpty
-        inner = (i => (maybe list (key map find nodes i)) fold (acc k => (edges k) fold (got j => got :: (maybe list (key map find seats (key j)))) acc) [])
+        inner = key map of places (ks map (k => (edges k) fold (got j => got :: (maybe list (key map find seats (key j)))) []))
         (components (list len ks) inner) map (comp => comp fold (acc i => acc :: (maybe list (key map find nodes i))) [])
 
 -- The least table over the components of a graph (09 §2): the components in the order `components`
@@ -58,7 +63,7 @@ fn :: settled part [Int] T (Int T => T) (T [Int] => Int) => T
         | (measure next part) == (measure t part) => next
         | otherwise => settled part part next mark measure
 
-fn :: visit from Int Int (Int => [Int]) GraphWalk => GraphWalk
+fn :: visit from Int Int (KeyMap Int [Int]) GraphWalk => GraphWalk
       visit from v n edges w =
         | v >= n => w
         | otherwise => (key map find (tj_visits w) v) ->
@@ -68,18 +73,18 @@ fn :: visit from Int Int (Int => [Int]) GraphWalk => GraphWalk
           | Some _ => visit from (v + 1) n edges w
 
 -- Visits a node: the walk after it, and the lowest number the node reached.
-fn :: strong from Int (Int => [Int]) GraphWalk => GraphWalk Int
+fn :: strong from Int (KeyMap Int [Int]) GraphWalk => GraphWalk Int
       strong from v edges w =
         i = tj_next w
         entered = w with tj_next = i + 1, tj_visits = key map put (tj_visits w) v (Open i), tj_stack = [(v, i)] :: (tj_stack w)
-        after, low = follow edges (edges v) edges i entered
+        after, low = follow edges (key map group edges v) edges i entered
         | low == i => (closed from i after, low)
         | otherwise => (after, low)
 
 -- The edges of a node whose lowest number so far is `low`: a node not visited is visited and gives
 -- its lowest number; a node on the stack gives its number; a node of a closed component gives
 -- nothing.
-fn :: follow edges [Int] (Int => [Int]) Int GraphWalk => GraphWalk Int
+fn :: follow edges [Int] (KeyMap Int [Int]) Int GraphWalk => GraphWalk Int
       follow edges [] _ low w =  (w, low)
       follow edges (u:us) edges low w =  (key map find (tj_visits w) u) ->
         | Nothing =>

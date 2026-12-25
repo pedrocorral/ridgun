@@ -18,6 +18,7 @@ import common.repr
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.sigs
+import front.meaning.spelling
 import front.check.matrix
 import middle.lower.mir
 import middle.lower.mprogram
@@ -77,6 +78,7 @@ fn :: truth word Written => Maybe Int
         | WrittenMember c => (prim ctor truth c) ->
           | Some b => Some (bool word b)
           | Nothing => Nothing
+        | WrittenField _ => Nothing
         | WrittenRow _ => Nothing
         | WrittenFn => Nothing
         | WrittenType _ _ _ => Nothing
@@ -86,10 +88,10 @@ fn :: truth word Written => Maybe Int
         | WrittenAlias _ => Nothing
 
 -- What the verifier of L finds in every function.
-fn :: laid faults Rows Signed Words (Sym => String) (Sym => Span) => [Diag]
-      laid faults r sd ws name place =
+fn :: laid faults Rows Signed Words SymNames => [Diag]
+      laid faults r sd ws name =
         t = runtime entries r sd
-        (words_fns ws) fold (acc f => acc :: (flat ((laid parts f) map (g => l faults name place g (verify l (e => entry use t e) g))))) []
+        (words_fns ws) fold (acc f => acc :: (flat ((laid parts f) map (g => l faults name g (verify l (e => entry use t e) g))))) []
 
 -- How entry e is called, by its row.
 fn :: entry use Entries Int => Maybe EntryUse
@@ -109,7 +111,7 @@ fn :: laid parts LFn => [LFn]
 
 -- The text of L: every function, its slots in a frame as a generator that offers no register has them
 -- (back/lir/homes), then the pool, an entry a line.
-fn :: laid text Rows Signed Words (Sym => String) => String
+fn :: laid text Rows Signed Words SymNames => String
       laid text r sd ws name =
         t = runtime entries r sd
         str join (((words_fns ws) map (f => printed l name (e => entry name of t e) (homed t [] f))) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)
@@ -157,6 +159,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
         | CheckedOf g => CheckedOf (mname renamed r keys g)
         | ApartOf g => ApartOf (mname renamed r keys g)
         | UnmetOf g => UnmetOf (mname renamed r keys g)
+        | StretchOf g => StretchOf (mname renamed r keys g)
         | LentOf g js n => LentOf (mname renamed r keys g) js n
 
 -- A form points at the entry of the text of its name, a block of a constructor at that of its form, a
@@ -216,6 +219,7 @@ fn :: written key Written => String
         | WrittenRow b => bi_name b
         | WrittenFn => ""
         | WrittenMember _ => ""
+        | WrittenField _ => ""
         | WrittenType _ _ _ => ""
         | WrittenParts _ => ""
         | WrittenRecord _ => ""

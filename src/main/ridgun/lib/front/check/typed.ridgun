@@ -20,6 +20,7 @@ import common.builtins
 import common.compose
 import front.meaning.types
 import front.meaning.core
+import front.meaning.spelling
 import front.check.unify
 import front.check.equations
 
@@ -702,30 +703,30 @@ fn :: p kids TPat => [TPat]
 -- as N prints it with `: type` after it. One pass, as the printer of N: the pieces are gathered, the
 -- last first, and joined once, so the cost is the size of the tree at any depth (a chain of lets
 -- nests as deep as it is long). Each list is walked by a function of its own.
-fn :: printed t (Sym => String) TFn => String
+fn :: printed t SymNames TFn => String
       printed t name f =
         ps = str join ((tfn_params f) map (l => local text name f l)) " "
-        str join (list reverse (tn name (tfn_body f) [") = ", ps, "fn {name (tfn_sym f)} ("])) ""
+        str join (list reverse (tn name (tfn_body f) [") = ", ps, "fn {sym spelled name (tfn_sym f)} ("])) ""
 
-fn :: local text (Sym => String) TFn Local => String
+fn :: local text SymNames TFn Local => String
       local text name f (Local l) =  "l{l}: {type as text (numbered name) (local type of f l)}"
 
 -- A node: its form and parts in parentheses, then its number and its type.
-fn :: tn (Sym => String) TExpr [String] => [String]
+fn :: tn SymNames TExpr [String] => [String]
       tn name (TExpr _ id ty k) acc =  [")^{id}: {type as text (numbered name) ty}"] :: (tk name k (["("] :: acc))
 
 -- Nodes side by side, a space between two.
-fn :: tns (Sym => String) [TExpr] [String] => [String]
+fn :: tns SymNames [TExpr] [String] => [String]
       tns _ [] acc =  acc
       tns name (e:[]) acc =  tn name e acc
       tns name (e:es) acc =  tns name es ([" "] :: (tn name e acc))
 
-fn :: tk (Sym => String) TKind [String] => [String]
+fn :: tk SymNames TKind [String] => [String]
       tk name k acc =  k ->
         | TELit l => ["lit {literal text l}"] :: acc
         | TELocal (Local l) => ["var l{l}"] :: acc
-        | TERef s ts => ["ref {name s}{inst text name ts}"] :: acc
-        | TECall s ts args => tns name args (["call {name s}{inst text name ts} "] :: acc)
+        | TERef s ts => ["ref {sym spelled name s}{inst text name ts}"] :: acc
+        | TECall s ts args => tns name args (["call {sym spelled name s}{inst text name ts} "] :: acc)
         | TEApply f args => tns name args ([" "] :: (tn name f (["apply "] :: acc)))
         | TELambda ps b => tn name b (["lambda [{pats text name ps}] "] :: acc)
         | TELet p v others => tn name others ([" "] :: (tn name v (["let {pat text name p} "] :: acc)))
@@ -737,8 +738,8 @@ fn :: tk (Sym => String) TKind [String] => [String]
         | TETuple es => tns name es (["tuple "] :: acc)
         | TEList es => tns name es (["list "] :: acc)
         | TEUpdate r fields => tfields name fields ([" "] :: (tn name r (["update "] :: acc)))
-        | TEFieldOf r s => tn name r (["field {name s} "] :: acc)
-        | TEFieldSet r s v => tn name v ([" "] :: (tn name r (["field set {name s} "] :: acc)))
+        | TEFieldOf r s => tn name r (["field {sym spelled name s} "] :: acc)
+        | TEFieldSet r s v => tn name v ([" "] :: (tn name r (["field set {sym spelled name s} "] :: acc)))
         | TERead x axes u => tword (algebra text u) (tafter name (flat axes axes []) (tn name x (["read "] :: acc)))
         | TEWrite x axes v => tn name v ([" "] :: (tns name (flat axes axes []) ([" "] :: (tn name x (["write "] :: acc)))))
         | TETensor _ parts => tns name parts (["tensor "] :: acc)
@@ -747,7 +748,7 @@ fn :: tk (Sym => String) TKind [String] => [String]
         | TEWidth e => tn name e (["width "] :: acc)
         | TEEach ls e => tn name e (["each {letters text ls} "] :: acc)
         | TEIndexed ls e => tn name e (["indexed {letters text ls} "] :: acc)
-        | TEInject s e => tn name e (["inject {name s} "] :: acc)
+        | TEInject s e => tn name e (["inject {sym spelled name s} "] :: acc)
         | TESized e => tn name e (["sized "] :: acc)
         | TESpread e => tn name e (["spread "] :: acc)
         | TEPack n t e => tn name e (["pack {n}{twice word t} "] :: acc)
@@ -755,7 +756,7 @@ fn :: tk (Sym => String) TKind [String] => [String]
         | TEError es => tns name es (["error "] :: acc)
 
 -- The nodes of a read after a space, when it has some; a word after a space, when it is one.
-fn :: tafter (Sym => String) [TExpr] [String] => [String]
+fn :: tafter SymNames [TExpr] [String] => [String]
       tafter _ [] acc =  acc
       tafter name es acc =  tns name es ([" "] :: acc)
 
@@ -764,34 +765,34 @@ fn :: tword String [String] => [String]
         | w == "" => acc
         | otherwise => [" " + w] :: acc
 
-fn :: tarms (Sym => String) [TArm] [String] => [String]
+fn :: tarms SymNames [TArm] [String] => [String]
       tarms _ [] acc =  acc
       tarms name (a:[]) acc =  tarm name a acc
       tarms name (a:others) acc =  tarms name others ([" "] :: (tarm name a acc))
 
-fn :: tarm (Sym => String) TArm [String] => [String]
+fn :: tarm SymNames TArm [String] => [String]
       tarm name (TArm ways (Some c) r) acc =  [")"] :: (tn name r ([" => "] :: (tn name c (["(arm {way texts name ways} | "] :: acc))))
       tarm name (TArm ways Nothing r) acc =  [")"] :: (tn name r (["(arm {way texts name ways} => "] :: acc))
 
 -- The ways to take an arm, `or` between two.
-fn :: way texts (Sym => String) [[TPat]] => String
+fn :: way texts SymNames [[TPat]] => String
       way texts name ways =  str join (ways map (ps => pats text name ps)) " or "
 
-fn :: tbinds (Sym => String) [TBind] [String] => [String]
+fn :: tbinds SymNames [TBind] [String] => [String]
       tbinds _ [] acc =  acc
       tbinds name (b:[]) acc =  tbound name b acc
       tbinds name (b:others) acc =  tbinds name others ([" "] :: (tbound name b acc))
 
-fn :: tbound (Sym => String) TBind [String] => [String]
+fn :: tbound SymNames TBind [String] => [String]
       tbound name b acc =  [")"] :: (tn name (tbind_value b) (["(" + (pat text name (tbind_pat b)) + " "] :: acc))
 
-fn :: tfields (Sym => String) [TField] [String] => [String]
+fn :: tfields SymNames [TField] [String] => [String]
       tfields _ [] acc =  acc
       tfields name (f:[]) acc =  tfield name f acc
       tfields name (f:others) acc =  tfields name others ([" "] :: (tfield name f acc))
 
-fn :: tfield (Sym => String) TField [String] => [String]
-      tfield name f acc =  [")"] :: (tn name (tfield_value f) (["(" + (name (tfield_sym f)) + " "] :: acc))
+fn :: tfield SymNames TField [String] => [String]
+      tfield name f acc =  [")"] :: (tn name (tfield_value f) (["(" + (sym spelled name (tfield_sym f)) + " "] :: acc))
 
 fn :: letters text [Int] => String
       letters text ls =  str join (ls map (l => char from code l)) ""
@@ -803,32 +804,32 @@ fn :: algebra text Algebra => String
       algebra text (Indexing Nothing) =  "under @"
       algebra text (Indexing (Some ls)) =  "under {letters text ls}"
 
-fn :: inst text (Sym => String) [Inst] => String
+fn :: inst text SymNames [Inst] => String
       inst text _ [] =  ""
       inst text name ts =  "[" + (str join (ts map (i => one inst text name i)) ", ") + "]"
 
-fn :: one inst text (Sym => String) Inst => String
+fn :: one inst text SymNames Inst => String
       one inst text name (InstType t) =  type as text (numbered name) t
       one inst text name (InstSize d) =  "size" + (dim texts (numbered name) [d] "")
 
-fn :: pats text (Sym => String) [TPat] => String
+fn :: pats text SymNames [TPat] => String
       pats text name ps =  str join (ps map (p => pat text name p)) " "
 
-fn :: pat text (Sym => String) TPat => String
+fn :: pat text SymNames TPat => String
       pat text name (TPat _ ty k) =  "{pat kind text name k}: {type as text (numbered name) ty}"
 
-fn :: pat kind text (Sym => String) TPKind => String
+fn :: pat kind text SymNames TPKind => String
       pat kind text name k =  k ->
         | TPWild => "_"
         | TPBind (Local l) => "l{l}"
         | TPLit l => literal text l
-        | TPCtor s _ ps => "({name s} {pats text name ps})"
+        | TPCtor s _ ps => "({sym spelled name s} {pats text name ps})"
         | TPTuple ps => "(tuple {pats text name ps})"
         | TPCons h t => "({pat text name h} : {pat text name t})"
         | TPEmpty => "[]"
         | TPAs (Local l) p => "(l{l} as {pat text name p})"
-        | TPTensor s ps => "({name s} {pats text name ps})"
-        | TPAmong s _ p => "({name s} {pat text name p})"
+        | TPTensor s ps => "({sym spelled name s} {pats text name ps})"
+        | TPAmong s _ p => "({sym spelled name s} {pat text name p})"
         | TPError => "error"
 
 fn :: literal text Literal => String

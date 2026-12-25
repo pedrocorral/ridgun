@@ -65,24 +65,20 @@ type RegKind = ForWord | ForReal
 -- The registers of a kind a generator offers for the slots of a function (07, the home of a slot), by
 -- their numbers in its encoder: those a call may change, in the order they are taken, those a call
 -- keeps, which a function that uses one saves as it starts and gives back as it ends, those the
--- generator keeps for itself, which hold a value inside one statement only, and how a slot in one a call may change lives
--- through a call that stands aside.
-type RegFile = rf_kind: RegKind, rf_lost: [Int], rf_kept: [Int], rf_scratch: [Int], rf_spared: Spared
-
--- How a value lives through a call that stands aside, which costs the straight code nothing either way: in one of these
--- registers, which the entry leaves as they were (`KeepConv`, back/gen/symbols), or in any, saved and put back by the
--- `Aside` itself (back/lir/homes, `saved aside`).
-type Spared = ByEntry [Int] | ByAside
+-- generator keeps for itself, which hold a value inside one statement only, and those a call may change that a call which stands
+-- aside leaves as they were (`KeepConv`, back/gen/symbols). A value alive across a call that changes its register is saved before that call and put back
+-- after it (back/lir/homes, `calls saved`), so where the call stands aside the straight code pays nothing.
+type RegFile = rf_kind: RegKind, rf_lost: [Int], rf_kept: [Int], rf_scratch: [Int], rf_spared: [Int]
 
 -- The encoder of x86-64: rdi, rsi, r8 to r11, and rbx, r12 to r15, which both rules of a call keep;
 -- rax, rcx and rdx are its own (a shift takes its count in rcx, a division its dividend in rdx and rax);
 -- xmm2 to xmm15, none kept by a call. A call that stands aside leaves every register of words but r11, rax and those its
--- operands go in, which the encoder puts back after it, and may change every register of Reals, which the `Aside` saves. A generator whose slots are values of its tools (LLVM), or locals
+-- operands go in, which the encoder puts back after it, and may change every register of Reals. A generator whose slots are values of its tools (LLVM), or locals
 -- (WebAssembly), offers none.
 fn :: registers offered Generator => [RegFile]
       registers offered g =  g ->
         | ByLlvm => []
-        | ByEncoder => [RegFile ForWord [7, 6, 8, 9, 10, 11] [3, 12, 13, 14, 15] [0, 1, 2] (ByEntry [7, 6, 8, 9, 10]), RegFile ForReal [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] [] [0, 1] ByAside]
+        | ByEncoder => [RegFile ForWord [7, 6, 8, 9, 10, 11] [3, 12, 13, 14, 15] [0, 1, 2] [7, 6, 8, 9, 10], RegFile ForReal [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] [] [0, 1] []]
         | ByWasm => []
 
 -- Whether a generator writes the operations of the table of scalar operations on whole numbers of a

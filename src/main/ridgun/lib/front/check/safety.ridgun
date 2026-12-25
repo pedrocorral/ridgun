@@ -22,15 +22,16 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
 import front.meaning.sigs
+import front.meaning.spelling
 import front.check.typed
 import front.check.captures
 
 -- What the rules read: the rows, the signatures, the flows, the name of a symbol and the text of a
 -- type and of a local.
-type Safety = sf_rows: Rows, sf_signed: Signed, sf_flows: Flows, sf_name: (Sym => String), sf_type: (Type => String), sf_local: (TFn Local => String)
+type Safety = sf_rows: Rows, sf_signed: Signed, sf_flows: Flows, sf_name: SymNames, sf_type: (Type => String), sf_local: (TFn Local => String)
 
 -- The faults of the functions fs; every function of the program is in `all`, whose flows are settled.
-fn :: thread faults Rows Signed [TFn] (Sym => String) (Type => String) (TFn Local => String) [TFn] => [Diag]
+fn :: thread faults Rows Signed [TFn] SymNames (Type => String) (TFn Local => String) [TFn] => [Diag]
       thread faults r sd all name said local fs =
         ks = flow kinds r sd
         sf = Safety r sd (program flows ks all) name said local
@@ -39,7 +40,7 @@ fn :: thread faults Rows Signed [TFn] (Sym => String) (Type => String) (TFn Loca
 -- In a program with no mutable type no local is followed: there is nothing to hold.
 fn :: function safety Safety FlowKinds TFn => [Diag]
       function safety sf ks f =
-        holder = "function '{(sf_name sf) (tfn_sym f)}'"
+        holder = "function '{sym spelled (sf_name sf) (tfn_sym f)}'"
         env = env asked ks (flows_by (sf_flows sf)) f
         (idem rule sf env holder) :: (t sites (tfn_body f) (e => node safety sf env holder e))
 
@@ -86,14 +87,14 @@ fn :: node safety Safety FlowEnv String TExpr => [Diag]
 -- ── A `mut` field written ──
 fn :: field written Safety FlowEnv String TExpr Sym => [Diag]
       field written sf env holder e fl =  (decl at (sf_rows sf) fl) ->
-        | Some d and not (attr_mut (decl_attrs d)) => [error at ErrType (tx_at e) holder "field '{(sf_name sf) fl}' of '{owner said sf fl}' is not mut: it cannot be written (FR-COMP-037)"]
-        | Some d and (module of sym (sf_rows sf) (tfn_sym (fe_fn env))) != (Some (decl_module d)) => [error at ErrVisibility (tx_at e) "" "field '{(sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{(sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
+        | Some d and not (attr_mut (decl_attrs d)) => [error at ErrType (tx_at e) holder "field '{sym spelled (sf_name sf) fl}' of '{owner said sf fl}' is not mut: it cannot be written (FR-COMP-037)"]
+        | Some d and (module of sym (sf_rows sf) (tfn_sym (fe_fn env))) != (Some (decl_module d)) => [error at ErrVisibility (tx_at e) "" "field '{sym spelled (sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{sym spelled (sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
         | Some _ => []
         | Nothing => []
 
 fn :: owner said Safety Sym => String
       owner said sf (Sym k) =  (key map find (signed_owners (sf_signed sf)) k) ->
-        | Some t => (sf_name sf) (Sym t)
+        | Some t => sym spelled (sf_name sf) (Sym t)
         | Nothing => "?"
 
 -- ── What a call hands to another thread ──
@@ -173,9 +174,8 @@ fn :: branch taken Safety FlowEnv String TBind => [Diag]
 fn :: par cycles Safety FlowEnv String TExpr [TBind] => [Diag]
       par cycles sf env holder e binds =
         bound = (with places binds) fold (acc jb => binder lines acc jb) MapEmpty
-        waiting = key map of places (binds map (b => waited lines bound b))
+        waits = key map of places (binds map (b => waited lines bound b))
         binders = key map of places (binds map (b => pat binds (tbind_pat b)))
-        waits = (k => key map group waiting k)
         ((components (list len binds) waits) filter (p => in cycle waits p)) map (p => cycle said sf env holder e binders p)
 
 -- The line that binds each local, with the names of one more line.
@@ -186,8 +186,8 @@ fn :: binder lines (KeyMap Int Int) (Int, TBind) => KeyMap Int Int
 fn :: waited lines (KeyMap Int Int) TBind => [Int]
       waited lines by b =  once by (flat ((free locals (tbind_value b)) map (l => maybe list (key map find by l)))) (j => j) (j => j)
 
-fn :: in cycle (Int => [Int]) [Int] => Bool
-      in cycle waits (k:[]) =  list contains (waits k) k
+fn :: in cycle (KeyMap Int [Int]) [Int] => Bool
+      in cycle waits (k:[]) =  list contains (key map group waits k) k
       in cycle _ (_:(_:_)) =  True
       in cycle _ [] =  False
 

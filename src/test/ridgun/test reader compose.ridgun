@@ -69,6 +69,7 @@ import front.meaning.verify
 import front.meaning.dump
 import front.meaning.prelude
 import driver.pipeline
+import front.meaning.spelling
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -181,14 +182,14 @@ fn :: n text Rows (Int => String) NExpr => String
       n text r nm (NExpr _ _ (NTuple vs)) =  "<" + (str join (vs map (v => n text r nm v)) ", ") + ">"
       n text r nm (NExpr _ _ (NLetMut (Local k) v b)) =  "mut " + (nm k) + " = " + (n text r nm v) + "; " + (n text r nm b)
       n text r nm (NExpr _ _ (NSet (Local k) v)) =  "set " + (nm k) + " = " + (n text r nm v)
-      n text r nm (NExpr _ _ (NFieldSet x (FieldOne f) v)) =  "set " + (n text r nm x) + "." + (sym template r f) + " = " + (n text r nm v)
+      n text r nm (NExpr _ _ (NFieldSet x (FieldOne f) v)) =  "set " + (n text r nm x) + "." + (sym spelled (SymNames r AsTemplate) f) + " = " + (n text r nm v)
       n text r nm (NExpr _ _ (NUpdate x fs)) =  (n text r nm x) + " with " + (str join (fs map (f => field text r nm f)) ", ")
       n text r nm (NExpr _ _ (NScope k a b)) =  "scope " + (quota word k) + " " + (n text r nm a) + " {{" + (n text r nm b) + "}"
       n text _ _ _ =  "other"
 
 fn :: field text Rows (Int => String) NField => String
-      field text r nm (NField (FieldOne f) v) =  (sym template r f) + " = " + (n text r nm v)
-      field text r nm (NField (FieldAmong fs) v) =  "among " + (str join (fs map (f => sym template r f)) " ") + " = " + (n text r nm v)
+      field text r nm (NField (FieldOne f) v) =  (sym spelled (SymNames r AsTemplate) f) + " = " + (n text r nm v)
+      field text r nm (NField (FieldAmong fs) v) =  "among " + (str join (fs map (f => sym spelled (SymNames r AsTemplate) f)) " ") + " = " + (n text r nm v)
 
 fn :: arms text Rows (Int => String) [NArm] => String
       arms text r nm arms =  str join (arms map (a => arm text r nm a)) " "
@@ -347,8 +348,8 @@ fn :: one clause (String, String, String) String => Int
       one clause (sig, row, want) what =  same text (clause read sig row) want "{what}: {row}"
 
 fn :: callee template Rows Callee => String
-      callee template r (CallOne s) =  sym template r s
-      callee template r (CallAmong ss) =  "among " + (str join (ss map (s => sym template r s)) " / ")
+      callee template r (CallOne s) =  sym spelled (SymNames r AsTemplate) s
+      callee template r (CallAmong ss) =  "among " + (str join (ss map (s => sym spelled (SymNames r AsTemplate) s)) " / ")
 
 -- A template with each `_` given its operand, in order.
 fn :: filled String [String] [String] => String
@@ -554,8 +555,8 @@ fn :: probe functions String => String
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
         got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r 0 [])
-        mine = (value got) filter (f => str starts with (sym template r (nfn_sym f)) "probe")
-        str join (mine map (f => (unplaced (function text r f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
+        mine = (value got) filter (f => str starts with (sym spelled (SymNames r AsTemplate) (nfn_sym f)) "probe")
+        str join (mine map (f => (unplaced (function text (SymNames r AsTemplate) f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
 
 -- The diagnostics of the functions of a program, that of the probe file only (file 1), in order.
 fn :: probe diags String => String

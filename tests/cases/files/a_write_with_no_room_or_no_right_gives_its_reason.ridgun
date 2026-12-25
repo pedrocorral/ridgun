@@ -1,0 +1,24 @@
+-- @tests TS-COMP-013
+-- aspect: errors, context
+-- targets: x86_64-linux x86_64-elf
+-- case: a write to a full device gives Err though the file opened, a write of no byte to it gives Ok, and a file the program may not write gives Err and keeps its text
+-- source: FR-COMP-013 point 6
+-- expect-output:
+--   full: 28 No space left on device
+--   nothing to a full one: written
+--   no right: 13 Permission denied
+--   old
+
+fn :: said (Result () FileErr) String => ()
+      said (Ok _) what =  echo "{what}: written"
+      said (Err e) what =  echo "{what}: {errno e} {reason e}"
+
+fn :: main => ()
+      main =
+        write file "/dev/full" "x" -> said "full"
+        write file "/dev/full" "" -> said "nothing to a full one"
+        write file "held.txt" "old" -> ()
+        sys chmod "held.txt" 256 -> ()
+        write file "held.txt" "new" -> said "no right"
+        echo (read file "held.txt")
+        remove file "held.txt" -> ()

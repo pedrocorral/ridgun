@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- aspect: speed, result
--- case: a sum whose result does not fit a word calls the runtime, which keeps the registers of who calls it: nine values alive across seven sums of a round stay in registers
+-- case: a sum whose result does not fit a word calls the runtime, which keeps the registers of who calls it: nine values alive across seven sums of a round stay in registers; that no round reads or writes the frame is asked by tests/runtime/run-loop-frames.sh of the encoder of x86-64, and of LLVM by the instructions of a round (run-instruction-counts.sh)
 -- source: docs/compiler/design/07-codegen.md, a side path costs the straight path nothing; FINDINGS E807
 -- expect-output:
 --   4500064500000

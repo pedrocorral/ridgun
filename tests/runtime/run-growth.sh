@@ -10,7 +10,7 @@
 # A shape is a program of n of one thing: clauses, constructors, members of a union, levels of unions, declarations of
 # one function, fields, parameters, parts of a
 # pattern, parameters of a round, loops, new
-# tensors, values let go, function values, texts, real sums, guards, choices one after another, changes of a
+# tensors, values let go, function values, texts, real sums, guards, ways out of a round over places, choices one after another, changes of a
 # mutable local, choices each in the one before, lists joined, calls each in the one before, texts of one
 # length as values and as heads of clauses, calls of a generic function, types that
 # hold one another, values each made of the one before, functions whose names share their words, the words of one name, axes of a tensor of texts, sums with as many
@@ -67,6 +67,8 @@ values() { awk -v n="$1" 'BEGIN { printf "type Two = Two Int Int | One Int\n\nfn
 functions() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => [Int]\n      run k =\n"; for (i = 1; i <= n; i++) printf "        a%d = [k, %d] map (x => x * k + %d)\n", i, i, i; printf "        a1"; for (i = 2; i <= n; i++) printf " :: a%d", i; printf "\n\n" }'; printf "$ends"'(list len (run (list len (cli args))))\n'; }
 texts() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => [String]\n      run k =\n        ["; for (i = 0; i < n; i++) printf "%s\"text %d of {k}\"", (i ? ", " : ""), i; printf "]\n\n" }'; printf "$ends"'(list len (run (list len (cli args))))\n'; }
 reals() { awk -v n="$1" 'BEGIN { printf "fn :: run Real => Real\n      run x =  x"; for (i = 1; i < n; i++) printf " %s %d.5", (i % 2 ? "+" : "*"), i % 9 + 1; printf "\n\n" }'; printf "$ends"'(run (int to real (list len (cli args))))\n'; }
+# A round over the places of a tensor with n ways out after its count, each the same at every place: it is read once, and asks them once a stretch.
+ways() { awk -v n="$1" 'BEGIN { printf "fn :: raised Tensor[Int * n] Int Int Int => Int\n      raised t stop k end =\n        | k >= end => 0\n"; for (i = 0; i < n; i++) printf "        | stop == %d => %d\n", 100000 + i, i; printf "        | otherwise =>\n          t_(k) = t_(k) + 1\n          raised t stop (k + 1) end\n\n" }'; printf "$ends"'(raised (Tensor[Int * 9]) (list len (cli args)) 0 9)\n'; }
 guards() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "        | k > %d => k + %d\n", 100000 - i, i; printf "        | otherwise => k\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
 # Choices each in the one before, each with a body of its own: what a stage carries through the statements
 # around a statement, it carries n times.
@@ -151,7 +153,7 @@ both() { awk -v n="$1" 'BEGIN { for (m = 0; m < 2; m++) { printf "module :: part
 missing() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: f%d Int => Int\n      f%d k =  gone thing k\n\n", i, i }'; printf "$ends"'(f0 (list len (cli args)))\n'; }
 
 # shape N of each at the size its runs start from.
-sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 aliases:500 comments:4000"
+sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 aliases:500 comments:4000"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 

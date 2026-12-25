@@ -15,6 +15,7 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.scope
 import front.meaning.rowsdump
+import front.meaning.spelling
 
 fn :: printed scopes Rows (KeyMap Int Scope) => String
       printed scopes r ss =  str join ((key map pairs ss) map (p => printed scope r p)) (char from code 10)
@@ -26,7 +27,7 @@ fn :: printed scope Rows (Int, Scope) => String
         "scope {k}:" + tiers + " words " + (str join ((key map pairs (scope_words s)) map (p => printed word r p)) ", ")
 
 fn :: printed tier Rows [(Int, Tier)] (Tier, String) => String
-      printed tier r pairs (tier, word) =  " " + word + " " + (str join ((pairs filter (p => (pair tier p) == tier)) map (p => printed sym r (Sym (pair module p)))) ", ") + ";"
+      printed tier r pairs (tier, word) =  " " + word + " " + (str join ((pairs filter (p => (pair tier p) == tier)) map (p => sym spelled (SymNames r AsNumbered) (Sym (pair module p)))) ", ") + ";"
 
 fn :: pair tier (Int, Tier) => Tier
       pair tier (_, t) =  t
@@ -35,4 +36,4 @@ fn :: pair module (Int, Tier) => Int
       pair module (m, _) =  m
 
 fn :: printed word Rows (String, Int) => String
-      printed word r (w, m) =  w + "=" + (printed sym r (Sym m))
+      printed word r (w, m) =  w + "=" + (sym spelled (SymNames r AsNumbered) (Sym m))

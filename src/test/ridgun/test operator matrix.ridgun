@@ -18,6 +18,9 @@
 -- The fields of a row: the text cut at each byte of `sep` (one byte); the built-ins of texts
 -- (`str len`, `str char at`, `str slice`) are all it takes, and no library is a dependency of the
 -- compiler's repository.
+
+import test
+
 fn :: split on String String => [String]
       split on s sep =  split from s (str char at sep 0) 0 0 []
 
@@ -463,7 +466,7 @@ fn :: field [String] Int => String
 fn :: check row String [String] String String => Int
       check row rgc cols flag tag =
         dir = "target/test_matrix"
-        write file (dir + "/t.ridgun") (program (field cols 0) (field cols 1) (field cols 2) (field cols 3))
+        write file (dir + "/t.ridgun") (program (field cols 0) (field cols 1) (field cols 2) (field cols 3)) -> was written
         st = shell exec ("cd " + dir + " && rm -f t && \"" + rgc + "\" build " + flag + " t.ridgun -o t --quiet > build.txt 2>&1")
         verdict row cols tag st dir
 

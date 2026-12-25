@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- aspect: speed, result
--- case: a loop that adds the items of a list by index runs the copy whose entry asked once that every place it reads is inside the list: a turn asks nothing of the bounds, whether the list starts at the start of its block or inside it
+-- case: a loop that adds the items of a list by index runs the copy whose entry asked once that every place it reads is inside the list: a turn asks nothing of the bounds, whether the list starts at the start of its block or inside it; the instructions of one round are bounded by tests/runtime/run-instruction-counts.sh, for both generators of x86-64
 -- source: docs/compiler/design/16-optimizations.md R19; FINDINGS E821
 -- expect-output:
 --   3000000 1499999

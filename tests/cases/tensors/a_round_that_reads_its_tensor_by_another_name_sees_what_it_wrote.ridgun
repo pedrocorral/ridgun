@@ -1,0 +1,64 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: a round over the rows of a tensor, or over its elements, that reads one before under another name of the same tensor reads what the round before wrote, however many rows go at once; given two tensors it reads the second as it is; a row read into a name keeps its elements when the tensor is written after under another name
+-- source: FR-COMP-031 points 6 and 16; FR-COMP-047 points 9 and 14
+-- expect-output:
+--   2 6 12
+--   2 2 2
+--   2 3 6
+--   [2, 1, 1, 1] 50 60
+--   [1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+arch :: plus Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        plus a b =  a_i + b_i
+
+fn :: summed Tensor[U8 * n * 16] Tensor[U8 * n * 16] Int Int => Tensor[U8 * n * 16]
+      summed t u k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k,) = plus t_(k,) u_(k - 1,)
+          summed t u (k + 1) end
+
+fn :: summed far Tensor[U8 * n * 16] Tensor[U8 * n * 16] Int Int Int => Tensor[U8 * n * 16]
+      summed far t u d k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k,) = plus t_(k,) u_(k - d,)
+          summed far t u d (k + 1) end
+
+fn :: kept Tensor[Int * n * 4] Int => Tensor[Int * n * 4]
+      kept t k =
+        | k <= 0 => t
+        | otherwise =>
+          t_(0, 0) = t_(0, 0) + 1
+          kept t (k - 1)
+
+fn :: numbers Tensor[Int * n] Tensor[Int * n] Int Int => Tensor[Int * n]
+      numbers t u k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k) = t_(k) + u_(k - 1)
+          numbers t u (k + 1) end
+
+fn :: main => ()
+      main =
+        n = list len (cli args)
+        t = Tensor[U8 * 12 * 16] with 1
+        a = summed t t 1 12
+        echo a_(1, 0) a_(5, 3) a_(11, 15)
+        s = Tensor[U8 * 12 * 16] with 1
+        b = summed s (Tensor[U8 * 12 * 16] with 1) 1 12
+        echo b_(1, 0) b_(5, 3) b_(11, 15)
+        f = Tensor[U8 * 12 * 16] with 1
+        g = summed far f f (n + 1) 2 12
+        echo g_(2, 0) g_(5, 3) g_(11, 15)
+        x = Tensor[Int * 3 * 4] with 1
+        y = kept x n
+        r = y_(0,)
+        x_(0, 0) = 50
+        e = y_(0, 0)
+        x_(0, 0) = 60
+        echo (tensor to list r) e y_(0, 0)
+        v = Tensor[Int * 9] with 1
+        w = numbers v v 1 9
+        echo (tensor to list w)

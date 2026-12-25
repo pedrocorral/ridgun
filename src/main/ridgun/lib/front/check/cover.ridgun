@@ -18,6 +18,7 @@ import common.diag
 import common.compose
 import front.meaning.types
 import front.meaning.core
+import front.meaning.spelling
 import front.check.typed
 import front.check.matrix
 
@@ -25,7 +26,7 @@ import front.check.matrix
 type MatchKind = OfClauses | OfAlternatives | OfGuards
 
 -- How what cover says names things: a symbol, a local of the function, the function.
-type Naming = naming_sym: (Sym => String), naming_local: (Local => String), naming_fn: String
+type Naming = naming_sym: SymNames, naming_local: (Local => String), naming_fn: String
 
 -- What cover says of one function.
 -- The clauses written for one processor (`on x64`, the variants of `arch`, at the places `variants`

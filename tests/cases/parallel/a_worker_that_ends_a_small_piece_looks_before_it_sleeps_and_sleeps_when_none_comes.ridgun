@@ -1,0 +1,70 @@
+-- @tests TS-COMP-011
+-- aspect: speed, result, neighbours
+-- needs-threads
+-- case: 200 000 ranges of eight pieces that do nearly nothing put the threads of the program to sleep at most once for each hundred ranges: a worker takes a piece once it has lain on offer as long as a take costs, so it takes none of these, and it looks as long as a wake costs before it sleeps, in which time an offer wakes nobody; and with no work to take the workers sleep: while the first thread works alone for some tenths of a second, the others together run less than 5 ms
+-- source: docs/compiler/design 16 R15 (*Workers*); FR-COMP-047 points 12 and 13; FINDINGS E898
+-- expect-output:
+--   160008000000
+--   the sleeps: ok
+--   alone: 939920
+--   the others meanwhile: ok
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+fn :: rounds Int [Int] Int => Int
+      rounds 0 _  acc =  acc
+      rounds n xs acc =  rounds (n - 1) xs (acc + ((xs ||map (x => x + n)) fold (a b => a + b) 0))
+
+fn :: line at String String Int => String
+      line at name s i =
+        | i >= (str len s) => ""
+        | (str slice s i (i + (str len name))) == name => str slice s (i + (str len name)) (end from s i)
+        | otherwise => line at name s ((end from s i) + 1)
+
+fn :: end from String Int => Int
+      end from s i =
+        | i >= (str len s) or (str char at s i) == 10 => i
+        | otherwise => end from s (i + 1)
+
+-- The first number written in a text.
+fn :: first number String Int Int Bool => Int
+      first number s i acc begun =
+        | i >= (str len s) => acc
+        | (str char at s i) >= 48 and (str char at s i) <= 57 => first number s (i + 1) (acc * 10 + (str char at s i) - 48) True
+        | begun => acc
+        | otherwise => first number s (i + 1) acc False
+
+-- How often the threads of the program have gone to sleep.
+fn :: sleeps => Int
+      sleeps =
+        (list dir "/proc/self/task") fold (acc t => acc + (first number (line at "voluntary_ctxt_switches:" (read file "/proc/self/task/{t}/status") 0) 0 0 False)) 0
+
+-- The nanoseconds the threads of the program have run, but for the first.
+fn :: others ran => Int
+      others ran =
+        me = "{sys getpid}"
+        ((list dir "/proc/self/task") filter (t => t != me)) fold (acc t => acc + (first number (read file "/proc/self/task/{t}/schedstat") 0 0 False)) 0
+
+fn :: spun Int Int => Int
+      spun 0 acc =  acc
+      spun n acc =  spun (n - 1) ((acc * 31 + n) % 1000003)
+
+fn :: verdict String Int Int => String
+      verdict what got bound =
+        echo "measure: {what}: {got}, bound {bound}"
+        | got <= bound => "{what}: ok"
+        | otherwise => "{what}: {got} against {bound}"
+
+fn :: main => ()
+      main =
+        before = sleeps
+        total = rounds 200000 [1, 2, 3, 4, 5, 6, 7, 8] 0
+        after = sleeps
+        echo total
+        echo (verdict "the sleeps" (after - before) 2000)
+        sys sleep ms 20
+        rest = others ran
+        alone = spun 100000000 7
+        ran = others ran
+        echo "alone: {alone}"
+        echo (verdict "the others meanwhile" ((ran - rest) / 1000) 5000)

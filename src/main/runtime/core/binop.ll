@@ -9,13 +9,10 @@
 ; result outside 63 bits is a boxed Int. Comparisons give True / False.
 ; ============================================================
 
-declare i1 @rg_t_equal(i64, i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
-declare i64 @rg_ldb(i64)
 declare i1 @rg_is_heap(i64)
 declare i64 @rg_tag(i64)
-declare i1 @rg_has_tag(i64, i64)
 declare i64 @rg_w1(i64)
 declare i64 @rg_w2(i64)
 declare i64 @rg_rc(i64)
@@ -26,15 +23,6 @@ declare void @rg_vretain(i64)
 declare i64 @rg_vlen(i64)
 declare i64 @rg_vrc(i64)
 declare void @rg_vset_len(i64, i64)
-declare i64 @rg_parts_n(i64)
-declare i64 @rg_marks(i64)
-declare i1 @rg_is_char(i64)
-declare i1 @rg_marked(i64, i64)
-declare i64 @rg_repr_ctor_tag()
-declare i64 @rg_repr_tuple_tag()
-declare i64 @rg_ctor_place(i64)
-declare i64 @rg_part(i64, i64)
-declare i64 @rg_ctor_name(i64)
 declare i64 @rg_str_data(i64)
 declare i64 @rg_slen(i64)
 declare i64 @rg_str_alloc(i64, i64)
@@ -165,9 +153,14 @@ define i64 @rg_mul_hi(i64 %a, i64 %b) {
 
 ; ── Equality and order ───────────────────────────────────────
 
-; Whether texts a and b are the same bytes.
+; Whether texts a and b are the same bytes: a block both share is not read.
 define i1 @rg_text_equal(i64 %a, i64 %b) {
 entry:
+  %shared = icmp eq i64 %a, %b
+  br i1 %shared, label %yes, label %lengths
+yes:
+  ret i1 true
+lengths:
   %la = call i64 @rg_slen(i64 %a)
   %lb = call i64 @rg_slen(i64 %b)
   %leq = icmp eq i64 %la, %lb
@@ -197,126 +190,6 @@ entry:
   ret i64 %r
 }
 
-; Structural equality of two values (both left alone): of one kind, and of one content. A Real is equal
-; to a Real of its number (0.0 = -0.0), and a NaN to nothing, itself included.
-define i1 @rg_equal(i64 %a, i64 %b) {
-entry:
-  %same = icmp eq i64 %a, %b
-  br i1 %same, label %one, label %heaps
-one:
-  %real = call i1 @rg_is_realv(i64 %a)
-  br i1 %real, label %num, label %yes
-heaps:
-  %ha = call i1 @rg_is_heap(i64 %a)
-  %hb = call i1 @rg_is_heap(i64 %b)
-  %both = and i1 %ha, %hb
-  br i1 %both, label %tags, label %no
-tags:
-  %ta = call i64 @rg_tag(i64 %a)
-  %tb = call i64 @rg_tag(i64 %b)
-  %teq = icmp eq i64 %ta, %tb
-  br i1 %teq, label %kind, label %no
-kind:
-  switch i64 %ta, label %no [ i64 0, label %num
-                              i64 1, label %str
-                              i64 2, label %list
-                              i64 3, label %tuple
-                              i64 4, label %adt
-                              i64 5, label %tensor ]
-num:
-  %wa = call i64 @rg_ld(i64 %a)
-  %wb = call i64 @rg_ld(i64 %b)
-  %pa = call i64 @rg_w1(i64 %a)
-  %pb = call i64 @rg_w1(i64 %b)
-  %weq = icmp eq i64 %wa, %wb
-  %isreal = icmp eq i64 %wa, 0
-  %xa = bitcast i64 %pa to double
-  %xb = bitcast i64 %pb to double
-  %feq = fcmp oeq double %xa, %xb
-  %ieq = icmp eq i64 %pa, %pb
-  %peq = select i1 %isreal, i1 %feq, i1 %ieq
-  %neq = and i1 %weq, %peq
-  ret i1 %neq
-str:
-  %r = call i1 @rg_text_equal(i64 %a, i64 %b)
-  ret i1 %r
-list:
-  %na = call i64 @rg_llen(i64 %a)
-  %nb = call i64 @rg_llen(i64 %b)
-  %neqn = icmp eq i64 %na, %nb
-  br i1 %neqn, label %lloop, label %no
-lloop:
-  %i = phi i64 [ 0, %list ], [ %i1, %lnext ]
-  %lmore = icmp slt i64 %i, %na
-  br i1 %lmore, label %lbody, label %yes
-lbody:
-  %ea = call i64 @rg_list_at(i64 %a, i64 %i)
-  %eb = call i64 @rg_list_at(i64 %b, i64 %i)
-  %va = call i64 @rg_ld(i64 %ea)
-  %vb = call i64 @rg_ld(i64 %eb)
-  %e = call i1 @rg_equal(i64 %va, i64 %vb)
-  br i1 %e, label %lnext, label %no
-lnext:
-  %i1 = add i64 %i, 1
-  br label %lloop
-tuple:
-  %r2 = call i1 @rg_parts_equal(i64 %a, i64 %b)
-  ret i1 %r2
-adt:
-  %naa = call i64 @rg_ctor_name(i64 %a)
-  %nab = call i64 @rg_ctor_name(i64 %b)
-  %nmeq = call i1 @rg_equal(i64 %naa, i64 %nab)
-  br i1 %nmeq, label %afields, label %no
-afields:
-  %r3 = call i1 @rg_parts_equal(i64 %a, i64 %b)
-  ret i1 %r3
-tensor:
-  %r4 = call i1 @rg_t_equal(i64 %a, i64 %b)
-  ret i1 %r4
-yes:
-  ret i1 true
-no:
-  ret i1 false
-}
-
-; Two tuples or two constructor values with the same header (number of parts and place) and
-; equal parts.
-define i1 @rg_parts_equal(i64 %a, i64 %b) {
-entry:
-  %ha = call i64 @rg_ld(i64 %a)
-  %hb = call i64 @rg_ld(i64 %b)
-  %heq = icmp eq i64 %ha, %hb
-  br i1 %heq, label %count, label %no
-count:
-  %n = call i64 @rg_parts_n(i64 %a)
-  %marks = call i64 @rg_marks(i64 %a)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %count ], [ %i1, %next ]
-  %more = icmp ult i64 %i, %n
-  br i1 %more, label %body, label %yes
-body:
-  %va = call i64 @rg_part(i64 %a, i64 %i)
-  %vb = call i64 @rg_part(i64 %b, i64 %i)
-  %real = call i1 @rg_marked(i64 %marks, i64 %i)
-  br i1 %real, label %reals, label %values
-reals:
-  %xa = bitcast i64 %va to double
-  %xb = bitcast i64 %vb to double
-  %re = fcmp oeq double %xa, %xb
-  br i1 %re, label %next, label %no
-values:
-  %e = call i1 @rg_equal(i64 %va, i64 %vb)
-  br i1 %e, label %next, label %no
-next:
-  %i1 = add i64 %i, 1
-  br label %loop
-yes:
-  ret i1 true
-no:
-  ret i1 false
-}
-
 ; 1 when v is a Real.
 define i1 @rg_is_realv(i64 %v) {
 entry:
@@ -343,153 +216,6 @@ int:
   %n = call i64 @rg_int_of(i64 %v)
   %y = sitofp i64 %n to double
   ret double %y
-}
-
-; The order of two reals: -1, 0 or 1 (0 too when one is no number).
-define internal i64 @rg_real_order(double %a, double %b) {
-  %lt = fcmp olt double %a, %b
-  %gt = fcmp ogt double %a, %b
-  %g = select i1 %gt, i64 1, i64 0
-  %r = select i1 %lt, i64 -1, i64 %g
-  ret i64 %r
-}
-
-; The order of two values: negative, 0 or positive. Numbers by value;
-; Characters by their numbers; Strings by bytes; Lists and Tuples item by item, then by length.
-define i64 @rg_compare(i64 %a, i64 %b) {
-entry:
-  %ia = call i1 @rg_is_int(i64 %a)
-  %ib = call i1 @rg_is_int(i64 %b)
-  %ii = and i1 %ia, %ib
-  br i1 %ii, label %ints, label %nums
-ints:
-  %x = call i64 @rg_int_of(i64 %a)
-  %y = call i64 @rg_int_of(i64 %b)
-  %lt = icmp slt i64 %x, %y
-  %gt = icmp sgt i64 %x, %y
-  %c1 = select i1 %gt, i64 1, i64 0
-  %c = select i1 %lt, i64 -1, i64 %c1
-  ret i64 %c
-nums:
-  %ra = call i1 @rg_is_realv(i64 %a)
-  %rb = call i1 @rg_is_realv(i64 %b)
-  %na = or i1 %ia, %ra
-  %nb = or i1 %ib, %rb
-  %nn = and i1 %na, %nb
-  br i1 %nn, label %reals, label %strs
-reals:
-  %fa = call double @rg_num_of(i64 %a)
-  %fb = call double @rg_num_of(i64 %b)
-  %f = call i64 @rg_real_order(double %fa, double %fb)
-  ret i64 %f
-strs:
-  %sa = call i1 @rg_has_tag(i64 %a, i64 1)
-  %sb = call i1 @rg_has_tag(i64 %b, i64 1)
-  %ss = and i1 %sa, %sb
-  br i1 %ss, label %str, label %lists
-str:
-  %to = call i64 @rg_text_compare(i64 %a, i64 %b)
-  ret i64 %to
-lists:
-  %qa = call i1 @rg_has_tag(i64 %a, i64 2)
-  %qb = call i1 @rg_has_tag(i64 %b, i64 2)
-  %qq = and i1 %qa, %qb
-  br i1 %qq, label %list, label %tuples
-list:
-  %lna = call i64 @rg_llen(i64 %a)
-  %lnb = call i64 @rg_llen(i64 %b)
-  %lshort = icmp slt i64 %lna, %lnb
-  %lm = select i1 %lshort, i64 %lna, i64 %lnb
-  br label %lloop
-lloop:
-  %j = phi i64 [ 0, %list ], [ %j1, %lnext ]
-  %lmore = icmp slt i64 %j, %lm
-  br i1 %lmore, label %lbody, label %llen
-lbody:
-  %eaa = call i64 @rg_list_at(i64 %a, i64 %j)
-  %eba = call i64 @rg_list_at(i64 %b, i64 %j)
-  %ea = call i64 @rg_ld(i64 %eaa)
-  %eb = call i64 @rg_ld(i64 %eba)
-  %ec = call i64 @rg_compare(i64 %ea, i64 %eb)
-  %ecz = icmp eq i64 %ec, 0
-  br i1 %ecz, label %lnext, label %ldiff
-lnext:
-  %j1 = add i64 %j, 1
-  br label %lloop
-ldiff:
-  ret i64 %ec
-llen:
-  %lld = sub i64 %lna, %lnb
-  ret i64 %lld
-tuples:
-  %tut = call i64 @rg_repr_tuple_tag()
-  %cot = call i64 @rg_repr_ctor_tag()
-  %ta = call i1 @rg_has_tag(i64 %a, i64 %tut)
-  %tb = call i1 @rg_has_tag(i64 %b, i64 %tut)
-  %tt = and i1 %ta, %tb
-  %cka = call i1 @rg_has_tag(i64 %a, i64 %cot)
-  %ckb = call i1 @rg_has_tag(i64 %b, i64 %cot)
-  %cc = and i1 %cka, %ckb
-  %parted = or i1 %tt, %cc
-  br i1 %parted, label %places, label %words
-words:
-  ; two characters stand in the order of their words
-  %cha = call i1 @rg_is_char(i64 %a)
-  %chb = call i1 @rg_is_char(i64 %b)
-  %chars = and i1 %cha, %chb
-  br i1 %chars, label %charred, label %other
-charred:
-  %chd = sub i64 %a, %b
-  ret i64 %chd
-places:
-  ; constructor values in the order of their constructors, then of their parts (a tuple's place is 0)
-  %pla = call i64 @rg_ctor_place(i64 %a)
-  %plb = call i64 @rg_ctor_place(i64 %b)
-  %pld = sub i64 %pla, %plb
-  %plne = icmp ne i64 %pld, 0
-  br i1 %plne, label %pdiff, label %tuple
-pdiff:
-  ret i64 %pld
-tuple:
-  %tna = call i64 @rg_parts_n(i64 %a)
-  %tnb = call i64 @rg_parts_n(i64 %b)
-  %tshort = icmp ult i64 %tna, %tnb
-  %tn = select i1 %tshort, i64 %tna, i64 %tnb
-  %marks = call i64 @rg_marks(i64 %a)
-  br label %tloop
-tloop:
-  %k = phi i64 [ 0, %tuple ], [ %k1, %tnext ]
-  %tmore = icmp ult i64 %k, %tn
-  br i1 %tmore, label %tbody, label %teq
-tbody:
-  %tva = call i64 @rg_part(i64 %a, i64 %k)
-  %tvb = call i64 @rg_part(i64 %b, i64 %k)
-  %real = call i1 @rg_marked(i64 %marks, i64 %k)
-  br i1 %real, label %treals, label %tvalues
-treals:
-  %txa = bitcast i64 %tva to double
-  %txb = bitcast i64 %tvb to double
-  %tro = call i64 @rg_real_order(double %txa, double %txb)
-  br label %told
-tvalues:
-  %tvo = call i64 @rg_compare(i64 %tva, i64 %tvb)
-  br label %told
-told:
-  %tc = phi i64 [ %tro, %treals ], [ %tvo, %tvalues ]
-  %tcz = icmp eq i64 %tc, 0
-  br i1 %tcz, label %tnext, label %tdiff
-tnext:
-  %k1 = add i64 %k, 1
-  br label %tloop
-tdiff:
-  ret i64 %tc
-teq:
-  %tld = sub i64 %tna, %tnb
-  ret i64 %tld
-other:
-  %e = call i1 @rg_equal(i64 %a, i64 %b)
-  %oc = select i1 %e, i64 0, i64 1
-  ret i64 %oc
 }
 
 ; ── Concatenation ────────────────────────────────────────────
@@ -657,7 +383,40 @@ done:
   ret void
 }
 
-; 1 when a has 1 to 4 items and they are equal, one by one, to the items of the vector of b
+; Whether two items of a list are one: the same word, or two numbers of the same kind and the same 64 bits, since a real
+; read off a list and put back is written in a block of its own. The parts of a value are not read: an item that was
+; taken off and put back is the same block, and one made anew costs the test nothing.
+define internal i1 @rg_same_item(i64 %a, i64 %b) alwaysinline {
+entry:
+  %one = icmp eq i64 %a, %b
+  br i1 %one, label %yes, label %blocks
+blocks:
+  %ha = call i1 @rg_is_heap(i64 %a)
+  %hb = call i1 @rg_is_heap(i64 %b)
+  %both = and i1 %ha, %hb
+  br i1 %both, label %tags, label %no
+tags:
+  %ta = call i64 @rg_tag(i64 %a)
+  %tb = call i64 @rg_tag(i64 %b)
+  %t = or i64 %ta, %tb
+  %numbers = icmp eq i64 %t, 0
+  br i1 %numbers, label %words, label %no
+words:
+  %ka = call i64 @rg_ld(i64 %a)
+  %kb = call i64 @rg_ld(i64 %b)
+  %wa = call i64 @rg_w1(i64 %a)
+  %wb = call i64 @rg_w1(i64 %b)
+  %k = icmp eq i64 %ka, %kb
+  %w = icmp eq i64 %wa, %wb
+  %r = and i1 %k, %w
+  ret i1 %r
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+
+; 1 when a has 1 to 4 items and they are, one by one, the items of the vector of b
 ; that sit just before the start of b: a clause took those items off a list (`(x:rest)` gives
 ; `rest` on the same vector, one step further) and a function puts them back (`[x] :: rest`).
 ; The items before the start of a List are values the vector holds, as the others are: they
@@ -685,7 +444,7 @@ body:
   %off = shl i64 %k, 3
   %sa = add i64 %d, %off
   %v = call i64 @rg_ld(i64 %sa)
-  %eq = call i1 @rg_equal(i64 %e, i64 %v)
+  %eq = call i1 @rg_same_item(i64 %e, i64 %v)
   br i1 %eq, label %next, label %no
 next:
   %i1 = add i64 %i, 1

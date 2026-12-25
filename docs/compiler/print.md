@@ -85,46 +85,46 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `p types` | print.ridgun | 409 | Types told apart by a space; `before`, the text before the first. |  |
 | `p type groups` | print.ridgun | 413 | The parts of a tuple type, told apart by `, `. |  |
 | `p type` | print.ridgun | 417 | A type by its form: a name, `[ ]`, `( )`, a tuple, `(=> R)`, `(A => R)`, a shape, a rest; an error as written. |  |
-| `p shape` | print.ridgun | 430 | A shape form: its name, `[`, its element, its sizes (`p sizes`), `]`; in a type and where an expression or a pattern stands. | ASSUMPTIONS A103, A104 |
-| `p sizes` | print.ridgun | 434 | The sizes of a shape form by the printer of expressions: each after ` * `, a rank after `^`. The printers of types take the source for them. | 1.1.68.101, ASSUMPTIONS A104 |
-| `p mark body` | print.ridgun | 440 | A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and the space after the mark is then never written; anything else after the space. |  |
-| `p block` | print.ridgun | 444 | The statements of a block, each on a line of its own at `col`. |  |
-| `p options` | print.ridgun | 454 | Options and `\|\|` lines where the layout reads them (front/read/layout, `option mark` and `options at line`): on the line after a piece that opens; one a line at the column of the line when they start it (a statement that is only options); after other code, the guards of the row (FR-COMP-048), one a line two columns right of its line. |  |
-| `p par options` | print.ridgun | 460 | `\|\|` lines by the rule of `p options`. |  |
-| `p arm lines` | print.ridgun | 466 | Each option on a line of its own at the column given. |  |
-| `p par lines` | print.ridgun | 472 | Each `\|\|` line on a line of its own at the column given. |  |
-| `p arms` | print.ridgun | 478 | Options on the line of their mark. |  |
-| `p pars` | print.ridgun | 482 | `\|\|` lines on the line of their mark. |  |
-| `p arm` | print.ridgun | 486 | `\| head => body`. |  |
-| `p exprs` | print.ridgun | 500 | Expressions told apart by `, `. |  |
-| `p settings` | print.ridgun | 492 | The settings of a quota, told apart by `, `. | 1.1.68.103 |
-| `p setting` | print.ridgun | 496 | A setting: the word of its kind from the table and its value; one that could not be read, its bytes. | 1.1.68.103 |
-| `p field sets` | print.ridgun | 523 | The fields of an update, `name = value`, told apart by `, `. |  |
-| `p expression` | print.ridgun | 528 | An expression where the parser reads one: a tuple there is written without its `( )`. |  |
-| `p atoms` | print.ridgun | 532 | The atoms of a row: one space between two atoms that do not touch in the source. |  |
-| `p spaced atoms` | print.ridgun | 538 | The atoms of a row after the first, each after its space when it does not touch the one before. |  |
-| `gap` | print.ridgun | 544 | One space between two atoms that do not touch in the source. |  |
-| `p atom` | print.ridgun | 552 | One node by its form; `open` and `close` stand around a tuple (`( )` inside a row, nothing where an expression is read). A word, a name, a literal, a text, a mask and an error are their bytes; a mark is its bytes, and opens when the table of the layout says it asks for a body. |  |
-| `p places` | print.ridgun | 507 | The places of a subscript: `, ` between two written places, `,` beside an empty one, which prints nothing (`m_(r,)`, `m_(,c)`, `t_(i, j)`). | 1.1.68.98, ASSUMPTIONS A100 |
-| `place mark` | print.ridgun | 513 | The mark before a place, by what stood before it. |  |
-| `place left` | print.ridgun | 519 | Whether a place of a subscript is empty. |  |
-| `p agent options` | print.ridgun | 582 | The options of a sink, each after `, `: in their canonical words, or the bytes of one not read. | 1.1.68.142 |
-| `mark opens` | print.ridgun | 588 | True for a mark that asks for a body, by the table of the layout. |  |
-| `write all` | print.ridgun | 596 | Each piece in its order. The writer takes the Pen apart in its patterns, and reads a field before the last use of the Pen, so that every list in it has one holder and each new piece is put in place (OPT-022): a record used again after it is given to a call is copied whole. |  |
-| `write` | print.ridgun | 601 | One piece: the comments before it placed, then the piece. |  |
-| `text` | print.ridgun | 616 | A text on the line in hand: its indent first when nothing is written on it; a line that goes on (four columns right) when a comment ended the line before the code of it that is left; else the spaces held before it. The spaces that end it are held. |  |
-| `spaces at end` | print.ridgun | 628 | The place in `s` where the spaces that end it start. |  |
-| `new line` | print.ridgun | 636 | A new line at `c`, after the blank lines the source has before `at`. A line with nothing written on it is moved to `c`, not ended. |  |
-| `line breaks` | print.ridgun | 642 | One line break, and one more for each blank line of the source between two places, two at most. |  |
-| `inside dropped` | print.ridgun | 650 | The comments inside bytes written as they are (the code of a text) are written with them. |  |
-| `notes from` | print.ridgun | 653 | The comments that start at or after a place. |  |
-| `notes before` | print.ridgun | 662 | The comments that start before `at`, each after the code of its line when it shares a line with the last thing written, else on a line of its own at column 0 when the source has it there, or at `c`. |  |
-| `due note` | print.ridgun | 669 | The first comment when it starts before `at`. The list is read, not taken apart: a list taken apart in a guard that fails and then used whole is copied. |  |
-| `after first` | print.ridgun | 675 | The comments after the first. |  |
-| `note` | print.ridgun | 679 | One comment: after the code of its line, or on a line of its own (at column 0 when the source has it there), after the blank lines the source has before it. |  |
-| `note column` | print.ridgun | 686 | 0 for a comment that starts its line in the source; else the column given. |  |
-| `nothing written` | print.ridgun | 691 | True when the writer has written nothing yet. |  |
-| `indent` | print.ridgun | 695 | `n` spaces. |  |
+| `p shape` | print.ridgun | 431 | A shape form: its name, `[`, its element, its sizes (`p sizes`), `]`; in a type and where an expression or a pattern stands. | ASSUMPTIONS A103, A104 |
+| `p sizes` | print.ridgun | 435 | The sizes of a shape form by the printer of expressions: each after ` * `, a rank after `^`. The printers of types take the source for them. | 1.1.68.101, ASSUMPTIONS A104 |
+| `p mark body` | print.ridgun | 441 | A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and the space after the mark is then never written; anything else after the space. |  |
+| `p block` | print.ridgun | 445 | The statements of a block, each on a line of its own at `col`. |  |
+| `p options` | print.ridgun | 455 | Options and `\|\|` lines where the layout reads them (front/read/layout, `option mark` and `options at line`): on the line after a piece that opens; one a line at the column of the line when they start it (a statement that is only options); after other code, the guards of the row (FR-COMP-048), one a line two columns right of its line. |  |
+| `p par options` | print.ridgun | 461 | `\|\|` lines by the rule of `p options`. |  |
+| `p arm lines` | print.ridgun | 467 | Each option on a line of its own at the column given. |  |
+| `p par lines` | print.ridgun | 473 | Each `\|\|` line on a line of its own at the column given. |  |
+| `p arms` | print.ridgun | 479 | Options on the line of their mark. |  |
+| `p pars` | print.ridgun | 483 | `\|\|` lines on the line of their mark. |  |
+| `p arm` | print.ridgun | 487 | `\| head => body`. |  |
+| `p exprs` | print.ridgun | 501 | Expressions told apart by `, `. |  |
+| `p settings` | print.ridgun | 493 | The settings of a quota, told apart by `, `. | 1.1.68.103 |
+| `p setting` | print.ridgun | 497 | A setting: the word of its kind from the table and its value; one that could not be read, its bytes. | 1.1.68.103 |
+| `p field sets` | print.ridgun | 524 | The fields of an update, `name = value`, told apart by `, `. |  |
+| `p expression` | print.ridgun | 529 | An expression where the parser reads one: a tuple there is written without its `( )`. |  |
+| `p atoms` | print.ridgun | 533 | The atoms of a row: one space between two atoms that do not touch in the source. |  |
+| `p spaced atoms` | print.ridgun | 539 | The atoms of a row after the first, each after its space when it does not touch the one before. |  |
+| `gap` | print.ridgun | 545 | One space between two atoms that do not touch in the source. |  |
+| `p atom` | print.ridgun | 553 | One node by its form; `open` and `close` stand around a tuple (`( )` inside a row, nothing where an expression is read). A word, a name, a literal, a text, a mask and an error are their bytes; a mark is its bytes, and opens when the table of the layout says it asks for a body. |  |
+| `p places` | print.ridgun | 508 | The places of a subscript: `, ` between two written places, `,` beside an empty one, which prints nothing (`m_(r,)`, `m_(,c)`, `t_(i, j)`). | 1.1.68.98, ASSUMPTIONS A100 |
+| `place mark` | print.ridgun | 514 | The mark before a place, by what stood before it. |  |
+| `place left` | print.ridgun | 520 | Whether a place of a subscript is empty. |  |
+| `p agent options` | print.ridgun | 583 | The options of a sink, each after `, `: in their canonical words, or the bytes of one not read. | 1.1.68.142 |
+| `mark opens` | print.ridgun | 589 | True for a mark that asks for a body, by the table of the layout. |  |
+| `write all` | print.ridgun | 597 | Each piece in its order. The writer takes the Pen apart in its patterns, and reads a field before the last use of the Pen, so that every list in it has one holder and each new piece is put in place (OPT-022): a record used again after it is given to a call is copied whole. |  |
+| `write` | print.ridgun | 602 | One piece: the comments before it placed, then the piece. |  |
+| `text` | print.ridgun | 617 | A text on the line in hand: its indent first when nothing is written on it; a line that goes on (four columns right) when a comment ended the line before the code of it that is left; else the spaces held before it. The spaces that end it are held. |  |
+| `spaces at end` | print.ridgun | 629 | The place in `s` where the spaces that end it start. |  |
+| `new line` | print.ridgun | 637 | A new line at `c`, after the blank lines the source has before `at`. A line with nothing written on it is moved to `c`, not ended. |  |
+| `line breaks` | print.ridgun | 643 | One line break, and one more for each blank line of the source between two places, two at most. |  |
+| `inside dropped` | print.ridgun | 651 | The comments inside bytes written as they are (the code of a text) are written with them. |  |
+| `notes from` | print.ridgun | 654 | The comments that start at or after a place. |  |
+| `notes before` | print.ridgun | 663 | The comments that start before `at`, each after the code of its line when it shares a line with the last thing written, else on a line of its own at column 0 when the source has it there, or at `c`. |  |
+| `due note` | print.ridgun | 670 | The first comment when it starts before `at`. The list is read, not taken apart: a list taken apart in a guard that fails and then used whole is copied. |  |
+| `after first` | print.ridgun | 676 | The comments after the first. |  |
+| `note` | print.ridgun | 680 | One comment: after the code of its line, or on a line of its own (at column 0 when the source has it there), after the blank lines the source has before it. |  |
+| `note column` | print.ridgun | 687 | 0 for a comment that starts its line in the source; else the column given. |  |
+| `nothing written` | print.ridgun | 692 | True when the writer has written nothing yet. |  |
+| `indent` | print.ridgun | 696 | `n` spaces. |  |
 
 ## dump.ridgun (192 lines)
 S in a short form without its spans (T1 of 01 §7 for stage 2): the form in which two trees are compared places apart. The round trip of the printer compares the dump of a source with the dump of its print; the parser's checks read S through it.

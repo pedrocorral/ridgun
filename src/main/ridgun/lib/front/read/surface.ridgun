@@ -122,10 +122,11 @@ type SPart = SVariant Span String [SType] | SField Span [String] String Bool [ST
 -- docs/compiler/ASSUMPTIONS.md A16). `SNamed`: the words of a name, the word of its module first when written (`d.Config` is `d`, `Config`).
 -- `SListOf`, `SGroupOf`: the types inside `[ ]` and `( )`. `STupleOf`: the parts of `( , )` or `[ , ]`.
 -- `SFunOf`: `(A B => C)`. `STensorOf`: a name with a shape, `Tensor[U32 * 4]` (`SShape`).
--- `SRest`: `Int...`. `STypeError`: a token that cannot start a type, said in its `Diag`.
+-- `SRest`: `Int...`. `STypeError`: a token that cannot start a type, said in its `Diag`. `SNoType`: one inside `( )`, not said
+-- yet: what it is told depends on the type before the group, which stage 3d knows.
 type SType = st_at: Span, st_is: STypeKind
 
-type STypeKind = SNamed [String] | SListOf [SType] | SGroupOf [SType] | STupleOf [[SType]] | SFunOf [SType] [SType] | STensorOf SShape | SRest SType | STypeError Diag
+type STypeKind = SNamed [String] | SListOf [SType] | SGroupOf [SType] | STupleOf [[SType]] | SFunOf [SType] [SType] | STensorOf SShape | SRest SType | STypeError Diag | SNoType Diag
 
 -- A shape form, its one home (ASSUMPTIONS A103, A104): the name as written, the types of its
 -- element, its sizes. A size is one atom of an expression, at its place: a number, a word or a group

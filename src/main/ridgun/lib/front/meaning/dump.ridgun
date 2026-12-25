@@ -19,19 +19,20 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.core
 import front.meaning.types
+import front.meaning.spelling
 
-fn :: function text Rows NFn => String
-      function text t (NFn s params body count _) =  str join (list reverse (dn t body [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (row text t s) + " ("])) ""
+fn :: function text SymNames NFn => String
+      function text t (NFn s params body count _) =  str join (list reverse (dn t body [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (sym spelled t s) + " ("])) ""
 
 fn :: local texts [Local] [String] => [String]
       local texts [] acc =  list reverse acc
       local texts ((Local l):ls) acc =  local texts ls (["l{l}"] :: acc)
 
 -- A node: its form and parts, then its number and its place.
-fn :: dn Rows NExpr [String] => [String]
+fn :: dn SymNames NExpr [String] => [String]
       dn t (NExpr at id k) acc =  [")^{id}@{span_from at}-{span_to at}"] :: (dk t k (["("] :: acc))
 
-fn :: dk Rows NKind [String] => [String]
+fn :: dk SymNames NKind [String] => [String]
       dk t (NLit l) acc =  [literal text l] :: (["lit "] :: acc)
       dk t (NVar (Local l)) acc =  ["var l{l}"] :: acc
       dk t (NRef c) acc =  [callee text t c] :: (["ref "] :: acc)
@@ -54,7 +55,7 @@ fn :: dk Rows NKind [String] => [String]
       dk t (NWrite x axes v) acc =  dn t v ([" "] :: (daxes t axes (dn t x (["write "] :: acc))))
       dk t (NDiscard e) acc =  dn t e (["discard "] :: acc)
       dk t (NScope sk a b) acc =  dn t b ([" "] :: (dn t a ([(quota word sk) + " "] :: acc)))
-      dk t (NWidth e w) acc =  dn t e ([(type as text (numbered (x => row text t x)) w) + " "] :: (["width "] :: acc))
+      dk t (NWidth e w) acc =  dn t e ([(type as text (numbered t) w) + " "] :: (["width "] :: acc))
       dk t (NIndexed ls v) acc =  dn t v ([(letters word ls) + " "] :: (["indexed "] :: acc))
       dk t (NDone e) acc =  dn t e (["done "] :: acc)
       dk t (NByType h ls x y) acc =  dn t (mg_node y) ([" "] :: (dn t (mg_node x) (["by {held word h} " + (str join (local texts ls []) " ") + " "] :: acc)))
@@ -70,7 +71,7 @@ fn :: letters word [Int] => String
 
 -- Each axis after a space: the value it is taken at, or `(kept` with how it goes (`along`, `whole`,
 -- `runs i`) and its range (`range a b`) when it has one, and `)`.
-fn :: daxes Rows [NAxis] [String] => [String]
+fn :: daxes SymNames [NAxis] [String] => [String]
       daxes _ [] acc =  acc
       daxes t ((AxisAt e):xs) acc =  daxes t xs (dn t e ([" "] :: acc))
       daxes t ((AxisKept g r):xs) acc =  daxes t xs ([")"] :: (drange t r ([going word g] :: (["(kept"] :: ([" "] :: acc)))))
@@ -88,43 +89,43 @@ fn :: lettered word Lettered => String
         | lt_given lt => (char from code (lt_letter lt)) + "="
         | otherwise => char from code (lt_letter lt)
 
-fn :: drange Rows (Maybe NRange) [String] => [String]
+fn :: drange SymNames (Maybe NRange) [String] => [String]
       drange t (Some r) acc =  dn t (range_to r) ([" "] :: (dn t (range_from r) ([" range "] :: acc)))
       drange _ Nothing acc =  acc
 
 -- Each node after a space.
-fn :: dns Rows [NExpr] [String] => [String]
+fn :: dns SymNames [NExpr] [String] => [String]
       dns _ [] acc =  acc
       dns t (e:es) acc =  dns t es (dn t e ([" "] :: acc))
 
-fn :: darms Rows [NArm] [String] => [String]
+fn :: darms SymNames [NArm] [String] => [String]
       darms _ [] acc =  acc
       darms t ((NArm ways c r):arms) acc =  darms t arms ([")"] :: (dn t r ([" => "] :: (dcond t c (dways t ways ([" (arm"] :: acc))))))
 
 -- The ways to take an arm, `or` between two.
-fn :: dways Rows [[NPat]] [String] => [String]
+fn :: dways SymNames [[NPat]] [String] => [String]
       dways _ [] acc =  acc
       dways t (ps:[]) acc =  dps t ps acc
       dways t (ps:others) acc =  dways t others ([" or"] :: (dps t ps acc))
 
-fn :: dcond Rows (Maybe NExpr) [String] => [String]
+fn :: dcond SymNames (Maybe NExpr) [String] => [String]
       dcond _ Nothing acc =  acc
       dcond t (Some c) acc =  dn t c ([" if "] :: acc)
 
-fn :: dbinds Rows [NBind] [String] => [String]
+fn :: dbinds SymNames [NBind] [String] => [String]
       dbinds _ [] acc =  acc
       dbinds t ((NBind p v):bs) acc =  dbinds t bs (["; "] :: (dn t v ([" = "] :: (dp t p acc))))
 
-fn :: dfields Rows [NField] [String] => [String]
+fn :: dfields SymNames [NField] [String] => [String]
       dfields _ [] acc =  acc
       dfields t ((NField f v):fs) acc =  dfields t fs (dn t v ([" = "] :: ([field text t f] :: ([" "] :: acc))))
 
 -- Each pattern after a space.
-fn :: dps Rows [NPat] [String] => [String]
+fn :: dps SymNames [NPat] [String] => [String]
       dps _ [] acc =  acc
       dps t (p:ps) acc =  dps t ps (dp t p ([" "] :: acc))
 
-fn :: dp Rows NPat [String] => [String]
+fn :: dp SymNames NPat [String] => [String]
       dp t (NPat _ PWild) acc =  ["_"] :: acc
       dp t (NPat _ (PBind (Local l))) acc =  ["l{l}"] :: acc
       dp t (NPat _ (PLit l)) acc =  [literal text l] :: acc
@@ -132,7 +133,7 @@ fn :: dp Rows NPat [String] => [String]
       dp t (NPat _ (PTuple ps)) acc =  [")"] :: (dps t ps (["(tuple"] :: acc))
       dp t (NPat _ (PCons h r)) acc =  [")"] :: (dp t r ([" : "] :: (dp t h (["("] :: acc))))
       dp t (NPat _ PEmpty) acc =  ["[]"] :: acc
-      dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (numbered (x => row text t x)) (TTensor s e AnyRank)] :: (["(shape "] :: acc)))
+      dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (numbered t) (TTensor s e AnyRank)] :: (["(shape "] :: acc)))
       dp t (NPat _ (PAs (Local l) p)) acc =  dp t p (["l{l}@"] :: acc)
       dp t (NPat _ (PError _)) acc =  ["!"] :: acc
 
@@ -143,31 +144,17 @@ fn :: literal text Literal => String
       literal text (LitChar c) =  "'" + (char from code c) + "'"
       literal text (LitText s) =  "\"" + s + "\""
 
-fn :: callee text Rows Callee => String
-      callee text t (CallOne s) =  row text t s
+fn :: callee text SymNames Callee => String
+      callee text t (CallOne s) =  sym spelled t s
       callee text t (CallAmong ss) =  "<" + (str join (sym texts t ss []) " | ") + ">"
 
-fn :: field text Rows FieldRef => String
-      field text t (FieldOne s) =  row text t s
+fn :: field text SymNames FieldRef => String
+      field text t (FieldOne s) =  sym spelled t s
       field text t (FieldAmong ss) =  "<" + (str join (sym texts t ss []) " | ") + ">"
 
-fn :: sym texts Rows [Sym] [String] => [String]
+fn :: sym texts SymNames [Sym] [String] => [String]
       sym texts _ [] acc =  list reverse acc
-      sym texts t (s:ss) acc =  sym texts t ss ([row text t s] :: acc)
-
--- A symbol as the dumps print it: the spelling of its row and its number (`add _ to _#12`), so two
--- symbols of one spelling print apart; the number alone (`#12`) for a symbol with no row, which the
--- verifier says.
-fn :: row text Rows Sym => String
-      row text r (Sym n) =  (decl at r (Sym n)) ->
-        | Some d => (row spelling (decl_words d) (decl_written d)) + "#{n}"
-        | Nothing => "#{n}"
-
--- The spelling of a row: its template; a row no name reaches has none, and prints the spelling the
--- registry writes for it (`text_join`).
-fn :: row spelling [Slot] Written => String
-      row spelling [] (WrittenRow b) =  bi_name b
-      row spelling words _ =  slots as text words
+      sym texts t (s:ss) acc =  sym texts t ss ([sym spelled t s] :: acc)
 
 -- The name a row is written with in the registry, the name of its entry in the table of the entries
 -- of the runtime and in the lacks of a target: the name of its built-in, else its words.
@@ -177,8 +164,8 @@ fn :: written row name Decl => String
         | Nothing => row spelling (decl_words d) (decl_written d)
 
 -- The form of a tensor made; zeros with the tensor and its element as written, its sizes after it.
-fn :: tensor form text Rows TensorForm => String
-      tensor form text t (TensorLiteral s ds) =  "literal " + (row text t s) + "[" + (str join (ds map (d => int to str d)) " * ") + "]"
-      tensor form text t (TensorZeros s e) =  "zeros " + (type as text (numbered (x => row text t x)) (TTensor s e AnyRank))
-      tensor form text t (TensorFilled s e) =  "filled " + (type as text (numbered (x => row text t x)) (TTensor s e AnyRank))
+fn :: tensor form text SymNames TensorForm => String
+      tensor form text t (TensorLiteral s ds) =  "literal " + (sym spelled t s) + "[" + (str join (ds map (d => int to str d)) " * ") + "]"
+      tensor form text t (TensorZeros s e) =  "zeros " + (type as text (numbered t) (TTensor s e AnyRank))
+      tensor form text t (TensorFilled s e) =  "filled " + (type as text (numbered t) (TTensor s e AnyRank))
 

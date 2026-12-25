@@ -51,7 +51,7 @@ fn :: calls lent MProgram => MProgram
       calls lent p =
         whole = wholly kept p
         named = program again p ((fns of p) map (f => (alive named p whole f)))
-        program of codes named (lend env named whole (list reverse (components (mp_count named) (k => called numbers named k))))
+        program of codes named (lend env named whole (list reverse (components (mp_count named) (edges read (mp_count named) (k => called numbers named k)))))
 
 fn :: program of codes MProgram LendEnv => MProgram
       program of codes named env =

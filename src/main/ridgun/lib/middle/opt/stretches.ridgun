@@ -1,0 +1,222 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/stretches.ridgun
+-- `stretched` (16 R18, *A stretch between two askings*): a round that may leave after its count, as the pieces of a range do to offer the half of it,
+-- asks its ways out once for a stretch of its places. The places of a stretch are a round of their own (`StretchOf`), counted and with no way
+-- out, so what is made of such a round is made of it by the functions that make it: a loop (`range as loop`), turns of several rows
+-- (`wide turns`), a bounded copy. Nothing else cuts a round for asking. The round itself keeps its ways out, and runs a stretch of one place where they are
+-- not all known not to be taken.
+-- It is so only where the work at a place is known from its form (`work known`) and each way out has a test that is the same at every place (`ways asked`);
+-- a round that calls a function of unknown work asks before each place.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: stretches
+
+import common.id
+import common.map
+import common.compose
+import common.builtins
+import common.extremes
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.identities
+import middle.opt.rounds
+import middle.opt.chosen
+import middle.opt.loops
+import middle.opt.ranges
+
+-- The scalar steps of a stretch, about (16 R18). A thread offers work at most one stretch later than with none, some microseconds, short beside
+-- the 50 a worker takes to wake (core/agents.ll, `rg_look_ns`); and the question is one word read against thousands of steps.
+fn :: stretch steps => Int
+      stretch steps =  4096
+
+-- The work at a place, as numbers to multiply, and the statements that read those of them that are sizes: each reads what every round has.
+type WorkAt = wka_made: [TurnLine], wka_parts: [MAtom]
+
+-- What one statement adds: scalar steps, operations on groups, and the lanes of the row it reads.
+type WorkSaid = wks_steps: Int, wks_operations: Int, wks_lanes: Int
+
+-- The round f, asking its ways out once a stretch, and the round of a stretch. A round has one: it is not cut again.
+fn :: stretched MProgram MFn => Maybe (MFn, MFn)
+      stretched p f =  (range shape f, number of p (StretchOf (mfn_name f))) ->
+        | (Some sh, Nothing) =>
+          c = rsh_counter sh
+          a = rsh_goes sh
+          pw = work read f sh
+          stays = places added places none (rv_same (round viewed f c))
+          (ar_leaves a, ways asked stays ((rsh_before sh) :: (ar_made a)) (ar_leaves a), work known p f c pw) ->
+            | ((_:_), Some ways, Some work) and list every (ar_made a) (l => works out l) => Some (round asking f sh pw ways work, round of stretch f sh pw)
+            | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The round of a stretch: the work of f at each place from its counter to one more parameter, its last. It gives nothing: what f gives, its last round gives.
+fn :: round of stretch MFn RangeShape PlaceWork => MFn
+      round of stretch f sh pw =
+        c = rsh_counter sh
+        ns = names free f c
+        end = new place ns 0
+        me = StretchOf (mfn_name f)
+        made = (pwk_regions pw) map (qr => region line qr)
+        work = calls sent (mfn_name f) me [(end, WordInt)] (lines body (made :: (pwk_lines pw)) (pwk_tail pw))
+        MFn me ((mfn_params f) :: [(end, WordInt)]) WordUnit (Let (new place ns 1) WordBool (carried row (SOrder OrderGe) [Var c, Var end]) (Switch (Var (new place ns 1)) [MCase (OnBool True) (Ret NoValue)] (Some work))) False []
+
+-- The statement that makes a region.
+fn :: region line (MPlace, RegionSeen) => TurnLine
+      region line (q, rs) =  TurnLine q (RegionOf (rs_kind rs)) (RegionMade (rs_kind rs) (rs_ways rs) True (rs_tensor rs) (rs_parts rs))
+
+-- The round that asks: no way out taken by the tests that are the same at every place, a stretch of many; else its ways as they were, and
+-- where it leaves by none of them, a stretch of one.
+fn :: round asking MFn RangeShape PlaceWork WaysAsked WorkAt => MFn
+      round asking f sh pw ways work =
+        c = rsh_counter sh
+        ns = names free f c
+        site = pnm_site ns
+        kept = once by ((wya_made ways) :: (wka_made work)) (l => line_place l) (q => mplace key q)
+        under = TheseUnder site (places added places none (kept map (l => line_place l)))
+        out = stretch exit ns OneAtATime
+        counts = stretch place ns StartsInside
+        next = stretch place ns EndOfOne
+        tests = [(Var counts, True)] :: ((wya_tests ways) map (tb => (atom instead under (first of pair tb), not (second of pair tb))))
+        whole = ar_with (rsh_goes sh)
+        single = whole (lines body [TurnLine next WordInt (carried row SAdd [Var c, Num 1])] (stretch run f c (stretch place ns RunOfOne) (Var next)))
+        asked = (list reverse tests) fold (acc xb => Switch (first of pair xb) [MCase (OnBool (second of pair xb)) acc] (Some (Jump out []))) (stretch counted f sh ns pw ((wka_parts work) map (x => atom instead under x)))
+        go = Join out [] single (lines body ((kept map (l => line copied site under l)) :: [TurnLine counts WordBool (carried row (SOrder OrderGe) [Var c, Num 0])]) asked)
+        f with mfn_body = lines body (rsh_before sh) (Switch (rsh_test sh) [MCase (OnBool (rsh_truth sh)) (rsh_stops sh)] (Some go))
+
+-- A statement copied: at a place under the site, what it reads as `under` says.
+fn :: line copied Int Instead TurnLine => TurnLine
+      line copied site under l =  TurnLine (place under site (line_place l)) (line_type l) (rhs mapped (line_rhs l) under)
+
+-- What the round that asks works out for its stretches, each at a place of its own: that its counter is 0 or more; the end of a stretch of one place and its run; the places left
+-- to the end of the range, the share of the steps one place takes, the most places so, how far into the last axis it is and what is left of that, the fewest of the first two, how many places the
+-- stretch has, its end and its run; and the tests of the two choices of the lesser. The product of the work at a place takes the places after them.
+type StretchPlace = StartsInside | EndOfOne | RunOfOne | PlacesLeft | ShareOfOne | MostPlaces | InAxis | LeftInAxis | NearestEnd | ManyPlaces | EndOfMany | RunOfMany | NearestAsked | ManyAsked | WorkFrom
+
+-- One home for the numbers of those places.
+fn :: stretch number StretchPlace => Int
+      stretch number StartsInside =  0
+      stretch number EndOfOne =  1
+      stretch number RunOfOne =  2
+      stretch number PlacesLeft =  3
+      stretch number ShareOfOne =  4
+      stretch number MostPlaces =  5
+      stretch number NearestEnd =  6
+      stretch number ManyPlaces =  7
+      stretch number EndOfMany =  8
+      stretch number RunOfMany =  9
+      stretch number NearestAsked =  10
+      stretch number ManyAsked =  11
+      stretch number InAxis =  12
+      stretch number LeftInAxis =  13
+      stretch number WorkFrom =  14
+
+fn :: stretch place PlaceNames StretchPlace => MPlace
+      stretch place ns p =  new place ns (stretch number p)
+
+-- The joins of the round that asks: a stretch of one place, and each choice of the lesser of two.
+type StretchExit = OneAtATime | NearestChosen | ManyChosen
+
+fn :: stretch exit PlaceNames StretchExit => Label
+      stretch exit ns OneAtATime =  InlinedLabel (pnm_site ns) (ExitOf 0)
+      stretch exit ns NearestChosen =  InlinedLabel (pnm_site ns) (ExitOf 1)
+      stretch exit ns ManyChosen =  InlinedLabel (pnm_site ns) (ExitOf 2)
+
+-- The stretch up to `end`, its unit at place `at`, and the round again from there.
+fn :: stretch run MFn MPlace MPlace MAtom => MBody
+      stretch run f c at end =
+        given = (mfn_params f) map (pt => Var (first of pair pt))
+        Let at WordUnit (Call (Declared (StretchOf (mfn_name f))) (given :: [end])) (TailCall (Declared (mfn_name f)) (given map (x => counter moved c end x)))
+
+fn :: counter moved MPlace MAtom MAtom => MAtom
+      counter moved c end x =
+        | x == Var c => end
+        | otherwise => x
+
+-- The stretch of many places: the fewest of those left to the end of the range, those left on the last axis gone along when there are more axes, as the places
+-- after them do not lie beside them, and those whose work is `stretch steps`, one at least.
+fn :: stretch counted MFn RangeShape PlaceNames PlaceWork [MAtom] => MBody
+      stretch counted f sh ns pw work =
+        c = rsh_counter sh
+        left = stretch place ns PlacesLeft
+        share = stretch place ns ShareOfOne
+        most = stretch place ns MostPlaces
+        near = stretch place ns NearestEnd
+        many = stretch place ns ManyPlaces
+        end = stretch place ns EndOfMany
+        inside = stretch place ns InAxis
+        rest = stretch place ns LeftInAxis
+        each, _, row = atoms multiplied ns (stretch number WorkFrom) work
+        opened = [TurnLine left WordInt (carried row SSub [rsh_end sh, Var c])] :: each :: [TurnLine share WordInt (carried row SDiv [Num (stretch steps), row]), TurnLine most WordInt (carried row SAdd [Var share, Num 1])]
+        run = lines body [TurnLine end WordInt (carried row SAdd [Var c, Var many])] (stretch run f c (stretch place ns RunOfMany) (Var end))
+        (list reverse (flat ((maybe list (axes alike (pwk_regions pw))) map (se => first of pair se)))) ->
+          | (size:_:_) => lines body (opened :: [TurnLine inside WordInt (carried row SRem [Var c, size]), TurnLine rest WordInt (carried row SSub [size, Var inside])]) (lesser chosen (stretch exit ns NearestChosen) (stretch place ns NearestAsked) near (Var left) (Var rest) (lesser chosen (stretch exit ns ManyChosen) (stretch place ns ManyAsked) many (Var near) (Var most) run))
+          | otherwise => lines body opened (lesser chosen (stretch exit ns ManyChosen) (stretch place ns ManyAsked) many (Var left) (Var most) run)
+
+-- The lesser of a and b at place q, then the rest, joined at l, the test at place `asked`.
+fn :: lesser chosen Label MPlace MPlace MAtom MAtom MBody => MBody
+      lesser chosen l asked q a b rest =  Join l [(q, WordInt)] rest (Let asked WordBool (carried row (SOrder OrderLt) [a, b]) (Switch (Var asked) [MCase (OnBool True) (Jump l [a])] (Some (Jump l [b]))))
+
+-- ── The work at a place ──
+
+-- The scalar steps at a place, as numbers to multiply: those of the loop its step is, elements times steps; or, of a round of operations on rows, the sum of
+-- its statements. None when a statement calls a function, makes a value, or loops over a size the round alone knows.
+fn :: work known MProgram MFn MPlace PlaceWork => Maybe WorkAt
+      work known p f c pw =  (steps read f c 1 pw ((pwk_regions pw) fold (acc qr => put at place acc (first of pair qr) (second of pair qr)) MapEmpty)) ->
+        | Some sc => Some (WorkAt ((sc_made sc) map (x => let as line x)) ([Num (greater of (list len (sc_steps sc)) 1)] :: (sc_inner sc)))
+        | Nothing =>
+          made = (pwk_regions pw) fold (acc qr => put at place acc (first of pair qr) (line_rhs (region line qr))) (lets by place (mfn_body f))
+          ((m sites (lines body (pwk_lines pw) (pwk_tail pw)) (b => [b])) fold (acc b => statement work p (mfn_name f) made acc b) (Some (WorkSaid 0 0 0))) ->
+            | Some w => Some (WorkAt [] [Num (greater of ((wks_steps w) + ((greater of (wks_operations w) 1) * (wks_lanes w))) 1)])
+            | Nothing => Nothing
+
+fn :: statement work MProgram MName (KeyMap Int [(MPlace, MRhs)]) (Maybe WorkSaid) MBody => Maybe WorkSaid
+      statement work p me made acc b =  b ->
+        | Let _ t r _ => work added acc (rhs work p made t r)
+        | TailCall (Declared m) _ and m == me => acc
+        | TailCall _ _ => Nothing
+        | Ret _ => Nothing
+        | Join _ _ _ _ => acc
+        | Jump _ _ => acc
+        | Switch _ _ _ => acc
+        | Stop _ => acc
+
+fn :: work added (Maybe WorkSaid) (Maybe WorkSaid) => Maybe WorkSaid
+      work added (Some a) (Some b) =  Some (WorkSaid ((wks_steps a) + (wks_steps b)) ((wks_operations a) + (wks_operations b)) (greater of (wks_lanes a) (wks_lanes b)))
+      work added _ _ =  Nothing
+
+-- The work of a right side of type t: none of one that names, reads a size, a region or a word of the record of the thread, or writes the row it is given; one step of a scalar
+-- operation, and of an element read or written; the lanes of a row read; an operation; the steps of a loop of a written space. Not known of any other.
+fn :: rhs work MProgram (KeyMap Int [(MPlace, MRhs)]) MType MRhs => Maybe WorkSaid
+      rhs work p made t r =  r ->
+        | Use _ => Some (WorkSaid 0 0 0)
+        | Shape (AxisSize _) _ => Some (WorkSaid 0 0 0)
+        | RegionMade _ _ _ _ _ => Some (WorkSaid 0 0 0)
+        | TensorMade _ MadeLanes _ => Some (WorkSaid 0 0 0)
+        | TensorRead _ _ _ => Some (WorkSaid 1 0 0)
+        | TensorWrite _ _ _ _ => Some (WorkSaid 1 0 0)
+        | OnLanes LanesRead _ => (maybe list (lanes shape t)) fold (_ en => Some (WorkSaid 0 0 (second of pair en))) Nothing
+        | OnLanes LanesWritten _ => Some (WorkSaid 0 0 0)
+        | Call (Declared m) _ and list any (named fn p m) (g => mfn_operation g) => Some (WorkSaid 0 1 0)
+        | Prim (RowOp k _) xs => row work made k xs
+        | Loop lp => (all given ((loop_space lp) map (z => size stated z))) ->
+          | Some zs => Some (WorkSaid ((greater of (list len (loop_steps lp)) 1) * (zs fold (acc z => acc * z) 1)) 0 0)
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+fn :: row work (KeyMap Int [(MPlace, MRhs)]) Int [MAtom] => Maybe WorkSaid
+      row work made k xs =  (row region k, xs) ->
+        | (Some RegionPlaces, _) => Some (WorkSaid 0 0 0)
+        | (Some RegionRead, _) => Some (WorkSaid 1 0 0)
+        | (Some RegionWritten, _) => Some (WorkSaid 1 0 0)
+        | (Some RegionPartRead, (r:_)) => (rows in view made r) ->
+          | Some (_, _, rs) => Some (WorkSaid 0 0 (rsd_lanes rs))
+          | Nothing => Nothing
+        | (Some RegionPartWritten, (r:_)) and (rows in view made r) != Nothing => Some (WorkSaid 0 0 0)
+        | (Nothing, _) and (row record k) != Nothing => Some (WorkSaid 0 0 0)
+        | (Nothing, _) and (row scalar k) != Nothing => Some (WorkSaid 1 0 0)
+        | otherwise => Nothing
+
+fn :: size stated MAtom => Maybe Int
+      size stated z =  z ->
+        | Num n => Some n
+        | otherwise => Nothing

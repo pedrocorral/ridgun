@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- aspect: speed, result
--- case: a loop that adds an `Int` and a real in each round: the entry for a sum that does not fit a word keeps no register of reals, so the real alive across it is saved beside that entry, which no round comes to, and the loop itself reads and writes no word of the frame
+-- case: a loop that adds an `Int` and a real in each round: the entry for a sum that does not fit a word keeps no register of reals, so the real alive across it is saved beside that entry, which no round comes to, and the loop itself reads and writes no word of the frame; that no round reads or writes the frame is asked by tests/runtime/run-loop-frames.sh of the encoder of x86-64, and of LLVM by the instructions of a round (run-instruction-counts.sh)
 -- source: docs/compiler/design/07-codegen.md, a side path costs the straight path nothing; FINDINGS E807
 -- expect-output:
 --   4500001500000 1500000.0

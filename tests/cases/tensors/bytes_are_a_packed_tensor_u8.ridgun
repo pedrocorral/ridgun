@@ -61,10 +61,14 @@ fn :: main => ()
         echo (f == (fill frame 4))
         f_(1) = 5
         echo (f == (fill frame 4))
-        write bytes "/tmp/rg_case_bytes_u8.bin" f
+        write bytes "/tmp/rg_case_bytes_u8.bin" f -> was written
         r = read bytes "/tmp/rg_case_bytes_u8.bin"
         echo (tensor to list r)
-        write bytes "/tmp/rg_case_bytes_list.bin" [1, 2, 3]
+        write bytes "/tmp/rg_case_bytes_list.bin" [1, 2, 3] -> was written
         echo (tensor to list (read bytes "/tmp/rg_case_bytes_list.bin"))
         n = sys write from 1 (tensor from str "abc\n") 0 4
         echo n
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

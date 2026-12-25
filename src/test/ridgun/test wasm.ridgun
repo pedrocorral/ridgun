@@ -37,6 +37,8 @@ import back.gen.object
 import back.out.wasm
 import back.runtime.wasmrt
 import common.builtins
+import front.meaning.declare
+import front.meaning.spelling
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -205,7 +207,7 @@ fn :: module checked => Int
 fn :: as words [LStmt] => String
       as words body =
         lz = key map put (key map put (key map put (key map put MapEmpty 1 (ElemWord 4 False, 4)) 2 (ElemWord 4 False, 4)) 3 (ElemWord 1 False, 16)) 4 (ElemWord 1 False, 4)
-        printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 5 MapEmpty lz (body :: [Return (FromSlot 0)]) Nothing [] []))
+        printed l (SymNames empty rows AsNumbered) (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 5 MapEmpty lz (body :: [Return (FromSlot 0)]) Nothing [] []))
 
 -- Lanes that cross a call (A189) cross it in a block of one word for each lane: the function of
 -- slot 0, four lanes of u32, that gives them back; a caller that hands the lanes of slot 1 and a
@@ -213,11 +215,11 @@ fn :: as words [LStmt] => String
 fn :: crossing checked => Int
       crossing checked =
         l = (ElemWord 4 False, 4)
-        given = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 1 MapEmpty (key map put MapEmpty 0 l) [Return (FromSlot 0)] (Some l) [] []))
+        given = printed l (SymNames empty rows AsNumbered) (e => "e{e}") (lanes expanded (LFn (fn named 7) 1 1 MapEmpty (key map put MapEmpty 0 l) [Return (FromSlot 0)] (Some l) [] []))
         e1 = assert true ((str contains given "s1 = [s0 + 0]; s2 = [s0 + 8]; s3 = [s0 + 16]; s4 = [s0 + 24]; rt e3 [s0]") and (str contains given "s7 = rt e0 [4]; [s7 + 0] := s1; [s7 + 8] := s2") and (str contains given "return s7") and (str contains given "(1 of 8)")) "a parameter of lanes is read from its block, which is freed; lanes given back are written into a new block in a slot of their own"
-        caller = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 l) 2 l) [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), CallFn (fn named 7) [FromSlot 1, Imm 5] (Some 2), Return (Imm 0)] Nothing [] []))
+        caller = printed l (SymNames empty rows AsNumbered) (e => "e{e}") (lanes expanded (LFn (fn named 8) 1 3 MapEmpty (key map put (key map put MapEmpty 1 l) 2 l) [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), CallFn (fn named 7) [FromSlot 1, Imm 5] (Some 2), Return (Imm 0)] Nothing [] []))
         e2 = assert true ((str contains caller "s13 = rt e0 [4]; [s13 + 0] := s3; [s13 + 8] := s4") and (str contains caller " [s13 5]; s7 = [s2 + 0]; s8 = [s2 + 8]") and (str contains caller "rt e3 [s2]") and (str contains caller "(1 of 15)")) "an operand of lanes is handed in a new block in the slot of its place; what the call gives back is read from its block, which is freed"
-        plain = printed l (s => "") (e => "e{e}") (lanes expanded (LFn (fn named 9) 1 2 MapEmpty MapEmpty [CallFn (fn named 7) [FromSlot 0] (Some 1), Return (FromSlot 1)] Nothing [] []))
+        plain = printed l (SymNames empty rows AsNumbered) (e => "e{e}") (lanes expanded (LFn (fn named 9) 1 2 MapEmpty MapEmpty [CallFn (fn named 7) [FromSlot 0] (Some 1), Return (FromSlot 1)] Nothing [] []))
         e3 = assert true ((not (str contains plain "rt e0")) and (str contains plain "(1 of 2)")) "a function with no lanes is written as it is"
         e1 + e2 + e3
 

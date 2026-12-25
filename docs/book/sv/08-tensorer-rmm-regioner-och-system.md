@@ -148,8 +148,8 @@ Själva kompilatorn `ridgunc`, bygghanteraren `stable` och Unix-systemverktyg ä
 | Primitiv | Signatur | Vad den gör |
 |---|---|---|
 | `cli args` | `=> [String]` | Kommandoradsargument (`argv`). |
-| `read file` / `write file` | `String => String` / `String String => ()` | Läsning och skrivning av hela filer på disk. |
-| `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => ()` | Exakt binär läsning och skrivning byte för byte (`0..255`). |
+| `read file` / `write file` | `String => String` / `String String => Result () FileErr` | Läsning och skrivning av hela filer på disk. |
+| `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => Result () FileErr` | Exakt binär läsning och skrivning byte för byte (`0..255`). |
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Listning av kataloger och inspektion av POSIX-metadata (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Körning av operativsystemprocesser. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Fråga efter eller byt aktuell arbetskatalog. |

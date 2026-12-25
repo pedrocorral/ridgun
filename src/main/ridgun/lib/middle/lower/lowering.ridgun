@@ -39,7 +39,7 @@ import middle.lower.mir
 -- the types an element of a tensor may have, with how the element is held; the type of the regions
 -- of tensors, whose values carry the kind of their elements (`RegionOf`, 16 R16). Any other value is
 -- counted. The constructors of `Bool` are the truth values of M (`Truth`), made and tested as such.
-type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], words_defaults: [(Type, MRhs)], words_mutable: KeyMap Int Bool, words_tensors: KeyMap Int Bool, words_region: Maybe Sym, words_truths: [(Sym, Bool)]
+type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], words_defaults: [(Type, MRhs)], words_mutable: KeyMap Int Bool, words_tensors: KeyMap Int Bool, words_reals: KeyMap Int Bool, words_loose: KeyMap Int Bool, words_region: Maybe Sym, words_truths: [(Sym, Bool)]
 
 -- What a call of the runtime library is told besides its operands: for each node that makes an agent,
 -- whether its step may wait (stage 6), and the files whose places a call may have to say, each as a
@@ -420,6 +420,7 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (CheckedOf _) =  False
       unit operation _ _ (ApartOf _) =  False
       unit operation _ _ (UnmetOf _) =  False
+      unit operation _ _ (StretchOf _) =  False
       unit operation _ _ (LentOf _ _ _) =  False
 
 fn :: is arch Rows TFn => Bool
@@ -616,8 +617,8 @@ fn :: parts picked MPlace MElem MPlace Int Int [Int] MBody => MBody
 
 -- The name of function m of the source where the types `is` stand for the variables of its signature
 -- (05, the instance of a call): for each whose values a tensor holds as numbers, that kind; for a
--- variable of the function that calls it, that variable (16 R17). A type whose values are counted
--- says nothing: a tensor of them holds them as the code for every type does.
+-- variable of the function that calls it, that variable (16 R17). A type whose every value is a block says
+-- that; one whose value may be a word or a block says nothing: the code for every type is its code.
 fn :: name for types LEnv MName [Inst] => MName
       name for types env m is =  ((with places is) fold (acc ki => acc :: (kind for type env ki)) []) ->
         | [] => m
@@ -626,6 +627,7 @@ fn :: name for types LEnv MName [Inst] => MName
 fn :: kind for type LEnv (Int, Inst) => [(Int, MKind)]
       kind for type _ (k, InstType TLeftOut) =  [(k, KindLeftOut)]
       kind for type env (k, InstType t) =  (element held (le_words env) t) ->
+        | ElemCounted Nothing and is block (held as (le_words env) t) => [(k, KindBlock)]
         | ElemCounted Nothing => []
         | el => [(k, KindIs el)]
       kind for type _ (_, InstSize _) =  []
@@ -817,7 +819,7 @@ fn :: named type Rows String Type => Bool
         | TCon c _ => type of word r w == Some c
         | TFun _ _ => False
         | TTuple _ => False
-        | TTensor _ _ _ => False
+        | TTensor c _ _ => type of word r w == Some c
         | TVar _ => False
         | TLeftOut => False
         | TMeta _ => False
@@ -968,7 +970,7 @@ fn :: crossed TExpr [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
 fn :: copied in Int Sent [(Int, (TExpr, MAtom))] [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
       copied in _ _ [] done env rest =  rest (list reverse done) env
       copied in n sent ((j, (x, a)):more) done env rest =  (crossing way env (tx_ty x)) ->
-        | w and w > 0 and sent at sent j => Let (OfStep n (j + 1)) AnyValue (Call (Entry (own number ValueCopied)) [a, Num w]) (copied in n sent more ([Var (OfStep n (j + 1))] :: done) env rest)
+        | w and w > 0 and sent at sent j => Let (OfStep n (j + 1)) (held as (le_words env) (tx_ty x)) (Call (Entry (own number ValueCopied)) [a, Num w]) (copied in n sent more ([Var (OfStep n (j + 1))] :: done) env rest)
         | otherwise => copied in n sent more ([a] :: done) env rest
 
 -- What the copy of a value that crosses copies, by its type (ADR-0041 point 3): its tensors, when it may
@@ -1301,7 +1303,7 @@ fn :: own value LEnv Sym [TExpr] TExpr NodeMade => NodeMade
       own value env s args e nm =  (reads reply place env s args, crossing way env (tx_ty e)) ->
         | (True, w) and w > 0 =>
           read = OfStep (tx_id e) ((list len args) + 3)
-          NodeMade ((nm_before nm) :: [(read, AnyValue, nm_rhs nm)]) (Call (Entry (own number ValueCopied)) [Var read, Num w])
+          NodeMade ((nm_before nm) :: [(read, held as (le_words env) (tx_ty e), nm_rhs nm)]) (Call (Entry (own number ValueCopied)) [Var read, Num w])
         | otherwise => nm
 
 fn :: reads reply place LEnv Sym [TExpr] => Bool
@@ -2448,7 +2450,7 @@ fn :: tensor mapped LEnv TExpr Mapping TExpr TExpr [MAxis] MAtom MAtom [MAtom] =
             gone = RegionLaid (gone ways laid whole) (gone parts laid whole) []
             to = (ns) ->
               | (z:[]) => rows or part (OfStep n 4) rel ds (Var (OfStep n 3)) gone z
-              | otherwise => RegionLaid ((rl_ways gone) :: (ns map (z => GivenPart))) ((rl_parts gone) :: (flat (ns map (z => [Num 0, Num z])))) []
+              | otherwise => RegionLaid ((rl_ways gone) :: (ns map (z => GivenWhole))) ((rl_parts gone) :: (flat (ns map (z => [Num 0, Num z])))) []
             fresh = [(OfStep n 3, TensorOf rel, TensorMade rel (MadeAlong ns) [r])] :: (rl_lets to) :: [(OfStep n 4, RegionOf rel, RegionMade rel (rl_ways to) whole (Var (OfStep n 3)) (rl_parts to))]
             driven env n (made :: fresh) tys (new use ns) parts [r, g, Var (OfStep n 4)] (mapping_par mp)
           | (IntoNew, _) => driven env n made tys IntoStacked parts [r, g] (mapping_par mp)
@@ -2519,11 +2521,11 @@ fn :: axis laid Int MAtom RegionLaid (Int, MAxis) => RegionLaid
           | KeptAxis g Nothing (Some d) => RegionLaid ((rl_ways rl) :: [way of axis g]) ((rl_parts rl) :: [Num 0, Num d]) (rl_lets rl)
           | KeptAxis g Nothing Nothing => RegionLaid ((rl_ways rl) :: [way of axis g]) ((rl_parts rl) :: [Num 0, Var c]) ((rl_lets rl) :: [(c, WordInt, Shape (AxisSize (OfAxis j)) t)])
 
--- The way of an axis kept whole, gone along (True) or given; of a range of one, a part.
+-- The way of an axis kept whole, gone along (True) or given; and of a range of one, a part.
 fn :: way of axis Bool => AxisWay
       way of axis g =
         | g => GoneWhole
-        | otherwise => GivenPart
+        | otherwise => GivenWhole
 
 fn :: way of range Bool => AxisWay
       way of range g =
@@ -2534,15 +2536,15 @@ fn :: way of range Bool => AxisWay
 -- they are groups (`rows or part`); any other as it is.
 fn :: region rowed MPlace MElem [Dim] MAtom Bool RegionLaid => RegionLaid
       region rowed q el ds t whole rl =  (list reverse (rl_ways rl), list reverse (rl_parts rl), whole) ->
-        | ((GivenPart:ws), ((Num z):(Num 0):xs), True) and (dim at ds (list len ws)) == DimSize z => rows or part q el ds t (RegionLaid (list reverse ws) (list reverse xs) (rl_lets rl)) z
+        | ((GivenWhole:ws), ((Num z):(Num 0):xs), True) and (dim at ds (list len ws)) == DimSize z => rows or part q el ds t (RegionLaid (list reverse ws) (list reverse xs) (rl_lets rl)) z
         | otherwise => rl
 
 -- The region of tensor t made of the axes laid and then one of z elements given whole: its rows, when z whole numbers are a
 -- group (FR-COMP-034 point 10) and the function is given that axis alone; else that axis as any other.
 fn :: rows or part MPlace MElem [Dim] MAtom RegionLaid Int => RegionLaid
       rows or part q el ds t rl z =  el ->
-        | ElemWord _ _ and z >= 1 and z <= group most and not (list contains (rl_ways rl) GivenPart) and (list any (rl_ways rl) (w => gone way w)) => rows laid q ds t rl z
-        | otherwise => RegionLaid ((rl_ways rl) :: [GivenPart]) ((rl_parts rl) :: [Num 0, Num z]) (rl_lets rl)
+        | ElemWord _ _ and z >= 1 and z <= group most and not (list any (rl_ways rl) (w => given way w)) and (list any (rl_ways rl) (w => gone way w)) => rows laid q ds t rl z
+        | otherwise => RegionLaid ((rl_ways rl) :: [GivenWhole]) ((rl_parts rl) :: [Num 0, Num z]) (rl_lets rl)
 
 -- Where the rows of a region lie, axis by axis from the last one gone along or fixed: the first row; how many rows the region goes
 -- along of the axes read so far and how many the tensor has of them; the jumps, the last axis first; and the statements that
@@ -3006,7 +3008,7 @@ fn :: call rhs LEnv Span [Type] Type Sym [Inst] [MAtom] => MRhs
             | otherwise => Unlowered "a field is called with no record"
           | (_, BodyRow k) and row makes tensor k => TensorMade (element of type env res) MadeOfList atoms
           | (_, BodyRow k) and row copies k => copied rhs env res atoms
-          | (_, BodyRow k) => row carried env at ts k atoms
+          | (_, BodyRow k) => row carried env at ts (row compared env ts k) atoms
           | (_, BodyMap k _) => row carried env at ts k atoms
           | (_, BodySource) and gives fewer env s (list len atoms) => Closure (name for types env (valued name env s) is) atoms
           | (_, BodySource) => Call (Declared (name for types env (OfSym s) is)) atoms
@@ -3020,6 +3022,28 @@ fn :: copied rhs LEnv Type [MAtom] => MRhs
         | ((a:[]), w) and w > 0 => Call (Entry (own number ValueCopied)) [a, Num w]
         | ((a:[]), _) => Use a
         | otherwise => Unlowered "a copy of a value that leaves an agent is lowered with {list len atoms} atoms"
+
+-- The row a comparison of two values goes by: that of the same value when neither may hold a real, else row k itself.
+fn :: row compared LEnv [Type] Int => Int
+      row compared env ts k =  (row of same k) ->
+        | Some s and not (list any ts (t => may hold real env t)) => s
+        | otherwise => k
+
+-- Whether a value of the type may hold a real: a variable stands for any type.
+fn :: may hold real LEnv Type => Bool
+      may hold real env t =  holds part (words_reals (le_words env)) (x => real leaf x) t
+
+-- What of a type may be a real: an element of a tensor, and whatever a variable stands for.
+fn :: real leaf Type => KindRests
+      real leaf t =  t ->
+        | TTensor _ el _ => kind rests (x => real leaf x) el
+        | TVar _ => kind here True
+        | TLeftOut => kind here True
+        | TFun _ _ => kind here False
+        | TCon _ _ => kind here False
+        | TTuple _ => kind here False
+        | TMeta _ => kind here False
+        | TError => kind here False
 
 -- Row k: the call of the runtime library that carries it and fits the operands (a map of a list on
 -- threads, 16 R15), else the row as an operation.
@@ -3135,13 +3159,14 @@ fn :: kept or given [TField] [MAtom] Int matrix.Head (Int, Sym) => MAtom
 -- ── How a value is held (07, `repr`) ──
 -- How a value of type t is held: a word or a real, as the registry says; a tensor, with the kind of
 -- its elements (03 §7, 16 R17); a value of variable k of the signature, a real or a counted value as
--- the call says (`Standing k`); else a counted value.
+-- the call says (`Standing k`); a union with a member held as a word, a word or a block (`AnyValue`); else a counted value.
 fn :: held as WordsHeld Type => MType
       held as ws t =  ((words_held ws) filter (tw => word type tw == t), t) ->
         | (((_, h):_), _) => h
         | ([], TTensor _ el _) => TensorOf (element held ws el)
         | ([], TCon s (el:[])) and (words_region ws) == Some s => RegionOf (element held ws el)
         | ([], TVar k) => Standing k
+        | ([], TCon s _) and key map has (words_loose ws) (sym number s) => AnyValue
         | ([], _) => Counted
 
 fn :: word type (Type, MType) => Type

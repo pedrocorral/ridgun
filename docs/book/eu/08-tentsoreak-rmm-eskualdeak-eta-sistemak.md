@@ -148,8 +148,8 @@ Lehen klausulak leku guztietan funtzionatzen du, baita WebAssemblyn ere. `on x64
 | Primitiba | Sinadura | Zer egiten duen |
 |---|---|---|
 | `cli args` | `=> [String]` | Komando-lerroko argumentuak (`argv`). |
-| `read file` / `write file` | `String => String` / `String String => ()` | Diskoko fitxategien irakurketa eta idazketa osoa. |
-| `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => ()` | Bytez byteko (`0..255`) irakurketa eta idazketa bitar zehatza. |
+| `read file` / `write file` | `String => String` / `String String => Result () FileErr` | Diskoko fitxategien irakurketa eta idazketa osoa. |
+| `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => Result () FileErr` | Bytez byteko (`0..255`) irakurketa eta idazketa bitar zehatza. |
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Direktorioen zerrendatzea eta POSIX metadatuen ikuskapena (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Sistema eragileko prozesuen exekuzioa. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Laneko direktorioa kontsultatu edo aldatu. |

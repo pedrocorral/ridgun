@@ -1,0 +1,1 @@
+10_bare_metal_systems its subject left the language: `hardware ::` is refused, and the marks `@packed` and `@repr(C)` start no declaration

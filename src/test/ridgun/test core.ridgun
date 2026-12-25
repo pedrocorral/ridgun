@@ -32,6 +32,8 @@ import front.meaning.declare
 import front.meaning.core
 import front.meaning.verify
 import front.meaning.dump
+import front.meaning.spelling
+import common.compose
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -45,12 +47,8 @@ fn :: same text String String String => Int
 fn :: same texts [String] [String] String => Int
       same texts got want what =  check (got == want) "{what}: got {str join got " | "}, want {str join want " | "}"
 
-fn :: nm Sym => String
-      nm (Sym 0) =  "Int"
-      nm (Sym 1) =  "Maybe"
-      nm (Sym 2) =  "Pair"
-      nm (Sym 4) =  "Tensor"
-      nm (Sym n) =  "S{n}"
+fn :: nm => SymNames
+      nm =  SymNames (["Int", "Maybe", "Pair", "S3", "Tensor"] fold (r w => add decl r (row IsType [Word w])) (empty rows)) AsTemplate
 
 fn :: tint => Type
       tint =  TCon (Sym 0) []
@@ -90,20 +88,29 @@ fn :: one Int => NExpr
 
 fn :: typing checks => Int
       typing checks =
-        a = same text (type as text (numbered nm) tint) "Int" "a type with no argument"
-        b = same text (type as text (numbered nm) (TCon (Sym 1) [TCon (Sym 2) [tint, TVar 0]])) "Maybe (Pair Int v0)" "an argument with arguments, in parentheses"
-        c = same text (type as text (numbered nm) (TFun [tint, TCon (Sym 1) [tint]] (TTuple [tint, TError]))) "(Int (Maybe Int) => (Int, !))" "a function, a tuple, the error"
-        d = same text (type as text (numbered nm) (TTensor (Sym 4) (TCon (Sym 3) []) (Ranked [DimSize 4, DimVar 0]))) "Tensor[S3 * 4 * v0]" "a tensor and its dimensions"
-        e = same texts [type as text (numbered nm) (TMeta (At 3 1)), type as text (numbered nm) (TMeta (OfLocal (Local 2)))] ["?3.1", "?l2"] "the two unknowns"
-        f = same text (sig text (numbered nm) (Sig [tint, TCon (Sym 1) [tint]] (Some tint) tint 0 MapEmpty)) "Int (Maybe Int) Int... => Int" "a signature with a rest"
-        g = same text (sig text (numbered nm) (Sig [] Nothing tint 0 MapEmpty)) "=> Int" "a signature with no parameter"
-        a + b + c + d + e + f + g
+        a = same text (type as text (numbered (nm)) tint) "Int" "a type with no argument"
+        b = same text (type as text (numbered (nm)) (TCon (Sym 1) [TCon (Sym 2) [tint, TVar 0]])) "Maybe (Pair Int v0)" "an argument with arguments, in parentheses"
+        c = same text (type as text (numbered (nm)) (TFun [tint, TCon (Sym 1) [tint]] (TTuple [tint, TError]))) "(Int (Maybe Int) => (Int, !))" "a function, a tuple, the error"
+        d = same text (type as text (numbered (nm)) (TTensor (Sym 4) (TCon (Sym 3) []) (Ranked [DimSize 4, DimVar 0]))) "Tensor[S3 * 4 * v0]" "a tensor and its dimensions"
+        e = same texts [type as text (numbered (nm)) (TMeta (At 3 1)), type as text (numbered (nm)) (TMeta (OfLocal (Local 2)))] ["?3.1", "?l2"] "the two unknowns"
+        f = same text (sig text (numbered (nm)) (Sig [tint, TCon (Sym 1) [tint]] (Some tint) tint 0 MapEmpty)) "Int (Maybe Int) Int... => Int" "a signature with a rest"
+        g = same text (sig text (numbered (nm)) (Sig [] Nothing tint 0 MapEmpty)) "=> Int" "a signature with no parameter"
+        plus = (key map pairs (rows_decls (builtin rows))) filter (kd => (decl_words (second of pair kd)) == [] and (decl_kind (second of pair kd)) == IsFn)
+        told = (plus) ->
+          | ((k, d):_) => (sym spelled (SymNames (builtin rows) AsWords) (Sym k)) == (written row name d) and (written row name d) != ""
+          | [] => False
+        h = check told "a row of the registry with no words of its own is said by the name of the row"
+        i = same texts [sym spelled (SymNames table AsWords) (Sym 0), sym spelled (SymNames table AsTemplate) (Sym 0), sym spelled (SymNames table AsNumbered) (Sym 0)] ["add to", "add _ to _", "add _ to _#0"] "a symbol by its words, by its template, by its template and its number"
+        j = same texts [sym spelled (SymNames table AsTemplate) (Sym 9), sym spelled (SymNames table AsNumbered) (Sym 9)] ["#9", "#9"] "a symbol no row declares is its number"
+        k = check ((sym place (SymNames table AsWords) (Sym 1)) == (Span (File 1) 0 1) and (sym place (SymNames table AsWords) (Sym 9)) == nowhere) "where a symbol is declared, and nowhere for one no row declares"
+        l = same texts [type as text (Namer (nm) (key map put MapEmpty 0 "T") MetaBlank) (TTuple [TVar 0, TVar 1, TMeta (At 3 1)])] ["(T, v1, _)"] "a variable by its letter, one no letter names by its number, an unknown as `_`"
+        a + b + c + d + e + f + g + h + i + j + k + l
 
 fn :: symbol checks => Int
       symbol checks =
         t = table
         a = check ((rows_next empty rows) == 0 and (rows_next t) == 2) "the rows are numbered from 0"
-        b = same texts [row text t (Sym 0), row text t (Sym 1), row text t (Sym 5)] ["add _ to _#0", "Some _#1", "#5"] "a symbol as the dumps print it"
+        b = same texts [sym spelled (SymNames t AsNumbered) (Sym 0), sym spelled (SymNames t AsNumbered) (Sym 1), sym spelled (SymNames t AsNumbered) (Sym 5)] ["add _ to _#0", "Some _#1", "#5"] "a symbol as the dumps print it"
         c = check (found row (decl at t (Sym 1)) == "Some _" and found row (decl at t (Sym 2)) == "none") "the row of a symbol, none past the table"
         a + b + c
 
@@ -152,9 +159,9 @@ fn :: dump checks => Int
       dump checks =
         f = fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 1))) (var 1 0) (nx 2 (NCall (CallOne (Sym 0)) [var 3 1, one 4]))))
         g = fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [[pat (PCtor (CallAmong [Sym 0, Sym 1]) [pat (PBind (Local 1))])]] (Some (var 2 1)) (nx 3 (NLit (LitText "x")))]))
-        a = same text (function text table f) "fn add _ to _#0 (l0) locals 2 = (let l1 (var l0)^1@1-2 (call add _ to _#0 (var l1)^3@3-4 (lit 1)^4@4-5)^2@2-3)^0@0-1" "a let and a call"
-        b = same text (function text table g) "fn add _ to _#0 (l0) locals 2 = (match [ (var l0)^1@1-2] (arm (<add _ to _#0 | Some _#1> l1) if (var l1)^2@2-3 => (lit \"x\")^3@3-4))^0@0-1" "a match, a shared name, a condition"
-        c = same text (function text table (two ways [pat (PBind (Local 1))] [pat (PAs (Local 1) (pat PWild))])) "fn add _ to _#0 (l0) locals 2 = (match [ (var l0)^1@1-2] (arm l1 or l1@_ => (var l1)^2@2-3))^0@0-1" "an arm of two ways"
+        a = same text (function text (SymNames table AsNumbered) f) "fn add _ to _#0 (l0) locals 2 = (let l1 (var l0)^1@1-2 (call add _ to _#0 (var l1)^3@3-4 (lit 1)^4@4-5)^2@2-3)^0@0-1" "a let and a call"
+        b = same text (function text (SymNames table AsNumbered) g) "fn add _ to _#0 (l0) locals 2 = (match [ (var l0)^1@1-2] (arm (<add _ to _#0 | Some _#1> l1) if (var l1)^2@2-3 => (lit \"x\")^3@3-4))^0@0-1" "a match, a shared name, a condition"
+        c = same text (function text (SymNames table AsNumbered) (two ways [pat (PBind (Local 1))] [pat (PAs (Local 1) (pat PWild))])) "fn add _ to _#0 (l0) locals 2 = (match [ (var l0)^1@1-2] (arm l1 or l1@_ => (var l1)^2@2-3))^0@0-1" "an arm of two ways"
         a + b + c
 
 fn :: numbering checks => Int
@@ -164,11 +171,11 @@ fn :: numbering checks => Int
         good = fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 1))) (var 1 0) (nx 2 (NCall (CallOne (Sym 0)) [var 3 1, one 4]))))
         c = number locals (function of clauses (Sym 0) [] [NArm [[]] Nothing (nz 9 (NLit (LitInt 1)))] (Span (File 1) 0 9))
         u = number locals (fn of [] 0 (nz 0 (NVar (Local 40))))
-        a = same text (function text table f) "fn add _ to _#0 (l0 l1) locals 3 = (let l2 (var l0)^1@1-2 (call add _ to _#0 (var l2)^3@3-4 (var l1)^4@4-5)^2@2-3)^0@0-1" "the parameters first, then the locals in the order of the walk; the nodes 0 to m - 1"
+        a = same text (function text (SymNames table AsNumbered) f) "fn add _ to _#0 (l0 l1) locals 3 = (let l2 (var l0)^1@1-2 (call add _ to _#0 (var l2)^3@3-4 (var l1)^4@4-5)^2@2-3)^0@0-1" "the parameters first, then the locals in the order of the walk; the nodes 0 to m - 1"
         b = same texts (faults of f) [] "a function numbered is right for the verifier"
-        d = same text (function text table g) "fn add _ to _#0 (l0) locals 2 = (apply (lambda l1 (tuple (var l1)^3@3-4 (var l0)^4@4-5)^2@2-3)^1@1-2 (var l0)^5@5-6)^0@0-1" "a local met twice keeps its number; a lambda's own local after the parameters"
-        e = same text (function text table (number locals good)) (function text table good) "a function already numbered stays as it is"
-        h = same text (function text table c) "fn add _ to _#0 () locals 0 = (match [] (arm => (lit 1)^1@9-10))^0@0-9" "a function of no parameter, made of its clauses"
+        d = same text (function text (SymNames table AsNumbered) g) "fn add _ to _#0 (l0) locals 2 = (apply (lambda l1 (tuple (var l1)^3@3-4 (var l0)^4@4-5)^2@2-3)^1@1-2 (var l0)^5@5-6)^0@0-1" "a local met twice keeps its number; a lambda's own local after the parameters"
+        e = same text (function text (SymNames table AsNumbered) (number locals good)) (function text (SymNames table AsNumbered) good) "a function already numbered stays as it is"
+        h = same text (function text (SymNames table AsNumbered) c) "fn add _ to _#0 () locals 0 = (match [] (arm => (lit 1)^1@9-10))^0@0-9" "a function of no parameter, made of its clauses"
         i = same texts (faults of u) ["local 0 is used where no binding of it reaches"] "a local of no binding is numbered and still said"
         a + b + d + e + h + i
 
@@ -180,12 +187,12 @@ fn :: tensor checks => Int
         g = number locals (fn of [Local 70] 0 (nz 0 (NRead (nz 1 (NVar (Local 70))) [AxisAt (nz 2 (NVar (Local 70))), AxisKept (RunsAs 105) (Some (NRange (nz 3 (NVar (Local 70))) (nz 4 (NLit (LitInt 9)))))])))
         a = check ((ids (n kids w)) == [1, 2, 3, 4, 6, 7, 5]) "a write: the tensor, the values of each axis in order (an index, the two ends of a range), then the value"
         b = check (((n kids (n map kids w (x => nx (nx_id x) NError))) map (x => nx_is x)) == [NError, NError, NError, NError, NError, NError, NError]) "map kids replaces the tensor, the values of the axes and the value"
-        c = same text (function text table f) "fn add _ to _#0 (l0) locals 1 = (write (var l0)^1@1-2 (lit 1)^2@2-3 (kept arg) (kept runs j) (read (var l0)^4@4-5 (kept along range (lit 1)^5@5-6 (lit 1)^6@6-7))^3@3-4)^0@0-1" "the dump of a write and a read: each axis the value it is taken at, or `(kept` with how it goes and its range"
+        c = same text (function text (SymNames table AsNumbered) f) "fn add _ to _#0 (l0) locals 1 = (write (var l0)^1@1-2 (lit 1)^2@2-3 (kept arg) (kept runs j) (read (var l0)^4@4-5 (kept along range (lit 1)^5@5-6 (lit 1)^6@6-7))^3@3-4)^0@0-1" "the dump of a write and a read: each axis the value it is taken at, or `(kept` with how it goes and its range"
         d = same texts (faults of f) [] "a right read and write"
         e = same texts (faults of (fn of [] 1 (nx 0 (NRead (one 1) [AxisAt (var 2 0)])))) ["local 0 is used where no binding of it reaches"] "a local of no binding in an axis is said"
-        h = same text (function text table g) "fn add _ to _#0 (l0) locals 1 = (read (var l0)^1@1-2 (var l0)^2@2-3 (kept runs i range (var l0)^3@3-4 (lit 9)^4@4-5))^0@0-1" "the locals of an axis numbered in the walk, its letter kept, its range numbered"
+        h = same text (function text (SymNames table AsNumbered) g) "fn add _ to _#0 (l0) locals 1 = (read (var l0)^1@1-2 (var l0)^2@2-3 (kept runs i range (var l0)^3@3-4 (lit 9)^4@4-5))^0@0-1" "the locals of an axis numbered in the walk, its letter kept, its range numbered"
         z = fn of [Local 0] 1 (nx 0 (NMatch [var 1 0] [NArm [[NPat (Span (File 1) 2 3) (PAs (Local 5) (NPat (Span (File 1) 3 4) (PTensor (Sym 0) (TCon (Sym 0) []) [NPat (Span (File 1) 4 5) (PBind (Local 7)), NPat (Span (File 1) 5 6) PWild, NPat (Span (File 1) 6 7) (PLit (LitInt 4))])))]] Nothing (nx 2 (NTensor (TensorZeros (Sym 0) (TCon (Sym 0) [])) [var 3 7, one 4]))]))
-        m = same text (function text table (number locals z)) "fn add _ to _#0 (l0) locals 3 = (match [ (var l0)^1@1-2] (arm l1@(shape add _ to _#0[add _ to _#0] l2 _ 4) => (tensor zeros add _ to _#0[add _ to _#0] (var l2)^3@3-4 (lit 1)^4@4-5)^2@2-3))^0@0-1" "a shape pattern and a tensor made: the tensor and its element, a pattern or a value for each size; the locals of the sizes numbered in the walk"
+        m = same text (function text (SymNames table AsNumbered) (number locals z)) "fn add _ to _#0 (l0) locals 3 = (match [ (var l0)^1@1-2] (arm l1@(shape add _ to _#0[add _ to _#0] l2 _ 4) => (tensor zeros add _ to _#0[add _ to _#0] (var l2)^3@3-4 (lit 1)^4@4-5)^2@2-3))^0@0-1" "a shape pattern and a tensor made: the tensor and its element, a pattern or a value for each size; the locals of the sizes numbered in the walk"
         q = same texts (faults of (number locals z)) [] "the locals a shape pattern binds reach its arm"
         a + b + c + d + e + h + m + q
 
@@ -204,7 +211,7 @@ fn :: main => ()
         | otherwise => unit checks
 
 fn :: sized NFn => ()
-      sized f =  echo "{list len (verify n table f)} {str len (function text table f)}"
+      sized f =  echo "{list len (verify n table f)} {str len (function text (SymNames table AsNumbered) f)}"
 
 fn :: unit checks => ()
       unit checks =

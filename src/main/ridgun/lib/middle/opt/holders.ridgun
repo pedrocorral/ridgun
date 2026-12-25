@@ -278,14 +278,6 @@ fn :: alone from SoleEnv (KeyMap Int [(MPlace, OneHolder)]) [MPlace] (Maybe OneH
         | Some w => qs fold (acc q => alone noted env acc q w) s
         | Nothing => s
 
--- A place that holds the values of a loop that gives several (`loop bound`), in its own function or
--- opened into another.
-fn :: loop values place MPlace => Bool
-      loop values place q =  q ->
-        | MadeOf LoopsOf _ => True
-        | Inlined _ enclosed => loop values place enclosed
-        | otherwise => False
-
 -- An output the build knows the holders of needs no test (16 R6, R13): a block renewed that has one
 -- holder; a write in place of a tensor that has one holder is apart from every other tensor (no
 -- other variable can hold its block), so only a read of the tensor itself still makes it apart.

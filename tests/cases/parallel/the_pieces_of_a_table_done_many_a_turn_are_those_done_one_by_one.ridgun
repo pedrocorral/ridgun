@@ -1,0 +1,73 @@
+-- @tests TS-COMP-047
+-- aspect: result, targets, neighbours
+-- case: `||map` by a function of the program, whose pieces are done many a turn: along a thousand rows and where they lie, on each element of a table of thirteen rows, on a range of its rows, and along the rows of a table of three axes. The sum of every element, one by one, and the last of them
+-- source: FR-COMP-047 points 14 and 15; FINDINGS E896, E897
+-- expect-output:
+--   2002652 47
+--   2002652 47
+--   124210450 27298
+--   85991850 4201 23098
+--   40540500 9004
+
+fn :: turned Tensor[U8 * n] Tensor[U8 * n] => Tensor[U8 * n]
+      turned a k =  a_i xor k_i
+
+fn :: raised Tensor[Int * n] Int => Tensor[Int * n]
+      raised a by =  a_i + by
+
+fn :: more Int => Int
+      more x =  x * 3 + 1
+
+fn :: bytes filled Tensor[U8 * n * 16] Int Int => Tensor[U8 * n * 16]
+      bytes filled t k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k / 16, k % 16) = ((k / 16) * 13 + (k % 16) * 7) % 251
+          bytes filled t (k + 1) end
+
+fn :: bytes summed Tensor[U8 * n * 16] Int Int Int => Int
+      bytes summed t k end sum =
+        | k >= end => sum
+        | otherwise => bytes summed t (k + 1) end (sum + t_(k / 16, k % 16))
+
+fn :: filled Tensor[Int * n * 700] Int Int => Tensor[Int * n * 700]
+      filled t k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k / 700, k % 700) = k
+          filled t (k + 1) end
+
+fn :: summed Tensor[Int * n * 700] Int Int Int => Int
+      summed t k end sum =
+        | k >= end => sum
+        | otherwise => summed t (k + 1) end (sum + t_(k / 700, k % 700))
+
+fn :: deep filled Tensor[Int * 3 * 10 * 300] Int => Tensor[Int * 3 * 10 * 300]
+      deep filled t k =
+        | k >= 9000 => t
+        | otherwise =>
+          t_(k / 3000, (k / 300) % 10, k % 300) = k
+          deep filled t (k + 1)
+
+fn :: deep summed Tensor[Int * 3 * 10 * 300] Int Int => Int
+      deep summed t k sum =
+        | k >= 9000 => sum
+        | otherwise => deep summed t (k + 1) (sum + t_(k / 3000, (k / 300) % 10, k % 300))
+
+fn :: main => ()
+      main =
+        k = Tensor[U8 * 16] with 7
+        w = bytes filled (Tensor[U8 * 1000 * 16]) 0 16000
+        a = w_(, arg) ||map (g => turned g k)
+        echo (bytes summed a 0 16000 0) a_(999, 15)
+        c = w_(, arg) ||map (g => turned g k) in place
+        echo (bytes summed c 0 16000 0) c_(999, 15)
+        t = filled (Tensor[Int * 13 * 700]) 0 9100
+        b = t ||map more
+        echo (summed b 0 9100 0) b_(12, 699)
+        part = t_(2..11, arg) ||map (g => raised g 0)
+        d = part ||map more
+        echo (summed d 0 6300 0) d_(0, 0) d_(8, 699)
+        u = deep filled (Tensor[Int * 3 * 10 * 300]) 0
+        v = u_(, , arg) ||map (g => raised g 5)
+        echo (deep summed v 0 0) v_(2, 9, 299)

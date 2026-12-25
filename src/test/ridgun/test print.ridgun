@@ -168,6 +168,8 @@ fn :: unit checks => ()
         e11 = same (printed ("fn :: t [Int] => String\n      t xs =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n")) ("fn :: t [Int] => String\n      t xs    =  f xs[0] -x (+ _ +) 'raw' " + q + "a {{x}" + q + " [1, 2] (3, 4) (r with n = 1)\n") "touching atoms touch; texts, raw texts, masks, indexes, lists, tuples, updates as written"
         e12 = same (printed "fn :: w Int => Int\n      w x =\n        || f x -> a\n        || g x -> b\n") "fn :: w Int => Int\n      w x   =\n        || f x -> a\n        || g x -> b\n" "`||` lines"
         e13 = same (printed "fn :: v Int => Int\n      v x =\n        with timeout 5 do\n          x\n") "fn :: v Int => Int\n      v x   =\n        with timeout 5 do\n          x\n" "a quota and its block"
+        e90 = assert true (str contains (printed "fn :: g (3 x) Int => Int\n      g a b =  b\n") "(3 x) Int => Int") "a part of a group that starts no type is kept whole: nothing of the source is lost"
+        e91 = same (round trip "fn :: g (3 x) Int => Int\n      g a b =  b\n") "" "and read again it is the same tree"
         e35 = same (printed "fn :: v Int => Int\n      v x =\n        with region 64_KB, timeout x + 1 do\n          x\n") "fn :: v Int => Int\n      v x   =\n        with region 64_KB, timeout x + 1 do\n          x\n" "a quota of two settings, told apart by `,` (FR-COMP-007)"
         e14 = same (printed "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n") "fn :: main => ()\n      main =\n        ag = agent (make point)\n        send 3 to ag\n" "a program with agents"
         e15 = same (printed "fn :: a Int => Int\n      a x =  -- why\n        x\n") "fn :: a Int => Int\n      a x   = -- why\n        x\n" "a comment after `=` that ends its line"
@@ -202,7 +204,7 @@ fn :: unit checks => ()
         e45 = same (round trip "fn :: v => ()\n      v =\n        a = agent sink add 0, mailbox 4 drop, drain 10\n        b = agent step (0, 1)\n        stop a\n") "" "an agent and a sink read again from their print read the same forms"
         e46 = same (printed "fn :: v Int => Int\n      v x =\n        q = z_(arg i)\n        z_(, arg) ||map f in place -> ()\n        q\n") "fn :: v Int => Int\n      v x   =\n        q = z_(arg i)\n        z_(,arg) ||map f in place -> ()\n        q\n" "the word `arg` of a place of a subscript printed where it stands, before a letter and alone"
         e47 = same (round trip "fn :: v Int => Int\n      v x =\n        q = z_(arg i)\n        z_(, arg) ||map f in place -> ()\n        q\n") "" "places after `arg` read again from their print read the same S"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47)
+        report (e90 + e91 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test print"

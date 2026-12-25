@@ -18,6 +18,7 @@ import front.meaning.files
 import front.meaning.prelude
 import front.meaning.declare
 import front.meaning.core
+import front.meaning.spelling
 import front.read.surface
 import front.read.buildfile
 import common.filevalues
@@ -193,7 +194,7 @@ fn :: run cli steps text String String => ()
 fn :: steps said String FrontLine Facts Int => ()
       steps said input_path tl facts 0 =
         built = optimised line (linux x86) tl facts
-        print steps lines input_path ((told costs built (file rooted line (linux x86) tl facts)) map (rc => step line (x => name words (fl_rows tl) x) (x => row name (fl_rows tl) x) rc))
+        print steps lines input_path ((told costs built (file rooted line (linux x86) tl facts)) map (rc => step line (SymNames (fl_rows tl) AsWords) (SymNames (fl_rows tl) AsTemplate) rc))
         echo (copies line built)
       steps said _ _ _ status =  sys exit status
 
@@ -224,6 +225,7 @@ fn :: signatures at (KeyMap Int Int) Rows Sym => KeyMap Int Int
           | WrittenRecord _ => m
           | WrittenRow _ => m
           | WrittenMember _ => m
+          | WrittenField _ => m
           | WrittenModule => m
           | WrittenAlias _ => m
         | Nothing => m

@@ -24,15 +24,16 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
 import front.meaning.sigs
+import front.meaning.spelling
 import front.check.typed
 import front.check.matrix
 
 -- What the rules read: the rows, the signatures, the members of each union by its symbol with the
 -- type each holds, the name of a symbol, and the ways round of the unions that hold themselves.
-type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_ctors: KeyMap Int [Int], un_catalog: Catalog, un_name: (Sym => String), un_rounds: KeyMap Int [Int]
+type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_ctors: KeyMap Int [Int], un_catalog: Catalog, un_name: SymNames, un_rounds: KeyMap Int [Int]
 
 -- The faults of every declaration of the program.
-fn :: declaration rules Rows Signed Catalog (Sym => String) => [Diag]
+fn :: declaration rules Rows Signed Catalog SymNames => [Diag]
       declaration rules r sd cat name =
         members = members by union sd
         u = Unions r sd members (ctors by type r sd) cat name (union rounds members)
@@ -65,17 +66,12 @@ fn :: union faults Unions (Int, [(Int, Type)]) => [Diag]
       union faults u (t, ms) =  (union params u t) :: (members with params u t ms) :: (holds itself u t) :: (constructors shared u t) :: (members untold u t)
 
 fn :: said at Unions Int String => Diag
-      said at u t text =  error at ErrType (decl place (un_rows u) (Sym t)) "type '{(un_name u) (Sym t)}'" text
-
-fn :: decl place Rows Sym => Span
-      decl place r s =  (decl at r s) ->
-        | Some d => decl_span d
-        | Nothing => nowhere
+      said at u t text =  error at ErrType (sym place (un_name u) (Sym t)) "type '{sym spelled (un_name u) (Sym t)}'" text
 
 -- A union has no type parameter: a value of it is a value of one of its members.
 fn :: union params Unions Int => [Diag]
       union params u t =  (decl at (un_rows u) (Sym t)) ->
-        | Some (Decl _ _ _ _ _ _ _ (WrittenType (p:ps) _ _) _) => [said at u t "the union '{(un_name u) (Sym t)}' has type parameters ({some listed ([p] :: ps) (x => x) ", "}): a union has none"]
+        | Some (Decl _ _ _ _ _ _ _ (WrittenType (p:ps) _ _) _) => [said at u t "the union '{sym spelled (un_name u) (Sym t)}' has type parameters ({some listed ([p] :: ps) (x => x) ", "}): a union has none"]
         | Some _ => []
         | Nothing => []
 
@@ -84,14 +80,14 @@ fn :: members with params Unions Int [(Int, Type)] => [Diag]
       members with params u t ms =  ms fold (acc m => acc :: (member with params u t m)) []
 
 fn :: member with params Unions Int (Int, Type) => [Diag]
-      member with params u t (m, TCon _ (_:_)) =  [said at u t "the member '{(un_name u) (Sym m)}' of the union '{(un_name u) (Sym t)}' is a type with parameters"]
+      member with params u t (m, TCon _ (_:_)) =  [said at u t "the member '{sym spelled (un_name u) (Sym m)}' of the union '{sym spelled (un_name u) (Sym t)}' is a type with parameters"]
       member with params _ _ _ =  []
 
 -- A union that holds itself through its members has no value: said once for each way round, at the
 -- union of it declared first.
 fn :: holds itself Unions Int => [Diag]
       holds itself u t =  (key map find (un_rounds u) t) ->
-        | Some way => [said at u t "the union '{(un_name u) (Sym t)}' holds itself through its members: {some listed way (x => (un_name u) (Sym x)) ", "}"]
+        | Some way => [said at u t "the union '{sym spelled (un_name u) (Sym t)}' holds itself through its members: {some listed way (x => sym spelled (un_name u) (Sym x)) ", "}"]
         | Nothing => []
 
 -- The walk of the unions through their members: the unions on the way to the one it is at, the last
@@ -166,7 +162,7 @@ fn :: ctor under name Unions (KeyMap String [(Int, Int)]) (Int, Int) => KeyMap S
         | Nothing => m
 
 fn :: shown as Unions Int Int => String
-      shown as u k n =  "{(un_name u) (Sym k)}/{int to str n}"
+      shown as u k n =  "{sym spelled (un_name u) (Sym k)}/{int to str n}"
 
 -- The type a member holds, when `k` is a member.
 fn :: member type Unions Int => Maybe Int
@@ -184,7 +180,7 @@ fn :: shared with Unions Int (KeyMap String [(Int, Int)]) (Int, Int) => [Diag]
 
 fn :: shared of Int Unions Int (Int, Int) [(Int, Int)] => [Diag]
       shared of n u t (k, o) met =  met ->
-        | ((_, o2):_) => [said at u t "the union '{(un_name u) (Sym t)}' holds two constructors '{(un_name u) (Sym k)}' with {int to str n} field(s), of '{(un_name u) (Sym o)}' and of '{(un_name u) (Sym o2)}'"]
+        | ((_, o2):_) => [said at u t "the union '{sym spelled (un_name u) (Sym t)}' holds two constructors '{sym spelled (un_name u) (Sym k)}' with {int to str n} field(s), of '{sym spelled (un_name u) (Sym o)}' and of '{sym spelled (un_name u) (Sym o2)}'"]
         | [] => []
 
 -- How many fields a constructor has, when it has a signature.
@@ -200,17 +196,17 @@ fn :: members untold Unions Int => [Diag]
       members untold u t =
         hs = leaves (un_catalog u) t
         | list len hs < 2 => []
-        | otherwise => (hs filter (h => (kind of heads (un_catalog u) [first of pair h]) == KindUntold)) map (h => said at u t "the union '{(un_name u) (Sym t)}' has the member '{(un_name u) (first of pair h)}', a type whose values nothing tells from those of its other members: give it a constructor of its own that holds it")
+        | otherwise => (hs filter (h => (kind of heads (un_catalog u) [first of pair h]) == KindUntold)) map (h => said at u t "the union '{sym spelled (un_name u) (Sym t)}' has the member '{sym spelled (un_name u) (first of pair h)}', a type whose values nothing tells from those of its other members: give it a constructor of its own that holds it")
 
 -- ── A signature with no clause ──
 -- A function the program declares with its signature and no clause below it: its match has no arm.
-fn :: clauseless rules Rows (Sym => String) [TFn] => [Diag]
+fn :: clauseless rules Rows SymNames [TFn] => [Diag]
       clauseless rules r name fs =  fs fold (acc f => acc :: (clauseless r name f)) []
 
-fn :: clauseless Rows (Sym => String) TFn => [Diag]
+fn :: clauseless Rows SymNames TFn => [Diag]
       clauseless r name f =  (tx_is (tfn_body f)) ->
         | TEMatch _ [] => (decl at r (tfn_sym f)) ->
-          | Some d => [error at ErrType (decl_span d) "" "'{name (tfn_sym f)}' is declared with its signature but has no clause: write its body under the signature"]
+          | Some d => [error at ErrType (decl_span d) "" "'{sym spelled name (tfn_sym f)}' is declared with its signature but has no clause: write its body under the signature"]
           | Nothing => []
         | TELit _ => []
         | TELocal _ => []
@@ -247,7 +243,7 @@ fn :: clauseless Rows (Sym => String) TFn => [Diag]
 -- ── Opaque types ──
 -- A constructor or a field of an opaque type, used by a function of another module; an `expand
 -- type` of it declared in another module.
-fn :: opaque rules Rows Signed Catalog (Sym => String) [TFn] => [Diag]
+fn :: opaque rules Rows Signed Catalog SymNames [TFn] => [Diag]
       opaque rules r sd cat name fs =
         u = Unions r sd MapEmpty MapEmpty cat name MapEmpty
         (expanded outside u) :: (fs fold (acc f => acc :: (t sites (tfn_body f) (e => opaque use u f e)) :: (pat sites u f)) [])
@@ -257,7 +253,7 @@ fn :: expanded outside Unions => [Diag]
 
 fn :: expanded here Unions (Int, Int) => [Diag]
       expanded here u (k, t) =  (decl at (un_rows u) (Sym k), opaque module (un_rows u) (Sym t)) ->
-        | (Some d, Some m) and refused expansion (un_rows u) (k, t) => [error at ErrVisibility (decl_span d) "" "'expand type' on opaque type '{(un_name u) (Sym t)}' is private to module '{(un_name u) m}' (expanded in module '{(un_name u) (decl_module d)}')"]
+        | (Some d, Some m) and refused expansion (un_rows u) (k, t) => [error at ErrVisibility (decl_span d) "" "'expand type' on opaque type '{sym spelled (un_name u) (Sym t)}' is private to module '{sym spelled (un_name u) m}' (expanded in module '{sym spelled (un_name u) (decl_module d)}')"]
         | otherwise => []
 
 -- A constructor `k` of the type `t` that an `expand type` of another module adds to an opaque
@@ -291,7 +287,7 @@ fn :: opaque use Unions TFn TExpr => [Diag]
         | TEFieldOf _ s => member use u f (tx_at e) s
         | TEFieldSet _ s _ => member use u f (tx_at e) s
         | TEUpdate _ (fl:_) => (private owner u f (tfield_sym fl)) ->
-          | Some (t, m) => [error at ErrVisibility (tx_at e) "" "'with' on opaque type '{(un_name u) t}' is private to module '{(un_name u) m}' (used in function '{(un_name u) (tfn_sym f)}')"]
+          | Some (t, m) => [error at ErrVisibility (tx_at e) "" "'with' on opaque type '{sym spelled (un_name u) t}' is private to module '{sym spelled (un_name u) m}' (used in function '{sym spelled (un_name u) (tfn_sym f)}')"]
           | Nothing => []
         | TELit _ => []
         | TELocal _ => []
@@ -323,7 +319,7 @@ fn :: opaque use Unions TFn TExpr => [Diag]
 
 fn :: member use Unions TFn Span Sym => [Diag]
       member use u f at s =  (private owner u f s, decl at (un_rows u) s) ->
-        | (Some (t, m), Some d) => [error at ErrVisibility at "" "{member kind (decl_kind d)} '{(un_name u) s}' of opaque type '{(un_name u) t}' is private to module '{(un_name u) m}' (used in function '{(un_name u) (tfn_sym f)}')"]
+        | (Some (t, m), Some d) => [error at ErrVisibility at "" "{member kind (decl_kind d)} '{sym spelled (un_name u) s}' of opaque type '{sym spelled (un_name u) t}' is private to module '{sym spelled (un_name u) m}' (used in function '{sym spelled (un_name u) (tfn_sym f)}')"]
         | otherwise => []
 
 fn :: member kind SymKind => String

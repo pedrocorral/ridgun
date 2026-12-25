@@ -22,7 +22,7 @@
 --   True
 --   42
 --   True
---   -1
+--   -2
 
 fn :: tuple fst (Int Int) => Int
       tuple fst (a, _)    =  a
@@ -73,6 +73,10 @@ fn :: main => ()
         echo (tuple snd res)
         -- chmod
         f = "target/rg_chmod_case.txt"
-        write file f "x"
+        write file f "x" -> was written
         echo ((sys chmod f 384) == 0)
         echo (sys chmod "target/rg_missing_chmod.txt" 384)
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

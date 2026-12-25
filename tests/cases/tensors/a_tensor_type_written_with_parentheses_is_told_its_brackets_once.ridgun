@@ -1,0 +1,26 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours
+-- case: a tensor type whose element, with sizes or without, stands in parentheses is said once, with the form in brackets, in a signature, in a field and as an expression; nothing that follows from its group is said
+-- source: FR-COMP-020 point 1
+-- expect-build-error: main.ridgun:12:19: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
+-- expect-build-error: main.ridgun:14:19: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
+-- expect-build-error: main.ridgun:16:13: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
+-- expect-build-error: main.ridgun:19:14: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
+-- expect-build-error: main.ridgun:24:13: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
+-- expect-build-error: main.ridgun:25:13: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
+
+type Pair = left: Tensor(Int), right: Int
+
+type Wide = wide: Tensor(Int, 2), high: Int
+
+fn :: first Tensor(Int, 2) => Int
+      first t =  t_(0)
+
+fn :: second Tensor(Int) => Int
+      second t =  t_(1)
+
+fn :: main => ()
+      main =
+        a = Tensor(Int, 2)
+        b = Tensor(Int)
+        echo (first (Tensor[Int * 2] with 7))

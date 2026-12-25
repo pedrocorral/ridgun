@@ -18,6 +18,7 @@ module :: growing
 import common.id
 import common.map
 import common.compose
+import front.meaning.spelling
 import front.check.matrix
 import middle.lower.mir
 import middle.lower.mprogram
@@ -41,7 +42,7 @@ fn :: copied unread MProgram => [(MName, MPlace)]
         list reverse found
 
 -- The lines `ridgunc dump --stage copies` prints, a name of the program said by `name`.
-fn :: copied lines MProgram (Sym => String) => [String]
+fn :: copied lines MProgram SymNames => [String]
       copied lines p name =  (copied unread p) map (mv => "copied: {mname text name (first of pair mv)}: {mplace text name (second of pair mv)}")
 
 -- The parameters an entry of the runtime is given to change, themselves or by a part, through every call: a

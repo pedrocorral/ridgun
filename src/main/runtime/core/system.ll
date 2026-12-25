@@ -11,6 +11,7 @@
 ; already there and makes the missing parent folders, `sys deadline ms` gives 0 outside `with timeout`.
 ; ============================================================
 
+declare i1 @rg_bytes_of(i64, ptr, ptr)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
@@ -567,49 +568,43 @@ read:
   ret i64 %s
 }
 
-; Write all n bytes at d to fd; the bytes written, or -errno.
+; Write all n bytes at d to fd; the bytes written, or -errno when none was.
 define i64 @rg_write_fd_all(i64 %fd, i64 %d, i64 %n) {
+  %w = call { i64, i64 } @rg_bytes_put(i64 %fd, i64 %d, i64 %n)
+  %done = extractvalue { i64, i64 } %w, 0
+  %why = extractvalue { i64, i64 } %w, 1
+  %some = icmp sgt i64 %done, 0
+  %r = select i1 %some, i64 %done, i64 %why
+  ret i64 %r
+}
+
+; The n bytes at d written to fd until all are or the system refuses, as a part taken is not an end: how many it took, and 0 or the -errno it stopped with. A system that
+; takes none and names no error counts as one that cannot write (5).
+define internal { i64, i64 } @rg_bytes_put(i64 %fd, i64 %d, i64 %n) {
 entry:
   br label %loop
 loop:
   %done = phi i64 [ 0, %entry ], [ %done1, %more ]
   %left = sub i64 %n, %done
-  %fin = icmp sle i64 %left, 0
-  br i1 %fin, label %ok, label %write
+  %all = icmp sle i64 %left, 0
+  br i1 %all, label %end, label %write
 write:
   %p = add i64 %d, %done
   %w = call i64 @__rg_pal_write(i64 %fd, i64 %p, i64 %left)
-  %bad = icmp sle i64 %w, 0
-  br i1 %bad, label %err, label %more
+  %some = icmp sgt i64 %w, 0
+  br i1 %some, label %more, label %refused
 more:
   %done1 = add i64 %done, %w
   br label %loop
-err:
-  %some = icmp sgt i64 %done, 0
-  %zero = icmp eq i64 %w, 0
-  %r0 = select i1 %zero, i64 %done, i64 %w
-  %r = select i1 %some, i64 %done, i64 %r0
-  ret i64 %r
-ok:
-  ret i64 %done
-}
-
-; write file (path, content): replaces the file; gives ().
-define i64 @rg_write_text_file(i64 %path, i64 %text) {
-entry:
-  %pd = call i64 @rg_str_data(i64 %path)
-  %pl = call i64 @rg_slen(i64 %path)
-  %fd = call i64 @__rg_pal_open(i64 %pd, i64 %pl, i64 577, i64 438)
-  %bad = icmp slt i64 %fd, 0
-  br i1 %bad, label %done, label %write
-write:
-  %td = call i64 @rg_str_data(i64 %text)
-  %tl = call i64 @rg_slen(i64 %text)
-  %w = call i64 @rg_write_fd_all(i64 %fd, i64 %td, i64 %tl)
-  %c = call i64 @__rg_pal_close(i64 %fd)
-  br label %done
-done:
-  ret i64 0
+refused:
+  %none = icmp eq i64 %w, 0
+  %said = select i1 %none, i64 -5, i64 %w
+  br label %end
+end:
+  %why = phi i64 [ 0, %loop ], [ %said, %refused ]
+  %r0 = insertvalue { i64, i64 } undef, i64 %done, 0
+  %r = insertvalue { i64, i64 } %r0, i64 %why, 1
+  ret { i64, i64 } %r
 }
 
 ; The flags of a `sys open mode` text: "r", "w", "a", "rw", "w+", "a+".
@@ -1056,4 +1051,35 @@ done:
   %res = phi i64 [ %t, %entry ], [ %t2, %adj ]
   %r = call i64 @rg_box_int(i64 %res)
   ret i64 %r
+}
+
+; file put (path, data): the file of that path holds the bytes of the text or the Tensor[U8] and nothing else: 0, or the
+; number of the error (`-errno` of the PAL, with no sign) of the first step the system refuses: to open it, to take the bytes, to
+; close it (`rg_bytes_put` says how all are written).
+define i64 @rg_file_put(i64 %path, i64 %data) {
+entry:
+  %dp = alloca i64, align 8
+  %np = alloca i64, align 8
+  %b = call i1 @rg_bytes_of(i64 %data, ptr %dp, ptr %np)
+  %d = load i64, ptr %dp, align 8
+  %n = load i64, ptr %np, align 8
+  %pd = call i64 @rg_str_data(i64 %path)
+  %pl = call i64 @rg_slen(i64 %path)
+  %fd = call i64 @__rg_pal_open(i64 %pd, i64 %pl, i64 577, i64 438)
+  %shut = icmp slt i64 %fd, 0
+  br i1 %shut, label %said, label %write
+write:
+  %w = call { i64, i64 } @rg_bytes_put(i64 %fd, i64 %d, i64 %n)
+  %why = extractvalue { i64, i64 } %w, 1
+  %c = call i64 @__rg_pal_close(i64 %fd)
+  %whole = icmp eq i64 %why, 0
+  %bad = icmp slt i64 %c, 0
+  %last = select i1 %bad, i64 %c, i64 0
+  %end = select i1 %whole, i64 %last, i64 %why
+  br label %said
+said:
+  %e = phi i64 [ %fd, %entry ], [ %end, %write ]
+  %r = sub i64 0, %e
+  %v = call i64 @rg_box_int(i64 %r)
+  ret i64 %v
 }

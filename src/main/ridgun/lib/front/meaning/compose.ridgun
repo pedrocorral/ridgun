@@ -925,7 +925,7 @@ fn :: dotted pattern [String] SExpr [SExpr] Span Binding Env => Out Saying Bound
 
 -- The best of the readings from the first part of a run, read as a constructor and its parts.
 fn :: pattern reading Lookup Reading [Reading] Item SExpr [SExpr] Span Binding Env => Out Saying Bound
-      pattern reading lk r others j e es at b env =  best reading r others j (es each (x => pattern item x)) (lookup_trie lk) (sx_at e) (k => end named k (lookup_trie lk) env) then (l => pattern lead lk l e es at b env)
+      pattern reading lk r others j e es at b env =  best reading r others j (es each (x => pattern item x)) (lookup_trie lk) (sx_at e) (templates of env) then (l => pattern lead lk l e es at b env)
 
 -- A part no reading starts from: a pattern by its kind when it stands alone; a name of S no
 -- constructor of the scope is named, or a part with others after it, is said.
@@ -990,7 +990,7 @@ fn :: dotted lead Path Part [Part] [Item] Env => Out Saying Segment
         j = Bare (path_last h) False
         (readings from t j is) ->
           | [] => says [dotted unread h (part span p)] (Segment (NExpr (part span p) 0 NError) [] [])
-          | (r:others) => best reading r others j is t (part span p) (e => end named e t env) -> then (l => read lead l (path_in h) p ps is env)
+          | (r:others) => best reading r others j is t (part span p) (templates of env) -> then (l => read lead l (path_in h) p ps is env)
 
 -- A name written with dots from whose last piece no reading starts: no such constructor of its
 -- type, or no such name of its module.
@@ -1001,11 +1001,11 @@ fn :: dotted unread Path Span => Diag
 fn :: segment in scope Part Item [Part] [Item] Env => Out Saying Segment
       segment in scope p i ps is env =  (readings from (env_trie env) i is) ->
         | [] => unseen segment p i ps is env
-        | (r:others) => best reading r others i is (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => lead from scope l p ps is env)
+        | (r:others) => best reading r others i is (env_trie env) (part span p) (templates of env) -> then (l => lead from scope l p ps is env)
 
 -- The head no name of the scope reads.
 fn :: unnamed lead Part Item [Part] [Item] Env => Out Saying Segment
-      unnamed lead p i ps is env =  no reading i is (env_section env) (env_trie env) (part span p) (e => end named e (env_trie env) env) -> then (l => lead from scope l p ps is env)
+      unnamed lead p i ps is env =  no reading i is (env_section env) (env_trie env) (part span p) (templates of env) -> then (l => lead from scope l p ps is env)
 
 -- What a head read in the names of the section gives, with the parts after it.
 fn :: lead from scope Lead Part [Part] [Item] Env => Out Saying Segment
@@ -1072,8 +1072,8 @@ fn :: module segment Sym [String] Part [Part] [Item] Env => Out Saying Segment
           | otherwise => says [module unread ws (part span p) ""] (Segment (NExpr (part span p) 0 NError) [] [])
 
 fn :: module lead [Reading] Trie [String] Part [Part] Item [Item] Env => Out Saying Segment
-      module lead [] t ws q qs j js env =  says [module unread ws (part span q) (other order j js t (e => end named e t env))] (Segment (NExpr (part span q) 0 NError) [] [])
-      module lead (r:others) t _ q qs j js env =  best reading r others j js t (part span q) (e => end named e t env) -> then (l => read lead l (Lookup t AnyOwner) q qs js env)
+      module lead [] t ws q qs j js env =  says [module unread ws (part span q) (other order j js t (templates of env))] (Segment (NExpr (part span q) 0 NError) [] [])
+      module lead (r:others) t _ q qs j js env =  best reading r others j js t (part span q) (templates of env) -> then (l => read lead l (Lookup t AnyOwner) q qs js env)
 
 -- The value of the head, and the parts and items after it. A head that reads nothing was said
 -- where it is read; what follows it, whose words it would have read, is read no further: the
@@ -1097,7 +1097,7 @@ fn :: chained Segment Env => Out Saying Segment
 fn :: subject in scope Segment Env => Out Saying Segment
       subject in scope (Segment v parts items) env =  (readings from (env_trie env) Value items) ->
         | [] => subject unread (Segment v parts items) env
-        | (r:others) => best reading r others Value items (env_trie env) (nx_at v) (e => end named e (env_trie env) env) -> then (l => taken by name l (Lookup (env_trie env) AnyOwner) v parts items env)
+        | (r:others) => best reading r others Value items (env_trie env) (nx_at v) (templates of env) -> then (l => taken by name l (Lookup (env_trie env) AnyOwner) v parts items env)
 
 -- The readings of a module after the value; none: the value is read with the scope.
 fn :: subject in module Path [Reading] Segment Env => Out Saying Segment
@@ -1105,7 +1105,7 @@ fn :: subject in module Path [Reading] Segment Env => Out Saying Segment
       subject in module h (r:others) (Segment v parts (_:later)) env =
         t = lookup_trie (path_in h)
         kept = [Bare (path_last h) False] :: later
-        best reading r others Value kept t (nx_at v) (e => end named e t env) -> then (l => taken by name l (path_in h) v parts kept env)
+        best reading r others Value kept t (nx_at v) (templates of env) -> then (l => taken by name l (path_in h) v parts kept env)
       subject in module _ _ s env =  subject in scope s env
 
 -- A value no reading takes as the first operand of the name after it. When a name of the scope takes
@@ -1116,7 +1116,7 @@ fn :: subject in module Path [Reading] Segment Env => Out Saying Segment
 -- said where it is read. Before anything else the value stands alone.
 fn :: subject unread Segment Env => Out Saying Segment
       subject unread (Segment v (p:ps) ((Bare w False):later)) env =
-        | takes subject (env_trie env) w and (list len (readings from (env_trie env) (Bare w False) later)) > 0 => no reading (Bare w False) later (env_section env) (env_trie env) (part span p) (e => end named e (env_trie env) env) give (_ => Segment (NExpr (nx_at v) 0 NError) [] [])
+        | takes subject (env_trie env) w and (list len (readings from (env_trie env) (Bare w False) later)) > 0 => no reading (Bare w False) later (env_section env) (env_trie env) (part span p) (templates of env) give (_ => Segment (NExpr (nx_at v) 0 NError) [] [])
         | otherwise => plain (Segment v ([p] :: ps) ([Bare w False] :: later))
       subject unread s _ =  plain s
 
@@ -1130,7 +1130,7 @@ fn :: read call Reading Lookup Part [Part] Env => Out Saying NExpr
       read call r lk p ps env =
         at = parts span p ps (next r)
         placed = parts placed p ps (next r)
-        lookup callee lk env (end r) [IsFn, IsCtor, IsField] at -> then (c => (fills r) each (f => read fill f (operand trie (lookup_trie lk)) placed at env) -> gather -> then (ops => made or whole at c ops (unwritten r) env))
+        called with at (lookup callee lk env (end r) [IsFn, IsCtor, IsField] at) ((fills r) each (f => read fill f (operand trie (lookup_trie lk)) placed at env) -> gather) (unwritten r) env
 
 -- The place where the hole that takes the rest starts, if the reading has one.
 fn :: rest fill [Fill] => Maybe Int
@@ -1157,7 +1157,15 @@ fn :: read fill Fill Trie (KeyMap Int Part) Span Env => Out Saying NExpr
       read fill (FillName i j e k) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => named value e k t (place from (part span q) to (part span z)) env))
       read fill (FillPack i k) _ parts at env =  (int range i (i + k) []) each (j => part at parts j at -> then (q => first value q env)) -> gather -> then (vs => plain (NExpr (spans of vs at) 0 (NTuple vs)))
       read fill (FillRest _) _ _ at _ =  says [ice "reader" at "a hole that takes the rest is read with the operands after it (`read rest call`)"] (NExpr at 0 NError)
-      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => fs each (f => read fill f t parts at env) -> gather -> then (ops => stage said (declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at) then (c => made call (place from (part span q) to (part span z)) c ops env))))
+      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => called with (place from (part span q) to (part span z)) (stage said (declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at)) (fs each (f => read fill f t parts at env) -> gather) 0 env))
+
+-- A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an
+-- expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes
+-- from the same fault.
+fn :: called with Span (Out Saying Callee) (Out Saying [NExpr]) Int Env => Out Saying NExpr
+      called with at c ops k env =  (brackets asked at (value c) (value ops) env) ->
+        | Some d => says [d] (NExpr at 0 NError)
+        | Nothing => c then (f => ops then (vs => made or whole at f vs k env))
 
 -- The value of a part that no name reads from: a local, a value of S read by its kind, a value of N.
 fn :: first value Part Env => Out Saying NExpr

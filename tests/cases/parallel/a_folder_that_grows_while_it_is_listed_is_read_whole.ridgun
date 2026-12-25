@@ -14,7 +14,7 @@ fn :: name of Int => String
 fn :: written Int => Int
       written 0 =  0
       written n =
-        write file "grows/{name of n}" ""
+        write file "grows/{name of n}" "" -> was written
         written (n - 1)
 
 fn :: strange [String] Int => Int
@@ -37,3 +37,7 @@ fn :: main => ()
         bad = [0, 1, 2, 3, 4, 5, 6, 7] ||map piece
         echo (bad fold (acc x => acc + x) 0)
         echo (list len (list dir "grows"))
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

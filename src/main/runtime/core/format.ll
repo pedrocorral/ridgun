@@ -7,13 +7,21 @@
 ; constructor by its name, or (Name f1 f2) with fields.
 ; ============================================================
 
+declare i64 @rg_product(i64, i64)
+declare void @rg_places_begun(i64, i64)
+declare i64 @rg_place_put(i64, i64)
+declare i64 @rg_place_back(i64, i64)
+declare void @rg_places_ended(i64)
+declare i1 @rg_is_parted(i64)
+declare i64 @rg_things_n(i64)
+declare i64 @rg_things_at(i64)
+declare void @rg_word_set(i64, i64, i64)
 declare i64 @rg_t_data(i64)
 declare i64 @rg_t_dims(i64)
 declare i64 @rg_t_len(i64)
 declare i64 @rg_t_rank(i64)
 declare i64 @rg_u8_to_words(i64)
 declare i64 @rg_t_kind(i64)
-declare i1 @rg_t_counted(i64)
 declare i64 @rg_word_at(i64, i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
@@ -37,8 +45,6 @@ declare i64 @rg_part(i64, i64)
 declare i64 @rg_ctor_name(i64)
 declare i64 @rg_str_data(i64)
 declare i64 @rg_slen(i64)
-declare i64 @rg_list_at(i64, i64)
-declare i64 @rg_llen(i64)
 declare void @rg_live_add(i64)
 declare i64 @rg_drop(i64)
 declare i64 @rg_write_fd_all(i64, i64, i64)
@@ -333,8 +339,151 @@ define void @rg_buf_lit(i64 %b, ptr %s, i64 %n) {
   ret void
 }
 
-; Append the text of a value.
-define void @rg_buf_value(i64 %b, i64 %v) {
+; Append the text of a value. Lists, tuples, values of constructors and tensors of values are written part by part by one
+; walk, whose places lie in memory of its own (walks.ll), so a chain of any length is written. What is being written is one
+; run of parts: the address of the next, how many are left, the marks of the reals among them, the number of the next, what
+; encloses them (`how`), and for a tensor how many axes lie within this one and the address of their sizes. `how`: 0 the
+; value itself, 1 a list or an axis of a tensor, 2 a tuple, 3 a value of a constructor.
+define void @rg_buf_value(i64 %b, i64 %v0) {
+entry:
+  %first = alloca i64, align 8
+  %own = alloca [115 x i64], align 8
+  %f0 = ptrtoint ptr %first to i64
+  call void @rg_st(i64 %f0, i64 %v0)
+  %ps = ptrtoint ptr %own to i64
+  call void @rg_places_begun(i64 %ps, i64 7)
+  br label %part
+part:
+  %at = phi i64 [ %f0, %entry ], [ %at1, %one ], [ %ka, %closed ], [ %na, %enter ]
+  %left = phi i64 [ 1, %entry ], [ %left1, %one ], [ %kl, %closed ], [ %nl, %enter ]
+  %marks = phi i64 [ 0, %entry ], [ %marks, %one ], [ %km, %closed ], [ %nm, %enter ]
+  %i = phi i64 [ 0, %entry ], [ %i1, %one ], [ %ki, %closed ], [ 0, %enter ]
+  %how = phi i64 [ 0, %entry ], [ %how, %one ], [ %kh, %closed ], [ %nh, %enter ]
+  %axes = phi i64 [ 0, %entry ], [ %axes, %one ], [ %kx, %closed ], [ %nx, %enter ]
+  %sizes = phi i64 [ 0, %entry ], [ %sizes, %one ], [ %ks, %closed ], [ %ns, %enter ]
+  %over = icmp eq i64 %left, 0
+  br i1 %over, label %ended, label %between
+ended:
+  %itself = icmp eq i64 %how, 0
+  br i1 %itself, label %told, label %closed
+closed:
+  %square = icmp eq i64 %how, 1
+  %end = select i1 %square, i64 93, i64 41
+  call void @rg_buf_byte(i64 %b, i64 %end)
+  %k = call i64 @rg_place_back(i64 %ps, i64 7)
+  %ka = call i64 @rg_word_at(i64 %k, i64 0)
+  %kl = call i64 @rg_word_at(i64 %k, i64 1)
+  %km = call i64 @rg_word_at(i64 %k, i64 2)
+  %ki = call i64 @rg_word_at(i64 %k, i64 3)
+  %kh = call i64 @rg_word_at(i64 %k, i64 4)
+  %kx = call i64 @rg_word_at(i64 %k, i64 5)
+  %ks = call i64 @rg_word_at(i64 %k, i64 6)
+  br label %part
+between:
+  %named = icmp eq i64 %how, 3
+  br i1 %named, label %space, label %follows
+space:
+  call void @rg_buf_byte(i64 %b, i64 32)
+  br label %item
+follows:
+  %begins = icmp eq i64 %i, 0
+  br i1 %begins, label %item, label %comma
+comma:
+  call void @rg_buf_lit(i64 %b, ptr @rg_s_sep, i64 2)
+  br label %item
+item:
+  %left1 = sub i64 %left, 1
+  %i1 = add i64 %i, 1
+  %inner = icmp ne i64 %axes, 0
+  br i1 %inner, label %axis, label %word
+axis:
+  ; the parts of this axis are the runs of the axis within it
+  %az = call i64 @rg_word_at(i64 %sizes, i64 0)
+  %ax = sub i64 %axes, 1
+  %as = add i64 %sizes, 8
+  %an = call i64 @rg_product(i64 %sizes, i64 %axes)
+  %ab = shl i64 %an, 3
+  %aa = add i64 %at, %ab
+  br label %open
+word:
+  %v = call i64 @rg_ld(i64 %at)
+  %at8 = add i64 %at, 8
+  %real = call i1 @rg_marked(i64 %marks, i64 %i)
+  br i1 %real, label %bits, label %value
+bits:
+  %x = bitcast i64 %v to double
+  call void @rg_buf_real(i64 %b, double %x)
+  br label %one
+value:
+  %parted = call i1 @rg_is_parted(i64 %v)
+  br i1 %parted, label %block, label %leaf
+leaf:
+  call void @rg_buf_leaf(i64 %b, i64 %v)
+  br label %one
+one:
+  %at1 = add i64 %at, 8
+  br label %part
+block:
+  %n = call i64 @rg_things_n(i64 %v)
+  %a = call i64 @rg_things_at(i64 %v)
+  %m = call i64 @rg_marks(i64 %v)
+  %t = call i64 @rg_tag(i64 %v)
+  switch i64 %t, label %open [ i64 3, label %tuple
+                               i64 4, label %ctor
+                               i64 5, label %tensor ]
+tuple:
+  br label %open
+ctor:
+  %nt = call i64 @rg_ctor_name(i64 %v)
+  %nd = call i64 @rg_str_data(i64 %nt)
+  %nn = call i64 @rg_slen(i64 %nt)
+  %bare = icmp eq i64 %n, 0
+  br i1 %bare, label %alone, label %open
+alone:
+  call void @rg_buf_bytes(i64 %b, i64 %nd, i64 %nn)
+  br label %one
+tensor:
+  %ts = call i64 @rg_t_dims(i64 %v)
+  %tz = call i64 @rg_word_at(i64 %ts, i64 0)
+  %tr = call i64 @rg_t_rank(i64 %v)
+  %tx = sub i64 %tr, 1
+  %ti = add i64 %ts, 8
+  br label %open
+open:
+  %nl = phi i64 [ %az, %axis ], [ %n, %block ], [ %n, %tuple ], [ %n, %ctor ], [ %tz, %tensor ]
+  %na = phi i64 [ %at, %axis ], [ %a, %block ], [ %a, %tuple ], [ %a, %ctor ], [ %a, %tensor ]
+  %nm = phi i64 [ 0, %axis ], [ 0, %block ], [ 0, %tuple ], [ %m, %ctor ], [ 0, %tensor ]
+  %nh = phi i64 [ 1, %axis ], [ 1, %block ], [ 2, %tuple ], [ 3, %ctor ], [ 1, %tensor ]
+  %nx = phi i64 [ %ax, %axis ], [ 0, %block ], [ 0, %tuple ], [ 0, %ctor ], [ %tx, %tensor ]
+  %ns = phi i64 [ %as, %axis ], [ 0, %block ], [ 0, %tuple ], [ 0, %ctor ], [ %ti, %tensor ]
+  %words = phi i64 [ 0, %axis ], [ 0, %block ], [ 0, %tuple ], [ %nd, %ctor ], [ 0, %tensor ]
+  %long = phi i64 [ 0, %axis ], [ 0, %block ], [ 0, %tuple ], [ %nn, %ctor ], [ 0, %tensor ]
+  %later = phi i64 [ %aa, %axis ], [ %at8, %block ], [ %at8, %tuple ], [ %at8, %ctor ], [ %at8, %tensor ]
+  %s = call i64 @rg_place_put(i64 %ps, i64 7)
+  call void @rg_word_set(i64 %s, i64 0, i64 %later)
+  call void @rg_word_set(i64 %s, i64 1, i64 %left1)
+  call void @rg_word_set(i64 %s, i64 2, i64 %marks)
+  call void @rg_word_set(i64 %s, i64 3, i64 %i1)
+  call void @rg_word_set(i64 %s, i64 4, i64 %how)
+  call void @rg_word_set(i64 %s, i64 5, i64 %axes)
+  call void @rg_word_set(i64 %s, i64 6, i64 %sizes)
+  %list = icmp eq i64 %nh, 1
+  %begin = select i1 %list, i64 91, i64 40
+  call void @rg_buf_byte(i64 %b, i64 %begin)
+  %hasname = icmp eq i64 %nh, 3
+  br i1 %hasname, label %name, label %enter
+name:
+  call void @rg_buf_bytes(i64 %b, i64 %words, i64 %long)
+  br label %enter
+enter:
+  br label %part
+told:
+  call void @rg_places_ended(i64 %ps)
+  ret void
+}
+
+; Append the text of a value with no parts to walk: a number, a truth, a character, (), a text, a tensor of numbers, a function.
+define internal void @rg_buf_leaf(i64 %b, i64 %v) {
 entry:
   %low = and i64 %v, 1
   %isint = icmp eq i64 %low, 1
@@ -374,9 +523,6 @@ heap:
   %t = call i64 @rg_tag(i64 %v)
   switch i64 %t, label %other [ i64 0, label %num
                                 i64 1, label %str
-                                i64 2, label %list
-                                i64 3, label %tuple
-                                i64 4, label %adt
                                 i64 5, label %tensor
                                 i64 6, label %fn ]
 fn:
@@ -401,88 +547,6 @@ str:
   %sd = call i64 @rg_str_data(i64 %v)
   %sl = call i64 @rg_slen(i64 %v)
   call void @rg_buf_bytes(i64 %b, i64 %sd, i64 %sl)
-  ret void
-list:
-  call void @rg_buf_byte(i64 %b, i64 91)
-  %ln = call i64 @rg_llen(i64 %v)
-  br label %lloop
-lloop:
-  %i = phi i64 [ 0, %list ], [ %i1, %lbody ]
-  %lmore = icmp slt i64 %i, %ln
-  br i1 %lmore, label %lsep, label %lend
-lsep:
-  %first = icmp eq i64 %i, 0
-  br i1 %first, label %lbody, label %lcomma
-lcomma:
-  call void @rg_buf_lit(i64 %b, ptr @rg_s_sep, i64 2)
-  br label %lbody
-lbody:
-  %ea = call i64 @rg_list_at(i64 %v, i64 %i)
-  %e = call i64 @rg_ld(i64 %ea)
-  call void @rg_buf_value(i64 %b, i64 %e)
-  %i1 = add i64 %i, 1
-  br label %lloop
-lend:
-  call void @rg_buf_byte(i64 %b, i64 93)
-  ret void
-tuple:
-  call void @rg_buf_byte(i64 %b, i64 40)
-  %tn = call i64 @rg_parts_n(i64 %v)
-  br label %tloop
-tloop:
-  %j = phi i64 [ 0, %tuple ], [ %j1, %tbody ]
-  %tmore = icmp ult i64 %j, %tn
-  br i1 %tmore, label %tsep, label %tend
-tsep:
-  %tfirst = icmp eq i64 %j, 0
-  br i1 %tfirst, label %tbody, label %tcomma
-tcomma:
-  call void @rg_buf_lit(i64 %b, ptr @rg_s_sep, i64 2)
-  br label %tbody
-tbody:
-  %te = call i64 @rg_part(i64 %v, i64 %j)
-  call void @rg_buf_value(i64 %b, i64 %te)
-  %j1 = add i64 %j, 1
-  br label %tloop
-tend:
-  call void @rg_buf_byte(i64 %b, i64 41)
-  ret void
-adt:
-  %nt = call i64 @rg_ctor_name(i64 %v)
-  %nd = call i64 @rg_str_data(i64 %nt)
-  %nl = call i64 @rg_slen(i64 %nt)
-  %fnn = call i64 @rg_parts_n(i64 %v)
-  %bare = icmp eq i64 %fnn, 0
-  br i1 %bare, label %name, label %open
-name:
-  call void @rg_buf_bytes(i64 %b, i64 %nd, i64 %nl)
-  ret void
-open:
-  call void @rg_buf_byte(i64 %b, i64 40)
-  call void @rg_buf_bytes(i64 %b, i64 %nd, i64 %nl)
-  %marks = call i64 @rg_marks(i64 %v)
-  br label %floop
-floop:
-  %k = phi i64 [ 0, %open ], [ %k1, %fnext ]
-  %fmore = icmp ult i64 %k, %fnn
-  br i1 %fmore, label %fbody, label %fend
-fbody:
-  call void @rg_buf_byte(i64 %b, i64 32)
-  %fe = call i64 @rg_part(i64 %v, i64 %k)
-  %freal = call i1 @rg_marked(i64 %marks, i64 %k)
-  br i1 %freal, label %fbits, label %fvalue
-fbits:
-  %fx = bitcast i64 %fe to double
-  call void @rg_buf_real(i64 %b, double %fx)
-  br label %fnext
-fvalue:
-  call void @rg_buf_value(i64 %b, i64 %fe)
-  br label %fnext
-fnext:
-  %k1 = add i64 %k, 1
-  br label %floop
-fend:
-  call void @rg_buf_byte(i64 %b, i64 41)
   ret void
 }
 
@@ -532,21 +596,11 @@ out:
 }
 
 ; A tensor of numbers: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words as the kind of the tensor
-; says (rg_t_kind, FINDINGS A52): Ints, Reals, or the elements of 1, 2 or 4 bytes (B, H, W), each as an
-; Int. One of values: its elements in brackets, a pair for each axis, as its rows are written. The same
+; says (rg_t_kind, FINDINGS A52): Ints, Reals, or the elements of 1, 2 or 4 bytes (B, H, W), each as an Int. The same
 ; text at any depth: alone, in a List, a tuple, a constructor, a text.
 define void @rg_buf_tensor(i64 %b, i64 %v) {
 entry:
   %k = call i64 @rg_t_kind(i64 %v)
-  %held = call i1 @rg_t_counted(i64 %v)
-  br i1 %held, label %values, label %numbers
-values:
-  %vd = call i64 @rg_t_data(i64 %v)
-  %vs = call i64 @rg_t_dims(i64 %v)
-  %vr = call i64 @rg_t_rank(i64 %v)
-  %ve = call i64 @rg_buf_axis(i64 %b, i64 %vd, i64 %vs, i64 %vr)
-  ret void
-numbers:
   %pk = icmp uge i64 %k, 3
   br i1 %pk, label %packed, label %words
 packed:
@@ -558,43 +612,6 @@ words:
   %isr = icmp eq i64 %k, 2
   call void @rg_buf_tensor_words(i64 %b, i64 %v, i1 %isr)
   ret void
-}
-
-; The values from address d along the r axes whose sizes are at dims, each axis in brackets; with no
-; axis the value at d. Gives the address after the last one written.
-define internal i64 @rg_buf_axis(i64 %b, i64 %d, i64 %dims, i64 %r) {
-entry:
-  %leaf = icmp eq i64 %r, 0
-  br i1 %leaf, label %one, label %axis
-one:
-  %e = call i64 @rg_ld(i64 %d)
-  call void @rg_buf_value(i64 %b, i64 %e)
-  %d1 = add i64 %d, 8
-  ret i64 %d1
-axis:
-  %n = call i64 @rg_word_at(i64 %dims, i64 0)
-  %inner = add i64 %dims, 8
-  %r1 = sub i64 %r, 1
-  call void @rg_buf_byte(i64 %b, i64 91)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %axis ], [ %i1, %body ]
-  %a = phi i64 [ %d, %axis ], [ %a1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %between, label %done
-between:
-  %first = icmp eq i64 %i, 0
-  br i1 %first, label %body, label %comma
-comma:
-  call void @rg_buf_lit(i64 %b, ptr @rg_s_sep, i64 2)
-  br label %body
-body:
-  %a1 = call i64 @rg_buf_axis(i64 %b, i64 %a, i64 %inner, i64 %r1)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  call void @rg_buf_byte(i64 %b, i64 93)
-  ret i64 %a
 }
 
 define void @rg_buf_tensor_words(i64 %b, i64 %v, i1 %real) {

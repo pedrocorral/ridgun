@@ -1,0 +1,57 @@
+-- @tests TS-VM-005
+-- aspect: memory
+-- case: a million and a half records are dropped, and then forty blocks of 2 MB are made and kept: they lie where the records lay, so the program never holds much more than the records took
+-- source: FR-VM-005; FINDINGS E891
+-- expect-output:
+--   1124999250000
+--   205000000
+--   the blocks lie where the records lay: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+type Row = row_id: Int, row_name: String
+
+fn :: main => ()
+      main =
+        echo (total (rows 0 1500000 []) 0)
+        first = highest kb
+        echo (sums (blocks 40 []) 0)
+        echo "the blocks lie where the records lay:" ((highest kb) < first + 16384)
+
+fn :: rows Int Int [Row] => [Row]
+      rows i n acc =
+        | i >= n => acc
+        | otherwise => rows (i + 1) n ([Row i "name"] :: acc)
+
+fn :: total [Row] Int => Int
+      total [] acc =  acc
+      total (r:rest) acc =  total rest (acc + (row_id r))
+
+fn :: blocks Int [Tensor[I64 * 250000]] => [Tensor[I64 * 250000]]
+      blocks n acc =
+        | n == 0 => acc
+        | otherwise =>
+          t = Tensor[I64 * 250000] with n
+          blocks (n - 1) ([t] :: acc)
+
+fn :: sums [Tensor[I64 * 250000]] Int => Int
+      sums [] acc =  acc
+      sums (t:rest) acc =  sums rest (acc + (tensor sum t))
+
+-- The most memory the system ever counted for the program, in KB.
+fn :: highest kb => Int
+      highest kb =  number after "VmHWM:" (read file "/proc/self/status") 0
+
+-- The number written after a word in a text; the word is there.
+fn :: number after String String Int => Int
+      number after w s i =
+        n = str len w
+        | (str slice s i (i + n)) == w => digits s (i + n) 0 False
+        | otherwise => number after w s (i + 1)
+
+fn :: digits String Int Int Bool => Int
+      digits s i acc seen =
+        c = str slice s i (i + 1)
+        | str contains "0123456789" c => digits s (i + 1) (acc * 10 + (str to int c)) True
+        | seen => acc
+        | otherwise => digits s (i + 1) acc False

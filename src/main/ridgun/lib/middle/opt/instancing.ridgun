@@ -33,7 +33,7 @@ type KindReads = KindReads (KeyMap Int [VarRead])
 
 -- Variable v of a function, and how its code reads what v stands for: as the kind of the elements of a
 -- tensor, which every kind but values has a copy for; as a value held, which has one where v is a
--- real; or in a call through a function value, which has one too where the caller does not know v: that
+-- real, and one where every value of v is a block; or in a call through a function value, which has one too where the caller does not know v: that
 -- call asks the function value (03 §7).
 type VarRead = vrd_var: Int, vrd_as: ReadAs
 
@@ -86,6 +86,7 @@ fn :: kinds of name MProgram KindReads MName [(Int, MKind)] => MName
 fn :: copies for ReadAs MKind => Bool
       copies for _ (KindIs ElemReal) =  True
       copies for AsElement (KindIs (ElemWord _ _)) =  True
+      copies for AsHeldValue KindBlock =  True
       copies for InAskedCall KindLeftOut =  True
       copies for _ _ =  False
 
@@ -196,12 +197,14 @@ fn :: fixed put [(Int, MKind)] MKind => MKind
 fn :: kind put [(Int, MKind)] MElem => MElem
       kind put ks el =  (fixed put ks (KindIs el)) ->
         | KindIs known => known
+        | KindBlock => ElemCounted Nothing
         | KindLeftOut => ElemCounted Nothing
 
 fn :: held put [(Int, MKind)] PlaceKind => PlaceKind
       held put ks k =  k ->
         | IsKindOf v => (kind said ks v) ->
           | KindIs el => element place el
+          | KindBlock => IsValue
           | KindLeftOut => IsAsked
         | otherwise => k
 
@@ -210,17 +213,16 @@ fn :: type put [(Int, MKind)] MType => MType
         | TensorOf el => TensorOf (kind put ks el)
         | RegionOf el => RegionOf (kind put ks el)
         | Lanes el n => Lanes (kind put ks el) n
-        | Standing v => variable held (held put ks (IsKindOf v))
+        | Standing v => variable held (kind said ks v)
         | otherwise => t
 
--- The type of a value of a variable of the signature, held as k says: a real its 64 bits; any other a value of a
--- type this copy does not know.
-fn :: variable held PlaceKind => MType
+-- The type of a value of a variable of the signature the copy is made for as k says: a real its 64 bits; one whose
+-- every value is a block, a counted value; any other a value of a type this copy does not know.
+fn :: variable held MKind => MType
       variable held k =  k ->
-        | IsReal => RealWord
-        | IsKindOf v => Standing v
-        | IsValue => AnyValue
-        | IsAsked => AnyValue
+        | KindIs el => kind held (element place el)
+        | KindBlock => Counted
+        | KindLeftOut => AnyValue
 
 fn :: body put [(Int, MKind)] MBody => MBody
       body put ks b =  b ->

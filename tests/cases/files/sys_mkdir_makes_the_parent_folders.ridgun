@@ -11,10 +11,14 @@ fn :: main => ()
         first = sys mkdir "smk_a/b/c" 493
         again = sys mkdir "smk_a/b/c" 493
         echo first again
-        write file "smk_a/b/c/f.txt" "here"
+        write file "smk_a/b/c/f.txt" "here" -> was written
         echo (read file "smk_a/b/c/f.txt")
         r0 = remove file "smk_a/b/c/f.txt"
         r1 = remove dir "smk_a/b/c"
         r2 = remove dir "smk_a/b"
         r3 = remove dir "smk_a"
         echo (r0 + r1) r2 r3
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

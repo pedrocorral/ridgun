@@ -1,0 +1,23 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: the brackets are asked of the tensor alone: an argument in parentheses that touches the name of another type is its argument, a tensor of any element is written by its name, and a literal in parentheses that touches the name is the literal
+-- source: FR-COMP-020 point 1; FR-COMP-008
+-- expect-output:
+--   7 8 Tensor(shape=[2], data=[5, 6])
+
+type Box T = held: T
+
+fn :: opened Box(Int) => Int
+      opened b =  held b
+
+fn :: given Maybe(Int) => Int
+      given (Some n) =  n
+      given Nothing =  0
+
+fn :: pass Tensor => Tensor
+      pass t =  t
+
+fn :: main => ()
+      main =
+        p = pass (Tensor[Int * 2] with 7)
+        echo (opened (Box 7)) (given (Some 8)) (Tensor([5, 6]))

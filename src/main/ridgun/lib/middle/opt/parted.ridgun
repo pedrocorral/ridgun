@@ -450,7 +450,7 @@ fn :: way of value PartedView PartedJoin [MAtom] => Maybe (Label, [MAtom])
           | Some w => (atoms alike v atoms (parts listed (wt_parts w))) ->
             | Some ys =>
               given = ((zipped (pj_params pj) xs) :: (zipped ((parts listed (wt_parts w)) map (g => pg_place g)) ys)) fold (acc qa => put at place acc (first of pair qa) (second of pair qa)) MapEmpty
-              Some (wt_label w, (wt_atoms w) map (a => atom sent given a))
+              Some (wt_label w, atoms instead (AtomsFor given) (wt_atoms w))
             | Nothing => Nothing
           | Nothing => Nothing
         | Nothing => Nothing
@@ -482,13 +482,6 @@ fn :: part alike PartedView PartGiven [MAtom] => Maybe MAtom
           | Some t and (holds count t) == (holds count (pg_type g)) => Some a
           | otherwise => Nothing
         | Nothing => Nothing
-
-fn :: atom sent (KeyMap Int [(MPlace, MAtom)]) MAtom => MAtom
-      atom sent given a =  a ->
-        | Var q => (found at place given q) ->
-          | Some x => x
-          | Nothing => a
-        | otherwise => a
 
 -- ── A join given a value taken apart ──
 -- The parameter p of a join, taken apart anywhere in its code: its number and its place; the

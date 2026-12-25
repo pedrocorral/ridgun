@@ -1,0 +1,10 @@
+=== Self-Hosted Ridgun Compiler, Analyzer & Meta-Circular VM ===
+Static Analysis [arith tree]     => Tier1:TrivialInlined
+Static Analysis [factorial tree] => Tier2:LinearRecursive
+Static Analysis [fib tree]       => Tier3:BranchingParallel
+AST (3 + 4) * (10 - 2)          => 56
+Self-Hosted 5!                  => 120
+Self-Hosted 6!                  => 720
+Self-Hosted fib(10)             => 55
+Self-Hosted sum(1..20)          => 210
+the four at the same time       => (56, 720, 55, 210)

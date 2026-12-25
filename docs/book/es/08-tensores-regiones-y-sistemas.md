@@ -158,8 +158,8 @@ El propio compilador `ridgunc`, el gestor `stable` y utilidades de sistemas Unix
 | Primitiva | Firma | Qué hace |
 |---|---|---|
 | `cli args` | `=> [String]` | Argumentos de línea de comandos (`argv`). |
-| `read file` / `write file` | `String => String` / `String String => ()` | Lectura y escritura íntegra de archivos en disco. |
-| `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => ()` | Lectura y escritura binaria exacta byte a byte (`0..255`). |
+| `read file` / `write file` | `String => String` / `String String => Result () FileErr` | Lectura y escritura íntegra de archivos en disco. |
+| `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => Result () FileErr` | Lectura y escritura binaria exacta byte a byte (`0..255`). |
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Listado de directorios e inspección de metadatos POSIX (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Ejecución de procesos del sistema operativo. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Consultar o cambiar el directorio de trabajo. |

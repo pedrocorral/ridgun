@@ -561,9 +561,7 @@ chmod:
   %cs = call i64 @rgp_cstr(i64 %cp)
   %cr = call i64 @rgp_sc(i64 90, i64 %cs, i64 %cm, i64 0)
   call void @rg_free(i64 %cs)
-  %cneg = icmp slt i64 %cr, 0
-  %cv = select i1 %cneg, i64 -1, i64 0
-  %rc = call i64 @rg_int(i64 %cv)
+  %rc = call i64 @rg_int(i64 %cr)
   ret i64 %rc
 }
 

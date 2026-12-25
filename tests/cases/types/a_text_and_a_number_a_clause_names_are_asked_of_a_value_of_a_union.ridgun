@@ -1,0 +1,41 @@
+-- @tests TS-COMP-002, TS-COMP-039
+-- aspect: result, neighbours, targets
+-- case: the clauses of a function over a union of numbers, texts, reals, truths and characters name texts and numbers themselves: a value of another member, whatever its word or its block, is none of them, and a text of the same letters is, however it was made
+-- source: FR-COMP-002 point 1; ADR-0039; FINDINGS E894, E895
+-- expect-output:
+--   the word one
+--   the number one
+--   one and a half
+--   other
+--   other
+--   other
+--   other
+--   the word one
+--   the empty word
+--   other
+--   [the word one, the word one]
+
+type Item = Int | String | Real | Bool | Char
+
+fn :: named Item => String
+      named "one" =  "the word one"
+      named "" =  "the empty word"
+      named 1 =  "the number one"
+      named 1.5 =  "one and a half"
+      named _ =  "other"
+
+fn :: shown [Item] => ()
+      shown [] =  ()
+      shown (x:rest) =
+        echo (named x)
+        shown rest
+
+fn :: twice Item => [Item]
+      twice x =  [x, x]
+
+fn :: main => ()
+      main =
+        w = list len (cli args)
+        made = str slice "ones" 0 (2 + w)
+        shown [String "one", Int 1, Real 1.5, Bool True, Char 'o', Int 4611686018427387904, Real 2.5, String made, String (str slice made 0 (w - 1)), String "ones"]
+        echo ((twice (String made)) map named)

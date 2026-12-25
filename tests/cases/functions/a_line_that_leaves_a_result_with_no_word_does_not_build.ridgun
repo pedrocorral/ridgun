@@ -1,0 +1,22 @@
+-- @tests TS-COMP-014
+-- aspect: errors
+-- case: a line whose value is a Result nobody uses does not build, for a write and for a function of the program: one message for each, at the line, with the two ways to write it; the same lines with `-> ()`, or read by alternatives, are not said
+-- source: FR-COMP-014 point 4
+-- expect-build-error: main.ridgun:16:9 in function 'main': the line that calls `write file` gives a value of
+-- expect-build-error: main.ridgun:17:9 in function 'main': the line that calls `halved` gives a value of
+
+fn :: halved Int => Result Int String
+      halved n =
+        echo "asked {n}"
+        | n % 2 == 0 => Ok (n / 2)
+        | otherwise => Err "odd"
+
+fn :: main => ()
+      main =
+        write file "a.txt" "x"
+        halved 3
+        write file "a.txt" "x" -> ()
+        halved 3 -> ()
+        (halved 4) ->
+          | Ok n => echo "half {n}"
+          | Err e => echo e

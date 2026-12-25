@@ -22,6 +22,7 @@ import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
+import front.meaning.sigs
 import front.check.typed
 
 -- The facts for one function: whether it acts, and whether it may wait.
@@ -41,7 +42,7 @@ fn :: no marks => Marks
 fn :: program facts Rows [TFn] => Facts
       program facts r fs =
         g = program graph r fs
-        settle over (components (list len fs) (k => calls of g k)) (Facts MapEmpty) with (k t => mark function g k t) by (t nodes => component count g t nodes)
+        settle over (components (list len fs) (edges read (list len fs) (k => calls of g k))) (Facts MapEmpty) with (k t => mark function g k t) by (t nodes => component count g t nodes)
 
 fn :: program graph Rows [TFn] => CallGraph
       program graph r fs =  CallGraph (key map of places fs) (places of symbols fs) r
@@ -260,6 +261,99 @@ fn :: idle line Rows Facts String (Maybe Sym) TExpr => [Diag]
         | (tx_ty l) == TError => []
         | (tx_ty l) == TTuple [] => []
         | otherwise => [error at ErrType (tx_at l) holder "{line said r k l} gives a value that nothing uses, and does nothing else (it prints, writes, sends and changes nothing): use the value (`echo`, a name), or delete the line"]
+
+-- ── A line that leaves a value which tells what failed (FR-COMP-014 point 4) ──
+-- A line, the last or not, with no `-> ()` after it, whose value is of a type the registry says a line does not leave with
+-- no word (`Result`). One that does nothing at all is said as that, for `-> ()` would not mend it: a line before the last
+-- by `idle lines`, the last one here, where the value goes because the function gives nothing.
+fn :: untold lines Rows Facts (Type => String) TFn String => [Diag]
+      untold lines r t said f holder =
+        k = module of sym r (tfn_sym f)
+        before = (t sites (tfn_body f) (e => as kept e)) map (l => untold line r t said holder k l)
+        last = (t sites (tfn_body f) (e => value let go e)) map (l => (untold line r t said holder k l) :: (idle answer r t holder k l))
+        flat (before :: last)
+
+-- A last line whose value tells what failed and which does nothing.
+fn :: idle answer Rows Facts String (Maybe Sym) TExpr => [Diag]
+      idle answer r t holder k l =  (told ctors r (tx_ty l)) ->
+        | [] => []
+        | (_:_) => idle line r t holder k l
+
+-- The value a place that takes nothing lets go: the last line of a function that gives `()`, or of one of its arms.
+fn :: value let go TExpr => [TExpr]
+      value let go e =  (tx_is e) ->
+        | TEDrop x => [x]
+        | otherwise => []
+
+-- The one message of a line whose value tells what failed, when the line does something.
+fn :: untold line Rows Facts (Type => String) String (Maybe Sym) TExpr => [Diag]
+      untold line r t said holder k l =  (told ctors r (tx_ty l)) ->
+        | [] => []
+        | cs and list any (t sites l (e => acts here r t e)) (b => b) => [error at ErrType (tx_at l) holder (untold text (line said r k l) (said (tx_ty l)) cs)]
+        | otherwise => []
+
+-- What it says: the call, the type, and the two ways to write the line.
+fn :: untold text String String [String] => String
+      untold text line ty cs =
+        ways = str join (cs map (c => "`{c}`")) " and "
+        "{line} gives a value of `{ty}` that nothing uses, and it may say that the call failed: read it by alternatives on {ways}, or write `-> ()` after the call to leave it"
+
+-- The constructors of a type whose value a line does not leave with no word, each once; none for any other type. The value of a
+-- group of `||` lines is a tuple, one part for each line, and to leave it is to leave each part.
+fn :: told ctors Rows Type => [String]
+      told ctors r t =  t ->
+        | TCon c _ => (type spelled r c) ->
+          | Some w => maybe list (text map find answered types w) -> flat
+          | Nothing => []
+        | TTuple ts => (flat (ts map (p => told ctors r p))) fold (acc c => put once acc c) []
+        | TFun _ _ => []
+        | TTensor _ _ _ => []
+        | TVar _ => []
+        | TMeta _ => []
+        | TLeftOut => []
+        | TError => []
+
+-- The word by which the registry knows a type; none for one a source declares.
+fn :: type spelled Rows Sym => Maybe String
+      type spelled r c =  (type of row r c) ->
+        | Some ty => typed_spelling ty
+        | Nothing => Nothing
+
+-- The line before another, whose value nothing takes; none where the program drops it (`-> ()`).
+fn :: as kept TExpr => [TExpr]
+      as kept e =  (tx_is e) ->
+        | TEThen (TExpr _ _ _ (TEDiscard _)) _ => []
+        | TEThen x _ => [x]
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESized _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError _ => []
 
 -- The line as a diagnostic names it: by the name it calls as the program writes it in module k,
 -- with its module in front when it is of another (`tools.ping`).

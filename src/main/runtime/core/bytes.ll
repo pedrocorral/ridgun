@@ -25,8 +25,6 @@ declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
 declare void @rg_stb(i64, i64)
 declare i1 @rg_has_tag(i64, i64)
-declare i64 @rg_alloc(i64)
-declare void @rg_free(i64)
 declare void @rg_copy(i64, i64, i64)
 declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_str_data(i64)
@@ -47,9 +45,6 @@ declare i64 @rg_t_dims(i64)
 declare void @rg_word_set(i64, i64, i64)
 declare i64 @rg_raw_word(i64)
 declare i64 @rg_read_file_text(i64)
-declare i64 @rg_write_fd_all(i64, i64, i64)
-declare i64 @__rg_pal_open(i64, i64, i64, i64)
-declare i64 @__rg_pal_close(i64)
 declare i64 @rg_idle_read(i64, i64, i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
 
@@ -58,7 +53,6 @@ declare i64 @__rg_pal_write(i64, i64, i64)
 @rg_msg_ilv = private constant [65 x i8] c"tensor interleave: the tensors differ in their number of elements"
 @rg_msg_ilv0 = private constant [32 x i8] c"tensor interleave: an empty list"
 @rg_msg_crc = private constant [32 x i8] c"crc32 range: range out of bounds"
-@rg_msg_wbytes = private constant [34 x i8] c"write bytes: element out of 0..255"
 @rg_msg_io = private constant [24 x i8] c"byte range out of bounds"
 
 ; ── Tensor[U8] ───────────────────────────────────────────────
@@ -663,76 +657,6 @@ define i64 @rg_read_bytes_b(i64 %slots, i64 %n) {
   %t = call i64 @rg_u8_from(i64 %sd, i64 %sl)
   %x = call i64 @rg_drop(i64 %s)
   ret i64 %t
-}
-
-; 113 write bytes (path, Tensor[U8] or List of Ints 0 .. 255): gives ().
-define i64 @rg_write_bytes_b(i64 %slots, i64 %n) {
-entry:
-  %dp = alloca i64, align 8
-  %lp = alloca i64, align 8
-  %p = call i64 @rg_slot_at(i64 %slots, i64 0)
-  %v = call i64 @rg_slot_at(i64 %slots, i64 1)
-  %isl = call i1 @rg_has_tag(i64 %v, i64 2)
-  br i1 %isl, label %list, label %bytes
-list:
-  %xn = call i64 @rg_llen(i64 %v)
-  %cap = add i64 %xn, 8
-  %buf = call i64 @rg_alloc(i64 %cap)
-  br label %ll
-ll:
-  %i = phi i64 [ 0, %list ], [ %i1, %lok ]
-  %more = icmp slt i64 %i, %xn
-  br i1 %more, label %lbody, label %lwrite
-lbody:
-  %ea = call i64 @rg_list_at(i64 %v, i64 %i)
-  %e = call i64 @rg_ld(i64 %ea)
-  %x = call i64 @rg_int_arg(i64 %e)
-  %ok = icmp ult i64 %x, 256
-  br i1 %ok, label %lok, label %lbad
-lbad:
-  call void @rg_fatal(ptr @rg_msg_wbytes, i64 34)
-  unreachable
-lok:
-  %ba = add i64 %buf, %i
-  call void @rg_stb(i64 %ba, i64 %x)
-  %i1 = add i64 %i, 1
-  br label %ll
-lwrite:
-  call void @rg_write_out(i64 %p, i64 %buf, i64 %xn)
-  call void @rg_free(i64 %buf)
-  br label %done
-bytes:
-  %has = call i1 @rg_bytes_of(i64 %v, ptr %dp, ptr %lp)
-  %d = load i64, ptr %dp, align 8
-  %l = load i64, ptr %lp, align 8
-  br i1 %has, label %bw, label %empty
-bw:
-  call void @rg_write_out(i64 %p, i64 %d, i64 %l)
-  br label %done
-empty:
-  call void @rg_write_out(i64 %p, i64 0, i64 0)
-  br label %done
-done:
-  ret i64 0
-}
-
-; Replace the file at path (a String) with n bytes at d.
-define void @rg_write_out(i64 %path, i64 %d, i64 %n) {
-entry:
-  %ps = call i1 @rg_has_tag(i64 %path, i64 1)
-  br i1 %ps, label %open, label %done
-open:
-  %pd = call i64 @rg_str_data(i64 %path)
-  %pl = call i64 @rg_slen(i64 %path)
-  %fd = call i64 @__rg_pal_open(i64 %pd, i64 %pl, i64 577, i64 438)
-  %bad = icmp slt i64 %fd, 0
-  br i1 %bad, label %done, label %write
-write:
-  %w = call i64 @rg_write_fd_all(i64 %fd, i64 %d, i64 %n)
-  %c = call i64 @__rg_pal_close(i64 %fd)
-  br label %done
-done:
-  ret void
 }
 
 ; 114 / 115 (fd, t, from, count): read into / write from a byte range.

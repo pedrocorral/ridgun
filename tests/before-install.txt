@@ -18,4 +18,6 @@ src/main/ridgun/ridgunc/ cli dump
 src/main/ridgun/stable/ stable stable-history
 src/main/runtime/ cli threads processors block-cost live-blocks memory-of-texts memory-rights hasenv
 editors/ editors
+examples/ examples
+src/main/ridgun/lib/front/ examples
 after units cases-alone cases-as-dependency dependents module-names type-values desugar-scale pattern-forms places

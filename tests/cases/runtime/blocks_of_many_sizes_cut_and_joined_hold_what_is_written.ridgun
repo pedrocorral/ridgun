@@ -1,0 +1,58 @@
+-- @tests TS-VM-005
+-- aspect: result, neighbours, targets
+-- case: on each of four threads four hundred texts of 1 KB to 64 KB are made, a third of those kept is dropped now and then, and all that are kept are read at each round: memory cut in halves and joined again holds what was written, and nothing is left
+-- source: FR-VM-005; FINDINGS E891
+-- expect-output:
+--   [200306122, 224269957, 191782973, 212157774]
+--   live: 0
+-- max-ms: 40000
+
+type Kept = kept_digit: Int, kept_text: String
+
+fn :: main => ()
+      main =
+        n0 = cmm live blocks
+        echo ([1, 2, 3, 4] ||map (seed => mixed seed 0 400 [] 0))
+        n1 = cmm live blocks
+        echo "live:" (n1 - n0)
+
+-- r rounds are done: a text of a size drawn from x joins those kept, and the lengths of all that hold their digit are added.
+fn :: mixed Int Int Int [Kept] Int => Int
+      mixed x r rounds kept acc =
+        | r >= rounds => acc
+        | otherwise =>
+          x1 = (x * 1103515245 + 12345) % 2147483648
+          k = 10 + (x1 / 65536) % 7
+          now = thinned ([Kept (r % 10) (grown k (int to str (r % 10)))] :: kept) r
+          mixed x1 (r + 1) rounds now (acc + (weights now 0) % 1000003)
+
+fn :: thinned [Kept] Int => [Kept]
+      thinned kept r =
+        | (list len kept) > 12 => others kept r []
+        | otherwise => kept
+
+-- Those whose place and r make no multiple of three.
+fn :: others [Kept] Int [Kept] => [Kept]
+      others [] _ acc =  turned acc []
+      others (k:rest) i acc =
+        | i % 3 == 0 => others rest (i + 1) acc
+        | otherwise => others rest (i + 1) ([k] :: acc)
+
+fn :: turned [Kept] [Kept] => [Kept]
+      turned [] acc =  acc
+      turned (k:rest) acc =  turned rest ([k] :: acc)
+
+-- The digit of each times its length, asked of the text itself: a wrong byte at an end or in the middle counts nothing.
+fn :: weights [Kept] Int => Int
+      weights [] acc =  acc
+      weights (k:rest) acc =
+        s = kept_text k
+        n = str len s
+        d = int to str (kept_digit k)
+        right = (str slice s 0 1) == d and (str slice s (n / 2) (n / 2 + 1)) == d and (str slice s (n - 1) n) == d
+        | right => weights rest (acc + (kept_digit k) * n)
+        | otherwise => weights rest acc
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)

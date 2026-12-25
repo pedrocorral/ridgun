@@ -1,0 +1,17 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours
+-- case: a number inside the parentheses of a tuple, or of a type that is no tensor, starts no type: it is said at its place, and nothing is said of tensors
+-- source: FR-COMP-041 point 11; FR-COMP-020 point 1
+-- expect-build-error: main.ridgun:10:18: '2' cannot start a type (FR-COMP-041 point 11)
+-- expect-build-error: main.ridgun:13:18: '2' cannot start a type (FR-COMP-041 point 11)
+
+type Box T = held: T
+
+fn :: left (Int, 2) => Int
+      left p =  1
+
+fn :: opened Box(2) => Int
+      opened b =  2
+
+fn :: main => ()
+      main =  echo "not built"

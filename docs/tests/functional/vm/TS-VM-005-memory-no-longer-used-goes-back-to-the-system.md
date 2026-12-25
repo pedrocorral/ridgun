@@ -15,6 +15,17 @@ automated_in:
   - tests/cases/runtime/a_peak_goes_back_while_the_work_goes_on.ridgun
   - tests/cases/runtime/a_server_after_a_large_request_holds_what_its_small_ones_use.ridgun
   - tests/cases/runtime/small_requests_after_a_large_one_let_its_memory_go_back.ridgun
+  - tests/cases/runtime/memory_freed_in_small_blocks_serves_large_ones.ridgun
+  - tests/cases/runtime/memory_freed_in_large_blocks_serves_small_ones.ridgun
+  - tests/cases/runtime/blocks_of_many_sizes_cut_and_joined_hold_what_is_written.ridgun
+  - tests/cases/runtime/blocks_of_many_sizes_that_other_threads_free_are_cut_and_joined_by_their_owner.ridgun
+  - tests/cases/runtime/blocks_of_any_length_hold_what_is_written.ridgun
+  - tests/cases/runtime/a_large_block_made_again_each_round_is_not_cut_for_small_ones.ridgun
+  - tests/cases/runtime/blocks_of_64_kb_let_go_serve_blocks_of_1_mb.ridgun
+  - tests/cases/runtime/blocks_of_1_mb_let_go_serve_blocks_of_64_kb.ridgun
+  - tests/cases/runtime/blocks_let_go_together_are_taken_again_one_by_one.ridgun
+  - tests/cases/runtime/small_blocks_that_wait_are_at_most_a_quarter.ridgun
+  - tests/cases/runtime/small_blocks_in_use_do_not_hide_larger_ones_let_go.ridgun
 ---
 # TS-VM-005 — Memory no longer used goes back to the system
 
@@ -35,6 +46,17 @@ the requirement writes, not a number measured. What a program asks of the system
 | 8 | After a peak, work with no wait brings the memory down to what that work needs | AC-12 | `a_peak_goes_back_while_the_work_goes_on` |
 | 9 | An agent that answered one large request and then a thousand small ones holds what the small ones use | AC-3 | `a_server_after_a_large_request_holds_what_its_small_ones_use` |
 | 10 | An agent that answered one large request and then a small one every 50 ms, so that no wait reaches the grace, holds what the small ones use one second later, and asks for no page after that | AC-13 | `small_requests_after_a_large_one_let_its_memory_go_back` |
+| 11 | Memory freed in blocks of one size serves requests of another before the system is asked, from small to large | point 9 | `memory_freed_in_small_blocks_serves_large_ones` |
+| 12 | The same, from large to small | point 9 | `memory_freed_in_large_blocks_serves_small_ones` |
+| 13 | Blocks of many sizes, made and dropped with no order on four threads, hold what was written while their memory is cut in halves and joined | point 6, FINDINGS E891 | `blocks_of_many_sizes_cut_and_joined_hold_what_is_written` |
+| 14 | The same where every block is freed by another thread than the one that made it: its owner cuts and joins it | point 4, FINDINGS E891 | `blocks_of_many_sizes_that_other_threads_free_are_cut_and_joined_by_their_owner` |
+| 15 | Blocks of any length, let go in another order than they were made: each holds what was written | point 4, FINDINGS E891 | `blocks_of_any_length_hold_what_is_written` |
+| 16 | A large block made again each round, with a thousand records that stay between: the peak is one block, the records and one chunk, and after the second round no more addresses are asked while its memory stays held | AC-15 | `a_large_block_made_again_each_round_is_not_cut_for_small_ones` |
+| 17 | 256 MB of blocks of 64 KiB let go serve blocks of 1 MiB with no wait | AC-14 | `blocks_of_64_kb_let_go_serve_blocks_of_1_mb` |
+| 18 | The two sizes changed over: one block of 1 MiB may wait beside the others | AC-14 | `blocks_of_1_mb_let_go_serve_blocks_of_64_kb` |
+| 19 | Blocks of 1 MiB let go together, ten times from 100 MB to 1 GB: the peak is what lives and one chunk | AC-16 | `blocks_let_go_together_are_taken_again_one_by_one` |
+| 20 | One in ten of a million records dropped and made again a hundred times: the peak is 4/3 of what lives and one chunk. A million, about 100 MB, and not the 1 GB of the criterion | AC-17 | `small_blocks_that_wait_are_at_most_a_quarter` |
+| 21 | What waits is counted in bytes: a million cells in use do not hide tensors of 1 KB let go | point 10 | `small_blocks_in_use_do_not_hide_larger_ones_let_go` |
 
 The rows on what the system holds run on x86-64; on WebAssembly nothing goes back (point 7), and rows 4 and 5 run
 there. The time (AC-6, AC-10) is held by the group `tests/cases/perf`.

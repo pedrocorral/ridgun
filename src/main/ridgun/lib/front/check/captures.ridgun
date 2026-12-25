@@ -59,7 +59,7 @@ fn :: changes any FlowKinds => Bool
 
 fn :: flows settled FlowKinds CallGraph Int => Flows
       flows settled ks g n =
-        by = settle over (components n (k => calls of g k)) MapEmpty with (k t => flow put ks g k t) by (t nodes => component flow g t nodes)
+        by = settle over (components n (edges read n (k => calls of g k))) MapEmpty with (k t => flow put ks g k t) by (t nodes => component flow g t nodes)
         Flows by (list any (key map pairs by) (kf => list any (fw_keeps (second of pair kf)) (x => x == CapturedHere or x == MakesOne)))
 
 fn :: flow kinds Rows Signed => FlowKinds

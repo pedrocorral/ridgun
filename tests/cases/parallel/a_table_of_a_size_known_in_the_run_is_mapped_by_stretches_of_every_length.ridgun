@@ -1,0 +1,41 @@
+-- @tests TS-COMP-047
+-- aspect: result, targets
+-- case: `||map` over tables whose sizes only the run knows, by a function on an element and by one on a row that is a loop: one row, a few, more rows than a stretch has places, rows of one element, and rows longer than a stretch, each of which is a stretch alone. The sum of every element
+-- source: docs/compiler/design 16 R18; FINDINGS E896, E897
+-- expect-output:
+--   1 1 1 5
+--   3 7 651 223
+--   63 16 1523592 507528
+--   5000 1 37497500 12497500
+--   4099 3 226818165 75601961
+--   7 5000 1837482500 612482500
+
+fn :: more Int => Int
+      more x =  x * 3 + 1
+
+fn :: turned Tensor[Int * n] Tensor[Int * n] => Tensor[Int * n]
+      turned a k =  a_i xor k_i
+
+fn :: filled Tensor[Int * n * m] Int Int Int => Tensor[Int * n * m]
+      filled t w k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k / w, k % w) = k
+          filled t w (k + 1) end
+
+fn :: told Int Int => ()
+      told n w =
+        t = filled (Tensor[Int * n * w] with 0) w 0 (n * w)
+        key = Tensor[Int * w] with 5
+        items = t ||map more
+        rows = t_(, arg) ||map (r => turned r key)
+        echo n w (tensor sum items) (tensor sum rows)
+
+fn :: main => ()
+      main =
+        told 1 1
+        told 3 7
+        told 63 16
+        told 5000 1
+        told 4099 3
+        told 7 5000

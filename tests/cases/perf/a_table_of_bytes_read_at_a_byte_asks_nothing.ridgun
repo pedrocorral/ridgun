@@ -1,6 +1,6 @@
 -- @tests TS-COMP-047
 -- aspect: speed, result, memory
--- case: 10 000 000 turns each read a byte of 16 and a table of 256 at that byte: every place is inside by what the types write, so a turn is the two reads and the sum (tests/runtime/run-instruction-counts.sh holds the instructions a turn)
+-- case: 10 000 000 turns each read a byte of 16 and a table of 256 at that byte: every place is inside by what the types write, so a turn is the two reads and the sum (tests/runtime/run-instruction-counts.sh holds the instructions a turn); the instructions of one round are bounded by tests/runtime/run-instruction-counts.sh, for both generators of x86-64
 -- source: FR-COMP-047 points 1 and 14; FINDINGS E513
 -- expect-output:
 --   75000000

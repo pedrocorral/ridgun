@@ -26,6 +26,7 @@ import front.read.surface
 import front.read.lexer
 import front.meaning.symbols
 import front.meaning.declare
+import front.meaning.spelling
 import front.meaning.template
 import front.meaning.core
 import front.meaning.locals
@@ -381,12 +382,12 @@ fn :: mark item Int (KeyMap Int String) Span => Out Saying Item
 -- (FR-COMP-005 point 1: `Error 7 "locked"` is the constructor of two values beside one of one, and
 -- leaves no item to be applied). Two such that read the items otherwise are
 -- said with both templates, and none is the head. No tier, order of declaration or kind of name prefers one. `r`, `others`: the
--- readings; `first`: the item of the first part; `at`: its place; `named`: the template a reading ends on, as the diagnostic
--- writes it.
-fn :: best reading Reading [Reading] Item [Item] Trie Span (TrieEnd => String) => Out Saying Lead
+-- readings; `first`: the item of the first part; `at`: its place; `named`: the names of the symbols a reading ends on, as the
+-- diagnostic writes them.
+fn :: best reading Reading [Reading] Item [Item] Trie Span SymNames => Out Saying Lead
       best reading r others first later t at named =
         best = others fold (acc x => better kept acc x ((list len later) + 1)) (Best r [])
-        one reading (bst_read best) ((bst_even best) filter (x => not (same reading ([first] :: later) t x (bst_read best)))) at named
+        one reading (bst_read best) ((bst_even best) filter (x => not (same reading ([first] :: later) t x (bst_read best)))) t at named
 
 -- The best of the readings seen so far, and those as good as it, in their order.
 type Best = bst_read: Reading, bst_even: [Reading]
@@ -486,13 +487,17 @@ fn :: first bare [Item] String Bool Int => Int
       first bare (_:rest) w l k =  first bare rest w l (k + 1)
       first bare [] _ _ k =  k
 
-fn :: one reading Reading [Reading] Span (TrieEnd => String) => Out Saying Lead
-      one reading r [] _ _ =  plain (ByName r)
-      one reading r (x:_) at named =  says [error at ErrVisibility at "" "two names read these words with as many words: '{named (end r)}' and '{named (end x)}'; write the one meant with parentheses or with the word of its module"] NoLead
+-- What a reading ends on, by its names: one, or those declared alike.
+fn :: end named Trie SymNames TrieEnd => String
+      end named t names e =  some listed (seen ends t e) (p => sym spelled names (placed_sym p)) " / "
+
+fn :: one reading Reading [Reading] Trie Span SymNames => Out Saying Lead
+      one reading r [] _ _ _ =  plain (ByName r)
+      one reading r (x:_) t at named =  says [error at ErrVisibility at "" "two names read these words with as many words: '{end named t named (end r)}' and '{end named t named (end x)}'; write the one meant with parentheses or with the word of its module"] NoLead
 
 -- The head where no reading starts: a first part that is a value or a local; a bare word is said, as a name not found. `n`:
 -- the number of the section that reads, `t` the names it reads.
-fn :: no reading Item [Item] Int Trie Span (TrieEnd => String) => Out Saying Lead
+fn :: no reading Item [Item] Int Trie Span SymNames => Out Saying Lead
       no reading Value _ _ _ _ _ =  plain ByFirst
       no reading (Closed _) _ _ _ _ _ =  plain ByFirst
       no reading (Bare _ True) _ _ _ _ _ =  plain ByFirst
@@ -530,8 +535,8 @@ fn :: spaced name String Trie => String
         | otherwise => ""
 
 -- The names whose words are all in the segment from a word, in another order (design 10 §6).
-fn :: other order Item [Item] Trie (TrieEnd => String) => String
-      other order (Bare w l) later t named =  order names ((ends of words t w ([Bare w l] :: later)) map (e => named e))
+fn :: other order Item [Item] Trie SymNames => String
+      other order (Bare w l) later t named =  order names ((ends of words t w ([Bare w l] :: later)) map (e => end named t named e))
       other order (Closed _) _ _ _ =  ""
       other order Value _ _ _ =  ""
 

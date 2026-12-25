@@ -1,0 +1,60 @@
+-- @tests TS-COMP-002, TS-COMP-039
+-- aspect: result, neighbours, targets
+-- case: a clause that names a number, a text or a real of a union, with a condition or beside another value, and a clause below it that takes every value of that member: a value the first lets pass goes to the second, as `True` does
+-- source: FR-COMP-002 point 1; ADR-0039
+-- expect-output:
+--   one, strictly
+--   number 1
+--   number 2
+--   text one
+--   one as a word
+--   text two
+--   half, strictly
+--   real 0.5
+--   character x
+--   truth True
+--   both 1
+--   number 1 alone
+--   text a alone
+--   both a
+
+type Item = Int | String | Real | Bool | Char
+
+fn :: rated Item Bool => String
+      rated v strict =  v ->
+        | 1 and strict => "one, strictly"
+        | Int n => "number {n}"
+        | "one" and strict => "one as a word"
+        | String s => "text {s}"
+        | 0.5 and strict => "half, strictly"
+        | Real r => "real {r}"
+        | True and strict => "yes, strictly"
+        | Bool b => "truth {b}"
+        | Char 'x' and strict => "x, strictly"
+        | Char c => "character {c}"
+
+fn :: paired Item Bool => String
+      paired 1 True =  "both 1"
+      paired (Int n) _ =  "number {n} alone"
+      paired "a" True =  "both a"
+      paired (String s) _ =  "text {s} alone"
+      paired _ _ =  "other"
+
+fn :: main => ()
+      main =
+        yes = (list len (cli args)) == 1
+        no = (list len (cli args)) == 2
+        echo (rated (Int 1) yes)
+        echo (rated (Int 1) no)
+        echo (rated (Int 2) yes)
+        echo (rated (String "one") no)
+        echo (rated (String "one") yes)
+        echo (rated (String "two") yes)
+        echo (rated (Real 0.5) yes)
+        echo (rated (Real 0.5) no)
+        echo (rated (Char 'x') no)
+        echo (rated (Bool True) no)
+        echo (paired (Int 1) yes)
+        echo (paired (Int 1) no)
+        echo (paired (String "a") no)
+        echo (paired (String "a") yes)

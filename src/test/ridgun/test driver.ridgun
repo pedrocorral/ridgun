@@ -32,6 +32,7 @@ import driver.operations
 import front.meaning.files
 import front.meaning.prelude
 import front.meaning.declare
+import front.meaning.spelling
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -133,7 +134,7 @@ fn :: unit checks => ()
         few = part names (program parts (lone fns 2000))
         e21 = assert true (list len few < 3 and list len (flat names few) == 2000) "2 000 functions of one statement, a quarter of the weight of a part, are one or two parts"
         named = l named (l => two to seven l) naming fn
-        e22 = assert true ((str contains (printed l (s => "f{sym number s}") (k => "e{k}") named) "f2") == False and (str contains (printed l (s => "f{sym number s}") (k => "e{k}") named) "pool7")) "every name of L a function holds, in its operands, its addresses, its calls and its jumps, is given by the map (l named)"
+        e22 = assert true ((str contains (printed l (SymNames empty rows AsNumbered) (k => "e{k}") named) "#2") == False and (str contains (printed l (SymNames empty rows AsNumbered) (k => "e{k}") named) "pool7")) "every name of L a function holds, in its operands, its addresses, its calls and its jumps, is given by the map (l named)"
         version = FnLink (VersionOf (OfSym (Sym 3)) [FeatureMask 1 33554432])
         e23 = assert true (is processor link version and is processor link (LoopIn version 0)) "a version of a round, and a loop of it, are processor code: a build for x86_64-linux needs LLVM"
         e24 = assert true ((is processor link (FnLink (RoundOf (OfSym (Sym 3)))) == False) and (is processor link (FnLink (OfSym (Sym 3))) == False)) "a round and a function that is no version are not processor code"

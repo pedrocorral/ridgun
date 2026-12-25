@@ -27,7 +27,7 @@ import front.meaning.files
 -- a record, for its constructor, whose operands are their types, each read once at its field; the
 -- spelling of a row of the registry, by which 3d reads its signature; nothing for a module. A type
 -- holds its form too, the one home of whether it is written with a shape.
-type Written = WrittenFn | WrittenType [String] (Maybe String) TypeForm | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow Builtin | WrittenMember String | WrittenModule | WrittenAlias [String]
+type Written = WrittenFn | WrittenType [String] (Maybe String) TypeForm | WrittenParts [SType] | WrittenRecord [Sym] | WrittenRow Builtin | WrittenMember String | WrittenField RowType | WrittenModule | WrittenAlias [String]
 
 -- The row of the registry a declaration is written by, when it is one.
 fn :: written builtin Written => Maybe Builtin
@@ -38,6 +38,7 @@ fn :: written builtin Written => Maybe Builtin
         | WrittenParts _ => Nothing
         | WrittenRecord _ => Nothing
         | WrittenMember _ => Nothing
+        | WrittenField _ => Nothing
         | WrittenModule => Nothing
         | WrittenAlias _ => Nothing
 
@@ -686,7 +687,7 @@ fn :: builtin type row Rows RowSeen String [String] => Rows
       builtin type row r seen name params =  add decl (r with rows_types = text map put (rows_types r) name (Sym (rows_next r))) (Decl IsType [Word name] (registry module seen) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name) (registry form name)) (rows_section r))
 
 fn :: builtin typedef Rows RowSeen TypeRow => Rows
-      builtin typedef r seen (TypeRow name params variants _) =
+      builtin typedef r seen (TypeRow name params variants _ _) =
         t = Sym (rows_next r)
         variants fold (q v => builtin variant q t v) (builtin type row r seen name params)
 
@@ -694,11 +695,18 @@ fn :: builtin typedef Rows RowSeen TypeRow => Rows
 -- variant that writes only the name of another type, as a source writes one (FR-COMP-005 point 4).
 fn :: builtin variant Rows Sym CtorRow => Rows
       builtin variant r t (CtorRow c _) =  add decl r (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenMember c) (rows_section r))
+      builtin variant r t (RecordRow c fs) =
+        fielded = fs fold (q f => builtin field q t f) r
+        add decl fielded (Decl IsCtor [Word c] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenRecord (syms from (rows_next r) (rows_next fielded) [])) (rows_section fielded))
       builtin variant r t (MemberRow m) =  add decl r (Decl IsCtor [Word m] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenParts []) (rows_section r))
+
+-- A field of a built-in record: its word, and the type its row writes.
+fn :: builtin field Rows Sym FieldRow => Rows
+      builtin field r t (FieldRow n ty) =  add decl r (Decl IsField [Word n] (Sym 0) (OwnerSym t) BodySource (no attrs) nowhere (WrittenField ty) (rows_section r))
 
 -- The constructors of an undeclared built-in type, owned by its row (`undeclared ctors`).
 fn :: undeclared ctor Rows TypeRow => Rows
-      undeclared ctor r (TypeRow name _ variants _) =  (type of word r name) ->
+      undeclared ctor r (TypeRow name _ variants _ _) =  (type of word r name) ->
         | Some t => variants fold (q v => builtin variant q t v) r
         | Nothing => rows said r (ice "declare" nowhere "the registry has no row of the type '{name}'")
 

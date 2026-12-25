@@ -25,6 +25,7 @@ import common.builtins
 import front.read.surface
 import front.meaning.symbols
 import front.meaning.declare
+import front.meaning.spelling
 
 fn :: printed rows Rows => String
       printed rows r =  str join (list reverse (printed sections r 0 (printed from r 0 []))) (char from code 10)
@@ -40,7 +41,7 @@ fn :: printed number Rows Int => String
         | Nothing => "#{k} none"
 
 fn :: printed decl Rows Int Decl => String
-      printed decl r k d =  "#{k} " + (str join [printed kind (decl_kind d), " ", slots as text (decl_words d), " in ", printed sym r (decl_module d), printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d), printed written (written lines r k) (decl_written d), " section {decl_section d}", printed place (decl_span d)] "")
+      printed decl r k d =  "#{k} " + (str join [printed kind (decl_kind d), " ", slots as text (decl_words d), " in ", sym spelled (SymNames r AsNumbered) (decl_module d), printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d), printed written (written lines r k) (decl_written d), " section {decl_section d}", printed place (decl_span d)] "")
 
 fn :: printed kind SymKind => String
       printed kind IsFn =  "fn"
@@ -49,15 +50,9 @@ fn :: printed kind SymKind => String
       printed kind IsField =  "field"
       printed kind IsModule =  "module"
 
--- A symbol by the template of its row and its number.
-fn :: printed sym Rows Sym => String
-      printed sym r (Sym n) =  (key map find (rows_decls r) n) ->
-        | Some d => (slots as text (decl_words d)) + "#{n}"
-        | Nothing => "#{n}"
-
 fn :: printed owner Rows Owner => String
       printed owner _ OwnerNone =  ""
-      printed owner r (OwnerSym s) =  " of " + (printed sym r s)
+      printed owner r (OwnerSym s) =  " of " + (sym spelled (SymNames r AsNumbered) s)
       printed owner _ (OwnerNamed _ n) =  " of named " + n
 
 -- A variant: its processor, and the elements a step takes when more than one.
@@ -95,6 +90,7 @@ fn :: printed written [SItem] Written => String
       printed written _ (WrittenRecord fs) =  " fields {list len fs}"
       printed written _ (WrittenRow b) =  " spelled " + (bi_name b)
       printed written _ (WrittenMember name) =  " spelled " + name
+      printed written _ (WrittenField _) =  " of the registry"
       printed written _ WrittenModule =  ""
       printed written _ (WrittenAlias ws) =  " alias of " + (str join ws ".")
 
@@ -111,7 +107,7 @@ fn :: printed sections Rows Int [String] => [String]
         | Nothing => acc
 
 fn :: printed section Rows Int Section => String
-      printed section r k (Section (File f) m lined brought offered _ _) =  "section {k} @{f} in " + (printed sym r m) + (printed flag lined " lined") + (str join ((list reverse brought) map (b => printed brought b)) "") + (str join ((list reverse offered) map (x => printed offered x)) "")
+      printed section r k (Section (File f) m lined brought offered _ _) =  "section {k} @{f} in " + (sym spelled (SymNames r AsNumbered) m) + (printed flag lined " lined") + (str join ((list reverse brought) map (b => printed brought b)) "") + (str join ((list reverse offered) map (x => printed offered x)) "")
 
 fn :: printed brought Brought => String
       printed brought (Brought (Span _ from _) words Nothing) =  " import " + (str join words ".") + " @{from}"

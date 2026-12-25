@@ -158,8 +158,8 @@ The `ridgunc` compiler itself, the `stable` build manager, and Unix systems util
 | Primitive | Signature | What It Does |
 |---|---|---|
 | `cli args` | `=> [String]` | Command-line arguments (`argv`). |
-| `read file` / `write file` | `String => String` / `String String => ()` | Full file reading and writing on disk. |
-| `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => ()` | Exact byte-by-byte binary reading and writing (`0..255`). |
+| `read file` / `write file` | `String => String` / `String String => Result () FileErr` | Full file reading and writing on disk. |
+| `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => Result () FileErr` | Exact byte-by-byte binary reading and writing (`0..255`). |
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Directory listing and POSIX metadata inspection (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Operating system process execution. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Query or change the current working directory. |

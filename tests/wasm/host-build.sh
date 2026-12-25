@@ -26,5 +26,5 @@ sed -i -e 's/wasm_rt_memcpy(params, tail_call_stack/wasm_rt_memcpy(\&params, tai
   -e 's/void \*instance_ptr_storage;/void *instance_ptr_storage = instance;/' "$tmp/prog.c"
 cc -O1 -w -DWASM_RT_USE_MMAP=0 -DWASM_RT_STACK_DEPTH_COUNT=1 \
   -DWASM_RT_MAX_CALL_STACK_DEPTH=4000000 -I"$tmp" -I"$rt" \
-  "$here/wasi-host.c" "$tmp/prog.c" "$rt/wasm-rt-impl.c" \
+  -Wl,--wrap=wasm_rt_grow_memory "$here/wasi-host.c" "$tmp/prog.c" "$rt/wasm-rt-impl.c" \
   "$rt/wasm-rt-mem-impl.c" "$rt/wasm-rt-exceptions-impl.c" -lm -lpthread -o "$2"

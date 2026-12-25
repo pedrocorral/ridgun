@@ -1,0 +1,14 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: the brackets are asked of the type that has a shape, not of the word: a program that declares a `Tensor` of its own writes `Tensor(Int)`, its argument in parentheses
+-- source: FR-COMP-020 point 1; FR-COMP-008; ADR-0033 rule 2 (the built-ins are the last tier)
+-- expect-output:
+--   7
+
+type Tensor T = Tensor T
+
+fn :: held Tensor(Int) => Int
+      held (Tensor n) =  n
+
+fn :: main => ()
+      main =  echo (held (Tensor 7))

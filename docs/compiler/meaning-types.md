@@ -19,18 +19,5 @@ The types of the language as the compiler holds them (03 §3): `Type`, `Dim`, `S
 | `dim at` | 103 | The size of the axis at a place; one the run knows where the type writes no axis there. | 1.1.68.174 |
 | `shape mapped` | 108 | — |  |
 | `Sig` | 118 | A signature: the types of the parameters, the type of a last parameter that takes all that follows (`T...`), the result (several results are one tuple), the number of its variables, and the types a variable may be when the registry writes that its place is one of several types (a variable with no set may be any type). |  |
-| `Namer` | 123 | How the names in a type are written: a symbol by its row; a variable of a signature by the letter written for it in a diagnostic, by its number in a dump (`numbered var`); an unknown as `_` in a diagnostic, by its place in a dump (`meta text`). |  |
-| `numbered` | 125 | — |  |
-| `numbered var` | 128 | — |  |
-| `type as text` | 136 | A type as text, each symbol by the name the given function gives it; an argument with arguments in parentheses; `v0` a variable, `?3.1` and `?l2` the unknowns, `!` the error. | The text of the dumps and of the diagnostics of stage 5. |
-| `applied text` | 148 | A type of arguments, by the word of its symbol. |  |
-| `arg text` | 155 | A type standing as an argument: in parentheses when it has arguments of its own. | Names every constructor (03 §9). |
-| `arg texts` | 168 | The arguments as texts, in order. |  |
-| `as texts` | 172 | The types as texts, in order. |  |
-| `dim texts` | 176 | The dimensions of a tensor, each after ` * `. |  |
-| `meta text` | 183 | An unknown: `?n.k`, or `?lk` for the type of a local. |  |
-| `sig text` | 191 | A signature: the parameters side by side, a last one that takes the rest with `...`, then `=>` and the result. |  |
-| `set text` | 195 | The set of a variable: `(v0: Int U8)`. |  |
-| `rest texts` | 198 | The parameter that takes the rest, as one text, or none. |  |
 
 Tests: src/test/ridgun/test core.ridgun (types checks), tests/runtime/run-core.sh.

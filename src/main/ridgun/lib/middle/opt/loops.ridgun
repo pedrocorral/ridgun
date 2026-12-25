@@ -41,22 +41,7 @@ fn :: joined loops MFn => MFn
       joined loops f =  f with mfn_body = runs joined f
 
 fn :: runs joined MFn => MBody
-      runs joined f =  first of pair (joined walk (blocks made (mfn_body f)) (Walked (free site f) places none) (sizes carried MapEmpty MapEmpty (mfn_body f)))
-
--- The tensors a body makes anew, each a block of its own that no other tensor of the body can be: a
--- tensor made, and what a loop gives (a new tensor, or a block renewed, which the tensor it renews
--- no longer names), at its place or at a part of its tuple of outputs. One given the axes a type
--- writes may be the one given, or have its data (`MadeShaped`).
-fn :: blocks made MBody => Places
-      blocks made b =  places added places none (m sites b (x => block made here x))
-
-fn :: block made here MBody => [MPlace]
-      block made here b =  b ->
-        | Let _ _ (TensorMade _ (MadeShaped _) _) _ => []
-        | Let q _ (TensorMade _ _ _) _ => [q]
-        | Let q _ (Loop _) _ => [q]
-        | Let q _ (PartOf (InLoop _) _ _ (Var (MadeOf LoopsOf _))) _ => [q]
-        | otherwise => []
+      runs joined f =  first of pair (joined walk (block origins f) (Walked (free site f) places none) (sizes carried MapEmpty MapEmpty (mfn_body f)))
 
 -- The sizes of a tensor are a fact of it that no write changes, so what the body learns of them
 -- holds in the rest of it: after a loop, every tensor the loop made, read or wrote, at the element or
@@ -69,7 +54,7 @@ fn :: block made here MBody => [MPlace]
 -- of atoms). What is learned first stays: an atom bound earlier holds in all the rest. A value of n
 -- lanes has the space [n], and so has the tensor made of it (ASSUMPTIONS A186).
 fn :: sizes carried (KeyMap Int [(MPlace, [Maybe MAtom])]) (KeyMap Int [(MPlace, MAtom)]) MBody => MBody
-      sizes carried spaces known b =  sizes told spaces known (site mapped b (a => size given known a))
+      sizes carried spaces known b =  sizes told spaces known (site mapped b (AtomsFor known))
 
 -- Statement b, the sizes known already put in it, and what it tells the rest. `known`: the atom each
 -- `Shape` that is gone gave, which every statement after it reads in its place.
@@ -185,13 +170,6 @@ fn :: made of space MLoop => Bool
         | ((LoopOut (MOut Fresh at Nothing) _ _):[]) => at element of (list len (loop_space lp)) at
         | otherwise => False
 
-fn :: size given (KeyMap Int [(MPlace, MAtom)]) MAtom => MAtom
-      size given known a =  a ->
-        | Var q => (found at place known q) ->
-          | Some z => z
-          | Nothing => a
-        | otherwise => a
-
 -- What the walk holds of the code it has passed, which it goes through from its end: the next site no place
 -- or label is under (a run that asks its tensors apart takes three, for the places and labels of its two arms
 -- and its tests), and the places that code reads. A place is bound once, so what is read of it in the code
@@ -202,30 +180,29 @@ fn :: walked reads Walked [MAtom] => Walked
       walked reads w xs =  w with wlk_read = places added (wlk_read w) (atom places xs)
 
 -- The body with its runs joined, and what is known of it passed.
-fn :: joined walk Places Walked MBody => MBody Walked
-      joined walk newly w b =  b ->
-        | Let q t (Loop lp) rest => run joined newly w (run gathered newly (run grown newly (run started lp) (q, t, lp)) rest)
-        | Let q t r rest => (joined walk newly w rest) ->
+fn :: joined walk (KeyMap Int [(MPlace, BlockFrom)]) Walked MBody => MBody Walked
+      joined walk origins w b =  b ->
+        | Let q t (Loop lp) rest => run joined origins w (run gathered origins (run grown origins (run started lp) (q, t, lp)) rest)
+        | Let q t r rest => (joined walk origins w rest) ->
           | (after, y) => (Let q t r after, walked reads y (rhs atoms r))
-        | Join l ps code rest => (joined walk newly w code) ->
-          | (c, y) => (joined walk newly y rest) ->
+        | Join l ps code rest => (joined walk origins w code) ->
+          | (c, y) => (joined walk origins y rest) ->
             | (after, x) => (Join l ps c after, x)
-        | Switch a cases other => (cases fold (acc c => case joined newly acc c) ([], walked reads w [a])) ->
+        | Switch a cases other => (cases fold (acc c => case joined origins acc c) ([], walked reads w [a])) ->
           | (cs, y) => (other) ->
-            | Some d => (joined walk newly y d) ->
+            | Some d => (joined walk origins y d) ->
               | (dd, x) => (Switch a (list reverse cs) (Some dd), x)
             | Nothing => (Switch a (list reverse cs) Nothing, y)
         | otherwise => (b, walked reads w (site atoms b))
 
-fn :: case joined Places ([MCase], Walked) MCase => [MCase] Walked
-      case joined newly (done, w) c =  (joined walk newly w (mcase_body c)) ->
+fn :: case joined (KeyMap Int [(MPlace, BlockFrom)]) ([MCase], Walked) MCase => [MCase] Walked
+      case joined origins (done, w) c =  (joined walk origins w (mcase_body c)) ->
         | (bb, y) => ([MCase (mcase_test c) bb] :: done, y)
 
 -- A run of loops as it grows: its loops, the last first, and the first of them, whose space and order it has.
 -- What the next loop is asked is held as sets, each a union over the loops so far: the tensors the run writes
 -- at the element, those it writes elsewhere or folds, those it touches elsewhere than at the element or takes
--- whole, and those it names at all; and of the tensors that may be one block with another (those the body did
--- not make), those written where they lie and those read, each once (`Touch`). Then the values the run makes
+-- whole, and those it names at all; and of the tensors that may be one block with another (`may be one`), those written where they lie and those read, each once (`Touch`). Then the values the run makes
 -- and every place its loops name; the shapes asked before it; the statements left until after it, the last
 -- first, with the places they make, those they read and those they count; and the pairs of tensors it asks
 -- apart. A loop that joins costs what it names itself, however long the run is.
@@ -235,11 +212,11 @@ fn :: run started MLoop => RunSoFar
       run started lp =  RunSoFar [] lp places none places none places none places none none placed none placed places none places none [] [] places none places none places none none placed
 
 -- The run with one loop more, bound at its place.
-fn :: run grown Places RunSoFar (MPlace, MType, MLoop) => RunSoFar
-      run grown newly r (q, t, lp) =
+fn :: run grown (KeyMap Int [(MPlace, BlockFrom)]) RunSoFar (MPlace, MType, MLoop) => RunSoFar
+      run grown origins r (q, t, lp) =
         n = space axes (loop_space lp)
         elsewhere = (written away n lp) :: (fresh away (q, t, lp)) :: (totals at (q, t, lp))
-        r with rnl_loops = [(q, t, lp)] :: (rnl_loops r), rnl_here = places added (rnl_here r) (written here (q, t, lp)), rnl_away = places added (rnl_away r) elsewhere, rnl_beside = places added (rnl_beside r) (names beside n lp), rnl_named = places added (rnl_named r) (names touched lp), rnl_writes = touches told n newly (rnl_writes r) (in place writes lp), rnl_reads = touches told n newly (rnl_reads r) (tensor reads lp), rnl_made = places add (rnl_made r) q, rnl_places = places added (rnl_places r) (atom places (loop atoms lp))
+        r with rnl_loops = [(q, t, lp)] :: (rnl_loops r), rnl_here = places added (rnl_here r) (written here (q, t, lp)), rnl_away = places added (rnl_away r) elsewhere, rnl_beside = places added (rnl_beside r) (names beside n lp), rnl_named = places added (rnl_named r) (names touched lp), rnl_writes = touches told n origins (rnl_writes r) (in place writes lp), rnl_reads = touches told n origins (rnl_reads r) (tensor reads lp), rnl_made = places add (rnl_made r) q, rnl_places = places added (rnl_places r) (atom places (loop atoms lp))
 
 -- The run with a statement left until after it.
 fn :: line left RunSoFar (MPlace, MType, MRhs) => RunSoFar
@@ -259,10 +236,10 @@ fn :: atom place MAtom => [MPlace]
 -- run (a shape does not change while loops run, and a check that stops the run stops it before the
 -- loops instead of after them); a statement that cannot act, or a count, is left until after the run
 -- when the loop past it joins (`left past`). What does not lead to a loop that joins stays after the run.
-fn :: run gathered Places RunSoFar MBody => RunSoFar MBody
-      run gathered newly r b =  (lines passed r b) ->
-        | (passed, Let q t (Loop lp) rest) and left past passed lp => (joins run newly passed lp) ->
-          | Some ps => run gathered newly (run grown newly (passed with rnl_pairs = ps fold (acc gt => pair to ask acc gt) (rnl_pairs passed)) (q, t, lp)) rest
+fn :: run gathered (KeyMap Int [(MPlace, BlockFrom)]) RunSoFar MBody => RunSoFar MBody
+      run gathered origins r b =  (lines passed r b) ->
+        | (passed, Let q t (Loop lp) rest) and left past passed lp => (joins run origins passed lp) ->
+          | Some ps => run gathered origins (run grown origins (passed with rnl_pairs = ps fold (acc gt => pair to ask acc gt) (rnl_pairs passed)) (q, t, lp)) rest
           | Nothing => (r, b)
         | otherwise => (r, b)
 
@@ -311,8 +288,8 @@ fn :: out in place LoopOut => [MPlace]
 fn :: first of run (MPlace, MType, MLoop) => MPlace
       first of run (q, _, _) =  q
 
-fn :: run joined Places Walked (RunSoFar, MBody) => MBody Walked
-      run joined newly w (r, rest) =  (joined walk newly w rest) ->
+fn :: run joined (KeyMap Int [(MPlace, BlockFrom)]) Walked (RunSoFar, MBody) => MBody Walked
+      run joined origins w (r, rest) =  (joined walk origins w rest) ->
         | (code, passed) =>
           run = list reverse (rnl_loops r)
           asks = list reverse (rnl_asks r)
@@ -358,12 +335,7 @@ fn :: apart chosen Int [(MPlace, MType, MLoop)] [(MPlace, MPlace)] Places MBody 
 
 -- One loop of a run with its place, and every place of the run it reads, under site s.
 fn :: run renamed Int Places (MPlace, MType, MLoop) => MPlace MType MLoop
-      run renamed s names (q, t, lp) =  (Inlined s q, t, loop mapped lp (a => atom of run s names a))
-
-fn :: atom of run Int Places MAtom => MAtom
-      atom of run s names a =  a ->
-        | Var x and places has names x => Var (Inlined s x)
-        | otherwise => a
+      run renamed s names (q, t, lp) =  (Inlined s q, t, loop mapped lp (TheseUnder s names))
 
 fn :: joined param (MPlace, MType, MLoop) => MPlace MType
       joined param (q, t, _) =  (q, t)
@@ -388,11 +360,11 @@ fn :: shape let (MPlace, MType, MRhs) MBody => MBody
 -- tensor of one the run writes so (it would read the element before the run's write lands, which
 -- one loop after the other reads after), and the run reads no such tensor of one the loop writes so,
 -- but at the element (where every step runs before any write).
-fn :: joins run Places RunSoFar MLoop => Maybe [(MPlace, MPlace)]
-      joins run newly r lp =
+fn :: joins run (KeyMap Int [(MPlace, BlockFrom)]) RunSoFar MLoop => Maybe [(MPlace, MPlace)]
+      joins run origins r lp =
         n = space axes (loop_space lp)
         mine = (loop_outs lp) fold (acc o => acc :: (into here n o)) []
-        | (loop_space (rnl_lead r)) == (loop_space lp) and none among (rnl_here r) (names beside n lp) and none among (rnl_away r) (names touched lp) and none among (rnl_beside r) mine and none among (rnl_named r) (written away n lp) => Some (pairs unsure r (touches told n newly none placed (in place writes lp)) (touches told n newly none placed (tensor reads lp)))
+        | (loop_space (rnl_lead r)) == (loop_space lp) and none among (rnl_here r) (names beside n lp) and none among (rnl_away r) (names touched lp) and none among (rnl_beside r) mine and none among (rnl_named r) (written away n lp) => Some (pairs unsure origins r (touches told n origins none placed (in place writes lp)) (touches told n origins none placed (tensor reads lp)))
         | otherwise => Nothing
 
 fn :: none among Places [MPlace] => Bool
@@ -400,10 +372,10 @@ fn :: none among Places [MPlace] => Bool
 
 -- The tensors that may be one block, a write of the run with a read of the loop and a read of the run with a
 -- write of the loop; two places at the element are right though they are one, for every step runs before any write.
-fn :: pairs unsure RunSoFar (MetItems Touch) (MetItems Touch) => [(MPlace, MPlace)]
-      pairs unsure r writes reads =
-        read = flat ((placed items (rnl_writes r)) map (w => ((placed items reads) filter (x => may be one w x)) map (x => (tch_tensor w, tch_tensor x))))
-        written = flat ((placed items writes) map (w => ((placed items (rnl_reads r)) filter (x => may be one w x and not ((tch_here w) and (tch_here x)))) map (x => (tch_tensor w, tch_tensor x))))
+fn :: pairs unsure (KeyMap Int [(MPlace, BlockFrom)]) RunSoFar (MetItems Touch) (MetItems Touch) => [(MPlace, MPlace)]
+      pairs unsure origins r writes reads =
+        read = flat ((placed items (rnl_writes r)) map (w => ((placed items reads) filter (x => may be one origins w x)) map (x => (tch_tensor w, tch_tensor x))))
+        written = flat ((placed items writes) map (w => ((placed items (rnl_reads r)) filter (x => may be one origins w x and not ((tch_here w) and (tch_here x)))) map (x => (tch_tensor w, tch_tensor x))))
         read :: written
 
 -- The tensors a loop names elsewhere than at the element it is at, or takes whole as a number: an operand of
@@ -465,20 +437,21 @@ fn :: step tensor read LoopStep => [(MPlace, MElem, LoopPlace)]
 -- element the loop is at. However often the loops of a run read one tensor, it is asked about once.
 type Touch = tch_tensor: MPlace, tch_elem: MElem, tch_here: Bool
 
--- The tensors met with those of some writes or reads, but for the blocks the body made anew (`blocks made`),
--- which are apart from every other.
-fn :: touches told Int Places (MetItems Touch) [(MPlace, MElem, LoopPlace)] => MetItems Touch
-      touches told n newly met xs =  (xs filter (x => not (places has newly (tensor touched x)))) fold (acc x => placed put acc (mplace key (tensor touched x)) (touch of n x)) met
+-- The tensors met with those of some writes or reads, but for the blocks made here that no statement gives on,
+-- which are apart from every other (`KeptHere`).
+fn :: touches told Int (KeyMap Int [(MPlace, BlockFrom)]) (MetItems Touch) [(MPlace, MElem, LoopPlace)] => MetItems Touch
+      touches told n origins met xs =  (xs filter (x => (found at place origins (tensor touched x)) != (Some KeptHere))) fold (acc x => placed put acc (mplace key (tensor touched x)) (touch of n x)) met
 
 fn :: touch of Int (MPlace, MElem, LoopPlace) => Touch
       touch of n (g, el, at) =  Touch g el (at element of n at)
 
 -- Whether a tensor written where it lies and a tensor read may be one block and are not known to be: they
--- are not one tensor (the rules of one place hold for it), and their elements are of one kind. Two
+-- are not one tensor (the rules of one place hold for it), their elements are of one kind, and where they came from
+-- does not tell them apart (`known apart`). Two
 -- parameters, or a parameter and a part of a value, may be one block (a tensor given twice, FR-COMP-031
 -- point 16).
-fn :: may be one Touch Touch => Bool
-      may be one w x =  (tch_tensor w) != (tch_tensor x) and (tch_elem w) == (tch_elem x)
+fn :: may be one (KeyMap Int [(MPlace, BlockFrom)]) Touch Touch => Bool
+      may be one origins w x =  (tch_tensor w) != (tch_tensor x) and (tch_elem w) == (tch_elem x) and not (known apart origins (tch_tensor w) (tch_tensor x))
 
 -- The place of a loop that folds: its value, or the tuple of its values, is there only when it ends.
 fn :: totals at (MPlace, MType, MLoop) => [MPlace]
@@ -988,32 +961,7 @@ fn :: out along Int LoopOut => [Int]
         | MOut (Into _ _) place _ => place along n place
         | MOut Number _ _ => []
 
--- ── A counted round on one place of tensors (16 R16) ──
--- A copy made for the forms of its regions whose body is such a round becomes the `Loop` of the
--- round, then the value its last round gives. The round: the regions made at the start of its body;
--- its stop, the counter at least the count of the places of one of them, whose axes gone along are
--- the space; every other round reads elements of regions at the counter and steps on them (`scalar
--- part`), writes values at the counter into regions, and calls itself with the counter plus one and
--- every other parameter as it was. Each region read or written has as many axes gone along as the
--- space; the loop reads at the place of the region (`WholeOf`, `PartFrom` its first place, `FixedAt`) and
--- writes there (`Into`, made apart from the tensors read at other places). Before the loop the tests
--- ask what the build does not know (R14): the counter starts at 0, and each count of a region that is
--- not the atom of the space is equal to it; when one does not hold, the round goes on as it was, under
--- a name of its own (`UnmetOf`, `unmet kept`). A round that calls, makes a value, reads at another place,
--- gives a tensor at a place, or folds stays a round.
-fn :: round as loop MProgram MFn => Maybe MFn
-      round as loop p f =  (forms made from (mfn_name f)) ->
-        | Some g => (fn named p g, round shape f) ->
-          | (Some gf, Some sh) => (round made f gf sh) ->
-            | Some body => Some (f with mfn_body = body)
-            | Nothing => Nothing
-          | otherwise => Nothing
-        | Nothing => Nothing
-
--- The program with the round that f, a loop made of a copy for forms, goes on in when its tests do not hold: the function
--- the copy was made from, under a name of its own, its calls of itself calls of that name. Made once for all its copies.
-fn :: unmet kept MProgram MFn => MProgram
-      unmet kept p f =  (maybe list (forms made from (mfn_name f))) fold (q g => unmet put q g) p
+-- ── A counted round on one place of tensors (16 R16; its shape and its loop: ranges) ──
 
 -- The program with function g as it was under that name, when it has none yet.
 fn :: unmet put MProgram MName => MProgram
@@ -1021,75 +969,30 @@ fn :: unmet put MProgram MName => MProgram
         | (Nothing, Some gf) => with fn p (round named (UnmetOf g) gf)
         | otherwise => p
 
--- The start of a round: the statements before its stop (regions made, counts of places, function
--- values), the regions made, the counter, the region whose places stop it, the place of the test,
--- the place of that count, the value the last round gives, the other rounds.
-type RoundShape = sh_lets: [(MPlace, MType, MRhs)], sh_regions: KeyMap Int [(MPlace, RegionSeen)], sh_counter: MPlace, sh_space: RegionSeen, sh_test: MPlace, sh_places: MPlace, sh_last: MAtom, sh_more: MBody
-
-fn :: round shape MFn => Maybe RoundShape
-      round shape f =  shape walked f (mfn_body f) [] MapEmpty MapEmpty
-
-fn :: shape walked MFn MBody [(MPlace, MType, MRhs)] (KeyMap Int [(MPlace, RegionSeen)]) (KeyMap Int [(MPlace, MPlace)]) => Maybe RoundShape
-      shape walked f b lets regions counts =  b ->
-        | Let q t (RegionMade el ws True tt xs) rest => shape walked f rest ([(q, t, RegionMade el ws True tt xs)] :: lets) (put at place regions q (RegionSeen el ws tt xs)) counts
-        | Let q t (Prim (RowOp k ts) ((Var r):[])) rest and (row region k) == (Some RegionPlaces) => shape walked f rest ([(q, t, Prim (RowOp k ts) [Var r])] :: lets) regions (put at place counts q r)
-        | Let q t (Closure m xs) rest => shape walked f rest ([(q, t, Closure m xs)] :: lets) regions counts
-        | Let c _ (Prim (RowOp k _) ((Var n):(Var m):[])) (Switch (Var d) cases dflt) and c == d and (row scalar k) == (Some (SOrder OrderGe)) and counter param f n => (found at place counts m, ends of round cases dflt) ->
-          | (Some r, Some (a, more)) => (found at place regions r) ->
-            | Some rs => Some (RoundShape (list reverse lets) regions n rs c m a more)
-            | Nothing => Nothing
-          | otherwise => Nothing
-        | otherwise => Nothing
-
--- The two ends of the test of a round: the value of the last round, and the other rounds.
-fn :: ends of round [MCase] (Maybe MBody) => Maybe (MAtom, MBody)
-      ends of round ((MCase (OnBool True) (Ret a)):[]) (Some more) =  Some (a, more)
-      ends of round ((MCase (OnBool False) more):[]) (Some (Ret a)) =  Some (a, more)
-      ends of round _ _ =  Nothing
-
 -- Whether n is a parameter of f that holds an `Int`.
 fn :: counter param MFn MPlace => Bool
       counter param f n =  list any (mfn_params f) (pt => (first of pair pt) == n and (second of pair pt) == WordInt)
 
--- The body of a round made a loop, when the other rounds are scalar steps on the elements read at the
--- counter, end with the round called again, and write at least once.
-fn :: round made MFn MFn RoundShape => Maybe MBody
-      round made f gf sh =
-        view = RoundView (sh_regions sh) (sh_counter sh) (mfn_name f) (((mfn_params f) map (pt => first of pair pt)) filter (q => q != (sh_counter sh)))
-        (scalar part (Scalars [] (words given f (sh_counter sh)) view [] [] [] []) (sh_more sh)) ->
-          | Some (sc, EndsSelf xs, _) => (sc_next sc, list len (sc_writes sc)) ->
-            | ((nx:[]), w) and w > 0 and round again f (sh_counter sh) nx xs => (loop of round sh sc) ->
-              | Some (lp, pairs) => Some (loop body sh (sc_made sc) gf (free site f) lp pairs)
-              | Nothing => Nothing
-            | otherwise => Nothing
-          | otherwise => Nothing
-
--- The words f takes, by place, but its counter: each round has them as the first (`round again`), so a step of the loop reads
+-- The words f takes, by place, but its counter: each round has them as the first (ranges, `moves by one`), so a step of the loop reads
 -- them as they are. The value a function given to a map takes from around it is one of these.
 fn :: words given MFn MPlace => KeyMap Int [(MPlace, (LoopArg, MType))]
       words given f k =  ((mfn_params f) filter (qt => (first of pair qt) != k and word held (second of pair qt))) fold (m qt => put at place m (first of pair qt) (ArgAtom (Var (first of pair qt)), second of pair qt)) MapEmpty
 
--- The atoms of a call of the round itself: the counter plus one for the counter, every other
--- parameter as it is.
-fn :: round again MFn MPlace MPlace [MAtom] => Bool
-      round again f k nx xs =  list len xs == list len (mfn_params f) and list every (zipped (mfn_params f) xs) (px => param again k nx px)
+-- What the run must find before a round goes as a loop: two numbers in an order, or that two tensors are not one block.
+type RunAsk = AskOrder OrderKind MAtom MAtom | AskApart MAtom MAtom
 
-fn :: param again MPlace MPlace ((MPlace, MType), MAtom) => Bool
-      param again k nx ((q, _), x) =
-        | q == k => x == (Var nx)
-        | otherwise => x == (Var q)
-
--- The loop of a round, and each pair of counts the run must find equal: the space is the counts of
--- the axes gone along of the region that stops it; each region read or written has as many.
-fn :: loop of round RoundShape Scalars => Maybe (MLoop, [(MAtom, MAtom)])
-      loop of round sh sc =
-        space = gone counts (rs_ways (sh_space sh)) (rs_parts (sh_space sh))
-        n = list len space
+-- The loop of a round, and what the run must find for it, the counts equal and the tensors apart: the space is `along`, the counts of
+-- the axes the round goes along, and after them the space of its step, when that is a loop; each region read or
+-- written goes along as many, and a row is written of the sizes the step makes it with.
+fn :: loop of round [MAtom] Scalars => Maybe (MLoop, [RunAsk])
+      loop of round along sc =
+        space = along :: (sc_inner sc)
+        n = list len along
         regions = rv_regions (sc_view sc)
         used = (sc_used sc) fold (acc r => region used regions acc r) (Some [])
-        outs = (sc_writes sc) fold (acc w => out of round regions n (sc_steps sc) acc w) (Some [])
+        outs = all given ((sc_writes sc) map (w => out of round regions w))
         (used, outs) ->
-          | (Some rs, Some os) and n > 0 and list every rs (u => list len (gone counts (rs_ways u) (rs_parts u)) == n) => Some (MLoop space (int range 0 n []) (sc_steps sc) os, rs fold (acc u => acc :: (counts asked space u)) [])
+          | (Some rs, Some os) and n > 0 and list every rs (u => list len (gone counts (rs_ways u) (rs_parts u)) == n) => Some (MLoop space (int range 0 (list len space) []) (sc_steps sc) os, (((rs fold (acc u => acc :: (counts asked along u)) []) :: ((sc_writes sc) fold (acc w => acc :: (rows asked regions space w)) [])) map (ab => AskOrder OrderEq (first of pair ab) (second of pair ab))) :: (flat (os map (o => apart asked (list len space) (sc_steps sc) o))))
           | otherwise => Nothing
 
 fn :: region used (KeyMap Int [(MPlace, RegionSeen)]) (Maybe [RegionSeen]) MPlace => Maybe [RegionSeen]
@@ -1101,39 +1004,36 @@ fn :: region used (KeyMap Int [(MPlace, RegionSeen)]) (Maybe [RegionSeen]) MPlac
 fn :: counts asked [MAtom] RegionSeen => [(MAtom, MAtom)]
       counts asked space u =  (zipped space (gone counts (rs_ways u) (rs_parts u))) filter (ab => not ((first of pair ab) == (second of pair ab)))
 
--- A write of a round: into the tensor of its region at the place of the region, made apart from the
--- tensors the loop reads at other places.
-fn :: out of round (KeyMap Int [(MPlace, RegionSeen)]) Int [LoopStep] (Maybe [LoopOut]) (MPlace, LoopArg) => Maybe [LoopOut]
-      out of round regions n steps acc (r, x) =  (acc, found at place regions r) ->
-        | (Some got, Some rs) => (region place rs) ->
-          | Some at => Some (got :: [LoopOut (MOut (Into (rs_tensor rs) (place guards n steps (AtAxes at))) (AtAxes at) Nothing) (rs_kind rs) x])
+-- The sizes a row is written with that are not one atom with those its region gives there.
+fn :: rows asked (KeyMap Int [(MPlace, RegionSeen)]) [MAtom] RoundWrite => [(MAtom, MAtom)]
+      rows asked regions space w =
+        there = (maybe list (found at place regions (wt_region w))) fold (acc rs => acc :: (given counts (rs_ways rs) (rs_parts rs))) []
+        (zipped (wt_axes w) there) fold (acc pc => acc :: (counts apart space (first of pair pc) (second of pair pc))) []
+
+-- The size of the space at the index an axis is written whole along and the count c of that axis, when they are not one atom.
+fn :: counts apart [MAtom] PlaceAxis MAtom => [(MAtom, MAtom)]
+      counts apart space p c =  p ->
+        | WholeOf k => ((maybe list (list at space k)) filter (a => a != c)) map (a => (a, c))
+        | PartFrom _ _ => []
+        | FixedAt _ => []
+
+-- A write of a round: into the tensor of its region at the place of the region. Which tensors it is made apart from is asked before the loop (`apart asked`).
+fn :: out of round (KeyMap Int [(MPlace, RegionSeen)]) RoundWrite => Maybe LoopOut
+      out of round regions w =  (found at place regions (wt_region w)) ->
+        | Some rs => (region place rs (wt_axes w)) ->
+          | Some at => Some (LoopOut (MOut (Into (rs_tensor rs) []) (AtAxes at) Nothing) (rs_kind rs) (wt_arg w))
           | Nothing => Nothing
-        | otherwise => Nothing
+        | Nothing => Nothing
 
--- The body of a round made a loop: the statements before its stop but the count of its places, and
--- the regions the rounds made of what every round has, then each test the build does not know (the
--- counter at 0, each pair of counts equal), the loop and the value of the last round when they hold,
--- else the call of the round as it was, by its name of its own: sent to the function the copy was made from, the call gives
--- the same regions in view, so it would go back to the copy, and the loop would call itself for ever.
-fn :: loop body RoundShape [(MPlace, MType, MRhs)] MFn Int MLoop [(MAtom, MAtom)] => MBody
-      loop body sh made gf z lp pairs =
-        back = TailCall (Declared (UnmetOf (mfn_name gf))) ((mfn_params gf) map (pt => Var (first of pair pt)))
-        run = Let (sh_places sh) WordUnit (Loop lp) (Ret (sh_last sh))
-        asks = [(Var (sh_counter sh), Num 0)] :: pairs
-        tested = (list reverse (zipped (int range 0 (list len asks) []) asks)) fold (inner ja => test asked (Inlined (z + (first of pair ja)) (sh_test sh)) back (second of pair ja) inner) run
-        kept = ((sh_lets sh) filter (l => not (let placed at (sh_places sh) l))) :: made
-        (list reverse kept) fold (inner l => let put back l inner) tested
-
--- One test of a round made a loop, at a place of its own: when a equals b the code inside runs,
--- else the round as it was.
-fn :: test asked MPlace MBody (MAtom, MAtom) MBody => MBody
-      test asked c back (a, b) inner =  Let c WordBool (carried row (SOrder OrderEq) [a, b]) (Switch (Var c) [MCase (OnBool True) inner] (Some back))
-
-fn :: let placed at MPlace (MPlace, MType, MRhs) => Bool
-      let placed at q (x, _, _) =  x == q
-
-fn :: let put back (MPlace, MType, MRhs) MBody => MBody
-      let put back (q, t, r) b =  Let q t r b
+-- That the tensor an output writes is no block of one the loop reads at another place. A round reads there what the rounds before it wrote, and a loop what was there
+-- before it: so where the two are one the round stays a round. One tensor under two names is found by the run, and under one name is known here: the question is then of one
+-- atom twice, which is false.
+fn :: apart asked Int [LoopStep] LoopOut => [RunAsk]
+      apart asked n steps (LoopOut (MOut to place _) _ _) =  to ->
+        | Into t _ => (place guards n steps place) map (g => AskApart t g)
+        | Renew _ _ => []
+        | Fresh => []
+        | Number => []
 
 -- A copy made for forms whose round is still a round when the copies are all made: its body becomes
 -- the regions made again and the call of the function it was made from, so no region is made each
@@ -1221,22 +1121,23 @@ fn :: made to fill MRhs => Bool
 fn :: news unread (KeyMap Int [(MPlace, (MType, MRhs))]) MRhs => KeyMap Int [(MPlace, (MType, MRhs))]
       news unread news r =  (atom places (rhs atoms r)) fold (acc g => gone at place acc g) news
 
--- The new tensor the one output of a loop is the whole of, with its type.
+-- The new tensor the one output of a loop is the whole of, with its type. A tensor a loop makes has the axes of one it reads (`shape source`), so a loop that reads
+-- none of the sizes of its space, as one along a part of a table, writes the one made before it.
 fn :: filled whole LoopsView (KeyMap Int [(MPlace, (MType, MRhs))]) MLoop => Maybe (MPlace, MType)
       filled whole v news lp =  (loop_outs lp) ->
-        | ((LoopOut (MOut (Into (Var g) _) _ _) _ _):[]) => (found at place news g) ->
+        | ((LoopOut (MOut (Into (Var g) _) _ _) _ _):[]) and (shape source lp) != Nothing => (found at place news g) ->
           | Some (t, TensorMade _ MadeZeros xs) and writes made g xs lp => Some (g, t)
-          | Some (t, TensorMade el (MadeAlong []) ((Var r):[])) and whole filled (lpv_lets v) g el r lp => Some (g, t)
+          | Some (t, TensorMade el (MadeAlong ns) ((Var r):[])) and whole filled (lpv_lets v) g el r ns lp => Some (g, t)
           | otherwise => Nothing
         | otherwise => Nothing
 
 -- Whether the one output of a loop is the whole of tensor t, of kind el, at the axes of its space in
--- their order and made apart from nothing, no step reads t, and its space is the counts of the axes
--- region r goes along: the walk of a map writes the new tensor its caller made for it, and once the
+-- their order, no step reads t, and its space is the counts of the axes
+-- region r goes along and then the sizes ns: the walk of a map writes the new tensor its caller made for it, and once the
 -- walk is opened at its call and made a loop, the two are in one body.
-fn :: whole filled (KeyMap Int [(MPlace, MRhs)]) MPlace MElem MPlace MLoop => Bool
-      whole filled lets t el r lp =  (loop_outs lp, region counts lets r) ->
-        | (((LoopOut (MOut (Into (Var g) others) (AtAxes ws) Nothing) e _):[]), Some cs) => g == t and e == el and (list len others) == 0 and ws == ((int range 0 (list len (loop_space lp)) []) map (k => WholeOf k)) and cs == (loop_space lp) and not (list any (loop_steps lp) (st => step reads st t))
+fn :: whole filled (KeyMap Int [(MPlace, MRhs)]) MPlace MElem MPlace [Int] MLoop => Bool
+      whole filled lets t el r ns lp =  (loop_outs lp, region counts lets r) ->
+        | (((LoopOut (MOut (Into (Var g) others) (AtAxes ws) Nothing) e _):[]), Some cs) => g == t and e == el and not (list contains others (Var t)) and ws == ((int range 0 (list len (loop_space lp)) []) map (k => WholeOf k)) and (cs :: (ns map (z => Num z))) == (loop_space lp) and not (list any (loop_steps lp) (st => step reads st t))
         | otherwise => False
 
 fn :: step reads LoopStep MPlace => Bool
@@ -1251,10 +1152,10 @@ fn :: region counts (KeyMap Int [(MPlace, MRhs)]) MPlace => Maybe [MAtom]
         | otherwise => Nothing
 
 -- Whether the one output of loop lp writes z at every axis of its space from 0, its space the sizes
--- xs, no step reads z, and a step reads a tensor of the sizes of the space.
+-- xs, and no step reads z.
 fn :: writes made MPlace [MAtom] MLoop => Bool
-      writes made z xs lp =  (loop_outs lp, shape source lp) ->
-        | (((LoopOut (MOut (Into (Var w) _) (AtAxes ps) Nothing) _ _):[]), Some _) => w == z and at every axis ps (list len (loop_space lp)) and (loop_space lp) == xs and list every (loop_steps lp) (st => not (list any (step atoms st) (a => a == (Var z))))
+      writes made z xs lp =  (loop_outs lp) ->
+        | ((LoopOut (MOut (Into (Var w) _) (AtAxes ps) Nothing) _ _):[]) => w == z and at every axis ps (list len (loop_space lp)) and (loop_space lp) == xs and list every (loop_steps lp) (st => not (list any (step atoms st) (a => a == (Var z))))
         | otherwise => False
 
 fn :: out made new LoopOut => LoopOut
@@ -1267,24 +1168,32 @@ fn :: whole kind => MElem
       whole kind =  ElemWord 8 True
 
 -- How a part of a round ends: giving the value of the function, going on to a join with values, or
--- calling the round itself with the atoms given.
-type Ending = EndsRet | EndsAt Label | EndsSelf [MAtom]
+-- calling the round itself.
+type Ending = EndsRet | EndsAt Label | EndsSelf
 
 -- What the walk of a round has found: its steps so far, the value of each place bound (a step or an
 -- atom, and its type), the regions it may read and write, the regions read or written, the writes in
--- order (the region and the value), the places that hold the counter plus one, and the regions made
--- in the round of what every round has, which the loop makes once before it.
-type Scalars = sc_steps: [LoopStep], sc_values: KeyMap Int [(MPlace, (LoopArg, MType))], sc_view: RoundView, sc_used: [MPlace], sc_writes: [(MPlace, LoopArg)], sc_next: [MPlace], sc_made: [(MPlace, MType, MRhs)]
+-- order, what is made
+-- in the round of what every round has, which the loop makes once before it; the rows, by place; and the space of the loop
+-- its step is, empty when the step is of scalars.
+type Scalars = sc_steps: [LoopStep], sc_values: KeyMap Int [(MPlace, (LoopArg, MType))], sc_view: RoundView, sc_used: [MPlace], sc_writes: [RoundWrite], sc_made: [(MPlace, MType, MRhs)], sc_rows: KeyMap Int [(MPlace, RoundRow)], sc_inner: [MAtom]
+
+-- A row a round holds, a tensor: the one a region gives at the counter; or the one its step makes, by the value and the kind of each element
+-- and the place of that element, on each axis of the row, in the space of the loop.
+type RoundRow = RowOfRegion MPlace | RowMade LoopArg MElem [PlaceAxis]
+
+-- A write of a round at its counter: the region, the value, and its place on each axis the region gives (none for an element).
+type RoundWrite = wt_region: MPlace, wt_arg: LoopArg, wt_axes: [PlaceAxis]
 
 -- What a round has in view: the regions made in its body from what every round has, by place; its
 -- counter; its name, by which it calls itself; its parameters but the counter, which every round has
--- as the first (`round again`).
-type RoundView = rv_regions: KeyMap Int [(MPlace, RegionSeen)], rv_counter: MPlace, rv_self: MName, rv_same: [MPlace]
+-- as the first (ranges, `moves by one`); and how many axes it goes along.
+type RoundView = rv_regions: KeyMap Int [(MPlace, RegionSeen)], rv_counter: MPlace, rv_self: MName, rv_same: [MPlace], rv_along: Int
 
 -- A region made in view: the kind of its elements, the way of each axis, its tensor and its parts.
 type RegionSeen = rs_kind: MElem, rs_ways: [AxisWay], rs_tensor: MAtom, rs_parts: [MAtom]
 
--- A part of a body: a row of the table of scalar operations on words, a value passed on, a choice
+-- A part of a body: a row of the table of scalar operations on words, a loop on a row, a size, a value passed on, a choice
 -- of a whole number or a truth value, a join of the arms of one, the value given.
 fn :: scalar part Scalars MBody => Maybe (Scalars, Ending, [LoopArg])
       scalar part sc b =  b ->
@@ -1297,6 +1206,12 @@ fn :: scalar part Scalars MBody => Maybe (Scalars, Ending, [LoopArg])
           | Some _ => Nothing
           | Nothing => Nothing
         | Let q t (RegionMade el ws True tt xs) rest and list every ([tt] :: xs) (x => same atom (sc_view sc) x) => scalar part ((sc with sc_view = (sc_view sc) with rv_regions = put at place (rv_regions (sc_view sc)) q (RegionSeen el ws tt xs)) with sc_made = (sc_made sc) :: [(q, t, RegionMade el ws True tt xs)]) rest
+        | Let q t (Shape (AxisSize j) a) rest => (size said sc q t j a) ->
+          | Some sn => scalar part sn rest
+          | Nothing => Nothing
+        | Let q _ (Loop lp) rest => (steps joined sc q lp) ->
+          | Some sn => scalar part sn rest
+          | Nothing => Nothing
         | Let _ _ _ _ => Nothing
         | Ret a => (scalar arg sc a) ->
           | Some (x, _) => Some (sc, EndsRet, [x])
@@ -1311,7 +1226,7 @@ fn :: scalar part Scalars MBody => Maybe (Scalars, Ending, [LoopArg])
           | Some (sr, e, vs) => Some (sr, e, vs)
           | Nothing => Nothing
         | Switch x cases dflt => switch chosen sc x cases dflt
-        | TailCall (Declared m) xs and m == rv_self (sc_view sc) => Some (sc, EndsSelf xs, [])
+        | TailCall (Declared m) _ and m == rv_self (sc_view sc) => Some (sc, EndsSelf, [])
         | TailCall _ _ => Nothing
         | Stop _ => Nothing
 
@@ -1328,21 +1243,25 @@ fn :: same atom RoundView MAtom => Bool
 -- A row of a round on its regions or its counter: the element of a region read at the counter, a
 -- step (its place the one of the region, by its ways; a word, as an element of a whole number kind
 -- is, whatever the type of a variable of the signature held it as); a value written at the counter into a region,
--- an output; the counter plus one, the counter of the next round. A region with an axis given whole
--- gives a tensor at a place, no element: none.
+-- an output; the counter plus one, the counter of the next round. A region with an axis given
+-- gives a row at a place, no element, and is written with one.
 fn :: round row Scalars MPlace Int [MAtom] => Maybe Scalars
       round row sc q k xs =  (row region k, xs) ->
         | (Some RegionRead, ((Var r):(Var c):[])) and c == rv_counter (sc_view sc) => (found at place (rv_regions (sc_view sc)) r) ->
-          | Some rs => (region place rs, rs_kind rs) ->
+          | Some rs => (region place rs [], rs_kind rs) ->
             | (Some at, ElemWord b u) => (step added (sc with sc_used = (sc_used sc) :: [r]) (StepRead (rs_tensor rs) (ElemWord b u) (AtAxes at))) ->
               | (sn, x) => Some (value bound sn q x WordInt)
             | otherwise => Nothing
           | Nothing => Nothing
         | (Some RegionWritten, ((Var r):(Var c):v:[])) and c == rv_counter (sc_view sc) => (found at place (rv_regions (sc_view sc)) r, scalar arg sc v) ->
-          | (Some rs, Some (x, u)) and word held u and (region place rs) != Nothing and word kind (rs_kind rs) => Some ((sc with sc_used = (sc_used sc) :: [r]) with sc_writes = (sc_writes sc) :: [(r, x)])
+          | (Some rs, Some (x, u)) and word held u and (region place rs []) != Nothing and word kind (rs_kind rs) => Some ((sc with sc_used = (sc_used sc) :: [r]) with sc_writes = (sc_writes sc) :: [RoundWrite r x []])
+          | otherwise => Nothing
+        | (Some RegionPartRead, ((Var r):(Var c):[])) and c == rv_counter (sc_view sc) and (found at place (rv_regions (sc_view sc)) r) != Nothing => Some ((sc with sc_used = (sc_used sc) :: [r]) with sc_rows = put at place (sc_rows sc) q (RowOfRegion r))
+        | (Some RegionPartWritten, ((Var r):(Var c):(Var v):[])) and c == rv_counter (sc_view sc) => (found at place (rv_regions (sc_view sc)) r, found at place (sc_rows sc) v) ->
+          | (Some rs, Some (RowMade x el ps)) and el == (rs_kind rs) => Some ((sc with sc_used = (sc_used sc) :: [r]) with sc_writes = (sc_writes sc) :: [RoundWrite r x ps])
           | otherwise => Nothing
         | otherwise => (row scalar k, xs) ->
-          | (Some SAdd, ((Var c):(Num 1):[])) and c == rv_counter (sc_view sc) => Some (sc with sc_next = (sc_next sc) :: [q])
+          | (Some SAdd, ((Var c):(Num 1):[])) and c == rv_counter (sc_view sc) => Some sc
           | otherwise => Nothing
 
 -- Whether an element kind is a whole number held in a word.
@@ -1354,22 +1273,165 @@ fn :: word kind MElem => Bool
 
 -- The place of a loop that reads region rs at the place the counter names: on each axis gone along
 -- the next index of the space, the whole of it when the region goes along the whole axis, else a part
--- from its first place; on each fixed axis its index; none when an axis is given whole.
-fn :: region place RegionSeen => Maybe [PlaceAxis]
-      region place rs =  ways placed (rs_ways rs) (rs_parts rs) 0
+-- from its first place; on each fixed axis its index; on each axis it gives, the next of gs, from the first place of that axis. None when
+-- the region does not give as many axes as gs.
+fn :: region place RegionSeen [PlaceAxis] => Maybe [PlaceAxis]
+      region place rs gs =  ways placed (rs_ways rs) (rs_parts rs) 0 gs
 
-fn :: ways placed [AxisWay] [MAtom] Int => Maybe [PlaceAxis]
-      ways placed [] _ _ =  Some []
-      ways placed (GonePart:rest) (a:_:more) j =  (ways placed rest more (j + 1)) ->
-        | Some ps => Some ([PartFrom j a] :: ps)
+fn :: ways placed [AxisWay] [MAtom] Int [PlaceAxis] => Maybe [PlaceAxis]
+      ways placed [] _ _ [] =  Some []
+      ways placed (GonePart:rest) (a:_:more) j gs =  axis put (Some (PartFrom j a)) (ways placed rest more (j + 1) gs)
+      ways placed (GoneWhole:rest) (_:_:more) j gs =  axis put (Some (WholeOf j)) (ways placed rest more (j + 1) gs)
+      ways placed (FixedOne:rest) (a:more) j gs =  axis put (Some (FixedAt a)) (ways placed rest more j gs)
+      ways placed (GivenWhole:rest) (_:_:more) j (g:gs) =  axis put (Some g) (ways placed rest more j gs)
+      ways placed (GivenPart:rest) (a:_:more) j (g:gs) =  axis put (axis from g a) (ways placed rest more j gs)
+      ways placed ((GivenRows _ _):[]) _ _ (g:[]) =  Some [g]
+      ways placed _ _ _ _ =  Nothing
+
+-- A place before the places of the axes after it, when each is known.
+fn :: axis put (Maybe PlaceAxis) (Maybe [PlaceAxis]) => Maybe [PlaceAxis]
+      axis put (Some p) (Some ps) =  Some ([p] :: ps)
+      axis put _ _ =  Nothing
+
+-- A place on an axis counted from its place a on: the index itself from a, or the sum of the two when the build has it.
+fn :: axis from PlaceAxis MAtom => Maybe PlaceAxis
+      axis from p a =  p ->
+        | WholeOf k => Some (PartFrom k a)
+        | PartFrom k b => (sum known a b) ->
+          | Some c => Some (PartFrom k c)
+          | Nothing => Nothing
+        | FixedAt b => (sum known a b) ->
+          | Some c => Some (FixedAt c)
+          | Nothing => Nothing
+
+-- The sum of two places of an axis, when one is the first or both are numbers small enough that it is a word.
+fn :: sum known MAtom MAtom => Maybe MAtom
+      sum known a b =  (a, b) ->
+        | (Num 0, _) => Some b
+        | (_, Num 0) => Some a
+        | (Num x, Num y) and x > 0 and x < 1000000000 and y > 0 and y < 1000000000 => Some (Num (x + y))
+        | otherwise => Nothing
+
+-- ── The step of a round of rows ──
+-- The loop a round has for its step, its steps joined to those of the round: its space comes after the axes the round goes along, so each
+-- of its indices moves up by as many; a row a region gives is read in the table, at the place of the region and of the element; any
+-- other tensor is one every round has. Its one output, a new tensor, is a row the round holds. What it reads is what R16 says such a step
+-- reads: the element at the counter, by indices, and what every round has. A row read at the place a value gives is not the element at the counter,
+-- and a number worked out from the row is not one every round has: a round of such a step is no loop, nor is one of two steps.
+fn :: steps joined Scalars MPlace MLoop => Maybe Scalars
+      steps joined sc q lp =
+        n = rv_along (sc_view sc)
+        off = list len (sc_steps sc)
+        sizes = all given ((loop_space lp) map (a => number staying sc a))
+        steps = all given ((loop_steps lp) map (st => step moved sc (list len (loop_space lp)) off st))
+        (loop_outs lp, sizes, steps) ->
+          | (((LoopOut (MOut Fresh at Nothing) el x):[]), Some zs, Some sts) and (sc_inner sc) == [] and zs != [] and lies plain el => (arg moved sc off x, axes held sc n (list len zs) at) ->
+            | (Some y, Some ps) => Some (((sc with sc_steps = (sc_steps sc) :: sts) with sc_inner = zs) with sc_rows = put at place (sc_rows sc) q (RowMade y el ps))
+            | otherwise => Nothing
+          | otherwise => Nothing
+
+-- Whether an element of this kind is written with no holder to count.
+fn :: lies plain MElem => Bool
+      lies plain el =  el ->
+        | ElemWord _ _ => True
+        | ElemReal => True
+        | ElemCounted _ => False
+
+-- The axes of a place in a space of m: every index in its order at the element; a place at a value is on none.
+fn :: axes of place Int LoopPlace => Maybe [PlaceAxis]
+      axes of place m place =  place ->
+        | AtAxes ps => Some ps
+        | AtElement => Some ((int range 0 m []) map (k => WholeOf k))
+        | AtValue _ _ => Nothing
+
+-- The same in the space of the loop of the round, whose first n indices are the round's own.
+fn :: axes held Scalars Int Int LoopPlace => Maybe [PlaceAxis]
+      axes held sc n m place =  (axes of place m place) ->
+        | Some ps => axes moved sc n ps
         | Nothing => Nothing
-      ways placed (GoneWhole:rest) (_:_:more) j =  (ways placed rest more (j + 1)) ->
-        | Some ps => Some ([WholeOf j] :: ps)
+
+-- A step of the loop of a round, m the axes of its space and off the steps of the round before it.
+fn :: step moved Scalars Int Int LoopStep => Maybe LoopStep
+      step moved sc m off st =  st ->
+        | StepRead a el place => (place moved sc m off a place) ->
+          | Some (b, at) => Some (StepRead b el at)
+          | Nothing => Nothing
+        | StepOp o el xs => (all given (xs map (x => arg moved sc off x))) ->
+          | Some ys => Some (StepOp o el ys)
+          | Nothing => Nothing
+        | StepCut el x => (arg moved sc off x) ->
+          | Some y => Some (StepCut el y)
+          | Nothing => Nothing
+
+-- The tensor the loop of a round reads as a at a place of its own space, and where: the table, for a row a region gives.
+fn :: place moved Scalars Int Int MAtom LoopPlace => Maybe (MAtom, LoopPlace)
+      place moved sc m off a place =  (row held sc a, place) ->
+        | (Some (RowOfRegion r), AtValue _ _) => Nothing
+        | (Some (RowOfRegion r), _) => (found at place (rv_regions (sc_view sc)) r, axes held sc (rv_along (sc_view sc)) m place) ->
+          | (Some rs, Some gs) => (region place rs gs) ->
+            | Some ps => Some (rs_tensor rs, AtAxes ps)
+            | Nothing => Nothing
+          | otherwise => Nothing
+        | (Some (RowMade _ _ _), _) => Nothing
+        | (Nothing, AtValue x c) and same atom (sc_view sc) a => (arg moved sc off x, number staying sc c) ->
+          | (Some y, Some d) => Some (a, AtValue y d)
+          | otherwise => Nothing
+        | (Nothing, _) and same atom (sc_view sc) a => (axes held sc (rv_along (sc_view sc)) m place) ->
+          | Some ps => Some (a, AtAxes ps)
+          | Nothing => Nothing
+        | (Nothing, _) => Nothing
+
+-- The row a round holds at an atom, if it is one.
+fn :: row held Scalars MAtom => Maybe RoundRow
+      row held sc a =  a ->
+        | Var q => found at place (sc_rows sc) q
+        | otherwise => Nothing
+
+-- Places on axes in the space of the step, in that of the loop, where n indices come before.
+fn :: axes moved Scalars Int [PlaceAxis] => Maybe [PlaceAxis]
+      axes moved sc n ps =  all given (ps map (p => axis moved sc n p))
+
+-- One place on an axis moved so: an index is n further on, and an atom the one that holds it before the loop.
+fn :: axis moved Scalars Int PlaceAxis => Maybe PlaceAxis
+      axis moved sc n p =  p ->
+        | WholeOf k => Some (WholeOf (n + k))
+        | PartFrom k a => (number staying sc a) ->
+          | Some b => Some (PartFrom (n + k) b)
+          | Nothing => Nothing
+        | FixedAt a => (number staying sc a) ->
+          | Some b => Some (FixedAt b)
+          | Nothing => Nothing
+
+-- A value a step of the loop of a round reads: an earlier step of that loop, moved past those of the round; or what every
+-- round has. A word the round works out for its row is none of these.
+fn :: arg moved Scalars Int LoopArg => Maybe LoopArg
+      arg moved sc off x =  x ->
+        | ArgStep k => Some (ArgStep (k + off))
+        | ArgAtom (Var q) => (number staying sc (Var q)) ->
+          | Some b => Some (ArgAtom b)
+          | Nothing and same atom (sc_view sc) (Var q) => Some (ArgAtom (Var q))
+          | Nothing => Nothing
+        | ArgAtom a => Some (ArgAtom a)
+
+-- A number the same in every round, by the atom that holds it before the loop.
+fn :: number staying Scalars MAtom => Maybe MAtom
+      number staying sc a =  (scalar arg sc a) ->
+        | Some (ArgAtom b, _) => Some b
+        | Some (ArgStep _, _) => Nothing
         | Nothing => Nothing
-      ways placed (FixedOne:rest) (a:more) j =  (ways placed rest more j) ->
-        | Some ps => Some ([FixedAt a] :: ps)
-        | Nothing => Nothing
-      ways placed _ _ _ =  Nothing
+
+-- The size of an axis of a row a region gives, the count of that axis of the region; and of a tensor every round has, read
+-- once before the loop.
+fn :: size said Scalars MPlace MType AxisAsked MAtom => Maybe Scalars
+      size said sc q t j a =  (row held sc a, j) ->
+        | (Some (RowOfRegion r), OfAxis k) => (found at place (rv_regions (sc_view sc)) r) ->
+          | Some rs => (list at (given counts (rs_ways rs) (rs_parts rs)) k) ->
+            | Some c => Some (value bound sc q (ArgAtom c) WordInt)
+            | Nothing => Nothing
+          | Nothing => Nothing
+        | (Some _, _) => Nothing
+        | (Nothing, _) and same atom (sc_view sc) a => Some (value bound (sc with sc_made = (sc_made sc) :: [(q, t, Shape (AxisSize j) a)]) q (ArgAtom (Var q)) WordInt)
+        | (Nothing, _) => Nothing
 
 
 fn :: scalar arg Scalars MAtom => Maybe (LoopArg, MType)
@@ -1496,11 +1558,11 @@ fn :: switch chosen Scalars MAtom [MCase] (Maybe MBody) => Maybe (Scalars, Endin
         | (Nothing, Some _) => Nothing
         | (Nothing, Nothing) => Nothing
 
--- The arms of a choice computed, when none of them writes or steps the counter: every arm is
+-- The arms of a choice computed, when none of them writes or has a loop: every arm is
 -- computed, so a write in one would be done whichever arm the test takes.
 fn :: arms kept Scalars (Maybe (Scalars, Ending, [LoopArg])) => Maybe (Scalars, Ending, [LoopArg])
       arms kept sc got =  got ->
-        | Some (sn, e, vs) and list len (sc_writes sn) == list len (sc_writes sc) and list len (sc_next sn) == list len (sc_next sc) => Some (sn, e, vs)
+        | Some (sn, e, vs) and list len (sc_writes sn) == list len (sc_writes sc) and (sc_inner sn) == (sc_inner sc) => Some (sn, e, vs)
         | otherwise => Nothing
 
 -- The arm of the default, or of the last case when there is none, and every other case with the

@@ -1,0 +1,5 @@
+=== Ridgun 01: Strings & I/O ===
+Hello, Alice!
+Sum is 7
+Use {braces}
+Raw string preserves {braces} without interpolation

@@ -46,7 +46,7 @@ fn :: wasm run String String => String
       wasm run name src =
         shell exec "mkdir -p target/test_wasm" -> ()
         path = "target/test_wasm/" + name
-        write file (path + ".ridgun") src
+        write file (path + ".ridgun") src -> was written
         assert equals (build program (build options) False (path + ".ridgun") (path + ".wasm") "wasm32") 0
         assert equals (shell exec ("wasm-validate --enable-tail-call " + path + ".wasm")) 0
         assert equals (shell exec ("sh tests/wasm/run-wasm.sh " + path + ".wasm > " + path + ".txt 2>&1")) 0
@@ -79,7 +79,7 @@ fn :: net refused => ()
       net refused =
         echo "--- wasm32: a program that uses net is refused ---"
         shell exec "mkdir -p target/test_wasm && rm -f target/test_wasm/net.wasm target/test_wasm/net.elf" -> ()
-        write file "target/test_wasm/net.ridgun" (wasm net program)
+        write file "target/test_wasm/net.ridgun" (wasm net program) -> was written
         assert equals (build program (build options) False "target/test_wasm/net.ridgun" "target/test_wasm/net.wasm" "wasm32") 1
         assert equals ((shell exec "test -e target/test_wasm/net.wasm") != 0) True
         assert equals (build program (build options) False "target/test_wasm/net.ridgun" "target/test_wasm/net.elf" "x86_64-elf") 0
@@ -91,7 +91,7 @@ fn :: wasm stops at String String String => ()
       wasm stops at name call builtin =
         shell exec "mkdir -p target/test_wasm" -> ()
         path = "target/test_wasm/" + name
-        write file (path + ".ridgun") ("fn :: main => ()\n      main =\n        echo \"before\"\n        r = " + call + "\n        echo \"after\"\n")
+        write file (path + ".ridgun") ("fn :: main => ()\n      main =\n        echo \"before\"\n        r = " + call + "\n        echo \"after\"\n") -> was written
         assert equals (build program (build options) False (path + ".ridgun") (path + ".wasm") "wasm32") 0
         assert equals ((shell exec ("sh tests/wasm/run-wasm.sh " + path + ".wasm > " + path + ".txt 2>&1")) != 0) True
         assert equals (read file (path + ".txt")) ("before\nruntime error: builtin " + builtin + " not available on this target\n")

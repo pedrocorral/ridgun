@@ -1,0 +1,5 @@
+=== Ridgun 04: sequences and operators ===
+mask first 3 4        => 4
+mask second 3 4       => 3
+four edges 10 20 30 40 => (10, 40)
+clamp 150 between 0 and 100 => 100

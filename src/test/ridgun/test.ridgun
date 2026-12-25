@@ -59,3 +59,10 @@ fn :: assert not Bool => ()
 
 fn :: assert eq A      A        => ()
       assert eq actual expected =  assert equals actual expected
+
+-- A file a test needs: written, or the test ends with what the system said of it.
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =
+        echo "[FAIL] '{path e}' was not written: {reason e} ({errno e})"
+        sys exit 1

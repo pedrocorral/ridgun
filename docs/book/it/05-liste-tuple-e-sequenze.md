@@ -121,7 +121,7 @@ Nota l'eleganza di `=> Int Int [String String] String`:
   fn :: spiega divisione (Int Int)          => String
         spiega divisione (quoziente, resto) =  "Ci sta {quoziente} volte e avanzano {resto}"
   ```
-- **Perché questo non crea alcuna ambiguità in Ridgun?** Perché a differenza di Haskell (dove `Maybe Int` applica un costruttore di tipi per giustapposizione), in Ridgun i tipi parametrizzati usano parentesi esplicite come `Tensor(Float, 3, 3)` e le liste usano `[T]`. Così, due tipi separati da spazio (`T1 T2`) significano sempre e senza eccezioni una sequenza/tupla di tipi, mantenendo la compatibilità al 100% con la sintassi con le virgole.
+- **Perché questo non crea alcuna ambiguità in Ridgun?** Perché a differenza di Haskell (dove `Maybe Int` applica un costruttore di tipi per giustapposizione), in Ridgun i tipi parametrizzati usano parentesi esplicite come `(Maybe Int)`, e le liste (`[T]`) e i tensori (`Tensor[Float * 3 * 3]`) usano parentesi quadre. Così, due tipi separati da spazio (`T1 T2`) significano sempre e senza eccezioni una sequenza/tupla di tipi, mantenendo la compatibilità al 100% con la sintassi con le virgole.
 
 ### Il dettaglio di punta: Spacchettamento automatico tra funzioni
 Supponiamo che tu abbia `dividi e resto` (che restituisce `Int Int`) e un'altra funzione `somma coppia Int Int => Int` (che si aspetta 2 interi). In Ridgun puoi collegare una funzione dentro l'altra direttamente:

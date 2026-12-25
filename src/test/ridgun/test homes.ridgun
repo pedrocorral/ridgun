@@ -39,7 +39,7 @@ fn :: small fn Int Int [LStmt] => LFn
 
 -- Two registers a call changes, the first of which a call that stands aside spares, and one every call keeps; two of Reals.
 fn :: few => [RegFile]
-      few =  [RegFile ForWord [7, 6] [3] [0, 1, 2] (ByEntry [7]), RegFile ForReal [2, 3] [] [0, 1] ByAside]
+      few =  [RegFile ForWord [7, 6] [3] [0, 1, 2] [7], RegFile ForReal [2, 3] [] [0, 1] []]
 
 -- Three entries of one operand: 3 changes the registers a call may change, 4 keeps those of who calls it, 5 never comes back.
 fn :: calls => Entries
@@ -94,7 +94,7 @@ fn :: main => ()
         kept = homed (calls) (few) (small fn 1 2 [Repeat (LLabel 1) [Set 1 (Op Sub s0 (Imm 1)), If (Cond IsLe s1 (Imm 0)) [Return s0] [], Set 0 (Plain s1), Again (LLabel 1)]])
         e7 = check (moves left kept == 1) "a slot still read once the new value is made keeps its own home"
         -- three words alive at once and two registers: s2 is read outside the loop alone
-        crowd = homed (calls) [RegFile ForWord [7, 6] [] [0, 1, 2] (ByEntry [])] (small fn 3 3 [Block (LLabel 2) [Repeat (LLabel 1) [If (Cond IsGe s0 s1) [Leave (LLabel 2)] [], Set 0 (Op Add s0 (Imm 1)), Again (LLabel 1)]], Return s2])
+        crowd = homed (calls) [RegFile ForWord [7, 6] [] [0, 1, 2] []] (small fn 3 3 [Block (LLabel 2) [Repeat (LLabel 1) [If (Cond IsGe s0 s1) [Leave (LLabel 2)] [], Set 0 (Op Add s0 (Imm 1)), Again (LLabel 1)]], Return s2])
         e8 = check ((home of 2 crowd) == (Some (InFrame 0)) and (home of 0 crowd) != (Some (InFrame 0)) and (home of 1 crowd) != (Some (InFrame 0))) "with a register short, the slot read least goes to the frame"
         bare = homed (calls) [] (small fn 2 3 [add 2 s0 s1, add 2 s2 s0, add 2 s2 s1, Return s2])
         shared = homed (calls) [] (small fn 2 3 [add 2 s0 s1, Return s2])
@@ -102,7 +102,7 @@ fn :: main => ()
         clash = (small fn 2 2 [Set 0 (Op Add s0 s1), Return s0]) with lfn_homes = [InReg ForWord 7, InReg ForWord 7]
         e10 = check (housing faults (calls) (few) clash == ["s0 and s1 are alive at once in register 7"]) "two slots alive at once in one register are refused: {str join (housing faults (calls) (few) clash) "; "}"
         across = (small fn 1 2 [asked 1, add 1 s0 s1, Return s1]) with lfn_homes = [InReg ForWord 7, InReg ForWord 6]
-        e11 = check (housing faults (calls) (few) across == ["s0 is alive across a call in register 7, which a call changes"]) "a slot across a call in a register the call changes is refused: {str join (housing faults (calls) (few) across) "; "}"
+        e11 = check (housing faults (calls) (few) across == ["s0 is alive across a call that does not keep its register, and is not saved"]) "a slot across a call in a register the call changes is refused: {str join (housing faults (calls) (few) across) "; "}"
         strange = (small fn 1 1 [Return s0]) with lfn_homes = [InReg ForWord 5]
         e12 = check (housing faults (calls) (few) strange == ["s0 lies in register 5, which the target does not offer"] and housing faults (calls) (few) (small fn 1 1 [Return s0]) == ["s0 has no home"]) "a register the target has not, and no home at all, are refused"
         ring = [from to 7 6, from to 6 2, from to 2 7]
@@ -110,7 +110,7 @@ fn :: main => ()
         e14 = check (moves right [from to 7 6, from to 6 7, from to 8 9, from to 9 8]) "two rings are opened one after the other"
         e15 = check (moves right [from to 7 6, from to 7 2, from to 6 7, RegMove 1 (FromElse (Imm 5)), from to 8 8] and list len (moves ordered 0 [from to 8 8]) == 0) "a register read by two moves, a number, and a move of a register into itself"
         -- one register, taken by slot 1, read most, while the others live: number 1 is then a word of the frame, and the register is the last number
-        moved = homed (calls) [RegFile ForWord [7] [] [0, 1, 2] (ByEntry [])] (small fn 1 4 [add 1 s0 (Imm 1), add 2 s1 s1, add 3 s1 s1, add 3 s1 s2, add 3 s1 s0, Return s3])
+        moved = homed (calls) [RegFile ForWord [7] [] [0, 1, 2] []] (small fn 1 4 [add 1 s0 (Imm 1), add 2 s1 s1, add 3 s1 s1, add 3 s1 s2, add 3 s1 s0, Return s3])
         e16 = check (lfn_homes moved == [InFrame 0, InFrame 1, InFrame 2, InReg ForWord 7]) "a slot in a register is numbered after the words of the frame, and leaves its old number to one of them"
         -- a sum that may not fit: what runs then reads s0, and s1 no more
         fits = homed (calls) (few) (small fn 2 3 [SetOr 2 SumOf s0 s1 [CallRt 3 [s0] (Some 2)], Return s2])
@@ -119,12 +119,12 @@ fn :: main => ()
         e18 = check ((home of 2 gone) == (home of 0 gone) or (home of 2 gone) == (home of 1 gone)) "one nothing reads after it gives its register to the sum"
         -- s0 and s1 are alive across a call that stands aside, and across no other
         spared = homed (calls) (few) (small fn 2 3 [Set 2 (Op Mul s0 s1), If (Cond IsEq s2 (Imm 0)) [Aside [CallRt 4 [s2] Nothing]] [], add 2 s0 s1, Return s2])
-        e19 = check (list contains (lfn_homes spared) (InReg ForWord 7) and not (list contains (lfn_homes spared) (InReg ForWord 6)) and housing faults (calls) (few) spared == []) "a slot across a call that stands aside takes a register the call spares, and none it does not: {str join (housing faults (calls) (few) spared) "; "}"
+        e19 = check ((real home (home of 0 spared) == False) and list every [0, 1] (k => list contains [Some (InReg ForWord 7), Some (InReg ForWord 6)] (home of k spared)) and housing faults (calls) (few) spared == []) "two slots across a call that stands aside take registers a call may change, no kept one being paid for at the start: {str join (housing faults (calls) (few) spared) "; "}"
         -- s1 is read four times aside and never else, s0 three times in the straight code, both across a call
         weighed = homed (calls) (few) (small fn 2 4 [asked 2, If (Cond IsEq s2 (Imm 0)) [Aside [add 3 s1 s1, add 3 s1 s1, Return s3]] [], add 3 s0 s0, add 3 s3 s0, Return s3])
         e20 = check ((home of 0 weighed) == (Some (InReg ForWord 3)) and (home of 1 weighed) == (Some (InFrame 0))) "what stands aside counts for no register: the slot the straight code reads has the one a call keeps"
         beside = (small fn 1 2 [CallRt 4 [Imm 1] (Some 1), add 1 s0 s1, Return s1]) with lfn_homes = [InReg ForWord 6, InReg ForWord 7]
-        e21 = check (housing faults (calls) (few) beside == ["s0 is alive across a call in register 6, which a call changes"]) "a register such a call does not spare is refused across it: {str join (housing faults (calls) (few) beside) "; "}"
+        e21 = check (housing faults (calls) (few) beside == ["s0 is alive across a call that does not keep its register, and is not saved"]) "a register such a call does not spare is refused across it: {str join (housing faults (calls) (few) beside) "; "}"
         -- a loop that adds a Real to s2 and counts s1 down, whose count has a call aside: s2 is alive across the call
         turning = small fn 3 4 [Repeat (LLabel 1) [If (Cond IsLe s1 (Imm 0)) [Return s0] [], Set 3 (LoadElem ElemReal (LAddr s0 8) s1 AnyBlock), Set 2 (OnReals RealAdd s2 s3), StoreElem ElemReal (LAddr s0 8) s1 s2 AnyBlock, SetOr 1 DiffOf s1 (Imm 2) [CallRt 4 [s1] (Some 1)], Again (LLabel 1)]]
         mixed = homed (calls) (few) turning
@@ -132,7 +132,7 @@ fn :: main => ()
         e22 = check ((real home (home of 2 mixed)) and housing faults (calls) (few) mixed == []) "a Real alive across a call that stands aside stays in its register: {str join (housing faults (calls) (few) mixed) "; "}"
         e23 = check ((aside map (ss => list len ss)) == [3] and (frame moves (flat aside)) == 1 and (frame moves (l sites (lfn_body mixed) (s => straight of s))) == 0) "it is saved before the call and put back after it, there and nowhere else"
         unsaved = mixed with lfn_body = bare of (lfn_body mixed)
-        e24 = check (housing faults (calls) (few) unsaved == ["s2 is alive across a call that stands aside, which does not keep its kind, and is not saved"]) "one that is not saved is refused: {str join (housing faults (calls) (few) unsaved) "; "}"
+        e24 = check (housing faults (calls) (few) unsaved == ["s2 is alive across a call that does not keep its register, and is not saved"]) "one that is not saved is refused: {str join (housing faults (calls) (few) unsaved) "; "}"
         -- three Reals added to in each round, for two registers: the one read least lies in the frame, where the call leaves it
         three = small fn 5 6 [Repeat (LLabel 1) [If (Cond IsLe s1 (Imm 0)) [Return s0] [], Set 5 (LoadElem ElemReal (LAddr s0 8) s1 AnyBlock), Set 2 (OnReals RealAdd s2 (FromSlot 5)), Set 3 (OnReals RealAdd s3 (FromSlot 5)), Set 3 (OnReals RealMul s3 s3), Set 4 (OnReals RealAdd (FromSlot 4) (FromSlot 5)), Set 4 (OnReals RealMul (FromSlot 4) (FromSlot 4)), Set 4 (OnReals RealAdd (FromSlot 4) (FromSlot 5)), SetOr 1 DiffOf s1 (Imm 2) [CallRt 4 [s1] (Some 1)], Again (LLabel 1)]]
         crowded = homed (calls) (few) three
@@ -154,7 +154,17 @@ fn :: main => ()
         wide = key map put (key map put MapEmpty 1 (ElemWord 1 False, 66)) 2 (ElemWord 1 True, 1)
         apart = homed (calls) [] ((small fn 1 3 ((wrote 1) :: (wrote 2))) with lfn_lanes = wide)
         e34 = check ((lfn_slots apart) == 3) "two groups of lanes of two kinds never share a place, however many lanes each has"
-        report (e34 + e33 + e28 + e26 + e27 + e22 + e23 + e24 + e25 + e19 + e20 + e21 + e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
+        -- the loop of a sum of Reals whose way out makes a text of it with two calls, the sum read after the first
+        leaving = small fn 3 6 [Repeat (LLabel 1) [If (Cond IsLe s1 (Imm 0)) [asked 5, CallRt 3 [s2] (Some 4), Return (FromSlot 4)] [], Set 3 (LoadElem ElemReal (LAddr s0 8) s1 AnyBlock), Set 2 (OnReals RealAdd s2 s3), Set 1 (Op Sub s1 (Imm 1)), Again (LLabel 1)]]
+        out = homed (calls) (few) leaving
+        e29 = check ((real home (home of 2 out)) and housing faults (calls) (few) out == []) "a Real a loop adds to keeps its register when the call it crosses is on the way out: {str join (housing faults (calls) (few) out) "; "}"
+        e30 = check ((frame moves (lfn_body out)) == 0 and (frame moves (l sites (lfn_body out) (s => straight of s))) <= 1) "it is saved on the way out, and the round moves nothing"
+        e31 = check ((counts told [Repeat (LLabel 1) [If (Cond IsLe s1 (Imm 0)) [Set 1 (Plain s0), Return s1] [Set 1 (Plain s0)], Again (LLabel 1)], Return s0]) == [1, 8, 1, 1, 8, 8, 1]) "the way out of a loop counts as what is outside it, a round eight times more"
+        nested = [Block (LLabel 3) [Repeat (LLabel 1) [Repeat (LLabel 2) [If (Cond IsLe s1 (Imm 0)) [Again (LLabel 1)] [], If (Cond IsLe s0 (Imm 0)) [Leave (LLabel 3)] [], Again (LLabel 2)]]], Return s0]
+        e32 = check ((counts told nested) == [1, 1, 8, 64, 8, 64, 1, 64, 1]) "a way out of the inner loop that comes round in the outer one counts as the outer one: {str join ((counts told nested) map (c => int to str c)) " "}"
+        e35 = check ((slots renamed [Set 0 (Plain (FromSlot 1)), Return (FromSlot 2)] (SlotsBy (key map put (key map put MapEmpty 1 5) 0 4))) == [Set 4 (Plain (FromSlot 5)), Return (FromSlot 2)]) "a slot goes to its row of the table; one with no row stays"
+        e36 = check ((slots renamed [Set 0 (Plain (FromSlot 1)), Return (Imm 3)] (SlotsOn 2)) == [Set 2 (Plain (FromSlot 3)), Return (Imm 3)]) "or every slot so many places on, and a number is no slot"
+        report (e35 + e36 + e32 + e31 + e30 + e29 + e34 + e33 + e28 + e26 + e27 + e22 + e23 + e24 + e25 + e19 + e20 + e21 + e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
 
 -- What runs when an operation does not fit.
 fn :: rest of LStmt => [[LStmt]]

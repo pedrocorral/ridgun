@@ -982,4 +982,55 @@ fn :: pra less (PraAgent M R S) Int (PraItem M R) => Int
         pra unroomed a
         pra unanswered item
         n - 1
+
+-- ── The write of a file (FR-COMP-013 point 6, FR-COMP-022) ──
+-- `write file` and `write bytes`: every byte written, or what the system said. `file put` gives the number of the error, 0 for none.
+fn :: prf write file String String => Result () FileErr
+      prf write file path text =  prf written path (file put path text)
+
+fn :: prf write bytes String Tensor[U8] => Result () FileErr
+      prf write bytes path data =  prf written path (file put path data)
+
+fn :: prf write list String [Int] => Result () FileErr
+      prf write list path xs =  prf write bytes path (tensor u8 from list xs)
+
+fn :: prf written String Int => Result () FileErr
+      prf written _ 0 =  Ok ()
+      prf written path n =  Err (FileErr path n (prf reason n))
+
+-- The text of an error by its number, as Linux names it; a number no file gives is said as it is.
+fn :: prf reason Int => String
+      prf reason 1 =  "Operation not permitted"
+      prf reason 2 =  "No such file or directory"
+      prf reason 4 =  "Interrupted system call"
+      prf reason 5 =  "Input/output error"
+      prf reason 6 =  "No such device or address"
+      prf reason 9 =  "Bad file descriptor"
+      prf reason 11 =  "Resource temporarily unavailable"
+      prf reason 12 =  "Cannot allocate memory"
+      prf reason 13 =  "Permission denied"
+      prf reason 14 =  "Bad address"
+      prf reason 16 =  "Device or resource busy"
+      prf reason 17 =  "File exists"
+      prf reason 19 =  "No such device"
+      prf reason 20 =  "Not a directory"
+      prf reason 21 =  "Is a directory"
+      prf reason 22 =  "Invalid argument"
+      prf reason 23 =  "Too many open files in system"
+      prf reason 24 =  "Too many open files"
+      prf reason 26 =  "Text file busy"
+      prf reason 27 =  "File too large"
+      prf reason 28 =  "No space left on device"
+      prf reason 29 =  "Illegal seek"
+      prf reason 30 =  "Read-only file system"
+      prf reason 32 =  "Broken pipe"
+      prf reason 36 =  "File name too long"
+      prf reason 38 =  "Function not implemented"
+      prf reason 40 =  "Too many levels of symbolic links"
+      prf reason 75 =  "Value too large for defined data type"
+      prf reason 95 =  "Operation not supported"
+      prf reason 116 =  "Stale file handle"
+      prf reason 122 =  "Disk quota exceeded"
+      prf reason 125 =  "Operation canceled"
+      prf reason n =  "error {n} of the system"
 '

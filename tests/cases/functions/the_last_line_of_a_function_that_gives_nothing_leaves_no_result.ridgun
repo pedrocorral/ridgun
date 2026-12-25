@@ -1,0 +1,42 @@
+-- @tests TS-COMP-014
+-- aspect: errors, neighbours
+-- case: the last line of a function that gives nothing, and the last line of an arm of one, do not leave a Result with no word; one that does nothing is told that it does nothing; a last line of another type is left as before
+-- source: FR-COMP-014 point 4
+-- expect-build-error: main.ridgun:20:9 in function 'kept': the line that calls `halved` gives a value of
+-- expect-build-error: main.ridgun:25:21 in function 'chosen': the line that calls `halved` gives a value of
+-- expect-build-error: main.ridgun:30:9 in function 'idle': the line that calls `worked` gives a value that nothing uses, and does nothing else
+
+fn :: halved Int => Result Int String
+      halved n =
+        echo "asked {n}"
+        | n % 2 == 0 => Ok (n / 2)
+        | otherwise => Err "odd"
+
+fn :: worked Int => Result Int String
+      worked n =  Ok (n * 2)
+
+fn :: kept => ()
+      kept =
+        halved 3
+
+fn :: chosen Bool => ()
+      chosen b =
+        (b) ->
+          | True => halved 4
+          | False => echo "none"
+
+fn :: idle => ()
+      idle =
+        worked 3
+
+fn :: counted => Int
+      counted =
+        echo "counted"
+        3
+
+fn :: main => ()
+      main =
+        kept
+        chosen True
+        idle
+        counted

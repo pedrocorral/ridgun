@@ -1,0 +1,52 @@
+-- @tests TS-VM-005
+-- aspect: memory
+-- case: a list of a million records, of which a hundred times one in ten is dropped and made again: the blocks let go that wait to be given again are at most a quarter, so the most the program holds is 4/3 of what lives and one chunk (AC-17 with a million records, not 1 GB)
+-- source: FR-VM-005 point 10; FINDINGS E891, E920
+-- expect-output:
+--   records: 1000000
+--   at most 4/3 of what lives and one chunk: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 40000
+
+type Row = row_id: Int, row_a: Int, row_b: Int, row_c: Int, row_d: Int
+
+fn :: main => ()
+      main =
+        start = state kb "VmRSS:"
+        all = rows 0 1000000 []
+        lives = (state kb "VmRSS:") - start
+        echo "records:" (list len (rounds 100 all))
+        echo "at most 4/3 of what lives and one chunk:" ((state kb "VmHWM:") <= start + lives * 4 / 3 + 4096)
+
+fn :: rows Int Int [Row] => [Row]
+      rows i n acc =
+        | i >= n => acc
+        | otherwise => rows (i + 1) n ([Row i 1 2 3 4] :: acc)
+
+fn :: rounds Int [Row] => [Row]
+      rounds left xs =
+        | left == 0 => xs
+        | otherwise => rounds (left - 1) (xs map (r => made again left r))
+
+fn :: made again Int Row => Row
+      made again k r =
+        | (row_id r) % 10 == k % 10 => Row (row_id r) (row_a r) (row_b r) (row_c r) k
+        | otherwise => r
+
+-- The number the system says after a word of the state of the program, in KB.
+fn :: state kb String => Int
+      state kb w =  number after w (read file "/proc/self/status") 0
+
+-- The number written after a word in a text; the word is there.
+fn :: number after String String Int => Int
+      number after w s i =
+        n = str len w
+        | (str slice s i (i + n)) == w => digits s (i + n) 0 False
+        | otherwise => number after w s (i + 1)
+
+fn :: digits String Int Int Bool => Int
+      digits s i acc seen =
+        c = str slice s i (i + 1)
+        | str contains "0123456789" c => digits s (i + 1) (acc * 10 + (str to int c)) True
+        | seen => acc
+        | otherwise => digits s (i + 1) acc False

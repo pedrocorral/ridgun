@@ -1,0 +1,104 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: a loop writes a tensor and the next reads it, at another place, under the name that came back: from a function that gives the row it reads of it, through two calls, out of a record, out of a list, out of a function value; each gives what one loop after the other gives; and a tensor given to nothing before the loops gives the same as if they were apart
+-- source: FR-COMP-031 points 6, 7 and 16; FR-COMP-047 point 9
+-- expect-output:
+--   [6, 2, 2, 2] [11, 7, 7, 7]
+--   [6, 2, 2, 2] [11, 7, 7, 7]
+--   [6, 2, 2, 2] [11, 7, 7, 7]
+--   [6, 2, 2, 2] [11, 7, 7, 7]
+--   [6, 2, 2, 2] [8, 8, 6, 6]
+--   [2, 2, 2, 2] [8, 8, 8, 8]
+
+type Held = held_name: String, held_table: Tensor[Int * 2 * 2]
+
+fn :: raised Tensor[Int * n * n] Int => Tensor[Int * n * n]
+      raised t k =
+        | k <= 0 => t
+        | otherwise =>
+          t_(0, 0) = t_(0, 0) + 1
+          raised t (k - 1)
+
+fn :: raised again Tensor[Int * n * n] Int => Tensor[Int * n * n]
+      raised again t k =
+        | k > 100 => t
+        | otherwise => raised (raised t 1) (k - 1)
+
+fn :: through (Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]) Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]
+      through f t =  f t
+
+fn :: first table [Tensor[Int * 2 * 2]] Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]
+      first table [] other =  other
+      first table (t:_) _ =  t
+
+fn :: first row Tensor[Int * n * n] Int => Tensor[Int * n]
+      first row t k =
+        t_(0, 0) = t_(0, 0) + k
+        t_(0,)
+
+fn :: said Tensor[Int * n * n] Tensor[Int * n * n] => ()
+      said a b =  echo (tensor to list a) (tensor to list b)
+
+fn :: two calls Int => ()
+      two calls k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        c = raised again a k
+        a_ij = a_ij * 2
+        b_ij = b_ij + c_ji
+        said a b
+
+fn :: from a record Int => ()
+      from a record k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        h = Held "table {k}" (raised a k)
+        c = held_table h
+        a_ij = a_ij * 2
+        b_ij = b_ij + c_ji
+        said a b
+
+fn :: from a list Int => ()
+      from a list k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        c = first table [raised a k, b] b
+        a_ij = a_ij * 2
+        b_ij = b_ij + c_ji
+        said a b
+
+fn :: over a value Int => ()
+      over a value k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        c = through (t => raised t k) a
+        a_ij = a_ij * 2
+        b_ij = b_ij + c_ji
+        said a b
+
+fn :: a row back Int => ()
+      a row back k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        r = first row a k
+        a_ij = a_ij * 2
+        b_ij = b_ij + r_i
+        said a b
+
+fn :: kept here Int => ()
+      kept here k =
+        a = Tensor[Int * 2 * 2] with k / 2
+        b = Tensor[Int * 2 * 2] with 6
+        a_ij = a_ij * 2
+        b_ij = b_ij + a_ij
+        said a b
+
+fn :: main => ()
+      main =
+        k = (list len (cli args)) + 1
+        two calls k
+        from a record k
+        from a list k
+        over a value k
+        a row back k
+        kept here k

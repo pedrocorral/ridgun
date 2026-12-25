@@ -1,6 +1,6 @@
 -- @tests TS-COMP-047
 -- aspect: speed, memory
--- case: twenty maps of a hundred thousand elements of a tensor and of a list whose values are kept: each result is a new block, and each of its elements is written once, by the map. The instructions an element costs are counted (run-instruction-counts.sh) here and at the other size, so a block filled before the map writes it is seen
+-- case: twenty maps of a hundred thousand elements of a tensor and of a list whose values are kept: each result is a new block, and each of its elements is written once, by the map. The instructions an element costs are counted (run-instruction-counts.sh) here and at the other size, so a block filled before the map writes it is seen; the instructions of one round are bounded by tests/runtime/run-instruction-counts.sh, for both generators of x86-64
 -- source: FR-COMP-047 points 12 and 16; docs/compiler/design 16 R15 and R16 (each place written once)
 -- expect-output:
 --   280

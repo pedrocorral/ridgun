@@ -157,7 +157,7 @@ fn :: no offer Offered => Diag
 fn :: outlooks of Known => KeyMap Int Outlook
       outlooks of k =
         nb = (key map pairs (known_offers k)) fold (acc p => number offers acc p) (Numbered MapEmpty MapEmpty 0)
-        (components (numbered_count nb) (i => node edges k nb i)) fold (acc part => outlook component k nb acc part) MapEmpty
+        (components (numbered_count nb) (edges read (numbered_count nb) (i => node edges k nb i))) fold (acc part => outlook component k nb acc part) MapEmpty
 
 fn :: number offers Numbered (Int, [Sym]) => Numbered
       number offers acc (m, to) =  to fold (a s => number module a (sym number s)) (number module acc m)
@@ -453,6 +453,7 @@ fn :: alias target Rows Scope Decl => Maybe Sym
         | WrittenRecord _ => Nothing
         | WrittenRow _ => Nothing
         | WrittenMember _ => Nothing
+        | WrittenField _ => Nothing
         | WrittenModule => Nothing
 
 -- The constructor of each type that has the name of the type, the first of its rows, by the number of the type.

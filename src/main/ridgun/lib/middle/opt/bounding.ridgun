@@ -282,7 +282,10 @@ fn :: pace of RowStep => Int
 -- of a step being one.
 fn :: rows counted RowsLeft MPlace MPlace MPlace => [TurnLine]
       rows counted left d e n =
-        way = TurnLine d WordInt (carried row SSub [left_from left, left_less left])
+        ends = (left_way left) ->
+          | RowsUp => [left_goal left, left_moves left]
+          | RowsDown => [left_moves left, left_goal left]
+        way = TurnLine d WordInt (carried row SSub ends)
         rounded = (q => TurnLine q WordInt (carried row SAdd [Var d, Num ((left_slack left) + (left_step left) - 1)]))
         (left_step left) ->
           | 1 => [way, rounded n]
@@ -338,10 +341,10 @@ fn :: number ends Bounds MPlace MPlace Int MPlace Bool => [TurnLine] MAtom MAtom
             | True => [TurnLine e WordInt (Use (Var n))]
             | False => [TurnLine e WordInt (carried row SSub [Var n, Num 1])]
           way, far = number changed SMul (Var e) pace 1 (Inlined (s + 14) root)
-          got = span :: way :: [TurnLine z WordInt (row called k [Var q, far])]
-          (row scalar k) ->
-            | Some SAdd => (got, Var q, Var z)
-            | otherwise => (got, Var z, Var q)
+          got = span :: way :: [TurnLine z WordInt (way moved k [Var q, far])]
+          k ->
+            | RowsUp => (got, Var q, Var z)
+            | RowsDown => (got, Var z, Var q)
         | otherwise => ([], Var q, Var q)
 
 -- A number a word at least d away from each end of the words (sites s and s + 1).

@@ -1,0 +1,161 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/spelling.ridgun
+-- The names as text: a symbol by the row that declares it, a type and a signature by the names in
+-- them. How a symbol is named is data: the table of the declarations, and the way one is written.
+-- Who prints a tree or says a fault of it takes that value and reads it with one function
+-- (`sym spelled`); it is given no function that names, since the compiler makes a copy of a
+-- function for each function it is given, and a printer is large.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: spelling
+
+import common.id
+import common.span
+import common.map
+import common.compose
+import common.builtins
+import front.meaning.types
+import front.meaning.symbols
+import front.meaning.declare
+
+-- ── Symbols ───────────────────────────────────────────────────
+
+-- The names of the symbols of a program: their declarations, and the way a name is written.
+type SymNames = names_rows: Rows, names_way: NameWay
+
+-- The ways to write one: its words, for a diagnostic; its template, a place that takes an operand as `_`;
+-- its template and its number, for a dump, where two symbols of one template are told apart.
+type NameWay = AsWords | AsTemplate | AsNumbered
+
+-- A symbol as text. One with no row has no words: its number is written, by which the verifier says it too.
+fn :: sym spelled SymNames Sym => String
+      sym spelled (SymNames r way) s =  (decl at r s, way) ->
+        | (Some d, AsWords) => words spelled (slot words (decl_words d) []) d
+        | (Some d, AsTemplate) => row spelling (decl_words d) (decl_written d)
+        | (Some d, AsNumbered) => (row spelling (decl_words d) (decl_written d)) + "#{sym number s}"
+        | (Nothing, AsWords) => "#{sym number s}"
+        | (Nothing, AsTemplate) => "#{sym number s}"
+        | (Nothing, AsNumbered) => "#{sym number s}"
+
+-- The words of a declaration; a row of the registry that has none of its own, an operator on given types, by the
+-- name of the row (`Int_Int_+`).
+fn :: words spelled [String] Decl => String
+      words spelled [] d =  row spelling [] (decl_written d)
+      words spelled ws _ =  str join ws " "
+
+-- The spelling of a row: its template; a row no name reaches has none, and prints the spelling the
+-- registry writes for it (`text_join`).
+fn :: row spelling [Slot] Written => String
+      row spelling [] (WrittenRow b) =  bi_name b
+      row spelling words _ =  slots as text words
+
+-- Where a symbol is declared; nowhere for one no row declares.
+fn :: sym place SymNames Sym => Span
+      sym place (SymNames r _) s =  (decl at r s) ->
+        | Some d => decl_span d
+        | Nothing => nowhere
+
+-- ── Types ─────────────────────────────────────────────────────
+
+-- How the names in a type are written: a symbol by its row; a variable of a signature by the letter
+-- written for it, by its number when there is none (`letter of`); an unknown as `_` in a
+-- diagnostic, by its place in a dump.
+type Namer = namer_sym: SymNames, namer_letters: KeyMap Int String, namer_metas: MetaWay
+-- The ways an unknown is written: by its place, or as `_`.
+type MetaWay = MetaPlaced | MetaBlank
+
+-- The names of a dump: a variable and an unknown by their numbers.
+fn :: numbered SymNames => Namer
+      numbered name =  Namer name MapEmpty MetaPlaced
+
+-- A variable by its letter; one no letter names (a type written alone) by its number.
+fn :: letter of (KeyMap Int String) Int => String
+      letter of m k =  (key map find m k) ->
+        | Some w => w
+        | Nothing => numbered var k
+
+-- An unknown: by its place in a dump, `_` in a diagnostic.
+fn :: meta spelled MetaWay Meta => String
+      meta spelled MetaPlaced m =  meta text m
+      meta spelled MetaBlank _ =  "_"
+
+-- A variable by its number.
+fn :: numbered var Int => String
+      numbered var k =  "v{k}"
+
+-- A type as text, as it is written, each symbol and variable as `name` writes it: `Maybe (Pair Int
+-- Bool)`, `[Int]`, `(Int, Bool)`, `(Int Int => Bool)`, `Tensor[U32 * 4 * v0]`, `v0` for variable 0,
+-- `?3.1` for unknown 1 of node 3, `?l2` for the type of local 2, `!` for the error. An argument with
+-- arguments of its own is in parentheses; the list type, whose word is a pair of brackets, is
+-- written around its element.
+fn :: type as text Namer Type => String
+      type as text name (TCon s []) =  sym spelled (namer_sym name) s
+      type as text name (TCon s args) =  applied text name (sym spelled (namer_sym name) s) args
+      type as text name (TFun ps r) =  "(" + (str join (arg texts name ps []) " ") + " => " + (type as text name r) + ")"
+      type as text name (TTuple ts) =  "(" + (str join (as texts name ts []) ", ") + ")"
+      type as text name (TTensor s e sh) =  (sym spelled (namer_sym name) s) + "[" + (type as text name e) + (dim texts name (shape dims sh) "") + "]"
+      type as text name (TVar k) =  letter of (namer_letters name) k
+      type as text name (TMeta m) =  meta spelled (namer_metas name) m
+      type as text _ TError =  "!"
+      type as text name TLeftOut =  "?"
+
+-- A type of arguments, by the word of its symbol.
+fn :: applied text Namer String [Type] => String
+      applied text name word args =
+        | word == list type word => "[" + (str join (as texts name args []) " ") + "]"
+        | otherwise => word + " " + (str join (arg texts name args []) " ")
+
+-- A type standing as an argument: in parentheses when it has arguments of its own and is not
+-- written between brackets.
+fn :: arg text Namer Type => String
+      arg text name (TCon s []) =  sym spelled (namer_sym name) s
+      arg text name (TCon s (a:as)) =
+        | (sym spelled (namer_sym name) s) == list type word => type as text name (TCon s (a:as))
+        | otherwise => "(" + (type as text name (TCon s (a:as))) + ")"
+      arg text name (TFun ps r) =  type as text name (TFun ps r)
+      arg text name (TTuple ts) =  type as text name (TTuple ts)
+      arg text name (TTensor s e sh) =  type as text name (TTensor s e sh)
+      arg text name (TVar k) =  type as text name (TVar k)
+      arg text name (TMeta m) =  type as text name (TMeta m)
+      arg text name TError =  type as text name TError
+      arg text name TLeftOut =  type as text name TLeftOut
+
+-- Types standing as arguments, each as text, in their order.
+fn :: arg texts Namer [Type] [String] => [String]
+      arg texts _ [] acc =  list reverse acc
+      arg texts name (t:ts) acc =  arg texts name ts ([arg text name t] :: acc)
+
+-- Types standing alone, each as text, in their order.
+fn :: as texts Namer [Type] [String] => [String]
+      as texts _ [] acc =  list reverse acc
+      as texts name (t:ts) acc =  as texts name ts ([type as text name t] :: acc)
+
+-- The sizes of a tensor after its element: ` * 4 * v0`.
+fn :: dim texts Namer [Dim] String => String
+      dim texts _ [] acc =  acc
+      dim texts name ((DimSize n):ds) acc =  dim texts name ds (acc + " * {n}")
+      dim texts name ((DimVar k):ds) acc =  dim texts name ds (acc + " * " + (letter of (namer_letters name) k))
+      dim texts name ((DimMeta m):ds) acc =  dim texts name ds (acc + " * " + (meta spelled (namer_metas name) m))
+      dim texts name (DimRun:ds) acc =  dim texts name ds (acc + " * _")
+
+-- An unknown by its place: the node and the number it was made at.
+fn :: meta text Meta => String
+      meta text (At n k) =  "?{n}.{k}"
+      meta text (Within n k j) =  "?{n}.{k}.{j}"
+      meta text (OfLocal (Local l)) =  "?l{l}"
+      meta text (OfAlone k) =  "?a{k}"
+
+-- A signature as text: its parameters side by side, the last that takes the rest followed by
+-- `...`, then `=>` and the result.
+fn :: sig text Namer Sig => String
+      sig text name (Sig ps rest r _ sets) =  str join ((arg texts name ps []) :: (rest texts name rest) :: ["=>", type as text name r] :: ((key map pairs sets) map (p => set text name p))) " "
+
+-- The set of a variable: `(v0: Int U8)`.
+fn :: set text Namer (Int, [Type]) => String
+      set text name (k, ts) =  "(" + (letter of (namer_letters name) k) + ": " + (str join (ts map (t => type as text name t)) " ") + ")"
+
+-- The last parameter that takes the rest, when there is one.
+fn :: rest texts Namer (Maybe Type) => [String]
+      rest texts _ Nothing =  []
+      rest texts name (Some t) =  [(arg text name t) + "..."]

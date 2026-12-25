@@ -11,13 +11,13 @@ fn :: main => ()
       main =  told for (cli args)
 
 fn :: told for [String] => ()
-      told for (_:path:_) =  write file path "x"
+      told for (_:path:_) =  write file path "x" -> was written
       told for (self:[]) =
         base = "/tmp/ridgun-mode-{sys getpid}"
         echo "{made self base "000"} {made self base "022"} {made self base "077"}"
-        write file base "old"
+        write file base "old" -> was written
         sys chmod base 416 -> ()
-        write file base "new"
+        write file base "new" -> was written
         echo "an old one: {mode of base}"
         remove file base -> ()
       told for [] =  ()
@@ -36,3 +36,7 @@ fn :: mode of String => String
         said = read file (path + ".mode")
         remove file (path + ".mode") -> ()
         said
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

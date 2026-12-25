@@ -46,6 +46,8 @@ import middle.opt.parted
 import middle.opt.opening
 import middle.opt.specialising
 import middle.opt.loops
+import middle.opt.ranges
+import middle.opt.stretches
 
 -- The program, and what is known of each function the roots reach, by its number: what it names, how it reads its
 -- parameters, which of them are slots, whether a call of it may be opened, and who names it, with the
@@ -512,12 +514,34 @@ fn :: copies given Walking Int => Walking
         | otherwise => x
 
 -- Function k made its loop when its body is a counted round on one place of tensors (16 R16): a call of it may
--- then be opened, as it no longer calls itself, and the loop joins those around it.
+-- then be opened, as it no longer calls itself, and the loop joins those around it. One that is no loop reads the rows of
+-- the regions made in it as lanes (`rows taken`); while it still gives a region of a form it knows, it may become one.
 fn :: loop given Walking Int => Walking
       loop given x k =
         w = wkg_walks x
-        turned = (maybe list (fn at (wlk_program w) k)) fold (acc f => acc :: (maybe list (round as loop (wlk_program w) f))) []
-        turned fold (acc g => body renewed (waiting (acc with wkg_walks = (w with wlk_program = unmet kept (wlk_program w) g)) k True) k g) x
+        (maybe list (fn at (wlk_program w) k)) fold (acc f => turned given acc k f) x
+
+-- Function k, of body f, made its loop (`range as loop`); else the next of the three ways that gives (`stretch given`).
+fn :: turned given Walking Int MFn => Walking
+      turned given x k f =
+        w = wkg_walks x
+        p = wlk_program w
+        (range as loop p f) ->
+          | Some g => made again x k (unmet put p (range left f)) g
+          | Nothing => stretch given x k f
+
+-- Function k, of body f, which is no loop, made to ask its ways out once a stretch; or its rows read as lanes; or as it is.
+fn :: stretch given Walking Int MFn => Walking
+      stretch given x k f =
+        p = wlk_program (wkg_walks x)
+        (stretched p f) ->
+          | Some (g, part) => made again x k (with fn p part) g
+          | Nothing and forms known x k => x
+          | Nothing => (maybe list (rows taken f)) fold (acc g => body renewed (waiting acc k True) k g) x
+
+-- Function k made g, in program p, which holds what g calls: it waits again.
+fn :: made again Walking Int MProgram MFn => Walking
+      made again x k p g =  body renewed (waiting (x with wkg_walks = ((wkg_walks x) with wlk_program = p)) k True) k g
 
 -- ── A new body ──
 -- Function k with a new body. When it names or reads otherwise than before, its group has changed: what it names

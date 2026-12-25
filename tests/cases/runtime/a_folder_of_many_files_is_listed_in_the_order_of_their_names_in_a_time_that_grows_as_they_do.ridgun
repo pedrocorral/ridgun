@@ -10,7 +10,7 @@
 fn :: made String Int => ()
       made _ 0 =  ()
       made d n =
-        write file "{d}/{(n * 7919) % 100003}" ""
+        write file "{d}/{(n * 7919) % 100003}" "" -> was written
         made d (n - 1)
 
 fn :: least String Int Int => Int
@@ -32,11 +32,11 @@ fn :: verdict Int Int => String
 fn :: main => ()
       main =
         sys mkdir "names" 493 -> ()
-        write file "names/b" ""
-        write file "names/a" ""
-        write file "names/B" ""
-        write file "names/10" ""
-        write file "names/9" ""
+        write file "names/b" "" -> was written
+        write file "names/a" "" -> was written
+        write file "names/B" "" -> was written
+        write file "names/10" "" -> was written
+        write file "names/9" "" -> was written
         echo (list dir "names")
         sys mkdir "few" 493 -> ()
         sys mkdir "many" 493 -> ()
@@ -46,3 +46,7 @@ fn :: main => ()
         few = least "few" 5 1000000000000
         many = least "many" 5 1000000000000
         echo "the time: {verdict few many}"
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

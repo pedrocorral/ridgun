@@ -22,7 +22,6 @@
 @rg_msg_shapes = private constant [42 x i8] c"element-wise expression: the shapes differ"
 @rg_msg_nl1 = private constant [1 x i8] c"\0A"
 
-declare i1 @rg_bytes_eq(i64, i64, i64)
 declare i64 @rg_text_compare(i64, i64)
 declare i1 @rg_text_equal(i64, i64)
 declare void @rg_rc_inc(i64)
@@ -84,6 +83,7 @@ declare i64 @rg_env_has(i64)
 declare void @rg_env_put(i64, i64)
 declare i64 @rg_env_text(i64)
 declare i1 @rg_equal(i64, i64)
+declare i1 @rg_same(i64, i64)
 declare void @rg_fatal(ptr, i64)
 declare i64 @rg_fd_range_b(i64, i64, i64)
 declare void @rg_free(i64)
@@ -175,9 +175,7 @@ declare i64 @rg_w2(i64)
 declare i64 @rg_word_at(i64, i64)
 declare i64 @rg_word_op(i64, i64, i64)
 declare void @rg_word_set(i64, i64, i64)
-declare i64 @rg_write_bytes_b(i64, i64)
 declare i64 @rg_write_fd_all(i64, i64, i64)
-declare i64 @rg_write_text_file(i64, i64)
 
 ; ── Small helpers ────────────────────────────────────────────
 
@@ -373,9 +371,9 @@ other:
   ret i64 %r
 }
 
-; values equal (a, b): True when the two values of one type are equal by structure.
-define i64 @rg_values_equal(i64 %a, i64 %b) {
-  %e = call i1 @rg_equal(i64 %a, i64 %b)
+; texts equal (a, b): True when two texts are the same bytes: a clause that names a text.
+define i64 @rg_texts_equal(i64 %a, i64 %b) {
+  %e = call i1 @rg_text_equal(i64 %a, i64 %b)
   %r = call i64 @rg_truth(i1 %e)
   ret i64 %r
 }
@@ -696,7 +694,8 @@ oob:
 
 ; The region of tensor t, of r axes, that the axes ax name, written at reg: r first places,
 ; then r counts, then r flags (1: the axis is kept), then r words for the sizes of the axes kept
-; (`rg_tn_kept_dims`), then the r sizes of t. Gives the number of axes kept.
+; (`rg_tn_kept_dims`), then the r sizes of t. A walk writes over the first and the last of these (`rg_tn_first`). Gives the
+; number of axes kept.
 define internal i64 @rg_tn_region(i64 %t, i64 %ax, i64 %reg, i64 %r) {
 entry:
   %lop = alloca i64, align 8
@@ -807,36 +806,105 @@ done:
   ret void
 }
 
-; The place among the elements of t (rank r) of element q of the region at reg, in the order of
-; the region's elements.
-define internal i64 @rg_tn_offset(i64 %t, i64 %reg, i64 %r, i64 %q) {
+; The place among the elements of t (rank r) of the first element of the region at reg, which is then ready to be walked: the
+; sizes of t give way to the distance between two neighbours along each axis, and the first places to how far the walk has
+; come along each axis.
+define internal i64 @rg_tn_first(i64 %reg, i64 %r) {
 entry:
-  %r8 = shl i64 %r, 3
-  %cnt0 = add i64 %reg, %r8
+  %r32 = shl i64 %r, 5
+  %far0 = add i64 %reg, %r32
   br label %loop
 loop:
   %i = phi i64 [ %r, %entry ], [ %im, %body ]
-  %rem = phi i64 [ %q, %entry ], [ %rem1, %body ]
   %off = phi i64 [ 0, %entry ], [ %off1, %body ]
-  %stride = phi i64 [ 1, %entry ], [ %stride1, %body ]
+  %far = phi i64 [ 1, %entry ], [ %far1, %body ]
   %more = icmp ugt i64 %i, 0
   br i1 %more, label %body, label %done
 body:
   %im = sub i64 %i, 1
   %lo = call i64 @rg_word_at(i64 %reg, i64 %im)
-  %n = call i64 @rg_word_at(i64 %cnt0, i64 %im)
-  %j = urem i64 %rem, %n
-  %rem1 = udiv i64 %rem, %n
-  %p = add i64 %lo, %j
-  %ps = mul i64 %p, %stride
-  %off1 = add i64 %off, %ps
-  %r32 = shl i64 %r, 5
-  %shape0 = add i64 %reg, %r32
-  %dim = call i64 @rg_word_at(i64 %shape0, i64 %im)
-  %stride1 = mul i64 %stride, %dim
+  %dim = call i64 @rg_word_at(i64 %far0, i64 %im)
+  call void @rg_word_set(i64 %far0, i64 %im, i64 %far)
+  call void @rg_word_set(i64 %reg, i64 %im, i64 0)
+  %d = mul i64 %lo, %far
+  %off1 = add i64 %off, %d
+  %far1 = mul i64 %far, %dim
   br label %loop
 done:
   ret i64 %off
+}
+
+; The place of the element after the one at place o, in the order of the region's elements: one further along the last axis,
+; and at its end back to its start and one further along the axis before. So a walk costs a few steps an element, whatever
+; the number of axes. After the last element it is the first again.
+define internal i64 @rg_tn_next(i64 %reg, i64 %r, i64 %o) {
+entry:
+  %r8 = shl i64 %r, 3
+  %cnt0 = add i64 %reg, %r8
+  %r32 = shl i64 %r, 5
+  %far0 = add i64 %reg, %r32
+  br label %loop
+loop:
+  %i = phi i64 [ %r, %entry ], [ %im, %back ]
+  %off = phi i64 [ %o, %entry ], [ %off2, %back ]
+  %more = icmp ugt i64 %i, 0
+  br i1 %more, label %axis, label %done
+axis:
+  %im = sub i64 %i, 1
+  %k = call i64 @rg_word_at(i64 %reg, i64 %im)
+  %n = call i64 @rg_word_at(i64 %cnt0, i64 %im)
+  %far = call i64 @rg_word_at(i64 %far0, i64 %im)
+  %k1 = add i64 %k, 1
+  %in = icmp ult i64 %k1, %n
+  br i1 %in, label %ahead, label %back
+ahead:
+  call void @rg_word_set(i64 %reg, i64 %im, i64 %k1)
+  %off1 = add i64 %off, %far
+  ret i64 %off1
+back:
+  call void @rg_word_set(i64 %reg, i64 %im, i64 0)
+  %gone = mul i64 %k, %far
+  %off2 = sub i64 %off, %gone
+  br label %loop
+done:
+  ret i64 %off
+}
+
+; 1 when tensor v has the nk axes kept of the region at reg (rank r), each of the size it has there.
+define internal i1 @rg_tn_alike(i64 %v, i64 %reg, i64 %r, i64 %nk) {
+entry:
+  %vr = call i64 @rg_t_rank(i64 %v)
+  %ranks = icmp eq i64 %vr, %nk
+  br i1 %ranks, label %walk, label %no
+walk:
+  %dims = call i64 @rg_t_dims(i64 %v)
+  %r8 = shl i64 %r, 3
+  %cnt0 = add i64 %reg, %r8
+  %kept0 = add i64 %cnt0, %r8
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %walk ], [ %i1, %next ]
+  %m = phi i64 [ 0, %walk ], [ %m1, %next ]
+  %more = icmp ult i64 %i, %r
+  br i1 %more, label %body, label %yes
+body:
+  %kf = call i64 @rg_word_at(i64 %kept0, i64 %i)
+  %kept = icmp ne i64 %kf, 0
+  br i1 %kept, label %size, label %next
+size:
+  %n = call i64 @rg_word_at(i64 %cnt0, i64 %i)
+  %z = call i64 @rg_word_at(i64 %dims, i64 %m)
+  %same = icmp eq i64 %n, %z
+  %mp = add i64 %m, 1
+  br i1 %same, label %next, label %no
+next:
+  %m1 = phi i64 [ %m, %body ], [ %mp, %size ]
+  %i1 = add i64 %i, 1
+  br label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
 }
 
 ; The read of tensor t at the axes ax, for element kind ek: the element, or a new tensor of the axes
@@ -851,10 +919,10 @@ entry:
   %bytes = mul i64 %r1, 40
   %reg = call i64 @rg_alloc(i64 %bytes)
   %nk = call i64 @rg_tn_region(i64 %t, i64 %ax, i64 %reg, i64 %r)
+  %off = call i64 @rg_tn_first(i64 %reg, i64 %r)
   %one = icmp eq i64 %nk, 0
   br i1 %one, label %elem, label %sub
 elem:
-  %off = call i64 @rg_tn_offset(i64 %t, i64 %reg, i64 %r, i64 0)
   %ew = call i64 @rg_fuse_get(i64 %src, i64 %off, i64 %lg)
   call void @rg_free(i64 %reg)
   %ev = call i64 @rg_ek_value(i64 %ek, i64 %ew)
@@ -869,13 +937,14 @@ sub:
   br label %loop
 loop:
   %q = phi i64 [ 0, %sub ], [ %q1, %body ]
+  %o = phi i64 [ %off, %sub ], [ %o1, %body ]
   %more = icmp ult i64 %q, %total
   br i1 %more, label %body, label %done
 body:
-  %o = call i64 @rg_tn_offset(i64 %t, i64 %reg, i64 %r, i64 %q)
   %w0 = call i64 @rg_fuse_get(i64 %src, i64 %o, i64 %lg)
   %w = call i64 @rg_ek_held(i64 %ek, i64 %w0)
   call void @rg_fuse_put(i64 %dst, i64 %q, i64 %lg, i64 %w)
+  %o1 = call i64 @rg_tn_next(i64 %reg, i64 %r, i64 %o)
   %q1 = add i64 %q, 1
   br label %loop
 done:
@@ -900,6 +969,7 @@ entry:
   %reg = call i64 @rg_alloc(i64 %bytes)
   %nk = call i64 @rg_tn_region(i64 %t, i64 %ax, i64 %reg, i64 %r)
   %total = call i64 @rg_tn_total(i64 %reg, i64 %r)
+  %off = call i64 @rg_tn_first(i64 %reg, i64 %r)
   %vt = call i1 @rg_is_tensor(i64 %v)
   %kept = icmp ne i64 %nk, 0
   %many = and i1 %vt, %kept
@@ -909,24 +979,16 @@ one:
   br label %oloop
 oloop:
   %q = phi i64 [ 0, %one ], [ %q1, %obody ]
+  %o = phi i64 [ %off, %one ], [ %o1, %obody ]
   %omore = icmp ult i64 %q, %total
   br i1 %omore, label %obody, label %done
 obody:
-  %o = call i64 @rg_tn_offset(i64 %t, i64 %reg, i64 %r, i64 %q)
   call void @rg_ek_store(i64 %ek, i64 %dst, i64 %o, i64 %lg, i64 %w1)
+  %o1 = call i64 @rg_tn_next(i64 %reg, i64 %r, i64 %o)
   %q1 = add i64 %q, 1
   br label %oloop
 from:
-  %r24 = mul i64 %r, 24
-  %kdims = add i64 %reg, %r24
-  call void @rg_tn_kept_dims(i64 %reg, i64 %r, i64 %kdims)
-  %vr = call i64 @rg_t_rank(i64 %v)
-  %vdims = call i64 @rg_t_dims(i64 %v)
-  %ranks = icmp eq i64 %vr, %nk
-  br i1 %ranks, label %sizes, label %unlike
-sizes:
-  %nk8 = shl i64 %nk, 3
-  %alike = call i1 @rg_bytes_eq(i64 %vdims, i64 %kdims, i64 %nk8)
+  %alike = call i1 @rg_tn_alike(i64 %v, i64 %reg, i64 %r, i64 %nk)
   br i1 %alike, label %data, label %unlike
 unlike:
   %x = call i64 @rg_shapes_differ()
@@ -941,11 +1003,11 @@ data:
   br label %floop
 floop:
   %p = phi i64 [ 0, %data ], [ %p1, %next ]
+  %fo = phi i64 [ %off, %data ], [ %fo1, %next ]
   %fmore = icmp ult i64 %p, %total
   br i1 %fmore, label %fbody, label %done
 fbody:
   %w0 = call i64 @rg_fuse_get(i64 %vd, i64 %p, i64 %vlg)
-  %fo = call i64 @rg_tn_offset(i64 %t, i64 %reg, i64 %r, i64 %p)
   br i1 %values, label %fvalue, label %fword
 fvalue:
   %e = call i64 @rg_tn_value(i64 %v, i64 %w0)
@@ -959,6 +1021,7 @@ fword:
   call void @rg_fuse_put(i64 %dst, i64 %fo, i64 %lg, i64 %w)
   br label %next
 next:
+  %fo1 = call i64 @rg_tn_next(i64 %reg, i64 %r, i64 %fo)
   %p1 = add i64 %p, 1
   br label %floop
 done:
@@ -1509,6 +1572,21 @@ define internal void @rg_op_wrong() noreturn {
 define i64 @rg_x3dx3d(i64 %a, i64 %b) {
   %e = call i1 @rg_equal(i64 %a, i64 %b)
   %r = call i64 @rg_truth(i1 %e)
+  ret i64 %r
+}
+
+; values same (a, b), values apart (a, b): `==` and `!=` between two values of a type that holds no real, where equal is the
+; same: a block both share is not read.
+define i64 @rg_values_same(i64 %a, i64 %b) {
+  %e = call i1 @rg_same(i64 %a, i64 %b)
+  %r = call i64 @rg_truth(i1 %e)
+  ret i64 %r
+}
+
+define i64 @rg_values_apart(i64 %a, i64 %b) {
+  %e = call i1 @rg_same(i64 %a, i64 %b)
+  %ne = xor i1 %e, true
+  %r = call i64 @rg_truth(i1 %ne)
   ret i64 %r
 }
 
@@ -2729,22 +2807,6 @@ define i64 @rg_read_bytes(i64 %p) {
   %a = ptrtoint ptr %s to i64
   %r = call i64 @rg_read_bytes_b(i64 %a, i64 1)
   ret i64 %r
-}
-
-define i64 @rg_write_bytes(i64 %p, i64 %data) {
-  %s = alloca [2 x i64], align 8
-  %p0 = getelementptr inbounds [2 x i64], ptr %s, i64 0, i64 0
-  store i64 %p, ptr %p0, align 8
-  %p1 = getelementptr inbounds [2 x i64], ptr %s, i64 0, i64 1
-  store i64 %data, ptr %p1, align 8
-  %a = ptrtoint ptr %s to i64
-  %r = call i64 @rg_write_bytes_b(i64 %a, i64 2)
-  ret i64 0
-}
-
-define i64 @rg_write_file(i64 %p, i64 %text) {
-  %r = call i64 @rg_write_text_file(i64 %p, i64 %text)
-  ret i64 0
 }
 
 define i64 @rg_list_dir(i64 %p) {

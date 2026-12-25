@@ -89,7 +89,7 @@ xs map (x => x * 2) -> filter (x => x > 10) -> fold (acc x => acc + x) 0 -> emai
 parseatu paketea "v0.9.9" -> (+ _ _ +) -> konbinatu kodea -> laburpena
 ```
 
-Gainera, albo-ondorioak dituen edozein adierazpen (fitxategi bat idatzi, sistemari deitu) bere lerroan bakarrik jar daiteke `echo` edo `_ =` aldagai muturik gabe, edo `-> ()`-n amaitu bere itzulera esplizituki baztertu nahi baduzu.
+Gainera, albo-ondorioak dituen edozein adierazpen (sistemari deitu) bere lerroan bakarrik jar daiteke `echo` edo `_ =` aldagai muturik gabe, edo `-> ()`-n amaitu bere itzulera esplizituki baztertu nahi baduzu.
 
 Baina ezerk erabiltzen ez duen balioa duen lerro batek zerbait *egin* behar du. `report 3` bakarrik lerro batean, `report`-ek testu bat eraiki besterik egiten ez duenean, testua kalkulatu eta bota egingo luke: lerro hori ez da eraikitzen, ezta `-> ()`-rekin ere, eta mezuak balioa erabiltzeko (`echo (report 3)`, izen bat) edo lerroa ezabatzeko esaten dizu. Ez duzu inoiz ezer markatzen: konpiladoreak berak daki zein funtziok egiten duten zerbait (inprimatu, programatik kanpo irakurri edo idatzi, `mut` eremu bat edo tentsore bat bere lekuan idatzi, eman zaien funtzio bati deitu, edo horrelakoren bat erabili), `mut` eremua duten motak zein diren dakien bezala.
 

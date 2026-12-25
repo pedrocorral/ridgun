@@ -32,6 +32,7 @@ import front.meaning.files
 import front.meaning.symbols
 import front.meaning.core
 import front.meaning.declare
+import front.meaning.spelling
 import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
@@ -213,14 +214,14 @@ fn :: lead text Program Trie (Out Saying Lead) => String
       lead text pg t out =  (lead word pg t (value out)) + (said text (sayings (texts asked (trie_templates t) out)))
 
 fn :: lead word Program Trie Lead => String
-      lead word pg t (ByName r) =  "name {named template pg t (end r)} w{words r} next {next r}"
+      lead word pg t (ByName r) =  "name {end named t (SymNames (prog_rows pg) AsTemplate) (end r)} w{words r} next {next r}"
       lead word _ _ ByFirst =  "first"
       lead word _ _ NoLead =  "none"
 
 fn :: best of Program Trie [Reading] [Item] => String
       best of pg t rs items =  (rs, items) ->
-        | ((r:others), (first:later)) => lead text pg t (best reading r others first later t at (e => named template pg t e))
-        | ([], (first:later)) => lead text pg t (no reading first later 0 t at (e => named template pg t e))
+        | ((r:others), (first:later)) => lead text pg t (best reading r others first later t at (SymNames (prog_rows pg) AsTemplate))
+        | ([], (first:later)) => lead text pg t (no reading first later 0 t at (SymNames (prog_rows pg) AsTemplate))
         | (_, []) => "no first item"
 
 -- The end of the template of these slots; the root, where no symbol ends, when there is none.
@@ -281,13 +282,6 @@ fn :: program decl Rows Int => Maybe Decl
 fn :: program text => String
       program text =  "fn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\ntype Vec = Vec Int\nop :: Vec + Vec => Vec\n      (Vec a) + (Vec b) =  Vec (a + b)\nfn :: main => ()\n      main =  ()\n"
 
-fn :: named template Program Trie TrieEnd => String
-      named template pg t e =  str join ((seen ends t e) map (p => decl template (decl at (prog_rows pg) (placed_sym p)))) " / "
-
-fn :: decl template (Maybe Decl) => String
-      decl template (Some d) =  slots as text (decl_words d)
-      decl template Nothing =  "?"
-
 fn :: e10 => Int
       e10 =
         pg = program of program text
@@ -305,7 +299,7 @@ fn :: other order of Program Trie => Int
         same text (str join got " | ") " said: no name of the scope reads from 'add' here; the words of 'add _', of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_` |  said: no name of the scope reads from 'to' here; the words of 'add _ to _' are all here: a name is read with its words in the order of its declaration and an operand at each `_` |  said: no name of the scope reads from 'zap' here" "e10 with no reading, a name whose words are all in the segment, one not at its place, is said: a word moved, the word of the fault among them; one with its words in place is not"
 
 fn :: moved of Program Trie [Item] => String
-      moved of pg t (first:later) =  said text (sayings (texts asked (trie_templates t) (no reading first later 0 t at (e => named template pg t e))))
+      moved of pg t (first:later) =  said text (sayings (texts asked (trie_templates t) (no reading first later 0 t at (SymNames (prog_rows pg) AsTemplate))))
       moved of _ _ [] =  ""
 
 fn :: callee names Program Out Saying Callee => String
@@ -421,10 +415,10 @@ fn :: many joined Int Int [Joined String] => [Joined String]
       many joined k n acc =
         | k >= n => list reverse acc
         | k == 0 => many joined 1 n [Operand (Span (File 1) 0 0) "a"]
-        | otherwise => many joined (k + 1) n ([Operand (Span (File 1) k k) "a", flat word (spelling at k) (Span (File 1) k k)] :: acc)
+        | otherwise => many joined (k + 1) n ([Operand (Span (File 1) k k) "a", flat word (sign at k) (Span (File 1) k k)] :: acc)
 
-fn :: spelling at Int => String
-      spelling at k =
+fn :: sign at Int => String
+      sign at k =
         | (k % 2) == 0 => "+"
         | otherwise => "*"
 

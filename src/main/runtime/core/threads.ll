@@ -39,8 +39,8 @@ declare i1 @__rg_pal_has_threads()
 
 ; The record of a thread, in bytes. The first line is written when the record is made; the second
 ; only by other threads (the remote list of its shard, heap.ll); the third by the threads that call a
-; worker (agents.ll); the rest only by the thread itself. The free lists of its shard,
-; one word for each class (0 to 47), start at byte 512.
+; worker (agents.ll); 480 and 488 by who waits for a cell of it and who rings (agents.ll); the rest only by the thread itself. The free lists of its shard,
+; one word for each class of small block (1 to 17), start at byte 512.
 ;   0 next record     8 alive (i32; the system clears it when the thread has ended)
 ;  12 worker (i32: 1 a thread `rg_thread_start` started, 0 the first thread)
 ;  16 its place on the list of the ended (`@rg_ended`)
@@ -50,9 +50,9 @@ declare i1 @__rg_pal_has_threads()
 ;     nothing to do sleeps on it; 136 the turn it was given, 0 when none (agents.ll)
 ; 144 the lock of its offers; 152 its oldest offer, 160 its newest, 168 how many are promised to no worker (agents.ll)
 ; 176 its place on the list of the workers with nothing to do, 184 on that of the threads with pieces on offer (agents.ll)
-; 192 bump, bump end, what is left of its period, live blocks, small bump, small bump end, current run, runs
-;     with marked blocks, bytes held, run tail, run tail end, fresh runs, fresh end, small reserved, hot rings,
-;     region depth, idem pending, idem hit (8 bytes each, in this order, to 336)
+; 192 which of its lists of free regions hold something, a bit for each class; 208 what is left of its period, live blocks, small bump, small bump end, current run, runs
+;     with marked blocks, bytes held (8 bytes each, in this order, to 264); 296 the bytes of its runs in use, hot rings,
+;     region depth, idem pending, idem hit (the same, to 336)
 ; 336 the address of the record itself, read through the thread pointer (the PAL's `__rg_pal_slot`)
 ; 344 the lowest byte of its stack mapped (the PAL's fault handler)
 ; 352 the three words of the features of the processor, kept by the PAL before the thread runs any
@@ -61,8 +61,11 @@ declare i1 @__rg_pal_has_threads()
 ; 392 bytes unused, the oldest and the newest free region, the newest of those not needed since the
 ;     older of its two periods began, the bytes it will have asked when that one ends, the newest of
 ;     those not needed since the younger began; 440 the nanoseconds the thread has waited since the
-;     younger began; 448 the blocks cut of its closed runs that no list gives, 456 those of them that are free (heap.ll)
-; 512 the free lists (to 896); 1024 the counts kept by the regions open (tensor.ll), to the end of
+;     younger began; 448 the bytes cut of its closed runs that no list gives, 456 those of them that are free (heap.ll)
+; 464 how many cells it has offered, 472 the last cell it took and has not ended, 480 how many of those have a waiter asleep, 488 the bell
+;     it sleeps on while it waits for a piece (i32) (agents.ll, "While a piece is waited for"); 496 how many times its oldest cell
+;     on offer has changed (agents.ll, `rg_offer_awaited`)
+; 512 the free lists of the small blocks (to 656); 1024 the counts kept by the regions open (tensor.ll), to the end of
 ;     the page
 @rg_records = global i64 0
 
@@ -144,14 +147,9 @@ define ptr @rg_rec_state(i64 %s) alwaysinline {
   %p = getelementptr inbounds i8, ptr %r, i64 128
   ret ptr %p
 }
-define ptr @rg_rec_bump(i64 %s) alwaysinline {
+define ptr @rg_rec_sizes(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 192
-  ret ptr %p
-}
-define ptr @rg_rec_bump_end(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 200
   ret ptr %p
 }
 define ptr @rg_rec_period_left(i64 %s) alwaysinline {
@@ -184,12 +182,12 @@ define ptr @rg_rec_runs_marked(i64 %s) alwaysinline {
   %p = getelementptr inbounds i8, ptr %r, i64 248
   ret ptr %p
 }
-define ptr @rg_rec_blocks_cut(i64 %s) alwaysinline {
+define ptr @rg_rec_bytes_cut(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 448
   ret ptr %p
 }
-define ptr @rg_rec_blocks_marked(i64 %s) alwaysinline {
+define ptr @rg_rec_bytes_marked(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 456
   ret ptr %p
@@ -197,26 +195,6 @@ define ptr @rg_rec_blocks_marked(i64 %s) alwaysinline {
 define ptr @rg_rec_held(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 256
-  ret ptr %p
-}
-define ptr @rg_rec_run_tail(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 264
-  ret ptr %p
-}
-define ptr @rg_rec_run_tail_end(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 272
-  ret ptr %p
-}
-define ptr @rg_rec_run_fresh(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 280
-  ret ptr %p
-}
-define ptr @rg_rec_run_fresh_end(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 288
   ret ptr %p
 }
 define ptr @rg_rec_small_reserved(i64 %s) alwaysinline {
@@ -607,7 +585,7 @@ link:
   br i1 %none, label %alone, label %some
 alone:
   store atomic i64 1, ptr %rp monotonic, align 8
-  store i64 %r, ptr %ep, align 8
+  store atomic i64 %r, ptr %ep monotonic, align 8
   store atomic i64 %r, ptr %list release, align 8
   br label %unlock
 some:
@@ -624,7 +602,7 @@ back:
   %ewp = inttoptr i64 %ea to ptr
   %rw = or i64 %r, 1
   store atomic i64 %rw, ptr %ewp monotonic, align 8
-  store i64 %r, ptr %ep, align 8
+  store atomic i64 %r, ptr %ep monotonic, align 8
   br label %unlock
 unlock:
   call void @rg_unlock(i64 %la)

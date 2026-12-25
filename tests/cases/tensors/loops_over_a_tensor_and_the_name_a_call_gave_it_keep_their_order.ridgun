@@ -1,0 +1,75 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: a call gives back the tensor it was given, so two names of a function are one tensor: a loop that writes it under one name and the next, which reads it under the other at another place, give what one after the other gives; the same when the read comes first, when the name came through a choice, and when the call gives another tensor, which the write does not change
+-- source: FR-COMP-031 points 6, 7 and 16; FR-COMP-047 point 9
+-- expect-output:
+--   [6, 2, 2, 2]
+--   [11, 7, 7, 7]
+--   [11, 7, 7, 7]
+--   [6, 2, 2, 2]
+--   [6, 2, 2, 2]
+--   [11, 7, 7, 7]
+--   [2, 2, 2, 2]
+--   [8, 6, 6, 6]
+
+fn :: raised Tensor[Int * n * n] Int => Tensor[Int * n * n]
+      raised t k =
+        | k <= 0 => t
+        | otherwise =>
+          t_(0, 0) = t_(0, 0) + 1
+          raised t (k - 1)
+
+fn :: other Tensor[Int * n * n] Int => Tensor[Int * n * n]
+      other t k =
+        u = t_ij + 0
+        raised u k
+
+fn :: written first Int => ()
+      written first k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        c = raised a k
+        a_ij = a_ij * 2
+        b_ij = b_ij + c_ji
+        echo (tensor to list a)
+        echo (tensor to list b)
+
+fn :: written next Int => ()
+      written next k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        c = raised a k
+        c_ij = c_ij * 2
+        b_ij = b_ij + a_ji
+        echo (tensor to list b)
+        echo (tensor to list c)
+
+fn :: chosen Int => ()
+      chosen k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        c = (k > 0) ->
+          | True => raised a k
+          | False => b
+        a_ij = a_ij * 2
+        b_ij = b_ij + c_ji
+        echo (tensor to list a)
+        echo (tensor to list b)
+
+fn :: apart Int => ()
+      apart k =
+        a = Tensor[Int * 2 * 2] with 1
+        b = Tensor[Int * 2 * 2] with 5
+        c = other a k
+        a_ij = a_ij * 2
+        b_ij = b_ij + c_ji
+        echo (tensor to list a)
+        echo (tensor to list b)
+
+fn :: main => ()
+      main =
+        k = list len (cli args) + 1
+        written first k
+        written next k
+        chosen k
+        apart k

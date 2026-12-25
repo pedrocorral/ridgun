@@ -27,6 +27,7 @@ import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
 import front.meaning.results
+import front.meaning.spelling
 
 -- What every function of the stage reads: the rows, the trie and the scope of the section, the
 -- locals, the table of marks, what 3d reads a written type with (its sight of the section, the
@@ -43,9 +44,13 @@ type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
 
 -- The rows a form is built of, found once by their keys; nothing when one is missing.
 fn :: form syms Rows => Maybe FormSyms
-      form syms r =  ((form rows) map (f => decl keyed r (form row key f))) ->
-        | (Some v):((Some j):((Some a):((Some k):[]))) => Some (FormSyms v j a k)
+      form syms r =  (form sym r TextOfValue, form sym r TextJoin, form sym r (AgentRow AgentOfStep), form sym r (AgentRow AgentOfSink)) ->
+        | (Some v, Some j, Some a, Some k) => Some (FormSyms v j a k)
         | otherwise => Nothing
+
+-- The row of one form, by its key.
+fn :: form sym Rows FormRow => Maybe Sym
+      form sym r f =  decl keyed r (form row key f)
 
 -- The word of a tensor before its subscript: a word, or a name with a capital (`M_ij`).
 -- A tensor and its axes (04: the tensor and its index list; the answer of the design of 2026-12-16,
@@ -151,12 +156,9 @@ fn :: spans from Span [NExpr] => Span
       spans from head [] =  head
       spans from head (v:vs) =  place from head to (nx_at (last among v vs))
 
--- A template as the diagnostics write it.
-fn :: end named TrieEnd Trie Env => String
-      end named e t env =  some listed (seen ends t e) (p => sym template (env_rows env) (placed_sym p)) " / "
-
-fn :: sym template Rows Sym => String
-      sym template r s =  slots as text (words of sym r s)
+-- The names of the scope as the diagnostics write them, by their templates.
+fn :: templates of Env => SymNames
+      templates of env =  SymNames (env_rows env) AsTemplate
 
 -- A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus
 -- makes it the smallest (`signed numbers`).

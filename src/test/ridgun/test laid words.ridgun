@@ -59,6 +59,9 @@ import back.lir.homes
 import back.lir.extents
 import back.runtime.entries
 import driver.dumps
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.spelling
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -145,9 +148,13 @@ fn :: no slot (Maybe Int) => Bool
       no slot (Some _) =  False
       no slot Nothing =  True
 
+-- The names of the functions written here: symbol 1 is `ghost fn`, declared at the bytes 5 to 9 of file 2.
+fn :: ghosts => SymNames
+      ghosts =  SymNames ((empty rows) with rows_decls = key map put MapEmpty 1 (Decl IsFn [Word "ghost", Word "fn"] (Sym 0) OwnerNone BodySource no attrs (Span (File 2) 5 9) WrittenFn 0)) AsTemplate
+
 -- Where the verifier of L says a fault of a function: the place of the declaration it comes from.
 fn :: l fault place LFn => Int
-      l fault place f =  (l faults (s => "f") (s => Span (File 2) 5 9) f ["a fault"]) fold (acc d => acc + (span_from (diag_span d))) 0
+      l fault place f =  (l faults (ghosts) f ["a fault"]) fold (acc d => acc + (span_from (diag_span d))) 0
 
 fn :: small rounded => String
       small rounded =  lines ["fn :: grow Int [Int] => [Int]", "      grow i acc =", "        | i > 0 => grow (i - 1) ([i] :: acc)", "        | otherwise => acc", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (grow n [])"]
@@ -297,7 +304,7 @@ fn :: kinds of every copy => [[(Int, MKind)]]
       kinds of every copy =
         words = flat ([1, 2, 4, 8] map (n => [KindIs (ElemWord n False), KindIs (ElemWord n True)]))
         held = (int range 0 12 []) map (v => KindIs (ElemCounted (Some v)))
-        kinds = words :: held :: [KindIs ElemReal, KindIs (ElemCounted Nothing), KindLeftOut]
+        kinds = words :: held :: [KindIs ElemReal, KindIs (ElemCounted Nothing), KindBlock, KindLeftOut]
         alone = flat ([1, 2, 11, 12] map (v => kinds map (k => [(v, k)])))
         paired = flat (kinds map (k => kinds map (j => [(1, k), (2, j)])))
         alone :: paired
@@ -326,7 +333,25 @@ fn :: holders by tag => Int
         k4 = shows "8" given "let got(n22): any = read counted l0 [l2 of the items]" "what a list of any type gives is a value whose type is not known"
         round = fn written "9" given "over _ _ _ _/for1.0 #0/round"
         k5 = check ((times in round "rt value_inc" 0) == 1 and (times in round "== 0 (rt value_inc" 0) == 1) "the holder of each item read is asked of its tag first: {round}"
-        k1 + k2 + k3 + k4 + k5
+        k6 = shows "8" source "fn kept _ _/kinds 0=block (l0: counted " "the copy a call with a text calls knows that its every value is a block"
+        texted = fn written "9" source "kept _ _/kinds 0=block/round"
+        k7 = check ((times in texted "rt value_inc" 0) == 1 and (times in texted "== 0 (rt value_inc" 0) == 0) "the holder of a text is added with no question of its tag: {texted}"
+        k1 + k2 + k3 + k4 + k5 + k6 + k7
+
+-- A text a clause names, asked of a text and of a value of a union that may be one; and a function that keeps a value of a union
+-- whose member is a word, and one of a union of two records.
+fn :: texts asked => Int
+      texts asked =
+        source = "type Item = Int | String | Real\n\nfn :: of text String => Int\n      of text \"one\" =  1\n      of text _ =  2\n\nfn :: of item Item => Int\n      of item \"one\" =  1\n      of item _ =  2\n\nfn :: main => ()\n      main =  echo (of text \"one\") (of item (Int 5))\n"
+        k1 = check ((times in (fn written "9" source "main") "rt texts_equal" 0) == 2) "a text is compared as a text, that of a union too: {fn written "9" source "main"}"
+        k2 = shows "9" source "s2 = and s2 255; if s2 == 1 (s2 = 6) else (s2 = 2)) else (s2 = 2)) else (s2 = 2); if s2 == 6 (s2 = rt texts_equal [" "in a union the member is told first, and then the text compared as a text"
+        pairs = "type Left = lefts: Int\n\ntype Right = rights: Int\n\ntype Side = Left | Right\n\ntype Item = Int | String\n\nfn :: twice Item => [Item]\n      twice x =  [x, x]\n\nfn :: both Side => [Side]\n      both x =  [x, x]\n\nfn :: main => ()\n      main =\n        echo (twice (Int 5))\n        echo (both (Left 1))\n"
+        k3 = shows "7" pairs "fn twice _ (l0: any)" "a value of a union with a member held as a word is a word or a block"
+        k4 = shows "7" pairs "fn both _ (l0: counted)" "one of a union of records is always a block"
+        through = "type Item = Int | String\n\nfn :: kept T [T] => [T] T\n      kept x xs =\n        | (list len xs) > 3 => (xs, x)\n        | otherwise => kept x ([x] :: xs)\n\nfn :: given => [Item]\n      given =  []\n\nfn :: main => ()\n      main =\n        xs, x = kept (Int 5) (given)\n        echo xs x\n"
+        k5 = shows "9" through "== 0 (rt value_inc [s0]) else ()" "a number of a union goes through a function for every type, and no entry is called for its holders"
+        k6 = lacks "8" through "kept _ _/kinds 0=block" "such a union is not one of the types whose every value is a block"
+        k1 + k2 + k3 + k4 + k5 + k6
 
 fn :: slots after ways => Int
       slots after ways =
@@ -339,7 +364,7 @@ fn :: slots after ways => Int
 fn :: left to Int [String] String => Int
       left to k words what =
         f = LFn (FnLink (OfSym (Sym 1))) 0 0 MapEmpty MapEmpty [Block (LLabel 3) [Leave (LLabel k)], Return (Imm 1)] Nothing [] []
-        said = (l faults (s => "ghost fn") (s => Span (File 0) 0 0) f (verify l (e => no operands e) f)) map (d => diag_text d)
+        said = (l faults (ghosts) f (verify l (e => no operands e) f)) map (d => diag_text d)
         check ((list len said) == (list len words) and (list every (zipped said words) (sw => str contains (first of pair sw) (second of pair sw)))) "{what}: {str join said " | "}"
 
 -- A nest whose outer loop reads an element and holds an inner loop of elements, as the product is
@@ -507,9 +532,9 @@ fn :: main => ()
         e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
         e9 = shows "9" (small readonce) "(s5 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
-        e10 = shows "9" (small rebuilt) "s1 = fixed [s3 + 0]; s1 = shr s1 32; if s1 == 23 (s4 = s3; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
+        e10 = shows "9" (small rebuilt) "s1 = fixed [s3 + 0]; s1 = shr s1 32; if s1 == 24 (s4 = s3; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
         e11 = shows "9" (small rebuilt) "s3 = &pool3; leave b1" "a constructor of no part is a block of the pool (make words)"
-        e12 = shows "9" (small rebuilt) "pool3 = block 94489280516 form pool2" "the pool holds the block of a constructor of no part with its form, which holds its name (pooled)"
+        e12 = shows "9" (small rebuilt) "pool3 = block 98784247812 form pool2" "the pool holds the block of a constructor of no part with its form, which holds its name (pooled)"
         e13 = shows "9" (small rebuilt) "[s3 + 8] := &pool5; [s3 + 16] := s1" "a constructor of parts is a block of its header, the address of its form and its parts (make words)"
         e14 = shows "9" (small listed) "s3 = rt list_new [2]; s2 = fixed [s3 + 8]; s2 = fixed [s2 + 8]; [s2 + 0] := s1; [s2 + 8] := s1" "a list made with its length, each element written in its vector (list words)"
         e15 = shows "9" (small fielded) "s2 = fixed [s3 + 16]" "a part that cannot change is a word read where it lies (part words, hold of)"
@@ -521,7 +546,7 @@ fn :: main => ()
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
         e23 = shows "9" (small fielded) "s9 = call at s9 [s1 7]" "a value is called at the code its block holds"
-        e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/for2.0 #2 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
+        e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/kinds 1=block/for2.0 #2 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
         e25 = shows "9" (small fielded) "s2 = and s1 s0; s2 = and s2 1; if s2 == 0 (leave b4) else (); s2 = sar s1 1" "a slot whose span ended gives its number to the next (E391, scan painted)"
         e26 = shows "9" (small guarded) "s17 = 0; s18 = 0; s19 = fixed [s1 + 8]; s19 = s14 == s19; s17 = or s17 s19; if s17 == 1 (s18 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
@@ -652,6 +677,6 @@ fn :: main => ()
         e136 = shows "9" (small opened) "aside (s2 = rt Int_Int_+ [s1 3])" "the entry beside a sum of two words stands aside (or apart)"
         e137 = shows "entries" (small tiny) "{entry number BoxNumber} rg_number_boxed 1 number 0 gives keeps" "a row says that its entry keeps the registers of who calls it"
         e138 = lacks "entries" (small tiny) "rg_value_inc 1 keeps" "and says nothing of one that straight code calls"
-        fails = (names as symbols) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
+        fails = (names as symbols) + (texts asked) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

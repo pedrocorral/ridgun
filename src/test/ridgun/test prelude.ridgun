@@ -23,6 +23,7 @@ import front.check.compose
 import front.check.typed
 import driver.stages
 import driver.pipeline
+import front.meaning.spelling
 
 fn :: check Bool String => Int
       check ok what =
@@ -39,7 +40,7 @@ fn :: unchecked (Out Diag [Loaded]) => Out Diag [Loaded]
       unchecked got =  faults (sayings got) ((value got) map (l => l with loaded_checked = False))
 
 fn :: names read ReadN => [String]
-      names read rn =  (readn_fns rn) map (f => row name (readn_rows rn) (nfn_sym f))
+      names read rn =  (readn_fns rn) map (f => sym spelled (SymNames (readn_rows rn) AsTemplate) (nfn_sym f))
 
 -- Whether a program whose `main` is these lines, after these items, is typed with nothing said, and
 -- the function of the prelude of this name is read for it.
@@ -54,7 +55,7 @@ fn :: reaches [String] [String] String => Int
 fn :: left out ReadN String => [Diag]
       left out rn name =
         r = readn_rows rn
-        sayings (type program r (readn_signed rn) ((readn_fns rn) filter (f => (row name r (nfn_sym f)) != name)))
+        sayings (type program r (readn_signed rn) ((readn_fns rn) filter (f => (sym spelled (SymNames r AsTemplate) (nfn_sym f)) != name)))
 
 fn :: main => ()
       main =

@@ -66,6 +66,8 @@ import front.check.solve
 import front.meaning.core
 import common.map
 import front.check.matrix
+import front.meaning.declare
+import front.meaning.spelling
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -112,7 +114,7 @@ fn :: refuses String String String String => Int
 
 -- Stage 5 by value: a state with nothing settled, two types written here, and whether two types join.
 fn :: settled none => Solve
-      settled none =  fresh solve [] [] no metas (Namer (s => "s") (k => "v") (m => "m"))
+      settled none =  fresh solve [] [] no metas (Namer (SymNames empty rows AsTemplate) MapEmpty MetaBlank)
 
 -- A tensor of four Ints; a read of the tensor in local 1 at letter 1; a function of no locals.
 fn :: four words => Type
@@ -308,6 +310,8 @@ fn :: main => ()
         e128 = check (not (str contains (value (stage of "5" (lines ["fn :: main => ()", "      main =", "        a = Tensor[Int * 2] with 1", "        j = 1", "        echo a_(j)"]))) "under")) "algebra: a letter that names a local, out of every left side with letters, is a name read out of the algebra"
         e129 = check (said of (stage of "6" (case text "tensors/a_letter_alone_that_names_nothing_where_a_type_is_asked_says_only_that")) == ["no name of the scope reads from 'j' here; a letter alone is an index only in a statement whose result is written with letters or in a product `@` (FR-COMP-010 point 2)"]) "algebra: a letter alone that names nothing where an Int is asked is said once, at the letter, with no type error before it (E467): {str join (said of (stage of "6" (case text "tensors/a_letter_alone_that_names_nothing_where_a_type_is_asked_says_only_that"))) " | "}"
         e130 = shows "5" sizedops "(let l2: Tensor[U32 * 4]" "on letters: an operation on elements of tensors whose types write 4 gives a tensor of 4 (E502)"
+        e190 = check ((list len (said of (stage of "5" "fn :: main => ()\n      main =\n        a = Tensor(Int, 2)\n        echo a\n"))) == 1) "a tensor written in parentheses is said once, whatever stands in them"
+        e191 = check ((list len (said of (stage of "5" "fn :: main => ()\n      main =\n        echo (Tensor(Int, 2))\n"))) == 1) "and once where it fills a hole of another call"
         e131 = refuses "5" sizesclash "the operands of this operation on elements give the axis of one letter two sizes, 2 and 3" "on letters: two sizes written at one letter that differ do not build (E502)"
         e132 = shows "5" sizedarg "(sized (call g _" "sized at: a tensor of a size known at run given where 4 is written is checked there (E503)"
         e133 = shows "5" armsizes "Tensor[U32 * _]" "sizes met: a choice of an arm that writes 4 and one of a size known at run has a size not known (A187)"
@@ -401,6 +405,6 @@ fn :: main => ()
         ring = ["type Outer = Ping | Fig", "type Fig = Fig Int", "type Ping = Pong", "type Pong = Ping", "", "fn :: main => ()", "      main =  echo 1"]
         e181 = refuses "6" (lines ring) "the union 'Ping' holds itself through its members: Ping, Pong, Ping" "a way round reached from a union out of it is said at the first union of the way (round put)"
         e182 = check (not (list any (said of (stage of "6" (lines ring))) (t => str contains t "union 'Outer' holds itself"))) "and not at the union that leads to it"
-        fails = e179 + e180 + e181 + e182 + e170 + e171 + e172 + e173 + e174 + e175 + e176 + e177 + e178 + e164 + e165 + e166 + e167 + e168 + e169 + e163 + e162 + e161 + e160 + e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
+        fails = e190 + e191 + e179 + e180 + e181 + e182 + e170 + e171 + e172 + e173 + e174 + e175 + e176 + e177 + e178 + e164 + e165 + e166 + e167 + e168 + e169 + e163 + e162 + e161 + e160 + e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
         | fails == 0 => echo "[PASS] test types and checks"
         | otherwise => echo "[FAIL] test types and checks: {fails}"

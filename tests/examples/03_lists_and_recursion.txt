@@ -1,0 +1,5 @@
+=== Ridgun 03: Lists & Recursion ===
+sum_list     => 95
+reverse_list => [15, 40, 5, 25, 10]
+filter_gt 12 => [25, 40, 15]
+map_double   => [20, 50, 10, 80, 30]

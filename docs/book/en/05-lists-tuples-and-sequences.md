@@ -121,7 +121,7 @@ Notice how clean `=> Int Int [String String] String` is:
   fn :: explain division (Int Int)             => String
         explain division (quotient, remainder) =  "Fits {quotient} times with {remainder} left over"
   ```
-- **Why does this have zero syntactic ambiguity in Ridgun?** Unlike Haskell (where `Maybe Int` applies a type constructor by juxtaposition), parameterized types in Ridgun use explicit parentheses like `Tensor(Float, 3, 3)` and lists use `[T]`. Therefore, two space-separated types (`T1 T2`) always unambiguously denote a tuple/sequence of types while remaining 100% compatible with comma syntax.
+- **Why does this have zero syntactic ambiguity in Ridgun?** Unlike Haskell (where `Maybe Int` applies a type constructor by juxtaposition), parameterized types in Ridgun use explicit parentheses like `(Maybe Int)`, and lists (`[T]`) and tensors (`Tensor[Float * 3 * 3]`) use brackets. Therefore, two space-separated types (`T1 T2`) always unambiguously denote a tuple/sequence of types while remaining 100% compatible with comma syntax.
 
 ### The Star Feature: Automatic Tuple Unpacking Between Functions
 Suppose you have `div rem` (which returns `Int Int`) and another function `add pair Int Int => Int` (which expects 2 separate integers). In Ridgun you can plug one function straight into the other:

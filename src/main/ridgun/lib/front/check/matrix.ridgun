@@ -19,6 +19,7 @@ import common.compose
 import common.repr
 import front.meaning.types
 import front.meaning.core
+import front.meaning.spelling
 import front.check.typed
 
 -- A row, for each way to take an arm: the patterns still to test, whether the arm has a condition (a
@@ -546,19 +547,19 @@ fn :: witness of head Head [Witness] => Witness
 -- of a list joined by `:`, a tensor of a rank with `_` for its element and each dimension. A value
 -- in a member is written as the value it holds, the first constructor of the member's type when
 -- any of its values is (ADR-0039).
-fn :: witness text Catalog (Sym => String) Witness => String
+fn :: witness text Catalog SymNames Witness => String
       witness text cat name w =  w ->
         | WitAny => "_"
         | WitCtor (Sym m) (inner:[]) and (held in member cat m) != Nothing => witness text cat name (held witness cat m inner)
-        | WitCtor c [] => name c
-        | WitCtor c ws => "(" + (name c) + " " + (str join (ws map (x => witness text cat name x)) " ") + ")"
+        | WitCtor c [] => sym spelled name c
+        | WitCtor c ws => "(" + (sym spelled name c) + " " + (str join (ws map (x => witness text cat name x)) " ") + ")"
         | WitTuple ws => "(" + (str join (ws map (x => witness text cat name x)) ", ") + ")"
         | WitCons h t => "(" + (witness text cat name h) + ":" + (tail text cat name t) + ")"
         | WitEmpty => "[]"
         | WitLit l => literal written l
         | WitRank r => "(Tensor[_" + (str join ((int range 0 r []) map (_ => " * _")) "") + "] _)"
 
-fn :: tail text Catalog (Sym => String) Witness => String
+fn :: tail text Catalog SymNames Witness => String
       tail text cat name (WitCons h t) =  (witness text cat name h) + ":" + (tail text cat name t)
       tail text cat name w =  witness text cat name w
 
@@ -582,23 +583,23 @@ fn :: literal written Literal => String
 -- A pattern as it was written: a local by the name `local` gives it, a constructor with parts in
 -- parentheses when it stands inside another pattern, a tensor with `_` for its element and its
 -- name after it.
-fn :: pattern written (Sym => String) (Local => String) Bool TPat => String
+fn :: pattern written SymNames (Local => String) Bool TPat => String
       pattern written name local inner (TPat _ _ k) =  k ->
         | TPWild => "_"
         | TPBind l => local l
         | TPLit l => literal written l
-        | TPCtor c _ [] => name c
-        | TPCtor c _ ps and inner => "(" + (name c) + " " + (str join (ps map (p => pattern written name local True p)) " ") + ")"
-        | TPCtor c _ ps => (name c) + " " + (str join (ps map (p => pattern written name local True p)) " ")
+        | TPCtor c _ [] => sym spelled name c
+        | TPCtor c _ ps and inner => "(" + (sym spelled name c) + " " + (str join (ps map (p => pattern written name local True p)) " ") + ")"
+        | TPCtor c _ ps => (sym spelled name c) + " " + (str join (ps map (p => pattern written name local True p)) " ")
         | TPTuple ps => "(" + (str join (ps map (p => pattern written name local False p)) ", ") + ")"
         | TPCons h t => "(" + (pattern written name local True h) + ":" + (pattern written name local True t) + ")"
         | TPEmpty => "[]"
         | TPAs l (TPat _ _ (TPTensor _ ps)) => tensor written name local ps (local l)
         | TPAs l p => (local l) + " as " + (pattern written name local True p)
         | TPTensor _ ps => tensor written name local ps "_"
-        | TPAmong m _ p and inner => "(" + (name m) + " " + (pattern written name local True p) + ")"
-        | TPAmong m _ p => (name m) + " " + (pattern written name local True p)
+        | TPAmong m _ p and inner => "(" + (sym spelled name m) + " " + (pattern written name local True p) + ")"
+        | TPAmong m _ p => (sym spelled name m) + " " + (pattern written name local True p)
         | TPError => "_"
 
-fn :: tensor written (Sym => String) (Local => String) [TPat] String => String
+fn :: tensor written SymNames (Local => String) [TPat] String => String
       tensor written name local ps whole =  "(Tensor[_" + (str join (ps map (p => " * " + (pattern written name local True p))) "") + "] " + whole + ")"

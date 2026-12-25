@@ -115,48 +115,27 @@ fn :: site copied MFn Int [MAtom] (Maybe Label) => MBody
         (list reverse (zipped (mfn_params g) xs)) fold (inner pa => copy bound c inner pa) (copied c (mfn_body g))
 
 fn :: copy bound Copy MBody ((MPlace, MType), MAtom) => MBody
-      copy bound c body ((q, t), a) =  Let (copy place c q) t (Use a) body
+      copy bound c body ((q, t), a) =  Let (place under (cp_site c) q) t (Use a) body
 
 -- The body of a function as a copy at a site.
 fn :: copied Copy MBody => MBody
-      copied c b =  b ->
-        | Let q t r rest => Let (copy place c q) t (rhs mapped r (a => copy atom c a)) (copied c rest)
-        | Join l ps code rest => Join (InlinedLabel (cp_site c) l) (ps map (pt => copy param c pt)) (copied c code) (copied c rest)
-        | Jump l xs => Jump (InlinedLabel (cp_site c) l) (xs map (a => copy atom c a))
-        | Switch a cases fallback => Switch (copy atom c a) (cases map (x => MCase (mcase_test x) (copied c (mcase_body x)))) (other kid (x => copied c x) fallback)
+      copied c b =  copied under c (AllUnder (cp_site c)) b
+
+-- The same, with what its atoms are in the copy.
+fn :: copied under Copy Instead MBody => MBody
+      copied under c at b =  b ->
+        | Let q t r rest => Let (place under (cp_site c) q) t (rhs mapped r at) (copied under c at rest)
+        | Join l ps code rest => Join (InlinedLabel (cp_site c) l) (ps map (pt => copy param c pt)) (copied under c at code) (copied under c at rest)
+        | Jump l xs => Jump (InlinedLabel (cp_site c) l) (atoms instead at xs)
+        | Switch a cases fallback => Switch (atom instead at a) (cases map (x => MCase (mcase_test x) (copied under c at (mcase_body x)))) (other kid (x => copied under c at x) fallback)
         | Ret a => (cp_end c) ->
-          | Some l => Jump l [copy atom c a]
-          | Nothing => Ret (copy atom c a)
+          | Some l => Jump l [atom instead at a]
+          | Nothing => Ret (atom instead at a)
         | TailCall k xs => (cp_end c) ->
-          | Some l => Let (Inlined (cp_site c) EndValue) (cp_result c) (Call (callee mapped k (a => copy atom c a)) (xs map (a => copy atom c a))) (Jump l [Var (Inlined (cp_site c) EndValue)])
-          | Nothing => TailCall (callee mapped k (a => copy atom c a)) (xs map (a => copy atom c a))
+          | Some l => Let (Inlined (cp_site c) EndValue) (cp_result c) (Call (callee mapped k at) (atoms instead at xs)) (Jump l [Var (Inlined (cp_site c) EndValue)])
+          | Nothing => TailCall (callee mapped k at) (atoms instead at xs)
         | Stop why => Stop why
 
--- A place of the copy is under its site; a value nobody reads stays so.
-fn :: copy place Copy MPlace => MPlace
-      copy place c q =  q ->
-        | Unread => Unread
-        | OfNode _ => Inlined (cp_site c) q
-        | InLocal _ => Inlined (cp_site c) q
-        | OfPart _ _ _ => Inlined (cp_site c) q
-        | OfJoin _ _ => Inlined (cp_site c) q
-        | OfValues _ => Inlined (cp_site c) q
-        | OfStep _ _ => Inlined (cp_site c) q
-        | OfConversion _ _ => Inlined (cp_site c) q
-        | Inlined _ _ => Inlined (cp_site c) q
-        | EndValue => Inlined (cp_site c) q
-        | MadeOf _ _ => Inlined (cp_site c) q
-        | MadeAt _ _ _ => Inlined (cp_site c) q
-        | UpdatedAt _ => Inlined (cp_site c) q
-        | WayPlace _ _ => Inlined (cp_site c) q
-        | Crossed _ _ _ => Inlined (cp_site c) q
-        | HeldIn _ _ _ => Inlined (cp_site c) q
-        | Returned => Inlined (cp_site c) q
-
 fn :: copy param Copy (MPlace, MType) => MPlace MType
-      copy param c (q, t) =  (copy place c q, t)
+      copy param c (q, t) =  (place under (cp_site c) q, t)
 
--- A variable reads its place in the copy.
-fn :: copy atom Copy MAtom => MAtom
-      copy atom c (Var q) =  Var (copy place c q)
-      copy atom _ a =  a

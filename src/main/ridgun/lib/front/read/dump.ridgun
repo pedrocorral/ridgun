@@ -135,6 +135,7 @@ fn :: d type kind [String] (Span => String) STypeKind [String] => [String]
         | STensorOf sh => d shape marks at sh acc
         | SRest t => put "..." (d type marks at t acc)
         | STypeError _ => put "<!>" acc
+        | SNoType _ => put "<!>" acc
 
 fn :: d exprs [String] (Span => String) [SExpr] String String [String] => [String]
       d exprs _ _ [] _ _ acc =  acc

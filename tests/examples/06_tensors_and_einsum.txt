@@ -1,0 +1,5 @@
+=== Ridgun 06: tensors ===
+a_ij @ b_jk    => Tensor(shape=[2, 2], data=[19, 22, 43, 50])
+a_ij * v_j     => Tensor(shape=[2, 2], data=[10, 200, 30, 400])
+a_ij + b_ij    => Tensor(shape=[2, 2], data=[6, 8, 10, 12])
+corner written => 102

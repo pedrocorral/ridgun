@@ -1,0 +1,46 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: a map in place along the rows of a table, by a function that also reads row 0 of a table it is given: where the two names are one table each row reads what the rows before it wrote; where they are two it reads the other as it is, and the other does not change; the same for a function on each element that reads the first
+-- source: FR-COMP-010 point 6; FR-COMP-031 points 14 and 16; FR-COMP-047 point 9
+-- expect-output:
+--   [2, 4, 6, 6, 9, 12, 9, 12, 15]
+--   [2, 4, 6, 5, 7, 9, 8, 10, 12]
+--   [1, 2, 3, 4, 5, 6, 7, 8, 9]
+--   [2, 4, 5, 6]
+--   [2, 3, 4, 5]
+
+-- Each element its own place, from 1.
+fn :: numbered Tensor[Int * n * 3] Int Int => Tensor[Int * n * 3]
+      numbered t k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k / 3, k % 3) = k + 1
+          numbered t (k + 1) end
+
+fn :: raised Tensor[Int * 3] Tensor[Int * n * 3] => Tensor[Int * 3]
+      raised g b =
+        r = b_(0,)
+        g_i + r_i
+
+fn :: all raised Tensor[Int * n * 3] Tensor[Int * n * 3] => ()
+      all raised a b =  a_(, arg) map (g => raised g b) in place -> ()
+
+fn :: each raised Tensor[Int * n] Tensor[Int * n] => ()
+      each raised a b =  a map (x => x + b_(0)) in place -> ()
+
+fn :: main => ()
+      main =
+        t = numbered (Tensor[Int * 3 * 3] with 0) 0 9
+        all raised t t
+        echo (tensor to list t)
+        a = numbered (Tensor[Int * 3 * 3] with 0) 0 9
+        b = numbered (Tensor[Int * 3 * 3] with 0) 0 9
+        all raised a b
+        echo (tensor to list a)
+        echo (tensor to list b)
+        v = Tensor [1, 2, 3, 4]
+        each raised v v
+        echo (tensor to list v)
+        w = Tensor [1, 2, 3, 4]
+        each raised w (Tensor [1, 2, 3, 4])
+        echo (tensor to list w)

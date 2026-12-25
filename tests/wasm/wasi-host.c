@@ -16,6 +16,9 @@
  * them, and not nanoseconds: a program that times itself then says the same
  * each time. For programs that do not wait. Without the counter the process
  * ends with status 125, as tests/runtime/counted.py does.
+ * With RIDGUN_ASKS=FILE each time the program asks for memory is a line of
+ * FILE: the pages asked (64 KB each). host-build.sh links the growing of the
+ * memory through here (--wrap).
  * Test tool only: the playground's host is JavaScript (TASK-0089).
  * ============================================================ */
 #define _GNU_SOURCE
@@ -133,6 +136,20 @@ void w2c_wasi__snapshot__preview1_proc_exit(W* w, u32 code) {
   (void)w;
   fflush(stdout);
   _exit((int)code);
+}
+
+/* ── Memory ──────────────────────────────────────────────────── */
+uint64_t __real_wasm_rt_grow_memory(wasm_rt_memory_t *m, uint64_t pages);
+uint64_t __wrap_wasm_rt_grow_memory(wasm_rt_memory_t *m, uint64_t pages) {
+  const char *path = getenv("RIDGUN_ASKS");
+  if (path) {
+    FILE *f = fopen(path, "a");
+    if (f) {
+      fprintf(f, "%llu\n", (unsigned long long)pages);
+      fclose(f);
+    }
+  }
+  return __real_wasm_rt_grow_memory(m, pages);
 }
 
 /* ── Clocks ──────────────────────────────────────────────────── */

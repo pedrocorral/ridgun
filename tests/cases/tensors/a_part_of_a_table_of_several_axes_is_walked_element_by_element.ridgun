@@ -1,0 +1,97 @@
+-- @tests TS-COMP-031
+-- aspect: result, speed, context
+-- case: a part of a table of three axes read and written at places known in the run, by a plane of each axis, by ranges of one and of two axes, by a line, and by a range of nothing: each element goes to its place, in the order of the part. Reading a part costs its elements, whatever the number of axes: a million elements of five axes take at most three times what those of two take, each the least of three
+-- source: FR-COMP-010 points 2 and 3; FR-COMP-047 points 9 and 12; FINDINGS E899
+-- expect-output:
+--   766892 335107 903325
+--   46709 753464 460216
+--   230258 473170 716082
+--   227059 904780 582498
+--   756299 589971 423643
+--   608159 191525 774894
+--   521310 951525 381737
+--   214816 224746 234676
+--   7 7 7
+--   880184
+--   1000000 1000000
+--   five axes against two: ok
+-- max-ms: 20000
+
+fn :: digest [Int] => Int
+      digest xs =  xs fold (h x => (h * 31 + x) % 1000003) 7
+
+fn :: shown (Int => Int) => ()
+      shown f =  echo (f 0) (f 1) (f 2)
+
+fn :: read by parts Tensor[Int * 3 * 4 * 5] => ()
+      read by parts t =
+        shown (i => digest (tensor to list t_(i, , )))
+        shown (i => digest (tensor to list t_(, i, )))
+        shown (i => digest (tensor to list t_(, , i)))
+        shown (i => digest (tensor to list t_(i, 1..3, )))
+        shown (i => digest (tensor to list t_(0..2, i, 2..5)))
+        shown (i => digest (tensor to list t_(1..3, 1..4, i)))
+        shown (i => digest (tensor to list t_(i, 2, )))
+        shown (i => digest (tensor to list t_(, i, 3)))
+        shown (i => digest (tensor to list t_(1..1, i, )))
+
+fn :: moved Tensor[Int * 3 * 4 * 5] Int => Tensor[Int * 3 * 4 * 5]
+      moved t i =
+        | i >= 2 => t
+        | otherwise =>
+          t_(i, , ) = t_(i + 1, , )
+          t_(, i, ) = t_(, i + 1, )
+          t_(, , i) = t_(, , i + 2)
+          t_(0..2, i, 2..5) = 9 + i
+          moved t (i + 1)
+
+-- Each element of the table its own place, the three numbers of it side by side.
+fn :: numbered Tensor[Int * 3 * 4 * 5] Int => Tensor[Int * 3 * 4 * 5]
+      numbered t n =
+        | n >= 60 => t
+        | otherwise =>
+          t_(n / 20, (n / 5) % 4, n % 5) = (n / 20) * 100 + ((n / 5) % 4) * 10 + n % 5
+          numbered t (n + 1)
+
+fn :: least of [Int] => Int
+      least of (x:xs) =  xs fold (a b => smaller a b) x
+      least of [] =  0
+
+fn :: smaller Int Int => Int
+      smaller a b =
+        | a < b => a
+        | otherwise => b
+
+fn :: of two Tensor[Int * 1 * 1000 * 1000] Int => Int
+      of two t i =
+        t0 = sys time ns
+        part = t_(i, , )
+        t1 = sys time ns
+        | tensor sum part == 1000000 => t1 - t0
+        | otherwise => 0
+
+fn :: of five Tensor[Int * 1 * 10 * 10 * 10 * 10 * 100] Int => Int
+      of five t i =
+        t0 = sys time ns
+        part = t_(i, , , , , )
+        t1 = sys time ns
+        | tensor sum part == 1000000 => t1 - t0
+        | otherwise => 0
+
+fn :: verdict Int Int => String
+      verdict five two =
+        echo "measure: five axes against two: {five} ns, yardstick {two} ns, bound {3 * two} ns"
+        | five > 0 and five <= 3 * two => "ok"
+        | otherwise => "{five} ns against {two}"
+
+fn :: main => ()
+      main =
+        t = numbered (Tensor[Int * 3 * 4 * 5] with 0) 0
+        read by parts t
+        echo (digest (tensor to list (moved t 0)))
+        flat = Tensor[Int * 1 * 1000 * 1000] with 1
+        deep = Tensor[Int * 1 * 10 * 10 * 10 * 10 * 100] with 1
+        echo (tensor sum flat) (tensor sum deep)
+        two = least of [of two flat 0, of two flat 0, of two flat 0]
+        five = least of [of five deep 0, of five deep 0, of five deep 0]
+        echo "five axes against two: {verdict five two}"

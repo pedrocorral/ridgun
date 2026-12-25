@@ -1,0 +1,53 @@
+-- @tests TS-COMP-047
+-- aspect: result, targets, speed
+-- case: `||map` along the rows of a table of 67, a number no turn of rows divides, along its columns and where the rows lie: every row of the half a thread offers, and of the half of that half, is the one `map` gives, none left and none done twice
+-- source: FR-COMP-047 points 4 and 15; FR-COMP-010 point 3; FINDINGS E896
+-- expect-output:
+--   0 68
+--   0 20
+--   0 68
+--   0 65
+
+arch :: mark Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        mark a k =  a_i xor k_i
+
+arch :: more Tensor[U8 * 16] => Tensor[U8 * 16]
+        more a =  a_i + 1
+
+fn :: rows filled Tensor[U8 * n * 16] Int Int => Tensor[U8 * n * 16]
+      rows filled t k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k / 16, k % 16) = k % 251
+          rows filled t (k + 1) end
+
+fn :: columns filled Tensor[U8 * 16 * 64] Int => Tensor[U8 * 16 * 64]
+      columns filled t k =
+        | k >= 1024 => t
+        | otherwise =>
+          t_(k / 64, k % 64) = k % 251
+          columns filled t (k + 1)
+
+fn :: differing Tensor[U8 * n * 16] Tensor[U8 * n * 16] Int Int Int => Int
+      differing a b k end met =
+        | k >= end => met
+        | a_(k / 16, k % 16) == b_(k / 16, k % 16) => differing a b (k + 1) end met
+        | otherwise => differing a b (k + 1) end (met + 1)
+
+fn :: main => ()
+      main =
+        k = Tensor[U8 * 16] with 7
+        t = rows filled (Tensor[U8 * 67 * 16]) 0 1072
+        a = t_(, arg) map (g => mark g k)
+        b = t_(, arg) ||map (g => mark g k)
+        echo (differing a b 0 1072 0) b_(66, 15)
+        u = columns filled (Tensor[U8 * 16 * 64]) 0
+        c = u_(arg,) map (g => mark g k)
+        d = u_(arg,) ||map (g => mark g k)
+        echo (differing c d 0 1024 0) d_(63, 15)
+        e = t_(, arg) ||map (g => mark g k) in place
+        echo (differing a e 0 1072 0) e_(66, 15)
+        z = Tensor[U8 * 67 * 16] with 64
+        same = Tensor[U8 * 67 * 16] with 65
+        o = z_(, arg) ||map (g => more g) in place
+        echo (differing o same 0 1072 0) o_(33, 7)

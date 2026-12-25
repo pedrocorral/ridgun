@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- aspect: speed, memory, result
--- case: a list of a record made longer, then the count of the old list, or another field of the old record, asked in one way of a choice alone, costs the length of the list and not the square of it
+-- case: a list of a record made longer, then the count of the old list, or another field of the old record, asked in one way of a choice alone, costs the length of the list and not the square of it; that nothing is copied is asked of stage 8 by the unit `test optimiser`
 -- source: FR-COMP-047 points 12 and 13; FINDINGS E770
 -- expect-output:
 --   200000 100000

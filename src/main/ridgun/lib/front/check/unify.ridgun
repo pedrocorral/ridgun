@@ -20,6 +20,7 @@ import common.compose
 import common.diag
 import front.meaning.types
 import front.meaning.core
+import front.meaning.spelling
 
 -- A table by the place of an unknown: by node, then by the number of the unknown in its node; and
 -- by local.

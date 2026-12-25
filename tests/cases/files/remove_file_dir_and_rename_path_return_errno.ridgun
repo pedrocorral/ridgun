@@ -15,12 +15,16 @@ fn :: main => ()
       main =
         sys mkdir "rur" 493 -> ()
         sys mkdir "rur/sub" 493 -> ()
-        write file "rur/a.txt" "new"
+        write file "rur/a.txt" "new" -> was written
         echo "rename:" (rename path "rur/a.txt" "rur/b.txt") (read file "rur/b.txt")
-        write file "rur/c.txt" "second"
+        write file "rur/c.txt" "second" -> was written
         echo "replace:" (rename path "rur/c.txt" "rur/b.txt") (read file "rur/b.txt")
         echo "remove dir with a file:" (remove dir "rur")
         echo "remove file:" (remove file "rur/b.txt") "then" (remove file "rur/b.txt")
         echo "remove dir:" (remove dir "rur/sub") "then" (remove dir "rur/sub")
         remove dir "rur" -> ()
         echo "left:" (list dir "rur")
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

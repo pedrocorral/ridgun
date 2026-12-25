@@ -1,0 +1,16 @@
+-- @tests TS-COMP-010
+-- aspect: errors, memory, targets
+-- case: a tensor of 2^29 by 2^29 numbers of 8 bytes, which a word counts and no address reaches, stops the run where it is made: the text says the bytes asked for, and not that memory is short
+-- source: FR-COMP-010; FINDINGS E870
+-- expect-exit: 1
+-- expect-output:
+--   made next
+--   runtime error: 2305843009213693960 bytes or more asked for in one block: no address reaches so far
+
+fn :: main => ()
+      main =
+        n = str to int "536870912"
+        echo "made next"
+        t = Tensor[Int * n * n] with 0
+        t_(5, 70000) = 7
+        echo t_(5, 70000)

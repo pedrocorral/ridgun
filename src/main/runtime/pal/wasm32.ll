@@ -153,18 +153,24 @@ define i64 @__rg_pal_memory_end() {
   ret i64 %end
 }
 
-; give back (addr, len): the memory of a WebAssembly module cannot shrink; the heap uses it again.
+; give back (addr, len): the memory of a WebAssembly module cannot shrink, so nothing is taken, and that is what the answer
+; says: the heap uses it again.
 define i64 @__rg_pal_give_back(i64 %addr, i64 %len) {
-  ret i64 0
+  ret i64 1
 }
 
-; alloc chunk (bytes): a fresh zeroed region of at least `bytes` bytes, or 0
-; when there is no memory left. On wasm32 it grows the memory at its end.
+; has pages: WebAssembly has one memory, whose pages are of one size and never go back.
+define i1 @__rg_pal_has_pages() alwaysinline {
+  ret i1 false
+}
+
 ; sparse (addr, len): WebAssembly has no pages to choose; nothing to do.
 define i64 @__rg_pal_sparse(i64 %addr, i64 %len) {
   ret i64 0
 }
 
+; alloc chunk (bytes): a fresh zeroed region of at least `bytes` bytes, or 0
+; when there is no memory left. On wasm32 it grows the memory at its end.
 define i64 @__rg_pal_alloc_chunk(i64 %bytes) {
 entry:
   %b = add i64 %bytes, 65535
@@ -179,6 +185,27 @@ ok:
   %o64 = zext i32 %old to i64
   %addr = shl i64 %o64, 16
   ret i64 %addr
+}
+
+; alloc stretch (bytes, a power of two of 4096 or more): a fresh zeroed stretch at an address that is a multiple of its
+; size, or 0. The address given is where the fresh memory begins: the memory grows at its end alone, so what lies
+; between that and the stretch is the program's too.
+define i64 @__rg_pal_alloc_stretch(i64 %bytes) {
+entry:
+  %m = call i64 @__rg_pal_memory_end()
+  %u0 = sub i64 %bytes, 1
+  %u1 = add i64 %m, %u0
+  %mask = sub i64 0, %bytes
+  %a = and i64 %u1, %mask
+  %end = add i64 %a, %bytes
+  %within = icmp ule i64 %end, 4294967296
+  br i1 %within, label %grow, label %none
+none:
+  ret i64 0
+grow:
+  %len = sub i64 %end, %m
+  %r = call i64 @__rg_pal_alloc_chunk(i64 %len)
+  ret i64 %r
 }
 
 ; LLVM may lower copies to calls of memcpy, memset and memmove (size_t is

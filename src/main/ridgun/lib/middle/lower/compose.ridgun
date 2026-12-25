@@ -119,7 +119,9 @@ fn :: words of Rows Signed => WordsHeld
         defaults = [("String", Use (Text "")), ("Char", Use (Glyph 0)), ("Bool", Use (Truth False))] fold (acc wd => word row r acc wd) []
         mutable = mutable types r sd
         tensors = kinds held r sd [] (k => False) (t => kind here (crossing part t))
-        WordsHeld held elems defaults mutable tensors (type of word r "Region") truths
+        reals = kinds held r sd (maybe list (type of word r "Real") map (s => sym number s)) (k => False) (t => real leaf t)
+        loose = loose types sd (flat (["Int", "Bool", "Char"] map (w => (maybe list (type of word r w)) map (s => sym number s))))
+        WordsHeld held elems defaults mutable tensors reals loose (type of word r "Region") truths
 
 -- Whether a constructor is one of the type given.
 fn :: ctor belongs Signed (Maybe Type) Sym => Bool

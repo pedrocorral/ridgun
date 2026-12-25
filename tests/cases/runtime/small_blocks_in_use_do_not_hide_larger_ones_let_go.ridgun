@@ -1,0 +1,58 @@
+-- @tests TS-VM-005
+-- aspect: memory
+-- case: a million cells of a list stay while nine in ten of ninety thousand tensors of 1 KB are dropped and as many are made: what waits is counted in bytes, so the memory of the tensors is given again; by the number of blocks it would be one in twelve and wait for ever
+-- source: FR-VM-005 point 10; FINDINGS E891
+-- expect-output:
+--   499999500000
+--   9000
+--   81000
+--   at most 4/3 of what lives and one chunk: True
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 20000
+
+fn :: main => ()
+      main =
+        start = state kb "VmRSS:"
+        cells = numbers 0 1000000 []
+        all = tensors 0 90000 []
+        lives = (state kb "VmRSS:") - start
+        kept = all filter (t => t_(0) % 10 == 0)
+        more = tensors 0 81000 []
+        echo (total cells 0)
+        echo (list len kept)
+        echo (list len more)
+        echo "at most 4/3 of what lives and one chunk:" ((state kb "VmHWM:") <= start + lives * 4 / 3 + 4096)
+
+fn :: numbers Int Int [Int] => [Int]
+      numbers i n acc =
+        | i >= n => acc
+        | otherwise => numbers (i + 1) n ([i] :: acc)
+
+fn :: total [Int] Int => Int
+      total [] acc =  acc
+      total (x:rest) acc =  total rest (acc + x)
+
+fn :: tensors Int Int [Tensor[I64 * 120]] => [Tensor[I64 * 120]]
+      tensors i n acc =
+        | i >= n => acc
+        | otherwise =>
+          t = Tensor[I64 * 120] with i
+          tensors (i + 1) n ([t] :: acc)
+
+-- The number the system says after a word of the state of the program, in KB.
+fn :: state kb String => Int
+      state kb w =  number after w (read file "/proc/self/status") 0
+
+-- The number written after a word in a text; the word is there.
+fn :: number after String String Int => Int
+      number after w s i =
+        n = str len w
+        | (str slice s i (i + n)) == w => digits s (i + n) 0 False
+        | otherwise => number after w s (i + 1)
+
+fn :: digits String Int Int Bool => Int
+      digits s i acc seen =
+        c = str slice s i (i + 1)
+        | str contains "0123456789" c => digits s (i + 1) (acc * 10 + (str to int c)) True
+        | seen => acc
+        | otherwise => digits s (i + 1) acc False

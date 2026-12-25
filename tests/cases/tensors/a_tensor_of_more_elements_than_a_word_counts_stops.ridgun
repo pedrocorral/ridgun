@@ -1,11 +1,11 @@
 -- @tests TS-COMP-010
 -- aspect: errors, memory
--- case: a tensor of 2^32 by 2^32 elements, whose number is 0 in 64 bits, stops the run where it is made, and is no tensor of none; one with an axis of 0 beside those holds nothing and is made
+-- case: a tensor of 2^32 by 2^32 elements, whose number is 0 in 64 bits, stops the run where it is made, and is no tensor of none; one with an axis of 0 beside those holds nothing and is made; the text says that its elements are too many, and not that memory is short
 -- source: FR-COMP-010; FINDINGS E870
 -- expect-exit: 1
 -- expect-output:
 --   0
---   runtime error: out of memory
+--   runtime error: a tensor of more elements than a machine has memory to hold
 
 fn :: main => ()
       main =

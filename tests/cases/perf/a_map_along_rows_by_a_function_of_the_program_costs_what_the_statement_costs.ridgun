@@ -1,0 +1,38 @@
+-- @tests TS-COMP-047
+-- aspect: speed
+-- case: a map along 65 536 rows of sixteen bytes by a function of the program that works on its row element by element takes the time of the statement with letters: three times that is allowed, plus 30 ms. A row made a tensor and copied back takes some hundred times as long
+-- source: FR-COMP-047 points 14 and 15; FINDINGS E897
+-- yardstick: the same table worked by the statement `t_ij xor k_j`, as many times
+-- expect-output:
+--   rows: ok
+
+fn :: turned Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+      turned a k =  a_i xor k_i
+
+fn :: mapped Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Int
+      mapped t k left sum =
+        | left == 0 => sum
+        | otherwise =>
+          u = t_(, arg) map (g => turned g k)
+          mapped t k (left - 1) (sum + u_(left, 3))
+
+fn :: written Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Int
+      written t k left sum =
+        | left == 0 => sum
+        | otherwise =>
+          u = t_ij xor k_j
+          written t k (left - 1) (sum + u_(left, 3))
+
+fn :: main => ()
+      main =
+        t = Tensor[U8 * 65536 * 16] with 9
+        k = Tensor[U8 * 16] with 7
+        t0 = sys time ns
+        x = mapped t k 40 0
+        t1 = sys time ns
+        y = written t k 40 0
+        t2 = sys time ns
+        echo "measure: a map along rows: {t1 - t0} ns, yardstick {t2 - t1} ns, bound {(3 * (t2 - t1)) + 30000000} ns ({x}, {y})"
+        | x != y => echo "rows: {x}, not {y}"
+        | (t1 - t0) <= (3 * (t2 - t1)) + 30000000 => echo "rows: ok"
+        | otherwise => echo "rows: too slow"

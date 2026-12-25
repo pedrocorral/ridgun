@@ -208,6 +208,7 @@ fn :: processor variants MProgram MName => [Int]
         | CheckedOf _ => []
         | ApartOf _ => []
         | UnmetOf _ => []
+        | StretchOf _ => []
         | LentOf _ _ _ => []
 
 fn :: variants from MProgram Sym => [Int]
@@ -393,6 +394,7 @@ fn :: copied from MName => [MName]
         | CheckedOf g => layers off g (h => CheckedOf h)
         | ApartOf g => layers off g (h => ApartOf h)
         | UnmetOf g => layers off g (h => UnmetOf h)
+        | StretchOf g => layers off g (h => StretchOf h)
         | LentOf g js n => layers off g (h => LentOf h js n)
 
 fn :: layers off MName (MName => MName) => [MName]

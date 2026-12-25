@@ -525,7 +525,7 @@ fn :: type core Cursor => Parsed SType
         (type start p) ->
           | TNamed => named type p from
           | TList =>
-            parts = type group parts (take p)
+            parts = type group parts (take p) (q => type seq q)
             closed = closer of (rest parts) TCloseBracket "`]`" before
             Parsed (SType (taken since closed from) (list type of (got parts))) closed
           | TParen and next is p (k => k == TCloseParen) =>
@@ -588,8 +588,17 @@ fn :: size atom Cursor => Parsed SExpr
       size atom p =  atom core (take p)
 
 -- The types of a group, each part a sequence of at least one type; the parts are told by `,`.
-fn :: type group parts Cursor => Parsed [[SType]]
-      type group parts p =  separated p (q => at mark q MComma) (type seq)
+fn :: type group parts Cursor (Cursor => Parsed [SType]) => Parsed [[SType]]
+      type group parts p part =  separated p (q => at mark q MComma) part
+
+-- A part of a group in parentheses. One that starts no type is not said here (`SNoType`): it is kept as it is written, with all
+-- that follows it in the group, so the tree has lost nothing of the source, and the reading goes on at the closer.
+fn :: kept seq Cursor => Parsed [SType]
+      kept seq p =
+        | can start type p => type seq p
+        | otherwise =>
+          after = skip level p 0
+          Parsed [SType (passed between p after) (SNoType (starts nothing p "a type"))] after
 
 fn :: type seq Cursor => Parsed [SType]
       type seq p =
@@ -613,7 +622,7 @@ fn :: parts span [[SType]] => Span
 fn :: paren type Cursor Span => Parsed SType
       paren type p from =
         before = said count p
-        parts = type group parts p
+        parts = type group parts p (q => kept seq q)
         | at mark (rest parts) MArrow =>
           result = many (take (rest parts)) (can start type) (type atom)
           closed = closer of (rest result) TCloseParen "`)`" before

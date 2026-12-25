@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- aspect: memory, result, targets
--- case: two functions of 20 parameters, and two of 40, that call each other at their end keep no frame for each call: 3 000 000 rounds stay in a few MB (up to 1.1.30 the LLVM back end gave the register form to at most 16 parameters and the x86-64 one to 32; above, each call kept its frame, FINDINGS B23)
+-- case: two functions of 20 parameters, and two of 40, that call each other at their end keep no frame for each call: 3 000 000 rounds stay in a few MB (up to 1.1.30 the LLVM back end gave the register form to at most 16 parameters and the x86-64 one to 32; above, each call kept its frame, FINDINGS B23); a frame kept for each call would hold its 20 or 40 words, 480 MB or more in all, so the bound of the peak asks what the name says
 -- source: ADR-0032 rules 6 and 7; backend-inventory row 9; TASK-0122
 -- max-rss-mb: 30
 -- expect-output:

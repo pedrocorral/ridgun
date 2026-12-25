@@ -83,7 +83,7 @@ fn :: field on path (Maybe Path) [String] String Span Env => Out Saying FieldRef
 fn :: field in String Trie String Span Env => Out Saying FieldRef
       field in w t f at env =  (readings from t (Bare w False) [Value]) ->
         | [] => says [error at ErrVisibility at "" "no field '{f}' reads here: a field is read where a record that has it is declared or imported"] (FieldAmong [])
-        | (r:others) => best reading r others (Bare w False) [Value] t at (e => end named e t env) then (l => field of lead l t at env)
+        | (r:others) => best reading r others (Bare w False) [Value] t at (templates of env) then (l => field of lead l t at env)
 
 fn :: field of lead Lead Trie Span Env => Out Saying FieldRef
       field of lead (ByName r) t at env =  stage said (declarations of (env_rows env) t (env_scope env) (end r) [IsField] at) give (c => field of callee c)

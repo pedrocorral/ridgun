@@ -17,7 +17,7 @@ type Counter = mut total: Int, label: String
 
 fn :: save Int => String
       save n =
-        write file "a_line_that_acts.txt" "row {n}"
+        write file "a_line_that_acts.txt" "row {n}" -> ()
         echo (read file "a_line_that_acts.txt")
         "saved {n}"
 

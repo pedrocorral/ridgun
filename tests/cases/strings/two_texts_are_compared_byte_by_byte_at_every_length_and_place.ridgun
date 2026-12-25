@@ -1,0 +1,50 @@
+-- @tests TS-COMP-011
+-- aspect: result, targets
+-- case: texts of 0 to 40 letters, equal but for one letter at each place in turn, are told apart, and stand in the order of the first byte that differs, below and above, letters past 127 among them; a text of another length is another text, and the start of a text stands before it
+-- source: FINDINGS E894
+-- expect-output:
+--   wrong: 0
+--   True False True False
+--   True True False
+
+fn :: letters Int Int Int String => String
+      letters i n at acc =
+        | i >= n => acc
+        | i == at => letters (i + 1) n at (acc + "ñ")
+        | otherwise => letters (i + 1) n at (acc + "b")
+
+fn :: low Int Int Int String => String
+      low i n at acc =
+        | i >= n => acc
+        | i == at => low (i + 1) n at (acc + "a")
+        | otherwise => low (i + 1) n at (acc + "b")
+
+fn :: wrong Bool => Int
+      wrong True =  0
+      wrong False =  1
+
+fn :: places Int Int Int => Int
+      places n at acc =
+        | at >= n => acc
+        | otherwise =>
+          same = letters 0 n (-1) ""
+          high = letters 0 n at ""
+          less = low 0 n at ""
+          found = (wrong (not (same == high))) + (wrong (not (same == less))) + (wrong (same < high)) + (wrong (less < same)) + (wrong (high > less)) + (wrong (not (high <= same)))
+          places n (at + 1) (acc + found)
+
+fn :: sizes Int Int => Int
+      sizes n acc =
+        | n > 40 => acc
+        | otherwise =>
+          a = letters 0 n (-1) ""
+          b = letters 0 n (-1) ""
+          c = letters 0 (n + 1) (-1) ""
+          sizes (n + 1) (acc + (places n 0 0) + (wrong (a == b)) + (wrong (a <= b)) + (wrong (not (a < b))) + (wrong (not (a == c))) + (wrong (a < c)) + (wrong (c > a)))
+
+fn :: main => ()
+      main =
+        echo "wrong: {sizes 0 0}"
+        shared = letters 0 5000 (-1) ""
+        echo (shared == shared) (shared < shared) (shared <= shared) (shared != shared)
+        echo ("ab" < "b") ("a" < "á") ("" > "a")

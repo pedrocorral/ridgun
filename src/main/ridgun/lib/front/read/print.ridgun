@@ -425,6 +425,7 @@ fn :: p type String SType [Piece] => [Piece]
         | STensorOf sh => p shape src sh acc
         | SRest t => mark "..." (p type src t acc)
         | STypeError _ => put (Bytes at False) acc
+        | SNoType _ => put (Bytes at False) acc
 
 -- A shape form: its name, `[`, its element, its sizes, `]`.
 fn :: p shape String SShape [Piece] => [Piece]

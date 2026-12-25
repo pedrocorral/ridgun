@@ -23,6 +23,7 @@ import front.meaning.compose
 import front.meaning.reached
 import front.meaning.verify
 import front.meaning.core
+import front.meaning.spelling
 import front.check.typed
 import front.check.compose
 import front.check.declarations
@@ -82,7 +83,7 @@ fn :: checked line FrontLine Bool => Out Diag Facts
 
 -- What the target of a build lacks and the program calls (ASSUMPTIONS A148), as errors of stage 6.
 fn :: lacks of RTarget FrontLine => [Diag]
-      lacks of tg tl =  lack faults (fl_rows tl) (x => name words (fl_rows tl) x) (f => naming_fn (naming of (fl_rows tl) (fl_texts tl) f)) tg (fl_fns tl)
+      lacks of tg tl =  lack faults (fl_rows tl) (SymNames (fl_rows tl) AsWords) (f => naming_fn (naming of (fl_rows tl) (fl_texts tl) f)) tg (fl_fns tl)
 
 fn :: strict rules Bool FrontLine Facts => [Diag]
       strict rules True tl facts =  writing checks (fl_rows tl) (fl_texts tl) (fl_files tl) facts (fl_fns tl)
@@ -135,11 +136,10 @@ fn :: words line RTarget LineKept MProgram => WordsLine
       words line tg lk low =
         p = optimise low tg
         r = lk_rows lk
-        named = (x => row name r x)
-        placed = (x => decl place r x)
-        broken = optimised faults p named placed
+        named = SymNames r AsTemplate
+        broken = optimised faults p named
         ws = laid line lk p
-        faults = broken :: (laid faults r (lk_signed lk) ws named placed) :: (link faults r ws)
+        faults = broken :: (laid faults r (lk_signed lk) ws named) :: (link faults r ws)
         WordsLine (names linked r ws) (runtime entries r (lk_signed lk)) (main link r) faults
 
 fn :: main link Rows => Maybe LinkName

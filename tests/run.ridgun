@@ -235,9 +235,9 @@ fn :: run sh capture String String Int => Int String Int Int
         time_f = cwd + "/.cmd_time.txt"
         script_f = cwd + "/.cmd_run.sh"
         script_body = "#!/usr/bin/env bash\ncd \"" + cwd + "\" || exit 1\nulimit -v 4000000\nTIMEFORMAT='%3U %3S'\n{{ time timeout " + (int to str timeout_s) + "s " + cmd + " > \"" + out_f + "\" 2>&1; }} 2> \"" + time_f + "\"\nexit $?\n"
-        write file out_f ""
-        write file time_f ""
-        write file script_f script_body
+        write file out_f "" -> was written
+        write file time_f "" -> was written
+        write file script_f script_body -> was written
         t0 = sys time ms
         code = shell exec ("bash \"" + script_f + "\"")
         t1 = sys time ms
@@ -575,39 +575,39 @@ fn :: run toolchain checks String String String String => [CaseResult]
         d = work_root + "/toolchain"
         stable_bin = resolve stable path repo
         shell exec ("rm -rf \"" + d + "\" && mkdir -p \"" + d + "\"") -> ()
-        write file (d + "/hello.ridgun") "fn :: main => ()\n      main =  echo \"hello\"\n"
+        write file (d + "/hello.ridgun") "fn :: main => ()\n      main =  echo \"hello\"\n" -> was written
         r1 = build tc1 result d (run sh capture ("\"" + ridgunc + "\" build --strict hello.ridgun -o no/such/folder/hello") d 600)
-        write file (d + "/bad.ridgun") "fn :: main => ()\n      main =  echo (1 + \"a\")\n"
+        write file (d + "/bad.ridgun") "fn :: main => ()\n      main =  echo (1 + \"a\")\n" -> was written
         r2 = build tc2 result d (run sh capture ("\"" + ridgunc + "\" build --strict bad.ridgun -o bad") d 600)
-        write file (d + "/many200.ridgun") (gen many program 200)
-        write file (d + "/many800.ridgun") (gen many program 800)
+        write file (d + "/many200.ridgun") (gen many program 200) -> was written
+        write file (d + "/many800.ridgun") (gen many program 800) -> was written
         m1_res = run sh capture ("\"" + ridgunc + "\" build many200.ridgun -o many200") d 600
         m2_res = run sh capture ("\"" + ridgunc + "\" build many800.ridgun -o many800") d 600
         r3 = build tc3 result m1_res m2_res
         copy libs if needed True d libs_dir
-        write file (d + "/lib_perf.ridgun") "import str\nimport io\nimport list\nimport cli\n\nfn :: main => ()\n      main =  echo (str trim left \"  hello  \")\n"
+        write file (d + "/lib_perf.ridgun") "import str\nimport io\nimport list\nimport cli\n\nfn :: main => ()\n      main =  echo (str trim left \"  hello  \")\n" -> was written
         r4 = build tc4 result (run sh capture ("\"" + ridgunc + "\" build --strict lib_perf.ridgun -o lib_perf") d 600)
-        write file (d + "/syntax_bad.ridgun") "fn :: broken Int => [Int]\n      broken x = [x, x + 1]]\n"
+        write file (d + "/syntax_bad.ridgun") "fn :: broken Int => [Int]\n      broken x = [x, x + 1]]\n" -> was written
         r5 = build tc5 result (run sh capture ("\"" + ridgunc + "\" check syntax_bad.ridgun") d 600)
         tc6_sh = "set -e; O=\"" + d + "/outer\"; mkdir -p \"$O/src/main/ridgun/lib\" \"$O/alpha\" \"$O/zeta\" \"$O/inner/src/main/ridgun\"; cd \"$O\"; printf 'fn :: project name => String\\n      project name =  \"outer\"\\nfn :: project kind => String\\n      project kind =  \"lib\"\\nfn :: project version => String\\n      project version =  \"0.1.0\"\\n' > build.ridgun; printf 'fn :: hello => Int\\n      hello =  1\\n' > src/main/ridgun/lib/outer.ridgun; touch alpha/a zeta/z README.md; cd inner; printf 'fn :: project name => String\\n      project name =  \"inner\"\\nfn :: project version => String\\n      project version =  \"0.1.0\"\\nfn :: main entry => String\\n      main entry =  \"main.ridgun\"\\nfn :: dependencies => [String]\\n      dependencies =  [\"outer\"]\\n' > build.ridgun; printf 'fn :: locked packages => [String]\\n      locked packages =  [\"outer|outer||0.1.0||%s\"]\\n' \"$O\" > omni.lock; printf 'fn :: main => ()\\n      main =  echo 1\\n' > src/main/ridgun/main.ridgun; \"" + stable_bin + "\" deps >/dev/null; S=$(ls -A \"$O\" | sort | tr '\\n' ' '); C=$(ls -A .stable/deps/outer | sort | tr '\\n' ' '); [ \"$S\" = \"$C\" ] && echo MATCH_OK; [ ! -e src/main/ridgun/lib/build.ridgun ] && echo NO_BUILD_RG_OK; for dep in /nonexistent/rg_dep_xyz https://example.invalid/x.git git@example.invalid:x.git ../outer missingpkg outer@9.9.9; do printf 'fn :: project name => String\\n      project name =  \"bad\"\\nfn :: dependencies => [String]\\n      dependencies =  [\"%s\"]\\n' \"$dep\" > build.ridgun; if \"" + stable_bin + "\" deps >/dev/null 2>&1; then exit 1; fi; done; printf 'fn :: locked packages => [String]\\n      locked packages =  [\"outer|||local||%s\"]\\n' \"$O\" > omni.lock; printf 'fn :: dependencies => [String]\\n      dependencies =  [\"outer\"]\\n' > build.ridgun; if \"" + stable_bin + "\" deps >/dev/null 2>&1; then exit 1; fi; [ ! -e .stable/deps/x.git ] && [ ! -e .stable/deps/x ] && echo FAIL_ON_MISSING_OK"
-        write file (d + "/tc6.sh") tc6_sh
+        write file (d + "/tc6.sh") tc6_sh -> was written
         r6 = build tc6 result (run sh capture "bash tc6.sh" d 60)
         tc7_sh = "set -e; B=\"" + d + "/rg105\"; mkdir -p \"$B/dep/src/main/ridgun/lib\" \"$B/dep/target/bundles\" \"$B/app\"; printf 'fn :: project name => String\\n      project name =  \"dep\"\\n' > \"$B/dep/build.ridgun\"; echo \"version 1\" > \"$B/dep/target/bundles/thing.ridgunlib\"; printf 'fn :: project name => String\\n      project name =  \"app\"\\n\\nfn :: dependencies => [String]\\n      dependencies =  [\"dep\"]\\n' > \"$B/app/build.ridgun\"; printf 'fn :: locked packages => [String]\\n      locked packages =  [\"dep|dep||0.1.0||%s\"]\\n' \"$B/dep\" > \"$B/app/omni.lock\"; cd \"$B/app\"; \"" + stable_bin + "\" deps >/dev/null; V1=$(cat .stable/deps/thing.ridgunlib); echo \"version 2\" > \"$B/dep/target/bundles/thing.ridgunlib\"; \"" + stable_bin + "\" deps >/dev/null; V2=$(cat .stable/deps/thing.ridgunlib); [ \"$V1\" = \"version 1\" ] && [ \"$V2\" = \"version 2\" ] && echo REFRESH_OK"
-        write file (d + "/tc7.sh") tc7_sh
+        write file (d + "/tc7.sh") tc7_sh -> was written
         r7 = build tc7 result (run sh capture "bash tc7.sh" d 60)
-        write file (d + "/box.ridgun") "module :: box\n\ntype Box = items: [Int], size: Int\n\nfn :: box new => Box\n      box new = Box [1, 2, 3] 3\n\nfn :: box first Box => Int\n      box first b = first of (items b)\n\nfn :: first of [Int] => Int\n      first of (x:_) = x\n"
-        write file (d + "/field_main.ridgun") "import box\n\nfn :: items Int => [Int]\n      items n = []\n\nfn :: main => ()\n      main =\n        echo \"{{box first box new}} {{items 5}}\"\n"
+        write file (d + "/box.ridgun") "module :: box\n\ntype Box = items: [Int], size: Int\n\nfn :: box new => Box\n      box new = Box [1, 2, 3] 3\n\nfn :: box first Box => Int\n      box first b = first of (items b)\n\nfn :: first of [Int] => Int\n      first of (x:_) = x\n" -> was written
+        write file (d + "/field_main.ridgun") "import box\n\nfn :: items Int => [Int]\n      items n = []\n\nfn :: main => ()\n      main =\n        echo \"{{box first box new}} {{items 5}}\"\n" -> was written
         r8 = build tc8 result (run sh capture ("\"" + ridgunc + "\" build field_main.ridgun -o field_main >/dev/null && ./field_main") d 600)
-        write file (d + "/errmod.ridgun") "type Kind = KNone | KBad\ntype Err = kind: Kind, msg: String\n\nfn :: err kind eq Kind Kind => Bool\n      err kind eq KNone KNone =  True\n      err kind eq KBad  KBad  =  True\n      err kind eq _     _     =  False\n\nfn :: is ok Err => Bool\n      is ok err =  err kind eq (kind err) KNone\n"
-        write file (d + "/local_head_main.ridgun") "import errmod\n\nfn :: kind String => String\n      kind s =  \"k:\" + s\n\nfn :: main => ()\n      main =\n        echo (is ok (Err KNone \"x\")) (kind \"a\")\n"
+        write file (d + "/errmod.ridgun") "type Kind = KNone | KBad\ntype Err = kind: Kind, msg: String\n\nfn :: err kind eq Kind Kind => Bool\n      err kind eq KNone KNone =  True\n      err kind eq KBad  KBad  =  True\n      err kind eq _     _     =  False\n\nfn :: is ok Err => Bool\n      is ok err =  err kind eq (kind err) KNone\n" -> was written
+        write file (d + "/local_head_main.ridgun") "import errmod\n\nfn :: kind String => String\n      kind s =  \"k:\" + s\n\nfn :: main => ()\n      main =\n        echo (is ok (Err KNone \"x\")) (kind \"a\")\n" -> was written
         r9 = build tc9 result (run sh capture ("\"" + ridgunc + "\" build local_head_main.ridgun -o local_head_main >/dev/null && ./local_head_main") d 600)
-        write file (d + "/intlist.ridgun") "fn :: list take [Int] Int => [Int]\n      list take _ _ =  [7]\n\nfn :: list nth [Int] Int => Int\n      list nth xs i =  list nth or xs i 0\n\nfn :: list nth or [Int] Int Int => Int\n      list nth or _ _ _ =  5\n"
-        write file (d + "/other.ridgun") "fn :: other take => [String]\n      other take =  list take [\"a\", \"b\"] 1\n"
-        write file (d + "/prelude_main.ridgun") "import intlist\nimport other\n\nfn :: main => ()\n      main =  echo (list take [1, 2] 1) (other take) (list reverse [1, 2]) (list nth or [1] 0 0) (list nth [1] 0)\n"
-        write file (d + "/tc10.sh") ("set -e; \"" + ridgunc + "\" build prelude_main.ridgun -o prelude_main >/dev/null; ./prelude_main; \"" + ridgunc + "\" prelude | grep -q '^fn :: list reverse' && echo PRELUDE_OK")
+        write file (d + "/intlist.ridgun") "fn :: list take [Int] Int => [Int]\n      list take _ _ =  [7]\n\nfn :: list nth [Int] Int => Int\n      list nth xs i =  list nth or xs i 0\n\nfn :: list nth or [Int] Int Int => Int\n      list nth or _ _ _ =  5\n" -> was written
+        write file (d + "/other.ridgun") "fn :: other take => [String]\n      other take =  list take [\"a\", \"b\"] 1\n" -> was written
+        write file (d + "/prelude_main.ridgun") "import intlist\nimport other\n\nfn :: main => ()\n      main =  echo (list take [1, 2] 1) (other take) (list reverse [1, 2]) (list nth or [1] 0 0) (list nth [1] 0)\n" -> was written
+        write file (d + "/tc10.sh") ("set -e; \"" + ridgunc + "\" build prelude_main.ridgun -o prelude_main >/dev/null; ./prelude_main; \"" + ridgunc + "\" prelude | grep -q '^fn :: list reverse' && echo PRELUDE_OK") -> was written
         r10 = build tc10 result (run sh capture "bash tc10.sh" d 600)
-        write file (d + "/stdin_bytes.ridgun") "fn :: size of Tensor[U8] => Int\n      size of (Tensor[U8 * n] _) = n\n\nfn :: main => ()\n      main =\n        t = read bytes \"/dev/stdin\"\n        echo (size of t) (t_(0)) (t_(199999))\n"
-        write file (d + "/tc11.sh") ("set -e; \"" + ridgunc + "\" build stdin_bytes.ridgun -o stdin_bytes >/dev/null; yes x | head -c 200000 | ./stdin_bytes")
+        write file (d + "/stdin_bytes.ridgun") "fn :: size of Tensor[U8] => Int\n      size of (Tensor[U8 * n] _) = n\n\nfn :: main => ()\n      main =\n        t = read bytes \"/dev/stdin\"\n        echo (size of t) (t_(0)) (t_(199999))\n" -> was written
+        write file (d + "/tc11.sh") ("set -e; \"" + ridgunc + "\" build stdin_bytes.ridgun -o stdin_bytes >/dev/null; yes x | head -c 200000 | ./stdin_bytes") -> was written
         r11 = build tc11 result (run sh capture "bash tc11.sh" d 600)
         r12 = build tc12 result (run sh capture ("bash \"" + repo + "/tests/toolchain/stable_dev_links.sh\" \"" + stable_bin + "\" \"" + d + "\"") d 120)
         r13 = build tc13 result (run sh capture ("bash \"" + repo + "/tests/toolchain/stable_run_rebuilds.sh\" \"" + stable_bin + "\" \"" + d + "\"") d 600)
@@ -824,3 +824,10 @@ fn :: main => ()
         case_rows = run case list selected targets repo ridgunc libs_dir work_root []
         tc_rows = maybe run toolchain no_tc filters repo ridgunc libs_dir work_root
         finish test run (case_rows :: tc_rows)
+
+-- A file a suite needs: written, or the suite ends with what the system said of it.
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =
+        echo "FAIL '{path e}' was not written: {reason e} ({errno e})"
+        sys exit 1

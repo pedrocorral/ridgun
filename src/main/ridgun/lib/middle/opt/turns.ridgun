@@ -41,17 +41,22 @@ import middle.opt.chosen
 -- row side by side, n lanes of the element each (the vector values of M, 06).
 type RowValue = InEveryRow MAtom (Maybe (MElem, Int)) | WordPerRow [MAtom] | RowsSideBySide MPlace MElem Int
 
--- What a parameter of a round is from one row to the next: the same, or a number that row k (an
--- add or a take away) moves by a number written, above 0.
-type RowStep = StaysSame | MovesBy Int Int
+-- What a parameter of a round is from one row to the next: the same, or a number that goes up or down
+-- by a number written, above 0.
+type RowStep = StaysSame | MovesBy RowsWay Int
+
+-- Which way a number goes from row to row.
+type RowsWay = RowsUp | RowsDown
+
+-- A number moved by another that way.
+fn :: way moved RowsWay [MAtom] => MRhs
+      way moved RowsUp xs =  carried row SAdd xs
+      way moved RowsDown xs =  carried row SSub xs
 
 -- How a statement is written in a turn: for each row, or once when its operands are the same in
 -- every row (it changes nothing, or it may only stop the run, or it writes one element); as the
 -- call of an operation; or not at all, so the round keeps one row a turn.
 type LineKind = ForEachRow | OpensOperation | KeepsOneRow
-
--- A statement: its place, its type, its right side.
-type TurnLine = line_place: MPlace, line_type: MType, line_rhs: MRhs
 
 -- A round as a turn reads it: the statements before its test, the test and its arms, and the
 -- statements of the arm that calls round, before its call of the round.
@@ -197,11 +202,6 @@ fn :: line varies Places TurnLine => Places
         | list any (rhs atoms (line_rhs l)) (x => atom varies vs x) => places add vs (line_place l)
         | otherwise => vs
 
-fn :: atom varies Places MAtom => Bool
-      atom varies vs x =  x ->
-        | Var q => places has vs q
-        | otherwise => False
-
 -- The groups of a row alive at a point, each with its bytes, and their sum, kept as they come and go: a
 -- statement costs the values it reads, however many are alive.
 type RowAlive = ral_groups: KeyMap Int [(MPlace, Int)], ral_bytes: Int
@@ -262,21 +262,6 @@ fn :: round widened Widening MFn => Maybe TurnMade
           | Nothing => Nothing
         | otherwise => Nothing
 
--- The statements a body starts with, in order, and the rest.
-fn :: lines before MBody [TurnLine] => [TurnLine] MBody
-      lines before b acc =  b ->
-        | Let q t r rest => lines before rest ([TurnLine q t r] :: acc)
-        | otherwise => (list reverse acc, b)
-
--- The one arm that calls the round; none when no arm, or more than one, does.
-fn :: arm going MName [MCase] (Maybe MBody) => Maybe MBody
-      arm going me cases other =  (((cases map (c => mcase_body c)) :: (maybe list other)) filter (b => calls round me b)) ->
-        | (b:[]) => Some b
-        | otherwise => Nothing
-
-fn :: calls round MName MBody => Bool
-      calls round me b =  (list len (m sites b (x => self call at me x))) > 0
-
 -- The turn, when each parameter is the same or a number moved by a number written in the call of the round
 -- (FR-COMP-034 point 6: no group goes round), the rows left are a count (`count left`), the tensors
 -- written are written apart, and `turn width` gives more than one row; with the numbers that move.
@@ -313,15 +298,17 @@ fn :: word number MType => Bool
 
 fn :: counter moves MPlace MRhs => Maybe RowStep
       counter moves q r =  r ->
-        | Prim (RowOp k _) ((Var z):(Num s):[]) and z == q and s > 0 and s <= word margin and row moves k => Some (MovesBy k s)
+        | Prim (RowOp k _) ((Var z):(Num s):[]) and z == q and s > 0 and s <= word margin => (way of row k) ->
+          | Some w => Some (MovesBy w s)
+          | Nothing => Nothing
         | otherwise => Nothing
 
--- Whether row k adds or takes away (`row scalar`), so that it moves a number by any other as it moves it by one.
-fn :: row moves Int => Bool
-      row moves k =  (row scalar k) ->
-        | Some SAdd => True
-        | Some SSub => True
-        | otherwise => False
+-- The way a row moves a number by another: up when it adds, down when it takes away; any other row moves none.
+fn :: way of row Int => Maybe RowsWay
+      way of row k =  (row scalar k) ->
+        | Some SAdd => Some RowsUp
+        | Some SSub => Some RowsDown
+        | otherwise => Nothing
 
 -- Whether the statements of a turn may run row after row each, one statement after the other: a
 -- tensor of write is named by one statement alone but for its shape, or by each at the row of the
@@ -354,7 +341,7 @@ fn :: number noted FirstMade TurnLine => FirstMade
 -- What a right side works out, when it is a number two places may have been worked out alike.
 fn :: number make FirstMade MRhs => Maybe NumberMake
       number make fm r =  r ->
-        | Prim (RowOp k _) xs and (row scalar k) != Nothing => Some (WorkedBy k (xs map (a => first number fm a)))
+        | Prim (RowOp k _) xs and (row scalar k) != Nothing => Some (WorkedBy k (atoms instead (PlacesFor (fmd_first fm)) xs))
         | Shape (AxisSize j) a => Some (SizedBy j a)
         | otherwise => Nothing
 
@@ -363,13 +350,6 @@ fn :: make key NumberMake => Int
       make key m =  m ->
         | WorkedBy k xs => hashed ([1, k] :: (xs map (a => atom key a)))
         | SizedBy _ a => hashed [2, atom key a]
-
--- The first place made as an atom was, or the atom itself: two atoms are one number when this is one.
-fn :: first number FirstMade MAtom => MAtom
-      first number fm (Var q) =  (found at place (fmd_first fm) q) ->
-        | Some o => Var o
-        | Nothing => Var q
-      first number _ a =  a
 
 -- A row of a tensor a statement reads or writes: where its rows lie, its number, their count, each by the first place made as it was.
 type RowNamed = rnm_from: MAtom, rnm_row: MAtom, rnm_count: MAtom
@@ -384,8 +364,8 @@ fn :: line names FirstMade (KeyMap Int [(MAtom, Maybe RowNamed)]) TurnLine => Ke
 -- The row of x a right side reads or writes; none when it takes x another way.
 fn :: row met FirstMade MRhs MAtom => Maybe RowNamed
       row met fm r x =  r ->
-        | OnLanes LanesRead (t:lo:j:n:[]) and t == x => Some (RowNamed (first number fm lo) (first number fm j) (first number fm n))
-        | OnLanes LanesWritten (t:lo:j:n:v:[]) and t == x and v != x => Some (RowNamed (first number fm lo) (first number fm j) (first number fm n))
+        | OnLanes LanesRead (t:lo:j:n:[]) and t == x => Some (RowNamed (atom instead (PlacesFor (fmd_first fm)) lo) (atom instead (PlacesFor (fmd_first fm)) j) (atom instead (PlacesFor (fmd_first fm)) n))
+        | OnLanes LanesWritten (t:lo:j:n:v:[]) and t == x and v != x => Some (RowNamed (atom instead (PlacesFor (fmd_first fm)) lo) (atom instead (PlacesFor (fmd_first fm)) j) (atom instead (PlacesFor (fmd_first fm)) n))
         | otherwise => Nothing
 
 -- Whether the statements that name a tensor are one, or all name one row of it, the row of the counter.
@@ -411,12 +391,11 @@ fn :: tensor of write MRhs => [MAtom]
 
 -- What the rows left are (16 R18, "while g or more are left"): the test of the round compares a
 -- number that moves with a value that stays, and the arm that calls round is taken while the
--- comparison holds. The way left is then `left_from` take away `left_less`, and one more
--- (`left_slack`) for a comparison that holds at the value itself; the number goes it by `left_step` a
--- row, so g or more rows are left when the way is above g - 1 steps. The number that moves is `left_less`
--- when it goes up (`left_up`), else `left_from`.
+-- comparison holds. The number (`left_moves`) goes to the value (`left_goal`) by `left_step` a row, up or
+-- down (`left_way`), and one more (`left_slack`) for a comparison that holds at the value itself; so g or
+-- more rows are left when the way between them is above g - 1 steps.
 -- The place of the test names the statements the turn asks with.
-type RowsLeft = left_from: MAtom, left_less: MAtom, left_slack: Int, left_place: MPlace, left_step: Int, left_up: Bool
+type RowsLeft = left_way: RowsWay, left_moves: MAtom, left_goal: MAtom, left_slack: Int, left_place: MPlace, left_step: Int
 
 fn :: count left MFn RoundParts [((MPlace, MType), RowStep)] => Maybe RowsLeft
       count left f rp ps =  (rp_test rp, arm taken when (mfn_name f) (rp_cases rp)) ->
@@ -474,14 +453,14 @@ fn :: order swapped OrderKind => OrderKind
 
 fn :: left of order [((MPlace, MType), RowStep)] OrderKind MAtom MAtom MPlace => Maybe RowsLeft
       left of order ps o a b t =  (number moved ps a, number moved ps b) ->
-        | (Some (up, s), Nothing) and stays at entry ps b => left by order up s o a b t
-        | (Nothing, Some (up, s)) and stays at entry ps a => left by order up s (order swapped o) b a t
+        | (Some (w, s), Nothing) and stays at entry ps b => left by order w s o a b t
+        | (Nothing, Some (w, s)) and stays at entry ps a => left by order w s (order swapped o) b a t
         | otherwise => Nothing
 
--- Whether an atom is a parameter that moves: up when its row adds; and by how much.
-fn :: number moved [((MPlace, MType), RowStep)] MAtom => Maybe (Bool, Int)
+-- The way an atom that is a parameter moves, up when its row adds, and by how much; nothing for one that does not.
+fn :: number moved [((MPlace, MType), RowStep)] MAtom => Maybe (RowsWay, Int)
       number moved ps x =  (x, step of param ps x) ->
-        | (Var _, Some (MovesBy k s)) => Some ((row scalar k) == (Some SAdd), s)
+        | (Var _, Some (MovesBy k s)) => Some (k, s)
         | otherwise => Nothing
 
 fn :: step of param [((MPlace, MType), RowStep)] MAtom => Maybe RowStep
@@ -498,13 +477,12 @@ fn :: stays at entry [((MPlace, MType), RowStep)] MAtom => Bool
 -- The rows left for a number q going by s up while below n (n − q), or down while above it (q − n); one
 -- more when the comparison holds at n itself, and as many when it holds until q is n: a number that goes
 -- by more than one may pass n and go on, so of that one the rows are not known.
-fn :: left by order Bool Int OrderKind MAtom MAtom MPlace => Maybe RowsLeft
-      left by order True s OrderLt q n t =  Some (RowsLeft n q 0 t s True)
-      left by order True s OrderLe q n t =  Some (RowsLeft n q 1 t s True)
-      left by order True 1 OrderNe q n t =  Some (RowsLeft n q 0 t 1 True)
-      left by order False s OrderGt q n t =  Some (RowsLeft q n 0 t s False)
-      left by order False s OrderGe q n t =  Some (RowsLeft q n 1 t s False)
-      left by order False 1 OrderNe q n t =  Some (RowsLeft q n 0 t 1 False)
+fn :: left by order RowsWay Int OrderKind MAtom MAtom MPlace => Maybe RowsLeft
+      left by order RowsUp s OrderLt q n t =  Some (RowsLeft RowsUp q n 0 t s)
+      left by order RowsUp s OrderLe q n t =  Some (RowsLeft RowsUp q n 1 t s)
+      left by order RowsDown s OrderGt q n t =  Some (RowsLeft RowsDown q n 0 t s)
+      left by order RowsDown s OrderGe q n t =  Some (RowsLeft RowsDown q n 1 t s)
+      left by order w 1 OrderNe q n t =  Some (RowsLeft w q n 0 t 1)
       left by order _ _ _ _ _ _ =  Nothing
 
 -- ── What a turn knows ──
@@ -532,12 +510,12 @@ fn :: param known TurnKnown ((MPlace, MType), RowStep) => TurnKnown
         typed = k with tk_types = put at place (tk_types k) q (second of pair (first of pair ps))
         (second of pair ps) ->
           | StaysSame => typed with tk_values = put at place (tk_values typed) q (KnownAtom (Var q))
-          | MovesBy r s => typed with tk_values = put at place (tk_values typed) q (KnownCount q 0 (s * (step sign r)))
+          | MovesBy r s => typed with tk_values = put at place (tk_values typed) q (KnownCount q 0 (s * (way sign r)))
 
-fn :: step sign Int => Int
-      step sign r =
-        | (row scalar r) == (Some SAdd) => 1
-        | otherwise => 0 - 1
+-- What a count that goes up, or down, by one adds each round.
+fn :: way sign RowsWay => Int
+      way sign RowsUp =  1
+      way sign RowsDown =  (-1)
 
 fn :: fact of TurnKnown MAtom => RowKnown
       fact of k x =  x ->
@@ -838,10 +816,10 @@ fn :: count ask RowsLeft Int Int => TurnAsk
         d = Inlined s (left_place left)
         c = Inlined (s + 1) (left_place left)
         way = Num (((g - 1) * (left_step left)) + 1 - (left_slack left))
-        o, moves, holds, goal = (left_up left) ->
-          | True => (SAdd, left_less left, OrderLe, left_from left)
-          | False => (SSub, left_from left, OrderGe, left_less left)
-        TurnAsk [TurnLine d WordInt (carried row o [moves, way]), TurnLine c WordBool (carried row (SOrder holds) [Var d, goal])] (Var c)
+        o, holds = (left_way left) ->
+          | RowsUp => (SAdd, OrderLe)
+          | RowsDown => (SSub, OrderGe)
+        TurnAsk [TurnLine d WordInt (carried row o [left_moves left, way]), TurnLine c WordBool (carried row (SOrder holds) [Var d, left_goal left])] (Var c)
 
 fn :: guard asks Int MPlace Int Guard => [TurnAsk]
       guard asks g root s gd =
@@ -894,10 +872,6 @@ fn :: count atom RowKnown MPlace => MAtom
         | KnownAtom a => a
         | otherwise => Var n
 
--- Statements in order before a body.
-fn :: lines body [TurnLine] MBody => MBody
-      lines body ls end =  (list reverse ls) fold (acc l => Let (line_place l) (line_type l) (line_rhs l) acc) end
-
 -- The value of each parameter for the rows: itself when it stays; the number of row j, the parameter
 -- moved j times, when it moves. Parameter i takes the sites from s + i * g.
 fn :: rows started Widening MFn [RowStep] => Widening
@@ -912,7 +886,7 @@ fn :: counter rows Widening Int ((MPlace, MType), RowStep) => Widening
         (second of pair ps) ->
           | StaysSame => w with wd_values = put at place (wd_values w) q (InEveryRow (Var q) (lanes shape (second of pair (first of pair ps))))
           | MovesBy k n =>
-            v = (int range 1 (wd_rows w) []) fold (acc j => line at acc (Inlined (s + j) q) WordInt (row called k [Var q, Num (j * n)])) w
+            v = (int range 1 (wd_rows w) []) fold (acc j => line at acc (Inlined (s + j) q) WordInt (way moved k [Var q, Num (j * n)])) w
             v with wd_values = put at place (wd_values v) q (WordPerRow ([Var q] :: ((int range 1 (wd_rows w) []) map (j => Var (Inlined (s + j) q)))))
 
 -- Each number moved by the g rows of the turn, parameter i at site s + i.
@@ -923,7 +897,7 @@ fn :: counters advanced Widening MFn [RowStep] => Widening
 
 fn :: counter advanced Widening MPlace ((MPlace, MType), RowStep) => Widening
       counter advanced w q ps =  (second of pair ps) ->
-        | MovesBy k n => line at w q WordInt (row called k [Var (place of held (first of pair ps)), Num ((wd_rows w) * n)])
+        | MovesBy k n => line at w q WordInt (way moved k [Var (place of held (first of pair ps)), Num ((wd_rows w) * n)])
         | StaysSame => w
 
 -- The arguments of the call of the round after a turn: a parameter that stays, itself; a number,
@@ -993,11 +967,6 @@ fn :: value of Widening MAtom => RowValue
           | Some v => v
           | Nothing => InEveryRow x Nothing
         | otherwise => InEveryRow x Nothing
-
-fn :: lanes shape MType => Maybe (MElem, Int)
-      lanes shape t =  t ->
-        | Lanes el n => Some (el, n)
-        | otherwise => Nothing
 
 -- The turn with a statement written last at a new place, under the next site; or at the place given.
 fn :: line put Widening MPlace MType MRhs => Widening

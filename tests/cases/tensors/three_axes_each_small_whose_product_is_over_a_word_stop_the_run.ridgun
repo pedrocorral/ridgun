@@ -1,0 +1,17 @@
+-- @tests TS-COMP-010
+-- aspect: errors, targets, memory
+-- case: a tensor of three axes of 2^25 elements each, which are 2^75 and 0 in 64 bits, stops the run where it is made: the product is compared at each axis with what a word holds, the axes before it included, so no axis need be large; one of two such axes and an axis of 0 holds nothing and is made
+-- source: FR-COMP-010; FR-COMP-047 (right, or refuse); FINDINGS E899
+-- expect-exit: 1
+-- expect-output:
+--   0
+--   runtime error: a tensor of more elements than a machine has memory to hold
+
+fn :: main => ()
+      main =
+        n = str to int "33554432"
+        none = Tensor[Int * n * n * 0] with 1
+        echo (tensor sum none)
+        t = Tensor[Int * n * n * n] with 0
+        t_(5, 70000, 3) = 7
+        echo t_(5, 70000, 3)

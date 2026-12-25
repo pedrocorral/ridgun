@@ -392,11 +392,10 @@ fn :: program parts [LFn] => [[LFn]]
       program parts fs =
         index = (with places fs) fold (acc jf => text map put acc (symbol of link (lfn_name (place item jf))) (place index jf)) MapEmpty
         table = (with places fs) fold (acc jf => key map put acc (place index jf) (place item jf)) MapEmpty
-        parts filled table (components (list len fs) (k => fn edges index (key map find table k)))
+        parts filled table (components (list len fs) (key map of places (fs map (f => fn edges index f))))
 
-fn :: fn edges (KeyMap String Int) (Maybe LFn) => [Int]
-      fn edges index (Some f) =  (l sites (lfn_body f) (s => stmt links s)) fold (acc l => acc :: (maybe list (text map find index (symbol of link l)))) []
-      fn edges _ Nothing =  []
+fn :: fn edges (KeyMap String Int) LFn => [Int]
+      fn edges index f =  (l sites (lfn_body f) (s => stmt links s)) fold (acc l => acc :: (maybe list (text map find index (symbol of link l)))) []
 
 -- The code and data a statement names.
 fn :: stmt links LStmt => [LinkName]

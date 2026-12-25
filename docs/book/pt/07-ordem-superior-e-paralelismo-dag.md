@@ -89,7 +89,7 @@ xs map (x => x * 2) -> filter (x => x > 10) -> fold (acc x => acc + x) 0 -> resu
 analisar pacote "v0.9.9" -> (+ _ _ +) -> combinar codigo -> resumo
 ```
 
-Além disso, qualquer expressão com efeitos secundários (escrever um ficheiro, invocar o sistema) pode ficar sozinha na sua linha sem `echo` nem variáveis mudas `_ =`, ou terminar em `-> ()` se quiser descartar explicitamente o seu retorno.
+Além disso, qualquer expressão com efeitos secundários (invocar o sistema) pode ficar sozinha na sua linha sem `echo` nem variáveis mudas `_ =`, ou terminar em `-> ()` se quiser descartar explicitamente o seu retorno.
 
 Mas uma linha cujo valor ninguém usa tem de *fazer* alguma coisa. `report 3` sozinho numa linha, onde `report` só constrói um texto, calcularia o texto e deitá-lo-ia fora: essa linha não compila, nem com `-> ()`, e a mensagem diz-lhe para usar o valor (`echo (report 3)`, um nome) ou apagar a linha. Nunca marca nada: o próprio compilador sabe que funções agem (imprimem, leem ou escrevem fora do programa, escrevem um campo `mut` ou um tensor no lugar, chamam uma função que receberam, ou usam uma que o faz), tal como sabe que tipos têm um campo `mut`.
 

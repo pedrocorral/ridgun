@@ -1,0 +1,23 @@
+-- @tests TS-COMP-018
+-- aspect: result, memory, targets
+-- case: a value whose parts hold one another a million deep is compared with its copy, with one that differs at the last link, and written as a text: the places still to read are kept in memory of their own, so no depth ends the program
+-- source: FR-COMP-030; FR-COMP-047 point 9; FINDINGS E872
+-- expect-output:
+--   True False True
+--   9000007
+-- max-ms: 5000
+
+type Chain = End Int | Link Int Chain
+
+fn :: chain Int Chain => Chain
+      chain 0 c =  c
+      chain n c =  chain (n - 1) (Link 1 c)
+
+fn :: main => ()
+      main =
+        n = str to int "1000000"
+        a = chain n (End 1)
+        b = chain n (End 1)
+        c = chain n (End 2)
+        echo (a == b) (a == c) (a != c)
+        echo (str len "{a}")

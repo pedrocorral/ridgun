@@ -1,0 +1,16 @@
+=== Arithmetic and recursion ===
+2 + 3 = 5
+15 / 3 = 5
+10! = 3628800
+fib 15 = 610
+=== Patterns ===
+described 1 = one
+described 5 = other
+sign of -3 = negative
+total of 1 to 5 = 15
+swapped = (seven, 7)
+=== Any type ===
+numbers: 4
+texts: 2
+=== At the same time ===
+both doubled 4 5 = 18

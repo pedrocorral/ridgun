@@ -24,14 +24,19 @@ module :: builtins
 type RowType = WInt | WReal | WChar | WString | WBool | WUnit | WList RowType | WTuple [RowType] | WTensor RowType [String] | WRest RowType | WFun [RowType] RowType | WVar String | WNamed String [RowType] | WOneOf [RowType] | WAny
 
 -- A built-in type: its name, its type parameters and its constructors; a constructor with the types
--- of its parts, or a type it holds as one of its members (`ReplyErr` holds `Timeout`); and where what
--- it stands for lives.
-type TypeRow = TypeRow String [String] [CtorRow] TypeLives
+-- of its parts, a record with the word and the type of each field (`FileErr`), or a type it holds as one of its
+-- members (`ReplyErr` holds `Timeout`); and where what it stands for lives.
+type TypeRow = TypeRow String [String] [CtorRow] TypeLives TypeLeft
+-- Whether a line may leave a value of the type with no word: it may, or the line says so by `-> ()`, for the value tells what
+-- failed (FR-COMP-014 point 4).
+type TypeLeft = LeftFreely | LeftSaid
 -- Where what a value stands for lives: in the value, or between threads (an agent, a sink, its queue,
 -- the place of a reply, the parts of a work on offer). A value of the second kind has no text and is
 -- not compared by value, so an `idem` function does not take it.
 type TypeLives = InValues | OnThreads
-type CtorRow = CtorRow String [RowType] | MemberRow String
+type CtorRow = CtorRow String [RowType] | RecordRow String [FieldRow] | MemberRow String
+-- A field of a built-in record: its word and its type.
+type FieldRow = FieldRow String RowType
 
 -- How a row takes each of its operands (16 R3): it reads it and leaves it to the caller (`Borrowed`),
 -- or it takes it and gives it back written in place when it holds it alone, else a new value
@@ -349,9 +354,13 @@ fn :: text fn rows => [Builtin]
 fn :: tensor fn rows => [Builtin]
       tensor fn rows =  [Builtin "tensor_from_list" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] (WTensor (WVar "A") []))] MakesTensor computes, Builtin "sort_by_ints" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WInt] (WList (WVar "A")))] ByEntry computes, Builtin "sort_by_texts" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WString] (WList (WVar "A")))] ByEntry computes, Builtin "tensor_to_list" (NameThen (borrows 1)) [(WFun [WTensor (WVar "A") []] (WList (WVar "B")))] ByEntry computes, Builtin "tensor_sum" (NameThen (borrows 1)) (number reads) (Folds ReduceSum) computes, Builtin "tensor_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] u8 tensor ty), (WFun [WTensor (WNamed "U16" []) []] u8 tensor ty), (WFun [WTensor (WNamed "U32" []) []] u8 tensor ty)] ByEntry computes, Builtin "tensor_put_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U16" []) []] WUnit)] (InBytes (BytesRow BytesWritten 2 LittleFirst)) acts, Builtin "tensor_put_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U32" []) []] WUnit)] (InBytes (BytesRow BytesWritten 4 LittleFirst)) acts, Builtin "tensor_put_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] (InBytes (BytesRow BytesWritten 8 LittleFirst)) acts, Builtin "tensor_put_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U16" []) []] WUnit)] (InBytes (BytesRow BytesWritten 2 BigFirst)) acts, Builtin "tensor_put_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U32" []) []] WUnit)] (InBytes (BytesRow BytesWritten 4 BigFirst)) acts, Builtin "tensor_put_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] (InBytes (BytesRow BytesWritten 8 BigFirst)) acts, Builtin "tensor_get_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U16" []) []))] (InBytes (BytesRow BytesRead 2 LittleFirst)) computes, Builtin "tensor_get_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U32" []) []))] (InBytes (BytesRow BytesRead 4 LittleFirst)) computes, Builtin "tensor_get_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] (InBytes (BytesRow BytesRead 8 LittleFirst)) computes, Builtin "tensor_get_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U16" []) []))] (InBytes (BytesRow BytesRead 2 BigFirst)) computes, Builtin "tensor_get_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U32" []) []))] (InBytes (BytesRow BytesRead 4 BigFirst)) computes, Builtin "tensor_get_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] (InBytes (BytesRow BytesRead 8 BigFirst)) computes, Builtin "tensor_u16_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WNamed "U16" []) []))] ByEntry computes, Builtin "tensor_u32_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WNamed "U32" []) []))] ByEntry computes, Builtin "tensor_interleave" (NameThen (borrows 1)) [(WFun [WList (WTensor (WVar "A") [])] (WTensor (WVar "A") []))] ByEntry computes, Builtin "tensor_min" (NameThen (borrows 1)) (number reads) (Folds ReduceMin) computes, Builtin "tensor_max" (NameThen (borrows 1)) (number reads) (Folds ReduceMax) computes, Builtin "crc32_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WInt, WInt, WInt] WInt)] ByEntry computes, Builtin "siphash13_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "group_pick" (NameThen (borrows 2)) [(WFun [WTensor (WVar "A") [wildcard word], WList WInt] (WTensor (WVar "A") [wildcard word]))] (ByLanes RowPicked) computes, Builtin "group_pick_two" (NameThen (borrows 3)) [(WFun [WTensor (WVar "A") [wildcard word], WTensor (WVar "A") [wildcard word], WList WInt] (WTensor (WVar "A") [wildcard word]))] (ByLanes RowPicked) computes, Builtin "siphash13_range_low" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes, Builtin "tensor_from_str" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry computes, Builtin "tensor_u8_from_list" (NameThen (borrows 1)) [(WFun [WList WInt] u8 tensor ty)] ByEntry computes, Builtin "tensor_to_str" (NameThen (borrows 1)) [(WFun [u8 tensor ty] WString)] ByEntry computes] :: (group widths map (wt => group as row wt)) :: (group widths map (wt => group made row wt))
 
+-- What a write of a file gives: `Ok ()`, or `Err` with the file, the number of the error and its text (FR-COMP-013 point 6).
+fn :: write ty => RowType
+      write ty =  WNamed "Result" [WUnit, WNamed "FileErr" []]
+
 -- Files, processes, the clock and the command line.
 fn :: system fn rows => [Builtin]
-      system fn rows =  [Builtin "read_file" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts, Builtin "load_rg_source" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts, Builtin "read_bytes" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry acts, Builtin "write_bytes" (NameThen (borrows 2)) [(WFun [WString, WOneOf [u8 tensor ty, WList WInt]] WUnit)] ByEntry acts, Builtin "write_file" (NameThen (borrows 2)) [(WFun [WString, WString] WUnit)] ByEntry acts, Builtin "shell_exec" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry waits, Builtin "list_dir" (NameThen (borrows 1)) [(WFun [WString] (WList WString))] ByEntry acts, Builtin "file_lstat" (NameThen (borrows 1)) [(WFun [WString] (WTuple [WBool, WString, WInt, WInt, WInt, WString, WString, WInt, WString]))] ByEntry acts, Builtin "sys_mkdir" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry acts, Builtin "sys_chmod" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry acts, Builtin "sys_exec" (NameThen (borrows 3)) [(WFun [WString, WList WString, WList WString] WInt)] ByEntry waits, Builtin "sys_chdir" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts, Builtin "sys_getcwd" (NameThen (borrows 0)) [(WFun [] WString)] ByEntry acts, Builtin "sys_getenv" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts, Builtin "sys_hasenv" (NameThen (borrows 1)) [(WFun [WString] WBool)] ByEntry acts, Builtin "sys_setenv" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts, Builtin "sys_exit" (NameThen (borrows 1)) [(WFun [WInt] WUnit)] ByEntry acts, Builtin "sys_getuid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_getgid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_getpid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_time_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_time_ns" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_wall_time_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_read_into" (NameThen (borrows 4)) [(WFun [WInt, u8 tensor ty, WInt, WInt] WInt)] ByEntry acts, Builtin "sys_write_from" (NameThen (borrows 4)) [(WFun [WInt, u8 tensor ty, WInt, WInt] WInt)] ByEntry acts, Builtin "sys_deadline_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_remaining_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_sleep_ms" (NameThen (borrows 1)) [(WFun [WInt] WUnit)] ByEntry waits, Builtin "sys_open_mode" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts, Builtin "sys_open" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry acts, Builtin "sys_close" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts, Builtin "sys_read_fd" (NameThen (borrows 2)) [(WFun [WInt, WInt] WString)] ByEntry waits, Builtin "sys_write_fd" (NameThen (borrows 2)) [(WFun [WInt, WString] WInt)] ByEntry waits, Builtin "sys_poll" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WInt)] ByEntry waits, Builtin "sys_terminate" (NameThen (borrows 2)) [(WFun [WInt, WBool] WInt)] ByEntry acts, Builtin "sys_kill" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry acts, Builtin "sys_call" (NameThen (borrows 7)) [(WFun [WInt, WRest (WOneOf [WInt, u8 tensor ty])] WInt)] ByEntry waits, Builtin "sys_pipe" (NameThen (borrows 0)) [(WFun [] (WTuple [WInt, WInt]))] ByEntry waits, Builtin "sys_waitpid" (NameThen (borrows 2)) [(WFun [WInt, WInt] (WTuple [WInt, WInt]))] ByEntry waits, Builtin "sys_username" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry acts, Builtin "sys_user_groups" (NameThen (borrows 1)) [(WFun [WString] (WList WString))] ByEntry acts, Builtin "sys_lookup_uid_gid" (NameThen (borrows 1)) [(WFun [WString] (WTuple [WInt, WInt]))] ByEntry acts, Builtin "sys_setresgid" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts, Builtin "sys_setgroups" (NameThen (borrows 1)) [(WFun [WList WInt] WInt)] ByEntry acts, Builtin "sys_setresuid" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts, Builtin "sys_execve" (NameThen (borrows 3)) [(WFun [WString, WList WString, WList WString] WInt)] ByEntry acts, Builtin "remove_file" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts, Builtin "remove_dir" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts, Builtin "rename_path" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts, Builtin "sys_read_pass" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts, Builtin "cli_args" (NameThen (borrows 0)) [(WFun [] (WList WString))] ByEntry acts]
+      system fn rows =  [Builtin "read_file" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts, Builtin "load_rg_source" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts, Builtin "read_bytes" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry acts, Builtin "write_bytes" (NameThen (borrows 2)) [(WFun [WString, WOneOf [u8 tensor ty, WList WInt]] write ty)] (library row [LibraryCall 2 (SuitsType 1 tensor type word) False ["prf", "write", "bytes"] Nothing False, LibraryCall 2 (SuitsType 1 list type word) False ["prf", "write", "list"] Nothing False]) acts, Builtin "write_file" (NameThen (borrows 2)) [(WFun [WString, WString] write ty)] (library row [LibraryCall 2 SuitsAny False ["prf", "write", "file"] Nothing False]) acts, Builtin "shell_exec" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry waits, Builtin "list_dir" (NameThen (borrows 1)) [(WFun [WString] (WList WString))] ByEntry acts, Builtin "file_lstat" (NameThen (borrows 1)) [(WFun [WString] (WTuple [WBool, WString, WInt, WInt, WInt, WString, WString, WInt, WString]))] ByEntry acts, Builtin "sys_mkdir" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry acts, Builtin "sys_chmod" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry acts, Builtin "sys_exec" (NameThen (borrows 3)) [(WFun [WString, WList WString, WList WString] WInt)] ByEntry waits, Builtin "sys_chdir" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts, Builtin "sys_getcwd" (NameThen (borrows 0)) [(WFun [] WString)] ByEntry acts, Builtin "sys_getenv" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts, Builtin "sys_hasenv" (NameThen (borrows 1)) [(WFun [WString] WBool)] ByEntry acts, Builtin "sys_setenv" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts, Builtin "sys_exit" (NameThen (borrows 1)) [(WFun [WInt] WUnit)] ByEntry acts, Builtin "sys_getuid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_getgid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_getpid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_time_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_time_ns" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_wall_time_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_read_into" (NameThen (borrows 4)) [(WFun [WInt, u8 tensor ty, WInt, WInt] WInt)] ByEntry acts, Builtin "sys_write_from" (NameThen (borrows 4)) [(WFun [WInt, u8 tensor ty, WInt, WInt] WInt)] ByEntry acts, Builtin "sys_deadline_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_remaining_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "sys_sleep_ms" (NameThen (borrows 1)) [(WFun [WInt] WUnit)] ByEntry waits, Builtin "sys_open_mode" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts, Builtin "sys_open" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry acts, Builtin "sys_close" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts, Builtin "sys_read_fd" (NameThen (borrows 2)) [(WFun [WInt, WInt] WString)] ByEntry waits, Builtin "sys_write_fd" (NameThen (borrows 2)) [(WFun [WInt, WString] WInt)] ByEntry waits, Builtin "sys_poll" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WInt)] ByEntry waits, Builtin "sys_terminate" (NameThen (borrows 2)) [(WFun [WInt, WBool] WInt)] ByEntry acts, Builtin "sys_kill" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry acts, Builtin "sys_call" (NameThen (borrows 7)) [(WFun [WInt, WRest (WOneOf [WInt, u8 tensor ty])] WInt)] ByEntry waits, Builtin "sys_pipe" (NameThen (borrows 0)) [(WFun [] (WTuple [WInt, WInt]))] ByEntry waits, Builtin "sys_waitpid" (NameThen (borrows 2)) [(WFun [WInt, WInt] (WTuple [WInt, WInt]))] ByEntry waits, Builtin "sys_username" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry acts, Builtin "sys_user_groups" (NameThen (borrows 1)) [(WFun [WString] (WList WString))] ByEntry acts, Builtin "sys_lookup_uid_gid" (NameThen (borrows 1)) [(WFun [WString] (WTuple [WInt, WInt]))] ByEntry acts, Builtin "sys_setresgid" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts, Builtin "sys_setgroups" (NameThen (borrows 1)) [(WFun [WList WInt] WInt)] ByEntry acts, Builtin "sys_setresuid" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts, Builtin "sys_execve" (NameThen (borrows 3)) [(WFun [WString, WList WString, WList WString] WInt)] ByEntry acts, Builtin "remove_file" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts, Builtin "remove_dir" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts, Builtin "rename_path" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts, Builtin "sys_read_pass" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts, Builtin "cli_args" (NameThen (borrows 0)) [(WFun [] (WList WString))] ByEntry acts]
 
 -- What the program is built for: the system and the processor. They read nothing of the world when
 -- the program runs; the target answers them (01 S2 counts the system rows, not these).
@@ -392,10 +401,11 @@ fn :: net fn rows => [Builtin]
 fn :: agent fn rows => [Builtin]
       agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (reply ty (WVar "B"))), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 (SuitsType 1 "Agent") False ["pra", "sent"] (Some ["pra", "send"]) False, LibraryCall 2 (SuitsType 1 "SinkAgent") False ["pra", "send"] Nothing False]) (RowDoes True True True True (SentAt 0)), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 SuitsAny False ["pra", "ask", "to"] Nothing True]) (RowDoes True True True True (SentAt 0)), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (WVar "A"))] (library row [LibraryCall 1 SuitsAny False ["pra", "received"] Nothing True]) (RowDoes True True True False SentNone), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (make option type (WVar "A")))] ByEntry (RowDoes True True True False SentNone), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WInt] (WNamed "Result" [WVar "A", WNamed "ReplyErr" []]))] ByEntry (RowDoes True True True False SentNone), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "stop"] Nothing False]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 SuitsAny False ["pra", "alive"] Nothing False]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 SuitsAny False ["pra", "dropped"] Nothing False]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "settle"] Nothing False]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 SuitsAny False ["pra", "state"] Nothing False]) (RowDoes True True False False SentNone)]
 
--- What the protocol of agents and the parallel pieces are written over: the work offered to other threads, the block of
+-- What the functions of the library alone are written over: the bytes put in a file, with the number of the error (`file_put`);
+-- for the protocol of agents and the parallel pieces: the work offered to other threads, the block of
 -- the results of pieces, the queue of an agent (`pra_queue_...`), the place of a reply.
 fn :: thread fn rows => [Builtin]
-      thread fn rows =  [Builtin "start" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] WUnit)] ByEntry acts, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts, Builtin "pages_spanned" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] ByEntry acts, Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits, Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
+      thread fn rows =  [Builtin "file_put" (NameThen (borrows 2)) [(WFun [WString, WOneOf [WString, u8 tensor ty]] WInt)] ByEntry acts, Builtin "start" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] WUnit)] ByEntry acts, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts, Builtin "pages_spanned" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] ByEntry acts, Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits, Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
 -- The processors a variant of an `arch` function is for (FR-COMP-034 points 1 and 9), by the word
 -- a variant writes after `on`.
@@ -636,6 +646,19 @@ fn :: scalars numbered [Builtin] Int [((ScalarOp, RowOver), Int)] => [((ScalarOp
       scalars numbered (b:rest) k acc =  (carried scalar (bi_carried b)) ->
         | Some o => scalars numbered rest (k + 1) ([((o, operands over (bi_types b)), k)] :: acc)
         | Nothing => scalars numbered rest (k + 1) acc
+
+-- The row that compares values of a type with no real inside, where row k is `==` or `!=` between values of any type.
+fn :: row of same Int => Maybe Int
+      row of same k =  (registry row k) ->
+        | Some b and list contains (bi_types b) any two => (carried scalar (bi_carried b)) ->
+          | Some (SOrder OrderEq) => text map find rows by name (form row name ValuesSame)
+          | Some (SOrder OrderNe) => text map find rows by name (form row name ValuesApart)
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The number of each row by its name, worked out once.
+idem :: rows by name => KeyMap String Int
+        rows by name =  (with places registry rows) fold (acc ib => text map put acc (bi_name (place item ib)) (place index ib)) MapEmpty
 
 -- The row of the table of scalar operations registry row k is carried out by, when it is one.
 fn :: row scalar Int => Maybe ScalarOp
@@ -1198,7 +1221,7 @@ fn :: prim type names => [String]
 -- the program.
 idem :: builtin typedefs => [TypeRow]
         builtin typedefs =
-          [TypeRow reply type word ["A"] [] OnThreads, TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []] InValues, TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []] InValues, TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]] InValues, TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]] InValues, TypeRow "Timeout" [] [CtorRow "Timeout" []] InValues, TypeRow "Stopped" [] [CtorRow "Stopped" []] InValues, TypeRow "ReplyErr" [] [MemberRow "Timeout", MemberRow "Stopped"] InValues, TypeRow "Agent" ["A", "B"] [] OnThreads, TypeRow "SinkAgent" ["A", "B"] [] OnThreads]
+          [TypeRow reply type word ["A"] [] OnThreads LeftFreely, TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []] InValues LeftFreely, TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []] InValues LeftFreely, TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]] InValues LeftFreely, TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]] InValues LeftSaid, TypeRow "Timeout" [] [CtorRow "Timeout" []] InValues LeftFreely, TypeRow "Stopped" [] [CtorRow "Stopped" []] InValues LeftFreely, TypeRow "ReplyErr" [] [MemberRow "Timeout", MemberRow "Stopped"] InValues LeftFreely, TypeRow "FileErr" [] [RecordRow "FileErr" [FieldRow "path" WString, FieldRow "errno" WInt, FieldRow "reason" WString]] InValues LeftFreely, TypeRow "Agent" ["A", "B"] [] OnThreads LeftFreely, TypeRow "SinkAgent" ["A", "B"] [] OnThreads LeftFreely]
 
 -- The types only the runtime library names (`RowSeen`), each without constructors, made by its rows and by nothing
 -- else. The queue of an agent holds values of its own type (`pra queue made`). `Offered` is the handle `offer` gives and
@@ -1206,7 +1229,7 @@ idem :: builtin typedefs => [TypeRow]
 -- `Region` is a region of a tensor, made by the lowering from a subscript and walked by the functions of the library
 -- that carry the maps of a tensor (16 R16). A program sees `Reply`, the place of the reply to one message (`reply ty`).
 fn :: library typedefs => [TypeRow]
-      library typedefs =  [TypeRow agent queue word ["A"] [] OnThreads, TypeRow "Offered" [] [] OnThreads, TypeRow "Block" ["A"] [] OnThreads, TypeRow "Region" ["A"] [] OnThreads]
+      library typedefs =  [TypeRow agent queue word ["A"] [] OnThreads LeftFreely, TypeRow "Offered" [] [] OnThreads LeftFreely, TypeRow "Block" ["A"] [] OnThreads LeftFreely, TypeRow "Region" ["A"] [] OnThreads LeftFreely]
 
 -- The word of the row of the type of lists: `[A]` is that type applied to `A` (03 §3). No source
 -- writes it as a name: a list type is written with `[`.
@@ -1221,7 +1244,7 @@ fn :: tensor type word => String
 -- 4 alone: `Tensor _`, the literal of a tensor, the list of its values (FR-COMP-020 point 3). A tensor
 -- type of another name gets one when a text of the language gives it a literal.
 fn :: undeclared ctors => [TypeRow]
-      undeclared ctors =  [TypeRow tensor type word [] [CtorRow tensor type word [WAny]] InValues]
+      undeclared ctors =  [TypeRow tensor type word [] [CtorRow tensor type word [WAny]] InValues LeftFreely]
 
 -- The types with constructors of the registry: those declared and the constructors of the undeclared.
 idem :: registry typedefs => [TypeRow]
@@ -1250,11 +1273,26 @@ idem :: thread types => KeyMap String Bool
         thread types =  ((library typedefs) :: (builtin typedefs)) fold (acc d => type living acc d) MapEmpty
 
 fn :: type living (KeyMap String Bool) TypeRow => KeyMap String Bool
-      type living acc (TypeRow n _ _ OnThreads) =  text map put acc n True
-      type living acc (TypeRow _ _ _ InValues) =  acc
+      type living acc (TypeRow n _ _ OnThreads _) =  text map put acc n True
+      type living acc (TypeRow _ _ _ InValues _) =  acc
 
 fn :: is thread type String => Bool
       is thread type w =  text map has thread types w
+
+-- The types whose value a line does not leave with no word, each with the words of its constructors.
+idem :: answered types => KeyMap String [String]
+        answered types =  (builtin typedefs) fold (acc d => type answered acc d) MapEmpty
+
+-- The table with the constructors of one more type, when its value tells what failed.
+fn :: type answered (KeyMap String [String]) TypeRow => KeyMap String [String]
+      type answered acc (TypeRow n _ vs _ LeftSaid) =  text map put acc n (vs map (v => ctor word v))
+      type answered acc (TypeRow _ _ _ _ LeftFreely) =  acc
+
+-- The word a part of a built-in type is written by.
+fn :: ctor word CtorRow => String
+      ctor word (CtorRow c _) =  c
+      ctor word (RecordRow c _) =  c
+      ctor word (MemberRow m) =  m
 
 -- The constructors of a primitive type: `True` and `False` of `Bool`, with no field, each with the
 -- truth it stands for (layout holds it as that word of `common/repr`).
@@ -1291,12 +1329,15 @@ fn :: option type word => String
       option type word =  "Maybe"
 
 -- ── The rows a text with code is built of ──
+-- `==` and `!=` between values of a type that holds no real are rows of their own (`ValuesSame`, `ValuesApart`, chosen by
+-- stage 7 from the type): there two values are equal when they are the same, so a block both share is not read. With a real inside they
+-- are not: one that is no number is not equal to itself (FR-COMP-030).
 -- The rows a form of the grammar is built of, called by their rows, found once; no name reaches
 -- them, so they take no name from a program. A text with code (`"…{e}…"`, FR-COMP-025) is the join
 -- of its parts in one pass, its block measured once (ADR-0022), each code the text of its value, of
 -- any type: `show` or `text of` of a program stays its own (ASSUMPTIONS A108). An agent (`agent f s`,
 -- `agent sink f s`, FR-COMP-009 points 1 and 7) is made by the row of its kind.
-type FormRow = TextOfValue | TextJoin | AgentRow AgentKind
+type FormRow = TextOfValue | TextJoin | AgentRow AgentKind | ValuesSame | ValuesApart
 
 -- The operands an agent form takes after its step and its first state: a sink's mailbox and how
 -- long it drains (`agent sink f s, mailbox n, drain t`); none for an agent of a step.
@@ -1305,7 +1346,7 @@ fn :: options taken AgentKind => Int
       options taken AgentOfSink =  2
 
 fn :: form rows => [FormRow]
-      form rows =  [TextOfValue, TextJoin, AgentRow AgentOfStep, AgentRow AgentOfSink]
+      form rows =  [TextOfValue, TextJoin, AgentRow AgentOfStep, AgentRow AgentOfSink, ValuesSame, ValuesApart]
 
 -- The row of a form (16 R3): the text of a value reads its operand; the join of texts and an agent
 -- take the rest of their operands, each read; an agent hands its step and its first state to a
@@ -1314,6 +1355,8 @@ fn :: form row FormRow => Builtin
       form row f =  f ->
         | TextOfValue => Builtin (form row name f) (Unnamed [Borrowed]) [WFun [WAny] WString] ByEntry computes
         | TextJoin => Builtin (form row name f) (Unnamed []) [WFun [WRest WString] WString] ByEntry computes
+        | ValuesSame => Builtin (form row name f) (Unnamed (borrows 2)) [any two] (ByWords (SOrder OrderEq)) computes
+        | ValuesApart => Builtin (form row name f) (Unnamed (borrows 2)) [any two] (ByWords (SOrder OrderNe)) computes
         | AgentRow k => Builtin (form row name f) (Unnamed []) [WFun [WRest WAny] WAny] (library row (agent makers k)) (RowDoes True True False True SentAll)
 
 -- The functions of the runtime library that make an agent, by what the form gives (06): the step,
@@ -1408,6 +1451,8 @@ fn :: library row [LibraryCall] => Carried
 fn :: form row name FormRow => String
       form row name TextOfValue =  "text_of_value"
       form row name TextJoin =  "text_join"
+      form row name ValuesSame =  "values_same"
+      form row name ValuesApart =  "values_apart"
       form row name (AgentRow AgentOfStep) =  "agent"
       form row name (AgentRow AgentOfSink) =  "agent_sink"
 

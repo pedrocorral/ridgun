@@ -100,6 +100,7 @@ fn :: mname key MName => Int
         | CheckedOf g => hashed [17, mname key g]
         | ApartOf g => hashed [19, mname key g]
         | UnmetOf g => hashed [21, mname key g]
+        | StretchOf g => hashed [22, mname key g]
         | LentOf g js n => hashed ([20, mname key g, n] :: js)
         | ForKinds g ks => hashed ([10, mname key g] :: flat (ks map (kp => [first of pair kp, fixed code (second of pair kp)])))
         | ForForms g fs => hashed ([13, mname key g] :: flat (fs map (kf => [first of pair kf] :: ((second of pair kf) map (w => way key w)))))

@@ -13,6 +13,10 @@
 #   `map` (FR-COMP-047 point 15), on one processor and on two. The two take turns in one run, so what else the machine does
 #   falls on both. The middle of thirty is taken: with a thread more than there are processors the least time is good and
 #   the middle is not (FINDINGS E829).
+#   The same on a table, where it lies: along its rows by an operation on a group, along them by a function of the program, and
+#   on each element: 65 536 rows and 262 144, on one processor and on eight. A row takes less than a nanosecond there, so what a
+#   piece asks between two rows is seen (FINDINGS E896, E897). The making of a piece is some thousand instructions whatever the
+#   table: a table of a few thousand rows is not asked.
 #   The sharing: `||map` whose pieces cost, on two processors, four and eight. With W the time of `map` for the same work on
 #   one of them while each of the others does the same (so all run at the speed a full machine gives), the middle of
 #   the rounds is at most 1.1 times W / n, and besides it n - 1 times 50 microseconds: the workers are woken one after another,
@@ -20,6 +24,15 @@
 #   is taken off, for it had no more: the time each processor was at work, less the time this program was, and both are said.
 #   On a machine that does nothing else that is n. What the program itself left idle is not taken off. Fewer cores than
 #   that: said, and not asked.
+#   The light ranges: 200 000 of `||map` over eight numbers, one addition each, on two processors, four and eight, against the
+#   same on one, seven runs of each by turns, the middle: at most 1.1 times. No piece of them is worth a take, so no more
+#   processors may make them slower (FINDINGS E898). One run of each comes first and is not counted.
+#   What a thread runs while it waits for a piece (three processors): the first thread waits for a piece a worker took, while a
+#   piece of another thread lies on offer that waits for the message the first sends after its group. It must not run that
+#   piece on top of its own wait: the message would never be sent (FINDINGS E841). In both orders of the two lines.
+#   The offers of a range nobody helps with: `||map` over 1 000 and over 1 000 000 numbers, on one processor, offers at most
+#   10 and 20 pieces, the halvings of the range, so the lock of the offers is taken that many times and not for each piece
+#   (16 R15). tests/runtime/offers.ll counts them, put before `rg_offer` as the program is linked.
 # Run from the repository root:  sh tests/runtime/run-processors.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
@@ -59,6 +72,7 @@ P
 first() { echo "$cores" | cut -d' ' -f"1-$1" | tr ' ' ','; }
 one=$(first 1)
 two=$(first 2)
+three=$(first 3)
 
 # held.py CPUS OUT COMMAND...: runs the command on those processors, its output in OUT, and prints how many of them other programs
 # used while it ran, in thousandths of a processor
@@ -191,6 +205,54 @@ fn :: main => ()
       main =  rounds (upto 0 800000 []) 30
 R
 
+cat > "$tmp/rows.ridgun" <<'R'
+arch :: mark Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        mark a k =  a_i xor k_i
+
+fn :: turned Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+      turned a k =  a_i xor k_i
+
+fn :: flipped Int => Int
+      flipped x =  x xor 7
+
+-- The table by `map` and then by `||map`, by an operation on a group, by a function on a row, and by one on an element.
+fn :: one way String Tensor[U8 * n * 16] Tensor[U8 * 16] => Tensor[U8 * n * 16]
+      one way "group" t k =  t_(, arg) map (g => mark g k) in place
+      one way "row" t k =  t_(, arg) map (g => turned g k) in place
+      one way _ t _ =  t map flipped in place
+
+fn :: many ways String Tensor[U8 * n * 16] Tensor[U8 * 16] => Tensor[U8 * n * 16]
+      many ways "group" t k =  t_(, arg) ||map (g => mark g k) in place
+      many ways "row" t k =  t_(, arg) ||map (g => turned g k) in place
+      many ways _ t _ =  t ||map flipped in place
+
+fn :: rounds String Tensor[U8 * n * 16] Tensor[U8 * 16] Int => ()
+      rounds _ _ _ 0 =  ()
+      rounds how t k left =
+        t0 = sys time ns
+        a = one way how t k
+        t1 = sys time ns
+        echo "seq {t1 - t0} {a_(7, 0)}"
+        t2 = sys time ns
+        b = many ways how a k
+        t3 = sys time ns
+        echo "par {t3 - t2} {b_(7, 0)}"
+        rounds how b k (left - 1)
+
+fn :: number [String] => Int
+      number (_:a:_) =  str to int a
+      number _ =  0
+
+fn :: way asked [String] => String
+      way asked (_:_:w:_) =  w
+      way asked _ =  ""
+
+fn :: main => ()
+      main =
+        rows = number (cli args)
+        rounds (way asked (cli args)) (Tensor[U8 * rows * 16] with 9) (Tensor[U8 * 16] with 7) 31
+R
+
 cat > "$tmp/costs.ridgun" <<'R'
 fn :: worked Int Int Int => Int
       worked 0 _ acc =  acc
@@ -223,11 +285,142 @@ fn :: main => ()
       main =  rounds (cli args) (upto 0 20000 []) (how many (cli args))
 R
 
+cat > "$tmp/light.ridgun" <<'R'
+fn :: rounds Int [Int] Int => Int
+      rounds 0 _  acc =  acc
+      rounds n xs acc =  rounds (n - 1) xs (acc + ((xs ||map (x => x + n)) fold (a b => a + b) 0))
+
+fn :: main => ()
+      main =
+        t0 = sys time ns
+        total = rounds 200000 [1, 2, 3, 4, 5, 6, 7, 8] 0
+        t1 = sys time ns
+        echo "took {t1 - t0} {total}"
+R
+
 # The middle of the rounds of a run of `costs`.
 middle() { sed -n 's/^took \([0-9]*\) .*/\1/p' "$1" | sort -n | awk '{ v[NR] = $1 } END { if (NR) print v[int((NR + 1) / 2)] }'; }
 
+cat > "$tmp/outside.ridgun" <<'R'
+-- held to three processors: the piece `far` is offered while three threads run, so no worker takes it before the first thread waits
+fn :: spun Int Int => Int
+      spun end n =
+        | sys time ms >= end => n
+        | otherwise => spun end n
+
+fn :: opened Int Int => Int
+      opened s m =  s + m
+
+fn :: far (Agent Int Int Int) Int => Int
+      far gate n =
+        | (agent state gate) > 0 => n
+        | otherwise => again far gate n
+
+fn :: again far (Agent Int Int Int) Int => Int
+      again far gate n =
+        sys sleep ms 5 -> ()
+        far gate n
+
+fn :: beside (Agent Int Int Int) Int => Int
+      beside gate start =
+        begun = spun (start + 100) 0
+        || spun (start + 700) 1 -> a
+        || far gate 2 -> b
+        a + b + begun
+
+fn :: other (Agent Int Int Int) Int => Int
+      other gate start =  beside gate start
+
+fn :: main => ()
+      main =
+        start = sys time ms
+        gate = agent opened 0
+        r = send start to (agent (other gate))
+        || spun (start + 500) 10 -> q
+        || spun (start + 250) 20 -> p
+        s = ask 1 to gate
+        echo (q + p) s (receive from r)
+R
+cat > "$tmp/outsideb.ridgun" <<'R'
+-- held to three processors: the piece `far` is offered while three threads run, so no worker takes it before the first thread waits
+fn :: spun Int Int => Int
+      spun end n =
+        | sys time ms >= end => n
+        | otherwise => spun end n
+
+fn :: opened Int Int => Int
+      opened s m =  s + m
+
+fn :: far (Agent Int Int Int) Int => Int
+      far gate n =
+        | (agent state gate) > 0 => n
+        | otherwise => again far gate n
+
+fn :: again far (Agent Int Int Int) Int => Int
+      again far gate n =
+        sys sleep ms 5 -> ()
+        far gate n
+
+fn :: beside (Agent Int Int Int) Int => Int
+      beside gate start =
+        begun = spun (start + 100) 0
+        || far gate 2 -> b
+        || spun (start + 700) 1 -> a
+        a + b + begun
+
+fn :: other (Agent Int Int Int) Int => Int
+      other gate start =  beside gate start
+
+fn :: main => ()
+      main =
+        start = sys time ms
+        gate = agent opened 0
+        r = send start to (agent (other gate))
+        || spun (start + 250) 20 -> p
+        || spun (start + 500) 10 -> q
+        s = ask 1 to gate
+        echo (q + p) s (receive from r)
+R
+
+cat > "$tmp/ranged.ridgun" <<'R'
+fn :: upto Int Int [Int] => [Int]
+      upto i n acc =
+        | i >= n    => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
+
+fn :: long as [String] => Int
+      long as (_:n:_) =  str to int n
+      long as _ =  0
+
+fn :: main => ()
+      main =
+        xs = upto 0 (long as (cli args)) []
+        ys = xs ||map (x => x + 1)
+        echo (list len ys)
+R
+mkdir -p "$tmp/tools"
+ld=$(command -v ld) || exit 1
+llc -O2 -filetype=obj tests/runtime/offers.ll -o "$tmp/offers.o" || exit 1
+printf '#!/bin/sh\nexec "%s" --wrap=rg_offer "$@" "%s"\n' "$ld" "$tmp/offers.o" > "$tmp/tools/ld"
+chmod +x "$tmp/tools/ld"
+if PATH="$tmp/tools:$PATH" RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/ranged.ridgun" -o "$tmp/ranged" --quiet --target x86_64-linux > "$tmp/log" 2>&1; then
+  for want in "1000 10" "1000000 20"; do
+    n=${want% *}; most=${want#* }
+    got=$(timeout 30 taskset -c "$one" "$tmp/ranged" "$n" 2> "$tmp/letters"); st=$?; offers=$(wc -c < "$tmp/letters")
+    if [ "$st" -eq 0 ] && [ "$got" = "$n" ] && [ "$offers" -ge 1 ] && [ "$offers" -le "$most" ]; then echo "ok    a range of $n pieces nobody helps with: $offers offers, $most at most"
+    else bad "a range of $n pieces nobody helps with: status $st, $offers offers, $most at most, said $(printf %s "$got" | head -c 100)"; fi
+  done
+else bad "the range with its offers counted does not build: $(head -c 300 "$tmp/log")"; fi
+
 for target in x86_64-linux x86_64-elf; do
-  for p in waits maps costs; do
+  for p in outside outsideb; do
+    RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/$p.ridgun" -o "$tmp/$p" --quiet --target "$target" > "$tmp/log" 2>&1 || {
+      bad "$p ($target) does not build: $(head -c 300 "$tmp/log")"; continue; }
+    got=$(timeout 10 taskset -c "$three" "$tmp/$p" 2>&1); st=$?
+    if [ "$st" -eq 0 ] && [ "$got" = "30 1 3" ]; then echo "ok    a thread that waits for a piece, $p, $target: it runs nothing from outside it"
+    else bad "a thread that waits for a piece, $p, $target: status $st, $(printf %s "$got" | head -c 200)"; fi
+  done
+  for p in waits maps rows costs light; do
     RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/$p.ridgun" -o "$tmp/$p" --quiet --target "$target" > "$tmp/log" 2>&1 || {
       bad "$p ($target) does not build: $(head -c 300 "$tmp/log")"; continue 2; }
   done
@@ -249,6 +442,18 @@ for target in x86_64-linux x86_64-elf; do
     said="\`||map\` on $n processors ($target): $par ns, \`map\` $seq ns, at most 1.1 times"
     if [ $((par * 10)) -le $((seq * 11)) ]; then echo "ok    $said"; else bad "$said"; fi
   done
+  for n in 1 8; do
+    if [ "$(echo "$cores" | wc -w)" -lt "$n" ]; then echo "left  $n processors: this machine gives fewer cores"; continue; fi
+    for run in "65536 group" "65536 row" "65536 item" "262144 group" "262144 row" "262144 item"; do
+      rows=${run% *}; how=${run#* }
+      timeout 120 taskset -c "$(first "$n")" "$tmp/rows" "$rows" "$how" > "$tmp/times"
+      for w in seq par; do sed -n "s/^$w \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 16p > "$tmp/$w"; done
+      seq=$(cat "$tmp/seq"); par=$(cat "$tmp/par")
+      case $seq$par in ''|*[!0-9]*) bad "the maps of $rows rows by $how on $n processors ($target) gave no times"; continue ;; esac
+      said="\`||map\` of $rows rows by $how on $n processors ($target): $par ns, \`map\` $seq ns, at most 1.1 times"
+      if [ $((par * 10)) -le $((seq * 11)) ]; then echo "ok    $said"; else bad "$said"; fi
+    done
+  done
   for n in 2 4 8; do
     if [ "$(echo "$cores" | wc -w)" -lt "$n" ]; then echo "left  $n processors: this machine gives fewer cores"; continue; fi
     rm -f "$tmp"/alone.*
@@ -263,6 +468,21 @@ for target in x86_64-linux x86_64-elf; do
     most=$((seq * 1100 / left + (n - 1) * 50000))
     said="pieces that cost on $n processors ($target): $par ns, one thread $seq ns, others used $others thousandths of a processor, at most $most ns"
     if [ "$par" -le "$most" ]; then echo "ok    $said"; else bad "$said"; fi
+  done
+  for n in 1 2 4 8; do : > "$tmp/light.$n"; done
+  for run in 0 1 2 3 4 5 6 7; do
+    for n in 1 2 4 8; do
+      [ "$(echo "$cores" | wc -w)" -lt "$n" ] && continue
+      timeout 120 taskset -c "$(first "$n")" "$tmp/light" > "$tmp/took"
+      [ "$run" -gt 0 ] && sed -n 's/ 160008000000$/ &/p' "$tmp/took" >> "$tmp/light.$n"
+    done
+  done
+  alone=$(middle "$tmp/light.1")
+  for n in 2 4 8; do
+    [ -s "$tmp/light.$n" ] || { echo "left  $n processors: this machine gives fewer cores"; continue; }
+    par=$(middle "$tmp/light.$n")
+    said="200 000 ranges of eight light pieces on $n processors ($target): $par ns, on one $alone ns, at most 1.1 times"
+    if [ $((par * 10)) -le $((alone * 11)) ]; then echo "ok    $said"; else bad "$said"; fi
   done
 done
 [ "$failed" -eq 0 ] && echo "ok    a program held to few processors loses nothing"

@@ -21,6 +21,7 @@ import front.meaning.types
 import front.meaning.core
 import front.meaning.sigs
 import front.meaning.declare
+import front.meaning.spelling
 import front.check.unify
 import front.check.equations
 
@@ -374,7 +375,7 @@ fn :: operator told Solve Type (Maybe String) => Maybe String
 
 -- The word of an operator between its two operands; none of a declaration of another form.
 fn :: operator word Solve Candidate => Maybe String
-      operator word s c =  (text after head ((namer_sym (sv_namer s)) (cand_sym c)) "_ ") ->
+      operator word s c =  (text after head (sym spelled (namer_sym (sv_namer s)) (cand_sym c)) "_ ") ->
         | Some rest => text without tail rest " _"
         | Nothing => Nothing
 
@@ -548,7 +549,7 @@ fn :: cands text Solve [Candidate] => String
 
 -- A declaration among the candidates, as the place that asks is said: what it takes and gives.
 fn :: cand text Solve Candidate => String
-      cand text s c =  "'" + ((namer_sym (sv_namer s)) (cand_sym c)) + "', which " + (asked text s (cand_params c) (cand_result c))
+      cand text s c =  "'" + (sym spelled (namer_sym (sv_namer s)) (cand_sym c)) + "', which " + (asked text s (cand_params c) (cand_result c))
 
 -- ── A tensor read (FR-COMP-010, FR-COMP-020 point 10, FR-COMP-031 point 4) ──
 -- The indices take the first axes of the tensor: each number its axis; a tensor of numbers gathers,
@@ -1033,7 +1034,7 @@ fn :: no function Solve Meta Applied Type [Type] Type => Solve
 -- The arguments a call was given over those its function takes are told by the name of the function.
 fn :: no function text Solve Applied Type [Type] => String
       no function text s (CallGave (f:_) taken) t ts =
-        name = (namer_sym (sv_namer s)) f
+        name = sym spelled (namer_sym (sv_namer s)) f
         "'{name}' is given {taken + (list len ts)} arguments and takes {taken}: what it gives is a value of type {type text s t}, and only a function takes arguments"
       no function text s _ t _ =  "a value of type {type text s t} is given arguments: only a function takes them"
 
@@ -1167,7 +1168,7 @@ fn :: field of Known Solve Constraint Meta [Sym] Type Type (Maybe Meta) => Solve
           | TCon o args => (fs filter (f => (owner sym kn f) == (Some (sym index o)))) ->
             | (f:[]) => field chosen kn s p f args res v
             | [] and fs == [] => s
-            | otherwise => said at s p "a value of type {type text s r} has no field {some listed fs (f => (namer_sym (sv_namer s)) f) " or "}"
+            | otherwise => said at s p "a value of type {type text s r} has no field {some listed fs (f => sym spelled (namer_sym (sv_namer s)) f) " or "}"
           | TMeta _ => waits on s c [r] (_ => "the record of this field is not known") p
           | TError => s
           | other => said at s p "a field of a value of type {type text s other}, which is no record"
@@ -1183,7 +1184,7 @@ fn :: field chosen Known Solve Meta Sym [Type] Type (Maybe Meta) => Solve
           (v) ->
             | Some q => answered known (Member q res fty AtOperand AsField)
             | Nothing => equate known p res fty AsField
-        | otherwise => said at s p "the field {(namer_sym (sv_namer s)) f} has no signature"
+        | otherwise => said at s p "the field {sym spelled (namer_sym (sv_namer s)) f} has no signature"
 
 -- The unknown of place p for variable j of a type that gives it no argument: the field `jobs: [Job]`
 -- of `type Job A` is read as a `Job` of an unknown of the place it is read at, which its uses solve

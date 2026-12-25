@@ -264,7 +264,7 @@ raw_nums map (x => x * 3)
   - `x -> f a b` $\equiv$ `x f a b` $\equiv$ `f x a b`
   - The value before a name is its first operand whatever follows the name, the value of a call included, so names read left to right: `w low up` $\equiv$ `low w up` $\equiv$ `up (low w)`. A value is applied to what follows it only when no name after it takes it. A name that takes operands at the head of a call is its callee: a constructor, a function or an operator (`plus double 3 4` $\equiv$ `plus (double 3) 4`); a name without operands is a value (`greeting low up` $\equiv$ `up (low greeting)`). A local function is applied to a call in parentheses, `k (low up)`, and two calls side by side are written `(f x) (g y)` (FR-COMP-014 point 1).
   - Works seamlessly for both `fn ::` declarations and `op ::` mixfix declarations without duplicating signatures.
-  - If a downstream function needs the piped value at a non-first parameter position, an explicit `_` placeholder places the piped value at `_` (`payload -> write file output_path _`).
+  - If a downstream function needs the piped value at a non-first parameter position, an explicit `_` placeholder places the piped value at `_` (`payload -> write file output_path _ -> ()`).
 - **Collection Combinators (`map`, `||map`, `filter`, `||filter`, `fold`)**: They are operators whose first operand is the collection: `op :: [A] map (A => B) => [B]`, `op :: [A] filter (A => Bool) => [A]`, `op :: [A] fold (B A => B) B => B` (the function, then the initial value). By the universal rule the collection comes from the left of the name or of `->` (`xs map f`, `xs -> map f`, `xs filter g`, `xs fold f init`, `xs -> fold f init`); a name of one word written first takes its operands in that order too (`map xs f`, `fold xs f init`). `m_ij map f in place` writes the elements of a tensor in place and gives the whole tensor; `m_(,) map f` maps every element, `m_(, arg) map f` and `m_(arg,) map f` go along the rows and the columns and give `f` each row or column: `arg` marks the dimension `f` takes (FR-COMP-010 point 3). fold reads its collection by the same rule: `m_(, arg) fold f init` gives `f` the value so far and each row in order, and `m fold f init` every element. A subscript that leaves no dimension to go along (`m_(3, arg) map f`) does not build: a row goes whole to a function with no map (`f m_(3,)`). Up to 1.1.31 they were functions with the function first (`map f xs`, `fold f init xs`), and the reader turned the operands around when the collection came first; that exception is gone (ADR-0033 point 4).
 - **Agent Stages (`-> send to`, `-> ask to`)**: Piping into `-> send to ag` or `-> ask to ag` passes the left value as the message (`[5, 10, 15] -> sum int list -> send to worker_ag`).
 - **Terminal Variable Binding (`-> var`)**: When a pipeline statement in a sequential block ends with `-> var` (where `var` is a local variable name rather than a declared function), it binds `var` (`var = <pipeline_result>`) for the remainder of the block.
@@ -279,7 +279,7 @@ parse header packet "v0.9.9" -> (+ _ _ +) -> combine code msg -> status_line
 
 #### 4. `_ =`-Free Side-Effect Statements & Explicit Unit Discard (`-> ()`)
 
-In sequential blocks, side-effect statements (`echo`, `write file`, `write bytes`, `shell exec`, `log info`, `print error lines`, `sys mkdir`, etc.) are written directly **without `_ =` boilerplate**:
+In sequential blocks, side-effect statements (`echo`, `shell exec`, `log info`, `print error lines`, `sys mkdir`, etc.) are written directly **without `_ =` boilerplate**:
 
 ```ridgun
 verify strict if enabled strict_mode input_path
@@ -287,6 +287,17 @@ s_errs -> format type errors -> print error lines
 echo "[ridgunc --strict] {input_path}: {err_c} error(s) found."
 sys exit 1
 ```
+
+A line never leaves a `Result` with no word: it may say that the call failed. `write file` and `write bytes` give one, and so may a function of your own. Read it by alternatives, or leave it with `-> ()`; without either the program does not build:
+
+```ridgun
+(write file "report.txt" text) ->
+  | Ok _ => echo "written"
+  | Err e => echo "{path e}: {reason e}"
+write file "notes.txt" text -> ()
+```
+
+`Err` holds a `FileErr`, a built-in type with the file, the number the system gives and its text: `type FileErr = path: String, errno: Int, reason: String`.
 
 When the **final expression** of a `=> ()` function calls a helper that returns a non-`()` value (such as `shell exec : String => Int`), append `-> ()` to evaluate the expression, discard its return value, and yield `()`:
 
@@ -343,7 +354,7 @@ op :: <words and types mixed> => <return_type1> <return_type2> ...
       fn :: fst (A B) => A
             fst (a, _) =  a
       ```
-  - **Why this has zero syntactic ambiguity**: Unlike Haskell/ML (where juxtaposition `Maybe Int` denotes type application), parameterized types in Ridgun use explicit parentheses (`Tensor(Float, 3, 3)`) and lists use brackets (`[T]`). Moreover, every type token starts with an uppercase letter (`A`..`Z`, `Int`, `String`), `[`, or `(`, while function and operator words are lowercase. Thus, `T1 T2` never conflicts with type constructors or operator keywords.
+  - **Why this has zero syntactic ambiguity**: Unlike Haskell/ML (where juxtaposition `Maybe Int` denotes type application), parameterized types in Ridgun use explicit parentheses (`(Maybe Int)`), and lists (`[T]`) and tensors (`Tensor[Float * 3 * 3]`) use brackets. Moreover, every type token starts with an uppercase letter (`A`..`Z`, `Int`, `String`), `[`, or `(`, while function and operator words are lowercase. Thus, `T1 T2` never conflicts with type constructors or operator keywords.
 - The `=>` (or `->`) arrow separates input types from the return type.
 
 ### Built-in Types
@@ -1269,7 +1280,7 @@ Ridgun provides standard sequential collection combinators (`map`, `filter`, `fo
 
 1. **Verbatim File & Byte Stream I/O (`FR-VM-001`)**:
    - `read file : String => String` reads file contents verbatim (preserving `\r\n` and exact EOF newline presence/absence, and never running the compiler's `.ridgun` `import` preprocessor on data files).
-   - `read bytes : String => Tensor[U8]` reads a file as bytes. `write bytes : String Tensor[U8] => ()` writes them (it also accepts a `[Int]` of values `0..255`).
+   - `read bytes : String => Tensor[U8]` reads a file as bytes. `write bytes : String Tensor[U8] => Result () FileErr` writes them, and says why when the system refuses (it also accepts a `[Int]` of values `0..255`).
    - `tensor from str : String => Tensor[U8]` and `tensor to str : Tensor[U8] => String` convert with one copy; any byte `0..255` is allowed.
    - `tensor u8 from list : [Int] => Tensor[U8]` makes a byte tensor from a list of values `0..255` in one allocation; a value outside `0..255` stops the program with `runtime error: U8 element out of 0..255`. (`tensor from list` of `[Int]` gives a `Tensor[Int]`.)
    - `crc32 range : data Int Int Int => Int` (`data` a `String` or a `Tensor[U8]`, then `from`, `to`, `crc`): the CRC-32 of the bytes `from .. to - 1`, chained through `crc` (`0` to start). A range outside the data stops the program with `runtime error: crc32 range: range out of bounds`.
