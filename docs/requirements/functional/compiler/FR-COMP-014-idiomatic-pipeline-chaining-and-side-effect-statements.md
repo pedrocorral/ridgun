@@ -4,7 +4,7 @@ title: Pipelines (`->`), the first operand written on the left, and lines that a
 status: implemented
 priority: must
 created: 2026-10-27
-updated: 2026-12-13
+updated: 2026-12-25
 depends_on:
   - FR-COMP-001
   - FR-COMP-003
@@ -95,6 +95,12 @@ pipeline (`->`) hands the value on, and a line that acts needs no `_ =`.
    - A line that is not the last drops its value, and what it made is freed as FR-COMP-002 says.
    - When the last line of a function that gives `()` has another value, the value is dropped and
      the function gives `()`; `-> ()` says so in writing.
+   - A `Result` is never dropped with no word. A line, the last or not, whose value is a
+     `Result T E` that nothing uses builds only when it ends in `-> ()`; without it the build
+     stops and the message gives the two ways: alternatives on `Ok` and `Err`, or `-> ()`. The
+     rule is of the type, for every function that gives a `Result`, the program's own too
+     (FR-COMP-013 point 6 is where it began).
+     **Deviation of the installed compiler**: such a line builds and the value is dropped.
    - A line that is not the last one, gives a value nothing uses and does nothing else does not
      build (FR-COMP-040). **Deviation of the installed compiler** (checked on 1.1.68): a last
      line `f x -> ()`, where `f` only computes, does not build either; `f x` alone there does.
@@ -135,3 +141,6 @@ the `_ =` that says nothing.
   written after it, or was the function as a value, while `k x low` was already `k (low x)`.
 - 1.1.44, 2026-12-11 (FINDINGS A139): 1.1.43 made only the constructor the callee at the head of
   a call, and read `map double [1, 2]` as `double map`.
+- 2026-12-25 (the owner's decision, FR-COMP-013 point 6 and its History): point 4, a `Result` is
+  not dropped with no word. Written as a rule of the type and not of `write file`, by the
+  owner's standing rule that a rule is general and the cases differ in data.

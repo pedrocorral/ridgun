@@ -6,7 +6,7 @@ domain: compiler
 status: implemented
 priority: must
 created: 2026-11-09
-updated: 2026-12-13
+updated: 2026-12-25
 depends_on: [FR-COMP-018, FR-COMP-020]
 related: [FR-COMP-023]
 verified_by: [TS-COMP-022]
@@ -40,7 +40,9 @@ passes it to the system, takes or gives a `Tensor[U8]`. Lists of `Int` are not a
    write does, when a value is outside 0..255.
 4. **Files.**
    - `read bytes path => Tensor[U8]` gives the bytes of a file.
-   - `write bytes path Tensor[U8] => ()` writes them. It also accepts a `[Int]` of values 0..255,
+   - `write bytes path Tensor[U8] => Result () FileErr` writes them, and gives the failure to
+     who called it (FR-COMP-013 point 6; the installed compiler gives `()`). It also accepts a
+     `[Int]` of values 0..255,
      for as long as the compiler writes its own output with a `[Int]` (stage 1 of the bootstrap is
      built by the previous compiler).
    - `read bytes` gives every byte of the file, also when the file has no size: a pipe
@@ -117,3 +119,4 @@ passes it to the system, takes or gives a `Tensor[U8]`. Lists of `Int` are not a
 - 0.9.50 (TASK-0065, libs report `tensor-u8`): `tensor u8 from list`; the shape pattern on a
   tensor that is `_` or has no name; the `Tensor[U8]` bound inside a pattern.
 - 1.0.56: `sha256 raw` and `sha256 digest` left the compiler for the crypto library (point 7).
+- 2026-12-25 (the owner's decision, FR-COMP-013 point 6): `write bytes` gives a `Result () FileErr`.

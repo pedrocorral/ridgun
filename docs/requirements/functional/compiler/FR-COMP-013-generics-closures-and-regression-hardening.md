@@ -4,7 +4,7 @@ title: User-Defined Generic Types, Lexical Closures, and Production Regression H
 status: implemented
 priority: must
 created: 2026-10-26
-updated: 2026-12-22
+updated: 2026-12-25
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
@@ -149,6 +149,17 @@ a runtime that is built once and kept.
        of the text.
    - `write file` creates a new file with mode `0644` (`0666` before `umask`) and keeps the
      permissions of an existing file when it writes over it.
+   - A write gives its result to who called it. `write file path text` and `write bytes path
+     bytes` give a `Result () FileErr`: `Ok ()` when every byte was written, and
+     `Err e` when the system refuses (no room, no permission, no such folder). They never stop
+     the program and never fail in silence; a text the system took in part is written on until
+     all of it is written or the system refuses.
+     - `type FileErr = path: String, errno: Int, reason: String` is built in as `Result` is: the
+       file, the number the system gives (the one `sys open` gives, with no sign, FR-COMP-007)
+       and its text.
+     - The program says what it does with it: alternatives on `Ok` and `Err`, or `-> ()` to drop
+       it. A line that drops it with no word does not build (FR-COMP-014 point 4).
+     - `echo` is not part of this and stays as it is.
    - `stable deps`, and the search of `ridgunc` in `.stable/deps/`, take a direct dependency of
      the project before a copy nested inside another dependency
      (`.stable/deps/<dep>/.stable/deps/`).
@@ -208,6 +219,9 @@ compiler does not follow it.
   object file of the runtime in `/tmp` and the programs it built under `~/.cache/ridgun`.
 - Point 6, `||map` with a lambda that captures: in parallel over 64 elements, not over 4
   (FR-COMP-009, deviations).
+- Point 6, the result of a write: `write file` and `write bytes` give `()`, and when the system
+  refuses they say nothing and the program goes on (ASSUMPTIONS A225; the executor's reading of
+  1.1.68.179, not a run of this session).
 
 ## History
 - 2026-12-13: names written with `_` (`new_channel`, `write_file`), `map` with the function
@@ -234,3 +248,16 @@ compiler does not follow it.
 - 2026-12-13: compared with FR-COMP-014 and FR-COMP-038. The example of a lambda of several
   lines gave the function to `map` first (it does not build since 1.1.32): the collection is
   first now, and the example runs. The alternatives of the lambda message end in `otherwise`.
+- 2026-12-25 (the owner's decision): point 6, a write gives its result. The owner asked what
+  Linus Torvalds would do with `write file "informe.txt" texto` when the file cannot be written,
+  and took that answer: the function gives the failure to who called it, and the compiler does not
+  let it be dropped with no word (the kernel's `__must_check`). Why: until now the program went on
+  as if it had written, and the data was lost with nobody told. Not chosen: the program stops
+  with a message (the requirements session wrote that on this day and the owner withdrew it; it
+  takes the choice from who called, and a server would end because a line of a log could not be
+  written); silence, as it was. `write bytes` follows `write file` because it is the same act
+  (the requirements session). What it costs: every program that writes `write file` alone on a
+  line no longer builds until it says what it does with the result. A step in which that is a
+  warning first was told to the owner and is not here: no stage of the compiler gives a warning,
+  every diagnostic stops the build (design 02, Diagnostics), so the line is refused at once and
+  the message gives the two ways to write it (the requirements session; the owner may overrule).
