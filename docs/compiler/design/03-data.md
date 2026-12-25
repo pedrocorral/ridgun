@@ -188,8 +188,11 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
 - M has no pattern, no lambda, no nested call. It keeps the types (`MType`: how a value lies)
   because counts and layout need them. A value lies in one of four ways: a word that is never
   counted; a counted value, which is always the address of a block; a real (below); and a value
-  of a type the function does not know (`AnyValue`), a word that is a number, a truth value, a
-  character, unit or the address of a block. The code reads the tag of an `AnyValue` before it
+  of a type the function does not know, or of a union with a member held as a word, at any
+  depth (`AnyValue`): a word that is a number, a truth value, a character, unit or the address
+  of a block. A union of records is counted; `Int | String` is not, for its number is a word
+  (FINDINGS E895, 2026-12-25: until then every union was said to be always a block, which was
+  false, though no program showed it). The code reads the tag of an `AnyValue` before it
   calls for a holder, as it does for an `Int`, and calls only for a block. A variable of type is
   `Standing k` until a copy of the function fixes it: a real in the copy made for reals,
   `AnyValue` in every other. Since 2026-12-25 (FINDINGS E877): until then a variable of type was

@@ -260,8 +260,15 @@ keeps the lower. So **a worker with more than one piece left always has work on 
 worker takes it without waiting for anyone. The method is lazy binary splitting (Tzannes and others,
 2010); the bound on the time is that of work stealing (Blumofe and Leiserson, 1999). The work a
 thread has on offer is a list in its record, under a lock of that thread and of no other; a
-piece takes no lock, and `nothing on offer` is one word read with none. A range nobody helps
-with makes at most ⌈log2 n⌉ offers, so the lock is taken that many times for `n` pieces.
+piece takes no lock, and `nothing on offer` is one word read with none. A range makes at most
+⌈log2 n⌉ offers for `n` pieces while no processor is free, so the lock is taken that many times.
+While a processor is free, an offer is *promised* to the worker on its way, and `nothing on
+offer` counts only what is promised to nobody: the thread goes on halving, up to `n - 1` offers
+for `n` pieces, and never more promised at one time than processors are free. The reason
+(FINDINGS E705, ASSUMPTIONS A207): a worker takes a piece when it runs, some 50 µs after it was
+called, and a thread that saw its one offer still lying there began a long piece with others
+left that no worker could see; four pieces of 200 ms took 400 ms. Corrected on 2026-12-25:
+this text gave ⌈log2 n⌉ for every range, which the code has not done since 1.1.68.173.
 Where the work of a piece is known to be light (R18, *A stretch between two askings*), the
 question `nothing on offer` is asked before each stretch of pieces, not before each piece.
 Corrected on 2026-12-25 (ASSUMPTIONS A183, closed by this): this text named the deque of Chase
