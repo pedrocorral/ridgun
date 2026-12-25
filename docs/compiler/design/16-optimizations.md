@@ -497,10 +497,21 @@ a tensor in the runtime library are). In such a function the kind is a variable 
   8. In the copy each of those variables is the kind, on the type of every tensor it stood on.
 - The same copy holds a real in a register (03 §7, since 2026-12-22). A variable that stands on
   a parameter or on the result of a function, and for which a call or a function value gives
-  `Real`, is fixed in a copy too. For such a variable there are three kinds, "a real", "a
-  value" and "left out" (03 §7: the caller does not know it): every type but `Real` is "a
-  value" there, so these copies do not multiply by the kinds of tensor elements. In the copy the parameter and the result are the 64 bits, and no
-  call crosses from a real to a value or back.
+  `Real`, is fixed in a copy too. For such a variable the kinds are the ways a value lies (03,
+  M: four of them), and "left out" (03 §7: the caller does not know it): "a real"; "a block",
+  a value that is always the address of a block (a text, a list, a record, a union of
+  records); "a word", one that is never counted (a truth value, a character, unit, a number of
+  a fixed width); and "a value", a word or a block told by its tag (`Int`, a union with a
+  member held as a word). The table has those rows and no other, so these copies do not
+  multiply by the kinds of tensor elements. In the copy for a real the parameter and the
+  result are the 64 bits, and no call crosses from a real to a value or back; in the copy for
+  a block a holder is called with no tag read, and in the copy for a word nothing is asked or
+  called. Since 2026-12-25 (the design session; FINDINGS E877, E895): the text had three
+  kinds, and every type but `Real` was "a value", so a list of texts read a tag before each
+  call that it always made (a map 66.0 to 68.0 instructions an element, a filter 164.1 to
+  177.1, the executor's measure on 1.1.68.180). Not chosen: a fourth kind for the block alone
+  (the case that lost, with the word left to read a tag it never needs: one rule, the ways of
+  03, not the list of what was measured).
 - The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
   fixes), shared by every call. What a call fixes is the known functions (R7), the known kinds,
   the form of a region made in view (R16), and the width of a turn for an operation (R18).
