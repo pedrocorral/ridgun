@@ -167,6 +167,13 @@ the data cannot be broken by a later pass.
     and every element (with one, two and three indexes), then the second name and the caller
     read the new values, and no block is reserved by a write whose elements need only their
     own place.
+14. **AC-14 (the parts of a list)**: given a list of 1 000 000 records with one holder, at its
+    last use, when `map`, `filter`, `fold`, `||map` and `||filter` go over it, and a function of
+    the user that goes over it by a round of its own, then no count of an item changes that the
+    work itself does not ask for, the memory of the list serves the result of `map` and
+    `||map`, and with `filter` and `fold` it is given back when the round ends and not when the
+    caller does; and given the same list read again after, then each of them takes, for an
+    item, the instructions it takes today.
 
 ## Out of scope
 How each rule is obtained (the design), and the form of a word in memory, which this requirement
@@ -198,3 +205,14 @@ does not change.
   for, since LLVM optimises inside a function and the pieces would pass their values through
   memory with a call between them. What it costs: a function of thousands of statements made
   by LLVM compiles slower than its size alone asks; nothing changes in the code that runs.
+
+- 2026-12-25, AC-14, the parts of a list. The requirements session. Point 3 says "a list" since
+  it was written, and AC-3 asked it only of a record, a tuple and a constructor value; so a
+  `map` of a list at its last use made a second list and kept the first until it ended (the
+  executor's measure on the build of 1.1.68.184, not run by this session: 111 880 KB where
+  103 688 hold the result, for 1 000 000 records; FINDINGS E920). The criterion names the
+  functions of the library and a round of the user, since the rule is of a round over a list and
+  not of `map`; and it holds the list that is kept to what it costs today, since that is the
+  common line of every program. Not chosen: a criterion for `map` alone (the rule would be
+  built for the case that was measured); a new block with the items counted when the list is
+  kept (one pass more for the common line).
