@@ -4,7 +4,7 @@ title: User-Defined Generic Types, Lexical Closures, and Production Regression H
 status: implemented
 priority: must
 created: 2026-10-26
-updated: 2026-12-25
+updated: 2026-12-22
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
@@ -149,12 +149,6 @@ a runtime that is built once and kept.
        of the text.
    - `write file` creates a new file with mode `0644` (`0666` before `umask`) and keeps the
      permissions of an existing file when it writes over it.
-   - A write that fails stops the program. `write file`, `write bytes` and `echo` give `()`, so
-     a program cannot ask them how the write ended: when the system refuses it (no room, no
-     permission, no such folder, a text written in part), the program stops with a message that
-     names the file and the reason the system gives, and a status that is not 0. One case ends
-     with no message: `echo` to a reader that has gone (a pipe closed by who read it, as in
-     `program | head`) ends the program as the system ends any program there.
    - `stable deps`, and the search of `ridgunc` in `.stable/deps/`, take a direct dependency of
      the project before a copy nested inside another dependency
      (`.stable/deps/<dep>/.stable/deps/`).
@@ -214,8 +208,6 @@ compiler does not follow it.
   object file of the runtime in `/tmp` and the programs it built under `~/.cache/ridgun`.
 - Point 6, `||map` with a lambda that captures: in parallel over 64 elements, not over 4
   (FR-COMP-009, deviations).
-- Point 6, a write that fails: `write file`, `write bytes` and `echo` say nothing and the
-  program goes on (ASSUMPTIONS A225; the executor's reading of 1.1.68.179, not a run of mine).
 
 ## History
 - 2026-12-13: names written with `_` (`new_channel`, `write_file`), `map` with the function
@@ -242,9 +234,3 @@ compiler does not follow it.
 - 2026-12-13: compared with FR-COMP-014 and FR-COMP-038. The example of a lambda of several
   lines gave the function to `map` first (it does not build since 1.1.32): the collection is
   first now, and the example runs. The alternatives of the lambda message end in `otherwise`.
-- 2026-12-25 (the requirements session; the owner, asked, said it is a matter of the library):
-  point 6 says what a write that fails does. Until then `write file`, `write bytes` and `echo`
-  said nothing and the program went on as if it had written (ASSUMPTIONS A225): data lost with no
-  word. Not chosen: a result (`Ok` or `Err`) from the three, which changes their type and every
-  program and library that writes; silence, as it was. A program that wants to go on after a
-  write that fails has no way to yet: that is a function of its own, not asked for here.
