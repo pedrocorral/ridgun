@@ -185,8 +185,17 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
 ```
 - Every variable is defined once; every operand is an atom; control is `Switch`, `Join`, `Jump`.
   Liveness, last use, inlining and reachability are each one short pass over this.
-- M has no pattern, no lambda, no nested call. It keeps the types (`MType`: the type with its
-  variables erased to "a counted value" or "a word") because counts and layout need them.
+- M has no pattern, no lambda, no nested call. It keeps the types (`MType`: how a value lies)
+  because counts and layout need them. A value lies in one of four ways: a word that is never
+  counted; a counted value, which is always the address of a block; a real (below); and a value
+  of a type the function does not know (`AnyValue`), a word that is a number, a truth value, a
+  character, unit or the address of a block. The code reads the tag of an `AnyValue` before it
+  calls for a holder, as it does for an `Int`, and calls only for a block. A variable of type is
+  `Standing k` until a copy of the function fixes it: a real in the copy made for reals,
+  `AnyValue` in every other. Since 2026-12-25 (FINDINGS E877): until then a variable of type was
+  erased to "a counted value", so in code written for every type each holder of a number was a
+  call that found a number and came back, and `||map` of one addition held to one processor
+  took 1.14 to 1.20 times `map` (FR-COMP-047 point 15 allows 1.1).
   One variable is not erased: the one that stands for the element kind of a tensor. The kind
   decides the code of every read and write, so the type of a tensor in M holds its kind, or that
   variable of the function, until a copy made for the kind puts the kind in its place (16, R17).
