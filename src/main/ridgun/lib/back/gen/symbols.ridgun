@@ -14,6 +14,7 @@ import common.repr
 import common.target
 import middle.lower.mir
 import back.lir.lir
+import back.runtime.entries
 
 -- A word known when the program is linked: a whole word, or the address of code or data and a
 -- number of bytes after it.
@@ -26,8 +27,12 @@ type LinkData = ld_name: String, ld_words: [LinkWord], ld_bytes: String
 -- second entry of a function value, takes the rule of the program's own calls, where a call in the
 -- last place is a jump with any number of arguments (A143); the start of the program and every entry
 -- of the runtime take the C rule of the system. The runtime calls a function value only through the
--- entry `rg_apply0` of its PAL, which calls by the program's rule.
-type LinkConv = TailConv | CConv
+-- entry `rg_apply0` of its PAL, which calls by the program's rule. An entry that stands beside a form written inline
+-- (`LeavesKept`) takes the C rule but for what it may change: on x86-64 it leaves every register of words as it was but r11
+-- and the one of its result, which is LLVM's `preserve_mostcc`; the registers of Reals may change, as the runtime is
+-- built for every x86-64 and could keep only their low half. `preserve_allcc` keeps those too and pays for each at each
+-- call. Both sides say the rule, for one that says another reads registers that were lost.
+type LinkConv = TailConv | CConv | KeepConv
 
 -- The symbol of code or data of L. A name of M is written as its code (`mname code`), one for each
 -- name, so two names never give one symbol; no symbol of the runtime holds a dot (`entry symbol`). Loop k of a function is its symbol and `w{k}.`
@@ -66,6 +71,21 @@ fn :: link conv LinkName => LinkConv
 -- The rule the code of every function value is called by: the program's own.
 fn :: value conv => LinkConv
       value conv =  TailConv
+
+-- The rule an entry of the runtime is called by, by its row.
+fn :: row conv EntryRow => LinkConv
+      row conv row =  conv left by (entry_after row)
+
+-- The rule entry e is called by, as its row says.
+fn :: entry conv Entries Int => LinkConv
+      entry conv t e =  conv left by (entry leaves t e)
+
+-- The rule of a call by what it leaves: one the run ends in keeps nothing for anybody.
+fn :: conv left by AfterCall => LinkConv
+      conv left by a =  a ->
+        | LeavesChanged => CConv
+        | LeavesKept => KeepConv
+        | NeverBack => CConv
 
 -- ── The pool ──
 

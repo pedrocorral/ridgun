@@ -32,6 +32,7 @@ import common.span
 import common.diag
 import common.map
 import common.compose
+import common.names
 import front.meaning.files
 
 fn :: check Bool String => Int
@@ -113,10 +114,13 @@ fn :: import said Imported => String
 -- gives the text of each file from its name, so what is measured is the stage, not a map of the
 -- texts.
 fn :: chain text Int String => Maybe String
-      chain text n p =
-        | p == "main.ridgun" => Some "import f1\n"
-        | (str starts with p "f") and (str len p) > 8 => Some (chain file text n (str to int (str slice p 1 ((str len p) - 7))))
+      chain text n p =  (text without tail p ".ridgun") ->
+        | Some "main" => Some "import f1\n"
+        | Some stem and (str starts with stem "f") and stem == "f{number after first stem}" => Some (chain file text n (number after first stem))
         | otherwise => Nothing
+
+fn :: number after first String => Int
+      number after first s =  str to int (str slice s 1 (str len s))
 
 fn :: chain file text Int Int => String
       chain file text n k =

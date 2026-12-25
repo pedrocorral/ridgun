@@ -1,0 +1,45 @@
+-- @tests TS-COMP-001
+-- aspect: result, memory
+-- case: `map` and `||map` put each result in its place whatever it is: words, reals, texts made in the run, a text the list and the program hold too, lists, records, functions; two hundred maps of 20 000 texts each stay inside 64 MB, so a result is held once and let go with its list
+-- source: docs/compiler/design 16 R15; FINDINGS E721
+-- needs-threads
+-- expect-output:
+--   [2, 3, 4] [2, 3, 4]
+--   [1.5, 2.5, 3.5] [1.5, 2.5, 3.5]
+--   [n1, n2, n3] [n1, n2, n3]
+--   [kept 2, kept 2, kept 2] kept 2
+--   [[1, 1], [2, 2], [3, 3]]
+--   6 [11, 12, 13]
+--   21778000
+-- max-rss-mb: 64
+-- max-ms: 20000
+
+type Held = hl_n: Int, hl_s: String
+
+fn :: upto Int Int [Int] => [Int]
+      upto i n acc =
+        | i >= n => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
+
+fn :: lengths [String] Int => Int
+      lengths [] acc =  acc
+      lengths (s:rest) acc =  lengths rest (acc + (str len s))
+
+fn :: rounds [Int] Int Int => Int
+      rounds _ 0 acc =  acc
+      rounds xs n acc =  rounds xs (n - 1) (acc + (lengths (xs ||map (x => "t{x}")) 0))
+
+fn :: main => ()
+      main =
+        k = str to int "2"
+        xs = [1, k, 3]
+        echo (xs map (x => x + 1)) (xs ||map (x => x + 1))
+        echo (xs map (x => (int to real x) + 0.5)) (xs ||map (x => (int to real x) + 0.5))
+        echo (xs map (x => "n{x}")) (xs ||map (x => "n{x}"))
+        kept = "kept {k}"
+        echo (xs ||map (x => kept)) kept
+        echo (xs ||map (x => [x, x]))
+        held = xs ||map (x => Held x "h{x}")
+        adds = xs map (x => (y => x + y))
+        echo ((held map (h => hl_n h)) fold (acc n => acc + n) 0) (adds map (f => f 10))
+        echo (rounds (upto 0 20000 []) 200 0)

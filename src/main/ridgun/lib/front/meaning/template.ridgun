@@ -28,10 +28,10 @@ import front.meaning.declare
 -- entered by its subject form.
 type Placed = placed_sym: Sym, placed_kind: SymKind, placed_module: Sym, placed_subject: Bool
 
--- A node: its edges by word, its edge for a hole, the symbols that end there by their plain form and
--- by their subject form, and the modules with a template through it. `node_packs`: the words of the
+-- A node: the nodes its words lead to, the one its hole leads to, the symbols that end there by their plain
+-- form and by their subject form, and the modules with a template through it. `node_packs`: the words of the
 -- node's edges that end a hole of several operands (`Pack`), at the node the hole leads to.
-type TrieNode = node_words: KeyMap String Int, node_hole: Maybe Int, node_rest: Maybe Int, node_packs: KeyMap String Bool, node_plain: Ends, node_subject: Ends, node_below: Below
+type TrieNode = node_words: KeyMap String TrieNode, node_hole: Maybe TrieNode, node_rest: Maybe TrieNode, node_packs: KeyMap String Bool, node_plain: Ends, node_subject: Ends, node_below: Below
 
 -- The modules with a template that goes through a node or ends there, and how many they are: whether
 -- the scope sees a name that begins with a path is the smaller of the two maps walked (`sees below`).
@@ -42,9 +42,11 @@ type Below = below_by: KeyMap Int Bool, below_count: Int
 -- smaller of the two, whatever the number of modules that declare one name (FR-COMP-047).
 type Ends = ends_by: KeyMap Int [Placed], ends_count: Int
 
--- The templates of a program: the nodes by number, node 0 the root, and the number the next node gets;
--- the symbols of each name by its kind and its words (`named in`).
-type Templates = tpl_nodes: KeyMap Int TrieNode, tpl_next: Int, tpl_names: KeyMap String [Placed]
+-- The templates of a program, in two trees: those of names, and those of operators (declare, `is operator
+-- template`). A name is read from the first alone, so a word operator is never a name by its own template;
+-- the reader finds an operator in the second (`operator ends`). And the symbols of each name by its kind and
+-- its words (`named in`).
+type Templates = tpl_root: TrieNode, tpl_signs: TrieNode, tpl_names: KeyMap String [Placed]
 
 -- What a walk sees of the templates: the symbols of the modules in `tsg_seen` and no other, and how
 -- many modules that is; of those, the symbols a nearer tier hides are not seen (`tsg_hidden`).
@@ -68,7 +70,7 @@ type NameRow = nrow_placed: Placed, nrow_slots: [Slot]
 
 -- Where a reading ends: the node, and whether the symbols it reads there were entered by their
 -- subject form (then the first fill is the first operand of the template).
-type TrieEnd = end_node: Int, end_subject: Bool
+type TrieEnd = end_node: TrieNode, end_subject: Bool
 
 -- An item of a row, as a walk reads it: a word that may be a word of a name (and whether a local
 -- has its spelling); words in parentheses, one at least not a local, a whole name no word outside
@@ -90,16 +92,15 @@ type Reading = end: TrieEnd, words: Int, fills: [Fill], next: Int, unwritten: In
 
 -- ── Making ────────────────────────────────────────────────────
 
--- The templates of the rows given, in their order: the names below the first root in every form they
--- are read by, the operators below the second by their own; and the names by their kind and words.
--- The trie is made at once from all of them, so each node is written once, whole: a trie that takes
--- them one after another writes every node a template goes through again for each.
+-- The templates of the rows given, in their order: the names in every form they are read by, the operators
+-- by their own; and the names by their kind and words. Each tree is made at once from all of its templates,
+-- the nodes after a node before it, so each is written once, whole: a trie that takes them one after another
+-- writes every node a template goes through again for each.
 fn :: templates made [NameRow] => Templates
       templates made rows =
         ops, names = rows fold (acc e => row sorted acc e) ([], [])
         forms = (list reverse names) fold (acc e => row forms acc e) []
-        named = node made (Templates MapEmpty 2 MapEmpty) root of names MapEmpty forms
-        (node made named operators root MapEmpty ops) with tpl_names = (list reverse names) fold (acc e => named in acc e) MapEmpty
+        Templates (node made MapEmpty forms) (node made MapEmpty ops) ((list reverse names) fold (acc e => named in acc e) MapEmpty)
 
 fn :: row sorted ([NameRow], [NameRow]) NameRow => [NameRow] [NameRow]
       row sorted (ops, names) e =
@@ -108,18 +109,6 @@ fn :: row sorted ([NameRow], [NameRow]) NameRow => [NameRow] [NameRow]
 
 fn :: no templates => Templates
       no templates =  templates made []
-
--- The two roots: the templates of names below the first, those of operators below the second
--- (declare, `is operator template`). No reading of a name starts at the second, so a word operator
--- is never a name by its own template; the reader finds an operator by its own (`operator ends`).
-fn :: root of names => Int
-      root of names =  0
-
-fn :: operators root => Int
-      operators root =  1
-
-fn :: empty node => TrieNode
-      empty node =  TrieNode MapEmpty Nothing Nothing MapEmpty (Ends MapEmpty 0) (Ends MapEmpty 0) (Below MapEmpty 0)
 
 -- A symbol with its template, as it is entered. A module is named by a word in front of a name
 -- (ADR-0028), and a template of no words names nothing: neither is entered.
@@ -209,27 +198,22 @@ fn :: pack ended (KeyMap String Bool) [Slot] => KeyMap String Bool
       pack ended m ((Word w):_) =  text map put m w True
       pack ended m _ =  m
 
--- Node n and every node after it, from the templates that go through it, the last entered first.
-fn :: node made Templates Int (KeyMap String Bool) [NameRow] => Templates
-      node made t n packs rows =
+-- The node of the templates that go through it, the last entered first, with every node after it.
+fn :: node made (KeyMap String Bool) [NameRow] => TrieNode
+      node made packs rows =
         b = rows fold (acc e => branch grown acc e) (Branch [] MapEmpty [] [] MapEmpty)
-        worded, words = (key map pairs (brn_words b)) fold (acc we => word made acc we) (t, MapEmpty)
-        holed, hole = edge made worded (brn_packs b) (brn_hole b)
-        rested, rest = edge made holed MapEmpty (brn_rest b)
+        words = (key map pairs (brn_words b)) fold (acc wr => word made acc wr) MapEmpty
         plain = ends made ((brn_ended b) filter (p => not (placed_subject p)))
         subject = ends made ((brn_ended b) filter (p => placed_subject p))
-        rested with tpl_nodes = key map put (tpl_nodes rested) n (TrieNode words hole rest packs plain subject (below made rows))
+        TrieNode words (edge made (brn_packs b) (brn_hole b)) (edge made MapEmpty (brn_rest b)) packs plain subject (below made rows)
 
-fn :: word made (Templates, KeyMap String Int) (String, [NameRow]) => Templates (KeyMap String Int)
-      word made (t, words) (w, rows) =  (child made t MapEmpty rows, text map put words w (tpl_next t))
+fn :: word made (KeyMap String TrieNode) (String, [NameRow]) => KeyMap String TrieNode
+      word made words (w, rows) =  text map put words w (node made MapEmpty (list reverse rows))
 
 -- The node a hole leads to, when a template goes on by it.
-fn :: edge made Templates (KeyMap String Bool) [NameRow] => Templates (Maybe Int)
-      edge made t _ [] =  (t, Nothing)
-      edge made t packs rows =  (child made t packs rows, Some (tpl_next t))
-
-fn :: child made Templates (KeyMap String Bool) [NameRow] => Templates
-      child made t packs rows =  node made (t with tpl_next = (tpl_next t) + 1) (tpl_next t) packs (list reverse rows)
+fn :: edge made (KeyMap String Bool) [NameRow] => Maybe TrieNode
+      edge made _ [] =  Nothing
+      edge made packs rows =  Some (node made packs (list reverse rows))
 
 fn :: ends made [Placed] => Ends
       ends made ps =  ps fold (e p => ends put e p) (Ends MapEmpty 0)
@@ -237,16 +221,11 @@ fn :: ends made [Placed] => Ends
 fn :: below made [NameRow] => Below
       below made rows =  rows fold (b e => below with b (sym number (placed_module (nrow_placed e)))) (Below MapEmpty 0)
 
-fn :: node of Templates Int => TrieNode
-      node of t n =  (key map find (tpl_nodes t) n) ->
-        | Some node => node
-        | Nothing => empty node
-
-fn :: edge of Templates Int Slot => Maybe Int
-      edge of t n (Word w) =  text map find (node_words (node of t n)) w
-      edge of t n Hole =  node_hole (node of t n)
-      edge of t n Pack =  node_hole (node of t n)
-      edge of t n Rest =  node_rest (node of t n)
+fn :: edge of TrieNode Slot => Maybe TrieNode
+      edge of n (Word w) =  text map find (node_words n) w
+      edge of n Hole =  node_hole n
+      edge of n Pack =  node_hole n
+      edge of n Rest =  node_rest n
 
 fn :: ends put Ends Placed => Ends
       ends put e p =
@@ -262,7 +241,7 @@ fn :: below with Below Int => Below
 
 -- The symbols the scope sees at a node, of one form: by their modules in the order of their numbers.
 fn :: seen ends Trie TrieEnd => [Placed]
-      seen ends t e =  met ends (form ends t e) t
+      seen ends t e =  met ends (form ends e) t
 
 -- The ends the scope sees whose templates have all their words among the words of the items, each
 -- as many times as it is there, `w` one of them: a name the segment holds every word of, and does
@@ -271,19 +250,18 @@ fn :: seen ends Trie TrieEnd => [Placed]
 fn :: ends of words Trie String [Item] => [TrieEnd]
       ends of words t w items =
         o = Order (item words items) False
-        list reverse (ends by words t operators root w o (ends by words t root of names w o []))
+        list reverse (ends by words t (tpl_signs (trie_templates t)) w o (ends by words t (tpl_root (trie_templates t)) w o []))
 
 -- A walk of `ends of words`: the words not yet used, and whether it used `w`.
 type Order = order_left: [String], order_used: Bool
 
-fn :: ends by words Trie Int String Order [TrieEnd] => [TrieEnd]
+fn :: ends by words Trie TrieNode String Order [TrieEnd] => [TrieEnd]
       ends by words t n w o acc =
-        node = node of (trie_templates t) n
         here = word end t n o acc
-        holed = (node_hole node) ->
+        holed = (node_hole n) ->
           | Some m => ends by words t m w o here
           | Nothing => here
-        (list reverse (texts once (order_left o))) fold (sofar x => word edge ends t node x w o sofar) holed
+        (list reverse (texts once (order_left o))) fold (sofar x => word edge ends t n x w o sofar) holed
 
 fn :: word edge ends Trie TrieNode String String Order [TrieEnd] => [TrieEnd]
       word edge ends t node x w o acc =  (text map find (node_words node) x) ->
@@ -291,7 +269,7 @@ fn :: word edge ends Trie TrieNode String String Order [TrieEnd] => [TrieEnd]
         | Nothing => acc
 
 -- The plain end at node n, when the walk used `w` and the scope sees a symbol there.
-fn :: word end Trie Int Order [TrieEnd] => [TrieEnd]
+fn :: word end Trie TrieNode Order [TrieEnd] => [TrieEnd]
       word end t n o acc =
         | (order_used o) and (sees end t (TrieEnd n False)) => [TrieEnd n False] :: acc
         | otherwise => acc
@@ -299,24 +277,23 @@ fn :: word end Trie Int Order [TrieEnd] => [TrieEnd]
 -- The words that go on, in a name the scope sees, from a first word `w`: what may follow `w` where
 -- the words after it read no name (`cpu` and the instructions of the processors).
 fn :: words going on Trie String => [String]
-      words going on t w =  (text map find (node_words (node of (trie_templates t) root of names)) w) ->
-        | Some m => ((key map pairs (node_words (node of (trie_templates t) m))) filter (xm => edge reaches t xm)) map (xm => edge word xm)
+      words going on t w =  (text map find (node_words (tpl_root (trie_templates t))) w) ->
+        | Some m => ((key map pairs (node_words m)) filter (xm => edge reaches t xm)) map (xm => edge word xm)
         | Nothing => []
 
 -- Whether a node or a node after it ends a name the scope sees.
-fn :: reaches seen Trie Int => Bool
+fn :: reaches seen Trie TrieNode => Bool
       reaches seen t n =
-        node = node of (trie_templates t) n
         | sees end t (TrieEnd n False) => True
-        | otherwise => (list any (key map pairs (node_words node)) (xm => edge reaches t xm)) or (hole reaches t (node_hole node))
+        | otherwise => (list any (key map pairs (node_words n)) (xm => edge reaches t xm)) or (hole reaches t (node_hole n))
 
-fn :: edge reaches Trie (String, Int) => Bool
+fn :: edge reaches Trie (String, TrieNode) => Bool
       edge reaches t (_, m) =  reaches seen t m
 
-fn :: edge word (String, Int) => String
+fn :: edge word (String, TrieNode) => String
       edge word (x, _) =  x
 
-fn :: hole reaches Trie (Maybe Int) => Bool
+fn :: hole reaches Trie (Maybe TrieNode) => Bool
       hole reaches t (Some m) =  reaches seen t m
       hole reaches _ Nothing =  False
 
@@ -338,7 +315,7 @@ fn :: item words [Item] => [String]
 -- the scope hides some names, a symbol of those modules that is not hidden.
 fn :: sees end Trie TrieEnd => Bool
       sees end t e =
-        ends = form ends t e
+        ends = form ends e
         | not (meets module ends t) => False
         | otherwise => unhidden met ends t (tsg_hidden (trie_sight t))
 
@@ -352,42 +329,41 @@ fn :: meets module Ends Trie => Bool
         | otherwise => any key in (tsg_seen (trie_sight t)) (ends_by ends)
 
 -- Whether the scope sees a symbol whose template goes through a node or ends there.
-fn :: sees below Trie Int => Bool
+fn :: sees below Trie TrieNode => Bool
       sees below t n =
-        below = node_below (node of (trie_templates t) n)
+        below = node_below n
         | (below_count below) <= (tsg_count (trie_sight t)) => any key in (below_by below) (tsg_seen (trie_sight t))
         | otherwise => any key in (tsg_seen (trie_sight t)) (below_by below)
 
 -- Whether the scope sees a name that begins with the word, or that takes a value before it.
 fn :: starts a name Trie String => Bool
-      starts a name t w =  (path end (trie_templates t) root of names [Word w]) ->
+      starts a name t w =  (path end (tpl_root (trie_templates t)) [Word w]) ->
         | Some n => sees below t n
         | Nothing => takes subject t w
 
 -- Whether the scope sees a name that begins with these words.
 fn :: begin a name Trie [String] => Bool
-      begin a name t ws =  (path end (trie_templates t) root of names (ws map (w => Word w))) ->
+      begin a name t ws =  (path end (tpl_root (trie_templates t)) (ws map (w => Word w))) ->
         | Some n => sees below t n
         | Nothing => False
 
 -- Whether the scope sees a name whose words are these, written whole: the path of its words, then
 -- holes only, to an end the scope sees (a name given as a value, as the step of an agent).
 fn :: is a name whole Trie [String] => Bool
-      is a name whole t ws =  (path end (trie_templates t) root of names (ws map (w => Word w))) ->
+      is a name whole t ws =  (path end (tpl_root (trie_templates t)) (ws map (w => Word w))) ->
         | Some n => ends after holes t n
         | Nothing => False
 
 -- Whether the scope sees a name that is these words alone, with no hole.
 fn :: is a name alone Trie [String] => Bool
-      is a name alone t ws =  (path end (trie_templates t) root of names (ws map (w => Word w))) ->
+      is a name alone t ws =  (path end (tpl_root (trie_templates t)) (ws map (w => Word w))) ->
         | Some n => sees end t (TrieEnd n False)
         | Nothing => False
 
-fn :: ends after holes Trie Int => Bool
+fn :: ends after holes Trie TrieNode => Bool
       ends after holes t n =
-        node = node of (trie_templates t) n
         | sees end t (TrieEnd n False) => True
-        | otherwise => (node_hole node, node_rest node) ->
+        | otherwise => (node_hole n, node_rest n) ->
           | (Some h, _) => ends after holes t h
           | (Nothing, Some r) => ends after holes t r
           | otherwise => False
@@ -397,16 +373,16 @@ fn :: ends after holes Trie Int => Bool
 -- word as its first operand (FR-COMP-014 point 3, `pipe form`).
 -- No name of the scope starts with the word, and none takes an operand before it.
 fn :: word unknown Trie String => Bool
-      word unknown t w =  not (takes subject t w) and (path end (trie_templates t) root of names [Word w]) == Nothing
+      word unknown t w =  not (takes subject t w) and not (goes along (tpl_root (trie_templates t)) [Word w])
 
 fn :: takes subject Trie String => Bool
-      takes subject t w =  (path end (trie_templates t) root of names [Hole, Word w]) ->
+      takes subject t w =  (path end (tpl_root (trie_templates t)) [Hole, Word w]) ->
         | Some n => sees below t n
         | Nothing => False
 
-fn :: form ends Trie TrieEnd => Ends
-      form ends t (TrieEnd n True) =  node_subject (node of (trie_templates t) n)
-      form ends t (TrieEnd n False) =  node_plain (node of (trie_templates t) n)
+fn :: form ends TrieEnd => Ends
+      form ends (TrieEnd n True) =  node_subject n
+      form ends (TrieEnd n False) =  node_plain n
 
 -- The ends of the modules the scope sees but the hidden: the smaller of the two maps walked, the
 -- other searched.
@@ -450,22 +426,36 @@ fn :: any key in (KeyMap Int A) (KeyMap Int B) => Bool
 -- the operators, of every tier (stage 5 chooses among them by the types, FR-COMP-030); none when no
 -- module of the program declares it.
 fn :: operator ends Trie [Slot] => [Placed]
-      operator ends t slots =  (path end (trie_templates t) operators root slots) ->
+      operator ends t slots =  (path end (tpl_signs (trie_templates t)) slots) ->
         | Some n => seen ends t (TrieEnd n False)
         | Nothing => []
 
-fn :: path end Templates Int [Slot] => Maybe Int
-      path end _ n [] =  Some n
-      path end t n (s:ss) =  (edge of t n s) ->
-        | Some child => path end t child ss
+fn :: path end TrieNode [Slot] => Maybe TrieNode
+      path end n [] =  Some n
+      path end n (s:ss) =  (edge of n s) ->
+        | Some child => path end child ss
         | Nothing => Nothing
+
+-- Whether a template goes from a node along these edges.
+fn :: goes along TrieNode [Slot] => Bool
+      goes along n slots =  (path end n slots) ->
+        | Some _ => True
+        | Nothing => False
+
+-- Whether a node after this one, or this one, has an edge for the word.
+fn :: word below TrieNode String => Bool
+      word below n w =  (text map has (node_words n) w) or (list any (key map pairs (node_words n)) ((_, m) => word below m w)) or (word past n w)
+
+-- Whether a node past the holes of this one has an edge for the word.
+fn :: word past TrieNode String => Bool
+      word past n w =  list any ((maybe list (node_hole n)) :: (maybe list (node_rest n))) (m => word below m w)
 
 -- Every reading from a first item, given apart from the items after it, in the order the walk finds them,
 -- along a word before along a hole: a value read before a name
 -- is put in front of the rest with no copy of the rest. Nothing ends at the root. A name in
 -- parentheses first is read by its words, or, when they read no name, as the value in parentheses.
 fn :: readings from Trie Item [Item] => [Reading]
-      readings from t it rest =  (list reverse (along hole t root of names it rest 0 0 [] (along word t root of names it rest 0 0 [] []))) filter (r => own word it rest r)
+      readings from t it rest =  (list reverse (along hole t (tpl_root (trie_templates t)) it rest 0 0 [] (along word t (tpl_root (trie_templates t)) it rest 0 0 [] []))) filter (r => own word it rest r)
 
 -- A name is read only with a word that is not a local: the locals are the first tier, and a name
 -- takes a local as a word only when the name is longer than its locals (ADR-0031 rules 1 and 3).
@@ -501,7 +491,7 @@ fn :: named item Item => Bool
 -- From node n at item i, having used `words` words and made `fills` (the last first): the readings
 -- that end here, then those along the word edge of the item and along the hole edge. With no item
 -- left and no symbol ending here, a call with holes left at its end (`open tail`).
-fn :: walk Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
+fn :: walk Trie TrieNode [Item] Int Int [Fill] [Reading] => [Reading]
       walk t n items i words fills acc =
         here = along rest t n items i words fills (ended t n 0 i words fills acc)
         (items) ->
@@ -510,7 +500,7 @@ fn :: walk Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
 
 -- The same with no word edge for the item at i: the words of a name in parentheses are whole, so no
 -- word after them joins them.
-fn :: walk holes Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
+fn :: walk holes Trie TrieNode [Item] Int Int [Fill] [Reading] => [Reading]
       walk holes t n items i words fills acc =
         here = along rest t n items i words fills (ended t n 0 i words fills acc)
         (items) ->
@@ -522,30 +512,30 @@ fn :: walk holes Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
 -- written: `map double [1, 2]` is `map (double [1, 2])` (FR-COMP-014 point 1), and how many operands
 -- a call needs is a fact of its type, said by stage 5. With no fill it is the name given as a value
 -- (design 10 §1), as it is in a hole (`open ends`): `k = double`, `(double)`.
-fn :: open tail Trie Int Int Int [Fill] [Reading] => [Reading]
+fn :: open tail Trie TrieNode Int Int [Fill] [Reading] => [Reading]
       open tail t n i words fills acc =
         | any end t n => acc
-        | otherwise => open tails t (node_hole (node of (trie_templates t) n)) 1 i words fills acc
+        | otherwise => open tails t (node_hole n) 1 i words fills acc
 
-fn :: open tails Trie (Maybe Int) Int Int Int [Fill] [Reading] => [Reading]
+fn :: open tails Trie (Maybe TrieNode) Int Int Int [Fill] [Reading] => [Reading]
       open tails t (Some m) k i words fills acc =
         | any end t m => ended t m k i words fills acc
-        | otherwise => open tails t (node_hole (node of (trie_templates t) m)) (k + 1) i words fills acc
+        | otherwise => open tails t (node_hole m) (k + 1) i words fills acc
       open tails _ Nothing _ _ _ _ acc =  acc
 
 -- Whether the scope sees a symbol of either form at node n: a call there is whole.
-fn :: any end Trie Int => Bool
+fn :: any end Trie TrieNode => Bool
       any end t n =  sees end t (TrieEnd n False) or sees end t (TrieEnd n True)
 
 -- A hole that takes the rest: the items from i to the end; it is the last of its template. With
 -- none, the reader says so where it reads the call (`read rest call`).
-fn :: along rest Trie Int [Item] Int Int [Fill] [Reading] => [Reading]
-      along rest t n items i words fills acc =  (node_rest (node of (trie_templates t) n)) ->
+fn :: along rest Trie TrieNode [Item] Int Int [Fill] [Reading] => [Reading]
+      along rest t n items i words fills acc =  (node_rest n) ->
         | Some r => ended t r 0 (i + (list len items)) words ([FillRest i] :: fills) acc
         | Nothing => acc
 
 -- The readings that end at node n, one for each form the scope sees there.
-fn :: ended Trie Int Int Int Int [Fill] [Reading] => [Reading]
+fn :: ended Trie TrieNode Int Int Int [Fill] [Reading] => [Reading]
       ended t n k i words fills acc =  [False, True] fold (rs subject => end of form t (TrieEnd n subject) k i words fills rs) acc
 
 fn :: end of form Trie TrieEnd Int Int Int [Fill] [Reading] => [Reading]
@@ -556,13 +546,13 @@ fn :: end of form Trie TrieEnd Int Int Int [Fill] [Reading] => [Reading]
 -- A bare word goes along the edge of its word; the words of a name in parentheses along theirs,
 -- all of them, and only before any word of the template: a word in parentheses is never a word of
 -- a longer name (ADR-0031 rule 3: `not (empty) xs` is `not` of `(empty) xs`, not `not empty`).
-fn :: along word Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
-      along word t n (Bare w _) rest i words fills acc =  (text map find (node_words (node of (trie_templates t) n)) w) ->
+fn :: along word Trie TrieNode Item [Item] Int Int [Fill] [Reading] => [Reading]
+      along word t n (Bare w _) rest i words fills acc =  (text map find (node_words n) w) ->
         | Some child => walk t child rest (i + 1) (words + 1) fills acc
         | Nothing => acc
       along word t n (Closed ws) rest i words fills acc =
         | words > 0 => acc
-        | otherwise => (path end (trie_templates t) n (ws map (w => Word w))) ->
+        | otherwise => (path end n (ws map (w => Word w))) ->
           | Some child => walk holes t child rest (i + 1) (words + (list len ws)) fills acc
           | Nothing => acc
       along word _ _ Value _ _ _ _ acc =  acc
@@ -572,8 +562,8 @@ fn :: along word Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
 -- written whole at the first item is the head of its segment, and a name after it takes its value
 -- by the reading of the rest (FR-COMP-014 point 1, names read left to right): as the subject of a
 -- later word it would read the same call again.
-fn :: along hole Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
-      along hole t n it rest i words fills acc =  (node_hole (node of (trie_templates t) n)) ->
+fn :: along hole Trie TrieNode Item [Item] Int Int [Fill] [Reading] => [Reading]
+      along hole t n it rest i words fills acc =  (node_hole n) ->
         | Some h and plain operand it => packed operands t h rest i 1 words fills (along operand t h it rest i words fills acc)
         | Some h => along operand t h it rest i words fills acc
         | Nothing => acc
@@ -582,9 +572,9 @@ fn :: along hole Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
 -- a word that ends the hole at node h (`node_packs`); one is read as the operand of any hole.
 -- `items`: those after the k. The item in hand is never put back in front of them: a list with a
 -- new first element is a copy, and a row of n names would make n of them.
-fn :: packed operands Trie Int [Item] Int Int Int [Fill] [Reading] => [Reading]
+fn :: packed operands Trie TrieNode [Item] Int Int Int [Fill] [Reading] => [Reading]
       packed operands t h items i k words fills acc =  (items) ->
-        | ((Bare w False):_) and k > 1 and text map has (node_packs (node of (trie_templates t) h)) w => walk t h items (i + k) words ([FillPack i k] :: fills) acc
+        | ((Bare w False):_) and k > 1 and text map has (node_packs h) w => walk t h items (i + k) words ([FillPack i k] :: fills) acc
         | (it:rest) and plain operand it => packed operands t h rest i (k + 1) words fills acc
         | otherwise => acc
 
@@ -593,7 +583,7 @@ fn :: plain operand Item => Bool
       plain operand (Closed _) =  True
       plain operand (Bare _ local) =  local
 
-fn :: along operand Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
+fn :: along operand Trie TrieNode Item [Item] Int Int [Fill] [Reading] => [Reading]
       along operand t h Value rest i words fills acc =  fill made t h (FillItem i) rest (i + 1) words fills acc
       along operand t h (Closed _) rest i words fills acc =  fill made t h (FillItem i) rest (i + 1) words fills acc
       along operand t h (Bare w local) rest i words fills acc =
@@ -609,25 +599,25 @@ fn :: along operand Trie Int Item [Item] Int Int [Fill] [Reading] => [Reading]
 -- takes the call, read after it (FR-COMP-014 point 1: `map xs inc` is `map (inc xs)`, `f x g y`
 -- is `g (f x) y`, `xs map f filter g` is `filter (map xs f) g`). A word of the template at h comes
 -- first: its words are in their places (ADR-0031 rule 2).
-fn :: fill made Trie Int Fill [Item] Int Int [Fill] [Reading] => [Reading]
+fn :: fill made Trie TrieNode Fill [Item] Int Int [Fill] [Reading] => [Reading]
       fill made t h f rest j words fills acc =  (extended fill t h f rest j) ->
         | [] => walk t h rest j words ([f] :: fills) acc
         | sps => sps fold (rs sp => along spelled t h sp words fills rs) acc
 
-fn :: extended fill Trie Int Fill [Item] Int => [Spelled]
+fn :: extended fill Trie TrieNode Fill [Item] Int => [Spelled]
       extended fill t h f rest j =  (rest) ->
         | ((Bare w False):_) and not (any end t h) and (takes value (operand trie t) h w) => subject fills (operand trie t) f rest j
         | otherwise => []
 
 -- Whether a word takes the value before it at node h: a name of the scope takes it as its first
 -- operand, and the template at h has no edge for the word.
-fn :: takes value Trie Int String => Bool
-      takes value t h w =  (takes subject t w) and not (text map has (node_words (node of (trie_templates t) h)) w)
+fn :: takes value Trie TrieNode String => Bool
+      takes value t h w =  (takes subject t w) and not (text map has (node_words h) w)
 
 -- The calls of the names written from item j that take the fill as their first operand, each
 -- extended again in the same way.
 fn :: subject fills Trie Fill [Item] Int => [Spelled]
-      subject fills t f rest j =  (node_hole (node of (trie_templates t) root of names)) ->
+      subject fills t f rest j =  (node_hole (tpl_root (trie_templates t))) ->
         | Some h0 => (walk t h0 rest j 0 [f] []) fold (acc r => subject fill f r rest j acc) []
         | Nothing => []
 
@@ -646,7 +636,7 @@ fn :: fill start Fill => Int
 -- A fill made from a name written whole, with the items after it.
 type Spelled = spelled_fill: Fill, spelled_rest: [Item], spelled_next: Int
 
-fn :: along spelled Trie Int Spelled Int [Fill] [Reading] => [Reading]
+fn :: along spelled Trie TrieNode Spelled Int [Fill] [Reading] => [Reading]
       along spelled t h (Spelled f rest j) words fills acc =  fill made t h f rest j words fills acc
 
 -- The fills of a name written whole from item `from`, the word `w` (`local`: one of the locals),
@@ -657,20 +647,20 @@ fn :: along spelled Trie Int Spelled Int [Fill] [Reading] => [Reading]
 -- the name as a value, of no operand or with its operands open (design 10 §1, `xs map to upper`;
 -- ASSUMPTIONS A87).
 fn :: spelled fills Trie String Bool [Item] Int => [Spelled]
-      spelled fills t w local rest from =  (text map find (node_words (node of (trie_templates t) root of names)) w) ->
+      spelled fills t w local rest from =  (text map find (node_words (tpl_root (trie_templates t))) w) ->
         | Some child => (spelled paths t child rest (from + 1) (not local) []) fold (acc p => spelled path fills t p from acc) []
         | Nothing => []
 
 -- A run of words of a name: the node after them, the items after them and the item they end before.
-type WordPath = path_node: Int, path_items: [Item], path_next: Int
+type WordPath = path_node: TrieNode, path_items: [Item], path_next: Int
 
-fn :: spelled paths Trie Int [Item] Int Bool [WordPath] => [WordPath]
+fn :: spelled paths Trie TrieNode [Item] Int Bool [WordPath] => [WordPath]
       spelled paths t n items j own acc =
         here = (own) ->
           | True => [WordPath n items j] :: acc
           | False => acc
         (items) ->
-          | ((Bare w local):rest) => (text map find (node_words (node of (trie_templates t) n)) w) ->
+          | ((Bare w local):rest) => (text map find (node_words n) w) ->
             | Some child => spelled paths t child rest (j + 1) (own or (not local)) here
             | Nothing => here
           | otherwise => here
@@ -686,7 +676,7 @@ fn :: spelled path fills Trie WordPath Int [Spelled] => [Spelled]
 
 -- The calls of a name from node n with the operands after it, each with one operand or more, when
 -- the item after its words can be an operand.
-fn :: operand calls Trie Int [Item] Int => [Reading]
+fn :: operand calls Trie TrieNode [Item] Int => [Reading]
       operand calls t n items j =
         | operand next t items => (walk holes t n items j 0 [] []) filter (r => list len (fills r) > 0)
         | otherwise => []
@@ -706,14 +696,14 @@ fn :: operand next Trie [Item] => Bool
       operand next t ((Bare w False):_) =  (begin a name t [w]) and not (takes subject t w)
 
 -- The ends from node n along hole edges only, `k` holes open so far.
-fn :: open ends Trie Int Int [Item] Int Int [Spelled] => [Spelled]
+fn :: open ends Trie TrieNode Int [Item] Int Int [Spelled] => [Spelled]
       open ends t n k items from j acc =
         here = open end t n k items from j acc
-        (node_hole (node of (trie_templates t) n)) ->
+        (node_hole n) ->
           | Some m => open ends t m (k + 1) items from j here
           | Nothing => here
 
-fn :: open end Trie Int Int [Item] Int Int [Spelled] => [Spelled]
+fn :: open end Trie TrieNode Int [Item] Int Int [Spelled] => [Spelled]
       open end t n k items from j acc =
         | sees end t (TrieEnd n False) => [Spelled (FillName from j (TrieEnd n False) k) items j] :: acc
         | otherwise => acc

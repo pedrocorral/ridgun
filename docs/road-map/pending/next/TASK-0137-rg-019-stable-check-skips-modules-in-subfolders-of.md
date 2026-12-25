@@ -27,6 +27,7 @@ Reproduce Solstice's RG-019 on ridgunc 1.1.67 with the repro of its register; if
 ## Progress log (append-only, newest last)
 - 2026-12-12: created from the list of open faults (session of 1.1.67).
 - 2026-12-13: still fails on 1.1.68: `stable check` reads `lib/<a>/<b>/x.ridgun` two levels deep only (stable.md:65,163).
+- 2026-12-25: `ridgunc modules` gives the sources of a folder at any depth and `stable` takes them from it (FR-TOOL-008); it walks no folder itself. The case is in run-stable.sh: a source four folders down, imported by no program, is checked and formatted. To be closed when the gate has held with it.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

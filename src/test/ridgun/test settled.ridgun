@@ -85,7 +85,9 @@ fn :: main => ()
         e26 = check (left by 2 followed == [SetOr 2 DiffOf s0 one [CallRt 3 [s0, one] (Some 2)], Store (LAddr s1 0) s2, Return s2]) "its operands, inside what runs then too, are read where their values lie, and the slot it sets is of no known worth after it"
         renamed = [Set 3 (Plain (Imm 4)), SetOr 2 ProductOf s0 s1 [Set 3 (Plain (Imm 9)), Set 2 (Plain s3)], Return s3]
         e27 = check (left by 2 renamed == [Set 3 (Plain (Imm 4)), SetOr 2 ProductOf s0 s1 [Set 3 (Plain (Imm 9)), Set 2 (Plain (Imm 9))], Return s3]) "what is known of a slot in what runs then is read there, and is not known after it"
-        report (e24 + e25 + e26 + e27 + e22 + e23 + e21 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
+        asides = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) [If (Cond IsEq s2 (Imm 7)) [Aside [op at 3 ShiftLeft s1 (Imm 3), Store (LAddr s0 0) s3]] [], op at 2 Add s2 one, If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 1)]]
+        e28 = check (left by 2 asides == asides) "an operation of what stands aside is done there, though the repeat does not change it"
+        report (e28 + e24 + e25 + e26 + e27 + e22 + e23 + e21 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test settled"

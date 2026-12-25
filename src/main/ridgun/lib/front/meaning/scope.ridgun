@@ -18,6 +18,7 @@ module :: scope
 import common.id
 import common.span
 import common.map
+import common.builtins
 import common.diag
 import common.compose
 import common.graph
@@ -275,7 +276,7 @@ fn :: section scope Rows Known (Int, Section) => Out (Int, Scope)
         named = (section brought r sec) map (b => brought module r k b)
         direct = named fold (acc nb => direct of acc nb) []
         offered = outlook union (direct map (m => outlook of k m))
-        put = ([(sym number (section_module sec), TierOwn)] :: (direct map (m => (sym number m, TierDirect))) :: ((builtin modules r) map (m => (sym number m, TierBuiltin)))) fold (acc p => outlook put acc p) offered
+        put = ([(sym number (section_module sec), TierOwn)] :: (direct map (m => (sym number m, TierDirect))) :: ((builtin modules r (section_sees sec)) map (m => (sym number m, TierBuiltin)))) fold (acc p => outlook put acc p) offered
         words = named fold (acc nb => word put r acc nb) (module word put r MapEmpty (section_module sec) Nothing)
         said = (list take named (list len (section_brought sec))) fold (acc nb => brought said acc nb) []
         reach = (key map pairs words) fold (acc p => reach put k acc p) MapEmpty
@@ -313,11 +314,11 @@ fn :: offers by Known Sym => [Sym]
         | Some ms => ms
         | Nothing => []
 
--- The module of the built-ins (row 0) and the module of the prelude.
-fn :: builtin modules Rows => [Sym]
-      builtin modules r =  (decl keyed r (module key (module line of prelude module))) ->
-        | Some p => [Sym 0, p]
-        | Nothing => [Sym 0]
+-- The modules every scope ends with: the built-ins of every program and the prelude; in the file of the runtime library,
+-- also the built-ins and the modules only the library may name (`RowSeen`).
+fn :: builtin modules Rows RowSeen => [Sym]
+      builtin modules r SeenByLibrary =  [registry module SeenByAll, registry module SeenByLibrary] :: (library modules r)
+      builtin modules r SeenByAll =  [registry module SeenByAll] :: ((library modules r) filter (m => not (list contains (rows_library r) m)))
 
 -- The word of an import: its alias, else the name of the module it names.
 fn :: word put Rows (KeyMap String Int) BroughtModule => KeyMap String Int
@@ -604,14 +605,14 @@ fn :: placed words Rows Placed => String
 fn :: shared kind [Placed] => Bool
       shared kind ps =  list len (ps filter (p => (placed_kind p) == IsFn or (placed_kind p) == IsType or (placed_kind p) == IsModule)) == 0
 
--- Every module of the program seen, none hidden: where no name of the scope reads, the names of the
--- modules a section does not see (FR-COMP-032 point 5).
+-- Every module a file could import seen, none hidden: where no name of the scope reads, the names of the modules a
+-- section does not see (FR-COMP-032 point 5). A module of the runtime library is none: no import names it.
 fn :: program trie Templates Rows => Trie
       program trie t r =
-        seen = (key map pairs (rows_decls r)) fold (acc kd => module seen acc kd) MapEmpty
+        seen = (key map pairs (rows_decls r)) fold (acc kd => module seen r acc kd) MapEmpty
         seen alike t (TrieSight seen (list len (key map pairs seen)) MapEmpty)
 
-fn :: module seen (KeyMap Int Bool) (Int, Decl) => KeyMap Int Bool
-      module seen acc (k, d) =
-        | (decl_kind d) == IsModule => key map put acc k True
+fn :: module seen Rows (KeyMap Int Bool) (Int, Decl) => KeyMap Int Bool
+      module seen r acc (k, d) =
+        | (decl_kind d) == IsModule and not (of library r (Sym k)) => key map put acc k True
         | otherwise => acc

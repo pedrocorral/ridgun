@@ -2,37 +2,27 @@
 
 A *GenTensor* is a `Tensor` whose elements are not numbers (`String`, `Bool`, `Char`, lists, tuples, records, ADTs). This page explains how the compiler stores and accesses one. The language rules are in `docs/lang/spec.md` ("Tensors").
 
-## Representation
+## Representation (since 1.1.68.179)
 
-- A one-dimensional GenTensor is a list value (heap tag `2`): an RC vector of boxed elements. `t_(i)` reads and writes the vector slot in place.
-- A two-dimensional GenTensor is a list of row lists. Every row has its own RC vector, so a write never reaches another row or another tensor.
-- Numeric tensors keep their representation (heap tag `5`, raw 64-bit words). The type checker keeps numeric-only operations away from GenTensors (`FR-COMP-020` §7).
-- `Tensor[U8]` and `Tensor[Byte]` (element kind `B`) store packed bytes inside a heap tag `5` value; their operations live in the shared runtime extension (`runtime_ext.md`, `FR-COMP-022`).
-- A GenTensor has one or two dimensions.
+- A tensor of any element type is one block with heap tag `5`. The block holds the address of its data, then the size of each axis. The data is another block, with the elements one after another in row order.
+- The kind in the header says how an element lies in the data. A tensor of numbers has a kind of integers or of reals. A tensor of values has kind `V`: each element is a word, and the data holds a reference to each element.
+- The number of axes and each size are read from the block. An axis of size 0 keeps its place, and the axes after it keep their sizes.
+- No tensor shares a place with a list, a row or a part made from it. `tensor from list`, `tensor to list`, `t[i]` and `m_(r,)` each make new data. A new tensor on the same data is made only where a type gives the same elements other axes.
+- A row is copied when it is read, and not when it or its tensor is first written. A shared row needs the tensor to be copied before the next write of one of its elements: a row that is alive must not see that write. That write then costs the whole tensor and takes a block, and FR-COMP-020 point 3 asks for constant time in place, FR-COMP-047 point 16 for no block. Nor does the count of the data say that a row shares it: a tensor given other axes shares the data too, and must see the write. The copy costs one count for each element of the row, which is what reading the row costs. A row of numbers follows the same rule.
 
-## Typing and lowering
+## Reads and writes
 
-- The type checker gives every tensor variable a kind and passes it to the lowering as an info entry `":tensor-elem:"` with the value `function|variable|kind`. Kinds: `N` (integers), `R` (`Real`), `L` (GenTensor of lists), `G` (other GenTensors) and `U` (unknown, for example a type variable or an ADT).
-- Reads and writes of `G` variables use the GenTensor path: a bounds check, then `NIndex` or `NListSet`. `N` and `R` variables use the numeric path. `U` variables test the value at run time with `NIsList`.
+- `t_(i, j)` with one index for each axis is written by the layout stage where it stands: each index is compared with the size of its axis, and the word is loaded or stored. A write into a tensor of values stores the new element with its reference, and then lets the old element go.
+- A read of fewer axes, a row, a part and a region call the runtime. The entries are the same for each kind of element (`src/main/runtime/core/entries.ll`, `rg_ek_in`, `rg_ek_held`, `rg_ek_store`).
 - An index outside the shape writes `runtime error: tensor index out of range` to stderr and exits with status 1.
-- Shape patterns (`(Tensor[T * r * c] g)`) on a GenTensor get the rank and dimensions from the helper `__rg_gt_shape t k flag` (k: 0 rank, 1 rows, 2 columns; flag 1 for `L` tensors, whose elements are lists themselves). For `U` pattern variables the code tests `NIsList` and runs the numeric or the GenTensor checks.
+- A shape pattern (`(Tensor[T * r * c] g)`) compares the number of axes and reads each size from the block.
 
-## Helper functions
+## Copies
 
-`compiler.ridgun` adds Ridgun helper functions (`__rg_gt_*`) to a program that uses `Tensor[T * n]` with a non-numeric `T`, `Tensor[T * dims] with v`, `tensor from list` or `tensor to list`. Some of them are stubs: `lower expr` replaces calls to the stubs with native instructions.
+- A tensor of values sent to another agent is copied with its elements (ADR-0041).
+- A tensor filled from a value with a `mut` field gives each element its own copy, and each copy has its own tensors (FR-COMP-037).
 
-| Native instruction | Stub | Result |
-|---|---|---|
-| `NIsList slot` | `__rg_gt_is_list v` | `True` when the value is a list |
-| `NIsGen slot` | `__rg_gt_is_gen v` | `True` when the value is not a number |
-| `NListSet base idx` | (writes) | stores the accumulator in a list slot and drops the old element |
-| `NGtConv slot 0` | `__rg_gt_list_copy xs` | a new list with a clone of every element |
-| `NGtConv slot 1` | `__rg_gt_list_tensor xs` | a one-dimensional numeric tensor from a list of numbers |
-| `NGtConv slot 2` | `__rg_gt_tensor_ints t` | a list of `Int`s from the data of a numeric tensor |
-| `NGtConv slot 3` | `__rg_gt_tensor_reals t` | a list of `Real`s from the data of a numeric tensor |
-| `NGtConv slot 4` | (`:tensor-zeros:` with 3+ dimensions, `:tensor-with:`) | a numeric tensor of any rank from the list `[v, d1, ..., dn]`, every element equal to `v` |
-
-The LLVM backend implements them in IR (`llvm gen tensor helpers`, `llvm gt conv helpers` in `llvm.ridgun`). The ARM64 encoder emits placeholders: its runtime has no `Real` or GenTensor support yet.
+The sections below describe the compiler of 0.9.41 to 0.9.45. They are kept for the reasons and the measures they give. The machine code they show is no longer made.
 
 ## x86-64 encodings of `NGtConv`
 

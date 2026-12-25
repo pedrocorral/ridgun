@@ -1,0 +1,144 @@
+-- ============================================================
+-- src/main/ridgun/stable/commands.ridgun
+-- The command line of `stable`: a table with a row for each command, which the help and the run both read; then the
+-- tasks of the project and its plugins (FR-TOOL-003).
+-- @implements FR-COMP-006
+-- @implements FR-TOOL-003
+-- ============================================================
+
+module :: commands
+
+import common.compose
+import common.version
+import strlib
+import building
+import checking
+import console
+import dependencies
+import newproject
+import owntasks
+import project
+import testing
+
+-- A command: the words that ask for it, what the help says of it, a form and its meaning a line, and what it does
+-- in a folder, with the project there when there is one, on the words typed after it.
+type Row = rw_words: [String], rw_help: [(String, String)], rw_does: ((Maybe Project) [String] => Int)
+
+-- ── The table ──
+
+fn :: rows => [Row]
+      rows =  (starting rows) :: (package rows) :: (build rows) :: (source rows) :: (tool rows)
+
+-- The commands that make a project.
+fn :: starting rows => [Row]
+      starting rows =
+        ra = Row ["new"] [("new [--lib | -l] <name>", "Create a new Ridgun project (or library with --lib)")] (_ typed => new project typed)
+        rb = Row ["init"] [("init [--lib | -l]", "Initialize build.ridgun and src/ in the current directory")] (_ typed => started in place typed)
+        [ra, rb]
+
+-- The commands on the packages of a project.
+fn :: package rows => [Row]
+      package rows =
+        ra = Row ["deps"] [("deps", "Synchronize the omni-installed packages build.ridgun lists into .stable/deps/")] (at _ => on project at (p => synchronize packages))
+        rb = Row ["add"] [("add <package>", "Add a package installed by omni to build.ridgun and sync .stable/deps/")] (_ typed => add package typed)
+        rc = Row ["dev"] [("dev link <package> <folder>", "For developers: build <package> from a local checkout on this machine (~/.stable/dev-links)"), ("dev unlink <package>", "Remove a developer link; dev links lists them")] (_ typed => develop typed)
+        [ra, rb, rc]
+
+-- The commands that build and run.
+fn :: build rows => [Row]
+      build rows =
+        ra = Row ["install"] [("install [target]", "Build and install native executable(s) into ~/.local/bin/ and bin/")] (at typed => on project at (p => install p typed))
+        rb = Row ["build", "built"] [("build | built [target]", "Compile all executables (or [target]) into target/<target>"), ("build --target <arch> [target]", "Compile for another system: x86_64-linux, arm64-linux, x86_64-macos, arm64-macos, x86_64-windows, arm64-windows"), ("build all-targets", "Compile for each of those six systems into target/dist/<arch>/"), ("build lib | built lib", "Compile reusable library (.ridgunlib) into target/ (also: build --lib)")] (at typed => on project at (p => build p (build asked typed)))
+        rc = Row ["run"] [("run [target] [args...]", "Build (if needed) and run executable (default: main_entry)")] (at typed => on project at (p => run program p typed))
+        rd = Row ["test"] [("test", "Discover, typecheck, compile, and execute all test suites in src/test/ridgun/")] (at _ => on project at (p => test project p))
+        re = Row ["clean"] [("clean", "Remove compiled .ridgunlib artifacts from target/")] (at _ => on project at (p => clean p))
+        [ra, rb, rc, rd, re]
+
+-- The commands on the sources of a project.
+fn :: source rows => [Row]
+      source rows =
+        ra = Row ["check"] [("check", "Typecheck and run static analysis across all modules in src/main/ridgun/")] (at _ => on project at (p => check project p))
+        rb = Row ["format", "fmt"] [("format | fmt [file...]", "Write .ridgun files in the layout of the compiler's printer (spaces and line breaks)")] (at typed => format asked at typed)
+        [ra, rb]
+
+-- The commands that say what there is.
+fn :: tool rows => [Row]
+      tool rows =
+        ra = Row ["tasks"] [("tasks", "List built-in commands and custom tasks from build.ridgun & plugins")] (at _ => show tasks at)
+        rb = Row ["plugins"] [("plugins", "List discovered and configured stable plugins")] (at _ => show plugins at)
+        rc = Row ["info", "status"] [("info | status", "Display project configuration from build.ridgun")] (at _ => on project at (p => show project p))
+        rd = Row ["reload"] [("reload", "Reload project configuration from build.ridgun")] (at _ => say reloaded at)
+        re = Row ["version", "-v", "--version"] [("version | -v | --version", "Show the version of stable")] (_ _ => show version)
+        rf = Row ["help", "-h", "--help"] [("help | -h | --help", "Show this help summary")] (_ _ => show help)
+        rg = Row (leaving words) [("exit | quit | q", "Exit the interactive stable shell")] (_ _ => 0)
+        [ra, rb, rc, rd, re, rf, rg]
+
+-- The words that end the prompt.
+fn :: leaving words => [String]
+      leaving words =  ["exit", "quit", "q"]
+
+-- ── What the words typed ask for ──
+
+-- The words typed after `stable`, or on a line of its prompt: a command, else a task of the project, else a plugin by
+-- its name.
+fn :: run typed (Maybe Project) [String] => Int
+      run typed _ [] =  0
+      run typed at (word:rest) =  (rows filter (r => list contains (rw_words r) word)) ->
+        | (r:_) => run row (rw_does r) at rest
+        | [] => (task asked (own tasks at) ([word] :: rest)) ->
+          | Some (t, left) => run own task t left
+          | Nothing => run named plugin at word rest
+
+fn :: run row ((Maybe Project) [String] => Int) (Maybe Project) [String] => Int
+      run row does at rest =  does at rest
+
+fn :: run named plugin (Maybe Project) String [String] => Int
+      run named plugin at word rest =  (plugin path word) ->
+        | Some path => run plugin at path rest
+        | Nothing => refused "Unknown command: '{word}'. Type 'help' or 'tasks' for available commands."
+
+-- A command that needs the project of the folder.
+fn :: on project (Maybe Project) (Project => Int) => Int
+      on project (Some p) does =  does p
+      on project Nothing _ =  refused "No project found in current directory (missing build.ridgun). Run 'stable init' or 'stable new <name>'."
+
+fn :: format asked (Maybe Project) [String] => Int
+      format asked at [] =  on project at (p => format sources p)
+      format asked _ paths =
+        log info "Formatting specified Ridgun file(s) ..."
+        format files paths
+
+-- ── What `stable` says of itself ──
+
+fn :: show help => Int
+      show help =
+        echo "Available `stable` commands:"
+        (flat (rows map (r => rw_help r))) map (fs => show form (first of pair fs) (second of pair fs)) -> ()
+        0
+
+-- A form and its meaning in two columns; a form wider than its column has its meaning on the line below.
+fn :: show form String String => ()
+      show form form says =
+        width = 28
+        | (str len form) < width => echo ("  " + (pad right form width " ") + says)
+        | otherwise =>
+          echo "  {form}"
+          echo ("  " + (repeat " " width) + says)
+
+fn :: show version => Int
+      show version =
+        echo "stable {toolchain version} (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        0
+
+fn :: show tasks (Maybe Project) => Int
+      show tasks at =
+        log section "Built-in `stable` Tasks"
+        echo ("  " + (str join (rows map (r => str join (rw_words r) " | ")) ", "))
+        show own tasks at
+
+-- The project is read again before each command, so all there is to do is to say which it is.
+fn :: say reloaded (Maybe Project) => Int
+      say reloaded (Some p) =
+        log info "Reloaded build.ridgun — current project is '{pj_name p}'"
+        0
+      say reloaded Nothing =  refused "No build.ridgun found in current directory."

@@ -1,0 +1,59 @@
+-- @tests TS-COMP-020
+-- aspect: result, speed, context
+-- case: an `idem` function given tensors of numbers, of texts and of two axes answers each from its own, and 4 000 tensors that differ in one element cost no more than four times what 4 000 lists of the same numbers cost
+-- source: FR-COMP-020 "Decisions"; FR-COMP-047
+-- expect-output:
+--   6 15 6
+--   ab ba ab
+--   2x3 3x2 2x3
+--   8002000 8002000
+--   kept answers: ok
+
+idem :: total Tensor[Int] => Int
+        total t =  tensor sum t
+
+idem :: word Tensor[String * 2] => String
+        word t =  t_(0) + t_(1)
+
+idem :: axes Tensor[Int * a * b] => String
+        axes (Tensor[Int * a * b] _) =  "{a}x{b}"
+
+idem :: last of tensor Tensor[Int * 16] => Int
+        last of tensor t =  t_(15)
+
+idem :: last of list [Int] => Int
+        last of list xs =  last item xs 0
+
+fn :: last item [Int] Int => Int
+      last item [] k =  k
+      last item (x:xs) _ =  last item xs x
+
+fn :: by tensors Int Int => Int
+      by tensors 0 acc =  acc
+      by tensors k acc =
+        t = Tensor[Int * 16] with 3
+        t_(15) = k
+        by tensors (k - 1) (acc + (last of tensor t))
+
+fn :: by lists Int Int => Int
+      by lists 0 acc =  acc
+      by lists k acc =  by lists (k - 1) (acc + (last of list [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, k]))
+
+fn :: main => ()
+      main =
+        echo (total Tensor [1, 2, 3]) (total Tensor [4, 5, 6]) (total Tensor [1, 2, 3])
+        echo (word (tensor from list ["a", "b"])) (word (tensor from list ["b", "a"])) (word (tensor from list ["a", "b"]))
+        echo (axes (Tensor[Int * 2 * 3])) (axes (Tensor[Int * 3 * 2])) (axes (Tensor[Int * 2 * 3]))
+        t0 = sys time ns
+        a = by tensors 4000 0
+        t1 = sys time ns
+        b = by lists 4000 0
+        t2 = sys time ns
+        echo a b
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict got base =
+        echo "measure: kept answers: {got} ns, yardstick {base} ns, bound {4 * base} ns"
+        | got <= 4 * base => echo "kept answers: ok"
+        | otherwise => echo "kept answers: {got} ns against {base} ns"

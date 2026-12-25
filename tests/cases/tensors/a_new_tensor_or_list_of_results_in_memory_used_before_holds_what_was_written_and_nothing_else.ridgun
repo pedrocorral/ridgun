@@ -1,0 +1,57 @@
+-- @tests TS-COMP-020
+-- aspect: result, memory, neighbours
+-- case: a map makes its result in memory other values used before, whose bits are all set, and writes each element once: for tensors of `U8` and `U16` of 1 to 9 elements, whose last word is not whole, the result of `map` and of `||map` is equal to a tensor of the same elements made another way; so are the results of texts, in a list and in a tensor; and a product, which adds to its elements, starts from zeros there too
+-- source: docs/compiler/design 16 R15 and R16 (each place written once); FR-COMP-047 point 15
+-- expect-output:
+--   u8: 0
+--   u16: 0
+--   Tensor(shape=[3, 3], data=[12, 12, 12, 12, 12, 12, 12, 12, 12])
+--   [a!, bc!, def!] [a!, bc!, def!]
+--   [a!, bc!, def!] [a!, bc!, def!]
+
+-- Blocks of one to n words with every bit set, made and let go.
+fn :: soiled Int => Int
+      soiled 0 =  0
+      soiled n =
+        t = Tensor[I64 * n] with (-1)
+        (soiled (n - 1)) + t_(0)
+
+-- How many of the sizes 1 to n give another result than they must.
+fn :: wrong bytes Int Int => Int
+      wrong bytes 0 _ =  0
+      wrong bytes n k =
+        t = Tensor[U8 * n] with 7
+        w = Tensor[U8 * n] with 8
+        s = soiled k
+        u = t map (x => (x + 1) as U8)
+        r = soiled k
+        v = t ||map (x => (x + 1) as U8)
+        | s == r and u == w and v == w => wrong bytes (n - 1) k
+        | otherwise => (wrong bytes (n - 1) k) + 1
+
+fn :: wrong halves Int Int => Int
+      wrong halves 0 _ =  0
+      wrong halves n k =
+        t = Tensor[U16 * n] with 300
+        w = Tensor[U16 * n] with 301
+        s = soiled k
+        u = t map (x => (x + 1) as U16)
+        r = soiled k
+        v = t ||map (x => (x + 1) as U16)
+        | s == r and u == w and v == w => wrong halves (n - 1) k
+        | otherwise => (wrong halves (n - 1) k) + 1
+
+fn :: main => ()
+      main =
+        echo "u8: {wrong bytes 9 6}"
+        echo "u16: {wrong halves 9 6}"
+        a = Tensor[I64 * 3 * 3] with 2
+        s = soiled 12
+        echo (a @ a)
+        xs = ["a", "bc", "def"]
+        ts = tensor from list ["a", "bc", "def"]
+        r = soiled (12 + s - s)
+        echo (xs map (x => x + "!")) (xs ||map (x => x + "!"))
+        echo (ts map (x => x + "!")) (ts ||map (x => x + "!"))
+        | r == s => ()
+        | otherwise => echo "soiled"

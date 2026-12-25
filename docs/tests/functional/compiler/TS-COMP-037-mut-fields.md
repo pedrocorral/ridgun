@@ -21,6 +21,7 @@ automated_in:
   - tests/cases/mutfields/parallel_forms_without_mut_values_still_run.ridgun
   - tests/cases/mutfields/a_generic_function_with_a_mut_record_is_refused_on_threads.ridgun
   - tests/cases/mutfields/an_error_of_a_field_write_is_said_at_its_line.ridgun
+  - tests/cases/mutfields/a_tensor_filled_with_a_record_that_holds_tensors_gives_each_element_its_own.ridgun
 ---
 # TS-COMP-037 — mut fields
 
@@ -56,3 +57,5 @@ automated_in:
 - `ask`, `send … through` and `agent sink` with a mutable value: they go through the same check as `send` and `agent`, but have no case of their own.
 - A closure taken out of a list or a record and given to `||map`: the name that holds the list is marked, but no case builds that program.
 - Programs of several modules with the thread rule: the cases of threads have one module.
+
+- `tests/cases/mutfields/a_tensor_filled_with_a_record_that_holds_tensors_gives_each_element_its_own.ridgun` (1.1.68.179): a tensor filled with a record that holds tensors gives each element its own.

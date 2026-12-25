@@ -34,7 +34,7 @@ type Worth = IsNumber Int | IsNamed LOperand | IsHeld Int Int (Maybe Extent) Mak
 
 -- How a value was made: by an operation on two values, by a comparison (1 or 0), or in a way nothing is
 -- told of: read from memory, given by a call, a parameter.
-type Making = MadeUntold | MadeOf WordOp Worth Worth | MadeTruth CondOp Worth Worth
+type Making = MadeUntold | MadeWorked WordOp Worth Worth | MadeTruth CondOp Worth Worth
 
 -- What an expression gives: a value there was, or a new one.
 type Given = GivenOld Worth | GivenNew (Maybe Extent) Making
@@ -82,7 +82,7 @@ fn :: stmt settled Settling LStmt => [LStmt] Settling
           | True => set settled st k (Op (fit op o) a b)
           | False =>
             met = slot unknown st k
-            inner, after = stmts settled met rest []
+            inner, after = aside settled met rest
             ([SetOr k o (operand settled st a) (operand settled st b) inner], after with sg_worth = sg_worth met, sg_open = True)
         | Store a v => ([Store (addr settled st a) (operand settled st v)], st)
         | StoreElem el a i v r =>
@@ -92,6 +92,9 @@ fn :: stmt settled Settling LStmt => [LStmt] Settling
         | CallRt e xs r => ([CallRt e (xs map (x => operand settled st x)) r], result unknown st r)
         | CallFn l xs r => ([CallFn l (xs map (x => operand settled st x)) r], result unknown st r)
         | CallPtr g xs r => ([CallPtr (slot settled st g) (xs map (x => operand settled st x)) r], result unknown st r)
+        | Aside ss =>
+          inner, after = aside settled st ss
+          ([Aside inner], after)
         | Block l ss =>
           inner, after = stmts settled st ss []
           ([Block l inner], after with sg_worth = sg_worth st, sg_open = True)
@@ -114,6 +117,14 @@ fn :: stmt settled Settling LStmt => [LStmt] Settling
         | TailPtr g xs => ([TailPtr (slot settled st g) (xs map (x => operand settled st x))], path closed st)
         | Trap _ => ([s], path closed st)
         | Fault _ => ([s], path closed st)
+
+-- Statements that stand aside: nothing of theirs is done before the `Repeat` around, where every run would pay it and
+-- every round would hold it in a register.
+fn :: aside settled Settling [LStmt] => [LStmt] Settling
+      aside settled st ss =
+        around = sg_round st
+        inner, after = stmts settled (st with sg_round = Nothing) ss []
+        (inner, after with sg_round = around)
 
 -- Whether what is known of two words says that their operation fits 64 bits on every run.
 fn :: fitting now Settling WordOp LOperand LOperand => Bool
@@ -169,7 +180,7 @@ fn :: expr kept (Maybe LExpr) LExpr => LExpr
 -- stays: it stands after the test of its divisor.
 fn :: steady now Settling Making => Maybe LExpr
       steady now st made =  (sg_round st, made) ->
-        | (Some ro, MadeOf o x y) and not (divides o) and (same each round st ro x) and (same each round st ro y) => making left st made
+        | (Some ro, MadeWorked o x y) and not (divides o) and (same each round st ro x) and (same each round st ro y) => making left st made
         | otherwise => Nothing
 
 fn :: same each round Settling Round Worth => Bool
@@ -230,7 +241,7 @@ fn :: slot settled Settling LOperand => LOperand
 -- An address some bytes past a value: past what that value was made of, when it was a sum with a number.
 fn :: addr settled Settling LAddr => LAddr
       addr settled st (LAddr b off) =  (made how (operand worth st b)) ->
-        | MadeOf Add y (IsNumber c) and is near (off + c) => (leaf now st y) ->
+        | MadeWorked Add y (IsNumber c) and is near (off + c) => (leaf now st y) ->
           | Some (FromSlot j) => LAddr (FromSlot j) (off + c)
           | otherwise => LAddr (slot settled st b) off
         | otherwise => LAddr (slot settled st b) off
@@ -249,7 +260,7 @@ fn :: made how Worth => Making
 -- element is read as the two, which one instruction adds.
 fn :: element settled Settling MElem LAddr LOperand => LAddr LOperand
       element settled st el (LAddr b off) i =  (operand settled st i, made how (operand worth st b)) ->
-        | (Imm 0, MadeOf Add p q) => (base and index st el p q, base and index st el q p) ->
+        | (Imm 0, MadeWorked Add p q) => (base and index st el p q, base and index st el q p) ->
           | (Some (x, j), _) => (LAddr x off, j)
           | (_, Some (x, j)) => (LAddr x off, j)
           | otherwise => (addr settled st (LAddr b off), Imm 0)
@@ -264,7 +275,7 @@ fn :: base and index Settling MElem Worth Worth => Maybe (LOperand, LOperand)
 fn :: index of element Settling Int Worth => Maybe LOperand
       index of element st n q =  (n, made how q) ->
         | (1, _) => slot now st q
-        | (_, MadeOf ShiftLeft j (IsNumber k)) and k >= 0 and k < 4 and n == 1 shl k => slot now st j
+        | (_, MadeWorked ShiftLeft j (IsNumber k)) and k >= 0 and k < 4 and n == 1 shl k => slot now st j
         | otherwise => Nothing
 
 fn :: slot now Settling Worth => Maybe LOperand
@@ -313,7 +324,7 @@ fn :: expr settled Settling LExpr => LExpr
 -- The expression that makes a value so, when what it is made of is held here.
 fn :: making left Settling Making => Maybe LExpr
       making left st made =  made ->
-        | MadeOf o x y => (leaf now st x, leaf now st y) ->
+        | MadeWorked o x y => (leaf now st x, leaf now st y) ->
           | (Some a, Some b) => Some (worded o a b)
           | otherwise => Nothing
         | MadeTruth c x y => (leaf now st x, leaf now st y) ->
@@ -328,7 +339,7 @@ fn :: worked WordOp Worth Worth => Given
       worked o x y =  (x, y) ->
         | (IsNumber a, IsNumber b) => (word value o a b) ->
           | Some v => GivenOld (IsNumber v)
-          | Nothing => GivenNew Nothing (MadeOf o x y)
+          | Nothing => GivenNew Nothing (MadeWorked o x y)
         | (IsNumber _, _) and turns about o => worked o y x
         | (_, IsNumber b) and o == Sub => by number Add x (0 - b)
         | (_, IsNumber n) => by number o x n
@@ -338,7 +349,7 @@ fn :: turns about WordOp => Bool
       turns about o =  list contains [Add, Mul, BitAnd, BitOr, BitXor] o
 
 fn :: new value WordOp Worth Worth => Given
-      new value o x y =  GivenNew (word extent o x y) (MadeOf o x y)
+      new value o x y =  GivenNew (word extent o x y) (MadeWorked o x y)
 
 -- An operation of a value and a number, by how the value was made: two sums are one; bits put in and
 -- taken out again leave the value; so does a shift there and back of a value that has the room; a mask
@@ -352,12 +363,12 @@ fn :: by number WordOp Worth Int => Given
           | (Mul, _, Some p) => by number ShiftLeft x p
           | (Quot, _, Some p) and not below zero x => by number ShiftRightSigned x p
           | (Rem, _, Some _) and not below zero x => by number BitAnd x (n - 1)
-          | (Add, MadeOf Add y (IsNumber c), _) => by number Add y (c + n)
-          | (Add, MadeOf BitOr y (IsNumber c), _) and c == 0 - n and put in zeros y c => GivenOld y
-          | (BitAnd, MadeOf BitOr _ (IsNumber c), _) and (c and n) == n => GivenOld (IsNumber n)
+          | (Add, MadeWorked Add y (IsNumber c), _) => by number Add y (c + n)
+          | (Add, MadeWorked BitOr y (IsNumber c), _) and c == 0 - n and put in zeros y c => GivenOld y
+          | (BitAnd, MadeWorked BitOr _ (IsNumber c), _) and (c and n) == n => GivenOld (IsNumber n)
           | (BitAnd, _, _) and mask keeps x n => GivenOld x
-          | (ShiftRightSigned, MadeOf BitOr y (IsNumber c), _) and is count n and c >= 0 and c < two power n => by number ShiftRightSigned y n
-          | (ShiftRightSigned, MadeOf ShiftLeft y (IsNumber m), _) and m == n and has room y n => GivenOld y
+          | (ShiftRightSigned, MadeWorked BitOr y (IsNumber c), _) and is count n and c >= 0 and c < two power n => by number ShiftRightSigned y n
+          | (ShiftRightSigned, MadeWorked ShiftLeft y (IsNumber m), _) and m == n and has room y n => GivenOld y
           | otherwise => new value o x (IsNumber n)
 
 -- A shift by more than nothing that leaves a word some bits a number of the build can say.
@@ -367,7 +378,7 @@ fn :: is count Int => Bool
 -- Whether the bits of c lie where x surely has none: below the place it was shifted to.
 fn :: put in zeros Worth Int => Bool
       put in zeros x c =  (made how x) ->
-        | MadeOf ShiftLeft _ (IsNumber k) and is count k => c >= 0 and c < two power k
+        | MadeWorked ShiftLeft _ (IsNumber k) and is count k => c >= 0 and c < two power k
         | otherwise => False
 
 -- Whether a value shifted n to the left is still its number: it has n bits to spare.
@@ -486,11 +497,11 @@ fn :: opposite CondOp => Maybe CondOp
 -- comparison itself.
 fn :: equal asked CondOp Worth Int => Verdict
       equal asked c x n =  (made how x) ->
-        | MadeOf BitOr y (IsNumber k) and put in zeros y k and same zeros y k n => verdict of c y (IsNumber (n - k))
-        | MadeOf BitOr y (IsNumber k) and put in zeros y k => AskedSure (c == IsNe)
-        | MadeOf ShiftLeft y (IsNumber k) and has room y k and (n and ((two power k) - 1)) == 0 => verdict of c y (IsNumber (signed shift n k))
-        | MadeOf ShiftLeft y (IsNumber k) and has room y k => AskedSure (c == IsNe)
-        | MadeOf Add y (IsNumber k) => verdict of c y (IsNumber (n - k))
+        | MadeWorked BitOr y (IsNumber k) and put in zeros y k and same zeros y k n => verdict of c y (IsNumber (n - k))
+        | MadeWorked BitOr y (IsNumber k) and put in zeros y k => AskedSure (c == IsNe)
+        | MadeWorked ShiftLeft y (IsNumber k) and has room y k and (n and ((two power k) - 1)) == 0 => verdict of c y (IsNumber (signed shift n k))
+        | MadeWorked ShiftLeft y (IsNumber k) and has room y k => AskedSure (c == IsNe)
+        | MadeWorked Add y (IsNumber k) => verdict of c y (IsNumber (n - k))
         | MadeTruth d a b and n == 1 => truth asked (c == IsEq) x d a b
         | MadeTruth d a b and n == 0 => truth asked (c == IsNe) x d a b
         | otherwise => by ends c x (IsNumber n)
@@ -498,7 +509,7 @@ fn :: equal asked CondOp Worth Int => Verdict
 -- Whether the bits of n below the place y was shifted to are those of k.
 fn :: same zeros Worth Int Int => Bool
       same zeros y k n =  (made how y) ->
-        | MadeOf ShiftLeft _ (IsNumber z) => (n and ((two power z) - 1)) == k
+        | MadeWorked ShiftLeft _ (IsNumber z) => (n and ((two power z) - 1)) == k
         | otherwise => False
 
 -- Whether a comparison holds (`holds`), or does not, asked where its truth x was compared.
@@ -608,6 +619,7 @@ fn :: value named ValueWalk LStmt => ValueWalk
         | Set k e and only gives e =>
           from = values held (vw_now nm) (expr slots e)
           value numbered (nm with vw_given = [vw_next nm] :: (vw_given nm)) k from
+        | Aside ss => values named nm ss
         | Block _ ss =>
           out = outside of nm
           insides joined out (values named (nm with vw_set = []) ss)
@@ -691,6 +703,9 @@ fn :: sets kept [LStmt] [Bool] => [LStmt] [Bool]
 fn :: set kept ([LStmt], [Bool]) LStmt => [LStmt] [Bool]
       set kept (back, wanted) s =  s ->
         | Set _ e and only gives e => result kept back wanted s
+        | Aside ss =>
+          inner, left = sets kept ss wanted
+          ([Aside inner] :: back, left)
         | Block l ss =>
           inner, left = sets kept ss wanted
           ([Block l inner] :: back, left)

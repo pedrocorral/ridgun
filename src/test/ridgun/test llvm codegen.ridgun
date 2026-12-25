@@ -75,9 +75,10 @@ fn :: seen at String String Int => Int
         | str slice s i (i + (str len p)) == p => 1
         | otherwise => 0
 
--- A table of entries with one row: entry 3, `str_len`, one operand, one word given.
+-- A table of entries: 3, `str_len`, one operand, one word given; and 4, `number_boxed`, the same and it keeps the registers of
+-- who calls it.
 fn :: one entry => Entries
-      one entry =  Entries (key map put MapEmpty 3 (EntryRow "str_len" [EntryWord] False (Some EntryWord))) 0
+      one entry =  Entries (key map put (key map put MapEmpty 3 (EntryRow "str_len" [EntryWord] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "number_boxed" [EntryWord] False (Some EntryWord) LeavesKept)) 0
 
 fn :: fn named Int => LinkName
       fn named k =  FnLink (OfSym (Sym k))
@@ -125,7 +126,20 @@ fn :: statements checked => Int
         loose = written fn [Set 2 (LoadElem (ElemWord 8 False) (LAddr (FromSlot 0) 0) (FromSlot 1) (MadeBy 6)), StoreElem (ElemWord 8 False) (LAddr (FromSlot 1) 0) (FromSlot 2) (FromSlot 2) (MadeBy 5), Return (FromSlot 2)]
         e18 = assert true ((str contains loose ", !alias.scope !2") and (str contains loose ", !alias.scope !4") and (str contains loose "!3 = distinct !") and (not (str contains loose "!5"))) "two loops are two scopes, numbered in the order they are met"
         e19 = assert true ((reach meta 7 none placed (BesideMade 5)) == "" and (reach meta 7 none placed AnyBlock) == "") "an element beside a block that is no scope of the function says nothing of it"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19
+        s0 = FromSlot 0
+        boxed = [CallRt 4 [s0] (Some 2)]
+        summed = written fn [SetOr 2 SumOf s0 (FromSlot 1) boxed, Return (FromSlot 2)]
+        e20 = assert true ((str contains summed ", !prof !0") and (times in summed "!prof" == 1) and (str contains summed "= call preserve_mostcc i64 @rg_number_boxed(i64 %v")) "a sum says that few do not fit, and calls the entry for them by the rule of its row"
+        early = written fn [If (Cond IsEq s0 (Imm 1)) [Aside [Trap 0]] [], Return s0]
+        late = written fn [If (Cond IsEq s0 (Imm 1)) [] [Aside [Trap 0]], Return s0]
+        e21 = assert true ((str contains early ", !prof !0") and (str contains late ", !prof !1")) "the way to what stands aside is the rare one, on whichever arm it is"
+        chosen = written fn [If (Cond IsEq s0 (Imm 1)) [Set 2 (Plain (Imm 4))] [Set 2 (Plain (Imm 5))], If (Cond IsEq s0 (Imm 2)) [Aside [Trap 0]] [Aside [Trap 0]], Return s0]
+        e22 = assert true (not (str contains chosen "!prof")) "a choice of two ways of the straight code says nothing, nor one of two that both stand aside"
+        left = written fn [Block (LLabel 1) [Block (LLabel 2) [SetOr 2 SumOf s0 (FromSlot 1) [Leave (LLabel 2)], If (Cond IsEq (FromSlot 2) (Imm 0)) [Leave (LLabel 2)] [], Leave (LLabel 1)], Aside boxed], Return (FromSlot 2)]
+        e23 = assert true (times in left ", !prof !0" == 2) "a jump to where what stands aside starts is a way few take, from each test that goes there"
+        plain = written fn [Block (LLabel 2) [If (Cond IsEq s0 (Imm 0)) [Leave (LLabel 2)] [], Store (LAddr s0 0) (Imm 1)], Return s0]
+        e24 = assert true (not (str contains plain "!prof")) "a jump to straight code is not"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24
 
 fn :: module checked => Int
       module checked =
@@ -144,7 +158,10 @@ fn :: module checked => Int
         beside = module text (start held wh (ll module wh [f, g] []) (fn named 7) [])
         e6 = assert true (((times in apart ("declare tailcc i64 @" + (symbol of link (fn named 7)) + "(")) == 1) and ((times in apart ("declare i64 @" + (choice symbol "ways") + "(")) == 1) and ((times in apart "define i64 @rg_program_main()") == 1)) "the start in a module of its own declares main and the choices the other parts hold, each once"
         e7 = assert true (((times in beside ("declare tailcc i64 @" + (symbol of link (fn named 7)) + "(")) == 0) and ((times in beside "define i64 @rg_program_main()") == 1)) "the start beside main declares no main"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7
+        h = LFn (fn named 7) 2 3 MapEmpty MapEmpty [SetOr 2 SumOf (FromSlot 0) (FromSlot 1) [CallRt 4 [FromSlot 0] (Some 2)], Return (FromSlot 2)] Nothing [] []
+        summed = module text (ll module (whole told (one entry) (linux x86) (Words [h] [])) [h] [])
+        e8 = assert true ((times in summed "declare preserve_mostcc i64 @rg_number_boxed(" == 1) and (times in summed "branch_weights" == 2) and (str contains summed ", i32 1, i32 2000") and (str contains summed ", i32 2000, i32 1")) "an entry that keeps the registers is declared so, and the module says once what a rare way is, first or second"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8
 
 -- The number of the row of the registry spelled w.
 fn :: row spelled String => Int
@@ -229,7 +246,7 @@ fn :: lanes checked => Int
         free = lanes fn [Set 4 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 4 (OnLanes LanesLooked [FromSlot 0, Imm 256, FromSlot 4])]
         e5 = assert true ((not (str contains free "vector.reduce.or")) and (str contains free "zext <16 x i8> %v") and (str contains free "getelementptr i8, ptr %gp")) "a look-up whose count is past every place of a kind without sign is not checked"
         bound = lanes fn [Set 4 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 4 (OnLanes LanesLooked [FromSlot 0, Imm 100, FromSlot 4])]
-        e6 = assert true ((str contains bound "icmp uge <16 x i64>") and (str contains bound "@llvm.vector.reduce.or.v16i1(") and (str contains bound "call i64 @rg_index_outside()") and (str contains bound "unreachable")) "a look-up is checked below its count, and stops the run outside it"
+        e6 = assert true ((str contains bound "icmp uge <16 x i64>") and (str contains bound "@llvm.vector.reduce.or.v16i1(") and (str contains bound "call i64 @rg_index_outside()") and (str contains bound ", !prof !0") and (str contains bound "unreachable")) "a look-up is checked below its count, and stops the run outside it"
         picked = lanes fn [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 2 (OnLanes (LanesPicked [3, 2, 1, 0]) [FromSlot 1])]
         e7 = assert true ((str contains picked "= shufflevector <4 x i32> %v") and (str contains picked ", <4 x i32> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>")) "a pick is a shuffle of the vector by its positions"
         widths = lanes fn [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 4 (OnLanes LanesAs [FromSlot 1]), Set 5 (OnLanes LanesCut [FromSlot 2])]

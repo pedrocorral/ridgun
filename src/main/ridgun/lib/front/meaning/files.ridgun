@@ -24,6 +24,7 @@ import common.compose
 import common.graph
 import common.builtins
 import front.read.buildfile
+import common.filevalues
 import front.read.surface
 import front.read.compose
 
@@ -777,9 +778,9 @@ fn :: v2 told Unbundled String String => Unbundled
         | otherwise => ub
 
 -- ── The graph of files (04 stage 3a) ──
--- Where a file was read: on the disk, or in a bundle, by the path of the bundle and the digest it records
--- of the text, when it records one.
-type Holder = OnDisk | InBundle String (Maybe String)
+-- Where a file was read: on the disk; in a bundle, by the path of the bundle and the digest it records of the text,
+-- when it records one; or in the compiler, which holds the text of the runtime library.
+type Holder = OnDisk | InBundle String (Maybe String) | InCompiler
 
 -- A file to read: its path (the path it was first found at, written once), its text, whether it is
 -- a file of a library (found in a package or a bundle), and, for a file of a bundle, the files of
@@ -842,7 +843,7 @@ type Loaded = loaded_file: File, loaded_path: String, loaded_text: String, loade
 -- @implements FR-COMP-024
 fn :: load sources RgWorld String String String => Out [Loaded]
       load sources w prelude path text =
-        roots = entering w (folders known w) [(plain found "<prelude>" prelude True (Span (File 0) 0 0)) with found_checked = True, plain found path text False (Span (File 1) 0 0)]
+        roots = entering w (folders known w) [((plain found "<prelude>" prelude True (Span (File 0) 0 0)) with found_checked = True, found_holder = InCompiler), plain found path text False (Span (File 1) 0 0)]
         own = loaded from w (entered_files roots) MapEmpty 0 (entered_known roots)
         mods = declared modules (learnt_value own) MapEmpty
         answered = (learnt_value own) fold (acc o => answer kept w mods acc o) (Learnt [] (learnt_state own))
@@ -917,10 +918,12 @@ fn :: texts matched Reaches Loaded Entering => Reaches
 fn :: digest held Holder String => Maybe String
       digest held OnDisk t =  Some (digest of text t)
       digest held (InBundle _ d) _ =  d
+      digest held InCompiler t =  Some (digest of text t)
 
 fn :: holder said Holder String => String
       holder said OnDisk p =  "'{p}'"
       holder said (InBundle b _) _ =  "the bundle '{b}'"
+      holder said InCompiler _ =  "the library of the compiler"
 
 fn :: file named Entering => String
       file named e =  (ent_home e) ->
@@ -959,7 +962,9 @@ fn :: module lines [SItem] [String] => [String]
 -- of words, `pub/internals`, as an import names it (`import pub/internals`).
 -- A file with no module line is the module of its stem, `ModStem`: the k-th file of that stem has
 -- its own module, keyed with its number from the second on (ADR-0030 point 1; ASSUMPTIONS A45).
-type RModLine = ModRoot | ModNamed String | ModStem String Int | ModNotWords
+-- A module line of the file of the runtime library names a module of the library, `ModLibrary`: it is another module
+-- than one a program gives the same words, so no line of a program enters it.
+type RModLine = ModRoot | ModNamed String | ModLibrary String | ModStem String Int | ModNotWords
 
 -- What the words of a module line name, joined by `/` (ADR-0036 point 3): `main` and `root` the
 -- root, no words none.
@@ -973,6 +978,7 @@ fn :: module line of String => RModLine
 fn :: module named (KeyMap String Bool) String => KeyMap String Bool
       module named acc m =  (module line of m) ->
         | ModNamed n => name set add acc n
+        | ModLibrary _ => acc
         | ModStem _ _ => acc
         | ModRoot => acc
         | ModNotWords => acc

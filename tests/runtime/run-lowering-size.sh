@@ -168,6 +168,27 @@ shape() {
   fi
 }
 
+# gen_apart <n> <file>: g is n guards nested, each branch 200 sums over eight values in an order of its own, so that nothing LLVM
+# finds twice is there because the program says it twice.
+gen_apart() {
+  awk -v n="$1" 'function row(  s, j) {
+    s = ""
+    for (j = 0; j < 200; j++) { r = (r * 69069 + 12345) % 2147483648; s = s (j ? " + " : "") "v" int(r / 65536) % 8 }
+    return s
+  }
+  BEGIN {
+    r = 7
+    print "fn :: g Int Int Int Int Int Int Int Int => Int"
+    print "      g v0 v1 v2 v3 v4 v5 v6 v7 ="
+    for (i = 0; i < n; i++) printf "%" (8 + 2 * i) "s| v0 > %d =>\n", "", i
+    printf "%" (8 + 2 * n) "sv0\n", ""
+    for (i = n - 1; i >= 0; i--) printf "%" (8 + 2 * i) "s| otherwise => %d + %s\n", "", i, row()
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (g 1 2 3 4 5 6 7 8)"
+  }' > "$2"
+}
+
 # gen_added <n> <file>: g adds its one value n times, each sum bound to a name
 gen_added() {
   awk -v n="$1" 'BEGIN {
@@ -249,6 +270,7 @@ beside guards "guards nested deep" gen_guards 20 30 201
 wait
 said chain nest guards
 read_by_llvm "one value added n times" gen_added 2000
+read_by_llvm "guards nested deep, each branch its own" gen_apart 30
 
 cat > "$tmp/branches.ridgun" <<'SHEND'
 fn :: g [Int] Int => Int

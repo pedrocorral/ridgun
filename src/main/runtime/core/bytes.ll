@@ -72,9 +72,9 @@ define i64 @rg_u8_new(i64 %k, i64 %dims, i64 %fill) {
   ret i64 %t
 }
 
-; The same for elements of 2^lg bytes: whole words are asked for, and the bytes after the last
-; element are 0.
-define i64 @rg_pk_new(i64 %k, i64 %dims, i64 %fill, i64 %lg) {
+; A new tensor of k axes of the sizes at dims, of elements of 2^lg bytes (lg under 3), none of them set: its maker writes
+; each one. Whole words are asked for, and the bytes after the last element are 0.
+define i64 @rg_pk_unset(i64 %k, i64 %dims, i64 %lg) {
 entry:
   %n = call i64 @rg_product(i64 %dims, i64 %k)
   %nb = shl i64 %n, %lg
@@ -82,11 +82,30 @@ entry:
   %nw = lshr i64 %n7, 3
   %wb = shl i64 %nw, 3
   %b = call i64 @rg_data_new(i64 %wb)
-  call void @rg_fill(i64 %b, i8 0, i64 %wb)
+  %none = icmp eq i64 %nw, 0
+  br i1 %none, label %made, label %last
+last:
+  %lw = sub i64 %nw, 1
+  call void @rg_word_set(i64 %b, i64 %lw, i64 0)
+  br label %made
+made:
   %pkk = add i64 %lg, 3
   %t = call i64 @rg_t_over(i64 %k, i64 %dims, i64 %b, i64 %pkk)
+  ret i64 %t
+}
+
+; The same, each element equal to fill.
+define i64 @rg_pk_new(i64 %k, i64 %dims, i64 %fill, i64 %lg) {
+entry:
+  %t = call i64 @rg_pk_unset(i64 %k, i64 %dims, i64 %lg)
+  %b = call i64 @rg_t_data(i64 %t)
+  %n = call i64 @rg_t_len(i64 %t)
   %fz = icmp eq i64 %fill, 0
-  br i1 %fz, label %made, label %fl
+  br i1 %fz, label %zeros, label %fl
+zeros:
+  %nb = shl i64 %n, %lg
+  call void @rg_fill(i64 %b, i8 0, i64 %nb)
+  ret i64 %t
 fl:
   %fi = phi i64 [ 0, %entry ], [ %fi1, %flb ]
   %fm = icmp ult i64 %fi, %n
@@ -195,7 +214,7 @@ make:
   %dims = alloca i64, align 8
   store i64 %n, ptr %dims, align 8
   %dp = ptrtoint ptr %dims to i64
-  %r = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
+  %r = call i64 @rg_pk_unset(i64 1, i64 %dp, i64 %lg)
   %dst = call i64 @rg_t_data(i64 %r)
   %src = call i64 @rg_t_data(i64 %b)
   call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
@@ -230,7 +249,7 @@ first:
   %packed = icmp ult i64 %lg, 3
   br i1 %packed, label %pk, label %wd
 pk:
-  %rp = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
+  %rp = call i64 @rg_pk_unset(i64 1, i64 %dp, i64 %lg)
   br label %fill
 wd:
   %rw = call i64 @rg_t_new(i64 1, i64 %total)
@@ -438,7 +457,7 @@ entry:
   %packed = icmp ult i64 %lg, 3
   br i1 %packed, label %pk, label %wd
 pk:
-  %rp = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
+  %rp = call i64 @rg_pk_unset(i64 1, i64 %dp, i64 %lg)
   br label %fill
 wd:
   %rw = call i64 @rg_t_new(i64 1, i64 %n)

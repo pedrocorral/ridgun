@@ -145,7 +145,7 @@ fn :: record ctor of Rows Sym Int => Maybe (Int, Decl, [Sym])
 -- The rows signed with the type of lists, a row of the built-ins found once; an internal error when
 -- the built-ins have none.
 fn :: signed with list Rows (KeyMap Int Scope) Templates (Maybe Sym) => Out Signed
-      signed with list r scopes tt (Some l) =  sign rows from r scopes tt l 0 (Out (nothing signed tt) [])
+      signed with list r scopes tt (Some l) =  sign rows from r scopes tt l 0 (plain (nothing signed tt))
       signed with list _ _ tt Nothing =  faults [ice "sigs" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] (nothing signed tt)
 
 fn :: nothing signed Templates => Signed
@@ -932,7 +932,7 @@ fn :: type named in Sight Span [String] String => Out Head
           | Nothing => faults [error at ErrVisibility sp "" "'{str join mods "."}' in front of '{w}' names no module: an alias of this section, or a module of the program (FR-COMP-012 point 3, ADR-0028)"] HeadNone
 
 fn :: type in trie Sight Span String Trie => Out Head
-      type in trie sg sp w t =  (edge of (sight_types sg) 0 (Word w)) ->
+      type in trie sg sp w t =  (edge of (tpl_root (sight_types sg)) (Word w)) ->
         | Some n and list len ((seen ends t (TrieEnd n False)) filter (p => (placed_kind p) == IsType)) > 0 =>
           (declarations of (sight_rows sg) t (sight_scope sg) (TrieEnd n False) [IsType] sp) then (c => callee head (sight_rows sg) sp c)
         | otherwise => faults [no type here sp w] HeadNone

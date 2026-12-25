@@ -116,12 +116,7 @@ fn :: flow joined Flow Flow => Flow
       flow joined a b =  Flow (sources joined (fw_gives a) (fw_gives b)) (sources joined (fw_sends a) (fw_sends b)) (sources joined (fw_keeps a) (fw_keeps b))
 
 fn :: sources joined [HeldFrom] [HeldFrom] => [HeldFrom]
-      sources joined xs ys =  ys fold (acc y => source put acc y) xs
-
-fn :: source put [HeldFrom] HeldFrom => [HeldFrom]
-      source put xs y =
-        | list contains xs y => xs
-        | otherwise => [y] :: xs
+      sources joined xs ys =  ys fold (acc y => put once acc y) xs
 
 fn :: sources over [A] (A => [HeldFrom]) => [HeldFrom]
       sources over xs f =  xs fold (acc x => sources joined acc (f x)) []

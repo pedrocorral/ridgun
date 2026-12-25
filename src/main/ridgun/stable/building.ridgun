@@ -1,0 +1,226 @@
+-- ============================================================
+-- src/main/ridgun/stable/building.ridgun
+-- What a project builds: its programs and its library, for this machine or for another; a program run, built again
+-- only when a source changed; the programs installed; what a build left taken away.
+-- @implements FR-COMP-006
+-- @implements FR-COMP-015
+-- @implements FR-TOOL-002
+-- ============================================================
+
+module :: building
+
+import strlib
+import io
+import clilib
+import driver.paths
+import common.compose
+import asking
+import console
+import folders
+import project
+
+-- ── What there is to build ──
+
+-- A program: its name and the file its `main` is in.
+type Program = pg_name: String, pg_entry: String
+
+-- The programs of a project: one for each folder of its sources with a `main`; with none, the main entry.
+fn :: programs Project => [Program]
+      programs p =  (programs in folders p) ->
+        | [] => [Program (pj_name p) (pj_entry p)]
+        | found => found
+
+fn :: programs in folders Project => [Program]
+      programs in folders p =  ((names in (pj_sources p)) map (n => program named p n)) filter (g => is file (pg_entry g))
+
+fn :: program named Project String => Program
+      program named p name =  Program name (source path of ((pj_sources p) + "/{name}/main"))
+
+-- ── Built ──
+
+-- Where a build is for: this machine, or another by its name.
+type BuildFor = ThisMachine | Machine String
+
+-- The machines `stable build all-targets` builds for.
+fn :: machines => [String]
+      machines =  ["x86_64-linux", "arm64-linux", "x86_64-macos", "arm64-macos", "x86_64-windows", "arm64-windows"]
+
+fn :: ending for BuildFor => String
+      ending for ThisMachine =  (host ending)
+      ending for (Machine m) =
+        | str contains (" windows windows-x86_64 x86_64-windows win64 pe64 arm64-windows windows-arm64 aarch64-windows ") " {m} " => exe ending Windows
+        | otherwise => ""
+
+fn :: words for BuildFor => [String]
+      words for ThisMachine =  []
+      words for (Machine m) =  ["--target", m]
+
+fn :: said machine BuildFor => String
+      said machine ThisMachine =  ""
+      said machine (Machine m) =  " ({m})"
+
+-- A program built into a folder. What is built for this machine keeps the mark of its sources, so a run after it
+-- builds nothing.
+fn :: build program Project BuildFor String Program => Int
+      build program p to dir g =
+        out = dir + "/" + (pg_name g) + (ending for to)
+        | is file (pg_entry g) =>
+          ensure folder dir
+          log info ("Building native executable '{out}'" + (said machine to) + " from {pg_entry g} (v{pj_version p}) ...")
+          | builds well (pj_strict p) (words for to) (pg_entry g) out =>
+            mark sources to out
+            well done "Built native executable: {out}"
+          | otherwise =>
+            discard file (mark of out)
+            refused "Build failed for {out}"
+        | otherwise => refused "Entry point not found: {pg_entry g}"
+
+-- How many of the programs were not built, as a status.
+fn :: build each Project BuildFor String [Program] => Int
+      build each p to dir gs =  gs fold (n g => n + (build program p to dir g)) 0
+
+fn :: build everywhere Project => Int
+      build everywhere p =  machines fold (n m => n + (build each p (Machine m) ((pj_output p) + "/dist/{m}") (programs p))) 0
+
+-- The library of a project, in one bundle.
+fn :: build library Project String => Int
+      build library p name =
+        out = (pj_output p) + "/{name}.ridgunlib"
+        entry = library entry p name
+        ensure folder (pj_output p)
+        log info "Building Ridgun library '{name}' from {entry} (v{pj_version p}) ..."
+        | builds well (pj_strict p) ["--lib"] entry out => well done "Built Ridgun library bundle: {out}"
+        | otherwise => refused "Library build failed for {out}"
+
+-- The file a library starts at: the one named, or the one of that name in the sources, or the main entry.
+fn :: library entry Project String => String
+      library entry p name =
+        dir = pj_sources p
+        places = ["{dir}/lib/{name}", "{dir}/{name}/lib", "{dir}/{name}/main", "{dir}/{name}"] map (s => source path of s)
+        (([name] :: places) filter (f => is file f)) ->
+          | (f:_) => f
+          | [] => pj_entry p
+
+-- ── `stable build` ──
+
+-- What the words after `build` ask: every program, or one, for a machine; every machine; the library, or one.
+type BuildAsked = AskPrograms BuildFor | AskProgram String BuildFor | AskEverywhere | AskLibrary (Maybe String) | AskNoMachine
+
+fn :: build asked [String] => BuildAsked
+      build asked ("lib":rest) =  AskLibrary (first word rest)
+      build asked ("--lib":rest) =  AskLibrary (first word rest)
+      build asked ("all-targets":_) =  AskEverywhere
+      build asked ("--target":m:name:_) =  AskProgram name (Machine m)
+      build asked ("--target":m:[]) =  AskPrograms (Machine m)
+      build asked ("--target":[]) =  AskNoMachine
+      build asked (name:"--target":m:_) =  AskProgram name (Machine m)
+      build asked (_:"--target":[]) =  AskNoMachine
+      build asked (name:_) =  AskProgram name ThisMachine
+      build asked [] =  AskPrograms ThisMachine
+
+fn :: first word [String] => Maybe String
+      first word (w:_) =  Some w
+      first word [] =  Nothing
+
+fn :: build Project BuildAsked => Int
+      build p asked =  asked ->
+        | AskEverywhere => build everywhere p
+        | AskProgram name to => build program p to (pj_output p) (program named p name)
+        | AskPrograms ThisMachine and (pj_builds p) == OneLibrary => build library p (pj_name p)
+        | AskPrograms to => build each p to (pj_output p) (programs p)
+        | AskLibrary (Some name) => build library p name
+        | AskLibrary Nothing => build library p (pj_name p)
+        | AskNoMachine => refused "The target is missing after --target. Usage: stable build --target <arch> [name], for example: stable build --target arm64-linux"
+
+-- ── The mark of the sources ──
+-- `stable run` builds again unless the program was built of exactly the sources there are now. The mark beside a
+-- program is a digest of every source, bundle and lock of the project with their paths, and of the compiler. It
+-- compares bytes and not times, so a source written twice in one second is seen.
+
+fn :: mark of String => String
+      mark of out =  out + ".stamp"
+
+fn :: digest String => String
+      digest bytes =  int to str (siphash13 range "ridgun-stable-st" bytes 0 (str len bytes))
+
+fn :: source mark => String
+      source mark =
+        met = flat (((names in ".") filter (n => n != "target" and n != ".git")) map (n => files marked n n))
+        digest ((str join (met map (f => (digest (read file f)) + "  {f}\n")) "") + (compiler mark (compiler path)))
+
+fn :: compiler mark String => String
+      compiler mark path =
+        | file exists path => digest (read file path)
+        | otherwise => path
+
+-- The files a build reads below a path. `.stable/deps` is read on purpose: tests and scripts write the libraries there
+-- without `stable deps`, also twice in one second.
+fn :: files marked String String => [String]
+      files marked path name =
+        | is dir path => flat ((names in path) map (n => files marked "{path}/{n}" n))
+        | is file path and ((is source file name) or (is library file name) or name == "omni.lock") => [path]
+        | otherwise => []
+
+fn :: mark sources BuildFor String => ()
+      mark sources ThisMachine out =
+        | put text (mark of out) (source mark) => ()
+        | otherwise => discard file (mark of out)
+      mark sources (Machine _) _ =  ()
+
+fn :: is current String => Bool
+      is current out =  (is file out) and (is file (mark of out)) and (source mark) == (read file (mark of out))
+
+-- ── `stable run` ──
+
+-- The first word names a program, when there is one of that name; without it, the main entry is run with every word.
+fn :: run program Project [String] => Int
+      run program p typed =  typed ->
+        | (name:more) and is file (pg_entry (program named p name)) => run built p (program named p name) more
+        | otherwise => run built p (Program (pj_name p) (pj_entry p)) typed
+
+fn :: run built Project Program [String] => Int
+      run built p g more =
+        out = (pj_output p) + "/" + (pg_name g) + (host ending)
+        | is current out or (build program p ThisMachine (pj_output p) g) == 0 =>
+          log info ("Running {out} " + (str join more " "))
+          sys exec out more []
+        | otherwise => 1
+
+-- ── `stable install` ──
+
+-- Every program of the output folder goes to `bin/`, and to `~/.local/bin` unless a link has its name there.
+fn :: install Project [String] => Int
+      install p typed =
+        | (build p (build asked typed)) == 0 =>
+          own = (env get or "HOME" ".") + "/.local/bin"
+          ensure folder own
+          ensure folder "bin"
+          ((names in (pj_output p)) filter (n => is program ((pj_output p) + "/{n}"))) map (n => install file (pj_output p) own n) -> ()
+          well done "Installed executable(s) from {pj_output p}/ into {own}/ and bin/."
+        | otherwise => 1
+
+fn :: is program String => Bool
+      is program path =  is file path and (list any (maybe list (file mode path)) (mode => (mode / 64) % 2 == 1))
+
+fn :: install file String String String => ()
+      install file dir own name =
+        file put in place "{dir}/{name}" "bin/{name}"
+        | is symlink "{own}/{name}" => ()
+        | otherwise => file put in place "{dir}/{name}" "{own}/{name}"
+
+-- The old file goes first: a program that runs cannot be written over.
+fn :: file put in place String String => ()
+      file put in place src dst =
+        discard file dst
+        copy file src dst
+
+-- ── `stable clean` ──
+
+fn :: clean Project => Int
+      clean p =
+        dir = pj_output p
+        ((names in dir) filter (n => (is left by build n) and is file "{dir}/{n}")) map (n => discard file "{dir}/{n}") -> ()
+        well done "Cleaned bytecode and library artifacts in {dir}/."
+
+fn :: is left by build String => Bool
+      is left by build name =  (is library file name) or (list any [".rgc", ".so"] (e => ends with name e)) or (list any [".stable_", ".ridgunc_"] (s => str starts with name s))

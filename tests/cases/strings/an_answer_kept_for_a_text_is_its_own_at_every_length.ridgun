@@ -1,0 +1,25 @@
+-- @tests TS-COMP-020
+-- aspect: result, context
+-- case: an `idem` function given texts of 0 to 18 characters, of which those of one length differ in the last character only, answers each with its own, the first time and when its answer is kept
+-- source: FR-COMP-020 "Decisions"
+-- expect-output:
+--   54 54
+
+idem :: marked String => String
+        marked s =  "<{s}>"
+
+fn :: right String => Int
+      right s =
+        (marked s == "<{s}>") ->
+          | True => 1
+          | False => 0
+
+fn :: told Int String Int => Int
+      told 18 _ good =  good
+      told n s good =  told (n + 1) (s + "a") (good + right s + right (s + "b") + right (s + "c"))
+
+fn :: main => ()
+      main =
+        first = told 0 "" 0
+        again = told 0 "" 0
+        echo first again

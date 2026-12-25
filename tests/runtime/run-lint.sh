@@ -47,9 +47,9 @@ done
 
 # context
 lib=src/main/ridgun/lib
-# The programs of the library are given with it, so that rule L7 knows what a program reaches; the rules
-# are the compiler's own, so what they find in the files of stable, another program, is left out.
-timeout 300 "$ridgunc" lint --root "$lib" $(find "$lib" -name '*.ridgun' | sort) src/main/ridgun/ridgunc/main.ridgun src/main/ridgun/stable/*.ridgun 2>&1 | grep -v ' at src/main/ridgun/stable/' > "$tmp/self.txt"
+# The programs of the library are given with it, so that rule L7 knows what a program reaches. `stable` is held to
+# the same rules.
+timeout 300 "$ridgunc" lint --root "$lib" $(find "$lib" -name '*.ridgun' | sort) src/main/ridgun/ridgunc/main.ridgun src/main/ridgun/stable/*.ridgun > "$tmp/self.txt" 2>&1
 fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/front/meaning/(types|symbols|core|verify|dump|files|declare|rowsdump|template|scope|scopedump)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
 # The findings of a rule that the design itself breaks are held by their count below, over every
 # file, and not here (FINDINGS E76: 09 puts `Out`, which holds a `Diag`, on level 1).
@@ -59,6 +59,11 @@ if [ "$n" -eq 0 ]; then ok "the files 08 writes break no rule"; else bad "the fi
 counted='^breaks rule L7 |import each other \(S1: a cycle\)$|^breaks rule F5 |^breaks rule F6 |^breaks rule A3 |^breaks rule D8 |^breaks rule F3 '
 n=$(grep -vE "$counted" "$tmp/self.txt" | grep -c .)
 if [ "$n" -eq 0 ]; then ok "the compiler keeps the line of the folders and acts on the world in driver/ only"; else bad "the compiler breaks $n rules that are not counted:"; grep -vE "$counted" "$tmp/self.txt" | head -20; fi
+# context: `stable` is a program that asks the compiler (FR-TOOL-008 AC-4): its modules import one another, the
+# libraries, the parts of level 1 and the paths of the disk, and no stage of the compiler
+own=$(ls src/main/ridgun/stable | sed 's/\.ridgun$//' | tr '\n' '|')
+stages=$(grep -nE '^import ' src/main/ridgun/stable/*.ridgun | grep -vE ":import (${own}strlib|io|clilib|common\.[a-z]+|driver\.paths)\$")
+if [ -z "$stages" ]; then ok "no module of stable imports a stage of the compiler"; else bad "stable imports a stage of the compiler: $stages"; fi
 held() {  # held <name> <highest allowed> <pattern>
   c=$(grep -cE "$3" "$tmp/self.txt")
   if [ "$c" -gt "$2" ]; then bad "$1: $c, more than $2"; grep -E "$3" "$tmp/self.txt" | head -20

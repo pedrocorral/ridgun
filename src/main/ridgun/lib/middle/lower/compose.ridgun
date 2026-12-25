@@ -108,8 +108,8 @@ fn :: is idem Rows TFn => Bool
 -- How M holds the values of each type (07, `repr`): the types whose values are one word; the
 -- numeric types, the elements of a tensor of numbers, each with its width and sign (a tensor of any
 -- other element holds counted values, docs/lang/spec.md "Tensors"); the default value of an element of a tensor made with none given ("Initial values"); the
--- declared types that are mutable, that hold numeric tensors, and that hold what the runtime cannot
--- tell from a list (the copies of ADR-0041 and FR-COMP-037); the type of the regions of tensors.
+-- declared types that are mutable, and that hold what a value that crosses does not share (the copies
+-- of ADR-0041 and FR-COMP-037); the type of the regions of tensors.
 -- Every other value is counted.
 fn :: words of Rows Signed => WordsHeld
       words of r sd =
@@ -118,9 +118,8 @@ fn :: words of Rows Signed => WordsHeld
         truths = flat ([("True", True), ("False", False)] map (wb => (ctors named r sd (first of pair wb)) map (c => (c, second of pair wb)))) filter (cb => ctor belongs sd (prim of r "Bool") (first of pair cb))
         defaults = [("String", Use (Text "")), ("Char", Use (Glyph 0)), ("Bool", Use (Truth False))] fold (acc wd => word row r acc wd) []
         mutable = mutable types r sd
-        tensors = kinds held r sd [] (k => False) (t => kind here (numbers tensor elems t))
-        wide = kinds held r sd [] (k => False) (t => kind here (wide part elems t))
-        WordsHeld held elems defaults mutable tensors wide (type of word r "Region") truths
+        tensors = kinds held r sd [] (k => False) (t => kind here (crossing part t))
+        WordsHeld held elems defaults mutable tensors (type of word r "Region") truths
 
 -- Whether a constructor is one of the type given.
 fn :: ctor belongs Signed (Maybe Type) Sym => Bool

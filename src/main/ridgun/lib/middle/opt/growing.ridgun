@@ -45,12 +45,22 @@ fn :: copied lines MProgram (Sym => String) => [String]
       copied lines p name =  (copied unread p) map (mv => "copied: {mname text name (first of pair mv)}: {mplace text (second of pair mv)}")
 
 -- The parameters an entry of the runtime is given to change, themselves or by a part, through every call: a
--- place that only keeps a value changes nothing.
+-- place that only keeps a value changes nothing, and a number a parameter holds has one size, whatever is made of it.
 fn :: change flow (KeyMap Int [(MName, Int)]) ModeFlow FnNodes => ModeFlow
       change flow firsts acc fnn =
         vf = var facts (fnn_code fnn)
         nd, start = nodes begun acc fnn vf
-        (m sites (mfn_body (fnn_code fnn)) (b => flat ((site positions b) map (ap => changing spot ap)))) fold (fl ap => given flow firsts vf nd fl (asked param vf (position atom ap)) (position taken ap)) start
+        (m sites (mfn_body (fnn_code fnn)) (b => flat ((site positions b) map (ap => changing spot ap)))) fold (fl ap => given flow firsts vf nd fl (grown param vf (position atom ap)) (position taken ap)) start
+
+-- The parameter an atom is, or is read from (`asked param`), when a copy of the atom is of the size of it (`may grow`).
+fn :: grown param VarFacts MAtom => Maybe Int
+      grown param vf a =
+        | atom grows vf a => asked param vf a
+        | otherwise => Nothing
+
+fn :: atom grows VarFacts MAtom => Bool
+      atom grows vf (Var v) =  may grow vf v
+      atom grows _ _ =  False
 
 -- A place that may change what it is given: an entry that takes it, or that copies it because it is read
 -- again; a parameter of a function or of a join, as the graph says of it.
@@ -266,5 +276,5 @@ fn :: asks whole MTest => Bool
         | OnText _ => True
         | OnGlyph _ => True
         | OnEmpty _ => True
-        | OnRank _ _ => True
+        | OnRank _ => True
         | OnMember _ => True

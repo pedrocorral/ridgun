@@ -25,19 +25,19 @@ The verifier of N (04, end of stage 4): every local bound before each use on eve
 | `leave` | 104 | The walk after a part of the body goes on with the locals it had before it: what a part binds reaches that part only. |  |
 | `check node` | 107 | One node: counted, then its kind. |  |
 | `check kind` | 110 | Each kind of N: what it uses, what it binds and for which part. | Names every kind. |
-| `meanings checked` | 143 | The two meanings of a name are two readings of one place of the source (ASSUMPTIONS A158), and stage 5 keeps one: each is checked from where the walk stands, so a local both bind is bound once, and the walk goes on with the locals either binds. |  |
-| `check nodes` | 150 | Each node of a list, in order. |  |
-| `check arms` | 155 | Each arm binds its patterns for its condition and its result only. |  |
-| `bind ways` | 161 | The ways to take an arm: one or more, the first binds the locals of the arm, and each other binds the same; none is compared when one is in error, for what it binds was said not to be known. | 1.1.68.169 |
-| `bound alike` | 169 | A way after the first, checked from where the arm stands: what it binds is what the first bound. | 1.1.68.169 |
-| `newly bound` | 177 | The locals bound since a point of the walk, in the order of their numbers. | 1.1.68.169 |
-| `pats place` | 180 | — | 1.1.68.169 |
-| `no place` | 184 | — | 1.1.68.169 |
-| `check cond` | 187 | The condition of an arm, when it has one. |  |
-| `bind par pats` | 193 | The patterns of every `||` line bound: the lines are joined by their data, not their order. |  |
-| `check bind values` | 197 | The value of each `||` line, with the locals of every line. |  |
-| `check fields` | 201 | Each field: its symbols, then its value. |  |
-| `bind pats` | 205 | Each pattern bound, in order. |  |
-| `bind pat` | 209 | One pattern: its locals bound, the symbol of a constructor checked. | Names every kind of pattern. |
+| `meanings checked` | 142 | The two meanings of a name are two readings of one place of the source (ASSUMPTIONS A158), and stage 5 keeps one: each is checked from where the walk stands, so a local both bind is bound once, and the walk goes on with the locals either binds. |  |
+| `check nodes` | 149 | Each node of a list, in order. |  |
+| `check arms` | 154 | Each arm binds its patterns for its condition and its result only. |  |
+| `bind ways` | 160 | The ways to take an arm: one or more, the first binds the locals of the arm, and each other binds the same; none is compared when one is in error, for what it binds was said not to be known. | 1.1.68.169 |
+| `bound alike` | 168 | A way after the first, checked from where the arm stands: what it binds is what the first bound. | 1.1.68.169 |
+| `newly bound` | 176 | The locals bound since a point of the walk, in the order of their numbers. | 1.1.68.169 |
+| `pats place` | 179 | — | 1.1.68.169 |
+| `no place` | 183 | — | 1.1.68.169 |
+| `check cond` | 186 | The condition of an arm, when it has one. |  |
+| `bind par pats` | 192 | The patterns of every `||` line bound: the lines are joined by their data, not their order. |  |
+| `check bind values` | 196 | The value of each `||` line, with the locals of every line. |  |
+| `check fields` | 200 | Each field: its symbols, then its value. |  |
+| `bind pats` | 204 | Each pattern bound, in order. |  |
+| `bind pat` | 208 | One pattern: its locals bound, the symbol of a constructor checked. | Names every kind of pattern. |
 
 Tests: src/test/ridgun/test core.ridgun (verify checks, a–l), tests/runtime/run-core.sh (a chain of n lets: no fault, linear).

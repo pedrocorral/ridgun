@@ -226,7 +226,6 @@ fn :: clauseless Rows (Sym => String) TFn => [Diag]
         | TEPar _ _ => []
         | TETuple _ => []
         | TEList _ => []
-        | TERecord _ _ => []
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
@@ -289,7 +288,6 @@ fn :: opaque use Unions TFn TExpr => [Diag]
       opaque use u f e =  (tx_is e) ->
         | TECall s _ _ => member use u f (tx_at e) s
         | TERef s _ => member use u f (tx_at e) s
-        | TERecord s _ => member use u f (tx_at e) s
         | TEFieldOf _ s => member use u f (tx_at e) s
         | TEFieldSet _ s _ => member use u f (tx_at e) s
         | TEUpdate _ (fl:_) => (private owner u f (tfield_sym fl)) ->

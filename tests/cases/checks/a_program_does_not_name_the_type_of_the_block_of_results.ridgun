@@ -1,0 +1,11 @@
+-- @tests TS-COMP-024
+-- aspect: errors, context
+-- case: a type only the runtime library names is no type of a program, though what `||map` gives is made in one
+-- source: FINDINGS E822
+-- expect-build-error: no type 'Block' in the scope of this file
+
+fn :: held (Block Int) => Int
+      held b =  1
+
+fn :: main => ()
+      main =  echo ([1, 2] ||map (x => x + 1))

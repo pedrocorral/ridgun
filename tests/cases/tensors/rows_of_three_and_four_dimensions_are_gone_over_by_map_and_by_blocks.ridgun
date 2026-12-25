@@ -1,0 +1,25 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, neighbours
+-- case: the rows of a tensor of three dimensions given to a map, and blocks, rows and columns of tensors of three and four dimensions read by their places and ranges
+-- source: FR-COMP-010 points 2 and 3
+-- expect-output:
+--   [10, 26]
+--   [3, 7] [2, 6]
+--   5 8 4
+--   8 2 2 1 2
+
+fn :: shape of Tensor[Int * a * b * c * d] => String
+      shape of (Tensor[Int * a * b * c * d] t) =  "{tensor sum t} {a} {b} {c} {d}"
+
+fn :: main => ()
+      main =
+        cube = Tensor [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
+        echo ([0, 1] map (i => tensor sum cube_(i, , )))
+        low = cube_( , 1, 0)
+        high = cube_( , 0, 1)
+        echo "[{low_(0)}, {low_(1)}] [{high_(0)}, {high_(1)}]"
+        part = cube_(1..2, , 0..1)
+        echo "{part_(0, 0, 0)} {cube_(1, 1, 1)} {list len (tensor to list cube_(0, .., ..))}"
+        four = Tensor[Int * 2 * 2 * 3 * 2] with 1
+        cut = four_( , .., 1..2, )
+        echo (shape of cut)

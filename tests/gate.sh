@@ -118,6 +118,17 @@ RIDGUN_NO_CACHE=1 timeout 900 bin/ridgunc build src/main/ridgun/ridgunc/main.rid
 RIDGUN_NO_CACHE=1 timeout 900 "$V/k1" build src/main/ridgun/ridgunc/main.ridgun -o "$V/k2" --quiet > "$V/k2.log" 2>&1
 RIDGUN_NO_CACHE=1 timeout 900 "$V/k2" build src/main/ridgun/ridgunc/main.ridgun -o "$V/k3" --quiet > "$V/k3.log" 2>&1
 if [ -s "$V/k2" ] && cmp -s "$V/k2" "$V/k3"; then echo "fixed point OK" >> "$ST"; else echo "fixed point FAIL" >> "$ST"; ok=0; fi
+# The size of the compiler against the one installed before it: the last that git holds and is another one. A tenth more
+# is over, for code written twice or for every processor where once is enough changes no result and is seen nowhere else.
+before=0
+for c in $(git log -5 --format=%h -- bin/ridgunc 2> /dev/null); do
+  git cat-file blob "$c:bin/ridgunc" > "$V/before" 2> /dev/null || continue
+  if ! cmp -s "$V/before" "$V/k2"; then before=$(wc -c < "$V/before"); break; fi
+done
+rm -f "$V/before"
+now=$(cat "$V/k2" 2> /dev/null | wc -c); size=ok
+if [ "$before" -eq 0 ] || [ $((now * 10)) -gt $((before * 11)) ]; then size=FAIL; ok=0; fi
+echo "size of the compiler $size : $now bytes, $before before" >> "$ST"
 timeout 900 "$V/k2" build src/main/ridgun/stable/main.ridgun -o "$V/stable" --quiet > "$V/stable.log" 2>&1
 rc=$?; echo "stable build rc $rc" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-modules.sh > "$V/modules.txt" 2>&1

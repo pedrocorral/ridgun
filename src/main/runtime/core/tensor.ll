@@ -1,14 +1,7 @@
 ; ============================================================
 ; src/main/runtime/core/tensor.ll
-; Numeric tensors, GenTensors and the list helpers of the lowering
-; (FR-COMP-020, FR-COMP-021, docs/etc/gentensor.md, ADR-0013).
-;
-; A numeric tensor is the heap object [5, shape, data]: shape is a raw
-; vector of the dimensions (its length is the rank), data a raw vector of
-; the elements as 64-bit words, row-major. An Int element is its integer, a
-; Real element its bits (the compiler converts with NRealToBits and
-; NRealFromBits). A GenTensor is a List (one dimension) or a List of row
-; Lists (two dimensions).
+; Tensors and the list helpers of the lowering (FR-COMP-020, FR-COMP-021,
+; docs/etc/gentensor.md, ADR-0013).
 ;
 ; The helpers of the tensor entries (core/entries.ll): tensors made and read, the order of a List
 ; by keys, Reals and their bits, `with region`, element-wise operators and contraction. Operands
@@ -27,16 +20,14 @@ declare i1 @rg_is_heap(i64)
 declare i64 @rg_tag(i64)
 declare i1 @rg_has_tag(i64, i64)
 declare i64 @rg_w1(i64)
-declare i64 @rg_obj(i64, i64, i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare void @rg_fill(i64, i8, i64)
-declare i64 @rg_ldb(i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
-declare void @rg_list_give(i64, i64)
+declare i1 @rg_equal(i64, i64)
+declare i64 @rg_drop(i64)
 declare i64 @rg_llen(i64)
-declare i64 @rg_box_int(i64)
 declare i64 @rg_compare(i64, i64)
 declare i64 @rg_clone(i64)
 declare void @rg_fatal(ptr, i64) noreturn
@@ -98,12 +89,12 @@ bad:
 
 ; ── Tensor objects ───────────────────────────────────────────
 
-; A numeric tensor is a block that holds the address of its data and then the size of each of its
-; axes, a word each; the number of its axes is the size of the block, in the bits of its header where
-; every block has its number of parts (common/repr). The data is a block of its own: a count, then the
-; elements side by side, each as wide as its kind. Several tensors may hold one data block: a tensor
-; given where a type writes other axes over the same elements is a new one on the same data
-; (`rg_t_shaped`).
+; A tensor is a block that holds the address of its data and then the size of each of its axes, a word
+; each; the number of its axes is the size of the block, in the bits of its header where every block
+; has its number of parts (common/repr). The data is a block of its own: a count, then the elements
+; side by side, the last axis fastest, each as wide as its kind: a number, or a value, of which the
+; data is a holder. Several tensors may hold one data block: a tensor given where a type writes other
+; axes over the same elements is a new one on the same data (`rg_tensor_shaped`), of as many elements.
 
 ; A block of data of n bytes (not set), with one holder. Its address is that of the first element.
 define i64 @rg_data_new(i64 %n) {
@@ -114,13 +105,30 @@ define i64 @rg_data_new(i64 %n) {
   ret i64 %d
 }
 
-; One holder less of the data at d; the last lets it go.
-define void @rg_data_drop(i64 %d) {
+; Tensor t lets its data go: one holder less; the last lets go each element that is a value, and frees
+; it.
+define void @rg_t_let_go(i64 %t) {
 entry:
+  %d = call i64 @rg_t_data(i64 %t)
   %a = sub i64 %d, 8
   %left = call i64 @rg_rc_dec(i64 %a)
   %last = icmp sle i64 %left, 0
-  br i1 %last, label %free, label %done
+  br i1 %last, label %kind, label %done
+kind:
+  %held = call i1 @rg_t_counted(i64 %t)
+  br i1 %held, label %count, label %free
+count:
+  %n = call i64 @rg_t_len(i64 %t)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %count ], [ %i1, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %free
+body:
+  %e = call i64 @rg_word_at(i64 %d, i64 %i)
+  %x = call i64 @rg_drop(i64 %e)
+  %i1 = add i64 %i, 1
+  br label %loop
 free:
   call void @rg_free(i64 %a)
   br label %done
@@ -157,7 +165,7 @@ define i64 @rg_t_new(i64 %rank, i64 %n) {
 ; A tensor keeps what its words are, in the high half of its tag word (the
 ; tag, 5, is the low half): 1 N (64-bit integers), 2 R (Reals, the IEEE-754
 ; bits), 3 B, 4 H, 5 W (U8, U16, U32: elements of 1, 2 and 4 bytes, bytes.ll), the digits of the
-; fused programs (fuse.ll). Every maker sets it: from the values it is made
+; fused programs (fuse.ll), 6 V (values of any other type, each a word with a holder of its own). Every maker sets it: from the values it is made
 ; of (a literal, a List, a fill), from the tensor it is made from (an index,
 ; a column, an element-wise result, a copy), or from what it computes (a
 ; fused program gives its kind, an einsum Ints, a packed tensor its size).
@@ -166,6 +174,13 @@ define i64 @rg_t_kind(i64 %t) alwaysinline {
   %w = call i64 @rg_ld(i64 %t)
   %k = lshr i64 %w, 32
   ret i64 %k
+}
+
+; Whether the elements of tensor t are values, each with a holder of its own.
+define i1 @rg_t_counted(i64 %t) alwaysinline {
+  %k = call i64 @rg_t_kind(i64 %t)
+  %r = icmp eq i64 %k, 6
+  ret i1 %r
 }
 
 define void @rg_t_set_kind(i64 %t, i64 %k) alwaysinline {
@@ -236,7 +251,8 @@ define i64 @rg_t_len(i64 %t) {
   ret i64 %n
 }
 
-; Whether tensors a and b, of one kind, have the same axes and the same elements, word by word.
+; Whether tensors a and b, of one kind, have the same axes and the same elements: numbers word by word,
+; values each as its type compares it.
 define i1 @rg_t_equal(i64 %a, i64 %b) {
 entry:
   %ra = call i64 @rg_t_rank(i64 %a)
@@ -251,12 +267,29 @@ sizes:
   br i1 %seq, label %data, label %no
 data:
   %n = call i64 @rg_t_len(i64 %a)
-  %lg = call i64 @rg_t_lg(i64 %a)
-  %bytes = shl i64 %n, %lg
   %da = call i64 @rg_t_data(i64 %a)
   %db = call i64 @rg_t_data(i64 %b)
+  %held = call i1 @rg_t_counted(i64 %a)
+  br i1 %held, label %loop, label %words
+words:
+  %lg = call i64 @rg_t_lg(i64 %a)
+  %bytes = shl i64 %n, %lg
   %eq = call i1 @rg_bytes_eq(i64 %da, i64 %db, i64 %bytes)
   ret i1 %eq
+loop:
+  %i = phi i64 [ 0, %data ], [ %i1, %next ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %yes
+body:
+  %x = call i64 @rg_word_at(i64 %da, i64 %i)
+  %y = call i64 @rg_word_at(i64 %db, i64 %i)
+  %e = call i1 @rg_equal(i64 %x, i64 %y)
+  br i1 %e, label %next, label %no
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+yes:
+  ret i1 true
 no:
   ret i1 false
 }
@@ -327,32 +360,35 @@ made:
   ret i64 %t
 }
 
-; A new tensor with the given dimensions (n of them at dims), every word
-; equal to fill.
-define i64 @rg_t_filled(i64 %dims, i64 %n, i64 %fill) {
-entry:
+; A new tensor of words with the given dimensions (n of them at dims), none of its elements set: its maker writes each one.
+define i64 @rg_t_unset(i64 %dims, i64 %n) {
   %tot = call i64 @rg_product(i64 %dims, i64 %n)
   %bytes = shl i64 %tot, 3
   %d = call i64 @rg_data_new(i64 %bytes)
   %t = call i64 @rg_t_over(i64 %n, i64 %dims, i64 %d, i64 1)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %tot
-  br i1 %more, label %body, label %done
-body:
-  call void @rg_word_set(i64 %d, i64 %i, i64 %fill)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
   ret i64 %t
+}
+
+; The same, every element 0: the start of a sum.
+define internal i64 @rg_t_zeros(i64 %dims, i64 %n) {
+  %t = call i64 @rg_t_unset(i64 %dims, i64 %n)
+  call void @rg_t_zeroed(i64 %t)
+  ret i64 %t
+}
+
+; Every element of tensor t set to 0, whatever its place held.
+define void @rg_t_zeroed(i64 %t) {
+  %d = call i64 @rg_t_data(i64 %t)
+  %n = call i64 @rg_t_len(i64 %t)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %bytes = shl i64 %n, %lg
+  call void @rg_fill(i64 %d, i8 0, i64 %bytes)
+  ret void
 }
 
 ; ── make_tensor ──────────────────────────────────────────────
 
 ; ── Reading and writing elements ─────────────────────────────
-
-; ── GenTensor tests and list access ──────────────────────────
 
 ; list_get (list, index): a clone of the element; out of range stops.
 ; ── What the run time keeps of a list, read and not walked (FR-COMP-024 point 4) ──
@@ -498,42 +534,21 @@ fdone:
 
 ; ── Lists and tensors ────────────────────────────────────────
 
-; A one-dimensional tensor of the items of a List: of their words when they are numbers (Ints or
-; Reals, a numeric tensor), else of the items themselves (a tensor of values is a List: a new one,
-; each item with a holder of its own, so a write into the tensor leaves the List as it was). A List
-; with no item gives the numeric tensor of none.
+; The tensor of one axis of the numbers of a List, of the kind of its first; a List with no item gives
+; the tensor of none.
 define i64 @rg_list_tensor(i64 %xs) {
 entry:
   %dims = alloca i64, align 8
-  %isl = call i1 @rg_has_tag(i64 %xs, i64 2)
-  %n0 = call i64 @rg_llen(i64 %xs)
-  %n = select i1 %isl, i64 %n0, i64 0
-  %some = icmp sgt i64 %n, 0
-  br i1 %some, label %look, label %nums
-look:
-  %fa = call i64 @rg_list_at(i64 %xs, i64 0)
-  %f = call i64 @rg_ld(i64 %fa)
-  %low = and i64 %f, 1
-  %small = icmp eq i64 %low, 1
-  %boxed = call i1 @rg_has_tag(i64 %f, i64 0)
-  %num = or i1 %small, %boxed
-  br i1 %num, label %nums, label %values
-values:
-  %out = call i64 @rg_list_alloc(i64 %n, i64 %n)
-  %at = call i64 @rg_list_at(i64 %out, i64 0)
-  %held = call i64 @rg_clone(i64 %xs)
-  call void @rg_list_give(i64 %held, i64 %at)
-  ret i64 %out
-nums:
+  %n = call i64 @rg_llen(i64 %xs)
   store i64 %n, ptr %dims, align 8
   %dp = ptrtoint ptr %dims to i64
-  %t = call i64 @rg_t_filled(i64 %dp, i64 1, i64 0)
+  %t = call i64 @rg_t_unset(i64 %dp, i64 1)
   %d = call i64 @rg_t_data(i64 %t)
   %lk = call i64 @rg_value_kind(i64 %xs)
   call void @rg_t_set_kind(i64 %t, i64 %lk)
   br label %loop
 loop:
-  %i = phi i64 [ 0, %nums ], [ %i1, %body ]
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
   %more = icmp slt i64 %i, %n
   br i1 %more, label %body, label %done
 body:
@@ -841,7 +856,7 @@ scalar:
   br label %shaped
 shaped:
   %rank = phi i64 [ %nout, %build ], [ 1, %scalar ]
-  %res = call i64 @rg_t_filled(i64 %od, i64 %rank, i64 0)
+  %res = call i64 @rg_t_zeros(i64 %od, i64 %rank)
   %t0 = call i64 @rg_ld(i64 %slots)
   %k0 = call i64 @rg_t_kind(i64 %t0)
   %reals = icmp eq i64 %k0, 2

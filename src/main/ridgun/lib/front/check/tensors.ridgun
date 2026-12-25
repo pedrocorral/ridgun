@@ -1,8 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/check/tensors.ridgun
 -- The rules of tensors that the types alone do not say (05 stage 6; docs/lang/spec.md "Tensors").
--- A tensor of non-numeric elements has one or two dimensions; a tensor made without `with` has
--- elements whose type has a default; a tensor literal and a `Tensor_GPU` hold numbers; a matrix
+-- A tensor made without `with` has elements whose type has a default; a tensor literal and a `Tensor_GPU` hold numbers; a matrix
 -- product (`@` without indices) takes two tensors of rank 2; an arithmetic or bit operator between
 -- two whole tensors needs subscripts (FR-COMP-030 point 5); an element-wise index is a tensor of
 -- whole numbers; a group written with its numbers holds 1 to 64 numbers written in the source; `arg`
@@ -71,7 +70,6 @@ fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr =>
         | TEMatch _ _ => []
         | TETuple _ => []
         | TEList _ => []
-        | TERecord _ _ => []
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
@@ -108,7 +106,6 @@ fn :: par write faults Kinds TFn String (Local => String) (KeyMap Int Bool) TExp
         | TEPar _ _ => []
         | TETuple _ => []
         | TEList _ => []
-        | TERecord _ _ => []
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
@@ -145,7 +142,6 @@ fn :: par element fault Kinds TFn String (Local => String) Span TExpr => [Diag]
           | TEPar _ _ => []
           | TETuple _ => []
           | TEList _ => []
-          | TERecord _ _ => []
           | TEUpdate _ _ => []
           | TEFieldOf _ _ => []
           | TEFieldSet _ _ _ => []
@@ -204,7 +200,7 @@ fn :: is known Type => Bool
 -- ── A tensor made ──
 fn :: form faults Kinds String TExpr TensorForm => [Diag]
       form faults ks holder e form =  (tx_ty e) ->
-        | TTensor s el sh and is known el => (made faults ks holder e s el (shape dims sh)) :: (default fault ks holder e form el) :: (literal fault ks holder e form el)
+        | TTensor s el sh and is known el => (made faults ks holder e s el) :: (default fault ks holder e form el) :: (literal fault ks holder e form el)
         | TCon _ _ => []
         | TFun _ _ => []
         | TTuple _ => []
@@ -214,11 +210,10 @@ fn :: form faults Kinds String TExpr TensorForm => [Diag]
         | TMeta _ => []
         | TError => []
 
-fn :: made faults Kinds String TExpr Sym Type [Dim] => [Diag]
-      made faults ks holder e s el ds =
+fn :: made faults Kinds String TExpr Sym Type => [Diag]
+      made faults ks holder e s el =
         gpu = (kinds_gpu ks) == (Some s) and not (is number ks el)
-        wide = not (is number ks el) and (list len ds) > 2
-        flat [said if gpu holder e (gpu element text ((kinds_type ks) el)), said if wide holder e "a tensor of non-numeric elements has one or two dimensions"]
+        said if gpu holder e (gpu element text ((kinds_type ks) el))
 
 fn :: said if Bool String TExpr String => [Diag]
       said if True holder e text =  [said at holder e text]
@@ -316,7 +311,6 @@ fn :: map collection Rows TExpr => Maybe TExpr
         | TEPar _ _ => Nothing
         | TETuple _ => Nothing
         | TEList _ => Nothing
-        | TERecord _ _ => Nothing
         | TEUpdate _ _ => Nothing
         | TEFieldOf _ _ => Nothing
         | TEFieldSet _ _ _ => Nothing

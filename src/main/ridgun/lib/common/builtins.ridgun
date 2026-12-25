@@ -35,8 +35,9 @@ type CtorRow = CtorRow String [RowType] | MemberRow String
 
 -- How a row takes each of its operands (16 R3): it reads it and leaves it to the caller (`Borrowed`),
 -- or it takes it and gives it back written in place when it holds it alone, else a new value
--- (`Reused`, R3's `reuses k`). `own` reads it as it reads the mode of a parameter.
-type Take = Borrowed | Reused
+-- (`Reused`, R3's `reuses k`), or it takes it and holds it as it is (`Stored`: a place of a block of results). `own`
+-- reads it as it reads the mode of a parameter.
+type Take = Borrowed | Reused | Stored
 
 -- A piece of the template of a built-in operator: a word, an operand with how the row takes it, or
 -- one hole that takes several operands written one after another as one value, read (the message of
@@ -62,8 +63,9 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take] | OperatorRow 
 -- a text or a list, read where the operand lies (`CountRead`, a load or two and no call, FR-COMP-047);
 -- as words copied between the bytes of a `Tensor[U8]` and a tensor of words of that width, in a byte
 -- order (`InBytes`, FR-COMP-031 point 12): the layout reads and writes the bytes, and the entry is
--- called only where those words do not decide.
-type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind | InBytes BytesRow | OnRegion RegionRow | OnLists ListRow
+-- called only where those words do not decide; as a value put at a place of the block of the results of
+-- parallel pieces (`PutAtPlace`, 16 R15), one store and no call.
+type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind | InBytes BytesRow | OnRegion RegionRow | OnLists ListRow | PutAtPlace
 
 -- What a row does with lists, so that the build may write it without a list made only to be taken
 -- apart (16 R6): two lists joined, or an item put before a list.
@@ -179,12 +181,22 @@ fn :: borrows Int => [Take]
       borrows 0 =  []
       borrows n =  [Borrowed] :: (borrows (n - 1))
 
--- Every row of the registry, in order: row k is the k-th (a symbol whose body is row k reads it
--- here). The built-in functions, the operators that are calls, the functions that take the rest, the
--- operators that act on the world, the instructions of the processors, the forms of the grammar, the
--- regions, what leaves an agent, the operators on operands of one type.
+-- Who may name a row or a type of the registry: every program, or the runtime library alone. The second kind works on
+-- what a thread shares with others and asks nothing (a place of a block is written wherever it is), so its rows are right
+-- only as the library writes them, and a program that could name them could write outside its memory.
+type RowSeen = SeenByAll | SeenByLibrary
+
+-- The rows by who may name them. Of every program: the built-in functions, the operators that are calls, the functions
+-- that take the rest, the operators that act on the world, the instructions of the processors, the forms of the grammar,
+-- the operators on operands of one type. Of the library: threads, regions, what leaves an agent.
+fn :: registry parts => [(RowSeen, [Builtin])]
+      registry parts =
+        open = builtin fn rows :: ((called operators) map (o => operator row o)) :: rest fn rows :: world op rows :: cpu instruction rows :: ((form rows) map (f => form row f)) :: typed rows
+        [(SeenByAll, open), (SeenByLibrary, thread fn rows :: region fn rows :: leaving rows)]
+
+-- Every row of the registry, in order: row k is the k-th (a symbol whose body is row k reads it here).
 fn :: registry rows => [Builtin]
-      registry rows =  builtin fn rows :: ((called operators) map (o => operator row o)) :: rest fn rows :: world op rows :: cpu instruction rows :: ((form rows) map (f => form row f)) :: region fn rows :: leaving rows :: typed rows
+      registry rows =  flat ((registry parts) map (p => second of pair p))
 
 -- ── Where the runtime library says a value leaves an agent (ADR-0041 decision 5) ──
 -- The protocol of agents moves the state, the mail and the reply through the agent's own queues,
@@ -365,10 +377,14 @@ fn :: world statements => [String]
 fn :: net fn rows => [Builtin]
       net fn rows =  [Builtin "net_connect" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry waits, Builtin "net_listen" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry acts, Builtin "net_accept" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry waits, Builtin "net_send" (NameThen (borrows 3)) [(WFun [WInt, WOneOf [WString, u8 tensor ty], WInt] WInt)] ByEntry waits, Builtin "net_recv_into" (NameThen (borrows 5)) [(WFun [WInt, u8 tensor ty, WInt, WInt, WInt] WInt)] ByEntry waits, Builtin "net_recv" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WString)] ByEntry waits, Builtin "net_shutdown" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry acts, Builtin "net_option" (NameThen (borrows 3)) [(WFun [WInt, WString, WInt] WInt)] ByEntry acts, Builtin "net_local_port" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts, Builtin "net_peer_ip" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry acts, Builtin "net_resolve" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts]
 
--- Agents: their messages, their replies, the queue their protocol is written over (`pra_queue_...`), and
--- the work offered to other threads.
+-- Agents: their messages, their replies and their state.
 fn :: agent fn rows => [Builtin]
-      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (reply ty (WVar "B"))), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 (SuitsType 1 "Agent") False ["pra", "sent"] (Some ["pra", "send"]) False, LibraryCall 2 (SuitsType 1 "SinkAgent") False ["pra", "send"] Nothing False]) (RowDoes True True True True (SentAt 0)), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 SuitsAny False ["pra", "ask", "to"] Nothing True]) (RowDoes True True True True (SentAt 0)), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (WVar "A"))] (library row [LibraryCall 1 SuitsAny False ["pra", "received"] Nothing True]) (RowDoes True True True False SentNone), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (make option type (WVar "A")))] ByEntry (RowDoes True True True False SentNone), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WInt] (WNamed "Result" [WVar "A", WNamed "ReplyErr" []]))] ByEntry (RowDoes True True True False SentNone), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "stop"] Nothing False]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 SuitsAny False ["pra", "alive"] Nothing False]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 SuitsAny False ["pra", "dropped"] Nothing False]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "settle"] Nothing False]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 SuitsAny False ["pra", "state"] Nothing False]) (RowDoes True True False False SentNone), Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen (borrows 3)) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits, Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
+      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (reply ty (WVar "B"))), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 (SuitsType 1 "Agent") False ["pra", "sent"] (Some ["pra", "send"]) False, LibraryCall 2 (SuitsType 1 "SinkAgent") False ["pra", "send"] Nothing False]) (RowDoes True True True True (SentAt 0)), Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 SuitsAny False ["pra", "ask", "to"] Nothing True]) (RowDoes True True True True (SentAt 0)), Builtin "receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (WVar "A"))] (library row [LibraryCall 1 SuitsAny False ["pra", "received"] Nothing True]) (RowDoes True True True False SentNone), Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (make option type (WVar "A")))] ByEntry (RowDoes True True True False SentNone), Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WInt] (WNamed "Result" [WVar "A", WNamed "ReplyErr" []]))] ByEntry (RowDoes True True True False SentNone), Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "stop"] Nothing False]) acts, Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 SuitsAny False ["pra", "alive"] Nothing False]) acts, Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 SuitsAny False ["pra", "dropped"] Nothing False]) acts, Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "settle"] Nothing False]) acts, Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 SuitsAny False ["pra", "state"] Nothing False]) (RowDoes True True False False SentNone)]
+
+-- What the protocol of agents and the parallel pieces are written over: the work offered to other threads, the block of
+-- the results of pieces, the queue of an agent (`pra_queue_...`), the place of a reply.
+fn :: thread fn rows => [Builtin]
+      thread fn rows =  [Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts, Builtin "new_pages" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] ByEntry acts, Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits, Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
 -- The processors a variant of an `arch` function is for (FR-COMP-034 points 1 and 9), by the word
 -- a variant writes after `on`.
@@ -631,6 +647,7 @@ fn :: carried scalar Carried => Maybe ScalarOp
         | InBytes _ => Nothing
         | OnRegion _ => Nothing
         | OnLists _ => Nothing
+        | PutAtPlace => Nothing
 
 -- The fold registry row k is, when it is one.
 fn :: row reduce Int => Maybe ReduceOp
@@ -653,6 +670,7 @@ fn :: carried reduce Carried => Maybe ReduceOp
         | InBytes _ => Nothing
         | OnRegion _ => Nothing
         | OnLists _ => Nothing
+        | PutAtPlace => Nothing
 
 -- The offset of the word of the record of the calling thread that registry row k reads, when it is
 -- carried so (`NoneInRecord`).
@@ -672,6 +690,7 @@ fn :: row record Int => Maybe Int
           | InBytes _ => Nothing
           | OnRegion _ => Nothing
           | OnLists _ => Nothing
+          | PutAtPlace => Nothing
         | Nothing => Nothing
 
 -- The words registry row k copies between bytes and a tensor, when it is carried so (`InBytes`).
@@ -691,6 +710,7 @@ fn :: row bytes Int => Maybe BytesRow
           | CountRead _ => Nothing
           | OnRegion _ => Nothing
           | OnLists _ => Nothing
+          | PutAtPlace => Nothing
         | Nothing => Nothing
 
 -- What registry row k does with a region, when it is carried so (`OnRegion`).
@@ -710,13 +730,21 @@ fn :: row region Int => Maybe RegionRow
           | CountRead _ => Nothing
           | InBytes _ => Nothing
           | OnLists _ => Nothing
+          | PutAtPlace => Nothing
         | Nothing => Nothing
+
+-- Whether registry row k puts a value at a place of a block of results (`PutAtPlace`).
+fn :: row puts Int => Bool
+      row puts k =  (registry row k) ->
+        | Some b => (bi_carried b) == PutAtPlace
+        | Nothing => False
 
 -- What registry row k does with lists, when it is carried so (`OnLists`).
 fn :: row list Int => Maybe ListRow
       row list k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | OnLists r => Some r
+          | PutAtPlace => Nothing
           | ByEntry => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
@@ -739,6 +767,7 @@ fn :: row count Int => Maybe CountKind
           | InBytes _ => Nothing
           | OnRegion _ => Nothing
           | OnLists _ => Nothing
+          | PutAtPlace => Nothing
           | ByEntry => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
@@ -768,6 +797,7 @@ fn :: row makes tensor Int => Bool
           | InBytes _ => False
           | OnRegion _ => False
           | OnLists _ => False
+          | PutAtPlace => False
         | Nothing => False
 
 -- What registry row k is on lanes, when it is carried so (`ByLanes`).
@@ -791,6 +821,7 @@ fn :: carried lanes Carried => Maybe LaneRow
         | InBytes _ => Nothing
         | OnRegion _ => Nothing
         | OnLists _ => Nothing
+        | PutAtPlace => Nothing
 
 -- Whether operand j of registry row k is a group, read by its elements, and not an immediate (a
 -- number at its place, `operand word`).
@@ -823,6 +854,7 @@ fn :: row copies Int => Bool
           | InBytes _ => False
           | OnRegion _ => False
           | OnLists _ => False
+          | PutAtPlace => False
         | Nothing => False
 
 -- The calls of the runtime library that carry registry row k; none for a row its entry carries.
@@ -842,6 +874,7 @@ fn :: row library calls Int => [LibraryCall]
           | InBytes _ => []
           | OnRegion _ => []
           | OnLists _ => []
+          | PutAtPlace => []
         | Nothing => []
 
 -- One number from all the elements: their sum, the smallest, the largest (0 when there is none).
@@ -1152,15 +1185,17 @@ fn :: prim type names => [String]
 -- The built-in types with a declaration: their parameters, their constructors and members, where what
 -- they stand for lives. The one home of these facts: stage 3b makes a row of each, as of the types of
 -- the program.
--- The queue of an agent is a declared type without constructors: a value of its own type, made by
--- `pra queue made` in the protocol of agents and by nothing else. `Offered` is the handle `offer` gives and `finish` takes, and
--- `Block` the block of the results of parallel pieces, places written by `place written` (16 R15);
--- `Region` a region of a tensor, made by the lowering from a subscript and walked by the functions of
--- the library that carry the maps of a tensor (16 R16), seen by a program as `Block` is. `Reply` is
--- the place of the reply to one message (`reply ty`).
 idem :: builtin typedefs => [TypeRow]
         builtin typedefs =
-          [TypeRow agent queue word ["A"] [] OnThreads, TypeRow reply type word ["A"] [] OnThreads, TypeRow "Offered" [] [] OnThreads, TypeRow "Block" ["A"] [] OnThreads, TypeRow "Region" ["A"] [] OnThreads, TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []] InValues, TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []] InValues, TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]] InValues, TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]] InValues, TypeRow "Timeout" [] [CtorRow "Timeout" []] InValues, TypeRow "Stopped" [] [CtorRow "Stopped" []] InValues, TypeRow "ReplyErr" [] [MemberRow "Timeout", MemberRow "Stopped"] InValues, TypeRow "Agent" ["A", "B"] [] OnThreads, TypeRow "SinkAgent" ["A", "B"] [] OnThreads]
+          [TypeRow reply type word ["A"] [] OnThreads, TypeRow "SysOs" [] [CtorRow "Linux" [], CtorRow "MacOS" [], CtorRow "Windows" [], CtorRow "Wasi" []] InValues, TypeRow "SysArch" [] [CtorRow "X86_64" [], CtorRow "Arm64" [], CtorRow "Wasm32" []] InValues, TypeRow "Maybe" ["A"] [CtorRow "Nothing" [], CtorRow "Some" [WVar "A"]] InValues, TypeRow "Result" ["T", "E"] [CtorRow "Ok" [WVar "T"], CtorRow "Err" [WVar "E"]] InValues, TypeRow "Timeout" [] [CtorRow "Timeout" []] InValues, TypeRow "Stopped" [] [CtorRow "Stopped" []] InValues, TypeRow "ReplyErr" [] [MemberRow "Timeout", MemberRow "Stopped"] InValues, TypeRow "Agent" ["A", "B"] [] OnThreads, TypeRow "SinkAgent" ["A", "B"] [] OnThreads]
+
+-- The types only the runtime library names (`RowSeen`), each without constructors, made by its rows and by nothing
+-- else. The queue of an agent holds values of its own type (`pra queue made`). `Offered` is the handle `offer` gives and
+-- `finish` takes. `Block` is the block of the results of parallel pieces, places written by `place written` (16 R15).
+-- `Region` is a region of a tensor, made by the lowering from a subscript and walked by the functions of the library
+-- that carry the maps of a tensor (16 R16). A program sees `Reply`, the place of the reply to one message (`reply ty`).
+fn :: library typedefs => [TypeRow]
+      library typedefs =  [TypeRow agent queue word ["A"] [] OnThreads, TypeRow "Offered" [] [] OnThreads, TypeRow "Block" ["A"] [] OnThreads, TypeRow "Region" ["A"] [] OnThreads]
 
 -- The word of the row of the type of lists: `[A]` is that type applied to `A` (03 §3). No source
 -- writes it as a name: a list type is written with `[`.
@@ -1179,7 +1214,7 @@ fn :: undeclared ctors => [TypeRow]
 
 -- The types with constructors of the registry: those declared and the constructors of the undeclared.
 idem :: registry typedefs => [TypeRow]
-        registry typedefs =  (builtin typedefs) :: undeclared ctors
+        registry typedefs =  (builtin typedefs) :: (library typedefs) :: undeclared ctors
 
 -- The built-in types the runtime gives with no declaration: known by their name only.
 fn :: undeclared runtime types => [String]
@@ -1201,7 +1236,7 @@ fn :: left out kept Int (String, Int) String => Int
 
 -- The words of the types whose values stand for what lives between threads.
 idem :: thread types => KeyMap String Bool
-        thread types =  (builtin typedefs) fold (acc d => type living acc d) MapEmpty
+        thread types =  ((library typedefs) :: (builtin typedefs)) fold (acc d => type living acc d) MapEmpty
 
 fn :: type living (KeyMap String Bool) TypeRow => KeyMap String Bool
       type living acc (TypeRow n _ _ OnThreads) =  text map put acc n True
@@ -1298,8 +1333,8 @@ type WalkDrive = InTurn | InPieces
 type WalkUse = IntoFold | IntoTensor | IntoStacked | IntoSource | IntoNone
 
 fn :: walk drive WalkDrive => LibraryCall
-      walk drive InTurn =  LibraryCall 2 SuitsAny False ["ptm", "walked"] Nothing False
-      walk drive InPieces =  LibraryCall 2 SuitsAny False ["ptm", "pieced"] Nothing False
+      walk drive InTurn =  LibraryCall 3 SuitsAny False ["ptm", "walked"] Nothing False
+      walk drive InPieces =  LibraryCall 3 SuitsAny False ["ptm", "pieced"] Nothing False
 
 fn :: walk use WalkUse Bool => LibraryCall
       walk use IntoFold parts =  walk named 3 ["fold"] parts

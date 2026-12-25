@@ -1,0 +1,50 @@
+-- ============================================================
+-- src/main/ridgun/stable/prompt.ridgun
+-- The prompt of `stable` (FR-TOOL-006): a line read, its command run, and the next, until one that leaves.
+-- @implements FR-TOOL-006
+-- ============================================================
+
+module :: prompt
+
+import common.compose
+import common.version
+import commands
+import console
+import folders
+import lineedit
+import project
+
+fn :: open prompt (Maybe Project) => ()
+      open prompt at =
+        log info "Welcome to stable {toolchain version} (Ridgun Build Tool — 100% Ridgun)"
+        greet at
+        lines read []
+
+fn :: greet (Maybe Project) => ()
+      greet (Some p) =
+        log info "Loading project definition from build.ridgun ..."
+        log info "Set current project to '{pj_name p}' v{pj_version p} (main: {pj_entry p})"
+        log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"
+      greet Nothing =
+        log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
+        log info "Commands: 'new', 'init', 'help', 'exit'"
+
+fn :: blue text => String
+      blue text =
+        esc = char from code 27
+        esc + "[34mstable>" + esc + "[0m "
+
+-- The lines entered so far, the newest first, go from one line to the next.
+fn :: lines read [String] => ()
+      lines read hist =  (read line after (blue text) history hist) ->
+        | LineEnd => echo ""
+        | LineBreak => sys exit 130
+        | LineOk line => line run (words of line) (remember line in hist)
+
+-- The project is read again before each command, as the one before may have made or changed it.
+fn :: line run [String] [String] => ()
+      line run typed hist =
+        | list any (list take typed 1) (w => list contains (leaving words) w) => log info "Exiting stable."
+        | otherwise =>
+          run typed (found project) typed -> ()
+          lines read hist

@@ -1,0 +1,27 @@
+-- @tests TS-COMP-020
+-- aspect: result, context
+-- case: a tensor of texts with an axis of size 0, the first, one in the middle or the last, has each of its sizes, as one of numbers has; its text has a pair of brackets for each axis, and two of other axes are not equal though neither has an element
+-- source: FR-COMP-020 points 1 and 5
+-- expect-output:
+--   0 3 0 3
+--   0 3 2, 2 0 3, 2 3 0
+--   [] [[], []] [[[], [], []], [[], [], []]]
+--   0 0
+--   True False
+
+fn :: sizes Tensor[T * r * c] => String
+      sizes (Tensor[T * r * c] _) =  "{r} {c}"
+
+fn :: deep Tensor[T * a * b * c] => String
+      deep (Tensor[T * a * b * c] _) =  "{a} {b} {c}"
+
+fn :: same Tensor[String] Tensor[String] => Bool
+      same x y =  x == y
+
+fn :: main => ()
+      main =
+        echo "{sizes (Tensor[Int * 0 * 3])} {sizes (Tensor[String * 0 * 3])}"
+        echo "{deep (Tensor[String * 0 * 3 * 2])}, {deep (Tensor[String * 2 * 0 * 3])}, {deep (Tensor[String * 2 * 3 * 0])}"
+        echo "{Tensor[String * 0 * 3]} {Tensor[String * 2 * 0]} {Tensor[String * 2 * 3 * 0]}"
+        echo (list len (tensor to list Tensor[String * 0 * 3])) (list len (tensor to list Tensor[String * 2 * 3 * 0]))
+        echo (same Tensor[String * 0 * 3] Tensor[String * 0 * 3]) (same Tensor[String * 0 * 3] Tensor[String * 3 * 0])

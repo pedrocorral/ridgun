@@ -117,12 +117,12 @@ shows "a constructor with no part is a block of the pool, a truth value a word, 
 shows "a choice on the constructor of a block reads its number once, the last case with no test" "$tmp/values.ridgun" \
   "block b1 \\(s[0-9]+ = fixed \\[s([0-9]+) \\+ 0\\]; s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $dot \\(rt value_dec \\[s\\1\\]; s[0-9]+ = 1; leave b1\\) else \\(s[0-9]+ = fixed tested \\[s\\1 \\+ 16\\]; s[0-9]+ = fixed tested \\[s\\1 \\+ 24\\];" \
   "!if s[0-9]+ == $box \\("
-shows "a sum and a product of two Ints are written in place with their test of 63 bits, else the entry of the row" "$tmp/values.ridgun" \
-  'if s[0-9]+ < 0 \(s[0-9]+ = rt Int_Int_\+ \[s1 s[0-9]+\]\) else \(s[0-9]+ = s[0-9]+\)' \
-  'add s[0-9]+ 2147483648; s[0-9]+ = shr s[0-9]+ 32; s[0-9]+ = add s[0-9]+ 2147483648; s[0-9]+ = shr s[0-9]+ 32; s[0-9]+ = or s[0-9]+ s[0-9]+;' \
-  'if s[0-9]+ == 0 \(s[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = mul s[0-9]+ s[0-9]+; s[0-9]+ = add s[0-9]+ 1\) else \(s[0-9]+ = rt Int_Int_\* \[s[0-9]+ s[0-9]+\]\)'
+shows "a sum and a product of two Ints are one operation each that says when it does not fit, and the entry of the row stands aside" "$tmp/values.ridgun" \
+  's[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = add s1 s[0-9]+, or \(leave b[0-9]+\);.*; leave b[0-9]+\); aside \(s[0-9]+ = rt Int_Int_\+ \[s1 s[0-9]+\]\)\)' \
+  's[0-9]+ = sar s[0-9]+ 1; s[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = mul s[0-9]+ s[0-9]+, or \(leave b[0-9]+\); s[0-9]+ = add s[0-9]+ 1; leave b[0-9]+\); aside \(s[0-9]+ = rt Int_Int_\* \[s[0-9]+ s[0-9]+\]\)\)' \
+  '!if s[0-9]+ < 0 \(s[0-9]+ = rt Int_Int'
 shows "a function that calls itself last sets its parameters and starts again; a join is a block its jumps leave" "$tmp/values.ridgun" \
-  '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' '\(s1 = rt Int_Int_\+ \[s1 s[0-9]+\]\) else \(s1 = s[0-9]+\);.* s0 = s[0-9]+; again b0\)' 'leave b1'
+  '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' 'aside \(s[0-9]+ = rt Int_Int_\+ \[s1 s[0-9]+\]\)\);.* (s0 = s[0-9]+; s1|s1 = s[0-9]+; s0) = s[0-9]+; again b0\)' 'leave b1'
 # The frame of total is under half the values it sets, the line the first form of this check drew
 # (22 values and temporaries, under 10 slots): the slots are shared by their live ranges.
 tline=$(printf '%s\n' "$vout" | grep '^fn total _ _ ')
@@ -135,7 +135,7 @@ else
 fi
 shows "a row that takes the rest of its operands takes one tuple, in a block of the frame" "$tmp/values.ridgun" \
   's0 = frame block 8;' '\[s0 \+ 0\] := 259; \[s0 \+ 8\] := s[0-9]+; s[0-9]+ = rt echo \[s0\]; rt value_dec \[s[0-9]+\]' \
-  's[0-9]+ = s0; \[s[0-9]+ \+ 0\] := 1795;.*s[0-9]+ = rt text_join \[s[0-9]+\]; rt value_dec' '!rt block_free'
+  's[0-9]+ = s0; \[s[0-9]+ \+ 0\] := 1795;.*s[0-9]+ = rt text_join \[s[0-9]+\]; rt value_dec' '!^fn main .*rt block_free'
 
 cat > "$tmp/through.ridgun" <<'PYEND'
 fn :: through all [(Int => Int)] Int => Int
@@ -154,7 +154,7 @@ PYEND
 shows "a function value is a block of the address of its second entry and what it took; applying it calls that address" "$tmp/through.ridgun" \
   '\[s[0-9]+ \+ 0\] := 4294967558; \[s[0-9]+ \+ 8\] := &main/lambda[0-9]+/value; \[s[0-9]+ \+ 16\] := 15;' \
   's[0-9]+ = fixed \[s([0-9]+) \+ 8\]; s[0-9]+ = call at s[0-9]+ \[s\1 s1\]' \
-  '^fn main/lambda[0-9]+/value \(2 of 4, addresses p0\) = s2 = fixed \[s0 \+ 16\]; s3 = and s2 1; if s3 == 0 \(rt value_inc \[s2\]\) else \(\); tail main/lambda[0-9]+ \[s2 s1\]$' \
+  '^fn main/lambda[0-9]+/value \(2 of 4, addresses p0\) = s2 = fixed \[s0 \+ 16\]; s3 = and s2 1; if s3 == 0 \(aside \(rt number_inc \[s2\]\)\) else \(\); tail main/lambda[0-9]+ \[s2 s1\]$' \
   '^fn main/lambda[0-9]+/value \(2 of 2, addresses p0\) = tail main/lambda[0-9]+ \[s1\]$'
 
 # context: read once.
@@ -188,8 +188,8 @@ PYEND
 hob=$(dumped "$tmp/once.ridgun" | grep -oE '\[s[0-9]+ \+ 0\] := [0-9]+; \[s[0-9]+ \+ 8\] := &pool[0-9]+; \[s[0-9]+ \+ 16\] := 5; \[s[0-9]+ \+ 24\] := 3;' | head -1 | header_of)
 odot=$(( (${hob:-0} >> 32) - 1 ))
 shows "a word read before any test of a repeat from a parameter it does not set is read once, one under a test is not" "$tmp/once.ridgun" \
-  "^fn width _ _ _ \\(3 of [0-9]+, addresses p1\\) = s([0-9]+) = fixed \\[s1 \\+ 0\\]; repeat b0 \\(s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $odot \\(s[0-9]+ = and s0 1; if s[0-9]+ == 0 \\(rt value_dec \\[s0\\]\\) else \\(\\); return s2\\) else \\(s[0-9]+ = fixed tested \\[s1 \\+ 16\\];" \
-  '\(s2 = rt Int_Int_\+ \[s2 s[0-9]+\]\) else \(s2 = s[0-9]+\); s0 = s[0-9]+; again b0' '!s1 = s[0-9]+; s2 = s[0-9]+; again b0'
+  "^fn width _ _ _ \\(3 of [0-9]+, addresses p1\\) = s([0-9]+) = fixed \\[s1 \\+ 0\\]; repeat b0 \\(s[0-9]+ = shr s[0-9]+ 32; if s[0-9]+ == $odot \\(s[0-9]+ = and s0 1; if s[0-9]+ == 0 \\(aside \\(rt number_dec \\[s0\\]\\)\\) else \\(\\); return s2\\) else \\(s[0-9]+ = fixed tested \\[s1 \\+ 16\\];" \
+  'aside \(s[0-9]+ = rt Int_Int_\+ \[s2 s[0-9]+\]\)\);.* (s0 = s[0-9]+; s2|s2 = s[0-9]+; s0) = s[0-9]+; again b0' '!s1 = s[0-9]+; (s[02] = s[0-9]+; )*again b0'
 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"

@@ -365,6 +365,12 @@ define i64 @__rg_pal_record(i64 %s) alwaysinline {
   ret i64 %a
 }
 
+; The largest page the system clears at once when a thread first writes in it: a huge page of x86-64, of 2 MB. Where the
+; system gives none, only the first small page of each is opened, and the rest are small pages the threads share out.
+define i64 @__rg_pal_page_bytes() alwaysinline {
+  ret i64 2097152
+}
+
 ; has threads (): this target runs threads.
 define i1 @__rg_pal_has_threads() alwaysinline {
   ret i1 true

@@ -89,7 +89,13 @@ fn :: truth word Written => Maybe Int
 fn :: laid faults Rows Signed Words (Sym => String) (Sym => Span) => [Diag]
       laid faults r sd ws name place =
         t = runtime entries r sd
-        (words_fns ws) fold (acc f => acc :: (flat ((laid parts f) map (g => l faults name place g (verify l (e => operands of t e) g))))) []
+        (words_fns ws) fold (acc f => acc :: (flat ((laid parts f) map (g => l faults name place g (verify l (e => entry use t e) g))))) []
+
+-- How entry e is called, by its row.
+fn :: entry use Entries Int => Maybe EntryUse
+      entry use t e =  (operands of t e) ->
+        | Some n => Some (EntryUse n (entry leaves t e != LeavesChanged))
+        | Nothing => Nothing
 
 -- A function of L and, when it holds a loop over elements, the functions a back end makes of it by
 -- taking its loops apart (`loops apart`): the verifier reads each, so a function of a loop that
@@ -106,7 +112,7 @@ fn :: laid parts LFn => [LFn]
 fn :: laid text Rows Signed Words (Sym => String) => String
       laid text r sd ws name =
         t = runtime entries r sd
-        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) (homed [] f))) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)
+        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) (homed t [] f))) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)
 
 -- ── Names that do not move (ADR-0015 rule 2) ──
 -- LLVM builds a part again only when its text changes, so the symbol of a function and of an entry

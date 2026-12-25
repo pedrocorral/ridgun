@@ -280,7 +280,8 @@ fn :: frame left WasmNames Int => WasmCode
 fn :: code added WasmCode WasmCode => WasmCode
       code added acc c =  WasmCode ((wc_bytes acc) :: (wc_bytes c)) ((wc_missing acc) :: (wc_missing c))
 
--- The statements after the code so far; `room`: the bytes the function took of the stack in memory.
+-- The statements after the code so far; `room`: the bytes the function took of the stack in memory. What stands aside is
+-- written where it stands: WebAssembly has no jump out of the order of its code, and what runs a module lays it out.
 fn :: stmts code WasmNames Entries Int OpenBlocks WasmCode [LStmt] => WasmCode
       stmts code wn t room open acc ss =  ss fold (inner s => stmt code wn t room open inner s) acc
 
@@ -296,6 +297,7 @@ fn :: stmt code WasmNames Entries Int OpenBlocks WasmCode LStmt => WasmCode
         | CallRt e xs r => code added acc (code joined [named call wn (entry symbol (entry name of t e)) xs 0x10, code of (result put r)])
         | CallFn l xs r => code added acc (code joined [named call wn (symbol of link l) xs 0x10, code of (result put r)])
         | CallPtr g xs r => code added acc (code joined [pointer call wn g xs 0x11, code of (result put r)])
+        | Aside ss => stmts code wn t room open acc ss
         | Block (LLabel l) ss => block closed (stmts code wn t room (opened label open l) (code added acc (code of [0x02, 0x40])) ss)
         | Repeat (LLabel l) ss => block closed (stmts code wn t room (opened label open l) (code added acc (code of [0x03, 0x40])) ss)
         | If (Cond c a b) yes no =>
@@ -341,7 +343,7 @@ fn :: store code WasmNames (WasmCode, Int) LOperand => WasmCode
 -- or a stop).
 fn :: function code WasmNames Entries LFn => WasmFn
       function code wn t given =
-        f = housed ByWasm given
+        f = housed t ByWasm given
         extra = (lfn_slots f) - (lfn_params f)
         decl = wasm locals extra
         c = stmts code wn t (frame room (frame words f)) (OpenBlocks 0 MapEmpty) (code of decl) (lfn_body f)

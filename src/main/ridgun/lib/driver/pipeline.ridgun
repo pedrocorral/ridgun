@@ -413,6 +413,7 @@ fn :: stmt links LStmt => [LinkName]
         | TailPtr g xs => operand links ([g] :: xs)
         | Return v => operand links [v]
         | If c _ _ => operand links (cond reads c)
+        | Aside _ => []
         | Block _ _ => []
         | Repeat _ _ => []
         | Leave _ => []

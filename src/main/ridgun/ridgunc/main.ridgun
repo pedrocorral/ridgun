@@ -20,6 +20,7 @@ import front.meaning.declare
 import front.meaning.core
 import front.read.surface
 import front.read.buildfile
+import common.filevalues
 import front.check.compose
 import front.check.marks
 import middle.lower.mir
@@ -34,6 +35,9 @@ import driver.report
 import driver.paths
 import driver.timing
 import driver.lints
+import driver.operations
+import driver.projectfiles
+import tools.formatter
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
 -- a `/` or alone.
 fn :: is ridgunc script String => Bool
@@ -82,6 +86,9 @@ fn :: run cli help => ()
         echo "  struct  <file.ridgun>                              Print the file with its functions in an order of definition (each after what it calls); writes nothing"
         echo "  struct  <file.ridgun> --part <prefix>              Print the measures of a part: functions, lines, interface, what it uses from outside; writes nothing"
         echo "  values  <file.ridgun> [-o out]                     The values the file declares (a build file), each with its bytes in the file; writes only <out>"
+        echo "  operations [--declared | --called] [-o out] <file.ridgun>...   The processor operations with a variant the files declare and call; writes only <out>"
+        echo "  modules <folder> [-o out]                          The source files of a folder, at any depth, a line each; writes only <out>"
+        echo "  format  [-o out] <file.ridgun>...                  Write each file in the layout of the printer, and say what was done to it"
         echo "  dump    --stage <n> <file.ridgun>                  Print the file read to stage n by the printer of its type, then its diagnostics; writes nothing"
         echo "  lint    --root <dir> <file.ridgun>...               The rules of 01 §9 read over S: what breaks each, by rule and place; writes nothing"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
@@ -310,8 +317,16 @@ fn :: run cli struct String => ()
 -- when it is given (`stable` reads them there: `sys exec` gives it the status of a program, not what
 -- it prints), else to standard output; no other file is written. A file that does not read stops it
 -- with each diagnostic and status 1.
-fn :: run cli values String (Maybe String) => ()
-      run cli values path out =  values of file path (disk text path) out
+fn :: run cli values (Maybe String, [String]) => ()
+      run cli values (out, (path:_)) =  values of file path (disk text path) out
+      run cli values (_, []) =  refused "values" "no file given: ridgunc values <file> [-o <out>]" 1
+
+-- The file a command writes its lines to, `-o <out>` anywhere in its words, and the words but those two; `met` are
+-- the words before the one looked at, the last first.
+fn :: out apart [String] [String] => (Maybe String) [String]
+      out apart ("-o":out:rest) met =  (Some out, (list reverse met) :: rest)
+      out apart (word:rest) met =  out apart rest ([word] :: met)
+      out apart [] met =  (Nothing, list reverse met)
 
 fn :: values of file String (Maybe String) (Maybe String) => ()
       values of file path Nothing _ =  refused "values" ("no file '" + path + "'") 1
@@ -319,7 +334,7 @@ fn :: values of file String (Maybe String) (Maybe String) => ()
 
 fn :: values report String String [RFileValue] (Maybe String) => ()
       values report path src vals out =  (vals fold (acc v => acc :: (value fault v)) []) ->
-        | [] => values written (str join (flat (vals map (v => file value line path src v))) "\n") out
+        | [] => text written "values" (str join (flat (vals map (v => file value line path src v))) "\n") out
         | errs =>
           say each (report.lines (source table [(path, src)] 1 MapEmpty) errs)
           sys exit 1
@@ -330,21 +345,22 @@ fn :: value fault RFileValue => [Diag]
         | FileValue _ _ _ _ => []
         | FileCode _ _ _ => []
 
-fn :: values written String (Maybe String) => ()
-      values written "" Nothing =  ()
-      values written text Nothing =  echo text
-      values written "" (Some out) =  values saved out (put text out "")
-      values written text (Some out) =  values saved out (put text out (text + "\n"))
+-- What a command says, in the file it was given for it, or printed.
+fn :: text written String String (Maybe String) => ()
+      text written _ "" Nothing =  ()
+      text written _ text Nothing =  echo text
+      text written command "" (Some out) =  saved command out (put text out "")
+      text written command text (Some out) =  saved command out (put text out (text + "\n"))
 
-fn :: values saved String Bool => ()
-      values saved _ True =  ()
-      values saved out False =  refused "values" ("the file '" + out + "' could not be written") 1
+fn :: saved String String Bool => ()
+      saved _ _ True =  ()
+      saved command out False =  refused command ("the file '" + out + "' could not be written") 1
 
 -- The line of a value; none for an error, which `values report` says before any line.
 fn :: file value line String String RFileValue => [String]
       file value line path src v =  v ->
-        | FileValue name e s t => [(int to str s) + "-" + (int to str t) + " " + name + " = " + (file literal text e)]
-        | FileCode name s t => [(int to str s) + "-" + (int to str t) + " " + name + " is code at " + (code place path src s)]
+        | FileValue name e from to => [value line text (ValueLine name from to (HeldLiteral e))]
+        | FileCode name from to => [value line text (ValueLine name from to (HeldCode (code place path src from)))]
         | FileValueError _ => []
 
 -- The place of a byte of a file as the diagnostics write it: the path, the line and the column.
@@ -352,6 +368,85 @@ fn :: code place String String Int => String
       code place path src at =
         row, col = line and column (line starts src) at
         path + ":" + (int to str row) + ":" + (int to str col)
+
+-- ── `ridgunc operations` ──
+
+-- `ridgunc operations [--declared | --called] [-o <out>] <file>...`: the operations of the processor with a variant
+-- that the files declare and those their functions call, a line each (driver/operations); with one of the two
+-- words, only that half: the first reads no import. Each file is read as a program of its own. A file that does not
+-- read is said, and the status is 1 after the last one.
+fn :: run cli operations OperationsAsked (Maybe String, [String]) => ()
+      run cli operations _ (_, []) =  refused "operations" "no file given: ridgunc operations [--declared | --called] [-o <out>] <file.ridgun>..." 1
+      run cli operations asked (out, paths) =  (all given (paths map (p => asked of path asked p (disk text p)))) ->
+        | Some found => text written "operations" (str join (texts once (flat found)) "\n") out
+        | Nothing => sys exit 1
+
+fn :: asked of path OperationsAsked String (Maybe String) => Maybe [String]
+      asked of path _ path Nothing =
+        echo ("[ridgunc operations] Error: no file '" + path + "'")
+        Nothing
+      asked of path AskDeclared path (Some src) =  said of file 1 [(path, src)] (variants declared (disk world) path src)
+      asked of path AskCalled path (Some src) =  called of path path src []
+      asked of path AskBoth path (Some src) =  called of path path src (value (variants declared (disk world) path src))
+
+-- The lines given, then those of the operations the file calls.
+fn :: called of path String String [String] => Maybe [String]
+      called of path path src own =
+        rn = read by stages (disk world) path src
+        said of file 0 (loaded sources (readn_files (value rn))) (rn give (x => own :: (variants used x)))
+
+-- The operations of a file, or its diagnostics said; its files are numbered from `first`.
+fn :: said of file Int [(String, String)] (Out [String]) => Maybe [String]
+      said of file first sources o =  (diags o) ->
+        | [] => Some (value o)
+        | errs =>
+          say each (report.lines (source table sources first MapEmpty) errs)
+          Nothing
+
+-- ── `ridgunc modules` ──
+
+-- `ridgunc modules <folder> [-o <out>]`: the source files of the folder, each by its path from it
+-- (driver/projectfiles).
+fn :: run cli modules (Maybe String, [String]) => ()
+      run cli modules (out, (folder:_)) =  (file lstat (link end folder 0)) ->
+        | (True, "dir", _, _, _, _, _, _, _) => text written "modules" (str join (sources of folder folder) "\n") out
+        | otherwise => refused "modules" ("no folder '" + folder + "'") 1
+      run cli modules (_, []) =  refused "modules" "no folder given: ridgunc modules <folder> [-o <out>]" 1
+
+-- ── `ridgunc format` ──
+
+-- What was done to a file: written in the layout of the printer, found in it, or left as it was because it does not
+-- read.
+type FormatDone = Formatted | Unchanged | NotRead
+
+fn :: done word FormatDone => String
+      done word Formatted =  "formatted"
+      done word Unchanged =  "unchanged"
+      done word NotRead =  "unread"
+
+-- `ridgunc format [-o <out>] <file>...` (FR-TOOL-001): each file, then what was done to each, a line each; the
+-- status is 1 when one does not read, after the last one.
+fn :: run cli format (Maybe String, [String]) => ()
+      run cli format (_, []) =  refused "format" "no file given: ridgunc format [-o <out>] <file.ridgun>..." 1
+      run cli format (out, paths) =
+        done = paths map (p => (formatted at p (disk text p), p))
+        text written "format" (str join (done map (dp => (done word (first of pair dp)) + " " + (second of pair dp))) "\n") out
+        | list any done (dp => (first of pair dp) == NotRead) => sys exit 1
+        | otherwise => ()
+
+fn :: formatted at String (Maybe String) => FormatDone
+      formatted at path Nothing =
+        echo ("[ridgunc format] Error: no file '" + path + "'")
+        NotRead
+      formatted at path (Some src) =
+        laid = format ridgun source src
+        | diags laid != [] =>
+          say each (report.lines (source table [(path, src)] 0 MapEmpty) (diags laid))
+          NotRead
+        | (value laid) == src => Unchanged
+        | otherwise =>
+          saved "format" path (replace text path (value laid))
+          Formatted
 
 -- ── `ridgunc build` ──
 
@@ -470,9 +565,12 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _ ("struct":_:"--part":[]) = refused "struct" "--part needs a prefix: ridgunc struct <file.ridgun> --part <prefix>" 1
       dispatch cli _ ("struct":input_path:_) = run cli struct input_path
       dispatch cli _ ("struct":[]) = refused "struct" "no file given: ridgunc struct <file.ridgun>" 1
-      dispatch cli _ ("values":input_path:"-o":out_path:_) = run cli values input_path (Some out_path)
-      dispatch cli _ ("values":input_path:_) = run cli values input_path Nothing
-      dispatch cli _ ("values":[]) = refused "values" "no file given: ridgunc values <file> [-o <out>]" 1
+      dispatch cli _ ("values":words) = run cli values (out apart words [])
+      dispatch cli _ ("operations":"--declared":words) = run cli operations AskDeclared (out apart words [])
+      dispatch cli _ ("operations":"--called":words) = run cli operations AskCalled (out apart words [])
+      dispatch cli _ ("operations":words) = run cli operations AskBoth (out apart words [])
+      dispatch cli _ ("modules":words) = run cli modules (out apart words [])
+      dispatch cli _ ("format":words) = run cli format (out apart words [])
       dispatch cli _ ("dump":"--stage":stage:input_path:_) = run cli dump stage input_path
       dispatch cli _ ("dump":_) = refused "dump" "ridgunc dump --stage <n> <file.ridgun>" 2
       dispatch cli _ ("lint":"--root":root:paths) = run cli lint root paths

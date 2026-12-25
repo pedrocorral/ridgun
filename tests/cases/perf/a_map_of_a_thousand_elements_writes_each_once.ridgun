@@ -1,0 +1,26 @@
+-- @tests TS-COMP-047
+-- aspect: speed, memory
+-- case: two thousand maps of a thousand elements of a tensor and of a list whose values are kept: each result is a new block, and each of its elements is written once, by the map. The instructions an element costs are counted (run-instruction-counts.sh) here and at the other size, so a block filled before the map writes it is seen
+-- source: FR-COMP-047 points 12 and 16; docs/compiler/design 16 R15 and R16 (each place written once)
+-- expect-output:
+--   28000
+-- max-ms: 4000
+
+fn :: one more Int => Int
+      one more x =  x + 1
+
+fn :: rounds Tensor[I64] [Int] Int Int => Int
+      rounds _ _ 0 acc =  acc
+      rounds t xs k acc =
+        u = t map one more
+        ys = xs map one more
+        rounds t xs (k - 1) (acc + u_(k % 1000) + ys[k % 1000])
+
+fn :: filled Int [Int] => [Int]
+      filled 0 xs =  xs
+      filled n xs =  filled (n - 1) (xs :: [5])
+
+fn :: main => ()
+      main =
+        t = Tensor[I64 * 1000] with 7
+        echo (rounds t (filled 1000 []) 2000 0)

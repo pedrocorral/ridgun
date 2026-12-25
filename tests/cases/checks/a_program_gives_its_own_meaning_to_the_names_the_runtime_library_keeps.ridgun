@@ -1,0 +1,28 @@
+-- @tests TS-COMP-024
+-- aspect: result, neighbours, targets
+-- case: a program declares a type `Block`, a type `Region` and functions named as what the runtime library works with (`offer`, `finish`, `block made`, `place written`), each with a meaning and operands of its own; `||map` beside them goes on over those of the library
+-- source: FR-COMP-024 point 2; FINDINGS E822
+-- needs-threads
+-- expect-output:
+--   3 5 7 9
+--   [2, 3, 4, 5]
+
+type Block = Block Int
+type Region = Region Int
+
+fn :: offer Int => Block
+      offer n =  Block (n + 1)
+
+fn :: finish Block => Int
+      finish (Block n) =  n
+
+fn :: block made Int => Region
+      block made n =  Region n
+
+fn :: place written Region Int => Int
+      place written (Region n) k =  n + k
+
+fn :: main => ()
+      main =
+        echo (finish (offer 2)) (place written (block made 4) 1) (finish (offer 6)) (place written (block made 8) 1)
+        echo ([1, 2, 3, 4] ||map (x => x + 1))

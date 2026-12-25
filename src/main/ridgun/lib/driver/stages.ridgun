@@ -58,7 +58,7 @@ fn :: read n of (Out [Loaded]) => Out ReadN
         s = scopes of (value got) r
         sd = signatures of r (value s)
         fs = read program r (value s) (value sd) (functions asked r (value got))
-        Out (ReadN (value got) r (value sd) (value fs)) ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs))
+        faults ((diags got) :: (list reverse (rows_diags r)) :: (diags s) :: (diags sd) :: (diags fs)) (ReadN (value got) r (value sd) (value fs))
 
 -- Stage 5 after stages 3b to 4: the faults the verifier of N finds, then T.
 fn :: front of loaded (Out [Loaded]) => FrontLine

@@ -207,33 +207,43 @@ fn :: e8 => Int
         got = [InS (SExpr at (SWord "x")), InS (SExpr at (SWord "f")), InS (SExpr at (SName "Some")), InS (SExpr at (SMark (mark index "||map" (mark spellings) 0))), InS (SExpr at (SLit (LInt 2))), InS (SExpr at (SParen (SExpr at (SWord "x")))), InN (NExpr at 0 (NLit (LitInt 1))), InS (SExpr at (SMark 100000))] map (p => item text (classify p ls marks))
         same text (str join got ", ") "local x, word f, word Some, word ||map, value, value, value, value said: a mark of a row is not in the table of marks" "e8 a part is a word of a name, with whether it is a local, or a value; a group is a value and is not opened"
 
-fn :: lead text Out Lead => String
-      lead text out =  (lead word (value out)) + (said text (diags out))
+fn :: lead text Program Trie (Out Lead) => String
+      lead text pg t out =  (lead word pg t (value out)) + (said text (diags out))
 
-fn :: lead word Lead => String
-      lead word (ByName r) =  "name #{end_node (end r)} w{words r} next {next r}"
-      lead word ByFirst =  "first"
-      lead word NoLead =  "none"
+fn :: lead word Program Trie Lead => String
+      lead word pg t (ByName r) =  "name {named template pg t (end r)} w{words r} next {next r}"
+      lead word _ _ ByFirst =  "first"
+      lead word _ _ NoLead =  "none"
 
-fn :: node name TrieEnd => String
-      node name e =  "#{end_node e}"
+fn :: best of Program Trie [Reading] [Item] => String
+      best of pg t rs items =  (items) ->
+        | (first:later) => lead text pg t (best reading rs first later t at (e => named template pg t e))
+        | [] => "no first item"
 
-fn :: best of [Reading] [Item] => String
-      best of rs items =  (items, program trie (program of program text)) ->
-        | ((first:later), Some t) => lead text (best reading rs first later t at (e => node name e))
-        | otherwise => "no first item"
+-- The end of the template of these slots; the root, where no symbol ends, when there is none.
+fn :: ended by Trie [Slot] => TrieEnd
+      ended by t slots =  (path end (tpl_root (trie_templates t)) slots) ->
+        | Some n => TrieEnd n False
+        | Nothing => TrieEnd (tpl_root (trie_templates t)) False
 
 fn :: e9 => Int
       e9 =
-        long = Reading (TrieEnd 3 False) 2 [FillItem 1, FillItem 3] 4 0
-        short = Reading (TrieEnd 5 False) 1 [FillItem 1] 2 0
-        other = Reading (TrieEnd 7 True) 2 [FillItem 0, FillItem 2] 4 0
-        a = same text (best of [short, long] [Bare "add" False, Value, Bare "to" False, Value]) "name #3 w2 next 4" "e9 the reading with the most words is the head"
-        b = same text (best of [long, other] [Value, Bare "add" False, Value]) "none said: two names read these words with as many words: '#3' and '#7'; write the one meant with parentheses or with the word of its module" "e9 two readings with as many words that read otherwise are said, and none is the head"
-        c = same text (best of [long, long] [Bare "add" False]) "name #3 w2 next 4" "e9 one reading found twice is one"
-        d = same text (str join [best of [] [Value], best of [] [Bare "x" True, Value], best of [] [Bare "zork" False]] "; ") "first; first; none said: no name of the scope reads from 'zork' here" "e9 with no reading, a value or a local is the head, a bare word is said"
-        named = Reading (TrieEnd 3 False) 2 [FillName 1 3 (TrieEnd 9 False) 0, FillItem 4] 5 0
-        e = same text (best of [long, named] [Bare "add" False, Value, Bare "to" False, Value]) "name #3 w2 next 5" "e9 of two readings with as many words, the one whose holes hold the longer names written whole"
+        pg = program of program text
+        (program trie pg) ->
+          | Some t => best readings of pg t
+          | Nothing => check False "e9 the program has a section for main"
+
+fn :: best readings of Program Trie => Int
+      best readings of pg t =
+        long = Reading (ended by t [Word "add", Hole, Word "to", Hole]) 2 [FillItem 1, FillItem 3] 4 0
+        short = Reading (ended by t [Word "add", Hole]) 1 [FillItem 1] 2 0
+        other = Reading (ended by t [Word "main"]) 2 [FillItem 0, FillItem 2] 4 0
+        a = same text (best of pg t [short, long] [Bare "add" False, Value, Bare "to" False, Value]) "name add _ to _ w2 next 4" "e9 the reading with the most words is the head"
+        b = same text (best of pg t [long, other] [Value, Bare "add" False, Value]) "none said: two names read these words with as many words: 'add _ to _' and 'main'; write the one meant with parentheses or with the word of its module" "e9 two readings with as many words that read otherwise are said, and none is the head"
+        c = same text (best of pg t [long, long] [Bare "add" False]) "name add _ to _ w2 next 4" "e9 one reading found twice is one"
+        d = same text (str join [best of pg t [] [Value], best of pg t [] [Bare "x" True, Value], best of pg t [] [Bare "zork" False]] "; ") "first; first; none said: no name of the scope reads from 'zork' here" "e9 with no reading, a value or a local is the head, a bare word is said"
+        named = Reading (ended by t [Word "add", Hole, Word "to", Hole]) 2 [FillName 1 3 (ended by t [Word "main"]) 0, FillItem 4] 5 0
+        e = same text (best of pg t [long, named] [Bare "add" False, Value, Bare "to" False, Value]) "name add _ to _ w2 next 5" "e9 of two readings with as many words, the one whose holes hold the longer names written whole"
         a + b + c + d + e
 
 -- ── a program read to its trie ──────────────────────────────
@@ -282,7 +292,7 @@ fn :: e10 => Int
           | Some t =>
             items = [Bare "add" False, Value, Bare "to" False, Value]
             got = best reading (all readings t items) (Bare "add" False) (list drop items 1) t at (e => named template pg t e)
-            (same text (lead word (value got)) "name #{lead node (value got)} w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`") + (same text (lead template pg t (value got)) "add _ to _" "e10 the head is the template with the most words") + (other order of pg t)
+            (same text (lead word pg t (value got)) "name add _ to _ w2 next 4" "e10 the head from the trie of a program: `add _ to _` over `add _`, the template with the most words") + (other order of pg t)
           | Nothing => check False "e10 the program has a section for main"
 
 -- With no reading, the names whose words are all in the segment, a word not at its place, are said.
@@ -294,14 +304,6 @@ fn :: other order of Program Trie => Int
 fn :: moved of Program Trie [Item] => String
       moved of pg t (first:later) =  said text (diags (best reading (all readings t (first:later)) first later t at (e => named template pg t e)))
       moved of _ _ [] =  ""
-
-fn :: lead node Lead => Int
-      lead node (ByName r) =  end_node (end r)
-      lead node _ =  -1
-
-fn :: lead template Program Trie Lead => String
-      lead template pg t (ByName r) =  named template pg t (end r)
-      lead template _ _ _ =  "no head"
 
 fn :: callee names Program Out Callee => String
       callee names pg out =  (callee words pg (value out)) + (said text (diags out))

@@ -1,0 +1,30 @@
+-- @tests TS-COMP-020
+-- aspect: result, context, targets
+-- case: a value sent to an agent that holds a tensor of texts, a list of such tensors and a list with none: the agent writes its own copies, and what the sender keeps is as it was
+-- source: ADR-0041 point 3; FR-COMP-020 "Decisions"
+-- expect-output:
+--   mine changed
+--   a b [1, 2]
+
+type Post = Post Tensor[String * 2] [Tensor[String * 1]] [Int]
+
+fn :: taken Int Post => Int String
+      taken n (Post t us _) =
+        t_(0) = "mine"
+        (n, "{t_(0)} {written us}")
+
+fn :: written [Tensor[String * 1]] => String
+      written [] =  "none"
+      written (u:_) =
+        u_(0) = "changed"
+        u_(0)
+
+fn :: main => ()
+      main =
+        t = Tensor[String * 2] with "a"
+        u = Tensor[String * 1] with "b"
+        p = Post t [u] [1, 2]
+        ag = agent taken 0
+        r = ask p to ag
+        echo r
+        echo "{t_(0)} {u_(0)} {[1, 2]}"

@@ -29,6 +29,12 @@ declare void @rg_free(i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
+declare i64 @rg_t_data(i64)
+declare i64 @rg_t_dims(i64)
+declare i64 @rg_t_rank(i64)
+declare i64 @rg_t_len(i64)
+declare i64 @rg_t_lg(i64)
+declare i1 @rg_t_counted(i64)
 declare i1 @rg_is_heap(i64)
 declare i64 @rg_tag(i64)
 declare i64 @rg_w1(i64)
@@ -68,22 +74,37 @@ define internal i64 @rg_idem_mix(i64 %h, i64 %x) alwaysinline {
   ret i64 %d
 }
 
+; The number of the n bytes at p from h0: whole words of eight wherever p lies, then the bytes left, fewer than eight. A
+; word costs what a byte does, so a text, a name and the numbers of a tensor cost by the word, as a list of numbers does.
 define internal i64 @rg_idem_bytes(i64 %h0, i64 %p, i64 %n) {
 entry:
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %h = phi i64 [ %h0, %entry ], [ %h1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
+  %whole = and i64 %n, -8
+  br label %words
+words:
+  %i = phi i64 [ 0, %entry ], [ %i1, %word ]
+  %h = phi i64 [ %h0, %entry ], [ %h1, %word ]
+  %more = icmp slt i64 %i, %whole
+  br i1 %more, label %word, label %bytes
+word:
   %a = add i64 %p, %i
-  %b = call i64 @rg_ldb(i64 %a)
-  %h1 = call i64 @rg_idem_mix(i64 %h, i64 %b)
-  %i1 = add i64 %i, 1
-  br label %loop
+  %ap = inttoptr i64 %a to ptr
+  %w = load i64, ptr %ap, align 1
+  %h1 = call i64 @rg_idem_mix(i64 %h, i64 %w)
+  %i1 = add i64 %i, 8
+  br label %words
+bytes:
+  %j = phi i64 [ %whole, %words ], [ %j1, %byte ]
+  %g = phi i64 [ %h, %words ], [ %g1, %byte ]
+  %left = icmp slt i64 %j, %n
+  br i1 %left, label %byte, label %done
+byte:
+  %c = add i64 %p, %j
+  %b = call i64 @rg_ldb(i64 %c)
+  %g1 = call i64 @rg_idem_mix(i64 %g, i64 %b)
+  %j1 = add i64 %j, 1
+  br label %bytes
 done:
-  ret i64 %h
+  ret i64 %g
 }
 
 ; A real as a number read whole: 0.0 and -0.0 are equal, so they give the same number.
@@ -125,8 +146,42 @@ done:
   ret i64 %h
 }
 
-; Numbers, texts, lists, tuples and values of a type are read whole. A tensor
-; and anything else give one number for all: they are still compared by value.
+; The number of tensor t from h0: its sizes, then its elements, the bytes of numbers (what
+; `rg_t_equal` compares) or each value as `rg_idem_val` reads it.
+define internal i64 @rg_idem_tensor(i64 %h0, i64 %t) {
+entry:
+  %r = call i64 @rg_t_rank(i64 %t)
+  %s = call i64 @rg_t_dims(i64 %t)
+  %sb = shl i64 %r, 3
+  %hs = call i64 @rg_idem_bytes(i64 %h0, i64 %s, i64 %sb)
+  %d = call i64 @rg_t_data(i64 %t)
+  %n = call i64 @rg_t_len(i64 %t)
+  %held = call i1 @rg_t_counted(i64 %t)
+  br i1 %held, label %loop, label %words
+words:
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %nb = shl i64 %n, %lg
+  %hw = call i64 @rg_idem_bytes(i64 %hs, i64 %d, i64 %nb)
+  ret i64 %hw
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %h = phi i64 [ %hs, %entry ], [ %h1, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %off = shl i64 %i, 3
+  %ea = add i64 %d, %off
+  %e = call i64 @rg_ld(i64 %ea)
+  %he = call i64 @rg_idem_val(i64 %e)
+  %h1 = call i64 @rg_idem_mix(i64 %h, i64 %he)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret i64 %h
+}
+
+; Numbers, texts, lists, tuples, tensors and values of a type are read whole.
+; Anything else gives one number for all: it is still compared by value.
 define i64 @rg_idem_val(i64 %v) {
 entry:
   %heap = call i1 @rg_is_heap(i64 %v)
@@ -141,7 +196,11 @@ obj:
                                i64 1, label %str
                                i64 2, label %list
                                i64 3, label %tuple
-                               i64 4, label %adt ]
+                               i64 4, label %adt
+                               i64 5, label %tensor ]
+tensor:
+  %hx5 = call i64 @rg_idem_tensor(i64 %h0, i64 %v)
+  ret i64 %hx5
 num:
   %w0 = call i64 @rg_ld(i64 %v)
   %w1 = call i64 @rg_w1(i64 %v)

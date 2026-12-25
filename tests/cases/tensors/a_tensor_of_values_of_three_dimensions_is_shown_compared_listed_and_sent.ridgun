@@ -1,0 +1,38 @@
+-- @tests TS-COMP-020
+-- aspect: result, context, targets, neighbours
+-- case: tensors of three and four dimensions of texts, of truths and of pairs shown, compared, copied, taken as a list of their elements and sent to an agent, which writes its own copy
+-- source: FR-COMP-020 points 5, 10 and 13
+-- expect-output:
+--   [[[a, a], [a, a]], [[a, a], [a, b]]]
+--   Tensor(shape=[2, 1, 2], data=[1, 2, 3, 4])
+--   False True
+--   a c
+--   8
+--   (3, p) (1, q)
+--   b b
+
+fn :: signed Int Tensor[String * 2 * 2 * 2] => Int String
+      signed n t =
+        t_(1, 1, 1) = "{t_(1, 1, 1)}{n}"
+        (n + 1, t_(1, 1, 1))
+
+fn :: main => ()
+      main =
+        t = Tensor[String * 2 * 2 * 2] with "a"
+        t_(1, 1, 1) = "b"
+        echo t
+        echo (Tensor [[[1, 2]], [[3, 4]]])
+        u = Tensor[String * 2 * 2 * 2] with "a"
+        first = t == u
+        u_(1, 1, 1) = "b"
+        echo "{first} {t == u}"
+        copied = t_ijk
+        copied_(0, 0, 0) = "c"
+        echo "{t_(0, 0, 0)} {copied_(0, 0, 0)}"
+        echo (list len (tensor to list t))
+        pairs = Tensor[(Int, String) * 2 * 1 * 2 * 2] with (1, "q")
+        pairs_(1, 0, 1, 0) = (3, "p")
+        echo "{pairs_(1, 0, 1, 0)} {pairs_(1, 0, 1, 1)}"
+        ag = agent signed 0
+        r = ask t to ag
+        echo "{str slice r 0 1} {t_(1, 1, 1)}"

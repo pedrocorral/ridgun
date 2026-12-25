@@ -1,0 +1,64 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: loops that read lists by index give the items: a list whole, one without its first items, one read from its end, one of texts, one of reals, one of records, a list of lists, an empty one that no round reads; and a tensor read by the same form of loop
+-- source: docs/lang/spec.md, a read by index; FINDINGS E821
+-- expect-output:
+--   36 21 21 0
+--   cde edc
+--   6.0
+--   7 b
+--   [3, 4] 4
+--   60
+
+type Pair = pr_n: Int, pr_s: String
+
+fn :: summed [Int] Int Int Int => Int
+      summed xs i n acc =
+        | i >= n => acc
+        | otherwise => summed xs (i + 1) n (acc + (xs[i]))
+
+fn :: summed back [Int] Int Int => Int
+      summed back xs i acc =
+        | i < 0 => acc
+        | otherwise => summed back xs (i - 1) (acc + (xs[i]))
+
+fn :: joined up [String] Int Int String => String
+      joined up xs i n acc =
+        | i >= n => acc
+        | otherwise => joined up xs (i + 1) n (acc + (xs[i]))
+
+fn :: joined back [String] Int String => String
+      joined back xs i acc =
+        | i < 0 => acc
+        | otherwise => joined back xs (i - 1) (acc + (xs[i]))
+
+fn :: real sum [Real] Int Int Real => Real
+      real sum xs i n acc =
+        | i >= n => acc
+        | otherwise => real sum xs (i + 1) n (acc + (xs[i]))
+
+fn :: numbers of [Pair] Int Int Int => Int
+      numbers of ps i n acc =
+        | i >= n => acc
+        | otherwise => numbers of ps (i + 1) n (acc + (pr_n (ps[i])))
+
+fn :: cells Tensor[Int * n] Int Int Int => Int
+      cells t i n acc =
+        | i >= n => acc
+        | otherwise => cells t (i + 1) n (acc + (t_(i)))
+
+fn :: main => ()
+      main =
+        k = str to int "1"
+        eight = [k, 2, 3, 4, 5, 6, 7, 8]
+        late = list drop eight 5
+        echo (summed eight 0 8 0) (summed late 0 3 0) (summed back late 2 0) (summed (list drop eight 8) 0 0 0)
+        texts = list drop ["a", "b", "c", "d", "e"] (k + 1)
+        echo (joined up texts 0 3 "") (joined back texts 2 "")
+        echo (real sum (list drop [0.5, 1.0, 2.0, 3.0] k) 0 3 0.0)
+        pairs = list drop [Pair 9 "a", Pair 3 "b", Pair 4 "c"] k
+        echo (numbers of pairs 0 2 0) (pr_s (pairs[0]))
+        nested = list drop [[1, 2], [3, 4]] k
+        echo (nested[0]) (nested[0][k])
+        t = Tensor[Int * 6] with 10
+        echo (cells t 0 6 0)

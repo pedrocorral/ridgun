@@ -538,10 +538,10 @@ fn :: moved known (Maybe ScalarOp) RowKnown Int => RowKnown
 fn :: stop known Widening TurnKnown MRhs MType => TurnKnown Bool
       stop known w k r gt =  r ->
         | Prim (RowOp m _) _ => (k, row stops m gt)
-        | TensorRead _ t axes => axes known k (fact of k t) (axes_said axes)
-        | TensorWrite _ t axes _ => axes known k (fact of k t) (axes_said axes)
-        | OnLanes LanesRead (t:row:_) and place asked k row t 0 => (k, False)
-        | OnLanes LanesWritten (t:row:_) and place asked k row t 0 => (k, False)
+        | TensorRead _ t axes => axes known k (fact of k t) axes
+        | TensorWrite _ t axes _ => axes known k (fact of k t) axes
+        | OnLanes LanesRead (t:row:_) and place asked k row t (OfAxis 0) => (k, False)
+        | OnLanes LanesWritten (t:row:_) and place asked k row t (OfAxis 0) => (k, False)
         | OnLanes LanesRead (_:row:count:_) => size known k (fact of k row) (fact of k count)
         | OnLanes LanesWritten (_:row:count:_) => size known k (fact of k row) (fact of k count)
         | OnLanes LanesLooked (_:count:g:_) => table known k (fact of k count) g
@@ -565,27 +565,27 @@ fn :: word given MType => Bool
         | WordChar => True
         | otherwise => False
 
-fn :: axes known TurnKnown RowKnown [MAxis] => TurnKnown Bool
+fn :: axes known TurnKnown RowKnown MAxes => TurnKnown Bool
       axes known k t axes =  t ->
-        | KnownAtom a => (with places axes) fold (acc ix => axis known a acc ix) (k, False)
+        | KnownAtom a => (with places (axes_said axes)) fold (acc jx => axis known a acc (asked axis axes (place index jx)) (place item jx)) (k, False)
         | otherwise => (k, True)
 
-fn :: axis known MAtom (TurnKnown, Bool) (Int, MAxis) => TurnKnown Bool
-      axis known a ks ix =  (second of pair ix) ->
-        | AtIndex x _ and place asked (first of pair ks) x a (first of pair ix) => ks
-        | AtIndex x z => (size known (first of pair ks) (fact of (first of pair ks) x) (axis size known a (first of pair ix) z)) ->
+fn :: axis known MAtom (TurnKnown, Bool) AxisAsked MAxis => TurnKnown Bool
+      axis known a ks j at =  at ->
+        | AtIndex x _ and place asked (first of pair ks) x a j => ks
+        | AtIndex x z => (size known (first of pair ks) (fact of (first of pair ks) x) (axis size known a j z)) ->
           | (z, s) => (z, s or (second of pair ks))
         | KeptAxis _ Nothing _ => ks
         | KeptAxis _ (Some _) _ => (first of pair ks, True)
 
--- The size of axis j of tensor a: the one its type writes, else asked of the tensor.
-fn :: axis size known MAtom Int (Maybe Int) => RowKnown
+-- The size of axis j of a: the one its type writes, else asked of the list or the tensor.
+fn :: axis size known MAtom AxisAsked (Maybe Int) => RowKnown
       axis size known _ _ (Some z) =  KnownAtom (Num z)
       axis size known a j Nothing =  KnownShape (AxisSize j) a
 
 -- Whether the entry of a bounded round asked place x on axis j of tensor t inside it (16 R19): the
 -- turn then asks nothing of it. The place is a number that moves, or one beside it.
-fn :: place asked TurnKnown MAtom MAtom Int => Bool
+fn :: place asked TurnKnown MAtom MAtom AxisAsked => Bool
       place asked k x (Var g) j =  (fact of k x) ->
         | KnownCount q o _ => knows so (tk_known k) (PlaceInside q o g j)
         | otherwise => False
@@ -949,7 +949,7 @@ fn :: atom at row Widening MAtom Int => Maybe MAtom
       atom at row w x j =  (value of w x) ->
         | InEveryRow a _ => Some a
         | WordPerRow ws => list at ws j
-        | RowsSideBySide q _ _ => Some (Var (LanesOf q j))
+        | RowsSideBySide q _ _ => Some (Var (MadeAt LanesOf q j))
 
 -- A right side with its operands at row j; one that reads a value of fewer rows is a fault of this
 -- stage, said where the statement stands.
@@ -961,7 +961,7 @@ fn :: rhs at row Widening MRhs Int => MRhs
 -- The lanes of row j of a value of the rows side by side, picked out once.
 fn :: slice cut Widening MAtom Int => Widening
       slice cut w x j =  (value of w x) ->
-        | RowsSideBySide q el n and (found at place (wd_cut w) (LanesOf q j)) == Nothing => (line at w (LanesOf q j) (Lanes el n) (OnLanes (LanesPicked (int range (j * n) ((j + 1) * n) [])) [Var q])) with wd_cut = put at place (wd_cut w) (LanesOf q j) True
+        | RowsSideBySide q el n and (found at place (wd_cut w) (MadeAt LanesOf q j)) == Nothing => (line at w (MadeAt LanesOf q j) (Lanes el n) (OnLanes (LanesPicked (int range (j * n) ((j + 1) * n) [])) [Var q])) with wd_cut = put at place (wd_cut w) (MadeAt LanesOf q j) True
         | otherwise => w
 
 -- The statement for each row, row j at site s + j, its operands at that row; then the value of the

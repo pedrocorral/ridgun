@@ -1,0 +1,62 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/filevalues.ridgun
+-- The values of a build file as they go from `ridgunc values` to who asked (FR-TOOL-007): a value, and the line
+-- that says it. `stable` reads the line back (stable/answers) by the same types and the same table of escapes.
+-- @implements FR-TOOL-007
+-- ============================================================
+
+module :: filevalues
+
+import common.compose
+import common.names
+
+-- A value written in a file: a text, a whole number, a truth, or a list of these.
+type FileLiteral = LitText String | LitInt Int | LitBool Bool | LitList [FileLiteral]
+
+-- What a declaration of a file holds: a literal, or code, with the place it is written at.
+type ValueHeld = HeldLiteral FileLiteral | HeldCode String
+
+-- A declaration as a line says it: its name with its words apart, the bytes of the file its value takes, from
+-- the first to the one after the last, and what it holds.
+type ValueLine = vl_name: String, vl_from: Int, vl_to: Int, vl_held: ValueHeld
+
+-- ── Written ──
+
+fn :: value line text ValueLine => String
+      value line text l =  "{vl_from l}-{vl_to l} {vl_name l}" + (held value text (vl_held l))
+
+fn :: held value text ValueHeld => String
+      held value text (HeldLiteral x) =  " = " + (file literal text x)
+      held value text (HeldCode place) =  " is code at " + place
+
+-- A literal as the lexer reads it: the bytes of a text that a literal does not hold as they are, by their
+-- escapes.
+fn :: file literal text FileLiteral => String
+      file literal text (LitText s) =  "\"" + (escaped text s) + "\""
+      file literal text (LitInt n) =  int to str n
+      file literal text (LitBool True) =  "True"
+      file literal text (LitBool False) =  "False"
+      file literal text (LitList xs) =  "[" + (str join (xs map (x => file literal text x)) ", ") + "]"
+
+fn :: escaped text String => String
+      escaped text s =  written escapes fold (acc cw => chars replaced acc (first of pair cw) (second of pair cw)) s
+
+-- The bytes a literal writes by an escape, each with it; the backslash first, since the others write one.
+fn :: written escapes => [(Int, String)]
+      written escapes =  [(92, "\\\\"), (34, "\\\""), (10, "\\n"), (9, "\\t"), (13, "\\r"), (123, "{{{{"), (125, "}}}}")]
+
+-- ── Asked ──
+
+-- The texts of a value: the text itself, or the texts of a list.
+fn :: literal texts (Maybe FileLiteral) => [String]
+      literal texts l =  gathered (maybe list l) (x => values listed x) (x => texts here x)
+
+-- The values of a list; a value of one piece has none.
+fn :: values listed FileLiteral => [FileLiteral]
+      values listed (LitList xs) =  xs
+      values listed _ =  []
+
+-- The text a value is itself.
+fn :: texts here FileLiteral => [String]
+      texts here (LitText s) =  [s]
+      texts here _ =  []

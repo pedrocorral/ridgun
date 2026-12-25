@@ -13,13 +13,14 @@
 # tensors, values let go, function values, texts, real sums, guards, choices one after another, changes of a
 # mutable local, choices each in the one before, lists joined, calls each in the one before, texts of one
 # length as values and as heads of clauses, calls of a generic function, types that
-# hold one another, functions each written with a guard, functions of one code in a library, each a root, comments. The instructions the compiler runs are
+# hold one another, values each made of the one before, functions whose names share their words, the words of one name, axes of a tensor of texts, sums with as many
+# values alive, functions each written with a guard, functions of one code in a library, each a root, comments. The instructions the compiler runs are
 # counted (growth.sh, `instructions`) for the dump of each stage at n, 2n and 4n. What a stage costs
 # of its own is its count less that of the stage before it, so a stage that grows as the square is not
 # hidden by those before it; the three writers of stage 10 (LLVM, the encoder, WebAssembly) each come
 # after stage 9, none after another. The rule is that of growth.sh: the step from 2n to 4n is under 2.4 times
 # the step from n to 2n. A step under the floor is what any run does and is not judged: the line says
-# so. A shape with a stage over the rule is asked again from twice its size, twice at most, and the line says from
+# so. A shape no stage of which stands above it is asked from twice its size, six times at most, and fails when none is judged. A shape with a stage over the rule is asked again from twice its size, twice at most, and the line says from
 # which size it held. What a stage costs of its own is one run less another, and the one before writes a text of its
 # own too, so at a small size the first step is short by what the two texts differ in. A square does not pass by it:
 # for a cost of a n + b n^2 the second step over the first grows with n, so one that is over is over at every size
@@ -35,7 +36,7 @@
 # `ld` cost; the forms on the other targets (what copies is decided at stage 8, the same for all).
 # Run from the repository root:  sh tests/runtime/run-growth.sh [shape...]    RIDGUNC=/path/to/ridgunc
 set -u
-ulimit -v 8000000
+ulimit -v 6000000
 repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
@@ -124,8 +125,21 @@ types() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "type T%d = h%d:
 # No `main`: what a library offers are the roots, and each function has the code of all the others.
 twins() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: twin%d Int => [Int]\n      twin%d k =  [k, k + 1]\n\n", i, i }'; }
 
+# n functions whose names share their first ten words, and one function whose name has n words (FINDINGS E808): what reads a
+# name looks at each of its words once, whatever the others share with it.
+shared() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: take the long way round by the old stone t%d Int => Int\n      take the long way round by the old stone t%d k =  k + %d\n\n", i, i, i }'; printf "$ends"'(take the long way round by the old stone t1 7)\n'; }
+spelled() { awk -v n="$1" 'BEGIN { name = "say"; for (i = 1; i < n; i++) name = name " w" i; printf "fn :: %s Int => Int\n      %s k =  k + 1\n\nfn :: main => ()\n      main =  echo (%s 7)\n", name, name, name }'; }
+# A tensor of texts of n axes, made, written and read at one place (FINDINGS E811, E813): each axis is asked once.
+axes() { awk -v n="$1" 'BEGIN { z = "1"; p = "k"; for (i = 1; i < n; i++) { z = z " * 1"; p = p ", k" } printf "fn :: run Int => String\n      run k =\n        t = Tensor[String * %s] with \"a\"\n        t_(%s) = \"b\"\n        t_(%s)\n\n", z, p, p }'; printf "$ends"'(run (str to int "0"))\n'; }
+# n sums, each beside its entry, with n values alive from the first to the last (FINDINGS E807).
+sums() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 1; i <= n; i++) printf "        a%d = k + %d\n", i, i; printf "        a1"; for (i = 2; i <= n; i++) printf " * a%d", i; printf "\n\n" }'; printf "$ends"'(run (str to int "3"))\n'; }
+
+# n values, each made of the one before in its block (FINDINGS E816): a place made from a place costs one node, whatever
+# number of them stand before it.
+remade() { awk -v n="$1" 'BEGIN { printf "type Bag = bg_n: Int, bg_s: String\n\nfn :: run Bag Int => Int\n      run r0 k =\n"; for (i = 1; i <= n; i++) printf "        r%d = r%d with bg_n = (bg_n r%d) + k\n", i, i - 1, i - 1; printf "        bg_n r%d\n\n", n }'; printf "$ends"'(run (Bag 1 "a") (list len (cli args)))\n'; }
+
 # shape N of each at the size its runs start from.
-sizes="clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 comments:4000"
+sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 comments:4000"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 
@@ -142,9 +156,10 @@ if changed=$(names_kept); then echo "ok    the rule of growth keeps its names to
 else echo "FAIL  the rule of growth keeps its names to itself: ${changed:-a line did not pass}"; failed=1; fi
 
 # Every stage of a shape at n, 2n and 4n: `asked`, the stages under the rule; `quiet`, those under the floor; `over`,
-# those over it, with their counts; `lost`, a stage that gave no measure.
+# those over it, with their counts; `lost`, a stage that gave no measure; `again`, the counts of a stage that was over
+# at a smaller size (`doubted`), said whether it holds here or not.
 judged() {
-  over=""; asked=""; quiet=""; lost=""; b1=0; b2=0; b4=0
+  over=""; asked=""; quiet=""; lost=""; again=""; b1=0; b2=0; b4=0
   for k in 1 2 4; do $1 $(($2 * k)) > "$tmp/s$(($2 * k)).ridgun"; done
   refused=$(timeout 120 "$ridgunc" check "$tmp/s$2.ridgun" 2>&1) || { lost=2; over="; the program is refused: $(printf '%s' "$refused" | head -c 300)"; return; }
   for stage in $stages; do
@@ -152,9 +167,11 @@ judged() {
     case "$c1$c2$c4" in ''|*[!0-9]*) lost=$stage; over="$over; stage $stage gave no measure ($c1, $c2, $c4)"; break ;; esac
     case $stage in 10*) b1=$l1; b2=$l2; b4=$l4 ;; esac
     s1=$((c2 - b2 - c1 + b1)); s2=$((c4 - b4 - c2 + b2))
+    counts="$((c1 - b1)) of its own at $2, $((c2 - b2)) at $((2 * $2)), $((c4 - b4)) at $((4 * $2)), a second step $(awk -v a="$s1" -v b="$s2" 'BEGIN { if (a > 0) printf "%.2f", b / a; else printf "none" }') times the first"
+    case " $doubted " in *" $stage "*) again="$again; stage $stage: $counts" ;; esac
     if [ "$s1" -lt "$floor" ] && [ "$s2" -lt $((24 * floor / 10)) ]; then quiet="$quiet $stage"
     elif [ $((10 * s2)) -lt $((24 * s1)) ]; then asked="$asked $stage"
-    else over="$over; stage $stage: $((c1 - b1)) of its own at $2, $((c2 - b2)) at $((2 * $2)), $((c4 - b4)) at $((4 * $2))"; fi
+    else over="$over; stage $stage: $counts"; doubted="$doubted $stage"; fi
     b1=$c1; b2=$c2; b4=$c4
     if [ "$stage" = 9 ]; then l1=$c1; l2=$c2; l4=$c4; fi
   done
@@ -164,14 +181,18 @@ judged() {
 for pair in $sizes; do
   shape=${pair%:*}; n=${pair#*:}
   [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
-  said=""; judge=0
-  for size in $n $((2 * n)) $((4 * n)); do
-    judged "$shape" "$size"; judge=$((judge + 1))
+  said=""; judge=0; doubted=""; raised=0; size=$n
+  while :; do
+    judged "$shape" "$size"
+    if [ -z "$over$asked" ] && [ "$raised" -lt 6 ]; then raised=$((raised + 1)); size=$((2 * size)); continue; fi
+    judge=$((judge + 1))
     said="$said, from $size:"
-    if [ -z "$over" ]; then said="$said every stage as the program (judged:$asked; under the floor:$quiet)"; break; fi
+    if [ -z "$over" ]; then said="$said every stage as the program (judged:$asked; under the floor:$quiet)$again"; break; fi
     said="$said${over#;}"
-    [ -z "$lost" ] || break
+    [ -z "$lost" ] && [ "$judge" -lt 3 ] || break
+    size=$((2 * size))
   done
+  [ -n "$over$asked" ] || { over=none; said=", from $size: no stage stands above the floor, so nothing is judged"; }
   # A shape that held at a larger size than its own is no plain line: it says so with the counts of each size, and
   # the gate names it in its report.
   if [ -z "$over" ] && [ "$judge" -gt 1 ]; then echo "ok    growth: $shape, asked $judge times$said"
@@ -203,6 +224,13 @@ for pair in givers:256 wrapped:64 handers:64 circles:64 handed:256 cycles:256 le
   done
   rm -f "$tmp"/s*.ridgun
 done
+
+# `ridgunc operations` of n functions that each call the next one (FINDINGS E810): each is named once, each call read once.
+operations() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: op%d Int => Int\n      op%d k =  op%d (k + %d)\n\n", i, i, i + 1, i; printf "fn :: op%d Int => Int\n      op%d k =  k\n\n", n, n }' > "$tmp/o$1.ridgun"; exec $under "$ridgunc" operations --called "$tmp/o$1.ridgun"; }
+if [ $# -eq 0 ] || case " $* " in *" operations "*) true ;; *) false ;; esac; then
+  if grows "instructions operations" 500 "$floor"; then echo "ok    growth: the operations of n functions that call one another: $grown"
+  else echo "FAIL  growth: the operations of n functions that call one another: $grown"; failed=1; fi
+fi
 
 forms="field_after count_after count_before both_ways of_a_pair by_a_function in_two_records by_a_fold"
 ran() { exec $under "$tmp/lists" "$form" "$1"; }
@@ -313,5 +341,42 @@ for form in $wanted; do
   if grows "instructions ran" 20000 500000; then echo "ok    growth: a list made longer, $form: $grown"
   else echo "FAIL  growth: a list made longer, $form: $grown"; failed=1; fi
 done
+# A tensor of n by n texts whose n rows are read, each written at one place and let go (FINDINGS E813): a row is a tensor of its
+# own, so the peak is that of the tensor and one row, and the whole costs what its elements do.
+cat > "$tmp/rows.ridgun" <<'END'
+fn :: rows read Tensor[String * r * c] Int Int => Int
+      rows read _ 0 acc =  acc
+      rows read t k acc =
+        row = t[k - 1]
+        row_(0) = "written"
+        rows read t (k - 1) (acc + (str len row_(0)) + (str len t_(k - 1, 0)))
+
+-- The first k rows of a tensor of n by n texts, read.
+fn :: table read Int Int => Int
+      table read n k =
+        t = Tensor[String * n * n] with "a"
+        rows read t k 0
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:("made":(n:_))) => echo (table read (str to int n) 1)
+        | (_:(_:(n:_))) => echo (table read (str to int n) (str to int n))
+        | otherwise => echo 0
+END
+made() { exec $under "$tmp/rows" made "$1"; }
+read_all() { exec $under "$tmp/rows" read "$1"; }
+if [ $# -eq 0 ] || case " $* " in *" rows "*) true ;; *) false ;; esac; then
+  said=$("$ridgunc" build "$tmp/rows.ridgun" -o "$tmp/rows" --quiet 2>&1) || said="refused: $said"
+  [ -x "$tmp/rows" ] && said=$(timeout 10 "$tmp/rows" read 10 2>&1)
+  if [ "$said" = 80 ]; then
+    one=$(peak_kb made 1000); all=$(peak_kb read_all 1000)
+    if [ "${one:-0}" -gt 0 ] && [ "${all:-0}" -gt 0 ] && [ "$all" -lt $((one + 1024)) ]; then echo "ok    growth: a tensor of 1000 by 1000 texts peaks at $one KB with one row read, at $all with all"
+    else echo "FAIL  growth: a tensor of 1000 by 1000 texts peaks at ${one:-none} KB with one row read, at ${all:-none} with all, 1024 KB more or over"; failed=1; fi
+    few=$(instructions read_all 500); many=$(instructions read_all 1000)
+    if [ "${few:-0}" -gt 0 ] && [ "${many:-0}" -gt 0 ] && [ $((10 * many)) -lt $((48 * few)) ]; then echo "ok    growth: 4 times the elements read by rows: $few instructions, then $many"
+    else echo "FAIL  growth: 4 times the elements read by rows: ${few:-none} instructions, then ${many:-none}, not under 4.8 times"; failed=1; fi
+  else echo "FAIL  growth: ten rows read and written print '$(printf '%s' "$said" | head -c 300)', not 80"; failed=1; fi
+fi
+
 [ "$failed" -eq 0 ] && echo "ok    every stage grows as the program in each of its shapes, and each list in place"
 exit $failed

@@ -122,7 +122,6 @@ fn :: check kind VEnv Seen Span NKind => Seen
       check kind env st at (NPar binds r) =  leave st (check node env (check bind values env (bind par pats env st binds) binds) r)
       check kind env st at (NTuple es) =  check nodes env st es
       check kind env st at (NList es) =  check nodes env st es
-      check kind env st at (NRecord s fields) =  check fields env at (use sym env at st s) fields
       check kind env st at (NUpdate r fields) =  check fields env at (check node env st r) fields
       check kind env st at (NFieldOf r fr) =  use field env at (check node env st r) fr
       check kind env st at (NFieldSet r fr v) =  check node env (use field env at (check node env st r) fr) v

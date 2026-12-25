@@ -1,0 +1,47 @@
+-- @tests TS-COMP-020
+-- aspect: result, context, targets, neighbours
+-- case: tensors of three, four and five dimensions, of numbers and of texts: made with a value, read, written, their rows taken and written, their sizes bound by a pattern
+-- source: FR-COMP-020 points 1 to 3, FR-COMP-010 point 1
+-- expect-output:
+--   6 7
+--   7 70 7
+--   z y y
+--   [5, 6] 8
+--   21
+--   y9 y
+--   2 3 4
+--   120
+--   9 9 7
+
+fn :: sizes of Tensor[Int * a * b * c] => String
+      sizes of (Tensor[Int * a * b * c] _) =  "{a} {b} {c}"
+
+fn :: count of Tensor[Int * a * b * c * d * e] => Int
+      count of (Tensor[Int * a * b * c * d * e] _) =  a * b * c * d * e
+
+fn :: marked Tensor[String * 2 * 2 * 2 * 2] => ()
+      marked t =
+        t_(1, 1, 0, 1) = "y9"
+
+fn :: main => ()
+      main =
+        cube = Tensor [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
+        echo "{cube_(1, 0, 1)} {cube_(1, 1, 0)}"
+        deep = Tensor[Int * 2 * 3 * 2 * 2] with 7
+        deep_(1, 2, 0, 1) = 70
+        echo "{deep_(1, 2, 0, 0)} {deep_(1, 2, 0, 1)} {deep_(0, 2, 0, 1)}"
+        words = Tensor[String * 2 * 2 * 2 * 2] with "y"
+        words_(0, 1, 1, 0) = "z"
+        echo "{words_(0, 1, 1, 0)} {words_(0, 1, 1, 1)} {words_(1, 1, 1, 0)}"
+        side = cube[1]
+        row = side[0]
+        echo "[{row_(0)}, {row_(1)}] {side_(1, 1)}"
+        plate = deep[1]
+        plate_(2, 1, 1) = 14
+        echo (plate_(2, 1, 1) + deep_(0, 0, 0, 0))
+        marked words
+        echo "{words_(1, 1, 0, 1)} {words_(1, 1, 0, 0)}"
+        echo (sizes of (Tensor[Int * 2 * 3 * 4]))
+        echo (count of (Tensor[Int * 1 * 2 * 3 * 4 * 5]))
+        cube[0] = Tensor [[9, 9], [9, 9]]
+        echo "{cube_(0, 0, 0)} {cube_(0, 1, 1)} {cube_(1, 1, 0)}"

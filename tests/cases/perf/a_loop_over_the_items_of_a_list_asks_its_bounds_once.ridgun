@@ -1,0 +1,25 @@
+-- @tests TS-COMP-011
+-- aspect: speed, result
+-- case: a loop that adds the items of a list by index runs the copy whose entry asked once that every place it reads is inside the list: a turn asks nothing of the bounds, whether the list starts at the start of its block or inside it
+-- source: docs/compiler/design/16-optimizations.md R19; FINDINGS E821
+-- expect-output:
+--   3000000 1499999
+-- max-ms: 3000
+
+fn :: made Int [Int] => [Int]
+      made 0 acc =  acc
+      made n acc =  made (n - 1) (acc :: [1])
+
+fn :: summed [Int] Int Int Int => Int
+      summed xs i n acc =
+        | i >= n => acc
+        | otherwise => summed xs (i + 1) n (acc + (xs[i]))
+
+fn :: rounds [Int] Int Int => Int
+      rounds _ 0 acc =  acc
+      rounds xs k acc =  rounds xs (k - 1) (summed xs 0 (list len xs) acc)
+
+fn :: main => ()
+      main =
+        xs = made 1000 []
+        echo (rounds xs 3000 0) ((rounds (list drop xs 1) 1501 0) + 500)

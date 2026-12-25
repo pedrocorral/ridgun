@@ -199,7 +199,7 @@ fn :: body parted PartedView MBody => MBody
           | Some (AsTagged tj) => Join l (tagged params tj ps) (body parted (v with pv_given = put at place (pv_given v) (tgj_place tj) (GivenSlots tj)) code) (body parted (v with pv_tagged = key map grouped (pv_tagged v) (label key l) (l, tj)) rest)
           | Nothing => Join l ps (body parted v code) (body parted v rest)
         | Switch a cases fallback => (slots given v a) ->
-          | Some tj => Switch (Var (TakenBy (tgj_place tj) 0)) (cases map (c => MCase (test tagged tj (mcase_test c)) (body parted v (mcase_body c)))) (other kid (x => body parted v x) fallback)
+          | Some tj => Switch (Var (MadeAt TakenBy (tgj_place tj) 0)) (cases map (c => MCase (test tagged tj (mcase_test c)) (body parted v (mcase_body c)))) (other kid (x => body parted v x) fallback)
           | Nothing => m map kids b (x => body parted v x)
         | Jump l xs => jump sent v l xs
         | Ret _ => b
@@ -297,9 +297,9 @@ fn :: built at Places MAtom => Bool
 -- of one. It is read only where the number of the constructor was tested, so no read of it is moved
 -- before that test: neither to the start of its join nor to a jump.
 fn :: may be absent MPlace => Bool
-      may be absent (SlotOf _ _) =  True
+      may be absent (MadeAt SlotOf _ _) =  True
       may be absent (WayPlace _ q) =  may be absent q
-      may be absent (TakenBy q _) =  may be absent q
+      may be absent (MadeAt TakenBy q _) =  may be absent q
       may be absent (Inlined _ q) =  may be absent q
       may be absent _ =  False
 
@@ -593,13 +593,13 @@ fn :: part slot TaggedJoin Int MType => Maybe Int
 -- The parameters of the join: those it had but p; the number of the constructor, when one is tested;
 -- one for each slot. Each is a place of p's own (`TakenBy p 0`, `slot named`).
 fn :: tagged params TaggedJoin [(MPlace, MType)] => [(MPlace, MType)]
-      tagged params tj ps =  (ps filter (pt => (place of held pt) != (tgj_place tj))) :: (tag given tj (TakenBy (tgj_place tj) 0, WordInt)) :: ((with places (placed items (tgj_slots tj))) map (ks => (slot named tj (1 + (place index ks)), second of pair (place item ks))))
+      tagged params tj ps =  (ps filter (pt => (place of held pt) != (tgj_place tj))) :: (tag given tj (MadeAt TakenBy (tgj_place tj) 0, WordInt)) :: ((with places (placed items (tgj_slots tj))) map (ks => (slot named tj (1 + (place index ks)), second of pair (place item ks))))
 
 -- Slot k of the join: every value has it when no constructor is tested, else only some may.
 fn :: slot named TaggedJoin Int => MPlace
       slot named tj k =
-        | (placed count (tgj_ctors tj)) == 0 => TakenBy (tgj_place tj) k
-        | otherwise => SlotOf (tgj_place tj) k
+        | (placed count (tgj_ctors tj)) == 0 => MadeAt TakenBy (tgj_place tj) k
+        | otherwise => MadeAt SlotOf (tgj_place tj) k
 
 -- What stands for the constructor, among the parameters or the atoms: nothing where none is tested.
 fn :: tag given TaggedJoin A => [A]
@@ -678,7 +678,7 @@ fn :: read before MAtom MBody (MPlace, PartGiven) => MBody
 -- The reads have places of their own (`TakenAt`): a parameter taken apart in its turn has a number at
 -- its `TakenBy p 0`, and a place has one type.
 fn :: read at jump TaggedJoin Int => MPlace
-      read at jump tj i =  TakenAt (tgj_place tj) i
+      read at jump tj i =  MadeAt TakenAt (tgj_place tj) i
 
 -- The parts the code reads of a value of the constructor given, one for each slot: those its values
 -- alone reach, then those of the places more than one constructor reaches.

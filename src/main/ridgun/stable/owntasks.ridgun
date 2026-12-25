@@ -1,0 +1,118 @@
+-- ============================================================
+-- src/main/ridgun/stable/owntasks.ridgun
+-- The tasks a project adds to `stable`: a value named `task <words>` of its build file or of a plugin, whose text is
+-- a command of the shell; and the plugins, each a program of its own.
+-- @implements FR-TOOL-003
+-- ============================================================
+
+module :: owntasks
+
+import strlib
+import io
+import common.compose
+import common.filevalues
+import common.map
+import asking
+import console
+import folders
+import project
+
+-- A task: its words, its command, and the file it is of.
+type OwnTask = ot_words: [String], ot_command: String, ot_from: String
+
+-- ── Found ──
+
+fn :: own tasks (Maybe Project) => [OwnTask]
+      own tasks at =  (tasks among (values declared at) (build file)) :: (flat ((plugin files at) map (p => tasks of plugin p)))
+
+fn :: tasks of plugin String => [OwnTask]
+      tasks of plugin path =  tasks among (values in file path) path
+
+fn :: tasks among [ValueLine] String => [OwnTask]
+      tasks among vals path =  (vals filter (v => str starts with (vl_name v) "task ")) map (v => task made vals path (vl_name v))
+
+fn :: task made [ValueLine] String String => OwnTask
+      task made vals path name =  OwnTask (words of (str slice name 5 (str len name))) (text of vals name "") path
+
+-- The plugins the build file names, then those in the folders of plugins, each once.
+fn :: plugin files (Maybe Project) => [String]
+      plugin files at =
+        named = (texts of (values declared at) "plugins") map (p => maybe list (plugin path p))
+        texts once ((flat named) :: (modules below "plugins") :: (modules below ".stable/plugins"))
+
+-- The file a plugin is in: the one named, or the one of that name where plugins are kept.
+fn :: plugin path String => Maybe String
+      plugin path name =
+        kept = ["plugins/{name}", ".stable/plugins/{name}", ".stable/deps/{name}/plugin"] map (p => source path of p)
+        (([name] :: kept) filter (p => is file p)) ->
+          | (p:_) => Some p
+          | [] => Nothing
+
+-- The task the words typed ask for, with the words after its name: the one of the longest name, the first of two as
+-- long. The name is typed in words, or in one word joined by `_`.
+fn :: task asked [OwnTask] [String] => Maybe (OwnTask, [String])
+      task asked tasks typed =  (flat (tasks map (t => maybe list (words after name t typed)))) ->
+        | [] => Nothing
+        | (first:rest) => Some (rest fold (best x => longer task best x) first)
+
+fn :: words after name OwnTask [String] => Maybe (OwnTask, [String])
+      words after name t typed =
+        size = list len (ot_words t)
+        | (list take typed size) == (ot_words t) => Some (t, list drop typed size)
+        | (list take typed 1) == [str join (ot_words t) "_"] => Some (t, list drop typed 1)
+        | otherwise => Nothing
+
+fn :: longer task (OwnTask, [String]) (OwnTask, [String]) => OwnTask [String]
+      longer task (a, xs) (b, ys) =
+        | (list len (ot_words b)) > (list len (ot_words a)) => (b, ys)
+        | otherwise => (a, xs)
+
+-- ── Run ──
+
+-- A task is a command of the shell, the one thing `stable` gives to it, with the words typed after its name.
+fn :: run own task OwnTask [String] => Int
+      run own task t more =
+        command = str join ([ot_command t] :: more) " "
+        log tagged Cyan ("task:" + (str join (ot_words t) " ")) command
+        shell exec command
+
+-- A plugin is built where the project builds, run, and taken away.
+fn :: run plugin (Maybe Project) String [String] => Int
+      run plugin at path more =
+        out = "{builds in at}/.stable_plugin_{base name path}_bin{host ending}"
+        ensure folder (builds in at)
+        | builds well (is strict at) [] path out =>
+          status = sys exec out more []
+          discard file out
+          status
+        | otherwise => 1
+
+fn :: builds in (Maybe Project) => String
+      builds in (Some p) =  pj_output p
+      builds in Nothing =  output folder
+
+fn :: is strict (Maybe Project) => Bool
+      is strict (Some p) =  pj_strict p
+      is strict Nothing =  False
+
+-- ── Shown ──
+
+fn :: show own tasks (Maybe Project) => Int
+      show own tasks at =
+        log section "Custom Project & Plugin Tasks"
+        show each task (own tasks at)
+        0
+
+fn :: show each task [OwnTask] => ()
+      show each task [] =  echo "  (none declared — add `fn :: task <name> => String` in build.ridgun or plugins/*.ridgun)"
+      show each task tasks =  tasks map (t => echo ("  " + (str join (ot_words t) " ") + "  ->  {ot_command t}  [{ot_from t}]")) -> ()
+
+fn :: show plugins (Maybe Project) => Int
+      show plugins at =
+        log section "Loaded `stable` Plugins"
+        show each plugin (plugin files at)
+        0
+
+fn :: show each plugin [String] => ()
+      show each plugin [] =  echo "  (no plugins loaded — add `fn :: plugins => [String]` in build.ridgun or create plugins/<name>.ridgun)"
+      show each plugin paths =  paths map (p => log item Cyan "plugin" "{p} ({list len (tasks of plugin p)} custom task(s))") -> ()

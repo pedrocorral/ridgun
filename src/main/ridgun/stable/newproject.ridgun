@@ -1,0 +1,103 @@
+-- ============================================================
+-- src/main/ridgun/stable/newproject.ridgun
+-- A new project: the files it starts with, as data.
+-- @implements FR-TOOL-002
+-- ============================================================
+
+module :: newproject
+
+import strlib
+import io
+import clilib
+import common.compose
+import console
+import folders
+import project
+
+-- A file of a new project: its path, and its lines. `@` stands for the name of the project in both.
+type FirstFile = ff_path: String, ff_lines: [String]
+
+-- ── What a project starts with ──
+
+fn :: first files Builds => [FirstFile]
+      first files Programs =  [FirstFile "build.ridgun" (build lines "Ridgun Project Build Definition" [] "src/main/ridgun/@/main.ridgun"), FirstFile "src/main/ridgun/@/main.ridgun" program lines, FirstFile "src/test/ridgun/test.ridgun" assertion lines, FirstFile "src/test/ridgun/test main.ridgun" program test lines]
+      first files OneLibrary =  [FirstFile "build.ridgun" (build lines "Ridgun Library Project Definition" (value lines "project kind" "lib") "src/main/ridgun/lib/@.ridgun"), FirstFile "src/main/ridgun/lib/@.ridgun" library lines, FirstFile "src/test/ridgun/test.ridgun" assertion lines, FirstFile "src/test/ridgun/test main.ridgun" library test lines]
+
+-- The folders a project starts with, those of its files aside.
+fn :: first folders => [String]
+      first folders =  ["src/main/ridgun/lib", "target"]
+
+-- Files every repository of a project has, unless the folder has its own. GitHub does not know Ridgun and labels a
+-- repository with whatever other language it finds: no label is better than a wrong one.
+fn :: repository files => [FirstFile]
+      repository files =  [FirstFile ".gitignore" ["/target/", "/.stable/"], FirstFile ".gitattributes" ["# GitHub does not know Ridgun yet. Better no language label than a wrong one.", "* linguist-detectable=false"]]
+
+-- A value of a build file, as three lines.
+fn :: value lines String String => [String]
+      value lines name text =  ["fn :: {name} => String", "      {name} =  \"{text}\"", ""]
+
+fn :: build lines String [String] String => [String]
+      build lines title kind entry =
+        head = ["-- build.ridgun — {title}", ""] :: (value lines "project name" "@") :: kind :: (value lines "project version" "0.1.0") :: (value lines "main entry" entry)
+        places = (value lines "source dir" "src/main/ridgun") :: (value lines "test dir" "src/test/ridgun") :: (value lines "target dir" "target")
+        head :: places :: ["fn :: dependencies => [String]", "      dependencies =  []"]
+
+fn :: program lines => [String]
+      program lines =  ["-- src/main/ridgun/@/main.ridgun", ""] :: (greeting lines "Hello from ") :: ["", "fn :: main => ()", "      main =  echo (greet \"@\")"]
+
+fn :: library lines => [String]
+      library lines =  ["-- src/main/ridgun/lib/@.ridgun", ""] :: (greeting lines "Hello from library ")
+
+fn :: greeting lines String => [String]
+      greeting lines words =  ["fn :: greet String => String", "      greet who    =  \"{words}\" + who + \"!\""]
+
+fn :: program test lines => [String]
+      program test lines =  ["-- src/test/ridgun/test main.ridgun", "import test", "", "fn :: main => ()", "      main =", "        assert true True", "        echo \"=== All @ tests passed ===\""]
+
+fn :: library test lines => [String]
+      library test lines =  ["-- src/test/ridgun/test main.ridgun", "import test", "import @", "", "fn :: main => ()", "      main =", "        assert equals (greet \"@\") \"Hello from library @!\"", "        echo \"=== All @ library tests passed ===\""]
+
+fn :: assertion lines => [String]
+      assertion lines =
+        head = ["-- src/test/ridgun/test.ridgun — Standard Test Assertions (`import test`)", ""]
+        failing = ["fn :: fail test String => ()", "      fail test msg    =", "        echo \"[FAIL] \" msg", "        sys exit 1", ""]
+        equal = ["fn :: assert equals A      A        => ()", "      assert equals actual expected =", "        | actual == expected => echo \"  [ok]  \" actual \"==\" expected", "        | otherwise => fail test \"assert equals failed\"", ""]
+        truth = ["fn :: assert true Bool => ()", "      assert true cond =", "        | cond => echo \"  [ok]   True\"", "        | otherwise => fail test \"assert true failed\""]
+        head :: failing :: equal :: truth
+
+-- ── Written ──
+
+fn :: write first String String FirstFile => ()
+      write first root name f =  write new file "{root}/{replace (ff_path f) "@" name}" ((str join ((ff_lines f) map (l => replace l "@" name)) "\n") + "\n")
+
+fn :: start project Builds String String => Int
+      start project builds name root =
+        (first folders) map (d => ensure folder "{root}/{d}") -> ()
+        (first files builds) map (f => write first root name f) -> ()
+        ((repository files) filter (f => not (is file (root + "/" + (ff_path f))))) map (f => write first root name f) -> ()
+        well done "Scaffolded Ridgun {said builds builds} '{name}' in {root}/"
+
+fn :: said builds Builds => String
+      said builds Programs =  "project"
+      said builds OneLibrary =  "library project"
+
+-- What the words of `new` and `init` ask to build.
+fn :: builds asked [String] => Builds
+      builds asked typed =
+        | has flag typed "--lib" "-l" => OneLibrary
+        | otherwise => Programs
+
+-- `stable new [--lib] <name>`: a project in a folder of its name.
+fn :: new project [String] => Int
+      new project typed =  (positionals typed) ->
+        | [] => refused "Usage: stable new [--lib] <project_name>"
+        | (name:_) and (is file (build file in name)) => refused "Project '{name}' already exists at {build file in name}"
+        | (name:_) => start project (builds asked typed) name name
+
+-- `stable init [--lib]`: a project in the folder `stable` runs in, named as the folder.
+fn :: started in place [String] => Int
+      started in place typed =
+        | is file (build file) =>
+          log info "{build file} already exists in current directory."
+          0
+        | otherwise => start project (builds asked typed) (base name (sys getcwd)) "."

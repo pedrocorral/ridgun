@@ -1,5 +1,7 @@
 #!/bin/sh
 # @tests TS-COMP-034
+# @tests TS-TOOL-001
+# @tests TS-TOOL-007
 # aspect: errors, result, targets, neighbours, speed, context
 # The command line of ridgunc: what it does with a word it does not know, and where its flags
 # may stand.
@@ -16,6 +18,8 @@
 #   - a program that did not change is not built again: the second build is a copy of the
 #     first (1.0.76), a change in an imported module, `--timings` and RIDGUN_NO_CACHE are real
 #     builds, and a build that fails is never kept.
+#   - `modules`, `operations` and `format`, what `stable` asks (FR-TOOL-008): their lines, `-o`, a file that does
+#     not read and a folder that is not there.
 # Run from the repository root:  sh tests/runtime/run-cli.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -368,6 +372,71 @@ for row in $(sed 's/Builtin "/\n&/g' "$repo/src/main/ridgun/lib/common/builtins.
   grep -rhE "^define [^@]*@$sym\(" "$repo/src/main/runtime" --include=*.ll 2> /dev/null | grep -qv ' weak ' || missing="$missing $sym"
 done
 if [ -z "$missing" ] && [ "$n" -gt 0 ]; then ok "the $n rows of the registry run by an entry are defined by the runtime"; else bad "rows of the registry the runtime does not define:$missing ($n rows)"; fi
+# errors: an entry the table says keeps the registers of who calls it (` keeps` in the dump of the entries) is defined
+# `preserve_mostcc` by the runtime, and no other entry is: two rules for one call have no meaning in LLVM.
+printf 'fn :: main => ()\n      main =  echo 1\n' > keeps.ridgun
+"$ridgunc" dump --stage entries keeps.ridgun 2> /dev/null | awk '$NF == "keeps" { print $2 }' | sort -u > said.txt
+grep -rhoE "^define preserve_mostcc [^@]*@rg_[A-Za-z0-9_]+" "$repo/src/main/runtime" --include=*.ll | sed 's/.*@//' | sort -u > defined.txt
+other=$(comm -3 said.txt defined.txt | tr -d '\t' | tr '\n' ' ')
+if [ -s said.txt ] && [ -z "$other" ]; then ok "the $(wc -l < said.txt) entries that keep the registers are defined so, and no other"; else bad "the table and the runtime do not agree on which entries keep the registers: $other"; fi
+# result, neighbours: `ridgunc modules` gives the sources of a folder at any depth, in the order of their paths; a
+# folder whose name starts with a point holds none; a link to a file or to a folder is followed, and one to a folder
+# the walk is inside of is not, or it would not end (FR-TOOL-008 AC-1)
+mkdir -p proj/a/b/c proj/.stable proj/empty away
+for f in proj/z.ridgun proj/a/m.rg proj/a/b/c/deep.ridgun proj/.stable/kept.ridgun away/far.ridgun; do printf 'fn :: one => Int\n      one =  1\n' > $f; done
+echo text > proj/a/notes.txt; echo no > proj/a/ridgun
+ln -s ../../../away proj/a/b/far; ln -s ../.. proj/a/b/up; ln -s z.ridgun proj/linked.ridgun; ln -s nowhere proj/a/gone.ridgun
+timeout 60 "$ridgunc" modules proj > got.txt 2>&1; rc=$?
+printf 'a/b/c/deep.ridgun\na/b/far/far.ridgun\na/m.rg\nlinked.ridgun\nz.ridgun\n' > want.txt
+if [ "$rc" -eq 0 ] && cmp -s got.txt want.txt; then ok "modules gives the sources of a folder at any depth, each once"; else bad "modules: status $rc, $(diff want.txt got.txt | head -c 400)"; fi
+(cd proj/a && timeout 60 "$ridgunc" modules .. ) > got2.txt 2>&1
+if cmp -s got2.txt want.txt; then ok "modules of a folder asked from inside it are the same"; else bad "modules from inside: $(diff want.txt got2.txt | head -c 400)"; fi
+timeout 60 "$ridgunc" modules -o list.txt proj > out.txt 2>&1; rc=$?
+timeout 60 "$ridgunc" modules proj -o list2.txt >> out.txt 2>&1; rc2=$?
+if [ "$rc$rc2" = 00 ] && cmp -s list.txt want.txt && cmp -s list2.txt want.txt && [ ! -s out.txt ]; then ok "modules writes its lines to the file after -o only, wherever it stands"; else bad "modules -o: status $rc and $rc2, $(head -c 200 out.txt)"; fi
+# errors: a folder that is not there, a file in its place, and none given
+for w in nofolder main.ridgun ""; do
+  timeout 60 "$ridgunc" modules $w > out.txt 2>&1; rc=$?
+  if [ "$rc" -eq 1 ] && grep -q '^\[ridgunc modules\] Error: no folder' out.txt; then ok "modules '$w' is refused"; else bad "modules '$w': status $rc, $(head -c 200 out.txt)"; fi
+done
+
+# result: `ridgunc format` writes a file in the layout of the printer and says what it did to each, in the order they
+# were given; a file that does not read is left as it was, the others are written, and the status is 1 (AC-3, AC-5)
+printf 'fn :: one => Int\n      one   =   1\n' > f1.ridgun
+printf 'fn :: one Int\n  | (\n' > f2.ridgun; cp f2.ridgun f2.want
+timeout 60 "$ridgunc" format f1.ridgun > out.txt 2>&1; rc=$?
+timeout 60 "$ridgunc" format f1.ridgun >> out.txt 2>&1; rc2=$?
+if [ "$rc$rc2" = 00 ] && [ "$(cat out.txt)" = "$(printf 'formatted f1.ridgun\nunchanged f1.ridgun')" ] && grep -q '^      one =  1$' f1.ridgun; then ok "format writes a file once, and says so"; else bad "format: status $rc and $rc2, $(head -c 300 out.txt)"; fi
+printf 'fn :: one => Int\n      one   =   1\n' > f1.ridgun
+timeout 60 "$ridgunc" format f2.ridgun f1.ridgun nofile.ridgun -o done.txt > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 1 ] && cmp -s f2.ridgun f2.want && [ "$(cat done.txt)" = "$(printf 'unread f2.ridgun\nformatted f1.ridgun\nunread nofile.ridgun')" ] && grep -q 'f2.ridgun:' out.txt && grep -q "no file 'nofile.ridgun'" out.txt; then ok "format leaves a file that does not read, writes the others and ends with status 1"; else bad "format of a file that does not read: status $rc, $(head -c 300 out.txt), $(cat done.txt)"; fi
+timeout 60 "$ridgunc" format > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 1 ] && grep -q '^\[ridgunc format\] Error: no file given' out.txt; then ok "format of nothing is refused"; else bad "format of nothing: status $rc, $(head -c 200 out.txt)"; fi
+
+# result: `ridgunc operations` names an operation whose signature is on two lines, none that only a comment writes, and one called by the
+# word of its module,
+# each with its place, whatever half is asked (AC-2)
+cat > ops.ridgun <<'EOF'
+module :: ops
+-- arch :: gone Tensor[U32 * 4] => Tensor[U32 * 4]
+arch :: laid twice Tensor[U32 *
+                          4] => Tensor[U32 * 4]
+        laid twice a        =  a_i + a_i
+        laid twice a on x64 =  a_i shl 1
+
+fn :: plain Int => Int
+      plain n =  n + 1
+EOF
+printf 'import ops\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (ops.laid twice t) (ops.plain 1)\n' > uses.ridgun
+timeout 60 "$ridgunc" operations ops.ridgun uses.ridgun > both.txt 2>&1; rc=$?
+timeout 60 "$ridgunc" operations --declared ops.ridgun uses.ridgun > decl.txt 2>&1
+timeout 60 "$ridgunc" operations --called ops.ridgun uses.ridgun > call.txt 2>&1
+if [ "$rc" -eq 0 ] && [ "$(cut -f1,2 both.txt)" = "$(printf 'declared\tlaid twice\ncalled\tlaid twice')" ] && cut -f3 both.txt | grep -q 'ops.ridgun:3:'; then ok "operations gives those the files declare and those they call, with their places"; else bad "operations: status $rc, $(head -c 400 both.txt)"; fi
+if [ "$(cat decl.txt call.txt)" = "$(cat both.txt)" ] && [ "$(wc -l < decl.txt)" -eq 1 ]; then ok "each half of operations is the lines of the whole"; else bad "the halves of operations: $(head -c 200 decl.txt) and $(head -c 200 call.txt)"; fi
+for w in --declared --called ""; do
+  timeout 60 "$ridgunc" operations $w f2.ridgun -o ops.txt > out.txt 2>&1; rc=$?
+  if [ "$rc" -eq 1 ] && [ ! -e ops.txt ] && grep -q 'f2.ridgun:' out.txt; then ok "operations $w of a file that does not read says its errors and writes no file"; else bad "operations $w of a file that does not read: status $rc, $(head -c 200 out.txt)"; fi
+done
 cd ..
 
 cd /

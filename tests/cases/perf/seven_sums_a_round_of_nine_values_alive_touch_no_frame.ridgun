@@ -1,0 +1,19 @@
+-- @tests TS-COMP-011
+-- aspect: speed, result
+-- case: a sum whose result does not fit a word calls the runtime, which keeps the registers of who calls it: nine values alive across seven sums of a round stay in registers
+-- source: docs/compiler/design/07-codegen.md, a side path costs the straight path nothing; FINDINGS E807
+-- expect-output:
+--   4500064500000
+--   4611686018427387949
+-- max-ms: 2000
+
+fn :: summed Int Int Int Int Int Int Int Int => Int
+      summed n acc a b c d e f =
+        | n <= 0 => acc
+        | otherwise => summed (n - 1) (acc + n + a + b + c + d + e + f) a b c d e f
+
+fn :: main => ()
+      main =
+        k = str to int "1"
+        echo (summed 3000000 0 k (k + 1) (k + 2) (k + 3) (k + 4) (k + 5))
+        echo (summed 2 (4611686018427387904 * k) k (k + 1) (k + 2) (k + 3) (k + 4) (k + 5))

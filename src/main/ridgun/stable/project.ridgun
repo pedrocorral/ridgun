@@ -1,0 +1,103 @@
+-- ============================================================
+-- src/main/ridgun/stable/project.ridgun
+-- The project of a folder, as its `build.ridgun` declares it: its values, each of its kind or a stop with the
+-- reason and the place (FR-TOOL-007 point 2).
+-- @implements FR-COMP-006
+-- @implements FR-TOOL-007
+-- ============================================================
+
+module :: project
+
+import strlib
+import io
+import common.compose
+import common.filevalues
+import asking
+import console
+import folders
+
+-- What a project builds: programs, or a library.
+type Builds = Programs | OneLibrary
+
+-- A project, with every value its build file declares: its tasks and its plugins are among them.
+type Project = pj_name: String, pj_version: String, pj_builds: Builds, pj_entry: String, pj_sources: String, pj_tests: String, pj_output: String, pj_strict: Bool, pj_values: [ValueLine]
+
+-- The project of the folder `stable` runs in, or nothing when it has no build definition.
+fn :: found project => Maybe Project
+      found project =
+        | is file (build file) => Some (declared project (values in file (build file)))
+        | otherwise => Nothing
+
+fn :: declared project [ValueLine] => Project
+      declared project vals =
+        name = text of vals "project name" (base name (sys getcwd))
+        entry = text of vals "main entry" (source path of "src/main/ridgun/{name}/main")
+        Project name (text of vals "project version" "0.1.0") (built kind (text of vals "project kind" "bin")) entry (text of vals "source dir" "src/main/ridgun") (text of vals "test dir" "src/test/ridgun") (text of vals "target dir" output folder) (truth of vals "strict mode" False) vals
+
+-- The values of the build file of a project; none without one.
+fn :: values declared (Maybe Project) => [ValueLine]
+      values declared (Some p) =  pj_values p
+      values declared Nothing =  []
+
+-- Where a build goes when no project says it.
+fn :: output folder => String
+      output folder =  "target"
+
+fn :: built kind String => Builds
+      built kind "lib" =  OneLibrary
+      built kind _ =  Programs
+
+fn :: kind word Builds => String
+      kind word OneLibrary =  "lib"
+      kind word Programs =  "bin"
+
+-- ── The values of a build file, each of its kind ──
+
+-- The value of a name, the first when it is written twice.
+fn :: value named [ValueLine] String => Maybe ValueLine
+      value named vals name =  (vals filter (v => (vl_name v) == name)) ->
+        | (v:_) => Some v
+        | [] => Nothing
+
+-- The literal of a name, or nothing when the file does not write it; code in its place stops `stable`.
+fn :: literal of [ValueLine] String => Maybe FileLiteral
+      literal of vals name =  (value named vals name) ->
+        | Some v => literal held v
+        | Nothing => Nothing
+
+fn :: literal held ValueLine => Maybe FileLiteral
+      literal held v =  (vl_held v) ->
+        | HeldLiteral x => Some x
+        | HeldCode place =>
+          log error "{place}: the value of '{vl_name v}' is not a literal: a build file holds texts, whole numbers, True, False and lists of these (FR-TOOL-007)."
+          sys exit 1
+          Nothing
+
+fn :: text of [ValueLine] String String => String
+      text of vals name other =  (literal of vals name) ->
+        | Some (LitText s) => s
+        | Some _ => stopped name "a text" other
+        | Nothing => other
+
+-- A list of texts; a text is the list of its words (`plugins = "web openapi"`).
+fn :: texts of [ValueLine] String => [String]
+      texts of vals name =  (literal of vals name) ->
+        | Some (LitText s) => words of s
+        | Some (LitList xs) => literal texts (Some (LitList xs))
+        | Some _ => stopped name "a list of texts" []
+        | Nothing => []
+
+fn :: truth of [ValueLine] String Bool => Bool
+      truth of vals name other =  (literal of vals name) ->
+        | Some (LitBool b) => b
+        | Some (LitText "true") => True
+        | Some (LitText "false") => False
+        | Some _ => stopped name "True or False" other
+        | Nothing => other
+
+-- A value of another kind than the one needed stops `stable`.
+fn :: stopped String String A => A
+      stopped name kind other =
+        log error "The value of '{name}' in the build file is not {kind}."
+        sys exit 1
+        other

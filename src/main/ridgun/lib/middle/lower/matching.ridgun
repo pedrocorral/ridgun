@@ -194,7 +194,7 @@ fn :: head test Catalog Type matrix.Head => Maybe MTest
       head test _ _ (HeadLit l) =  Some (literal test l)
       head test _ _ HeadCons =  Some (OnEmpty False)
       head test _ _ HeadEmpty =  Some (OnEmpty True)
-      head test cat t (HeadRank r) =  Some (OnRank r (element levels cat t))
+      head test _ _ (HeadRank r) =  Some (OnRank r)
       head test _ _ (HeadTuple _) =  Nothing
 
 -- Whether M tests for a head at all.
@@ -206,23 +206,6 @@ fn :: head tested matrix.Head => Bool
       head tested HeadEmpty =  True
       head tested (HeadRank _) =  True
       head tested (HeadAmong _) =  True
-
--- The levels of lists of the element type of a tensor type: `Tensor[[Int]]` has one.
-fn :: element levels Catalog Type => Int
-      element levels cat t =  t ->
-        | TTensor _ el _ => list levels cat el
-        | TCon _ _ => 0
-        | TFun _ _ => 0
-        | TTuple _ => 0
-        | TVar _ => 0
-        | TLeftOut => 0
-        | TMeta _ => 0
-        | TError => 0
-
-fn :: list levels Catalog Type => Int
-      list levels cat t =  t ->
-        | TCon l (x:[]) and (Some l) == (cat_list cat) => 1 + (list levels cat x)
-        | otherwise => 0
 
 fn :: literal test Literal => MTest
       literal test (LitInt k) =  OnInt k

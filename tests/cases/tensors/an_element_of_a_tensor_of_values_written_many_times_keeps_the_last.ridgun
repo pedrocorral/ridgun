@@ -1,0 +1,52 @@
+-- @tests TS-COMP-020
+-- aspect: memory, speed
+-- case: a million writes of a text and a million reads of one in a tensor of 1 000 texts leave no block behind and keep the memory of the tensor, and cost no more than twice the same made with a tensor of numbers and the text apart
+-- source: FR-COMP-020 point 3, "Decisions"; FR-COMP-047
+-- max-rss-mb: 16
+-- expect-output:
+--   1000000 1000000
+--   writes and reads: ok
+--   leaked: 0
+
+fn :: texts Tensor[String * 1000] Int Int => Int
+      texts t k acc =
+        | k == 0 => acc
+        | otherwise =>
+          t_(k % 1000) = "v{k}"
+          texts t (k - 1) (acc + (length kept t_((k * 7) % 1000)))
+
+fn :: numbers Tensor[Int * 1000] Int Int => Int
+      numbers t k acc =
+        | k == 0 => acc
+        | otherwise =>
+          t_(k % 1000) = str len "v{k}"
+          numbers t (k - 1) (acc + (length kept (int to str (t_((k * 7) % 1000)))))
+
+fn :: length kept String => Int
+      length kept s =
+        | (str len s) >= 1 => 1
+        | otherwise => 1
+
+fn :: made => ()
+      made =
+        t = Tensor[String * 1000] with "a"
+        u = Tensor[Int * 1000] with 1
+        t0 = sys time ns
+        a = texts t 1000000 0
+        t1 = sys time ns
+        b = numbers u 1000000 0
+        t2 = sys time ns
+        echo a b
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict got base =
+        echo "measure: writes and reads: {got} ns, yardstick {base} ns, bound {2 * base} ns"
+        | got <= 2 * base => echo "writes and reads: ok"
+        | otherwise => echo "writes and reads: {got} ns against {base} ns"
+
+fn :: main => ()
+      main =
+        base = cmm live blocks
+        made
+        echo "leaked: {(cmm live blocks) - base}"

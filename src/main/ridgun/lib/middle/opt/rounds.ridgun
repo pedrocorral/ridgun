@@ -330,7 +330,7 @@ fn :: tensor read CarriedGroup MRhs => Bool
 
 fn :: param laned (KeyMap Int CarriedGroup) (Int, (MPlace, MType)) => MPlace MType
       param laned kept (j, (q, t)) =  (key map find kept j) ->
-        | Some c => (LanesIn q, Lanes (cr_elem c) (cr_lanes c))
+        | Some c => (MadeOf LanesIn q, Lanes (cr_elem c) (cr_lanes c))
         | Nothing => (q, t)
 
 -- The groups a round carries by the number of the parameter each is.
@@ -345,7 +345,7 @@ fn :: whole reads laned MPlace MBody => MBody
 
 fn :: lanes named MPlace MPlace MAtom => MAtom
       lanes named h q a =
-        | a == Var h => Var (LanesIn q)
+        | a == Var h => Var (MadeOf LanesIn q)
         | otherwise => a
 
 -- On each path, the tensor of the group made of its lanes before the first statement that reads it,
@@ -355,7 +355,7 @@ fn :: tensor where read CarriedGroup MBody => MBody
 
 fn :: tensor put CarriedGroup (KeyMap Int [Label]) MBody => MBody
       tensor put c joins b =
-        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads joins b => Let (cr_place c) (TensorOf (cr_elem c)) (TensorMade (cr_elem c) MadeLanes [Var (LanesIn (cr_place c))]) b
+        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads joins b => Let (cr_place c) (TensorOf (cr_elem c)) (TensorMade (cr_elem c) MadeLanes [Var (MadeOf LanesIn (cr_place c))]) b
         | otherwise => m map kids b (x => tensor put c joins x)
 
 fn :: code reads (KeyMap Int [Label]) MBody => Bool
@@ -429,14 +429,14 @@ fn :: group let HandEnv (Int, MAtom) => [HandLet]
 
 fn :: lanes read before CarriedGroup MAtom (Maybe MAtom) => [HandLet]
       lanes read before c a held =  held ->
-        | Nothing => [HandLet (Handed Returned (cr_index c)) (Lanes (cr_elem c) (cr_lanes c)) (OnLanes LanesRead [a, Num 0, Num 1])]
+        | Nothing => [HandLet (MadeAt Handed Returned (cr_index c)) (Lanes (cr_elem c) (cr_lanes c)) (OnLanes LanesRead [a, Num 0, Num 1])]
         | Some _ => []
 
 fn :: group atom HandEnv (Int, MAtom) => MAtom
       group atom he (j, a) =  (key map find (he_kept he) j) ->
         | Some c => (lanes at hand he c a) ->
           | Some y => y
-          | Nothing => Var (Handed Returned j)
+          | Nothing => Var (MadeAt Handed Returned j)
         | Nothing => a
 
 -- The lanes a tensor handed was made of, of the group carried, when nothing else changes or shares

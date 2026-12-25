@@ -117,7 +117,7 @@ fn :: fork asked Known Solve Constraint Meta Fork [Type] [Type] => Solve
         | TMeta m => fork asked kn s c p f ts ([TMeta m] :: open)
         | TTensor _ _ _ and asks nothing f => fork asked kn s c p f ts open
         | TTensor _ _ (RankMeta m) => held too (wait on s m c) c
-        | TTensor k el sh => fork tensor s c p f k el sh
+        | TTensor k el sh => fork tensor kn s c p f k el sh
         | TError => errors through s (fork result f)
         | TLeftOut => fork nothing kn s c p f ts open
         | TCon _ _ => fork asked kn s c p f ts open
@@ -150,9 +150,9 @@ fn :: fork result Fork => Type
 
 -- Of a tensor: a map along its axes; the value of a left side with letters with its axes in the
 -- order of the letters of the result; a name, its meaning as a tensor.
-fn :: fork tensor Solve Constraint Meta Fork Sym Type Shape => Solve
-      fork tensor s c p f ts el sh =  f ->
-        | ForkMap mf => map tensor s c p mf ts el sh
+fn :: fork tensor Known Solve Constraint Meta Fork Sym Type Shape => Solve
+      fork tensor kn s c p f ts el sh =  f ->
+        | ForkMap mf => map tensor kn s c p mf ts el sh
         | ForkLetters lr => letters tensor (meant s p True) p lr ts el sh
         | ForkName _ _ mx _ => meaning taken (meant s p True) mx
 
@@ -209,16 +209,19 @@ fn :: read dim Dim Dim => Dim
 -- every axis; a subscript that leaves no axis to go along does not build: the step is then the
 -- whole tensor, which a function takes with no map (`f m_(3,)`). A fold is the same going along:
 -- its function takes the value so far, of the type of the first, and the step, and gives the next.
-fn :: map tensor Solve Constraint Meta MapForm Sym Type Shape => Solve
-      map tensor s c p mf ts el sh =
+-- A step that is an element is given as a read of it gives it (`read as`): one of `Tensor[U8]` is an `Int`
+-- (FR-COMP-031 point 4), so the function says nothing of the width, and a map waits for elements still unknown.
+fn :: map tensor Known Solve Constraint Meta MapForm Sym Type Shape => Solve
+      map tensor kn s c p mf ts el sh =
         ds = axes mapped (mf_marks mf) sh
         flags = zipped (gone along (mf_marks mf) (list len ds)) ds
         outer = (flags filter (fd => gone flag fd)) map (fd => gone dim fd)
         inner = (flags filter (fd => not (gone flag fd))) map (fd => gone dim fd)
         given = (inner) ->
-          | [] => el
+          | [] => read as kn s el
           | otherwise => TTensor ts el (Ranked inner)
         | outer == [] and (mf_marks mf) != Nothing => errors through (said at s (mf_over mf) "a map goes along a dimension of its collection, and this subscript leaves none: every place is a value or `arg`; a function takes a row whole with no map: `f m_(3,)` (FR-COMP-010 point 3)") (mf_res mf)
+        | inner == [] and is meta s el => waits on s c [el] (_ => "the elements of this tensor are not known") p
         | otherwise => map gives (equate s p (map function mf given) (mf_takes mf) (AsArgument (mf_fn mf))) c p mf ts (outer shape (mf_marks mf) sh outer) given
 
 -- The axes of a collection of shape sh: its own; of a rank not known, one of a size known at run for
@@ -1143,21 +1146,6 @@ fn :: own unknown Meta Int => Type
       own unknown (Within n k i) j =  TMeta (Within n k (i + j + 1))
       own unknown (OfLocal _) _ =  TLeftOut
       own unknown (OfAlone _) _ =  TLeftOut
-
--- A type of a declaration of a type with its variables the arguments given: variable j is argument j;
--- one past them, written in the declaration with no argument, is what `past` gives.
-fn :: with args [Type] (Int => Type) Type => Type
-      with args args past t =  t ->
-        | TVar j => (list at args j) ->
-          | Some a => a
-          | Nothing => past j
-        | TCon c ts => TCon c (ts map (x => with args args past x))
-        | TFun ps r => TFun (ps map (x => with args args past x)) (with args args past r)
-        | TTuple ts => TTuple (ts map (x => with args args past x))
-        | TTensor c e sh => TTensor c (with args args past e) sh
-        | TMeta m => TMeta m
-        | TLeftOut => TLeftOut
-        | TError => TError
 
 -- ── A value where a type is wanted (ADR-0039, FR-COMP-014) ──
 -- A value whose type holds a tensor or an agent, or that is given where one is wanted, is noted

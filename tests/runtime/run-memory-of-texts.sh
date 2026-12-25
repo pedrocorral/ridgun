@@ -20,7 +20,7 @@
 # bounds of step A (they are not texts).
 # Run from the repository root:  sh tests/runtime/run-memory-of-texts.sh   RIDGUNC=/path
 set -u
-ulimit -v 8000000
+ulimit -v 6000000
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 repo=$PWD

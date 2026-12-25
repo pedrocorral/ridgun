@@ -83,8 +83,9 @@ type Offered = offered_at: Span, offered_words: [String]
 -- read with its module and its own imports. The file, the module, whether a `module ::` line opened
 -- it, its imports and its exports, the last written first, and the number of the first section of
 -- its file, its head: the imports of the head, written before the first `module ::` line, hold in
--- the whole file (ADR-0036 point 5). Section 0 is that of the built-ins.
-type Section = section_file: File, section_module: Sym, section_lined: Bool, section_brought: [Brought], section_offered: [Offered], section_head: Int
+-- the whole file (ADR-0036 point 5). And which names it sees: those of every program, or also those of the runtime
+-- library, which only the file the compiler holds sees. Section 0 is that of the built-ins.
+type Section = section_file: File, section_module: Sym, section_lined: Bool, section_brought: [Brought], section_offered: [Offered], section_head: Int, section_sees: RowSeen
 
 -- The signature the clauses after it join: none at the start of a file; one; or one that could not be
 -- read, whose clauses are skipped (its fault is said once, by the parser).
@@ -97,8 +98,9 @@ type Last = LastNone | LastSig Sym | LastBroken
 -- of each file held by one that records no project for it, by the number of the file; the lines each function is
 -- written by, its signatures with their clauses and the clauses at the level of the file, the last written first,
 -- by the number of its row. Why the lines are not in the row: they are the trees of the source, and the last to
--- read them is stage 7 at the latest, where the rows are read until the back end is done (`line kept`).
-type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_types: KeyMap String Sym, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String, rows_sections: KeyMap Int Section, rows_section: Int, rows_head: Int, rows_unnamed: KeyMap Int String, rows_lines: SourceLines
+-- read them is stage 7 at the latest, where the rows are read until the back end is done (`line kept`). And the modules
+-- the runtime library keeps for itself, the last met first.
+type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_types: KeyMap String Sym, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String, rows_sections: KeyMap Int Section, rows_section: Int, rows_head: Int, rows_unnamed: KeyMap Int String, rows_lines: SourceLines, rows_library: [Sym]
 
 -- The lines of the functions, by the number of the row; or that the stages that read them are done with them.
 type SourceLines = LinesOf (KeyMap Int [SItem]) | LinesRead
@@ -139,17 +141,35 @@ fn :: item Rows SItem => Rows
 -- ── The table ─────────────────────────────────────────────────
 
 fn :: empty rows => Rows
-      empty rows =  Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty) (key map put MapEmpty 0 (Section (File 0) (Sym 0) False [] [] 0)) 0 0 MapEmpty (LinesOf MapEmpty)
+      empty rows =  Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty) (key map put MapEmpty 0 (Section (File 0) (Sym 0) False [] [] 0 SeenByLibrary)) 0 0 MapEmpty (LinesOf MapEmpty) []
 
 -- ── Sections ──────────────────────────────────────────────────
 
 -- A new section of a file, in the module in hand, and the walk goes on in it; the first section of
 -- a file is its head.
-fn :: open section Rows File Bool => Rows
-      open section r f lined =
+fn :: open section Rows File RowSeen Bool => Rows
+      open section r f sees lined =
         n = (rows_section r) + 1
-        | lined => r with rows_sections = key map put (rows_sections r) n (Section f (rows_module r) True [] [] (rows_head r)), rows_section = n
-        | otherwise => r with rows_sections = key map put (rows_sections r) n (Section f (rows_module r) False [] [] n), rows_section = n, rows_head = n
+        | lined => r with rows_sections = key map put (rows_sections r) n (Section f (rows_module r) True [] [] (rows_head r) sees), rows_section = n
+        | otherwise => r with rows_sections = key map put (rows_sections r) n (Section f (rows_module r) False [] [] n sees), rows_section = n, rows_head = n
+
+-- The names a section sees, by its number: a section with no row sees those of every program.
+fn :: section sees Rows Int => RowSeen
+      section sees r n =  (key map find (rows_sections r) n) ->
+        | Some sec => section_sees sec
+        | Nothing => SeenByAll
+
+-- Whether a symbol is declared by the runtime library.
+fn :: of library Rows Sym => Bool
+      of library r s =  (decl at r s) ->
+        | Some d => (section sees r (decl_section d)) == SeenByLibrary
+        | Nothing => False
+
+-- The names a file sees, by where it was read: the library is the file the compiler holds.
+fn :: holder sees Holder => RowSeen
+      holder sees InCompiler =  SeenByLibrary
+      holder sees OnDisk =  SeenByAll
+      holder sees (InBundle _ _) =  SeenByAll
 
 -- The rows with the section in hand changed.
 fn :: section with Rows (Section => Section) => Rows
@@ -227,7 +247,8 @@ fn :: rows said Rows Diag => Rows
       rows said r d =  r with rows_diags = [d] :: (rows_diags r)
 
 -- The key of a declaration that a second one of its kind, module and template would meet: `f` for a
--- function, `t` for a type, `m` for a module (by its name, the module has none yet).
+-- function, `t` for a type, `m` for a module (by its name, the module has none yet), `l` for one of the runtime library (`ModLibrary`, made only for a line of the
+-- file the compiler holds, so no line of a program has that key).
 fn :: declared key String Sym [Slot] => String
       declared key what (Sym m) words =  what + "{m} " + (slots as text words)
 
@@ -243,12 +264,22 @@ fn :: type of word Rows String => Maybe Sym
 fn :: keep key Rows String => Rows
       keep key r key =  r with rows_keys = text map put (rows_keys r) key (rows_next r)
 
--- The function of the prelude a library call names: the words of its name, then a hole for each
+-- The function of the runtime library a library call names: the words of its name, then a hole for each
 -- operand and one for the place of the call when it is told it, as its signature declares it.
 fn :: library fn Rows LibraryCall => Maybe Sym
-      library fn r c =  (decl keyed r (module key (ModNamed prelude module))) ->
-        | Some m => decl keyed r (declared key "f" m (((lc_fn c) map (w => Word w)) :: ((int range 0 (library params c) []) map (_ => Hole))))
-        | Nothing => Nothing
+      library fn r c =
+        slots = ((lc_fn c) map (w => Word w)) :: ((int range 0 (library params c) []) map (_ => Hole))
+        (library modules r) fold (got m => library found r slots got m) Nothing
+
+fn :: library found Rows [Slot] (Maybe Sym) Sym => Maybe Sym
+      library found _ _ (Some s) _ =  Some s
+      library found r slots Nothing m =  decl keyed r (declared key "f" m slots)
+
+-- The modules of the runtime library: those it keeps for itself, then the prelude, which every program sees.
+fn :: library modules Rows => [Sym]
+      library modules r =  (decl keyed r (module key (ModNamed prelude module))) ->
+        | Some p => (rows_library r) :: [p]
+        | Nothing => rows_library r
 
 -- ── Modules ───────────────────────────────────────────────────
 
@@ -260,7 +291,7 @@ fn :: start file Rows Loaded => Rows
       start file r l =
         f = loaded_tree l
         words = lined start (sfile_items f)
-        open section ((start module r f (file module of r (file number (loaded_file l)) (loaded_path l) words) words) with rows_last = LastNone) (loaded_file l) False
+        open section ((start module r f (file module of r (file number (loaded_file l)) (loaded_path l) words) words) with rows_last = LastNone) (loaded_file l) (holder sees (loaded_holder l)) False
 
 fn :: file module of Rows Int String [String] => RModLine
       file module of _ 0 _ _ =  ModNamed prelude module
@@ -290,9 +321,14 @@ fn :: free stem Rows String Int => RModLine
         | Nothing => ModStem n k
 
 fn :: enter module Rows Span [String] => Rows
-      enter module r sp words =  (module line of (str join words "/")) ->
-        | ModNotWords => rows said r (error at ErrSyntax sp "" "a module line names its module by words: `module :: name` (ADR-0028 rule 1)")
-        | line => open section ((module at r sp line words) with rows_last = LastNone) (span_file sp) True
+      enter module r sp words =  (module line of (str join words "/"), section sees r (rows_section r)) ->
+        | (ModNotWords, _) => rows said r (error at ErrSyntax sp "" "a module line names its module by words: `module :: name` (ADR-0028 rule 1)")
+        | (ModNamed n, SeenByLibrary) => open section (library module (module at r sp (ModLibrary n) words)) (span_file sp) SeenByLibrary True
+        | (line, sees) => open section ((module at r sp line words) with rows_last = LastNone) (span_file sp) sees True
+
+-- The rows with the module in hand among those the library keeps for itself.
+fn :: library module Rows => Rows
+      library module r =  r with rows_last = LastNone, rows_library = [rows_module r] :: ((rows_library r) filter (m => m != rows_module r))
 
 fn :: start module Rows SFile RModLine [String] => Rows
       start module r f line words =  module at r (Span (sfile_file f) 0 0) line words
@@ -309,6 +345,7 @@ fn :: module at Rows Span RModLine [String] => Rows
 fn :: module key RModLine => String
       module key ModRoot =  "m"
       module key (ModNamed n) =  "m " + n
+      module key (ModLibrary n) =  "l " + n
       module key (ModStem n 1) =  "m " + n
       module key (ModStem n k) =  "m {n}__{k}"
       module key ModNotWords =  "m"
@@ -319,6 +356,7 @@ fn :: module words RModLine [String] => [Slot]
       module words ModRoot _ =  [Word "main"]
       module words (ModNamed n) [] =  [Word n]
       module words (ModNamed _) ws =  slots of words ws []
+      module words (ModLibrary _) ws =  slots of words ws []
       module words (ModStem n _) _ =  [Word n]
       module words ModNotWords _ =  []
 
@@ -574,34 +612,38 @@ fn :: writes mut [String] => Bool
 
 -- ── The built-ins ─────────────────────────────────────────────
 
--- Row 0 is the module of the built-ins (no words: no file names it); then the primitive types, the
--- declared and the undeclared built-in types with their constructors, the type of lists, the
+-- Row 0 is the module of the built-ins every program sees, row 1 that of those only the runtime library sees (`RowSeen`,
+-- common/builtins); neither has words, so no file names it. Then the primitive types, the declared and the undeclared built-in types with their constructors, the type of lists, the
 -- constructors of `Bool`, the built-in functions, the operators and the instructions of the
 -- processors, each a row of the registry (common/builtins).
 fn :: builtin rows => Rows
       builtin rows =
         e = empty rows
-        r0 = add decl e (Decl IsModule [] (Sym 0) OwnerNone BodySource (no attrs) nowhere WrittenModule (rows_section e))
-        r1 = (prim type names) fold (q n => builtin type row q n []) r0
-        r2 = (builtin typedefs) fold (q d => builtin typedef q d) r1
-        r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q n []) r2) list type word []
+        r0 = [SeenByAll, SeenByLibrary] fold (q s => add decl q (Decl IsModule [] (registry module s) OwnerNone BodySource (no attrs) nowhere WrittenModule (rows_section q))) e
+        r1 = (prim type names) fold (q n => builtin type row q SeenByAll n []) r0
+        r2 = (library typedefs) fold (q d => builtin typedef q SeenByLibrary d) ((builtin typedefs) fold (q d => builtin typedef q SeenByAll d) r1)
+        r3 = builtin type row ((undeclared runtime types) fold (q n => builtin type row q SeenByAll n []) r2) SeenByAll list type word []
         r4 = (prim ctor rows) fold (q c => builtin prim ctor q c) ((undeclared ctors) fold (q d => undeclared ctor q d) r3)
-        registry decls (registry rows) 0 r4
+        second of pair (registry parts fold (kr p => registry part kr (first of pair p) (second of pair p)) (0, r4))
 
--- Each row of the registry, numbered in its order (common/builtins, `registry rows`).
-fn :: registry decls [Builtin] Int Rows => Rows
-      registry decls [] _ r =  r
-      registry decls (b:bs) k r =  registry decls bs (k + 1) (registry decl r k b)
+-- The module of the rows seen by all, or by the runtime library alone: its row is made first.
+fn :: registry module RowSeen => Sym
+      registry module SeenByAll =  Sym 0
+      registry module SeenByLibrary =  Sym 1
+
+-- Each row of a part of the registry in the module of who sees it, numbered on from k (common/builtins, `registry rows`).
+fn :: registry part (Int, Rows) RowSeen [Builtin] => Int Rows
+      registry part kr seen bs =  bs fold (acc b => (first of pair acc + 1, registry decl (second of pair acc) (registry module seen) (first of pair acc) b)) kr
 
 -- Row k: a name by its template, the words of its name then a hole for each operand, or a slot for
 -- each piece; a form of the grammar has no words, so no template enters the trie and no name
 -- reaches it; stage 4 finds it by its key, once.
-fn :: registry decl Rows Int Builtin => Rows
-      registry decl r k b =  (bi_template b) ->
-        | NameThen ts => registry fn row r k b ((slots of words (ident words (bi_name b)) []) :: (operand holes (list len ts) []))
-        | Pieces ps => registry fn row r k b (ps map (p => piece slot p))
-        | Unnamed _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
-        | OperatorRow _ _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
+fn :: registry decl Rows Sym Int Builtin => Rows
+      registry decl r m k b =  (bi_template b) ->
+        | NameThen ts => registry fn row r m k b ((slots of words (ident words (bi_name b)) []) :: (operand holes (list len ts) []))
+        | Pieces ps => registry fn row r m k b (ps map (p => piece slot p))
+        | Unnamed _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] m OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
+        | OperatorRow _ _ => add decl (keep key r (form key (bi_name b))) (Decl IsFn [] m OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
 
 -- The key of a row a text with code is built of: of a kind no declaration of a source has.
 fn :: form row key FormRow => String
@@ -640,13 +682,13 @@ fn :: nowhere => Span
       nowhere =  Span (File 0) 0 0
 
 -- A type of the registry: its parameters as the registry writes them, and the spelling of its row.
-fn :: builtin type row Rows String [String] => Rows
-      builtin type row r name params =  add decl (r with rows_types = text map put (rows_types r) name (Sym (rows_next r))) (Decl IsType [Word name] (Sym 0) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name) (registry form name)) (rows_section r))
+fn :: builtin type row Rows RowSeen String [String] => Rows
+      builtin type row r seen name params =  add decl (r with rows_types = text map put (rows_types r) name (Sym (rows_next r))) (Decl IsType [Word name] (registry module seen) OwnerNone BodySource (no attrs) nowhere (WrittenType params (Some name) (registry form name)) (rows_section r))
 
-fn :: builtin typedef Rows TypeRow => Rows
-      builtin typedef r (TypeRow name params variants _) =
+fn :: builtin typedef Rows RowSeen TypeRow => Rows
+      builtin typedef r seen (TypeRow name params variants _) =
         t = Sym (rows_next r)
-        variants fold (q v => builtin variant q t v) (builtin type row r name params)
+        variants fold (q v => builtin variant q t v) (builtin type row r seen name params)
 
 -- A variant of a built-in type: a constructor its row of the registry writes, or a member, a
 -- variant that writes only the name of another type, as a source writes one (FR-COMP-005 point 4).
@@ -716,11 +758,11 @@ fn :: piece slot Piece => Slot
 
 -- A built-in function is row k of the registry. A template the registry gives twice is a fault of
 -- the registry.
-fn :: registry fn row Rows Int Builtin [Slot] => Rows
-      registry fn row r k b words =
-        key = declared key "f" (Sym 0) words
+fn :: registry fn row Rows Sym Int Builtin [Slot] => Rows
+      registry fn row r m k b words =
+        key = declared key "f" m words
         | text map has (rows_keys r) key => rows said r (ice "declare" nowhere "the registry gives the template of '{bi_name b}' twice")
-        | otherwise => add decl (keep key r key) (Decl IsFn words (Sym 0) OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
+        | otherwise => add decl (keep key r key) (Decl IsFn words m OwnerNone (row body k b) (no attrs) nowhere (WrittenRow b) (rows_section r))
 
 -- The body of row k: the operation of its row (`BodyRow`), which stage 7 lowers to `Prim`; a map of a
 -- tensor (`BodyMap`), which stage 7 makes a map of M.
@@ -739,3 +781,4 @@ fn :: row body Int Builtin => Body
         | InBytes _ => BodyRow k
         | OnRegion _ => BodyRow k
         | OnLists _ => BodyRow k
+        | PutAtPlace => BodyRow k

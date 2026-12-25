@@ -25,6 +25,21 @@ import common.builtins
 -- named no value (`NDone` of N). `TError`: the type of what could not be read, said once where it was made.
 type Type = TCon Sym [Type] | TFun [Type] Type | TTuple [Type] | TTensor Sym Type Shape | TVar Int | TMeta Meta | TLeftOut | TError
 
+-- A type of a declaration of a type with its variables the arguments given: variable j is argument j;
+-- one past them, written in the declaration with no argument, is what `past` gives.
+fn :: with args [Type] (Int => Type) Type => Type
+      with args args past t =  t ->
+        | TVar j => (list at args j) ->
+          | Some a => a
+          | Nothing => past j
+        | TCon c ts => TCon c (ts map (x => with args args past x))
+        | TFun ps r => TFun (ps map (x => with args args past x)) (with args args past r)
+        | TTuple ts => TTuple (ts map (x => with args args past x))
+        | TTensor c e sh => TTensor c (with args args past e) sh
+        | TMeta m => TMeta m
+        | TLeftOut => TLeftOut
+        | TError => TError
+
 -- The types directly inside a type, in the order they are written: the `kids` of the walk of a type
 -- (03 §9). The dimensions of a tensor are no types; `sizes in` reads them.
 fn :: inner types Type => [Type]

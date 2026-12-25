@@ -140,6 +140,8 @@ fn :: once in ([LStmt], Int) LStmt => [LStmt] Int
             set = (slots set inner) fold (acc k => key map counted acc k) MapEmpty
             split = loads moved True (Lift [] set used MapEmpty MapEmpty (writes nothing inner)) inner []
             (done :: (list reverse (lift_out (lifted of split))) :: [Repeat l (left of split)], lift_next (lifted of split))
+        | Aside ss => (ss fold (acc s => once in acc s) ([], next)) ->
+          | (inner, used) => (done :: [Aside inner], used)
         | Block l ss => (ss fold (acc s => once in acc s) ([], next)) ->
           | (inner, used) => (done :: [Block l inner], used)
         | If c yes no => (yes fold (acc s => once in acc s) ([], next)) ->
@@ -171,6 +173,7 @@ fn :: writes nothing [LStmt] => Bool
 fn :: stops there [LStmt] => Bool
       stops there ss =  (list at ss ((list len ss) - 1)) ->
         | Some (Trap _) => not (list any (l sites ss (s => [s])) (s => goes elsewhere s))
+        | Some (Aside inner) => (stops there inner) and not (list any (l sites ss (s => [s])) (s => goes elsewhere s))
         | otherwise => False
 
 -- Whether a statement goes to another place of its function.
@@ -190,6 +193,7 @@ fn :: writes no memory LStmt => Bool
         | CallRt _ _ _ => False
         | CallFn _ _ _ => False
         | CallPtr _ _ _ => False
+        | Aside ss => writes nothing ss
         | Block _ ss => writes nothing ss
         | Repeat _ ss => writes nothing ss
         | If _ yes no => (writes nothing yes) and (writes nothing no)
@@ -208,7 +212,8 @@ fn :: left of (Lift, [LStmt]) => [LStmt]
       left of (_, ss) =  ss
 
 -- The statements of a `Repeat` walked in order, `straight` while no statement before tested or left:
--- the loads read before, and the statements left, in order.
+-- the loads read before, and the statements left, in order. What stands aside is left whole: a load of it read before the
+-- `Repeat` would be made on every run and held in a register through every round, for the few that come to it.
 fn :: loads moved Bool Lift [LStmt] [LStmt] => Lift [LStmt]
       loads moved _ lift [] out =  (lift, list reverse out)
       loads moved straight lift (st:rest) out =  st ->
@@ -223,10 +228,8 @@ fn :: loads moved Bool Lift [LStmt] [LStmt] => Lift [LStmt]
               loads moved straight (Lift ([Set n (Load h (LAddr (FromSlot a) d))] :: (lift_out lift)) (lift_set lift) (n + 1) (key map put (lift_same lift) k (Some n)) (key map put under (lift_read lift) a d n) (lift_quiet lift)) rest ([Set k (Plain (FromSlot n))] :: out)
           | (False, Nothing) => loads moved straight (same dropped lift [k]) rest ([st] :: out)
         | Set k _ => loads moved straight (same dropped lift [k]) rest ([st] :: out)
-        | SetOr k o a b ss =>
-          given = same dropped lift [k]
-          inner = loads moved False given ss []
-          loads moved False (nested left given (lifted of inner) ss) rest ([SetOr k o a b (left of inner)] :: out)
+        | SetOr k _ _ _ ss => loads moved False (same dropped lift ([k] :: (slots set ss))) rest ([st] :: out)
+        | Aside ss => loads moved False (same dropped lift (slots set ss)) rest ([st] :: out)
         | Store _ _ => loads moved straight lift rest ([st] :: out)
         | StoreElem _ _ _ _ _ => loads moved straight lift rest ([st] :: out)
         | StoreLanes _ _ => loads moved straight lift rest ([st] :: out)
@@ -299,6 +302,7 @@ fn :: slot set at LStmt => [Int]
         | CallRt _ _ _ => []
         | CallFn _ _ _ => []
         | CallPtr _ _ _ => []
+        | Aside _ => []
         | Block _ _ => []
         | Repeat _ _ => []
         | If _ _ _ => []
@@ -512,7 +516,7 @@ fn :: node words LayEnv FnSlots Int MBody => [LStmt] Int
         | Switch a cases other => switch words ly fs n a cases other
         | Ret a => ([Return (operand of ly fs a)], n)
         | TailCall c xs => tail words ly fs n c xs
-        | Stop text => ([CallRt (entry number StopRun) [operand of ly fs (Text text)] Nothing, Trap 0], n)
+        | Stop text => ([Aside [CallRt (entry number StopRun) [operand of ly fs (Text text)] Nothing, Trap 0]], n)
 
 fn :: first of join (Int, [Int]) => Int
       first of join (k, _) =  k
@@ -604,7 +608,7 @@ fn :: block test LayEnv MTest => Bool
         | OnGlyph _ => False
         | OnBool _ => False
         | OnEmpty _ => False
-        | OnRank _ _ => False
+        | OnRank _ => False
         | OnMember _ => False
 
 fn :: cased LOperand MType (Maybe Int) Int LayEnv FnSlots [MCase] (Maybe MBody) => [LStmt] Int
@@ -627,8 +631,8 @@ fn :: case test LayEnv FnSlots Int LOperand MType MCase => [LStmt] Int
         | OnGlyph _ => ([], n)
         | OnReal r and t == RealWord => (reals ordered OrderEq v (operand of ly fs (Fraction r)) n, n + 1)
         | OnReal r => ([CallRt (entry number EqualValues) [v, operand of ly fs (RealBlock r)] (Some n)], n + 1)
-        | OnRank _ e => (rank found fs v e n, n + 7)
-        | OnEmpty _ => (list length EveryValue v n, n + 2)
+        | OnRank _ => (axes count v n, n + 1)
+        | OnEmpty _ => (list length v n, n + 2)
         | OnMember k => (told words ly v k n (n + 1), n + 2)
         | OnCtor s _ OfUnion => (told words ly v (KindCtors [s]) n (n + 1), n + 2)
         | OnCtor _ _ OfItsType => ([], n)
@@ -675,47 +679,19 @@ fn :: kinds told LayEnv LOperand [MemberKind] Int Int => [LStmt]
 fn :: tag told LOperand Int Int Int => [LStmt]
       tag told v g t w =  on block v t w [Set w (Load (Fixed AfterTest) (LAddr v 0)), Set w (worded BitAnd (FromSlot w) (Imm kind mask)), If (Cond IsEq (FromSlot w) (Imm g)) [yes at t] [no at t]]
 
--- The number of items of list v, into slot n; n + 1 is a slot of its own. Its words of v lie as r:
--- valid for every value where v is surely a list, after a test where a test told it one.
-fn :: list length Lying LOperand Int => [LStmt]
-      list length r v n =  [Set n (Load (Fixed r) (LAddr v (list vector offset))), Set n (Load (Changing r) (LAddr (FromSlot n) (vector length offset))), Set (n + 1) (Load (Fixed r) (LAddr v (list start offset))), Set n (worded Sub (FromSlot n) (FromSlot (n + 1)))]
+-- The number of items of list v, into slot n; n + 1 is a slot of its own.
+fn :: list length LOperand Int => [LStmt]
+      list length v n =  [Set n (Load (Fixed EveryValue) (LAddr v (list vector offset))), Set n (Load (Changing EveryValue) (LAddr (FromSlot n) (vector length offset))), Set (n + 1) (Load (Fixed EveryValue) (LAddr v (list start offset))), Set n (worded Sub (FromSlot n) (FromSlot (n + 1)))]
 
 -- The address of the first item of list v, the place its vector starts, into slot n; n + 1 is a
--- slot of its own. Its words of v lie as r, as in `list length`.
-fn :: first item placed Lying LOperand Int => [LStmt]
-      first item placed r v n =  [Set n (Load (Fixed r) (LAddr v (list vector offset))), Set n (Load (Changing r) (LAddr (FromSlot n) (vector items offset))), Set (n + 1) (Load (Fixed r) (LAddr v (list start offset))), Set (n + 1) (worded ShiftLeft (FromSlot (n + 1)) (Imm 3)), Set n (worded Add (FromSlot n) (FromSlot (n + 1)))]
+-- slot of its own.
+fn :: first item placed LOperand Int => [LStmt]
+      first item placed v n =  [Set n (Load (Fixed EveryValue) (LAddr v (list vector offset))), Set n (Load (Changing EveryValue) (LAddr (FromSlot n) (vector items offset))), Set (n + 1) (Load (Fixed EveryValue) (LAddr v (list start offset))), Set (n + 1) (worded ShiftLeft (FromSlot (n + 1)) (Imm 3)), Set n (worded Add (FromSlot n) (FromSlot (n + 1)))]
 
--- The rank a test of a case asks of value v, as an Int into slot n: of a numeric tensor the number
--- of its axes; of a list the number of lists down its first items, to the first item that is not a
--- list or the first list that is empty, less the e levels its type gives its elements. Slots n + 1
--- to n + 6 are its own, and n + 1 and n + 2 number its two labels after those of the joins.
-fn :: rank found FnSlots LOperand Int Int => [LStmt]
-      rank found fs v e n =
-        x = n + 1
-        d = n + 2
-        t = n + 3
-        w = n + 4
-        k = n + 5
-        out = LLabel ((fs_labels fs) + n + 1)
-        round = LLabel ((fs_labels fs) + n + 2)
-        down = (tag told (FromSlot x) (list heap tag) t w) :: [If (Cond IsNe (FromSlot t) (Imm true word)) [Leave out] [], Set d (worded Add (FromSlot d) (Imm 1))] :: (list length AfterTest (FromSlot x) k) :: [If (Cond IsEq (FromSlot k) (Imm 0)) [Leave out] []] :: (first item placed AfterTest (FromSlot x) k) :: [Set x (Load (Changing AfterTest) (LAddr (FromSlot k) 0)), Again round]
-        walked = [Set x (Plain v), Set d (Plain (Imm 0)), Block out [Repeat round down], Set d (worded Sub (FromSlot d) (Imm e))]
-        (tag told v (list heap tag) t w) :: [If (Cond IsEq (FromSlot t) (Imm true word)) walked (axes count v d)] :: (int tagged d (Some n))
-
--- The size of axis j of value v, as an Int into dst: of a numeric tensor the size of that axis; of
--- a list the length of the list j levels down its first items, each of them a list that is not
--- empty. The run stops when v has no axis j. Slots n to n + 4 are its own.
+-- The size of axis j of tensor v, as an Int into dst; the run stops when v has no axis j. Slot n is
+-- its own.
 fn :: part found LOperand Int Int (Maybe Int) => [LStmt]
-      part found v j n dst =
-        x = n
-        t = n + 1
-        w = n + 2
-        k = n + 3
-        outside = (run ended IndexOutside)
-        level = (list length AfterTest (FromSlot x) k) :: [If (Cond IsEq (FromSlot k) (Imm 0)) outside []] :: (first item placed AfterTest (FromSlot x) k) :: [Set x (Load (Changing AfterTest) (LAddr (FromSlot k) 0))] :: (tag told (FromSlot x) (list heap tag) t w) :: [If (Cond IsEq (FromSlot t) (Imm true word)) [] outside]
-        walked = ([Set x (Plain v)] :: ((int range 0 j []) fold (acc i => acc :: level) [])) :: (list length AfterTest (FromSlot x) k)
-        sized = (axes count v k) :: [If (Cond IsGt (FromSlot k) (Imm j)) (axis size v j k) outside]
-        (tag told v (list heap tag) t w) :: [If (Cond IsEq (FromSlot t) (Imm true word)) walked sized] :: (int tagged k dst)
+      part found v j n dst =  (axes count v n) :: [If (Cond IsGt (FromSlot n) (Imm j)) (axis size v j n) (run ended IndexOutside)] :: (int tagged n dst)
 
 -- The words of a block read when v is a block, else slot t is false.
 fn :: on block LOperand Int Int [LStmt] => [LStmt]
@@ -738,7 +714,7 @@ fn :: case cond LayEnv FnSlots LOperand (Maybe Int) MTest Int => LCond
         | OnText _ => Cond IsEq (FromSlot asked) (Imm true word)
         | OnGlyph c => Cond IsEq v (Imm (char word c))
         | OnReal _ => Cond IsEq (FromSlot asked) (Imm true word)
-        | OnRank k _ => Cond IsEq (FromSlot asked) (Imm (int word k))
+        | OnRank k => Cond IsEq (FromSlot asked) (Imm k)
         | OnEmpty True => Cond IsEq (FromSlot asked) (Imm 0)
         | OnEmpty False => Cond IsNe (FromSlot asked) (Imm 0)
 
@@ -784,11 +760,11 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Unlowered t => ([Fault t], n)
         | TensorMade e m xs => made words ly fs n e m xs dst
         | AtWidth e a => width words fs n e a (operand of ly fs a) dst
-        | Inc a and holds group fs a => (group counted ly fs a IncValue, n)
-        | Inc a => count words ly fs n a IncValue
-        | Dec (Var (BlockOf q)) => (dec words ly fs (Var (BlockOf q)), n)
-        | Dec a and holds group fs a => (group counted ly fs a DecValue, n)
-        | Dec a => count words ly fs n a DecValue
+        | Inc a and holds group fs a => (group counted ly fs a OneMore, n)
+        | Inc a => count words ly fs n a OneMore
+        | Dec (Var (MadeOf BlockOf q)) => (dec words ly fs (Var (MadeOf BlockOf q)), n)
+        | Dec a and holds group fs a => (group counted ly fs a OneLess, n)
+        | Dec a => count words ly fs n a OneLess
         | Reuse h x s xs => reuse words ly fs n h x s xs dst
         | Unpack _ x (InLoop _) _ ks => (group given up ly fs x ks dst, n)
         | Unpack h x sh _ ks => unpack words ly fs n h x sh ks dst
@@ -963,16 +939,16 @@ fn :: part words Int MType PartShape Int Change LOperand (Maybe Int) => [LStmt] 
         | InCtor _ _ r => ((set to dst (Load (hold of ch r) (LAddr v (ctor part offset k)))) :: (held words n t ch dst), n + 1)
         | InTuple _ => ((set to dst (Load (Fixed AfterTest) (LAddr v (tuple part offset k)))) :: (held words n t ch dst), n + 1)
         | InLoop _ => ([Fault "a value of a loop is read as a part of a block"], n)
-        | InList and k == 0 => ((first item placed EveryValue v n) :: (set to dst (Load (Changing AfterTest) (LAddr (FromSlot n) 0))), n + 2)
+        | InList and k == 0 => ((first item placed v n) :: (set to dst (Load (Changing AfterTest) (LAddr (FromSlot n) 0))), n + 2)
         | InList => ([CallRt (entry number RestOfList) [v] dst], n)
-        | InTensor => (part found v k n dst, n + 5)
+        | InTensor => (part found v k n dst, n + 1)
 
 -- A part that may change is a holder of its own (M's `Change`, FR-COMP-037): what was read takes one
 -- more holder, which stage 8 lets go, in the block of a constructor and in a tuple alike (a part read
 -- that outlives its run, `held apart` of stage 8), by the kind of what it holds: a real has no
 -- holders; a part that cannot change is read with no count.
 fn :: held words Int MType Change (Maybe Int) => [LStmt]
-      held words n t MayChange (Some d) =  first of words (kind count words t n (FromSlot d) IncValue)
+      held words n t MayChange (Some d) =  first of words (kind count words t n (FromSlot d) OneMore)
       held words _ _ MayChange Nothing =  []
       held words _ _ CannotChange _ =  []
 
@@ -1000,69 +976,36 @@ fn :: axis handed LayEnv FnSlots Int ([LStmt], [LOperand], Int, Int) MAxis => [L
           kept = tuple laid b from ([mark word along] :: (range words ly fs range))
           (done :: kept :: [Set n (Op Add (FromSlot b) (Imm from))], [FromSlot n] :: ops, from + word bytes * (tuple words 3), n + 1)
 
--- ── An element of a tensor, read and written where it lies (R14; FR-COMP-047) ──
 -- An element read at one index on each axis: each index checked below the size of its axis, the place
 -- the sum of each index times the sizes after it, the element loaded at its kind (widened by its sign)
 -- and made a value. A read of fewer axes than the tensor has takes the entry, which gives a part of it
--- or stops (`rank asked`). A tensor of values (`ElemCounted`) is read down its rows (`value read at`);
--- one of a kind this function does not know, which the runtime reads by what the tensor is, and a kept
--- axis take the entry.
+-- or stops (`rank asked`). One of a kind this function does not know (`elem known`), which the runtime
+-- reads at the kind the tensor keeps, and a kept axis take the entry. An item of a list is read the same
+-- way: it has one axis, as long as the list, and a value at each place.
 fn :: element read words LayEnv FnSlots Int MElem MType MAtom MAxes (Maybe Int) => [LStmt] Int
       element read words ly fs n e held t axes dst =
         slow = read by entry ly fs n e held (operand of ly fs t) axes dst
-        (e, index atoms (axes_said axes)) ->
-          | (ElemCounted Nothing, Some xs) => value read at ly fs n held t xs dst
-          | (ElemCounted _, _) => slow
-          | (_, Some xs) => rank asked axes (operand of ly fs t) n (element read at ly fs n e t xs dst, n + 9) slow
-          | (_, Nothing) => slow
+        (elem known e, index atoms (axes_said axes)) ->
+          | (True, Some xs) => rank asked axes (operand of ly fs t) n (element read at ly fs n e held t axes xs dst, n + 9) slow
+          | otherwise => slow
 
 -- The code for a tensor of as many axes as are said, or the entry: the type of the tensor says which,
 -- or, when it writes no rank, the run, by the count of its axes read into slot n + 2.
 fn :: rank asked MAxes LOperand Int ([LStmt], Int) ([LStmt], Int) => [LStmt] Int
       rank asked axes o n fast slow =
         said = list len (axes_said axes)
-        (axes_rank axes) ->
+        (axes rank axes) ->
           | Some r and r == said => fast
           | Some _ => slow
           | Nothing => ((axes count o (n + 2)) :: [If (Cond IsEq (FromSlot (n + 2)) (Imm said)) (first of pair fast) (first of pair slow)], greater of (second of pair fast) (second of pair slow))
 
-fn :: element read at LayEnv FnSlots Int MElem MAtom [(MAtom, Maybe Int)] (Maybe Int) => [LStmt]
-      element read at ly fs n e t xs dst =  (element at ly fs t n xs e) :: [Set (n + 6) (LoadElem e (LAddr (FromSlot (n + 3)) 0) (Imm 0) AnyBlock)] :: (element valued e (n + 6) (n + 7) (n + 8) dst)
-
--- An element of a tensor of values at one index on each axis: the tensor is a list, of its rows or of
--- its elements, and so is each row, so each index takes one step down (`row stepped`), and the word it
--- ends at is the value, with a holder of its own when its type is counted. Slots n to n + 5 are its own.
-fn :: value read at LayEnv FnSlots Int MType MAtom [(MAtom, Maybe Int)] (Maybe Int) => [LStmt] Int
-      value read at ly fs n held t xs dst =
-        steps = (with places xs) fold (acc ja => acc :: (row stepped ly fs n t ja)) []
-        given = dst ->
-          | Some d => [Set d (Plain (FromSlot n))] :: (held words (n + 1) held MayChange dst)
-          | Nothing => []
-        (steps :: given, n + 6)
-
--- From a list to its item at index a, the j-th of a read of tensor t, into slot n: checked below the
--- size z its type writes, or the length of the list when it writes none, unless a bounded round knows
--- the index inside (16 R19) or every number it can be is below that size, as at `axis placed`. The list is the tensor itself,
--- whose words are read once where the code repeats, then the row in slot n. Slots n + 1 to n + 5 are
--- its own.
-fn :: row stepped LayEnv FnSlots Int MAtom (Int, (MAtom, Maybe Int)) => [LStmt]
-      row stepped ly fs n t (j, (a, z)) =
-        i = index word ly fs (n + 4) a
-        v, lying = j ->
-          | 0 => (operand of ly fs t, EveryValue)
-          | otherwise => (FromSlot n, AfterTest)
-        count, size = z ->
-          | Some c => ([], Imm c)
-          | Nothing => (list length lying v (n + 1), FromSlot (n + 1))
-        checked = ((place inside (fs_numbers fs) a t j) or (within size (fs_numbers fs) a z)) ->
-          | True => []
-          | False => count :: [If (Cond IsBelow (second of pair i) size) [] (run ended IndexOutside)]
-        (first of pair i) :: checked :: (first item placed lying v (n + 2)) :: [Set (n + 3) (worded ShiftLeft (second of pair i) (Imm 3)), Set (n + 3) (worded Add (FromSlot (n + 2)) (FromSlot (n + 3))), Set n (Load (Changing AfterTest) (LAddr (FromSlot (n + 3)) 0))]
+fn :: element read at LayEnv FnSlots Int MElem MType MAtom MAxes [(MAtom, Maybe Int)] (Maybe Int) => [LStmt]
+      element read at ly fs n e held t axes xs dst =  (element at ly fs t n axes xs e) :: [Set (n + 6) (LoadElem e (LAddr (FromSlot (n + 3)) 0) (Imm 0) AnyBlock)] :: (element valued e held (n + 6) (n + 7) (n + 8) dst)
 
 -- An element written at one index on each axis, in place: an `Int` held in a word that the kind holds
 -- (its word cut to the width of the kind is the same word) is stored at the place the read finds; the
--- bits of a real are stored there in a tensor of reals. Any other value (an `Int` outside a word or
--- outside the range of the kind, a tensor), and a tensor of other axes than those said, takes the
+-- bits of a real are stored there in a tensor of reals, a value with its holder in a tensor of values.
+-- Any other value (an `Int` outside a word or outside the range of the kind), and a tensor of other axes than those said, takes the
 -- entry, which writes it or stops with the range of the kind: the text of each range has one home,
 -- the runtime. What the build knows is not asked: how many axes a tensor has whose type writes them,
 -- and whether the kind holds a value whose extent it holds.
@@ -1070,18 +1013,27 @@ fn :: element written words LayEnv FnSlots Int MElem MAtom MAxes MAtom (Maybe In
       element written words ly fs n e t axes v dst =
         slow = write by entry ly fs n e (atom held fs v) (operand of ly fs t) axes (operand of ly fs v) dst
         (e, index atoms (axes_said axes), atom held fs v) ->
-          | (ElemWord _ _, Some xs, WordInt) => rank asked axes (operand of ly fs t) n (element written at ly fs n e t xs v slow dst) slow
-          | (ElemReal, Some xs, RealWord) => rank asked axes (operand of ly fs t) n (real written at ly fs n t xs (operand of ly fs v) dst, n + 6) slow
+          | (ElemWord _ _, Some xs, WordInt) => rank asked axes (operand of ly fs t) n (element written at ly fs n e t axes xs v slow dst) slow
+          | (ElemReal, Some xs, RealWord) => rank asked axes (operand of ly fs t) n (real written at ly fs n t axes xs (operand of ly fs v) dst, n + 6) slow
+          | (ElemCounted Nothing, Some xs, h) and h != RealWord => rank asked axes (operand of ly fs t) n (value written at ly fs n h t axes xs (operand of ly fs v) dst, n + 8) slow
           | otherwise => slow
 
-fn :: real written at LayEnv FnSlots Int MAtom [(MAtom, Maybe Int)] LOperand (Maybe Int) => [LStmt]
-      real written at ly fs n t xs v dst =  (element at ly fs t n xs ElemReal) :: [StoreElem ElemReal (LAddr (FromSlot (n + 3)) 0) (Imm 0) v AnyBlock] :: (set to dst (Plain (Imm unit word)))
+-- A value v held as h, stored with the holder it comes with; the one that was there is let go after.
+-- Slots n + 6 and n + 7 are its own.
+fn :: value written at LayEnv FnSlots Int MType MAtom MAxes [(MAtom, Maybe Int)] LOperand (Maybe Int) => [LStmt]
+      value written at ly fs n h t axes xs v dst =
+        e = ElemCounted Nothing
+        spot = LAddr (FromSlot (n + 3)) 0
+        (element at ly fs t n axes xs e) :: [Set (n + 6) (LoadElem e spot (Imm 0) AnyBlock), StoreElem e spot (Imm 0) v AnyBlock] :: (first of words (kind count words h (n + 7) (FromSlot (n + 6)) OneLess)) :: (set to dst (Plain (Imm unit word)))
+
+fn :: real written at LayEnv FnSlots Int MAtom MAxes [(MAtom, Maybe Int)] LOperand (Maybe Int) => [LStmt]
+      real written at ly fs n t axes xs v dst =  (element at ly fs t n axes xs ElemReal) :: [StoreElem ElemReal (LAddr (FromSlot (n + 3)) 0) (Imm 0) v AnyBlock] :: (set to dst (Plain (Imm unit word)))
 
 -- The number to store in slot n + 7; whether the kind holds it, when the run must ask, in slot n + 8.
-fn :: element written at LayEnv FnSlots Int MElem MAtom [(MAtom, Maybe Int)] MAtom ([LStmt], Int) (Maybe Int) => [LStmt] Int
-      element written at ly fs n e t xs v slow dst =
+fn :: element written at LayEnv FnSlots Int MElem MAtom MAxes [(MAtom, Maybe Int)] MAtom ([LStmt], Int) (Maybe Int) => [LStmt] Int
+      element written at ly fs n e t axes xs v slow dst =
         c = n + 7
-        fast = (element at ly fs t n xs e) :: [StoreElem e (LAddr (FromSlot (n + 3)) 0) (Imm 0) (FromSlot c) AnyBlock] :: (set to dst (Plain (Imm unit word)))
+        fast = (element at ly fs t n axes xs e) :: [StoreElem e (LAddr (FromSlot (n + 3)) 0) (Imm 0) (FromSlot c) AnyBlock] :: (set to dst (Plain (Imm unit word)))
         (extent of (fs_numbers fs) v) ->
           | Some x and element holds e x => ([Set c (worded ShiftRightSigned (operand of ly fs v) (Imm (int tag shift)))] :: fast, n + 8)
           | otherwise => ((word held asked (operand of ly fs v) e n) :: [If (Cond IsNe (FromSlot (n + 8)) (Imm 0)) fast (first of pair slow)], greater of (n + 10) (second of pair slow))
@@ -1096,30 +1048,30 @@ fn :: word held asked LOperand MElem Int => [LStmt]
         g = n + 9
         (int untagged v w f) :: (width cut c e (FromSlot w)) :: [Set g (Compared IsEq (FromSlot c) (FromSlot w)), Set f (worded BitAnd (FromSlot f) (FromSlot g))]
 
--- The address of the element at indices xs of numeric tensor t, each with the size its type writes for
+-- The address of the element at indices xs of list or tensor t, each with the size its type writes for
 -- its axis, into slot n + 3: the first element, then each index checked below the size of its axis and
 -- added to the place times that size, the place times the bytes of an element. Slots n to n + 5 are
 -- its own.
-fn :: element at LayEnv FnSlots MAtom Int [(MAtom, Maybe Int)] MElem => [LStmt]
-      element at ly fs t n xs e =
+fn :: element at LayEnv FnSlots MAtom Int MAxes [(MAtom, Maybe Int)] MElem => [LStmt]
+      element at ly fs t n axes xs e =
         placed = xs ->
           | [] => [Set (n + 3) (Plain (Imm 0))]
-          | (_:_) => (with places xs) fold (acc jx => acc :: (axis placed ly fs t n jx)) []
-        (data address (operand of ly fs t) n) :: placed :: [Set (n + 3) (worded Mul (FromSlot (n + 3)) (Imm (bytes of element e))), Set (n + 3) (worded Add (FromSlot (n + 3)) (FromSlot n))]
+          | (_:_) => (with places xs) fold (acc jx => acc :: (axis placed ly fs t n (asked axis axes (place index jx)) jx)) []
+        (start of places (axes_of axes) (operand of ly fs t) n) :: placed :: [Set (n + 3) (worded Mul (FromSlot (n + 3)) (Imm (bytes of element e))), Set (n + 3) (worded Add (FromSlot (n + 3)) (FromSlot n))]
 
 -- The index on axis k put in the place: the index itself on the first axis, else added to the place
 -- times the size of the axis. A size the type writes is a number of the code; another is read once,
 -- where the check or the place asks for it. An index is not checked where a bounded round knows it
 -- inside (16 R19), nor where every number it can be is below the size its type writes.
-fn :: axis placed LayEnv FnSlots MAtom Int (Int, (MAtom, Maybe Int)) => [LStmt]
-      axis placed ly fs t n (k, (a, z)) =
+fn :: axis placed LayEnv FnSlots MAtom Int AxisAsked (Int, (MAtom, Maybe Int)) => [LStmt]
+      axis placed ly fs t n j (k, (a, z)) =
         i = index word ly fs (n + 4) a
-        inside = (place inside (fs_numbers fs) a t k) or (within size (fs_numbers fs) a z)
+        inside = (place inside (fs_numbers fs) a t j) or (within size (fs_numbers fs) a z)
         size = z ->
           | Some c => Imm c
           | Nothing => FromSlot (n + 2)
         read = (z == Nothing and (k > 0 or not inside)) ->
-          | True => axis size (operand of ly fs t) k (n + 2)
+          | True => axis length j (operand of ly fs t) (n + 2)
           | False => []
         checked = (inside) ->
           | True => []
@@ -1142,14 +1094,15 @@ fn :: index added (Maybe [(MAtom, Maybe Int)]) MAxis => Maybe [(MAtom, Maybe Int
       index added _ (KeptAxis _ _ _) =  Nothing
 
 -- The word of an element of kind e in slot w as a value into dst: a whole number of fewer bytes than
--- a word tagged; one of a word tagged when it fits in 63 bits, else a number block; a real its bits.
-fn :: element valued MElem Int Int Int (Maybe Int) => [LStmt]
-      element valued e w t u dst =  (e, dst) ->
+-- a word tagged; one of a word tagged when it fits in 63 bits, else a number block; a real its bits; a
+-- value itself, with a holder of its own as its type (`held`) counts them.
+fn :: element valued MElem MType Int Int Int (Maybe Int) => [LStmt]
+      element valued e held w t u dst =  (e, dst) ->
         | (_, Nothing) => []
         | (ElemWord b _, Some d) and b < word bytes => int tagged w (Some d)
         | (ElemWord _ _, Some d) => word boxed w t u d
         | (ElemReal, Some d) => [Set d (Plain (FromSlot w))]
-        | (ElemCounted _, Some _) => [Fault "a tensor of values is read at the kind of a number"]
+        | (ElemCounted _, Some d) => [Set d (Plain (FromSlot w))] :: (held words t held MayChange dst)
 
 -- An `Int` at the width of element kind e, in place: an `Int` held in a word, its tag set, is cut to
 -- the width of the kind (by its sign, `width cut`) and made an `Int` again (`element valued`); a
@@ -1162,9 +1115,9 @@ fn :: width words FnSlots Int MElem MAtom LOperand (Maybe Int) => [LStmt] Int
         w = n
         f = n + 1
         c = n + 2
-        fast = (width cut c e (FromSlot w)) :: (element valued e c (n + 3) (n + 4) dst)
+        fast = (width cut c e (FromSlot w)) :: (element valued e WordInt c (n + 3) (n + 4) dst)
         (e, atom held fs a) ->
-          | (ElemWord _ _, WordInt) => ((int untagged v w f) :: [If (Cond IsNe (FromSlot f) (Imm 0)) fast slow], n + 5)
+          | (ElemWord _ _, WordInt) => ((int untagged v w f) :: [If (Cond IsNe (FromSlot f) (Imm 0)) fast [Aside slow]], n + 5)
           | (ElemReal, RealWord) => (set to dst (Plain v), n)
           | otherwise => (slow, n)
 
@@ -1207,19 +1160,14 @@ fn :: params told [MFn] => KeyMap Int [(MName, Int)]
       params told fs =  fs fold (acc f => key map grouped acc (mname key (mfn_name f)) (mfn_name f, list len (mfn_params f))) MapEmpty
 
 -- The tensor given, whose holder it takes, with the axes a type writes: itself when it has them, read
--- in place where its elements are numbers, else what the entry gives (a new tensor on the same data, or
--- the run stopped).
-fn :: shaped words Int MElem [Maybe Int] [LOperand] (Maybe Int) => [LStmt] Int
-      shaped words n e zs vs dst =  vs ->
+-- in place, else what the entry gives (a new tensor on the same data, or the run stopped).
+fn :: shaped words Int [Maybe Int] [LOperand] (Maybe Int) => [LStmt] Int
+      shaped words n zs vs dst =  vs ->
         | (v:[]) =>
           r = slot or next dst n
-          asked = words handed (n + 3) (zs map (z => number handed z))
-          entered = asked :: [CallRt (entry number TensorShaped) [v, FromSlot (n + 3)] (Some r)]
+          entered = (words handed (n + 3) (zs map (z => number handed z))) :: [CallRt (entry number TensorShaped) [v, FromSlot (n + 3)] (Some r)]
           same = (with places zs) fold (acc jz => acc :: (axis same v n jz)) []
-          held = (axes count v (n + 1)) :: [Set (n + 2) (Compared IsEq (FromSlot (n + 1)) (Imm (list len zs))), If (Cond IsNe (FromSlot (n + 2)) (Imm 0)) same [], If (Cond IsNe (FromSlot (n + 2)) (Imm 0)) [Set r (Plain v)] entered]
-          (elem counted e) ->
-            | True => (entered, n + 4)
-            | False => (held, n + 4)
+          ((axes count v (n + 1)) :: [Set (n + 2) (Compared IsEq (FromSlot (n + 1)) (Imm (list len zs))), If (Cond IsNe (FromSlot (n + 2)) (Imm 0)) same [], If (Cond IsNe (FromSlot (n + 2)) (Imm 0)) [Set r (Plain v)] entered], n + 4)
         | otherwise => ([Fault "a tensor given the axes of its type is made of other than one"], n)
 
 -- A size a type writes, as it is handed to the runtime: an Int, or unit where it writes none.
@@ -1242,7 +1190,7 @@ fn :: made words LayEnv FnSlots Int MElem MMake [MAtom] (Maybe Int) => [LStmt] I
         | MadeZeros => ((words handed n (words of atoms ly fs xs)) :: [CallRt (entry number (ZerosTensor e)) [FromSlot n] dst], n + 1)
         | MadeFilled => ((words handed n (words of atoms ly fs (list drop xs 1))) :: [CallRt (entry number (FilledTensor e)) ((list take (words of atoms ly fs xs) 1) :: [FromSlot n]) dst], n + 1)
         | MadeOfList => ([CallRt (entry number TensorOfList) ((words of atoms ly fs xs) :: [Imm (int word (element number e))]) dst], n)
-        | MadeShaped zs => shaped words n e zs (words of atoms ly fs xs) dst
+        | MadeShaped zs => shaped words n zs (words of atoms ly fs xs) dst
         | MadeAlong => ([CallRt (entry number RegionLike) ([Imm (element number e)] :: (words of atoms ly fs xs)) dst], n)
         | MadeLanes => (xs map (a => atom held fs a), xs) ->
           | (((Lanes _ k):[]), (g:[])) =>
@@ -1252,20 +1200,35 @@ fn :: made words LayEnv FnSlots Int MElem MMake [MAtom] (Maybe Int) => [LStmt] I
             ((first of words zeros) :: (data address (FromSlot b) a) :: [StoreLanes (LAddr (FromSlot a) 0) (operand of ly fs g)], a + 3)
           | otherwise => ([Fault "a tensor made of lanes from what holds no lanes"], n)
 
+-- A value given one more holder, or one less.
+type HolderChange = OneMore | OneLess
+
+-- The entry that changes the holders of any value.
+fn :: value counted by HolderChange => LayoutCall
+      value counted by e =  e ->
+        | OneMore => IncValue
+        | OneLess => DecValue
+
+-- The one for an `Int` that its word does not hold, which stands beside the test that found it so.
+fn :: number counted by HolderChange => LayoutCall
+      number counted by e =  e ->
+        | OneMore => IncNumber
+        | OneLess => DecNumber
+
 -- One holder less: of a value, or the block a value gave up (none when it had more holders).
 -- A holder added or let go: an Int is a block only past 63 bits (a word has its low bit set), so the
 -- entry is called only when its low bit is clear; any other counted value calls it.
-fn :: count words LayEnv FnSlots Int MAtom LayoutCall => [LStmt] Int
+fn :: count words LayEnv FnSlots Int MAtom HolderChange => [LStmt] Int
       count words ly fs n a e =
         | known word (fs_numbers fs) a => ([], n)
         | otherwise => kind count words (atom held fs a) n (operand of ly fs a) e
 
 -- A holder taken or let go of the value in v, of kind t: an Int is a block only when its tag says so.
-fn :: kind count words MType Int LOperand LayoutCall => [LStmt] Int
+fn :: kind count words MType Int LOperand HolderChange => [LStmt] Int
       kind count words t n v e =
-        call = CallRt (entry number e) [v] Nothing
+        call = CallRt (entry number (value counted by e)) [v] Nothing
         t ->
-          | WordInt => ([Set n (worded BitAnd v (Imm (int tag mask))), If (Cond IsEq (FromSlot n) (Imm 0)) [call] []], n + 1)
+          | WordInt => ([Set n (worded BitAnd v (Imm (int tag mask))), If (Cond IsEq (FromSlot n) (Imm 0)) [Aside [CallRt (entry number (number counted by e)) [v] Nothing]] []], n + 1)
           | Counted => ([call], n)
           | TensorOf _ => ([call], n)
           | WordBool => ([], n)
@@ -1277,7 +1240,7 @@ fn :: kind count words MType Int LOperand LayoutCall => [LStmt] Int
           | RealWord => ([], n)
           | Standing k => ([Fault "a holder of a value of variable {k} of a signature"], n)
 
--- The holders of the atoms lent on a way few runs take: each asked of the entry, which tells a word
+-- The holders of the atoms lent to a row over `Int`s, whose entry stands aside: each asked of the entry, which tells a word
 -- from a block, with no test of its tag here. A test there reads the same operand as the test before
 -- it, and a chain of operations on one value would be a chain of tests one decides for the next.
 fn :: holders called LayEnv FnSlots [MAtom] => [LStmt]
@@ -1286,9 +1249,7 @@ fn :: holders called LayEnv FnSlots [MAtom] => [LStmt]
 fn :: holder called LayEnv FnSlots MAtom => [LStmt]
       holder called ly fs a =
         | known word (fs_numbers fs) a => []
-        | otherwise => (atom held fs a) ->
-          | WordInt => [CallRt (entry number IncValue) [operand of ly fs a] Nothing]
-          | t => first of words (kind count words t 0 (operand of ly fs a) IncValue)
+        | otherwise => [CallRt (entry number IncNumber) [operand of ly fs a] Nothing]
 
 -- A field written in place: the value there is read, the new one stored in its place and the one
 -- read let go. The place of a field of a constructor is known here, so no index is read or checked,
@@ -1296,7 +1257,7 @@ fn :: holder called LayEnv FnSlots MAtom => [LStmt]
 fn :: written words LayEnv FnSlots Int Int LOperand MAtom (Maybe Int) => [LStmt] Int
       written words ly fs n k r v dst =
         spot = LAddr r (ctor part offset k)
-        dropped = kind count words (atom held fs v) (n + 1) (FromSlot n) DecValue
+        dropped = kind count words (atom held fs v) (n + 1) (FromSlot n) OneLess
         ([Set n (Load (Changing AfterTest) spot), Store spot (operand of ly fs v)] :: (first of words dropped) :: (set to dst (Plain (Imm unit word))), second of words dropped)
 
 fn :: dec words LayEnv FnSlots MAtom => [LStmt]
@@ -1312,8 +1273,8 @@ fn :: reuse words LayEnv FnSlots Int Holders MAtom Sym [MAtom] (Maybe Int) => [L
         ((block taken h x (operand of ly fs x) (list len xs) b) :: stores, (after held dst n) + 1)
 
 fn :: block taken Holders MAtom LOperand Int Int => [LStmt]
-      block taken Sole (Var (BlockOf _)) v _ b =  [Set b (Plain v)]
-      block taken Asked (Var (BlockOf _)) v k b =  [Set b (Plain v), If (Cond IsEq (FromSlot b) (Imm 0)) [CallRt (entry number NewBlock) [Imm (ctor words k)] (Some b)] []]
+      block taken Sole (Var (MadeOf BlockOf _)) v _ b =  [Set b (Plain v)]
+      block taken Asked (Var (MadeOf BlockOf _)) v k b =  [Set b (Plain v), If (Cond IsEq (FromSlot b) (Imm 0)) [CallRt (entry number NewBlock) [Imm (ctor words k)] (Some b)] []]
       block taken _ _ _ _ _ =  [Fault "a value is made in the block of one that was not taken apart"]
 
 -- A value at its last use gives up its block, the parts it names taken by their places (16 R4). With
@@ -1343,10 +1304,10 @@ fn :: first given [Int] => Int
 -- those of them a place takes.
 fn :: given up words LOperand Int Holders [Int] (Int => Int) Hold [Int] (Maybe Int) => [LStmt] Int
       given up words v n h counted at fixed ks dst =
-        alone = (parts counted v at (parts untaken counted ks) n (Changing AfterTest) DecValue) :: (block given v dst)
+        alone = (parts counted v at (parts untaken counted ks) n (Changing AfterTest) OneLess) :: (block given v dst)
         h ->
           | Sole => (alone, n + 1)
-          | Asked => ([Set n (Load (Changing AfterTest) (LAddr v (count offset))), If (Cond IsEq (FromSlot n) (Imm 1)) alone ((parts counted v at ks n fixed IncValue) :: [CallRt (entry number DecValue) [v] Nothing] :: (no block given dst))], n + 1)
+          | Asked => ([Set n (Load (Changing AfterTest) (LAddr v (count offset))), If (Cond IsEq (FromSlot n) (Imm 1)) alone ((parts counted v at ks n fixed OneMore) :: [CallRt (entry number DecValue) [v] Nothing] :: (no block given dst))], n + 1)
 
 -- The parts counted that no place takes.
 fn :: parts untaken [Int] [Int] => [Int]
@@ -1355,8 +1316,8 @@ fn :: parts untaken [Int] [Int] => [Int]
         counted filter (j => not (key map has taken j))
 
 -- Each part j of a block, read into slot t, given to an entry that adds or takes one holder.
-fn :: parts counted LOperand (Int => Int) [Int] Int Hold LayoutCall => [LStmt]
-      parts counted v at js t hold e =  js fold (acc j => acc :: [Set t (Load hold (LAddr v (at j))), CallRt (entry number e) [FromSlot t] Nothing]) []
+fn :: parts counted LOperand (Int => Int) [Int] Int Hold HolderChange => [LStmt]
+      parts counted v at js t hold e =  js fold (acc j => acc :: [Set t (Load hold (LAddr v (at j))), CallRt (entry number (value counted by e)) [FromSlot t] Nothing]) []
 
 -- The block of a value of one holder: freed, or given to the place that waits for it.
 fn :: block given LOperand (Maybe Int) => [LStmt]
@@ -1393,24 +1354,24 @@ fn :: region row words LayEnv FnSlots Int MType Int [MAtom] (Maybe Int) => [LStm
         | (Some RegionTensor, (r:[]), Some d) => ([Set d (Load (Fixed EveryValue) (LAddr r (tuple part offset 0))), CallRt (entry number IncValue) [FromSlot d] Nothing], n)
         | (Some RegionTensor, (_:[]), Nothing) => ([], n)
         | (Some RegionStacked, (r:ys:[]), _) => ([CallRt (entry number RegionStacked) [Imm (element number (kind written t)), r, ys] dst], n)
-        | (Some RegionRead, (r:c:[]), _) => region read words fs n (kind read in place (region kind fs xs) t) r c dst
+        | (Some RegionRead, (r:c:[]), _) => region read words fs n (kind read in place (region kind fs xs) t) t r c dst
         | (Some RegionWritten, (r:c:v:[]), _) => region written words fs n (region kind fs xs) r c xs v dst
         | otherwise => ([Fault "a row on a region is given other operands"], n)
 
--- The kind of the elements of the region a row is given first, as its type says; a value when it says
--- none (the entry, which reads the kind where the tensor lies).
-fn :: region kind FnSlots [MAtom] => MElem
+-- The kind of the elements of the region a row is given first, as its type says; none when it says
+-- none, or one this function does not know, which the entry reads where the tensor lies.
+fn :: region kind FnSlots [MAtom] => Maybe MElem
       region kind fs xs =  (xs) ->
         | ((Var q):_) => (place type fs q) ->
-          | RegionOf el => el
-          | otherwise => ElemCounted Nothing
-        | otherwise => ElemCounted Nothing
+          | RegionOf el and elem known el => Some el
+          | otherwise => Nothing
+        | otherwise => Nothing
 
 -- The kind a read of a region of kind el read in place takes, the row giving a value of type t: el
--- when t is its element; a value (the entry) when t is a tensor, that of the axes given whole.
-fn :: kind read in place MElem MType => MElem
+-- when t is its element; none (the entry) when t is a tensor, that of the axes given whole.
+fn :: kind read in place (Maybe MElem) MType => Maybe MElem
       kind read in place el t =  t ->
-        | TensorOf _ => ElemCounted Nothing
+        | TensorOf _ => Nothing
         | otherwise => el
 
 -- The kind of the elements of a tensor of type t; a value when t is no tensor.
@@ -1419,27 +1380,28 @@ fn :: kind written MType => MElem
         | TensorOf el => el
         | otherwise => ElemCounted Nothing
 
--- The element at place c of region r, read where it lies when its kind is a number: at the address
--- `region address` finds, loaded at its kind and made a value (`element valued`). A region of values
--- takes the entry, which reads the value with a holder of its own.
-fn :: region read words FnSlots Int MElem LOperand LOperand (Maybe Int) => [LStmt] Int
-      region read words fs n el r c dst =  el ->
-        | ElemCounted _ => ([CallRt (entry number RegionRead) [r, c] dst], n)
-        | otherwise => ((region address fs n el r c) :: [Set (n + 9) (LoadElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) AnyBlock)] :: (element valued el (n + 9) (n + 10) (n + 11) dst), n + 12)
+-- The element at place c of region r, of type t, read where it lies when its kind is known: at the
+-- address `region address` finds, loaded at its kind and made a value (`element valued`). Any other
+-- region takes the entry, which reads the value with a holder of its own.
+fn :: region read words FnSlots Int (Maybe MElem) MType LOperand LOperand (Maybe Int) => [LStmt] Int
+      region read words fs n kind t r c dst =  kind ->
+        | Some el => ((region address fs n el r c) :: [Set (n + 9) (LoadElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) AnyBlock)] :: (element valued el t (n + 9) (n + 10) (n + 11) dst), n + 12)
+        | Nothing => ([CallRt (entry number RegionRead) [r, c] dst], n)
 
 -- The element at place c of region r written where it lies, as an element written by index: an
 -- `Int` held in a word that the kind holds (its word cut to the width of the kind is the same word)
 -- is stored at the address the read finds; any other value takes the entry, which writes it or
 -- stops with the range of the kind, so the text of each range has one home, the runtime. Slots n + 9
 -- to n + 12 are those of `word held asked`.
-fn :: region written words FnSlots Int MElem LOperand LOperand [MAtom] LOperand (Maybe Int) => [LStmt] Int
-      region written words fs n el r c xs v dst =
+fn :: region written words FnSlots Int (Maybe MElem) LOperand LOperand [MAtom] LOperand (Maybe Int) => [LStmt] Int
+      region written words fs n kind r c xs v dst =
         slow = [CallRt (entry number RegionWrite) [r, c, v] dst]
-        (el, xs map (a => atom held fs a)) ->
-          | (ElemReal, (_:_:RealWord:[])) => ((region address fs n el r c) :: [StoreElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) v AnyBlock] :: (set to dst (Plain (Imm unit word))), n + 9)
-          | (ElemWord _ _, (_:_:WordInt:[])) =>
+        (kind, xs map (a => atom held fs a)) ->
+          | (Some ElemReal, (_:_:RealWord:[])) => ((region address fs n ElemReal r c) :: [StoreElem ElemReal (LAddr (FromSlot (n + 8)) 0) (Imm 0) v AnyBlock] :: (set to dst (Plain (Imm unit word))), n + 9)
+          | (Some (ElemWord w s), (_:_:WordInt:[])) =>
+            el = ElemWord w s
             fast = (region address fs n el r c) :: [StoreElem el (LAddr (FromSlot (n + 8)) 0) (Imm 0) (FromSlot (n + 10)) AnyBlock] :: (set to dst (Plain (Imm unit word)))
-            ((word held asked v el (n + 3)) :: [If (Cond IsNe (FromSlot (n + 11)) (Imm 0)) fast slow], n + 13)
+            ((word held asked v el (n + 3)) :: [If (Cond IsNe (FromSlot (n + 11)) (Imm 0)) fast [Aside slow]], n + 13)
           | otherwise => (slow, n)
 
 -- The address of the element at place c of region r, into slot n + 8: c untagged (slot n, what is
@@ -1627,10 +1589,9 @@ fn :: size word LayEnv FnSlots Int MAtom => [LStmt]
 -- range of an axis checked inside its size (`range within`).
 fn :: shape words LayEnv FnSlots Int ShapeAsk LOperand (Maybe Int) => [LStmt] Int
       shape words ly fs n k v dst =  k ->
-        | AxisSize a => ((axis size v a (n + 1)) :: (int tagged (n + 1) dst), n + 2)
+        | AxisSize a => ((axis length a v (n + 1)) :: (int tagged (n + 1) dst), n + 3)
         | ElementCount => ((elements counted fs v (n + 2) (n + 1)) :: (int tagged (n + 1) dst), n + 6)
-        | SizesAre el xs and elem counted el => ((words handed n (xs map (x => size handed ly fs x))) :: [CallRt (entry number ValuesSized) [v, FromSlot n] Nothing] :: (set to dst (Plain (Imm unit word))), n + 1)
-        | SizesAre _ xs => ((axes held ly fs v n xs) :: (set to dst (Plain (Imm unit word))), n + 4)
+        | SizesAre xs => ((axes held ly fs v n xs) :: (set to dst (Plain (Imm unit word))), n + 4)
         | AxisIs j c => ((size held ly fs v n (j, c)) :: (set to dst (Plain (Imm unit word))), n + 3)
         | RangeWithin j a c => ((axis size v j (n + 1)) :: (size word ly fs (n + 2) a) :: (size word ly fs (n + 3) c) :: (range within n) :: (set to dst (Plain (Imm unit word))), n + 5)
 
@@ -1641,11 +1602,6 @@ fn :: range within Int => [LStmt]
       range within n =
         outside = (run ended IndexOutside)
         [If (Cond IsLt (FromSlot (n + 2)) (Imm 0)) outside [], If (Cond IsLt (FromSlot (n + 3)) (Imm 0)) outside [], Set (n + 4) (worded Add (FromSlot (n + 2)) (FromSlot (n + 3))), If (Cond IsGt (FromSlot (n + 4)) (FromSlot (n + 1))) outside []]
-
--- A size asked, as it is handed to the runtime: an Int, or unit where none is asked.
-fn :: size handed LayEnv FnSlots (Maybe MAtom) => LOperand
-      size handed ly fs (Some a) =  operand of ly fs a
-      size handed _ _ Nothing =  Imm unit word
 
 -- The sizes xs checked on tensor v: as many axes, each of its size, but one that is not asked, which is
 -- any.
@@ -1665,11 +1621,11 @@ fn :: int tagged Int (Maybe Int) => [LStmt]
       int tagged s (Some d) =  [Set d (worded ShiftLeft (FromSlot s) (Imm (int tag shift))), Set d (worded BitOr (FromSlot d) (Imm int tag mask))]
       int tagged _ Nothing =  []
 
--- The address of the first element of numeric tensor v into slot d: its data (common/repr).
+-- The address of the first element of tensor v into slot d: its data (common/repr).
 fn :: data address LOperand Int => [LStmt]
       data address v d =  [Set d (Load (Fixed EveryValue) (LAddr v (tensor data offset)))]
 
--- The number of elements of numeric tensor v into slot c, the product of the sizes of its axes. Slots
+-- The number of elements of tensor v into slot c, the product of the sizes of its axes. Slots
 -- n to n + 3 are its own, and n and n + 1 number its two labels after those of the joins.
 fn :: elements counted FnSlots LOperand Int Int => [LStmt]
       elements counted fs v n c =
@@ -1681,11 +1637,23 @@ fn :: elements counted FnSlots LOperand Int Int => [LStmt]
         round = LLabel ((fs_labels fs) + n + 1)
         (axes count v k) :: [Set d (Plain v), Set c (Plain (Imm 1)), Set j (Plain (Imm 0)), Block out [Repeat round [If (Cond IsGe (FromSlot j) (FromSlot k)) [Leave out] [], Set x (Load (Fixed EveryValue) (LAddr (FromSlot d) (tensor sizes offset))), Set c (worded Mul (FromSlot c) (FromSlot x)), Set d (worded Add (FromSlot d) (Imm word bytes)), Set j (worded Add (FromSlot j) (Imm 1)), Again round]]]
 
--- The number of axes of numeric tensor v into slot r: the parts of its header.
+-- The number of axes of tensor v into slot r: the parts of its header.
 fn :: axes count LOperand Int => [LStmt]
       axes count v r =  [Set r (Load (Fixed EveryValue) (LAddr v 0)), Set r (worded ShiftRight (FromSlot r) (Imm (parts shift))), Set r (worded BitAnd (FromSlot r) (Imm (parts mask)))]
 
--- The size of axis a of numeric tensor v into slot z.
+-- The address of the first item of a list, or of the first element of a tensor, into slot d; slot d + 1
+-- is its own.
+fn :: start of places AxesOf LOperand Int => [LStmt]
+      start of places OfList v d =  first item placed v d
+      start of places (OfTensor _) v d =  data address v d
+
+-- The size of an axis of v into slot z: the count of the items of a list, or the size the tensor keeps.
+-- Slot z + 1 is its own.
+fn :: axis length AxisAsked LOperand Int => [LStmt]
+      axis length OfItems v z =  list length v z
+      axis length (OfAxis a) v z =  axis size v a z
+
+-- The size of axis a of tensor v into slot z.
 fn :: axis size LOperand Int Int => [LStmt]
       axis size v a z =  [Set z (Load (Fixed EveryValue) (LAddr v ((tensor sizes offset) + word bytes * a)))]
 
@@ -2161,9 +2129,9 @@ fn :: counted places FnSlots MAtom => [Int]
       counted places fs a =  ((with places (group kinds fs a)) filter (jh => place item jh != IsReal)) map (jh => place index jh)
 
 -- A holder added or let go of each value of a loop that may have one.
-fn :: group counted LayEnv FnSlots MAtom LayoutCall => [LStmt]
+fn :: group counted LayEnv FnSlots MAtom HolderChange => [LStmt]
       group counted ly fs a e =  (operand of ly fs a) ->
-        | FromSlot s => (counted places fs a) map (j => CallRt (entry number e) [FromSlot (s + j)] Nothing)
+        | FromSlot s => (counted places fs a) map (j => CallRt (entry number (value counted by e)) [FromSlot (s + j)] Nothing)
         | otherwise => [Fault "the values of a loop counted where they have no slots"]
 
 -- ── An operator on words ──
@@ -2176,13 +2144,23 @@ fn :: group counted LayEnv FnSlots MAtom LayoutCall => [LStmt]
 -- called; on the words nothing is taken, and a Real made on its bits lets go of the operands given.
 -- A row read from the record of the calling thread is that word, with no entry; a row that counts
 -- the bytes of a text or the items of a list reads them where its operand lies (`count read`); a row
--- that copies words between bytes and a tensor copies them itself (`bytes words`).
+-- that copies words between bytes and a tensor copies them itself (`bytes words`); one that puts a
+-- value at a place of a block of results stores it there (`piece placed`).
 fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt] Int
       prim words ly fs n k ts xs dst =  (row record k, row count k, row bytes k, xs) ->
         | (Some off, _, _, _) => (record words off (slot or next dst n), n + 1)
         | (Nothing, Some c, _, (a:[])) => (count read c (operand of ly fs a) n dst, n + 2)
+        | (Nothing, Nothing, Nothing, (b:i:v:[])) and row puts k => piece placed ly fs n b i v dst
         | (Nothing, Nothing, Some r, (b:o:s:x:[])) => bytes words ly fs n k ts xs r (operand of ly fs b) (operand of ly fs o) (operand of ly fs s) (operand of ly fs x) dst
         | otherwise => row words ly fs n k ts xs dst
+
+-- The result v of a piece put at place i of the block b of the results, a list made whole (16 R15): the
+-- address of the first place, then i, which is held in a word as every index of a block is. The place
+-- keeps the holder that comes with the value (`OperandStored`).
+fn :: piece placed LayEnv FnSlots Int MAtom MAtom MAtom (Maybe Int) => [LStmt] Int
+      piece placed ly fs n b i v dst =
+        at = count word ly fs (n + 2) i
+        ((first item placed (operand of ly fs b) n) :: (first of pair at) :: [Set (n + 2) (worded ShiftLeft (second of pair at) (Imm 3)), Set (n + 2) (worded Add (FromSlot n) (FromSlot (n + 2))), Store (LAddr (FromSlot (n + 2)) 0) (operand of ly fs v)] :: (set to dst (Plain (Imm unit word))), n + 3)
 
 -- ── Words copied between bytes and a tensor (FR-COMP-031 point 12) ──
 -- The words of row r between the bytes of `Tensor[U8]` b, from byte o every s bytes, and a tensor
@@ -2263,7 +2241,7 @@ fn :: words copied FnSlots Int Int [LStmt] => [LStmt]
 fn :: count read CountKind LOperand Int (Maybe Int) => [LStmt]
       count read c v n dst =  c ->
         | TextBytes => [Set n (Load (Fixed EveryValue) (LAddr v (text length offset)))] :: (int tagged n dst)
-        | ListItems => (list length EveryValue v n) :: (int tagged n dst)
+        | ListItems => (list length v n) :: (int tagged n dst)
 
 -- ── An operation on lanes (ASSUMPTIONS A186) ──
 -- Into the slot of the value, which holds the lanes of type t. A read of a tensor is at the address of the first
@@ -2304,7 +2282,7 @@ fn :: row stride LayEnv FnSlots MAtom Int Int MAtom MAtom Int => [LStmt] LOperan
       row stride ly fs x s z r c unit =  (r, c) ->
         | (Num i, Num rows) and i >= 0 and i < rows => ([], Imm (i * unit))
         | (Num _, Num _) => ((run ended IndexOutside), Imm 0)
-        | (ri, _) and place inside (fs_numbers fs) ri x 0 =>
+        | (ri, _) and place inside (fs_numbers fs) ri x (OfAxis 0) =>
           rr = index word ly fs s ri
           ((first of pair rr) :: [Set s (worded Mul (second of pair rr) (Imm unit))], FromSlot s)
         | otherwise =>
@@ -2370,7 +2348,6 @@ fn :: row words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt]
         ops = xs map (a => operand of ly fs a)
         d = slot or next dst m
         slow = (holders called ly fs (taken atoms xs ts OperandLent)) :: [CallRt e ops (Some d)]
-        freed = (taken atoms xs ts OperandGiven) map (a => CallRt (entry number DecValue) [operand of ly fs a] Nothing)
         (row scalar k, row over k) ->
           | (Some o, OverInts) and word step known fs k o xs => (word step words o ops m d, m + 1)
           | (Some o, OverInts) => int words slow o ops (words asked ly fs xs) ((fs_labels fs) + m) m d
@@ -2411,7 +2388,7 @@ fn :: lent incs LayEnv FnSlots Int [MAtom] => [LStmt] Int
 
 fn :: lent inc LayEnv FnSlots ([LStmt], Int) MAtom => [LStmt] Int
       lent inc ly fs (ss, n) a =
-        made, m = count words ly fs n a IncValue
+        made, m = count words ly fs n a OneMore
         (ss :: made, m)
 
 fn :: lent before [LStmt] ([LStmt], Int) => [LStmt] Int
@@ -2500,7 +2477,7 @@ fn :: int one [LStmt] ScalarOp LOperand Int Int => [LStmt]
       int one slow o a n d =
         t = n + 1
         o ->
-          | SNot => [Set t (worded BitAnd a (Imm int tag mask)), If (Cond IsEq (FromSlot t) (Imm 1)) [Set d (worded BitXor a (Imm int not mask))] slow]
+          | SNot => [Set t (worded BitAnd a (Imm int tag mask)), If (Cond IsEq (FromSlot t) (Imm 1)) [Set d (worded BitXor a (Imm int not mask))] [Aside slow]]
           | SAdd => slow
           | SSub => slow
           | SMul => slow
@@ -2518,11 +2495,11 @@ fn :: int one [LStmt] ScalarOp LOperand Int Int => [LStmt]
           | SClMulHi => slow
           | SOrder _ => slow
 
--- The statements `fast` when every operand asked is a word, else `slow`; nothing is asked when none is in doubt.
+-- The statements `fast` when every operand asked is a word, else `slow`, which stands aside; nothing is asked when none is in doubt.
 fn :: on words [LOperand] Int [LStmt] [LStmt] => [LStmt]
       on words asked t fast slow =  asked ->
         | [] => fast
-        | (_:_) => (marks read asked t) :: [If (Cond IsNe (FromSlot t) (Imm 0)) fast slow]
+        | (_:_) => (marks read asked t) :: [If (Cond IsNe (FromSlot t) (Imm 0)) fast [Aside slow]]
 
 -- Into slot t: not 0 when every operand has the mark of a word. The operands are joined first and the mark is asked of
 -- what they give, so the test names a value of its own and not each operand.
@@ -2619,7 +2596,7 @@ fn :: left unless words [LOperand] Int Int => [LStmt]
 fn :: or apart [LStmt] Int [LStmt] => [LStmt]
       or apart slow base made =
         out = LLabel (base + 1)
-        [Block out ([Block (LLabel base) (made :: [Leave out])] :: slow)]
+        [Block out [Block (LLabel base) (made :: [Leave out]), Aside slow]]
 
 -- A row on two tagged `Int`s untagged, at 64 bits: its result tagged when shifting it out and back
 -- gives it again, else the number block of it.
@@ -2631,7 +2608,7 @@ fn :: untagged words ScalarOp LOperand LOperand Int Int => [LStmt]
 
 -- The raw `Int` of slot r as a value into d: tagged when it fits in 63 bits, else a number block.
 fn :: word boxed Int Int Int Int => [LStmt]
-      word boxed r t u d =  [Set t (worded ShiftLeft (FromSlot r) (Imm 1)), Set u (worded ShiftRightSigned (FromSlot t) (Imm 1)), If (Cond IsEq (FromSlot u) (FromSlot r)) [Set d (worded BitOr (FromSlot t) (Imm int tag mask))] [CallRt (entry number ElementValue) [Imm (element number (ElemWord 8 True)), FromSlot r] (Some d)]]
+      word boxed r t u d =  [Set t (worded ShiftLeft (FromSlot r) (Imm 1)), Set u (worded ShiftRightSigned (FromSlot t) (Imm 1)), If (Cond IsEq (FromSlot u) (FromSlot r)) [Set d (worded BitOr (FromSlot t) (Imm int tag mask))] [Aside [CallRt (entry number BoxNumber) [FromSlot r] (Some d)]]]
 
 -- An operation on two reals (`OverReals`: the build knows the type, so nothing is asked): on their
 -- bits, the bits of the result, or a truth value for a comparison.
@@ -2805,7 +2782,7 @@ fn :: test needs MTest => [PoolNeed]
         | OnInt _ => []
         | OnBool _ => []
         | OnEmpty _ => []
-        | OnRank _ _ => []
+        | OnRank _ => []
         | OnMember _ => []
 
 fn :: pool added PoolIndex PoolNeed => PoolIndex
@@ -2883,7 +2860,7 @@ fn :: part held Int Int (Int, (MPlace, MType)) => [LStmt]
       part held base n (j, pt) =
         load = Set (base + j) (Load (Fixed EveryValue) (LAddr (FromSlot 0) (closure part offset j)))
         | type of held pt == RealWord => [Fault "a function value holds a real among its parts"]
-        | holds count (type of held pt) => [load] :: (first of words (kind count words (type of held pt) n (FromSlot (base + j)) IncValue))
+        | holds count (type of held pt) => [load] :: (first of words (kind count words (type of held pt) n (FromSlot (base + j)) OneMore))
         | otherwise => [load]
 
 -- The functions a function value is made of, each once with the number of values it takes from

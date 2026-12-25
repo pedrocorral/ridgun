@@ -1,0 +1,110 @@
+-- ============================================================
+-- src/main/ridgun/stable/asking.ridgun
+-- What `stable` asks of the compiler, which it runs and never holds (ADR-0001): the values of a build
+-- file, the modules of a folder, the operations of the processor, files formatted, a program checked or built.
+-- `sys exec` gives the status of a program and not what it prints, so an answer comes in a file of `.stable`.
+-- @implements FR-COMP-006
+-- @implements FR-COMP-015
+-- ============================================================
+
+module :: asking
+
+import strlib
+import io
+import clilib
+import common.compose
+import common.filevalues
+import answers
+import console
+import folders
+
+-- ── Which compiler ──
+
+-- The compiler asked: the one RIDGUNC names; the one beside `stable`, a candidate first; the one of the project;
+-- the one of the PATH.
+fn :: compiler path => String
+      compiler path =
+        beside = beside stable (cli args)
+        places = [env get or "RIDGUNC" ""] :: beside :: ["bin/ridgunc", "target/ridgunc"]
+        (places filter (p => p != "" and (file exists p))) ->
+          | (p:_) => p
+          | [] => "ridgunc"
+
+-- The compilers in the folder `stable` was started from, when its first word says a folder.
+fn :: beside stable [String] => [String]
+      beside stable args =  args ->
+        | (own:_) and (last mark own (str len own)) >= 0 => ["ridgunc_candidate", "ridgunc"] map (n => (parent folder own) + "/" + n + (host ending))
+        | otherwise => []
+
+-- ── Questions answered in lines ──
+
+-- The status of a command of the compiler and the lines it gives.
+fn :: asked String [String] => Int [String]
+      asked command words =
+        ensure folder ".stable"
+        out = ".stable/{command}-{sys getpid}.txt"
+        status = sys exec (compiler path) ([command] :: words :: ["-o", out]) []
+        text = text left out
+        discard file out
+        (status, (split text "\n") filter (l => l != ""))
+
+-- What the compiler wrote; nothing when it stopped before it wrote.
+fn :: text left String => String
+      text left path =
+        | file exists path => read file path
+        | otherwise => ""
+
+-- The lines of a question that has an answer for every file that reads; the compiler has said why for one that does
+-- not, and `stable` stops there.
+fn :: lines or stop String String (Int, [String]) => [String]
+      lines or stop _ _ (0, found) =  found
+      lines or stop command what _ =
+        log error "{what} cannot be read: the errors are above (ridgunc {command})."
+        sys exit 1
+        []
+
+-- The values a build file declares (FR-TOOL-007), asked of the compiler each time: who needs them twice keeps them.
+fn :: values in file String => [ValueLine]
+      values in file path =
+        | file exists path => gathered values (lines or stop "values" path (asked "values" [path]))
+        | otherwise => []
+
+fn :: gathered values [String] => [ValueLine]
+      gathered values lines =  flat (lines map (l => maybe list (value line read l)))
+
+-- The source files below a folder, at any depth; none when it is not there.
+fn :: modules below String => [String]
+      modules below dir =
+        | is dir dir => (lines or stop "modules" dir (asked "modules" [dir])) map (m => dir + "/" + m)
+        | otherwise => []
+
+-- The operations of the processor with a variant that some files declare, or call, by the word asked with: a line
+-- each, the same for one operation whoever is asked.
+fn :: operations told String [String] => [String]
+      operations told _ [] =  []
+      operations told asks paths =  (lines or stop "operations" "the operations of the project" (asked "operations" ([asks] :: paths))) map (l => second part l)
+
+-- What stands after the first tab of a line.
+fn :: second part String => String
+      second part l =  second of pair (parted l "\t")
+
+-- What the compiler did to each file it was given to format, a line each.
+fn :: format lines [String] => [String]
+      format lines [] =  []
+      format lines paths =  second of pair (asked "format" paths)
+
+-- ── Programs checked and built ──
+
+fn :: strict words Bool => [String]
+      strict words True =  ["--strict"]
+      strict words False =  []
+
+fn :: checks well Bool String => Bool
+      checks well strict path =  (sys exec (compiler path) (["check", "--quiet"] :: (strict words strict) :: [path]) []) == 0
+
+-- Whether the compiler built `out` of an entry, by the options given.
+fn :: builds well Bool [String] String String => Bool
+      builds well strict options entry out =
+        discard file out
+        status = sys exec (compiler path) (["build", "--quiet"] :: options :: (strict words strict) :: [entry, "-o", out]) []
+        status == 0 and (file exists out)

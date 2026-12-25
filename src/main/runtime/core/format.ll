@@ -13,6 +13,8 @@ declare i64 @rg_t_len(i64)
 declare i64 @rg_t_rank(i64)
 declare i64 @rg_u8_to_words(i64)
 declare i64 @rg_t_kind(i64)
+declare i1 @rg_t_counted(i64)
+declare i64 @rg_word_at(i64, i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare void @rg_copy(i64, i64, i64)
@@ -549,13 +551,22 @@ out:
   ret void
 }
 
-; A numeric tensor: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words as
-; the kind of the tensor says (rg_t_kind, FINDINGS A52): Ints, Reals, or the
-; elements of 1, 2 or 4 bytes (B, H, W), each as an Int. The same text at any
-; depth: alone, in a List, a tuple, a constructor, a text.
+; A tensor of numbers: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words as the kind of the tensor
+; says (rg_t_kind, FINDINGS A52): Ints, Reals, or the elements of 1, 2 or 4 bytes (B, H, W), each as an
+; Int. One of values: its elements in brackets, a pair for each axis, as its rows are written. The same
+; text at any depth: alone, in a List, a tuple, a constructor, a text.
 define void @rg_buf_tensor(i64 %b, i64 %v) {
 entry:
   %k = call i64 @rg_t_kind(i64 %v)
+  %held = call i1 @rg_t_counted(i64 %v)
+  br i1 %held, label %values, label %numbers
+values:
+  %vd = call i64 @rg_t_data(i64 %v)
+  %vs = call i64 @rg_t_dims(i64 %v)
+  %vr = call i64 @rg_t_rank(i64 %v)
+  %ve = call i64 @rg_buf_axis(i64 %b, i64 %vd, i64 %vs, i64 %vr)
+  ret void
+numbers:
   %pk = icmp uge i64 %k, 3
   br i1 %pk, label %packed, label %words
 packed:
@@ -567,6 +578,43 @@ words:
   %isr = icmp eq i64 %k, 2
   call void @rg_buf_tensor_words(i64 %b, i64 %v, i1 %isr)
   ret void
+}
+
+; The values from address d along the r axes whose sizes are at dims, each axis in brackets; with no
+; axis the value at d. Gives the address after the last one written.
+define internal i64 @rg_buf_axis(i64 %b, i64 %d, i64 %dims, i64 %r) {
+entry:
+  %leaf = icmp eq i64 %r, 0
+  br i1 %leaf, label %one, label %axis
+one:
+  %e = call i64 @rg_ld(i64 %d)
+  call void @rg_buf_value(i64 %b, i64 %e)
+  %d1 = add i64 %d, 8
+  ret i64 %d1
+axis:
+  %n = call i64 @rg_word_at(i64 %dims, i64 0)
+  %inner = add i64 %dims, 8
+  %r1 = sub i64 %r, 1
+  call void @rg_buf_byte(i64 %b, i64 91)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %axis ], [ %i1, %body ]
+  %a = phi i64 [ %d, %axis ], [ %a1, %body ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %between, label %done
+between:
+  %first = icmp eq i64 %i, 0
+  br i1 %first, label %body, label %comma
+comma:
+  call void @rg_buf_lit(i64 %b, ptr @rg_s_sep, i64 2)
+  br label %body
+body:
+  %a1 = call i64 @rg_buf_axis(i64 %b, i64 %a, i64 %inner, i64 %r1)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  call void @rg_buf_byte(i64 %b, i64 93)
+  ret i64 %a
 }
 
 define void @rg_buf_tensor_words(i64 %b, i64 %v, i1 %real) {

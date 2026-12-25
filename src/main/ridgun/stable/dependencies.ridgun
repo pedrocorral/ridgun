@@ -1,0 +1,257 @@
+-- ============================================================
+-- src/main/ridgun/stable/dependencies.ridgun
+-- The packages of a project (ADR-0003): `build.ridgun` lists their names, `omni` installs them and records each in
+-- `omni.lock`, and `stable` copies what `omni` installed under `.stable/deps`, where the compiler reads it. `stable`
+-- never downloads. A developer may read a package from a checkout of its own (ADR-0005).
+-- @implements FR-TOOL-002
+-- ============================================================
+
+module :: dependencies
+
+import strlib
+import io
+import clilib
+import common.compose
+import common.filevalues
+import asking
+import console
+import folders
+import project
+
+-- ── What a project asks for ──
+
+-- A package asked for as it is written, `name` or `name@version`; no version is any.
+type Wanted = wn_said: String, wn_name: String, wn_version: Maybe String
+
+fn :: wanted String => Wanted
+      wanted said =  (parted said "@") ->
+        | (name, "") => Wanted said name Nothing
+        | (name, version) => Wanted said name (Some version)
+
+fn :: declared packages => [String]
+      declared packages =  texts of (values in file (build file)) "dependencies"
+
+-- ── What omni installed ──
+
+-- A package of `omni.lock`: its name, its version, and the library file or the folder it was installed in.
+type Locked = lk_name: String, lk_version: String, lk_place: String
+
+-- A line of the lock is `name|product|library|version|digest|artifact`.
+fn :: locked packages => [Locked]
+      locked packages =  (texts of (values in file "omni.lock") "locked packages") map (l => locked read (split l "|"))
+
+fn :: locked read [String] => Locked
+      locked read cells =  Locked (list nth or cells 0 "") (list nth or cells 3 "") (list nth or cells 5 "")
+
+-- Every package a project names is made ready, in its order, up to the first that cannot be.
+fn :: synchronize packages => Int
+      synchronize packages =
+        log info "Synchronizing dependencies from build.ridgun into .stable/deps/ ..."
+        asked = declared packages
+        say when none asked
+        | (each ready asked) == 0 => well done "Dependencies synchronized."
+        | otherwise => 1
+
+fn :: say when none [String] => ()
+      say when none [] =  log ok "No external dependencies declared in build.ridgun."
+      say when none _ =  ()
+
+fn :: each ready [String] => Int
+      each ready [] =  0
+      each ready (said:rest) =
+        | (package ready said) == 0 => each ready rest
+        | otherwise => 1
+
+fn :: package ready String => Int
+      package ready said =
+        w = wanted said
+        | is path or address said => refused "Dependency '{said}' is a path or URL: build.ridgun lists package names, installed with omni (`omni install <name>`). To build against a local checkout on your machine, use `stable dev link <name> <folder>`."
+        | otherwise => (link named (wn_name w) (dev links)) ->
+          | Some k => linked ready k
+          | Nothing => ((locked packages) filter (p => (lk_name p) == (wn_name w))) ->
+            | (p:_) => locked ready w p
+            | [] => not installed said
+
+fn :: is path or address String => Bool
+      is path or address said =  (list any ["/", "\\", ":"] (c => str contains said c)) or (str starts with said ".") or (str starts with said "~")
+
+fn :: not installed String => Int
+      not installed said =  refused "Dependency '{said}' is not installed: run `omni install {said}`."
+
+fn :: locked ready Wanted Locked => Int
+      locked ready w p =
+        | (lk_version p) == "local" => refused "Dependency '{lk_name p}' is a local path in omni.lock; install it from ridgun.com: `omni install {wn_said w}`."
+        | list any (maybe list (wn_version w)) (v => v != (lk_version p)) => refused "build.ridgun asks for {wn_said w}, omni.lock has {lk_name p} {lk_version p}: run `omni install {wn_said w}`."
+        | is library file (lk_place p) => library ready w p
+        | otherwise => folder ready (wn_said w) (lk_name p) (lk_place p)
+
+fn :: library ready Wanted Locked => Int
+      library ready w p =
+        | file exists (lk_place p) =>
+          log item Cyan "dep" "{lk_name p} -> {lk_place p}"
+          0
+        | otherwise => not installed (wn_said w)
+
+-- A package that is a folder: copied under `.stable/deps`, with its bundles beside it. Nothing goes to the sources of
+-- the project (FR-TOOL-002 AC7).
+fn :: folder ready String String String => Int
+      folder ready said name dir =
+        dest = ".stable/deps/{name}"
+        | is dir dir =>
+          remove tree dest
+          copy tree dir dest [".stable", "target"]
+          copy bundles name ([dir + "/target/bundles", dir + "/target", dest] filter (d => (bundles in d) != []))
+          log item Cyan "dep" "{dir} -> {dest}"
+          0
+        | otherwise => not installed said
+
+-- ── Bundles ──
+
+-- The library files of a folder.
+fn :: bundles in String => [String]
+      bundles in dir =  (names in dir) filter (n => (is library file n) and (is file "{dir}/{n}"))
+
+-- The bundles of the first folder that has any: the one of the package always, another unless a package of its name
+-- is there as a folder. A `.rglib` beside a `.ridgunlib` of its name is a build from before 1.0.10, and is not copied.
+fn :: copy bundles String [String] => ()
+      copy bundles _ [] =  ()
+      copy bundles name (dir:_) =
+        ((bundles in dir) filter (b => is newest dir b and ((bundle name b) == name or not (is dir (".stable/deps/" + (bundle name b)))))) map (b => copy file "{dir}/{b}" ".stable/deps/{b}") -> ()
+
+fn :: is newest String String => Bool
+      is newest dir b =  (ends with b ".ridgunlib") or not (is file (dir + "/" + (bundle name b) + ".ridgunlib"))
+
+-- The name of a bundle without its ending.
+fn :: bundle name String => String
+      bundle name b =  str slice b 0 (last index of b ".")
+
+-- ── `stable add` ──
+
+-- The build file takes the name once the package is ready, so an addition that fails leaves it as it was.
+fn :: add package [String] => Int
+      add package [] =  refused "Usage: stable add <package>[@<version>]"
+      add package (said:_) =
+        | (package ready said) == 0 =>
+          write packages (package added (declared packages) said)
+          well done "Added dependency '{said}'."
+        | otherwise => 1
+
+fn :: package added [String] String => [String]
+      package added names said =
+        | list contains names said => names
+        | otherwise => names :: [said]
+
+-- Only the bytes of the list change, where the compiler read it (FR-TOOL-007 point 4); a file without the list gets
+-- its declaration at the end.
+fn :: write packages [String] => ()
+      write packages names =
+        path = build file
+        said = file literal text (LitList (names map (n => LitText n)))
+        | is file path =>
+          vals = values in file path
+          src = read file path
+          (literal of vals "dependencies", value named vals "dependencies") ->
+            | (Some _, Some v) => rewrite file path ((str slice src 0 (vl_from v)) + said + (str slice src (vl_to v) (str len src)))
+            | otherwise => rewrite file path (src + "\n" + (packages declaration said))
+        | otherwise => write new file path (packages declaration said)
+
+fn :: packages declaration String => String
+      packages declaration said =  "fn :: dependencies => [String]\n      dependencies =  {said}\n"
+
+-- ── Developer links (ADR-0005) ──
+-- They lie in `~/.stable/dev-links`, outside every project, so no repository and no package can bring one, and there
+-- are none until a developer makes one. A link is checked when it is made and each time it is used, and each use is
+-- said.
+
+type DevLink = dv_name: String, dv_folder: String
+
+fn :: home folder => String
+      home folder =  env get or "HOME" ""
+
+fn :: file of links => String
+      file of links =  (home folder) + "/.stable/dev-links"
+
+fn :: dev links => [DevLink]
+      dev links =
+        | (home folder) != "" and (is file (file of links)) => ((text lines (read file (file of links))) filter (l => str contains l "|")) map (l => link read (parted (trim l) "|"))
+        | otherwise => []
+
+fn :: link read (String, String) => DevLink
+      link read (name, dir) =  DevLink name dir
+
+fn :: write links [DevLink] => ()
+      write links links =
+        ensure folder ((home folder) + "/.stable")
+        rewrite file (file of links) (str join (links map (k => "{dv_name k}|{dv_folder k}\n")) "")
+
+fn :: link named String [DevLink] => Maybe DevLink
+      link named name links =  (links filter (k => (dv_name k) == name)) ->
+        | (k:_) => Some k
+        | [] => Nothing
+
+fn :: linked ready DevLink => Int
+      linked ready k =  (wrong in link k) ->
+        | Some why => refused "The developer link '{dv_name k}' -> {dv_folder k} is not valid: {why}. Fix it or remove it with `stable dev unlink {dv_name k}`."
+        | Nothing =>
+          log warn "Developer link: '{dv_name k}' comes from {dv_folder k}, not from omni. `stable dev unlink {dv_name k}` goes back to the installed package."
+          folder ready (dv_name k) (dv_name k) (dv_folder k)
+
+-- Why a link cannot be used, or nothing.
+fn :: wrong in link DevLink => Maybe String
+      wrong in link k =
+        name = dv_name k
+        dir = dv_folder k
+        | name == "" or (is path or address name) or (holds unsafe name) or (str contains name "@") => Some "'{name}' is not a package name"
+        | holds unsafe dir => Some "the folder path holds a character that is not allowed (\" $ ` \\ | ' or a newline)"
+        | not (str starts with dir "/") => Some "the folder must be an absolute path"
+        | not (is file (build file in dir)) => Some "{dir} has no build.ridgun"
+        | (own name of dir) != name => Some "{build file in dir} names the project '{own name of dir}', not '{name}'"
+        | otherwise => Nothing
+
+fn :: own name of String => String
+      own name of dir =  text of (values in file (build file in dir)) "project name" ""
+
+-- Characters a link may not hold: the file of the links is written in lines and marks, and a path of theirs is said
+-- in commands a person copies.
+fn :: holds unsafe String => Bool
+      holds unsafe s =  list any ["\"", "$", "`", "\\", "|", "\n", "'"] (c => str contains s c)
+
+fn :: develop [String] => Int
+      develop ("link":name:dir:[]) =  link made (DevLink name (full folder dir))
+      develop ("unlink":name:[]) =  link removed name
+      develop ("links":[]) =  show links (dev links)
+      develop _ =  refused "Usage: stable dev link <package> <folder> | stable dev unlink <package> | stable dev links"
+
+fn :: full folder String => String
+      full folder dir =
+        | str starts with dir "/" => dir
+        | dir == "." => sys getcwd
+        | str starts with dir "./" => (sys getcwd) + (str slice dir 1 (str len dir))
+        | otherwise => (sys getcwd) + "/" + dir
+
+fn :: link made DevLink => Int
+      link made k =  (wrong in link k) ->
+        | Some why => refused "Cannot link '{dv_name k}': {why}."
+        | Nothing =>
+          write links ((other links (dev links) (dv_name k)) :: [k])
+          log warn "Developer link: every project that depends on '{dv_name k}' now builds it from {dv_folder k}, not from the package omni installed. Remove it with `stable dev unlink {dv_name k}`."
+          0
+
+fn :: other links [DevLink] String => [DevLink]
+      other links links name =  links filter (k => (dv_name k) != name)
+
+fn :: link removed String => Int
+      link removed name =  (link named name (dev links)) ->
+        | Some _ =>
+          write links (other links (dev links) name)
+          well done "Removed the developer link for '{name}'; `stable deps` uses the package omni installed again."
+        | Nothing => refused "There is no developer link for '{name}'."
+
+fn :: show links [DevLink] => Int
+      show links [] =
+        log info "No developer links."
+        0
+      show links links =
+        log warn "Developer links in {file of links}:"
+        links map (k => echo "  {dv_name k} -> {dv_folder k}") -> ()
+        0

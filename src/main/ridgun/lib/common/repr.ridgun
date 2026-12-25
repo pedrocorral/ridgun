@@ -80,7 +80,7 @@ fn :: heap pointer mask => Int
       heap pointer mask =  7
 
 -- The heap tags the back ends test: a number (a Real, or an Int too large to be tagged), a
--- text, a list (a GenTensor), a numeric tensor.
+-- text, a list, a tensor.
 fn :: number heap tag => Int
       number heap tag =  0
 
@@ -154,15 +154,11 @@ fn :: alternative shift => Int
 fn :: mutable shift => Int
       mutable shift =  31
 
--- What the copy of a value copies (`value_copied`, src/main/runtime/core): each numeric tensor; every
--- list (a tensor of other elements is one at run time); each value of a constructor of a mutable
--- type. A block that holds a part copied is made again; any other part is shared (ADR-0041,
+-- What the copy of a value copies (`value_copied`, src/main/runtime/core): each tensor; and, in the copy
+-- of a value that fills a tensor, each value of a constructor of a mutable type. A block that holds a part copied is made again; any other part is shared (ADR-0041,
 -- FR-COMP-037).
 fn :: copy tensors bit => Int
       copy tensors bit =  1
-
-fn :: copy lists bit => Int
-      copy lists bit =  2
 
 fn :: header word Int Int Int => Int
       header word kind parts alt =  kind + (parts * (word bit parts shift)) + (alt * (word bit alternative shift))
@@ -264,10 +260,10 @@ fn :: list vector offset => Int
 fn :: list start offset => Int
       list start offset =  2 * word bytes
 
--- A numeric tensor (core/tensor.ll): the address of its data at `tensor data offset`, the size of each
+-- A tensor (core/tensor.ll): the address of its data at `tensor data offset`, the size of each
 -- of its axes a word each from `tensor sizes offset`, as many as its header has parts; the kind of its
 -- elements in the bits of its header from `alternative shift`. The data is a counted block of its own,
--- its elements side by side from the address, each as wide as its kind; several tensors may hold it.
+-- its elements side by side from the address, each as wide as its kind, a value among them held by the data; several tensors may hold it.
 fn :: tensor data offset => Int
       tensor data offset =  word bytes
 

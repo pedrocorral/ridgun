@@ -424,6 +424,12 @@ fn :: prt science [Int] Int => String
       prt science (x:xs) d =  (int to str x) + "." + (prt join xs "") + "e" + (int to str d)
       prt science [] d =  "0.0"
 
+-- ── What the operations of the language are carried by ──
+-- A module the library keeps for itself: no program names what is in it, nor the operations of the compiler it is written over
+-- (`thread fn rows`, common/builtins). A place of a block or of a region is written wherever it is and the state of an
+-- agent is read by one thread at a time because these functions do it so, and nothing asks it again.
+module :: prelude carried
+
 -- ── Functions of a list with a function parameter (16 R7) ──
 -- `map`, `filter` and `fold` of a list are Ridgun of this library, as every function the user writes
 -- with a function parameter: the specialiser makes a copy of each for the function it is given,
@@ -481,10 +487,17 @@ fn :: halves Int Int Int (Int => ()) => ()
         pieces lo mid piece
         finish upper
 
+-- Memory new from the system comes in pages, and the system clears a page when a thread first writes in it. Several threads
+-- that come to one page at once have it cleared once for each, and all but one of them for nothing. So the pages of a block
+-- that pieces will write are pieces before it: each is opened by one thread, and many are shared out.
+fn :: pages ready A => ()
+      pages ready made =  pieces 0 (new pages made) (i => page opened made i)
+
 -- `||map`: each element a piece, its result written in its own place of one block made for the list.
 fn :: prp map [A] (A => B) => [B]
       prp map xs f =
         b = block made (list len xs)
+        pages ready b
         pieces 0 (list len xs) (i => place written b i (f (xs[i])))
         block as list b
 
@@ -492,6 +505,7 @@ fn :: prp map [A] (A => B) => [B]
 fn :: prp filter [A] (A => Bool) => [A]
       prp filter xs f =
         b = block made (list len xs)
+        pages ready b
         pieces 0 (list len xs) (i => place written b i (f (xs[i])))
         prp kept xs (block as list b) 0 []
 
@@ -509,6 +523,7 @@ fn :: prp ran (=> A) => A
 fn :: prp lines [(=> A)] => [A]
       prp lines ls =
         b = block made (list len ls)
+        pages ready b
         pieces 0 (list len ls) (i => place written b i (prp ran (ls[i])))
         block as list b
 
@@ -516,7 +531,8 @@ fn :: prp lines [(=> A)] => [A]
 -- A map of a tensor is a walk over a region of it, which the lowering makes of the axes the
 -- subscript writes: the places it goes along, from 0 to `region places r`, the last axis fastest.
 -- At each place the walk does an action: the places one after the other (`ptm walked`), or as
--- parallel pieces (`ptm pieced`). The results of a map are written at their places of a region of
+-- parallel pieces (`ptm pieced`). Both are given what the map makes, or unit when it makes nothing: the pieces
+-- have its pages ready before they write in it (`pages ready`). The results of a map are written at their places of a region of
 -- a new tensor (`ptm new`), or where its values were read (`ptm in place`); a function that gives
 -- unit is given each value, which it changes where it lies (`ptm given`); a function that gives a
 -- tensor has its results stacked after the axes gone along (`ptm stacked`); a fold takes the values
@@ -529,52 +545,54 @@ fn :: ptm walk (Region A) (Int => ()) Int => ()
           act k
           ptm walk r act (k + 1)
 
-fn :: ptm walked (Region A) (Int => ()) => ()
-      ptm walked r act =  ptm walk r act 0
+fn :: ptm walked (Region A) B (Int => ()) => ()
+      ptm walked r _ act =  ptm walk r act 0
 
-fn :: ptm pieced (Region A) (Int => ()) => ()
-      ptm pieced r act =  pieces 0 (region places r) act
+fn :: ptm pieced (Region A) B (Int => ()) => ()
+      ptm pieced r made act =
+        pages ready made
+        pieces 0 (region places r) act
 
-fn :: ptm new (Region A) (A => B) (Region B) ((Region A) (Int => ()) => ()) => Tensor[B]
+fn :: ptm new (Region A) (A => B) (Region B) ((Region A) (Region B) (Int => ()) => ()) => Tensor[B]
       ptm new r f o drive =
-        drive r (k => region written at o k (f (region read at r k)))
+        drive r o (k => region written at o k (f (region read at r k)))
         region tensor o
 
-fn :: ptm new of parts (Region A) (Tensor[A] => B) (Region B) ((Region A) (Int => ()) => ()) => Tensor[B]
+fn :: ptm new of parts (Region A) (Tensor[A] => B) (Region B) ((Region A) (Region B) (Int => ()) => ()) => Tensor[B]
       ptm new of parts r f o drive =
-        drive r (k => region written at o k (f (region part at r k)))
+        drive r o (k => region written at o k (f (region part at r k)))
         region tensor o
 
-fn :: ptm stacked (Region A) (A => Tensor[B]) ((Region A) (Int => ()) => ()) => Tensor[B]
+fn :: ptm stacked (Region A) (A => Tensor[B]) ((Region A) (Block Tensor[B]) (Int => ()) => ()) => Tensor[B]
       ptm stacked r f drive =
         b = block made (region places r)
-        drive r (k => place written b k (f (region read at r k)))
+        drive r b (k => place written b k (f (region read at r k)))
         region stacked r (block as list b)
 
-fn :: ptm stacked of parts (Region A) (Tensor[A] => Tensor[B]) ((Region A) (Int => ()) => ()) => Tensor[B]
+fn :: ptm stacked of parts (Region A) (Tensor[A] => Tensor[B]) ((Region A) (Block Tensor[B]) (Int => ()) => ()) => Tensor[B]
       ptm stacked of parts r f drive =
         b = block made (region places r)
-        drive r (k => place written b k (f (region part at r k)))
+        drive r b (k => place written b k (f (region part at r k)))
         region stacked r (block as list b)
 
-fn :: ptm in place (Region A) (A => A) ((Region A) (Int => ()) => ()) => Tensor[A]
+fn :: ptm in place (Region A) (A => A) ((Region A) () (Int => ()) => ()) => Tensor[A]
       ptm in place r f drive =
-        drive r (k => region written at r k (f (region read at r k)))
+        drive r () (k => region written at r k (f (region read at r k)))
         region tensor r
 
-fn :: ptm in place of parts (Region A) (Tensor[A] => Tensor[A]) ((Region A) (Int => ()) => ()) => Tensor[A]
+fn :: ptm in place of parts (Region A) (Tensor[A] => Tensor[A]) ((Region A) () (Int => ()) => ()) => Tensor[A]
       ptm in place of parts r f drive =
-        drive r (k => region part written at r k (f (region part at r k)))
+        drive r () (k => region part written at r k (f (region part at r k)))
         region tensor r
 
-fn :: ptm given (Region A) (A => ()) ((Region A) (Int => ()) => ()) => Tensor[A]
+fn :: ptm given (Region A) (A => ()) ((Region A) () (Int => ()) => ()) => Tensor[A]
       ptm given r f drive =
-        drive r (k => f (region read at r k))
+        drive r () (k => f (region read at r k))
         region tensor r
 
-fn :: ptm given of parts (Region A) (Tensor[A] => ()) ((Region A) (Int => ()) => ()) => Tensor[A]
+fn :: ptm given of parts (Region A) (Tensor[A] => ()) ((Region A) () (Int => ()) => ()) => Tensor[A]
       ptm given of parts r f drive =
-        drive r (k => ptm part given r f k)
+        drive r () (k => ptm part given r f k)
         region tensor r
 
 -- The tensor at place k given to f, which changes it where it lies, and written back there.

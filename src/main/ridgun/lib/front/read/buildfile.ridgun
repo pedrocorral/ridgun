@@ -11,6 +11,7 @@ import common.span
 import common.diag
 import common.compose
 import common.names
+import common.filevalues
 import common.builtins
 import front.read.surface
 import front.read.compose
@@ -25,8 +26,6 @@ import front.read.compose
 -- declaration without operands whose body is code, not a literal (a plugin file holds functions); the
 -- tool that needs it as a value says so, with its place. `FileValueError`: what stage 2 said of the
 -- file, which does not read.
-type FileLiteral = LitText String | LitInt Int | LitBool Bool | LitList [FileLiteral]
-
 type RFileValue = FileValue String FileLiteral Int Int | FileCode String Int Int | FileValueError Diag
 
 -- @implements FR-TOOL-007
@@ -151,22 +150,6 @@ fn :: list literal [SExpr] [FileLiteral] => Maybe FileLiteral
         | Some l => list literal rest ([l] :: acc)
         | Nothing => Nothing
 
--- A literal as the lexer reads it back: a backslash, a double quote, a newline, a tab and a carriage
--- return by their escapes, a brace doubled.
-fn :: file literal text FileLiteral => String
-      file literal text (LitText s) =  "\"" + (escaped text s) + "\""
-      file literal text (LitInt n) =  int to str n
-      file literal text (LitBool True) =  "True"
-      file literal text (LitBool False) =  "False"
-      file literal text (LitList xs) =  "[" + (str join (xs map (x => file literal text x)) ", ") + "]"
-
-fn :: escaped text String => String
-      escaped text s =  written escapes fold (acc cw => chars replaced acc (first of pair cw) (second of pair cw)) s
-
--- The bytes a literal writes by an escape, each with it; the backslash first, since the others write one.
-fn :: written escapes => [(Int, String)]
-      written escapes =  [(92, "\\\\"), (34, "\\\""), (10, "\\n"), (9, "\\t"), (13, "\\r"), (123, "{{{{"), (125, "}}}}")]
-
 -- The value of the declaration named `name` (its words apart).
 fn :: file value named String [RFileValue] => Maybe FileLiteral
       file value named _ [] =  Nothing
@@ -174,23 +157,3 @@ fn :: file value named String [RFileValue] => Maybe FileLiteral
         | n == name => Some e
         | otherwise => file value named name rest
       file value named name (_:rest) =  file value named name rest
-
--- The texts of a value: the text itself, or the texts of a list.
-fn :: literal texts (Maybe FileLiteral) => [String]
-      literal texts l =  gathered (maybe list l) (x => values listed x) (x => texts here x)
-
--- The values of a list; a value of one piece has none.
-fn :: values listed FileLiteral => [FileLiteral]
-      values listed (LitList xs) =  xs
-      values listed _ =  []
-
--- The text a value is itself.
-fn :: texts here FileLiteral => [String]
-      texts here (LitText s) =  [s]
-      texts here _ =  []
-
--- The texts of a literal as `ridgunc values` writes it (`file literal text`): the literal read as the
--- body of a declaration, by the one reader of the values of a file; none for a literal that is no
--- text and no list of texts. `stable` reads the lines of `ridgunc values` with it.
-fn :: written texts String => [String]
-      written texts lit =  literal texts (file value named "v" (file values ("fn :: v => String\n      v =  " + lit)))

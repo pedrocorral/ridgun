@@ -1,0 +1,60 @@
+-- ============================================================
+-- src/main/ridgun/stable/console.ridgun
+-- What `stable` says: a line with its tag in colour. Everything it prints of its own goes through here.
+-- @implements FR-COMP-006
+-- ============================================================
+
+module :: console
+
+import strlib
+
+type Colour = Green | Red | Yellow | Cyan
+
+fn :: colour code Colour => String
+      colour code Green =  "32"
+      colour code Red =  "31"
+      colour code Yellow =  "33"
+      colour code Cyan =  "36"
+
+-- A tag between brackets, its word in colour.
+fn :: painted Colour String => String
+      painted c tag =
+        esc = char from code 27
+        "[" + esc + "[" + (colour code c) + "m" + tag + esc + "[0m]"
+
+fn :: log tagged Colour String String => ()
+      log tagged c tag msg =  echo ((painted c tag) + " " + msg)
+
+fn :: log info String => ()
+      log info msg =  log tagged Cyan "info" msg
+
+fn :: log warn String => ()
+      log warn msg =  log tagged Yellow "warn" msg
+
+fn :: log error String => ()
+      log error msg =  log tagged Red "error" msg
+
+fn :: log success String => ()
+      log success msg =  log tagged Green "success" msg
+
+-- One thing of several: its tag two columns in, and what is said at one column whatever the tag is.
+fn :: log item Colour String String => ()
+      log item c tag msg =  echo ("  " + (painted c tag) + (repeat " " (5 - (str len tag))) + msg)
+
+fn :: log ok String => ()
+      log ok msg =  log item Green "ok" msg
+
+fn :: log section String => ()
+      log section title =  echo "=== {title} ==="
+
+-- Why a command does not do what it is asked, with the status it ends with.
+fn :: refused String => Int
+      refused why =
+        log error why
+        1
+
+-- What a command did, with the status of one that ends well.
+fn :: well done String => Int
+      well done msg =
+        log success msg
+        0

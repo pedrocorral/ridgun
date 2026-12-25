@@ -239,7 +239,6 @@ fn :: rhs put [(Int, MKind)] MRhs => MRhs
         | RegionMade el ws whole t xs => RegionMade (kind put ks el) ws whole t xs
         | TensorMade el how xs => TensorMade (kind put ks el) how xs
         | AtWidth el a => AtWidth (kind put ks el) a
-        | Shape (SizesAre el xs) a => Shape (SizesAre (kind put ks el) xs) a
         | PartOf (InLoop held) k ch a => PartOf (InLoop (held map (h => held put ks h))) k ch a
         | Loop lp => Loop ((lp with loop_steps = (loop_steps lp) map (st => step put ks st)) with loop_outs = (loop_outs lp) map (o => out put ks o))
         | otherwise => r

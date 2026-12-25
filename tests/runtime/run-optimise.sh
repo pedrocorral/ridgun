@@ -251,12 +251,17 @@ out=$(dumped "$tmp/e.ridgun")
 n=$(printf '%s\n' "$out" | grep -c 'error at')
 if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error' | head -c 400)"; fi
 
+# context, speed: a map of a list puts each value it makes, or takes from the list, in its place and copies none.
+printf 'fn :: main => ()\n      main =\n        xs = [[1, 2], [3, 4]]\n        echo (xs map (x => list reverse x)) (xs map (x => x))\n' > "$tmp/put.ridgun"
+timeout 60 "$ridgunc" dump --stage copies "$tmp/put.ridgun" > "$tmp/put.txt" 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && ! grep -q '^copied: prl placed' "$tmp/put.txt"; then ok "a value put at a place of the results is stored, not copied"; else bad "a map copies the values it puts (status $rc): $(head -c 300 "$tmp/put.txt")"; fi
+
 # context: what the compiler copies where it could grow in place.
 timeout 300 "$ridgunc" dump --stage copies src/main/ridgun/ridgunc/main.ridgun > "$tmp/copies.txt" 2>&1; rc=$?
 n=$(grep -c '^copied: ' "$tmp/copies.txt")
 if [ "$rc" -ne 0 ] || [ ! -f src/main/ridgun/ridgunc/main.ridgun ]; then bad "the copies of the compiler were not read (status $rc): $(head -c 300 "$tmp/copies.txt")"
-elif [ "$n" -le 106 ]; then ok "the compiler copies $n values where it changes them and reads them no more, at most 106"
-else bad "the compiler copies $n values where it changes them and reads them no more, over 106:"; grep '^copied: ' "$tmp/copies.txt" | head -40; fi
+elif [ "$n" -le 68 ]; then ok "the compiler copies $n values where it changes them and reads them no more, at most 68"
+else bad "the compiler copies $n values where it changes them and reads them no more, over 68:"; grep '^copied: ' "$tmp/copies.txt" | head -40; fi
 
 # neighbours: every case that builds.
 every_case 3000000 8 '^fn ' builds

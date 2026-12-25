@@ -18,6 +18,12 @@
 #   searches: a turn is one search of a tree of 1 008 names that the caller keeps, with half
 #   a walk of ten steps beside it, the yardstick of its time; and one search of one or two trees of numbers, kept by the
 #   caller or searched at their last use. A search of a kept tree counts nothing at a level.
+#   sums: seven sums and a difference a round, nine values alive across them; the entry that stands beside each keeps the
+#   registers, so no value goes through memory for it (FINDINGS E807).
+#   items: the items of a list added by index, from a list whole and from one without its first item: the bounds are asked
+#   once a loop and no turn asks them (FINDINGS E821).
+#   maps: an element of the new tensor and the new list two maps make, of a thousand elements and of a hundred
+#   thousand: each is written once, by the map, and nothing fills the block before (FINDINGS E826).
 #   check: `ridgunc check` of a program of one line, in all: at most the 278 millions the compiler
 #   before the rewrite took (FINDINGS E622). It is what every check pays before the program itself: the
 #   rows of the built-ins and the prelude read, and the types of what the program reaches.
@@ -42,7 +48,15 @@ perf/four_million_characters_of_a_tensor_compared 4000000 20 16.1 18.8
 perf/a_table_of_bytes_read_at_a_byte_asks_nothing 10000000 - 18.1 27.1
 perf/a_search_in_a_tree_the_caller_keeps_costs_no_count 1000000 - 1872.5 2127.7
 perf/two_trees_searched_together_and_one_at_its_last_use 2500000 - 1555.3 1938.7
+perf/seven_sums_a_round_of_nine_values_alive_touch_no_frame 3000000 - 52.8 64.0
+perf/a_sum_of_ints_beside_one_of_reals_in_a_loop_touches_no_frame 3000000 - 12.2 18.3
+perf/a_loop_over_the_items_of_a_list_asks_its_bounds_once 4499499 - 24.5 35.8
+perf/a_map_of_a_thousand_elements_writes_each_once 4000000 - 71.2 105.7
+perf/a_map_of_a_hundred_thousand_elements_writes_each_once 4000000 - 72.1 106.8
 TABLE
+# A limit that is no number would compare as a text and hold always.
+unread=$(grep -vE '^[a-z_0-9/]+ [0-9]+ (-|[0-9.]+) [0-9.]+ [0-9.]+$' "$tmp/table.txt")
+[ -z "$unread" ] || { echo "FAIL  a line of the table is not a name, its turns and its limits: $unread"; exit 1; }
 
 run_built() { exec $under "$tmp/$1"; }
 

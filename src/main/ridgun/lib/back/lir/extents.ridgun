@@ -64,8 +64,8 @@ fn :: extent of NumberFacts MAtom => Maybe Extent
 fn :: known word NumberFacts MAtom => Bool
       known word nf a =  (extent of nf a) != Nothing
 
--- Whether place a on axis j of tensor x is inside its size in every round (16 R19, `PlaceInside`).
-fn :: place inside NumberFacts MAtom MAtom Int => Bool
+-- Whether place a on axis j of list or tensor x is inside its size in every round (16 R19, `PlaceInside`).
+fn :: place inside NumberFacts MAtom MAtom AxisAsked => Bool
       place inside nf (Var q) (Var x) j =  (found at place (nf_beside nf) q) ->
         | Some (p, c) => knows so (nf_asked nf) (PlaceInside p c x j)
         | Nothing => False

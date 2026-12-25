@@ -24,7 +24,7 @@
 ; object and drops its parts.
 ; ============================================================
 
-declare void @rg_data_drop(i64)
+declare void @rg_t_let_go(i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare i64 @rg_alloc_size(i64)
@@ -443,8 +443,7 @@ marked:
   %rm = tail call i64 @rg_drop_marked(i64 %v)
   ret i64 %rm
 tensor:
-  %data = call i64 @rg_w1(i64 %v)
-  call void @rg_data_drop(i64 %data)
+  call void @rg_t_let_go(i64 %v)
   br label %free
 job:
   %jc = call i64 @rg_w1(i64 %v)

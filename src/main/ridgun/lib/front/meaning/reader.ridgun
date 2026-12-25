@@ -438,10 +438,26 @@ fn :: unfilled words [Fill] Int Int Int => Int
 -- not x or glow`, a local `over`, the template `_ over _ not _ or glow`). A word or a local in a hole
 -- is compared by its spelling, any other operand by its place.
 fn :: same reading [Item] Trie Reading Reading => Bool
-      same reading items t a b =  (next a) == (next b) and (end syms t a) == (end syms t b) and (fills as written items (fills a)) == (fills as written items (fills b))
+      same reading items t a b =  (next a) == (next b) and (syms ending t (end a)) == (syms ending t (end b)) and (same fills t (fills as written items (fills a)) (fills as written items (fills b)))
 
-fn :: end syms Trie Reading => [Sym]
-      end syms t r =  (seen ends t (end r)) map (p => placed_sym p)
+-- Fills are one when they are of one kind, span the same items and end on the same symbols.
+fn :: same fills Trie [Fill] [Fill] => Bool
+      same fills _ [] [] =  True
+      same fills t (x:xs) (y:ys) =  (same fill t x y) and (same fills t xs ys)
+      same fills _ _ _ =  False
+
+-- Whether two fills are one, of the same kind.
+fn :: same fill Trie Fill Fill => Bool
+      same fill _ (FillItem i) (FillItem j) =  i == j
+      same fill _ (FillPack i k) (FillPack j m) =  i == j and k == m
+      same fill _ (FillRest i) (FillRest j) =  i == j
+      same fill t (FillName i j e k) (FillName x y f m) =  i == x and j == y and k == m and (syms ending t e) == (syms ending t f)
+      same fill t (FillCall i j e fs) (FillCall x y f gs) =  i == x and j == y and (syms ending t e) == (syms ending t f) and (same fills t fs gs)
+      same fill _ _ _ =  False
+
+-- The symbols the scope sees where a name ends.
+fn :: syms ending Trie TrieEnd => [Sym]
+      syms ending t e =  (seen ends t e) map (p => placed_sym p)
 
 fn :: fills as written [Item] [Fill] => [Fill]
       fills as written items fs =  fs map (f => fill as written items f)
@@ -498,13 +514,13 @@ fn :: stray word [Item] Trie => Maybe String
 
 -- Whether some name of the program has the word, at any place of its template.
 fn :: named anywhere Trie String => Bool
-      named anywhere t x =  list any (key map pairs (tpl_nodes (trie_templates t))) ((_, nd) => text map has (node_words nd) x)
+      named anywhere t x =  (word below (tpl_root (trie_templates t)) x) or (word below (tpl_signs (trie_templates t)) x)
 
 -- A word written with `_` whose parts are the words of a name of the scope: a name is written with
 -- spaces between its words.
 fn :: spaced name String Trie => String
       spaced name w t =  (ident words w) ->
-        | (a:(b:more)) and (path end (trie_templates t) root of names (([a, b] :: more) map (x => Word x))) != Nothing => "; a name is written with spaces between its words: '" + (str join ([a, b] :: more) " ") + "'"
+        | (a:(b:more)) and (goes along (tpl_root (trie_templates t)) (([a, b] :: more) map (x => Word x))) => "; a name is written with spaces between its words: '" + (str join ([a, b] :: more) " ") + "'"
         | otherwise => ""
 
 -- The words that go on from `w` in the names of the scope, when the word after it is none of them.

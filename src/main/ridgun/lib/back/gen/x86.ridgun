@@ -45,7 +45,7 @@ import back.gen.object
 -- flags alone). `IMul r p`: r := r * p; `IMulImm r p v`: r := p * v. `Shift k r`: r shifted by cl (4
 -- left, 5 right, 7 right with its sign), `ShiftImm k r n` by n. `SetCond c r`: r := 1 when condition c
 -- holds, else 0. `JumpTo l`, `JumpCond c l`: to a label. `CallSym s`, `CallReg r`, `JumpName s`,
--- `JumpReg r`: to code. `PushReg r`. `AddRsp n`: rsp := rsp + n. `LeaFrom r p`: r := the address p is.
+-- `JumpReg r`: to code. `PushReg r`, `PopReg r`. `AddRsp n`: rsp := rsp + n. `LeaFrom r p`: r := the address p is.
 -- `AndRsp16`: rsp down to a multiple of 16. `Enter`: push rbp, rbp := rsp. `Leave`: rsp := rbp, pop rbp.
 -- `Ret n`: return, taking n bytes of arguments back. `Trap`: ud2. `SignWiden`: rdx := the sign of rax
 -- (cqo). `IDiv p`: rax := rdx:rax / p, rdx := the remainder. `LoadPart r p n s`: r := the n bytes at p,
@@ -58,7 +58,7 @@ import back.gen.object
 -- slot k, which lies nowhere (`home at`): it has no bytes, and the assembler refuses the function.
 type X86At = InR Int | AtWord Int Int | AtPlace Int Int Int Int
 
-type X86Ins = MovImm Int Int | StoreImm X86At Int Int | LeaName Int String Int | LoadFrom Int X86At | StoreTo X86At Int | Alu Int Int X86At | AluImm Int X86At Int | AluInto Int X86At Int | IMul Int X86At | IMulImm Int X86At Int | Shift Int Int | ShiftImm Int Int Int | SetCond Int Int | JumpTo Int | JumpCond Int Int | CallSym String | CallReg Int | JumpName String | JumpReg Int | PushReg Int | AddRsp Int | LeaFrom Int X86At | AndRsp16 | Enter | Leave | Ret Int | Trap | NoHome Int | SignWiden | IDiv X86At | LoadPart Int X86At Int Bool | StorePart X86At Int Int | RealFrom Int X86At | RealInto X86At Int | RealOfWord Int Int | WordOfReal Int Int | RealZero Int | RealOp Int Int X86At | RealCompare Int X86At | LoadRecord Int
+type X86Ins = MovImm Int Int | StoreImm X86At Int Int | LeaName Int String Int | LoadFrom Int X86At | StoreTo X86At Int | Alu Int Int X86At | AluImm Int X86At Int | AluInto Int X86At Int | IMul Int X86At | IMulImm Int X86At Int | Shift Int Int | ShiftImm Int Int Int | SetCond Int Int | JumpTo Int | JumpCond Int Int | CallSym String | CallReg Int | JumpName String | JumpReg Int | PushReg Int | PopReg Int | AddRsp Int | LeaFrom Int X86At | AndRsp16 | Enter | Leave | Ret Int | Trap | NoHome Int | SignWiden | IDiv X86At | LoadPart Int X86At Int Bool | StorePart X86At Int Int | RealFrom Int X86At | RealInto X86At Int | RealOfWord Int Int | WordOfReal Int Int | RealZero Int | RealOp Int Int X86At | RealCompare Int X86At | LoadRecord Int
 
 fn :: rax => Int
       rax =  0
@@ -178,6 +178,7 @@ fn :: encoded ins X86Ins => Encoded
         | JumpReg r => plain bytes [rex 0 0 r, 0xFF, modrm 3 4 r]
         | JumpName s => reaching [0xE9] (RefName s)
         | PushReg r => plain bytes [rex 0 0 r, 0x50 + (r and 7)]
+        | PopReg r => plain bytes [rex 0 0 r, 0x58 + (r and 7)]
         | AddRsp n => plain bytes ([0x48, 0x81, 0xC4] :: (little bytes n 4))
         | LeaFrom r p => plain bytes ([rex at 1 r p, 0x8D] :: (at place r p))
         | AndRsp16 => plain bytes [0x48, 0x83, 0xE4, 0xF0]
@@ -235,8 +236,8 @@ fn :: frame block at Frame => Int
 fn :: saved words Frame => [(Int, X86At)]
       saved words fr =  (with places (fr_saved fr)) map (ir => (place item ir, frame word ((fr_slots fr) + (place index ir))))
 
--- A function that keeps nothing in the frame, goes on after no call and has no argument on the stack
--- needs no frame.
+-- A function that keeps nothing in the frame, goes on after no call that may change the registers and has no argument on the
+-- stack needs no frame.
 fn :: is frameless Frame => Bool
       is frameless fr =  frame bytes fr == 0 and not (fr_calls fr) and fr_params fr <= 6 and fr_handed fr <= 6 and fr_conv fr == TailConv
 
@@ -653,6 +654,7 @@ fn :: taken back LinkConv Int => Int
       taken back c n =  c ->
         | TailConv => stack area (stack args n)
         | CConv => 0
+        | KeepConv => 0
 
 -- The area of m stack arguments by the program's own rule: 8 bytes for each, rounded up so that
 -- with the address the function returns to it is a multiple of 16, the word added above them. LLVM
@@ -668,19 +670,36 @@ fn :: call pad LinkConv Int => Int
       call pad c m =  c ->
         | TailConv => (stack area m) + 8 - 8 * m
         | CConv => 8 * (m % 2)
+        | KeepConv => 8 * (m % 2)
 
--- A call: the padding of the callee's rule (`call pad`), the stack arguments from the last, the
+-- The registers of slots a call that keeps the registers is handed its n operands in: it keeps what it is given there, and
+-- the values of the slots are put back after it. Any other call is crossed by no slot in a register it may change.
+fn :: registers lent Frame LinkConv Int => [Int]
+      registers lent fr c n =  c ->
+        | KeepConv => (list take (arg regs) n) filter (r => list contains (fr_homes fr) (InReg ForWord r))
+        | CConv => []
+        | TailConv => []
+
+-- The words between a multiple of 16 and the stack where a call is made: the address the function returns to, when it made no
+-- frame, which is so only of one whose calls keep the registers or end the run.
+fn :: words off Frame => Int
+      words off fr =
+        | is frameless fr => 1
+        | otherwise => 0
+
+-- A call: the registers lent to it saved, the padding of the callee's rule (`call pad`), the stack arguments from the last, the
 -- others into their registers at once, and the code of a function value into r11, the call; then the
--- stack back where it was, the result into its slot.
+-- stack back where it was, the registers lent as they were, the result into its slot.
 fn :: call code Frame Callee [LOperand] (Maybe Int) => [X86Ins]
       call code fr c xs r =
         n = list len xs
         m = stack args n
-        pad = call pad (callee conv c) m
+        lent = registers lent fr (callee conv c) n
+        pad = call pad (callee conv c) (m + (list len lent) + (words off fr))
         pushed = (list reverse (list drop xs 6)) fold (acc x => acc :: (pushed operand fr x)) []
         ms = ((zipped (arg regs) xs) map (rx => move asked fr (place index rx) (place item rx))) :: (code asked fr c (r11))
         back = pad + 8 * m - (callee takes back c n)
-        (stack shifted (0 - pad)) :: pushed :: (moves code fr ms) :: [code called c] :: (stack shifted back) :: (result code fr r)
+        (lent map (g => PushReg g)) :: (stack shifted (0 - pad)) :: pushed :: (moves code fr ms) :: [code called c] :: (stack shifted back) :: ((list reverse lent) map (g => PopReg g)) :: (result code fr r)
 
 fn :: pushed operand Frame LOperand => [X86Ins]
       pushed operand fr x =
@@ -780,7 +799,7 @@ fn :: start code LinkName => [X86Ins]
 -- name of each function and of each entry of the pool. What the assembler could not write is said.
 fn :: native program object Entries Words LinkName => ObjectRead
       native program object t ws m =
-        fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), lfn_kinds f, function assembled t (housed ByEncoder f)))) :: [(start symbol, [], assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
+        fns = ((words_fns ws) map (f => (symbol of link (lfn_name f), lfn_kinds f, function assembled t (housed t ByEncoder f)))) :: [(start symbol, [], assembled ((start code m) map (i => Emit i)) (i => encoded ins i))]
         made = fns fold (acc nf => code appended acc nf) (CodeMade [] 0 [] [] [])
         held = (pool data ws) fold (acc d => data appended acc d) (CodeMade [] 0 [] [] [])
         secs = [ObjSection CodeSec (1 shl code line bits) (bytes gathered (cm_chunks made)), ObjSection DataSec 8 (bytes gathered (cm_chunks held))]
@@ -794,10 +813,10 @@ fn :: native program object Entries Words LinkName => ObjectRead
 fn :: function assembled Entries LFn => Assembled
       function assembled t f =
         made = assembled (native function t f) (i => encoded ins i)
-        made with asm_faults = (housing faults (registers offered ByEncoder) f) :: (asm_faults made)
+        made with asm_faults = (housing faults t (registers offered ByEncoder) f) :: (asm_faults made)
 
 fn :: native function Entries LFn => [CodeItem X86Ins]
-      native function t f =  selected fn (native target code) t (frame of f (flat ((registers offered ByEncoder) map (rf => kept words rf)))) f
+      native function t f =  selected fn (native target code) t (frame of t f (flat ((registers offered ByEncoder) map (rf => kept words rf)))) f
 
 fn :: kept words RegFile => [Int]
       kept words rf =  (rf_kind rf) ->
@@ -851,7 +870,7 @@ fn :: symbol at place (Int, String) Int => ObjSymbol
 fn :: native text Entries Words => String
       native text t ws =
         nl = char from code 10
-        str join ((words_fns ws) map (f => (symbol of link (lfn_name f)) + ":" + nl + (str join ((native function t (housed ByEncoder f)) map (it => code item text it)) nl))) (nl + nl)
+        str join ((words_fns ws) map (f => (symbol of link (lfn_name f)) + ":" + nl + (str join ((native function t (housed t ByEncoder f)) map (it => code item text it)) nl))) (nl + nl)
 
 fn :: code item text (CodeItem X86Ins) => String
       code item text it =  it ->
@@ -898,6 +917,7 @@ fn :: instruction text X86Ins => String
         | JumpReg r => "jmp {register name r}"
         | JumpName s => "jmp {s}"
         | PushReg r => "push {register name r}"
+        | PopReg r => "pop {register name r}"
         | AddRsp n => "add rsp, {n}"
         | LeaFrom r p => "lea {register name r}, {shown place p}"
         | AndRsp16 => "and rsp, -16"

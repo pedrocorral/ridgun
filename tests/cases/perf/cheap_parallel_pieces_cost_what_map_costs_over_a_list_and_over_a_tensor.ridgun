@@ -1,0 +1,75 @@
+-- @tests TS-COMP-011
+-- aspect: speed, result, neighbours
+-- case: `||map` of one addition against `map` of the same, over a list and over a tensor of 200 000 and of 800 000 numbers: at each size `||map` takes at most 1.1 times `map`, each time the least of nine, once the workers are started
+-- source: FR-COMP-047 point 15; docs/compiler/design 16 R15; FINDINGS E721
+-- needs-threads
+-- expect-output:
+--   same: True True True True
+--   a list of 200000: ok
+--   a list of 800000: ok
+--   a tensor of 200000: ok
+--   a tensor of 800000: ok
+-- max-rss-mb: 200
+-- max-ms: 30000
+
+fn :: plus one Int => Int
+      plus one x =  x + 1
+
+fn :: upto Int Int [Int] => [Int]
+      upto i n acc =
+        | i >= n    => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
+
+fn :: smaller Int Int => Int
+      smaller a b =
+        | a <= b => a
+        | otherwise => b
+
+-- The least time of n runs of an act that gives a number the program reads.
+fn :: least time Int (Int => Int) Int => Int
+      least time 0 _ best =  best
+      least time n act best =
+        t0 = sys time ns
+        read = act n
+        t1 = sys time ns
+        | read < 0 => 0
+        | otherwise => least time (n - 1) act (smaller best (t1 - t0))
+
+fn :: list mapped [Int] => Int
+      list mapped xs =
+        ys = xs map plus one
+        ys[1]
+
+fn :: list spread [Int] => Int
+      list spread xs =
+        ys = xs ||map plus one
+        ys[1]
+
+fn :: tensor mapped Tensor[I64] => Int
+      tensor mapped t =
+        u = t map plus one
+        u_(1)
+
+fn :: tensor spread Tensor[I64] => Int
+      tensor spread t =
+        u = t ||map plus one
+        u_(1)
+
+fn :: verdict String Int Int => String
+      verdict what took base =
+        echo "measure: {what}: {took} ns, yardstick {base} ns, bound {(11 * base) / 10} ns"
+        | took * 10 <= base * 11 => "{what}: ok"
+        | otherwise => "{what}: {took} ns, the bound {(11 * base) / 10} ns"
+
+fn :: main => ()
+      main =
+        far = 1000000000000
+        small = upto 0 200000 []
+        large = upto 0 800000 []
+        ts = Tensor[I64 * 200000] with 7
+        tl = Tensor[I64 * 800000] with 7
+        echo "same:" (list spread small == list mapped small) (list spread large == list mapped large) (tensor spread ts == tensor mapped ts) (tensor spread tl == tensor mapped tl)
+        echo (verdict "a list of 200000" (least time 9 (_ => list spread small) far) (least time 9 (_ => list mapped small) far))
+        echo (verdict "a list of 800000" (least time 9 (_ => list spread large) far) (least time 9 (_ => list mapped large) far))
+        echo (verdict "a tensor of 200000" (least time 9 (_ => tensor spread ts) far) (least time 9 (_ => tensor mapped ts) far))
+        echo (verdict "a tensor of 800000" (least time 9 (_ => tensor spread tl) far) (least time 9 (_ => tensor mapped tl) far))

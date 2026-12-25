@@ -56,7 +56,7 @@ fn :: few types => KeyMap Int Int
 
 -- A table of entries with one row: entry 3, `now`, no operand, one word given.
 fn :: one entry => Entries
-      one entry =  Entries (key map put MapEmpty 3 (EntryRow "now" [] False (Some EntryWord))) 0
+      one entry =  Entries (key map put MapEmpty 3 (EntryRow "now" [] False (Some EntryWord) LeavesChanged)) 0
 
 fn :: body of WasmFn => [Int]
       body of w =  w ->
@@ -231,7 +231,7 @@ fn :: lanes checked => Int
         free = as words [Set 3 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 256, FromSlot 3])]
         e4 = assert true ((not (str contains free "index_outside")) and (str contains free "s33 = mul s13 1")) "a look-up by bytes in a table of 256 is not checked"
         bound = as words [Set 3 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesLooked [FromSlot 0, Imm 100, FromSlot 3])]
-        e5 = assert true (str contains bound "if s13 <u 100 () else (rt e{entry number IndexOutside} []; trap 0)") "a look-up below a count of 100 checks each place"
+        e5 = assert true (str contains bound "if s13 <u 100 () else (aside (rt e{entry number IndexOutside} []; trap 0))") "a look-up below a count of 100 checks each place"
         widths = as words [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 3 (OnLanes LanesAs [FromSlot 1])]
         e6 = assert true ((str contains widths "s33 = shr s5 8") and (str contains widths "s33 = shr s8 24")) "a conversion of widths reads the bits of each lane where they lie, the lowest byte first"
         stepped = as words [Set 1 (OnLanes LanesRead [FromSlot 0, FromSlot 3])]

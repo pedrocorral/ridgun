@@ -1,0 +1,17 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours, targets
+-- case: an index one past the third of four dimensions stops the program, though the place it would have is in the tensor
+-- source: FR-COMP-020 point 3
+-- expect-exit: 1
+-- expect-output:
+--   7
+--   runtime error: tensor index out of range
+
+fn :: at Tensor[Int * 2 * 2 * 2 * 2] Int => Int
+      at t k =  t_(0, 0, k, 0)
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 2 * 2 * 2 * 2] with 7
+        echo (at t 1)
+        echo (at t 2)

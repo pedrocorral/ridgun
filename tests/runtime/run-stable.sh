@@ -86,6 +86,22 @@ timeout 300 stable check 2>&1 | plain > check.txt
 if grep -q "a/near.ridgun: error" check.txt; then ok "stable check reports a source with a type error"; else bad "stable check did not report a/near.ridgun"; cat check.txt; fi
 rm -rf src/main/ridgun/a
 
+# result, errors: a source four folders down is checked, built into the program that imports it, formatted, and its
+# test run from as deep (FR-TOOL-008 AC-1)
+mkdir -p src/main/ridgun/lib/p/q/r src/test/ridgun/p/q/r
+cp src/main/ridgun/demo/main.ridgun "$tmp/main.before"
+printf 'fn :: far off => Int\n      far off   =   41\n' > src/main/ridgun/lib/p/q/r/deep.ridgun
+printf 'import p/q/r/deep\n\nfn :: main => ()\n      main =  echo "deep {far off + 1}"\n' > src/main/ridgun/demo/main.ridgun
+printf 'import p/q/r/deep\n\nfn :: main => ()\n      main =  echo "tested {far off}"\n' > "src/test/ridgun/p/q/r/test deep.ridgun"
+timeout 300 stable check 2>&1 | plain > deep1.txt
+timeout 300 stable run 2>&1 | plain > deep2.txt
+timeout 300 stable test 2>&1 | plain > deep3.txt
+timeout 300 stable format 2>&1 | plain > deep4.txt
+if grep -q "lib/p/q/r/deep.ridgun" deep1.txt && grep -q "^deep 42$" deep2.txt && grep -q "^tested 41$" deep3.txt && grep -q "lib/p/q/r/deep.ridgun (formatted)" deep4.txt && grep -q '^      far off =  41$' src/main/ridgun/lib/p/q/r/deep.ridgun; then
+  ok "a source four folders down is checked, built, tested and formatted"
+else bad "a source four folders down was not reached: $(tail -3 deep1.txt; tail -3 deep2.txt; tail -3 deep3.txt; tail -4 deep4.txt)"; fi
+rm -rf src/main/ridgun/lib/p src/test/ridgun/p; cp "$tmp/main.before" src/main/ridgun/demo/main.ridgun
+
 # neighbours: an arch function with a variant needs a test file that calls it
 mkdir -p src/main/ridgun/lib
 cat > src/main/ridgun/lib/groups.ridgun <<'EOF'
@@ -119,7 +135,7 @@ if asks t2f.txt; then ok "the name between doubled braces of a text is not its t
 printf "fn :: main => ()\n      main =  echo 'call twice t here, or {twice t}'\n" > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2g.txt
 if asks t2g.txt; then ok "the name of the operation in a text in single quotes is not its test"; else bad "a name in a text in single quotes was taken as a test"; tail -5 t2g.txt; fi
-printf 'op :: do Int twice over Int => Int\n      do a twice over b =  a + b\n\nfn :: main => ()\n      main =  echo (do 1 twice over 2)\n' > "src/test/ridgun/test groups.ridgun"
+printf 'op :: laid Int twice over Int => Int\n      laid a twice over b =  a + b\n\nfn :: main => ()\n      main =  echo (laid 1 twice over 2)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2h.txt
 if asks t2h.txt; then ok "the name inside the name of an op function is not its test"; else bad "the name of an op function was taken as a test"; tail -5 t2h.txt; fi
 # result: after a text in single quotes on the same line, a call is still a call
@@ -136,6 +152,31 @@ if asks t2d.txt && [ "$ms" -lt 5000 ]; then ok "test files of 40 000 lines are r
 printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (twice t)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t3.txt
 if ! asks t3.txt; then ok "a call of the operation in a test file is its test"; else bad "a real call was not taken as a test"; tail -5 t3.txt; fi
+
+# neighbours: an operation of another module with the same words is another operation, and calling it is no test
+# of this one; a call by the word of the module, and the operation given as a value, are its tests
+printf 'module :: others\n\nfn :: twice Int => Int\n      twice n =  n + n\n\nmodule :: root\n\nfn :: main => ()\n      main =  echo (others.twice 2)\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t3a.txt
+if asks t3a.txt; then ok "a function of another module with the words of the operation is not its test"; else bad "a function of another module was taken as a test"; tail -5 t3a.txt; fi
+printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (groups.twice t)\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t3b.txt
+if ! asks t3b.txt; then ok "a call by the word of its module is its test"; else bad "a call by the word of the module was not taken as a test"; tail -5 t3b.txt; fi
+printf 'import groups\n\nfn :: on both (Tensor[U32 * 4] => Tensor[U32 * 4]) Tensor[U32 * 4] => Tensor[U32 * 4]\n      on both f t =  f (f t)\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (on both (twice) t)\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t3c.txt
+if ! asks t3c.txt; then ok "the operation given as a value is its test"; else bad "the operation given as a value was not taken as a test"; tail -5 t3c.txt; fi
+
+# neighbours: an operation whose signature is on two lines is one too, and a call by the word of its module its test
+# (FR-TOOL-008 AC-2)
+cp src/main/ridgun/lib/groups.ridgun "$tmp/groups.before"
+printf 'arch :: twice Tensor[U32 *\n                     4] => Tensor[U32 * 4]\n        twice a        =  a_i + a_i\n        twice a on x64 =  a_i shl 1\n' > src/main/ridgun/lib/groups.ridgun
+printf 'fn :: main => ()\n      main =  echo 1\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t3d.txt
+printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (groups.twice t)\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t3e.txt
+if asks t3d.txt && ! asks t3e.txt; then ok "an operation with its signature on two lines is asked for its test, and a call by its module is one"; else bad "an operation with its signature on two lines: $(tail -3 t3d.txt; tail -3 t3e.txt)"; fi
+cp "$tmp/groups.before" src/main/ridgun/lib/groups.ridgun
+# context: the answers of the compiler are taken away once read
+if ls -A .stable | grep -qE '^(modules|operations|format|values)'; then bad "stable left an answer of the compiler in .stable: $(ls -A .stable)"; else ok "stable leaves no answer of the compiler behind"; fi
 
 # result: the project has a variant, so each suite runs twice; the second run sees RIDGUN_CPU=2
 printf 'fn :: main => ()\n      main =  echo ("cpu variable: " + (sys getenv "RIDGUN_CPU"))\n' > "src/test/ridgun/test cpu.ridgun"

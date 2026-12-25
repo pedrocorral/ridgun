@@ -282,7 +282,7 @@ fn :: alone from SoleEnv (KeyMap Int [(MPlace, OneHolder)]) [MPlace] (Maybe OneH
 -- opened into another.
 fn :: loop values place MPlace => Bool
       loop values place q =  q ->
-        | LoopsOf _ => True
+        | MadeOf LoopsOf _ => True
         | Inlined _ enclosed => loop values place enclosed
         | otherwise => False
 

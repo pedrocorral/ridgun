@@ -314,7 +314,7 @@ fn :: given crossed MProgram CrossView MPlace MType MRhs MBody => MBody
       given crossed p v q t r rest =
         gives = rhs gives p v r
         (way held t) ->
-          | Some want and want != gives and (want == IsValue or gives == IsValue) => Let (GivenAs q) (kind held gives) r (Let q t (crossing made (bound here v (GivenAs q) (kind held gives)) want (GivenAs q)) (crossed body p (bound here v q t) rest))
+          | Some want and want != gives and (want == IsValue or gives == IsValue) => Let (MadeOf GivenAs q) (kind held gives) r (Let q t (crossing made (bound here v (MadeOf GivenAs q) (kind held gives)) want (MadeOf GivenAs q)) (crossed body p (bound here v q t) rest))
           | otherwise => Let q t r (crossed body p (bound here v q t) rest)
 
 -- A call in the last place gives what its caller gives. The runtime gives a value: where the caller
@@ -327,7 +327,7 @@ fn :: tail crossed CrossView MCallee [MAtom] => MBody
 
 fn :: given last CrossView MCallee [MAtom] PlaceKind => MBody
       given last v c xs want =
-        got = GivenAs EndValue
+        got = MadeOf GivenAs EndValue
         at = crossing place v want got
         Let got Counted (Call c xs) (Let at (kind held want) (crossing made v want got) (Ret (Var at)))
 

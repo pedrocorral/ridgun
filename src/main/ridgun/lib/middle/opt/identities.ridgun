@@ -271,6 +271,7 @@ fn :: folded Int [MAtom] => Maybe Int
           | InBytes _ => Nothing
           | OnRegion _ => Nothing
           | OnLists _ => Nothing
+          | PutAtPlace => Nothing
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing
 
@@ -571,7 +572,7 @@ fn :: ctor answer Sym MTest => Maybe Bool
         | OnGlyph _ => Nothing
         | OnBool _ => Nothing
         | OnEmpty _ => Nothing
-        | OnRank _ _ => Nothing
+        | OnRank _ => Nothing
 
 -- Whether a value of constructor s is of a kind: only of one that names it.
 fn :: kind answer Sym MemberKind => Maybe Bool
@@ -808,7 +809,7 @@ fn :: asks nothing of the run ShapeAsk => Bool
       asks nothing of the run k =  k ->
         | AxisSize _ => True
         | ElementCount => True
-        | SizesAre _ _ => False
+        | SizesAre _ => False
         | AxisIs _ _ => False
         | RangeWithin _ _ _ => False
 

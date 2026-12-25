@@ -35,7 +35,7 @@ fn :: through Int => [Fruit]
         two = [(small n), (small (n + 1))]
         two
 
-fn :: beside Int => (Fruit, Int)
+fn :: beside Int => Fruit Int
       beside n =  (small n, n + 2)
 
 fn :: tried Int => Result Int Fruit

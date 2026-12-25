@@ -1,0 +1,29 @@
+-- @tests TS-COMP-037
+-- aspect: result, neighbours
+-- case: a tensor filled with a record that has a mut field and holds a tensor of numbers and one of texts gives each element its own copy of both: a write in those of one element is in no other, nor in the value given
+-- source: FR-COMP-037 "A tensor filled from a mutable value" 1 to 3
+-- expect-output:
+--   5 0 0
+--   x o o
+--   1 0
+
+type Cell = mut hits: Int, nums: Tensor[Int * 2], words: Tensor[String * 2]
+
+fn :: main => ()
+      main =
+        c = Cell 0 (Tensor[Int * 2]) (Tensor[String * 2] with "o")
+        cells = Tensor[Cell * 2] with c
+        a = cells_(0)
+        b = cells_(1)
+        na = nums a
+        na_(1) = 5
+        wa = words a
+        wa_(1) = "x"
+        a.hits = 1
+        nb = nums b
+        nc = nums c
+        echo (nb_(1) + na_(1)) nb_(1) nc_(1)
+        wb = words b
+        wc = words c
+        echo wa_(1) wb_(1) wc_(1)
+        echo (hits a) (hits b)

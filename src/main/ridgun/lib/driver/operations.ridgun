@@ -1,0 +1,88 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/operations.ridgun
+-- What `ridgunc operations` says of a file: the operations of the processor it declares with a variant
+-- (stage 2), and those its functions call (stages 1 to 4). `stable test` asks for a test of each operation
+-- (FR-COMP-034 point 7, FR-TOOL-008). A call is a node of N that names the symbol, so a name in a comment, in a
+-- text or inside a longer name is none, and an operation of another module with the same words is another.
+-- @implements FR-COMP-034
+-- @implements FR-TOOL-008
+-- ============================================================
+
+module :: operations
+
+import common.id
+import common.span
+import common.map
+import common.compose
+import common.diag
+import common.builtins
+import front.read.lexer
+import front.read.surface
+import front.read.compose
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.core
+import front.meaning.declare
+import driver.stages
+
+-- What is asked of a file: the operations it declares, those it calls, or both.
+type OperationsAsked = AskDeclared | AskCalled | AskBoth
+
+-- A file operations are declared in, as it is named wherever it is reached: the project it is of, empty when it is
+-- of none, with its path there, or its path from the root of the disk (ADR-0030); and the byte each of its lines
+-- starts at.
+type DeclaredIn = di_project: String, di_path: String, di_starts: KeyMap Int Int
+
+fn :: declaring file (Maybe Home) String String => DeclaredIn
+      declaring file (Some h) _ text =  DeclaredIn (home_project h) (home_path h) (line starts text)
+      declaring file Nothing key text =  DeclaredIn "" key (line starts text)
+
+-- An operation as a line: what the file does with it, its words, the place of its signature and the project of
+-- that place, with a tab between two. All but the first are the same from the file that declares it and from any
+-- program that calls it.
+fn :: operation told String DeclaredIn Span [Slot] => String
+      operation told does d sp slots =
+        row, col = line and column (di_starts d) (place in file sp)
+        "{does}\t" + (str join (slot words slots []) " ") + "\t{di_path d}:{row}:{col}\t{di_project d}"
+
+-- The first byte of a place in its file.
+fn :: place in file Span => Int
+      place in file (Span _ from _) =  from
+
+-- The operations with a variant a file declares, in their order: its own items, with no import read.
+fn :: variants declared RgWorld String String => Out [String]
+      variants declared w path text =
+        roots = entering w (folders known w) [plain found path text False (Span (File 1) 0 0)]
+        ins = (entered_files roots) map (e => declaring file (ent_home e) (ent_key e) text)
+        (read surface text (File 1) (mark spellings)) give (f => flat (ins map (d => (sfile_items f) fold (acc it => acc :: (item operations d it)) [])))
+
+-- The operation an item declares, when it is one with a variant.
+fn :: item operations DeclaredIn SItem => [String]
+      item operations d (SItem sp (SSignature KindArch slots _ nested)) =  (arch variants nested [], slots template (marks by number (mark spellings) 0 MapEmpty) slots []) ->
+        | ((_:_), Some template) => [operation told "declared" d sp template]
+        | otherwise => []
+      item operations _ _ =  []
+
+-- The operations with a variant that the functions of the entry call or give as a value, each once.
+fn :: variants used ReadN => [String]
+      variants used rn =
+        rows = readn_rows rn
+        ins = (readn_files rn) fold (m l => key map put m (file number (loaded_file l)) (declaring file (loaded_home l) (loaded_key l) (loaded_text l))) MapEmpty
+        texts once (flat ((readn_fns rn) map (f => calls of entry ins rows f)))
+
+-- The operations a function of the entry names; none for a function of another file.
+fn :: calls of entry (KeyMap Int DeclaredIn) Rows NFn => [String]
+      calls of entry ins rows f =  (decl at rows (nfn_sym f)) ->
+        | Some d and (file of span (decl_span d)) == 1 => flat ((n named (nfn_body f)) map (k => operation called ins (decl at rows (Sym k))))
+        | otherwise => []
+
+-- The line of a symbol that is an operation with a variant.
+fn :: operation called (KeyMap Int DeclaredIn) (Maybe Decl) => [String]
+      operation called ins (Some d) =  (attr_variants (decl_attrs d), key map find ins (file of span (decl_span d))) ->
+        | ((_:_), Some place) => [operation told "called" place (decl_span d) (decl_words d)]
+        | otherwise => []
+      operation called _ Nothing =  []
+
+-- The number of the file of a place.
+fn :: file of span Span => Int
+      file of span (Span f _ _) =  file number f

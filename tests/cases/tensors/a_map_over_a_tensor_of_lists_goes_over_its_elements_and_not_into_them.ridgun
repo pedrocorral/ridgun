@@ -1,0 +1,36 @@
+-- @tests TS-COMP-020
+-- aspect: result, context, neighbours
+-- case: a tensor whose elements are lists, pairs that hold lists, or tensors has the axes its type writes and no more: a map over it, one of its rows and one in place take each element whole, and a map that gives lists makes a tensor of lists
+-- source: FR-COMP-020 points 3 and 5; FR-COMP-031 point 9
+-- expect-output:
+--   [2, 0, 1]
+--   [[1, 2, 0], [0], [3, 0]]
+--   [[2, 2], [2, 2]] 4
+--   [([1], 1), ([1, 1], 2)]
+--   3 1
+
+fn :: main => ()
+      main =
+        t = tensor from list [[1, 2], [], [3]]
+        echo (tensor to list (t map (xs => list len xs)))
+        echo (t ||map (xs => xs :: [0]))
+        m = Tensor[[Int] * 2 * 2] with [7, 7]
+        lens = m ||map (xs => list len xs)
+        echo "[[{lens_(0, 0)}, {lens_(0, 1)}], [{lens_(1, 0)}, {lens_(1, 1)}]] {list len (tensor to list m)}"
+        pairs = (tensor from list [1, 2]) map (n => (int range 0 n [], n))
+        echo (pairs map (p => (ones of p, second p)))
+        rows = Tensor[Tensor[Int * 3] * 2] with (Tensor [1, 2, 3])
+        one = rows_(1)
+        zero = rows_(0)
+        echo one_(2) zero_(0)
+
+fn :: int range Int Int [Int] => [Int]
+      int range a b acc =
+        | a >= b => acc
+        | otherwise => int range (a + 1) b (acc :: [a])
+
+fn :: ones of ([Int], Int) => [Int]
+      ones of (xs, _) =  xs map (_ => 1)
+
+fn :: second ([Int], Int) => Int
+      second (_, n) =  n

@@ -62,6 +62,13 @@
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i1 @rg_has_tag(i64, i64)
+declare i64 @__rg_pal_page_bytes()
+declare i64 @rg_t_len(i64)
+declare i64 @rg_t_lg(i64)
+declare i64 @rg_t_data(i64)
+declare i64 @rg_part(i64, i64)
+declare i64 @rg_llen(i64)
+declare i64 @rg_repr_unit()
 declare i64 @rg_w1(i64)
 declare i64 @rg_w2(i64)
 declare i64 @rg_obj(i64, i64, i64)
@@ -114,21 +121,6 @@ define i64 @rg_queue_new() {
   ret i64 %o
 }
 
-define internal void @rg_zero(i64 %p, i64 %n) {
-entry:
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %a = add i64 %p, %i
-  call void @rg_st(i64 %a, i64 0)
-  %i1 = add i64 %i, 8
-  br label %loop
-done:
-  ret void
-}
 
 ; Put v (taken) at the end of queue c.
 define internal void @rg_queue_put(i64 %c, i64 %v) {
@@ -1247,28 +1239,94 @@ end:
 }
 
 ; ── The block of the results of parallel pieces (16 R15) ──────
-; One block for a range: `block made` makes it, each piece writes its own place (`place written`),
+; One block for a range: `block made` makes it, each piece stores its result at its own place in the code
+; of the program (`place written`, back/lir/layout `piece placed`: no call),
 ; and `block as list` gives it as the list of the results, in the order of the indexes. The block is
-; a list whose places are 0 until written, so a block let go before every place was written frees
-; what it holds and nothing else.
+; a list whose places are not set when it is made: only the rounds of the library make one (common/builtins,
+; `thread fn rows`), each writes every place once, and none lets it go or reads it before its last piece ended.
 
-; block made (n): a block of n places, each 0.
+; block made (n): a block of n places, none of them set.
 define i64 @rg_block_made(i64 %nv) {
   %n = ashr i64 %nv, 1
   %b = call i64 @rg_list_alloc(i64 %n, i64 %n)
-  %a = call i64 @rg_list_at(i64 %b, i64 0)
-  %bytes = shl i64 %n, 3
-  call void @rg_zero(i64 %a, i64 %bytes)
   ret i64 %b
 }
 
-; place written (b, i, v): v at the place i of the block b, both borrowed: the place holds v too.
-define i64 @rg_place_written(i64 %b, i64 %iv, i64 %v) {
+; The first byte of what a map makes, and its bytes: the places of a block, or the elements of the tensor of a region; none
+; of unit, which a map that makes nothing gives.
+define internal { i64, i64 } @rg_made_span(i64 %v) {
+entry:
+  %unit = call i64 @rg_repr_unit()
+  %none = icmp eq i64 %v, %unit
+  br i1 %none, label %empty, label %some
+empty:
+  ret { i64, i64 } zeroinitializer
+some:
+  %isl = call i1 @rg_has_tag(i64 %v, i64 2)
+  br i1 %isl, label %block, label %region
+block:
+  %bn = call i64 @rg_llen(i64 %v)
+  %ba = call i64 @rg_list_at(i64 %v, i64 0)
+  %bb = shl i64 %bn, 3
+  br label %give
+region:
+  %t = call i64 @rg_part(i64 %v, i64 0)
+  %tn = call i64 @rg_t_len(i64 %t)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  %ta = call i64 @rg_t_data(i64 %t)
+  %tb = shl i64 %tn, %lg
+  br label %give
+give:
+  %a = phi i64 [ %ba, %block ], [ %ta, %region ]
+  %n = phi i64 [ %bb, %block ], [ %tb, %region ]
+  %r0 = insertvalue { i64, i64 } undef, i64 %a, 0
+  %r1 = insertvalue { i64, i64 } %r0, i64 %n, 1
+  ret { i64, i64 } %r1
+}
+
+; new pages (v): how many pages the bytes of v lie in, of the largest the system clears at once (`__rg_pal_page_bytes`); 0
+; where one thread runs, since nobody comes to a page beside it.
+define i64 @rg_new_pages(i64 %v) {
+entry:
+  %others = call i1 @__rg_pal_has_threads()
+  br i1 %others, label %count, label %none
+count:
+  %s = call { i64, i64 } @rg_made_span(i64 %v)
+  %a = extractvalue { i64, i64 } %s, 0
+  %n = extractvalue { i64, i64 } %s, 1
+  %any = icmp ne i64 %n, 0
+  br i1 %any, label %pages, label %none
+pages:
+  %p = call i64 @__rg_pal_page_bytes()
+  %end = add i64 %a, %n
+  %last = sub i64 %end, 1
+  %pf = udiv i64 %a, %p
+  %pl = udiv i64 %last, %p
+  %d = sub i64 %pl, %pf
+  %c = add i64 %d, 1
+  br label %none
+none:
+  %r = phi i64 [ 0, %entry ], [ 0, %count ], [ %c, %pages ]
+  %w = call i64 @rg_int(i64 %r)
+  ret i64 %w
+}
+
+; page opened (v, i): the first byte of v in page i of those it lies in is written, so the page is there when the pieces come.
+; It is 0, what a place that holds nothing holds (`region like`), and no place was written before.
+define i64 @rg_page_opened(i64 %v, i64 %iv) {
   %i = ashr i64 %iv, 1
-  %a = call i64 @rg_list_at(i64 %b, i64 %i)
-  %vc = call i64 @rg_clone(i64 %v)
-  call void @rg_st(i64 %a, i64 %vc)
-  ret i64 0
+  %s = call { i64, i64 } @rg_made_span(i64 %v)
+  %a = extractvalue { i64, i64 } %s, 0
+  %p = call i64 @__rg_pal_page_bytes()
+  %pf = udiv i64 %a, %p
+  %pi = add i64 %pf, %i
+  %start = mul i64 %pi, %p
+  %before = icmp ult i64 %start, %a
+  %at = select i1 %before, i64 %a, i64 %start
+  %ptr = inttoptr i64 %at to ptr
+  store i8 0, ptr %ptr, align 1
+  %u = call i64 @rg_repr_unit()
+  ret i64 %u
 }
 
 ; block as list (b): the block b (borrowed) as the list of its places, which it shares.

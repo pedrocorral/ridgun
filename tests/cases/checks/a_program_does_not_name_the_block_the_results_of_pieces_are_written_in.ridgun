@@ -1,0 +1,11 @@
+-- @tests TS-COMP-024
+-- aspect: errors, context
+-- case: the block the results of parallel pieces are written in is made and written by the runtime library alone: a place of it is written without asking whether it is inside, which is right only for the round that made it
+-- source: FINDINGS E822
+-- expect-build-error: no name of the scope reads from 'block' here
+
+fn :: main => ()
+      main =
+        b = block made 2
+        place written b 100000000 "far"
+        echo (block as list b)

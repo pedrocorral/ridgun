@@ -1,0 +1,48 @@
+-- @tests TS-COMP-013
+-- aspect: result, context, targets, neighbours
+-- case: a record whose fields hold records of its own type, in a list of pairs, in a Maybe and in a list: made from the leaves up, walked, compared, and given again with one field changed
+-- source: FR-COMP-013 point 1
+-- expect-output:
+--   5 nodes
+--   3
+--   none
+--   True False
+--   6 nodes, 5 nodes
+
+type Node = word: String, named: [(String, Node)], hole: Maybe Node, rest: [Node]
+
+fn :: leaf String => Node
+      leaf w =  Node w [] Nothing []
+
+fn :: nodes in Node => Int
+      nodes in n =  1 + (named n fold (k p => k + (nodes in (second p))) 0) + (under (hole n)) + (rest n fold (k m => k + (nodes in m)) 0)
+
+fn :: second (String, Node) => Node
+      second (_, n) =  n
+
+fn :: under (Maybe Node) => Int
+      under (Some n) =  nodes in n
+      under Nothing =  0
+
+fn :: at path Node [String] => Maybe Node
+      at path n [] =  Some n
+      at path n (w:ws) =  (named n filter ((k, _) => k == w)) ->
+        | ((_, m):_) => at path m ws
+        | [] => Nothing
+
+fn :: size at Node [String] => String
+      size at n ws =  (at path n ws) ->
+        | Some m => "{nodes in m}"
+        | Nothing => "none"
+
+fn :: main => ()
+      main =
+        inner = Node "b" [("c", leaf "c")] (Some (leaf "h")) []
+        root = Node "a" [("b", inner)] Nothing [leaf "r"]
+        echo "{nodes in root} nodes"
+        echo (size at root ["b"])
+        echo (size at root ["b", "x"])
+        same = Node "a" [("b", inner)] Nothing [leaf "r"]
+        echo "{root == same} {root == inner}"
+        more = root with hole = Some (leaf "new")
+        echo "{nodes in more} nodes, {nodes in root} nodes"

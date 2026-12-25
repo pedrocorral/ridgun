@@ -1,0 +1,154 @@
+-- ============================================================
+-- src/main/ridgun/stable/folders.ridgun
+-- Paths, files and folders, by calls of the system and no shell: Windows has no `sh`.
+-- @implements FR-COMP-006
+-- @implements FR-TOOL-002
+-- ============================================================
+
+module :: folders
+
+import strlib
+import io
+import driver.paths
+import console
+
+-- ── Paths ──
+
+-- The place of the last mark that parts the folders of a path, `/` or `\`, before the place `to`; -1 with none.
+fn :: last mark String Int => Int
+      last mark path to =
+        | to == 0 => (-1)
+        | (str char at path (to - 1)) == 47 or (str char at path (to - 1)) == 92 => to - 1
+        | otherwise => last mark path (to - 1)
+
+-- The last name of a path.
+fn :: base name String => String
+      base name path =  str slice path ((last mark path (str len path)) + 1) (str len path)
+
+-- The folder a path is in, by its writing: "" when it names none.
+fn :: parent folder String => String
+      parent folder path =  (last mark path (str len path)) ->
+        | (-1) => ""
+        | at => str slice path 0 at
+
+-- The name of the folder a program's `main` is in, which is the name of the program.
+fn :: name of program String => String
+      name of program entry =  base name (parent folder entry)
+
+-- What the file of a program ends with, by the system it runs on.
+fn :: exe ending SysOs => String
+      exe ending Windows =  ".exe"
+      exe ending Linux =  ""
+      exe ending MacOS =  ""
+      exe ending Wasi =  ""
+
+fn :: host ending => String
+      host ending =  exe ending (sys os)
+
+-- Source and library files (ADR-0010): `.ridgun` and `.ridgunlib`; the names before 1.0.10, `.rg` and `.rglib`,
+-- are still read, after the new ones.
+fn :: is source file String => Bool
+      is source file name =  (ends with name ".ridgun") or (ends with name ".rg")
+
+fn :: is library file String => Bool
+      is library file name =  (ends with name ".ridgunlib") or (ends with name ".rglib")
+
+-- The source file of a path written without its ending: the one there, and `.ridgun` when there is none.
+fn :: source path of String => String
+      source path of stem =
+        | (is file (stem + ".rg")) and not (is file (stem + ".ridgun")) => stem + ".rg"
+        | otherwise => stem + ".ridgun"
+
+-- The build definition of a folder.
+fn :: build file in String => String
+      build file in dir =  source path of (dir + "/build")
+
+-- The build definition of the folder `stable` runs in.
+fn :: build file => String
+      build file =  source path of "build"
+
+-- ── What a folder holds ──
+
+-- The names in a folder, in the order of their bytes; none when it is no folder.
+fn :: names in String => [String]
+      names in dir =
+        | is dir dir => sorted texts (list dir dir)
+        | otherwise => []
+
+fn :: sorted texts [String] => [String]
+      sorted texts xs =  sort by texts xs xs
+
+-- ── Folders and files made ──
+
+-- A folder with those above it that are missing.
+fn :: ensure folder String => ()
+      ensure folder path =
+        | path == "" or (is dir path) => ()
+        | otherwise =>
+          ensure folder (parent folder path)
+          sys mkdir path 493 -> ()
+
+-- A file that could not be written stops `stable`: what comes next would build on it.
+fn :: stop unless written String Bool => ()
+      stop unless written _ True =  ()
+      stop unless written path False =
+        log error "the file '{path}' could not be written"
+        sys exit 1
+
+fn :: write new file String String => ()
+      write new file path content =
+        ensure folder (parent folder path)
+        stop unless written path (put text path content)
+
+-- A file of the user with a new text: whole, or as it was.
+fn :: rewrite file String String => ()
+      rewrite file path content =  stop unless written path (replace text path content)
+
+-- ── Files taken away and copied ──
+
+fn :: discard file String => ()
+      discard file path =  remove file path -> ()
+
+-- A folder with all it holds; a link is taken away and not followed.
+fn :: remove tree String => ()
+      remove tree path =
+        | (is dir path) and not (is symlink path) =>
+          (list dir path) map (e => remove tree (path + "/" + e)) -> ()
+          remove dir path -> ()
+        | otherwise => discard file path
+
+-- A file copied with its rights.
+fn :: copy file String String => ()
+      copy file src dst =  (file lstat (link end src 0)) ->
+        | (True, "file", mode, _, _, _, _, _, _) => stop unless written dst ((put bytes dst (read bytes src)) and (sys chmod dst mode) == 0)
+        | otherwise =>
+          log error "the file '{src}' is not there to be copied"
+          sys exit 1
+
+-- A folder copied with all it holds but what has one of the names in `skip`, at any depth.
+fn :: copy tree String String [String] => ()
+      copy tree src dst skip =
+        | is dir src =>
+          ensure folder dst
+          ((names in src) filter (e => not (list contains skip e))) map (e => copy tree (src + "/" + e) (dst + "/" + e) skip) -> ()
+        | is file src => copy file src dst
+        | otherwise => ()
+
+-- ── Texts of one line ──
+
+-- The words of a text: what stands between its spaces.
+fn :: words of String => [String]
+      words of s =  words from s 0
+
+fn :: words from String Int => [String]
+      words from s at =
+        start = run end s (c => is ascii space c) at
+        stop = run end s (c => not (is ascii space c)) start
+        | start == stop => []
+        | otherwise => [str slice s start stop] :: (words from s stop)
+
+-- What stands before the first `mark` of a text and after it; the whole text and nothing when it has none.
+fn :: parted String String => String String
+      parted s mark =  (index of s mark) ->
+        | at and at < 0 => (s, "")
+        | at => (str slice s 0 at, str slice s (at + (str len mark)) (str len s))

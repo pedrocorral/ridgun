@@ -39,7 +39,7 @@ type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
 -- result (FR-COMP-010 point 2, the algebra of indices). `TEError`: a node stage 5 could not type,
 -- with the operands it was written with, typed: every check of T walks them, so a fault under a
 -- call no row was chosen for is said at its own place (FR-COMP-010 point 2; law 5).
-type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TERecord Sym [TField] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TESized TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError [TExpr]
+type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TESized TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError [TExpr]
 
 type TArm = tarm_ways: [[TPat]], tarm_cond: Maybe TExpr, tarm_result: TExpr
 
@@ -131,7 +131,6 @@ fn :: each body RowsAsked TExpr => Maybe TKind
         | TEPar _ _ => Nothing
         | TETuple _ => Nothing
         | TEList _ => Nothing
-        | TERecord _ _ => Nothing
         | TEUpdate _ _ => Nothing
         | TEFieldOf _ _ => Nothing
         | TEFieldSet _ _ _ => Nothing
@@ -170,7 +169,6 @@ fn :: each opened TExpr => Maybe ([Int], TExpr)
         | TEPar _ _ => Nothing
         | TETuple _ => Nothing
         | TEList _ => Nothing
-        | TERecord _ _ => Nothing
         | TEUpdate _ _ => Nothing
         | TEFieldOf _ _ => Nothing
         | TEFieldSet _ _ _ => Nothing
@@ -245,7 +243,6 @@ fn :: value axes letters TExpr => Maybe [Int]
         | TEPar _ _ => Nothing
         | TETuple _ => Nothing
         | TEList _ => Nothing
-        | TERecord _ _ => Nothing
         | TEUpdate _ _ => Nothing
         | TEFieldOf _ _ => Nothing
         | TEFieldSet _ _ _ => Nothing
@@ -283,7 +280,6 @@ fn :: goes over TExpr => Bool
         | TEPar _ _ => False
         | TETuple _ => False
         | TEList _ => False
-        | TERecord _ _ => False
         | TEUpdate _ _ => False
         | TEFieldOf _ _ => False
         | TEFieldSet _ _ _ => False
@@ -400,10 +396,17 @@ fn :: written kind Solve RowsAsked (KeyMap Int Algebra) NExpr => TKind
           | NPar binds r => TEPar (written binds s sc al (nx_id n) binds tops []) (written node s sc al r)
           | NTuple es => TETuple (es map (e => written node s sc al e))
           | NList es => TEList (es map (e => written node s sc al e))
-          | NRecord c fields => TERecord c (fields map (f => TField (field named (nfield_ref f)) (written node s sc al (nfield_value f))))
-          | NUpdate r fields => TEUpdate (written node s sc al r) (written updates s sc al (nx_id n) fields 1 [])
-          | NFieldOf r fr => TEFieldOf (written node s sc al r) (field chosen s p fr)
-          | NFieldSet r fr v => TEFieldSet (written node s sc al r) (field chosen s p fr) (written node s sc al v)
+          | NUpdate r fields =>
+            values = fields map (f => written node s sc al (nfield_value f))
+            (all given ((with places fields) map (jf => field chosen s (Within (nx_id n) ((place index jf) + 1) 0) (nfield_ref (place item jf))))) ->
+              | Some syms => TEUpdate (written node s sc al r) ((zipped syms values) map (fv => TField (first of pair fv) (second of pair fv)))
+              | Nothing => TEError ([written node s sc al r] :: values)
+          | NFieldOf r fr => (field chosen s p fr) ->
+            | Some f => TEFieldOf (written node s sc al r) f
+            | Nothing => TEError [written node s sc al r]
+          | NFieldSet r fr v => (field chosen s p fr) ->
+            | Some f => TEFieldSet (written node s sc al r) f (written node s sc al v)
+            | Nothing => TEError [written node s sc al r, written node s sc al v]
           | NRead t axes => TERead (written node s sc al t) (axes map (a => written axis s sc al a)) (algebra at al (nx_id n))
           | NWrite t axes v => TEWrite (written node s sc al t) (axes map (a => written axis s sc al a)) (written node s sc al v)
           | NTensor form parts => TETensor form (parts map (e => written node s sc al e))
@@ -483,22 +486,13 @@ fn :: twice word Bool => String
 fn :: injected TExpr (Sym, Type) => TExpr
       injected e (m, union) =  TExpr (tx_at e) (tx_id e) union (TEInject m e)
 
--- The field a name given in a record built names: one, or the first of those it may be, chosen
--- again by `field of` where it is read. A choice among none is a name stage 4 refused with its
--- message; the tree of a program refused is read by no later stage, so what stands there is no field.
-fn :: field named FieldRef => Sym
-      field named (FieldOne f) =  f
-      field named (FieldAmong (f:_)) =  f
-      field named (FieldAmong []) =  Sym 0
-
-fn :: field chosen Solve Meta FieldRef => Sym
-      field chosen s p fr =  (meta find (sv_chosen s) p) ->
-        | Some c => cand_sym c
-        | Nothing => field named fr
-
-fn :: written updates Solve RowsAsked (KeyMap Int Algebra) Int [NField] Int [TField] => [TField]
-      written updates _ _ _ _ [] _ acc =  list reverse acc
-      written updates s sc al n (f:fs) j acc =  written updates s sc al n fs (j + 1) ([TField (field chosen s (Within n j 0) (nfield_ref f)) (written node s sc al (nfield_value f))] :: acc)
+-- The field a name is read as at p: the one the solver chose there, or the only one the name may be; none of
+-- several it could not choose among, and none for a name stage 4 refused.
+fn :: field chosen Solve Meta FieldRef => Maybe Sym
+      field chosen s p fr =  (meta find (sv_chosen s) p, fr) ->
+        | (Some c, _) => Some (cand_sym c)
+        | (Nothing, FieldOne f) => Some f
+        | (Nothing, FieldAmong _) => Nothing
 
 fn :: written axis Solve RowsAsked (KeyMap Int Algebra) NAxis => TAxis
       written axis s sc al (AxisAt e) =  TAxisAt (written node s sc al e)
@@ -598,7 +592,6 @@ fn :: t kids TExpr => [TExpr]
         | TEPar binds r => (binds map (b => tbind_value b)) :: [r]
         | TETuple es => es
         | TEList es => es
-        | TERecord _ fields => fields map (f => tfield_value f)
         | TEUpdate r fields => [r] :: (fields map (f => tfield_value f))
         | TEFieldOf r _ => [r]
         | TEFieldSet r _ v => [r, v]
@@ -667,7 +660,6 @@ fn :: t pats TExpr => [TPat]
         | TEThen _ _ => []
         | TETuple _ => []
         | TEList _ => []
-        | TERecord _ _ => []
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
@@ -744,7 +736,6 @@ fn :: tk (Sym => String) TKind [String] => [String]
         | TEPar binds r => tn name r ([" "] :: (tbinds name binds (["par "] :: acc)))
         | TETuple es => tns name es (["tuple "] :: acc)
         | TEList es => tns name es (["list "] :: acc)
-        | TERecord s fields => tfields name fields (["record {name s} "] :: acc)
         | TEUpdate r fields => tfields name fields ([" "] :: (tn name r (["update "] :: acc)))
         | TEFieldOf r s => tn name r (["field {name s} "] :: acc)
         | TEFieldSet r s v => tn name v ([" "] :: (tn name r (["field set {name s} "] :: acc)))
@@ -971,7 +962,6 @@ fn :: insts of TExpr => [Inst]
         | TEPar _ _ => []
         | TETuple _ => []
         | TEList _ => []
-        | TERecord _ _ => []
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []
@@ -1007,7 +997,6 @@ fn :: inst of TExpr => [Type]
         | TEPar _ _ => []
         | TETuple _ => []
         | TEList _ => []
-        | TERecord _ _ => []
         | TEUpdate _ _ => []
         | TEFieldOf _ _ => []
         | TEFieldSet _ _ _ => []

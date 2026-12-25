@@ -40,7 +40,7 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `build with tools` | 288 | Writes the LLVM IR parts of the program and builds them with the tools found. |
 | type `PartsMade` | 307 | The IR of the parts of a program, or what stage 10 could not write of it. |
 | `parts built` | 309 | — |
-| `kept ir` | 326 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
+| `kept ir` | 326 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
 | `build in folder` | 291 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
 | `pruned where kept` | 330 | The old files of the cache of executables pruned, when an executable was kept |
 | `objects linked` | 334 | Links the objects into the output, or says an error when any part failed to compile. |
@@ -54,21 +54,21 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `program parts` | 391 | The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees first, a recursive group never cut, packed in that order so callers stay with their callees. A part ends after a component whose first symbol hashes to 0 modulo `part spread`: the cuts depend on the names alone, so a change in one function makes one part again, not every part after it. |
 | `fn edges` | 397 | The indexes of the functions that a function refers to, from the links in its body; linear in the size of the body. |
 | `stmt links` | 402 | The code and data a statement names. |
-| `operand links` | 423 | The link names that a list of operands refer to. |
-| `operand link` | 426 | The link name an operand takes the address of, if any. |
-| `parts filled` | 432 | — |
-| `component packed` | 435 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
-| `part cut` | 440 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
-| `ends part` | 445 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
-| `part weight` | 454 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
-| `parts closed` | 457 | The finished parts plus the pending one when it is not empty. |
-| `build shared library` | 467 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
-| `shared source` | 474 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
-| `shared refused` | 483 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
-| `write rglib file` | 491 | Reads a source file and writes its library file. |
-| `rglib text` | 494 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 506 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 511 | The header lines of a library file: format, compiler name and number of functions. |
+| `operand links` | 424 | The link names that a list of operands refer to. |
+| `operand link` | 427 | The link name an operand takes the address of, if any. |
+| `parts filled` | 433 | — |
+| `component packed` | 436 | Adds the functions of one component to the pending part and cuts the part when the rule says so. |
+| `part cut` | 441 | Closes the pending part when its newest functions end a part, otherwise keeps it open. |
+| `ends part` | 446 | Whether a component ends its part: the hash of its first symbol modulo `part weight` below its weight, its statements, so the cut depends on that component alone. |
+| `part weight` | 455 | A part holds 8192 statements of L on average: a part costs about a quarter of a second of `opt` and `llc` against the few milliseconds their processes take to start, and a change rebuilds that much. |
+| `parts closed` | 458 | The finished parts plus the pending one when it is not empty. |
+| `build shared library` | 468 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
+| `shared source` | 475 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
+| `shared refused` | 484 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
+| `write rglib file` | 492 | Reads a source file and writes its library file. |
+| `rglib text` | 495 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 507 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 512 | The header lines of a library file: format, compiler name and number of functions. |
 
 ## `lib/driver/cache.ridgun` (74 lines)
 
@@ -113,7 +113,7 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 | `tools mark` | 58 | What an object depends on beside its IR: the files of `opt` and `llc`, each its size and time. |
 | `tool mark` | 61 | What tells a tool from another of its name: its bytes and time, or that it is gone |
 | `file mark` | 65 | A text of the size and time of a file, used as its mark, or "gone" when absent. |
-| `run tools` | 73 | The run of tools one after the other, each with its arguments; the status of the first that fails, or 0. A tool is run with no environment: every path it reads is an argument. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. |
+| `run tools` | 73 | The run of tools one after the other, each with its arguments; the status of the first that fails, or 0. A tool is run with no environment: every path it reads is an argument. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. |
 | `tool status` | 79 | Runs the remaining tools when the status is 0, otherwise returns the status. |
 | `said written` | 84 | The status of a file that was to be written: 0, or 1 with the reason said. |
 | `work folder` | 94 | A new folder of this build, made with mode 0700 and a name of 128 random bits; none when none can be made. `mkdir` fails on a path that is there, so no file present before is ever read. |
@@ -225,3 +225,39 @@ by the name "", and a program whose source could not be read had a key like any 
 cases: with no folder nothing is kept, with no key the program is built, and a tool that is not there gives the status 127, as in a shell.
 
 **Why one decision for both caches, and a timed build with the cache of objects.** A build that keeps nothing (RIDGUN_KEEP_IR, RIDGUN_NO_CACHE) kept no executable but still took its objects from the cache of objects, which read the environment on its own, and a measure at two sizes by LLVM could show no cost without saying so (law 5; law 3: one home for each fact). The decision lives once in the build options (`cache_root`, "" when off) and both caches take their folder from it (`kept in`). `--timings` changes nothing that is built (law 7): it leaves out only the cache of executables (`exe_dir`, `whole kept`), since a program copied whole has no phases to time; it keeps the cache of objects, because how few parts a change builds again is what tests/runtime/run-build-time.sh times (FINDINGS E442). A cold measure asks RIDGUN_NO_CACHE. Not chosen: a second test of the variables in the driver of the objects (a second home); clearing the cache before a measure (the user who asks for no cache still had one); `--timings` with no cache at all, which made the build in parts unmeasurable.
+
+## `lib/driver/projectfiles.ridgun` (66 lines)
+
+The source files of a folder, as `ridgunc modules` gives them (FR-TOOL-008): those of the folder and of every folder below it, whatever the depth. A name says what is a source; no file is read. A folder on the way down from the one asked, `wk_top`: its path from there, empty or ended by `/`; where it lies on the disk; and where each folder above it on the way lies. The paths from a folder to its source files, in the order of their bytes. What an entry of a folder gives.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `Walk` | 17 | A folder on the way down from the one asked, `wk_top`: its path from there, empty or ended by `/`; where it lies on the disk; and where each folder above it on the way lies. |
+| `sources of folder` | 20 | The paths from a folder to its source files, in the order of their bytes. |
+| `sources inside` | 25 | — |
+| `sources of entry` | 29 | What an entry of a folder gives. |
+| `source named` | 38 | — |
+| `sources below` | 44 | A folder whose name starts with a point holds what the tools keep, and no source of the project. |
+| `sources at link` | 51 | What a link gives: a source, or the files of the folder it leads to. A link to a folder the walk is inside of would give the same files again without an end, so it gives none. |
+| `stands below` | 58 | Whether a folder is another or lies below it. |
+| `full path` | 62 | A path from the root of the disk, written once. |
+
+**Why a name says what is a source and no file is read** (`projectfiles`). `stable` asks for the files of a folder to check and format them, and a file that does not read is one of them: it is the one its author wants to hear about. Reading them would also cost each file twice, here and in the command that follows. Not chosen: the files the entries of the project reach. A module that no program uses yet would never be checked.
+
+## `lib/driver/operations.ridgun` (89 lines)
+
+What `ridgunc operations` says of a file: the operations of the processor it declares with a variant (stage 2), and those its functions call (stages 1 to 4). `stable test` asks for a test of each operation (FR-COMP-034 point 7, FR-TOOL-008). A call is a node of N that names the symbol, so a name in a comment, in a text or inside a longer name is none, and an operation of another module with the same words is another. What is asked of a file: the operations it declares, those it calls, or both.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `OperationsAsked` | 29 | What is asked of a file: the operations it declares, those it calls, or both. |
+| `DeclaredIn` | 34 | A file operations are declared in, as it is named wherever it is reached: the project it is of, empty when it is of none, with its path there, or its path from the root of the disk (ADR-0030); and the byte each of its lines starts at. |
+| `declaring file` | 36 | — |
+| `operation told` | 43 | An operation as a line: what the file does with it, its words, the place of its signature and the project of that place, with a tab between two. All but the first are the same from the file that declares it and from any program that calls it. |
+| `place in file` | 49 | The first byte of a place in its file. |
+| `variants declared` | 53 | The operations with a variant a file declares, in their order: its own items, with no import read. |
+| `item operations` | 60 | The operation an item declares, when it is one with a variant. |
+| `variants used` | 67 | The operations with a variant that the functions of the entry call or give as a value, each once. |
+| `calls of entry` | 74 | The operations a function of the entry names; none for a function of another file. |
+| `operation called` | 80 | The line of a symbol that is an operation with a variant. |
+| `file of span` | 87 | The number of the file of a place. |

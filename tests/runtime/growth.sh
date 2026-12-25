@@ -17,7 +17,10 @@
 # least the floor given, so that the work of n stands well above what any run does whatever its
 # size; under it the sizes are raised, not the bound: n doubles until the first step stands over the
 # floor, four times at most, and each time only the sizes past those measured are run. N is where to
-# begin. Why not a size written higher by hand: it is a fact of how fast the compiler was on the day
+# begin. A cost over the rule is asked again from twice the size, twice at most, and the line says the steps that were over.
+# A cost of a n + b n^2 does not pass by it: its second step over its first grows with n, so one that is over at a size is
+# over at every size above; and n^1.5 is over at all of them. What passes is a cost whose first step was uneven, as the peak
+# of the heap is while the stairs of its blocks are not small beside the step (FINDINGS E742, E820). Why not a size written higher by hand: it is a fact of how fast the compiler was on the day
 # it was written, and each gain of speed made checks fail that measured nothing wrong.
 # Why not two sizes against a bound such as `2n < 3 times n + 300 ms`: with a cost of starting and
 # a slack, a cost that grows as the square passes (146 ms for 10 000 lines allows 738 ms, and the
@@ -114,7 +117,7 @@ back_ends="x86_64-linux x86_64-elf"
 grows() { grown=$(growth_rule "$@"; st=$?; printf '%s' "$grown"; exit "$st"); }
 
 growth_rule() {
-  per=${4:-1}; from=$2; raised=0; vals=""; grown=""
+  per=${4:-1}; from=$2; raised=0; asked=1; vals=""; grown=""
   while :; do
     sizes=$(awk -v n="$from" -v p="$per" 'BEGIN { for (i = 0; i <= 2 * p; i++) printf "%d ", int(n * 2 ^ (i / p) + 0.5) }')
     known=$(echo $vals | wc -w); at=0
@@ -133,9 +136,15 @@ growth_rule() {
       { split($1, xs, " "); split($2, ys, " "); for (k = 1; k <= 2 * p + 1; k++) { x[k - 1] = xs[k]; y[k - 1] = ys[k] }
         printf "%d %d", rise(0, p), rise(p, 2 * p) }')
     d1=${steps% *}; d2=${steps#* }
-    [ "$d1" -lt "$3" ] && [ "$raised" -lt 4 ] || break
+    if [ "$d1" -lt "$3" ]; then
+      [ "$raised" -lt 4 ] || break
+      raised=$((raised + 1))
+    else
+      [ $((10 * d2)) -ge $((24 * d1)) ] && [ "$asked" -lt 3 ] || break
+      asked=$((asked + 1)); grown="${grown}steps $d1 and $d2, over the rule; again from twice the size: "
+    fi
     # The sizes that double again: those measured are the first ones of the next round.
-    raised=$((raised + 1)); from=$((from * 2)); vals=$(echo $vals | cut -d' ' -f$((per + 1))-)
+    from=$((from * 2)); vals=$(echo $vals | cut -d' ' -f$((per + 1))-)
   done
   grown="${grown%, } (steps $d1 and $d2)"
   if [ "$d1" -lt "$3" ]; then

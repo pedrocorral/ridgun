@@ -1,0 +1,47 @@
+-- @tests TS-TOOL-007
+-- aspect: result, errors, neighbours, targets
+-- The lines of `ridgunc values`: what the compiler writes (common/filevalues) is what `stable` reads back
+-- (stable/answers). Each check writes a value and reads its line.
+--   result:     a text, a whole number, a truth, a list, a list inside a list; code with its place;
+--   neighbours: a text that holds each byte written by an escape, a name of several words, a text that holds ` = `
+--               or a bracket;
+--   errors:     a line that is no such line, or that stops short, gives nothing;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+import common.compose
+import common.filevalues
+import stable.answers
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- Whether a value comes back whole from its line.
+fn :: comes back ValueHeld => Bool
+      comes back held =
+        line = ValueLine "task say hello" 12 40 held
+        (value line read (value line text line)) == (Some line)
+
+fn :: literal back FileLiteral => Bool
+      literal back x =  comes back (HeldLiteral x)
+
+fn :: unread String => Bool
+      unread l =  (value line read l) == Nothing
+
+fn :: main => ()
+      main =
+        a = check (literal back (LitText "plain")) "a text comes back"
+        b = check (list every [0, 7, 1234567890, (-5)] (n => literal back (LitInt n))) "whole numbers come back, a negative one too"
+        c = check ((literal back (LitBool True)) and (literal back (LitBool False))) "the two truths come back"
+        d = check ((literal back (LitList [])) and (literal back (LitList [LitText "a", LitInt 2, LitBool True]))) "a list comes back, an empty one too"
+        e = check (literal back (LitList [LitList [LitText "x"], LitList []])) "a list of lists comes back"
+        f = check (list every [92, 34, 10, 9, 13, 123, 125] (k => literal back (LitText ("a" + (char from code k) + (char from code k) + "b")))) "a text with a byte written by an escape comes back, for each of them"
+        g = check (list every [" = ", "]", ", ", "[\"", "\\n", "", " is code at "] (s => literal back (LitText s))) "a text that looks like a part of the line comes back"
+        h = check (comes back (HeldCode "build.ridgun:3:12")) "code comes back with its place"
+        i = check ((value line text (ValueLine "name" 3 8 (HeldLiteral (LitText "x")))) == "3-8 name = \"x\"") "the line of a value is its bytes, its name and its literal"
+        j = check (list every ["", "name = 1", "3 name = 1", "3-8 name", "3-8 name = ", "3-8 name = \"x", "3-8 name = [1", "3-8 name = [1, ]", "3-8 name = 1 2"] (l => unread l)) "a text that is no line of a value, or one cut short, gives nothing"
+        k = check ((literal texts (Some (LitList [LitText "a", LitInt 1, LitList [LitText "b"]]))) == ["a", "b"] and (literal texts Nothing) == []) "the texts of a value are those of its lists too"
+        n = a + b + c + d + e + f + g + h + i + j + k
+        | n == 0 => echo "[PASS] test file values"
+        | otherwise => echo "[FAIL] test file values: {n} check(s)"

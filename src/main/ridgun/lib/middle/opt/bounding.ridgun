@@ -11,7 +11,7 @@
 -- stops, or goes on with big numbers, at the round where it does today. The layout and the back end
 -- write no test of a step that `known` says passes.
 -- The steps (16 R19): the parameter, and each number beside it, a word (`StaysWord`); a place at the
--- parameter, or beside it, on an axis of a tensor that stays (`PlaceInside`); its sum or difference
+-- parameter, or beside it, on an axis of a list or a tensor that stays (`PlaceInside`); its sum or difference
 -- with a word that stays (`SumStaysWord`).
 -- R19 is written of a parameter that moves by one and of a place at it. What it rests on is that the
 -- first and the last value of the parameter are its extremes, which holds of one that moves by any
@@ -172,10 +172,10 @@ fn :: step facts (KeyMap Int [(MPlace, (MPlace, Int))]) (KeyMap Int [(MPlace, MT
 -- The facts a right side asks, by the numbers beside those that move (`numbers beside`).
 fn :: rhs facts (KeyMap Int [(MPlace, (MPlace, Int))]) (KeyMap Int [(MPlace, MType)]) MRhs => [Known]
       rhs facts near staying r =  r ->
-        | TensorRead _ (Var t) axes and is staying staying t => flat ((with places (axes_said axes)) map (ja => axis fact near t ja))
-        | TensorWrite _ (Var t) axes _ and is staying staying t => flat ((with places (axes_said axes)) map (ja => axis fact near t ja))
-        | OnLanes LanesRead ((Var t):(Var q):_) and is staying staying t => place fact near t q 0
-        | OnLanes LanesWritten ((Var t):(Var q):_) and is staying staying t => place fact near t q 0
+        | TensorRead _ (Var t) axes and is staying staying t => axes facts near t axes
+        | TensorWrite _ (Var t) axes _ and is staying staying t => axes facts near t axes
+        | OnLanes LanesRead ((Var t):(Var q):_) and is staying staying t => place fact near t q (OfAxis 0)
+        | OnLanes LanesWritten ((Var t):(Var q):_) and is staying staying t => place fact near t q (OfAxis 0)
         | Prim (RowOp k _) ((Var a):(Var b):[]) => sum facts staying (row scalar k) a (number itself near a) b (number itself near b)
         | otherwise => []
 
@@ -189,13 +189,16 @@ fn :: is staying (KeyMap Int [(MPlace, MType)]) MPlace => Bool
 fn :: word staying (KeyMap Int [(MPlace, MType)]) MPlace => Bool
       word staying staying s =  (found at place staying s) == Some WordInt
 
--- A place at a number that moves, or beside one, on axis j of tensor t.
-fn :: axis fact (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace (Int, MAxis) => [Known]
-      axis fact near t ja =  (second of pair ja) ->
-        | AtIndex (Var q) _ => place fact near t q (first of pair ja)
+-- The places at a number that moves, or beside one, on each axis of t.
+fn :: axes facts (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace MAxes => [Known]
+      axes facts near t axes =  flat ((with places (axes_said axes)) map (ja => axis fact near t (asked axis axes (place index ja)) (place item ja)))
+
+fn :: axis fact (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace AxisAsked MAxis => [Known]
+      axis fact near t j a =  a ->
+        | AtIndex (Var q) _ => place fact near t q j
         | otherwise => []
 
-fn :: place fact (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace MPlace Int => [Known]
+fn :: place fact (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace MPlace AxisAsked => [Known]
       place fact near t q j =  (found at place near q) ->
         | Some (p, c) => [PlaceInside p c t j]
         | Nothing => []

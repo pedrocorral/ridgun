@@ -66,6 +66,7 @@ test laid words	[PASS] test laid words
 test homes	[PASS] test homes
 test settled	[PASS] test settled
 test prelude	[PASS] test prelude
+test file values	[PASS] test file values
 TABLE
 
 mkdir -p target

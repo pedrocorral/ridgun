@@ -28,7 +28,11 @@ automated_in:
   - tests/cases/tensors/gen_tensor_parallel_write_fails.ridgun
   - tests/cases/tensors/gen_tensor_read_out_of_range_exits.ridgun
   - tests/cases/tensors/gen_tensor_shape_patterns.ridgun
-  - tests/cases/tensors/gen_tensor_three_dims_fails.ridgun
+  - tests/cases/tensors/a_tensor_of_values_of_three_dimensions_is_shown_compared_listed_and_sent.ridgun
+  - tests/cases/tensors/an_index_past_any_of_four_dimensions_stops_the_program.ridgun
+  - tests/cases/tensors/every_operation_on_elements_goes_over_three_to_five_dimensions.ridgun
+  - tests/cases/tensors/rows_of_three_and_four_dimensions_are_gone_over_by_map_and_by_blocks.ridgun
+  - tests/cases/tensors/tensors_of_three_to_five_dimensions_hold_and_give_their_elements_and_rows.ridgun
   - tests/cases/tensors/gen_tensor_without_default_fails.ridgun
   - tests/cases/tensors/gen_tensor_write_out_of_range_exits.ridgun
   - tests/cases/tensors/generic_tensor_written_through_numeric_parameter.ridgun
@@ -52,6 +56,12 @@ automated_in:
   - tests/cases/tensors/tensor_literal_of_strings_fails.ridgun
   - tests/cases/tensors/tensor_sent_to_agent_is_copied.ridgun
   - tests/cases/tensors/tensor_with_wrong_value_type_fails.ridgun
+  - tests/cases/tensors/a_function_that_keeps_its_answers_tells_tensors_apart.ridgun
+  - tests/cases/tensors/a_map_over_a_tensor_of_lists_goes_over_its_elements_and_not_into_them.ridgun
+  - tests/cases/tensors/a_tensor_of_values_sent_to_an_agent_is_a_copy_and_a_list_beside_it_is_not_changed.ridgun
+  - tests/cases/tensors/a_tensor_of_values_shares_none_of_its_places_with_a_list_or_a_row_of_it.ridgun
+  - tests/cases/tensors/an_element_of_a_tensor_of_values_written_many_times_keeps_the_last.ridgun
+  - tests/cases/tensors/the_axes_of_a_tensor_of_values_are_kept_when_one_of_them_is_empty.ridgun
   - tests/cases/agents/a_tensor_at_any_depth_of_a_message_is_copied_for_the_agent.ridgun
   - tests/cases/agents/a_message_of_a_type_that_can_hold_a_tensor_is_sent_when_it_holds_none.ridgun
   - tests/cases/agents/the_reply_of_an_agent_is_a_copy_of_its_mutable_parts.ridgun
@@ -76,7 +86,11 @@ Thirty tests are functional. `tensor_creation_of_any_element_type.ridgun` is a p
 - `tests/cases/tensors/gen_tensor_of_strings_reads_and_writes.ridgun`: a tensor of `String` is written and read in place in one and two dimensions, is passed by reference to functions, shows its elements with `echo` and compares with `==`.
 - `tests/cases/tensors/gen_tensor_shape_patterns.ridgun`: shape patterns match tensors of non-numeric elements by rank and bind their dimensions, also for list elements, generic element types and numeric tensors.
 - `tests/cases/tensors/generic_tensor_written_through_numeric_parameter.ridgun`: a tensor made by a generic function keeps the writes made through an `Int` or `Real` tensor parameter and through a generic parameter. A numeric tensor keeps the writes made through a generic parameter.
-- `tests/cases/tensors/gen_tensor_three_dims_fails.ridgun`: a tensor of non-numeric elements with three dimensions is a compile error.
+- `tests/cases/tensors/a_tensor_of_values_of_three_dimensions_is_shown_compared_listed_and_sent.ridgun` (1.1.68.179): tensors of three and four dimensions of texts, truths and pairs are shown, compared, copied, taken as lists and sent to an agent.
+- `tests/cases/tensors/an_index_past_any_of_four_dimensions_stops_the_program.ridgun` (1.1.68.179): an index past any of four dimensions, on a read or a write, stops the program.
+- `tests/cases/tensors/every_operation_on_elements_goes_over_three_to_five_dimensions.ridgun` (1.1.68.179): operations on elements over three to five dimensions.
+- `tests/cases/tensors/rows_of_three_and_four_dimensions_are_gone_over_by_map_and_by_blocks.ridgun` (1.1.68.179): the rows of three and four dimensions are gone over by `map` and by blocks.
+- `tests/cases/tensors/tensors_of_three_to_five_dimensions_hold_and_give_their_elements_and_rows.ridgun` (1.1.68.179): tensors of three to five dimensions of numbers and of texts: elements read and written, rows taken and written, sizes bound by a pattern.
 
 ### Element typing of numeric tensors
 - `tests/cases/tensors/real_tensor_elements_are_reals.ridgun`: an element of a `Real` tensor is a `Real` through a parameter, a return value and two indices. `Int` tensors keep `Int` elements.
@@ -118,6 +132,12 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 
 ### Sending tensors
 - `tests/cases/tensors/tensor_sent_to_agent_is_copied.ridgun`: a tensor given to an agent with `ask` (alone, in a tuple, as a function result), or given as the initial state is a copy. A write on the receiving side never reaches the tensor of the sender.
+- `tests/cases/tensors/a_function_that_keeps_its_answers_tells_tensors_apart.ridgun` (1.1.68.179): an `idem` function tells tensors apart by their elements and their axes.
+- `tests/cases/tensors/a_map_over_a_tensor_of_lists_goes_over_its_elements_and_not_into_them.ridgun` (1.1.68.179): a map over a tensor of lists, of pairs or of tensors takes each element whole.
+- `tests/cases/tensors/a_tensor_of_values_sent_to_an_agent_is_a_copy_and_a_list_beside_it_is_not_changed.ridgun` (1.1.68.179): a tensor of texts sent to an agent is a copy.
+- `tests/cases/tensors/a_tensor_of_values_shares_none_of_its_places_with_a_list_or_a_row_of_it.ridgun` (1.1.68.179): a list, a row, a part and a tensor made of a list each have their own places.
+- `tests/cases/tensors/an_element_of_a_tensor_of_values_written_many_times_keeps_the_last.ridgun` (1.1.68.179): a million writes and reads of a text in a tensor leave no block behind.
+- `tests/cases/tensors/the_axes_of_a_tensor_of_values_are_kept_when_one_of_them_is_empty.ridgun` (1.1.68.179): the axes of a tensor of texts are kept when one is empty.
 - `tests/cases/agents/a_tensor_at_any_depth_of_a_message_is_copied_for_the_agent.ridgun` (result, context): a tensor in a field of a declared type (made in place or by another function), in a type that holds it through another, in a list, in constructors inside a list, in a record, and a tensor of texts in a field, go to the agent as copies; the agent writes them and the sender's tensors keep their values (ADR-0041).
 - `tests/cases/agents/a_message_of_a_type_that_can_hold_a_tensor_is_sent_when_it_holds_none.ridgun` (errors, neighbours): `Close` of a type that can hold a tensor is sent in place, from a function and from a name, and `Put (Bytes b)` copies its tensor of bytes; up to 1.1.52 the first three were a compile error (FINDINGS A155, the report of the libs team).
 - `tests/cases/agents/the_reply_of_an_agent_is_a_copy_of_its_mutable_parts.ridgun` (result, context): the reply is copied for every form of agent: a step that gives its state, a pair that shares a tensor with the state, a reply in a constructor, `try receive from`, `agent state` of a sink, and a step without state that gives a tensor it captured; and the reply taken again from its place is as it came.
@@ -146,7 +166,7 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 - FR-COMP-020 §11 (parallel writes) → `gen_tensor_parallel_write_fails.ridgun`
 - FR-COMP-020 §12 (backends) → partly: the runner builds every case of this TS for LLVM and for the pure x86-64 encoder. No test runs on the ARM64 encoder, Mach-O 64 or PE32+. The requirement says that ARM64 emits placeholders.
 - FR-COMP-020 §13 (sending tensors, ADR-0041) → `tensor_sent_to_agent_is_copied.ridgun` and the six cases of `tests/cases/agents/` named above: tensors at any depth of a message, a first state, a captured operand and a reply are copied; values of types without mutable data are not. Not covered: the ARM64 back end (its runtime is stubs, TASK-0096).
-- beyond the criteria → `gen_tensor_shape_patterns.ridgun` proves the shape patterns that the Statement names. `gen_tensor_three_dims_fails.ridgun`, `tensor_literal_of_strings_fails.ridgun`, `generic_tensor_written_through_numeric_parameter.ridgun`, `real_tensor_contraction.ridgun` and `tensor_creation_of_any_element_type.ridgun` prove points of the section "Implementation status (0.9.45)" that no numbered requirement states: the limit of two dimensions, the message for a literal of non-numeric elements, writes to a generic tensor through a numeric parameter, `@` on `Real` tensors, and the speed of creation.
+- beyond the criteria → `gen_tensor_shape_patterns.ridgun` proves the shape patterns that the Statement names. `tensor_literal_of_strings_fails.ridgun`, `generic_tensor_written_through_numeric_parameter.ridgun`, `real_tensor_contraction.ridgun` and `tensor_creation_of_any_element_type.ridgun` prove points of the section "Implementation status (0.9.45)" that no numbered requirement states: the message for a literal of non-numeric elements, writes to a generic tensor through a numeric parameter, `@` on `Real` tensors, and the speed of creation.
 
 - FR-COMP-020 §10, the parts of a form over tensors (1.1.62, FINDINGS A171, ADR-0043) → `a_row_written_into_a_value_that_is_no_tensor_does_not_build` (errors: a row write into a list says it needs a tensor and the type it got, at the line of the write since 1.1.63, FINDINGS A172), `a_column_read_with_an_index_that_is_no_integer_does_not_build` (errors, context: a column read with a text as its index inside the operand of a call is said at its place; the column read with an integer beside it builds), `rows_and_columns_of_a_table_moved_a_million_times_keep_memory_and_time` (memory, speed, result: a million row reads, row writes and column writes, and half a million tensors made with a value, under 20 MB and 4 s). `a_row_written_with_a_value_that_is_no_tensor_does_not_build` (errors, 1.1.63: the value of a row write that is no tensor, "a row write takes a tensor as its value, got Int", at the line of the write), `an_element_written_with_a_value_of_another_type_is_said_at_the_value` (errors, context, 1.1.63: `t_(i) = v` with a text into a tensor of Reals is said at the place of the value, FINDINGS A172). Not covered: the maps over rows, columns and elements given a value that is no tensor (the same check, `form tensor part`); a write whose value is a literal or a name in lower case, still said at the declaration (FINDINGS A172, open).
 

@@ -54,7 +54,7 @@ fn :: block made here MBody => [MPlace]
         | Let _ _ (TensorMade _ (MadeShaped _) _) _ => []
         | Let q _ (TensorMade _ _ _) _ => [q]
         | Let q _ (Loop _) _ => [q]
-        | Let q _ (PartOf (InLoop _) _ _ (Var (LoopsOf _))) _ => [q]
+        | Let q _ (PartOf (InLoop _) _ _ (Var (MadeOf LoopsOf _))) _ => [q]
         | otherwise => []
 
 -- The sizes of a tensor are a fact of it that no write changes, so what the body learns of them
@@ -85,17 +85,18 @@ fn :: sizes told (KeyMap Int [(MPlace, [Maybe MAtom])]) (KeyMap Int [(MPlace, MA
         | Let q t (TensorMade el (MadeShaped ns) ((Var g):[])) rest => (ns map (n => size of number n)) ->
           | xs and sizes held spaces g xs => Let q t (Use (Var g)) (sizes carried (sizes learned spaces q (sizes of spaces g)) known rest)
           | xs => Let q t (TensorMade el (MadeShaped ns) [Var g]) (sizes carried (sizes learned spaces q xs) known rest)
-        | Let _ _ (Shape (SizesAre _ xs) (Var g)) rest and sizes held spaces g xs => sizes carried spaces known rest
-        | Let q t (Shape (SizesAre el xs) (Var g)) rest => Let q t (Shape (SizesAre el xs) (Var g)) (sizes carried (sizes learned spaces g xs) known rest)
+        | Let _ _ (Shape (SizesAre xs) (Var g)) rest and sizes held spaces g xs => sizes carried spaces known rest
+        | Let q t (Shape (SizesAre xs) (Var g)) rest => Let q t (Shape (SizesAre xs) (Var g)) (sizes carried (sizes learned spaces g xs) known rest)
         | otherwise => m map kids b (x => sizes carried spaces known x)
 
 -- The sizes of a tensor learned, unless the body knew them already.
 fn :: pair learned (KeyMap Int [(MPlace, [Maybe MAtom])]) (MPlace, [MAtom]) => KeyMap Int [(MPlace, [Maybe MAtom])]
       pair learned spaces (g, zs) =  sizes learned spaces g (zs map (z => Some z))
 
--- What the body knows of the size of axis j of tensor g.
-fn :: axis learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace Int => Maybe MAtom
-      axis learned spaces g j =  (list at (sizes of spaces g) j) ->
+-- What the body knows of the size of axis j of g; no loop makes a list, so of its items nothing.
+fn :: axis learned (KeyMap Int [(MPlace, [Maybe MAtom])]) MPlace AxisAsked => Maybe MAtom
+      axis learned _ _ OfItems =  Nothing
+      axis learned spaces g (OfAxis j) =  (list at (sizes of spaces g) j) ->
         | Some z => z
         | Nothing => Nothing
 
@@ -561,7 +562,7 @@ fn :: loop bound MPlace MLoop Places [(MPlace, MType, LoopOut)] MBody => MBody
         (giving, lasting) ->
           | ([], ((q, t, _):more)) => Let q t (Loop lp) (writes bound read more after)
           | (((q, t, _):[]), _) => Let q t (Loop lp) (writes bound read lasting after)
-          | otherwise => Let (LoopsOf first) Counted (Loop lp) ((with places giving) fold (inner jq => part bound first (giving map (qto => out held (third of out qto))) jq inner) (writes bound read lasting after))
+          | otherwise => Let (MadeOf LoopsOf first) Counted (Loop lp) ((with places giving) fold (inner jq => part bound first (giving map (qto => out held (third of out qto))) jq inner) (writes bound read lasting after))
 
 -- The places of writes the code after reads, each bound to unit.
 fn :: writes bound Places [(MPlace, MType, LoopOut)] MBody => MBody
@@ -578,7 +579,7 @@ fn :: third of out (MPlace, MType, LoopOut) => LoopOut
 
 -- Output j of the loop joined, at its place, one of its values, held as `ks` say.
 fn :: part bound MPlace [PlaceKind] (Int, (MPlace, MType, LoopOut)) MBody => MBody
-      part bound first ks (j, (q, t, _)) inner =  Let q t (PartOf (InLoop ks) j CannotChange (Var (LoopsOf first))) inner
+      part bound first ks (j, (q, t, _)) inner =  Let q t (PartOf (InLoop ks) j CannotChange (Var (MadeOf LoopsOf first))) inner
 
 -- The steps of one loop as they join: the value of each in the loop joined, the steps joined so far,
 -- and what could not be renumbered.
@@ -831,15 +832,15 @@ fn :: step on lanes LoopStep => Bool
 -- gives is bounded by the count of the elements of its tensor, as in the loop.
 fn :: wide statement MPlace Int (Int, LoopStep) => MPlace MType MRhs
       wide statement q n (j, st) =  st ->
-        | StepRead x el (AtValue a c) => (LanesOf q j, Lanes el n, OnLanes LanesLooked [x, c, lane arg q a])
-        | StepRead x el _ => (LanesOf q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 1])
-        | StepOp o el xs => (LanesOf q j, Lanes el n, OnLanes (LanesEach o) (xs map (a => lane arg q a)))
-        | StepCut el a => (LanesOf q j, Lanes el n, OnLanes LanesCut [lane arg q a])
+        | StepRead x el (AtValue a c) => (MadeAt LanesOf q j, Lanes el n, OnLanes LanesLooked [x, c, lane arg q a])
+        | StepRead x el _ => (MadeAt LanesOf q j, Lanes el n, OnLanes LanesRead [x, Num 0, Num 1])
+        | StepOp o el xs => (MadeAt LanesOf q j, Lanes el n, OnLanes (LanesEach o) (xs map (a => lane arg q a)))
+        | StepCut el a => (MadeAt LanesOf q j, Lanes el n, OnLanes LanesCut [lane arg q a])
 
 -- What a step reads: the lanes of a step before it, or a number of the function, the same in every
 -- lane.
 fn :: lane arg MPlace LoopArg => MAtom
-      lane arg q (ArgStep k) =  Var (LanesOf q k)
+      lane arg q (ArgStep k) =  Var (MadeAt LanesOf q k)
       lane arg _ (ArgAtom a) =  a
 
 -- The steps on lanes, then each output the tensor made of its lanes after them: the value of a loop
@@ -849,8 +850,8 @@ fn :: lanes bound MPlace MType [(MPlace, MType, MRhs)] [(MElem, Int)] MBody => M
       lanes bound q t lets outs rest =
         m = list len lets
         ending = (outs) ->
-          | ((el, k):[]) => Let q t (TensorMade el MadeLanes [Var (LanesOf q k)]) rest
-          | otherwise => (list reverse ((with places outs) map (jo => lanes block q m jo))) fold (inner b => step let b inner) (loop values read q ((with places outs) map (jo => Var (LanesOf q (m + (place index jo))))) rest)
+          | ((el, k):[]) => Let q t (TensorMade el MadeLanes [Var (MadeAt LanesOf q k)]) rest
+          | otherwise => (list reverse ((with places outs) map (jo => lanes block q m jo))) fold (inner b => step let b inner) (loop values read q ((with places outs) map (jo => Var (MadeAt LanesOf q (m + (place index jo))))) rest)
         (list reverse lets) fold (inner b => step let b inner) ending
 
 -- A body where each value read of the loop at q is the atom of its place: a loop that gives several
@@ -867,7 +868,7 @@ fn :: loop value [MAtom] Int => MRhs
         | Nothing => Unlowered "value {j} is read of a loop of {list len xs} values"
 
 fn :: lanes block MPlace Int (Int, (MElem, Int)) => MPlace MType MRhs
-      lanes block q m (j, (el, k)) =  (LanesOf q (m + j), TensorOf el, TensorMade el MadeLanes [Var (LanesOf q k)])
+      lanes block q m (j, (el, k)) =  (MadeAt LanesOf q (m + j), TensorOf el, TensorMade el MadeLanes [Var (MadeAt LanesOf q k)])
 
 fn :: step let (MPlace, MType, MRhs) MBody => MBody
       step let (q, t, r) inner =  Let q t r inner
@@ -1527,7 +1528,7 @@ fn :: test number MTest => Maybe Int
         | OnText _ => Nothing
         | OnGlyph _ => Nothing
         | OnEmpty _ => Nothing
-        | OnRank _ _ => Nothing
+        | OnRank _ => Nothing
         | OnMember _ => Nothing
 
 fn :: truth word Bool => Int

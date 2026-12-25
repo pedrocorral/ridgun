@@ -73,11 +73,14 @@ type LlPart = LlPart Int (MElem, Int) PartOp [LlLane]
 type LlIns = LlSet Int LlVal | LlArith Int WordOp LlVal LlVal | LlTest Int CondOp LlVal LlVal | LlLoad Int LlVal Int | LlStore LlVal Int LlVal | LlCall (Maybe Int) LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlLoadElem Int MElem LlVal Int LlVal Reach | LlStoreElem MElem LlVal Int LlVal LlVal Reach | LlScalar Int ScalarOp Int Bool LlVal LlVal | LlReal Int RealRow LlVal LlVal | LlRecord Int | LlFrame Int Int | LlLanes Int [LlPart] | LlStoreLanes LlVal Int Int Int (MElem, Int)
 
 -- How a block ends: a jump, a choice by a comparison, a choice by whether a sum, a difference or a product fits 64 bits (the slot
--- it is put in, where it goes when it fits and when it does not), a value given back (a word, or lanes), a call
+-- it is put in, where it goes when it fits and when it does not), each with the way few runs take, a value given back (a word, or lanes), a call
 -- in the last place (with the lanes the function gives back, when it gives back a group), a stop of
 -- the program, no way on (a block no path reaches), or a statement of L this stage has no form for,
 -- with what it lacks: a fault of the module (`module faults`), never code.
-type LlEnd = LlGo String | LlEither CondOp LlVal LlVal String String | LlFits Int FitOp LlVal LlVal String String | LlGive LlLane | LlTail LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlTrap | LlStop | LlUnwritten String
+type LlEnd = LlGo String | LlEither CondOp LlVal LlVal String String LlRare | LlFits Int FitOp LlVal LlVal String String LlRare | LlGive LlLane | LlTail LinkConv LlCallee [LlLane] (Maybe (MElem, Int)) | LlTrap | LlStop | LlUnwritten String
+
+-- Which of the two ways of a choice few runs take: the first written, the second, or nothing said.
+type LlRare = RareFirst | RareSecond | RareNone
 
 type LlBlock = llb_label: String, llb_body: [LlIns], llb_end: LlEnd
 
@@ -114,9 +117,9 @@ type LlMade = lm_label: String, lm_body: [LlIns], lm_blocks: [LlBlock], lm_count
 
 -- What the statements of a function are read with: the table of entries, the slots of lanes, the
 -- processor whose instructions it may name (a variant, a version of a round and what is made of
--- one; none for any other function), the lanes the function gives back, and the bits of the
--- widest register it holds lanes in (`register held`).
-type LlFrom = lx_entries: Entries, lx_lanes: KeyMap Int (MElem, Int), lx_cpu: Maybe Processor, lx_gives: Maybe (MElem, Int), lx_held: Int
+-- one; none for any other function), the lanes the function gives back, the bits of the
+-- widest register it holds lanes in (`register held`), and the labels whose end is what stands aside (`labels aside`).
+type LlFrom = lx_entries: Entries, lx_lanes: KeyMap Int (MElem, Int), lx_cpu: Maybe Processor, lx_gives: Maybe (MElem, Int), lx_held: Int, lx_aside: KeyMap Int Bool
 
 -- A function written with the processor whose instructions it may name, as `fn written` knows it:
 -- the processor of a variant, the target's for a version, whose set holds features of that
@@ -124,9 +127,26 @@ type LlFrom = lx_entries: Entries, lx_lanes: KeyMap Int (MElem, Int), lx_cpu: Ma
 -- held in registers of `held` bits.
 fn :: ll function Entries (Maybe Processor) Int LFn => LlFn
       ll function t c held given =
-        f = housed ByLlvm given
-        made = ll stmts (LlFrom t (lfn_lanes f) c (lfn_gives f) held) (LlMade "start" [] [] 0 True) (lfn_body f)
+        f = housed t ByLlvm given
+        made = ll stmts (LlFrom t (lfn_lanes f) c (lfn_gives f) held (labels aside (lfn_body f))) (LlMade "start" [] [] 0 True) (lfn_body f)
         LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) [] (lm_blocks (ll ended made LlStop "end")) (lfn_lanes f) (lfn_gives f) (lfn_kinds f)
+
+-- The labels of the `Block`s that end where what stands aside starts: a way out to one is a way few runs take.
+fn :: labels aside [LStmt] => KeyMap Int Bool
+      labels aside ss =  (([ss] :: (l sites ss (s => l kids s))) fold (acc inner => followed aside acc inner) MapEmpty)
+
+-- Those of one list of statements, put with the ones met so far.
+fn :: followed aside (KeyMap Int Bool) [LStmt] => KeyMap Int Bool
+      followed aside acc ss =  ss ->
+        | ((Block (LLabel l) _):rest) and starts aside rest => followed aside (key map put acc l True) rest
+        | (_:rest) => followed aside acc rest
+        | [] => acc
+
+-- Whether the first of these statements stands aside.
+fn :: starts aside [LStmt] => Bool
+      starts aside ss =  ss ->
+        | ((Aside _):_) => True
+        | otherwise => False
 
 -- The widest register a function written for the features fs holds its lanes in (16 R18: a group of
 -- g rows in a set whose widest register holds r rows is g/r registers; A186): that of the widest
@@ -246,7 +266,7 @@ fn :: choice symbol String => String
 fn :: need blocks [FeatureMask] Int Int => [LlBlock]
       need blocks ns j i =  ns ->
         | [] => [LlBlock (need label j i) [] (LlGo "v{j}")]
-        | (m:rest) => [LlBlock (need label j i) [LlCall (Some 0) CConv (ByName (entry symbol (entry_name (entry row CpuWord)))) [LaneWord (LlKnown (WordIs (mask_word m)))] Nothing, LlArith 1 BitAnd (LlSlot 0) (LlKnown (WordIs (mask_bits m)))] (LlEither IsEq (LlSlot 1) (LlKnown (WordIs (mask_bits m))) (need label j (i + 1)) "c{j + 1}")] :: (need blocks rest j (i + 1))
+        | (m:rest) => [LlBlock (need label j i) [LlCall (Some 0) CConv (ByName (entry symbol (entry_name (entry row CpuWord)))) [LaneWord (LlKnown (WordIs (mask_word m)))] Nothing, LlArith 1 BitAnd (LlSlot 0) (LlKnown (WordIs (mask_bits m)))] (LlEither IsEq (LlSlot 1) (LlKnown (WordIs (mask_bits m))) (need label j (i + 1)) "c{j + 1}" RareNone)] :: (need blocks rest j (i + 1))
 
 fn :: need label Int Int => String
       need label j 0 =  "c{j}"
@@ -366,13 +386,14 @@ fn :: ll stmt LlFrom LlMade LStmt => LlMade
           | Some (el, n) => (lane parts (lx_held t) (el, n)) fold (acc fc => ll put acc (LlStoreLanes (ll val b) (off + ((first of pair fc) * (elem align el))) v (first of pair fc) (el, second of pair fc))) m
           | Nothing => ll dead m (LlUnwritten "the lanes of s{v} are stored, and it holds none")
         | StoreLanes _ _ => ll dead m (LlUnwritten "lanes are stored from what is no slot")
-        | CallRt e xs r => ll put m (LlCall r CConv (ByName (entry symbol (entry name of lx_entries t e))) (xs map (x => LaneWord (ll val x))) Nothing)
+        | CallRt e xs r => ll put m (LlCall r (entry conv (lx_entries t) e) (ByName (entry symbol (entry name of lx_entries t e))) (xs map (x => LaneWord (ll val x))) Nothing)
         | CallFn l xs r => ll put m (LlCall r (link conv l) (ByName (symbol of link l)) (xs map (x => ll lane t x)) (result lanes t r))
         | CallPtr g xs r => ll put m (LlCall r (value conv) (ByValue (ll val g)) (xs map (x => ll lane t x)) (result lanes t r))
+        | Aside ss => ll stmts t m ss
         | Block (LLabel l) ss => ll ended (ll stmts t m ss) (LlGo (left label l)) (left label l)
         | Repeat (LLabel l) ss => ll stmts t (ll ended m (LlGo (head label l)) (head label l)) ss
         | If c yes no => ll chosen t m c yes no
-        | SetOr k o a b rest => ll fitted t m (y z => LlFits k o (ll val a) (ll val b) y z) rest
+        | SetOr k o a b rest => ll fitted t m (y z => LlFits k o (ll val a) (ll val b) y z RareSecond) rest
         | Leave (LLabel l) => ll dead m (LlGo (left label l))
         | Again (LLabel l) => ll dead m (LlGo (head label l))
         | Return v => ll dead m (LlGive (ll lane t v))
@@ -397,23 +418,37 @@ fn :: jumped label [LStmt] => Maybe String
         | otherwise => Nothing
 
 -- An `If`. An arm that is one jump is no block: the test goes there, and what follows the `If` goes on from the other arm.
--- Else each arm is a block, both going on at the block after them; an arm with nothing is that block.
+-- Else each arm is a block, both going on at the block after them; an arm with nothing is that block. The arm that stands
+-- aside is said to be rare, so that LLVM moves its code, and what is saved for its call, out of the straight way.
 fn :: ll chosen LlFrom LlMade LCond [LStmt] [LStmt] => LlMade
       ll chosen t m c yes no =
         n = lm_count m
+        rare = rare way (arm aside t yes) (arm aside t no)
         (jumped label yes, jumped label no) ->
-          | (Some y, Some z) => ll dead m (ll either c y z)
-          | (Some y, Nothing) => ll stmts t (ll opened m (ll either c y "f{n}") "f{n}") no
-          | (Nothing, Some z) => ll stmts t (ll opened m (ll either c "t{n}" z) "t{n}") yes
-          | (Nothing, Nothing) and no == [] => ll fitted t m (y z => ll either c z y) yes
-          | (Nothing, Nothing) and yes == [] => ll fitted t m (y z => ll either c y z) no
+          | (Some y, Some z) => ll dead m (ll either c y z rare)
+          | (Some y, Nothing) => ll stmts t (ll opened m (ll either c y "f{n}" rare) "f{n}") no
+          | (Nothing, Some z) => ll stmts t (ll opened m (ll either c "t{n}" z rare) "t{n}") yes
+          | (Nothing, Nothing) and no == [] => ll fitted t m (y z => ll either c z y rare) yes
+          | (Nothing, Nothing) and yes == [] => ll fitted t m (y z => ll either c y z rare) no
           | otherwise =>
-            first = ll ended (ll stmts t (ll opened m (ll either c "t{n}" "f{n}") "t{n}") yes) (LlGo "j{n}") "f{n}"
+            first = ll ended (ll stmts t (ll opened m (ll either c "t{n}" "f{n}" rare) "t{n}") yes) (LlGo "j{n}") "f{n}"
             ll ended (ll stmts t first no) (LlGo "j{n}") "j{n}"
 
+-- Whether an arm is a way few runs take: it stands aside, or is a jump to where what stands aside starts.
+fn :: arm aside LlFrom [LStmt] => Bool
+      arm aside t ss =  ss ->
+        | ((Leave (LLabel l)):[]) => key map has (lx_aside t) l
+        | otherwise => stand aside ss
+
+-- The way few runs take of two, each told whether it is one: of two such ways neither is the rare one.
+fn :: rare way Bool Bool => LlRare
+      rare way True False =  RareFirst
+      rare way False True =  RareSecond
+      rare way _ _ =  RareNone
+
 -- The end of a block that goes one way or the other by a condition of L.
-fn :: ll either LCond String String => LlEnd
-      ll either (Cond c a b) yes no =  LlEither c (ll val a) (ll val b) yes no
+fn :: ll either LCond String String LlRare => LlEnd
+      ll either (Cond c a b) yes no rare =  LlEither c (ll val a) (ll val b) yes no rare
 
 -- Statements that run on one of two ways, both going on after them: `asked` ends the open block, given where the way goes that
 -- does not run them and where they are; when they are one jump, that is where it goes.
@@ -659,7 +694,7 @@ fn :: known symbols Entries Words => KeyMap String LlDeclare
 fn :: entry declared (KeyMap String LlDeclare) EntryRow => KeyMap String LlDeclare
       entry declared acc row =
         s = entry symbol (entry_name row)
-        text map put acc s (DeclaredFn s CConv (list len (entry_operands row)) MapEmpty Nothing)
+        text map put acc s (DeclaredFn s (row conv row) (list len (entry_operands row)) MapEmpty Nothing)
 
 -- The symbols used and not held, each declared once, in the order first used. A symbol nothing
 -- declares is left to the link, which names it.
@@ -744,8 +779,8 @@ fn :: funnel declared String (MElem, Int) => String
 fn :: end symbols LlEnd => [String]
       end symbols e =  e ->
         | LlGo _ => []
-        | LlEither _ a b _ _ => val symbols [a, b]
-        | LlFits _ _ a b _ _ => val symbols [a, b]
+        | LlEither _ a b _ _ _ => val symbols [a, b]
+        | LlFits _ _ a b _ _ _ => val symbols [a, b]
         | LlGive v => lane symbols [v]
         | LlTail _ (ByName s) xs _ => [s] :: (lane symbols xs)
         | LlTail _ (ByValue g) xs _ => (val symbols [g]) :: (lane symbols xs)
@@ -768,8 +803,30 @@ fn :: module text LlModule => String
       module text md =
         nl = char from code 10
         q = char from code 34
-        head = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q, "declare void @llvm.trap() cold noreturn nounwind"] :: ([SumOf, DiffOf, ProductOf] map (o => "declare {fit pair} {fit intrinsic o}(i64, i64)")) :: (row declares (llm_processor md))
-        join str tree ((head :: ((llm_declares md) map (d => declare text (llm_widths md) d)) :: ((llm_data md) map (d => data text d)) :: ((llm_chosen md) map (z => slot text z)) :: (fns text (llm_widths md) 0 (llm_fns md)) :: (llm_intrinsics md)) map (x => x + nl))
+        head = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q, "declare void @llvm.trap() cold noreturn nounwind"] :: ([SumOf, DiffOf, ProductOf] map (o => "declare {fit pair} {fit intrinsic o}(i64, i64)")) :: (row declares (llm_processor md)) :: (rare weights)
+        join str tree ((head :: ((llm_declares md) map (d => declare text (llm_widths md) d)) :: ((llm_data md) map (d => data text d)) :: ((llm_chosen md) map (z => slot text z)) :: (fns text (llm_widths md) (list len (rare weights)) (llm_fns md)) :: (llm_intrinsics md)) map (x => x + nl))
+
+-- What a choice says of the way few runs take, each a metadata of the module: the weights LLVM itself gives a way that is
+-- not expected. It moves that way's code after the rest and gives no register of the straight way for it; it
+-- changes no result, so a way said rare that every run takes is only slower.
+fn :: rare weights => [String]
+      rare weights =
+        q = char from code 34
+        (with places [(1, 2000), (2000, 1)]) map (jw => "!{place index jw} = !" + (in braces ("!" + q + "branch_weights" + q + ", i32 {first of pair (place item jw)}, i32 {second of pair (place item jw)}")))
+
+-- The words after a choice whose first or second way few runs take.
+fn :: rare text LlRare => String
+      rare text r =  r ->
+        | RareFirst => ", !prof !0"
+        | RareSecond => ", !prof !1"
+        | RareNone => ""
+
+-- The same way of a choice written the other way round.
+fn :: rare turned LlRare => LlRare
+      rare turned r =  r ->
+        | RareFirst => RareSecond
+        | RareSecond => RareFirst
+        | RareNone => RareNone
 
 -- ── The instructions of the processors (FR-COMP-034 point 2) ──
 -- The lanes an instruction reads and writes, and the intrinsic of LLVM that names it.
@@ -801,6 +858,7 @@ fn :: conv word LinkConv => String
       conv word c =  c ->
         | TailConv => "tailcc "
         | CConv => ""
+        | KeepConv => "preserve_mostcc "
 
 -- A symbol declared: a function, its lanes crossing in the width its calls cross in, or data.
 fn :: declare text CallWidths LlDeclare => String
@@ -873,7 +931,7 @@ fn :: marks text [Int] => String
         "prefix <" + (in braces (str join (words map (_ => "i64")) ", ")) + "> <" + (in braces (str join (words map (w => "i64 {w}")) ", ")) + "> "
 
 -- The functions of a module, each with the metadata of its blocks numbered from the first number the
--- functions before it leave.
+-- functions before it leave; the first ones are the module's own (`rare weights`).
 fn :: fns text CallWidths Int [LlFn] => [String]
       fns text _ _ [] =  []
       fns text cw origin (f:rest) =
@@ -1346,7 +1404,7 @@ fn :: look check String Int LlLane (MElem, Int) => String
         nl = char from code 10
         wide = "<{n} x i64>"
         | count past c (first of pair g) => ""
-        | otherwise => "  %hi{p} = insertelement {wide} poison, i64 {lane text p 1 c}, i32 0" + nl + "  %h{p} = shufflevector {wide} %hi{p}, {wide} poison, <{n} x i32> zeroinitializer" + nl + "  %o{p} = icmp uge {wide} %x{p}, %h{p}" + nl + "  %a{p} = call i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1> %o{p})" + nl + "  br i1 %a{p}, label %out{p}, label %in{p}" + nl + "out{p}:" + nl + "  %u{p} = call i64 @{index outside symbol}()" + nl + "  unreachable" + nl + "in{p}:" + nl
+        | otherwise => "  %hi{p} = insertelement {wide} poison, i64 {lane text p 1 c}, i32 0" + nl + "  %h{p} = shufflevector {wide} %hi{p}, {wide} poison, <{n} x i32> zeroinitializer" + nl + "  %o{p} = icmp uge {wide} %x{p}, %h{p}" + nl + "  %a{p} = call i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1> %o{p})" + nl + "  br i1 %a{p}, label %out{p}, label %in{p}" + (rare text RareFirst) + nl + "out{p}:" + nl + "  %u{p} = call {conv word (row conv (entry row IndexOutside))}i64 @{index outside symbol}()" + nl + "  unreachable" + nl + "in{p}:" + nl
 
 -- Whether count c is a number past every place a lane of kind g holds: g has no sign and fewer than
 -- 64 bits.
@@ -1853,8 +1911,8 @@ fn :: end text CallWidths Int (KeyMap Int Bool) String LlEnd => String
         nl = char from code 10
         e ->
           | LlGo l => "  br label %" + l + nl
-          | LlEither c a b yes no => (loads of p [a, b]) + "  %c{p} = icmp {cond word c} i64 {val text p 0 a}, {val text p 1 b}" + nl + "  br i1 %c{p}, label %" + yes + ", label %" + no + nl
-          | LlFits k o a b yes no => (loads of p [a, b]) + (fits text p o (val text p 0 a) (val text p 1 b)) + (slot stored "%r{p}" k) + (slot address bases "k{p}" k) + "  br i1 %c{p}, label %" + no + ", label %" + yes + nl
+          | LlEither c a b yes no rare => (loads of p [a, b]) + "  %c{p} = icmp {cond word c} i64 {val text p 0 a}, {val text p 1 b}" + nl + "  br i1 %c{p}, label %" + yes + ", label %" + no + (rare text rare) + nl
+          | LlFits k o a b yes no rare => (loads of p [a, b]) + (fits text p o (val text p 0 a) (val text p 1 b)) + (slot stored "%r{p}" k) + (slot address bases "k{p}" k) + "  br i1 %c{p}, label %" + no + ", label %" + yes + (rare text (rare turned rare)) + nl
           | LlGive x => (crossing loads own p [x]) + (lanes back text own p x)
           | LlTail c callee xs g => last call text (width of call cw callee) own p c callee xs g
           | LlTrap => "  call void @llvm.trap()" + nl + "  unreachable" + nl

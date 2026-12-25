@@ -604,12 +604,12 @@ fn :: forms copy MName [(Int, [AxisWay])] MFn => MFn
 -- The parameters in the place of parameter j, `fs` the forms a copy fixes by the number of the parameter.
 fn :: form params (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) => [(MPlace, MType)]
       form params fs (j, (q, t)) =  (key map find fs j, t) ->
-        | (Some ws, RegionOf el) => [(RegionPart q 0, TensorOf el)] :: ((int range 1 ((way parts ws) + 1) []) map (i => (RegionPart q i, WordInt)))
+        | (Some ws, RegionOf el) => [(MadeAt RegionPart q 0, TensorOf el)] :: ((int range 1 ((way parts ws) + 1) []) map (i => (MadeAt RegionPart q i, WordInt)))
         | otherwise => [(q, t)]
 
 fn :: region remade (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) MBody => MBody
       region remade fs (j, (q, t)) b =  (key map find fs j, t) ->
-        | (Some ws, RegionOf el) => Let q t (RegionMade el ws True (Var (RegionPart q 0)) ((int range 1 ((way parts ws) + 1) []) map (i => Var (RegionPart q i)))) b
+        | (Some ws, RegionOf el) => Let q t (RegionMade el ws True (Var (MadeAt RegionPart q 0)) ((int range 1 ((way parts ws) + 1) []) map (i => Var (MadeAt RegionPart q i)))) b
         | otherwise => b
 
 -- The copy of g for a function value v of f that took n values: slot j is replaced by the values the

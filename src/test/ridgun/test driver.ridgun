@@ -15,6 +15,7 @@
 --               tests/runtime/run-driver.sh measures at n, 2n and 4n (tests/runtime/growth.sh).
 import common.compose
 import common.map
+import common.names
 import common.id
 import common.target
 import middle.lower.mir
@@ -27,6 +28,7 @@ import driver.cache
 import driver.timing
 import driver.pipeline
 import driver.stages
+import driver.operations
 import front.meaning.files
 import front.meaning.prelude
 import front.meaning.declare
@@ -138,7 +140,40 @@ fn :: unit checks => ()
         parsed = front of loaded (load sources (disk world) (embedded text) "main.ridgun" "fn :: twice Int => Int\n      twice k =  k + k\n\nfn :: main => ()\n      main =  echo (twice 2)\n")
         left = lk_rows (line kept parsed)
         e25 = assert true ((lines held (fl_rows parsed)) > 0 and (lines held left) == 0 and (rows_next left) == (rows_next (fl_rows parsed))) "a build lets go the lines its functions are written by once the lowering has read them, and keeps every declaration"
-        report (e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+        -- the operations of the processor a file declares or uses
+        told = value (variants declared ops world "ops.ridgun" ops text)
+        e26 = assert true ((told map (l => first word past l)) == ["twice"]) "a file says its operation with a variant, and neither the one with none nor the function"
+        e27 = assert true ((ops used "echo (twice t)") == (told map (l => as called l))) "a program that calls the operation gives the line of the file that declares it, but for what is done with it"
+        e28 = assert true ((ops used "echo \"twice t\" -- twice t") == [] and (ops used "echo (twice more 2)") == [] and (ops used "echo (plain t)") == []) "a name in a text, in a comment, in a longer name, and an operation with no variant, are no use of it"
+        e29 = assert true ((ops used "echo (applied (twice) t) (twice t)") == (told map (l => as called l)) and (ops used "echo (ops.twice t)") == (told map (l => as called l))) "the operation given as a value, or named by its module, is used, and is said once"
+        report (e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+
+-- A project of two files: the operations, and a program whose last line is the one given.
+fn :: ops text => String
+      ops text =  "module :: ops\n\narch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]\n        twice a =  a_i + a_i\n        twice a on x64 =  a_i shl 1\n\narch :: plain Tensor[U32 * 4] => Tensor[U32 * 4]\n        plain a =  a_i + a_i\n\nfn :: twice more Int => Int\n      twice more n =  n * 4\n"
+
+fn :: ops world => RgWorld
+      ops world =  rg world (p => ops file p) (_ => []) "/p" "/home/u" Nothing
+
+fn :: ops file String => Maybe String
+      ops file p =
+        | str len p >= 10 and (str slice p ((str len p) - 10) (str len p)) == "ops.ridgun" => Some ops text
+        | otherwise => Nothing
+
+fn :: ops used String => [String]
+      ops used line =  value ((read n of (load sources ops world "-- the prelude\n" "main.ridgun" ("import ops\n\nfn :: applied (Tensor[U32 * 4] => Tensor[U32 * 4]) Tensor[U32 * 4] => Tensor[U32 * 4]\n      applied f t =  f t\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 3\n        " + line + "\n"))) give (rn => variants used rn))
+
+-- The line of an operation declared as the line of one called.
+fn :: as called String => String
+      as called l =  (split at first 9 l) ->
+        | Some (_, rest) => "called\t" + rest
+        | Nothing => l
+
+-- What stands after the first tab of a line, up to the next.
+fn :: first word past String => String
+      first word past l =  (list drop (text parts 9 l) 1) ->
+        | (w:_) => w
+        | [] => ""
 
 fn :: lines held Rows => Int
       lines held r =  (rows_lines r) ->

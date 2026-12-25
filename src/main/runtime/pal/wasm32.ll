@@ -1202,6 +1202,11 @@ define i64 @__rg_pal_span() {
   ret i64 0
 }
 
+; The page the memory of the module grows by. No other thread runs, so nobody asks.
+define i64 @__rg_pal_page_bytes() alwaysinline {
+  ret i64 65536
+}
+
 define i1 @__rg_pal_has_threads() alwaysinline {
   ret i1 false
 }

@@ -1,0 +1,65 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/projectfiles.ridgun
+-- The source files of a folder, as `ridgunc modules` gives them (FR-TOOL-008): those of the folder and of every
+-- folder below it, whatever the depth. A name says what is a source; no file is read.
+-- @implements FR-TOOL-008
+-- ============================================================
+
+module :: projectfiles
+
+import common.compose
+import common.names
+import front.meaning.files
+import driver.paths
+
+-- A folder on the way down from the one asked, `wk_top`: its path from there, empty or ended by `/`; where it lies
+-- on the disk; and where each folder above it on the way lies.
+type Walk = wk_top: String, wk_path: String, wk_lies: String, wk_above: [String]
+
+-- The paths from a folder to its source files, in the order of their bytes.
+fn :: sources of folder String => [String]
+      sources of folder top =
+        met = sources inside (Walk top "" (full path top) [])
+        sort by texts met met
+
+fn :: sources inside Walk => [String]
+      sources inside w =  flat ((list dir ((wk_top w) + "/" + (wk_path w))) map (e => sources of entry w e))
+
+-- What an entry of a folder gives.
+fn :: sources of entry Walk String => [String]
+      sources of entry w name =
+        place = (wk_top w) + "/" + (wk_path w) + name
+        (file lstat place) ->
+          | (True, "dir", _, _, _, _, _, _, _) => sources below w name ((wk_lies w) + "/" + name)
+          | (True, "link", _, _, _, _, _, _, _) => sources at link w name (link end place 0)
+          | (True, "file", _, _, _, _, _, _, _) => source named w name
+          | otherwise => []
+
+fn :: source named Walk String => [String]
+      source named w name =
+        | list any (source exts) (x => text ends name x) => [(wk_path w) + name]
+        | otherwise => []
+
+-- A folder whose name starts with a point holds what the tools keep, and no source of the project.
+fn :: sources below Walk String String => [String]
+      sources below w name lies =
+        | (first byte name) == Some 46 => []
+        | otherwise => sources inside (Walk (wk_top w) ((wk_path w) + name + "/") lies ([(wk_lies w)] :: (wk_above w)))
+
+-- What a link gives: a source, or the files of the folder it leads to. A link to a folder the walk is inside of
+-- would give the same files again without an end, so it gives none.
+fn :: sources at link Walk String String => [String]
+      sources at link w name leads =  (file lstat leads) ->
+        | (True, "file", _, _, _, _, _, _, _) => source named w name
+        | (True, "dir", _, _, _, _, _, _, _) and not (list any ([(wk_lies w)] :: (wk_above w)) (p => stands below p (full path leads))) => sources below w name (full path leads)
+        | otherwise => []
+
+-- Whether a folder is another or lies below it.
+fn :: stands below String String => Bool
+      stands below place folder =  place == folder or (str starts with place (folder + "/"))
+
+-- A path from the root of the disk, written once.
+fn :: full path String => String
+      full path p =
+        | (first byte p) == Some 47 => normal path p
+        | otherwise => normal path ((sys getcwd) + "/" + p)

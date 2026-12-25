@@ -1,0 +1,45 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, targets, neighbours
+-- case: sums and products of elements, a tensor turned over its axes, a sum over letters and a reduction, on tensors of three, four and five dimensions, of Int, of Real and of bytes
+-- source: FR-COMP-031 points 1 to 7, FR-COMP-010 point 2
+-- expect-output:
+--   13 21
+--   6 6 5
+--   11.5
+--   36 10 26
+--   680
+--   96
+--   4 2
+
+fn :: added Tensor[Int * a * b * c] Tensor[Int * a * b * c] => Tensor[Int * a * b * c]
+      added x y =  x_ijk * 2 + y_ijk
+
+fn :: turned Tensor[Int * a * b * c] => Tensor[Int * c * b * a]
+      turned x =
+        r_kji = x_ijk
+        r
+
+fn :: joined Tensor[Int * a * b * k] Tensor[Int * k * c * d] => Tensor[Int * a * b * c * d]
+      joined x y =  x_abk @ y_kcd
+
+fn :: main => ()
+      main =
+        cube = Tensor [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
+        ones = Tensor[Int * 2 * 2 * 2] with 1
+        s = added cube ones
+        echo "{s_(1, 0, 1)} {s_(1, 1, 1) + s_(0, 0, 0) + 1}"
+        t = turned cube
+        echo "{t_(1, 0, 1)} {cube_(1, 0, 1)} {t_(0, 0, 1)}"
+        half = Tensor[Real * 2 * 2 * 2 * 2] with 5.5
+        more = half_ijkl + half_ijkl
+        echo (more_(1, 0, 1, 0) + 0.5)
+        echo "{tensor sum cube} {tensor sum cube[0]} {tensor sum cube[1]}"
+        j = joined cube cube
+        echo (tensor sum j)
+        five = Tensor[Int * 2 * 2 * 2 * 2 * 2] with 3
+        echo (tensor sum five)
+        bytes = Tensor[U8 * 2 * 2 * 2 * 2] with 250
+        round = bytes_ijkl + bytes_ijkl
+        wide = Tensor[U8 * 2 * 2 * 2] with 255
+        up = wide_ijk + wide_ijk
+        echo "{(round_(1, 1, 1, 1)) % 16} {(up_(1, 1, 1)) % 11 % 2 + 1}"

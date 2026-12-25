@@ -108,6 +108,7 @@ fn :: operands handed (KeyMap Int (MElem, Int)) LStmt => [Int]
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
         | CallRt _ _ _ => []
+        | Aside _ => []
         | Block _ _ => []
         | Repeat _ _ => []
         | If _ _ _ => []
@@ -228,9 +229,9 @@ fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]
           | otherwise => [Fault "an operation on lanes with operands it does not take"]
 
 -- The run ended by an entry that tells what went wrong and never comes back: the path ends there, so
--- what is read after it needs no second reading.
+-- what is read after it needs no second reading. It stands aside: at most one run in a program comes to it.
 fn :: run ended LayoutCall => [LStmt]
-      run ended c =  [CallRt (entry number c) [] Nothing, Trap 0]
+      run ended c =  [Aside [CallRt (entry number c) [] Nothing, Trap 0]]
 
 -- The check of place x of a look-up below count c: none when the count is past every place the
 -- kind of the places holds (a kind without sign of w bits holds places below 2^w).
@@ -278,6 +279,7 @@ fn :: label of LStmt => [Int]
       label of s =  s ->
         | Block (LLabel l) _ => [l]
         | Repeat (LLabel l) _ => [l]
+        | Aside _ => []
         | Set _ _ => []
         | SetOr _ _ _ _ _ => []
         | Store _ _ => []
@@ -304,6 +306,9 @@ fn :: stmt joined ([LStmt], Taken) ([LStmt], Taken) => [LStmt] Taken
 fn :: stmt expanded Int Taken LStmt => [LStmt] Taken
       stmt expanded base tk s =  s ->
         | Set d (Scalar o n s a b) => row written o n s d a b base tk
+        | Aside ss =>
+          inner = stmts expanded base tk ss
+          ([Aside (walked body inner)], walked taken inner)
         | Block l ss =>
           inner = stmts expanded base tk ss
           ([Block l (walked body inner)], walked taken inner)

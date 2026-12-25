@@ -1,0 +1,93 @@
+-- ============================================================
+-- src/main/ridgun/stable/answers.ridgun
+-- The lines of `ridgunc values` read back into the values they say (common/filevalues writes them). It reads the
+-- answer of the compiler, one literal in one form, and no source.
+-- @implements FR-TOOL-007
+-- @implements FR-TOOL-008
+-- ============================================================
+
+module :: answers
+
+import common.compose
+import common.filevalues
+
+-- Each reader takes a text and a place in it, and gives what stands there with the place after it, or nothing
+-- when what stands there is not of its form.
+
+-- A line read back, or nothing for a text that is no such line.
+fn :: value line read String => Maybe ValueLine
+      value line read l =  (whole number read l 0) ->
+        | Some (from, dash) and stands at l dash "-" => value line from l from (whole number read l (dash + 1))
+        | otherwise => Nothing
+
+fn :: value line from String Int (Maybe (Int, Int)) => Maybe ValueLine
+      value line from l from (Some (to, gap)) =
+        (held value read l (gap + 1)) ->
+          | Some (held, stop) => Some (ValueLine (str slice l (gap + 1) stop) from to held)
+          | Nothing => Nothing
+      value line from _ _ Nothing =  Nothing
+
+-- What a declaration holds, with the place its name ends at: the first ` = ` with a literal up to the end of the
+-- line, or the first ` is code at `, from byte `i` on. A name holds neither.
+fn :: held value read String Int => Maybe (ValueHeld, Int)
+      held value read l i =
+        | i >= str len l => Nothing
+        | stands at l i " = " => (literal read l (i + 3)) ->
+          | Some (x, stop) and stop == str len l => Some (HeldLiteral x, i)
+          | otherwise => Nothing
+        | stands at l i " is code at " => Some (HeldCode (str slice l (i + 12) (str len l)), i)
+        | otherwise => held value read l (i + 1)
+
+fn :: stands at String Int String => Bool
+      stands at s i piece =  i + (str len piece) <= str len s and (str slice s i (i + (str len piece))) == piece
+
+fn :: literal read String Int => Maybe (FileLiteral, Int)
+      literal read s i =
+        | stands at s i "\"" => text read s (i + 1) (i + 1) []
+        | stands at s i "[]" => Some (LitList [], i + 2)
+        | stands at s i "[" => literals read s (i + 1) []
+        | stands at s i "True" => Some (LitBool True, i + 4)
+        | stands at s i "False" => Some (LitBool False, i + 5)
+        | otherwise => (signed number read s i) ->
+          | Some (n, stop) => Some (LitInt n, stop)
+          | Nothing => Nothing
+
+-- A text from its byte `i` to its closing quote; `from` is where the piece being read starts, and `pieces` are
+-- those before it, the last first.
+fn :: text read String Int Int [String] => Maybe (FileLiteral, Int)
+      text read s from i pieces =
+        | i >= str len s => Nothing
+        | stands at s i "\"" => Some (LitText (str join (list reverse ([str slice s from i] :: pieces)) ""), i + 1)
+        | otherwise => (escape read s i) ->
+          | Some (piece, stop) => text read s stop stop ([piece, str slice s from i] :: pieces)
+          | Nothing => text read s from (i + 1) pieces
+
+-- The byte an escape at a place stands for.
+fn :: escape read String Int => Maybe (String, Int)
+      escape read s i =  ((written escapes) filter (cw => stands at s i (second of pair cw))) ->
+        | ((code, piece):_) => Some (char from code code, i + (str len piece))
+        | [] => Nothing
+
+-- The values of a list from its next one to its closing bracket; `met` are those before it, the last first.
+fn :: literals read String Int [FileLiteral] => Maybe (FileLiteral, Int)
+      literals read s i met =  (literal read s i) ->
+        | Some (x, stop) and stands at s stop ", " => literals read s (stop + 2) ([x] :: met)
+        | Some (x, stop) and stands at s stop "]" => Some (LitList (list reverse ([x] :: met)), stop + 1)
+        | otherwise => Nothing
+
+fn :: signed number read String Int => Maybe (Int, Int)
+      signed number read s i =
+        | stands at s i "-" => (whole number read s (i + 1)) ->
+          | Some (n, stop) => Some (0 - n, stop)
+          | Nothing => Nothing
+        | otherwise => whole number read s i
+
+fn :: whole number read String Int => Maybe (Int, Int)
+      whole number read s i =  (digits stop s i) ->
+        | stop and stop > i => Some (str to int (str slice s i stop), stop)
+        | otherwise => Nothing
+
+fn :: digits stop String Int => Int
+      digits stop s i =
+        | i < str len s and (str char at s i) >= 48 and (str char at s i) <= 57 => digits stop s (i + 1)
+        | otherwise => i

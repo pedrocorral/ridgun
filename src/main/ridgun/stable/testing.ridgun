@@ -1,0 +1,90 @@
+-- ============================================================
+-- src/main/ridgun/stable/testing.ridgun
+-- The tests of a project: each file of the test folder whose name says so, built and run, in any folder below it.
+-- @implements FR-COMP-006
+-- @implements FR-COMP-034
+-- ============================================================
+
+module :: testing
+
+import strlib
+import common.compose
+import common.map
+import asking
+import console
+import folders
+import project
+
+-- The files whose name says they are a test, below a folder.
+fn :: test files String => [String]
+      test files dir =  (modules below dir) filter (f => is test name (base name f))
+
+fn :: is test name String => Bool
+      is test name name =  (str starts with name "test_") or (str starts with name "test ")
+
+-- ── The operations of the processor (FR-COMP-034 point 7, ADR-0017 point 7) ──
+-- An `arch ::` function with a variant runs other code on a processor that has the instruction. So the tests of a
+-- project that has one run twice: as they are, and with RIDGUN_CPU=2, which takes the portable definitions. And an
+-- operation with a variant that no test calls stops `stable test`. With none in the project, no test is asked.
+
+-- The operations of some lines that are not among those called, each by its words.
+fn :: untested [String] [String] => [String]
+      untested [] _ =  []
+      untested ops suites =
+        called = (operations told "--called" suites) fold (m l => text map put m l True) MapEmpty
+        (ops filter (l => not (text map has called l))) map (l => first of pair (parted l "\t"))
+
+fn :: say untested String => ()
+      say untested name =  log error "processor operation '{name}' has a variant and no test calls it (a name in a comment or in a text does not count): a test must call it, so that the variant and the portable definition are compared"
+
+-- ── `stable test` ──
+
+fn :: test project Project => Int
+      test project p =
+        suites = test files (pj_tests p)
+        ops = operations told "--declared" (modules below (pj_sources p))
+        (untested ops suites) ->
+          | [] => run suites p suites (ops != [])
+          | missing =>
+            missing map (n => say untested n) -> ()
+            1
+
+fn :: run suites Project [String] Bool => Int
+      run suites p suites twice =
+        log info "Running test suites for '{pj_name p}' in {pj_tests p}/ ..."
+        say twice twice
+        ensure folder (pj_output p)
+        total = list len suites
+        passed = list len ((suites map (s => run suite p twice s)) filter (b => b))
+        | passed == total => well done "Passed {passed}/{total} test suite(s) — 0 failures."
+        | otherwise => refused "Passed {passed}/{total} test suite(s) — {total - passed} failed."
+
+fn :: say twice Bool => ()
+      say twice True =  log info "The project has processor operations with variants: each suite runs twice, the second time with RIDGUN_CPU=2"
+      say twice False =  ()
+
+-- A test built where the project builds, run, and taken away: whether it passed.
+fn :: run suite Project Bool String => Bool
+      run suite p twice path =
+        log info "Compiling & running test suite: {path}"
+        out = "{pj_output p}/.stable_test_{base name path}_bin{host ending}"
+        | builds well (pj_strict p) [] path out =>
+          passed = (sys exec out [] []) == 0 and (not twice or (agrees out))
+          discard file out
+          say passed passed path
+          passed
+        | otherwise =>
+          log item Red "FAIL" "{path} (compilation/typecheck failed)"
+          False
+
+fn :: say passed Bool String => ()
+      say passed True path =  log item Green "PASS" path
+      say passed False path =  log item Red "FAIL" "{path} (non-zero exit status)"
+
+-- The run with the portable definitions. `sys exec` adds the variable to what the program sees, with no shell.
+fn :: agrees String => Bool
+      agrees out =
+        | (sys exec out [] ["RIDGUN_CPU=2"]) == 0 => True
+        | otherwise =>
+          log error "the suite fails with RIDGUN_CPU=2: a processor operation and its portable definition do not agree"
+          False

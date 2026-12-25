@@ -6,6 +6,10 @@
 -- a test and a jump, and its calling rule. A slot is read and set where it lies (`Home`,
 -- back/lir/homes): a register of the target or a word of the frame, which the frame says (`home at`).
 -- A new statement of L is one case here and nothing in a target, unless it needs a new operation.
+-- The code is written in the order it runs, and no jump goes to what follows it: a jump is held back until
+-- something is written, and falls when what is placed next is where it goes. What stands aside (`Aside`, a stop) is written
+-- after all the straight code of its function: a jump to it when it is asked, a jump back at its end, and nothing of it
+-- among the instructions every run goes over (07).
 -- @implements FR-COMP-043, FR-COMP-047
 -- ============================================================
 
@@ -23,7 +27,7 @@ import back.runtime.entries
 
 -- The frame of a function: its parameters, the home of each slot, the words of the frame its slots
 -- take, the kept registers it uses, the words of its block (`FrameBlock` of L), the rule it is called
--- by, whether it calls and goes on after, and the most operands it hands to a call in the last place.
+-- by, whether it calls what may change the registers and goes on after, and the most operands it hands to a call in the last place.
 type Frame = fr_params: Int, fr_homes: [Home], fr_slots: Int, fr_saved: [Int], fr_words: Int, fr_conv: LinkConv, fr_calls: Bool, fr_handed: Int
 
 -- What a call reaches: a function by its symbol and its rule, or the code at the address a word
@@ -38,9 +42,11 @@ type Callee = CallName String LinkConv | CallValue LOperand
 -- last value a home held may be one of them (back/lir/homes).
 type TargetCode T = tc_set: (Frame Int LExpr => [T]), tc_store: (Frame LAddr LOperand => [T]), tc_store_elem: (Frame MElem LAddr LOperand LOperand => [T]), tc_jump: (Int => [T]), tc_test: (Frame LCond Bool Int => [T]), tc_fit: (Frame Int FitOp LOperand LOperand Bool Int => [T]), tc_enter: (Frame => [T]), tc_call: (Frame Callee [LOperand] (Maybe Int) => [T]), tc_return: (Frame LOperand => [T]), tc_tail: (Frame Callee [LOperand] => [T]), tc_trap: [T]
 
--- The items made so far, the number of the next `If`, and whether a path reaches the end of the items: known
--- as they are made, so no arm is read again to its last statement at each `If` around it.
-type Selected T = sel_items: [CodeItem T], sel_ifs: Int, sel_open: Bool
+-- The code made so far: the straight items, those written after them, and which of the two is being written; the number of
+-- the next `If`; whether what was written last goes on to what comes next; the jump that ends it, not written yet; the
+-- labels placed at this point, not written yet; and how many jumps go to each label: one nobody goes to is not placed, and
+-- what stands after it is reached by no path and is not written.
+type Selected T = sel_items: [CodeItem T], sel_late: [CodeItem T], sel_aside: Bool, sel_ifs: Int, sel_open: Bool, sel_going: Maybe Int, sel_here: [Int], sel_aims: KeyMap Int Int
 
 -- The labels of a function: the end of a `Block` and the head of a `Repeat` by the number of their
 -- label of L, the second arm and the end of an `If` by its number; four numbers apart, so no two meet.
@@ -57,21 +63,22 @@ fn :: if end label Int => Int
       if end label n =  4 * n + 3
 
 -- The frame of a function of L, its slots in their homes; `kept` are the registers a call keeps.
-fn :: frame of LFn [Int] => Frame
-      frame of f kept =
+fn :: frame of Entries LFn [Int] => Frame
+      frame of t f kept =
         hs = lfn_homes f
         saved = kept filter (r => list contains hs (InReg ForWord r))
-        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0)
+        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site t s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0)
 
 fn :: in frame Home => Bool
       in frame h =  h ->
         | InFrame _ => True
         | InReg _ _ => False
 
--- A call the function goes on after: a call in the last place of a function of the C rule is one, as its
--- frame cannot be handed on.
-fn :: call site LStmt => [Bool]
-      call site s =  s ->
+-- A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run
+-- ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on.
+fn :: call site Entries LStmt => [Bool]
+      call site t s =  s ->
+        | CallRt e _ _ and entry leaves t e != LeavesChanged => []
         | CallRt _ _ _ => [True]
         | CallFn _ _ _ => [True]
         | CallPtr _ _ _ => [True]
@@ -83,6 +90,7 @@ fn :: call site LStmt => [Bool]
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
         | StoreLanes _ _ => []
+        | Aside _ => []
         | Block _ _ => []
         | Repeat _ _ => []
         | If _ _ _ => []
@@ -103,74 +111,145 @@ fn :: count handed LStmt => [Int]
 fn :: home at Frame Int => Maybe Home
       home at fr k =  list at (fr_homes fr) k
 
--- The instructions of a function: its start, then its statements.
+-- The instructions of a function: its start, its statements, then those that stand aside. A path that comes to the end of
+-- the statements, which the verifier of L finds none has, stops there: what is written after is another path's.
 fn :: selected fn (TargetCode T) Entries Frame LFn => [CodeItem T]
       selected fn tc t fr f =
         start = ((tc_enter tc) fr) map (i => Emit i)
-        sel_items (stmts selected tc t fr (Selected start 0 True) (lfn_body f))
+        ended = way closed tc (stmts selected tc t fr (Selected start [] False 0 True Nothing [] MapEmpty) (lfn_body f)) (tc_trap tc)
+        made = settled at tc ended
+        (sel_items made) :: (sel_late made)
 
 fn :: stmts selected (TargetCode T) Entries Frame (Selected T) [LStmt] => Selected T
       stmts selected tc t fr acc ss =  ss fold (inner s => stmt selected tc t fr inner s) acc
 
-fn :: emitted (Selected T) [T] => Selected T
-      emitted acc ins =  acc with sel_items = (sel_items acc) :: (ins map (i => Emit i))
+-- Whether a path comes to this point: from what was written last, or from a jump to a label placed here.
+fn :: reached here (Selected T) => Bool
+      reached here acc =  (sel_open acc) or ((sel_here acc) != [])
 
+-- Items put at the end of the code being written.
+fn :: items put (Selected T) [CodeItem T] => Selected T
+      items put acc xs =
+        | sel_aside acc => acc with sel_late = (sel_late acc) :: xs
+        | otherwise => acc with sel_items = (sel_items acc) :: xs
+
+-- The jump held back written, then the labels of this point: what comes next is written after them.
+fn :: settled at (TargetCode T) (Selected T) => Selected T
+      settled at tc acc =
+        open = reached here acc
+        jump = (sel_going acc) ->
+          | Some l => ((tc_jump tc) l) map (i => Emit i)
+          | Nothing => []
+        labels = (list reverse (sel_here acc)) map (l => PlaceLabel l)
+        (items put acc (jump :: labels)) with sel_open = open, sel_going = Nothing, sel_here = []
+
+-- Instructions at this point; where no path comes none is written.
+fn :: emitted (TargetCode T) (Selected T) [T] => Selected T
+      emitted _ acc [] =  acc
+      emitted tc acc ins =
+        | reached here acc => items put (settled at tc acc) (ins map (i => Emit i))
+        | otherwise => acc
+
+-- Instructions no path goes on after: a return, a stop.
+fn :: way closed (TargetCode T) (Selected T) [T] => Selected T
+      way closed tc acc ins =  (emitted tc acc ins) with sel_open = False, sel_here = []
+
+-- A jump to label l, held back: what comes next is written after it, unless that is where it goes.
+fn :: went to (TargetCode T) (Selected T) Int => Selected T
+      went to tc acc l =
+        | reached here acc => aimed at ((settled at tc acc) with sel_open = False, sel_going = Some l) l
+        | otherwise => acc
+
+-- One jump more that goes to label l.
+fn :: aimed at (Selected T) Int => Selected T
+      aimed at acc l =  acc with sel_aims = key map counted (sel_aims acc) l
+
+-- A test at this point, which jumps to label l on one of its ways.
+fn :: asked at (TargetCode T) (Selected T) [T] Int => Selected T
+      asked at tc acc ins l =
+        | reached here acc => aimed at (emitted tc acc ins) l
+        | otherwise => acc
+
+-- Label l at this point: a jump to it held back is not written and falls here; it is placed when another goes to it.
 fn :: placed label (Selected T) Int => Selected T
-      placed label acc l =  acc with sel_items = (sel_items acc) :: [PlaceLabel l], sel_open = True
+      placed label acc l =
+        falls = (sel_going acc) == Some l
+        met = (falls) ->
+          | True => acc with sel_open = True, sel_going = Nothing, sel_aims = key map put (sel_aims acc) l ((key map count (sel_aims acc) l) - 1)
+          | False => acc
+        | (key map count (sel_aims met) l) > 0 => met with sel_here = [l] :: (sel_here met)
+        | otherwise => met
 
--- Items no path goes on after: a jump, a return, a stop.
-fn :: way closed (Selected T) [T] => Selected T
-      way closed acc ins =  (emitted acc ins) with sel_open = False
+-- The head of a `Repeat`: a label the jumps of its body go to after it is placed.
+fn :: head placed (Selected T) Int => Selected T
+      head placed acc l =
+        | reached here acc => acc with sel_here = [l] :: (sel_here acc)
+        | otherwise => acc
 
 fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected T
       stmt selected tc t fr acc s =  s ->
-        | Set k e => emitted acc ((tc_set tc) fr k e)
-        | Store a v => emitted acc ((tc_store tc) fr a v)
-        | StoreElem el a i v _ => emitted acc ((tc_store_elem tc) fr el a i v)
-        | StoreLanes _ _ => emitted acc (tc_trap tc)
-        | CallRt e xs r => emitted acc ((tc_call tc) fr (CallName (entry symbol (entry name of t e)) CConv) xs r)
-        | CallFn l xs r => emitted acc ((tc_call tc) fr (CallName (symbol of link l) (link conv l)) xs r)
-        | CallPtr g xs r => emitted acc ((tc_call tc) fr (CallValue g) xs r)
+        | Set k e => emitted tc acc ((tc_set tc) fr k e)
+        | Store a v => emitted tc acc ((tc_store tc) fr a v)
+        | StoreElem el a i v _ => emitted tc acc ((tc_store_elem tc) fr el a i v)
+        | StoreLanes _ _ => emitted tc acc (tc_trap tc)
+        | CallRt e xs r => emitted tc acc ((tc_call tc) fr (CallName (entry symbol (entry name of t e)) (entry conv t e)) xs r)
+        | CallFn l xs r => emitted tc acc ((tc_call tc) fr (CallName (symbol of link l) (link conv l)) xs r)
+        | CallPtr g xs r => emitted tc acc ((tc_call tc) fr (CallValue g) xs r)
+        | Aside ss => aside selected tc acc (x => stmts selected tc t fr x ss)
         | Block (LLabel l) ss => placed label (stmts selected tc t fr acc ss) (block end label l)
-        | Repeat (LLabel l) ss => stmts selected tc t fr (placed label acc (repeat head label l)) ss
+        | Repeat (LLabel l) ss => stmts selected tc t fr (head placed acc (repeat head label l)) ss
         | If c yes no => if selected tc t fr acc c yes no
         | SetOr k o a b rest => fit selected tc t fr acc k o a b rest
-        | Leave (LLabel l) => way closed acc ((tc_jump tc) (block end label l))
-        | Again (LLabel l) => way closed acc ((tc_jump tc) (repeat head label l))
-        | Return v => way closed acc ((tc_return tc) fr v)
-        | TailTo l xs => way closed acc ((tc_tail tc) fr (CallName (symbol of link l) (link conv l)) xs)
-        | TailPtr g xs => way closed acc ((tc_tail tc) fr (CallValue g) xs)
-        | Trap _ => way closed acc (tc_trap tc)
-        | Fault _ => way closed acc (tc_trap tc)
+        | Leave (LLabel l) => went to tc acc (block end label l)
+        | Again (LLabel l) => went to tc acc (repeat head label l)
+        | Return v => way closed tc acc ((tc_return tc) fr v)
+        | TailTo l xs => way closed tc acc ((tc_tail tc) fr (CallName (symbol of link l) (link conv l)) xs)
+        | TailPtr g xs => way closed tc acc ((tc_tail tc) fr (CallValue g) xs)
+        | Trap _ => aside selected tc acc (x => way closed tc x (tc_trap tc))
+        | Fault _ => aside selected tc acc (x => way closed tc x (tc_trap tc))
 
--- An `If`. An arm that is one jump, or nothing, is no code of its own: the test jumps where it goes.
--- Else a jump to the second arm when the comparison does not hold, and one over it at the end of the
--- first, unless no path reaches that end.
+-- What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point
+-- are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in
+-- what is aside already, it stands where it is.
+fn :: aside selected (TargetCode T) (Selected T) (Selected T => Selected T) => Selected T
+      aside selected tc acc made =
+        | (sel_open acc) or (sel_aside acc) or (sel_here acc) == [] => made acc
+        | otherwise =>
+          n = sel_ifs acc
+          going = sel_going acc
+          back = if end label n
+          done = settled at tc (went to tc (made (acc with sel_aside = True, sel_ifs = n + 1, sel_going = Nothing)) back)
+          placed label (done with sel_aside = False, sel_open = False, sel_going = going, sel_here = []) back
+
+-- An `If`. An arm that is one jump is no code of its own: the test jumps where it goes. Else the test jumps to the second
+-- arm, and the first goes on to what follows both; the arm written first is the one with something to run on the straight way.
 fn :: if selected (TargetCode T) Entries Frame (Selected T) LCond [LStmt] [LStmt] => Selected T
       if selected tc t fr acc c yes no =
         n = sel_ifs acc
         inside = acc with sel_ifs = n + 1
+        turned = (stand aside yes) or (yes == [] and not (stand aside no))
         (jump of yes, jump of no) ->
-          | (Some l, _) => stmts selected tc t fr (emitted inside ((tc_test tc) fr c True l)) no
-          | (Nothing, Some l) => stmts selected tc t fr (emitted inside ((tc_test tc) fr c False l)) yes
-          | (Nothing, Nothing) and no == [] => placed label (stmts selected tc t fr (emitted inside ((tc_test tc) fr c False (if end label n))) yes) (if end label n)
-          | (Nothing, Nothing) and yes == [] => placed label (stmts selected tc t fr (emitted inside ((tc_test tc) fr c True (if end label n))) no) (if end label n)
-          | otherwise =>
-            tested = emitted inside ((tc_test tc) fr c False (if other label n))
-            first = stmts selected tc t fr tested yes
-            open = sel_open first
-            second = stmts selected tc t fr (placed label (arm closed tc first (if end label n)) (if other label n)) no
-            reached = (sel_open second) or open
-            (placed label second (if end label n)) with sel_open = reached
+          | (Some l, _) => stmts selected tc t fr (asked at tc inside ((tc_test tc) fr c True l) l) no
+          | (Nothing, Some l) => stmts selected tc t fr (asked at tc inside ((tc_test tc) fr c False l) l) yes
+          | (Nothing, Nothing) and turned => ways selected tc t fr (asked at tc inside ((tc_test tc) fr c True (if other label n)) (if other label n)) n no yes
+          | (Nothing, Nothing) => ways selected tc t fr (asked at tc inside ((tc_test tc) fr c False (if other label n)) (if other label n)) n yes no
 
--- A `SetOr`: when its `rest` is one jump, the operation jumps there; else over it, when the result fits.
+-- A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which
+-- stands aside.
 fn :: fit selected (TargetCode T) Entries Frame (Selected T) Int FitOp LOperand LOperand [LStmt] => Selected T
       fit selected tc t fr acc k o a b rest =
         n = sel_ifs acc
         inside = acc with sel_ifs = n + 1
         (jump of rest) ->
-          | Some l => emitted inside ((tc_fit tc) fr k o a b False l)
-          | Nothing => placed label (stmts selected tc t fr (emitted inside ((tc_fit tc) fr k o a b True (if end label n))) rest) (if end label n)
+          | Some l => asked at tc inside ((tc_fit tc) fr k o a b False l) l
+          | Nothing => ways selected tc t fr (asked at tc inside ((tc_fit tc) fr k o a b False (if other label n)) (if other label n)) n [] [Aside rest]
+
+-- Two ways of a test numbered n that went to the second or goes on to the first, both going on after them.
+fn :: ways selected (TargetCode T) Entries Frame (Selected T) Int [LStmt] [LStmt] => Selected T
+      ways selected tc t fr acc n first second =
+        one = went to tc (stmts selected tc t fr acc first) (if end label n)
+        two = stmts selected tc t fr (placed label one (if other label n)) second
+        placed label two (if end label n)
 
 -- Where the statements jump when they are one jump.
 fn :: jump of [LStmt] => Maybe Int
@@ -178,12 +257,6 @@ fn :: jump of [LStmt] => Maybe Int
         | ((Leave (LLabel l)):[]) => Some (block end label l)
         | ((Again (LLabel l)):[]) => Some (repeat head label l)
         | otherwise => Nothing
-
--- The jump over the second arm, when a path reaches the end of the first.
-fn :: arm closed (TargetCode T) (Selected T) Int => Selected T
-      arm closed tc acc l =
-        | sel_open acc => emitted acc ((tc_jump tc) l)
-        | otherwise => acc
 
 -- ── Moves done at once ──
 -- A word on its way into a register: from a register, or from anything else, which no move changes.

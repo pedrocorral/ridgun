@@ -1,0 +1,30 @@
+-- @tests TS-COMP-011
+-- aspect: errors, targets
+-- case: the rest a pattern gives of a list nobody else holds is that list with its start moved on, and one item put at its end keeps the start; a loop that reads it one place past its last item stops with the error of an index outside
+-- source: docs/lang/spec.md, a read by index; FINDINGS E821
+-- expect-output:
+--   17
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: summed [Int] Int Int Int => Int
+      summed xs i n acc =
+        | i >= n => acc
+        | otherwise => summed xs (i + 1) n (acc + (xs[i]))
+
+fn :: made Int Int [Int] => [Int]
+      made i n acc =
+        | i > n => acc
+        | otherwise => made (i + 1) n (acc :: [i])
+
+fn :: after first Int [Int] => [Int]
+      after first 0 xs =  xs
+      after first _ [] =  []
+      after first k (_:rest) =  after first (k - 1) rest
+
+fn :: main => ()
+      main =
+        k = str to int "1"
+        late = (after first 7 (made k 8 [])) :: [9]
+        echo (summed late 0 (k + 1) 0)
+        echo (summed late 0 (k + 2) 0)

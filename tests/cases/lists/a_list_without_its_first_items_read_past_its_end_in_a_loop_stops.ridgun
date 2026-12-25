@@ -1,0 +1,20 @@
+-- @tests TS-COMP-011
+-- aspect: errors, targets
+-- case: a loop reads by index a list whose first six items were dropped, one place past its last: the run stops with the error of an index outside. What bounds the loop is the count of the items, never the place the list starts at in its block
+-- source: docs/lang/spec.md, a read by index; FINDINGS E821
+-- expect-output:
+--   the two that are there: 11
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: summed [Int] Int Int Int => Int
+      summed xs i n acc =
+        | i >= n => acc
+        | otherwise => summed xs (i + 1) n (acc + (xs[i]))
+
+fn :: main => ()
+      main =
+        k = str to int "3"
+        short = list drop [1, 2, 3, 4, 5, 6, 7, k + 1] 6
+        echo "the two that are there: {summed short 0 (k - 1) 0}"
+        echo "past them: {summed short 0 k 0}"

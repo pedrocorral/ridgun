@@ -1,0 +1,45 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: a list made of a tensor of values, a row read of it, a part of it and the tensor made of a list each have their own places: a write in one changes none of the others; the list of a tensor of two axes has its elements, not its rows
+-- source: FR-COMP-020 points 3, 9 and 10
+-- expect-output:
+--   [a, b] [z, b]
+--   [a, b] [y, b]
+--   [[a, a], [a, a]] [r, a]
+--   [[a, a], [c, a]] [a, a, a, a]
+--   [[p, a], [c, a]] [a, c]
+--   [c, a] [[p, a], [c, q]]
+--   [[[a, a]], [[d, a]]] [[a, l]]
+--   [[1], [2]] [[1], [9, 9]]
+
+fn :: main => ()
+      main =
+        t = tensor from list ["a", "b"]
+        xs = tensor to list t
+        t_(0) = "z"
+        echo "{xs} {t}"
+        u = tensor from list xs
+        u_(0) = "y"
+        echo "{xs} {u}"
+        m = Tensor[String * 2 * 2] with "a"
+        row = m[0]
+        row_(0) = "r"
+        echo "{m} {row}"
+        flat = tensor to list m
+        m_(1, 0) = "c"
+        echo "{m} {flat}"
+        column = m_( , 0)
+        m_(0, 0) = "p"
+        echo "{m} {column}"
+        kept = m[1]
+        m_(1, 1) = "q"
+        echo "{kept} {m}"
+        cube = Tensor[String * 2 * 1 * 2] with "a"
+        layer = cube[1]
+        layer_(0, 1) = "l"
+        cube_(1, 0, 0) = "d"
+        echo "{cube} {layer}"
+        lists = tensor from list [[1], [2]]
+        back = tensor to list lists
+        lists_(1) = [9, 9]
+        echo "{back} {lists}"

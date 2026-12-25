@@ -353,12 +353,13 @@ fn :: row positions [Int] [MAtom] [CallTake] Int => [(MAtom, Position)]
       row positions hs (x:xs) (t:ts) j =  [(x, operand position hs j t)] :: (row positions hs xs ts (j + 1))
       row positions hs (x:xs) [] j =  [(x, operand position hs j OperandRead)] :: (row positions hs xs [] (j + 1))
 
--- An operand the entry takes; else one the row hands to another thread, of which the runtime keeps
+-- An operand the entry takes; else one what it writes holds, as a value made holds its parts; else one the row hands to another thread, of which the runtime keeps
 -- a holder of its own (16 R13: the build knows it has more than one holder after the call); else one
 -- lent, whose holder is made before the entry runs; else one the row reads.
 fn :: operand position [Int] Int CallTake => Position
       operand position hs j t =
         | t == OperandGiven => EntryTakes
+        | t == OperandStored => Kept
         | list contains hs j => RuntimeKeeps
         | t == OperandLent => LentFirst
         | otherwise => OnlyRead
@@ -1248,11 +1249,11 @@ fn :: value made BlocksGiven MPlace Sym Int => BlocksGiven
 fn :: reused BlocksGiven MBody => MBody
       reused g b =  b ->
         | Let Unread _ (Dec (Var x)) rest => (found at place (bkg_sizes g) x) ->
-          | Some (s, n) and block wanted g n => Let (BlockOf x) BlockWord (Unpack Asked (Var x) (InCtor s n AfterTest) [] []) (reused (block waiting g (BlockOf x) n) rest)
+          | Some (s, n) and block wanted g n => Let (MadeOf BlockOf x) BlockWord (Unpack Asked (Var x) (InCtor s n AfterTest) [] []) (reused (block waiting g (MadeOf BlockOf x) n) rest)
           | Some _ => Let Unread WordUnit (Dec (Var x)) (reused g rest)
           | Nothing => Let Unread WordUnit (Dec (Var x)) (reused g rest)
         | Let Unread _ (Unpack h (Var x) sh ps ks) rest => (size unpacked (bkg_sizes g) x sh) ->
-          | Some n and block wanted g n => Let (BlockOf x) BlockWord (Unpack h (Var x) sh ps ks) (reused (block waiting g (BlockOf x) n) rest)
+          | Some n and block wanted g n => Let (MadeOf BlockOf x) BlockWord (Unpack h (Var x) sh ps ks) (reused (block waiting g (MadeOf BlockOf x) n) rest)
           | Some _ => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused g rest)
           | Nothing => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused g rest)
         | Let q t (Make s xs) rest => (block handed g (list len xs)) ->
@@ -1540,7 +1541,7 @@ fn :: early reads ReadBelow ReadBelow MPlace => [RunLet]
 fn :: early read MPlace FactBelow => RunLet
       early read x (FactBelow l _ _) =
         asked = read source l
-        l with rl_place = EarlyRead (rl_place l), rl_rhs = rhs mapped (rl_rhs l) (a => | list any asked (q => a == (Var q)) => Var x | otherwise => a)
+        l with rl_place = MadeOf EarlyRead (rl_place l), rl_rhs = rhs mapped (rl_rhs l) (a => | list any asked (q => a == (Var q)) => Var x | otherwise => a)
 
 fn :: reads count RunLet => Bool
       reads count l =  (fact read (rl_rhs l)) ->
@@ -1575,7 +1576,7 @@ fn :: first read at (KeyMap Int [(MPlace, MPlace)]) MPlace => MPlace
 
 fn :: used again AlwaysHeld MPlace MType => Bool
       used again HeldCount _ _ =  True
-      used again (HeldPart _) (EarlyRead _) _ =  True
+      used again (HeldPart _) (MadeOf EarlyRead _) _ =  True
       used again (HeldPart _) _ t =  not (holds count t)
 
 -- The reads of a tier with those of the rest of a list after the others: the read of the rest is
@@ -1897,7 +1898,7 @@ fn :: read by joins CountEnv Borne ToldBody MPlace => Bool
 -- A value has a holder of its own from above: it is owned, or it was given up there.
 fn :: held above CountEnv Borne MPlace => Bool
       held above env bn x =  (found at place (bn_names bn) x) ->
-        | Some (Unpacked _) => True
+        | Some (MadeOf Unpacked _) => True
         | otherwise => holder kind env x == Owning
 
 -- A part read in a run, for the bodies inside it: not one that was read above the run, nor the rest of a
@@ -2101,20 +2102,20 @@ fn :: value given (KeyMap Int [(MPlace, [PartRead])]) Int Giving (MPlace, KeyMap
         chosen = (reads at table x) filter (r => prd_counted r and key map has held (prd_part r))
         whole = atom named (gv_names g) (Var x)
         inside = chosen filter (r => not (gives rest r))
-        bound = inside map (r => RunLet (Unpacked (prd_place r)) (rl_type (prd_let r)) (Use (atom named (gv_names g) (Var (prd_place r)))))
+        bound = inside map (r => RunLet (MadeOf Unpacked (prd_place r)) (rl_type (prd_let r)) (Use (atom named (gv_names g) (Var (prd_place r)))))
         unpack = (chosen) ->
           | (r:_) => (block read (prd_let r)) ->
-            | ((_, sh):_) => given lets (Unpack Asked whole sh (inside map (k => Unpacked (prd_place k))) (inside map (k => prd_part k))) (chosen filter (k => gives rest k))
+            | ((_, sh):_) => given lets (Unpack Asked whole sh (inside map (k => MadeOf Unpacked (prd_place k))) (inside map (k => prd_part k))) (chosen filter (k => gives rest k))
             | [] => []
           | [] => []
-        names = chosen fold (acc r => put at place acc (prd_place r) (Unpacked (prd_place r))) (gv_names g)
+        names = chosen fold (acc r => put at place acc (prd_place r) (MadeOf Unpacked (prd_place r))) (gv_names g)
         inside fold (acc r => reread under table last acc (prd_place r)) (Giving ((list reverse (bound :: unpack)) :: (gv_lets g)) names)
 
 -- The `Unpack` of a value: what a list leaves is its rest, bound at the place given to it; any other
 -- value leaves nothing the program reads.
 fn :: given lets MRhs [PartRead] => [RunLet]
       given lets unpack rests =  rests ->
-        | (r:_) => [RunLet (Unpacked (prd_place r)) (rl_type (prd_let r)) unpack]
+        | (r:_) => [RunLet (MadeOf Unpacked (prd_place r)) (rl_type (prd_let r)) unpack]
         | [] => [RunLet Unread WordUnit unpack]
 
 -- The parts of value x read before it took its holder, those that stand up to statement `last` of the run and above
@@ -2133,7 +2134,7 @@ fn :: borrows part PartRead => Bool
 -- One part read again: its place is of its own, the read as it was, of the value by the name it has now.
 fn :: part reread Giving PartRead => Giving
       part reread g r =
-        q = Reread (place named (gv_names g) (prd_place r))
+        q = MadeOf Reread (place named (gv_names g) (prd_place r))
         again = RunLet q (rl_type (prd_let r)) (rhs mapped (rl_rhs (prd_let r)) (a => atom named (gv_names g) a))
         Giving ([again] :: (gv_lets g)) (put at place (gv_names g) (prd_place r) q)
 

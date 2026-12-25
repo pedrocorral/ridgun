@@ -85,84 +85,85 @@ The prelude every program has (`src/main/ridgun/prelude/prelude.ridgun`): the ty
 | `prt join` | 413 | The digits written as text and appended to an accumulator. |
 | `prt zeros` | 417 | A text of the given number of zeros added to an accumulator. |
 | `prt science` | 422 | The digits in scientific form: the first digit, a point, the rest and the exponent. |
-| `prl map` | 433 | `map` and `seq map` of a list (16 R7): a block made for the list, each place written with the function of its element, the block given as the list. Why in the library and not an entry: an entry calls the function through its value at every element; the specialiser copies this code for the function it is given, which the copy then calls directly. |
-| `prl placed` | 439 | Writes place `i` and the places after it of the block. |
-| `prl filter` | 446 | `filter` and `seq filter` of a list: the elements for which the function gives `True`, in their order. |
-| `prl chosen` | 449 | The elements kept from place `i` on, appended to `acc`, a list held once that grows at its end in place. |
-| `prl fold` | 455 | `fold` of a list: the function on the value so far, from `start`, and each element in order. |
-| `prl folded` | 458 | The value so far, given on from place `i`. |
-| `pieces` | 470 | The pieces `lo` to `hi` of a range, each done once by `piece`: before each, a thread with two or more left and nothing on offer offers the upper half and keeps the lower (16 R15). |
-| `halves` | 478 | The upper half offered, the lower done here, then the upper finished: taken back and run here when no thread took it, else waited for while this thread runs other work on offer. |
-| `prp map` | 485 | `||map` and `par map` of a list: each element a piece, its result written in its own place of one block. |
-| `prp filter` | 492 | `||filter` and `par filter` of a list: whether each element is kept is a piece; the elements kept, in their order. |
-| `prp kept` | 498 | The elements of `xs` whose place in `ks` is `True`, in their order, appended at the end of `acc` (a list held once grows in place; no reverse at the end). |
-| `prp ran` | 506 | A function of no parameter applied. |
-| `prp lines` | 509 | The `||` lines of one group: each line a piece, their results in the order of the lines (06). |
+| `prl map` | 439 | `map` and `seq map` of a list (16 R7): a block made for the list, each place written with the function of its element, the block given as the list. Why in the library and not an entry: an entry calls the function through its value at every element; the specialiser copies this code for the function it is given, which the copy then calls directly. |
+| `prl placed` | 445 | Writes place `i` and the places after it of the block. |
+| `prl filter` | 452 | `filter` and `seq filter` of a list: the elements for which the function gives `True`, in their order. |
+| `prl chosen` | 455 | The elements kept from place `i` on, appended to `acc`, a list held once that grows at its end in place. |
+| `prl fold` | 461 | `fold` of a list: the function on the value so far, from `start`, and each element in order. |
+| `prl folded` | 464 | The value so far, given on from place `i`. |
+| `pieces` | 476 | The pieces `lo` to `hi` of a range, each done once by `piece`: before each, a thread with two or more left and nothing on offer offers the upper half and keeps the lower (16 R15). |
+| `halves` | 484 | The upper half offered, the lower done here, then the upper finished: taken back and run here when no thread took it, else waited for while this thread runs other work on offer. |
+| `pages ready` | 493 | The pages of memory a block that pieces will write lies in, each opened by one piece before them: `new pages` says how many the block lies in, whether the system gave them now or they were used before (four for 6.4 MB), `page opened` writes the first byte of one. |
+| `prp map` | 497 | `||map` and `par map` of a list: each element a piece, its result written in its own place of one block. |
+| `prp filter` | 505 | `||filter` and `par filter` of a list: whether each element is kept is a piece; the elements kept, in their order. |
+| `prp kept` | 512 | The elements of `xs` whose place in `ks` is `True`, in their order, appended at the end of `acc` (a list held once grows in place; no reverse at the end). |
+| `prp ran` | 520 | A function of no parameter applied. |
+| `prp lines` | 523 | The `||` lines of one group: each line a piece, their results in the order of the lines (06). |
 | type `PraAgent` | 614 | An agent: its step, mailbox, count, state, mailbox code, whether its step may wait, and for `mailbox N block` the queue of its free places. It holds no reply: a reply lies in the place of its message. |
 | type `PraCount` | 620 | The count of an agent: the messages that wait, whether a drain runs, the thread of the step in work (0 - 1 when none), whether the agent is alive, how many messages it dropped, and those that wait for it to be quiet. |
 | type `PraItem` | 624 | A message in a mailbox: sent, whose reply nobody takes; or asked, with the place of its reply and whether the sender waits for it at once. |
-| `pra made` | 627 | An agent of its step, the state it starts with, its mailbox code and whether its step may wait (1). |
-| `pra room of` | 636 | The free places of `mailbox N block`, N at the start; no queue for another mailbox. |
-| `pra filled` | 641 | A queue with n places in it. |
-| `pra token` | 646 | One place put in a queue, and the queue. |
-| `pra of step` | 651 | An agent of a step of no state: each message gives its reply. |
-| `pra of state` | 654 | An agent of a step and the state it starts with. |
-| `pra sink of step` | 658 | A sink: what its options give, the mailbox code and the drain, the drain read by nothing. |
-| `pra sink of state` | 661 | A sink of a step and the state it starts with. |
-| `pra send` | 665 | A message whose reply nobody takes: it has no place, and its reply is let go when the step ends. It returns at once, or once a place is free for `mailbox N block`. |
-| `pra sent` | 670 | A message sent, with the place of its reply and of no other: who holds the place takes the reply there; when nobody holds it any more, the reply is let go with it. |
-| `pra posted` | 673 | A message given to the agent with the place its reply goes to, and that place. |
-| `pra ask to` | 681 | The reply to a message, waited for in its place at once: the step runs on this thread when it may not wait (`pra run`). A message whose step will never begin closes the place, and the program stops with the place of the `ask` in the source, `at`. |
-| `pra ask` | 684 | `pra ask to` with the agent first. |
-| `pra given` | 690 | A message given to an agent: a free place first for `mailbox N block`, then dropped, queued or started. |
-| `pra placed` | 693 | A place taken for `mailbox N block`, or none to take. |
-| `pra roomed` | 699 | No free place: the sender waits for one; the step of the agent itself would wait for its own drain, and the program stops. |
-| `pra waited` | 705 | A place given after a wait: the message goes on. |
-| `pra taken` | 708 | A message given, with the count taken: refused (stopped, or `mailbox N drop` full), queued or started. |
-| `pra full` | 715 | Whether the `mailbox N drop` of the agent is full. |
-| `pra refused` | 719 | A message dropped, by an agent that was stopped or a sink whose `mailbox N drop` is full: counted, its free place given back, and the place of its reply closed. A sink gives no replies, so a place is closed by a stop and by nothing else (FR-COMP-009 point 2). |
+| `pra made` | 647 | An agent of its step, the state it starts with, its mailbox code and whether its step may wait (1). |
+| `pra room of` | 656 | The free places of `mailbox N block`, N at the start; no queue for another mailbox. |
+| `pra filled` | 661 | A queue with n places in it. |
+| `pra token` | 666 | One place put in a queue, and the queue. |
+| `pra of step` | 671 | An agent of a step of no state: each message gives its reply. |
+| `pra of state` | 674 | An agent of a step and the state it starts with. |
+| `pra sink of step` | 678 | A sink: what its options give, the mailbox code and the drain, the drain read by nothing. |
+| `pra sink of state` | 681 | A sink of a step and the state it starts with. |
+| `pra send` | 685 | A message whose reply nobody takes: it has no place, and its reply is let go when the step ends. It returns at once, or once a place is free for `mailbox N block`. |
+| `pra sent` | 690 | A message sent, with the place of its reply and of no other: who holds the place takes the reply there; when nobody holds it any more, the reply is let go with it. |
+| `pra posted` | 693 | A message given to the agent with the place its reply goes to, and that place. |
+| `pra ask to` | 701 | The reply to a message, waited for in its place at once: the step runs on this thread when it may not wait (`pra run`). A message whose step will never begin closes the place, and the program stops with the place of the `ask` in the source, `at`. |
+| `pra ask` | 704 | `pra ask to` with the agent first. |
+| `pra given` | 715 | A message given to an agent: a free place first for `mailbox N block`, then dropped, queued or started. |
+| `pra placed` | 718 | A place taken for `mailbox N block`, or none to take. |
+| `pra roomed` | 724 | No free place: the sender waits for one; the step of the agent itself would wait for its own drain, and the program stops. |
+| `pra waited` | 730 | A place given after a wait: the message goes on. |
+| `pra taken` | 733 | A message given, with the count taken: refused (stopped, or `mailbox N drop` full), queued or started. |
+| `pra full` | 739 | Whether the `mailbox N drop` of the agent is full. |
+| `pra refused` | 745 | A message dropped, by an agent that was stopped or a sink whose `mailbox N drop` is full: counted, its free place given back, and the place of its reply closed. A sink gives no replies, so a place is closed by a stop and by nothing else (FR-COMP-009 point 2). |
 | `pra unasked` | 725 | The place of the reply to a dropped message closed. |
-| `pra unroomed` | 730 | A place of `mailbox N block` given back. |
-| `pra freed` | 733 | One place put back into the queue of free places, if there is one. |
-| `pra queued` | 737 | The message into the mailbox while a drain runs: one more waits. |
-| `pra started` | 742 | The message into the mailbox and a drain started, as `pra run` says. |
-| `pra run` | 752 | Where a drain runs (06): on the asker when it waits for the reply anyway and the step may not wait, for one message; else offered to another thread. |
-| `pra drain` | 761 | A free drain: messages until none waits. |
-| `pra next` | 764 | The drain ends when no message waits; else it takes the oldest. |
-| `pra one` | 769 | The oldest message out: its place given back, then the state taken out of its queue. |
-| `pra stepping` | 774 | The count back with one message less and this thread in it, the step run on the state taken, the state and the reply written. |
-| `pra went on` | 783 | After a message: a free drain takes the next; the drain of an asker hands the rest on. |
-| `pra handed` | 788 | The drain of an asker ends: quiet when none waits, else the rest offered. |
-| `pra offered` | 793 | The count back with no thread in work, and a free drain offered to another thread. |
-| `pra stepped` | 798 | The reply copied when its message has a place, then `pra answered`. |
-| `pra answered` | 805 | The new state back, then the reply given. The state and the mail move through the queues of the agent with no copy; the reply leaves it and was copied before the state went back, so the next step, on any thread, writes into no part the reply holds (ADR-0041 decision 5). |
-| `pra reply copied` | 810 | The reply copied in its mutable parts (`pra crossed`) when its message has a place; a reply nobody takes is not copied. |
-| `pra restated` | 815 | The new state back into its queue; a stopped agent lets it go. |
-| `pra kept state` | 820 | The new state into its queue while the agent is alive; else let go. |
-| `pra replied` | 826 | The reply goes to the place of its message, and to nothing else. |
-| `pra message` | 830 | The message of an item. |
-| `pra waited at once` | 834 | Whether the sender of an item waits for its reply at once. |
-| `pra quiet` | 839 | No message waits: the drain ends, and those that wait for the agent to be quiet go on. |
-| `pra woken` | 844 | The queue of each of those that wait for the agent to be quiet given a value. |
-| `pra settle` | 853 | Every message sent to the agent has been handled: none waits and no drain runs. A step of the agent that settles it waits for nothing. |
-| `pra settled` | 856 | The count put back when no drain runs or the drain is on this thread; else the thread waits for the drain to end. |
-| `pra awaited` | 861 | A queue added to those that wait for the agent to be quiet, and a wait on it. |
-| `pra in step` | 867 | Whether the step of the agent is in work on this thread. |
-| `pra state` | 873 | The state once every message sent has been handled; read in its own step, the program stops. |
-| `pra quiet state` | 878 | The agent settled, then its state copied out. |
-| `pra copied` | 886 | The state given to the caller of `agent state`: a copy in its mutable parts, made before the state goes back (ADR-0041 decision 5). |
-| `pra outward` | 889 | The state put back into its queue, and the copy given. |
-| `pra alive` | 894 | Whether the agent takes messages. |
-| `pra dropped` | 897 | How many messages the agent dropped. |
-| `pra counted` | 901 | The count of an agent as it is now. |
-| `pra put back` | 904 | The count put back, and given. |
-| `pra stop` | 912 | A stop: the agent takes no message more, its queues are closed, and its state and the messages that wait are let go at once (FR-COMP-009 point 4); the place of the reply to each of them is closed; a sender that waits for a place of `mailbox N block` gets one and finds the agent stopped. |
-| `pra stopped` | 915 | The messages that wait let go, who waits for the reply to one of them told so, the state let go, and the agent stopped. |
-| `pra unstated` | 923 | The state let go, or none when a step holds it; the queue of the state closed. |
-| `pra emptied` | 926 | n messages taken out of the mailbox of the agent and let go. |
-| `pra less` | 931 | One message let go: its free place given back, the place of its reply closed, one less. |
+| `pra unroomed` | 758 | A place of `mailbox N block` given back. |
+| `pra freed` | 761 | One place put back into the queue of free places, if there is one. |
+| `pra queued` | 765 | The message into the mailbox while a drain runs: one more waits. |
+| `pra started` | 770 | The message into the mailbox and a drain started, as `pra run` says. |
+| `pra run` | 780 | Where a drain runs (06): on the asker when it waits for the reply anyway and the step may not wait, for one message; else offered to another thread. |
+| `pra drain` | 789 | A free drain: messages until none waits. |
+| `pra next` | 792 | The drain ends when no message waits; else it takes the oldest. |
+| `pra one` | 797 | The oldest message out: its place given back, then the state taken out of its queue. |
+| `pra stepping` | 802 | The count back with one message less and this thread in it, the step run on the state taken, the state and the reply written. |
+| `pra went on` | 811 | After a message: a free drain takes the next; the drain of an asker hands the rest on. |
+| `pra handed` | 816 | The drain of an asker ends: quiet when none waits, else the rest offered. |
+| `pra offered` | 821 | The count back with no thread in work, and a free drain offered to another thread. |
+| `pra stepped` | 826 | The reply copied when its message has a place, then `pra answered`. |
+| `pra answered` | 833 | The new state back, then the reply given. The state and the mail move through the queues of the agent with no copy; the reply leaves it and was copied before the state went back, so the next step, on any thread, writes into no part the reply holds (ADR-0041 decision 5). |
+| `pra reply copied` | 838 | The reply copied in its mutable parts (`pra crossed`) when its message has a place; a reply nobody takes is not copied. |
+| `pra restated` | 843 | The new state back into its queue; a stopped agent lets it go. |
+| `pra kept state` | 848 | The new state into its queue while the agent is alive; else let go. |
+| `pra replied` | 854 | The reply goes to the place of its message, and to nothing else. |
+| `pra message` | 858 | The message of an item. |
+| `pra waited at once` | 862 | Whether the sender of an item waits for its reply at once. |
+| `pra quiet` | 867 | No message waits: the drain ends, and those that wait for the agent to be quiet go on. |
+| `pra woken` | 872 | The queue of each of those that wait for the agent to be quiet given a value. |
+| `pra settle` | 881 | Every message sent to the agent has been handled: none waits and no drain runs. A step of the agent that settles it waits for nothing. |
+| `pra settled` | 884 | The count put back when no drain runs or the drain is on this thread; else the thread waits for the drain to end. |
+| `pra awaited` | 889 | A queue added to those that wait for the agent to be quiet, and a wait on it. |
+| `pra in step` | 895 | Whether the step of the agent is in work on this thread. |
+| `pra state` | 901 | The state once every message sent has been handled; read in its own step, the program stops. |
+| `pra quiet state` | 906 | The agent settled, then its state copied out. |
+| `pra copied` | 914 | The state given to the caller of `agent state`: a copy in its mutable parts, made before the state goes back (ADR-0041 decision 5). |
+| `pra outward` | 917 | The state put back into its queue, and the copy given. |
+| `pra alive` | 922 | Whether the agent takes messages. |
+| `pra dropped` | 925 | How many messages the agent dropped. |
+| `pra counted` | 929 | The count of an agent as it is now. |
+| `pra put back` | 932 | The count put back, and given. |
+| `pra stop` | 940 | A stop: the agent takes no message more, its queues are closed, and its state and the messages that wait are let go at once (FR-COMP-009 point 4); the place of the reply to each of them is closed; a sender that waits for a place of `mailbox N block` gets one and finds the agent stopped. |
+| `pra stopped` | 943 | The messages that wait let go, who waits for the reply to one of them told so, the state let go, and the agent stopped. |
+| `pra unstated` | 951 | The state let go, or none when a step holds it; the queue of the state closed. |
+| `pra emptied` | 954 | n messages taken out of the mailbox of the agent and let go. |
+| `pra less` | 959 | One message let go: its free place given back, the place of its reply closed, one less. |
 
-The parallel pieces (16 R15) are Ridgun of this file too, written over three entries of the runtime: `offer`, `finish` and `nothing on offer`; `||` lines, `||map`, `||filter` and the map of a tensor on threads call them. The agents (06, FR-COMP-009) are Ridgun of this file, written over the queue of an agent (`PraQueue`: `pra queue made`, `pra queue put`, `pra queue taken`, `pra queue tried`), the one queue there is, and `offer`, `thread here`, `pra close` and `pra fault`; the rows of agents call these functions (`ByLibrary`, `common/builtins`), chosen by the number of operands and the type of the first. The count of an agent lives in a queue of one place: taking it from the queue is the lock, so a change of the count and of the mailbox beside it is one step. A drain runs on the asker when it waits for the reply anyway (`ask`) and the step may not wait, and ends at that message, the first of the mailbox, offering the rest; any other drain is offered to another thread, so `send` returns at once, to an agent and to a sink (FR-COMP-009 points 6 and 7). The state lies in a channel of one place of its own: a step takes it out, so it has one holder and grows in place, and gives the new state back (FR-COMP-047 points 2 and 13). `mailbox N block` has a channel of N free places: a sender takes one before its put and the drain gives it back when it takes the message out, so a sender waits for the step and at most N messages are held (point 7); a step that would wait for its own drain stops the program. A stop lets the state go at once and closes what waits (point 4): the queue of the state, with the text of the stop, which `agent state` then says, and the place of the reply to each message that waits or comes after, so no thread waits for a value that will not come. `agent state` read in the step of its own agent stops the program: that step holds the state. Which step is in work on a thread is its number (`thread here`): a thread that waits runs no other work (core/agents.ll), so a number names one stack while the step is in work, and a step lower on the same stack (an ask whose drain runs on the asker) is seen too, which a mark carried by one drain would miss. Not chosen: the state in the count, beside the step, which gave it two holders during each step and copied a growing state at each message. Not chosen: a lock entry of the runtime beside the channels, a second protocol for one fact the channel already says (law 7); a drain on a thread of its own for each agent, a thread held by an agent with no message. Not chosen: the state the agent was made with, kept to be given after a stop, which held a second copy of the first state all the life of the agent; a reply of `Maybe` for each ask, a block for every reply where only a stop needs a word (the closed channel says it once).
+The parallel pieces (16 R15) are Ridgun of this file too, written over three entries of the runtime: `offer`, `finish` and `nothing on offer`; what they write is opened first, page by page (`pages ready`: the system clears a page once for each thread that comes to it new, FINDINGS E827); `||` lines, `||map`, `||filter` and the map of a tensor on threads call them. The agents (06, FR-COMP-009) are Ridgun of this file, written over the queue of an agent (`PraQueue`: `pra queue made`, `pra queue put`, `pra queue taken`, `pra queue tried`), the one queue there is, and `offer`, `thread here`, `pra close` and `pra fault`; the rows of agents call these functions (`ByLibrary`, `common/builtins`), chosen by the number of operands and the type of the first. The count of an agent lives in a queue of one place: taking it from the queue is the lock, so a change of the count and of the mailbox beside it is one step. A drain runs on the asker when it waits for the reply anyway (`ask`) and the step may not wait, and ends at that message, the first of the mailbox, offering the rest; any other drain is offered to another thread, so `send` returns at once, to an agent and to a sink (FR-COMP-009 points 6 and 7). The state lies in a channel of one place of its own: a step takes it out, so it has one holder and grows in place, and gives the new state back (FR-COMP-047 points 2 and 13). `mailbox N block` has a channel of N free places: a sender takes one before its put and the drain gives it back when it takes the message out, so a sender waits for the step and at most N messages are held (point 7); a step that would wait for its own drain stops the program. A stop lets the state go at once and closes what waits (point 4): the queue of the state, with the text of the stop, which `agent state` then says, and the place of the reply to each message that waits or comes after, so no thread waits for a value that will not come. `agent state` read in the step of its own agent stops the program: that step holds the state. Which step is in work on a thread is its number (`thread here`): a thread that waits runs no other work (core/agents.ll), so a number names one stack while the step is in work, and a step lower on the same stack (an ask whose drain runs on the asker) is seen too, which a mark carried by one drain would miss. Not chosen: the state in the count, beside the step, which gave it two holders during each step and copied a growing state at each message. Not chosen: a lock entry of the runtime beside the channels, a second protocol for one fact the channel already says (law 7); a drain on a thread of its own for each agent, a thread held by an agent with no message. Not chosen: the state the agent was made with, kept to be given after a stop, which held a second copy of the first state all the life of the agent; a reply of `Maybe` for each ask, a block for every reply where only a stop needs a word (the closed channel says it once).
 
 **The reply lies in the place of its message** (FR-COMP-009 points 2 and 3). `send m to ag` gives a place, `Reply R`: a queue of the runtime that keeps what is put in it, so whoever holds it takes the reply, as often as it asks. `ask m to ag` is `receive from (send m to ag)`: one path, with the fact that the sender waits at once, which lets the step run on its thread. Why not a queue of replies in the agent, as before: two senders took each other's replies, a reply asked for late was the reply to an older message, and replies nobody took stayed for as long as the agent. Why a place and not a number in a table of the agent: the table would hold what nobody asks for any more, and a place is let go with its last holder. A `send` whose value nothing takes makes no place (`lc_left`, common/builtins): the lowering knows that nothing takes it (`KLeft`), so the message is sent by `pra send`.
 

@@ -21,6 +21,9 @@
 --               innermost loop (16 R14) is one function of a loop, the inner loop inside it;
 --   errors:     an object cut short is refused, and a name whose table ends before its zero byte is
 --               none, never a byte read past the end (E342);
+--   result:     what stands aside is written after the return, asked by one jump and left by one; the function around
+--               it makes no frame and keeps no register; a slot that lies where the call takes an operand is saved
+--               beside the call; no jump goes to what follows it, whatever the shape of the choices;
 --   neighbours: a field read as a function and applied builds (E326); the relocations that read an
 --               address from a word the link makes are read (E322).
 -- not covered: running the code (the suite of cases runs programs built with x86_64-elf).
@@ -28,6 +31,7 @@
 
 import common.id
 import common.span
+import common.map
 import common.diag
 import common.compose
 import common.packed
@@ -39,6 +43,9 @@ import back.gen.select
 import back.gen.x86
 import back.gen.symbols
 import back.gen.object
+import back.lir.homes
+import back.runtime.entries
+import middle.lower.mir
 import back.out.relocatable
 import back.out.link
 import back.out.elf
@@ -107,7 +114,7 @@ fn :: small product => String
 
 -- A program that asks whether its thread has nothing on offer: one word of its record.
 fn :: small offered => String
-      small offered =  lines ["fn :: main => ()", "      main =", "        echo (nothing on offer)"]
+      small offered =  lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]
 
 fn :: small powered => String
       small powered =  lines ["fn :: low Int Int => Int", "      low n acc =", "        | n < 0 - 20 => acc", "        | otherwise => low (n - 1) (acc + n % 8)", "", "fn :: main => ()", "      main =  echo (low 20 0)"]
@@ -115,7 +122,7 @@ fn :: small powered => String
 fn :: stages checked => Int
       stages checked =
         e1 = shows "10" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "%r41.e = tail call tailcc i64 %q41.e(i64 %v41.e.0, i64 %v41.e.1, i64 %v41.e.2, i64 %v41.e.3, i64 %v41.e.4, i64 %v41.e.5, i64 %v41.e.6, i64 %v41.e.7)" "a call in the last place through a value of seven arguments is tailcc (E341)"
-        e2 = shows "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "    mov r9, [rbp + -136]\n    mov r11, [rbp + -104]\n    lea rsp, [rbp + -8]\n    mov rbp, r11\n    jmp r10" "x86-64 jumps to a value with arguments on the stack (E341, reach of)"
+        e2 = shows "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "    mov r9, [rbp + -120]\n    mov r11, [rbp + -88]\n    lea rsp, [rbp + -8]\n    mov rbp, r11\n    jmp r10" "x86-64 jumps to a value with arguments on the stack (E341, reach of)"
         e3 = clean "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "tail calls through values encoded (E341)"
         e4 = shows "10" (small fielded) "  %r0.0 = load i64, ptr %g0.0, align 8\n" "a word that cannot change is a load with no note (E353)"
         e5 = lacks "10" (small fielded) "invariant.load" "no load says the word never changes (E353)"
@@ -124,12 +131,16 @@ fn :: stages checked => Int
         e8 = shows "10" (small squares) ".w0..v4(i64 %a0) nounwind" "the loop alone has the versions of the processor (E400, loops apart)"
         e9 = lacks "10" (small squares) "..v4() nounwind" "the function around the loop is one (E400)"
         e10 = shows "10" (small offered) "= load i64, ptr addrspace(257) %q" "LLVM reads the record of the calling thread through fs, with no call (16 R15)"
+        overlist = lines ["fn :: summed [Int] Int Int Int => Int", "      summed xs i n acc =", "        | i >= n => acc", "        | otherwise => summed xs (i + 1) n (acc + (xs[i]))", "", "fn :: main => ()", "      main =  echo (summed [1, 2, 3] 0 3 0)"]
+        overtensor = lines ["fn :: summed Tensor[I64] Int Int Int => Int", "      summed xs i n acc =", "        | i >= n => acc", "        | otherwise => summed xs (i + 1) n (acc + (xs[i]))", "", "fn :: main => ()", "      main =", "        t = Tensor[I64 * 3] with 2", "        echo (summed t 0 3 0)"]
+        e351 = lacks "10" overlist ".choose" "a loop over the items of a list is written once: no register of lanes takes an item (elem site)"
+        e352 = shows "10" overtensor ".choose" "a loop over the elements of a tensor of numbers is written for each level of processor"
         e11 = lacks "10" (small offered) "rg_nothing_on_offer" "no entry of the runtime is called for `nothing on offer`"
-        e12 = shows "10e" (small offered) "mov rsi, fs:[336]" "the encoder reads the record of the calling thread through fs (16 R15)"
+        e12 = shows "10e" (small offered) "mov rdi, fs:[336]" "the encoder reads the record of the calling thread through fs (16 R15)"
         e18 = shows "10e" (small powered) "shift5 rax, 61" "a division by a power of two written is made of shifts, with no division of the machine"
         e13 = shows "10" (small product) ".w0..v4(i64 %a0) nounwind" "the nest of a product is taken out with the versions of the processor (loops apart)"
         e14 = lacks "10" (small product) ".w1..v" "the nest is one function of a loop: the inner loop goes with the loop that holds it"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e18
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e351 + e352 + e11 + e12 + e13 + e14 + e18
 
 -- Whether the kind of a relocation read is an address read through a word the link makes.
 fn :: got kind (Maybe RelKind) => Bool
@@ -286,9 +297,57 @@ fn :: file checked => Int
         e3 = assert true (by_len out == by_len (img_bytes img)) "the headers lie in the head of the image"
         e1 + e2 + e3
 
+-- Two entries of one operand: 3 changes what a call may change, 4 keeps the registers of who calls it.
+fn :: two calls => Entries
+      two calls =  Entries (key map put (key map put MapEmpty 3 (EntryRow "changes" [EntryWord] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "keeps" [EntryWord] False (Some EntryWord) LeavesKept)) 0
+
+-- The instructions of a function of the program of two parameters, in rdi and rsi, whose third slot is in r8.
+fn :: written [LStmt] => [String]
+      written body =
+        f = LFn (FnLink (OfSym (Sym 7))) 2 3 MapEmpty MapEmpty body Nothing [] [InReg ForWord 7, InReg ForWord 6, InReg ForWord 8]
+        (native function (two calls) f) map (it => code item text it)
+
+-- The jumps that go to the label right after them.
+fn :: idle jumps [String] => Int
+      idle jumps ls =  ls ->
+        | (a:b:rest) and (str contains a "    j") and (str contains b "L") and (str contains (a + ":") (" " + b)) => 1 + (idle jumps ([b] :: rest))
+        | (_:rest) => idle jumps rest
+        | [] => 0
+
+fn :: aside checked => Int
+      aside checked =
+        s0 = FromSlot 0
+        s1 = FromSlot 1
+        s2 = FromSlot 2
+        beside = [CallRt 4 [s0] (Some 2)]
+        summed = written [SetOr 2 SumOf s0 s1 beside, Return s2]
+        e1 = assert true (summed == ["    mov r8, rdi", "    alu0 r8, rsi", "    j0 L2", "L7:", "    mov rax, r8", "    ret 8", "L2:", "    push rdi", "    call rg_keeps", "    pop rdi", "    mov r8, rax", "    jmp L7"]) "a sum is three instructions and its return; what does not fit is after it, and saves what it is lent: {str join summed "; "}"
+        placed = written [If (Cond IsBelow s0 s1) [] [Aside [CallRt 4 [Imm 1] Nothing, lir.Trap 0]], Return s0]
+        e2 = assert true (list drop placed ((list len placed) - 1) == ["    ud2"] and list contains placed "    ret 8" and not (list any placed (x => str contains x "jmp"))) "a check has one jump, to its stop at the end: {str join placed "; "}"
+        framed = written [CallRt 3 [s0] (Some 2), Return s2]
+        e3 = assert true (list contains framed "    push rbp; mov rbp, rsp" and not (list contains summed "    push rbp; mov rbp, rsp")) "a call that may change the registers makes a frame, one that keeps them makes none"
+        ways = [If (Cond IsEq s0 (Imm 1)) [Set 2 (Plain (Imm 4))] [], If (Cond IsEq s0 (Imm 2)) [] [Set 2 (Plain (Imm 5))], If (Cond IsEq s0 (Imm 3)) [Set 2 (Plain (Imm 6))] [Set 2 (Plain (Imm 7))]]
+        shapes = [ways :: [Return s2], [Block (LLabel 1) [Block (LLabel 2) [SetOr 2 SumOf s0 s1 [lir.Leave (LLabel 2)], lir.Leave (LLabel 1)], Aside beside], Return s2], [Block (LLabel 1) [Repeat (LLabel 3) [If (Cond IsLt s0 s1) [lir.Leave (LLabel 1)] [], SetOr 2 SumOf s0 s1 beside, Set 0 (Plain s2), Again (LLabel 3)]], Return s0]]
+        idle = shapes map (body => idle jumps (written body))
+        e4 = assert true (idle == [0, 0, 0]) "no jump goes to what follows it"
+        e5 = assert true (idle jumps ["    jmp L7", "L7:", "    ret 0"] == 1) "one that did would be counted"
+        looped = written [Repeat (LLabel 3) [If (Cond IsLt s0 s1) [Return s0] [], SetOr 2 SumOf s0 s1 beside, Set 0 (Plain s2), Again (LLabel 3)]]
+        e6 = assert true (list len (looped filter (x => str contains x "    jmp L")) == 2) "a round of a sum jumps once, to its start; the other jump is the one back from what stands aside: {str join looped "; "}"
+        -- eight values read in each round, and seven sums of them, each with an entry beside it
+        sums = (zipped [1, 8, 9, 10, 11, 12] [2, 3, 4, 5, 6, 7]) map (ab => SetOr ((place item ab) + 6) SumOf (FromSlot (place index ab)) (FromSlot (place item ab)) [CallRt 4 [FromSlot (place index ab)] (Some ((place item ab) + 6))])
+        lowered = SetOr 14 SumOf s0 (Imm (-2)) [CallRt 4 [s0] (Some 14)]
+        many = housed (two calls) ByEncoder (LFn (FnLink (OfSym (Sym 7))) 8 15 MapEmpty MapEmpty [Repeat (LLabel 3) ([If (Cond IsLe s0 (Imm 1)) [Return s1] []] :: sums :: [lowered, Set 1 (Plain (FromSlot 13)), Set 0 (Plain (FromSlot 14)), Again (LLabel 3)])] Nothing [] [])
+        e10 = assert true (not (list any (lfn_homes many) (h => in frame h)) and list len (lfn_homes many) > 8) "nine values alive across the entries beside seven sums lie in registers: {list len (lfn_homes many)} homes"
+        nested = written [Aside [CallRt 4 [s0] Nothing], Return s0]
+        e7 = assert true (not (list any nested (x => str contains x "jmp"))) "what every path comes to stands where it is"
+        dead = written [Return s0, Set 2 (Plain (Imm 9)), lir.Trap 0]
+        e8 = assert true (list len dead == 2) "what no path comes to is not written: {str join dead "; "}"
+        e9 = assert true ((ins bytes (PopReg 7)) == [0x40, 0x5F] and (ins bytes (PopReg 11)) == [0x41, 0x5B]) "pop rdi, pop r11"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+
 fn :: main => ()
       main =
-        n = (instructions checked) + (fits checked) + (labels checked) + (linked checked) + (file checked) + (stages checked) + (reader checked) + (bytes checked)
+        n = (aside checked) + (instructions checked) + (fits checked) + (labels checked) + (linked checked) + (file checked) + (stages checked) + (reader checked) + (bytes checked)
         report n
 
 fn :: report Int => ()

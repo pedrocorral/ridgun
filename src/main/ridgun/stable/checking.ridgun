@@ -1,0 +1,84 @@
+-- ============================================================
+-- src/main/ridgun/stable/checking.ridgun
+-- The sources of a project checked, and written in the layout of the language; the project said in a page.
+-- @implements FR-COMP-006
+-- @implements FR-TOOL-001
+-- ============================================================
+
+module :: checking
+
+import strlib
+import common.compose
+import asking
+import building
+import console
+import folders
+import project
+import testing
+
+-- ── `stable check` ──
+
+fn :: check project Project => Int
+      check project p =
+        files = modules below (pj_sources p)
+        log info "Checking project '{pj_name p}' v{pj_version p} in {pj_sources p}/ ..."
+        wrong = list len ((files map (f => check file p f)) filter (b => not b))
+        | wrong == 0 => well done "Checked {list len files} module(s) — 0 errors."
+        | otherwise => refused "Checked {list len files} module(s) — {wrong} error(s) found."
+
+fn :: check file Project String => Bool
+      check file p path =
+        | checks well (pj_strict p) path =>
+          log ok path
+          True
+        | otherwise =>
+          log item Red "err" "{path}: error(s)"
+          False
+
+-- ── `stable format` ──
+
+-- Every source of the project, and its build file, when no file is named.
+fn :: format sources Project => Int
+      format sources p =
+        log info "Formatting project '{pj_name p}' source files ..."
+        format files ([(build file)] :: (modules below (pj_sources p)) :: (modules below (pj_tests p)))
+
+-- The compiler formats them all in one run (FR-TOOL-008); a file that does not read is left as it is.
+fn :: format files [String] => Int
+      format files paths =
+        done = (format lines paths) map (l => format said (parted l " "))
+        total = list len paths
+        written = list len (done filter (d => d == Written))
+        unread = total - written - (list len (done filter (d => d == AsItWas)))
+        | unread == 0 => well done "Formatted {written}/{total} file(s)."
+        | otherwise => refused "Formatted {written}/{total} file(s); {unread} do not read and were left as they are."
+
+-- What the compiler did to a file, by the word its line starts with.
+type FormatDone = Written | AsItWas | DoesNotRead
+
+fn :: format said (String, String) => FormatDone
+      format said ("formatted", path) =
+        log item Cyan "fmt" "{path} (formatted)"
+        Written
+      format said ("unchanged", path) =
+        log ok "{path} (already formatted)"
+        AsItWas
+      format said (_, path) =
+        log item Red "err" "{path} (not formatted: it does not read)"
+        DoesNotRead
+
+-- ── `stable info` ──
+
+fn :: show project Project => Int
+      show project p =
+        log section "Project Info (build.ridgun)"
+        echo "  Project Name : {pj_name p}"
+        echo "  Project Kind : {kind word (pj_builds p)}"
+        echo "  Version      : {pj_version p}"
+        echo "  Main Entry   : {pj_entry p}"
+        echo ("  Executables  : " + (str join ((programs in folders p) map (g => pg_name g)) " "))
+        echo "  Shared Lib   : {pj_sources p}/lib/"
+        echo "  Source Dir   : {pj_sources p}/ ({list len (modules below (pj_sources p))} modules)"
+        echo "  Test Dir     : {pj_tests p}/ ({list len (test files (pj_tests p))} test suites)"
+        echo "  Target Dir   : {pj_output p}/"
+        0

@@ -1,0 +1,26 @@
+-- @tests TS-COMP-011
+-- aspect: errors, targets
+-- case: the rest a pattern gives of a list that is read again later starts seven items on in the block both share; a loop that reads it one place past its last item stops with the error of an index outside
+-- source: docs/lang/spec.md, a read by index; FINDINGS E821
+-- expect-output:
+--   36 8
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: summed [Int] Int Int Int => Int
+      summed xs i n acc =
+        | i >= n => acc
+        | otherwise => summed xs (i + 1) n (acc + (xs[i]))
+
+fn :: after first Int [Int] => [Int]
+      after first 0 xs =  xs
+      after first _ [] =  []
+      after first k (_:rest) =  after first (k - 1) rest
+
+fn :: main => ()
+      main =
+        k = str to int "1"
+        whole = [k, 2, 3, 4, 5, 6, 7, 8]
+        late = after first 7 whole
+        echo (summed whole 0 8 0) (summed late 0 k 0)
+        echo (summed late 0 (k + 1) 0) (summed whole 0 8 0)

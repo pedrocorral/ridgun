@@ -137,7 +137,6 @@ fn :: bound pats NExpr => [NPat]
         | NThen _ _ => []
         | NTuple _ => []
         | NList _ => []
-        | NRecord _ _ => []
         | NUpdate _ _ => []
         | NFieldOf _ _ => []
         | NFieldSet _ _ _ => []
@@ -432,8 +431,8 @@ fn :: sig result Known NFn => Want
 -- candidate gets that parameter; the body of a lambda is its result: `Returned` the result of the
 -- function it is wanted as, or, when that is not known, its own type, so that the arms of a choice
 -- there are each a result of the lambda (a value of a member holds where its union is the result);
--- result; a condition `Bool`; an index, a size and the setting of a scope `Int`; the value of a field
--- of a record built the field's type; every other part is `Free`.
+-- result; a condition `Bool`; an index, a size and the setting of a scope `Int`; every
+-- other part is `Free`.
 fn :: kid wants Known NExpr Want => [Want]
       kid wants kn n w =  (nx_is n) ->
         | NCall c args => call wants kn n c args
@@ -446,7 +445,6 @@ fn :: kid wants Known NExpr Want => [Want]
         | NPar binds _ => (binds map (_ => Free)) :: [w]
         | NTuple es => es map (_ => Free)
         | NList es => es map (_ => Free)
-        | NRecord s fields => record wants kn n s fields
         | NUpdate _ fields => [Free] :: (fields map (_ => Free))
         | NFieldOf _ _ => [Free]
         | NFieldSet _ _ _ => [Free, Free]
@@ -507,14 +505,6 @@ fn :: axis want NAxis => [Want]
       axis want (AxisKept _ Nothing) =  []
       axis want (AxisNamed _ _) =  [Free]
 
-fn :: record wants Known NExpr Sym [NField] => [Want]
-      record wants kn n s fields =  fields map (f => field want kn n s f)
-
-fn :: field want Known NExpr Sym NField => Want
-      field want kn n s f =  (record field type kn n s (nfield_ref f)) ->
-        | Some t => Wanted t
-        | Nothing => Free
-
 fn :: tensor wants Known TensorForm [NExpr] => [Want]
       tensor wants _ (TensorLiteral _ _) parts =  parts map (_ => Free)
       tensor wants kn (TensorZeros _ _) parts =  parts map (_ => Wanted (kn_int kn))
@@ -531,25 +521,8 @@ fn :: stored one Type Type (Type, Type) => Type
         | ty == e => n
         | otherwise => acc
 
--- The type of a field of the record a node builds, its variables those of the record's type at the
--- node (unknown j of the node is variable j of the type).
-fn :: record field type Known NExpr Sym FieldRef => Maybe Type
-      record field type kn n s fr =  (owner sym kn s, field of record kn s fr) ->
-        | (Some _, Some f) => (row sigs (kn_signed kn) f) ->
-          | (g:[]) => Some (put vars (nx_id n) 0 0 (sig_result g))
-          | otherwise => Nothing
-        | otherwise => Nothing
-
 fn :: owner sym Known Sym => Maybe Int
       owner sym kn (Sym k) =  key map find (signed_owners (kn_signed kn)) k
-
--- The field a record built names: the one of the fields the name may be whose owner is the type the
--- constructor belongs to.
-fn :: field of record Known Sym FieldRef => Maybe Sym
-      field of record _ _ (FieldOne f) =  Some f
-      field of record kn s (FieldAmong fs) =  (fs filter (f => (owner sym kn f) == (owner sym kn s))) ->
-        | (f:[]) => Some f
-        | otherwise => Nothing
 
 -- ── Value equations ──
 -- A node with value parts: equal to what is wanted, or, when nothing is, to each value part. A node
@@ -606,7 +579,6 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr
           | NPar binds _ => pair binds (nx_id n) binds tops []
           | NTuple es => [Eq p me (TTuple (es map (e => node type e))) AsResult]
           | NList es => list equations kn n es
-          | NRecord s _ => record equations kn n s
           | NUpdate r fields => [Eq p me (node type r) AsResult] :: (update equations (nx_id n) (node type r) fields 1 [])
           | NFieldOf r fr => [HasField p (field syms fr) (node type r) me Nothing]
           | NFieldSet r fr v => [HasField p (field syms fr) (node type r) (node type v) (Some (At (nx_id v) 0)), Eq p me (kn_unit kn) AsResult]
@@ -747,7 +719,6 @@ fn :: marks of NExpr => Maybe [Bool]
         | NPar _ _ => Nothing
         | NTuple _ => Nothing
         | NList _ => Nothing
-        | NRecord _ _ => Nothing
         | NUpdate _ _ => Nothing
         | NFieldOf _ _ => Nothing
         | NFieldSet _ _ _ => Nothing
@@ -956,12 +927,6 @@ fn :: list equations Known NExpr [NExpr] => [Constraint]
       list equations kn n es =
         el = TMeta (Within (nx_id n) 0 0)
         [Eq (At (nx_id n) 0) (node type n) (TCon (kn_list kn) [el]) AsResult, Meet (At (nx_id n) 0) el (es map (e => (At (nx_id e) 0, node type e))) AsElement]
-
--- A record built is of the type its constructor gives, the type's variables the node's unknowns.
-fn :: record equations Known NExpr Sym => [Constraint]
-      record equations kn n s =  (row sigs (kn_signed kn) s) ->
-        | (g:[]) => [Eq (At (nx_id n) 0) (node type n) (put vars (nx_id n) 0 0 (sig_result g)) AsResult]
-        | otherwise => [Eq (At (nx_id n) 0) (node type n) TError AsResult]
 
 -- A tensor read along its axes: the tensor has a dimension for each axis written (`axis dims`: one
 -- unknown size for each of a list, unknown j of the node for the j-th, from 1) and elements of

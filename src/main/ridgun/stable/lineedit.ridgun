@@ -83,12 +83,12 @@ op :: read line on [Int] after String history [String] => LineRead
 
 -- Not a terminal: one byte at a time up to the end of the line.
 fn :: plain line String => LineRead
-      plain line acc =  plain byte (sys read fd 0 1) after acc
+      plain line acc =  plain byte (sys read fd 0 1) onto acc
 
-op :: plain byte String after String => LineRead
-      plain byte ""   after acc =  ended with acc
-      plain byte "\n" after acc =  LineOk (trim acc)
-      plain byte c    after acc =  plain line (acc + c)
+op :: plain byte String onto String => LineRead
+      plain byte ""   onto acc =  ended with acc
+      plain byte "\n" onto acc =  LineOk (trim acc)
+      plain byte c    onto acc =  plain line (acc + c)
 
 fn :: ended with String => LineRead
       ended with ""   =  LineEnd
@@ -114,7 +114,7 @@ op :: edit LineEd code Int text String => LineRead
       edit ed code 8   text _ =  redraw (drop before ed)
       edit ed code 1   text _ =  redraw (move to start ed)
       edit ed code 5   text _ =  redraw (move to end ed)
-      edit ed code 27  text _ =  escape ed after (sys read fd 0 1)
+      edit ed code 27  text _ =  escape ed led (sys read fd 0 1)
       edit ed code n   text c =
         | n < 32 => edit ed
         | otherwise => redraw (put c in ed)
@@ -131,10 +131,10 @@ op :: ctrl d LineEd on String => LineRead
 
 -- ESC [ or ESC O, then a final byte; ESC [ 3 ~ is Delete. Other sequences are read to their
 -- final byte (64..126) and ignored.
-op :: escape LineEd after String => LineRead
-      escape ed after "[" =  escape ed final (sys read fd 0 1)
-      escape ed after "O" =  escape ed final (sys read fd 0 1)
-      escape ed after _   =  edit ed
+op :: escape LineEd led String => LineRead
+      escape ed led "[" =  escape ed final (sys read fd 0 1)
+      escape ed led "O" =  escape ed final (sys read fd 0 1)
+      escape ed led _   =  edit ed
 
 op :: escape LineEd final String => LineRead
       escape ed final "A" =  redraw (history older ed)

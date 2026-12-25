@@ -46,7 +46,6 @@ fn :: dk Rows NKind [String] => [String]
       dk t (NPar binds r) acc =  dn t r (["] "] :: (dbinds t binds (["par ["] :: acc)))
       dk t (NTuple es) acc =  dns t es (["tuple"] :: acc)
       dk t (NList es) acc =  dns t es (["list"] :: acc)
-      dk t (NRecord s fields) acc =  dfields t fields ([row text t s] :: (["record "] :: acc))
       dk t (NUpdate r fields) acc =  dfields t fields (dn t r (["update "] :: acc))
       dk t (NFieldOf r f) acc =  [field text t f] :: ([" "] :: (dn t r (["field "] :: acc)))
       dk t (NFieldSet r f v) acc =  dn t v ([" "] :: ([field text t f] :: ([" "] :: (dn t r (["set field "] :: acc)))))
