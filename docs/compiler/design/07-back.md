@@ -171,17 +171,22 @@ in one place.
   are not kept by that call.
 - **What the entry does not keep, the `Aside` saves.** The list of a target may lack a kind: on
   x86-64 the entry keeps no register of reals, since it is built once for every processor and a
-  version of a function chooses how wide those registers are (16 R18). For each slot of such a
-  kind alive across a call in an `Aside`, `homes` writes in that `Aside` a set of a slot of the
-  frame before the call and a set back after it. The slot is then not alive across the call, and
-  its home is chosen as if the call were not there. So no kind and no target is left out
-  (law 4): a real that a loop of sums of `Int` works on stays in its register.
+  version of a function chooses how wide those registers are (16 R18). The home of a slot of
+  such a kind alive across a call in an `Aside` is chosen as if the call were not there. Then,
+  the homes known, `homes` writes in that `Aside`, for each register of that kind that holds a
+  slot alive across the call, its store in a word of the frame before the call and its load
+  after it. A slot whose home is the frame needs none. So an `Aside` has at most as many saves
+  as the target has registers of that kind, however many slots are alive. And no kind and no
+  target is left out (law 4): a real that a loop of sums of `Int` works on stays in its register.
+  Corrected on 2026-12-25 (FINDINGS E847; the fault was in this text): it had the saves written
+  before the homes were chosen, one for each slot alive, so a slot that then lay in the frame
+  was saved too, and a function of `r` reals alive over `n` such calls had `r` times `n` moves.
 
 What reads them:
 - `homes`, rule 3, is: a slot alive across a call takes a home that call keeps, and what a call
   keeps is read from the row of its entry, or from the target for a function of the program. So a
   slot alive across a side call takes any register but those of its operands and result. Rule 2:
-  a read inside an `Aside` is not counted when the frame takes the slot read least. The sets it
+  a read inside an `Aside` is not counted when the frame takes the slot read least. The saves it
   writes in an `Aside` (above) are the one place where `homes` adds statements.
 - x86-64 and ARM64 place the code of each `Aside`, `rest`, `Trap` and `Fault` after the straight
   code of the function: one jump to it on its condition, one jump back when it does not leave.
