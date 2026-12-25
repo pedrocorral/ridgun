@@ -248,8 +248,17 @@ fourth, `start`: *Work nobody comes back for*, below):
 Before each piece, a worker that has two or more left and nothing on offer offers the upper half and
 keeps the lower. So **a worker with more than one piece left always has work on offer**, and a free
 worker takes it without waiting for anyone. The method is lazy binary splitting (Tzannes and others,
-2010) over the deque of Chase and Lev (2005); the bound on the time is that of work stealing
-(Blumofe and Leiserson, 1999). What follows:
+2010); the bound on the time is that of work stealing (Blumofe and Leiserson, 1999). The work a
+thread has on offer is a list in its record, under a lock of that thread and of no other; a
+piece takes no lock, and `nothing on offer` is one word read with none. A range nobody helps
+with makes at most ⌈log2 n⌉ offers, so the lock is taken that many times for `n` pieces.
+Corrected on 2026-12-25 (ASSUMPTIONS A183, closed by this): this text named the deque of Chase
+and Lev (2005), which was never built. A deque gives its owner the newest end and another
+thread the oldest, and nothing else; a thread at `finish` takes the oldest work offered since
+its piece was taken (*While a piece is waited for*), which lies in the middle when the worker
+took that piece inside a `finish` of its own; and the last look of a thread before it sleeps
+must be one step with the offer that would wake it. A deque would save a lock on an offer, of
+which a range has few, and would need a second structure for those two. What follows:
 - *Pieces that cost.* `n` pieces on `n` free workers: every offer is taken at once. The time is
   that of one piece and of at most ⌈log2 n⌉ hand-overs, for every `n` from 2 up.
 - *Pieces that cost little.* A piece pays one word read. A range that nobody helps with makes at
