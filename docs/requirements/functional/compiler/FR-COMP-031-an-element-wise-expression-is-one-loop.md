@@ -4,7 +4,7 @@ title: An element-wise expression on tensors is one loop over machine words
 status: implemented
 priority: must
 created: 2026-11-19
-updated: 2026-12-22
+updated: 2026-12-25
 depends_on: [FR-COMP-020, FR-COMP-022, FR-COMP-030]
 related: [ADR-0013, ADR-0020]
 verified_by: [TS-COMP-031]
@@ -158,6 +158,16 @@ verified_by: [TS-COMP-031]
     subscripts that do not fit, a tensor in scope named with a subscript after `->` (point 16).
     At run time: tensors whose shapes differ stop the program with
     `runtime error: element-wise expression: the shapes differ` (1.1.68: not `[2, 3]` and `[3, 2]`).
+17. **A letter twice on one tensor is its diagonal.** Where a tensor is read or written with a
+    letter that stands at two of its places, or at more, those dimensions are walked together by
+    that one letter: `a_ii` is the elements of `a` whose two places are the same number, a tensor
+    of one dimension along `i`. So `d_i = a_ii` is the diagonal of `a`, `a_ii = x_i` writes it and
+    leaves every other element as it is, `a_ii + b_i` is an element-wise expression as any, and
+    the other letters stay what they are (`x_ijk = t_iijk`, `y_ij = t_ijj`). It is one rule for
+    every place where a tensor takes letters. It never adds: no sum is made that no word asks
+    for. The sum of a diagonal is written with the word, `tensor sum a_ii` (point 11). The
+    dimensions under one letter have the same size: sizes known when the program is built and
+    different do not build, and at run time they stop the program with the message of point 15.
 
 ## Rationale
 The cryptography of the libraries used tensors as arrays and did every step element by element on
@@ -275,6 +285,12 @@ columns, images, hashes and counting.
     inside a number) reads the new elements; two writes of it under two names follow each other. A
     program built the LLVM way, by the x86-64 encoder and for WebAssembly gives the same. Statements
     that share a loop keep sharing it when their tensors are apart.
+39. **AC-39 (a letter twice)**: with `a` of 3 by 3 holding 1 to 9 by rows, `d_i = a_ii` is
+    `1 5 9`; `tensor sum a_ii` is 15; `s = a_ii` is the tensor `1 5 9` and never a sum; after
+    `a_ii = z_i` with `z` of three zeros `a` is `0 2 3`, `4 0 6`, `7 8 0`; `a_ii + d_i` is
+    `2 10 18`; with `t` of 2 by 2 by 3, `x_ik = t_iik` has the two rows of `t` at `(0, 0)` and
+    `(1, 1)`; `a_ii` on a tensor of 2 by 3 does not build, and with sizes not known it stops
+    the program with the message of point 15. The same values built the LLVM way at every level.
 
 ## Not in scope
 - Signed packed types (`I8`, `I16`, `I32`): they keep 64 bits per element.
@@ -319,3 +335,11 @@ columns, images, hashes and counting.
 - 2026-12-22 (the owner's decision): `e -> a_i` with a tensor `a` in scope does not build (point
   16, AC-38). Before, neither reader wrote the tensor nor refused: each made a new name in
   silence (FINDINGS E214). No case used it.
+- 2026-12-25 (the owner's decision): point 17 and AC-39, a letter twice on one tensor is its
+  diagonal. Before, no requirement said what it meant, and the installed compiler gave the
+  whole tensor for `s = a_ii` with no word and an internal error for the other forms (the
+  executor's programs on 1.1.68.180, not run by this session). Not chosen: an error for good
+  (the form is the one tensor calculus has for the diagonal, and it fits a letter shared by
+  two tensors under `@`); the trace when the letter is not on the left, as tensor calculus
+  reads it (the owner: a sum that no word asks for invites faults; the sum is written
+  `tensor sum a_ii`). Until it is built the form is refused with a message at the letter.
