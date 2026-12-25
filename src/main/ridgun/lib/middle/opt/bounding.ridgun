@@ -13,7 +13,8 @@
 -- The steps (16 R19): the parameter, and each number beside it, a word (`StaysWord`), and so a number that stays and
 -- that every round reckons with, the stop its test asks among them; a place at the
 -- parameter, or beside it, on an axis of a list or a tensor that stays (`PlaceInside`); its sum or difference
--- with a word that stays (`SumStaysWord`).
+-- with a word that stays (`SumStaysWord`). And two tensors that stay, of which a round that may go several rows a turn writes one: where
+-- their elements lie (`TwoBlocks`; `tensors asked`).
 -- R19 is written of a parameter that moves by one and of a place at it. What it rests on is that the
 -- first and the last value of the parameter are its extremes, which holds of one that moves by any
 -- number written; and a place some numbers beside it is inside when those extremes, moved so, are. So a
@@ -151,7 +152,7 @@ fn :: facts of MFn [((MPlace, MType), RowStep)] [TurnLine] [(TurnLine, Bool)] =>
         sizes = sizes read (mfn_body f)
         spotted = (m sites (mfn_body f) (b => step facts near staying sizes inner b)) filter (x => at the number (fact_known x))
         besides = flat (always map (lb => (rhs facts near staying sizes (line_rhs (first of pair lb))) map (k => Fact k (second of pair lb))))
-        facts once (ends :: spotted :: besides)
+        facts once (ends :: spotted :: besides :: ((tensors asked f) map (k => Fact k True)))
 
 -- The numbers that stay among the operands of an operation on whole numbers. Asked at the entry, none of them is tested in
 -- each round, in the test of the round above all; the regions of a map bring theirs (its count, where its rows lie).
@@ -177,6 +178,7 @@ fn :: at the number Known => Bool
         | PlaceInside _ c _ => c == 0
         | StaysWord _ => True
         | SumStaysWord _ _ => True
+        | TwoBlocks _ _ => True
 
 -- The facts one statement asks, each marked as running in the last round unless the arm that calls
 -- the round has it.
@@ -300,7 +302,7 @@ fn :: fact asks Bounds MPlace MPlace Int Fact => [TurnAsk]
 -- The condition of a fact at the lowest and the highest value of its number: both words as far from
 -- the ends of the words as a number beside one may be (`word margin`), one of them when the number stays; both, moved as the place is,
 -- inside the size of the axis; the sum and the difference of each with the word, words. Sites from s:
--- four, four, twelve.
+-- four, four, twelve; one for two tensors.
 fn :: condition asks MPlace Int Known MAtom MAtom => [TurnAsk]
       condition asks root s k lo hi =  k ->
         | StaysWord _ and lo == hi => word asks root s word margin lo
@@ -310,6 +312,7 @@ fn :: condition asks MPlace Int Known MAtom MAtom => [TurnAsk]
           last, high = number changed SAdd hi c 0 (Inlined (s + 3) root)
           lines first (read :: last) ((order asked root (s + 1) OrderGe lo (Num (0 - c))) :: (order asked root (s + 2) OrderLt high size))
         | SumStaysWord _ w => (summed asks root s SAdd lo hi w) :: (summed asks root (s + 6) SSub lo hi w)
+        | TwoBlocks a b => [TurnAsk [TurnLine (Inlined s root) WordBool (Prim Apart [Var a, Var b])] (Var (Inlined s root))]
 
 -- The atom of a size, read into place q when it is that of an axis.
 fn :: size put SizeAsked MPlace => [TurnLine] MAtom

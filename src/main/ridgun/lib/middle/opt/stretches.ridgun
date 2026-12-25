@@ -159,7 +159,8 @@ fn :: lesser chosen Label MPlace MPlace MAtom MAtom MBody => MBody
 -- ── The work at a place ──
 
 -- The scalar steps at a place, as numbers to multiply: those of the loop its step is, elements times steps; or, of a round of operations on rows, the sum of
--- its statements. None when a statement calls a function, makes a value, or loops over a size the round alone knows.
+-- its statements: an operation on numbers counts one, and one on a group counts one whether the round calls it or has it opened. None
+-- only when a statement calls a function, makes a value, or loops over a size the round alone knows: steps that are seen are always counted.
 fn :: work known MProgram MFn MPlace PlaceWork => Maybe WorkAt
       work known p f c pw =  (steps read f c 1 pw ((pwk_regions pw) fold (acc qr => put at place acc (first of pair qr) (second of pair qr)) MapEmpty)) ->
         | Some sc => Some (WorkAt ((sc_made sc) map (x => let as line x)) ([Num (greater of (list len (sc_steps sc)) 1)] :: (sc_inner sc)))
@@ -185,7 +186,7 @@ fn :: work added (Maybe WorkSaid) (Maybe WorkSaid) => Maybe WorkSaid
       work added _ _ =  Nothing
 
 -- The work of a right side of type t: none of one that names, reads a size, a region or a word of the record of the thread, or writes the row it is given; one step of a scalar
--- operation, and of an element read or written; the lanes of a row read; an operation; the steps of a loop of a written space. Not known of any other.
+-- operation, and of an element read or written; the lanes of a row read; an operation on a group, called or opened here; a part of a value, a real, a feature or a block asked, one step each; the steps of a loop of a written space. Not known of any other.
 fn :: rhs work MProgram (KeyMap Int [(MPlace, MRhs)]) MType MRhs => Maybe WorkSaid
       rhs work p made t r =  r ->
         | Use _ => Some (WorkSaid 0 0 0)
@@ -196,6 +197,11 @@ fn :: rhs work MProgram (KeyMap Int [(MPlace, MRhs)]) MType MRhs => Maybe WorkSa
         | TensorWrite _ _ _ _ => Some (WorkSaid 1 0 0)
         | OnLanes LanesRead _ => (maybe list (lanes shape t)) fold (_ en => Some (WorkSaid 0 0 (second of pair en))) Nothing
         | OnLanes LanesWritten _ => Some (WorkSaid 0 0 0)
+        | OnLanes _ _ => Some (WorkSaid 0 1 0)
+        | PartOf _ _ _ _ => Some (WorkSaid 1 0 0)
+        | Prim (RealRead _) _ => Some (WorkSaid 1 0 0)
+        | Prim (FeaturesHeld _) _ => Some (WorkSaid 1 0 0)
+        | Prim Apart _ => Some (WorkSaid 1 0 0)
         | Call (Declared m) _ and list any (named fn p m) (g => mfn_operation g) => Some (WorkSaid 0 1 0)
         | Prim (RowOp k _) xs => row work made k xs
         | Loop lp => (all given ((loop_space lp) map (z => size stated z))) ->

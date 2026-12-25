@@ -1,0 +1,43 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: one tensor given other axes twice is two tensors over one data: a loop that writes the elements of one by its rows and a loop that reads the other by its columns run one after the other, and the first of the three names shows what was written; a sum of the two, one by rows and one by columns, is a new tensor and writes neither
+-- source: FR-COMP-031 points 6, 7 and 16; FR-COMP-047 point 9; FINDINGS E911
+-- expect-output:
+--   [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+--   [100, 108, 116, 124, 102, 110, 118, 126, 104, 112, 120, 128, 106, 114, 122, 130]
+--   [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+--   [0, 5, 10, 15, 5, 10, 15, 20, 10, 15, 20, 25, 15, 20, 25, 30]
+--   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+--   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+
+fn :: square Tensor[U8 * 4 * 4] Int => Tensor[U8 * 4 * 4]
+      square t k =
+        | k <= 0 => t
+        | otherwise => square t (k - 1)
+
+fn :: numbered Tensor[U8 * n] Int Int => Tensor[U8 * n]
+      numbered t k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k) = k
+          numbered t (k + 1) end
+
+fn :: main => ()
+      main =
+        n = list len (cli args)
+        t = numbered (Tensor[U8 * 16]) 0 16
+        a = square t n
+        c = square t n
+        b = Tensor[U8 * 4 * 4] with 100
+        a_ij = a_ij * 2
+        b_ij = b_ij + c_ji
+        echo (tensor to list a)
+        echo (tensor to list b)
+        echo (tensor to list t)
+        s = numbered (Tensor[U8 * 16]) 0 16
+        y = square s n
+        v = square s n
+        z = v_ij + y_ji
+        echo (tensor to list z)
+        echo (tensor to list y)
+        echo (tensor to list s)

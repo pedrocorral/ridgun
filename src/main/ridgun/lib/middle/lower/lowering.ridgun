@@ -617,18 +617,16 @@ fn :: parts picked MPlace MElem MPlace Int Int [Int] MBody => MBody
 
 -- The name of function m of the source where the types `is` stand for the variables of its signature
 -- (05, the instance of a call): for each whose values a tensor holds as numbers, that kind; for a
--- variable of the function that calls it, that variable (16 R17). A type whose every value is a block says
--- that; one whose value may be a word or a block says nothing: the code for every type is its code.
+-- variable of the function that calls it, that variable (16 R17); for any other, the way its values lie.
 fn :: name for types LEnv MName [Inst] => MName
       name for types env m is =  ((with places is) fold (acc ki => acc :: (kind for type env ki)) []) ->
         | [] => m
         | (k:ks) => ForKinds m (k:ks)
 
 fn :: kind for type LEnv (Int, Inst) => [(Int, MKind)]
-      kind for type _ (k, InstType TLeftOut) =  [(k, KindLeftOut)]
+      kind for type _ (k, InstType TLeftOut) =  [(k, KindLies UnsaidWay)]
       kind for type env (k, InstType t) =  (element held (le_words env) t) ->
-        | ElemCounted Nothing and is block (held as (le_words env) t) => [(k, KindBlock)]
-        | ElemCounted Nothing => []
+        | ElemCounted Nothing => [(k, KindLies (lies as (held as (le_words env) t)))]
         | el => [(k, KindIs el)]
       kind for type _ (_, InstSize _) =  []
 

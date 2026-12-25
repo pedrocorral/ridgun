@@ -237,40 +237,17 @@ fn :: added holders MRhs => [MAtom]
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
 
--- A variable bound to a value made here, or to the new result of a function, has one holder; so
+-- A variable bound to a value made there (`makes new`), or to the new result of a function, has one holder; so
 -- has the block a value of one holder gave up, and each place the values of a loop of one holder
 -- hand their parts to: every value a loop gives is new, a tensor it made or renewed or a fold
--- (FR-COMP-047 point 14: a round that joins loops of several outputs asks no holder). A tensor with
--- the axes a type writes (`MadeShaped`) is the one given, or has its data.
+-- (FR-COMP-047 point 14: a round that joins loops of several outputs asks no holder).
 fn :: sole born SoleEnv (KeyMap Int [(MPlace, OneHolder)]) (KeyMap Int [(MPlace, OneHolder)]) MPlace MRhs => KeyMap Int [(MPlace, OneHolder)]
       sole born env before s q r =  r ->
-        | Make _ _ => put at place s q MadeHere
-        | MakeTuple _ => put at place s q MadeHere
-        | MakeList _ => put at place s q MadeHere
-        | Closure _ _ => put at place s q MadeHere
-        | Reuse _ _ _ _ => put at place s q MadeHere
-        | TensorMade _ (MadeShaped _) _ => s
-        | TensorMade _ _ _ => put at place s q MadeHere
-        | Loop _ => put at place s q MadeHere
         | Call (Declared m) _ => alone from env s [q] (call alone env m)
-        | Prim (RealHeld _) _ => put at place s q MadeHere
         | Unpack Sole (Var x) _ ps _ and loop values place x => alone from env s ([q] :: ps) (found at place before x)
         | Unpack Sole a _ _ _ => alone from env s [q] (atom alone before a)
-        | Call _ _ => s
-        | Use _ => s
-        | Prim _ _ => s
-        | PartOf _ _ _ _ => s
-        | SetPart _ _ _ _ => s
-        | TensorRead _ _ _ => s
-        | TensorWrite _ _ _ _ => s
-        | Shape _ _ => s
-        | OnLanes _ _ => s
-        | RegionMade _ _ _ _ _ => s
-        | Unlowered _ => s
-        | AtWidth _ _ => s
-        | Inc _ => s
-        | Dec _ => s
-        | Unpack Asked _ _ _ _ => s
+        | otherwise and makes new r => put at place s q MadeHere
+        | otherwise => s
 
 -- Places that have one holder for the reason given, if there is one.
 fn :: alone from SoleEnv (KeyMap Int [(MPlace, OneHolder)]) [MPlace] (Maybe OneHolder) => KeyMap Int [(MPlace, OneHolder)]

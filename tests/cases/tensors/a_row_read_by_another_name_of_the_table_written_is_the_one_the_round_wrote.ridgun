@@ -1,0 +1,70 @@
+-- @tests TS-COMP-047
+-- aspect: result, neighbours, targets
+-- case: a round over the rows of a table, by an operation that has a variant, given one table twice: it reads by one name the row it wrote by the other a round before; it writes the row after by the other name; it reads and writes one row; each gives what one row after the other gives, and two tables give what two tables hold
+-- source: FR-COMP-034 point 6, FR-COMP-047 points 4 and 9; FINDINGS E910
+-- expect-output:
+--   True True True True
+--   True True
+--   64 True 64 True
+--   64 True
+
+arch :: rnd Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        rnd s k =
+          s_i + k_i
+        rnd s k on x64 =
+          group as u8 (cpu aesenc (group as u64 s) (group as u64 k))
+
+fn :: chained Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      chained t u key k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k,) = rnd u_(k - 1,) key
+          chained t u key (k + 1) end
+
+fn :: ahead Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      ahead t u src key k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k,) = rnd src_(k,) key
+          u_(k + 1,) = key
+          ahead t u src key (k + 1) end
+
+fn :: whole Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      whole t u key k end =
+        | k >= end => t
+        | otherwise =>
+          t_(k,) = rnd u_(k,) key
+          whole t u key (k + 1) end
+
+fn :: times Tensor[U8 * 16] Tensor[U8 * 16] Int => Tensor[U8 * 16]
+      times g key k =
+        | k <= 0 => g
+        | otherwise => times (rnd g key) key (k - 1)
+
+fn :: row of Tensor[U8 * n * 16] Int => [Int]
+      row of t k =  tensor to list t_(k,)
+
+-- How many rows of t, from k to end, are the row given.
+fn :: rows like Tensor[U8 * n * 16] [Int] Int Int Int => Int
+      rows like t want k end sum =
+        | k >= end => sum
+        | (row of t k) == want => rows like t want (k + 1) end (sum + 1)
+        | otherwise => rows like t want (k + 1) end sum
+
+fn :: main => ()
+      main =
+        key = Tensor[U8 * 16] with 3
+        one = Tensor[U8 * 16] with 1
+        round = tensor to list (times one key 1)
+        t = Tensor[U8 * 65 * 16] with 1
+        a = chained t t key 1 65
+        echo ((row of a 1) == round) ((row of a 2) == (tensor to list (times one key 2))) ((row of a 33) == (tensor to list (times one key 33))) ((row of a 64) == (tensor to list (times one key 64)))
+        b = chained (Tensor[U8 * 65 * 16] with 9) (Tensor[U8 * 65 * 16] with 1) key 1 65
+        echo ((row of b 1) == round) ((row of b 64) == round)
+        src = Tensor[U8 * 65 * 16] with 1
+        both = Tensor[U8 * 65 * 16]
+        c = ahead both both src key 0 64
+        d = ahead (Tensor[U8 * 65 * 16]) (Tensor[U8 * 65 * 16]) src key 0 64
+        echo (rows like c round 0 64 0) ((row of c 64) == (tensor to list key)) (rows like d round 0 64 0) ((row of d 64) == (tensor to list (Tensor[U8 * 16])))
+        e = whole src src key 0 64
+        echo (rows like e round 0 64 0) ((row of e 64) == (tensor to list one))

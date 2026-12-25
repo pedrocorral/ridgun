@@ -658,16 +658,16 @@ fn :: pool text SymNames PoolItem => String
 -- has not set it, the slots a statement needs from what runs before it (`slots handed`).
 -- `ls_before`: the slots set before each statement that holds others, by its number in the order the walk
 -- meets all of them (`ls_count` the next), which is the order `loops apart` meets them in. Only such a
--- statement can hold a loop, so a run of n statements keeps no set for each of them.
-type LSeen = ls_path: SetPath, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [SetPath], ls_labels: KeyMap Int (), ls_unset: KeyMap Int (), ls_before: KeyMap Int (KeyMap Int ()), ls_count: Int
+-- statement can hold a loop, so a run of n statements keeps no set for each of them. `ls_links`: the number of the next link of a trail.
+type LSeen = ls_path: SetPath, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [SetPath], ls_labels: KeyMap Int (), ls_unset: KeyMap Int (), ls_before: KeyMap Int (KeyMap Int ()), ls_count: Int, ls_links: Int
 
 -- A path of a function: the slots set on it, the same in the order it set them, the last first, and how many.
 type SetPath = sph_set: KeyMap Int (), sph_trail: SetTrail, sph_count: Int
 
--- The slots a path set, the last first, as a chain: the paths that part at a statement go on from one
--- trail, so what a path holds is shared, and a list shared is copied when it grows; a chain shares what
--- is before and grows in one step.
-type SetTrail = TrailStart | TrailOn Int SetTrail
+-- The slots a path set, the last first, as a chain of links, each with a number no other link of the function has: the
+-- paths that part at a statement go on from one trail, so what a path holds is shared, and a list shared is copied when
+-- it grows; a chain shares what is before and grows in one step. Two trails are one from the first link of one number on.
+type SetTrail = TrailStart | TrailOn Int Int SetTrail
 
 -- How an entry of the runtime is called: how many operands it takes, and whether a call of it may stand aside.
 type EntryUse = eu_operands: Int, eu_aside: Bool
@@ -687,7 +687,7 @@ fn :: params set LFn => KeyMap Int ()
 
 -- A walk that starts with the slots of `start` set.
 fn :: seen from (KeyMap Int ()) => LSeen
-      seen from start =  LSeen (SetPath start TrailStart 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0
+      seen from start =  LSeen (SetPath start TrailStart 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0 0
 
 -- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
 -- its function comes from; a function named as data of the pool is itself the fault.
@@ -761,8 +761,8 @@ fn :: block seen LScope LSeen Int [LStmt] => LSeen
       block seen sc st l ss =
         before = way of st
         inside = stmts seen (sc with lc_blocks = key map put (lc_blocks sc) l ()) (st with ls_leaves = key map put (ls_leaves st) l []) ss
-        outs = (key map group (ls_leaves inside) l) :: (falls out inside)
-        inside with ls_path = paths met (way_path before) outs, ls_ends = (list len outs == 0)
+        outs = (falls out inside) :: (key map group (ls_leaves inside) l)
+        paths met inside (way_path before) outs
 
 -- A path that reaches the end of a block goes on after it.
 fn :: falls out LSeen => [SetPath]
@@ -795,7 +795,7 @@ fn :: arms met WayOn WayOn LSeen => LSeen
       arms met before a b =
         | way_ends a => b
         | ls_ends b => b with ls_path = way_path a, ls_ends = False
-        | otherwise => b with ls_path = paths met (way_path before) [way_path a, ls_path b]
+        | otherwise => paths met b (way_path before) [ls_path b, way_path a]
 
 -- The path a walk is on, and whether it ended: all that is asked of the walk before a statement that holds
 -- others once they are walked. It is taken out before, and the walk goes on whole with nobody else
@@ -805,34 +805,39 @@ type WayOn = way_path: SetPath, way_ends: Bool
 fn :: way of LSeen => WayOn
       way of st =  WayOn (ls_path st) (ls_ends st)
 
--- The path that goes on where paths meet that parted at `base`: base with the slots every one of them
--- set since. They are looked for among those of the path that set the fewest.
-fn :: paths met SetPath [SetPath] => SetPath
-      paths met base outs =  (outs fold (acc p => shorter path acc p) Nothing) ->
-        | Some p => ((set since p base) filter (k => list every outs (q => key map has (sph_set q) k))) fold (acc k => path setting acc k) base
-        | Nothing => base
+-- The walk that goes on where paths meet, the one that came last in front: with the slots every one of them set. With no path
+-- nothing goes on, and what follows is walked from `base`. The walk goes from the inside out and back, so a path that came
+-- before parted from what is met so far where that path went on alone: each link is left behind once, however many paths meet.
+fn :: paths met LSeen SetPath [SetPath] => LSeen
+      paths met st base outs =  outs ->
+        | [] => st with ls_path = base, ls_ends = True
+        | (p:rest) => rest fold (acc q => path joined acc q) (st with ls_path = p, ls_ends = False)
 
-fn :: shorter path (Maybe SetPath) SetPath => Maybe SetPath
-      shorter path Nothing p =  Some p
-      shorter path (Some a) p =
-        | (sph_count p) < (sph_count a) => Some p
-        | otherwise => Some a
+-- The path of the walk met by another: of the slots it set since the two parted, those the other set too. What stands before
+-- that point is of both.
+fn :: path joined LSeen SetPath => LSeen
+      path joined st q =
+        p = ls_path st
+        since, shared = trail parted (sph_trail p) (sph_count p) (sph_trail q) (sph_count q) []
+        kept = since filter (k => key map has (sph_set q) k)
+        alone = since filter (k => not (key map has (sph_set q) k))
+        parting = SetPath (alone fold (acc k => key map without acc k) (sph_set p)) shared ((sph_count p) - (list len since))
+        kept fold (acc k => trail grown acc k) (st with ls_path = parting)
 
--- The slots path p set after `base`, a path it goes on from.
-fn :: set since SetPath SetPath => [Int]
-      set since p base =  trail newest (sph_trail p) ((sph_count p) - (sph_count base)) []
+-- The slots of trail a, of n links, that stand after the last link it shares with trail b, of m, the first of them set first; and
+-- the trail the two share.
+fn :: trail parted SetTrail Int SetTrail Int [Int] => [Int] SetTrail
+      trail parted a n b m since =  (a, b) ->
+        | (TrailOn _ k before, _) and n > m => trail parted before (n - 1) b m ([k] :: since)
+        | (_, TrailOn _ _ before) and m > n => trail parted a n before (m - 1) since
+        | (TrailOn i k one, TrailOn j _ other) and i != j => trail parted one (n - 1) other (m - 1) ([k] :: since)
+        | otherwise => (since, a)
 
--- The n slots a trail set last, the first of them set first.
-fn :: trail newest SetTrail Int [Int] => [Int]
-      trail newest tr n acc =  tr ->
-        | TrailOn k before and n > 0 => trail newest before (n - 1) ([k] :: acc)
-        | TrailOn _ _ => acc
-        | TrailStart => acc
-
-fn :: path setting SetPath Int => SetPath
-      path setting p k =
-        | key map has (sph_set p) k => p
-        | otherwise => SetPath (key map put (sph_set p) k ()) (TrailOn k (sph_trail p)) ((sph_count p) + 1)
+-- One link more on the trail of the walk, for slot k, which its set holds from here on.
+fn :: trail grown LSeen Int => LSeen
+      trail grown st k =
+        p = ls_path st
+        st with ls_path = SetPath (key map put (sph_set p) k ()) (TrailOn (ls_links st) k (sph_trail p)) ((sph_count p) + 1), ls_links = (ls_links st) + 1
 
 -- The slots of one set put into another.
 fn :: added onto (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
@@ -862,7 +867,8 @@ fn :: slot given LScope LSeen Int => LSeen
       slot given sc st k =
         | k < 0 => st with ls_faults = ["a place of M is set that has no slot"] :: (ls_faults st)
         | k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is set and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
-        | otherwise => st with ls_path = path setting (ls_path st) k
+        | key map has (sph_set (ls_path st)) k => st
+        | otherwise => trail grown st k
 
 fn :: result given LScope LSeen (Maybe Int) => LSeen
       result given sc st (Some k) =  slot given sc st k

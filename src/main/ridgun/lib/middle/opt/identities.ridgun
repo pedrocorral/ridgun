@@ -12,9 +12,8 @@
 -- are apart (`Apart`) that are one atom are not; the lanes of a group read back
 -- from the tensor made of them are those lanes; a value nobody reads, made by an operation that
 -- cannot act, is not made; a call whose value is given back at once is the last act.
--- An atom is read in place of a variable only when the two are held alike, both with holders or
--- both without (`holds count`): a value held another way is read where it is bound, so each place
--- keeps how the counts of holders read it.
+-- An atom is read in place of a variable only when it is held as the variable asks (`may stand for`): a value held
+-- another way is read where it is bound, so each place keeps how the counts of holders read it.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -77,10 +76,10 @@ fn :: atom held (KeyMap Int [(MPlace, MType)]) MAtom => Maybe MType
         | Glyph _ => Some WordChar
         | Truth _ => Some WordBool
 
--- The rest with atom a read in place of q when the two are held alike; else q bound to it.
+-- The rest with atom a read in place of q when it is held as q asks; else q bound to it.
 fn :: atom placed MProgram InView MPlace MType MAtom MBody => MBody
       atom placed p iv q t a rest =  (atom held (iv_held iv) a) ->
-        | Some u and holds count u == holds count t => known values p (atoms given iv [q] [a]) rest
+        | Some u and may stand for u t => known values p (atoms given iv [q] [a]) rest
         | otherwise => Let q t (Use a) (known values p iv rest)
 
 -- One walk from the start of each path: every identity that holds on the path is applied.
@@ -205,7 +204,7 @@ fn :: block of real InView MAtom => Maybe MAtom
         | otherwise => Nothing
 
 -- An operation whose row asks its operands at run time what they are, on operands the build knows
--- all to be whole numbers, or all truth values, or all characters, or all blocks of reals in view: the row of that
+-- all to be whole numbers, or all truth values, or all characters (or words of a type not known, which compare as the words they are), or all blocks of reals in view: the row of that
 -- operation for them (03, M), a comparison of reals on their bits. A function written for any type
 -- leaves such a row where it is opened, or copied, for a type.
 fn :: row over words InView MRhs => MRhs
@@ -222,7 +221,7 @@ fn :: words held InView [MAtom] => RowOver
       words held iv xs =
         | list every xs (x => (atom held (iv_held iv) x) == Some WordInt) => OverInts
         | list every xs (x => (atom held (iv_held iv) x) == Some WordBool) => OverTruths
-        | list every xs (x => (atom held (iv_held iv) x) == Some WordChar) => OverChars
+        | list every xs (x => list contains [Some WordChar, Some PlainWord] (atom held (iv_held iv) x)) => OverChars
         | otherwise => OverAny
 
 -- The truth value of row k on xs when the build knows it: a comparison of two whole numbers or two
@@ -232,7 +231,7 @@ fn :: compared InView Int [MAtom] => Maybe Bool
       compared iv k xs =  (row scalar k, xs) ->
         | (Some (SOrder o), ((Num x):(Num y):[])) => Some (order judged o x y)
         | (Some (SOrder o), ((Glyph x):(Glyph y):[])) => Some (order judged o x y)
-        | (Some (SOrder o), (a:b:[])) and a == b and list contains [Some WordInt, Some WordChar] (atom held (iv_held iv) a) => Some (order judged o 0 0)
+        | (Some (SOrder o), (a:b:[])) and a == b and list contains [Some WordInt, Some WordChar, Some PlainWord] (atom held (iv_held iv) a) => Some (order judged o 0 0)
         | otherwise => Nothing
 
 fn :: order judged OrderKind Int Int => Bool
@@ -961,16 +960,12 @@ fn :: first given (KeyMap Int [(MPlace, BlockFrom)]) Int MAtom => KeyMap Int [(M
         | Var q and (found at place m q) == (Some KeptHere) => put at place m q (GivenOn n)
         | otherwise => m
 
--- Whether a statement makes a block that no other place names: a tensor made, and what a loop gives (a new tensor,
--- or a block renewed, which the tensor it renews no longer names), at its place or at a part of its tuple of
--- outputs. One given the axes a type writes may be the one given, or have its data (`MadeShaped`).
+-- Whether a statement gives a block that no other place names: a value made there (`makes new`), or a part of the tuple of outputs of a loop, each of
+-- which is such a value.
 fn :: makes block MRhs => Bool
       makes block r =  r ->
-        | TensorMade _ (MadeShaped _) _ => False
-        | TensorMade _ _ _ => True
-        | Loop _ => True
-        | PartOf (InLoop _) _ _ (Var v) and loop values place v => True
-        | otherwise => False
+        | PartOf (InLoop _) _ _ (Var v) => loop values place v
+        | otherwise => makes new r
 
 -- The atoms of a statement whose block its value, or what it acts on, may hold after it. The elements of a tensor are
 -- numbers: what reads or writes them gives no block on.

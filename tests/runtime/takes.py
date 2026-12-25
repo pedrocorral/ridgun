@@ -2,7 +2,8 @@
 # entry says (` takes J` in `ridgunc dump --stage entries`, back/runtime/entries.ridgun). Read from the bodies: an entry
 # takes an operand when a path lets go of it, writes it into a block as it is, or hands it to a function that does; an
 # entry that keeps a value it leaves to who calls gives it a holder of its own first (`rg_clone`), and so writes another
-# word. A number of the machine has no holder (` number J`) and is not compared. Prints one line for each entry where the two differ, then how many entries and operands were compared.
+# word. What a function writes into memory of its own frame (`alloca`) ends with it, so it is held by nobody there.
+# A number of the machine has no holder (` number J`) and is not compared. Prints one line for each entry where the two differ, then how many entries and operands were compared.
 import sys, re, glob
 
 bodies = {}
@@ -18,6 +19,16 @@ for path in sorted(glob.glob(sys.argv[2] + '/core/*.ll')):
 taken = {'rg_drop': {0}, 'rg_free': {0}, 'rg_block_release': {0}, 'rg_parts_let_go': {0}, 'rg_st': {1}}
 
 
+# The names of a body that are addresses in the frame of the function: an `alloca`, and what is counted from one.
+def framed(body):
+    own = set()
+    for line in body:
+        made = re.match(r'\s*%([\w.$]+) = (alloca\b|(?:ptrtoint|add|getelementptr)\b.*?%([\w.$]+))', line)
+        if made and (made.group(2) == 'alloca' or made.group(3) in own):
+            own.add(made.group(1))
+    return own
+
+
 def names(args):
     return [a.strip().split()[-1].lstrip('%') if a.strip() else '' for a in args.split(',')]
 
@@ -27,9 +38,12 @@ while grew:
     grew = False
     for name, (params, body) in bodies.items():
         have = taken.setdefault(name, set())
+        own = framed(body)
         for line in body:
             for callee, args in re.findall(r'@([\w.$]+)\(([^()]*)\)', line):
                 given = names(args)
+                if callee == 'rg_st' and given[0] in own:
+                    continue
                 for k in taken.get(callee, ()):
                     if k < len(given) and given[k] in params and '%' + given[k] in args:
                         j = params.index(given[k])

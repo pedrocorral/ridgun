@@ -11,10 +11,11 @@
 -- to the last point where it is set or read. Every jump but `Again` goes forward, so on any path a
 -- value lives between its set and its read, inside the span. A `Repeat` is a region: a slot live at
 -- its start (met there before the region, or read there before it is set) lives through the whole
--- region, since `Again` takes the walk back to the start. Two slots that may not share have spans that
--- meet.
--- The slots are taken in the order their spans start. A register first (`register given`), the one that costs least of those that
--- are free: one no call in the span changes costs nothing, and any other two moves at each call that changes it, which stores it
+-- region, since `Again` takes the walk back to the start. In a span there may be gaps: from the last point the value of the slot
+-- is needed to the point the slot is set again, on whatever path (`gap noted`). Two slots that may not share have spans that
+-- meet, neither inside a gap of the other. The moves are made one slot first (`moves joined`), then the function is walked as it is.
+-- The slots are taken in the order their spans start. A register first (`register given`): one that no call in the span changes, else
+-- one that calls keep, else the one that costs least of the others, two moves at each call that changes it, which stores it
 -- before and loads it after (`calls saved`), where the frame costs one move at each read and each set of the slot. When none is
 -- free, the slot read least among those that hold one goes to the frame. A move and a read count by the repeats the statement
 -- comes round in (`stmts weighed`), so what a loop works on stays in registers, whatever its way out calls; what stands aside
@@ -24,9 +25,8 @@
 -- address shares only with another that does, `lfn_ptrs`, and one that holds lanes only with another
 -- of the same lanes, `lfn_lanes`). Memory is one span a slot and one mark for each slot met in each
 -- repeat around it; time is n log n, the walk with its maps and the sorts, with no table of pairs and
--- no set of live slots carried through the statements (FR-COMP-047 point 11). A span covers the gaps
--- between two lives of a slot, so a slot may take a home another could have shared: the frame is a
--- little larger at worst, never wrong. The parameters keep their numbers: they are set at the entry,
+-- no set of live slots carried through the statements (FR-COMP-047 point 11). A register is lent in a gap to
+-- a slot whose whole span lies in it. A word of the frame is not: the frame is a little larger at worst, never wrong. The parameters keep their numbers: they are set at the entry,
 -- point 0.
 -- @implements FR-COMP-043, FR-COMP-047
 -- ============================================================
@@ -48,16 +48,16 @@ import back.runtime.entries
 -- repeat open around the point (the innermost first) the slots met in it with whether each was read
 -- there first (True) or set, the repeats closed, the moves; the calls; what the reads of each slot count and what its
 -- sets do; what the statement at the point counts, and each one after it, in their order; the last point each slot was named at,
--- the point of the last jump, and the point the innermost list of statements started after.
-type Spans = sn_point: Int, sn_span: KeyMap Int (Int, Int), sn_open: [KeyMap Int Bool], sn_closed: [Region], sn_moves: [Move], sn_calls: CallPoints, sn_reads: KeyMap Int Int, sn_sets: KeyMap Int Int, sn_weight: Int, sn_ahead: [Int], sn_last: KeyMap Int Int, sn_jump: Int, sn_list: Int
+-- the points of the jumps that have not landed, those of the jumps to each label, the point the innermost branch started after,
+-- and the gaps of each slot, the last point of each by its first.
+type Spans = sn_point: Int, sn_span: KeyMap Int (Int, Int), sn_open: [KeyMap Int Bool], sn_closed: [Region], sn_moves: [Move], sn_calls: CallPoints, sn_reads: KeyMap Int Int, sn_sets: KeyMap Int Int, sn_weight: Int, sn_ahead: [Int], sn_last: KeyMap Int Int, sn_jumps: KeyMap Int (), sn_ways: KeyMap Int [Int], sn_list: Int, sn_gaps: KeyMap Int (KeyMap Int Int)
 
 -- The calls that keep the registers a call keeps, and those that keep more (`LeavesKept`): the point of each, with what it and
 -- those before it count.
 type CallPoints = cp_calls: KeyMap Int Int, cp_sparing: KeyMap Int Int
 
 -- A move `k = j` of one slot into another, at its point of the walk, and the point after which the
--- value k held before it is needed by nobody: past the last statement that names k, the last jump, and
--- the start of the list the move is in (`old value over`).
+-- value k held before it is needed by nobody (`old value over`).
 type Move = mv_point: Int, mv_to: Int, mv_from: Int, mv_over: Int
 
 -- The spans once the moves are joined, the slot each joined slot goes with, and how many others go with a slot.
@@ -74,16 +74,20 @@ type HomeKind = OfWord | OfReal | OfAddress | OfLanes MElem Int
 -- The number each slot takes, and how many numbers there are.
 type Paint = pa_slot: KeyMap Int Int, pa_size: Int
 
--- A slot with the first and the last point of its span: what is asked of a span is asked of a slot that
+-- A slot with the first and the last point of its span, and its gaps: what is asked of a span is asked of a slot that
 -- has one, never of a number that may have none.
-type Lived = li_slot: Int, li_from: Int, li_to: Int
+type Lived = li_slot: Int, li_from: Int, li_to: Int, li_gaps: KeyMap Int Int
 
 -- What the choice of a home reads: the registers offered, the calls, what the reads of each slot count, what each costs in the
 -- frame, and the slots a register of Reals holds.
 type Homing = hg_files: [RegFile], hg_calls: CallPoints, hg_reads: KeyMap Int Int, hg_framed: KeyMap Int Int, hg_reals: KeyMap Int ()
 
--- A register that holds a slot, to the end of its span.
-type HeldReg = hr_kind: RegKind, hr_reg: Int, hr_slot: Int, hr_end: Int
+-- A register that holds a slot, to the end of its span, but in its gaps.
+type HeldReg = hr_kind: RegKind, hr_reg: Int, hr_slot: Int, hr_end: Int, hr_gaps: KeyMap Int Int
+
+-- A register a slot could take, with the slots it would turn out: those that hold it and are not clear of the span, the lowest
+-- number among them, and what the reads of them all count.
+type RegAsked = rga_reg: Int, rga_slots: [Int], rga_least: Int, rga_reads: Int
 
 -- The registers held at the point of the sweep, the home of each slot that has one so far, and the
 -- kept registers the function uses, which it saves.
@@ -94,18 +98,26 @@ type RegSweep = rs_held: [HeldReg], rs_home: KeyMap Int Home, rs_saved: KeyMap I
 fn :: homed Entries [RegFile] LFn => LFn
       homed t files f =  calls saved t files (slots housed t files f)
 
+-- The function with the slot a move sets and the one it reads made one, where that may be (`move joined`), and those moves gone.
+fn :: moves joined Entries [RegFile] LFn => LFn
+      moves joined t files f =
+        walked = spans walked t f
+        floats = reals held files f
+        knit = (sn_moves walked) fold (acc m => move joined (lfn_params f) (k => home kind files floats f k) acc m) (Knit (spans lived walked) MapEmpty MapEmpty)
+        alias = jn_alias knit
+        f with lfn_body = self moves dropped (slots renamed (lfn_body f) (SlotsBy ((key map pairs alias) fold (acc ks => key map put acc (first of pair ks) (aliased slot alias (first of pair ks))) MapEmpty)))
+
 -- The same before a call saves anything.
 fn :: slots housed Entries [RegFile] LFn => LFn
-      slots housed t files f =
+      slots housed t files given =
+        f = moves joined t files given
         n = lfn_params f
         walked = spans walked t f
         floats = reals held files f
         kind = (k => home kind files floats f k)
-        knit = (sn_moves walked) fold (acc m => move joined n kind acc m) (Knit (spans lived walked) MapEmpty MapEmpty)
-        lives = (key map pairs (jn_spans knit)) fold (acc ks => span unjoined (jn_alias knit) acc ks) MapEmpty
-        order = slots by start lives
-        reads = counts knit (jn_alias knit) (sn_reads walked) MapEmpty
-        framing = counts knit (jn_alias knit) (sn_sets walked) reads
+        order = slots by start (spans lived walked) (sn_gaps walked)
+        reads = sn_reads walked
+        framing = (key map pairs (sn_sets walked)) fold (acc kr => key map counted by acc (place index kr) (place item kr)) reads
         swept = order fold (acc li => register given (Homing files (sn_calls walked) reads framing floats) acc li) (RegSweep [] MapEmpty MapEmpty)
         framed = order filter (li => not (key map has (rs_home swept) (li_slot li)))
         first = (int range 0 n []) fold (acc k => acc with pa_slot = key map put (pa_slot acc) k k) (Paint MapEmpty n)
@@ -117,12 +129,8 @@ fn :: slots housed Entries [RegFile] LFn => LFn
         numbered = paint with pa_slot = numbers
         ptrs = (key map pairs (lfn_ptrs f)) fold (acc kb => ptr painted numbered acc kb) MapEmpty
         lz = (key map pairs (lfn_lanes f)) fold (acc kl => lanes painted numbered acc kl) MapEmpty
-        body = self moves dropped (slots renamed (lfn_body f) (SlotsBy ((key map pairs (jn_alias knit)) fold (acc ks => key map put acc (first of pair ks) (painted slot numbered (aliased slot (jn_alias knit) (first of pair ks)))) (pa_slot numbered))))
+        body = self moves dropped (slots renamed (lfn_body f) (SlotsBy (pa_slot numbered)))
         LFn (lfn_name f) n (size + (list len held)) ptrs lz body (lfn_gives f) (lfn_kinds f) (numbers housed n size (rs_home swept) held)
-
--- What each slot counts put with that of the slot it goes with, onto what those count already.
-fn :: counts knit (KeyMap Int Int) (KeyMap Int Int) (KeyMap Int Int) => KeyMap Int Int
-      counts knit alias counted onto =  (key map pairs counted) fold (acc kr => key map counted by acc (aliased slot alias (place index kr)) (place item kr)) onto
 
 -- The home of each number, from 0: a parameter its register or a word of the frame, the words of the
 -- frame in their order, then the registers of the slots `held`. `given` is by the slots as the walk met
@@ -241,21 +249,46 @@ fn :: kind of register (KeyMap Int ()) Int => RegKind
         | key map has reals k => ForReal
         | otherwise => ForWord
 
--- The free registers a slot may take, the one that costs least first.
+-- The free registers a slot may take, the best first.
 fn :: registers open Homing RegSweep RegFile Lived => [Int]
-      registers open hg rs rf li =  (registers worth hg rs rf li) filter (r => not (list any (rs_held rs) (h => hr_kind h == rf_kind rf and hr_reg h == r)))
+      registers open hg rs rf li =  (registers worth hg rs rf li) filter (r => not (list any (rs_held rs) (h => holds against h rf li r)))
 
--- The registers of a file a slot is better in than in the frame, the one that costs least first, and of those that cost the
--- same a kept one, but where none costs anything one a call may change, so the kept ones are left to those that cross a call. A kept one not saved yet costs the two moves that save it as the function starts and give it back as it ends.
+-- Whether a slot that holds register r keeps another out of it: the span of the other does not lie in one of its gaps.
+fn :: holds against HeldReg RegFile Lived Int => Bool
+      holds against h rf li r =  hr_kind h == rf_kind rf and hr_reg h == r and not (within gap (hr_gaps h) (li_from li) (li_to li))
+
+-- Whether the points from lo to hi lie in one of the gaps.
+fn :: within gap (KeyMap Int Int) Int Int => Bool
+      within gap gaps lo hi =  (key map at most gaps lo) ->
+        | Some (_, to) => hi <= to
+        | Nothing => False
+
+-- The registers of a file a slot is better in than in the frame, the one to take first in front: one that no call in the span changes, those a call
+-- may change before the kept ones, which are left to the slots that cross a call; a kept one; and one saved around the calls that change it, by what
+-- that costs. A kept one is before these though the calls stand aside, where a move costs the straight code nothing, as it is saved once and they at
+-- each call. One not kept yet costs the two moves that save it as the function starts and give it back as it ends.
 fn :: registers worth Homing RegSweep RegFile Lived => [Int]
       registers worth hg rs rf li =
-        lost = (rf_lost rf) map (r => (r, saving cost (hg_calls hg) rf li r))
-        saved = ((rf_kept rf) filter (r => key map has (rs_saved rs) r)) map (r => (r, 0))
-        fresh = ((rf_kept rf) filter (r => not (key map has (rs_saved rs) r))) map (r => (r, 2))
         framed = key map count (hg_framed hg) (li_slot li)
-        costly = lost filter (rc => (second of pair rc) > 0)
-        worth = ((lost filter (rc => (second of pair rc) == 0)) :: saved :: fresh :: costly) filter (rc => (second of pair rc) == 0 or (second of pair rc) < framed)
-        (sort by ints worth (worth map (rc => second of pair rc))) map (rc => first of pair rc)
+        whole = (rf_lost rf) filter (r => not (changed across (hg_calls hg) rf li r))
+        saved = (rf_kept rf) filter (r => key map has (rs_saved rs) r or framed > 2)
+        lent = ((rf_lost rf) filter (r => changed across (hg_calls hg) rf li r)) map (r => (r, saving cost (hg_calls hg) rf li r))
+        worth = lent filter (rc => (second of pair rc) == 0 or (second of pair rc) < framed)
+        whole :: (saved first rs saved) :: ((sort by ints worth (worth map (rc => second of pair rc))) map (rc => first of pair rc))
+
+-- Kept registers, those the function saves already before the others.
+fn :: saved first RegSweep [Int] => [Int]
+      saved first rs kept =  (kept filter (r => key map has (rs_saved rs) r)) :: (kept filter (r => not (key map has (rs_saved rs) r)))
+
+-- Whether a call in the span of a slot, aside or not, changes a register that calls may change.
+fn :: changed across CallPoints RegFile Lived Int => Bool
+      changed across calls rf li r =  crosses call (cp_calls calls) li or (crosses call (cp_sparing calls) li and not (list contains (rf_spared rf) r))
+
+-- Whether one of the calls stands inside the span of a slot, past its start and before its end.
+fn :: crosses call (KeyMap Int Int) Lived => Bool
+      crosses call calls li =  (key map at most calls (li_to li - 1)) ->
+        | Some (p, _) => p >= li_from li
+        | Nothing => False
 
 -- What it costs a slot to lie in a register a call may change: two moves at each call in its span that does not keep it.
 fn :: saving cost CallPoints RegFile Lived Int => Int
@@ -278,31 +311,38 @@ fn :: counted to (KeyMap Int Int) Int => Int
 fn :: register taken RegSweep RegFile Lived Int => RegSweep
       register taken rs rf li r =
         kept = list contains (rf_kept rf) r
-        RegSweep ([HeldReg (rf_kind rf) r (li_slot li) (li_to li)] :: (rs_held rs)) (key map put (rs_home rs) (li_slot li) (InReg (rf_kind rf) r)) (saved with kept (rs_saved rs) r)
+        RegSweep ([HeldReg (rf_kind rf) r (li_slot li) (li_to li) (li_gaps li)] :: (rs_held rs)) (key map put (rs_home rs) (li_slot li) (InReg (rf_kind rf) r)) (saved with kept (rs_saved rs) r)
 
 fn :: saved with Bool (KeyMap Int ()) Int => KeyMap Int ()
       saved with True m r =  key map put m r ()
       saved with False m _ =  m
 
--- No register is open: of the slots that hold one this slot could take, the one read least gives it
--- and goes to the frame, when it is read less than this one; else this one does.
+-- No register is open: of those this slot could take, the one whose slots are read least is given to it, and they go to the frame,
+-- when all of them are read less than this one; else this one does.
 fn :: register changed Homing RegSweep RegFile Lived => RegSweep
       register changed hg rs rf li =
-        may = registers worth hg rs rf li
-        mine = (rs_held rs) filter (h => hr_kind h == rf_kind rf and list contains may (hr_reg h))
-        (mine fold (acc h => read least (hg_reads hg) acc h) Nothing) ->
-          | Some h and (key map count (hg_reads hg) (hr_slot h)) < (key map count (hg_reads hg) (li_slot li)) =>
-            gone = (rs with rs_held = (rs_held rs) filter (x => hr_slot x != hr_slot h)) with rs_home = key map without (rs_home rs) (hr_slot h)
-            register taken gone rf li (hr_reg h)
+        asked = (registers worth hg rs rf li) map (r => register asked hg rs rf li r)
+        (asked fold (acc a => read least acc a) Nothing) ->
+          | Some a and rga_reads a < (key map count (hg_reads hg) (li_slot li)) => register taken ((rga_slots a) fold (acc k => slot turned out acc k) rs) rf li (rga_reg a)
           | otherwise => rs
 
--- Of two slots that hold a register, the one read less; of two read alike, the lower number.
-fn :: read least (KeyMap Int Int) (Maybe HeldReg) HeldReg => Maybe HeldReg
-      read least reads best h =  best ->
-        | Nothing => Some h
-        | Some b and (key map count reads (hr_slot h)) < (key map count reads (hr_slot b)) => Some h
-        | Some b and (key map count reads (hr_slot h)) == (key map count reads (hr_slot b)) and hr_slot h < hr_slot b => Some h
+-- What it takes to give register r to a slot.
+fn :: register asked Homing RegSweep RegFile Lived Int => RegAsked
+      register asked hg rs rf li r =
+        slots = ((rs_held rs) filter (h => holds against h rf li r)) map (h => hr_slot h)
+        RegAsked r slots (slots fold (acc k => lesser of acc k) (li_slot li)) (slots fold (acc k => acc + (key map count (hg_reads hg) k)) 0)
+
+-- Of two registers, the one whose slots are read less; of two alike, the one with the lowest number of a slot.
+fn :: read least (Maybe RegAsked) RegAsked => Maybe RegAsked
+      read least best a =  best ->
+        | Nothing => Some a
+        | Some b and rga_reads a < rga_reads b => Some a
+        | Some b and rga_reads a == rga_reads b and rga_least a < rga_least b => Some a
         | Some b => Some b
+
+-- A slot that loses its register, which goes to the frame.
+fn :: slot turned out RegSweep Int => RegSweep
+      slot turned out rs k =  rs with rs_held = (rs_held rs) filter (h => hr_slot h != k), rs_home = key map without (rs_home rs) k
 
 -- ── What a call saves ──
 -- The slots not come to yet and those alive at the point of the walk, and the ones alive across each call,
@@ -312,14 +352,14 @@ type Crossed = cd_ahead: [Lived], cd_open: [Lived], cd_over: KeyMap Int [Lived]
 -- The function, its homes given, with what lies in a register a call does not keep saved before that call and put back after it,
 -- when it is alive across it. Each such register has one word of the frame, since no two slots
 -- alive at once lie in it: a call saves at most the registers there are, whatever is alive, and what lies in the frame is not touched.
--- The span of a slot covers the gaps between its lives (`Spans`), so one that holds nothing there may be saved too: that
--- reads a register and writes a word nobody asks, and the choice of the home counted it.
+-- A slot in a gap at the call holds nothing that is read later, and is not saved; the choice of its home counted it, as it reads the
+-- span whole.
 fn :: calls saved Entries [RegFile] LFn => LFn
       calls saved t files f =
         | not (list any (lfn_homes f) (h => not (in frame h))) => f
         | otherwise =>
           walked = spans walked t f
-          over = unkept over files f (sn_calls walked) (spans lived walked)
+          over = unkept over files f (sn_calls walked) (slots by start (spans lived walked) (sn_gaps walked))
           used = with places (registers across files f over)
           words = list len ((lfn_homes f) filter (h => in frame h))
           moved = over fold (acc pl => key map put acc (place index pl) (flat ((place item pl) map (li => word lent f used li)))) MapEmpty
@@ -327,15 +367,15 @@ fn :: calls saved Entries [RegFile] LFn => LFn
           f with lfn_body = body, lfn_slots = lfn_slots f + (list len used), lfn_homes = (lfn_homes f) :: (used map (ih => InFrame (words + (place index ih))))
 
 -- The point of each call with the slots alive across it in a register it does not keep.
-fn :: unkept over [RegFile] LFn CallPoints (KeyMap Int (Int, Int)) => [(Int, [Lived])]
-      unkept over files f calls lives =
-        changed = alive over (cp_calls calls) (lying in files f lives (rf r => list contains (rf_lost rf) r))
-        aside = alive over (cp_sparing calls) (lying in files f lives (rf r => list contains (rf_lost rf) r and not (list contains (rf_spared rf) r)))
+fn :: unkept over [RegFile] LFn CallPoints [Lived] => [(Int, [Lived])]
+      unkept over files f calls order =
+        changed = alive over (cp_calls calls) (lying in files f order (rf r => list contains (rf_lost rf) r))
+        aside = alive over (cp_sparing calls) (lying in files f order (rf r => list contains (rf_lost rf) r and not (list contains (rf_spared rf) r)))
         ((key map pairs changed) :: (key map pairs aside)) filter (pl => list len (place item pl) > 0)
 
--- The slots that lie in a register of the files that `asks` says, by the start of their spans.
-fn :: lying in [RegFile] LFn (KeyMap Int (Int, Int)) (RegFile Int => Bool) => [Lived]
-      lying in files f lives asks =  (slots by start lives) filter (li => list any files (rf => lies so rf (list at (lfn_homes f) (li_slot li)) asks))
+-- The slots that lie in a register of the files that `asks` says, in the order given.
+fn :: lying in [RegFile] LFn [Lived] (RegFile Int => Bool) => [Lived]
+      lying in files f order asks =  order filter (li => list any files (rf => lies so rf (list at (lfn_homes f) (li_slot li)) asks))
 
 -- Whether a home is a register of the file that `asks` says.
 fn :: lies so RegFile (Maybe Home) (RegFile Int => Bool) => Bool
@@ -360,12 +400,12 @@ fn :: word lent LFn [(Int, Home)] Lived => [(Int, Int)]
 fn :: alive over (KeyMap Int Int) [Lived] => KeyMap Int [Lived]
       alive over calls xs =  cd_over ((key map pairs calls) fold (acc pb => call crossed acc (place index pb)) (Crossed xs [] MapEmpty))
 
--- The slots alive across the call at the point p: come to by then, and with their end past it.
+-- The slots alive across the call at the point p: come to by then, with their end past it, and in no gap once it is made.
 fn :: call crossed Crossed Int => Crossed
       call crossed cd p =
         now = slots begun cd p
         open = (cd_open now) filter (x => li_to x > p)
-        Crossed (cd_ahead now) open (key map put (cd_over now) p open)
+        Crossed (cd_ahead now) open (key map put (cd_over now) p (open filter (x => not (within gap (li_gaps x) (p + 1) (p + 1)))))
 
 -- The slots whose spans start at p or before it, taken up.
 fn :: slots begun Crossed Int => Crossed
@@ -433,9 +473,9 @@ fn :: call saving [(Int, Int)] LStmt => [LStmt]
 fn :: housing faults Entries [RegFile] LFn => [String]
       housing faults t files f =
         walked = spans walked t f
-        lives = spans lived walked
-        _, faults = (slots by start lives) fold (acc li => home checked files f acc li) ([], [])
-        over = unkept over files f (sn_calls walked) lives
+        spans = slots by start (spans lived walked) (sn_gaps walked)
+        _, faults = spans fold (acc li => home checked files f acc li) ([], [])
+        over = unkept over files f (sn_calls walked) spans
         order = l sites (lfn_body f) (s => [s])
         (weighing faults (sn_point walked / 2) (list len (counts told (lfn_body f)))) :: (list reverse faults) :: (flat (over map (ps => saving faults order ps)))
 
@@ -475,12 +515,12 @@ fn :: comes back (KeyMap Int Int) (KeyMap Int Int) Int => Bool
 fn :: home checked [RegFile] LFn ([HeldReg], [String]) Lived => [HeldReg] [String]
       home checked files f (held, faults) li =
         k = li_slot li
-        now = held filter (h => hr_end h >= li_from li)
+        now = held filter (h => hr_end h >= li_from li and not (within gap (hr_gaps h) (li_from li) (li_to li)))
         (list at (lfn_homes f) k) ->
           | Some (InReg kd r) =>
             met = (now filter (h => hr_kind h == kd and hr_reg h == r)) map (h => "s{hr_slot h} and s{k} are alive at once in register {r}")
             lost = register faults files kd r li
-            ([HeldReg kd r k (li_to li)] :: now, met :: lost :: faults)
+            ([HeldReg kd r k (li_to li) (li_gaps li)] :: now, met :: lost :: faults)
           | Some (InFrame _) => (now, faults)
           | Nothing => (now, ["s{k} has no home"] :: faults)
 
@@ -568,19 +608,19 @@ fn :: rounds joined [Int] [Int] => [Int]
 
 -- ── The spans ──
 fn :: spans walked Entries LFn => Spans
-      spans walked t f =  stmts met t (lfn_body f) (Spans 0 ((int range 0 (lfn_params f) []) fold (acc k => key map put acc k (0, 0)) MapEmpty) [] [] [] (CallPoints MapEmpty MapEmpty) MapEmpty MapEmpty 1 (counts told (lfn_body f)) MapEmpty 0 0)
+      spans walked t f =  stmts met t (lfn_body f) (Spans 0 ((int range 0 (lfn_params f) []) fold (acc k => key map put acc k (0, 0)) MapEmpty) [] [] [] (CallPoints MapEmpty MapEmpty) MapEmpty MapEmpty 1 (counts told (lfn_body f)) MapEmpty MapEmpty MapEmpty 0 MapEmpty)
 
 fn :: spans lived Spans => KeyMap Int (Int, Int)
       spans lived walked =  (sn_closed walked) fold (acc r => region spanned acc r) (sn_span walked)
 
 -- The slots with their spans, in the order the spans start.
-fn :: slots by start (KeyMap Int (Int, Int)) => [Lived]
-      slots by start spans =
-        lived = (key map pairs spans) map (ks => slot lived ks)
+fn :: slots by start (KeyMap Int (Int, Int)) (KeyMap Int (KeyMap Int Int)) => [Lived]
+      slots by start spans gaps =
+        lived = (key map pairs spans) map (ks => slot lived gaps ks)
         sort by ints lived (lived map (li => li_from li))
 
-fn :: slot lived (Int, (Int, Int)) => Lived
-      slot lived (k, (lo, hi)) =  Lived k lo hi
+fn :: slot lived (KeyMap Int (KeyMap Int Int)) (Int, (Int, Int)) => Lived
+      slot lived gaps (k, (lo, hi)) =  Lived k lo hi (key map table gaps k)
 
 -- The slot a slot goes with once the moves are joined (`move joined`), which goes with no other: of two
 -- joined the one more go with stays, so the way to it is short.
@@ -626,12 +666,6 @@ fn :: span given (KeyMap Int (Int, Int)) Int Int => KeyMap Int (Int, Int)
 -- The span of slot k made to hold the points from `lo` to `hi`.
 fn :: span taken in (KeyMap Int (Int, Int)) Int (Int, Int) => KeyMap Int (Int, Int)
       span taken in spans k (lo, hi) =  key map put spans k (span widened (Some (span widened (key map find spans k) lo)) hi)
-
--- The span of a slot not joined to another.
-fn :: span unjoined (KeyMap Int Int) (KeyMap Int (Int, Int)) (Int, (Int, Int)) => KeyMap Int (Int, Int)
-      span unjoined alias acc (k, sp) =
-        | key map has alias k => acc
-        | otherwise => key map put acc k sp
 
 -- A move of a slot into itself, left by the moves joined, is no statement.
 fn :: self moves dropped [LStmt] => [LStmt]
@@ -722,9 +756,13 @@ fn :: free kept Spare HomeKind [Int] => Spare
 -- The statements of a list in their order, each two points further: what it reads is met at the
 -- first, what it sets at the second.
 fn :: stmts met Entries [LStmt] Spans => Spans
-      stmts met t ss sn =
+      stmts met t ss sn =  ss fold (acc s => stmt met t s (stmt begun acc)) sn
+
+-- The statements of a branch, which not every path that comes to the statement around them goes through.
+fn :: branch met Entries [LStmt] Spans => Spans
+      branch met t ss sn =
         outer = sn_list sn
-        inside = ss fold (acc s => stmt met t s (stmt begun acc)) (sn with sn_list = sn_point sn + 1)
+        inside = stmts met t ss (sn with sn_list = sn_point sn + 1)
         inside with sn_list = outer
 
 -- The point of the next statement, and what it counts: the walk meets the statements in the order they were counted in, each once, which the verifier asks (`housing
@@ -742,19 +780,19 @@ fn :: stmt met Entries LStmt Spans => Spans
       stmt met t s sn =  s ->
         | Set k (Plain (FromSlot j)) => slot set (move noted (slots read sn [FromSlot j]) k j) k
         | Set k e => slot set (slots read sn (expr reads e)) k
-        | SetOr k _ a b rest => stmts met t rest (slot set (slots read sn [a, b]) k)
+        | SetOr k _ a b rest => branch met t rest (slot set (slots read sn [a, b]) k)
         | Store a v => slots read sn [addr base a, v]
         | StoreElem _ a i v _ => slots read sn [addr base a, i, v]
         | StoreLanes a v => slots read sn [addr base a, v]
         | CallRt e xs d => call met sn (entry leaves t e) d xs
         | CallFn _ xs d => call met sn LeavesChanged d xs
         | CallPtr p xs d => call met sn LeavesChanged d ([p] :: xs)
-        | If c yes no => stmts met t no (stmts met t yes (slots read sn (cond reads c)))
+        | If c yes no => branch met t no (branch met t yes (slots read sn (cond reads c)))
         | Aside body => stmts met t body sn
-        | Block _ body => stmts met t body sn
+        | Block (LLabel l) body => jumps landed (stmts met t body sn) l
         | Repeat _ body => repeat met t body sn
-        | Leave _ => sn with sn_jump = sn_point sn + 1
-        | Again _ => sn with sn_jump = sn_point sn + 1
+        | Leave (LLabel l) => jump noted sn l
+        | Again (LLabel l) => jump noted sn l
         | Return v => slots read sn [v]
         | TailTo _ xs => slots read sn xs
         | TailPtr g xs => slots read sn ([g] :: xs)
@@ -780,12 +818,25 @@ fn :: innermost met [KeyMap Int Bool] => KeyMap Int Bool
 fn :: move noted Spans Int Int => Spans
       move noted sn k j =  sn with sn_moves = (sn_moves sn) :: [Move (sn_point sn) k j (old value over sn k)]
 
--- The point after which nobody needs the value slot k holds before a move into it: the last that
--- names k, the last jump, which could take a path to a statement that reads it, and the start of the
--- list the move is in, past which another branch may read it.
+-- A jump to label l, at the point after its statement's.
+fn :: jump noted Spans Int => Spans
+      jump noted sn l =
+        at = sn_point sn + 1
+        sn with sn_jumps = key map put (sn_jumps sn) at (), sn_ways = key map grouped (sn_ways sn) l at
+
+-- The end of a block: the jumps to it land here, and what follows reads after them as after the statement before it. One back to
+-- the start of a repeat never lands so: what it leads to stands before it.
+fn :: jumps landed Spans Int => Spans
+      jumps landed sn l =  sn with sn_jumps = (key map group (sn_ways sn) l) fold (acc p => key map without acc p) (sn_jumps sn)
+
+-- The point after which nobody needs the value slot k holds before the statement at hand sets it: the last that names k; the
+-- last jump that has not landed, which could take a path to a statement that reads it; and the start of the branch the
+-- statement is in, past which the other branch may read it.
 fn :: old value over Spans Int => Int
       old value over sn k =
-        since = greater of (sn_jump sn) (sn_list sn)
+        since = (key map at most (sn_jumps sn) (sn_point sn)) ->
+          | Some (at, _) => greater of at (sn_list sn)
+          | Nothing => sn_list sn
         (key map find (sn_last sn) k) ->
           | Some at => greater of at since
           | Nothing => since
@@ -816,7 +867,14 @@ fn :: operand met Spans LOperand => Spans
         | AddrOf _ => sn
 
 fn :: slot set Spans Int => Spans
-      slot set sn k =  slot met (sn with sn_sets = key map counted by (sn_sets sn) k (sn_weight sn)) k (sn_point sn + 1) False
+      slot set sn k =  slot met ((gap noted sn k) with sn_sets = key map counted by (sn_sets sn) k (sn_weight sn)) k (sn_point sn + 1) False
+
+-- The gap of a slot met before that ends where the statement at hand sets it.
+fn :: gap noted Spans Int => Spans
+      gap noted sn k =
+        from = (old value over sn k) + 1
+        | key map has (sn_span sn) k and from <= sn_point sn => sn with sn_gaps = key map put under (sn_gaps sn) k from (sn_point sn)
+        | otherwise => sn
 
 -- Slot k met at a point, read (True) or set: its span takes the point, and each open region where it
 -- was not met yet marks how it was met first.

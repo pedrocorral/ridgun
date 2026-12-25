@@ -1082,15 +1082,22 @@ fn :: type sizes Vars SSizes => [Dim] Vars
 fn :: rank wanted SExpr => Diag
       rank wanted k =  error at ErrType (sx_at k) "" "a rank is a number above 0: `Tensor[Byte^4]` (FR-COMP-010 point 1)"
 
--- The head of a shape form: its name must have one, and the type of its element is read. Stage 4
--- reads the head of a shape form written in a body with it, the one reader of written types.
+-- The head of a shape form: the type the scope gives its name, as that of any other type (`named head`), which must be
+-- written with a shape; and the type of its element. Stage 4 reads the head of a shape form written in a body with it, the one
+-- reader of written types.
 fn :: tensor head Sight Vars Span SShape => (Maybe (Sym, Type)) Vars
-      tensor head sg vs sp sh =  (type of word (sight_rows sg) (shape_name sh)) ->
-        | Some t and shaped row (sight_rows sg) t =>
-          e, af = element type sg vs sp (shape_elem sh)
-          element allowed sg af sp t e
-        | Some _ => (Nothing, said vs (error at ErrType sp "" "'{shape_name sh}' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`"))
-        | Nothing => (Nothing, said vs (error at ErrType sp "" "'{shape_name sh}' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`"))
+      tensor head sg vs sp sh =
+        hd, af = named head sg vs sp [shape_name sh]
+        hd ->
+          | HeadType t _ _ and shaped row (sight_rows sg) t =>
+            e, fin = element type sg af sp (shape_elem sh)
+            element allowed sg fin sp t e
+          | HeadNone => (Nothing, af)
+          | otherwise => (Nothing, said af (no shape here sp (shape_name sh)))
+
+-- What is said of an element and sizes written after a name that is no tensor type.
+fn :: no shape here Span String => Diag
+      no shape here sp w =  error at ErrType sp "" "'{w}' takes no shape: only a tensor type of the language is written with an element and sizes in brackets"
 
 -- The head of a tensor whose elements it may hold: the tensor of a graphics processor holds numbers
 -- only, known where its type is written; any other holds any type.

@@ -443,7 +443,7 @@ fn :: joins at PartedView Label => [PartedJoin]
 
 -- Where a jump with atoms xs goes, and with what: the way whose arm tests the constructor of the
 -- value built, else the way of every other value. None when the value is not built in view, or a
--- part is held otherwise than it was built (`holds count`, as `atom placed`).
+-- part is not held as it is read (`may stand for`, as `atom placed`).
 fn :: way of value PartedView PartedJoin [MAtom] => Maybe (Label, [MAtom])
       way of value v pj xs =  (built in jump v xs (pj_number pj)) ->
         | Some (BuiltValue s atoms) => (way tested pj s) ->
@@ -479,7 +479,7 @@ fn :: way tested PartedJoin (Maybe Told) => Maybe WayTaken
 fn :: part alike PartedView PartGiven [MAtom] => Maybe MAtom
       part alike v g atoms =  (list at atoms (pg_number g)) ->
         | Some a => (atom held (pv_types v) a) ->
-          | Some t and (holds count t) == (holds count (pg_type g)) => Some a
+          | Some t and may stand for t (pg_type g) => Some a
           | otherwise => Nothing
         | Nothing => Nothing
 

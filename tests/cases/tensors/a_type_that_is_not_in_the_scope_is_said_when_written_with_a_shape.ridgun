@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: a name that no type of the scope has is said so, also when an element and sizes follow it
+-- source: FR-COMP-020 point 1; FR-COMP-008
+-- expect-build-error: no type 'Grid' in the scope of this file
+
+fn :: cells Grid[Int * 4] => Int
+      cells g =  4
+
+fn :: main => ()
+      main =  echo 4

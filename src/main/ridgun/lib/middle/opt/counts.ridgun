@@ -1695,6 +1695,9 @@ type LastRead = lr_at: Int, lr_gives: Bool
 -- it, so a run of n joins, each in the code of the one before, costs n.
 type ToldBody = tb_run: [RunLet], tb_end: ToldEnd, tb_reads: Ahead, tb_after: Ahead, tb_lasting: Places
 
+-- What a body reads is told of the values that have parts or are one (`part or whole`): the giving up of parts asks of no other. A number worked out
+-- before a chain of n choices is alive at each of them, and to tell its reads would cost n for each.
+
 -- The end of a run, the bodies inside it told: a join with what its code reads from above, a choice with its
 -- ways, or the end of a path.
 type ToldEnd = EndsJoin Label [(MPlace, MType)] Ahead ToldBody ToldBody | EndsChoice MAtom [ToldWay] | EndsPath MBody
@@ -1749,7 +1752,7 @@ fn :: join told CountEnv (KeyMap Int [(MPlace, KeyMap Int RunLet)]) Label [(MPla
 
 fn :: choice told CountEnv MAtom [(Maybe MTest, ToldBody)] => ToldBody
       choice told env a ways =
-        others, reads = ahead beside (ce_joins env) (ahead reading (ce_joins env) (ahead none) [a]) (ways map (w => tb_reads (second of pair w)))
+        others, reads = ahead beside (ce_joins env) (parts reading env (ahead none) [a]) (ways map (w => tb_reads (second of pair w)))
         end told (EndsChoice a ((zipped ways others) map (wo => way told wo))) reads (ways fold (acc w => places joined acc (tb_lasting (second of pair w))) (places none))
 
 fn :: way told ((Maybe MTest, ToldBody), Ahead) => ToldWay
@@ -1757,7 +1760,7 @@ fn :: way told ((Maybe MTest, ToldBody), Ahead) => ToldWay
 
 -- The end of a path: what it reads itself, and after it what the code of the join it jumps to reads.
 fn :: path told CountEnv (KeyMap Int [(MPlace, KeyMap Int RunLet)]) MBody Ahead => ToldBody
-      path told env table b past =  end told (EndsPath b) (ahead reading (ce_joins env) past (site atoms b)) (places added (places none) (parts lasting env table past (end positions b)))
+      path told env table b past =  end told (EndsPath b) (parts reading env past (site atoms b)) (places added (places none) (parts lasting env table past (end positions b)))
 
 fn :: end told ToldEnd Ahead Places => ToldBody
       end told e reads lasting =  ToldBody [] e reads reads lasting
@@ -1918,7 +1921,17 @@ fn :: parts seen (KeyMap Int [(MPlace, KeyMap Int RunLet)]) MPlace => KeyMap Int
 
 -- The places read from a statement on, by those read after it.
 fn :: reads above CountEnv Ahead RunLet => Ahead
-      reads above env after l =  ahead reading (ce_joins env) (ahead without after (rl_place l)) (rhs atoms (rl_rhs l))
+      reads above env after l =  parts reading env (ahead without after (rl_place l)) (rhs atoms (rl_rhs l))
+
+-- What is read ahead, with those of some atoms that name a value that has parts or is one.
+fn :: parts reading CountEnv Ahead [MAtom] => Ahead
+      parts reading env after xs =  ahead reading (ce_joins env) after (xs filter (x => part or whole (ce_facts env) x))
+
+-- Whether an atom names a value read from another, or one that may be a block that holds others.
+fn :: part or whole VarFacts MAtom => Bool
+      part or whole vf x =  x ->
+        | Var q => place holds vf q (t => on heap t) or (found at place (vf_from vf) q) != Nothing
+        | otherwise => False
 
 -- A counted part that outlasts its value (`parts lasting`) takes a holder of its own at the read
 -- (`MayChange`, the layout counts it), so the value is kept alive by nothing but its own reads and may be

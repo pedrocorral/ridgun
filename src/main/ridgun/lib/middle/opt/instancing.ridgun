@@ -31,13 +31,8 @@ type NamedBy = ByKinds Int [(Int, MKind)] | ByUnit Int
 -- function that reads them. No other variable makes a copy.
 type KindReads = KindReads (KeyMap Int [VarRead])
 
--- Variable v of a function, and how its code reads what v stands for: as the kind of the elements of a
--- tensor, which every kind but values has a copy for; as a value held, which has one where v is a
--- real, and one where every value of v is a block; or in a call through a function value, which has one too where the caller does not know v: that
--- call asks the function value (03 §7).
+-- Variable v of a function, and how its code reads what v stands for.
 type VarRead = vrd_var: Int, vrd_as: ReadAs
-
-type ReadAs = AsElement | AsHeldValue | InAskedCall
 
 -- The program with a copy of each function for each set of kinds it is called with, and nothing its
 -- roots do not reach: the functions in the order they were written, then the copies as they are met.
@@ -82,12 +77,12 @@ fn :: kinds of name MProgram KindReads MName [(Int, MKind)] => MName
           | [] => m
           | (k:rest) => ForKinds m (k:rest)
 
--- Whether a function that reads a variable so has a copy for the kind a call says of it.
+-- Whether a function that reads a variable so has a copy for the kind a call says of it: for a real, however it is read; for a
+-- kind of whole number, where it is that of the elements of a tensor; for a way a value lies, where the table says so.
 fn :: copies for ReadAs MKind => Bool
       copies for _ (KindIs ElemReal) =  True
       copies for AsElement (KindIs (ElemWord _ _)) =  True
-      copies for AsHeldValue KindBlock =  True
-      copies for InAskedCall KindLeftOut =  True
+      copies for how (KindLies w) =  (wyr_read (way row w)) == Some how
       copies for _ _ =  False
 
 -- ── The variables a function reads ──
@@ -182,12 +177,6 @@ fn :: sigs asked MBody => [PlaceKind]
 fn :: kinds put [(Int, MKind)] MFn => MFn
       kinds put ks f =  ((f with mfn_params = (mfn_params f) map (pt => (first of pair pt, type put ks (second of pair pt)))) with mfn_result = type put ks (mfn_result f)) with mfn_body = body put ks (mfn_body f)
 
--- What ks says of variable v: values, where it says nothing.
-fn :: kind said [(Int, MKind)] Int => MKind
-      kind said ks v =  (ks filter (vk => (first of pair vk) == v)) ->
-        | ((_, k):_) => k
-        | [] => KindIs (ElemCounted Nothing)
-
 -- The kind a call hands on, a variable of the caller as the copy of the caller knows it.
 fn :: fixed put [(Int, MKind)] MKind => MKind
       fixed put ks k =  k ->
@@ -197,15 +186,13 @@ fn :: fixed put [(Int, MKind)] MKind => MKind
 fn :: kind put [(Int, MKind)] MElem => MElem
       kind put ks el =  (fixed put ks (KindIs el)) ->
         | KindIs known => known
-        | KindBlock => ElemCounted Nothing
-        | KindLeftOut => ElemCounted Nothing
+        | KindLies _ => ElemCounted Nothing
 
 fn :: held put [(Int, MKind)] PlaceKind => PlaceKind
       held put ks k =  k ->
         | IsKindOf v => (kind said ks v) ->
           | KindIs el => element place el
-          | KindBlock => IsValue
-          | KindLeftOut => IsAsked
+          | KindLies w => wyr_place (way row w)
         | otherwise => k
 
 fn :: type put [(Int, MKind)] MType => MType
@@ -216,13 +203,11 @@ fn :: type put [(Int, MKind)] MType => MType
         | Standing v => variable held (kind said ks v)
         | otherwise => t
 
--- The type of a value of a variable of the signature the copy is made for as k says: a real its 64 bits; one whose
--- every value is a block, a counted value; any other a value of a type this copy does not know.
+-- The type of a value of a variable of the signature the copy is made for as k says.
 fn :: variable held MKind => MType
       variable held k =  k ->
         | KindIs el => kind held (element place el)
-        | KindBlock => Counted
-        | KindLeftOut => AnyValue
+        | KindLies w => wyr_type (way row w)
 
 fn :: body put [(Int, MKind)] MBody => MBody
       body put ks b =  b ->

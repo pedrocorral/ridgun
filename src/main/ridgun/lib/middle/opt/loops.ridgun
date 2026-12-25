@@ -41,7 +41,7 @@ fn :: joined loops MFn => MFn
       joined loops f =  f with mfn_body = runs joined f
 
 fn :: runs joined MFn => MBody
-      runs joined f =  first of pair (joined walk (block origins f) (Walked (free site f) places none) (sizes carried MapEmpty MapEmpty (mfn_body f)))
+      runs joined f =  first of pair (joined walk (blocks known f) (Walked (free site f) places none) (sizes carried MapEmpty MapEmpty (mfn_body f)))
 
 -- The sizes of a tensor are a fact of it that no write changes, so what the body learns of them
 -- holds in the rest of it: after a loop, every tensor the loop made, read or wrote, at the element or
@@ -179,24 +179,80 @@ type Walked = wlk_site: Int, wlk_read: Places
 fn :: walked reads Walked [MAtom] => Walked
       walked reads w xs =  w with wlk_read = places added (wlk_read w) (atom places xs)
 
+-- What is known of the blocks of a function: where each came from (`block origins`); the pairs of tensors asked apart (`Apart`) of which one
+-- at least was found one block where a join is entered, by its label; and those of which that is known in the code at hand.
+type BlocksKnown = bkn_from: KeyMap Int [(MPlace, BlockFrom)], bkn_asked: KeyMap Int [(MPlace, (MPlace, MPlace))], bkn_ways: KeyMap Int [(Label, (MPlace, MPlace))], bkn_one: [(MPlace, MPlace)]
+
+-- What is known of the blocks of f before any way of it is taken. A join counts as the way of a question answered no only when every jump to
+-- it is one (`bkn_ways`): another path may come to it with nothing asked.
+fn :: blocks known MFn => BlocksKnown
+      blocks known f =
+        b = mfn_body f
+        asks = (m sites b (x => question asked x)) fold (acc cp => put at place acc (first of pair cp) (second of pair cp)) MapEmpty
+        ways = m sites b (x => way refused asks x)
+        jumps = (m sites b (x => jump label x)) fold (acc l => key map counted acc (label key l)) MapEmpty
+        refusals = ways fold (acc lp => key map counted acc (label key (first of pair lp))) MapEmpty
+        only = ways filter (lp => (key map find jumps (label key (first of pair lp))) == (key map find refusals (label key (first of pair lp))))
+        BlocksKnown (block origins f) asks (only fold (acc lp => key map grouped acc (label key (first of pair lp)) lp) MapEmpty) []
+
+-- The place a statement gives the answer to, with the two tensors it asks apart.
+fn :: question asked MBody => [(MPlace, (MPlace, MPlace))]
+      question asked b =  b ->
+        | Let c _ (Prim Apart ((Var g):(Var u):[])) _ => [(c, (g, u))]
+        | otherwise => []
+
+-- The join a choice on a question goes to when its two tensors are one block, with them.
+fn :: way refused (KeyMap Int [(MPlace, (MPlace, MPlace))]) MBody => [(Label, (MPlace, MPlace))]
+      way refused asks b =  b ->
+        | Switch a ((MCase (OnBool True) _):[]) (Some (Jump l [])) => (arm refused asks a) map (gu => (l, gu))
+        | otherwise => []
+
+-- The pair of a choice whose test is a question asked: one block, where the test does not hold.
+fn :: arm refused (KeyMap Int [(MPlace, (MPlace, MPlace))]) MAtom => [(MPlace, MPlace)]
+      arm refused asks a =  a ->
+        | Var c => maybe list (found at place asks c)
+        | otherwise => []
+
+-- The join a body ends by going to.
+fn :: jump label MBody => [Label]
+      jump label b =  b ->
+        | Jump l _ => [l]
+        | otherwise => []
+
+-- What is known where at least one of some pairs is one block; with none, what was known.
+fn :: known refused BlocksKnown [(MPlace, MPlace)] => BlocksKnown
+      known refused known one =
+        | one == [] => known
+        | otherwise => known with bkn_one = one
+
+-- What is known in the code of join l, and in the last way of a choice on a.
+fn :: known at join BlocksKnown Label => BlocksKnown
+      known at join known l =  known refused known (((key map group (bkn_ways known) (label key l)) filter (lp => (first of pair lp) == l)) map (lp => second of pair lp))
+
+-- What is known in the way a choice takes when no case holds: of a question, that its two tensors are one block.
+fn :: known in rest BlocksKnown MAtom [MCase] => BlocksKnown
+      known in rest known a cases =  cases ->
+        | ((MCase (OnBool True) _):[]) => known refused known (arm refused (bkn_asked known) a)
+        | otherwise => known
+
 -- The body with its runs joined, and what is known of it passed.
-fn :: joined walk (KeyMap Int [(MPlace, BlockFrom)]) Walked MBody => MBody Walked
-      joined walk origins w b =  b ->
-        | Let q t (Loop lp) rest => run joined origins w (run gathered origins (run grown origins (run started lp) (q, t, lp)) rest)
-        | Let q t r rest => (joined walk origins w rest) ->
+fn :: joined walk BlocksKnown Walked MBody => MBody Walked
+      joined walk known w b =  b ->
+        | Let q t (Loop lp) rest => run joined known w (run gathered known (run grown (bkn_from known) (run started lp) (q, t, lp)) rest)
+        | Let q t r rest => (joined walk known w rest) ->
           | (after, y) => (Let q t r after, walked reads y (rhs atoms r))
-        | Join l ps code rest => (joined walk origins w code) ->
-          | (c, y) => (joined walk origins y rest) ->
+        | Join l ps code rest => (joined walk (known at join known l) w code) ->
+          | (c, y) => (joined walk known y rest) ->
             | (after, x) => (Join l ps c after, x)
-        | Switch a cases other => (cases fold (acc c => case joined origins acc c) ([], walked reads w [a])) ->
+        | Switch a cases other => (cases fold (acc c => case joined known acc c) ([], walked reads w [a])) ->
           | (cs, y) => (other) ->
-            | Some d => (joined walk origins y d) ->
+            | Some d => (joined walk (known in rest known a cases) y d) ->
               | (dd, x) => (Switch a (list reverse cs) (Some dd), x)
             | Nothing => (Switch a (list reverse cs) Nothing, y)
         | otherwise => (b, walked reads w (site atoms b))
 
-fn :: case joined (KeyMap Int [(MPlace, BlockFrom)]) ([MCase], Walked) MCase => [MCase] Walked
-      case joined origins (done, w) c =  (joined walk origins w (mcase_body c)) ->
+fn :: case joined BlocksKnown ([MCase], Walked) MCase => [MCase] Walked
+      case joined known (done, w) c =  (joined walk known w (mcase_body c)) ->
         | (bb, y) => ([MCase (mcase_test c) bb] :: done, y)
 
 -- A run of loops as it grows: its loops, the last first, and the first of them, whose space and order it has.
@@ -235,13 +291,26 @@ fn :: atom place MAtom => [MPlace]
 -- `Shape` of a tensor the run does not make, before a loop that joins the run, is asked before the
 -- run (a shape does not change while loops run, and a check that stops the run stops it before the
 -- loops instead of after them); a statement that cannot act, or a count, is left until after the run
--- when the loop past it joins (`left past`). What does not lead to a loop that joins stays after the run.
-fn :: run gathered (KeyMap Int [(MPlace, BlockFrom)]) RunSoFar MBody => RunSoFar MBody
-      run gathered origins r b =  (lines passed r b) ->
-        | (passed, Let q t (Loop lp) rest) and left past passed lp => (joins run origins passed lp) ->
-          | Some ps => run gathered origins (run grown origins (passed with rnl_pairs = ps fold (acc gt => pair to ask acc gt) (rnl_pairs passed)) (q, t, lp)) rest
+-- when the loop past it joins (`left past`). What does not lead to a loop that joins stays after the run; so does a loop with which the
+-- run would ask what the way to it answered: these are the loops as written of a run asked before (`apart chosen`).
+fn :: run gathered BlocksKnown RunSoFar MBody => RunSoFar MBody
+      run gathered known r b =  (lines passed r b) ->
+        | (passed, Let q t (Loop lp) rest) and left past passed lp => (joins run (bkn_from known) passed lp) ->
+          | Some ps =>
+            asks = ps fold (acc gt => pair to ask acc gt) (rnl_pairs passed)
+            (answered no (bkn_one known) asks) ->
+              | True => (r, b)
+              | False => run gathered known (run grown (bkn_from known) (passed with rnl_pairs = asks) (q, t, lp)) rest
           | Nothing => (r, b)
         | otherwise => (r, b)
+
+-- Whether some questions hold every pair of which one is known to be one block: the answer is then known, and is no.
+fn :: answered no [(MPlace, MPlace)] (MetItems (MPlace, MPlace)) => Bool
+      answered no one asks =  one != [] and list every one (gu => to be asked asks gu or to be asked asks (second of pair gu, first of pair gu))
+
+-- Whether the pair is one of the questions, as it is written.
+fn :: to be asked (MetItems (MPlace, MPlace)) (MPlace, MPlace) => Bool
+      to be asked asks (g, u) =  was placed asks (hashed [mplace key g, mplace key u]) (g, u)
 
 fn :: pair to ask (MetItems (MPlace, MPlace)) (MPlace, MPlace) => MetItems (MPlace, MPlace)
       pair to ask acc (g, t) =  placed put acc (hashed [mplace key g, mplace key t]) (g, t)
@@ -288,8 +357,8 @@ fn :: out in place LoopOut => [MPlace]
 fn :: first of run (MPlace, MType, MLoop) => MPlace
       first of run (q, _, _) =  q
 
-fn :: run joined (KeyMap Int [(MPlace, BlockFrom)]) Walked (RunSoFar, MBody) => MBody Walked
-      run joined origins w (r, rest) =  (joined walk origins w rest) ->
+fn :: run joined BlocksKnown Walked (RunSoFar, MBody) => MBody Walked
+      run joined known w (r, rest) =  (joined walk known w rest) ->
         | (code, passed) =>
           run = list reverse (rnl_loops r)
           asks = list reverse (rnl_asks r)
@@ -1080,7 +1149,9 @@ fn :: self called MName MBody => [Bool]
 -- ── A loop that writes a tensor made for it (16 R16, its output) ──
 -- A loop whose one output is the whole of a tensor made for it in the same body, which nothing reads before,
 -- makes that tensor itself: it gives it (`Fresh`) at the place of the tensor, and the tensor is not made. So it
--- joins the loops beside it as a loop that makes its tensor.
+-- joins the loops beside it as a loop that makes its tensor. The making goes down to the loop, so what is asked is one of order: nothing names the
+-- tensor before the loop, not even a read of an element, which would read a tensor not made yet. From it no second name follows. It is no second
+-- reckoning of what may be one block (`BlockFrom` says which blocks were given on, and a read gives none on).
 fn :: fresh loops MFn => MFn
       fresh loops f =  f with mfn_body = fresh body (LoopsView (places read (mfn_body f)) (lets by place (mfn_body f))) (mfn_body f)
 
@@ -1480,6 +1551,7 @@ fn :: word row ScalarOp MType => Bool
         | WordBool => truth row o
         | WordChar => False
         | WordUnit => False
+        | PlainWord => False
         | Counted => False
         | AnyValue => False
         | RealWord => False
@@ -1515,6 +1587,7 @@ fn :: word held MType => Bool
         | WordBool => True
         | WordChar => False
         | WordUnit => False
+        | PlainWord => False
         | Counted => False
         | AnyValue => False
         | RealWord => False
@@ -1536,13 +1609,14 @@ fn :: params bound Scalars [(MPlace, MType)] [LoopArg] => Maybe Scalars
         | otherwise => (zipped ps vs) fold (acc pv => param bound acc pv) (Some sc)
 
 -- A parameter of a join bound to the value an arm gives it. Every value a part binds is a word (a
--- step, an element of a region of whole numbers, a number), so a parameter held as a value of any type,
+-- step, an element of a region of whole numbers, a number), so a parameter held as a value or as a word of any type,
 -- which an element of the kind a copy for kinds put in place still is in the types of the function it
 -- copies (16 R17), or as a counted value is that word: an Int.
 fn :: param bound (Maybe Scalars) ((MPlace, MType), LoopArg) => Maybe Scalars
       param bound acc ((q, t), x) =  (acc, t) ->
         | (Some sc, Counted) => Some (value bound sc q x WordInt)
         | (Some sc, AnyValue) => Some (value bound sc q x WordInt)
+        | (Some sc, PlainWord) => Some (value bound sc q x WordInt)
         | (Some sc, _) and word held t => Some (value bound sc q x t)
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing

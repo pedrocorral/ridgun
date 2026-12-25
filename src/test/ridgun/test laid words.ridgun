@@ -159,6 +159,10 @@ fn :: l fault place LFn => Int
 fn :: small rounded => String
       small rounded =  lines ["fn :: grow Int [Int] => [Int]", "      grow i acc =", "        | i > 0 => grow (i - 1) ([i] :: acc)", "        | otherwise => acc", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (grow n [])"]
 
+-- A union of every primitive type, told of each item of a list: no item is a literal the round reads.
+fn :: small told => String
+      small told =  lines ["type Prim = Int | Bool | String | Real | Other Int", "", "fn :: kind of Prim => String", "      kind of (Int n)    =  \"int \{n}\"", "      kind of (Bool b)   =  \"bool \{b}\"", "      kind of (String s) =  \"text \{s}\"", "      kind of (Real r)   =  \"real \{r}\"", "      kind of (Other n)  =  \"other \{n}\"", "", "fn :: told [Prim] => ()", "      told [] =  ()", "      told (x:rest) =", "        echo (kind of x)", "        told rest", "", "fn :: main => ()", "      main = told [Int 7, Bool True, String \"hi\", Real 2.5, Other 4]"]
+
 fn :: small listed => String
       small listed =  lines ["fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo [n, n]"]
 
@@ -304,7 +308,7 @@ fn :: kinds of every copy => [[(Int, MKind)]]
       kinds of every copy =
         words = flat ([1, 2, 4, 8] map (n => [KindIs (ElemWord n False), KindIs (ElemWord n True)]))
         held = (int range 0 12 []) map (v => KindIs (ElemCounted (Some v)))
-        kinds = words :: held :: [KindIs ElemReal, KindIs (ElemCounted Nothing), KindBlock, KindLeftOut]
+        kinds = words :: held :: [KindIs ElemReal, KindLies BlockWay, KindLies WordWay, KindLies TaggedWay, KindLies UnsaidWay]
         alone = flat ([1, 2, 11, 12] map (v => kinds map (k => [(v, k)])))
         paired = flat (kinds map (k => kinds map (j => [(1, k), (2, j)])))
         alone :: paired
@@ -357,7 +361,14 @@ fn :: slots after ways => Int
       slots after ways =
         ways = [Block (LLabel 3) [If (Cond IsEq (FromSlot 0) (Imm 1)) [Set 2 (Plain (Imm 5)), Set 3 (Plain (Imm 6)), Leave (LLabel 3)] [Set 2 (Plain (Imm 7))]]]
         read = (k => verify l (e => no operands e) (LFn (Unlaid "ways") 1 4 MapEmpty MapEmpty ([Set 1 (Plain (Imm 4))] :: ways :: [Return (FromSlot k)]) Nothing [] []))
-        (check ((read 1) == [] and (read 2) == []) "a slot set before a block, and one set on every way out of it, are set after it") + (check ((read 3) == ["s3 is read on a path that has not set it"]) "a slot one way out of a block has not set is not set after it: {str join (read 3) " | "}")
+        (check ((read 1) == [] and (read 2) == []) "a slot set before a block, and one set on every way out of it, are set after it") + (check ((read 3) == ["s3 is read on a path that has not set it"]) "a slot one way out of a block has not set is not set after it: {str join (read 3) " | "}") + (slots after nest)
+
+-- Ways out of a nest, each after one choice more: the way out of choice i sets slots 1 to i, and the last way every one.
+fn :: slots after nest => Int
+      slots after nest =
+        deep = [4, 3, 2, 1] fold (inner i => [Set i (Plain (Imm i)), If (Cond IsEq (FromSlot 0) (Imm i)) [Set 5 (Plain (Imm i)), Leave (LLabel 3)] inner]) [Set 5 (Plain (Imm 9))]
+        read = (k => verify l (e => no operands e) (LFn (Unlaid "nest") 1 6 MapEmpty MapEmpty [Block (LLabel 3) deep, Return (FromSlot k)] Nothing [] []))
+        (check ((read 1) == [] and (read 5) == []) "what every way out of a nest set is set after it: before the first choice, and on each way") + (check (list every [2, 3, 4] (k => (read k) == ["s{k} is read on a path that has not set it"])) "what is set after the first way out is not: {str join (read 4) " | "}")
 
 -- A function whose only `Block`, labelled 3, holds a `Leave` to k: what the verifier says of it, each
 -- diagnostic cut to the words given.
@@ -551,7 +562,7 @@ fn :: main => ()
         e26 = shows "9" (small guarded) "s17 = 0; s18 = 0; s19 = fixed [s1 + 8]; s19 = s14 == s19; s17 = or s17 s19; if s17 == 1 (s18 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
         e28 = shows "9" (small guarded) " <u s5 () else (aside (rt index_outside []; trap 0))" "an index given by a value is checked against the count of its tensor, read once before the loop (value place checked, CountOf)"
-        e29 = shows "9" (small guarded) "if s5 == 1 () else (aside (rt shapes_differ []; trap 0))" "the axes of a tensor are checked against those its place gives it, read in place (place checked, axes count)"
+        e29 = shows "9" (small guarded) "if s4 == 1 () else (aside (rt shapes_differ []; trap 0))" "the axes of a tensor are checked against those its place gives it, read in place (place checked, axes count)"
         e30 = shows "9" (small folds) "s8 = -9223372036854775808; s9 = 0; block b85 (repeat b86 (" "the largest starts at the smallest number (fold start)"
         e31 = shows "9" (small folds) "if s7 == 0 (s8 = 0) else ()" "the largest of no element is 0 (out closed)"
         e32 = shows "9" (small lent) "leave b7); aside (rt number_inc [s1]; s2 = rt Int_Int_+ [s1 3]))" "a value read again after a sum is lent to the entry on the way that takes it, and its holder is made there (E398, int pair, lent incs)"
@@ -561,9 +572,9 @@ fn :: main => ()
         e36 = shows "9" (small doubled) "s4 = rt String_String_+ [s2 s2]" "two texts joined are the row of texts: the entry is called with no test of what the operands are (E619, real words)"
         e37 = shows "9" (small reals) "(s0 = + real s0 4612811918334230528; s2 = sub s1 3" "a Real is its 64 bits in a slot: a sum reads no block and makes none (E399, real words)"
         e38 = shows "9" "fn :: main => ()\n      main =  echo [1.5, 2.5]\n" "pool1 = real 2.5" "a real held in a list is an entry of the pool, numbered in the order the functions use them"
-        e39 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s2 = and s4 1; if s2 == 1 (s1 = 6) else (s2 = and s4 7; if s2 == 0 (if s4 != 0 (s2 = fixed tested [s4 + 0]; if s2 == -9223372036854775808 (s1 = 6)" "a member Int is told by its tag or the mark of its block (E348, told words)"
-        e40 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "if s4 == 2 (s1 = 6) else (if s4 == 6 (s1 = 6) else (s1 = 2))" "a member Bool is one of the two words (E348, told words)"
-        e41 = shows "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "s1 = fixed tested [s4 + 0]; s1 = and s1 255; if s1 == 1 (s1 = 6)" "a member String is told by the kind of its block (E348, told words)"
+        e39 = shows "9" (small told) "s2 = and s4 1; if s2 == 1 (s3 = 6) else (s2 = and s4 7; if s2 == 0 (if s4 != 0 (s2 = fixed tested [s4 + 0]; if s2 == -9223372036854775808 (s3 = 6)" "a member Int is told by its tag or the mark of its block (E348, told words)"
+        e40 = shows "9" (small told) "if s4 == 2 (s3 = 6) else (if s4 == 6 (s3 = 6) else (s3 = 2))" "a member Bool is one of the two words (E348, told words)"
+        e41 = shows "9" (small told) "s3 = fixed tested [s4 + 0]; s3 = and s3 255; if s3 == 1 (s3 = 6)" "a member String is told by the kind of its block (E348, told words)"
         e42 = clean "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "the members of a union told (E348)"
         e43 = shows "entries" (small tiny) "0 rg_block_new 1 number 0 gives" "an entry row keeps its name, its operands and whether it gives (E392)"
         e44 = lacks "entries" (small tiny) "allocates" "no field of a row says by hand what the entry does (E392)"

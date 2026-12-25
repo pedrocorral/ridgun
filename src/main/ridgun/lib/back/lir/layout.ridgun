@@ -139,7 +139,7 @@ fn :: once in ([LStmt], Int) LStmt => [LStmt] Int
         | Repeat l ss => (ss fold (acc s => once in acc s) ([], next)) ->
           | (inner, used) =>
             set = (slots set inner) fold (acc k => key map counted acc k) MapEmpty
-            split = loads moved True (Lift [] set used MapEmpty MapEmpty Nothing (writes nothing inner)) inner []
+            split = loads moved True (Lift [] set used MapEmpty [] MapEmpty Nothing (writes nothing inner)) inner []
             (done :: (list reverse (lift_out (lifted of split))) :: [Repeat l (left of split)], lift_next (lifted of split))
         | Aside ss => (ss fold (acc s => once in acc s) ([], next)) ->
           | (inner, used) => (done :: [Aside inner], used)
@@ -152,10 +152,11 @@ fn :: once in ([LStmt], Int) LStmt => [LStmt] Int
 
 -- The loads read before the `Repeat` so far, last first; how many times the `Repeat` sets each slot
 -- (a slot a load before it sets counts none); the next slot of none; and each slot of the `Repeat`
--- that holds, at this point of a round, the word a slot before it holds (`Nothing` once set again);
+-- that holds, at this point of a round, the word a slot before it holds (`Nothing` once set again); of these, those set since the start of the
+-- innermost statements at hand, which hold it no more after them (`nested left`);
 -- the addresses read before, each with the slot that holds its word; the slot that holds the record of the thread, once
 -- read before; and whether the `Repeat` writes nothing, so that a word that may change stays the same too.
-type Lift = lift_out: [LStmt], lift_set: KeyMap Int Int, lift_next: Int, lift_same: KeyMap Int (Maybe Int), lift_read: KeyMap Int (KeyMap Int Int), lift_record: Maybe Int, lift_quiet: Bool
+type Lift = lift_out: [LStmt], lift_set: KeyMap Int Int, lift_next: Int, lift_same: KeyMap Int (Maybe Int), lift_here: [Int], lift_read: KeyMap Int (KeyMap Int Int), lift_record: Maybe Int, lift_quiet: Bool
 
 -- Whether a load gives one word in every round.
 fn :: stays read Lift Hold => Bool
@@ -230,19 +231,19 @@ fn :: loads moved Bool Lift [LStmt] [LStmt] => Lift [LStmt]
       loads moved straight lift (st:rest) out =  st ->
         | Set k (Load h (LAddr (FromSlot b) d)) and stays read lift h => (movable straight lift k b (lying of h), copy base straight lift b (lying of h)) ->
           | (True, _) => (key map find (key map table (lift_read lift) b) d) ->
-            | Some j => loads moved straight (Lift ([Set k (Plain (FromSlot j))] :: (lift_out lift)) (key map put (lift_set lift) k 0) (lift_next lift) (key map put (lift_same lift) k (Some k)) (lift_read lift) (lift_record lift) (lift_quiet lift)) rest out
-            | Nothing => loads moved straight (Lift ([st] :: (lift_out lift)) (key map put (lift_set lift) k 0) (lift_next lift) (key map put (lift_same lift) k (Some k)) (key map put under (lift_read lift) b d k) (lift_record lift) (lift_quiet lift)) rest out
+            | Some j => loads moved straight (same held (lift with lift_out = [Set k (Plain (FromSlot j))] :: (lift_out lift), lift_set = key map put (lift_set lift) k 0) k k) rest out
+            | Nothing => loads moved straight (same held (lift with lift_out = [st] :: (lift_out lift), lift_set = key map put (lift_set lift) k 0, lift_read = key map put under (lift_read lift) b d k) k k) rest out
           | (False, Some a) => (key map find (key map table (lift_read lift) a) d) ->
-            | Some j => loads moved straight (lift with lift_same = key map put (lift_same lift) k (Some j)) rest ([Set k (Plain (FromSlot j))] :: out)
+            | Some j => loads moved straight (same held lift k j) rest ([Set k (Plain (FromSlot j))] :: out)
             | Nothing =>
               n = lift_next lift
-              loads moved straight (Lift ([Set n (Load h (LAddr (FromSlot a) d))] :: (lift_out lift)) (lift_set lift) (n + 1) (key map put (lift_same lift) k (Some n)) (key map put under (lift_read lift) a d n) (lift_record lift) (lift_quiet lift)) rest ([Set k (Plain (FromSlot n))] :: out)
+              loads moved straight (same held (lift with lift_out = [Set n (Load h (LAddr (FromSlot a) d))] :: (lift_out lift), lift_next = n + 1, lift_read = key map put under (lift_read lift) a d n) k n) rest ([Set k (Plain (FromSlot n))] :: out)
           | (False, Nothing) => loads moved straight (same dropped lift [k]) rest ([st] :: out)
         | Set k RecordHere => (lift_record lift) ->
-          | Some j => loads moved straight (lift with lift_same = key map put (lift_same lift) k (Some j)) rest ([Set k (Plain (FromSlot j))] :: out)
+          | Some j => loads moved straight (same held lift k j) rest ([Set k (Plain (FromSlot j))] :: out)
           | Nothing =>
             n = lift_next lift
-            loads moved straight (lift with lift_out = [Set n RecordHere] :: (lift_out lift), lift_next = n + 1, lift_same = key map put (lift_same lift) k (Some n), lift_record = Some n) rest ([Set k (Plain (FromSlot n))] :: out)
+            loads moved straight (same held (lift with lift_out = [Set n RecordHere] :: (lift_out lift), lift_next = n + 1, lift_record = Some n) k n) rest ([Set k (Plain (FromSlot n))] :: out)
         | Set k _ => loads moved straight (same dropped lift [k]) rest ([st] :: out)
         | SetOr k _ _ _ ss => loads moved False (same dropped lift ([k] :: (slots set ss))) rest ([st] :: out)
         | Aside ss => loads moved False (same dropped lift (slots set ss)) rest ([st] :: out)
@@ -253,15 +254,16 @@ fn :: loads moved Bool Lift [LStmt] [LStmt] => Lift [LStmt]
         | CallFn _ _ _ => loads moved straight (same dropped lift (slot set at st)) rest ([st] :: out)
         | CallPtr _ _ _ => loads moved straight (same dropped lift (slot set at st)) rest ([st] :: out)
         | Block l ss =>
-          inner = loads moved False lift ss []
-          loads moved False (nested left lift (lifted of inner) ss) rest ([Block l (left of inner)] :: out)
+          inner = loads moved False (nested in lift) ss []
+          loads moved False (nested left lift (lifted of inner)) rest ([Block l (left of inner)] :: out)
         | Repeat l ss =>
-          inner = loads moved False (same dropped lift (slots set ss)) ss []
-          loads moved False (nested left lift (lifted of inner) ss) rest ([Repeat l (left of inner)] :: out)
+          again = same dropped lift (slots set ss)
+          inner = loads moved False (nested in again) ss []
+          loads moved False (nested left again (lifted of inner)) rest ([Repeat l (left of inner)] :: out)
         | If c yes no =>
-          first = loads moved False lift yes []
-          second = loads moved False ((lifted of first) with lift_same = lift_same lift) no []
-          loads moved False (nested left lift (lifted of second) (yes :: no)) rest ([If c (left of first) (left of second)] :: out)
+          first = loads moved False (nested in lift) yes []
+          second = loads moved False (nested in (nested left lift (lifted of first))) no []
+          loads moved False (nested left lift (lifted of second)) rest ([If c (left of first) (left of second)] :: out)
         | Leave _ => loads moved False lift rest ([st] :: out)
         | Again _ => loads moved False lift rest ([st] :: out)
         | Return _ => loads moved False lift rest ([st] :: out)
@@ -270,11 +272,20 @@ fn :: loads moved Bool Lift [LStmt] [LStmt] => Lift [LStmt]
         | Trap _ => loads moved False lift rest ([st] :: out)
         | Fault _ => loads moved False lift rest ([st] :: out)
 
--- After statements ss nested in a `Block`, a `Repeat` or the arms of an `If`: the loads read before
--- as the walk inside left them; the slots that held a word read before as they did before ss, but
--- those ss sets (a path may set them).
-fn :: nested left Lift Lift [LStmt] => Lift
-      nested left before inner ss =  same dropped (inner with lift_same = lift_same before) (slots set ss)
+-- Slot k holds from here on the word that slot j, set before the `Repeat`, holds.
+fn :: same held Lift Int Int => Lift
+      same held lift k j =  lift with lift_same = key map put (lift_same lift) k (Some j), lift_here = [k] :: (lift_here lift)
+
+-- At the start of statements nested in a `Block`, a `Repeat` or an arm of an `If`: none of them has set a slot.
+fn :: nested in Lift => Lift
+      nested in lift =  lift with lift_here = []
+
+-- After statements nested so: what a slot held before them it holds after them, but where they set it, as a path may set it. One they set to something else holds
+-- nothing already; those they set to a word read before (`lift_here`) are dropped here. Each is dropped once, so a chain of n arms, each in the one before, costs n:
+-- the statements are not read again for each arm around them. The second arm of an `If` begins with what is left of the first, which is less than it could know
+-- where the first sets a slot that held a word, and never wrong.
+fn :: nested left Lift Lift => Lift
+      nested left before inner =  (same dropped inner (lift_here inner)) with lift_here = lift_here before
 
 fn :: same dropped Lift [Int] => Lift
       same dropped lift ks =  lift with lift_same = ks fold (acc k => key map put acc k Nothing) (lift_same lift)
@@ -750,7 +761,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Prim (RowOp k _) xs and (row region k) != Nothing => region row words ly fs n t k xs dst
         | Prim (RowOp k ts) xs => prim words ly fs n k ts xs dst
         | Prim (FeaturesHeld m) _ => (feature words m (slot or next dst n), n + 1)
-        | Prim Apart (a:b:[]) => (apart words (operand of ly fs a) (operand of ly fs b) (slot or next dst n), n + 1)
+        | Prim Apart (a:b:[]) => (apart words (operand of ly fs a) (operand of ly fs b) (slot or next dst n) (n + 1), n + 2)
         | Prim Apart _ => ([Fault "a test of two tensors apart is not given two"], n)
         | Prim (RealHeld k) (a:[]) => (real held words k (operand of ly fs a) dst, n)
         | Prim (RealRead k) (a:[]) => (real read words k (operand of ly fs a) dst, n)
@@ -1265,6 +1276,7 @@ fn :: kind count words MType Int LOperand HolderChange => [LStmt] Int
           | WordBool => ([], n)
           | WordChar => ([], n)
           | WordUnit => ([], n)
+          | PlainWord => ([], n)
           | BlockWord => ([call], n)
           | RegionOf _ => ([call], n)
           | Lanes _ _ => ([], n)
@@ -2384,10 +2396,10 @@ fn :: lane word LayEnv FnSlots MElem Int MAtom => [LStmt] LOperand
 fn :: feature words FeatureMask Int => [LStmt]
       feature words m d =  [Set d RecordHere, Set d (Load (Fixed EveryValue) (LAddr (FromSlot d) (record features offset + (word bytes * (mask_word m))))), Set d (worded BitAnd (FromSlot d) (Imm (mask_bits m))), Set d (Compared IsEq (FromSlot d) (Imm (mask_bits m))), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
 
--- Whether the values a and b are two blocks, into d as a truth word (06 Joining: one compare before
--- the loop).
-fn :: apart words LOperand LOperand Int => [LStmt]
-      apart words a b d =  [Set d (Compared IsNe a b), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
+-- Whether the elements of the tensors a and b lie in two blocks, into d as a truth word (06 Joining: one compare before
+-- the loop): two tensors of other axes may lie on one data. Slot e is its own; a is read first, as d may be the slot of a.
+fn :: apart words LOperand LOperand Int Int => [LStmt]
+      apart words a b d e =  (data address a e) :: (data address b d) :: [Set d (Compared IsNe (FromSlot e) (FromSlot d)), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
 
 fn :: record words Int Int => [LStmt]
       record words off d =  [Set d RecordHere, Set d (Load (Changing AfterTest) (LAddr (FromSlot d) off)), Set d (Compared IsEq (FromSlot d) (Imm 0)), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]

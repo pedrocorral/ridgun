@@ -1,0 +1,15 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours
+-- case: a type written with an element and sizes is the type the scope gives its name: a program that declares a `Tensor` of its own is told that it takes no shape, and is not given the tensor of the language in its place
+-- source: FR-COMP-020 point 1; ADR-0033 rule 2 (the built-ins are the last tier)
+-- expect-build-error: 'Tensor' takes no shape
+
+type Tensor A = Tensor A
+
+fn :: twice Int => Tensor[Int * 2]
+      twice n =
+        t = Tensor[Int * 2] with n
+        t
+
+fn :: main => ()
+      main =  echo (tensor sum (twice 7))

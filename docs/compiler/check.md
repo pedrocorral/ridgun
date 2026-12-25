@@ -931,60 +931,62 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `arg said` | 332 | — |
 | `index faults` | 346 | Each read of T says where it stands (`Algebra`, written once by stage 5): under the algebra a letter alone is an index, and a name of that word in scope does not build; every index the result lacks is summed with another operand of `@`; a letter given a value is no letter of the result. Out of it, `j=e` and `i=a..b` do not build, and a letter alone that names nothing is a name the scope does not have: the one fault said of it. |
 | `index here` | 351 | The faults of the algebra a node has itself: the letters of a result, the places of a read or a write. |
-| `order fault` | 360 | A tensor of values is a value in another order of its axes only when it is one: a loop goes over numbers (FR-COMP-031), and the rows of a tensor of values are its own. |
-| `place fault` | 374 | — |
-| `letter word` | 392 | — |
-| `unsummed faults` | 397 | Each index of a read of the value that the result lacks and that no two operands of a `@` share, said at its letter. |
-| `unsummed fault` | 402 | — |
-| `result faults` | 409 | Each letter of the result is an index of the value, once; a letter given a value is said as such, and a value that reads no letters is named as it is. |
-| `indices read` | 418 | Each letter of an axis kept by a read that makes the value, with where it is written. |
-| `read places` | 422 | The letters a read keeps, each with the place of the read. |
-| `value makers` | 429 | The nodes that make the value of a node: the operands of an operation, a width, the body of a loop over letters; a read makes its value itself. |
-| `axis index` | 436 | — |
-| `named read` | 446 | The letters of the places of the reads that make the value written with a value or alone in scope. |
-| `named places` | 450 | The letters of the places of a read written with a value or alone in scope. |
-| `axis named` | 455 | — |
-| `product operands` | 462 | The letters of each operand of each `@` that makes the value, an operand at a time. |
-| `operands contracted` | 466 | The letters of each operand of an `@`, an operand at a time. |
-| `product kids` | 473 | The nodes that make the value of a node, but an `@`, whose operands are read by `operands contracted`. |
-| `operand letters` | 479 | An operand of `@`: the letters of its read, or the operands of the `@` it is. |
-| `shared letters` | 485 | The letters two of the lists have. |
-| `call faults` | 489 | The faults of a call to the matrix product or to a group written with its numbers. |
-| `lanes faults` | 501 | A row on lanes (ASSUMPTIONS A186) takes and gives groups whose sizes the build knows, 1 to 64 elements on one axis (FR-COMP-034 points 1 and 10): a group is held as its lanes, one for each element. A pick writes its positions in the source, each in the groups it picks from (point 11); an instruction writes its immediates in the source (point 2). |
-| `lanes operand fault` | 506 | — |
-| `group sized` | 517 | A group of one axis whose size the build knows, 1 to 64 elements. |
-| `group size` | 522 | — |
-| `positions fault` | 529 | The positions of a pick: numbers written in the source, each below the lanes of the groups it picks from, those of the second after those of the first. |
-| `lanes known` | 536 | The lanes of the groups a pick picks from, when the size of each is known (else `group sized` says it). |
-| `lanes added` | 539 | — |
-| `position fault` | 543 | — |
-| `whole fault` | 556 | An arithmetic or bit operation between two whole tensors, neither read by subscripts, does not build (FR-COMP-030 point 5); `==` and `!=` compare them whole. An operation between a whole tensor and a number does not build, comparisons too (TS-COMP-030). |
-| `number with whole` | 565 | One operand a whole tensor and the other a value of a named type that is no tensor. |
-| `named value` | 568 | Whether a type is a named type (a type still unknown or in error says nothing). |
-| `whole operand` | 581 | An operand that is a tensor as a whole: of a tensor type, with no node that goes over the elements of a tensor at any depth (`a_i * a_i` in `a_i * a_i + b_i` is element-wise before it is wrapped as one). |
-| `over ids of` | 587 | The nodes of a tree under which, or at which, a node goes over the elements of a tensor (`goes over`), by their ids: one walk from the leaves up, so a chain `a_i + b_i + c_i + ...` costs its length, and every operator reads its operand in constant time (FR-COMP-047 point 11). |
-| `over ids below` | 591 | Whether e goes over elements at it or below it, and the ids found so far with those of e's tree. |
-| `over ids with kid` | 596 | — |
-| `over ids noted` | 601 | — |
-| `product fault` | 606 | `@` between two tensors that are not read by subscripts is the matrix product: rank 2 each. |
-| `is subscripted` | 612 | Whether an expression is a read of elements by subscripts. |
-| `written rank` | 617 | The rank a tensor type writes, when it writes one. |
-| `rank said` | 621 | The rank of one side of a matrix product as its message writes it. |
-| `group fault` | 625 | The faults of a group written with its numbers: 1 to 64 of them, all written in the source. |
-| `is literal` | 631 | Whether an expression is a literal. |
-| `subscript names` | 638 | The walk keeps the locals in scope by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `//` for one another and the result. |
-| `binding subscripts` | 642 | The names a `=` binds that the lexer reads as subscripts, said where they are bound. |
-| `scoped kids` | 651 | The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `\|\|` for one another and the result. |
-| `scoped arm` | 663 | The condition and the result of an arm, each with the scope its patterns bind. |
-| `scope of` | 668 | The scope with the spellings of some locals added, each with its type. |
-| `scope named` | 674 | The locals bound to a value. A name with letters whose value reads elements makes the tensor of the word before its `_`: `b_ji = a_ij` makes `b` (FR-COMP-031 point 16), so that word names it too. One whose value reads none is a whole name: `round_keys = Tensor[...]` makes no tensor `round`. |
-| `made with letters` | 680 | — |
-| `stem named` | 686 | The tensor a name with letters makes, under the word before its `_`. |
-| `pats locals` | 693 | The locals the patterns of a list bind, in the order of the walk. |
-| `bound subscripts` | 697 | A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope. |
-| `bound subscript` | 700 | The fault when a name bound reads as the subscript of a tensor in scope. |
-| `names tensor` | 708 | Whether a word names a tensor in the scope. |
-| `local place` | 714 | Where a local is bound; the whole body for one of no place. |
+| `dimension faults` | 359 | A letter that stands twice on the tensor read or written: no requirement says what it means, so it is refused and nothing is guessed. |
+| `written again` | 363 | The letters of a list that stand before in it, each with where it is written again. |
+| `order fault` | 371 | A tensor of values is a value in another order of its axes only when it is one: a loop goes over numbers (FR-COMP-031), and the rows of a tensor of values are its own. |
+| `place fault` | 385 | — |
+| `letter word` | 403 | — |
+| `unsummed faults` | 408 | Each index of a read of the value that the result lacks and that no two operands of a `@` share, said at its letter. |
+| `unsummed fault` | 413 | — |
+| `result faults` | 420 | Each letter of the result is an index of the value, once; a letter given a value is said as such, and a value that reads no letters is named as it is. |
+| `indices read` | 429 | Each letter of an axis kept by a read that makes the value, with where it is written. |
+| `read places` | 433 | The letters a read keeps, each with the place of the read. |
+| `value makers` | 440 | The nodes that make the value of a node: the operands of an operation, a width, the body of a loop over letters; a read makes its value itself. |
+| `axis index` | 447 | — |
+| `named read` | 457 | The letters of the places of the reads that make the value written with a value or alone in scope. |
+| `named places` | 461 | The letters of the places of a read written with a value or alone in scope. |
+| `axis named` | 466 | — |
+| `product operands` | 473 | The letters of each operand of each `@` that makes the value, an operand at a time. |
+| `operands contracted` | 477 | The letters of each operand of an `@`, an operand at a time. |
+| `product kids` | 484 | The nodes that make the value of a node, but an `@`, whose operands are read by `operands contracted`. |
+| `operand letters` | 490 | An operand of `@`: the letters of its read, or the operands of the `@` it is. |
+| `shared letters` | 496 | The letters two of the lists have. |
+| `call faults` | 500 | The faults of a call to the matrix product or to a group written with its numbers. |
+| `lanes faults` | 512 | A row on lanes (ASSUMPTIONS A186) takes and gives groups whose sizes the build knows, 1 to 64 elements on one axis (FR-COMP-034 points 1 and 10): a group is held as its lanes, one for each element. A pick writes its positions in the source, each in the groups it picks from (point 11); an instruction writes its immediates in the source (point 2). |
+| `lanes operand fault` | 517 | — |
+| `group sized` | 528 | A group of one axis whose size the build knows, 1 to 64 elements. |
+| `group size` | 533 | — |
+| `positions fault` | 540 | The positions of a pick: numbers written in the source, each below the lanes of the groups it picks from, those of the second after those of the first. |
+| `lanes known` | 547 | The lanes of the groups a pick picks from, when the size of each is known (else `group sized` says it). |
+| `lanes added` | 550 | — |
+| `position fault` | 554 | — |
+| `whole fault` | 567 | An arithmetic or bit operation between two whole tensors, neither read by subscripts, does not build (FR-COMP-030 point 5); `==` and `!=` compare them whole. An operation between a whole tensor and a number does not build, comparisons too (TS-COMP-030). |
+| `number with whole` | 576 | One operand a whole tensor and the other a value of a named type that is no tensor. |
+| `named value` | 579 | Whether a type is a named type (a type still unknown or in error says nothing). |
+| `whole operand` | 592 | An operand that is a tensor as a whole: of a tensor type, with no node that goes over the elements of a tensor at any depth (`a_i * a_i` in `a_i * a_i + b_i` is element-wise before it is wrapped as one). |
+| `over ids of` | 598 | The nodes of a tree under which, or at which, a node goes over the elements of a tensor (`goes over`), by their ids: one walk from the leaves up, so a chain `a_i + b_i + c_i + ...` costs its length, and every operator reads its operand in constant time (FR-COMP-047 point 11). |
+| `over ids below` | 602 | Whether e goes over elements at it or below it, and the ids found so far with those of e's tree. |
+| `over ids with kid` | 607 | — |
+| `over ids noted` | 612 | — |
+| `product fault` | 617 | `@` between two tensors that are not read by subscripts is the matrix product: rank 2 each. |
+| `is subscripted` | 623 | Whether an expression is a read of elements by subscripts. |
+| `written rank` | 628 | The rank a tensor type writes, when it writes one. |
+| `rank said` | 632 | The rank of one side of a matrix product as its message writes it. |
+| `group fault` | 636 | The faults of a group written with its numbers: 1 to 64 of them, all written in the source. |
+| `is literal` | 642 | Whether an expression is a literal. |
+| `subscript names` | 649 | The walk keeps the locals in scope by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `//` for one another and the result. |
+| `binding subscripts` | 653 | The names a `=` binds that the lexer reads as subscripts, said where they are bound. |
+| `scoped kids` | 662 | The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its locals for what follows it, a lambda and an arm for their bodies, the lines of a `\|\|` for one another and the result. |
+| `scoped arm` | 674 | The condition and the result of an arm, each with the scope its patterns bind. |
+| `scope of` | 679 | The scope with the spellings of some locals added, each with its type. |
+| `scope named` | 685 | The locals bound to a value. A name with letters whose value reads elements makes the tensor of the word before its `_`: `b_ji = a_ij` makes `b` (FR-COMP-031 point 16), so that word names it too. One whose value reads none is a whole name: `round_keys = Tensor[...]` makes no tensor `round`. |
+| `made with letters` | 691 | — |
+| `stem named` | 697 | The tensor a name with letters makes, under the word before its `_`. |
+| `pats locals` | 704 | The locals the patterns of a list bind, in the order of the walk. |
+| `bound subscripts` | 708 | A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope. |
+| `bound subscript` | 711 | The fault when a name bound reads as the subscript of a tensor in scope. |
+| `names tensor` | 719 | Whether a word names a tensor in the scope. |
+| `local place` | 725 | Where a local is bound; the whole body for one of no place. |
 
 ## `lib/front/check/texts.ridgun` (144 lines)
 

@@ -146,43 +146,44 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `tensor type` | 1067 | A shape form in a signature, a line of two leaves (ASSUMPTIONS A103): its head (`tensor head`, the tensor and its element; FR-COMP-022: `U8`, `Byte`, `U16` and `U32` are their own widths as an element), and its sizes (`type sizes`). |  |
 | `type sizes` | 1075 | The sizes of a shape form in a signature (FR-COMP-010 point 1): each size by `type size`; a rank `k` is k free sizes (`free dims`); a rank that is no number above 0 is said. | 1.1.68.101, ASSUMPTIONS A104 |
 | `rank wanted` | 1082 | The diagnostic of a rank that is no number above 0, at it; 3d and stage 4 say it. |   |
-| `tensor head` | 1087 | The head of a shape form: its name must name a shaped row of the registry (`shaped row`; `Box[..]` and a plain type of the program are said here), and the type of its element is read; the tensor and its element. Stage 4 reads the head of a shape form written in a body with it, the one reader of written types. | 1.1.68.101, ASSUMPTIONS A103 |
-| `element allowed` | 1097 | The head of a tensor whose elements it may hold: the tensor of a graphics processor holds numbers only, known where its type is written; any other holds any type. | 1.1.68.165 |
-| `may be number` | 1103 | Whether a type is a number, or may yet be one: a variable of the signature, a type said in error. | 1.1.68.165 |
-| `shaped row` | 1112 | Whether a type row is written with a shape: the form its row holds (`registry form` of 3b). `tensor head` asks it, and stage 4 of the type of a constructor (ASSUMPTIONS A106); no spelling is compared. | 1.1.68.102 |
-| `tensor of` | 1118 | The tensor type of a head and its sizes; none for a head that was said. |   |
-| `element type` | 1122 | The element of a tensor: a packed word is its own row; any other type is read as one type. |  |
-| `packed meant` | 1128 | A packed element is the row of its width, not `Int` (FR-COMP-022). | 1.1.68.175 |
-| `dims of` | 1132 | The sizes of a tensor in a signature, each by `type size`, in order. | 1.1.68.101, ASSUMPTIONS A104 |
-| `type size` | 1139 | A size of a type: a number by `number dim`, a word by `word dim`; any other atom is said at it, "a size of a type is a number, `_` or a name". | 1.1.68.101, ASSUMPTIONS A104 |
-| `number dim` | 1146 | A size of a type by its number: `0` a free size, any other that size. |   |
-| `word dim` | 1152 | A size of a type by its word: `_` a free size, any other the variable of that name. |   |
-| `free dim` | 1160 | A free size: a variable of its own, which no other size names. | 1.1.68.101, ASSUMPTIONS A104 |
-| `free dims` | 1164 | A rank: as many free sizes, in order (`Tensor[Byte^4]`, FR-COMP-010 point 1). | 1.1.68.101, ASSUMPTIONS A104 |
-| `registry type` | 1177 | A type of the registry: each word of a type the type of that row of the built-ins (the words of the registry are meanings already: `U8` in a tensor is the packed byte), a word of one capital letter a variable; an unknown (`TyUnknown`) any type, a new variable; a name of a type with parameters written alone takes new variables. |  |
-| `prim registry type` | 1212 | A primitive type of the registry (`WInt`, `WReal`, `WChar`, `WString`, `WBool`): the row of its word; an internal error when no primitive word means it. |  |
-| `registry dims` | 1218 | The sizes the registry writes, in order, by `registry dim`. |   |
-| `registry dim` | 1224 | A size the registry writes: its digits a number, any other a word, read as those of a type (`number dim`, `word dim`). |   |
-| `fresh var` | 1229 | A new variable. |  |
-| `registry word` | 1233 | A word of a type of the registry, with its arguments. |  |
-| `registry var` | 1242 | The variable a letter of the registry has. |  |
-| `registry applied` | 1247 | A type of the registry by its row with its arguments; with none written and parameters, a new variable for each. |  |
-| `fresh applied` | 1253 | A type with a new variable for each of its n parameters. |  |
-| `var number` | 1261 | A variable by its spelling: the number it has, or a new one. |  |
-| `KindRests` | 1269 | What says whether a type holds a kind of part: whether it holds one as it is written, and the types it names, by number, any of which may hold one. | 1.1.68.175 |
-| `kind here` | 1271 | A part that is of the kind, or is not, and rests on nothing. | 1.1.68.175 |
-| `kinds held` | 1279 | A declared type holds a kind of part when a row of it is marked (`seed`: a `mut` field) or when a part one of its rows puts in it holds that kind: what each row rests on is read once, and the kind goes from each type that holds it to those that name it. A parameter of a declared type holds nothing there; the arguments a use gives it are read at the use. |  |
-| `row rests` | 1287 | What the row k of type t puts in it, and what that rests on. | 1.1.68.175 |
-| `naming noted` | 1292 | The types a row names, each with the type that names it. | 1.1.68.175 |
-| `rests joined` | 1295 | What two parts rest on, together. | 1.1.68.175 |
-| `declared leaf` | 1299 | A leaf inside a declared type: a parameter of the type is none. |  |
-| `loose types` | 1306 | The types a value of which may be a word: those given, and each union with a member that is one of them, as a value of a member is a value of the union as it is (ADR-0039). | 1.1.68.165 |
-| `union noted` | 1312 | The union member k is of, put with each type the member names. | 1.1.68.165 |
-| `member named` | 1318 | The type a member holds, with the union it is a member of; one with no name of its own holds no word a program names. | 1.1.68.165 |
-| `owner parts` | 1325 | The types a row puts in its owner: the type of a field (what reading it gives), the parts of a constructor. |  |
-| `holds part` | 1331 | Whether a type holds a part of the kind, `known` the types that do. |  |
-| `kind rests` | 1338 | What a type rests on for a kind of part: the type it names, a list, a tuple and the arguments of a type what those inside do, and any other (a function, a tensor, a parameter) what the kind says of it. | 1.1.68.175 |
-| `mutable types` | 1351 | The declared types a `mut` field or a part of a mutable type makes mutable (FR-COMP-037). A function holds what it captured, which its type does not say; a tensor keeps its own rule (point 6). |  |
+| `tensor head` | 1088 | The head of a shape form: its name must name a shaped row of the registry (`shaped row`; `Box[..]` and a plain type of the program are said here), and the type of its element is read; the tensor and its element. Stage 4 reads the head of a shape form written in a body with it, the one reader of written types. | 1.1.68.101, ASSUMPTIONS A103 |
+| `no shape here` | 1099 | What is said of an element and sizes written after a name that is no tensor type. | 1.1.68.165 |
+| `element allowed` | 1104 | The head of a tensor whose elements it may hold: the tensor of a graphics processor holds numbers only, known where its type is written; any other holds any type. | 1.1.68.165 |
+| `may be number` | 1110 | Whether a type is a number, or may yet be one: a variable of the signature, a type said in error. | 1.1.68.165 |
+| `shaped row` | 1119 | Whether a type row is written with a shape: the form its row holds (`registry form` of 3b). `tensor head` asks it, and stage 4 of the type of a constructor (ASSUMPTIONS A106); no spelling is compared. | 1.1.68.102 |
+| `tensor of` | 1125 | The tensor type of a head and its sizes; none for a head that was said. |   |
+| `element type` | 1129 | The element of a tensor: a packed word is its own row; any other type is read as one type. |  |
+| `packed meant` | 1135 | A packed element is the row of its width, not `Int` (FR-COMP-022). | 1.1.68.175 |
+| `dims of` | 1139 | The sizes of a tensor in a signature, each by `type size`, in order. | 1.1.68.101, ASSUMPTIONS A104 |
+| `type size` | 1146 | A size of a type: a number by `number dim`, a word by `word dim`; any other atom is said at it, "a size of a type is a number, `_` or a name". | 1.1.68.101, ASSUMPTIONS A104 |
+| `number dim` | 1153 | A size of a type by its number: `0` a free size, any other that size. |   |
+| `word dim` | 1159 | A size of a type by its word: `_` a free size, any other the variable of that name. |   |
+| `free dim` | 1167 | A free size: a variable of its own, which no other size names. | 1.1.68.101, ASSUMPTIONS A104 |
+| `free dims` | 1171 | A rank: as many free sizes, in order (`Tensor[Byte^4]`, FR-COMP-010 point 1). | 1.1.68.101, ASSUMPTIONS A104 |
+| `registry type` | 1184 | A type of the registry: each word of a type the type of that row of the built-ins (the words of the registry are meanings already: `U8` in a tensor is the packed byte), a word of one capital letter a variable; an unknown (`TyUnknown`) any type, a new variable; a name of a type with parameters written alone takes new variables. |  |
+| `prim registry type` | 1219 | A primitive type of the registry (`WInt`, `WReal`, `WChar`, `WString`, `WBool`): the row of its word; an internal error when no primitive word means it. |  |
+| `registry dims` | 1225 | The sizes the registry writes, in order, by `registry dim`. |   |
+| `registry dim` | 1231 | A size the registry writes: its digits a number, any other a word, read as those of a type (`number dim`, `word dim`). |   |
+| `fresh var` | 1236 | A new variable. |  |
+| `registry word` | 1240 | A word of a type of the registry, with its arguments. |  |
+| `registry var` | 1249 | The variable a letter of the registry has. |  |
+| `registry applied` | 1254 | A type of the registry by its row with its arguments; with none written and parameters, a new variable for each. |  |
+| `fresh applied` | 1260 | A type with a new variable for each of its n parameters. |  |
+| `var number` | 1268 | A variable by its spelling: the number it has, or a new one. |  |
+| `KindRests` | 1276 | What says whether a type holds a kind of part: whether it holds one as it is written, and the types it names, by number, any of which may hold one. | 1.1.68.175 |
+| `kind here` | 1278 | A part that is of the kind, or is not, and rests on nothing. | 1.1.68.175 |
+| `kinds held` | 1286 | A declared type holds a kind of part when a row of it is marked (`seed`: a `mut` field) or when a part one of its rows puts in it holds that kind: what each row rests on is read once, and the kind goes from each type that holds it to those that name it. A parameter of a declared type holds nothing there; the arguments a use gives it are read at the use. |  |
+| `row rests` | 1294 | What the row k of type t puts in it, and what that rests on. | 1.1.68.175 |
+| `naming noted` | 1299 | The types a row names, each with the type that names it. | 1.1.68.175 |
+| `rests joined` | 1302 | What two parts rest on, together. | 1.1.68.175 |
+| `declared leaf` | 1306 | A leaf inside a declared type: a parameter of the type is none. |  |
+| `loose types` | 1313 | The types a value of which may be a word: those given, and each union with a member that is one of them, as a value of a member is a value of the union as it is (ADR-0039). | 1.1.68.165 |
+| `union noted` | 1319 | The union member k is of, put with each type the member names. | 1.1.68.165 |
+| `member named` | 1325 | The type a member holds, with the union it is a member of; one with no name of its own holds no word a program names. | 1.1.68.165 |
+| `owner parts` | 1332 | The types a row puts in its owner: the type of a field (what reading it gives), the parts of a constructor. |  |
+| `holds part` | 1338 | Whether a type holds a part of the kind, `known` the types that do. |  |
+| `kind rests` | 1345 | What a type rests on for a kind of part: the type it names, a list, a tuple and the arguments of a type what those inside do, and any other (a function, a tensor, a parameter) what the kind says of it. | 1.1.68.175 |
+| `mutable types` | 1358 | The declared types a `mut` field or a part of a mutable type makes mutable (FR-COMP-037). A function holds what it captured, which its type does not say; a tensor keeps its own rule (point 6). |  |
 
 **Why a kind of part goes from the types that hold it to those that name it (`kinds held`; FR-COMP-047 point 11; FINDINGS E715).** Whether a declared type holds a
 `mut` field, a function or a part with no text was asked of every type again until no type joined, so a chain of n types written from the

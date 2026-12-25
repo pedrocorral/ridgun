@@ -106,11 +106,9 @@ fn :: kinds in sig [(Int, MKind)] MSig => MSig
 -- the caller that stands for it, a real when the type is, else a value.
 fn :: kind given [(Int, MKind)] PlaceKind => PlaceKind
       kind given ks k =  k ->
-        | IsKindOf v => (ks filter (vk => (first of pair vk) == v)) ->
-          | ((_, KindIs el):_) => element place el
-          | ((_, KindLeftOut):_) => IsValue
-          | ((_, KindBlock):_) => IsValue
-          | [] => IsValue
+        | IsKindOf v => (kind said ks v) ->
+          | KindIs el => element place el
+          | KindLies w => place kind (wyr_type (way row w))
         | IsReal => IsReal
         | IsValue => IsValue
         | IsAsked => IsAsked

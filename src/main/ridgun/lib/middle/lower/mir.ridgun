@@ -115,11 +115,46 @@ type Numbered = ShapeOf | LanesOf | CountOf | Handed | BackLanes | BackJoined | 
 -- loops lend others. It is the last layer a name gets.
 type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int Int Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | UnmetOf MName | StretchOf MName | LentOf MName [Int] Int
 
--- What a variable of a signature stands for in a copy (16 R17): a type whose values are of a kind, or one whose
--- every value is a block (`KindBlock`: a text, a list, a record, a function value, a tensor), or a
--- type the caller itself does not know (`KindLeftOut`: one taken out of a declared type written
--- without its argument).
-type MKind = KindIs MElem | KindBlock | KindLeftOut
+-- What a variable of a signature stands for in a copy (16 R17): a type whose values are of a kind an element of a
+-- tensor has, a real among them, or one that is no such kind, by the way its values lie (`KindLies`).
+type MKind = KindIs MElem | KindLies ValueWay
+
+-- The ways a value that is no element of a tensor of numbers lies: always a block (a text, a list, a record, a function
+-- value, a tensor); always a word that is never counted (a truth value, a character, unit); a word or a
+-- block, told by its tag (a union with a member held as a word); or as a type the caller itself does not know
+-- lies (one taken out of a declared type written without its argument), which may be a real.
+type ValueWay = BlockWay | WordWay | TaggedWay | UnsaidWay
+
+-- How a function reads what a variable of its signature stands for: as the kind of the elements of a tensor; as a
+-- value held; or in a call through a function value, which asks the function value how it takes a real where
+-- the caller does not know (03 §7).
+type ReadAs = AsElement | AsHeldValue | InAskedCall
+
+-- What a copy knows of a variable whose values lie in one way: their type in M; how a place takes one that may be a real; the
+-- read that a copy for this way serves, or none when the code of the function as written is that copy; and its
+-- number and its word in the name of a copy.
+type WayRow = wyr_type: MType, wyr_place: PlaceKind, wyr_read: Maybe ReadAs, wyr_key: Int, wyr_word: String
+
+-- The row of a way: the one place that says what a copy does with it.
+fn :: way row ValueWay => WayRow
+      way row w =  w ->
+        | BlockWay => WayRow Counted IsValue (Some AsHeldValue) 1 "block"
+        | WordWay => WayRow PlainWord IsValue (Some AsHeldValue) 2 "word"
+        | TaggedWay => WayRow AnyValue IsValue Nothing 3 "tagged"
+        | UnsaidWay => WayRow AnyValue IsAsked (Some InAskedCall) 4 "unsaid"
+
+-- The way the values of a type of M lie.
+fn :: lies as MType => ValueWay
+      lies as t =
+        | is block t => BlockWay
+        | holds count t => TaggedWay
+        | otherwise => WordWay
+
+-- What the kinds ks of a copy say of variable v: one they do not name is told by its tag, as the function is written.
+fn :: kind said [(Int, MKind)] Int => MKind
+      kind said ks v =  (ks filter (vk => (first of pair vk) == v)) ->
+        | ((_, k):_) => k
+        | [] => KindLies TaggedWay
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -140,8 +175,9 @@ type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | I
 -- real, the 64 bits of its number and nothing else, never counted and never asked what they are
 -- (`RealWord`, 03 §7); or a value of variable k of the signature (`Standing k`), a real in the copy made
 -- for reals and a value of any type in every other: stage 8 writes which in its first pass; or that value of
--- any type (`AnyValue`), a word or the address of a block, which its tag tells apart when the program runs.
-type MType = WordInt | WordBool | WordChar | WordUnit | Counted | AnyValue | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
+-- any type (`AnyValue`), a word or the address of a block, which its tag tells apart when the program runs; or a word that is never
+-- counted, of a type not known (`PlainWord`), in the copy made for such types.
+type MType = WordInt | WordBool | WordChar | WordUnit | PlainWord | Counted | AnyValue | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
 
 -- `Fraction` is a real, its 64 bits; `RealBlock` the same number where a value is asked: a block of the
 -- constant data. `Glyph` is a character, by its number in Unicode. `Truth` is a truth value: the program's
@@ -170,6 +206,7 @@ fn :: place kind MType => PlaceKind
         | WordBool => IsValue
         | WordChar => IsValue
         | WordUnit => IsValue
+        | PlainWord => IsValue
         | BlockWord => IsValue
         | Lanes _ _ => IsValue
 
@@ -222,6 +259,7 @@ fn :: holds count MType => Bool
         | WordBool => False
         | WordChar => False
         | WordUnit => False
+        | PlainWord => False
         | BlockWord => False
         | Lanes _ _ => False
 
@@ -232,6 +270,13 @@ fn :: loop values place MPlace => Bool
         | MadeOf LoopsOf _ => True
         | Inlined _ enclosed => loop values place enclosed
         | otherwise => False
+
+-- Whether a value held as u may be read where one held as t is asked: when both have holders, or neither has; or when u is a
+-- word that is never counted, which a place that may hold either takes as it is. The other way round a holder would be lost.
+fn :: may stand for MType MType => Bool
+      may stand for u t =
+        | holds count u == holds count t => True
+        | otherwise => list contains [WordBool, WordChar, WordUnit, PlainWord] u
 
 -- Whether every value of the type is a block, so a holder of one is counted with no question of what it is.
 fn :: is block MType => Bool
@@ -246,6 +291,7 @@ fn :: is block MType => Bool
         | WordBool => False
         | WordChar => False
         | WordUnit => False
+        | PlainWord => False
         | BlockWord => False
         | Lanes _ _ => False
 
@@ -262,6 +308,7 @@ fn :: on heap MType => Bool
         | WordBool => False
         | WordChar => False
         | WordUnit => False
+        | PlainWord => False
         | BlockWord => False
         | Lanes _ _ => False
 
@@ -325,6 +372,37 @@ fn :: axis hashed AxisAsked => Int
 -- whole rows of them, FR-COMP-034 point 13; it is no new block, and its data may have other holders).
 type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes | MadeAlong [Int] | MadeShaped [Maybe Int]
 
+-- Whether the value of a right side is made there, so that its place is the one that names it: what is built, a block written again for a new value
+-- (`Reuse`), a tensor made, and what a loop gives, a tensor it made or renewed, which the one renewed names no more, or a fold. A tensor given the
+-- axes a type writes is no new block (`MadeShaped`). Of a call, a part and the others nothing is said here: they may give what has another name. The
+-- holders of a value (16 R6) and the places that cannot name one block (`known apart`) both rest on it, so it is said once.
+fn :: makes new MRhs => Bool
+      makes new r =  r ->
+        | Make _ _ => True
+        | MakeTuple _ => True
+        | MakeList _ => True
+        | Closure _ _ => True
+        | Reuse _ _ _ _ => True
+        | TensorMade _ (MadeShaped _) _ => False
+        | TensorMade _ _ _ => True
+        | Loop _ => True
+        | Prim (RealHeld _) _ => True
+        | Prim _ _ => False
+        | Call _ _ => False
+        | Use _ => False
+        | PartOf _ _ _ _ => False
+        | SetPart _ _ _ _ => False
+        | TensorRead _ _ _ => False
+        | TensorWrite _ _ _ _ => False
+        | Shape _ _ => False
+        | OnLanes _ _ => False
+        | RegionMade _ _ _ _ _ => False
+        | Unlowered _ => False
+        | AtWidth _ _ => False
+        | Inc _ => False
+        | Dec _ => False
+        | Unpack _ _ _ _ _ => False
+
 -- An operation on lanes (FR-COMP-034 point 11, ASSUMPTIONS A186); the `Let` that holds it says the
 -- lanes it gives. Its operands, in order:
 -- - `LanesRead`: a tensor, where rows of it lie, the number of one, their count: the elements of that
@@ -350,8 +428,8 @@ type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | Lan
 -- An operation written in place: row k of the registry the back end writes inline, with how the
 -- call takes each operand (16 R3); or whether the processor has every feature of a mask, read from
 -- the words the start found, which never change (`FeaturesHeld`: one load, a mask and a compare,
--- the choice of a version, 16 R18 and R9); or whether two tensors are apart, not one block (`Apart`:
--- the two values compared once, before a loop joined from loops that read and write them, 06
+-- the choice of a version, 16 R18 and R9); or whether the elements of two tensors lie in two blocks (`Apart`:
+-- where they lie compared once, before a loop joined from loops that read and write them, 06
 -- Joining; known at build time of a block the body made, 16 R13); or items put on the list that is
 -- its first operand, before its first item or after its last, in the order written (`ListGrown`, 16
 -- R6: a list of those items is not made), with how the operation takes the list.
@@ -540,15 +618,16 @@ type MBody = Let MPlace MType MRhs MBody | Join Label [(MPlace, MType)] MBody MB
 
 -- A function of M: its name, its parameters, its result, its body, and whether it is an operation
 -- (`mfn_operation`: the portable definition or a variant of an `arch` function, FR-COMP-034 point 11,
--- whose code is group code; a lambda inside one is not), and what its entry asked of its parameters
--- that move (`mfn_known`, 16 R19: empty but in the bounded copy of a round).
+-- whose code is group code; a lambda inside one is not), and what its entry asked of its
+-- parameters (`mfn_known`, 16 R19: empty but in the bounded copy of a round).
 type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mfn_body: MBody, mfn_operation: Bool, mfn_known: [Known]
 
 -- What the entry of a bounded round asked of a parameter that moves by a number written, true in every
 -- round of it (16 R19; 03 §7): the parameter is a word, and so is every number beside it (`word
 -- margin`); the parameter moved by a number, 0 or another, is a place inside a size (`SizeAsked`); its sum or its
--- difference with the word that stays is a word.
-type Known = StaysWord MPlace | PlaceInside MPlace Int SizeAsked | SumStaysWord MPlace MPlace
+-- difference with the word that stays is a word. Or of two tensors that stay: their elements lie in two blocks, so what is
+-- written in one is read in the other by no row.
+type Known = StaysWord MPlace | PlaceInside MPlace Int SizeAsked | SumStaysWord MPlace MPlace | TwoBlocks MPlace MPlace
 
 -- A size a place is asked inside, the same in every round: that of an axis of a list or a tensor that stays, or a count that
 -- stays, a number written or a parameter.
@@ -618,6 +697,7 @@ fn :: key of known Known => Int
         | PlaceInside q c (SizeOf t j) => hashed [37, mplace key q, c, mplace key t, axis hashed j]
         | PlaceInside q c (SizeIs a) => hashed [39, mplace key q, c, atom key a]
         | SumStaysWord a b => hashed [38, mplace key a, mplace key b]
+        | TwoBlocks a b => hashed [40, mplace key a, mplace key b]
 
 -- What a round knows, to be found.
 fn :: knowns found [Known] => MetItems Known
@@ -1399,6 +1479,7 @@ fn :: known place Known => MPlace
         | StaysWord q => q
         | PlaceInside q _ _ => q
         | SumStaysWord q _ => q
+        | TwoBlocks q _ => q
 
 -- Every place a fact names: the parameter it is of, and the tensor, the count or the word it is read beside.
 fn :: known places Known => [MPlace]
@@ -1408,6 +1489,7 @@ fn :: known places Known => [MPlace]
         | PlaceInside q _ (SizeIs (Var n)) => [q, n]
         | PlaceInside q _ (SizeIs _) => [q]
         | SumStaysWord q r => [q, r]
+        | TwoBlocks q r => [q, r]
 
 -- The facts that stay true of a copy whose parameters are ps: those whose places are all parameters
 -- of it; a fact of a parameter the copy took apart or replaced says nothing of the copy (16 R19).
@@ -1416,14 +1498,14 @@ fn :: known kept [Known] [(MPlace, MType)] => [Known]
         named = places added (places none) (ps map (pt => first of pair pt))
         ks filter (k => list every (known places k) (q => places has named q))
 
--- A function that knows what its entry asked (16 R19) calls itself only with each parameter it knows
+-- A function that knows what its entry asked (16 R19) calls itself only with each parameter a fact names
 -- itself, or moved by a number from itself: what the entry asked at the first and the last value of
 -- the parameter then holds in every round (a turn moves it by its rows). Who calls it is a fact of
 -- the program, read from its calls (`known callers`).
 fn :: known faults SymNames MFn => [String]
       known faults name f =
         lets = lets by place (mfn_body f)
-        asked = (mfn_known f) map (k => known place k)
+        asked = flat ((mfn_known f) map (k => known places k))
         flat ((self calls f) map (xs => flat ((with places (mfn_params f)) map (ip => moved fault name asked lets xs ip))))
 
 fn :: moved fault SymNames [MPlace] (KeyMap Int [(MPlace, MRhs)]) [MAtom] (Int, (MPlace, MType)) => [String]
@@ -1451,6 +1533,7 @@ fn :: known fact text SymNames Known => String
         | PlaceInside q c (SizeOf t j) => "{mplace text name q}{moved text c} inside {mplace text name t} {said axis text j}"
         | PlaceInside q c (SizeIs a) => "{mplace text name q}{moved text c} inside {atom text name a}"
         | SumStaysWord q s => "word {mplace text name q} and {mplace text name s}"
+        | TwoBlocks q r => "apart {mplace text name q} {mplace text name r}"
 
 -- By how much a place is moved, as the printer writes it after the place: nothing for 0.
 fn :: moved text Int => String
@@ -1661,6 +1744,7 @@ fn :: mtype text MType => String
       mtype text WordBool =  "bool"
       mtype text WordChar =  "char"
       mtype text WordUnit =  "unit"
+      mtype text PlainWord =  "word"
       mtype text Counted =  "counted"
       mtype text AnyValue =  "any"
       mtype text BlockWord =  "block"
@@ -1902,6 +1986,7 @@ fn :: lanes bytes MType => Int
         | WordBool => 0
         | WordChar => 0
         | WordUnit => 0
+        | PlainWord => 0
         | Counted => 0
         | AnyValue => 0
         | BlockWord => 0
@@ -1928,15 +2013,13 @@ fn :: kind code MElem => Int
 -- The part of a key that what a copy is made for at a variable makes, in the same way.
 fn :: fixed code MKind => Int
       fixed code (KindIs el) =  hashed [1, kind code el]
-      fixed code KindLeftOut =  hashed [2]
-      fixed code KindBlock =  hashed [3]
+      fixed code (KindLies w) =  hashed [2, wyr_key (way row w)]
 
 -- What a copy is made for at a variable, as a word of letters and digits, one for each: a part of the symbol of the copy and
 -- of its printed name.
 fn :: made for MKind => String
       made for (KindIs el) =  elem text el
-      made for KindLeftOut =  "unsaid"
-      made for KindBlock =  "block"
+      made for (KindLies w) =  wyr_word (way row w)
 
 -- One for a kind with a sign, else none: the bit a number of a kind holds for its sign.
 fn :: sign bit Bool => Int
@@ -2149,6 +2232,7 @@ fn :: axis known of Known => [(MPlace, AxisAsked)]
         | PlaceInside _ _ (SizeIs _) => []
         | StaysWord _ => []
         | SumStaysWord _ _ => []
+        | TwoBlocks _ _ => []
 
 -- What a form of a body says of the places it makes, reads, writes and asks.
 fn :: axes said of MBody => [(MPlace, AxisAsked)]

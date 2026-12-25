@@ -351,9 +351,20 @@ fn :: index faults Rows String TExpr => [Diag]
 fn :: index here Rows String TExpr => [Diag]
       index here r holder e =  (tx_is e) ->
         | TEIndexed rs x => (unsummed faults r holder rs x) :: (result faults holder (tx_at e) rs (indices read x) (named read x))
-        | TERead _ axes u => axes fold (acc a => acc :: (place fault holder u a)) []
-        | TEWrite _ axes _ => axes fold (acc a => acc :: (place fault holder Outside a)) []
+        | TERead _ axes u => (axes fold (acc a => acc :: (place fault holder u a)) []) :: (dimension faults holder (tx_at e) axes)
+        | TEWrite _ axes _ => (axes fold (acc a => acc :: (place fault holder Outside a)) []) :: (dimension faults holder (tx_at e) axes)
         | otherwise => []
+
+-- A letter that stands twice on the tensor read or written: no requirement says what it means, so it is refused and nothing is guessed.
+fn :: dimension faults String Span [TAxis] => [Diag]
+      dimension faults holder at axes =  (written again (flat (axes map (a => axis index at a))) []) map (ka => error at ErrSyntax (second of pair ka) holder "the letter `{char from code (first of pair ka)}` stands twice on one tensor")
+
+-- The letters of a list that stand before in it, each with where it is written again.
+fn :: written again [(Int, Span)] [Int] => [(Int, Span)]
+      written again [] _ =  []
+      written again ((k, at):rest) seen =
+        | list contains seen k => [(k, at)] :: (written again rest seen)
+        | otherwise => written again rest ([k] :: seen)
 
 -- A tensor of values is a value in another order of its axes only when it is one: a loop goes over
 -- numbers (FR-COMP-031), and the rows of a tensor of values are its own.
@@ -410,7 +421,7 @@ fn :: result faults String Span [Int] [(Int, Span)] [Int] => [Diag]
       result faults _ _ _ [] _ =  []
       result faults holder at rs read named =
         known = (read map (ks => first of pair ks)) :: named
-        twice = (rs filter (k => (list len (rs filter (j => j == k))) > 1)) map (k => error at ErrSyntax at holder "the letter `{char from code k}` is written twice in the result: each letter of the result is one of its dimensions (FR-COMP-010 point 2)")
+        twice = (written again (rs map (k => (k, at))) []) map (ka => error at ErrSyntax at holder "the letter `{char from code (first of pair ka)}` is written twice in the result: each letter of the result is one of its dimensions (FR-COMP-010 point 2)")
         lacking = (rs filter (k => not (list contains known k))) map (k => error at ErrSyntax at holder "the letter `{char from code k}` of the result is no index of the value: every dimension of the result is an index the value reads (FR-COMP-010 point 2)")
         (list take twice 1) :: lacking
 

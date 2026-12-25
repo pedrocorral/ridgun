@@ -346,8 +346,10 @@ fn :: e27 => Int
         rd = program source "fn :: g Tensor_GPU[Real * 4] => Int\n      g t =  1\n"
         a = same text (sig line rd "g _") "g _: Tensor_GPU[Real * 4] => Int" "Tensor_GPU takes a shape by its row"
         own = program source "type Grid = Grid [Int]\nfn :: h Grid[Int * 4] => Int\n      h t =  1\n"
-        b = same text (str join (said texts own) " / ") "'Grid' takes no shape: a tensor is written with `[`, `Tensor[U8 * 4]`" "a type of the program takes no shape"
-        a + b + (says none rd "Tensor_GPU with a shape")
+        b = same text (str join (said texts own) " / ") "'Grid' takes no shape: only a tensor type of the language is written with an element and sizes in brackets" "a type of the program takes no shape"
+        mine = program source "type Tensor A = Tensor A\nfn :: h Tensor[Int * 4] => Int\n      h t =  1\n"
+        c = same text (str join (said texts mine) " / ") "'Tensor' takes no shape: only a tensor type of the language is written with an element and sizes in brackets" "the name is read in the scope: a type of the program called as a tensor is that type"
+        a + b + c + (says none rd "Tensor_GPU with a shape")
 
 -- `expand type` adds fields to a record (FR-COMP-005 point 2): its constructor takes the fields of
 -- its declaration, then those of each expansion in the order written; a sum keeps its constructors.
