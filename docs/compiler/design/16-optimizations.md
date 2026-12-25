@@ -820,6 +820,68 @@ Why this rule and not another. Proposed by the executor (ASSUMPTIONS A203) and a
 (a list held in a field would be copied at each change); asking at run time whether the value
 has one holder (it is what the owned code does, at each level).
 
+**R21. The items of a list at its last use are taken by the round that reads them, each in its
+turn.** R4 takes the parts of a value at one moment, by their numbers. The items of a list are as
+many as the run says, and a round reads one in each turn; so a list at its last use kept all its
+items counted, and a `map` of it made a second list while the first lived to the end (FR-COMP-047
+point 3 and AC-14; FINDINGS E920). The rule rests on one fact, and the verifier of M checks every
+statement against it:
+- **The fact.** A body *owns the items* of a list from place `lo` to place `hi`: each is there,
+  held once, and nobody else takes it. It is a `Known` of a parameter, or it is born in the body.
+  It says also how the range ends: *emptied* (the items are gone and the block with them) or
+  *filled* (each place taken was given a new value, and the block is the result).
+- **Born.** `Unpack` of a list with the part shape "every item" gives one place, the items, of a
+  type of its own in M (never counted: a `Dec` of it would walk items already taken), and the
+  list loses its holder there. Only with one holder: that the list and its vector have one is
+  asked once at the entry of the round, as the guard of two tensors that may be one block is,
+  and a list with another holder runs the round as it was, to the instruction. A filled range
+  asks one thing more, that the list is the whole of its vector; the two are two facts.
+- **Taken.** A read that takes item `a` gives a value with its own holder and no count. It is
+  right only where the body owns a range that starts at `a` and the test on that way says
+  `a < hi`; the body then owns from `a + 1`. A put writes place `a` once, after its take and
+  before the range is given on.
+- **Given on.** A call that is given a range is given exactly one the body owns, or one of the two
+  parts of it cut at a number that a row of the registry says lies between its ends
+  (`half way lo hi`). An offer is a site as a call is (R16).
+- **Ended.** A body returns only when each range it still owns is empty on that way. The body
+  that did the `Unpack` ends the items when the range has come back: emptied, the block is let
+  go with no walk of the range; filled, it is the list.
+So a way out of the round, a second read of an item, a step other than one and a cut that is not
+between are each refused by the verifier, and the pass that writes the forms is believed in
+nothing. The verifier goes once over the statements with the ranges owned at each point, and the
+arms of a choice agree where they meet.
+- **Which rounds.** Those `range shape` reads: from any number, up by one, to the length of that
+  list, the item read once at the counter, the list used nowhere else and let go after the round.
+  It reads the shape and no name: `map`, `filter`, `fold` and a round of the user are one case,
+  and differ in what the round does with a place. A round that goes down, one with a step other
+  than one, one with a way out, and for a filled range a list that is part of a longer one, are
+  right and not taken: said here so that it is no silent limit.
+- **`map`.** The block made for a result of as many places as the list, at the last use of the
+  list, is the list's own (R13, with the size a number of the run): the version has one name
+  for it, takes item i and puts the result at place i. `filter` and `fold` empty the range; a
+  filtered list is written where it is written today, since a block in use gives back no half.
+- **The pieces.** `||map` and `||filter` ask the holders once, before the pieces. That every
+  place is given to a piece once is proved by the ranges and not said by a row: the range of
+  `pieces lo hi` is cut at `half way lo hi`, one part to the offer and one kept.
+- **The copy.** The version that takes is a copy of the function made by the one maker of
+  functions from their names, as those of R17 and R20 are; that a parameter owns a range is one
+  more thing a site fixes.
+- **What it rests on.** Between the take of item i and the put at place i that place names a
+  value the function now owns. Nothing walks the block then, because nothing lets go what a round
+  holds except the round's own statements: a thread ends when its entry returns
+  (`__rg_clone_thread`), a `stop` of an agent touches no thread and the step that runs goes to
+  its end (`pra stopped`), `with timeout` is a deadline that calls read, and all else that ends
+  a thread ends the program or lets nothing go (`rg_fatal`; a system call a program makes
+  itself). Whatever is added that lets go the holdings of a thread from outside comes through
+  this sentence first.
+Decided on 2026-12-25 by the design session, on the forms the executor proposed. Not chosen: a
+row of the prelude that gives `map` the block of its list (a rule of `map`; `filter`, `fold` and
+a round of the user would each need theirs); a fact that two names are one block (two names
+for one memory were the three wrong values of that day, FINDINGS E906, E910, E911); a new block
+with the items counted when the list is kept (one pass more for the common line); a 0 written
+at each place taken (a store an item for a walk that the sentence above shows nobody makes); a
+row that says of `pieces` that it gives each place once (believed, where the ranges prove it).
+
 ## 2. Where stage 8 changes
 ```ridgun
 fn :: optimise Program => Program
