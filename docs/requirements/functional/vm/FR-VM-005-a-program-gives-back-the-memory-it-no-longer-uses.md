@@ -107,12 +107,13 @@ resident memory goes down); the addresses may stay the program's.
      wait. The price, said here so that it is no silent limit: a thread that drops a block and
      then makes only smaller ones holds, until the block has waited, at most that one block
      more than it uses; the block then goes back by point 3 or is cut.
-   - **Which one.** Of the free stretches of one size, the one freed last is given whole (its
-     pages are the ones just written) and the one freed first is cut. So one look at a size says
-     whether any stretch of it may be cut.
+   - **Which one.** Of the free stretches of one size and one unit, the one freed last is given
+     whole (its pages are the ones just written) and the one freed first is cut. So one look at
+     a size and a unit says whether any stretch of them may be cut: if the oldest is too young,
+     all are. A request looks at the sizes from its own up, the smallest first.
 10. **Small blocks that wait are at most a quarter.** A small block freed in a run that is no
    longer being cut waits until its run is swept; then it is in the list of its class and is
-   given again. A thread whose runs hold more than 16 MiB sweeps them, before it takes a new
+   given again. A thread whose runs hold more than one chunk sweeps them, before it takes a new
    run, when more than a quarter of the bytes cut from them are free and wait. The share is
    counted in bytes, and the two sums are kept by the thread: taking a run walks no list of
    runs.
@@ -167,7 +168,7 @@ resident memory goes down); the addresses may stay the program's.
 - **AC-17 (small blocks that wait).** Given a thread that holds 1 GB of records of 48 bytes in a
   list and, a hundred times, drops one in ten of them and makes as many of the same size, when its
   resident memory is read at its highest, then it is at most 4/3 of its live bytes at that
-  moment plus 16 MiB and one chunk.
+  moment plus one chunk.
 - **AC-8 (same results).** Every group of the gate gives the outputs it gave.
 - **AC-9 (WebAssembly).** The cases run on wasm32 with the outputs of today; no bound on memory is
   asked there.
@@ -180,9 +181,7 @@ resident memory goes down); the addresses may stay the program's.
   clock.
 - The heap of a thread stays without a lock (FR-COMP-047 point 15).
 - No number in the code without its reason beside it; the numbers here (one chunk, the grace
-  of 100 ms, the quarter of point 10) are in one place, each with its measure. The 16 MiB of
-  point 10 were in the allocator before this requirement named them, with no reason written:
-  the executor owes the reason or a number that has one (asked on 2026-12-25).
+  of 100 ms, the quarter of point 10) are in one place, each with its measure.
 
 ## Out of scope
 - Giving the addresses themselves back, and moving live blocks to empty a region.
@@ -238,6 +237,13 @@ resident memory goes down); the addresses may stay the program's.
 - 2026-12-25: points 9 and 10, AC-14 to AC-17 (FINDINGS E891; ASSUMPTIONS A227 decided: the age
   of a joined stretch is that of its younger half). The reasons and what was not chosen are in
   the Rationale.
+- 2026-12-25 (later), three corrections from the executor's reading of points 9 and 10. One
+  look is exact for a size and a unit, not for a size: of two free stretches of 16 MiB, the
+  older one block just let go and the younger sixteen blocks of 1 MiB joined, a request of
+  1 MiB may cut the younger at once, and a look at the oldest of the size said wait. The first
+  text of point 10 named 16 MiB and a walk over the runs: both were read by the requirements
+  session in the allocator of 1.1.68.179 and were gone in 1.1.68.180 (FINDINGS E844); the
+  number is one chunk. The share did count blocks and counts bytes from 1.1.68.181.
 - 2026-12-22: points 2 and 3 written again from the measure of the first build (FINDINGS E613);
   AC-1 reads after the grace; AC-7 asks for no call after the second time; AC-10, AC-11 and AC-12
   added. By the requirements session: the header of this requirement says its bounds are changed
