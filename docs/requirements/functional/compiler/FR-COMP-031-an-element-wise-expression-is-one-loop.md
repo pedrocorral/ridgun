@@ -168,6 +168,8 @@ verified_by: [TS-COMP-031]
     for. The sum of a diagonal is written with the word, `tensor sum a_ii` (point 11). The
     dimensions under one letter have the same size: sizes known when the program is built and
     different do not build, and at run time they stop the program with the message of point 15.
+    A name that is no tensor in scope, written with a letter twice (`b_ii = x_i` with no `b`),
+    does not build, with a message at the letter: nothing says what its other elements are.
 
 ## Rationale
 The cryptography of the libraries used tensors as arrays and did every step element by element on
@@ -343,3 +345,7 @@ columns, images, hashes and counting.
   two tensors under `@`); the trace when the letter is not on the left, as tensor calculus
   reads it (the owner: a sum that no word asks for invites faults; the sum is written
   `tensor sum a_ii`). Until it is built the form is refused with a message at the letter.
+  The requirements session added, the same day, that a new tensor is not made from its diagonal
+  (the last sentence of point 17): the owner's rule says what the letter walks, and nothing
+  says what the elements beside it would hold; not chosen, zeros there (a value no word asks
+  for).
