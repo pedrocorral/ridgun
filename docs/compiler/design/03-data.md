@@ -152,11 +152,17 @@ The shape of N with `ty: Type` on every node and pattern, and these differences:
 ## 7. M — functions in normal form (`middle/lower/mir`)
 ```
 type MFn   = sym: Sym, params: [MVar], result: MType, body: MBody, vars: Table MVarInfo, known: [Known]
-type Known = StaysWord MVar | PlaceInside MVar MVar AxisAsked | SumStaysWord MVar MVar
+type Known = StaysWord MVar | PlaceInside MVar Int SizeAsked | SumStaysWord MVar MVar
              -- what a test before the function asked of its parameters that move by one (16, R19):
-             -- the parameter is a word in every round; it is a place inside that axis of that
-             -- tensor, or among the items of that list; its sum or difference with that `same`
-             -- word is a word. Empty but in a bounded round.
+             -- the parameter is a word in every round; moved by that number, 0 or another, it is a
+             -- place inside that size; its sum or difference with that `same` word is a word.
+             -- Empty but in a bounded round.
+type SizeAsked = SizeOf MVar AxisAsked | SizeIs MAtom
+             -- a size that is the same in every round: that of an axis of a tensor or of the items
+             -- of a list that stays, or a count that stays, a number written or a parameter. The
+             -- count is there since 2026-12-25 (FINDINGS E836): the number of a row of a region is
+             -- asked inside the count of the rows the region goes along, which is the size of an
+             -- axis only when the region is a whole table of two axes.
 type AxisAsked = OfItems | OfAxis Int      -- the count of the items of a list; the size of axis k of a tensor
 type AxesOf    = OfList | OfTensor (Maybe Int)   -- what a read by index reads; a tensor with the number
              -- of its axes when its type says it. A read by index says it (`MAxes`), since 2026-12-25

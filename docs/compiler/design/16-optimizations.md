@@ -346,20 +346,26 @@ the region was made, R6 gives each count from the tensor. The forms are those of
 the program writes, so the copies are finite.
 
 *A region whose rows lie as rows.* In the copy made for a form, the element at a place is a row
-of the tensor when all of this holds: the axes given whole are the last of the tensor, so a row
-is one stretch of its memory; their size is in the form; and the elements are whole numbers of a
-width a group has, in a number a group has (FR-COMP-034 point 10). The read of the region at the
+of the tensor when all of this holds: one axis is given whole, and it is the last of the tensor,
+so a row is one stretch of its memory and a tensor of one axis, as a group is (FR-COMP-034 point
+1); its size is in the form; and the elements are whole numbers of a width a group has, in a
+number a group has (FR-COMP-034 point 10). The read of the region at the
 counter's place is then the read of that row, and the write the write of that row: the two steps
 a round over the rows of a table has when a program writes it itself (FR-COMP-034 point 13). So
 nothing after tells the two rounds apart, and what holds for one holds for the other: the
 versions and the turns of several rows of R18, and the bounded copy of R19.
 - The row is at the place the axes gone along name, whatever their number and whatever part of
-  each the subscript takes: the space is that of the region, as for elements (above).
+  each the subscript takes: the space is that of the region, as for elements (above). Where the
+  rows lie is worked out once, before the walk, and is parameters of the copy: the first row, how
+  many rows the region goes along, and for each axis taken in part how many rows are passed over
+  at each so many places. The number of a row is then the counter alone, which is what R18 and
+  R19 ask of a round over rows: R19 asks it inside the count of the rows (03, `SizeAsked`).
 - A function that gives a row of a written size has each result written at its place of one new
   tensor. No tensor is made for a result, and none is copied when the walk ends. Where the type
   does not write the size, the results are tensors of their own, joined when the walk ends.
-- A row that is not such a stretch (an axis given whole that is not last, a size only the run
-  knows, elements that are no whole numbers) is a tensor the entry makes for the function. The
+- A row that is not such a stretch (an axis given whole that is not last, two axes given whole,
+  a size only the run knows, elements that are no whole numbers) is a tensor the entry makes for
+  the function. The
   result is the same; the cost is that tensor for each place. It is the general way, of which
   the rows above are the part group code can take, and not a second rule.
 Why (the design session, 2026-12-25, FINDINGS E836): the form said "given whole" and not how
