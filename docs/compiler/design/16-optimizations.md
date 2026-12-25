@@ -332,9 +332,10 @@ nothing else makes one: the tensor, and for each axis its first place, its count
 gone along, given whole to the function (`arg`) or fixed at one index. The runtime library reads it
 by rows of the registry (how many places it has, the element at a place, the element written at a
 place); `round as loop` knows a read at the counter's place by its row, never by arithmetic on the
-counter. The *form* of a region is what the build knows of it: how many axes it has and which of
-the three each one is. A function of the library is written for every form, so inside it the
-region is a parameter and the number of its axes is not known.
+counter. The *form* of a region is what the build knows of it: how many axes it has, which of
+the three each one is, and the size of an axis given whole where the type of the tensor writes it.
+A function of the library is written for every form, so inside it the region is a parameter and
+the number of its axes is not known.
 The form is one more fact that a call fixes, beside the known function (R7) and the known kind
 (R17). A call that gives a region made in view to a `same` parameter becomes a call of a copy of
 the callee made for that form, by the same `copy for`: one for each pair (callee, form). In the
@@ -343,6 +344,30 @@ and the count of each axis), as what a closure captured is in R7. There `round a
 the space from the counts of the axes gone along, as atoms, and the reads at those axes. Where
 the region was made, R6 gives each count from the tensor. The forms are those of the subscripts
 the program writes, so the copies are finite.
+
+*A region whose rows lie as rows.* In the copy made for a form, the element at a place is a row
+of the tensor when all of this holds: the axes given whole are the last of the tensor, so a row
+is one stretch of its memory; their size is in the form; and the elements are whole numbers of a
+width a group has, in a number a group has (FR-COMP-034 point 10). The read of the region at the
+counter's place is then the read of that row, and the write the write of that row: the two steps
+a round over the rows of a table has when a program writes it itself (FR-COMP-034 point 13). So
+nothing after tells the two rounds apart, and what holds for one holds for the other: the
+versions and the turns of several rows of R18, and the bounded copy of R19.
+- The row is at the place the axes gone along name, whatever their number and whatever part of
+  each the subscript takes: the space is that of the region, as for elements (above).
+- A function that gives a row of a written size has each result written at its place of one new
+  tensor. No tensor is made for a result, and none is copied when the walk ends. Where the type
+  does not write the size, the results are tensors of their own, joined when the walk ends.
+- A row that is not such a stretch (an axis given whole that is not last, a size only the run
+  knows, elements that are no whole numbers) is a tensor the entry makes for the function. The
+  result is the same; the cost is that tensor for each place. It is the general way, of which
+  the rows above are the part group code can take, and not a second rule.
+Why (the design session, 2026-12-25, FINDINGS E836): the form said "given whole" and not how
+many elements, so no stage could know that the rows of `m_(, arg) map f` were groups, and an
+operation of the processor given to that map was called through the table, once for each row,
+on a tensor made for it. Not chosen: a rule of stage 5 for an operation called on an operand
+with letters (06, processor operations); a step of M for "a map along groups", which a stage
+would then know by its name (against R7).
 
 The function is then a function of one `Loop` and calls nothing: `inline` opens it where it is
 called, and joining (06) puts its `Loop` with those beside it. So a map of a tensor by a function
@@ -471,7 +496,10 @@ while `g` or more are left, then turns of half that width while that many are le
 down to one row a turn. `g` is given by `turn width`: the largest `by` among the variants that
 version takes; where none says `by`, the width worked out below. A round takes such turns
 only when no group goes round in it and each of its numbers stays or goes up by one each round
-(`recursion shape`: every parameter is `same` or a *counter* by one). `wide turn` writes the body
+(`recursion shape`: every parameter is `same` or a *counter* by one). A tensor the round both
+reads and writes is allowed when every read and every write of it in the round is at the row of
+the counter: the rows of a turn then do not depend on one another, and a turn reads its `g` rows
+before it writes them (a map along the rows that writes into the tensor itself). `wide turn` writes the body
 of a turn of `g` rows from the body of one row:
 - a group that stays is that group for every row of the turn;
 - a number that stays is one number; a number that goes up with the row is the `g` numbers of
