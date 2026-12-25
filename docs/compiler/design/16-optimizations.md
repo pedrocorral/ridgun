@@ -237,10 +237,11 @@ fn :: halves Int Int Int (Int => ()) => ()
         pieces lo mid piece
         finish upper
 ```
-It rests on three entries of the runtime, and on nothing else:
+It rests on three entries of the runtime, and on nothing else (the turns of an agent have a
+fourth, `start`: *Work nobody comes back for*, below):
 | Entry | Takes | Gives | Never |
 |---|---|---|---|
-| `offer` | a function of no parameters | its handle; the function now lies where a free worker can take it. It wakes one worker, and only when one sleeps | runs it; waits |
+| `offer` | a function of no parameters | its handle; the function now lies where a free worker can take it. It wakes one worker, and only when one sleeps and a processor is free (*Workers*, below) | runs it; waits |
 | `finish` | a handle | when no worker took the function: runs it here. Else: does other offered work until the worker that took it is done | sleeps while work is on offer |
 | `nothing on offer` | — | whether this worker has no function on offer: one word of the worker, read inline | asks another worker |
 
@@ -261,6 +262,38 @@ worker takes it without waiting for anyone. The method is lazy binary splitting 
   stack and its offers. It grows with the workers, not with the pieces.
 - *Workers.* One for each processor the process may use. A worker is started when work is first
   offered and no started worker is free. A program that offers nothing starts none.
+- *How many run at once.* A thread runs or waits, whoever started it: the first thread of the
+  program is one of them, as a worker is. The runtime counts the threads that run. A thread that
+  sleeps in the system (a wait for a reply, a sleep, a read, a socket) is not counted while it
+  sleeps. **A piece on offer is taken only while fewer threads run than the process has
+  processors**: its offerer holds the handle and runs the piece itself at `finish`, so a piece
+  nobody takes loses nothing. So no more threads work on pieces than there are processors free,
+  and on one processor `||map` is `map` and one word read for a piece.
+- *Work nobody comes back for.* The turns of an agent are not such a piece: the thread that sent
+  the message holds no handle and never runs them. They are handed over by an entry of their own
+  (`start`: takes a function of no parameters, gives nothing, never runs it here and never waits),
+  and **a thread runs them from then on, whatever else runs**: a worker asleep, else a new one. The
+  system shares the processors among such threads. They are counted as running, so while agents
+  fill the processors the pieces stay with their offerers. Their number is at most that of the
+  agents with a message to take, one thread for each (an agent takes one message at a time,
+  FR-COMP-009).
+
+Why two entries and not one bound for all (the design session, 2026-12-25; found by E829 and by
+reading core/agents.ll). The first thread was in no count, so `p` processors ran `p + 1` threads:
+held to one processor `||map` took 1.32 times `map`, where FR-COMP-047 point 15 allows 1.1. And
+the turns of an agent were offered as pieces are, so they waited for a run: a step that asks
+another agent by `try receive from` in a loop, which does not sleep, kept its run for ever and the
+other agent never began. That breaks FR-COMP-009 point 6 (a step starts when its message is sent,
+whatever the sender does). Not chosen:
+- *the first thread outside the count* (as built): the 1.32 above, on every machine of few
+  processors;
+- *every thread in the count and nothing started over it*: on one processor a program that sends
+  a message and asks by `try receive from` until the answer is there never ends;
+- *the first thread asleep while workers do the range*: a hand-over and a wake for every range,
+  which a short one pays whole;
+- *a turn given up by the thread that asks and gets nothing*: the turn would then run on the
+  thread that asks, inside its own step, and a step that computes without asking would still
+  hold the other back.
 
 No function decides, at build time or at run time, whether a group or a list is "worth a thread":
 there is no length and no guess (law IV; today a list under a certain length runs on one worker).
