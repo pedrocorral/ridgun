@@ -101,8 +101,10 @@ and the build fails when an entry the compiler names is not exported.
 | `Inc`, `Dec`, `Reuse` | `CallRt` of their entries, or the two-word inline form when `repr` says the count is at a fixed offset |
 | `Loop` | a `Repeat` nest with scalar statements (targets that compile loops), or a call of the runtime's loop interpreter with the loop in its wire form, written by one function `loop wire` (targets that do not). The choice is a column of the target's row |
 | a text or a table | an entry of the constant pool, named by a number; its address is a symbol |
-**An entry and the function that knows what it asked are one function of L** (`entries joined`)
-when the entry's call is the only place of the program that names that function. Stage 8 splits
+**An entry and the function that knows what it asked are one function of L** (`functions
+joined`, 14) when the entry's call is the only place of the program that names that function,
+and the entry does nothing else: it knows nothing, names one function once, and applies no
+value. (A last call of the function to itself is its round and is no place that names it.) Stage 8 splits
 a function in two to hold a fact: what an entry asks is a `Known` of the function it then calls
 (16, R19 and R21), and a `Known` is a field of a function of M. In M they must stay two: the
 function called holds a round, and a `Join` of M is not recursive (06). In L a round is a
@@ -118,7 +120,11 @@ stand where one of each does.
   8 makes goes by the one rule.
 - No chain: an entry knows nothing itself, so a function takes in only what its own call asks,
   and none grows by a row of others. The entry's frame lives while the function called runs,
-  so one frame takes the place of two, and the stack is never deeper than it was.
+  so one frame takes the place of two, and the stack is never deeper than it was. That rests on
+  the entry doing nothing else: were it to call another function or a value beside, its frame
+  would hold the slots of the joined function under that call too, and a recursion through that
+  call would go deeper. So an entry of 16 R19 that can also call the code with no bound names
+  two functions and is not joined: right, and said here.
 - It is no second way of opening calls. `inline` of stage 8 opens a call where a body can stand
   in a body, and decides it by what the call fixes; this step joins only what stage 8 itself
   split, and decides nothing.
