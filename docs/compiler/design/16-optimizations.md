@@ -835,20 +835,24 @@ statement against it:
   is there, and the numbers of a round that takes ask nothing of their tag.
 - **Born.** `Unpack` of a list with the part shape "every item" gives one place, the items, of a
   type of its own in M (never counted: a `Dec` of it would walk items already taken), and the
-  list loses its holder there. Only with one holder: that the list and its vector have one is
-  asked once at the entry of the round, as the guard of two tensors that may be one block is,
-  and a list with another holder runs the round as it was, to the instruction. A filled range
-  asks one thing more, that the list is the whole of its vector; the two are two facts.
-- **Taken.** A read that takes item `a` gives a value with its own holder and no count. It is
-  right only where the body owns a range that starts at `a` and the test on that way says
-  `a < hi`; the body then owns from `a + 1`. A put writes place `a` once, after its take and
-  before the range is given on.
+  list is held by the entry until the round has ended. Whether the list and its vector have one
+  holder is asked once, at the entry (a filled range asks one thing more, that the list is the
+  whole of its vector; the two are two facts), and the answer is a truth value that goes along
+  with the range: *whole* when the items are the body's to take. One code serves both answers,
+  as an `Unpack` of R4 that asks serves both; the cases differ in a value the code reads.
+- **Taken.** A read that takes item `a` gives a value with a holder of its own: the item's when
+  whole, with no count; one more when not, as the owned code counted it before. It is right
+  only where the body owns a range that starts at `a` and the test on that way says `a < hi`;
+  the body then owns from `a + 1`. For a filled range the place `a` of the block the values go
+  into is written once, after the take of `a` and before the range is given on.
 - **Given on.** A call that is given a range is given exactly one the body owns, or one of the two
   parts of it cut at a number that a row of the registry says lies between its ends
-  (`half way lo hi`). An offer is a site as a call is (R16).
+  (`half way lo hi`), and the truth value with it, unchanged. An offer is a site as a call is
+  (R16).
 - **Ended.** A body returns only when each range it still owns is empty on that way. The body
-  that did the `Unpack` ends the items when the range has come back: emptied, the block is let
-  go with no walk of the range; filled, it is the list.
+  that did the `Unpack` ends the items when the range has come back: the list is let go, and
+  when whole its items from `lo` are not walked; filled, the block the values went into is the
+  result.
 So a way out of the round, a second read of an item, a step other than one and a cut that is not
 between are each refused by the verifier, and the pass that writes the forms is believed in
 nothing. The verifier goes once over the statements with the ranges owned at each point, and the
@@ -868,13 +872,18 @@ arms of a choice agree where they meet.
   round whose way out calls, last, a function that can come back to the round, since the entry
   has work after its call (the block goes) and such a chain of last calls would grow the stack
   (R1). Said here so that it is no silent limit.
-- **A list with another holder** at its last use runs the owned code it ran before, under a
-  name of its own; it is not lent, since an offer holds the list of its pieces. The function's
-  own name is the entry that asks.
-- **`map`.** The block made for a result of as many places as the list, at the last use of the
-  list, is the list's own (R13, with the size a number of the run): the version has one name
-  for it, takes item i and puts the result at place i. `filter` and `fold` empty the range; a
-  filtered list is written where it is written today, since a block in use gives back no half.
+- **A list with another holder** at its last use runs the same code with the truth value
+  false: what it counts an item is what the owned code counted before, and one test of the
+  truth value more. A list read again after the call is lent (R20) and is not touched by this
+  rule: it takes the instructions it took. A second code, for the owned list alone, is made
+  only where the entry must also ask where the range begins, and not when every call from
+  outside begins at 0, which covers `map`, `filter` and `fold`.
+- **`map`.** The block the values go into, of as many places as the list, is the list's own
+  when whole and a new one when not: one form gives it, and the one function that says what a
+  right side makes says of it that it makes no new block, so nothing takes the two for apart.
+  It is written by the write of a place every block has; the verifier holds that place i is
+  written after item i is taken. `filter` and `fold` empty the range; a filtered list is written
+  where it is written today, since a block in use gives back no half.
 - **The pieces.** `||map` and `||filter` ask the holders once, before the pieces. That every
   place is given to a piece once is proved by the ranges and not said by a row: the range of
   `pieces lo hi` is cut at `half way lo hi`, one part to the offer and one kept. What rows say
@@ -884,9 +893,14 @@ arms of a choice agree where they meet.
   of the block it is given (those that make its pages ready); the block it gives has as many
   places as its number and none holds an item yet (`block made`); the list it gives is the
   block it is given (`block as list`). Each has a unit of the runtime function that shows it.
-- **The copy.** The version that takes is a copy of the function made by the one maker of
-  functions from their names, as those of R17 and R20 are; that a parameter owns a range is one
-  more thing a site fixes.
+- **No copy for the answer.** The first build of this rule had two codes, one that takes and
+  one for a list with another holder, each a copy by the one maker of functions from their
+  names. Most calls give a list the build cannot say is held once (the result of a call, a
+  parameter, a join), so nearly every `map`, `filter` and `fold` made for a function given got
+  both: the compiler went from 10 974 functions to 18 127 and from 9 403 224 bytes to
+  12 814 416, and built itself in 269.5 s of processor for 190.4, to save 3 % of the
+  instructions and 5 % of the peak of its own check (the executor's measure, one run each).
+  The size alone is over what the gate allows. So the answer is a value and not a copy.
 - **What it rests on.** Between the take of item i and the put at place i that place names a
   value the function now owns. Nothing walks the block then, because nothing lets go what a round
   holds except the round's own statements: a thread ends when its entry returns
@@ -901,7 +915,10 @@ a round of the user would each need theirs); a fact that two names are one block
 for one memory were the three wrong values of that day, FINDINGS E906, E910, E911); a new block
 with the items counted when the list is kept (one pass more for the common line); a 0 written
 at each place taken (a store an item for a walk that the sentence above shows nobody makes); a
-row that says of `pieces` that it gives each place once (believed, where the ranges prove it).
+row that says of `pieces` that it gives each place once (believed, where the ranges prove it);
+two codes, one for each answer of the entry (above: 36 % of the compiler's bytes); a copy of a
+list that has another holder, then taken (the memory of a second list); taking only where the
+build knows the holder (156 of 2 311 entries called by name).
 
 ## 2. Where stage 8 changes
 ```ridgun
