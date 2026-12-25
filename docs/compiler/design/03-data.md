@@ -140,10 +140,17 @@ The shape of N with `ty: Type` on every node and pattern, and these differences:
 ## 7. M — functions in normal form (`middle/lower/mir`)
 ```
 type MFn   = sym: Sym, params: [MVar], result: MType, body: MBody, vars: Table MVarInfo, known: [Known]
-type Known = StaysWord MVar | PlaceInside MVar MVar Int | SumStaysWord MVar MVar
+type Known = StaysWord MVar | PlaceInside MVar MVar AxisAsked | SumStaysWord MVar MVar
              -- what a test before the function asked of its parameters that move by one (16, R19):
              -- the parameter is a word in every round; it is a place inside that axis of that
-             -- tensor; its sum or difference with that `same` word is a word. Empty but in a bounded round.
+             -- tensor, or among the items of that list; its sum or difference with that `same`
+             -- word is a word. Empty but in a bounded round.
+type AxisAsked = OfItems | OfAxis Int      -- the count of the items of a list; the size of axis k of a tensor
+type AxesOf    = OfList | OfTensor (Maybe Int)   -- what a read by index reads; a tensor with the number
+             -- of its axes when its type says it. A read by index says it (`MAxes`), since 2026-12-25
+             -- (FINDINGS E821): until then M did not say whether a list or a tensor was read, the
+             -- entry of a bounded round asked a list for the size of an axis, and read another word
+             -- of its block. The verifier of M refuses a list read with two indices, or written.
 type MBody = Let MVar MRhs MBody
            | Join Label [MVar] MBody MBody          -- `join l(params) = first in second`
            | Jump Label [MAtom]

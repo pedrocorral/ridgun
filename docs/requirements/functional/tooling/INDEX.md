@@ -9,3 +9,4 @@
 | `FR-TOOL-005` | `FR-TOOL-005-ridgunc-struct-proposes-an-order-of-definition.md` | `ridgunc struct` prints a file with its functions in an order of definition, and writes nothing | `implemented` |
 | `FR-TOOL-006` | `FR-TOOL-006-stable-prompt-line-editing-and-history.md` | On a terminal, the `stable>` prompt edits the line and Up and Down walk the history | `implemented` |
 | `FR-TOOL-007` | `FR-TOOL-007-ridgunc-values-prints-the-values-a-file-declares.md` | `ridgunc values` prints the values a build file declares, read by the parser, each with its place; `stable` takes every value from it | `draft` |
+| `FR-TOOL-008` | `FR-TOOL-008-stable-asks-the-compiler-and-reads-no-source.md` | `stable` asks the compiler what a project holds (`ridgunc modules`, `operations`, `format`) and reads no source itself | `draft` |

@@ -537,7 +537,9 @@ an atom at the entry. A parameter that moves by one each round then has a first 
 at the entry: its start, and its start plus or minus the count. Some steps of the round can stop,
 or leave the word for a big number, only by such a parameter:
 - the test that the parameter, moved by one, is still a word;
-- a place at it on an axis of a tensor that stays;
+- a place at it on an axis of a tensor that stays, or among the items of a list that stays: the
+  entry asks the size of that axis, or the count of the items, and which of the two is said by
+  what the read reads (03, `AxisAsked`);
 - its sum or difference with a `same` word.
 
 The parameter moves by one, so the first and the last value are the extremes. For each such step
