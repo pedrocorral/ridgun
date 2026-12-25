@@ -51,6 +51,18 @@ type Attrs   = exported: Bool, opaque: Bool, idem: Bool, arch: Bool, mut: Bool, 
   `words | signature | runtime symbol or inline operation | flags (waits, hands to a thread, acts) |
   how each parameter is taken (owned, borrowed), reuses k` (the last two: 16, R3),
   written once (ADR-0032 rule 1, ADR-0033), checked by the build against the exports of the runtime.
+- Who may name a symbol is decided by where the naming file was read from, never by a name. The
+  load says of each file where it was read (`Holder`), and the library the compiler carries
+  inside it is `InCompiler`. The rows and the types that only that library may name (a block
+  being filled, a region, the queue of an agent, what is on offer to the threads), and the
+  functions of the library that work on them, are in a module of their own, and the scope lets a
+  file see that module only when its holder is `InCompiler`. So it is the rule of names of every
+  module (a name is seen through a module the file sees), with one datum more; a program that
+  writes such a name gets "unknown name" at it, and may give the name a meaning of its own. The
+  key of that module is its holder: no text stands for it, and no line of a program can write it.
+  Since 2026-12-25 (FINDINGS E822): until then any program could name a row that writes a place
+  of a block with no question asked, or reads the state of an agent outside its turn. What a
+  requirement gives to every program stays open (FR-COMP-024, FR-COMP-009 `Reply`).
 
 ## 3. Types (`front/check/type`)
 ```
