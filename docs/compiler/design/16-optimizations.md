@@ -375,14 +375,26 @@ counter. The *form* of a region is what the build knows of it: how many axes it 
 the three each one is, and the size of an axis given whole where the type of the tensor writes it.
 A function of the library is written for every form, so inside it the region is a parameter and
 the number of its axes is not known.
-The form is one more fact that a call fixes, beside the known function (R7) and the known kind
-(R17). A call that gives a region made in view to a `same` parameter becomes a call of a copy of
-the callee made for that form, by the same `copy for`: one for each pair (callee, form). In the
+The form is one more fact that a site fixes, beside the known function (R7) and the known kind
+(R17). A *site* is a call, or a function value built: what a function value captures is given
+to its body as a call gives its arguments, so the two are asked the one question, for every
+fact a site fixes. A site that gives a region made in view to a `same` parameter, or to what a
+function value captures, becomes a site of a copy of the callee, or of that body, made for that
+form, by the same `copy for`: one for each pair (callee, form). In the
 copy the form is known and the parts of the region are parameters (the tensor, the first place
 and the count of each axis), as what a closure captured is in R7. There `round as loop` writes
 the space from the counts of the axes gone along, as atoms, and the reads at those axes. Where
 the region was made, R6 gives each count from the tensor. The forms are those of the subscripts
 the program writes, so the copies are finite.
+Corrected on 2026-12-25 (FINDINGS E896): this text said "a call", and the code sent a function
+value built to the copy for a known function (R7) and not to the copy for a form. `halves`
+offers its upper half as a function value that captures the region, so that half of a `||map`
+along the rows of a table ran in the code written for every form: two tensors made and three
+entries of the runtime called for each row, 140 ns where the lower half took some fifteen
+instructions, and `||map` on one processor took three hundred times `map` (the executor's
+measure on 1.1.68.180). Not chosen: a quick way of its own for `pieces` (a second loop beside
+the one `map` has, law 7); a rule that the library hands a region on by a call and never
+captures it (a limit on how a function may be written, which no program would know of).
 
 *A region whose rows lie as rows.* In the copy made for a form, the element at a place is a row
 of the tensor when all of this holds: one axis is given whole, and it is the last of the tensor,
@@ -790,7 +802,7 @@ of `layout function`.
 | `known values`, `rebuilt values`, `unused values` | a function | the identities of R6 | reads the name of a function; changes what the program gives |
 | `known function sites` | the program, the recursion shape of each function | every call that gives a known function to a `same` parameter the callee only applies or hands on | copies |
 | `known kind sites` (R17) | the program | every call that gives, or takes back, a tensor of a known element kind where the callee has a variable for it | copies; reads the name of a function |
-| `known region sites` (R16) | the program, the recursion shape of each function | every call that gives a region made in view to a `same` parameter | copies; reads the name of a function |
+| `known region sites` (R16) | the program, the recursion shape of each function | every call, and every function value built, that gives a region made in view to a `same` parameter or to what the value captures | copies; reads the name of a function |
 | `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17), the form of a region (R16), whose parts become parameters, the width of a turn for an operation (R18) | makes a second copy for one pair |
 | `versions` (R18) | a function, its recursion shape, the sets of features of the target | the function; or, when a loop of it reaches an operation, the function with one copy of that loop for each set (the levels, the variants reached), each call of an operation in a copy sent to the variant its set gives, and the `Switch` of the choice before the loop | puts a choice in a round; makes a copy for a set that no level has and no variant reached needs; makes two copies for one set |
 | `wide turn` (R18; `wide turns` is each round of a version through it) | a round of a version, the set of that version, the width `turn width` gives | the round; or, when no group goes round in it and each number stays or goes up by one, the round that takes `g` rows a turn while `g` are left and then one | takes a width `turn width` did not give; changes what the round gives for any number of rows; lifts a round where a group goes round |
