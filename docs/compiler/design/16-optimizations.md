@@ -262,6 +262,8 @@ worker takes it without waiting for anyone. The method is lazy binary splitting 
 thread has on offer is a list in its record, under a lock of that thread and of no other; a
 piece takes no lock, and `nothing on offer` is one word read with none. A range nobody helps
 with makes at most ⌈log2 n⌉ offers, so the lock is taken that many times for `n` pieces.
+Where the round of `pieces` takes turns of several rows (R18, *A turn of several rows*), the
+question `nothing on offer` is asked before each turn, not before each row.
 Corrected on 2026-12-25 (ASSUMPTIONS A183, closed by this): this text named the deque of Chase
 and Lev (2005), which was never built. A deque gives its owner the newest end and another
 thread the oldest, and nothing else; a thread at `finish` takes the oldest work offered since
@@ -405,6 +407,22 @@ counter's place is then the read of that row, and the write the write of that ro
 a round over the rows of a table has when a program writes it itself (FR-COMP-034 point 13). So
 nothing after tells the two rounds apart, and what holds for one holds for the other: the
 versions and the turns of several rows of R18, and the bounded copy of R19.
+
+*A round whose step is a `Loop`.* In the copy made for a form, the element at the counter's
+place may be a tensor (an axis given whole), and the function given may work on it with a
+`Loop` of its own: `turned a k = a_i xor k_i` along the rows of a table. The condition "scalar
+steps only" then reads: scalar steps, or one `Loop` whose reads are that element and `same`
+values and whose out is the element written at the counter's place. Such a round is one
+`Loop`. Its space is the space of the round and then the space of the step. A read of the
+element at an index is a read of the table at the place of both (the axes gone along at the
+counter, the axis given whole at that index: `AtAxes`), and the write likewise. No tensor is
+made for a row, no region for the round, and nothing is copied. It is the `Loop` that
+`m_ij xor k_j` written by hand gives, and nothing after tells the two apart (FR-COMP-047 point
+14). `round as loop` does it; there is no pass of its own. Decided by the design session on
+2026-12-25, from the executor's M of 1.1.68.180: each row made a tensor, a region and a call of
+the runtime that copied the result, 218 ns a row, and 1.1.68.179 did the same. Not chosen: the
+row read and written where it lies with the two loops left one inside the other (the round
+stays a round, so it takes no turns across rows and joins no loop beside it).
 - The row is at the place the axes gone along name, whatever their number and whatever part of
   each the subscript takes: the space is that of the region, as for elements (above). Where the
   rows lie is worked out once, before the walk, and is parameters of the copy: the first row, how
@@ -556,7 +574,21 @@ only when no group goes round in it and each of its numbers stays or goes up by 
 (`recursion shape`: every parameter is `same` or a *counter* by one). A tensor the round both
 reads and writes is allowed when every read and every write of it in the round is at the row of
 the counter: the rows of a turn then do not depend on one another, and a turn reads its `g` rows
-before it writes them (a map along the rows that writes into the tensor itself). `wide turn` writes the body
+before it writes them (a map along the rows that writes into the tensor itself).
+A round may have ways out after its count: `pieces` leaves to `halves` when more than one row is
+left and `nothing on offer`. Such a round takes turns when each way out has one test that is the
+same in every row of a turn. That test is asked once, before the turn: the turn goes when it
+does not hold; when it holds, the round of one row goes on from that row and leaves as it does
+with no turns. A test that an entry of the registry gives is the same in every row of a turn
+when the entry reads a word of the thread's record that other threads write at any moment (its
+row says so: `Carried` is `NoneInRecord`) and no statement of the turn writes that record: no
+program can rest on the moment such a word is read, so one reading stands for the rows of a
+turn. So a thread offers at most `g` rows later than with one row a turn, and `||map` on one
+processor differs from `map` by one word read a turn. Decided by the design session on
+2026-12-25 (FINDINGS E896: with the question asked before each row, a round of fifteen
+instructions a row could not come within the 1.1 of FR-COMP-047 point 15). Not chosen: turns
+of its own inside `pieces` (a rule for one function of the library); a mark on the entry that
+says "ask less often" (the row says already what makes it true). `wide turn` writes the body
 of a turn of `g` rows from the body of one row:
 - a group that stays is that group for every row of the turn;
 - a number that stays is one number; a number that goes up with the row is the `g` numbers of
