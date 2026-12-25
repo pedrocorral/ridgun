@@ -24,7 +24,7 @@ import front.check.typed
 
 -- What the rule reads: the rows, the declared types whose parts have no text, and the text of a
 -- type for what is said.
-type Shown = shown_rows: Rows, shown_none: KeyMap Int Bool, shown_type: (Type => String)
+type Shown = shown_rows: Rows, shown_none: KeyMap Int (), shown_type: (Type => String)
 
 fn :: text faults Rows Signed (Type => String) (TFn => String) [TFn] => [Diag]
       text faults r sd said holder fs =
@@ -123,7 +123,7 @@ fn :: type spelling Rows Sym => Maybe String
         | Nothing => Nothing
 
 -- The types with no text: those of threads, and the declared types a part of which has none, at any depth.
-fn :: textless types Rows Signed => KeyMap Int Bool
+fn :: textless types Rows Signed => KeyMap Int ()
       textless types r sd =
         threads = ((key map pairs (rows_decls r)) map (kd => first of pair kd)) filter (k => list any (maybe list (type spelling r (Sym k))) (w => is thread type w))
         kinds held r sd threads (k => False) (t => textless leaf t)

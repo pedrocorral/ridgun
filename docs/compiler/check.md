@@ -142,43 +142,43 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `ctor grouped` | 47 | A constructor put in the group of its type; a symbol that is no constructor is left out. |
 | `members by union` | 53 | The members of each union: a constructor of the union that holds a type is one. |
 | `member put` | 56 | Adds a member and its first parameter type to the list of its owning union. |
-| `union faults` | 65 | The faults of one union: parameters, members with parameters, a member that holds the union itself, and shared constructors. |
-| `said at` | 68 | A type-error diagnostic at the place of an expression. |
-| `union params` | 72 | A union has no type parameter: a value of it is a value of one of its members. |
-| `members with params` | 79 | A member is a type with no parameter: the union could not say which type it holds. |
-| `member with params` | 82 | A fault when a union member is a type that takes parameters. |
-| `holds itself` | 88 | A union that holds itself through its members has no value: said once for each way round, at the union of it declared first. |
-| `RoundsMet` | 96 | The walk of the unions through their members: the unions on the way to the one it is at, the last first; where it stands with each union met; and the ways round found, by the union each is said at. A union is entered once and each member followed once, however many ways lead to it. |
-| `UnionMet` | 98 | Where the walk stands with a union: on the way to the one it is at, or walked whole. |
-| `union rounds` | 100 | The ways round of the unions that hold themselves, each under the union it is said at: one walk of all the unions. |
-| `union entered` | 104 | A union met again on the way to itself closes a way round. |
-| `member entered` | 113 | The walk goes on to the type of a member when that is a union. |
-| `way since` | 119 | The unions of the way from t on, in their order. |
-| `round put` | 126 | A way round under the least of its unions, the one declared first, from it back to it. |
-| `split at least` | 133 | A way cut before its least union: what stands before it, and it with the rest. |
-| `constructors shared` | 141 | Two constructors a value of the union may be in, of one name and one number of fields: a value keeps only these, so the two could not be told apart (FR-COMP-045 point 6). |
-| `ctors standing` | 149 | The constructors a head of the union stands for, each with the type that declares it: itself, or, for a type held whole, those of that type. |
-| `own ctors` | 155 | The constructors of a type that are no member, each with that type. |
-| `ctor under name` | 159 | The constructors met by what a value of them shows: the name, and the number of fields. |
-| `shown as` | 164 | The name of a constructor with its number of fields, the key of `ctor under name`. |
-| `member type` | 168 | The type a member holds, when `k` is a member. |
-| `shared with` | 176 | A constructor and one after it of the same name and number of fields, declared by another type. |
-| `shared of` | 181 | The diagnostic of a constructor and another of its name and number of fields; none when no other is met |
-| `fields of` | 187 | The number of fields of a constructor, from its signature. |
-| `members untold` | 195 | A member of a type with no constructor of the program that no test tells (a tensor's `U8`, a type of the runtime): a value of it could not be told from those of another member. A union with one head only tells nothing, so it may hold one. |
-| `clauseless rules` | 203 | A function the program declares with its signature and no clause below it: its match has no arm. |
-| `clauseless` | 206 | A fault when a function has its signature but no clause. |
-| `opaque rules` | 246 | A constructor or a field of an opaque type, used by a function of another module; an `expand type` of it declared in another module. |
-| `expanded outside` | 251 | The faults of every expansion of an opaque type outside its module. |
-| `expanded here` | 254 | A visibility fault when one constructor expands an opaque type that is private to another module. |
-| `refused expansion` | 261 | A constructor `k` of the type `t` that an `expand type` of another module adds to an opaque type: refused, so no other rule counts it among the constructors of the type. |
-| `opaque module` | 267 | The module of an opaque type, when the type is opaque. |
-| `private owner` | 275 | The opaque type that owns a constructor or a field, with its module, when the function is in another module. |
-| `opaque use` | 283 | The faults of one expression that uses a member of an opaque type from outside its module. |
-| `member use` | 320 | A visibility fault when a symbol is a member of an opaque type that is private to another module. |
-| `member kind` | 325 | The word for a member: field or constructor. |
-| `pat sites` | 330 | A constructor of an opaque type written in a pattern of another module. |
-| `pat use` | 333 | The visibility fault of one pattern that uses a member of an opaque type; `pat sites` walks the parts with `p sites`. |
+| `union faults` | 64 | The faults of one union: parameters, members with parameters, a member that holds the union itself, and shared constructors. |
+| `said at` | 67 | A type-error diagnostic at the place of an expression. |
+| `union params` | 71 | A union has no type parameter: a value of it is a value of one of its members. |
+| `members with params` | 78 | A member is a type with no parameter: the union could not say which type it holds. |
+| `member with params` | 81 | A fault when a union member is a type that takes parameters. |
+| `holds itself` | 87 | A union that holds itself through its members has no value: said once for each way round, at the union of it declared first. |
+| `RoundsMet` | 95 | The walk of the unions through their members: the unions on the way to the one it is at, the last first; where it stands with each union met; and the ways round found, by the union each is said at. A union is entered once and each member followed once, however many ways lead to it. |
+| `UnionMet` | 97 | Where the walk stands with a union: on the way to the one it is at, or walked whole. |
+| `union rounds` | 99 | The ways round of the unions that hold themselves, each under the union it is said at: one walk of all the unions. |
+| `union entered` | 103 | A union met again on the way to itself closes a way round. |
+| `member entered` | 112 | The walk goes on to the type of a member when that is a union. |
+| `way since` | 118 | The unions of the way from t on, in their order. |
+| `round put` | 125 | A way round under the least of its unions, the one declared first, from it back to it. |
+| `split at least` | 132 | A way cut before its least union: what stands before it, and it with the rest. |
+| `constructors shared` | 140 | Two constructors a value of the union may be in, of one name and one number of fields: a value keeps only these, so the two could not be told apart (FR-COMP-045 point 6). |
+| `ctors standing` | 148 | The constructors a head of the union stands for, each with the type that declares it: itself, or, for a type held whole, those of that type. |
+| `own ctors` | 154 | The constructors of a type that are no member, each with that type. |
+| `ctor under name` | 158 | The constructors met by what a value of them shows: the name, and the number of fields. |
+| `shown as` | 163 | The name of a constructor with its number of fields, the key of `ctor under name`. |
+| `member type` | 167 | The type a member holds, when `k` is a member. |
+| `shared with` | 175 | A constructor and one after it of the same name and number of fields, declared by another type. |
+| `shared of` | 180 | The diagnostic of a constructor and another of its name and number of fields; none when no other is met |
+| `fields of` | 186 | The number of fields of a constructor, from its signature. |
+| `members untold` | 194 | A member of a type with no constructor of the program that no test tells (a tensor's `U8`, a type of the runtime): a value of it could not be told from those of another member. A union with one head only tells nothing, so it may hold one. |
+| `clauseless rules` | 202 | A function the program declares with its signature and no clause below it: its match has no arm. |
+| `clauseless` | 205 | A fault when a function has its signature but no clause. |
+| `opaque rules` | 245 | A constructor or a field of an opaque type, used by a function of another module; an `expand type` of it declared in another module. |
+| `expanded outside` | 250 | The faults of every expansion of an opaque type outside its module. |
+| `expanded here` | 253 | A visibility fault when one constructor expands an opaque type that is private to another module. |
+| `refused expansion` | 260 | A constructor `k` of the type `t` that an `expand type` of another module adds to an opaque type: refused, so no other rule counts it among the constructors of the type. |
+| `opaque module` | 266 | The module of an opaque type, when the type is opaque. |
+| `private owner` | 274 | The opaque type that owns a constructor or a field, with its module, when the function is in another module. |
+| `opaque use` | 282 | The faults of one expression that uses a member of an opaque type from outside its module. |
+| `member use` | 319 | A visibility fault when a symbol is a member of an opaque type that is private to another module. |
+| `member kind` | 324 | The word for a member: field or constructor. |
+| `pat sites` | 329 | A constructor of an opaque type written in a pattern of another module. |
+| `pat use` | 332 | The visibility fault of one pattern that uses a member of an opaque type; `pat sites` walks the parts with `p sites`. |
 
 ## `lib/front/check/equations.ridgun` (1050 lines)
 

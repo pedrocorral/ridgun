@@ -100,11 +100,11 @@ fn :: duplicates said String (Span => [Note]) [DeclaredArm] => Out Saying [Decla
       duplicates said _ _ [] =  plain []
       duplicates said name told (a:arms) =
         refused = declarations refused (a:arms) 0 MapEmpty [] []
-        out = refused fold (acc r => key map put acc (arm_decl r) True) MapEmpty
+        out = refused fold (acc r => key map put acc (arm_decl r) ()) MapEmpty
         says (refused map (r => duplicate fn name told (arm_sig a) (arm_sig r))) ((a:arms) filter (x => not (key map has out (arm_decl x))))
 
 -- The arm each declaration refused is refused by, in their order.
-fn :: declarations refused [DeclaredArm] Int (KeyMap Int Bool) [Callee] [DeclaredArm] => [DeclaredArm]
+fn :: declarations refused [DeclaredArm] Int (KeyMap Int ()) [Callee] [DeclaredArm] => [DeclaredArm]
       declarations refused [] _ _ _ acc =  list reverse acc
       declarations refused ((DeclaredArm e at a):rest) d prior group acc =
         | e != d => declarations refused ([DeclaredArm e at a] :: rest) e (group fold (ctors taken with) prior) [] acc
@@ -145,11 +145,11 @@ fn :: callee candidates Callee => [Sym]
 
 -- Whether an earlier declaration names a constructor the callee may be: a callee the scope did not
 -- choose among is named when any of its symbols is, for the clause may take that one.
-fn :: ctor taken earlier (KeyMap Int Bool) Callee => Bool
+fn :: ctor taken earlier (KeyMap Int ()) Callee => Bool
       ctor taken earlier prior c =  (callee candidates c) fold (hit x => hit or (key map has prior (sym number x))) False
 
-fn :: ctors taken with (KeyMap Int Bool) Callee => KeyMap Int Bool
-      ctors taken with prior c =  (callee candidates c) fold (m x => key map put m (sym number x) True) prior
+fn :: ctors taken with (KeyMap Int ()) Callee => KeyMap Int ()
+      ctors taken with prior c =  (callee candidates c) fold (m x => key map put m (sym number x) ()) prior
 
 -- The arms of a function written by several declarations, each arm with the number of its own
 -- (FR-COMP-005 point 3): the arms of a later declaration come before the arms of the earlier ones

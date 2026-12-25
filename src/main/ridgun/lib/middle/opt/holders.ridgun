@@ -27,7 +27,7 @@ type OneHolder = MadeHere | FromParam Int | FromResult Int
 
 -- The nodes of the program: for each function, by its number, the node of its first parameter; the node of
 -- the result of function 0, the others after it; and the nodes given a value that may have more holders.
-type SoleEnv = se_program: MProgram, se_modes: Modes, se_firsts: KeyMap Int Int, se_results: Int, se_lost: KeyMap Int Bool
+type SoleEnv = se_program: MProgram, se_modes: Modes, se_firsts: KeyMap Int Int, se_results: Int, se_lost: KeyMap Int ()
 
 -- What one walk of a function finds: the body with each block reuse and each unpacking of a value of one
 -- holder marked `Sole`, and what it gives to each node, its own result and the parameters it calls that

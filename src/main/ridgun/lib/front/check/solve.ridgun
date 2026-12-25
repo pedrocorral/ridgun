@@ -1563,12 +1563,12 @@ fn :: member types Known Sym [Type] => [Type]
       member types kn u ws =  list reverse (second of pair (reach types kn (MapEmpty, []) u ws))
 
 -- The unions entered and the types met, the last first.
-fn :: reach types Known (KeyMap Int Bool, [Type]) Sym [Type] => (KeyMap Int Bool) [Type]
+fn :: reach types Known (KeyMap Int (), [Type]) Sym [Type] => (KeyMap Int ()) [Type]
       reach types kn (seen, met) (Sym u) ws =  (key map has seen u, key map find (kn_members kn) u) ->
-        | (False, Some ms) => (um_all ms) fold (acc k => (held of kn ws k) fold (inner t => reach type kn inner t) acc) (key map put seen u True, met)
+        | (False, Some ms) => (um_all ms) fold (acc k => (held of kn ws k) fold (inner t => reach type kn inner t) acc) (key map put seen u (), met)
         | otherwise => (seen, met)
 
-fn :: reach type Known (KeyMap Int Bool, [Type]) Type => (KeyMap Int Bool) [Type]
+fn :: reach type Known (KeyMap Int (), [Type]) Type => (KeyMap Int ()) [Type]
       reach type kn (seen, met) t =  t ->
         | TCon v vs => reach types kn (seen, [t] :: met) v vs
         | otherwise => (seen, [t] :: met)
@@ -1589,12 +1589,12 @@ fn :: member path Known Solve Type Type => Maybe ([(Sym, Type)], Type)
         | otherwise => Nothing
 
 -- The search of the member that leads to a type: the unions entered, and the way once it is found.
-type WaySought = wse_seen: KeyMap Int Bool, wse_found: Maybe ([(Sym, Type)], Type)
+type WaySought = wse_seen: KeyMap Int (), wse_found: Maybe ([(Sym, Type)], Type)
 
 fn :: way sought Known Int WaySought Sym [Type] => WaySought
       way sought kn t st (Sym u) ws =  (key map has (wse_seen st) u, key map find (kn_members kn) u) ->
         | (False, Some ms) =>
-          entered = WaySought (key map put (wse_seen st) u True) Nothing
+          entered = WaySought (key map put (wse_seen st) u ()) Nothing
           (key map find (um_held ms) t) ->
             | Some k => entered with wse_found = way ended (held of kn ws k) (Sym k, TCon (Sym u) ws)
             | Nothing => (um_unions ms) fold (acc k => way inside kn t (TCon (Sym u) ws) acc k (held of kn ws k)) entered

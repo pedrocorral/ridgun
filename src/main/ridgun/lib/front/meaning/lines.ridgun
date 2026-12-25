@@ -100,11 +100,11 @@ fn :: literal number SExpr => Maybe Int
       literal number _ =  Nothing
 
 -- A tensor word and its numbers, for each place; one written again by a later line is said there.
-fn :: twice written [SExpr] (KeyMap String Bool) => [Diag]
+fn :: twice written [SExpr] (KeyMap String ()) => [Diag]
       twice written [] _ =  []
       twice written (e:es) seen =  (element written e) ->
         | Some k and text map has seen k => [error at ErrSyntax (sx_at e) "" "two lines of this `||` write the element {k}: each line writes an element no other line writes"] :: (twice written es seen)
-        | Some k => twice written es (text map put seen k True)
+        | Some k => twice written es (text map put seen k ())
         | Nothing => twice written es seen
 
 -- The element a place writes, as a text that says one element and no other; none when a number is not known.

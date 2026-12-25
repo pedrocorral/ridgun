@@ -34,7 +34,7 @@ type Copy = cp_site: Int, cp_end: Maybe Label, cp_result: MType
 -- What the walk of one function reads of the others: those whose calls may be opened, told when the part of the
 -- graph each lies in was settled (walks), and the set of features the function is written for, if it is a
 -- version. So a call asks one search, however large the function called.
-type OpenEnv = oe_open: KeyMap Int Bool, oe_set: Maybe [FeatureMask]
+type OpenEnv = oe_open: KeyMap Int (), oe_set: Maybe [FeatureMask]
 
 -- The function f with each call that may be opened replaced by a copy of what it calls.
 fn :: calls opened MProgram OpenEnv MFn => MFn
@@ -94,7 +94,7 @@ fn :: may open MProgram OpenEnv MName => Maybe MFn
         | otherwise => Nothing
 
 fn :: is noted open OpenEnv Int => Bool
-      is noted open e k =  (key map find (oe_open e) k) == (Some True)
+      is noted open e k =  key map has (oe_open e) k
 
 -- Whether a call of function k may be opened, in the code of the function the walk is in.
 fn :: opens number MProgram OpenEnv Int => Bool

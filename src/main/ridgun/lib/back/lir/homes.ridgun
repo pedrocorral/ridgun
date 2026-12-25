@@ -80,14 +80,14 @@ type Lived = li_slot: Int, li_from: Int, li_to: Int
 
 -- What the choice of a home reads: the registers offered, the calls, what the reads of each slot count, what each costs in the
 -- frame, and the slots a register of Reals holds.
-type Homing = hg_files: [RegFile], hg_calls: CallPoints, hg_reads: KeyMap Int Int, hg_framed: KeyMap Int Int, hg_reals: KeyMap Int Bool
+type Homing = hg_files: [RegFile], hg_calls: CallPoints, hg_reads: KeyMap Int Int, hg_framed: KeyMap Int Int, hg_reals: KeyMap Int ()
 
 -- A register that holds a slot, to the end of its span.
 type HeldReg = hr_kind: RegKind, hr_reg: Int, hr_slot: Int, hr_end: Int
 
 -- The registers held at the point of the sweep, the home of each slot that has one so far, and the
 -- kept registers the function uses, which it saves.
-type RegSweep = rs_held: [HeldReg], rs_home: KeyMap Int Home, rs_saved: KeyMap Int Bool
+type RegSweep = rs_held: [HeldReg], rs_home: KeyMap Int Home, rs_saved: KeyMap Int ()
 
 -- The function, whose calls of the runtime are of the entries of table t, with a home for each slot, its slots numbered again: the parameters, the words of the
 -- frame, then those of the registers, each a number of its own.
@@ -148,17 +148,17 @@ fn :: housed Entries Generator LFn => LFn
 -- ── What the slots hold ──
 -- The slots a register of Reals holds: those an operation on Reals gives or reads and none on words
 -- reads. Nothing is asked where no register is offered.
-fn :: reals held [RegFile] LFn => KeyMap Int Bool
+fn :: reals held [RegFile] LFn => KeyMap Int ()
       reals held files f =
         | files == [] => MapEmpty
         | otherwise =>
-          words = (l sites (lfn_body f) (s => word uses s)) fold (acc k => key map put acc k True) MapEmpty
+          words = (l sites (lfn_body f) (s => word uses s)) fold (acc k => key map put acc k ()) MapEmpty
           (l sites (lfn_body f) (s => real uses s)) fold (acc k => real noted words acc k) MapEmpty
 
-fn :: real noted (KeyMap Int Bool) (KeyMap Int Bool) Int => KeyMap Int Bool
+fn :: real noted (KeyMap Int ()) (KeyMap Int ()) Int => KeyMap Int ()
       real noted words acc k =
         | key map has words k => acc
-        | otherwise => key map put acc k True
+        | otherwise => key map put acc k ()
 
 -- The slots a statement gives a Real or reads as one.
 fn :: real uses LStmt => [Int]
@@ -212,7 +212,7 @@ fn :: expr words LExpr => [Int]
 
 -- The kind of a home: where registers are offered, a word or a Real, as the registers are; where none is, what the slots of
 -- the tools are typed by (`slot kind`).
-fn :: home kind [RegFile] (KeyMap Int Bool) LFn Int => HomeKind
+fn :: home kind [RegFile] (KeyMap Int ()) LFn Int => HomeKind
       home kind files reals f k =
         | files == [] => slot kind f k
         | key map has reals k => OfReal
@@ -236,7 +236,7 @@ fn :: file for slot Homing Int => Maybe RegFile
         wanted = kind of register (hg_reals hg) k
         list at ((hg_files hg) filter (rf => rf_kind rf == wanted)) 0
 
-fn :: kind of register (KeyMap Int Bool) Int => RegKind
+fn :: kind of register (KeyMap Int ()) Int => RegKind
       kind of register reals k =
         | key map has reals k => ForReal
         | otherwise => ForWord
@@ -280,8 +280,8 @@ fn :: register taken RegSweep RegFile Lived Int => RegSweep
         kept = list contains (rf_kept rf) r
         RegSweep ([HeldReg (rf_kind rf) r (li_slot li) (li_to li)] :: (rs_held rs)) (key map put (rs_home rs) (li_slot li) (InReg (rf_kind rf) r)) (saved with kept (rs_saved rs) r)
 
-fn :: saved with Bool (KeyMap Int Bool) Int => KeyMap Int Bool
-      saved with True m r =  key map put m r True
+fn :: saved with Bool (KeyMap Int ()) Int => KeyMap Int ()
+      saved with True m r =  key map put m r ()
       saved with False m _ =  m
 
 -- No register is open: of the slots that hold one this slot could take, the one read least gives it
@@ -346,7 +346,7 @@ fn :: lies so RegFile (Maybe Home) (RegFile Int => Bool) => Bool
 -- The registers of the files that hold a slot across some call, in the order of the files.
 fn :: registers across [RegFile] LFn [(Int, [Lived])] => [Home]
       registers across files f over =
-        slots = (flat (over map (pl => place item pl))) fold (acc li => key map put acc (li_slot li) True) MapEmpty
+        slots = (flat (over map (pl => place item pl))) fold (acc li => key map put acc (li_slot li) ()) MapEmpty
         homes = flat ((key map pairs slots) map (kb => maybe list (list at (lfn_homes f) (place index kb))))
         (flat (files map (rf => (rf_lost rf) map (r => InReg (rf_kind rf) r)))) filter (h => list contains homes h)
 
@@ -664,9 +664,9 @@ fn :: lanes painted Paint (KeyMap Int (MElem, Int)) (Int, (MElem, Int)) => KeyMa
         | Nothing => acc
 
 -- A slot that holds an address marks the number it took; a slot no statement names took none.
-fn :: ptr painted Paint (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
+fn :: ptr painted Paint (KeyMap Int ()) (Int, ()) => KeyMap Int ()
       ptr painted paint acc (k, _) =  (key map find (pa_slot paint) k) ->
-        | Some c => key map put acc c True
+        | Some c => key map put acc c ()
         | Nothing => acc
 
 -- The numbers given back, with their kind under its key (`home key`), and the next new number.
@@ -823,6 +823,7 @@ fn :: slot set Spans Int => Spans
 fn :: slot met Spans Int Int Bool => Spans
       slot met sn k at read =  sn with sn_span = key map put (sn_span sn) k (span widened (key map find (sn_span sn) k) at), sn_open = (sn_open sn) map (m => first met m k read), sn_last = key map put (sn_last sn) k at
 
+-- How slot k was met first in a region: True when it was read, False when it was set.
 fn :: first met (KeyMap Int Bool) Int Bool => KeyMap Int Bool
       first met m k read =
         | key map has m k => m

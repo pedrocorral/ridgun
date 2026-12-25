@@ -32,7 +32,7 @@ fn :: is test name String => Bool
 fn :: untested [String] [String] => [String]
       untested [] _ =  []
       untested ops suites =
-        called = (operations told "--called" suites) fold (m l => text map put m l True) MapEmpty
+        called = (operations told "--called" suites) fold (m l => text map put m l ()) MapEmpty
         (ops filter (l => not (text map has called l))) map (l => first of pair (parted l "\t"))
 
 fn :: say untested String => ()

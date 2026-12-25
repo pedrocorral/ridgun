@@ -39,7 +39,7 @@ import middle.lower.mir
 -- the types an element of a tensor may have, with how the element is held; the type of the regions
 -- of tensors, whose values carry the kind of their elements (`RegionOf`, 16 R16). Any other value is
 -- counted. The constructors of `Bool` are the truth values of M (`Truth`), made and tested as such.
-type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], words_defaults: [(Type, MRhs)], words_mutable: KeyMap Int Bool, words_tensors: KeyMap Int Bool, words_reals: KeyMap Int Bool, words_loose: KeyMap Int Bool, words_region: Maybe Sym, words_truths: [(Sym, Bool)]
+type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], words_defaults: [(Type, MRhs)], words_mutable: KeyMap Int (), words_tensors: KeyMap Int (), words_reals: KeyMap Int (), words_loose: KeyMap Int (), words_region: Maybe Sym, words_truths: [(Sym, Bool)]
 
 -- What a call of the runtime library is told besides its operands: for each node that makes an agent,
 -- whether its step may wait (stage 6), and the files whose places a call may have to say, each as a
@@ -263,12 +263,12 @@ fn :: owned line (KeyMap Int Int) Int [Int] Int => [Int]
 
 -- The depth of line j, and of every line it reads, put in the table once each; `path` holds the
 -- lines whose depth is being found.
-fn :: depth of (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Int) Int => KeyMap Int Int
+fn :: depth of (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int Int) Int => KeyMap Int Int
       depth of wants path memo j =
         | key map has memo j => memo
         | otherwise =>
           deps = key map group wants j
-          inner = deps fold (m i => deeper of wants (key map put path j True) m i) memo
+          inner = deps fold (m i => deeper of wants (key map put path j ()) m i) memo
           key map put inner j (deps fold (d i => greater of d (depth under inner i)) 0)
 
 -- One more than the depth of line i; a line still on the path, whose depth is being found, adds
@@ -278,7 +278,7 @@ fn :: depth under (KeyMap Int Int) Int => Int
         | Some k => k + 1
         | Nothing => 0
 
-fn :: deeper of (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Int) Int => KeyMap Int Int
+fn :: deeper of (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int Int) Int => KeyMap Int Int
       deeper of wants path memo i =
         | key map has path i => memo
         | otherwise => depth of wants path memo i
@@ -308,11 +308,11 @@ fn :: param place TExpr (Int, TPat) => MPlace
 -- order of their numbers.
 fn :: taken from around TExpr => [MPlace]
       taken from around e =
-        bound = (t sites e (x => bound inside x)) fold (acc l => key map put acc l True) MapEmpty
-        used = (t sites e (x => read local x)) fold (acc l => key map put acc l True) MapEmpty
+        bound = (t sites e (x => bound inside x)) fold (acc l => key map put acc l ()) MapEmpty
+        used = (t sites e (x => read local x)) fold (acc l => key map put acc l ()) MapEmpty
         ((key map pairs used) filter (lb => not (key map has bound (pair key lb)))) map (lb => InLocal (pair key lb))
 
-fn :: pair key (Int, Bool) => Int
+fn :: pair key (Int, ()) => Int
       pair key (k, _) =  k
 
 fn :: read local TExpr => [Int]
@@ -1114,7 +1114,7 @@ fn :: kept read TExpr [MAtom] LEnv (LEnv => MBody) => MBody
       kept read e xs env rest =  (tx_is e, tx_ty e, xs) ->
         | (TEUpdate _ fields, TCon t _, ((Var p):_)) => (record of type env t) ->
           | Some (c, fs) =>
-            given = fields fold (acc x => key map put acc (sym number (tfield_sym x)) True) MapEmpty
+            given = fields fold (acc x => key map put acc (sym number (tfield_sym x)) ()) MapEmpty
             ((with places fs) filter (jf => not (key map has given (sym number (place item jf))))) fold (inner jf => kept part env (tx_id e) p c fs jf inner) (rest env)
           | Nothing => rest env
         | otherwise => rest env

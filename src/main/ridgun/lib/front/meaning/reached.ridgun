@@ -28,7 +28,7 @@ import front.meaning.results
 -- The rows of the functions with a line in a file not checked yet.
 fn :: functions asked Rows [Loaded] => [FnRow]
       functions asked r files =
-        checked = (files filter (l => loaded_checked l)) fold (m l => key map put m (file number (loaded_file l)) True) MapEmpty
+        checked = (files filter (l => loaded_checked l)) fold (m l => key map put m (file number (loaded_file l)) ()) MapEmpty
         (function rows r 0 []) filter (f => list any (fnrow_items f) (i => not (key map has checked (file number (span_file (item_at i))))))
 
 -- The rows asked and those they reach, each read once by `read`, in the order of the rows.
@@ -36,7 +36,7 @@ fn :: read reached Rows [FnRow] (FnRow => Out Saying NFn) => [Out Saying NFn]
       read reached r asked read =
         by = (function rows r 0 []) fold (m f => key map put m (fnrow_sym f) f) MapEmpty
         first = asked map read
-        seen = asked fold (m f => key map put m (fnrow_sym f) True) MapEmpty
+        seen = asked fold (m f => key map put m (fnrow_sym f) ()) MapEmpty
         next = (o => rows named r by (value o))
         named = first fold (m o => (next o) fold (acc f => key map put acc (fnrow_sym f) f) m) MapEmpty
         rest = closure beyond ((key map pairs named) map (kf => second of pair kf)) (f => fnrow_sym f) (number before) (_ f => read f) next seen 0
@@ -59,7 +59,7 @@ fn :: carriers Rows [LibraryCall] => [Int]
 
 -- Whether a symbol is a function written in a file, or a row carried by one, that is not among those
 -- read.
-fn :: unread sym Rows (KeyMap Int Bool) Sym => Bool
+fn :: unread sym Rows (KeyMap Int ()) Sym => Bool
       unread sym r read s =
         | key map has read (sym number s) => False
         | otherwise => list any ([sym number s] :: (carriers r (library of sym r s))) (k => not (key map has read k) and (row of function r k []) != [])

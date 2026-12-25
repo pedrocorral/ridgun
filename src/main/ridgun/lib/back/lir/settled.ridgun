@@ -48,7 +48,7 @@ type Verdict = AskedSure Bool | AskedLeft CondOp Worth Worth
 type Settling = sg_worth: KeyMap Int (Int, Worth), sg_sets: KeyMap Int Int, sg_next: Int, sg_round: Maybe Round, sg_open: Bool
 
 -- A `Repeat` under the walk: the slots it sets, and the operations that go out of it, the last first.
-type Round = ro_sets: KeyMap Int Bool, ro_out: [LStmt]
+type Round = ro_sets: KeyMap Int (), ro_out: [LStmt]
 
 fn :: words settled LFn => LFn
       words settled f =
@@ -100,7 +100,7 @@ fn :: stmt settled Settling LStmt => [LStmt] Settling
           ([Block l inner], after with sg_worth = sg_worth st, sg_open = True)
         | Repeat l ss =>
           ks = l sites ss (x => stmt sets x)
-          begun = (ks fold (acc k => slot unknown acc k) st) with sg_round = Some (Round (ks fold (acc k => key map put acc k True) MapEmpty) [])
+          begun = (ks fold (acc k => slot unknown acc k) st) with sg_round = Some (Round (ks fold (acc k => key map put acc k ()) MapEmpty) [])
           inner, after = stmts settled begun ss []
           before, left = went out (after with sg_round = sg_round st) (sg_round after)
           (before :: [Repeat l inner], left with sg_worth = sg_worth st)
@@ -207,7 +207,7 @@ fn :: went out Settling (Maybe Round) => [LStmt] Settling
 fn :: out again ([LStmt], Settling) LStmt => [LStmt] Settling
       out again (stay, st) s =  (sg_round st) ->
         | Some ro and (list every (flat ((stmt operands s) map (x => operand slots x))) (j => not (key map has (ro_sets ro) j))) => (stay, goes out st s)
-        | Some ro => ([s] :: stay, st with sg_round = Some (ro with ro_sets = (stmt sets s) fold (acc k => key map put acc k True) (ro_sets ro)))
+        | Some ro => ([s] :: stay, st with sg_round = Some (ro with ro_sets = (stmt sets s) fold (acc k => key map put acc k ()) (ro_sets ro)))
         | Nothing => ([s] :: stay, st)
 
 -- ── What an operand is worth ──
@@ -687,11 +687,11 @@ fn :: only gives LExpr => Bool
         | OnLanes _ _ => False
         | otherwise => True
 
-fn :: values needed (KeyMap Int [Int]) [Int] (KeyMap Int Bool) => KeyMap Int Bool
+fn :: values needed (KeyMap Int [Int]) [Int] (KeyMap Int ()) => KeyMap Int ()
       values needed _ [] seen =  seen
       values needed made (v:rest) seen =
         | key map has seen v => values needed made rest seen
-        | otherwise => values needed made ((key map group made v) :: rest) (key map put seen v True)
+        | otherwise => values needed made ((key map group made v) :: rest) (key map put seen v ())
 
 -- The statements that stay, by whether each set an expression alone gives is needed, in the order of the
 -- walk; and what is left to say of the sets after them.

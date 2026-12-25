@@ -26,7 +26,7 @@ type VEnv = venv_table: Rows, venv_locals: Int
 
 -- What the walk has seen: the locals bound where it stands, every local bound so far in the
 -- function, by its number and newest first, the numbers of the nodes, how many nodes, the greatest number, the faults.
-type Seen = seen_bound: KeyMap Int Bool, seen_binders: KeyMap Int Bool, seen_newest: [Int], seen_ids: KeyMap Int Bool, seen_nodes: Int, seen_top: Int, seen_bad: [Diag]
+type Seen = seen_bound: KeyMap Int (), seen_binders: KeyMap Int (), seen_newest: [Int], seen_ids: KeyMap Int (), seen_nodes: Int, seen_top: Int, seen_bad: [Diag]
 
 -- The faults of a function, in the order the walk meets them; none for a function stage 4 may give.
 fn :: verify n Rows NFn => [Diag]
@@ -49,7 +49,7 @@ fn :: seen fault Seen Span String => Seen
 fn :: seen binding VEnv Span Seen Local => Seen
       seen binding env at st (Local l) =
         s = bound once at l (placed local env at l st)
-        s with seen_bound = key map put (seen_bound s) l True
+        s with seen_bound = key map put (seen_bound s) l ()
 
 fn :: placed local VEnv Span Int Seen => Seen
       placed local env at l st =
@@ -59,7 +59,7 @@ fn :: placed local VEnv Span Int Seen => Seen
 fn :: bound once Span Int Seen => Seen
       bound once at l st =
         | key map has (seen_binders st) l => seen fault st at "local {l} is bound twice in the function"
-        | otherwise => st with seen_binders = key map put (seen_binders st) l True, seen_newest = l:(seen_newest st)
+        | otherwise => st with seen_binders = key map put (seen_binders st) l (), seen_newest = l:(seen_newest st)
 
 fn :: bind params [Local] VEnv Span Seen => Seen
       bind params [] _ _ st =  st
@@ -91,7 +91,7 @@ fn :: use field VEnv Span Seen FieldRef => Seen
 fn :: count node Span Int Seen => Seen
       count node at id st =
         s = numbered at id st
-        s with seen_ids = key map put (seen_ids s) id True, seen_nodes = (seen_nodes s) + 1, seen_top = greater of (seen_top s) id
+        s with seen_ids = key map put (seen_ids s) id (), seen_nodes = (seen_nodes s) + 1, seen_top = greater of (seen_top s) id
 
 fn :: numbered Span Int Seen => Seen
       numbered at id st =
@@ -144,7 +144,7 @@ fn :: meanings checked VEnv Seen Meaning Meaning => Seen
         one = check node env st (mg_node x)
         other = check node env (one with seen_binders = seen_binders st) (mg_node y)
         own = list take (seen_newest one) ((list len (seen_newest one)) - (list len (seen_newest st)))
-        other with seen_binders = own fold (acc l => key map put acc l True) (seen_binders other)
+        other with seen_binders = own fold (acc l => key map put acc l ()) (seen_binders other)
 
 fn :: check nodes VEnv Seen [NExpr] => Seen
       check nodes _ st [] =  st
@@ -174,7 +174,7 @@ fn :: bound alike VEnv Seen Seen Bool Seen [NPat] => Seen
 
 -- The locals bound since a point of the walk, in the order of their numbers.
 fn :: newly bound Seen Seen => [Int]
-      newly bound before after =  (list take (seen_newest after) ((list len (seen_newest after)) - (list len (seen_newest before)))) fold (m l => key map put m l True) MapEmpty -> (m => key map pairs m) -> map (lt => first of pair lt)
+      newly bound before after =  (list take (seen_newest after) ((list len (seen_newest after)) - (list len (seen_newest before)))) fold (m l => key map put m l ()) MapEmpty -> (m => key map pairs m) -> map (lt => first of pair lt)
 
 fn :: pats place [NPat] => Span
       pats place (p:_) =  np_at p

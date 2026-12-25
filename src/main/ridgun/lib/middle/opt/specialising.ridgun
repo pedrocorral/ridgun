@@ -125,7 +125,7 @@ fn :: applied slots MProgram (KeyMap Int Int) (KeyMap Int FnUses) Slots => Slots
         slots held p uses was (Slots ((key map pairs uses) fold (acc ku => key map put acc (first of pair ku) (first slots (key map table fed (first of pair ku)) (fnu_params (second of pair ku)))) MapEmpty))
 
 -- The slots of a function to start from: those not fed a value made again (`fed slots`).
-fn :: first slots (KeyMap Int Bool) [[ParamUse]] => [Bool]
+fn :: first slots (KeyMap Int ()) [[ParamUse]] => [Bool]
       first slots fed uses =  (with places uses) map (ju => first slot (place item ju) and not (key map has fed (place index ju)))
 
 -- A slot to start from: read at least once, and only applied or handed on.
@@ -234,9 +234,9 @@ fn :: given slot Places (MPlace, ParamUse) => [(MName, Int)]
         | otherwise => []
 
 -- The slots fed so, by the number of their function and their place in its row.
-fn :: slot fed MProgram (KeyMap Int (KeyMap Int Bool)) (MName, Int) => KeyMap Int (KeyMap Int Bool)
+fn :: slot fed MProgram (KeyMap Int (KeyMap Int ())) (MName, Int) => KeyMap Int (KeyMap Int ())
       slot fed p fed (m, j) =  (number of p m) ->
-        | Some k => key map grown fed k (key map put MapEmpty j True) (js => key map put js j True)
+        | Some k => key map grown fed k (key map put MapEmpty j ()) (js => key map put js j ())
         | Nothing => fed
 
 fn :: slot open Slots Int Int => Bool

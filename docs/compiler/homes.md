@@ -113,10 +113,10 @@ The home of each slot (07, the home of a slot): the last pass over a function of
 | `operand met` | 812 | — |
 | `slot set` | 818 | — |
 | `slot met` | 823 | Slot k met at a point, read (True) or set: its span takes the point, and each open region where it was not met yet marks how it was met first. |
-| `first met` | 826 | — |
-| `region spanned` | 833 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
-| `head live` | 836 | — |
-| `span widened` | 842 | — |
+| `first met` | 827 | — |
+| `region spanned` | 834 | A region closed: each slot live at its start, met before it or read in it before it is set, lives through all of it. |
+| `head live` | 837 | — |
+| `span widened` | 843 | — |
 
 When you change a function, change its row.
 

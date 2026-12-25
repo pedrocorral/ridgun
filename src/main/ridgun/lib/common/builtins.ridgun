@@ -1269,11 +1269,11 @@ fn :: left out kept Int (String, Int) String => Int
         | otherwise => n
 
 -- The words of the types whose values stand for what lives between threads.
-idem :: thread types => KeyMap String Bool
+idem :: thread types => KeyMap String ()
         thread types =  ((library typedefs) :: (builtin typedefs)) fold (acc d => type living acc d) MapEmpty
 
-fn :: type living (KeyMap String Bool) TypeRow => KeyMap String Bool
-      type living acc (TypeRow n _ _ OnThreads _) =  text map put acc n True
+fn :: type living (KeyMap String ()) TypeRow => KeyMap String ()
+      type living acc (TypeRow n _ _ OnThreads _) =  text map put acc n ()
       type living acc (TypeRow _ _ _ InValues _) =  acc
 
 fn :: is thread type String => Bool

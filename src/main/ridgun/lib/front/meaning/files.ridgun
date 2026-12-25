@@ -368,7 +368,7 @@ fn :: packages with module RgWorld String [String] String [String] => [String]
         | has candidate w (dep subdir paths base [d] spec) => packages with module w base ds spec ([d] :: acc)
         | otherwise => packages with module w base ds spec acc
 
-fn :: undeclared entries [String] (KeyMap String Bool) => [String]
+fn :: undeclared entries [String] (KeyMap String ()) => [String]
       undeclared entries [] _ = []
       undeclared entries (e:es) declared =
         | name set has declared e => undeclared entries es declared
@@ -755,7 +755,7 @@ fn :: project named (Maybe Home) => String
       project named (Some h) =  home_project h
       project named Nothing =  ""
 
-fn :: v2 section Loaded String (KeyMap String Bool) => String
+fn :: v2 section Loaded String (KeyMap String ()) => String
       v2 section l before own =
         links = str join ((loaded_imports l) map (i => v2 import lines i (imported_to i) own)) ""
         (v2 project line before (project named (loaded_home l))) + "-- FILE " + (loaded_path l) + "\n" + (v2 home line (loaded_home l)) + links + "-- DIGEST " + (digest of text (loaded_text l)) + "\n-- TEXT " + (int to str (str len (loaded_text l))) + "\n" + (loaded_text l) + "\n"
@@ -770,7 +770,7 @@ fn :: v2 home line (Maybe Home) => String
       v2 home line Nothing =  ""
 
 -- The lines of an import that names a file of the bundle; none for another.
-fn :: v2 import lines Imported (Maybe String) (KeyMap String Bool) => String
+fn :: v2 import lines Imported (Maybe String) (KeyMap String ()) => String
       v2 import lines i (Some target) own =
         | name set has own target => "-- IMPORT " + (imported_spec i) + "\n-- AT " + target + "\n"
         | otherwise => ""
@@ -879,12 +879,12 @@ fn :: load sources RgWorld String String String => Out Diag [Loaded]
         mods = declared modules (learnt_value own) MapEmpty
         answered = (learnt_value own) fold (acc o => answer kept w mods acc o) (Learnt [] (learnt_state own))
         answers = list reverse (learnt_value answered)
-        seen = (learnt_value own) fold (acc o => text map put acc (loaded_key (value o)) True) MapEmpty
+        seen = (learnt_value own) fold (acc o => text map put acc (loaded_key (value o)) ()) MapEmpty
         rest = loaded from w (answers fold (acc a => acc :: (answer_files a)) []) seen (list len (learnt_value own)) (learnt_state answered)
         settled (gather ((answers map (a => answer_out a)) :: (learnt_value rest)))
 
 -- The files reached from some, each once by its key, the numbers from `count` on.
-fn :: loaded from RgWorld [Entering] (KeyMap String Bool) Int (KeyMap String (Maybe Project)) => Learnt [Out Diag Loaded] (KeyMap String (Maybe Project))
+fn :: loaded from RgWorld [Entering] (KeyMap String ()) Int (KeyMap String (Maybe Project)) => Learnt [Out Diag Loaded] (KeyMap String (Maybe Project))
       loaded from w es seen count known =  closure learning es (e => ent_key e) (text before) (k e s => load found w k e s) (o => loaded_next (value o)) seen count known
 
 fn :: plain found String String Bool Span => Found
@@ -897,7 +897,7 @@ fn :: held found String Span Held => Found
 -- ── The files entered ──
 -- One path names one file and one file has one text, however many places it was reached in: the key each
 -- path was reached by, the files said once, and what is said.
-type Reaches = rch_keys: KeyMap String String, rch_told: KeyMap String Bool, rch_said: [Diag]
+type Reaches = rch_keys: KeyMap String String, rch_told: KeyMap String (), rch_said: [Diag]
 
 -- The files with each import naming its file by the path that file was entered by; a file reached with
 -- two texts, or a path reached as two files, stops the build (ADR-0030 point 7).
@@ -934,7 +934,7 @@ fn :: reach checked (KeyMap String Loaded) Reaches Entering => Reaches
 fn :: reach said Reaches Entering String => Reaches
       reach said acc e msg =
         | text map has (rch_told acc) (ent_key e) => acc
-        | otherwise => acc with rch_told = text map put (rch_told acc) (ent_key e) True, rch_said = [error at ErrVisibility (found_from (ent_found e)) "" msg] :: (rch_said acc)
+        | otherwise => acc with rch_told = text map put (rch_told acc) (ent_key e) (), rch_said = [error at ErrVisibility (found_from (ent_found e)) "" msg] :: (rch_said acc)
 
 -- A file reached again: where it was entered, or in another place, with the same text. A bundle that
 -- records no digest says nothing of its text, and the file entered first stands (ADR-0030 point 6).
@@ -963,13 +963,13 @@ fn :: file named Entering => String
 
 -- The modules the files of the project declare: the names of their module lines, and the module of
 -- a file of the project with none, its stem (the entry declares only its module lines).
-fn :: declared modules [Out Diag Loaded] (KeyMap String Bool) => KeyMap String Bool
+fn :: declared modules [Out Diag Loaded] (KeyMap String ()) => KeyMap String ()
       declared modules [] acc =  acc
       declared modules (o:os) acc =
         | loaded_lib (value o) => declared modules os acc
         | otherwise => declared modules os (file modules (value o) acc)
 
-fn :: file modules Loaded (KeyMap String Bool) => KeyMap String Bool
+fn :: file modules Loaded (KeyMap String ()) => KeyMap String ()
       file modules l acc =  (module lines (sfile_items (loaded_tree l)) []) ->
         | [] and (file number (loaded_file l)) == 1 => acc
         | [] => name set add acc (mod name of spec (loaded_path l))
@@ -1006,7 +1006,7 @@ fn :: module line of String => RModLine
       module line of m =  ModNamed m
 
 -- A module line names a module, but the root.
-fn :: module named (KeyMap String Bool) String => KeyMap String Bool
+fn :: module named (KeyMap String ()) String => KeyMap String ()
       module named acc m =  (module line of m) ->
         | ModNamed n => name set add acc n
         | ModLibrary _ => acc
@@ -1019,7 +1019,7 @@ fn :: module named (KeyMap String Bool) String => KeyMap String Bool
 type Answer = answer_out: Out Diag Loaded, answer_files: [Entering]
 
 -- One more file answered, the last first, with the folders asked for it.
-fn :: answer kept RgWorld (KeyMap String Bool) (Learnt [Answer] (KeyMap String (Maybe Project))) (Out Diag Loaded) => Learnt [Answer] (KeyMap String (Maybe Project))
+fn :: answer kept RgWorld (KeyMap String ()) (Learnt [Answer] (KeyMap String (Maybe Project))) (Out Diag Loaded) => Learnt [Answer] (KeyMap String (Maybe Project))
       answer kept w mods (Learnt done known) o =
         | loaded_lib (value o) => Learnt ([Answer o []] :: done) known
         | otherwise =>
@@ -1029,7 +1029,7 @@ fn :: answer kept RgWorld (KeyMap String Bool) (Learnt [Answer] (KeyMap String (
           now = (value o) with loaded_imports = rs map (r => reach_import r), loaded_next = (loaded_next (value o)) :: (entered_files ent)
           Learnt ([Answer (faults ((sayings o) :: said) now) (entered_files ent)] :: done) (entered_known ent)
 
-fn :: later reach RgWorld (KeyMap String Bool) String Imported => ImportReach
+fn :: later reach RgWorld (KeyMap String ()) String Imported => ImportReach
       later reach w mods dir imp =
         | not (imported_later imp) => ImportReach imp [] []
         | name set has mods (spec module (imported_spec imp)) => ImportReach (imp with imported_later = False) [] []

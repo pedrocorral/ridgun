@@ -235,11 +235,11 @@ fn :: sorted cycle [Int] Modules (KeyMap Int [(Span, Int)]) [Finding] => [Findin
           | Some at => [Broken at ("the modules " + (module names ([first] :: rest) m []) + " import each other (S1: a cycle)")] :: acc
           | Nothing => acc
 
-fn :: member set [Int] (KeyMap Int Bool) => KeyMap Int Bool
+fn :: member set [Int] (KeyMap Int ()) => KeyMap Int ()
       member set [] acc =  acc
-      member set (x:xs) acc =  member set xs (key map put acc x True)
+      member set (x:xs) acc =  member set xs (key map put acc x ())
 
-fn :: staying [(Span, Int)] (KeyMap Int Bool) => Maybe Span
+fn :: staying [(Span, Int)] (KeyMap Int ()) => Maybe Span
       staying [] _ =  Nothing
       staying ((at, j):rest) members =
         | key map has members j => Some at
@@ -261,36 +261,36 @@ fn :: module names [Int] Modules [String] => String
 fn :: world kept [(Maybe [String], SFile)] => [Finding]
       world kept files =  files acting files (world names) []
 
-fn :: world names => KeyMap String Bool
+fn :: world names => KeyMap String ()
       world names =  names set (world statements) (fn names (system fn rows :: net fn rows) MapEmpty)
 
 -- The names of the rows called by the words of their names (a row written by its pieces is an
 -- operator, which this rule does not read).
-fn :: fn names [Builtin] (KeyMap String Bool) => KeyMap String Bool
+fn :: fn names [Builtin] (KeyMap String ()) => KeyMap String ()
       fn names [] acc =  acc
       fn names (b:rest) acc =  (bi_template b) ->
-        | NameThen _ => fn names rest (text map put acc (bi_name b) True)
+        | NameThen _ => fn names rest (text map put acc (bi_name b) ())
         | Pieces _ => fn names rest acc
         | Unnamed _ => fn names rest acc
         | OperatorRow _ _ => fn names rest acc
 
-fn :: names set [String] (KeyMap String Bool) => KeyMap String Bool
+fn :: names set [String] (KeyMap String ()) => KeyMap String ()
       names set [] acc =  acc
-      names set (n:ns) acc =  names set ns (text map put acc n True)
+      names set (n:ns) acc =  names set ns (text map put acc n ())
 
-fn :: files acting [(Maybe [String], SFile)] (KeyMap String Bool) [Finding] => [Finding]
+fn :: files acting [(Maybe [String], SFile)] (KeyMap String ()) [Finding] => [Finding]
       files acting [] _ acc =  acc
       files acting ((Nothing, _):rest) names acc =  files acting rest names acc
       files acting ((Some words, t):rest) names acc =  files acting rest names (file acting (folder of words folders Nothing) t names acc)
 
 -- A file in no folder is said by S1; a folder that acts is let act.
-fn :: file acting (Maybe Folder) SFile (KeyMap String Bool) [Finding] => [Finding]
+fn :: file acting (Maybe Folder) SFile (KeyMap String ()) [Finding] => [Finding]
       file acting Nothing _ _ acc =  acc
       file acting (Some f) t names acc =
         | folder_acts f => acc
         | otherwise => bodies acting (item bodies (sfile_items t) []) names acc
 
-fn :: bodies acting [SExpr] (KeyMap String Bool) [Finding] => [Finding]
+fn :: bodies acting [SExpr] (KeyMap String ()) [Finding] => [Finding]
       bodies acting [] _ acc =  acc
       bodies acting (b:bs) names acc =  bodies acting bs names (fold tree b acc (y => kids y) (sofar x => row acting names sofar x))
 
@@ -306,17 +306,17 @@ fn :: item bodies [SItem] [SExpr] => [SExpr]
         | SModule _ => item bodies rest acc
         | SItemError _ => item bodies rest acc
 
-fn :: row acting (KeyMap String Bool) [Finding] SExpr => [Finding]
+fn :: row acting (KeyMap String ()) [Finding] SExpr => [Finding]
       row acting names acc x =  calls acting (row calls (row of x) True Nothing []) names acc
 
-fn :: calls acting [(Span, [String])] (KeyMap String Bool) [Finding] => [Finding]
+fn :: calls acting [(Span, [String])] (KeyMap String ()) [Finding] => [Finding]
       calls acting [] _ acc =  acc
       calls acting ((at, words):rest) names acc =  (called name words "" [] names) ->
         | Some name => calls acting rest names ([Broken at ("`" + name + "` acts on the world; only driver/ does (01 S2)")] :: acc)
         | Nothing => calls acting rest names acc
 
 -- The first of the names given that a call's words begin with, as written (words apart).
-fn :: called name [String] String [String] (KeyMap String Bool) => Maybe String
+fn :: called name [String] String [String] (KeyMap String ()) => Maybe String
       called name [] _ _ _ =  Nothing
       called name (w:ws) joined written names =
         full = joined name joined w
@@ -458,11 +458,11 @@ fn :: last words refused => [String]
 fn :: names said [(Maybe [String], SFile)] => [Finding]
       names said files =  files named files (names set (first words refused) MapEmpty) (names set (last words refused) MapEmpty) []
 
-fn :: files named [(Maybe [String], SFile)] (KeyMap String Bool) (KeyMap String Bool) [Finding] => [Finding]
+fn :: files named [(Maybe [String], SFile)] (KeyMap String ()) (KeyMap String ()) [Finding] => [Finding]
       files named [] _ _ acc =  acc
       files named ((_, t):rest) firsts lasts acc =  files named rest firsts lasts (items named (sfile_items t) firsts lasts acc)
 
-fn :: items named [SItem] (KeyMap String Bool) (KeyMap String Bool) [Finding] => [Finding]
+fn :: items named [SItem] (KeyMap String ()) (KeyMap String ()) [Finding] => [Finding]
       items named [] _ _ acc =  acc
       items named (i:rest) firsts lasts acc =  (item_is i) ->
         | SSignature _ slots _ _ => items named rest firsts lasts (name said (item_at i) (name of slots []) firsts lasts acc)
@@ -473,7 +473,7 @@ fn :: items named [SItem] (KeyMap String Bool) (KeyMap String Bool) [Finding] =>
         | SModule _ => items named rest firsts lasts acc
         | SItemError _ => items named rest firsts lasts acc
 
-fn :: name said Span [NameWord] (KeyMap String Bool) (KeyMap String Bool) [Finding] => [Finding]
+fn :: name said Span [NameWord] (KeyMap String ()) (KeyMap String ()) [Finding] => [Finding]
       name said _ [] _ _ acc =  acc
       name said at (w:ws) firsts lasts acc =
         | refused first w firsts => [Broken at (name refused ([w] :: ws) w)] :: acc
@@ -481,11 +481,11 @@ fn :: name said Span [NameWord] (KeyMap String Bool) (KeyMap String Bool) [Findi
           | Some bad => [Broken at (name refused ([w] :: ws) bad)] :: acc
           | Nothing => acc
 
-fn :: refused first NameWord (KeyMap String Bool) => Bool
+fn :: refused first NameWord (KeyMap String ()) => Bool
       refused first (Said w) firsts =  text map has firsts w
       refused first (Numbered _) _ =  False
 
-fn :: refused last NameWord (KeyMap String Bool) => Maybe NameWord
+fn :: refused last NameWord (KeyMap String ()) => Maybe NameWord
       refused last (Said w) lasts =
         | text map has lasts w => Some (Said w)
         | otherwise => Nothing
@@ -548,12 +548,12 @@ fn :: head items SExpr => [SExpr]
         | items => items
 
 -- The words a body names, anywhere in it (`fold tree`).
-fn :: words named SExpr => KeyMap String Bool
+fn :: words named SExpr => KeyMap String ()
       words named b =  fold tree b MapEmpty (y => kids y) (seen x => word named seen x)
 
-fn :: word named (KeyMap String Bool) SExpr => KeyMap String Bool
+fn :: word named (KeyMap String ()) SExpr => KeyMap String ()
       word named seen x =  (word of (shape of x)) ->
-        | Some w => text map put seen w True
+        | Some w => text map put seen w ()
         | Nothing => seen
 
 -- ── F6: every value a function is given is read ─────────────
@@ -575,7 +575,7 @@ fn :: functions reading [Function] [Finding] => [Finding]
 
 -- Each clause as the places of its head (none when the head does not line up with the slots) and
 -- the words its body names.
-fn :: heads of [(SExpr, SExpr)] Int [(Maybe [SExpr], KeyMap String Bool)] => [(Maybe [SExpr], KeyMap String Bool)]
+fn :: heads of [(SExpr, SExpr)] Int [(Maybe [SExpr], KeyMap String ())] => [(Maybe [SExpr], KeyMap String ())]
       heads of [] _ acc =  list reverse acc
       heads of ((h, b):rest) n acc =  heads of rest n ([(lined (head items h) n, words named b)] :: acc)
 
@@ -585,31 +585,31 @@ fn :: lined [SExpr] Int => Maybe [SExpr]
         | otherwise => Nothing
 
 -- The slots of a signature with the place k of each and the number h of each hole.
-fn :: holes reading Function [SSlot] [(Maybe [SExpr], KeyMap String Bool)] Int Int [Finding] => [Finding]
+fn :: holes reading Function [SSlot] [(Maybe [SExpr], KeyMap String ())] Int Int [Finding] => [Finding]
       holes reading _ [] _ _ _ acc =  acc
       holes reading f ((SlotType _):rest) heads k h acc =  holes reading f rest heads (k + 1) (h + 1) (hole read f heads k h acc)
       holes reading f ((SlotWord _ _):rest) heads k h acc =  holes reading f rest heads (k + 1) h acc
       holes reading f ((SlotNumber _ _):rest) heads k h acc =  holes reading f rest heads (k + 1) h acc
       holes reading f ((SlotMark _ _):rest) heads k h acc =  holes reading f rest heads (k + 1) h acc
 
-fn :: hole read Function [(Maybe [SExpr], KeyMap String Bool)] Int Int [Finding] => [Finding]
+fn :: hole read Function [(Maybe [SExpr], KeyMap String ())] Int Int [Finding] => [Finding]
       hole read _ [] _ _ acc =  acc
       hole read f heads k h acc =
         | every clause leaves heads k => [Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "`: the value in place " + (int to str h) + " is read by no clause (01 F6)")] :: acc
         | otherwise => acc
 
-fn :: every clause leaves [(Maybe [SExpr], KeyMap String Bool)] Int => Bool
+fn :: every clause leaves [(Maybe [SExpr], KeyMap String ())] Int => Bool
       every clause leaves [] _ =  True
       every clause leaves ((places, named):rest) k =  clause leaves places named k and every clause leaves rest k
 
 -- True when the pattern in place k is one word the body never names.
-fn :: clause leaves (Maybe [SExpr]) (KeyMap String Bool) Int => Bool
+fn :: clause leaves (Maybe [SExpr]) (KeyMap String ()) Int => Bool
       clause leaves Nothing _ _ =  False
       clause leaves (Some places) named k =  (place at places k) ->
         | Some x => word left (word of (shape of x)) named
         | Nothing => False
 
-fn :: word left (Maybe String) (KeyMap String Bool) => Bool
+fn :: word left (Maybe String) (KeyMap String ()) => Bool
       word left (Some w) named =  not (text map has named w)
       word left Nothing _ =  False
 
@@ -657,20 +657,20 @@ type WalkFact = wf_key: String, wf_matched: Int, wf_calls: [[String]]
 -- its own kind; and every function that matches none of them and calls a walk, the walk handed on
 -- (stage 4 reads an expression by `read expr`, which hands it to `read form`, the walk of S), each
 -- round adding those until a round adds none.
-fn :: walkers of String [Function] Kinds (KeyMap String Bool) => KeyMap String Bool
+fn :: walkers of String [Function] Kinds (KeyMap String ()) => KeyMap String ()
       walkers of t funs kinds table =
         total = count at (kinds_count kinds) t
         facts = funs map (f => WalkFact (function key f) (count at (matches in f kinds) t) (calls of (fun_clauses f) []))
         handed on facts (facts fold (acc w => walk added acc w ((wf_matched w) == total)) table)
 
-fn :: handed on [WalkFact] (KeyMap String Bool) => KeyMap String Bool
+fn :: handed on [WalkFact] (KeyMap String ()) => KeyMap String ()
       handed on facts walks =
         grown = facts fold (acc w => walk added acc w ((wf_matched w) == 0 and not (text map has acc (wf_key w)) and any call named (wf_calls w) acc)) walks
         | (key map size grown 0) == (key map size walks 0) => walks
         | otherwise => handed on facts grown
 
-fn :: walk added (KeyMap String Bool) WalkFact Bool => KeyMap String Bool
-      walk added acc w True =  text map put acc (wf_key w) True
+fn :: walk added (KeyMap String ()) WalkFact Bool => KeyMap String ()
+      walk added acc w True =  text map put acc (wf_key w) ()
       walk added acc _ False =  acc
 
 -- The words of the name of a function before its first hole, joined as a call's words are.
@@ -683,15 +683,15 @@ fn :: function key Function => String
 fn :: matches in Function Kinds => KeyMap String Int
       matches in f kinds =  tree counts (pattern names (fun_clauses f) []) (kinds_tree kinds) MapEmpty MapEmpty
 
-fn :: tree names [(String, [String])] (KeyMap String Bool) => KeyMap String Bool
+fn :: tree names [(String, [String])] (KeyMap String ()) => KeyMap String ()
       tree names [] acc =  acc
-      tree names ((t, _):rest) acc =  tree names rest (text map put acc t True)
+      tree names ((t, _):rest) acc =  tree names rest (text map put acc t ())
 
-fn :: tree kinds [(Maybe [String], SFile)] (KeyMap String Bool) Kinds => Kinds
+fn :: tree kinds [(Maybe [String], SFile)] (KeyMap String ()) Kinds => Kinds
       tree kinds [] _ acc =  acc
       tree kinds ((_, t):rest) trees acc =  tree kinds rest trees (declared kinds (sfile_items t) trees acc)
 
-fn :: declared kinds [SItem] (KeyMap String Bool) Kinds => Kinds
+fn :: declared kinds [SItem] (KeyMap String ()) Kinds => Kinds
       declared kinds [] _ acc =  acc
       declared kinds (i:rest) trees acc =  (item_is i) ->
         | STypeDecl _ name _ parts => declared kinds rest trees (variants of parts name (text map has trees name) acc)
@@ -714,7 +714,7 @@ fn :: count at (KeyMap String Int) String => Int
         | Some c => c
         | Nothing => 0
 
-fn :: functions walking [Function] Kinds [(String, KeyMap String Bool)] [Finding] => [Finding]
+fn :: functions walking [Function] Kinds [(String, KeyMap String ())] [Finding] => [Finding]
       functions walking [] _ _ acc =  acc
       functions walking (f:fs) kinds walks acc =  functions walking fs kinds walks (trees of f walks (matches in f kinds) (kinds_count kinds) (calls of (fun_clauses f) []) acc)
 
@@ -736,11 +736,11 @@ fn :: arm heads [SArm] [String] => [String]
       arm heads (a:rest) acc =  arm heads rest (fold tree (arm_head a) acc (y => kids y) (seen x => name in seen x))
 
 -- How many kinds of each tree the names give, each name once.
-fn :: tree counts [String] (KeyMap String String) (KeyMap String Bool) (KeyMap String Int) => KeyMap String Int
+fn :: tree counts [String] (KeyMap String String) (KeyMap String ()) (KeyMap String Int) => KeyMap String Int
       tree counts [] _ _ acc =  acc
       tree counts (n:ns) kinds seen acc =
         | text map has seen n => tree counts ns kinds seen acc
-        | otherwise => tree counts ns kinds (text map put seen n True) (counted (text map find kinds n) acc)
+        | otherwise => tree counts ns kinds (text map put seen n ()) (counted (text map find kinds n) acc)
 
 fn :: counted (Maybe String) (KeyMap String Int) => KeyMap String Int
       counted (Some t) acc =  text map put acc t ((count at acc t) + 1)
@@ -758,7 +758,7 @@ fn :: call words [(Span, [String])] [[String]] => [[String]]
       call words [] acc =  acc
       call words ((_, ws):rest) acc =  call words rest ([ws] :: acc)
 
-fn :: trees of Function [(String, KeyMap String Bool)] (KeyMap String Int) (KeyMap String Int) [[String]] [Finding] => [Finding]
+fn :: trees of Function [(String, KeyMap String ())] (KeyMap String Int) (KeyMap String Int) [[String]] [Finding] => [Finding]
       trees of _ [] _ _ _ acc =  acc
       trees of f ((t, walk):rest) matched totals calls acc =
         m = count at matched t
@@ -766,7 +766,7 @@ fn :: trees of Function [(String, KeyMap String Bool)] (KeyMap String Int) (KeyM
         | m >= 3 and m < total and not (any call named calls walk) => trees of f rest matched totals calls ([Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "` matches " + (int to str m) + " of the " + (int to str total) + " kinds of " + t + " and calls none of its walk (01 F7)")] :: acc)
         | otherwise => trees of f rest matched totals calls acc
 
-fn :: any call named [[String]] (KeyMap String Bool) => Bool
+fn :: any call named [[String]] (KeyMap String ()) => Bool
       any call named [] _ =  False
       any call named (ws:rest) names =  (called name ws "" [] names) != Nothing or any call named rest names
 
@@ -824,25 +824,25 @@ fn :: lead words [SSlot] [String] => [String]
 
 -- The name of a function joined as names are joined, as a set; none for a name that starts with a
 -- hole.
-fn :: own name [String] => KeyMap String Bool
+fn :: own name [String] => KeyMap String ()
       own name [] =  MapEmpty
-      own name (w:ws) =  text map put MapEmpty (joined words ws w) True
+      own name (w:ws) =  text map put MapEmpty (joined words ws w) ()
 
 fn :: joined words [String] String => String
       joined words [] acc =  acc
       joined words (w:ws) acc =  joined words ws (joined name acc w)
 
-fn :: clauses appending [(SExpr, SExpr)] (KeyMap String Bool) (KeyMap Int MarkRole) [Finding] => [Finding]
+fn :: clauses appending [(SExpr, SExpr)] (KeyMap String ()) (KeyMap Int MarkRole) [Finding] => [Finding]
       clauses appending [] _ _ acc =  acc
       clauses appending ((_, b):rest) own roles acc =  clauses appending rest own roles (fold tree b acc (y => kids y) (seen x => appending at own roles seen x))
 
-fn :: appending at (KeyMap String Bool) (KeyMap Int MarkRole) [Finding] SExpr => [Finding]
+fn :: appending at (KeyMap String ()) (KeyMap Int MarkRole) [Finding] SExpr => [Finding]
       appending at own roles acc x =
         items = row of x
         | calls itself (row calls items True Nothing []) own and any appended items roles => [Broken (sx_at x) "a call of the function itself with a list made longer at its end (`:: [..]`): put in front and reverse once (01 A3)"] :: acc
         | otherwise => acc
 
-fn :: calls itself [(Span, [String])] (KeyMap String Bool) => Bool
+fn :: calls itself [(Span, [String])] (KeyMap String ()) => Bool
       calls itself [] _ =  False
       calls itself ((_, ws):rest) own =  (called name ws "" [] own) != Nothing or calls itself rest own
 
@@ -908,16 +908,16 @@ fn :: all reached [(Maybe [String], SFile)] => [Finding]
 fn :: files functions [(Maybe [String], SFile)] => [Function]
       files functions files =  files fold (acc (_, t) => acc :: (functions of (sfile_items t) [])) []
 
-fn :: unreached [Function] (KeyMap String Bool) => [Finding]
+fn :: unreached [Function] (KeyMap String ()) => [Finding]
       unreached own names =  (own filter (f => not (text map has names (function key f)))) map (f => Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "` is reached from no program: delete it (STONE law 7)"))
 
 -- The names of the functions of the library that are reached, joined as names are joined.
-fn :: reached names [Function] [Function] => KeyMap String Bool
+fn :: reached names [Function] [Function] => KeyMap String ()
       reached names own programs =
         named = own fold (acc f => name told acc f) MapEmpty
         begun = names called (programs :: (text map group named "")) named
         walks = flat ((tree walks) map ((_, table) => table))
-        (closure from (begun :: walks) (k => k) (a b => text before a b) (_ k => k) (k => names called (text map group named k) named)) fold (acc k => text map put acc k True) (text map put MapEmpty "" True)
+        (closure from (begun :: walks) (k => k) (a b => text before a b) (_ k => k) (k => names called (text map group named k) named)) fold (acc k => text map put acc k ()) (text map put MapEmpty "" ())
 
 -- The table of the names: each with its functions, and each beginning of one that is no name with none,
 -- so a search word by word ends at the first word no name goes on with.

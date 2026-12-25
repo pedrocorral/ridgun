@@ -26,7 +26,7 @@ import middle.opt.counts
 
 -- What one function is read with: its facts, its nodes in the graph of the parameters, the first node of every
 -- function, the nodes an operation changes, and what the code of each join around reads, and holds.
-type CopyEnv = cye_name: MName, cye_facts: VarFacts, cye_nodes: Nodes, cye_firsts: KeyMap Int [(MName, Int)], cye_changed: KeyMap Int Bool, cye_joins: KeyMap Int [(Label, Ahead)], cye_held: KeyMap Int [(Label, Ahead)]
+type CopyEnv = cye_name: MName, cye_facts: VarFacts, cye_nodes: Nodes, cye_firsts: KeyMap Int [(MName, Int)], cye_changed: KeyMap Int (), cye_joins: KeyMap Int [(Label, Ahead)], cye_held: KeyMap Int [(Label, Ahead)]
 
 -- Of the code from a point on: what it reads; the values something in it holds, to read them or to let them go;
 -- the values it changes and does not read again, each with what is held after its change: those of the next operation,
@@ -77,7 +77,7 @@ fn :: changing spot (MAtom, Position) => [(MAtom, Position)]
         | OnlyRead => []
 
 -- One function: its copies, and the graph past its nodes, whose numbers follow those of the functions before.
-fn :: copies within Started (KeyMap Int Bool) (ModeFlow, [(MName, MPlace)]) FnNodes => ModeFlow [(MName, MPlace)]
+fn :: copies within Started (KeyMap Int ()) (ModeFlow, [(MName, MPlace)]) FnNodes => ModeFlow [(MName, MPlace)]
       copies within begun changed (fl, found) fnn =
         f = fnn_code fnn
         vf = var facts f

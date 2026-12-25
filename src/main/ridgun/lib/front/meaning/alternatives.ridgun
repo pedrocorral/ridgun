@@ -121,10 +121,10 @@ fn :: written groups [AlternativeShape] [[ClausePick]] Int [ClauseGroup] => Mayb
 
 -- Each element is a parameter, and none is written twice. Both are names: a part that is `_` or a pattern
 -- has none, and the rule is not asked then.
-fn :: elems are params (KeyMap String Bool) [String] (KeyMap String Bool) => Bool
+fn :: elems are params (KeyMap String ()) [String] (KeyMap String ()) => Bool
       elems are params _ [] _ =  True
       elems are params params (e:es) seen =
-        | text map has params e and not (text map has seen e) => elems are params params es (text map put first seen e True)
+        | text map has params e and not (text map has seen e) => elems are params params es (text map put first seen e ())
         | otherwise => False
 
 fn :: slots take all [AlternativeSlot] => Bool
@@ -151,12 +151,12 @@ fn :: slot at [AlternativeSlot] Int => AlternativeSlot
       slot at (_:rest) j =  slot at rest (j - 1)
       slot at [] _ =  SlotWild
 
-fn :: picks checked [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (KeyMap String Bool) [String] => Maybe [ClausePick]
+fn :: picks checked [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (KeyMap String ()) [String] => Maybe [ClausePick]
       picks checked ps slots ms acc names fresh =
         | any name in fresh names => Nothing
         | otherwise => checked picks ps slots ms acc (name set of fresh names)
 
-fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (KeyMap String Bool) => Maybe [ClausePick]
+fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (KeyMap String ()) => Maybe [ClausePick]
       checked picks [] _ [] acc _ =  Some acc
       checked picks (p:ps) slots ((Some k):ms) acc names =
         fresh = k ->
@@ -175,7 +175,7 @@ fn :: slot pick String Int AlternativeSlot Bool => Maybe ClausePick
       slot pick _ j (SlotOther _ _) False =  Some (PickAlternative j)
 
 -- The pick of parameter p: by the slot of the element of the tuple it is, when it is one.
-fn :: param pick String (Maybe Int) [AlternativeSlot] (KeyMap String Bool) => Maybe ClausePick
+fn :: param pick String (Maybe Int) [AlternativeSlot] (KeyMap String ()) => Maybe ClausePick
       param pick p place slots free =  place ->
         | Some j => slot pick p j (slot at slots j) (text map has free p)
         | Nothing => Some PickParam

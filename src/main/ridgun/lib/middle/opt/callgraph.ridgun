@@ -308,7 +308,7 @@ fn :: call part MProgram CallNodes [CallNode] => CallPart
 fn :: turning roots MProgram [MName] => [MName]
       turning roots p kept =
         rows = rows of names p
-        turns = ((call parts p rows (values built rows)) filter (c => cp_cyclic c)) fold (m c => (cp_fns c) fold (n k => key map put n k True) m) MapEmpty
+        turns = ((call parts p rows (values built rows)) filter (c => cp_cyclic c)) fold (m c => (cp_fns c) fold (n k => key map put n k ()) m) MapEmpty
         wanted = names together kept
         (mp_roots p) filter (m => name among wanted m or list any (maybe list (number of p m)) (k => key map has turns k))
 
@@ -330,11 +330,11 @@ fn :: root numbers MProgram => [Int]
       root numbers p =  (mp_roots p) fold (acc m => acc :: (maybe list (number of p m))) []
 
 -- The functions the roots reach, by the rows of the graph.
-fn :: reached numbers MProgram (KeyMap Int FnNames) ReadBy => KeyMap Int Bool
+fn :: reached numbers MProgram (KeyMap Int FnNames) ReadBy => KeyMap Int ()
       reached numbers p rows by =
         cn = CallNodes rows (values built rows)
         seen = closure from ((root numbers p) map (k => NodeFn k)) (x => node key x) (number before) (i x => x) (x => (call edges p cn x) :: (passes read p by x))
-        (functions among seen) fold (acc k => key map put acc k True) MapEmpty
+        (functions among seen) fold (acc k => key map put acc k ()) MapEmpty
 
 fn :: passes read MProgram ReadBy CallNode => [CallNode]
       passes read p by x =  (node function x) fold (acc k => acc :: ((pass edges p by k) map (j => NodeFn j))) []
@@ -407,7 +407,7 @@ fn :: is unmet MName => Bool
         | UnmetOf _ => True
         | otherwise => list any (list take (copied from m) 1) (g => is unmet g)
 
-fn :: is reached MProgram (KeyMap Int Bool) MFn => Bool
+fn :: is reached MProgram (KeyMap Int ()) MFn => Bool
       is reached p kept f =  (number of p (mfn_name f)) ->
         | Some k => key map has kept k
         | Nothing => False

@@ -25,7 +25,7 @@ type Choice A = Sure A | IfHeld Held [Local] (Choice A) (Choice A)
 -- by default: a name bound again in the same scope without `mut`); and the number of values a local
 -- holds that binds the parameters of a clause as one sequence (`extreme points (s)`, docs/lang/spec.md,
 -- seq binding).
-type Locals = locals_by: KeyMap String (Choice (Maybe Local)), locals_mut: KeyMap Int Bool, locals_here: KeyMap Int Bool, locals_seq: KeyMap Int Int
+type Locals = locals_by: KeyMap String (Choice (Maybe Local)), locals_mut: KeyMap Int (), locals_here: KeyMap Int (), locals_seq: KeyMap Int Int
 
 fn :: no locals => Locals
       no locals =  Locals MapEmpty MapEmpty MapEmpty MapEmpty
@@ -88,11 +88,11 @@ fn :: answers before (Choice A) [A] => [A]
 
 -- The locals with a word bound at a place (the start of the word that binds it).
 fn :: bind local Locals String Int => Locals
-      bind local ls w place =  ls with locals_by = text map put (locals_by ls) w (Sure (Some (Local place))), locals_here = key map put (locals_here ls) place True
+      bind local ls w place =  ls with locals_by = text map put (locals_by ls) w (Sure (Some (Local place))), locals_here = key map put (locals_here ls) place ()
 
 -- The same, for a local bound with `mut`.
 fn :: bind mutable Locals String Int => Locals
-      bind mutable ls w place =  ls with locals_by = text map put (locals_by ls) w (Sure (Some (Local place))), locals_mut = key map put (locals_mut ls) place True, locals_here = key map put (locals_here ls) place True
+      bind mutable ls w place =  ls with locals_by = text map put (locals_by ls) w (Sure (Some (Local place))), locals_mut = key map put (locals_mut ls) place (), locals_here = key map put (locals_here ls) place ()
 
 -- The locals as a block begins: all still seen, none bound in its scope yet.
 fn :: block start Locals => Locals
@@ -186,4 +186,4 @@ fn :: given reads Local (Choice Giving) (Choice (Maybe Local)) => Choice (Maybe 
         | otherwise => either HoldsNothing [l] before (Sure (Some l))
 
 fn :: here put Locals Int => Locals
-      here put ls place =  ls with locals_here = key map put (locals_here ls) place True
+      here put ls place =  ls with locals_here = key map put (locals_here ls) place ()

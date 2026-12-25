@@ -55,7 +55,7 @@ import middle.opt.stretches
 -- `wlk_owed`: those that wait, made or changed or told something new since they were walked. Then how many the
 -- roots were found to have lost, how many walks of a function there were, and how many rounds; how many functions the
 -- graph was asked for, one as many times as it was, and the most there were on one cycle.
-type Walks = wlk_program: MProgram, wlk_rows: KeyMap Int FnNames, wlk_uses: KeyMap Int FnUses, wlk_slots: Slots, wlk_open: KeyMap Int Bool, wlk_named: KeyMap Int (KeyMap Int [Int]), wlk_kept: KeyMap Int Bool, wlk_owed: KeyMap Int Bool, wlk_lost: Int, wlk_count: Int, wlk_rounds: Int, wlk_asked: Int, wlk_largest: Int
+type Walks = wlk_program: MProgram, wlk_rows: KeyMap Int FnNames, wlk_uses: KeyMap Int FnUses, wlk_slots: Slots, wlk_open: KeyMap Int (), wlk_named: KeyMap Int (KeyMap Int [Int]), wlk_kept: KeyMap Int (), wlk_owed: KeyMap Int (), wlk_lost: Int, wlk_count: Int, wlk_rounds: Int, wlk_asked: Int, wlk_largest: Int
 
 -- Where a group stands: of functions not yet asked of the graph; of functions that reach each other; settled;
 -- settled and changed since; or left.
@@ -75,7 +75,7 @@ fn :: group of [Int] [Int] Bool GroupState => CallGroup
 -- it is (`wkg_sending`), and those that wait for theirs, until every group was left once (`wkg_begun`). For what is
 -- whole: by a function that is not, the one it calls that holds it; by that one, those it holds, each with the
 -- functions it calls that were not looked at yet; and those held that call one that may be opened since.
-type Walking = wkg_walks: Walks, wkg_groups: KeyMap Int CallGroup, wkg_seats: KeyMap Int Int, wkg_count: Int, wkg_stack: [Int], wkg_sends: [Int], wkg_sending: [Int], wkg_begun: Bool, wkg_unsent: KeyMap Int Bool, wkg_holder: KeyMap Int Int, wkg_held: KeyMap Int [(Int, [Int])], wkg_later: KeyMap Int Bool
+type Walking = wkg_walks: Walks, wkg_groups: KeyMap Int CallGroup, wkg_seats: KeyMap Int Int, wkg_count: Int, wkg_stack: [Int], wkg_sends: [Int], wkg_sending: [Int], wkg_begun: Bool, wkg_unsent: KeyMap Int (), wkg_holder: KeyMap Int Int, wkg_held: KeyMap Int [(Int, [Int])], wkg_later: KeyMap Int ()
 
 fn :: open all MProgram => MProgram
       open all p =
@@ -95,15 +95,15 @@ fn :: first walks MProgram => Walks
         every = (key map pairs (reached numbers p (rows of names p) ByPasses)) map (kb => first of pair kb)
         every fold (acc k => adopted acc k) (Walks p MapEmpty MapEmpty (Slots MapEmpty) MapEmpty MapEmpty (key map from list (root numbers p)) (key map from list every) 0 0 0 0 0)
 
-fn :: key map from list [Int] => KeyMap Int Bool
-      key map from list ks =  ks fold (acc k => key map put acc k True) MapEmpty
+fn :: key map from list [Int] => KeyMap Int ()
+      key map from list ks =  ks fold (acc k => key map put acc k ()) MapEmpty
 
 -- ── What is known of a function ──
 -- Function k with its rows, and those a pass still to come reads by its name.
 fn :: adopted Walks Int => Walks
       adopted w k =
         p = wlk_program w
-        kept = (pass edges p ByPasses k) fold (acc j => key map put acc j True) (wlk_kept w)
+        kept = (pass edges p ByPasses k) fold (acc j => key map put acc j ()) (wlk_kept w)
         (maybe list (fn at p k)) fold (acc f => rows told acc k (names in p f) (uses in f)) (w with wlk_kept = kept)
 
 -- What the body of function k names and how it reads its parameters, in the place of what was known.
@@ -406,7 +406,7 @@ fn :: whole made Walking Int => Walking
         w = wkg_walks x
         opens = list any (maybe list (key map find (wlk_rows w) k)) (row => openable row (on cycle x k) row)
         y = opens put (x with wkg_holder = key map without (wkg_holder x) k, wkg_held = key map without (wkg_held x) k) k opens
-        | opens and (key map find (wlk_open w) k) != (Some True) => (namers known x k) fold (acc j => opens told acc j) y
+        | opens and not (key map has (wlk_open w) k) => (namers known x k) fold (acc j => opens told acc j) y
         | otherwise => y
 
 -- Whether function k is on a cycle, as its group was last settled.
@@ -417,14 +417,17 @@ fn :: on cycle Walking Int => Bool
 fn :: opens put Walking Int Bool => Walking
       opens put x k opens =
         w = wkg_walks x
-        x with wkg_walks = (w with wlk_open = key map put (wlk_open w) k opens)
+        known = (opens) ->
+          | True => key map put (wlk_open w) k ()
+          | False => key map without (wlk_open w) k
+        x with wkg_walks = (w with wlk_open = known)
 
 -- Function j names one that may now be opened: it is walked again, but not before it is whole; one with sites to send
 -- is walked when they are sent.
 fn :: opens told Walking Int => Walking
       opens told x j =
         | key map has (wkg_unsent x) j => x
-        | key map has (wkg_holder x) j => x with wkg_later = key map put (wkg_later x) j True
+        | key map has (wkg_holder x) j => x with wkg_later = key map put (wkg_later x) j ()
         | otherwise => waiting x j False
 
 -- The functions that name function k.
@@ -445,7 +448,7 @@ fn :: waiting Walking Int Bool => Walking
       waiting x k ahead =
         w = wkg_walks x
         (key map find (wkg_seats x) k) ->
-          | Some i and key map has (wlk_rows w) k and not (key map has (wlk_owed w) k) => (maybe list (key map find (wkg_groups x) i)) fold (acc g => group called acc i (waits put g k ahead)) (x with wkg_walks = (w with wlk_owed = key map put (wlk_owed w) k True))
+          | Some i and key map has (wlk_rows w) k and not (key map has (wlk_owed w) k) => (maybe list (key map find (wkg_groups x) i)) fold (acc g => group called acc i (waits put g k ahead)) (x with wkg_walks = (w with wlk_owed = key map put (wlk_owed w) k ()))
           | otherwise => x
 
 fn :: waits put CallGroup Int Bool => CallGroup
@@ -473,8 +476,8 @@ fn :: to send Walking Int => Walking
       to send x k =
         w = wkg_walks x
         | key map has (wkg_unsent x) k or not (sites known ValueSites (wlk_program w) (wlk_slots w) k) => x
-        | wkg_begun x => x with wkg_sending = [k] :: (wkg_sending x), wkg_unsent = key map put (wkg_unsent x) k True
-        | otherwise => x with wkg_sends = [k] :: (wkg_sends x), wkg_unsent = key map put (wkg_unsent x) k True
+        | wkg_begun x => x with wkg_sending = [k] :: (wkg_sending x), wkg_unsent = key map put (wkg_unsent x) k ()
+        | otherwise => x with wkg_sends = [k] :: (wkg_sends x), wkg_unsent = key map put (wkg_unsent x) k ()
 
 -- Function k with its calls opened and its body settled: it waits no more.
 fn :: calls settled Walking Int MFn => Walking

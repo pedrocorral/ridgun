@@ -31,11 +31,11 @@ type Placed = placed_sym: Sym, placed_kind: SymKind, placed_module: Sym, placed_
 -- A node: the nodes its words lead to, the one its hole leads to, the symbols that end there by their plain
 -- form and by their subject form, and the modules with a template through it. `node_packs`: the words of the
 -- node's edges that end a hole of several operands (`Pack`), at the node the hole leads to.
-type TrieNode = node_words: KeyMap String TrieNode, node_hole: Maybe TrieNode, node_rest: Maybe TrieNode, node_packs: KeyMap String Bool, node_plain: Ends, node_subject: Ends, node_below: Below
+type TrieNode = node_words: KeyMap String TrieNode, node_hole: Maybe TrieNode, node_rest: Maybe TrieNode, node_packs: KeyMap String (), node_plain: Ends, node_subject: Ends, node_below: Below
 
 -- The modules with a template that goes through a node or ends there, and how many they are: whether
 -- the scope sees a name that begins with a path is the smaller of the two maps walked (`sees below`).
-type Below = below_by: KeyMap Int Bool, below_count: Int
+type Below = below_by: KeyMap Int (), below_count: Int
 
 -- The symbols that end at a node in one form, by the number of their module, the last entered first;
 -- and how many modules have one. A scope meets them by its modules (`met ends`): the work is the
@@ -50,7 +50,7 @@ type Templates = tpl_root: TrieNode, tpl_signs: TrieNode, tpl_names: KeyMap Stri
 
 -- What a walk sees of the templates: the symbols of the modules in `tsg_seen` and no other, and how
 -- many modules that is; of those, the symbols a nearer tier hides are not seen (`tsg_hidden`).
-type TrieSight = tsg_seen: KeyMap Int Bool, tsg_count: Int, tsg_hidden: KeyMap Int Bool
+type TrieSight = tsg_seen: KeyMap Int (), tsg_count: Int, tsg_hidden: KeyMap Int ()
 
 -- The templates with what is seen of them, for the name being read and for the names its operands start with. The two
 -- are one for a name of the scope; after the word of a module the name is of that module, and an operand is
@@ -185,7 +185,7 @@ fn :: without first hole [Slot] [Slot] => Maybe [Slot]
 -- What goes on from a node: the symbols that end there, the first entered first; the templates along
 -- each edge without the slot of the edge, the first entered first; and the words that end a hole of
 -- several operands (`Pack`), for the node the hole leads to.
-type Branch = brn_ended: [Placed], brn_words: KeyMap String [NameRow], brn_hole: [NameRow], brn_rest: [NameRow], brn_packs: KeyMap String Bool
+type Branch = brn_ended: [Placed], brn_words: KeyMap String [NameRow], brn_hole: [NameRow], brn_rest: [NameRow], brn_packs: KeyMap String ()
 
 fn :: branch grown Branch NameRow => Branch
       branch grown b (NameRow p []) =  b with brn_ended = [p] :: (brn_ended b)
@@ -194,12 +194,12 @@ fn :: branch grown Branch NameRow => Branch
       branch grown b (NameRow p (Rest:ss)) =  b with brn_rest = [NameRow p ss] :: (brn_rest b)
       branch grown b (NameRow p (Pack:ss)) =  b with brn_hole = [NameRow p ss] :: (brn_hole b), brn_packs = pack ended (brn_packs b) ss
 
-fn :: pack ended (KeyMap String Bool) [Slot] => KeyMap String Bool
-      pack ended m ((Word w):_) =  text map put m w True
+fn :: pack ended (KeyMap String ()) [Slot] => KeyMap String ()
+      pack ended m ((Word w):_) =  text map put m w ()
       pack ended m _ =  m
 
 -- The node of the templates that go through it, the last entered first, with every node after it.
-fn :: node made (KeyMap String Bool) [NameRow] => TrieNode
+fn :: node made (KeyMap String ()) [NameRow] => TrieNode
       node made packs rows =
         b = rows fold (acc e => branch grown acc e) (Branch [] MapEmpty [] [] MapEmpty)
         words = (key map pairs (brn_words b)) fold (acc wr => word made acc wr) MapEmpty
@@ -211,7 +211,7 @@ fn :: word made (KeyMap String TrieNode) (String, [NameRow]) => KeyMap String Tr
       word made words (w, rows) =  text map put words w (node made MapEmpty (list reverse rows))
 
 -- The node a hole leads to, when a template goes on by it.
-fn :: edge made (KeyMap String Bool) [NameRow] => Maybe TrieNode
+fn :: edge made (KeyMap String ()) [NameRow] => Maybe TrieNode
       edge made _ [] =  Nothing
       edge made packs rows =  Some (node made packs (list reverse rows))
 
@@ -235,7 +235,7 @@ fn :: ends put Ends Placed => Ends
 fn :: below with Below Int => Below
       below with b m =
         | key map has (below_by b) m => b
-        | otherwise => Below (key map put (below_by b) m True) ((below_count b) + 1)
+        | otherwise => Below (key map put (below_by b) m ()) ((below_count b) + 1)
 
 -- ── Walking ───────────────────────────────────────────────────
 
@@ -296,7 +296,7 @@ fn :: sees end Trie TrieEnd => Bool
         | not (meets module ends t) => False
         | otherwise => unhidden met ends t (tsg_hidden (trie_sight t))
 
-fn :: unhidden met Ends Trie (KeyMap Int Bool) => Bool
+fn :: unhidden met Ends Trie (KeyMap Int ()) => Bool
       unhidden met _ _ MapEmpty =  True
       unhidden met ends t _ =  (list len (met ends ends t)) > 0
 
@@ -371,7 +371,7 @@ fn :: modules met Ends Trie => [Placed]
         | (ends_count ends) <= (tsg_count (trie_sight t)) => list reverse ((key map pairs (ends_by ends)) fold (acc mp => seen of mp (tsg_seen (trie_sight t)) acc) [])
         | otherwise => list reverse ((key map pairs (tsg_seen (trie_sight t))) fold (acc mp => ends of mp (ends_by ends) acc) [])
 
-fn :: unhidden [Placed] (KeyMap Int Bool) => [Placed]
+fn :: unhidden [Placed] (KeyMap Int ()) => [Placed]
       unhidden ps MapEmpty =  ps
       unhidden ps hidden =  ps filter (p => not (key map has hidden (sym number (placed_sym p))))
 
@@ -380,13 +380,13 @@ fn :: put before [Placed] [Placed] => [Placed]
       put before ps acc =  ps fold (a p => [p] :: a) acc
 
 -- The ends of a module put before the list when the scope sees the module.
-fn :: seen of (Int, [Placed]) (KeyMap Int Bool) [Placed] => [Placed]
+fn :: seen of (Int, [Placed]) (KeyMap Int ()) [Placed] => [Placed]
       seen of (m, ps) seen acc =
         | key map has seen m => put before ps acc
         | otherwise => acc
 
 -- The ends of a module the scope sees put before the list when the node has some.
-fn :: ends of (Int, Bool) (KeyMap Int [Placed]) [Placed] => [Placed]
+fn :: ends of (Int, ()) (KeyMap Int [Placed]) [Placed] => [Placed]
       ends of (m, _) by acc =  (key map find by m) ->
         | Some ps => put before ps acc
         | Nothing => acc

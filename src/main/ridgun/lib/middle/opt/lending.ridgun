@@ -29,7 +29,7 @@ import middle.opt.counts
 -- other by calls, callers of others before them, with the loop of each function; and the nodes of its
 -- parameters with, as edges, what the calls inside each loop give of one to another, and the ones a loop
 -- does not keep lent, whoever enters it.
-type LendEnv = le_program: MProgram, le_modes: Modes, le_whole: KeptWhole, le_loops: KeyMap Int [Int], le_in: KeyMap Int Int, le_nodes: KeyMap Int FnNodes, le_flow: ModeFlow, le_lost: KeyMap Int Bool
+type LendEnv = le_program: MProgram, le_modes: Modes, le_whole: KeptWhole, le_loops: KeyMap Int [Int], le_in: KeyMap Int Int, le_nodes: KeyMap Int FnNodes, le_flow: ModeFlow, le_lost: KeyMap Int ()
 
 -- What a loop keeps lent on every turn is a set: by the number of each function of it, the name of its
 -- code with those places lent; none for a function given nothing lent.
@@ -150,7 +150,7 @@ fn :: ask found LendEnv Int MName => [(Int, [Int])]
 -- The nodes of the places function h owns that a call does not lend it.
 fn :: places left LendEnv Int [Int] => [Int]
       places left env h js =
-        spared = js fold (acc j => key map put acc j True) MapEmpty
+        spared = js fold (acc j => key map put acc j ()) MapEmpty
         flat ((maybe list (key map find (le_nodes env) h)) map (fnn => ((own places env fnn) filter (j => not (key map has spared j))) map (j => (fnn_first fnn) + j)))
 
 -- The set a call of function h with places js lent asks for, asked once.
@@ -182,7 +182,7 @@ fn :: set without LendEnv Lending Int [Int] => Lending (KeyMap Int MName)
             names, s = rows fold (acc kj => lent name given env acc kj) (ln_named st, MapEmpty)
             (st with ln_named = names, ln_sets = key map grouped (ln_sets st) c s, ln_known = key map grouped (ln_known st) mark (rows, s), s)
 
-fn :: row lent LendEnv (KeyMap Int Bool) Int => [(Int, [Int])]
+fn :: row lent LendEnv (KeyMap Int ()) Int => [(Int, [Int])]
       row lent env met k =
         js = flat ((maybe list (key map find (le_nodes env) k)) map (fnn => (own places env fnn) filter (j => not (key map has met ((fnn_first fnn) + j)) and not (key map has (le_lost env) ((fnn_first fnn) + j)))))
         | list len js == 0 => []
@@ -204,7 +204,7 @@ fn :: set within (KeyMap Int MName) (KeyMap Int MName) => Bool
 
 fn :: row within MName (Maybe MName) => Bool
       row within m (Some n) =
-        wide = (lent params n) fold (acc j => key map put acc j True) MapEmpty
+        wide = (lent params n) fold (acc j => key map put acc j ()) MapEmpty
         list every (lent params m) (j => key map has wide j)
       row within _ Nothing =  False
 
@@ -222,7 +222,7 @@ fn :: code written LendEnv Lending (KeyMap Int MName) (KeyMap Int MName) FnNodes
       code written env st s inner fnn m =
         f = fnn_code fnn
         vf = var facts f
-        spared = (lent params m) fold (acc j => key map put acc j True) MapEmpty
+        spared = (lent params m) fold (acc j => key map put acc j ()) MapEmpty
         own = (list take (with places (fn modes (le_program env) (le_modes env) (mfn_name f))) (vf_count vf)) map (io => (place item io) and not (key map has spared (place index io)))
         cd = LendCode (fnn_number fnn) s inner vf (ways held vf f own)
         asking = (m sites (mfn_body f) (b => calls made b)) fold (acc mx => call asked env cd acc mx) st
@@ -262,7 +262,7 @@ fn :: name from set (Maybe (KeyMap Int MName)) Int MName => MName
 -- function called would own it.
 fn :: places given LendEnv LendCode MName [MAtom] => [Int]
       places given env cd m xs =
-        kept = (lent params m) fold (acc j => key map put acc j True) MapEmpty
+        kept = (lent params m) fold (acc j => key map put acc j ()) MapEmpty
         ((with places xs) filter (jx => (param owned (mp_names (le_program env)) (le_modes env) (code named m) (place index jx)) and ((key map has kept (place index jx)) or (is lent (lc_facts cd) (lc_taken cd) (place item jx))))) map (jx => place index jx)
 
 -- A counted value the function only reads: a parameter of it that is lent, or a value read from one.

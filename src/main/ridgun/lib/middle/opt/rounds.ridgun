@@ -303,7 +303,7 @@ fn :: whole read kind MBody => [(MPlace, (MElem, Int))]
         | otherwise => []
 
 -- `joins` holds the joins the walk is inside whose code goes on to a call of the round.
-fn :: going read MName CarriedGroup (KeyMap Int Bool) MBody => TensorUse
+fn :: going read MName CarriedGroup (KeyMap Int ()) MBody => TensorUse
       going read rn c joins b =  b ->
         | Let _ _ r rest =>
           after = going read rn c joins rest
@@ -490,16 +490,16 @@ fn :: told costs MProgram MProgram => [(MName, [RoundCost])]
 -- copies differ in the kinds and the sets they run on, not in the calls they make.
 fn :: one line each [(MName, [RoundCost])] => [(MName, [RoundCost])]
       one line each ncs =
-        mine = (ncs filter (nc => is own name (first of pair nc))) fold (acc nc => key map put acc (sym number (name sym (first of pair nc))) True) MapEmpty
+        mine = (ncs filter (nc => is own name (first of pair nc))) fold (acc nc => key map put acc (sym number (name sym (first of pair nc))) ()) MapEmpty
         first told ncs mine MapEmpty []
 
-fn :: first told [(MName, [RoundCost])] (KeyMap Int Bool) (KeyMap Int Bool) [(MName, [RoundCost])] => [(MName, [RoundCost])]
+fn :: first told [(MName, [RoundCost])] (KeyMap Int ()) (KeyMap Int ()) [(MName, [RoundCost])] => [(MName, [RoundCost])]
       first told [] _ _ acc =  list reverse acc
       first told ((n, cs):rest) mine done acc =
         k = sym number (name sym n)
         | key map has done k => first told rest mine done acc
         | key map has mine k and not (is own name n) => first told rest mine done acc
-        | otherwise => first told rest mine (key map put done k True) ([(n, cs)] :: acc)
+        | otherwise => first told rest mine (key map put done k ()) ([(n, cs)] :: acc)
 
 -- Whether a name is the function as it is written, not a copy stage 8 made of it.
 fn :: is own name MName => Bool
@@ -518,7 +518,7 @@ fn :: costs of a round MFn => [RoundCost]
       costs of a round f =  rp_costs (round paid (mfn_name f) MapEmpty (mfn_body f))
 
 -- `joins` holds the joins the walk is inside whose code reaches the call.
-fn :: round paid MName (KeyMap Int Bool) MBody => RoundPaid
+fn :: round paid MName (KeyMap Int ()) MBody => RoundPaid
       round paid n joins b =  b ->
         | Let q _ r rest => let paid (rhs paid n q r) (self called n r) (round paid n joins rest)
         | Join l _ code rest =>
@@ -532,9 +532,9 @@ fn :: round paid MName (KeyMap Int Bool) MBody => RoundPaid
         | Ret _ => RoundPaid False []
         | Stop _ => RoundPaid False []
 
-fn :: join reaching (KeyMap Int Bool) Int Bool => KeyMap Int Bool
+fn :: join reaching (KeyMap Int ()) Int Bool => KeyMap Int ()
       join reaching joins k reaches =
-        | reaches => key map put joins k True
+        | reaches => key map put joins k ()
         | otherwise => joins
 
 -- A statement pays each round when the path it is on goes on to a call of the function itself, or

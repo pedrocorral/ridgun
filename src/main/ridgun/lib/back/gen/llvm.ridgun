@@ -119,7 +119,7 @@ type LlMade = lm_label: String, lm_body: [LlIns], lm_blocks: [LlBlock], lm_count
 -- processor whose instructions it may name (a variant, a version of a round and what is made of
 -- one; none for any other function), the lanes the function gives back, the bits of the
 -- widest register it holds lanes in (`register held`), and the labels whose end is what stands aside (`labels aside`).
-type LlFrom = lx_entries: Entries, lx_lanes: KeyMap Int (MElem, Int), lx_cpu: Maybe Processor, lx_gives: Maybe (MElem, Int), lx_held: Int, lx_aside: KeyMap Int Bool
+type LlFrom = lx_entries: Entries, lx_lanes: KeyMap Int (MElem, Int), lx_cpu: Maybe Processor, lx_gives: Maybe (MElem, Int), lx_held: Int, lx_aside: KeyMap Int ()
 
 -- A function written with the processor whose instructions it may name, as `fn written` knows it:
 -- the processor of a variant, the target's for a version, whose set holds features of that
@@ -132,13 +132,13 @@ fn :: ll function Entries (Maybe Processor) Int LFn => LlFn
         LlFn (symbol of link (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) [] (lm_blocks (ll ended made LlStop "end")) (lfn_lanes f) (lfn_gives f) (lfn_kinds f)
 
 -- The labels of the `Block`s that end where what stands aside starts: a way out to one is a way few runs take.
-fn :: labels aside [LStmt] => KeyMap Int Bool
+fn :: labels aside [LStmt] => KeyMap Int ()
       labels aside ss =  (([ss] :: (l sites ss (s => l kids s))) fold (acc inner => followed aside acc inner) MapEmpty)
 
 -- Those of one list of statements, put with the ones met so far.
-fn :: followed aside (KeyMap Int Bool) [LStmt] => KeyMap Int Bool
+fn :: followed aside (KeyMap Int ()) [LStmt] => KeyMap Int ()
       followed aside acc ss =  ss ->
-        | ((Block (LLabel l) _):rest) and starts aside rest => followed aside (key map put acc l True) rest
+        | ((Block (LLabel l) _):rest) and starts aside rest => followed aside (key map put acc l ()) rest
         | (_:rest) => followed aside acc rest
         | [] => acc
 
@@ -329,7 +329,7 @@ fn :: variant features Processor LFn => [String]
 
 -- Features for LLVM, each once, in the order of their names.
 fn :: features listed [String] => [String]
-      features listed fs =  (key map pairs (fs fold (acc x => text map put acc x True) MapEmpty)) map (kb => first of pair kb)
+      features listed fs =  (key map pairs (fs fold (acc x => text map put acc x ()) MapEmpty)) map (kb => first of pair kb)
 
 -- The features LLVM is told a version of a round has (16 R18): those of the widest level its set
 -- holds, and every feature of the instructions of its processor whose masks the set holds
@@ -651,10 +651,10 @@ fn :: start held LlWhole LlModule LinkName [String] => LlModule
         md with llm_fns = (llm_fns md) :: [begin], llm_declares = (llm_declares md) :: (declared once (fn symbols begin) (module holds md) table)
 
 -- The symbols a module defines or declares.
-fn :: module holds LlModule => KeyMap String Bool
+fn :: module holds LlModule => KeyMap String ()
       module holds md =
         held = ((llm_fns md) map (f => llf_name f)) :: ((llm_data md) map (d => ld_name d)) :: ((llm_declares md) map (d => declare symbol d))
-        held fold (acc s => text map put acc s True) MapEmpty
+        held fold (acc s => text map put acc s ()) MapEmpty
 
 fn :: declare symbol LlDeclare => String
       declare symbol (DeclaredFn s _ _ _ _) =  s
@@ -679,9 +679,9 @@ fn :: ll module LlWhole [LFn] [LinkData] => LlModule
         wrote = fs fold (acc f => both written acc (fn written (lwh_entries wh) tg (lwh_variants wh) f)) (LlWritten [] [])
         made = lw_fns wrote
         syms = (made fold (acc f => acc :: (fn symbols f)) []) :: (data fold (acc d => acc :: (val symbols ((ld_words d) map (w => LlKnown w)))) [])
-        defined = made fold (acc f => text map put acc (llf_name f) True) MapEmpty
-        slotted = (lw_chosen wrote) fold (acc z => text map put acc (chosen slot z) True) defined
-        held = data fold (acc d => text map put acc (ld_name d) True) slotted
+        defined = made fold (acc f => text map put acc (llf_name f) ()) MapEmpty
+        slotted = (lw_chosen wrote) fold (acc z => text map put acc (chosen slot z) ()) defined
+        held = data fold (acc d => text map put acc (ld_name d) ()) slotted
         LlModule (tg_triple tg) (tg_layout tg) (tg_processor tg) (declared once syms held (lwh_known wh)) data made (intrinsics declared made) (lw_chosen wrote) (lwh_widths wh)
 
 -- Every symbol the program may use, with how it is declared.
@@ -698,16 +698,16 @@ fn :: entry declared (KeyMap String LlDeclare) EntryRow => KeyMap String LlDecla
 
 -- The symbols used and not held, each declared once, in the order first used. A symbol nothing
 -- declares is left to the link, which names it.
-fn :: declared once [String] (KeyMap String Bool) (KeyMap String LlDeclare) => [LlDeclare]
+fn :: declared once [String] (KeyMap String ()) (KeyMap String LlDeclare) => [LlDeclare]
       declared once used held table =  declares made (used fold (acc u => declared if new acc table u) ([], held))
 
-fn :: declares made ([A], KeyMap String Bool) => [A]
+fn :: declares made ([A], KeyMap String ()) => [A]
       declares made (out, _) =  out
 
-fn :: declared if new ([LlDeclare], KeyMap String Bool) (KeyMap String LlDeclare) String => [LlDeclare] (KeyMap String Bool)
+fn :: declared if new ([LlDeclare], KeyMap String ()) (KeyMap String LlDeclare) String => [LlDeclare] (KeyMap String ())
       declared if new (out, seen) table u =
         | text map has seen u => (out, seen)
-        | otherwise => (out :: (maybe list (text map find table u)), text map put seen u True)
+        | otherwise => (out :: (maybe list (text map find table u)), text map put seen u ())
 
 -- The symbols a function names: what it calls and the addresses it takes.
 fn :: fn symbols LlFn => [String]
@@ -753,10 +753,10 @@ fn :: intrinsics declared [LlFn] => [String]
         wanted = fs fold (acc f => acc :: ((llf_blocks f) fold (inner b => inner :: ((llb_body b) fold (most i => most :: (ins intrinsics i)) [])) [])) []
         declares made (wanted fold (acc u => text once acc u) ([], MapEmpty))
 
-fn :: text once ([String], KeyMap String Bool) String => [String] (KeyMap String Bool)
+fn :: text once ([String], KeyMap String ()) String => [String] (KeyMap String ())
       text once (out, seen) u =
         | text map has seen u => (out, seen)
-        | otherwise => (out :: [u], text map put seen u True)
+        | otherwise => (out :: [u], text map put seen u ())
 
 -- The intrinsic an instruction calls on vectors, declared: a rotation of lanes, the test of the
 -- places of a look-up, an instruction of a processor.
@@ -943,8 +943,8 @@ fn :: fns text CallWidths Int [LlFn] => [String]
 -- word it has the address as a pointer, made each time the slot is set and nowhere else, so every
 -- element is a step from one pointer LLVM can follow, never a number turned into an address at the
 -- read.
-fn :: element bases LlFn => KeyMap Int Bool
-      element bases f =  (flat ((llf_blocks f) map (b => flat ((llb_body b) map (i => ins base i))))) fold (acc k => key map put acc k True) MapEmpty
+fn :: element bases LlFn => KeyMap Int ()
+      element bases f =  (flat ((llf_blocks f) map (b => flat ((llb_body b) map (i => ins base i))))) fold (acc k => key map put acc k ()) MapEmpty
 
 fn :: ins base LlIns => [Int]
       ins base i =  i ->
@@ -978,13 +978,13 @@ fn :: ins dest LlIns => Maybe Int
         | LlStoreLanes _ _ _ _ _ => Nothing
 
 -- After instruction p: the pointer of the slot it set, when an element is read from that slot.
-fn :: address kept (KeyMap Int Bool) String LlIns => String
+fn :: address kept (KeyMap Int ()) String LlIns => String
       address kept bases p i =  (ins dest i) ->
         | Some k => slot address bases "k{p}" k
         | Nothing => ""
 
 -- The word of slot k as a pointer into its pointer slot, named from n.
-fn :: slot address (KeyMap Int Bool) String Int => String
+fn :: slot address (KeyMap Int ()) String Int => String
       slot address bases n k =
         nl = char from code 10
         | key map has bases k => "  %pw{n} = load i64, ptr %s{k}, align 8" + nl + "  %pu{n} = inttoptr i64 %pw{n} to ptr" + nl + "  store ptr %pu{n}, ptr %p{k}, align 8" + nl
@@ -1085,7 +1085,7 @@ fn :: call widths RTarget [LFn] => CallWidths
         part = tg_part_bits tg
         met = flat (fs map (f => l sites (lfn_body f) (s => links met part f s)))
         joined = fs fold (acc f => (l sites (lfn_body f) (s => last called part f s)) fold (inner l => tails joined inner (symbol of link (lfn_name f)) l) acc) MapEmpty
-        parted = (closure from met (l => l) (text before) (i l => l) (l => text map group joined l)) fold (acc l => text map put acc l True) MapEmpty
+        parted = (closure from met (l => l) (text before) (i l => l) (l => text map group joined l)) fold (acc l => text map put acc l ()) MapEmpty
         CallWidths part (fs fold (acc f => set width tg parted acc f) MapEmpty)
 
 -- The set of features a function of a link name is written for; none for any other link.
@@ -1134,7 +1134,7 @@ fn :: tails joined (KeyMap String [String]) String String => KeyMap String [Stri
       tails joined acc f l =  text map grouped (text map grouped acc f l) l f
 
 -- The width a function crosses in, kept when it is written for a set and not kept in parts.
-fn :: set width RTarget (KeyMap String Bool) (KeyMap String Int) LFn => KeyMap String Int
+fn :: set width RTarget (KeyMap String ()) (KeyMap String Int) LFn => KeyMap String Int
       set width tg parted acc f =  (link set (lfn_name f)) ->
         | Some fs and not (text map has parted (symbol of link (lfn_name f))) => text map put acc (symbol of link (lfn_name f)) (register held tg fs [])
         | otherwise => acc
@@ -1265,7 +1265,7 @@ fn :: features text [String] => String
 -- instructions, its end. Instruction j of block b names its temporaries `b.j`, its end `b.e`.
 -- `wide`: the version has the instruction of the product with no carries. Lanes cross a call in the
 -- callee's width (cw), and are given back in the function's own (`own`).
-fn :: block text Bool CallWidths Int (Reach => String) (KeyMap Int Bool) (Int, LlBlock) => String
+fn :: block text Bool CallWidths Int (Reach => String) (KeyMap Int ()) (Int, LlBlock) => String
       block text wide cw own meta bases (b, k) =
         nl = char from code 10
         body = (with places (llb_body k)) map (ji => (ins text wide cw meta "{b}.{place index ji}" (place item ji)) + (address kept bases "{b}.{place index ji}" (place item ji)))
@@ -1906,7 +1906,7 @@ fn :: parts out Int (MElem, Int) String => String
 -- The end of a block: lanes given back in the function's width (`own`); a last call with its operands
 -- in the callee's, what it gives given back as it comes (`call widths` gives both one width when
 -- that is lanes in parts).
-fn :: end text CallWidths Int (KeyMap Int Bool) String LlEnd => String
+fn :: end text CallWidths Int (KeyMap Int ()) String LlEnd => String
       end text cw own bases p e =
         nl = char from code 10
         e ->

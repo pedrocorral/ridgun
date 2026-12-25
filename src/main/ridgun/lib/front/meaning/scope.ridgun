@@ -35,7 +35,7 @@ type Tier = TierOwn | TierDirect | TierExported | TierBuiltin
 -- each word in front of a name names, and how many modules it sees; what each of those modules
 -- reaches, itself and what it offers with `export` to the end (ADR-0031 rule 6). The templates of
 -- the program are one value beside the scopes (`trie for`).
-type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int Bool, scope_words: KeyMap String Int, scope_count: Int, scope_reach: KeyMap Int Outlook
+type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int (), scope_words: KeyMap String Int, scope_count: Int, scope_reach: KeyMap Int Outlook
 
 -- What 3c knows of the program while it makes the scopes: the imports by their place, the number
 -- of each file by its path, the module of each file, the imports of each module, the modules each
@@ -44,7 +44,7 @@ type Known = known_imports: KeyMap String Imported, known_files: KeyMap String I
 
 -- The modules a section or a module sees: the tier of each, the set of them, and how many. A module
 -- keeps the nearest tier it is put with (`outlook put`).
-type Outlook = outlook_tiers: KeyMap Int Tier, outlook_seen: KeyMap Int Bool, outlook_count: Int
+type Outlook = outlook_tiers: KeyMap Int Tier, outlook_seen: KeyMap Int (), outlook_count: Int
 
 -- The modules of the graph of exports by a number from 0 (`components`): the node of each module,
 -- the module of each node, and how many.
@@ -204,7 +204,7 @@ fn :: outlook found (KeyMap Int Outlook) [Outlook] Sym => [Outlook]
 fn :: outlook of Known Sym => Outlook
       outlook of k (Sym m) =  (key map find (known_outlooks k) m) ->
         | Some o => o
-        | Nothing => Outlook (key map put MapEmpty m TierExported) (key map put MapEmpty m True) 1
+        | Nothing => Outlook (key map put MapEmpty m TierExported) (key map put MapEmpty m ()) 1
 
 -- Outlooks as one: two at a time, the smaller put in the larger, so a module is put again only into
 -- an outlook at least twice the size of the one it leaves (FR-COMP-047 point 11).
@@ -225,7 +225,7 @@ fn :: outlook put Outlook (Int, Tier) => Outlook
       outlook put (Outlook tiers seen n) (m, tier) =  (key map find tiers m) ->
         | Some held and (tier rank held) <= (tier rank tier) => Outlook tiers seen n
         | Some _ => Outlook (key map put tiers m tier) seen n
-        | Nothing => Outlook (key map put tiers m tier) (key map put seen m True) (n + 1)
+        | Nothing => Outlook (key map put tiers m tier) (key map put seen m ()) (n + 1)
 
 fn :: tier rank Tier => Int
       tier rank TierOwn =  0
@@ -419,9 +419,9 @@ fn :: nearest put (KeyMap Int Int) RankedName => KeyMap Int Int
         | Some _ => key map put acc (shn_group (rkn_name x)) (rkn_rank x)
         | Nothing => key map put acc (shn_group (rkn_name x)) (rkn_rank x)
 
-fn :: farther put (KeyMap Int Bool) (KeyMap Int Int) RankedName => KeyMap Int Bool
+fn :: farther put (KeyMap Int ()) (KeyMap Int Int) RankedName => KeyMap Int ()
       farther put acc near x =  (key map find near (shn_group (rkn_name x))) ->
-        | Some a and a < (rkn_rank x) => key map put acc (sym number (shn_sym (rkn_name x))) True
+        | Some a and a < (rkn_rank x) => key map put acc (sym number (shn_sym (rkn_name x))) ()
         | Some _ => acc
         | Nothing => acc
 
@@ -437,7 +437,7 @@ fn :: trie for Templates Scope (Maybe Sym) => Trie
       trie for t s Nothing =  seen alike t (TrieSight (scope_seen s) (scope_count s) MapEmpty)
       trie for t s (Some (Sym m)) =  (key map find (scope_reach s) m) ->
         | Some o => seen alike t (TrieSight (outlook_seen o) (outlook_count o) MapEmpty)
-        | Nothing => seen alike t (TrieSight (key map put MapEmpty m True) 1 MapEmpty)
+        | Nothing => seen alike t (TrieSight (key map put MapEmpty m ()) 1 MapEmpty)
 
 -- The type a local alias stands for (FR-COMP-012 point 2): the one its words name in the scope of its section. Nothing when there is none.
 fn :: alias target Rows Scope Decl => Maybe Sym
@@ -607,7 +607,7 @@ fn :: program trie Templates Rows => Trie
         seen = (key map pairs (rows_sections r)) fold (acc ns => module seen acc (second of pair ns)) MapEmpty
         seen alike t (TrieSight seen (list len (key map pairs seen)) MapEmpty)
 
-fn :: module seen (KeyMap Int Bool) Section => KeyMap Int Bool
+fn :: module seen (KeyMap Int ()) Section => KeyMap Int ()
       module seen acc sec =
         | (section_sees sec) == SeenByLibrary => acc
-        | otherwise => key map put acc (sym number (section_module sec)) True
+        | otherwise => key map put acc (sym number (section_module sec)) ()

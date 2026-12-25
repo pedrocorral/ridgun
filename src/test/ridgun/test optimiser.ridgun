@@ -751,7 +751,7 @@ fn :: main => ()
         e294 = lacks "8" twocalls "list back lends 0" "a list grown in one way of a function opened here, with a word of its record read after the ways meet; and one in a record in a record, with a word of the inner one read in a way below: each grows in place (`raised early`)"
         alone = MFn (OfSym (Sym 7)) [(InLocal 0, WordInt)] WordInt (Ret (Var (InLocal 0))) False []
         wholerow = all walked (program of [applies, handson, handsit, plainone, alone] [OfSym (Sym 3), OfSym (Sym 7)] MapEmpty)
-        waits = (ks => one round (wholerow with wlk_owed = (ks fold (acc k => key map put acc k True) MapEmpty), wlk_count = 0))
+        waits = (ks => one round (wholerow with wlk_owed = (ks fold (acc k => key map put acc k ()) MapEmpty), wlk_count = 0))
         lastone = (number of (wlk_program wholerow) (OfSym (Sym 7)))
         e295 = check ((wlk_count (waits [])) == 0 and list any (maybe list lastone) (k => (wlk_count (waits [k])) == 1)) "a round walks the functions that wait and no other: none when none does, one for one (16 R7, `one round`)"
         unasked = all walked (program of [applies, handson, handsit, plainone, alone] [OfSym (Sym 7)] MapEmpty)

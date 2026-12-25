@@ -469,20 +469,20 @@ fn :: first nodes MProgram => Started
         begun with st_fns = list reverse (st_fns begun)
 
 -- What the seeds reach, but the nodes left out and what is reached through them alone.
-fn :: nodes met ModeFlow (KeyMap Int Bool) => KeyMap Int Bool
+fn :: nodes met ModeFlow (KeyMap Int ()) => KeyMap Int ()
       nodes met fl out =
         free = ((xs) => xs filter (x => not (key map has out x)))
-        (closure from (free (flow_seeds fl)) (x => x) (number before) (i x => x) (x => free (key map group (flow_edges fl) x))) fold (acc x => key map put acc x True) MapEmpty
+        (closure from (free (flow_seeds fl)) (x => x) (number before) (i x => x) (x => free (key map group (flow_edges fl) x))) fold (acc x => key map put acc x ()) MapEmpty
 
-fn :: lent nodes [FnNodes] => KeyMap Int Bool
-      lent nodes fnns =  fnns fold (acc fnn => (lent params (mfn_name (fnn_code fnn))) fold (t j => key map put t ((fnn_first fnn) + j) True) acc) MapEmpty
+fn :: lent nodes [FnNodes] => KeyMap Int ()
+      lent nodes fnns =  fnns fold (acc fnn => (lent params (mfn_name (fnn_code fnn))) fold (t j => key map put t ((fnn_first fnn) + j) ()) acc) MapEmpty
 
 -- ── The parameters a function keeps whole ──
 -- Those it gives itself to a place that keeps them (a value, its result, an entry that takes them),
 -- or to a parameter kept whole of a function it calls or of a join of it: on such a path it needs a
 -- holder of its own, whoever calls it. Every other owned parameter is owned for its parts or its block, which only a
 -- value of one holder can give up.
-type KeptWhole = KeptWhole (KeyMap Int [(MName, Int)]) (KeyMap Int Bool)
+type KeptWhole = KeptWhole (KeyMap Int [(MName, Int)]) (KeyMap Int ())
 
 fn :: wholly kept MProgram => KeptWhole
       wholly kept p =
@@ -505,7 +505,7 @@ fn :: started Started (Int, MFn) => Started
       started (Started fnns firsts next) (k, f) =  Started ([FnNodes k f next] :: fnns) (key map grouped firsts (mname key (mfn_name f)) (mfn_name f, next)) (next + (list len (mfn_params f)))
 
 -- The modes of a function: those of its parameters, then those of the parameters of its joins.
-fn :: modes at (KeyMap Int (Int, Int)) (KeyMap Int Bool) FnNodes => [Bool]
+fn :: modes at (KeyMap Int (Int, Int)) (KeyMap Int ()) FnNodes => [Bool]
       modes at ways ownedset fnn =
         own = int range (fnn_first fnn) ((fnn_first fnn) + (list len (mfn_params (fnn_code fnn)))) []
         joined = (key map find ways (fnn_number fnn)) ->
@@ -1171,7 +1171,7 @@ fn :: unpacked VarFacts [MPlace] [MPlace] [MAtom] => [MPlace] [MRhs] [MPlace]
 -- The holders given that an `Unpack` stands for, by their number among those given: each part it takes
 -- stands for one, and a place given two keeps the other. Then the operations made and the values let go
 -- as they were, the last first.
-type UnpacksMade = upm_taken: KeyMap Int Bool, upm_made: [MRhs], upm_kept: [MPlace]
+type UnpacksMade = upm_taken: KeyMap Int (), upm_made: [MRhs], upm_kept: [MPlace]
 
 -- A part of a block given a holder: its number among those given, its place, and what it is of the block.
 type PartUpped = pu_at: Int, pu_place: MPlace, pu_shape: PartShape, pu_part: Int
@@ -1189,7 +1189,7 @@ fn :: unpack one VarFacts [MAtom] (KeyMap Int [(MPlace, [PartUpped])]) UnpacksMa
         pieces = one map (pu => pu_place pu)
         taken = places added (places none) pieces
         one ->
-          | (pu:_) and list every reads (a => read apart vf x taken a) => UnpacksMade (one fold (m u => key map put m (pu_at u) True) (upm_taken acc)) ([Unpack Asked (Var x) (pu_shape pu) pieces (one map (u => pu_part u))] :: (upm_made acc)) (upm_kept acc)
+          | (pu:_) and list every reads (a => read apart vf x taken a) => UnpacksMade (one fold (m u => key map put m (pu_at u) ()) (upm_taken acc)) ([Unpack Asked (Var x) (pu_shape pu) pieces (one map (u => pu_part u))] :: (upm_made acc)) (upm_kept acc)
           | otherwise => acc with upm_kept = [x] :: (upm_kept acc)
 
 -- An atom the operation reads is apart from the value: not read from it, or read from one of the
@@ -1684,7 +1684,7 @@ type PartRead = prd_place: MPlace, prd_part: Int, prd_counted: Bool, prd_let: Ru
 
 -- The values that give parts up, by the statement after which they do, with the numbers of those
 -- parts; and the place of each part given up, with that statement.
-type GivenAt = ga_points: KeyMap Int [(MPlace, KeyMap Int Bool)], ga_parts: KeyMap Int [(MPlace, Int)]
+type GivenAt = ga_points: KeyMap Int [(MPlace, KeyMap Int ())], ga_parts: KeyMap Int [(MPlace, Int)]
 
 -- The last read of a place in the run: its statement, and whether that read gives the value away.
 type LastRead = lr_at: Int, lr_gives: Bool
@@ -2018,15 +2018,15 @@ fn :: value point CountEnv Borne (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int
 -- constructor or a tuple, each one read. A list gives up its first item by becoming its rest, so it
 -- gives up something only where its rest is read, once, by that very statement; the rest of a list
 -- read after it is a list of its own, and so it was made.
-fn :: parts to give [PartRead] Int => KeyMap Int Bool
+fn :: parts to give [PartRead] Int => KeyMap Int ()
       parts to give rs at =
-        counted = (rs filter (r => prd_counted r)) fold (m r => key map put m (prd_part r) True) MapEmpty
+        counted = (rs filter (r => prd_counted r)) fold (m r => key map put m (prd_part r) ()) MapEmpty
         (rs filter (r => in list r), rs filter (r => gives rest r)) ->
           | ([], _) => counted
           | (_, one:[]) and prd_at one == at => counted
           | otherwise => MapEmpty
 
-fn :: gives some (KeyMap Int Bool) => Bool
+fn :: gives some (KeyMap Int ()) => Bool
       gives some MapEmpty =  False
       gives some _ =  True
 
@@ -2052,22 +2052,22 @@ fn :: holder point GivenAt MPlace => Int
 
 -- The value x gives the parts held up after statement `at`: the point, and the place of each part
 -- given up there.
-fn :: given at GivenAt MPlace [PartRead] Int (KeyMap Int Bool) => GivenAt
+fn :: given at GivenAt MPlace [PartRead] Int (KeyMap Int ()) => GivenAt
       given at g x rs at held =
         gone = (rs filter (r => prd_counted r and key map has held (prd_part r))) fold (acc r => put at place acc (prd_place r) at) (ga_parts g)
         GivenAt (key map grouped (ga_points g) at (x, held)) gone
 
 -- A value given away at statement `at` gives its parts up just before, when that is no earlier than
 -- the point where it took its holder (`start`).
-fn :: outliving point GivenAt MPlace [PartRead] Int Int Int (KeyMap Int Bool) => GivenAt
+fn :: outliving point GivenAt MPlace [PartRead] Int Int Int (KeyMap Int ()) => GivenAt
       outliving point g x rs start at reach held =
         | reach == at and at > start and gives some held => given at g x rs (at - 1) held
         | otherwise => g
 
 -- The parts held of which a place is read at statement `at` of the run or later, or after the run: of the part itself,
 -- or of a part that lies in it.
-fn :: parts outliving CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, LastRead)]) Ahead [PartRead] Int (KeyMap Int Bool) => KeyMap Int Bool
-      parts outliving env table lasts after rs at held =  (rs filter (r => key map has held (prd_part r) and part read from env table lasts after at r)) fold (m r => key map put m (prd_part r) True) MapEmpty
+fn :: parts outliving CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, LastRead)]) Ahead [PartRead] Int (KeyMap Int ()) => KeyMap Int ()
+      parts outliving env table lasts after rs at held =  (rs filter (r => key map has held (prd_part r) and part read from env table lasts after at r)) fold (m r => key map put m (prd_part r) ()) MapEmpty
 
 -- Whether a part, or a part of it, is read at statement `at` or later: a part borrows from all it lies in.
 fn :: part read from CountEnv (KeyMap Int [(MPlace, [PartRead])]) (KeyMap Int [(MPlace, LastRead)]) Ahead Int PartRead => Bool
@@ -2099,7 +2099,7 @@ fn :: given let (KeyMap Int [(MPlace, [PartRead])]) GivenAt Int Giving (Int, Run
         kept = [here] filter (_ => i >= from and not (reads rest l and (found at place (ga_parts ga) (rl_place l)) == Some i))
         (list reverse (key map group (ga_points ga) i)) fold (acc xp => value given table (greater of i (from - 1)) acc xp) (Giving (kept :: (gv_lets g)) (gv_names g))
 
-fn :: value given (KeyMap Int [(MPlace, [PartRead])]) Int Giving (MPlace, KeyMap Int Bool) => Giving
+fn :: value given (KeyMap Int [(MPlace, [PartRead])]) Int Giving (MPlace, KeyMap Int ()) => Giving
       value given table last g (x, held) =
         chosen = (reads at table x) filter (r => prd_counted r and key map has held (prd_part r))
         whole = atom instead (PlacesFor (gv_names g)) (Var x)

@@ -924,21 +924,21 @@ fn :: e8 => Int
 
 -- Each entry loaded as the program it is; every clause of each file of the project in it (not a
 -- library, not the prelude) that no entry before it in the run read.
-fn :: read entries [String] (KeyMap String Bool) => ()
+fn :: read entries [String] (KeyMap String ()) => ()
       read entries [] _ =  ()
       read entries (p:ps) done =  read entries ps (read entry p done)
 
-fn :: read entry String (KeyMap String Bool) => KeyMap String Bool
+fn :: read entry String (KeyMap String ()) => KeyMap String ()
       read entry path done =  (world read (disk world) path) ->
         | Some text => read project path text done
         | Nothing => missing entry path done
 
-fn :: missing entry String (KeyMap String Bool) => KeyMap String Bool
+fn :: missing entry String (KeyMap String ()) => KeyMap String ()
       missing entry path done =
         echo "missing {path}"
         done
 
-fn :: read project String String (KeyMap String Bool) => KeyMap String Bool
+fn :: read project String String (KeyMap String ()) => KeyMap String ()
       read project path text done =
         loaded = value (load sources (disk world) (embedded text) path text)
         r = rows of files loaded
@@ -947,7 +947,7 @@ fn :: read project String String (KeyMap String Bool) => KeyMap String Bool
         fresh = loaded filter (l => not (loaded_lib l) and not (text map has done (loaded_path l)))
         fs = read program r sc sd (function rows r 0 [])
         fresh map (l => read loaded r fs l) -> ()
-        fresh fold (acc l => text map put acc (loaded_path l) True) done
+        fresh fold (acc l => text map put acc (loaded_path l) ()) done
 
 fn :: read loaded Rows (Out Diag [NFn]) Loaded => ()
       read loaded r fs l =

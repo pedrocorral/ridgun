@@ -404,10 +404,10 @@ fn :: texts once [String] => [String]
         _, kept = xs fold (acc x => text met acc x) (MapEmpty, [])
         list reverse kept
 
-fn :: text met (KeyMap String Bool, [String]) String => (KeyMap String Bool) [String]
+fn :: text met (KeyMap String (), [String]) String => (KeyMap String ()) [String]
       text met (met, kept) x =
         | text map has met x => (met, kept)
-        | otherwise => (text map put met x True, [x] :: kept)
+        | otherwise => (text map put met x (), [x] :: kept)
 
 fn :: once met (MetItems B, [A]) A B (B => Int) => (MetItems B) [A]
       once met (met, kept) x b number =

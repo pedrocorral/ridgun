@@ -2035,30 +2035,30 @@ A code with a parameter lent does the work of the owned one less the counts: the
 | `whole made` | 404 | Function k is whole: it may be opened, or not, by its row. When it now may, those that name it are walked again. |
 | `on cycle` | 413 | Whether function k is on a cycle, as its group was last settled. |
 | `opens put` | 417 | Whether function k may be opened, kept. |
-| `opens told` | 424 | Function j names one that may now be opened: it is walked again, but not before it is whole; one with sites to send is walked when they are sent. |
-| `namers known` | 431 | The functions that name function k. |
-| `callees known` | 435 | The functions function k calls, but those on a cycle with it. |
-| `waiting` | 444 | Function k waits, before the others of its group (`ahead`: one made or changed) or behind them, so that one told of many things is walked once for all; a group left stands on the stack again. |
-| `waits put` | 451 | Function k among those of its group that wait, before the others or behind them. |
-| `group called` | 455 | Group i with a function that waits: on the stack again if it was left. |
-| `walked at` | 460 | Function k walked, when it waits. |
-| `walk done` | 468 | Function k has been walked: with what it names now, it may leave its group, and its known sites are to be sent. |
-| `to send` | 472 | Function k among those whose sites are to be sent, when it has a known one; one that is there keeps its turn. |
-| `calls settled` | 480 | Function k with its calls opened and its body settled: it waits no more. |
-| `function settled` | 490 | A function with its calls opened and its body settled, until it calls none that may be opened: a function value given to a function opened is called by its name from then on, and that call may be opened too. It ends: a function that may be opened is on no cycle, with the values it applies. |
-| `body settled` | 498 | A body with the identities applied and each join that takes apart a value a way to it builds written as its ways (`joins parted`: the calls opened bring them), until neither changes it. |
-| `copies given` | 507 | The known sites of function k, when it is still known, sent to their copies: it waits again, behind the copies made for it, which its body now names, and is then whole. |
-| `loop given` | 519 | Function k made its loop when its body is a counted round on one place of tensors (16 R16): a call of it may then be opened, as it no longer calls itself, and the loop joins those around it. One that is no loop reads the rows of the regions made in it as lanes (`rows taken`); while it still gives a region of a form it knows, it may become one. |
-| `turned given` | 525 | Function k, of body f, made its loop (`range as loop`); else the next of the three ways that gives (`stretch given`). |
-| `stretch given` | 534 | Function k, of body f, which is no loop, made to ask its ways out once a stretch; or its rows read as lanes; or as it is. |
-| `made again` | 543 | Function k made g, in program p, which holds what g calls: it waits again. |
-| `body renewed` | 549 | Function k with a new body. When it names or reads otherwise than before, its group has changed: what it names for the first time joins the group, and what nothing names any more is forgotten. |
-| `group altered` | 558 | The group of function k, which has a new row, as changed. |
-| `values added` | 562 | Group i with the values the body of function k makes of its functions: those of so many arguments name one more. |
-| `value added` | 567 | One more function whose value takes n arguments: what those values name is looked at again. |
-| `names joined` | 572 | Each of the functions js that is not known joins the group of function k, waits, and has those it names join too. |
-| `copy slotted` | 583 | What is known with function j the slots of a copy from the start, so that a site of its own is known before the graph is asked with the copy in it. |
-| `names dropped` | 587 | Each of the functions js that nothing names is forgotten, and then those only it named. |
+| `opens told` | 427 | Function j names one that may now be opened: it is walked again, but not before it is whole; one with sites to send is walked when they are sent. |
+| `namers known` | 434 | The functions that name function k. |
+| `callees known` | 438 | The functions function k calls, but those on a cycle with it. |
+| `waiting` | 447 | Function k waits, before the others of its group (`ahead`: one made or changed) or behind them, so that one told of many things is walked once for all; a group left stands on the stack again. |
+| `waits put` | 454 | Function k among those of its group that wait, before the others or behind them. |
+| `group called` | 458 | Group i with a function that waits: on the stack again if it was left. |
+| `walked at` | 463 | Function k walked, when it waits. |
+| `walk done` | 471 | Function k has been walked: with what it names now, it may leave its group, and its known sites are to be sent. |
+| `to send` | 475 | Function k among those whose sites are to be sent, when it has a known one; one that is there keeps its turn. |
+| `calls settled` | 483 | Function k with its calls opened and its body settled: it waits no more. |
+| `function settled` | 493 | A function with its calls opened and its body settled, until it calls none that may be opened: a function value given to a function opened is called by its name from then on, and that call may be opened too. It ends: a function that may be opened is on no cycle, with the values it applies. |
+| `body settled` | 501 | A body with the identities applied and each join that takes apart a value a way to it builds written as its ways (`joins parted`: the calls opened bring them), until neither changes it. |
+| `copies given` | 510 | The known sites of function k, when it is still known, sent to their copies: it waits again, behind the copies made for it, which its body now names, and is then whole. |
+| `loop given` | 522 | Function k made its loop when its body is a counted round on one place of tensors (16 R16): a call of it may then be opened, as it no longer calls itself, and the loop joins those around it. One that is no loop reads the rows of the regions made in it as lanes (`rows taken`); while it still gives a region of a form it knows, it may become one. |
+| `turned given` | 528 | Function k, of body f, made its loop (`range as loop`); else the next of the three ways that gives (`stretch given`). |
+| `stretch given` | 537 | Function k, of body f, which is no loop, made to ask its ways out once a stretch; or its rows read as lanes; or as it is. |
+| `made again` | 546 | Function k made g, in program p, which holds what g calls: it waits again. |
+| `body renewed` | 552 | Function k with a new body. When it names or reads otherwise than before, its group has changed: what it names for the first time joins the group, and what nothing names any more is forgotten. |
+| `group altered` | 561 | The group of function k, which has a new row, as changed. |
+| `values added` | 565 | Group i with the values the body of function k makes of its functions: those of so many arguments name one more. |
+| `value added` | 570 | One more function whose value takes n arguments: what those values name is looked at again. |
+| `names joined` | 575 | Each of the functions js that is not known joins the group of function k, waits, and has those it names join too. |
+| `copy slotted` | 586 | What is known with function j the slots of a copy from the start, so that a site of its own is known before the graph is asked with the copy in it. |
+| `names dropped` | 590 | Each of the functions js that nothing names is forgotten, and then those only it named. |
 
 ## `lib/middle/opt/alike.ridgun` (189 lines)
 

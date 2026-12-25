@@ -53,13 +53,12 @@ fn :: ctor grouped Rows (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int]
 fn :: members by union Signed => KeyMap Int [(Int, Type)]
       members by union sd =  (list reverse (key map pairs (signed_members sd))) fold (acc kb => member put sd acc kb) MapEmpty
 
-fn :: member put Signed (KeyMap Int [(Int, Type)]) (Int, Bool) => KeyMap Int [(Int, Type)]
-      member put sd acc (k, True) =  (key map find (signed_owners sd) k, key map find (signed_rows sd) k) ->
+fn :: member put Signed (KeyMap Int [(Int, Type)]) (Int, ()) => KeyMap Int [(Int, Type)]
+      member put sd acc (k, _) =  (key map find (signed_owners sd) k, key map find (signed_rows sd) k) ->
         | (Some u, Some g) => (sig_params (sign_sig g)) ->
           | (t:_) => key map grouped acc u (k, t)
           | [] => acc
         | otherwise => acc
-      member put _ acc (_, False) =  acc
 
 -- ── The rules of one union ──
 fn :: union faults Unions (Int, [(Int, Type)]) => [Diag]

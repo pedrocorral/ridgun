@@ -233,7 +233,7 @@ fn :: in frame Home => Bool
 -- of marks beside its code when it is the code of a function value (`KindsOf`; none for any other),
 -- and the home of each slot, which the last pass gives for the registers of a generator
 -- (back/lir/homes): none before it.
-type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int Bool, lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int), lfn_kinds: [Int], lfn_homes: [Home]
+type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int (), lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int), lfn_kinds: [Int], lfn_homes: [Home]
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
 -- word (a number block), the form of a constructor (the entry of the text of its name and its words of
@@ -412,12 +412,12 @@ fn :: result slots (Maybe Int) => [Int]
 fn :: printed l SymNames (Int => String) LFn => String
       printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}) = " + (text of tree (lfn_body f) (ss => stmts written name entry ss))
 
-fn :: ptrs text (KeyMap Int Bool) => String
+fn :: ptrs text (KeyMap Int ()) => String
       ptrs text ks =
         | key map pairs ks == [] => ""
         | otherwise => (key map pairs ks) fold (acc kb => acc + " p{ptr slot kb}") ", addresses"
 
-fn :: ptr slot (Int, Bool) => Int
+fn :: ptr slot (Int, ()) => Int
       ptr slot (k, _) =  k
 
 fn :: lanes slots text (KeyMap Int (MElem, Int)) => String
@@ -659,10 +659,10 @@ fn :: pool text SymNames PoolItem => String
 -- `ls_before`: the slots set before each statement that holds others, by its number in the order the walk
 -- meets all of them (`ls_count` the next), which is the order `loops apart` meets them in. Only such a
 -- statement can hold a loop, so a run of n statements keeps no set for each of them.
-type LSeen = ls_path: SetPath, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [SetPath], ls_labels: KeyMap Int Bool, ls_unset: KeyMap Int Bool, ls_before: KeyMap Int (KeyMap Int Bool), ls_count: Int
+type LSeen = ls_path: SetPath, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [SetPath], ls_labels: KeyMap Int (), ls_unset: KeyMap Int (), ls_before: KeyMap Int (KeyMap Int ()), ls_count: Int
 
 -- A path of a function: the slots set on it, the same in the order it set them, the last first, and how many.
-type SetPath = sph_set: KeyMap Int Bool, sph_trail: SetTrail, sph_count: Int
+type SetPath = sph_set: KeyMap Int (), sph_trail: SetTrail, sph_count: Int
 
 -- The slots a path set, the last first, as a chain: the paths that part at a statement go on from one
 -- trail, so what a path holds is shared, and a list shared is copied when it grows; a chain shares what
@@ -674,7 +674,7 @@ type EntryUse = eu_operands: Int, eu_aside: Bool
 
 -- What is around a statement: its function, how each entry of the runtime is called, whether the statement stands
 -- aside, and the labels of the `Block`s and of the `Repeat`s it is in.
-type LScope = lc_fn: LFn, lc_entry: (Int => Maybe EntryUse), lc_aside: Bool, lc_blocks: KeyMap Int Bool, lc_repeats: KeyMap Int Bool
+type LScope = lc_fn: LFn, lc_entry: (Int => Maybe EntryUse), lc_aside: Bool, lc_blocks: KeyMap Int (), lc_repeats: KeyMap Int ()
 
 fn :: verify l (Int => Maybe EntryUse) LFn => [String]
       verify l used f =
@@ -682,11 +682,11 @@ fn :: verify l (Int => Maybe EntryUse) LFn => [String]
         list reverse (ls_faults seen)
 
 -- The slots a function holds at its start: its parameters.
-fn :: params set LFn => KeyMap Int Bool
-      params set f =  (int range 0 (lfn_params f) []) fold (acc k => key map put acc k True) MapEmpty
+fn :: params set LFn => KeyMap Int ()
+      params set f =  (int range 0 (lfn_params f) []) fold (acc k => key map put acc k ()) MapEmpty
 
 -- A walk that starts with the slots of `start` set.
-fn :: seen from (KeyMap Int Bool) => LSeen
+fn :: seen from (KeyMap Int ()) => LSeen
       seen from start =  LSeen (SetPath start TrailStart 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0
 
 -- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
@@ -707,7 +707,7 @@ fn :: stmt seen LScope LSeen LStmt => LSeen
       stmt seen sc st s =  stmt walked sc ((st with ls_before = slots noted st s) with ls_count = (ls_count st) + 1) s
 
 -- The slots set before each statement that holds others, with those before s when it is one.
-fn :: slots noted LSeen LStmt => KeyMap Int (KeyMap Int Bool)
+fn :: slots noted LSeen LStmt => KeyMap Int (KeyMap Int ())
       slots noted st s =  (l kids s) ->
         | [] => ls_before st
         | (_:_) => key map put (ls_before st) (ls_count st) (sph_set (ls_path st))
@@ -729,7 +729,7 @@ fn :: stmt walked LScope LSeen LStmt => LSeen
         | CallPtr g xs r => result given sc (operands read sc (straight call sc st) ([g] :: xs)) r
         | Aside ss => stmts seen (sc with lc_aside = True) st ss
         | Block (LLabel l) ss => block seen sc (label bound st l) l ss
-        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = key map put (lc_repeats sc) l True) (label bound st l) ss
+        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = key map put (lc_repeats sc) l ()) (label bound st l) ss
         | If c yes no =>
           read = operands read sc st (cond reads c)
           before = way of read
@@ -760,7 +760,7 @@ fn :: rest seen LSeen Int => LSeen
 fn :: block seen LScope LSeen Int [LStmt] => LSeen
       block seen sc st l ss =
         before = way of st
-        inside = stmts seen (sc with lc_blocks = key map put (lc_blocks sc) l True) (st with ls_leaves = key map put (ls_leaves st) l []) ss
+        inside = stmts seen (sc with lc_blocks = key map put (lc_blocks sc) l ()) (st with ls_leaves = key map put (ls_leaves st) l []) ss
         outs = (key map group (ls_leaves inside) l) :: (falls out inside)
         inside with ls_path = paths met (way_path before) outs, ls_ends = (list len outs == 0)
 
@@ -775,7 +775,7 @@ fn :: leave noted LScope LSeen Int => LSeen
         named = named in st (lc_blocks sc) l "leave"
         named with ls_leaves = key map grouped (ls_leaves named) l (ls_path st)
 
-fn :: named in LSeen (KeyMap Int Bool) Int String => LSeen
+fn :: named in LSeen (KeyMap Int ()) Int String => LSeen
       named in st around l word =
         | key map has around l => st
         | otherwise => st with ls_faults = ["{word} b{l} is in no statement of that label around it"] :: (ls_faults st)
@@ -787,7 +787,7 @@ fn :: path ended LSeen => LSeen
 fn :: label bound LSeen Int => LSeen
       label bound st l =
         | key map has (ls_labels st) l => st with ls_faults = ["b{l} is the label of two statements of the function"] :: (ls_faults st)
-        | otherwise => st with ls_labels = key map put (ls_labels st) l True
+        | otherwise => st with ls_labels = key map put (ls_labels st) l ()
 
 -- What goes on after an `If`: the slots both arms set; an arm that ended adds nothing. The second arm
 -- started from what the first found, so it holds the faults and the ways out of both.
@@ -832,17 +832,17 @@ fn :: trail newest SetTrail Int [Int] => [Int]
 fn :: path setting SetPath Int => SetPath
       path setting p k =
         | key map has (sph_set p) k => p
-        | otherwise => SetPath (key map put (sph_set p) k True) (TrailOn k (sph_trail p)) ((sph_count p) + 1)
+        | otherwise => SetPath (key map put (sph_set p) k ()) (TrailOn k (sph_trail p)) ((sph_count p) + 1)
 
 -- The slots of one set put into another.
-fn :: added onto (KeyMap Int Bool) (KeyMap Int Bool) => KeyMap Int Bool
-      added onto base more =  (key map pairs more) fold (acc kv => key map put acc (set key kv) True) base
+fn :: added onto (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
+      added onto base more =  (key map pairs more) fold (acc kv => key map put acc (set key kv) ()) base
 
 -- The slots of a set that another holds too.
-fn :: both set (KeyMap Int Bool) (KeyMap Int Bool) => KeyMap Int Bool
-      both set a b =  ((key map pairs a) filter (kv => key map has b (set key kv))) fold (acc kv => key map put acc (set key kv) True) MapEmpty
+fn :: both set (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
+      both set a b =  ((key map pairs a) filter (kv => key map has b (set key kv))) fold (acc kv => key map put acc (set key kv) ()) MapEmpty
 
-fn :: set key (Int, Bool) => Int
+fn :: set key (Int, ()) => Int
       set key (k, _) =  k
 
 fn :: operands read LScope LSeen [LOperand] => LSeen
@@ -852,7 +852,7 @@ fn :: operand read LScope LSeen LOperand => LSeen
       operand read sc st x =  x ->
         | FromSlot k and k < 0 => st with ls_faults = ["a place of M is read that has no slot"] :: (ls_faults st)
         | FromSlot k and k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is read and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
-        | FromSlot k and not (ls_ends st) and not (key map has (sph_set (ls_path st)) k) => (st with ls_faults = ["s{k} is read on a path that has not set it"] :: (ls_faults st)) with ls_unset = key map put (ls_unset st) k True
+        | FromSlot k and not (ls_ends st) and not (key map has (sph_set (ls_path st)) k) => (st with ls_faults = ["s{k} is read on a path that has not set it"] :: (ls_faults st)) with ls_unset = key map put (ls_unset st) k ()
         | FromSlot _ => st
         | Imm _ => st
         | AddrOf (Unlaid w) => st with ls_faults = ["layout could not lay {w}"] :: (ls_faults st)
@@ -1083,7 +1083,7 @@ type LoopFacts = lf_elems: Bool, lf_loop: Bool, lf_reach: Maybe Int, lf_returns:
 -- others (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label
 -- around it, and what it knows of the statements met so far in that list. The statements made are
 -- not in it: they go with it, apart, so that each is put after those before it in place.
-type Taking = tk_loops: [LFn], tk_words: Int, tk_count: Int, tk_before: KeyMap Int (KeyMap Int Bool), tk_depth: Int, tk_labels: KeyMap Int Int, tk_facts: LoopFacts
+type Taking = tk_loops: [LFn], tk_words: Int, tk_count: Int, tk_before: KeyMap Int (KeyMap Int ()), tk_depth: Int, tk_labels: KeyMap Int Int, tk_facts: LoopFacts
 
 fn :: loops apart LFn => LoopsTaken
       loops apart f =
@@ -1225,12 +1225,12 @@ fn :: return site LStmt => [Bool]
 -- slots in. The caller hands in no slot it has not set, the function of the loop writes
 -- back none it has not; a slot the statement sets on some ways only and nothing set before it, no
 -- statement after it reads (the verifier holds the function to that).
-type LoopWays = hd_in: KeyMap Int Bool, hd_out: KeyMap Int Bool
+type LoopWays = hd_in: KeyMap Int (), hd_out: KeyMap Int ()
 
-fn :: slots handed LFn LStmt (KeyMap Int Bool) => LoopWays
+fn :: slots handed LFn LStmt (KeyMap Int ()) => LoopWays
       slots handed f s before =
         sc = LScope f (e => Nothing) False MapEmpty MapEmpty
-        sets = (l sites [s] (x => stmt sets x)) fold (acc k => key map put acc k True) MapEmpty
+        sets = (l sites [s] (x => stmt sets x)) fold (acc k => key map put acc k ()) MapEmpty
         needed = ls_unset (stmts seen sc (seen from MapEmpty) [s])
         ins = added onto needed (both set sets before)
         after = stmts seen sc (seen from ins) [s]

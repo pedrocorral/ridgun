@@ -48,15 +48,15 @@ fn :: named types Rows [String] => [Sym]
 
 -- The faults of the nodes of one function, each read with the nodes under which a node goes over
 -- elements, found once for the function (`over ids of`).
-fn :: function tensor faults Kinds TFn (KeyMap Int Bool) String (Local => String) => [Diag]
+fn :: function tensor faults Kinds TFn (KeyMap Int ()) String (Local => String) => [Diag]
       function tensor faults ks f ov holder named =  t sites (tfn_body f) (e => tensor fault ks f ov holder named e)
 
-fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr => [Diag]
+fn :: tensor fault Kinds TFn (KeyMap Int ()) String (Local => String) TExpr => [Diag]
       tensor fault ks f ov holder named e =  (tx_is e) ->
         | TETensor form _ => form faults ks holder e form
         | TERead _ axes _ => read faults ks holder axes
         | TECall s _ args => call faults ks f ov holder e s args
-        | TEPar binds r => par write faults ks f holder named ((p sites (binds map (b => tbind_pat b)) (q => pat bound q)) fold (m l => key map put m l True) MapEmpty) r
+        | TEPar binds r => par write faults ks f holder named ((p sites (binds map (b => tbind_pat b)) (q => pat bound q)) fold (m l => key map put m l ()) MapEmpty) r
         | TEIndexed rs x => order fault ks holder rs x
         | TELit _ => []
         | TELocal _ => []
@@ -88,7 +88,7 @@ fn :: tensor fault Kinds TFn (KeyMap Int Bool) String (Local => String) TExpr =>
 -- The elements the lines of a `||` write, after them and before the rest (stage 4, `writes
 -- before`): of a tensor of numbers only, until a rule makes two tasks that change one value safe
 -- (FR-COMP-020 point 11).
-fn :: par write faults Kinds TFn String (Local => String) (KeyMap Int Bool) TExpr => [Diag]
+fn :: par write faults Kinds TFn String (Local => String) (KeyMap Int ()) TExpr => [Diag]
       par write faults ks f holder named bound e =  (tx_is e) ->
         | TEThen (TExpr at _ _ (TEWrite t _ (TExpr _ _ _ (TELocal (Local l))))) rest and key map has bound l => (par element fault ks f holder named at t) :: (par write faults ks f holder named bound rest)
         | TEThen (TExpr at _ _ (TEEach _ (TExpr _ _ _ (TEWrite t _ (TExpr _ _ _ (TELocal (Local l))))))) rest and key map has bound l => (par element fault ks f holder named at t) :: (par write faults ks f holder named bound rest)
@@ -486,7 +486,7 @@ fn :: shared letters [[Int]] => [Int]
       shared letters lists =  (lists fold (acc ls => acc :: (ls filter (k => not (list contains acc k)))) []) filter (k => (list len (lists filter (ls => list contains ls k))) > 1)
 
 -- ── A call ──
-fn :: call faults Kinds TFn (KeyMap Int Bool) String TExpr Sym [TExpr] => [Diag]
+fn :: call faults Kinds TFn (KeyMap Int ()) String TExpr Sym [TExpr] => [Diag]
       call faults ks f ov holder e s args =  (row word (kinds_rows ks) s, row of decl (kinds_rows ks) s) ->
         | (Some w, _) and w == contraction word => product fault f holder e args
         | (Some w, Some k) and list contains group literal rows w => (group fault holder e args) :: (lanes faults f holder e k args)
@@ -553,7 +553,7 @@ fn :: position fault String TExpr Int => [Diag]
 -- either, comparisons too: an operator between a scalar and a tensor is outside FR-COMP-030, the
 -- compiler before the new line refused it, and TS-COMP-030 (test operator matrix) asks for the
 -- refusal; with subscripts, `a_i + n`, the number is one value for every element (`TEEach`).
-fn :: whole fault TFn (KeyMap Int Bool) String TExpr String (Maybe ScalarOp) [TExpr] => [Diag]
+fn :: whole fault TFn (KeyMap Int ()) String TExpr String (Maybe ScalarOp) [TExpr] => [Diag]
       whole fault f ov holder e w op args =  (op, args) ->
         | (Some _, (a:b:[])) and number with whole f ov a b => [said at holder e "operator {w} between a tensor and a number needs subscripts, as in a_i {w} n"]
         | (Some (SOrder _), _) => []
@@ -562,7 +562,7 @@ fn :: whole fault TFn (KeyMap Int Bool) String TExpr String (Maybe ScalarOp) [TE
 
 -- One operand a whole tensor and the other a value of a named type that is no tensor (a type still
 -- unknown or in error says nothing more here).
-fn :: number with whole TFn (KeyMap Int Bool) TExpr TExpr => Bool
+fn :: number with whole TFn (KeyMap Int ()) TExpr TExpr => Bool
       number with whole f ov a b =  (whole operand f ov a and named value (type held f b)) or (whole operand f ov b and named value (type held f a))
 
 fn :: named value Type => Bool
@@ -578,28 +578,28 @@ fn :: named value Type => Bool
 
 -- An operand that is a tensor as a whole: of a tensor type, and with no node that goes over the
 -- elements of a tensor at it or below it (`ov`, the nodes under which one does: `over ids of`).
-fn :: whole operand TFn (KeyMap Int Bool) TExpr => Bool
+fn :: whole operand TFn (KeyMap Int ()) TExpr => Bool
       whole operand f ov a =  is tensor type (type held f a) and not (key map has ov (tx_id a))
 
 -- The nodes of a tree under which, or at which, a node goes over the elements of a tensor
 -- (`goes over`), by their ids: one walk from the leaves up, so a chain `a_i + b_i + c_i + ...`
 -- costs its length, and every operator reads its operand in constant time (FR-COMP-047 point 11).
-fn :: over ids of TExpr => KeyMap Int Bool
+fn :: over ids of TExpr => KeyMap Int ()
       over ids of e =  second of pair (over ids below e MapEmpty)
 
 -- Whether e goes over elements at it or below it, and the ids found so far with those of e's tree.
-fn :: over ids below TExpr (KeyMap Int Bool) => Bool (KeyMap Int Bool)
+fn :: over ids below TExpr (KeyMap Int ()) => Bool (KeyMap Int ())
       over ids below e ids =
         beneath = (t kids e) fold (acc x => over ids with kid acc x) (goes over e, ids)
         over ids noted (first of pair beneath) (tx_id e) (second of pair beneath)
 
-fn :: over ids with kid (Bool, KeyMap Int Bool) TExpr => Bool (KeyMap Int Bool)
+fn :: over ids with kid (Bool, KeyMap Int ()) TExpr => Bool (KeyMap Int ())
       over ids with kid acc x =
         offspring = over ids below x (second of pair acc)
         ((first of pair acc) or (first of pair offspring), second of pair offspring)
 
-fn :: over ids noted Bool Int (KeyMap Int Bool) => Bool (KeyMap Int Bool)
-      over ids noted True k ids =  (True, key map put ids k True)
+fn :: over ids noted Bool Int (KeyMap Int ()) => Bool (KeyMap Int ())
+      over ids noted True k ids =  (True, key map put ids k ())
       over ids noted False _ ids =  (False, ids)
 
 -- `@` between two tensors that are not read by subscripts is the matrix product: rank 2 each.

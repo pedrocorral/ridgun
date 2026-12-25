@@ -226,7 +226,7 @@ fn :: unit checks => ()
         e71 = assert true ((feat_level (need feature NeedPclmul)) == (Some 3) and (feat_level (need feature NeedAes)) == Nothing and (feat_level (need feature NeedSha)) == Nothing and (row lanes 0) == Nothing) "pclmul belongs to level 3, as the versions of the loops of level 3 hold it; AES-NI and SHA to no level; a row that is no operation on groups is carried on no lanes"
         -- a graph where 1 leads to 2 and 3, and each to 4: the walk knows the sum of the nodes made before
         nexts = (n => edges in [(1, [2, 3]), (2, [4]), (3, [4])] n)
-        walked = closure learning [1, 5] (n => n) (a b => a < b) (i n known => Learnt (i, n, known) (known + n)) (v => nexts (node walked v)) (key map put MapEmpty 5 True) 10 100
+        walked = closure learning [1, 5] (n => n) (a b => a < b) (i n known => Learnt (i, n, known) (known + n)) (v => nexts (node walked v)) (key map put MapEmpty 5 ()) 10 100
         e76 = assert true (((learnt_value walked) map (v => node walked v)) == [1, 2, 4, 3]) "a walk that learns makes each node once, in the order it is first reached, and none of those seen before (closure learning)"
         e77 = assert true ((learnt_value walked) == [(10, 1, 100), (11, 2, 101), (12, 4, 103), (13, 3, 107)] and (learnt_state walked) == 110) "each node is made with its number, from the count given, and what was learnt from those before it"
         e127 = assert true ((components 3 (key map put MapEmpty 0 [1])) == [[1], [0], [2]]) "a node with no row in the table of the edges leads to none"

@@ -495,7 +495,7 @@ type TaggedJoin = tgj_number: Int, tgj_place: MPlace, tgj_ctors: MetItems (Sym, 
 -- The constructors p may have at a place of the code: any; the one of the arm around it; in an arm for
 -- every other, any but those tested, by their numbers. A choice on all the constructors of a type has such an arm for
 -- the last of them, so the arm does not say which one it is.
-type CtorsHere = ByAny | ByCtor Sym | ByOther (KeyMap Int Bool)
+type CtorsHere = ByAny | ByCtor Sym | ByOther (KeyMap Int ())
 
 -- A part of p read, with the constructors that reach it.
 type PartTaken = ptk_reached: CtorsHere, ptk_part: PartGiven
@@ -541,8 +541,8 @@ fn :: reached besides CtorsHere [Sym] => CtorsHere
       reached besides (ByCtor c) _ =  ByCtor c
       reached besides (ByOther held) tested =  ByOther (besides put held tested)
 
-fn :: besides put (KeyMap Int Bool) [Sym] => KeyMap Int Bool
-      besides put held tested =  tested fold (acc c => key map put acc (sym number c) True) held
+fn :: besides put (KeyMap Int ()) [Sym] => KeyMap Int ()
+      besides put held tested =  tested fold (acc c => key map put acc (sym number c) ()) held
 
 -- A part the values of one constructor alone reach, put under it.
 fn :: alone put (KeyMap Int [PartTaken]) PartTaken => KeyMap Int [PartTaken]

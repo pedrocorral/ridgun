@@ -43,7 +43,7 @@ import front.read.lexer
 -- The typed core of every function, with what each said.
 fn :: type program Rows Signed [NFn] => Out Diag [TFn]
       type program r sd fs =
-        read = fs fold (m f => key map put m (sym number (nfn_sym f)) True) MapEmpty
+        read = fs fold (m f => key map put m (sym number (nfn_sym f)) ()) MapEmpty
         ops = operators typed r sd
         (known of r sd) then (kn => fs each (f => checked in r (type function kn (SymNames r AsTemplate) (RowsAsked (s => unread sym r read s) (kn_string kn) (s => scalar of r s) ops) (c => contraction called r c) f)) -> gather)
 
@@ -99,7 +99,7 @@ fn :: writing checks Rows (KeyMap Int String) [Loaded] Facts [TFn] => [Diag]
       writing checks r texts files facts all =
         said = (t => type as text (Namer (SymNames r AsTemplate) MapEmpty MetaBlank) t)
         own = files filter (l => not (loaded_lib l))
-        numbers = own fold (m l => key map put m (file number (loaded_file l)) True) MapEmpty
+        numbers = own fold (m l => key map put m (file number (loaded_file l)) ()) MapEmpty
         mine = all filter (f => key map has numbers (file number (span_file (tx_at (tfn_body f)))))
         (own fold (acc l => acc :: (loaded faults (rows_marks r) l)) []) :: (mine fold (acc f => acc :: (dropped values r facts said (naming_fn (naming of r texts f)) f)) [])
 
@@ -361,7 +361,7 @@ fn :: members told Signed => KeyMap Int UnionMembers
         by = (list reverse (key map pairs (signed_members sd))) fold (acc kb => member of union sd acc kb) MapEmpty
         (key map pairs by) fold (acc um => key map put acc (first of pair um) (union told sd by (second of pair um))) MapEmpty
 
-fn :: member of union Signed (KeyMap Int [Int]) (Int, Bool) => KeyMap Int [Int]
+fn :: member of union Signed (KeyMap Int [Int]) (Int, ()) => KeyMap Int [Int]
       member of union sd acc (k, _) =  (key map find (signed_owners sd) k) ->
         | Some u => key map grouped acc u k
         | Nothing => acc
@@ -379,8 +379,8 @@ fn :: type of member Signed Int => [Int]
           | otherwise => []
         | Nothing => []
 
-fn :: held types Signed => KeyMap Int Bool
-      held types sd =  (key map pairs (signed_members sd)) fold (acc kb => (type of member sd (first of pair kb)) fold (inner t => key map put inner t True) acc) MapEmpty
+fn :: held types Signed => KeyMap Int ()
+      held types sd =  (key map pairs (signed_members sd)) fold (acc kb => (type of member sd (first of pair kb)) fold (inner t => key map put inner t ()) acc) MapEmpty
 
 -- For each type whose values are made of parts, whether each of its parameters follows a member (ADR-0039
 -- rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected): the types some constructor makes, and
@@ -391,7 +391,7 @@ fn :: follows by type Signed Sym => KeyMap Int [Bool]
       follows by type sd (Sym l) =
         made = (key map pairs (signed_owners sd)) fold (acc kt => params counted sd acc kt) (key map put MapEmpty l 1)
         stood = (key map pairs (signed_owners sd)) fold (acc kt => parts stood sd made acc kt) (ParamsStood [] MapEmpty)
-        lost = (closure from (pst_fixed stood) (x => x) (x y => param before x y) (_ x => x) (x => params resting stood x)) fold (m tj => key map put under m (first of pair tj) (second of pair tj) True) MapEmpty
+        lost = (closure from (pst_fixed stood) (x => x) (x y => param before x y) (_ x => x) (x => params resting stood x)) fold (m tj => key map put under m (first of pair tj) (second of pair tj) ()) MapEmpty
         (key map pairs made) fold (acc tn => key map put acc (first of pair tn) ((int list 0 (second of pair tn) []) map (j => not (key map has (key map table lost (first of pair tn)) j)))) MapEmpty
 
 -- What a place in a part rests on: it follows a member when each parameter it is given to does, by the type and

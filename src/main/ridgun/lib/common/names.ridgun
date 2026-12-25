@@ -12,20 +12,20 @@ import common.extremes
 -- ── Sets of names, places of names ──────────────────────────────────
 -- One place for each of these (ADR-0018 note of 1.1.51).
 
--- A set of names is the map of each of its names to True.
-fn :: name set has (KeyMap String Bool) String => Bool
+-- A set of names is the map of each of its names to nothing, `()`: what it holds is its names.
+fn :: name set has (KeyMap String ()) String => Bool
       name set has s n =  text map has s n
 
-fn :: name set add (KeyMap String Bool) String => KeyMap String Bool
-      name set add s n =  text map put first s n True
+fn :: name set add (KeyMap String ()) String => KeyMap String ()
+      name set add s n =  text map put first s n ()
 
 -- Each name of a list put into a set.
-fn :: name set of [String] (KeyMap String Bool) => KeyMap String Bool
+fn :: name set of [String] (KeyMap String ()) => KeyMap String ()
       name set of [] acc =  acc
       name set of (n:ns) acc =  name set of ns (name set add acc n)
 
 -- Whether a name of the list is in the set.
-fn :: any name in [String] (KeyMap String Bool) => Bool
+fn :: any name in [String] (KeyMap String ()) => Bool
       any name in [] _ =  False
       any name in (n:ns) set =  (name set has set n) or (any name in ns set)
 

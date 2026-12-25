@@ -383,15 +383,15 @@ fn :: loops apart checked => Int
         nest = LFn (Unlaid "nest") 1 3 MapEmpty MapEmpty [outer, Return (Imm 1)] Nothing [] []
         parts = loops apart nest
         found = flat (([ap_fn parts] :: (ap_loops parts)) map (g => verify l (k => no operands k) g))
-        zero = key map put MapEmpty 0 True
-        inside = slots handed nest inner (key map put zero 1 True)
+        zero = key map put MapEmpty 0 ()
+        inside = slots handed nest inner (key map put zero 1 ())
         made = Block (LLabel 1) [Repeat (LLabel 2) ([Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) AnyBlock)] :: (loop call nest 0 inside) :: [Leave (LLabel 1)])]
         around = slots handed nest made zero
         old = verify l (k => no operands k) (loop fn nest 1 around made)
         handed = (key map pairs (hd_in (slots handed nest outer zero))) map (kb => set key kb)
         some = Block (LLabel 5) [Repeat (LLabel 6) [If (Cond IsEq (FromSlot 1) (Imm 0)) [Leave (LLabel 5)] [], Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) AnyBlock), Leave (LLabel 5)]]
-        kept = slots handed nest some (key map put (key map put zero 1 True) 2 True)
-        unset = slots handed nest some (key map put zero 1 True)
+        kept = slots handed nest some (key map put (key map put zero 1 ()) 2 ())
+        unset = slots handed nest some (key map put zero 1 ())
         a = (check (found == []) "the functions of a nest taken out as written are no fault of L: {str join found " | "}") + (check (list len (ap_loops parts) == 1) "a nest taken out as written is one function of a loop") + (check (list any old (t => str contains t "s4 is read and the frame has 4 slots")) "a function of a loop that holds the call of another, past its frame, is refused by the rule of the size of the frame: {str join old " | "}")
         b = (check (handed == [0]) "the call of the nest hands in only the slot it reads before it sets it: {str join (handed map (k => int to str k)) " "}") + (check (list contains (tk sets (ap_fn parts)) 3) "the caller sets the slot of its block of words at its start (frame block)")
         c = (check (key map has (hd_in kept) 2 and ((key map pairs (hd_out kept)) map (kb => set key kb)) == [2]) "a slot set before a loop that sets it on one way only is handed in and back") + (check (not (key map has (hd_in unset) 2) and (key map pairs (hd_out unset)) == []) "a slot nothing set before a loop that sets it on one way only is handed neither in nor back")
@@ -406,7 +406,7 @@ fn :: nested read checked => Int
         inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 1) 0) (Imm 0) AnyBlock), Leave (LLabel 3)]]
         other = [Set 3 (Plain (Imm 7)), Set 4 (Plain (FromSlot 3)), Set 5 (Plain (Imm 8)), Store (LAddr (FromSlot 0) 0) (FromSlot 4), Store (LAddr (FromSlot 0) 8) (FromSlot 5)]
         body = [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Repeat (LLabel 2) [If (Cond IsEq (FromSlot 0) (Imm 1)) [inner] other, Again (LLabel 2)]]
-        shared = homed (Entries MapEmpty 0) [] (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 True) MapEmpty body Nothing [] [])
+        shared = homed (Entries MapEmpty 0) [] (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 ()) MapEmpty body Nothing [] [])
         (check (list len (lfn_body shared) == 2 and list len (sets of 1 (lfn_body shared)) == 1) "a word read only in a loop inside another keeps its number through the whole of the outer loop") + (check (lfn_slots shared == 4) "the words of the other way share the numbers that are free: {lfn_slots shared} slots")
 
 -- A word that may change, read in a repeat after its test: once before the repeat when no round writes,

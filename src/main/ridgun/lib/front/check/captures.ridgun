@@ -39,11 +39,11 @@ type Flow = fw_gives: [HeldFrom], fw_sends: [HeldFrom], fw_keeps: [HeldFrom]
 type Flows = flows_by: KeyMap Int Flow, flows_kept: Bool
 
 -- The rows, the types that hold a `mut` field, and the types that hold a function.
-type FlowKinds = fk_rows: Rows, fk_mutable: KeyMap Int Bool, fk_carries: KeyMap Int Bool
+type FlowKinds = fk_rows: Rows, fk_mutable: KeyMap Int (), fk_carries: KeyMap Int ()
 
 -- What the rules read of one function: the kinds of types, the flows of the program, the function,
 -- the sources of each of its locals, and the functions written as an argument, by their node.
-type FlowEnv = fe_kinds: FlowKinds, fe_flows: KeyMap Int Flow, fe_fn: TFn, fe_locals: KeyMap Int [HeldFrom], fe_argued: KeyMap Int Bool
+type FlowEnv = fe_kinds: FlowKinds, fe_flows: KeyMap Int Flow, fe_fn: TFn, fe_locals: KeyMap Int [HeldFrom], fe_argued: KeyMap Int ()
 
 fn :: no flow => Flow
       no flow =  Flow [] [] []
@@ -134,8 +134,8 @@ fn :: flow env FlowKinds (KeyMap Int Flow) TFn => FlowEnv
 fn :: locals size FlowEnv => Int
       locals size env =  (key map pairs (fe_locals env)) fold (n ls => n + (list len (second of pair ls))) 0
 
-fn :: argued put (KeyMap Int Bool) TExpr => KeyMap Int Bool
-      argued put m e =  (arguments of e) fold (acc a => key map put acc (tx_id a) True) m
+fn :: argued put (KeyMap Int ()) TExpr => KeyMap Int ()
+      argued put m e =  (arguments of e) fold (acc a => key map put acc (tx_id a) ()) m
 
 fn :: arguments of TExpr => [TExpr]
       arguments of e =  (tx_is e) ->
@@ -387,7 +387,7 @@ fn :: may change Flows [HeldFrom] => Bool
 -- The locals a tree reads and does not bind, each once.
 fn :: free locals TExpr => [Int]
       free locals e =
-        inside = (bound in e) fold (m l => key map put m l True) MapEmpty
+        inside = (bound in e) fold (m l => key map put m l ()) MapEmpty
         once by ((t sites e (x => local read x)) filter (l => not (key map has inside l))) (l => l) (l => l)
 
 fn :: local read TExpr => [Int]

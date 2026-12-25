@@ -62,11 +62,11 @@ type StructRange = StructRange StructKind Int Int
 type StructCut = StructCut (Maybe StructUnit) (Maybe Int) [StructRange] Int
 
 -- The functions placed so far, and the order (the last placed first).
-type StructState = StructState (KeyMap Int Bool) [Int]
+type StructState = StructState (KeyMap Int ()) [Int]
 
 -- For each function met by the branches of one function: the first branch that meets it, and
 -- whether a second branch meets it too.
-type StructOwners = StructOwners (KeyMap Int Int) (KeyMap Int Bool)
+type StructOwners = StructOwners (KeyMap Int Int) (KeyMap Int ())
 
 -- The lines of a text, without their line breaks; a last line with no break is a line.
 fn :: struct lines of String => [String]
@@ -251,9 +251,9 @@ fn :: struct module faults [SItem] Bool Bool => [Diag]
 fn :: struct file blocks String => Out Diag StructFile
       struct file blocks text =  (read surface text (File 1) (mark spellings)) then (s => faults (struct module faults (sfile_items s) False False) (struct cut file text s))
 
-fn :: struct own set [Int] (KeyMap Int Bool) => KeyMap Int Bool
+fn :: struct own set [Int] (KeyMap Int ()) => KeyMap Int ()
       struct own set [] acc =  acc
-      struct own set (n:ns) acc =  struct own set ns (key map put acc n True)
+      struct own set (n:ns) acc =  struct own set ns (key map put acc n ())
 
 -- The places a function names: the functions it names, in the order of its body; none for a place
 -- the program does not have.
@@ -265,31 +265,31 @@ fn :: struct named of StructCalls Int => [Int]
 -- The functions of the file a function uses, each once, in the order of its body. `seen` starts
 -- with the function itself: a call of itself is no dependency. A `(x => …)` is no function of its
 -- own in N: what its body names, the function that holds it names.
-fn :: struct uses [Int] (KeyMap Int Bool) (KeyMap Int Bool) [Int] => [Int]
+fn :: struct uses [Int] (KeyMap Int ()) (KeyMap Int ()) [Int] => [Int]
       struct uses [] _ _ acc =  list reverse acc
       struct uses (r:rs) own seen acc =
         | key map has seen r => struct uses rs own seen acc
-        | key map has own r => struct uses rs own (key map put seen r True) ([r] :: acc)
-        | otherwise => struct uses rs own (key map put seen r True) acc
+        | key map has own r => struct uses rs own (key map put seen r ()) ([r] :: acc)
+        | otherwise => struct uses rs own (key map put seen r ()) acc
 
-fn :: struct edges [Int] StructCalls (KeyMap Int Bool) (KeyMap Int [Int]) => KeyMap Int [Int]
+fn :: struct edges [Int] StructCalls (KeyMap Int ()) (KeyMap Int [Int]) => KeyMap Int [Int]
       struct edges [] _ _ acc =  acc
       struct edges (n:ns) calls own acc =
-        struct edges ns calls own (key map put acc n (struct uses (struct named of calls n) own (key map put MapEmpty n True) []))
+        struct edges ns calls own (key map put acc n (struct uses (struct named of calls n) own (key map put MapEmpty n ()) []))
 
-fn :: struct mark all [Int] (KeyMap Int Bool) => KeyMap Int Bool
+fn :: struct mark all [Int] (KeyMap Int ()) => KeyMap Int ()
       struct mark all [] acc =  acc
-      struct mark all (n:ns) acc =  struct mark all ns (key map put acc n True)
+      struct mark all (n:ns) acc =  struct mark all ns (key map put acc n ())
 
 -- The places of the functions of the file, each once, in the order of the file.
-fn :: struct fn names [StructBlock] (KeyMap Int Bool) [Int] => [Int]
+fn :: struct fn names [StructBlock] (KeyMap Int ()) [Int] => [Int]
       struct fn names [] _ acc =  list reverse acc
       struct fn names ((Moves n _):rest) seen acc =
         | key map has seen n => struct fn names rest seen acc
-        | otherwise => struct fn names rest (key map put seen n True) ([n] :: acc)
+        | otherwise => struct fn names rest (key map put seen n ()) ([n] :: acc)
       struct fn names ((Stays _):rest) seen acc =  struct fn names rest seen acc
 
-fn :: struct unused [Int] (KeyMap Int Bool) => [Int]
+fn :: struct unused [Int] (KeyMap Int ()) => [Int]
       struct unused [] _ =  []
       struct unused (n:ns) used =
         | key map has used n => struct unused ns used
@@ -300,24 +300,24 @@ fn :: struct out of (KeyMap Int [Int]) Int => [Int]
         | Some ns => ns
         | Nothing => []
 
-fn :: struct used [Int] (KeyMap Int [Int]) (KeyMap Int Bool) => KeyMap Int Bool
+fn :: struct used [Int] (KeyMap Int [Int]) (KeyMap Int ()) => KeyMap Int ()
       struct used [] _ acc =  acc
       struct used (n:ns) edges acc =  struct used ns edges (struct mark all (struct out of edges n) acc)
 
 -- The functions a branch reaches, not placed yet and not being placed, in the order of a walk
 -- in depth that takes the calls in the order of the body.
-fn :: struct walk Int (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Bool) => [Int]
+fn :: struct walk Int (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => [Int]
       struct walk k edges placed vis =  list reverse (second of pair (struct visit edges placed vis (MapEmpty, []) k))
 
 -- A function met by the walk: passed over when seen, placed or being placed; else seen, put in
 -- front of those met before (A3), and each function it calls walked in turn. Why not a list of the
 -- work left with the calls put in front of it: each such join copies the work left.
-fn :: struct visit (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Bool) (KeyMap Int Bool, [Int]) Int => (KeyMap Int Bool) [Int]
+fn :: struct visit (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) (KeyMap Int (), [Int]) Int => (KeyMap Int ()) [Int]
       struct visit edges placed vis (seen, acc) n =
         | (key map has seen n) or (key map has placed n) or (key map has vis n) => (seen, acc)
-        | otherwise => (struct out of edges n) fold (st m => struct visit edges placed vis st m) (key map put seen n True, [n] :: acc)
+        | otherwise => (struct out of edges n) fold (st m => struct visit edges placed vis st m) (key map put seen n (), [n] :: acc)
 
-fn :: struct walks [Int] (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Bool) => [[Int]]
+fn :: struct walks [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => [[Int]]
       struct walks [] _ _ _ =  []
       struct walks (k:ks) edges placed vis =  [struct walk k edges placed vis] :: (struct walks ks edges placed vis)
 
@@ -326,13 +326,13 @@ fn :: struct mark owners [Int] Int StructOwners => StructOwners
       struct mark owners (n:ns) i (StructOwners firsts common) =  (key map find firsts n) ->
         | Nothing => struct mark owners ns i (StructOwners (key map put firsts n i) common)
         | Some j and j == i => struct mark owners ns i (StructOwners firsts common)
-        | Some _ => struct mark owners ns i (StructOwners firsts (key map put common n True))
+        | Some _ => struct mark owners ns i (StructOwners firsts (key map put common n ()))
 
 fn :: struct owners [[Int]] Int StructOwners => StructOwners
       struct owners [] _ o =  o
       struct owners (w:ws) i o =  struct owners ws (i + 1) (struct mark owners w i o)
 
-fn :: struct free [Int] (KeyMap Int Bool) (KeyMap Int Bool) => [Int]
+fn :: struct free [Int] (KeyMap Int ()) (KeyMap Int ()) => [Int]
       struct free [] _ _ =  []
       struct free (n:ns) placed vis =
         | (key map has placed n) or (key map has vis n) => struct free ns placed vis
@@ -341,19 +341,19 @@ fn :: struct free [Int] (KeyMap Int Bool) (KeyMap Int Bool) => [Int]
 fn :: struct put in order Int StructState => StructState
       struct put in order f (StructState placed out) =
         | key map has placed f => StructState placed out
-        | otherwise => StructState (key map put placed f True) ([f] :: out)
+        | otherwise => StructState (key map put placed f ()) ([f] :: out)
 
-fn :: struct order new Int (KeyMap Int [Int]) (KeyMap Int Bool) StructState => StructState
+fn :: struct order new Int (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
       struct order new f edges vis (StructState placed out) =
         branch_list = struct free (struct out of edges f) placed vis
         struct put in order f (struct order kids branch_list edges vis (StructState placed out))
 
 -- Place `f`: first what it uses, branch by branch, then `f`. `vis` holds the functions being
 -- placed above it: a call back to one of them is a cycle and is not followed.
-fn :: struct order one Int (KeyMap Int [Int]) (KeyMap Int Bool) StructState => StructState
+fn :: struct order one Int (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
       struct order one f edges vis (StructState placed out) =
         | key map has placed f => StructState placed out
-        | otherwise => struct order new f edges (key map put vis f True) (StructState placed out)
+        | otherwise => struct order new f edges (key map put vis f ()) (StructState placed out)
 
 -- Whether branch `i` is the first that meets `n`, and another meets it too.
 fn :: struct first of common StructOwners Int Int => Bool
@@ -364,13 +364,13 @@ fn :: struct met first by (KeyMap Int Int) Int Int => Bool
         | Some j => j == i
         | Nothing => False
 
-fn :: struct order common [Int] Int StructOwners (KeyMap Int [Int]) (KeyMap Int Bool) StructState => StructState
+fn :: struct order common [Int] Int StructOwners (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
       struct order common [] _ _ _ _ st =  st
       struct order common (n:ns) i o edges vis st =
         | struct first of common o n i => struct order common ns i o edges vis (struct order one n edges vis st)
         | otherwise => struct order common ns i o edges vis st
 
-fn :: struct branches [Int] [[Int]] Int StructOwners (KeyMap Int [Int]) (KeyMap Int Bool) StructState => StructState
+fn :: struct branches [Int] [[Int]] Int StructOwners (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
       struct branches [] _ _ _ _ _ st =  st
       struct branches (k:ks) (w:ws) i o edges vis st =
         st1 = struct order common w i o edges vis st
@@ -379,7 +379,7 @@ fn :: struct branches [Int] [[Int]] Int StructOwners (KeyMap Int [Int]) (KeyMap 
 
 -- The branches `kids`, in turn. Before branch i: the functions that two branches or more meet
 -- and that branch i meets first, in the order a walk in depth of branch i meets them.
-fn :: struct order kids [Int] (KeyMap Int [Int]) (KeyMap Int Bool) StructState => StructState
+fn :: struct order kids [Int] (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
       struct order kids ks edges vis (StructState placed out) =
         all_walks = struct walks ks edges placed vis
         owners = struct owners all_walks 0 (StructOwners MapEmpty MapEmpty)
@@ -444,11 +444,11 @@ fn :: struct proposal StructFile StructCalls => [String]
         struct block lines (struct non empty ([head] :: (struct fixed blocks blocks) :: (struct ordered blocks ordered by_place) :: [tail]))
 
 -- The functions of the program, each once, in its order.
-fn :: struct program names [Int] (KeyMap Int Bool) [Int] => [Int]
+fn :: struct program names [Int] (KeyMap Int ()) [Int] => [Int]
       struct program names [] _ acc =  list reverse acc
       struct program names (n:rest) seen acc =
         | key map has seen n => struct program names rest seen acc
-        | otherwise => struct program names rest (key map put seen n True) ([n] :: acc)
+        | otherwise => struct program names rest (key map put seen n ()) ([n] :: acc)
 
 -- The words of the function at a place, as written.
 fn :: struct name of StructCalls Int => String
@@ -460,14 +460,14 @@ fn :: struct name of StructCalls Int => String
 fn :: struct in part String String => Bool
       struct in part prefix w =  (w == prefix) or (text after head w (prefix + " ")) != Nothing
 
-fn :: struct seed [Int] StructCalls String (KeyMap Int Bool) => KeyMap Int Bool
+fn :: struct seed [Int] StructCalls String (KeyMap Int ()) => KeyMap Int ()
       struct seed [] _ _ acc =  acc
       struct seed (n:ns) calls prefix acc =
-        | struct in part prefix (struct name of calls n) => struct seed ns calls prefix (key map put acc n True)
+        | struct in part prefix (struct name of calls n) => struct seed ns calls prefix (key map put acc n ())
         | otherwise => struct seed ns calls prefix acc
 
 -- The places of `ns` that are in `set` (`inside` True) or not in it (False), in their order.
-fn :: struct pick [Int] (KeyMap Int Bool) Bool => [Int]
+fn :: struct pick [Int] (KeyMap Int ()) Bool => [Int]
       struct pick [] _ _ =  []
       struct pick (n:ns) set inside =
         | (key map has set n) == inside => [n] :: (struct pick ns set inside)
@@ -488,7 +488,7 @@ fn :: struct callers [Int] (KeyMap Int [Int]) (KeyMap Int [Int]) => KeyMap Int [
       struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (struct out of edges n) acc)
 
 -- The functions out of the part that some function calls and only the part calls.
-fn :: struct joiners [Int] (KeyMap Int [Int]) (KeyMap Int Bool) => [Int]
+fn :: struct joiners [Int] (KeyMap Int [Int]) (KeyMap Int ()) => [Int]
       struct joiners [] _ _ =  []
       struct joiners (n:ns) callers members =
         | (key map has members n) or ((list len (struct out of callers n)) == 0) => struct joiners ns callers members
@@ -496,7 +496,7 @@ fn :: struct joiners [Int] (KeyMap Int [Int]) (KeyMap Int Bool) => [Int]
         | otherwise => struct joiners ns callers members
 
 -- The part and the helpers only it calls, again and again until nothing joins.
-fn :: struct grow [Int] (KeyMap Int [Int]) (KeyMap Int Bool) => KeyMap Int Bool
+fn :: struct grow [Int] (KeyMap Int [Int]) (KeyMap Int ()) => KeyMap Int ()
       struct grow names callers members =
         struct joiners names callers members ->
           | [] => members
@@ -518,17 +518,17 @@ fn :: struct file counts [StructFile] StructCalls (KeyMap Int Int) => KeyMap Int
       struct file counts ((StructFile _ blocks _):rest) calls acc =  struct file counts rest calls (struct line counts (blocks map (b => struct block at calls b)) acc)
 
 -- The places of `ns` that are not in the part.
-fn :: struct outside [Int] (KeyMap Int Bool) => [Int]
+fn :: struct outside [Int] (KeyMap Int ()) => [Int]
       struct outside ns members =  struct pick ns members False
 
 -- The functions of the part that a function out of it calls.
-fn :: struct with outside [Int] (KeyMap Int [Int]) (KeyMap Int Bool) => [Int]
+fn :: struct with outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) => [Int]
       struct with outside [] _ _ =  []
       struct with outside (n:ns) callers members =
         | (list len (struct outside (struct out of callers n) members)) > 0 => [n] :: (struct with outside ns callers members)
         | otherwise => struct with outside ns callers members
 
-fn :: struct mark outside [Int] (KeyMap Int [Int]) (KeyMap Int Bool) (KeyMap Int Bool) => KeyMap Int Bool
+fn :: struct mark outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
       struct mark outside [] _ _ acc =  acc
       struct mark outside (n:ns) edges members acc =  struct mark outside ns edges members (struct mark all (struct outside (struct out of edges n) members) acc)
 
@@ -537,11 +537,11 @@ fn :: struct sum lines [Int] (KeyMap Int Int) Int => Int
       struct sum lines (n:ns) counts acc =  struct sum lines ns counts (acc + (struct count at counts n))
 
 -- The number of pairs (function of `ns`, function out of the part) in `graph`.
-fn :: struct count outside [Int] (KeyMap Int [Int]) (KeyMap Int Bool) Int => Int
+fn :: struct count outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) Int => Int
       struct count outside [] _ _ acc =  acc
       struct count outside (n:ns) graph members acc =  struct count outside ns graph members (acc + (list len (struct outside (struct out of graph n) members)))
 
-fn :: struct interface lines [Int] StructCalls (KeyMap Int [Int]) (KeyMap Int Bool) => [String]
+fn :: struct interface lines [Int] StructCalls (KeyMap Int [Int]) (KeyMap Int ()) => [String]
       struct interface lines [] _ _ _ =  []
       struct interface lines (n:ns) calls callers members =
         ["  " + (struct name of calls n) + " <- " + (str join ((list reverse (struct outside (struct out of callers n) members)) map (c => struct name of calls c)) ", ")] :: (struct interface lines ns calls callers members)

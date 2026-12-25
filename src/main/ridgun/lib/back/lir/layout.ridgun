@@ -103,10 +103,10 @@ fn :: kind of carry slot FnSlots (KeyMap Int (MElem, Int)) (Int, (MPlace, MType)
 -- A variable of a value on the heap (`on heap`): a counted value, a tensor, a region (`common/repr`: an
 -- address of a block, or for a counted value a word its tag tells apart); of the values of a loop,
 -- those that are no real.
-fn :: counted slot FnSlots (KeyMap Int Bool) (MPlace, MType) => KeyMap Int Bool
+fn :: counted slot FnSlots (KeyMap Int ()) (MPlace, MType) => KeyMap Int ()
       counted slot fs acc (q, t) =
         | on heap t => (slot at (fs_slots fs) q) ->
-          | Some k => ((with places (group kinds fs (Var q))) filter (jh => place item jh != IsReal)) fold (lit jh => key map put lit (k + place index jh) True) acc
+          | Some k => ((with places (group kinds fs (Var q))) filter (jh => place item jh != IsReal)) fold (lit jh => key map put lit (k + place index jh) ()) acc
           | Nothing => acc
         | otherwise => acc
 
@@ -562,7 +562,7 @@ fn :: tail words LayEnv FnSlots Int MCallee [MAtom] => [LStmt] Int
         | Declared m and m == fs_name fs and list len (fs_params fs) != list len xs => ([Fault "a call of the function itself gives {list len xs} arguments to {list len (fs_params fs)} parameters"], n)
         | Declared m and m == fs_name fs =>
           moved = ((zipped (fs_params fs) xs) map (pa => (place index pa, operand of ly fs (place item pa)))) filter (po => place item po != FromSlot (place index po))
-          params = (fs_params fs) fold (m j => key map put m j True) MapEmpty
+          params = (fs_params fs) fold (m j => key map put m j ()) MapEmpty
           through = (with places (moved filter (po => reads param params (place item po)))) map (kpo => kept apart fs n kpo)
           straight = moved filter (po => not (reads param params (place item po)))
           held = through map (h => Set (hd_slot h) (Plain (hd_value h)))
@@ -591,7 +591,7 @@ fn :: kept apart FnSlots Int (Int, (Int, LOperand)) => HeldApart
         | Some c => HeldApart j c v
         | Nothing => HeldApart j (n + k) v
 
-fn :: reads param (KeyMap Int Bool) LOperand => Bool
+fn :: reads param (KeyMap Int ()) LOperand => Bool
       reads param params (FromSlot j) =  key map has params j
       reads param _ _ =  False
 
@@ -1347,7 +1347,7 @@ fn :: given up words LOperand Int Holders [Int] Int Hold [Int] (Maybe Int) => [L
 -- The parts counted that no place takes.
 fn :: parts untaken [Int] [Int] => [Int]
       parts untaken counted ks =
-        taken = ks fold (m j => key map put m j True) MapEmpty
+        taken = ks fold (m j => key map put m j ()) MapEmpty
         counted filter (j => not (key map has taken j))
 
 -- Each part j of a block, read into slot t, given to an entry that adds or takes one holder.
@@ -2899,7 +2899,7 @@ fn :: value entry (MFn, Int) => LFn
         base = 1 + waits
         reads = ((with places (mfn_params f)) filter (jp => place index jp < k)) fold (acc jp => acc :: (part held base (base + k) jp)) []
         given = ((int range 0 k []) map (j => FromSlot (base + j))) :: ((int range 0 waits []) map (i => FromSlot (1 + i)))
-        LFn (ClosureLink (mfn_name f)) base (base + k + 1) (key map put MapEmpty 0 True) MapEmpty (reads :: [TailTo (FnLink (mfn_name f)) given]) Nothing (kinds of code f k) []
+        LFn (ClosureLink (mfn_name f)) base (base + k + 1) (key map put MapEmpty 0 ()) MapEmpty (reads :: [TailTo (FnLink (mfn_name f)) given]) Nothing (kinds of code f k) []
 
 -- What the code of a function value says of the places a call fills (03 §7): whether its result is a
 -- real, then each parameter it waits for, packed (common/repr).

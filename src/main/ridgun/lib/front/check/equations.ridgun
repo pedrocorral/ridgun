@@ -34,7 +34,7 @@ import front.check.unify
 -- a tensor (`elements listed`);
 -- the members of each union, by the union; the types some member holds; how each map of the
 -- registry maps (`kn_maps`); what it says where two built-in types meet.
-type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int UnionMembers, kn_held: KeyMap Int Bool, kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_sized_by: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping, kn_notes: [MetNote]
+type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int UnionMembers, kn_held: KeyMap Int (), kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_sized_by: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping, kn_notes: [MetNote]
 
 -- The members of a union: the one that holds each type, by the number of the type; those that hold a
 -- union; and all of them, in the order they are declared.
@@ -369,27 +369,27 @@ fn :: body alone Known NFn => [Int]
         | (Some g, Some sgn) => (key map pairs (alone vars g sgn)) map (kv => alone key kv)
         | otherwise => []
 
-fn :: alone key (Int, Bool) => Int
+fn :: alone key (Int, ()) => Int
       alone key (k, _) =  k
 
-fn :: alone vars Sig Signature => KeyMap Int Bool
+fn :: alone vars Sig Signature => KeyMap Int ()
       alone vars g sgn =
-        named = (key map pairs (sign_vars sgn)) fold (acc (_, v) => key map put acc v True) MapEmpty
+        named = (key map pairs (sign_vars sgn)) fold (acc (_, v) => key map put acc v ()) MapEmpty
         (int range 0 (sig_vars g) []) fold (acc v => alone if unnamed named acc v) MapEmpty
 
-fn :: alone if unnamed (KeyMap Int Bool) (KeyMap Int Bool) Int => KeyMap Int Bool
+fn :: alone if unnamed (KeyMap Int ()) (KeyMap Int ()) Int => KeyMap Int ()
       alone if unnamed named acc v =
         | key map has named v => acc
-        | otherwise => key map put acc v True
+        | otherwise => key map put acc v ()
 
-fn :: alone opened Sig (KeyMap Int Bool) => Sig
+fn :: alone opened Sig (KeyMap Int ()) => Sig
       alone opened g alone =  g with sig_params = (sig_params g) map (t => alone put alone t), sig_rest = alone rest alone (sig_rest g), sig_result = alone put alone (sig_result g)
 
-fn :: alone rest (KeyMap Int Bool) (Maybe Type) => Maybe Type
+fn :: alone rest (KeyMap Int ()) (Maybe Type) => Maybe Type
       alone rest alone (Some t) =  Some (alone put alone t)
       alone rest _ Nothing =  Nothing
 
-fn :: alone put (KeyMap Int Bool) Type => Type
+fn :: alone put (KeyMap Int ()) Type => Type
       alone put alone t =  t ->
         | TVar j and key map has alone j => TMeta (OfAlone j)
         | TVar _ => t
@@ -401,7 +401,7 @@ fn :: alone put (KeyMap Int Bool) Type => Type
         | TMeta _ => t
         | TError => t
 
-fn :: alone dim (KeyMap Int Bool) Dim => Dim
+fn :: alone dim (KeyMap Int ()) Dim => Dim
       alone dim alone (DimVar j) =
         | key map has alone j => DimMeta (OfAlone j)
         | otherwise => DimVar j
@@ -1017,10 +1017,10 @@ fn :: names bound [(Int, NPat)] => [((Int, NPat), Bool)] [((Int, NPat), Local)]
         firsts, agains, _ = ps fold (acc kp => name counted acc kp) ([], [], MapEmpty)
         (firsts, agains)
 
-fn :: name counted ([((Int, NPat), Bool)], [((Int, NPat), Local)], KeyMap Int Bool) (Int, NPat) => [((Int, NPat), Bool)] [((Int, NPat), Local)] (KeyMap Int Bool)
+fn :: name counted ([((Int, NPat), Bool)], [((Int, NPat), Local)], KeyMap Int ()) (Int, NPat) => [((Int, NPat), Bool)] [((Int, NPat), Local)] (KeyMap Int ())
       name counted (firsts, agains, seen) kp =  (n pat local (second of pair kp)) ->
         | Some (Local l) and key map has seen l => (firsts :: [(kp, False)], agains :: [(kp, Local l)], seen)
-        | Some (Local l) => (firsts :: [(kp, True)], agains, key map put seen l True)
+        | Some (Local l) => (firsts :: [(kp, True)], agains, key map put seen l ())
         | Nothing => (firsts :: [(kp, True)], agains, seen)
 
 -- A name that several patterns joined by `or` give has one type (FR-COMP-038, several patterns for one

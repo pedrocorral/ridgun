@@ -44,7 +44,7 @@ fn :: lower program [Loaded] Rows Signed Facts [TFn] [MName] => MProgram
 -- where their lines start: a program that waits for no reply reads none.
 fn :: sources told Rows [Loaded] [TFn] => KeyMap Int SourceText
       sources told r files fs =
-        held = fs fold (acc f => (t sites (tfn_body f) (e => told here r e)) fold (m n => key map put m n True) acc) MapEmpty
+        held = fs fold (acc f => (t sites (tfn_body f) (e => told here r e)) fold (m n => key map put m n ()) acc) MapEmpty
         (files filter (l => key map has held (file number (loaded_file l)))) fold (m l => key map put m (file number (loaded_file l)) (source text (loaded_path l) (loaded_text l))) MapEmpty
 
 -- The file of a node that names a row whose function of the library is told the place of the call.
