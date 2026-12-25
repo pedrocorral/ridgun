@@ -134,7 +134,13 @@ text`; the kind and the holder are facts of the diagnostic, not words of its tex
   writes for a person (the names that could be meant, the words a name goes on with) is the first
   of them in their order, up to one number that all diagnostics share and that stands in one
   place, then "and N more" with the count, which the table holds. So n errors of a program of m
-  names cost n, and the text is the same for the same input. Decided by the design session on
+  names cost n, and the text is the same for the same input. A program with no such error makes
+  none of those tables: they are made at the first error that asks them. An error whose text
+  waits for them is not a `Diag` yet, and `Diag` has no field for it: it is a value of a type of
+  its own (its place, its holder and what the stage knew there), kept in a list of its own in
+  the result of the stage that found it, and one function makes a `Diag` of each when the tables
+  can be made. The type of what stage 4 gives has no such list, so none is left by its type and
+  not by a check. Decided by the design session on
   2026-12-25 (FINDINGS E850): an error of a name not found walked every name and every
   declaration of the program, and wrote every word that could follow, so a function called by an
   old name in many places cost its errors times the names. Not chosen: the walk kept for each
