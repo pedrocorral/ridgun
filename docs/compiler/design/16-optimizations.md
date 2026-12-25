@@ -131,6 +131,16 @@ Why this and not another.
   size stays within the program times the functions. It is a second way to know what a call calls
   (FR-COMP-047 point 10), and a choice inside the loop of a map leaves an operation unknown in a
   version (R18).
+- A copy only where the call is in a round of the function that takes it, or only where it takes
+  little room (asked on 2026-12-25 with the figures of the compiler itself, FINDINGS E887: of
+  7.7 MB of code, 2.3 MB are copies made for a function given; `map` and `fold` 1.5 MB of them;
+  a function of M that applies its function to the atoms of a statement, 15 copies of 8 KB).
+  Both end the direct call at a size or at a shape of the function that takes it (FR-COMP-047
+  points 6 and 9), and a program cannot read from its text which of its calls are direct. The
+  rule stays whole. What the figures show is something else: a function given that only reads a
+  table is data passed as a function, and the repair is the data (law 1): the table is the
+  parameter, one function reads it, and no copy is asked. The names of the symbols were so
+  (`Sym => String`), and are a value now.
 `map`, `filter`, `fold`, the tensor maps and every function the user writes with a function
 parameter are this one rule. They are Ridgun code of the runtime library; no stage knows their names.
 
