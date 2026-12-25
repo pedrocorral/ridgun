@@ -259,7 +259,7 @@ fn :: encoded image Entries Words LinkName => Linked
 fn :: image written String Linked => Int
       image written out got =  got ->
         | LinkedImage img =>
-          (said written out (put bytes out (bytes alone (executable bytes img)))) ->
+          (said written (write bytes out (bytes alone (executable bytes img)))) ->
             | 0 => chmod said out (sys chmod out 493)
             | st => st
         | LinkFaults fs =>
@@ -278,7 +278,7 @@ fn :: build by wasm String WordsLine LinkName => Int
 
 fn :: module written String WasmModule => Int
       module written out got =  got ->
-        | WasmBytes content => said written out (put bytes out (bytes alone content))
+        | WasmBytes content => said written (write bytes out (bytes alone content))
         | WasmFaults fs =>
           say each (fs map (f => "[ridgunc wasm] Error: " + f))
           1
@@ -325,7 +325,7 @@ fn :: parts built BuildOptions String Toolchain String PartsMade => Int
 -- (driver/settings), so the IR of each of its n parts is in the work folder.
 fn :: kept ir (Maybe String) String Int => ()
       kept ir Nothing _ _ =  ()
-      kept ir (Some path) dir n =  said written path (put text path (join str tree ((int range 0 n []) map (i => read file (ir file dir i))))) -> ()
+      kept ir (Some path) dir n =  said written (write file path (join str tree ((int range 0 n []) map (i => read file (ir file dir i))))) -> ()
 
 fn :: pruned where kept (Maybe String) => ()
       pruned where kept (Some folder) =  old files pruned folder
@@ -505,7 +505,7 @@ fn :: rglib text Bool String String String => Int
 -- functions of T (ASSUMPTIONS A121).
 fn :: rglib checked String String FrontLine Int => Int
       rglib checked path out tl 0 =
-        said written out (put text out (bundle v2 text (rglib header tl) path (fl_files tl)))
+        said written (write file out (bundle v2 text (rglib header tl) path (fl_files tl)))
       rglib checked _ _ _ status =  status
 
 fn :: rglib header FrontLine => String

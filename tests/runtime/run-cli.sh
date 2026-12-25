@@ -95,19 +95,27 @@ if [ "$rc" -eq 0 ] && [ "$(sed -n 's/^[0-9]*-[0-9]* mark = //p' out.txt)" = "$li
 # errors, targets: a file that cannot be written whole is said and gives status 1: a folder that is not
 # there, and a device that takes no byte, as a full disk does
 ln -sf /dev/full full
-unwritten() { # unwritten <file> <words of the line>...
-  file=$1; shift
+unwritten() { # unwritten <file> <what the system says of it> <words of the line>...
+  file=$1; reason=$2; shift 2
   RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" "$@" > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 1 ] && grep -qF "Error: the file '$file' could not be written" out.txt; then ok "a file not written is said: $*"; else bad "$*: status $rc, $(head -c 200 out.txt)"; fi
+  if [ "$rc" -eq 1 ] && grep -qF "Error: the file '$file' could not be written: $reason" out.txt; then ok "a file not written is said, with the reason: $*"; else bad "$*: status $rc, $(head -c 200 out.txt)"; fi
 }
+gone='No such file or directory (error 2)'; nospace='No space left on device (error 28)'
 for target in x86_64-elf wasm32; do
-  unwritten gone/x build --target $target main.ridgun -o gone/x
-  unwritten full build --target $target main.ridgun -o full
+  unwritten gone/x "$gone" build --target $target main.ridgun -o gone/x
+  unwritten full "$nospace" build --target $target main.ridgun -o full
 done
 ln -sf /dev/full full.ridgunlib
-unwritten full.ridgunlib build --lib main.ridgun -o full
-unwritten full values vals.ridgun -o full
+unwritten full.ridgunlib "$nospace" build --lib main.ridgun -o full
+unwritten full "$nospace" values vals.ridgun -o full
 rm -f full full.ridgunlib
+# errors: a file `format` cannot put another beside, for its folder takes none, stays as it was and the reason is said
+if [ "$(id -u)" -ne 0 ]; then
+  mkdir -p shut; printf 'fn :: main => ()\n  main = echo "x"\n' > shut/f.ridgun; cp shut/f.ridgun was.txt; chmod 555 shut
+  timeout 120 "$ridgunc" format shut/f.ridgun > out.txt 2>&1; rc=$?; chmod 755 shut
+  if [ "$rc" -eq 1 ] && grep -qF "could not be written: " out.txt && grep -qF "(error 13)" out.txt && cmp -s shut/f.ridgun was.txt; then ok "a file that cannot be replaced stays, and why is said"
+  else bad "format in a folder that takes no file: status $rc, $(head -c 200 out.txt)"; fi
+else echo "left  a folder that takes no file: this user writes everywhere"; fi
 # result: a word given twice in the same sense is one word
 rm -f lib.ridgunlib; timeout 120 "$ridgunc" build --lib --lib main.ridgun -o lib.ridgunlib --quiet > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ -s lib.ridgunlib ]; then ok "--lib twice is --lib"; else bad "--lib twice: status $rc, $(head -c 200 out.txt)"; fi

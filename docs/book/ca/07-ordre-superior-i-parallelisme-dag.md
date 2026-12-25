@@ -65,7 +65,7 @@ acumular producte acc x   =  acc * x
 
 main => ()
 main =
-  echo ([2, 3, 4, 5] fold acumular producte 1)  -- 1 * 2 * 3 * 4 * 5 = 120
+  echo ([2, 3, 4, 5] fold (acumular producte) 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### Com escric jo la meva pròpia funció que rebi una altra funció?

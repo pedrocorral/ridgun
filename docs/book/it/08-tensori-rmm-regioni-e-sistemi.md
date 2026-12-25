@@ -209,9 +209,9 @@ fn :: somma byte Int Metriche => Int
 fn :: genera rapporto [String] => String
       genera rapporto percorsi =
         metriche = percorsi ||map analizza file
-        || map formatta metrica metriche -> righe_fmt
-        || fold somma righe 0 metriche   -> totale_r
-        || fold somma byte 0 metriche    -> totale_b
+        || metriche map (formatta metrica) -> righe_fmt
+        || metriche fold (somma righe) 0   -> totale_r
+        || metriche fold (somma byte) 0    -> totale_b
         "{righe_fmt}\nTotale: {totale_r} righe, {totale_b} byte"
 
 fn :: main => ()

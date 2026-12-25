@@ -212,9 +212,9 @@ fn :: summera bytes Int Matvarden => Int
 fn :: generera rapport [String] => String
       generera rapport sokvagar =
         matvarden = sokvagar ||map analysera fil
-        || map formatera matvarde matvarden -> rader_ut
-        || fold summera rader 0 matvarden   -> total_r
-        || fold summera bytes 0 matvarden   -> total_b
+        || matvarden map (formatera matvarde) -> rader_ut
+        || matvarden fold (summera rader) 0   -> total_r
+        || matvarden fold (summera bytes) 0   -> total_b
         "{rader_ut}\nTotalt: {total_r} rader, {total_b} byte"
 
 fn :: main => ()

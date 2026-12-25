@@ -148,7 +148,7 @@ Aplica a `s` uma **máscara de tupla com `+` (fica com ele) e `_` (descarta-o)**
 
 - **`s(_ + _)`**: de 3 elementos, descarta o primeiro (`_`), fica com o segundo (`+`) e descarta o terceiro (`_`).
 - **`s(+ _ +)`**: fica com o primeiro e o terceiro; devolve a sequência com esses dois.
-- **`s(_ _ +...)`**: descarta os dois primeiros (`_ _`) e aplica `+...` **a todos os demais que vierem atrás**, sejam quantos forem.
+- Para descartar os dois primeiros de **quantos vierem**, trata-os como a lista que são: `list drop nums 2`.
 
 Veja isto a funcionar:
 
@@ -157,7 +157,7 @@ o do meio Int Int Int => Int
 o do meio (s)         =  s(_ + _)
 
 descartar dois primeiros Int... => [Int]
-descartar dois primeiros (s)    =  s(_ _ +...)
+descartar dois primeiros nums   =  list drop nums 2
 
 main => ()
 main =

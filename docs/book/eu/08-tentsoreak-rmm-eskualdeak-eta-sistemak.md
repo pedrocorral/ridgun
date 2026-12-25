@@ -212,9 +212,9 @@ fn :: batu byteak Int Metrikak => Int
 fn :: sortu txostena [String] => String
       sortu txostena bideak   =
         metrikak = bideak ||map aztertu fitxategia
-        || map formateatu metrika metrikak -> errenkadak
-        || fold batu lerroak 0 metrikak    -> guztira_l
-        || fold batu byteak 0 metrikak     -> guztira_b
+        || metrikak map (formateatu metrika) -> errenkadak
+        || metrikak fold (batu lerroak) 0    -> guztira_l
+        || metrikak fold (batu byteak) 0     -> guztira_b
         "{errenkadak}\nGuztira: {guztira_l} lerro, {guztira_b} byte"
 
 fn :: main => ()

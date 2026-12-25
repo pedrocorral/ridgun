@@ -208,9 +208,9 @@ fn :: sum bytes Int Metrics => Int
 fn :: generate report [String] => String
       generate report paths    =
         metrics = paths ||map analyze file
-        || map format metric metrics -> rows
-        || fold sum lines 0 metrics  -> total_l
-        || fold sum bytes 0 metrics  -> total_b
+        || metrics map (format metric) -> rows
+        || metrics fold (sum lines) 0  -> total_l
+        || metrics fold (sum bytes) 0  -> total_b
         "{rows}\nTotal: {total_l} lines, {total_b} bytes"
 
 fn :: main => ()

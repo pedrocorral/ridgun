@@ -79,6 +79,10 @@ A veces quieres que quien llame a tu función pueda escribir `sumar varios 4 19 
 Pon tres puntos **`...`** detrás del último tipo de tu firma, y dentro de tu función lo recibirás automáticamente empaquetado como una lista:
 
 ```ridgun
+fn :: sumar lista [Int]  => Int
+      sumar lista []     =  0
+      sumar lista (x:xs) =  x + (sumar lista xs)
+
 fn :: sumar varios Int... => Int
       sumar varios nums   =  sumar lista nums
 
@@ -127,6 +131,9 @@ Fíjate en la elegancia de `=> Int Int [String String] String`:
 Supón que tienes `dividir y resto` (que devuelve `Int Int`) y otra función `sumar par Int Int => Int` (que espera 2 enteros). En Ridgun puedes enchufar una función dentro de la otra directamente:
 
 ```ridgun
+fn :: dividir y resto Int Int => Int Int
+      dividir y resto a   b   =  (a / b, a % b)
+
 fn :: sumar par Int Int => Int
       sumar par x   y   =  x + y
 
@@ -139,6 +146,9 @@ fn :: main => ()
 Y cuando quieres los valores con nombre, átalos con comas, sin paréntesis:
 
 ```ridgun
+fn :: dividir y resto Int Int => Int Int
+      dividir y resto a   b   =  (a / b, a % b)
+
 fn :: main => ()
       main =
         q, r = dividir y resto 17 5
@@ -159,7 +169,7 @@ Le aplicas a `s` una **máscara de tupla con `+` (quédatelo) y `_` (descártalo
 
 - **`s(_ + _)`**: de 3 elementos, descarta el primero (`_`), quédate con el segundo (`+`) y descarta el tercero (`_`).
 - **`s(+ _ +)`**: quédate con el primero y el tercero; devuelve la secuencia con esos dos.
-- **`s(_ _ +...)`**: descarta los dos primeros (`_ _`) y aplica `+...` **a todos los demás que vengan detrás**, sean cuantos sean.
+- Para descartar los dos primeros de **cuantos vengan**, tómalos como la lista que son: `list drop nums 2`.
 
 Míralo funcionando:
 
@@ -168,7 +178,7 @@ fn :: el del medio Int Int Int => Int
       el del medio (s)         =  s(_ + _)
 
 fn :: descartar dos primeros Int... => [Int]
-      descartar dos primeros (s)    =  s(_ _ +...)
+      descartar dos primeros nums   =  list drop nums 2
 
 fn :: main => ()
       main =

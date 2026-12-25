@@ -148,7 +148,7 @@ Imajinatu argumentu-sorta bat jasotzen duzula **`(s)`** sekuentzia-ereduarekin e
 
 - **`s(_ + _)`**: 3 elementutik, baztertu lehenengoa (`_`), geratu bigarrenarekin (`+`) eta baztertu hirugarrena (`_`).
 - **`s(+ _ +)`**: geratu lehenengoarekin eta hirugarrenarekin; itzuli bi horiek dituen sekuentzia.
-- **`s(_ _ +...)`**: baztertu lehenengo biak (`_ _`) eta aplikatu `+...` **atzetik datozen gainerako guztiei**, edozein izanda ere haien kopurua.
+- **Datozen guztietatik** lehenengo biak baztertzeko, hartu diren zerrenda gisa: `list drop nums 2`.
 
 Begira nola funtzionatzen duen:
 
@@ -157,7 +157,7 @@ erdikoa Int Int Int => Int
 erdikoa (s)         =  s(_ + _)
 
 baztertu lehen biak Int... => [Int]
-baztertu lehen biak (s)    =  s(_ _ +...)
+baztertu lehen biak nums   =  list drop nums 2
 
 main => ()
 main =

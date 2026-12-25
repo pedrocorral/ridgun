@@ -128,6 +128,9 @@ main =
 Och när du vill ha värdena under namn binder du dem med kommatecken, utan parenteser:
 
 ```ridgun
+fn :: kvot och rest Int Int => Int Int
+      kvot och rest a   b   =  (a / b, a % b)
+
 fn :: main => ()
       main =
         q, r = kvot och rest 17 5
@@ -148,7 +151,7 @@ Då lägger du på en **tupelmask med `+` (behåll) och `_` (kasta)** på `s`:
 
 - **`s(_ + _)`**: av 3 element, kasta det första (`_`), behåll det andra (`+`) och kasta det tredje (`_`).
 - **`s(+ _ +)`**: behåll det första och det tredje; returnera sekvensen med dessa två.
-- **`s(_ _ +...)`**: kasta de två första (`_ _`) och tillämpa `+...` **på alla efterföljande element**, oavsett hur många de är.
+- För att kasta de två första av **hur många som än kommer**, ta dem som den lista de är: `list drop nums 2`.
 
 Se hur det fungerar i praktiken:
 
@@ -157,7 +160,7 @@ den i mitten Int Int Int => Int
 den i mitten (s)         =  s(_ + _)
 
 kasta tva forsta Int... => [Int]
-kasta tva forsta (s)    =  s(_ _ +...)
+kasta tva forsta nums   =  list drop nums 2
 
 main => ()
 main =

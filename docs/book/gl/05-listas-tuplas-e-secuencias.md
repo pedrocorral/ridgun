@@ -128,6 +128,9 @@ main =
 E cando queres os valores con nome, átaos con comas, sen parénteses:
 
 ```ridgun
+fn :: dividir e resto Int Int => Int Int
+      dividir e resto a   b   =  (a / b, a % b)
+
 fn :: main => ()
       main =
         q, r = dividir e resto 17 5
@@ -148,7 +151,7 @@ Aplícaslle a `s` unha **máscara de tupla con `+` (queda con el) e `_` (descár
 
 - **`s(_ + _)`**: de 3 elementos, descarta o primeiro (`_`), queda co segundo (`+`) e descarta o terceiro (`_`).
 - **`s(+ _ +)`**: queda co primeiro e o terceiro; devolve a secuencia con eses dous.
-- **`s(_ _ +...)`**: descarta os dous primeiros (`_ _`) e aplica `+...` **a todos os demais que veñan detrás**, sexan cantos sexan.
+- Para descartar os dous primeiros de **cantos veñan**, tómaos como a lista que son: `list drop nums 2`.
 
 Mírao funcionando:
 
@@ -157,7 +160,7 @@ o do medio Int Int Int => Int
 o do medio (s)         =  s(_ + _)
 
 descartar dous primeiros Int... => [Int]
-descartar dous primeiros (s)    =  s(_ _ +...)
+descartar dous primeiros nums   =  list drop nums 2
 
 main => ()
 main =

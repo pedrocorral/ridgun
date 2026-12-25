@@ -65,7 +65,7 @@ fn :: acumular producto Int Int => Int
 
 fn :: main => ()
       main =
-        echo ([2, 3, 4, 5] fold acumular producto 1)  -- 1 * 2 * 3 * 4 * 5 = 120
+        echo ([2, 3, 4, 5] fold (acumular producto) 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### ¿Cómo escribo yo mi propia función que reciba otra función?

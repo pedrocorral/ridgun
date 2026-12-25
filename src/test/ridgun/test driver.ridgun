@@ -29,6 +29,7 @@ import driver.timing
 import driver.pipeline
 import driver.stages
 import driver.operations
+import driver.paths
 import front.meaning.files
 import front.meaning.prelude
 import front.meaning.declare
@@ -147,7 +148,7 @@ fn :: unit checks => ()
         e27 = assert true ((ops used "echo (twice t)") == (told map (l => as called l))) "a program that calls the operation gives the line of the file that declares it, but for what is done with it"
         e28 = assert true ((ops used "echo \"twice t\" -- twice t") == [] and (ops used "echo (twice more 2)") == [] and (ops used "echo (plain t)") == []) "a name in a text, in a comment, in a longer name, and an operation with no variant, are no use of it"
         e29 = assert true ((ops used "echo (applied (twice) t) (twice t)") == (told map (l => as called l)) and (ops used "echo (ops.twice t)") == (told map (l => as called l))) "the operation given as a value, or named by its module, is used, and is said once"
-        report (e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+        report ((said of a copy) + e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
 
 -- A project of two files: the operations, and a program whose last line is the one given.
 fn :: ops text => String
@@ -180,6 +181,38 @@ fn :: lines held Rows => Int
       lines held r =  (rows_lines r) ->
         | LinesOf ls => list len (key map pairs ls)
         | LinesRead => 0
+
+-- A file copied: its bytes and its rights arrive; a source that cannot be read, or is not there, and a place that takes no file are each said with the
+-- step and the number, and leave what was at the place and nothing beside it.
+fn :: said of a copy => Int
+      said of a copy =
+        dir = "/tmp/ridgun-copied-{sys getpid}"
+        src = dir + "/src"
+        dst = dir + "/dst"
+        sys mkdir dir 493 -> ()
+        sys mkdir (dir + "/full") 493 -> ()
+        sys mkdir (dir + "/full/kept") 493 -> ()
+        write file src "some bytes" -> ()
+        sys chmod src 448 -> ()
+        c1 = assert true ((copy told src dst) == "copied" and (read file dst) == "some bytes" and (end rights dst) == (Some 448)) "a file is copied with its bytes and its rights"
+        write file src "" -> ()
+        c2 = assert true ((copy told src dst) == "copied" and (read file dst) == "") "an empty file is copied as one"
+        c3 = assert true ((copy told (dir + "/none") dst) == "the file '{dir}/none' is not there to be copied" and (read file dst) == "") "a file that is not there is said, and the place keeps what it had"
+        c4 = assert true ((copy told src (dir + "/gone/x")) == "the file '{dir}/gone/x.{sys getpid}' could not be written: No such file or directory (error 2)") "a folder that is not there is said with the number"
+        c5 = assert true ((copy told src (dir + "/full")) == "the file '{dir}/full' could not be put in its place (error 21)" and (list len (list dir dir)) == 3) "a place that is a folder is said, and no part of a copy is left beside it"
+        sys chmod src 0 -> ()
+        c6 = assert true ((sys getuid) == 0 or (copy told src dst) == "the file '{src}' could not be read (error 13)") "a file its rights keep from being read is said, not copied as an empty one"
+        remove file src -> ()
+        remove file dst -> ()
+        remove dir (dir + "/full/kept") -> ()
+        remove dir (dir + "/full") -> ()
+        remove dir dir -> ()
+        c1 + c2 + c3 + c4 + c5 + c6
+
+fn :: copy told String String => String
+      copy told src dst =  (file copied src dst) ->
+        | Ok _ => "copied"
+        | Err e => not written text e
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test driver"

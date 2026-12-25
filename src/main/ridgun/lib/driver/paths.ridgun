@@ -1,9 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/driver/paths.ridgun
 -- What the compiler and `stable` ask of a path and write to it: what a file is at the end of its
--- links, a file written whole, a file of the user replaced. `write file` and `write bytes` give (), so
--- a disk that is full or a folder that is not there would leave a file cut short, or none, and a run
--- that says it is done; what is written here says whether the system took every byte.
+-- links, a file replaced or copied whole, and what is said of a file that could not be written.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -35,42 +33,81 @@ fn :: end facts String => Maybe (Int, Int)
         | (True, "file", _, _, size, _, _, time, _) => Some (size, time)
         | otherwise => Nothing
 
--- The rights of the file a path names; those of a new one when it names none.
-fn :: end rights String => Int
+-- The rights of the file a path names, when it names one.
+fn :: end rights String => Maybe Int
       end rights p =  (file lstat p) ->
-        | (True, "file", mode, _, _, _, _, _, _) => mode
-        | otherwise => 420
+        | (True, "file", mode, _, _, _, _, _, _) => Some mode
+        | otherwise => Nothing
 
 -- ── Files written ──
 
--- A file written whole, in place of what it held: True when the system took every byte and closed it.
-fn :: put bytes String Tensor[U8] => Bool
-      put bytes path content =
-        fd = sys open path 577 420
-        | fd < 0 => False
-        | otherwise =>
-          whole = put rest fd content 0
-          closed = sys close fd
-          whole and closed == 0
+-- Why a file does not hold what was to be written: what the system said of the write, or of another step on the way, with
+-- the file and the number of the error, whose text is the runtime's to give; or, of a copy, that there is no file to copy, or that it
+-- gave fewer or more bytes than it has.
+type NotWritten = WriteRefused FileErr | StepRefused String String Int | NoFile String | ReadCut String
 
--- The bytes from `from` on; the system may take fewer than it is given.
-fn :: put rest Int Tensor[U8 * n] Int => Bool
-      put rest fd (Tensor[U8 * n] t) from =
-        | from == n => True
-        | otherwise => (sys write from fd t from (n - from)) ->
-          | k and k > 0 => put rest fd t (from + k)
-          | otherwise => False
+-- What a write gave, told as every other step is.
+fn :: told written (Result () FileErr) => Result () NotWritten
+      told written (Ok _) =  Ok ()
+      told written (Err e) =  Err (WriteRefused e)
 
-fn :: put text String String => Bool
-      put text path s =  put bytes path (tensor from str s)
+-- What a step on a file gave, 0 or the number of an error below 0.
+fn :: step told String String Int => Result () NotWritten
+      step told step path n =
+        | n == 0 => Ok ()
+        | otherwise => Err (StepRefused step path (0 - n))
 
--- A file of the user given a new text: written whole beside it with its rights, then put in its place,
--- so a write that fails leaves the file as it was. A link stays: the file at its end is the one replaced.
-fn :: replace text String String => Bool
+-- What is said of a file that was not written: the file, what was refused, and the number of the system.
+fn :: not written text NotWritten => String
+      not written text (WriteRefused (FileErr path n reason)) =  "the file '{path}' could not be written: {reason} (error {n})"
+      not written text (StepRefused step path n) =  "the file '{path}' could not be {step} (error {n})"
+      not written text (NoFile path) =  "the file '{path}' is not there to be copied"
+      not written text (ReadCut path) =  "the file '{path}' changed while it was copied"
+
+-- A file put whole at a place: written by `write` beside it, under a name of this process, given its rights, then put there. So
+-- nobody reads one half written, a step that is refused leaves what was at the place and nothing beside it, and a program that runs from there
+-- keeps the file it has.
+fn :: put whole String (Maybe Int) (String => Result () FileErr) => Result () NotWritten
+      put whole place rights write =
+        spare = place + "." + (int to str (sys getpid))
+        (put beside spare place rights (told written (write spare))) ->
+          | Ok _ => Ok ()
+          | Err e =>
+            remove file spare -> ()
+            Err e
+
+-- The file beside, once it is written, given its rights and put in its place.
+fn :: put beside String String (Maybe Int) (Result () NotWritten) => Result () NotWritten
+      put beside _ _ _ (Err e) =  Err e
+      put beside spare place rights (Ok _) =  (rights given spare rights) ->
+        | Ok _ => step told "put in its place" place (rename path spare place)
+        | Err e => Err e
+
+-- A file of the user given a new text, with the rights it has. A link stays: the file at its end is the one replaced.
+fn :: replace text String String => Result () NotWritten
       replace text path s =
         place = link end path 0
-        spare = place + "." + (int to str (sys getpid))
-        | (put text spare s) and (sys chmod spare (end rights place)) == 0 and (rename path spare place) == 0 => True
-        | otherwise =>
-          remove file spare -> ()
-          False
+        put whole place (end rights place) (p => write file p s)
+
+-- A file copied to a place with its rights. The file is opened before it is read, as only that says why it cannot be: a read
+-- gives no bytes for a file that gives none.
+fn :: file copied String String => Result () NotWritten
+      file copied src dst =  (file lstat (link end src 0)) ->
+        | (True, "file", mode, _, size, _, _, _, _) =>
+          fd = sys open src 0 0
+          | fd < 0 => Err (StepRefused "read" src (0 - fd))
+          | otherwise =>
+            sys close fd -> ()
+            bytes put src dst mode size (read bytes src)
+        | otherwise => Err (NoFile src)
+
+-- The bytes read of a file put at the place of the copy, when they are as many as the file has.
+fn :: bytes put String String Int Int Tensor[U8 * n] => Result () NotWritten
+      bytes put src dst mode size (Tensor[U8 * n] bytes) =
+        | n == size => put whole dst (Some mode) (p => write bytes p bytes)
+        | otherwise => Err (ReadCut src)
+
+-- The rights a file is given; one with none said keeps those it was made with.
+fn :: rights given String (Maybe Int) => Result () NotWritten
+      rights given _ Nothing =  Ok ()
+      rights given path (Some mode) =  step told "given its rights" path (sys chmod path mode)

@@ -351,12 +351,12 @@ fn :: value fault RFileValue => [Diag]
 fn :: text written String String (Maybe String) => ()
       text written _ "" Nothing =  ()
       text written _ text Nothing =  echo text
-      text written command "" (Some out) =  saved command out (put text out "")
-      text written command text (Some out) =  saved command out (put text out (text + "\n"))
+      text written command "" (Some out) =  saved command (told written (write file out ""))
+      text written command text (Some out) =  saved command (told written (write file out (text + "\n")))
 
-fn :: saved String String Bool => ()
-      saved _ _ True =  ()
-      saved command out False =  refused command ("the file '" + out + "' could not be written") 1
+fn :: saved String (Result () NotWritten) => ()
+      saved _ (Ok _) =  ()
+      saved command (Err e) =  refused command (not written text e) 1
 
 -- The line of a value; none for an error, which `values report` says before any line.
 fn :: file value line String String RFileValue => [String]
@@ -447,7 +447,7 @@ fn :: formatted at String (Maybe String) => FormatDone
           NotRead
         | (value laid) == src => Unchanged
         | otherwise =>
-          saved "format" path (replace text path (value laid))
+          saved "format" (replace text path (value laid))
           Formatted
 
 -- ── `ridgunc build` ──

@@ -170,9 +170,9 @@ fn :: files marked String String => [String]
         | otherwise => []
 
 fn :: mark sources BuildFor String => ()
-      mark sources ThisMachine out =
-        | put text (mark of out) (source mark) => ()
-        | otherwise => discard file (mark of out)
+      mark sources ThisMachine out =  (write file (mark of out) (source mark)) ->
+        | Ok _ => ()
+        | Err _ => discard file (mark of out)
       mark sources (Machine _) _ =  ()
 
 fn :: is current String => Bool
@@ -212,15 +212,9 @@ fn :: is program String => Bool
 
 fn :: install file String String String => ()
       install file dir own name =
-        file put in place "{dir}/{name}" "bin/{name}"
+        copy file "{dir}/{name}" "bin/{name}"
         | is symlink "{own}/{name}" => ()
-        | otherwise => file put in place "{dir}/{name}" "{own}/{name}"
-
--- The old file goes first: a program that runs cannot be written over.
-fn :: file put in place String String => ()
-      file put in place src dst =
-        discard file dst
-        copy file src dst
+        | otherwise => copy file "{dir}/{name}" "{own}/{name}"
 
 -- ── `stable clean` ──
 

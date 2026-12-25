@@ -212,9 +212,9 @@ fn :: sumar bytes Int Metriques => Int
 fn :: generar informe [String] => String
       generar informe rutes    =
         metriques = rutes ||map analitzar fitxer
-        || map formatar metrica metriques -> files
-        || fold sumar linies 0 metriques  -> total_l
-        || fold sumar bytes 0 metriques   -> total_b
+        || metriques map (formatar metrica) -> files
+        || metriques fold (sumar linies) 0  -> total_l
+        || metriques fold (sumar bytes) 0   -> total_b
         "{files}\nTotal: {total_l} línies, {total_b} bytes"
 
 fn :: main => ()

@@ -148,7 +148,7 @@ Li apliques a `s` una **màscara de tupla amb `+` (queda-te'l) i `_` (descarta'l
 
 - **`s(_ + _)`**: de 3 elements, descarta el primer (`_`), queda't amb el segon (`+`) i descarta el tercer (`_`).
 - **`s(+ _ +)`**: queda't amb el primer i el tercer; retorna la seqüència amb aquests dos.
-- **`s(_ _ +...)`**: descarta els dos primers (`_ _`) i aplica `+...` **a tots els altres que vinguin darrere**, siguin quants siguin.
+- Per descartar els dos primers de **quants vinguin**, pren-los com la llista que són: `list drop nums 2`.
 
 Mira-ho funcionant:
 
@@ -157,7 +157,7 @@ el del mig Int Int Int => Int
 el del mig (s)         =  s(_ + _)
 
 descartar dos primers Int... => [Int]
-descartar dos primers (s)    =  s(_ _ +...)
+descartar dos primers nums   =  list drop nums 2
 
 main => ()
 main =

@@ -79,6 +79,10 @@ A volte vuoi che chi chiama la tua funzione possa scrivere comodamente `somma va
 Metti tre punti **`...`** dietro l'ultimo tipo della tua firma, e dentro la tua funzione lo riceverai automaticamente impacchettato come una lista:
 
 ```ridgun
+fn :: somma lista [Int]  => Int
+      somma lista []     =  0
+      somma lista (x:xs) =  x + (somma lista xs)
+
 fn :: somma vari Int... => Int
       somma vari nums   =  somma lista nums
 
@@ -127,6 +131,9 @@ Nota l'eleganza di `=> Int Int [String String] String`:
 Supponiamo che tu abbia `dividi e resto` (che restituisce `Int Int`) e un'altra funzione `somma coppia Int Int => Int` (che si aspetta 2 interi). In Ridgun puoi collegare una funzione dentro l'altra direttamente:
 
 ```ridgun
+fn :: dividi e resto Int Int => Int Int
+      dividi e resto a   b   =  (a / b, a % b)
+
 fn :: somma coppia Int Int => Int
       somma coppia x   y   =  x + y
 
@@ -139,6 +146,9 @@ fn :: main => ()
 E quando vuoi i valori con un nome, legali con le virgole, senza parentesi:
 
 ```ridgun
+fn :: dividi e resto Int Int => Int Int
+      dividi e resto a   b   =  (a / b, a % b)
+
 fn :: main => ()
       main =
         q, r = dividi e resto 17 5
@@ -159,7 +169,7 @@ Applichi a `s` una **maschera di tupla con `+` (tienilo) e `_` (scartalo)**:
 
 - **`s(_ + _)`**: su 3 elementi, scarta il primo (`_`), tieni il secondo (`+`) e scarta il terzo (`_`).
 - **`s(+ _ +)`**: tieni il primo e il terzo; restituisce la sequenza con quei due.
-- **`s(_ _ +...)`**: scarta i primi due (`_ _`) e applica `+...` **a tutti gli altri che vengono dietro**, quanti che siano.
+- Per scartare i primi due di **quanti ne arrivino**, prendili come la lista che sono: `list drop nums 2`.
 
 Guardalo in funzione:
 
@@ -168,7 +178,7 @@ fn :: quello in mezzo Int Int Int => Int
       quello in mezzo (s)         =  s(_ + _)
 
 fn :: scarta primi due Int... => [Int]
-      scarta primi due (s)    =  s(_ _ +...)
+      scarta primi due nums   =  list drop nums 2
 
 fn :: main => ()
       main =

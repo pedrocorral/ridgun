@@ -65,7 +65,7 @@ multiply acc acc x   =  acc * x
 
 main => ()
 main =
-  echo ([2, 3, 4, 5] fold multiply acc 1)  -- 1 * 2 * 3 * 4 * 5 = 120
+  echo ([2, 3, 4, 5] fold (multiply acc) 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### How Do I Write My Own Function That Accepts Another Function?

@@ -212,9 +212,9 @@ fn :: somar bytes Int Metricas => Int
 fn :: gerar relatorio [String] => String
       gerar relatorio caminhos =
         metricas = caminhos ||map analisar ficheiro
-        || map formatar metrica metricas -> linhas_fmt
-        || fold somar linhas 0 metricas  -> total_l
-        || fold somar bytes 0 metricas   -> total_b
+        || metricas map (formatar metrica) -> linhas_fmt
+        || metricas fold (somar linhas) 0  -> total_l
+        || metricas fold (somar bytes) 0   -> total_b
         "{linhas_fmt}\nTotal: {total_l} linhas, {total_b} bytes"
 
 fn :: main => ()

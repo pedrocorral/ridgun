@@ -75,20 +75,20 @@ fn :: ensure above String => ()
         | Nothing => ()
 
 -- A file that could not be written stops `stable`: what comes next would build on it.
-fn :: stop unless written String Bool => ()
-      stop unless written _ True =  ()
-      stop unless written path False =
-        log error "the file '{path}' could not be written"
+fn :: stop unless written (Result () NotWritten) => ()
+      stop unless written (Ok _) =  ()
+      stop unless written (Err e) =
+        log error (not written text e)
         sys exit 1
 
 fn :: write new file String String => ()
       write new file path content =
         ensure above path
-        stop unless written path (put text path content)
+        stop unless written (told written (write file path content))
 
 -- A file of the user with a new text: whole, or as it was.
 fn :: rewrite file String String => ()
-      rewrite file path content =  stop unless written path (replace text path content)
+      rewrite file path content =  stop unless written (replace text path content)
 
 -- ── Files taken away and copied ──
 
@@ -105,11 +105,7 @@ fn :: remove tree String => ()
 
 -- A file copied with its rights.
 fn :: copy file String String => ()
-      copy file src dst =  (file lstat (link end src 0)) ->
-        | (True, "file", mode, _, _, _, _, _, _) => stop unless written dst ((put bytes dst (read bytes src)) and (sys chmod dst mode) == 0)
-        | otherwise =>
-          log error "the file '{src}' is not there to be copied"
-          sys exit 1
+      copy file src dst =  stop unless written (file copied src dst)
 
 -- A folder copied with all it holds but what has one of the names in `skip`, at any depth.
 fn :: copy tree String String [String] => ()

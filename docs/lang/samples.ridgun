@@ -1,142 +1,66 @@
 -- ============================================================
--- Ridgun Language Samples
+-- Samples of the language: one of each kind of thing, in the forms the compiler takes today.
+-- The files of examples/ go further into each one.
 -- ============================================================
 
--- This is a comment
--- Functions are defined with fn ::
-fn :: sum Int Int => Int
-      sum a b     =  a + b
+-- ── Functions: the types first, then the clauses ──
+fn :: plus Int Int => Int
+      plus a b =  a + b
 
--- Operators
--- Operators are defined with op ::
-op :: add Int to Int => Int
-      add a   to b   =  a + b
-
--- Conf and Res are user-defined struct types (like Rust structs),
--- defined elsewhere by the programmer.
-op :: run Conf and Conf in parallel => Res   Res
-      run a and b in parallel       =  res_a res_b
-        || run my own process a     -> res_a
-        || run my own process b     -> res_b
-
--- Non-finished code
-op :: run my own process Conf => Result
-      run my own process my_conf -- blah blah blah, more code here
-
--- Another syntax to run processes in parallel
-op :: another way to run two processes Conf Conf in parallel => Res Res
-      another way to run two processes a    b in parallel =
-        || run my own process a
-        || run my own process b
-
--- Overloading operators
--- Symbolic operators (+, *, etc.) have highest precedence - math first!
-op :: Complex + Complex => Complex
-      a + b = (real a) + (real b) + complex_i * ((imaginary a) + (imaginary b))
-
--- Pattern matching (Haskell-style)
 fn :: factorial Int => Int
-      factorial 0   = 1
-      factorial n   = n * factorial (n - 1)
+      factorial 0 =  1
+      factorial n =  n * factorial (n - 1)
 
-fn :: fib Int => Int
-      fib 0   = 0
-      fib 1   = 1
-      fib n   = fib (n - 1) + fib (n - 2)
+-- ── Operators: words and values in the order they are read ──
+op :: join Int to Int => Int
+      join a to b =  a + b
 
--- Algebraic Data Types
--- Product type (record)
-type Conf = host: String, port: Int
-
--- Sum type (variants)
-type Result = Ok Int | Err String
-type Maybe = Some Int | Nothing
-
--- Recursive type (tree still uses ADT since only lists are native)
+-- ── Types: a record, a type of alternatives, a type that holds itself ──
+type Complex = re: Int, im: Int
+type Outcome = Done Int | Failed String
 type Tree = Leaf Int | Node Tree Tree
 
--- Constructor pattern matching
-fn :: unwrap Result    => Int
-      unwrap (Ok n)    = n
-      unwrap (Err msg) = 0
+op :: Complex + Complex => Complex
+      a + b =  Complex ((re a) + (re b)) ((im a) + (im b))
 
-fn :: sum tree Tree              => Int
-      sum tree (Leaf n)          =  n
-      sum tree (Node left right) =  sum tree left + sum tree right
+fn :: outcome told Outcome => Int
+      outcome told (Done n) =  n
+      outcome told (Failed _) =  0
 
--- Native list types
--- Lists use [type] syntax and (x:xs) for cons-pattern matching
-fn :: length [Int]  => Int
-      length []     =  0
-      length (_:xs) =  1 + length xs
+fn :: leaves summed Tree => Int
+      leaves summed (Leaf n) =  n
+      leaves summed (Node left right) =  (leaves summed left) + (leaves summed right)
 
-fn :: sum list [Int]  => Int
-      sum list []     =  0
-      sum list (x:xs) =  x + sum list xs
+-- ── Lists: `:` takes one apart, `::` joins two ──
+fn :: total [Int] => Int
+      total [] =  0
+      total (x:xs) =  x + (total xs)
 
-fn :: reverse [Int] =>  [Int]
-      reverse []     =  []
-      reverse (x:xs) =  reverse xs :: [x]
+-- ── Work at once: each line of `||` may run on a thread of its own ──
+fn :: both squared Int Int => Int Int
+      both squared a b =
+        || a * a -> first
+        || b * b -> second
+        (first, second)
 
--- Tensors
--- Mutable N-dimensional numeric type (Real by default, CPU)
--- Generalizes vectors, matrices, and higher-dimensional arrays
+-- ── Tensors: the sizes are in the type, and the letters say how two of them meet ──
+fn :: product Tensor[Int * i * j] Tensor[Int * j * k] => Tensor[Int * i * k]
+      product a b =  a_ij @ b_jk
 
--- Creation
-v = Tensor [1, 2, 3]                    -- 1D vector, shape: (3)
-m = Tensor [[1, 2], [5, 3]]             -- 2D matrix, shape: (2, 2)
-t = Tensor [[[1, 2], [3, 4]],           -- 3D tensor, shape: (2, 2, 2)
-             [[5, 6], [7, 8]]]
+-- ── Sequences: a mask keeps (`+`) or leaves (`_`) each value ──
+fn :: ends Int Int Int Int => Int Int
+      ends (s) =  s(+ _ _ +)
 
--- Indexing (chained or comma-separated)
-val = m[0][1]                            -- 2.0
-val = m[0, 1]                            -- equivalent
-row = m[0]                               -- Tensor [1, 2]
-
--- Mutation (in-place, PyTorch/NumPy style)
-m[0, 1] = 5.0
-m[0] = Tensor [10, 20]
-
--- Einstein notation: subscript indices for automatic contraction
--- Shared indices are summed, unique indices survive in the result
-T = A_sdf * B_ndf                        -- T has shape (s, n)
-
--- Multi-tensor contraction in a single expression
-R = A_abc * B_abc * C_abcd               -- R has shape (d)
-
--- GPU-resident tensors
-g = Tensor_GPU [[1, 2], [3, 4]]
-result = g_ij * g_jk                     -- GPU-accelerated matmul
-
--- Sequences (seq)
--- A seq is the implicit type of parameter and return lists
--- Flat join (:) concatenates two seqs
--- Nesting (,) creates a seq of seqs
--- Positional selector (<@_>) extracts elements by mask
-
-fn :: first of seq Int Int => Int
-      first of seq (s)     =  s(+ _)
-
-fn :: first of Int Int => Int
-      first of s   _   => s
-
-fn :: swap seq Int Int => Int Int
-      swap seq (s)     =  s(_ +) s(_ +)
-
-fn :: swap pair Int Int => Int Int
-      swap pair a   b   =  b a
-
-fn :: endpoints Int Int Int Int => Int Int
-      endpoints (s)             =  s(+ _ _ _) s(_ _ _ +)
-
--- Additional way to extract elements from a seq
--- using their direct positions in the sequence.
-fn :: extreme points Int Int Int Int => Int Int
-      extreme points (s)             =  s(0 3)
-
-op :: Int Int switch -> Int Int
-      a   b   switch =  b   a
-
--- Output sequences may be used to input of other operators.
-op :: Int Int invariant -> Int Int
-      a   b   invariant =  a b switch switch
+fn :: main => ()
+      main =
+        echo (plus 3 4) (factorial 5) (join 2 to 9)
+        sum = (Complex 1 2) + (Complex 10 20)
+        echo (re sum) (im sum)
+        echo (outcome told (Done 7)) (outcome told (Failed "no file"))
+        echo (leaves summed (Node (Leaf 1) (Node (Leaf 2) (Leaf 3))))
+        echo (total ([1, 2] :: [3, 4]))
+        x, y = both squared 3 4
+        echo x y
+        echo (product (Tensor [[1, 2], [3, 4]]) (Tensor [[5, 6], [7, 8]]))
+        first, last = ends 1 2 3 4
+        echo first last

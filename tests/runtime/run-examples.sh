@@ -5,6 +5,8 @@
 # what tests/examples/NAME.txt holds, on both back ends of x86-64.
 #   A file with no text of what it prints, a text with no file, and a file that stays out with no reason are failures.
 #   tests/examples/left-out.txt names the files that stay out, one a line: the name, then why.
+# Each whole program of the pages of the book and of the language (one with its own `main`, tests/runtime/pages.py) passes
+# `check`, beside the module `test` a project holds. A piece with no `main` is a part of what the page says and is not tried.
 # Run from the repository root:  sh tests/runtime/run-examples.sh        RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -44,5 +46,12 @@ for s in "$said"/*.txt; do
 done
 while read -r n _; do [ -z "$n" ] || [ -e "$repo/examples/$n.ridgun" ] || bad "$out names $n, which is no example"; done < "$out"
 [ "$ran" -gt 0 ] || bad "no example ran"
+mkdir "$tmp/pages"; cp "$repo/src/test/ridgun/test.ridgun" "$tmp/pages/"; pages=0
+python3 -I "$repo/tests/runtime/pages.py" "$repo" "$tmp/pages" > "$tmp/list" || bad "the pages were not read"
+while read -r n at; do
+  if (cd "$tmp/pages" && timeout 60 "$ridgunc" check "$n") > "$tmp/log" 2>&1; then pages=$((pages + 1))
+  else bad "the program at $at does not pass check"; sed 's/^/      /' "$tmp/log"; fi
+done < "$tmp/list"
+[ "$pages" -gt 0 ] || bad "no program of a page was tried"
 [ "$fails" -eq 0 ] || { echo "examples: $fails failures"; exit 1; }
-echo "examples: $ran runs print what they must"
+echo "examples: $ran runs print what they must, $pages programs of pages pass check"

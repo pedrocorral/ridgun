@@ -79,6 +79,10 @@ Sometimes you want callers of your function to write `max of 4 19 2 88 7` comfor
 Put three dots **`...`** after the last type in your signature, and inside your function you will automatically receive those arguments packaged as a list:
 
 ```ridgun
+fn :: sum list [Int]  => Int
+      sum list []     =  0
+      sum list (x:xs) =  x + (sum list xs)
+
 fn :: sum many Int... => Int
       sum many nums   =  sum list nums
 
@@ -127,6 +131,9 @@ Notice how clean `=> Int Int [String String] String` is:
 Suppose you have `div rem` (which returns `Int Int`) and another function `add pair Int Int => Int` (which expects 2 separate integers). In Ridgun you can plug one function straight into the other:
 
 ```ridgun
+fn :: div rem Int Int => Int Int
+      div rem a   b   =  (a / b, a % b)
+
 fn :: add pair Int Int => Int
       add pair x   y   =  x + y
 
@@ -139,6 +146,9 @@ fn :: main => ()
 And when you want the values under names, bind them with commas, without parentheses:
 
 ```ridgun
+fn :: div rem Int Int => Int Int
+      div rem a   b   =  (a / b, a % b)
+
 fn :: main => ()
       main =
         q, r = div rem 17 5
@@ -159,7 +169,7 @@ You apply a **tuple mask of `+` (keep it) and `_` (drop it)** to `s`:
 
 - **`s(_ + _)`**: out of 3 elements, drop the first (`_`), keep the second (`+`), and drop the third (`_`).
 - **`s(+ _ +)`**: keep the first and the third; returns the sequence containing those two.
-- **`s(_ _ +...)`**: drop the first two (`_ _`) and apply `+...` **to all remaining elements that follow**, no matter how many there are.
+- To drop the first two of **as many as come**, take them as the list they are: `list drop nums 2`.
 
 See it in action:
 
@@ -168,7 +178,7 @@ fn :: middle of three Int Int Int => Int
       middle of three (s)         =  s(_ + _)
 
 fn :: drop first two Int... => [Int]
-      drop first two (s)    =  s(_ _ +...)
+      drop first two nums   =  list drop nums 2
 
 fn :: main => ()
       main =

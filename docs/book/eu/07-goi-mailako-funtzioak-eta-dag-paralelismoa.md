@@ -65,7 +65,7 @@ metatu biderkadura acc x   =  acc * x
 
 main => ()
 main =
-  echo ([2, 3, 4, 5] fold metatu biderkadura 1)  -- 1 * 2 * 3 * 4 * 5 = 120
+  echo ([2, 3, 4, 5] fold (metatu biderkadura) 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### Nola idazten dut nik beste funtzio bat jasotzen duen nire funtzio propioa?

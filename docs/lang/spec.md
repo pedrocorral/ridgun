@@ -1166,44 +1166,32 @@ Libraries are imported with `import`:
 import test
 ```
 
-### Unit Testing (`lib/test.ridgun`)
+### Unit Testing (`import test`)
 
-A simple test library using `echo` for terminal output.
+A project made by `stable new` holds the module `test` in src/test/ridgun/test.ridgun, a file of its own that it may change.
+`stable test` builds and runs each file of that folder.
 
-**Assertions:**
-
-| Operator | Purpose |
+| Check | Purpose |
 |---|---|
-| `assert Int equals Int` | Integer equality |
-| `assert Real equals Real` | Real equality |
-| `assert String equals String` | String equality |
-| `assert Bool is true` | Boolean is true |
-| `assert Bool is false` | Boolean is false |
-
-**Test structure:**
+| `assert equals A A` | The two values are equal |
+| `assert true Bool` | The truth holds |
 
 ```ridgun
 import test
 
+fn :: sum Int Int => Int
+      sum a b =  a + b
+
+fn :: factorial Int => Int
+      factorial 0 =  1
+      factorial n =  n * factorial (n - 1)
+
 fn :: main => ()
       main =
-        describe "Arithmetic" does
-
-          test "sum adds correctly" does
-            assert (sum 3 4) equals 7
-
-          test "factorial base case" does
-            assert (factorial 0) equals 1
-```
-
-**Terminal output:**
-
-```
-═══ Arithmetic ═══
-● sum adds correctly
-  ✓ PASS
-● factorial base case
-  ✓ PASS
+        assert equals (sum 3 4) 7
+        assert equals (factorial 0) 1
+        assert true ((factorial 5) == 120)
+        echo "all pass"
 ```
 
 ---

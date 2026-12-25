@@ -65,7 +65,7 @@ ackumulera produkt acc x   =  acc * x
 
 main => ()
 main =
-  echo ([2, 3, 4, 5] fold ackumulera produkt 1)  -- 1 * 2 * 3 * 4 * 5 = 120
+  echo ([2, 3, 4, 5] fold (ackumulera produkt) 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### Hur skriver jag en egen funktion som tar emot en annan funktion?

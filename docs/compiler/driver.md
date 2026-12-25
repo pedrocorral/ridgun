@@ -88,15 +88,21 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 
 | Function or type | Line | What it does | Version |
 |---|---|---|---|
-| `link end` | 18 | The path at the end of the links a path leads through: the path itself when it is no link, and a link still after as many as Linux follows (`link hops`, its ELOOP bound). | 1.1.68.176 |
-| `link hops` | 23 | The most links a path is followed through, as Linux does. | 1.1.68.176 |
-| `link target` | 27 | Where a link leads: its target, which a relative one reads from the folder of the link. | 1.1.68.176 |
-| `end facts` | 33 | The size of the file a path names and the time it was written, or nothing when it names none. | 1.1.68.176 |
-| `end rights` | 39 | The rights of the file a path names; those of a new one when it names none. | 1.1.68.176 |
-| `put bytes` | 47 | A file written whole, in place of what it held: True when the system took every byte and closed it. | 1.1.68.176 |
-| `put rest` | 57 | The bytes from `from` on; the system may take fewer than it is given. | 1.1.68.176 |
-| `put text` | 64 | The same with a text. | 1.1.68.176 |
-| `replace text` | 69 | A file of the user given a new text: written whole beside it with its rights, then put in its place, so a write that fails leaves the file as it was. A link stays: the file at its end is the one replaced. | 1.1.68.176 |
+| `link end` | 16 | The path at the end of the links a path leads through: the path itself when it is no link, and a link still after as many as Linux follows (`link hops`, its ELOOP bound). | 1.1.68.176 |
+| `link hops` | 21 | The most links a path is followed through, as Linux does. | 1.1.68.176 |
+| `link target` | 25 | Where a link leads: its target, which a relative one reads from the folder of the link. | 1.1.68.176 |
+| `end facts` | 31 | The size of the file a path names and the time it was written, or nothing when it names none. | 1.1.68.176 |
+| `end rights` | 37 | The rights of the file a path names, when it names one. | 1.1.68.176 |
+| `NotWritten` | 47 | Why a file does not hold what was to be written: what the system said of the write, or of another step on the way, with the file and the number of the error, whose text is the runtime's to give; or, of a copy, that there is no file to copy, or that it gave fewer or more bytes than it has. | 1.1.68.165 |
+| `told written` | 50 | What a write gave, told as every other step is. | 1.1.68.165 |
+| `step told` | 55 | What a step on a file gave, 0 or the number of an error below 0. | 1.1.68.165 |
+| `not written text` | 61 | What is said of a file that was not written: the file, what was refused, and the number of the system. | 1.1.68.165 |
+| `put whole` | 70 | A file put whole at a place: written by `write` beside it, under a name of this process, given its rights, then put there. So nobody reads one half written, a step that is refused leaves what was at the place and nothing beside it, and a program that runs from there keeps the file it has. | 1.1.68.165 |
+| `put beside` | 80 | The file beside, once it is written, given its rights and put in its place. | 1.1.68.165 |
+| `replace text` | 87 | A file of the user given a new text, with the rights it has. A link stays: the file at its end is the one replaced. | 1.1.68.176 |
+| `file copied` | 94 | A file copied to a place with its rights. The file is opened before it is read, as only that says why it cannot be: a read gives no bytes for a file that gives none. | 1.1.68.165 |
+| `bytes put` | 105 | The bytes read of a file put at the place of the copy, when they are as many as the file has. | 1.1.68.165 |
+| `rights given` | 111 | The rights a file is given; one with none said keeps those it was made with. | 1.1.68.165 |
 
 ## `lib/driver/jobs.ridgun` (297 lines)
 
@@ -133,24 +139,24 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 | `object made` | 178 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
 | `object placed` | 184 | Gives the object path when compilation succeeded, copying it into the cache atomically when there is a cache, or the empty text on failure. |
 | `object put away` | 189 | An object made is kept in the cache; none made leaves nothing there. |
-| `file put away` | 197 | A file put away in a folder of the cache: written under a name of this process and renamed, so no other build reads one half written; one that could not be written whole is not kept. |
-| `folders made` | 205 | Every folder of a path, from the first, made where it is not there. |
-| `file touched` | 212 | A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go are those no build used for long. |
-| `old files pruned` | 217 | A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over 2 GiB every one not used in the last two hours goes. |
-| type `FileAge` | 226 | A file of the cache: its path, its size, how long ago it was used. |
-| `file age` | 228 | — |
-| `fact size` | 232 | The size of an object of the cache. |
-| `bound of` | 235 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
-| `cache bytes` | 240 | The size limit of the object cache: 2 GiB. |
-| `idle long` | 243 | The idle time limit when the cache is small: two days in milliseconds. |
-| `idle short` | 246 | The idle time limit when the cache is big: two hours in milliseconds. |
-| `file pruned` | 249 | — |
-| `linked` | 258 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first, by `ld` and the script of `linker script`. The status of `ld`. No option silences a warning (FR-COMP-049 AC-8). |
-| `linker script` | 268 | The text of the script: the parts of an executable (`load parts`), each with its rights and from a page of its own, in each the sections of its kinds, and the stack with its rights; notes and unwind sections are dropped. |
-| `part word` | 279 | The name of a part in the script. |
-| `part head` | 285 | — |
-| `part sections` | 293 | The sections of a part: its first on a page of its own, but for the code, which follows the headers of the file. |
-| `output section` | 299 | — |
+| `file put away` | 196 | A file put away in a folder of the cache; one that could not be copied whole is not kept. |
+| `folders made` | 202 | Every folder of a path, from the first, made where it is not there. |
+| `file touched` | 209 | A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go are those no build used for long. |
+| `old files pruned` | 214 | A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over 2 GiB every one not used in the last two hours goes. |
+| type `FileAge` | 223 | A file of the cache: its path, its size, how long ago it was used. |
+| `file age` | 225 | — |
+| `fact size` | 229 | The size of an object of the cache. |
+| `bound of` | 232 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
+| `cache bytes` | 237 | The size limit of the object cache: 2 GiB. |
+| `idle long` | 240 | The idle time limit when the cache is small: two days in milliseconds. |
+| `idle short` | 243 | The idle time limit when the cache is big: two hours in milliseconds. |
+| `file pruned` | 246 | — |
+| `linked` | 255 | The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers first, by `ld` and the script of `linker script`. The status of `ld`. No option silences a warning (FR-COMP-049 AC-8). |
+| `linker script` | 265 | The text of the script: the parts of an executable (`load parts`), each with its rights and from a page of its own, in each the sections of its kinds, and the stack with its rights; notes and unwind sections are dropped. |
+| `part word` | 276 | The name of a part in the script. |
+| `part head` | 282 | — |
+| `part sections` | 290 | The sections of a part: its first on a page of its own, but for the code, which follows the headers of the file. |
+| `output section` | 296 | — |
 
 ## `lib/driver/settings.ridgun` (50 lines)
 

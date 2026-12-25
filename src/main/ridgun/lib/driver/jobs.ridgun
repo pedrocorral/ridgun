@@ -81,10 +81,10 @@ fn :: tool status Int [(Tool, [String])] => Int
       tool status n _ =  n
 
 -- The status of a file that was to be written: 0, or 1 with the reason said.
-fn :: said written String Bool => Int
-      said written _ True =  0
-      said written path False =
-        echo "[ridgunc build] Error: the file '{path}' could not be written"
+fn :: said written (Result () FileErr) => Int
+      said written (Ok _) =  0
+      said written (Err e) =
+        echo "[ridgunc build] Error: {not written text (WriteRefused e)}"
         1
 
 -- ── The work folder ──
@@ -152,7 +152,7 @@ fn :: source placed String String (Maybe String) Int String => PartSource
       source placed _ dir Nothing i text =  ir placed dir i text Nothing
 
 fn :: ir placed String Int String (Maybe (String, String)) => PartSource
-      ir placed dir i text kept =  (said written (ir file dir i) (put text (ir file dir i) text)) ->
+      ir placed dir i text kept =  (said written (write file (ir file dir i) text)) ->
         | 0 => IrPlaced i kept
         | otherwise => IrLost
 
@@ -192,14 +192,11 @@ fn :: object put away (Maybe String) String String => Maybe String
         Some obj
       object put away Nothing _ _ =  Nothing
 
--- A file put away in a folder of the cache: written under a name of this process and renamed, so no other
--- build reads one half written; one that could not be written whole is not kept.
+-- A file put away in a folder of the cache; one that could not be copied whole is not kept.
 fn :: file put away String String String => ()
       file put away from cache kept =
         folders made cache
-        spare = kept + "." + (int to str (sys getpid))
-        | put bytes spare (read bytes from) => rename path spare kept -> ()
-        | otherwise => remove file spare -> ()
+        file copied from kept -> ()
 
 -- Every folder of a path, from the first, made where it is not there.
 fn :: folders made String => ()
@@ -259,7 +256,7 @@ fn :: linked Toolchain String [String] String => Int
       linked tc dir objs out =
         lds = dir + "/link.lds"
         rt = dir + "/runtime.o"
-        | (said written lds (put text lds linker script)) + (said written rt (put bytes rt (bytes alone (rt object bytes)))) == 0 => run tools [(tc_ld tc, ["-T", lds] :: objs :: [rt, "-o", out])]
+        | (said written (write file lds (linker script))) + (said written (write bytes rt (bytes alone (rt object bytes)))) == 0 => run tools [(tc_ld tc, ["-T", lds] :: objs :: [rt, "-o", out])]
         | otherwise => 1
 
 -- The script: the parts of an executable (`load parts`), each with its rights and from a page of
