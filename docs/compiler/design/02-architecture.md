@@ -128,6 +128,18 @@ text`; the kind and the holder are facts of the diagnostic, not words of its tex
 - The place of a diagnostic is the span of the node it is about. Every node of S, N and T has a span;
   a place is never found again by searching tokens or text. Line and column are computed from the
   span when the diagnostic is printed, by the table of line starts of the file.
+- A diagnostic costs what the node it is about costs, not what the program holds. What it needs
+  of the whole program (the words names are made of, the modules a section does not see) is a
+  table made once with the program, never a walk made for the error. And a list a diagnostic
+  writes for a person (the names that could be meant, the words a name goes on with) is the first
+  of them in their order, up to one number that all diagnostics share and that stands in one
+  place, then "and N more" with the count, which the table holds. So n errors of a program of m
+  names cost n, and the text is the same for the same input. Decided by the design session on
+  2026-12-25 (FINDINGS E850): an error of a name not found walked every name and every
+  declaration of the program, and wrote every word that could follow, so a function called by an
+  old name in many places cost its errors times the names. Not chosen: the walk kept for each
+  name not found (n different names still cost n times m); the whole list written (the text
+  itself is n times m, and nobody reads the thousandth name).
 
 ## Identity
 Everything that is named is known by a number after stage 3 (03-data): files, symbols, locals, types
