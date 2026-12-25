@@ -267,14 +267,21 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
      (01 A4), and a slot alive at its start or its end is alive in all of it.
   2. Slots take registers in the order in which they begin to be alive. When none of its kind
      is free, the frame takes the slot, of those alive there, that is read least, each read
-     counted by the depth of the `Repeat` it stands in; equal ones by the number of the slot.
+     counted by the number of `Repeat`s it comes round in; equal ones by the number of the slot.
      So what a loop works on stays in registers, and the same input gives the same bytes.
+     A statement *comes round* in a `Repeat` when a path from it reaches an `Again` of that
+     `Repeat`. In L the way out of a loop stands inside its `Repeat` (the arm of an `If` that
+     ends in a `Return`, a tail call, a stop or a `Leave` past the `Repeat`): no path from it
+     reaches the `Again`, so it runs once for each time the loop is entered, and counts as what
+     stands outside. One walk from the inside out, before the spans, says it of each arm.
+     Corrected on 2026-12-25 (FINDINGS E875): the count was by the `Repeat` a statement stands
+     in, so a call on the way out of a loop weighed as the reads of every round.
   3. A slot alive across a call has one of three homes: a register that every call it crosses
      keeps; a register a call does not keep, stored in a word of the frame before that call and
      loaded after it; or the frame. What a call keeps is a fact of that call: of its entry's row,
      or of the target (below, a side path costs the straight path nothing). The choice is by the
-     moves each home costs, counted as the reads of rule 2 are, by the depth of the `Repeat` each
-     stands in, and a move inside an `Aside` counts nothing. A kept register costs none. A
+     moves each home costs, counted as the reads of rule 2 are, by the `Repeat`s each comes round
+     in, and a move inside an `Aside` counts nothing. A kept register costs none. A
      register that is saved costs two moves at each call the slot crosses that does not keep it.
      The frame costs one move at each read and each write of the slot. The least wins, a kept
      register first where one is free, and of two equal the frame. The stores and loads are
