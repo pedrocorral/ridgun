@@ -185,8 +185,13 @@ does not change.
   is opened at its call); a choice at each call among the functions that can reach it (a second
   way, point 10). The whole reasoning: `docs/compiler/design/16-optimizations.md`, R7.
 - 2026-12-25, point 11 and AC-8, the exception for the time of an outside tool. The owner's
-  decision. LLVM takes more than proportional time on one very large function (FINDINGS E846;
-  by the executor's fit about n^(4/3) with the form it has, not measured by this session). The
+  decision. LLVM takes more than proportional time on one very large function (FINDINGS E846).
+  The executor's measure on the build of 1.1.68.180, not run by this session: `llc` takes
+  1 489 817 n + 118.9 n² instructions for a function of n sums, within 0.6 % from 2 000 to
+  32 000, so its time grows with the square and is twice the proportional one at about 12 500
+  statements. (The first text of this line said "about n^(4/3)": that was the reckoning for a
+  form that shared the rare way in groups, deleted the same day because it did operations
+  again on that way and was one pass more.) The
   requirements session had taken a form that kept point 11 whole: no function given to LLVM
   over a fixed size, the rest cut into functions of its own and called. Not chosen, by the
   owner: it is an artifice built for a tool that is not ours, and it destroys what the tool is
