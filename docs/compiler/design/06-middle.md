@@ -153,7 +153,7 @@ type MLoop = space: [MAtom]                    -- the size of each index
   number of tensors or of statements ends a loop. `out` is `Into t` when the statement has a left
   side with indexes, for any number of them: the tensor itself, never a new one (16, R5).
 - **Made also** by stage 8, from a function that calls itself and does, each round, scalar steps on
-  one place of tensors (`round as loop`; 16, R16). A round over a region becomes one in the copy
+  one place of tensors (`range as loop`; 16, R16). A round over a region becomes one in the copy
   made for the form of that region, where the number of its axes is known. It is the same value,
   so joining, writing in place, the verifier and every back end read one form. No other pass makes a `Loop`, and no pass
   reads the name of the function it makes one from.

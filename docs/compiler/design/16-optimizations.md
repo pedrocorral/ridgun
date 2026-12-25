@@ -351,7 +351,7 @@ between threads reads that flag (12).
 **R16. A counted round on one place of tensors is a `Loop`.** `Each` is not the only way to write
 work on every element. A function that calls itself can do it too, one place each round, and the
 maps of a tensor are written so in the runtime library (R7). Such a function is the `MLoop` of 06,
-whoever wrote it. `round as loop` reads `recursion shape` and the body, never a name. A function is
+whoever wrote it. `range as loop` reads `recursion shape` and the body, never a name. A function is
 such a round when all of this holds:
 - every call it makes of itself is last (R1);
 - one parameter is a *counter*, and the number of rounds is a formula;
@@ -379,7 +379,7 @@ What it gives: the body of the function is the `Loop`, then the result.
 nothing else makes one: the tensor, and for each axis its first place, its count, and whether it is
 gone along, given whole to the function (`arg`) or fixed at one index. The runtime library reads it
 by rows of the registry (how many places it has, the element at a place, the element written at a
-place); `round as loop` knows a read at the counter's place by its row, never by arithmetic on the
+place); `range as loop` knows a read at the counter's place by its row, never by arithmetic on the
 counter. The *form* of a region is what the build knows of it: how many axes it has, which of
 the three each one is, and the size of an axis given whole where the type of the tensor writes it.
 A function of the library is written for every form, so inside it the region is a parameter and
@@ -391,7 +391,7 @@ fact a site fixes. A site that gives a region made in view to a `same` parameter
 function value captures, becomes a site of a copy of the callee, or of that body, made for that
 form, by the same `copy for`: one for each pair (callee, form). In the
 copy the form is known and the parts of the region are parameters (the tensor, the first place
-and the count of each axis), as what a closure captured is in R7. There `round as loop` writes
+and the count of each axis), as what a closure captured is in R7. There `range as loop` writes
 the space from the counts of the axes gone along, as atoms, and the reads at those axes. Where
 the region was made, R6 gives each count from the tensor. The forms are those of the subscripts
 the program writes, so the copies are finite.
@@ -425,7 +425,7 @@ element at an index is a read of the table at the place of both (the axes gone a
 counter, the axis given whole at that index: `AtAxes`), and the write likewise. No tensor is
 made for a row, no region for the round, and nothing is copied. It is the `Loop` that
 `m_ij xor k_j` written by hand gives, and nothing after tells the two apart (FR-COMP-047 point
-14). `round as loop` does it; there is no pass of its own. Decided by the design session on
+14). `range as loop` does it; there is no pass of its own. Decided by the design session on
 2026-12-25, from the executor's M of 1.1.68.180: each row made a tensor, a region and a call of
 the runtime that copied the result, 218 ns a row, and 1.1.68.179 did the same. Not chosen: the
 row read and written where it lies with the two loops left one inside the other (the round
@@ -813,13 +813,32 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p -> open all -> versions -> bounded rounds -> wide turns -> open all
+      open calls p       =  p -> open all -> versions given -> bounded rounds -> wide turns -> open all
 
 fn :: open all Program => Program
-      open all p         =  p until stable (x => x -> inline -> simplify -> specialise -> rounds as loops -> simplify) by calls left
+      open all p         =  p -> first walks -> (w => w until stable one round by walks lost) -> still reached
+
+fn :: one round Walk => Walk                  -- every function owed a walk, those called before those that call
+      one round w    =  (owed in order w) fold (acc k => walked acc k) w
+
+fn :: walked Walk Int => Walk                 -- one function
+      walked w    k   =  w -> calls settled k -> loop given k
+
+-- `open all` goes function by function. A function is owed a walk at the start, and again when it is
+-- told something new: one it calls was opened, became a `Loop` or was given a copy. `calls settled`
+-- opens its calls (`inline`), then the identities and `joins parted` until neither changes the body
+-- (`simplify`), again while a call may still be opened; `copies given` and `forms given` send its known
+-- sites to their copies (`specialise`: R7, R16, R17) and end in `loop given` for the copy. `loop given`
+-- takes the first of three that gives: `range as loop` (the function is that `Loop`); `stretched` (the
+-- round that asks and the round of a stretch, which is owed a walk and may be a `Loop` in its turn);
+-- the rows of a round that is no loop, read as lanes. A round ends when a walk told nobody anything.
+-- Why a walk and not a line of passes over the whole program (as this block had it until 2026-12-25,
+-- and the code until 1.1.68.176): each pass read every function at each round though one had changed,
+-- so the time was the program times the rounds. The steps and their order for one function are the
+-- same; only who is read again differs (FR-COMP-047 point 11).
 
 -- Why two `open all` and the three between them once. The first makes every `Loop` it can; the calls of
--- operations stay, the run chooses their code and `inline` does not open them. `versions`,
+-- operations stay, the run chooses their code and `inline` does not open them. `versions given`,
 -- `bounded rounds` and `wide turns` then run once each, on a program where nothing is left to open: a
 -- round that could be a `Loop` already is one, so no round is bounded that a later pass would have made
 -- a `Loop`; and a turn reads the calls of its operations before anything opens them. The second opens
@@ -866,7 +885,11 @@ of `layout function`.
 | `calls left` | the program | the number of `Apply`s, of such calls, and of calls of an operation through the choice inside a loop | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |
 | `mode step` (changed) | a function, the modes so far | as in 13, and the line of R2 | — |
-| `round as loop` (R16; `rounds as loops` is each function through it) | a function, its recursion shape | the function; or, when it is a counted round on one place of tensors, the function whose body is that `Loop` and its result | reads the name of a function; makes a `Loop` of a round that calls, makes a value, reads at another place or hands on a value computed from the elements |
+| `range as loop` (R16) | a program, a function | the function; or, when it is a counted round with no way out whose places are a box of its regions, the function whose body asks what the build does not know and is that `Loop`, or goes on as it was when the run answers no | reads the name of a function; makes a `Loop` of a round that calls, makes a value, reads at another place or hands on a value computed from the elements; makes one of a round a loop went on in |
+| `range box` (R16) | the names free in the round, its shape, the regions in view | the box the round goes through: all the axes of its regions from the first place, or part of the last axis at one index of each axis before it; the counts the loop goes along, the regions as that box takes them, and what the run must find | gives a box with places the range has not |
+| `arm read` (R18, the ways out) | the name of a round, the arm that calls it | its statements, its ways out, what it does after them, and the arm with another body in that place | takes as a way out one with a statement on it that does more than work out a value: that arm is read whole |
+| `stretched` (R18) | a program, a function | nothing; or, when each way out has a test alike at every place and the work of a place is known, the round that asks once a stretch and the round of a stretch | changes what the round gives; cuts a round whose work is not known; makes a loop or a turn |
+| `stretch counted` (R18) | the round, the scalar steps of a place | the number of places: the fewest of those left, those left on the last axis gone along when there are several, and 1 + 4 096 / the steps of a place | gives less than one place |
 | `entry and round` (in place of `as repeat`) | a function, its recursion shape | the function; or, when every self call is last and the shape shows a gain, its entry and its round by R12 | reads a way of writing; needs a count |
 | `reuse` (changed) | a function | as in 13, and a `Fresh` loop before the `Dec` of a tensor it reads only where it writes, as `Renew` (R13) | takes a tensor the loop reads at other places |
 | `fresh step`, `sole step` | a function, the two tables so far | the tables without the result that is not fresh, and without the parameters of the functions it calls that it gives a variable not known to have one owner | adds a row |
@@ -957,7 +980,8 @@ Nothing else of them is run: the bounds of R15 are those of the papers, and the 
 has none of the three entries. The first test of `unasked` is a variable with an `Inc` on one path
 only, which must stay `Asked`; of `entry and round`, a function whose stop reads the state.
 R16 is reasoned from 06 (loops, `recursion shape`) and R7. `form/stage8.ridgun` does not hold
-`round as loop` yet, and nothing of R16 is run. Its first tests: a map of a tensor beside an
+`range as loop` yet; the code has had it since before 1.1.68.180, by the name `round as loop`
+until 1.1.68.181. Its first tests: a map of a tensor beside an
 element-wise statement over the same region, which must be one `Loop`; and a round that reads at
 another place than the counter's, which must stay a round.
 R17 is reasoned from 06 (the kind is on the type) and R7. R18 is reasoned from FR-COMP-034 points
