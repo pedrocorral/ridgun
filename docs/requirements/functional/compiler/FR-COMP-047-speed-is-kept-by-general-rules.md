@@ -5,7 +5,7 @@ type: functional
 status: approved
 priority: must
 created: 2026-12-13
-updated: 2026-12-24
+updated: 2026-12-25
 depends_on:
   - FR-COMP-011
   - FR-COMP-002
@@ -65,6 +65,11 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
     short text is compiled into that many. A function of 8 000 statements, and a list literal of
     32 000 elements, compile in time proportional to their size. The compiler building itself
     takes no more time and no more peak memory than the installed one.
+    **One exception, the time of an outside tool.** Where the code is made by LLVM, this point
+    holds for the stages of the compiler up to what it hands to LLVM, and what it hands is
+    proportional to the program. The time LLVM then takes on one function is LLVM's: it grows
+    faster than the function (FINDINGS E846), and the compiler does not cut or reshape a
+    function to suit it. That is said here so that it is no silent limit.
 12. **Measured as growth, in time and in memory.** Each guarantee has a case that runs at two sizes
     and bounds the ratio of the times and the peak memory, on every back end, in the gate. A bound on
     one time alone does not show a cost that grows with the square of the input until the input is
@@ -133,7 +138,9 @@ the data cannot be broken by a later pass.
 8. **AC-8 (the compiler)**: given sources of 2 000 and 8 000 statements in one function, and list
    literals of 8 000 and 32 000 elements, when they are compiled, then the time grows by less than a
    factor of five for four times the size; and the self-build's time and peak memory are not above
-   the installed compiler's. Given two programs of which the second asks four times the copies of
+   the installed compiler's. Where LLVM makes the code, the time read is the compiler's own, up
+   to what it hands to LLVM (point 11, the exception); the time of LLVM is written by the case
+   and held to what it is today, so that a change of the compiler that makes it worse is seen. Given two programs of which the second asks four times the copies of
    the first (point 6), when they are compiled, then the time and the peak memory grow by less
    than a factor of five.
 9. **AC-9 (growth)**: given the gate, when it runs, then each of points 1 to 7 and 14 to 16 has a
@@ -177,3 +184,12 @@ does not change.
   lambda always called as a value (points 6 and 14 would end at the size under which a function
   is opened at its call); a choice at each call among the functions that can reach it (a second
   way, point 10). The whole reasoning: `docs/compiler/design/16-optimizations.md`, R7.
+- 2026-12-25, point 11 and AC-8, the exception for the time of an outside tool. The owner's
+  decision. LLVM takes more than proportional time on one very large function (FINDINGS E846;
+  by the executor's fit about n^(4/3) with the form it has, not measured by this session). The
+  requirements session had taken a form that kept point 11 whole: no function given to LLVM
+  over a fixed size, the rest cut into functions of its own and called. Not chosen, by the
+  owner: it is an artifice built for a tool that is not ours, and it destroys what the tool is
+  for, since LLVM optimises inside a function and the pieces would pass their values through
+  memory with a call between them. What it costs: a function of thousands of statements made
+  by LLVM compiles slower than its size alone asks; nothing changes in the code that runs.
