@@ -850,19 +850,33 @@ So a way out of the round, a second read of an item, a step other than one and a
 between are each refused by the verifier, and the pass that writes the forms is believed in
 nothing. The verifier goes once over the statements with the ranges owned at each point, and the
 arms of a choice agree where they meet.
-- **Which rounds.** Those `range shape` reads: from any number, up by one, to the length of that
-  list, the item read once at the counter, the list used nowhere else and let go after the round.
-  It reads the shape and no name: `map`, `filter`, `fold` and a round of the user are one case,
-  and differ in what the round does with a place. A round that goes down, one with a step other
-  than one, one with a way out, and for a filled range a list that is part of a longer one, are
-  right and not taken: said here so that it is no silent limit.
+- **Which functions.** No shape of a round is read. The pass walks a body with the range it
+  owns and the test on each way, by the functions of a held range (learn by a test, take, cut,
+  give on, meet), and a function takes when that walk refuses nothing and every function it
+  gives a range to takes too: the greatest such set, by the graph of calls. So the first turn
+  written in an entry, its round, `pieces`, `halves` and the function offered are one rule, and
+  `map`, `filter`, `fold` and a round of the user differ in what they do with a place. The
+  functions of a held range are the one home of the rule, with units of their own; the verifier
+  is a second walk, over the forms written, and reads nothing the pass worked out. A round that
+  goes down, one with a step other than one, one with a way out, one that starts at a number the
+  build does not know to be 0 or more, a list whose items are read as two element kinds, and
+  for a filled range a list that is part of a longer one, are right and not taken; an emptied
+  range of items that are words is not taken either, since nothing of them is counted. Said
+  here so that it is no silent limit.
+- **A list with another holder** at its last use runs the owned code it ran before, under a
+  name of its own; it is not lent, since an offer holds the list of its pieces. The function's
+  own name is the entry that asks.
 - **`map`.** The block made for a result of as many places as the list, at the last use of the
   list, is the list's own (R13, with the size a number of the run): the version has one name
   for it, takes item i and puts the result at place i. `filter` and `fold` empty the range; a
   filtered list is written where it is written today, since a block in use gives back no half.
 - **The pieces.** `||map` and `||filter` ask the holders once, before the pieces. That every
   place is given to a piece once is proved by the ranges and not said by a row: the range of
-  `pieces lo hi` is cut at `half way lo hi`, one part to the offer and one kept.
+  `pieces lo hi` is cut at `half way lo hi`, one part to the offer and one kept. What rows say
+  is what the runtime does and no walk of M can see, each a fact of its own in the row: the
+  number given lies between its two (`half way`); the function given runs once (`offer`); what
+  was offered has ended when the call returns (`finish`); the call reads and writes no place
+  of the block it is given (those that make its pages ready).
 - **The copy.** The version that takes is a copy of the function made by the one maker of
   functions from their names, as those of R17 and R20 are; that a parameter owns a range is one
   more thing a site fixes.
