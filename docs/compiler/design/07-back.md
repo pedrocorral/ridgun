@@ -293,10 +293,18 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
      loaded after it; or the frame. What a call keeps is a fact of that call: of its entry's row,
      or of the target (below, a side path costs the straight path nothing). The choice is by the
      moves each home costs, counted as the reads of rule 2 are, by the `Repeat`s each comes round
-     in, and a move inside an `Aside` counts nothing. A kept register costs none. A
-     register that is saved costs two moves at each call the slot crosses that does not keep it.
-     The frame costs one move at each read and each write of the slot. The least wins, a kept
-     register first where one is free, and of two equal the frame. The stores and loads are
+     in, and a move inside an `Aside` counts nothing. A slot that crosses no call that changes
+     some register takes one of those first, so the kept ones stay for the slots that cross a
+     call. A kept register costs the function two moves, one as it starts and one as it ends,
+     for the first slot that takes it, and none for the next: so one that no slot uses yet is
+     taken only by a slot whose moves in the frame count more than two. A register that is saved
+     costs two moves at each call the slot crosses that does not keep it, and the word it is
+     saved in has the home `SavedIn` (03 §8). The frame costs one move at each read and each
+     write of the slot. The least wins, and of two equal the frame. A register is open to a slot
+     also when the slot in it has a gap that holds the whole span (rule 1). (Corrected for
+     1.1.68.185, FINDINGS E914: the text said "a kept register costs none", and the code of
+     1.1.68.181 weighed it with its two moves for every slot and gave it the whole span, so a
+     register saved around calls went before it.) The stores and loads are
      written once the homes are known, for each register in use across the call, so a call has
      at most as many as the target has registers. So a value a loop works on keeps its register
      when the calls it crosses are outside the loop, or aside.
@@ -318,9 +326,21 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
   another still reads, and breaks a ring with a scratch register.
 - **The rule it rests on** is already one (16, R8): no call receives the address of a slot. A
   slot whose address is taken could have no register.
-- **The verifier of L** gains: no two slots alive at one statement have one register; a slot
-  alive across a call has a home the call keeps, or a register stored before the call and loaded
-  after it; a home names a register of the row.
+- **The verifier of L** (`back/lir/occupied`) walks the function forward once, with its homes
+  given, and holds for each register and each `SavedIn` word the slot whose value lies in it. A
+  move carries what its source holds; a read of a slot from a place that does not hold it is
+  refused; a call empties the registers its entry does not leave, and no word; where ways meet,
+  a place holds a slot only when all of them bring it; what the places hold at the start of a
+  `Repeat` is a meeting that holds only if every way back brings the same, found once at the
+  end, so no body is walked twice. It shares no function with `alive` and reads no span and no
+  gap: a wrong gap is a register written over while its value is still to be read, a wrong value
+  with no word, and a verifier that took the gaps from the pass could never see it. Two saves put
+  back from each other's word leave each register with the other slot, and the next read is
+  refused. Since 1.1.68.185, the design session's order; the verifier before it read the spans
+  of the pass, and is gone. A home names a register of the row.
+  Not yet asked (FINDINGS E924, open): the words of the frame that `scan painted` gives to
+  several slots. Holding each at every meeting costs words times meetings; it needs the walk by
+  what changed on each way since they parted.
 - **How it is known to hold.** FR-COMP-002 AC6 (20 instructions) on every target that has
   registers; and each case of `run-instruction-counts.sh` takes, with the pure generator, at
   most twice the instructions of the LLVM generator for that case. The factor of two is the

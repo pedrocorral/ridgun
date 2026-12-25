@@ -829,7 +829,10 @@ statement against it:
 - **The fact.** A body *owns the items* of a list from place `lo` to place `hi`: each is there,
   held once, and nobody else takes it. It is a `Known` of a parameter, or it is born in the body.
   It says also how the range ends: *emptied* (the items are gone and the block with them) or
-  *filled* (each place taken was given a new value, and the block is the result).
+  *filled* (each place taken was given a new value, and the block is the result). A range is
+  from a number to one that is never the lesser, and both are words: the entry asks it once
+  (0 <= lo <= the count of the items), and a take and a cut keep it. So `lo != hi` says an item
+  is there, and the numbers of a round that takes ask nothing of their tag.
 - **Born.** `Unpack` of a list with the part shape "every item" gives one place, the items, of a
   type of its own in M (never counted: a `Dec` of it would walk items already taken), and the
   list loses its holder there. Only with one holder: that the list and its vector have one is
@@ -861,8 +864,10 @@ arms of a choice agree where they meet.
   goes down, one with a step other than one, one with a way out, one that starts at a number the
   build does not know to be 0 or more, a list whose items are read as two element kinds, and
   for a filled range a list that is part of a longer one, are right and not taken; an emptied
-  range of items that are words is not taken either, since nothing of them is counted. Said
-  here so that it is no silent limit.
+  range of items that are words is not taken either, since nothing of them is counted; nor a
+  round whose way out calls, last, a function that can come back to the round, since the entry
+  has work after its call (the block goes) and such a chain of last calls would grow the stack
+  (R1). Said here so that it is no silent limit.
 - **A list with another holder** at its last use runs the owned code it ran before, under a
   name of its own; it is not lent, since an offer holds the list of its pieces. The function's
   own name is the entry that asks.
@@ -876,7 +881,9 @@ arms of a choice agree where they meet.
   is what the runtime does and no walk of M can see, each a fact of its own in the row: the
   number given lies between its two (`half way`); the function given runs once (`offer`); what
   was offered has ended when the call returns (`finish`); the call reads and writes no place
-  of the block it is given (those that make its pages ready).
+  of the block it is given (those that make its pages ready); the block it gives has as many
+  places as its number and none holds an item yet (`block made`); the list it gives is the
+  block it is given (`block as list`). Each has a unit of the runtime function that shows it.
 - **The copy.** The version that takes is a copy of the function made by the one maker of
   functions from their names, as those of R17 and R20 are; that a parameter owns a range is one
   more thing a site fixes.

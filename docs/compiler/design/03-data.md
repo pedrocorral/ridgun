@@ -283,7 +283,12 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
 ## 8. L — machine words (`back/lir/lir`)
 ```
 type LFn   = name: LinkName, params: Int, slots: Int, homes: [Home], body: [LStmt]
-type Home  = InReg RegKind Int | InFrame Int               -- one for each slot (07, the home of a slot)
+type Home  = InReg RegKind Int | InFrame Int | SavedIn Int -- one for each slot (07, the home of a slot)
+             -- `SavedIn`: a word of the frame that is the home of no value of the program: a call
+             -- keeps in it what a register holds across it. The home says it, so the verifier can
+             -- follow a value into the word and back (since 1.1.68.185). Not chosen: a statement of
+             -- its own for the save (every reader of L would learn it); a count in `LFn` of how many
+             -- of the last slots are such words (it says by position what the home says by name).
 type RegKind = ForWord | ForReal
 type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand] (Maybe Slot)
            | CallFn LinkName [LOperand] (Maybe Slot) | CallPtr LOperand [LOperand] (Maybe Slot)
