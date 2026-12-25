@@ -262,8 +262,8 @@ worker takes it without waiting for anyone. The method is lazy binary splitting 
 thread has on offer is a list in its record, under a lock of that thread and of no other; a
 piece takes no lock, and `nothing on offer` is one word read with none. A range nobody helps
 with makes at most ⌈log2 n⌉ offers, so the lock is taken that many times for `n` pieces.
-Where the round of `pieces` takes turns of several rows (R18, *A turn of several rows*), the
-question `nothing on offer` is asked before each turn, not before each row.
+Where the work of a piece is known to be light (R18, *A stretch between two askings*), the
+question `nothing on offer` is asked before each stretch of pieces, not before each piece.
 Corrected on 2026-12-25 (ASSUMPTIONS A183, closed by this): this text named the deque of Chase
 and Lev (2005), which was never built. A deque gives its owner the newest end and another
 thread the oldest, and nothing else; a thread at `finish` takes the oldest work offered since
@@ -575,20 +575,36 @@ only when no group goes round in it and each of its numbers stays or goes up by 
 reads and writes is allowed when every read and every write of it in the round is at the row of
 the counter: the rows of a turn then do not depend on one another, and a turn reads its `g` rows
 before it writes them (a map along the rows that writes into the tensor itself).
-A round may have ways out after its count: `pieces` leaves to `halves` when more than one row is
-left and `nothing on offer`. Such a round takes turns when each way out has one test that is the
-same in every row of a turn. That test is asked once, before the turn: the turn goes when it
-does not hold; when it holds, the round of one row goes on from that row and leaves as it does
-with no turns. A test that an entry of the registry gives is the same in every row of a turn
-when the entry reads a word of the thread's record that other threads write at any moment (its
-row says so: `Carried` is `NoneInRecord`) and no statement of the turn writes that record: no
-program can rest on the moment such a word is read, so one reading stands for the rows of a
-turn. So a thread offers at most `g` rows later than with one row a turn, and `||map` on one
-processor differs from `map` by one word read a turn. Decided by the design session on
-2026-12-25 (FINDINGS E896: with the question asked before each row, a round of fifteen
-instructions a row could not come within the 1.1 of FR-COMP-047 point 15). Not chosen: turns
-of its own inside `pieces` (a rule for one function of the library); a mark on the entry that
-says "ask less often" (the row says already what makes it true). `wide turn` writes the body
+*A stretch between two askings.* A round may have ways out after its count: `pieces` leaves to
+`halves` when more than one place is left and `nothing on offer`. Where each way out has one
+test that is the same at every place of a stretch, that test is asked once, before the stretch:
+the stretch goes when it does not hold; when it holds, the round of one place goes on from
+there and leaves as it does with no stretches. The places of a stretch are then a counted round
+with no way out, and all that this design says of a counted round holds for them, by the same
+functions: it is a `Loop` where R16 makes one, and it takes turns of several rows where this
+rule gives them. A turn asks nothing; the stretch does.
+A test that an entry of the registry gives is the same at every place of a stretch when the
+entry reads a word of the thread's record that other threads write at any moment (its row says
+so: `Carried` is `NoneInRecord`) and no statement of the stretch writes that record: no program
+can rest on the moment such a word is read, so one reading stands for the stretch.
+A round has stretches only where the work of a place is known from its form: scalar steps, a
+`Loop`, or the operation of a group on a row. A stretch is as many places as make about 4 096
+scalar steps, and one place at least; so a row of more steps than that is a stretch alone, and
+a table of few long rows is still shared row by row. The reason of the number: a thread offers
+at most one stretch later than with none, some microseconds, short beside the 50 µs a worker
+takes to wake; and the question is one word read against thousands of steps. Its measure goes
+here (owed by the executor: the instructions of a stretch and the times at 1 024, 4 096 and
+16 384). A round whose place calls a function of unknown weight has no stretches and asks
+before each place, as R15 writes it.
+So `||map` on one processor differs from `map` by one word read a stretch. Decided by the
+design session on 2026-12-25 (FINDINGS E896: with the question asked before each row, a round
+of fifteen instructions a row could not come within the 1.1 of FR-COMP-047 point 15). Not
+chosen: the question asked once a turn of `g` rows (the first text of this paragraph, of the
+same day: `g` is the width of a register, so rows of sixteen bytes were asked every few rows
+and a table of eight rows of a million elements ran on one thread between two askings; and a
+round that R16 makes a `Loop` has no turns at all); stretches of its own inside `pieces` (a
+rule for one function of the library); a mark on the entry that says "ask less often" (the row
+says already what makes it true). `wide turn` writes the body
 of a turn of `g` rows from the body of one row:
 - a group that stays is that group for every row of the turn;
 - a number that stays is one number; a number that goes up with the row is the `g` numbers of
