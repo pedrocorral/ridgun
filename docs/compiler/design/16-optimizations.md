@@ -426,7 +426,7 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   | work to a wait, and back | the thread | one more free, then it calls; one less free when it is back, whatever the word says |
   | work to looking at the end of its range, and back | the thread | one more free and one more at the end of a range, in one step; back the same way |
   | looking at the end of its range to asleep there | the thread | one less at the end of a range; then it reads its takes once more; then it calls |
-  | parked to ended | the worker, under the lock of the list | none |
+  | looking to ended | the worker, under the lock of the list, in place of parking when as many are parked as the process has processors | one less that looks; so the list never holds more than the processors, and nobody is taken out of its middle |
   *Who is called.* A thread calls after it has put work on offer, let a processor go, or
   stopped looking, and after nothing else. For places it calls one worker when none looks
   and a processor is left; for turns, while fewer look than turns lie in the queue, whatever
@@ -449,9 +449,10 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   paid at most twice what the best choice would have cost. It looks only while a processor
   is left with itself counted: the word says how many of this process hold one, and the
   system, asked at each turn of the look, gives its processor to whoever else wants it. A
-  look away from its processor is still counted. That holds back a call for places, and
-  nothing more: until the worker is back, a parallel form is its sequential form, which is
-  what FR-COMP-047 point 15 asks when no processor is there for another thread. The thread
+  look away from its processor is still counted. That holds back a call, and nothing more:
+  until the worker is back, a parallel form is its sequential form, which is what
+  FR-COMP-047 point 15 asks when no processor is there for another thread, and a turn in the
+  queue waits as a thread just woken waits in the queue of the system. The thread
   of a range at its end looks the same way, over the takes of its range alone (*While a piece
   is waited for*).
   *A worker takes only what has lain for as long as a take costs* (1 µs, the watch): it reads
