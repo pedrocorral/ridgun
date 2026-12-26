@@ -764,7 +764,9 @@ rule gives them. A turn asks nothing; the stretch does.
 A test that an entry of the registry gives is the same at every place of a stretch when the
 entry reads one word that other threads write at any moment, of the record of the thread or of
 the runtime (its row says so: `Carried` is `ToldAt`, a truth read from the word at the address
-the row is given, one load that no pass moves), and no
+the row is given, one load that no pass moves; the three generators write it as an atomic
+load, since a plain one LLVM may read once for a whole round, as it could in 1.1.68.187, where
+the round then never asked again), and no
 statement of the stretch writes it: no program can rest on the moment such a word is read, so
 one reading stands for the stretch.
 A row carried so is advice, and its contract says it: no is always a right answer (R15: a
@@ -1193,6 +1195,16 @@ fn :: walked Walk Int => Walk                 -- one function
 -- takes the first of three that gives: `range as loop` (the function is that `Loop`); `stretched` (the
 -- round that asks and the round of a stretch, which is owed a walk and may be a `Loop` in its turn);
 -- the rows of a round that is no loop, read as lanes. A round ends when a walk told nobody anything.
+-- The third cannot be undone: a round that reads groups never becomes a `Loop`. So it is given only
+-- when the function is whole (`whole`: every call in it that may be opened is, and it gives no region
+-- of a form it knows to a function not yet copied for that form); until then the function stays owed
+-- a walk, and is told when what it waits for is there. No order of the walk decides it (law 4).
+-- Decided 2026-12-26 on the executor's finding (FINDINGS E957, its measure on the first build after
+-- 1.1.68.187, never installed: `||map` along rows by a function of the program took 20 times `map`
+-- on one processor and 11 on eight; the rows were read as groups the first time the round was seen
+-- to be no loop, while the function given was still to be opened. In 1.1.68.187 the copy for the
+-- form happened to be made last, and the order hid it). Every other step of `open all` that a later
+-- walk cannot undo rests on the same predicate, or says at its place why it need not.
 -- Why a walk and not a line of passes over the whole program (as this block had it until 2026-12-25,
 -- and the code until 1.1.68.176): each pass read every function at each round though one had changed,
 -- so the time was the program times the rounds. The steps and their order for one function are the
