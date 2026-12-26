@@ -253,7 +253,7 @@ fourth, `start`: *Work nobody comes back for*, below):
 |---|---|---|---|
 | `offer` | a function of no parameters | its handle; the function now lies where a free worker can take it. It wakes one worker, and only when one sleeps and a processor is free (*Workers*, below) | runs it; waits |
 | `finish` | a handle | when no worker took the function: runs it here. Else: until the worker that took it is done, runs what that worker has offered since it took it, and nothing else (*While a piece is waited for*, below) | runs work from outside the piece it waits for; sleeps while that worker has work on offer |
-| `nothing on offer` | — | whether this worker has no function on offer: one word of the worker, read inline | asks another worker |
+| `nothing on offer` | — | whether this worker has no function on offer: one word of the worker, read inline. It is advice: no is always a right answer, since a thread told no does its pieces itself | asks another worker; says yes while a function of this worker lies on offer promised to nobody |
 
 Before each piece, a worker that has two or more left and nothing on offer offers the upper half and
 keeps the lower. So **a worker with more than one piece left always has work on offer**, and a free
@@ -269,6 +269,18 @@ for `n` pieces, and never more promised at one time than processors are free. Th
 called, and a thread that saw its one offer still lying there began a long piece with others
 left that no worker could see; four pieces of 200 ms took 400 ms. Corrected on 2026-12-25:
 this text gave ⌈log2 n⌉ for every range, which the code has not done since 1.1.68.173.
+A promise is of the cell: it is made in `offer` and ends when the cell leaves the list, taken
+by a worker or taken back by its thread. So the promises counted are those of the cells that
+lie on offer, and a free processor is always there to be promised (FINDINGS E951, the
+executor's finding and measure of 2026-12-26: up to 1.1.68.186 the count went to nothing when
+a look ended and a cell taken back kept its promise, so after many light ranges none was left
+to give, and four pieces of 27 ms took 51 to 54 ms; 27 with the count kept so).
+*Open, against FR-COMP-047 point 15 (pieces that cost little):* pieces the compiler cannot
+weigh (R18) that turn out light pay for the promises. While processors are free their thread
+makes up to `n - 1` offers and takes nearly all of them back itself (the executor's trial:
+200 000 light ranges in 133 ms against 63 with few offers). The requirement makes no exception
+for them. The rule that closes it is owed by this design; until it is written this paragraph
+says what the code does, not what is right.
 Where the work of a piece is known to be light (R18, *A stretch between two askings*), the
 question `nothing on offer` is asked before each stretch of pieces, not before each piece.
 Corrected on 2026-12-25 (ASSUMPTIONS A183, closed by this): this text named the deque of Chase
@@ -644,8 +656,28 @@ A test that an entry of the registry gives is the same at every place of a stret
 entry reads a word of the thread's record that other threads write at any moment (its row says
 so: `Carried` is `NoneInRecord`) and no statement of the stretch writes that record: no program
 can rest on the moment such a word is read, so one reading stands for the stretch.
+A row carried so is advice, and its contract says it: no is always a right answer (R15: a
+thread told that it has something on offer does its pieces itself), so the answer no may be
+given with no reading, and a row whose answer a program rests on is never carried so. A way
+out by such a test is therefore asked only where more than a stretch is left: what is left
+within one stretch is done unasked, and a range as short as one stretch offers nothing. The
+reason: a stretch is the least work an offer is worth (the number, below), and a half of less
+than two stretches is less than one. A way out by any other test is asked before every
+stretch, as above. Decided on 2026-12-26 on the executor's proposal (FINDINGS E898: light
+ranges took 13 % more than on one processor, over the tenth allowed; the executor's measure on
+the first build after 1.1.68.186). Not chosen: the same rule resting on "other threads write the word at any
+moment" alone, as it was first proposed: that lets one reading stand for many, not none for
+one; a word true since before the round began would never be seen by a short range, and a
+program that rests on it would be wrong.
 A round has stretches only where the work of a place is known from its form: scalar steps, a
-`Loop`, or the operation of a group on a row. A stretch is as many places as make about 4 096
+`Loop`, the operation of a group on a row, or a value put at a place of the block of results
+(`PutAtPlace`: one store, so the pieces of `||map` over a list go by stretches when the work
+of the function is known). The steps of a row are read from how it is carried (`Carried`), by
+one function and by no name of a row. The work of reading a region is known only where its
+form is: a round over a region it was only given has no stretches until it is copied for the
+form (FINDINGS E935: cut before, its stretches of 1 025 places ended inside a row, none became
+a `Loop`, and `||map` by item took 14 times `map`; the executor's reading of the first build
+after 1.1.68.186). A stretch is as many places as make about 4 096
 scalar steps, and one place at least; so a row of more steps than that is a stretch alone, and
 a table of few long rows is still shared row by row. The steps are those the code of the
 version does: a scalar step is one, and an operation on a group is one whatever its lanes
@@ -657,11 +689,15 @@ largest box (R16, *A range of places that is a box*) from its first place within
 of the first axis at the beginning of whose inner axes the place lies and whose rows, the
 places of the axes after it, are no more than the steps of a stretch; the last axis always
 serves. So a piece cut inside a row does the rest of that row, then whole rows, then what is
-left of the last. The reason of the number: a thread offers
-at most one stretch later than with none, some microseconds, short beside the 50 µs a worker
-takes to wake; and the question is one word read against thousands of steps. Its measure goes
-here (owed by the executor: the instructions of a stretch and the times at 1 024, 4 096 and
-16 384). A round whose place calls a function of unknown weight has no stretches and asks
+left of the last. The rule of the number: while processors are free a thread may make one
+offer a stretch (R15), so a stretch is the work of at least ten offers taken back, the tenth
+FR-COMP-047 point 15 allows; and it stays short beside the 50 µs a worker takes to wake, since
+a thread offers at most one stretch later than with none. The number is the power of two next
+above ten offers divided by the time of a step. Corrected on 2026-12-26: this text gave "some
+microseconds" for 4 096 steps, an estimate of this session; by the executor's measure they are
+some 0.34 µs by group and an offer taken back about 1 µs, which makes the number 131 072 and a
+stretch some 11 µs. 4 096 stands in this text until the executor has confirmed the two figures
+and the group of processors has passed with the number the rule gives; the figures go here. A round whose place calls a function of unknown weight has no stretches and asks
 before each place, as R15 writes it.
 So `||map` on one processor differs from `map` by one word read a stretch. Decided by the
 design session on 2026-12-25 (FINDINGS E896: with the question asked before each row, a round
@@ -917,7 +953,11 @@ arms of a choice agree where they meet.
   `map`, `filter`, `fold` and a round of the user differ in what they do with a place. Where
   the range of a round ends is read the same way, from the tests on each way and from no one
   comparison: at the first item read, one is left before that number; at a return with none
-  read, none is. So a round may compare its number with others too (FINDINGS E947: in
+  read, none is. The walk knows how many are left at least, and not only that one is: a test
+  that a number so far past the first lies before the end says that many, a take uses one up,
+  and where two ways meet the fewer stands. So a round may give on several items of a turn and
+  then the rest (2026-12-26, the executor's proposal; a fact of the walk, in no node of M).
+  So a round may compare its number with others too (FINDINGS E947: in
   1.1.68.186 a second comparison left the round untaken, right and slower), and a round that
   ends at the lesser of two numbers is refused by the walk, since no way out says the range
   to either is empty. The
