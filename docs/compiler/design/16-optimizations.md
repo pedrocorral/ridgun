@@ -405,6 +405,29 @@ measure on 1.1.68.180). Not chosen: a quick way of its own for `pieces` (a secon
 the one `map` has, law 7); a rule that the library hands a region on by a call and never
 captures it (a limit on how a function may be written, which no program would know of).
 
+*A range of places that is a box.* A round need not go through every place of its region: a
+piece of parallel work (R15) and a stretch (R18) go from one place of the counter to another.
+The places from one number to another, in a space of several axes, are a box of it exactly when
+they are part of one axis, at one index of each axis before it, with every axis after it whole.
+Every place of the region is the case of the first axis, and part of a row that of the last. A
+box is what a `Loop` goes through. So `range as loop` writes one `Loop` for each axis gone
+along, with the space `map` has for that axis and those after it, and the run asks, from the
+first axis on, for which of them the range is such a box: the first place lies at the beginning
+of the axes after it (it is a multiple of the product of their sizes), the number of places is
+a multiple of that product, and the part ends within its axis. Where it holds for none, the
+round goes on as it was. It is asked once a range, some steps for each axis.
+Decided on 2026-12-26 by the design session, on the executor's proposal, from the gate of
+1.1.68.186: until then `range box` knew the two ends of this rule only (every axis whole; part
+of the last axis), so a piece of a table with rows of 16 was a `Loop` of sixteen places at
+most, each asking its box again, and `||map` of each element of `Tensor[U8 * n * 16]` on one
+processor took 6.456 ms where `map` took 0.464 (n = 65 536; FR-COMP-047 point 15 allows 1.1).
+The cost: a `Loop` with its versions for each axis gone along, where there were two whatever
+the axes. Not chosen: a region of one flat axis (2026-12-19: a second kind of space for one
+fact); pieces over the first axis alone (a table of two long rows would have two pieces); the
+first and the last axis only (a silent limit at three axes); `half way` cutting where a row
+ends (the library is written for every form and does not know its axes, and a stretch begins
+wherever the one before it ended).
+
 *A region whose rows lie as rows.* In the copy made for a form, the element at a place is a row
 of the tensor when all of this holds: one axis is given whole, and it is the last of the tensor,
 so a row is one stretch of its memory and a tensor of one axis, as a group is (FR-COMP-034 point
@@ -610,7 +633,17 @@ can rest on the moment such a word is read, so one reading stands for the stretc
 A round has stretches only where the work of a place is known from its form: scalar steps, a
 `Loop`, or the operation of a group on a row. A stretch is as many places as make about 4 096
 scalar steps, and one place at least; so a row of more steps than that is a stretch alone, and
-a table of few long rows is still shared row by row. The reason of the number: a thread offers
+a table of few long rows is still shared row by row. The steps are those the code of the
+version does: a scalar step is one, and an operation on a group is one whatever its lanes
+(since 2026-12-26: a row of sixteen bytes done by one operation was counted as sixteen, a
+stretch was 256 rows and some 106 ns of work, and its asking a tenth of that: 30.4 µs against
+27.2 by group at 65 536 rows on one processor, over the 1.1; the executor's reading of the
+gate of 1.1.68.186). Where the places are those of several axes gone along, a stretch is the
+largest box (R16, *A range of places that is a box*) from its first place within those steps:
+of the first axis at the beginning of whose inner axes the place lies and whose rows, the
+places of the axes after it, are no more than the steps of a stretch; the last axis always
+serves. So a piece cut inside a row does the rest of that row, then whole rows, then what is
+left of the last. The reason of the number: a thread offers
 at most one stretch later than with none, some microseconds, short beside the 50 µs a worker
 takes to wake; and the question is one word read against thousands of steps. Its measure goes
 here (owed by the executor: the instructions of a stretch and the times at 1 024, 4 096 and
@@ -1031,10 +1064,10 @@ of `layout function`.
 | the walk of a held range (R21; `middle/opt/owning`) | a body, the range it owns, the test on each way | what the body may do with the range at each point (learn by a test, take, cut, give on, meet), or the statement refused | reads what the pass worked out when it runs as the verifier of M |
 | `mode step` (changed) | a function, the modes so far | as in 13, and the line of R2 | — |
 | `range as loop` (R16) | a program, a function | the function; or, when it is a counted round with no way out whose places are a box of its regions, the function whose body asks what the build does not know and is that `Loop`, or goes on as it was when the run answers no | reads the name of a function; makes a `Loop` of a round that calls, makes a value, reads at another place or hands on a value computed from the elements; makes one of a round a loop went on in |
-| `range box` (R16) | the names free in the round, its shape, the regions in view | the box the round goes through: all the axes of its regions from the first place, or part of the last axis at one index of each axis before it; the counts the loop goes along, the regions as that box takes them, and what the run must find | gives a box with places the range has not |
+| `range box` (R16) | the names free in the round, its shape, the regions in view | the boxes the round may go through, one for each axis gone along: part of that axis at one index of each axis before it, with every axis after it whole; the counts the loop goes along, the regions as that box takes them, and what the run must find | gives a box with places the range has not |
 | `arm read` (R18, the ways out) | the name of a round, the arm that calls it | its statements, its ways out, what it does after them, and the arm with another body in that place | takes as a way out one with a statement on it that does more than work out a value: that arm is read whole |
 | `stretched` (R18) | a program, a function | nothing; or, when each way out has a test alike at every place and the work of a place is known, the round that asks once a stretch and the round of a stretch | changes what the round gives; cuts a round whose work is not known; makes a loop or a turn |
-| `stretch counted` (R18) | the round, the scalar steps of a place | the number of places: the fewest of those left, those left on the last axis gone along when there are several, and 1 + 4 096 / the steps of a place | gives less than one place |
+| `stretch counted` (R18) | the round, the scalar steps of a place | the number of places: the fewest of those left, those of the largest box from the first place when several axes are gone along, and 1 + 4 096 / the steps of a place, an operation on a group counted as one step | gives less than one place |
 | `entry and round` (in place of `as repeat`) | a function, its recursion shape | the function; or, when every self call is last and the shape shows a gain, its entry and its round by R12 | reads a way of writing; needs a count |
 | `reuse` (changed) | a function | as in 13, and a `Fresh` loop before the `Dec` of a tensor it reads only where it writes, as `Renew` (R13) | takes a tensor the loop reads at other places |
 | `fresh step`, `sole step` | a function, the two tables so far | the tables without the result that is not fresh, and without the parameters of the functions it calls that it gives a variable not known to have one owner | adds a row |
