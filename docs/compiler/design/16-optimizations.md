@@ -1238,7 +1238,16 @@ fn :: walked Walk Int => Walk                 -- one function
 -- copy needs a value or a form that only the versions or the turns bring; none is known and it is
 -- not proved that none can be. So it is counted, not left to be found: the step that makes a copy
 -- counts those made from a body that reads groups, the dump of stage 8 prints the count, and the
--- cases ask 0 (ordered 2026-12-26).
+-- cases ask 0 (ordered 2026-12-26; `cpm_grouped`, printed always as "copies made of rows read as
+-- groups: N").
+-- `waits answered` (R15, `may wait`): once, after the first `open all`, each question whether a
+-- function may wait is answered in the function that asks it. A function value made in that function,
+-- or known by the copy it stands in (R7), may wait when, by the graph of calls as it stands then, it
+-- reaches a row that waits; one that is not known there may. No question is left after it. On a
+-- target of one thread every question, and every `told`, is answered no. A fourth limit follows: a
+-- function that only the second `open all` makes known keeps the answer "may wait", which is right
+-- and costs its range parts of one place. The dump prints how many questions were answered so for
+-- want of the function.
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
