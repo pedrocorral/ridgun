@@ -625,18 +625,22 @@ fn :: parts picked MPlace MElem MPlace Int Int [Int] MBody => MBody
 
 -- The name of function m of the source where the types `is` stand for the variables of its signature
 -- (05, the instance of a call): for each whose values a tensor holds as numbers, that kind; for a
--- variable of the function that calls it, that variable (16 R17); for any other, the way its values lie.
+-- variable of the function that calls it, that variable (16 R17); for any other, the way its values lie; and whether they are free of reals.
 fn :: name for types LEnv MName [Inst] => MName
       name for types env m is =  ((with places is) fold (acc ki => acc :: (kind for type env ki)) []) ->
         | [] => m
         | (k:ks) => ForKinds m (k:ks)
 
-fn :: kind for type LEnv (Int, Inst) => [(Int, MKind)]
-      kind for type _ (k, InstType TLeftOut) =  [(k, KindLies UnsaidWay)]
-      kind for type env (k, InstType t) =  (element held (le_words env) t) ->
-        | ElemCounted Nothing => [(k, KindLies (lies as (held as (le_words env) t)))]
-        | el => [(k, KindIs el)]
+fn :: kind for type LEnv (Int, Inst) => [(Int, SaidOf)]
+      kind for type env (k, InstType t) =  [(k, LiesAs (kind of values env t))] :: ((maybe list (free of reals env [t])) map (vs => (k, RealFree vs)))
       kind for type _ (_, InstSize _) =  []
+
+-- What a type stands for in a copy: the kind of an element of a tensor when it is one, else the way its values lie.
+fn :: kind of values LEnv Type => MKind
+      kind of values _ TLeftOut =  KindLies UnsaidWay
+      kind of values env t =  (element held (le_words env) t) ->
+        | ElemCounted Nothing => KindLies (lies as (held as (le_words env) t))
+        | el => KindIs el
 
 -- The name a function value of s calls: of an operation that crosses a call as lanes, its code for
 -- a function value (`ValueOf`, 16 R8), which takes and gives blocks; else the function.
@@ -3018,7 +3022,7 @@ fn :: call rhs LEnv Span [Type] Type Sym [Inst] [MAtom] => MRhs
             | otherwise => Unlowered "a field is called with no record"
           | (_, BodyRow k) and row makes tensor k => TensorMade (element of type env res) MadeOfList atoms
           | (_, BodyRow k) and row copies k => copied rhs env res atoms
-          | (_, BodyRow k) => row carried env at ts (row compared env ts k) atoms
+          | (_, BodyRow k) => row compared env at ts k atoms
           | (_, BodyMap k _) => row carried env at ts k atoms
           | (_, BodySource) and gives fewer env s (list len atoms) => Closure (name for types env (valued name env s) is) atoms
           | (_, BodySource) => Call (Declared (name for types env (OfSym s) is)) atoms
@@ -3033,27 +3037,43 @@ fn :: copied rhs LEnv Type [MAtom] => MRhs
         | ((a:[]), _) => Use a
         | otherwise => Unlowered "a copy of a value that leaves an agent is lowered with {list len atoms} atoms"
 
--- The row a comparison of two values goes by: that of the same value when neither may hold a real, else row k itself.
-fn :: row compared LEnv [Type] Int => Int
-      row compared env ts k =  (row of same k) ->
-        | Some s and not (list any ts (t => may hold real env t)) => s
-        | otherwise => k
+-- Row k on operands of the types ts. A comparison of two values that hold no real is the row of the same value; of two that may, row k itself;
+-- where that hangs on variables of the signature, it is left to the copy that knows them (`RowCompared`, 16 R17).
+fn :: row compared LEnv Span [Type] Int [MAtom] => MRhs
+      row compared env at ts k atoms =  (row of same k, free of reals env ts) ->
+        | (Some s, Some []) => row carried env at ts s atoms
+        | (Some _, Some vs) => Prim (RowCompared k vs) atoms
+        | (_, _) => row carried env at ts k atoms
 
--- Whether a value of the type may hold a real: a variable stands for any type.
-fn :: may hold real LEnv Type => Bool
-      may hold real env t =  holds part (words_reals (le_words env)) (x => real leaf x) t
+-- The variables on which it hangs whether a value of one of the types holds a real: none when none does; nothing when one may, whatever they are.
+fn :: free of reals LEnv [Type] => Maybe [Int]
+      free of reals env ts =
+        | list any ts (t => holds part (words_reals (le_words env)) (x => real leaf x) t) => Nothing
+        | otherwise => Some (once by (flat (ts map (t => variables held t))) (v => v) (v => v))
 
--- What of a type may be a real: an element of a tensor, and whatever a variable stands for.
+-- What of a type may be a real, its variables apart (`variables held`): an element of a tensor, and a type the source left out.
 fn :: real leaf Type => KindRests
       real leaf t =  t ->
         | TTensor _ el _ => kind rests (x => real leaf x) el
-        | TVar _ => kind here True
         | TLeftOut => kind here True
+        | TVar _ => kind here False
         | TFun _ _ => kind here False
         | TCon _ _ => kind here False
         | TTuple _ => kind here False
         | TMeta _ => kind here False
         | TError => kind here False
+
+-- The variables whose values a value of a type holds: a function holds what it captured, and is the same as itself alone.
+fn :: variables held Type => [Int]
+      variables held t =  t ->
+        | TVar v => [v]
+        | TCon _ args => flat (args map (x => variables held x))
+        | TTuple ts => flat (ts map (x => variables held x))
+        | TTensor _ el _ => variables held el
+        | TFun _ _ => []
+        | TLeftOut => []
+        | TMeta _ => []
+        | TError => []
 
 -- Row k: the call of the runtime library that carries it and fits the operands (a map of a list on
 -- threads, 16 R15), else the row as an operation.

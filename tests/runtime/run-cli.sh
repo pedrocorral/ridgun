@@ -41,34 +41,34 @@ bad() { echo "FAIL  cli: $1"; failed=1; }
 
 # errors
 timeout 120 "$ridgunc" build main.ridgun -o x --target nosuchmachine > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "unknown target 'nosuchmachine'" out.txt && [ ! -e x ]; then ok "an unknown target stops the build"; else bad "unknown target: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q "unknown target 'nosuchmachine'" out.txt && [ ! -e x ]; then ok "an unknown target stops the build"; else bad "unknown target: status $rc, $(cat out.txt)"; fi
 timeout 120 "$ridgunc" bild main.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 2 ] && grep -q "unknown command 'bild'" out.txt; then ok "an unknown command ends with status 2"; else bad "unknown command: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 2 ] && grep -q "unknown command 'bild'" out.txt; then ok "an unknown command ends with status 2"; else bad "unknown command: status $rc, $(cat out.txt)"; fi
 timeout 120 "$ridgunc" > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && grep -q "^Usage:" out.txt; then ok "no command prints the help"; else bad "no command: status $rc"; fi
 # errors, result: the words of build are read in any order, and a word that is no option stops
 # the line with status 2 (FINDINGS A108: up to 1.1.33 each order was a clause of its own, and a
 # word not foreseen was taken for the file to build)
 timeout 120 "$ridgunc" build --stirct main.ridgun -o x > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 2 ] && grep -q "unknown option '--stirct'" out.txt && [ ! -e x ]; then ok "an unknown option of build ends with status 2"; else bad "unknown option: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 2 ] && grep -q "unknown option '--stirct'" out.txt && [ ! -e x ]; then ok "an unknown option of build ends with status 2"; else bad "unknown option: status $rc, $(cat out.txt)"; fi
 timeout 120 "$ridgunc" build main.ridgun other.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 2 ] && grep -q "two files to build" out.txt; then ok "two files to build end with status 2"; else bad "two files: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 2 ] && grep -q "two files to build" out.txt; then ok "two files to build end with status 2"; else bad "two files: status $rc, $(cat out.txt)"; fi
 rm -f ord; timeout 120 "$ridgunc" build -o ord --quiet main.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ -x ord ]; then ok "-o before the file builds"; else bad "-o before the file: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 0 ] && [ -x ord ]; then ok "-o before the file builds"; else bad "-o before the file: status $rc, $(cat out.txt)"; fi
 rm -f ord; timeout 120 "$ridgunc" build --quiet main.ridgun -o ord --target x86_64-linux > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ -x ord ]; then ok "--target after -o builds"; else bad "--target after -o: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 0 ] && [ -x ord ]; then ok "--target after -o builds"; else bad "--target after -o: status $rc, $(cat out.txt)"; fi
 # context: a program whose name ends like the source of ridgunc is a program (up to 1.1.33
 # `ridgunc run myridgunc.ridgun` printed the help)
 cp main.ridgun myridgunc.ridgun
 timeout 120 "$ridgunc" run myridgunc.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && ! grep -q "^Usage:" out.txt && [ -s out.txt ]; then ok "a program named myridgunc.ridgun runs"; else bad "myridgunc.ridgun: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 0 ] && ! grep -q "^Usage:" out.txt && [ -s out.txt ]; then ok "a program named myridgunc.ridgun runs"; else bad "myridgunc.ridgun: status $rc, $(cat out.txt)"; fi
 
 # errors: every command refuses in one form, `[ridgunc <command>] Error: <why>`, on one line: with
 # status 1 what it was given to read, with status 2 a line that cannot be read
 refuses() { # refuses <status> <text> <words of the line>...
   want=$1; why=$2; shift 2
   timeout 120 "$ridgunc" "$@" > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq "$want" ] && [ "$(wc -l < out.txt)" -eq 1 ] && grep -qF "[ridgunc $1] Error: $why" out.txt; then ok "refused with status $want: $*"; else bad "$*: status $rc, $(head -c 200 out.txt)"; fi
+  if [ "$rc" -eq "$want" ] && [ "$(wc -l < out.txt)" -eq 1 ] && grep -qF "[ridgunc $1] Error: $why" out.txt; then ok "refused with status $want: $*"; else bad "$*: status $rc, $(cat out.txt)"; fi
 }
 : > empty.ridgun
 refuses 1 "empty or missing source file: gone.ridgun" check gone.ridgun
@@ -91,14 +91,14 @@ refuses 2 "'--target' needs the name of a target" build main.ridgun --target
 lit='"a\\b \"c\" \n\t\r {{d}} \\n"'
 printf 'fn :: mark => String\n      mark =  %s\n' "$lit" > vals.ridgun
 timeout 120 "$ridgunc" values vals.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(sed -n 's/^[0-9]*-[0-9]* mark = //p' out.txt)" = "$lit" ]; then ok "values writes a text by its escapes, as it was written"; else bad "values of a text with escapes: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 0 ] && [ "$(sed -n 's/^[0-9]*-[0-9]* mark = //p' out.txt)" = "$lit" ]; then ok "values writes a text by its escapes, as it was written"; else bad "values of a text with escapes: status $rc, $(cat out.txt)"; fi
 # errors, targets: a file that cannot be written whole is said and gives status 1: a folder that is not
 # there, and a device that takes no byte, as a full disk does
 ln -sf /dev/full full
 unwritten() { # unwritten <file> <what the system says of it> <words of the line>...
   file=$1; reason=$2; shift 2
   RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" "$@" > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 1 ] && grep -qF "Error: the file '$file' could not be written: $reason" out.txt; then ok "a file not written is said, with the reason: $*"; else bad "$*: status $rc, $(head -c 200 out.txt)"; fi
+  if [ "$rc" -eq 1 ] && grep -qF "Error: the file '$file' could not be written: $reason" out.txt; then ok "a file not written is said, with the reason: $*"; else bad "$*: status $rc, $(cat out.txt)"; fi
 }
 gone='No such file or directory (error 2)'; nospace='No space left on device (error 28)'
 for target in x86_64-elf wasm32; do
@@ -114,11 +114,11 @@ if [ "$(id -u)" -ne 0 ]; then
   mkdir -p shut; printf 'fn :: main => ()\n  main = echo "x"\n' > shut/f.ridgun; cp shut/f.ridgun was.txt; chmod 555 shut
   timeout 120 "$ridgunc" format shut/f.ridgun > out.txt 2>&1; rc=$?; chmod 755 shut
   if [ "$rc" -eq 1 ] && grep -qF "could not be written: " out.txt && grep -qF "(error 13)" out.txt && cmp -s shut/f.ridgun was.txt; then ok "a file that cannot be replaced stays, and why is said"
-  else bad "format in a folder that takes no file: status $rc, $(head -c 200 out.txt)"; fi
+  else bad "format in a folder that takes no file: status $rc, $(cat out.txt)"; fi
 else echo "left  a folder that takes no file: this user writes everywhere"; fi
 # result: a word given twice in the same sense is one word
 rm -f lib.ridgunlib; timeout 120 "$ridgunc" build --lib --lib main.ridgun -o lib.ridgunlib --quiet > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ -s lib.ridgunlib ]; then ok "--lib twice is --lib"; else bad "--lib twice: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 0 ] && [ -s lib.ridgunlib ]; then ok "--lib twice is --lib"; else bad "--lib twice: status $rc, $(cat out.txt)"; fi
 
 # errors: `check` stops on what stops the build (up to 1.0.80 it passed a processor operation
 # with a parameter the build refuses, and an `idem ::` function the build refuses)
@@ -131,7 +131,7 @@ fn :: main => ()
 EOF
 timeout 120 "$ridgunc" check badop.ridgun > chk.txt 2>&1; rcc=$?
 timeout 120 "$ridgunc" build badop.ridgun -o badop --quiet > bld.txt 2>&1; rcb=$?
-if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && grep -q "processor operation 'wide sum': a parameter is a group" chk.txt && grep -q "processor operation 'wide sum': a parameter is a group" bld.txt && [ ! -e badop ]; then ok "check stops on a processor operation the build refuses, with the same message"; else bad "check and build of a wrong processor operation: status $rcc and $rcb, $(head -c 200 chk.txt)"; fi
+if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && grep -q "processor operation 'wide sum': a parameter is a group" chk.txt && grep -q "processor operation 'wide sum': a parameter is a group" bld.txt && [ ! -e badop ]; then ok "check stops on a processor operation the build refuses, with the same message"; else bad "check and build of a wrong processor operation: status $rcc and $rcb, $(cat chk.txt)"; fi
 # the same for an `idem ::` function: the build of an executable, the build of a shared
 # object and `check` take these errors from one place (`program build errors`, 1.0.82)
 cat > badidem.ridgun <<'EOF'
@@ -144,19 +144,19 @@ EOF
 timeout 120 "$ridgunc" check badidem.ridgun > chk.txt 2>&1; rcc=$?
 timeout 120 "$ridgunc" build badidem.ridgun -o badidem --quiet > bld.txt 2>&1; rcb=$?
 timeout 120 "$ridgunc" build --so badidem.ridgun -o badidem.so --quiet > so.txt 2>&1; rcs=$?
-if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && [ "$rcs" -ne 0 ] && grep -q "idem function 'table': a parameter of type" chk.txt && grep -q "idem function 'table': a parameter of type" bld.txt && grep -q "idem function 'table': a parameter of type" so.txt && [ ! -e badidem ] && [ ! -e badidem.so ]; then ok "check, build and build --so stop on an idem function with the same message"; else bad "idem error: check $rcc, build $rcb, build --so $rcs: $(head -c 160 chk.txt) / $(head -c 160 so.txt)"; fi
+if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && [ "$rcs" -ne 0 ] && grep -q "idem function 'table': a parameter of type" chk.txt && grep -q "idem function 'table': a parameter of type" bld.txt && grep -q "idem function 'table': a parameter of type" so.txt && [ ! -e badidem ] && [ ! -e badidem.so ]; then ok "check, build and build --so stop on an idem function with the same message"; else bad "idem error: check $rcc, build $rcb, build --so $rcs: $(cat chk.txt) / $(cat so.txt)"; fi
 timeout 120 "$ridgunc" check main.ridgun > chk.txt 2>&1; rcc=$?
-if [ "$rcc" -eq 0 ] && grep -q "0 error" chk.txt; then ok "check passes a program the build takes"; else bad "check of a right program: status $rcc, $(head -c 200 chk.txt)"; fi
+if [ "$rcc" -eq 0 ] && grep -q "0 error" chk.txt; then ok "check passes a program the build takes"; else bad "check of a right program: status $rcc, $(cat chk.txt)"; fi
 
 # errors, result: `ridgunc steps` (FR-COMP-036 point 8, FR-COMP-047 point 14). A file that is not
 # there is an error with status 1; a program in which no function calls itself says so with status
 # 0; every function of the file that calls itself has a line, reached from `main` or not. (That the lines say what the build does: run-repeated-steps.sh.)
 timeout 120 "$ridgunc" steps no_such_file.ridgun > st.txt 2>&1; rcs=$?
-if [ "$rcs" -eq 1 ] && grep -q "\[ridgunc steps\] Error: empty or missing source file: no_such_file.ridgun" st.txt; then ok "steps says a missing file and gives status 1"; else bad "steps of a missing file: status $rcs, $(head -c 200 st.txt)"; fi
+if [ "$rcs" -eq 1 ] && grep -q "\[ridgunc steps\] Error: empty or missing source file: no_such_file.ridgun" st.txt; then ok "steps says a missing file and gives status 1"; else bad "steps of a missing file: status $rcs, $(cat st.txt)"; fi
 timeout 120 "$ridgunc" steps > st.txt 2>&1; rcs=$?
-if [ "$rcs" -eq 1 ] && grep -q "no file given: ridgunc steps <file.ridgun>" st.txt; then ok "steps with no file says what it takes"; else bad "steps with no file: status $rcs, $(head -c 200 st.txt)"; fi
+if [ "$rcs" -eq 1 ] && grep -q "no file given: ridgunc steps <file.ridgun>" st.txt; then ok "steps with no file says what it takes"; else bad "steps with no file: status $rcs, $(cat st.txt)"; fi
 timeout 120 "$ridgunc" steps main.ridgun > st.txt 2>&1; rcs=$?
-if [ "$rcs" -eq 0 ] && grep -q "no function calls itself" st.txt && grep -q "^copies made: [0-9]* for a function given, [0-9]* for the form of a region, [0-9]* for a kind, [0-9]* for a value lent; [0-9]* rounds, [0-9]* walks of a function, [0-9]* asked of the graph, at most [0-9]* on a cycle$" st.txt; then ok "steps says when no function of a program calls itself, and how many copies the build made"; else bad "steps of a program with no step: status $rcs, $(head -c 200 st.txt)"; fi
+if [ "$rcs" -eq 0 ] && grep -q "no function calls itself" st.txt && grep -q "^copies made: [0-9]* for a function given, [0-9]* for the form of a region, [0-9]* for a kind, [0-9]* for a value lent; [0-9]* rounds, [0-9]* walks of a function, [0-9]* asked of the graph, at most [0-9]* on a cycle$" st.txt; then ok "steps says when no function of a program calls itself, and how many copies the build made"; else bad "steps of a program with no step: status $rcs, $(cat st.txt)"; fi
 cat > stepfn.ridgun <<'EOF2'
 fn :: twice Tensor[U32 * n] Tensor[U32 * n] Int => ()
       twice a b k =
@@ -185,22 +185,22 @@ EOF2
 timeout 120 "$ridgunc" steps stepfn.ridgun > st.txt 2>&1; rcs=$?
 # A round is taken when it pays nothing beyond its own work (docs/compiler/design/16, `round costs`):
 # the clock read at each element is its own work, so `clocked` is taken (ASSUMPTIONS A178).
-if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: taken$" st.txt && grep -q "^grow_all twice: taken$" st.txt && [ "$(grep -vc "^copies made: " st.txt)" -eq 3 ]; then ok "steps has one line for each step, with its name as written: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(head -c 300 st.txt)"; fi
+if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: taken$" st.txt && grep -q "^grow_all twice: taken$" st.txt && [ "$(grep -vc "^copies made: " st.txt)" -eq 3 ]; then ok "steps has one line for each step, with its name as written: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(cat st.txt)"; fi
 
 # result: the version names the processor ridgunc runs on (it said x86_64 on every machine)
 case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac
 timeout 120 "$ridgunc" version > out.txt 2>&1
-if grep -q ", $cpu-" out.txt; then ok "the version names the processor of this machine ($cpu)"; else bad "the version does not name $cpu: $(head -c 200 out.txt)"; fi
+if grep -q ", $cpu-" out.txt; then ok "the version names the processor of this machine ($cpu)"; else bad "the version does not name $cpu: $(cat out.txt)"; fi
 # result, neighbours: the version ridgunc says is the version of the project (build.ridgun); up to
 # 1.1.32 three steps were committed without raising it, and nothing said so.
 want=$(sed -n 's/^ *project version = *"\(.*\)"$/\1/p' "$OLDPWD/build.ridgun" 2>/dev/null | head -1)
-if [ -n "$want" ] && grep -q "^ridgunc $want " out.txt; then ok "the version is the one of build.ridgun ($want)"; else bad "the version is not the one of build.ridgun ('$want'): $(head -c 200 out.txt)"; fi
+if [ -n "$want" ] && grep -q "^ridgunc $want " out.txt; then ok "the version is the one of build.ridgun ($want)"; else bad "the version is not the one of build.ridgun ('$want'): $(cat out.txt)"; fi
 
 # result: the flags anywhere
 for form in "build --timings main.ridgun -o t1" "build main.ridgun --timings -o t1" "build main.ridgun -o t1 --timings"; do
   rm -f t1
   timeout 300 "$ridgunc" $form > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 0 ] && [ -x t1 ] && grep -q "ridgunc timings" out.txt && [ "$(./t1)" = built ]; then ok "'$form' builds and prints the times"; else bad "'$form': status $rc, $(head -c 200 out.txt)"; fi
+  if [ "$rc" -eq 0 ] && [ -x t1 ] && grep -q "ridgunc timings" out.txt && [ "$(./t1)" = built ]; then ok "'$form' builds and prints the times"; else bad "'$form': status $rc, $(cat out.txt)"; fi
 done
 
 # result, context: the peak of the compiler alone. The kernel's peak of a run (`busybox time -v`,
@@ -236,17 +236,17 @@ if [ -z "$(peak_line out.txt)" ]; then ok "without --timings no peak is printed"
 # neighbours: the three flags together
 rm -f t2
 timeout 300 "$ridgunc" --strict build --quiet --timings main.ridgun -o t2 > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ -x t2 ] && grep -q "ridgunc timings" out.txt && ! grep -q "Native executable created" out.txt; then ok "--strict, --quiet and --timings together"; else bad "three flags: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 0 ] && [ -x t2 ] && grep -q "ridgunc timings" out.txt && ! grep -q "Native executable created" out.txt; then ok "--strict, --quiet and --timings together"; else bad "three flags: status $rc, $(cat out.txt)"; fi
 
 # targets
 for t in x86_64-linux x86_64-elf; do
   rm -f t3
   timeout 300 "$ridgunc" build main.ridgun -o t3 --target "$t" --quiet > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 0 ] && [ "$(./t3 2>&1)" = built ]; then ok "target $t builds and runs"; else bad "target $t: status $rc, $(head -c 200 out.txt)"; fi
+  if [ "$rc" -eq 0 ] && [ "$(./t3 2>&1)" = built ]; then ok "target $t builds and runs"; else bad "target $t: status $rc, $(cat out.txt)"; fi
 done
 rm -f t4.wasm
 timeout 300 "$ridgunc" build main.ridgun -o t4.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(head -c 4 t4.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "target wasm32 gives a WebAssembly module"; else bad "target wasm32: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 0 ] && [ "$(head -c 4 t4.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "target wasm32 gives a WebAssembly module"; else bad "target wasm32: status $rc, $(cat out.txt)"; fi
 
 # errors, targets, context: a call the target lacks is said at its place (ADR-0035 rule 3,
 # ASSUMPTIONS A148): a call of `net` in a lambda on wasm32 is held by the function the lambda is
@@ -263,7 +263,7 @@ fn :: main => ()
 EOF
 rm -f netl.wasm
 timeout 300 "$ridgunc" build netl.ridgun -o netl.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
-if [ "$rc" -ne 0 ] && [ ! -e netl.wasm ] && grep -q "type error at netl.ridgun:3:[0-9]* in function 'dial all': 'net connect' is not available for the target wasm32: WASI preview 1 has no sockets" out.txt; then ok "net in a lambda on wasm32 is said at the call, held by the function the lambda is written in"; else bad "net in a lambda on wasm32: status $rc, $(head -c 300 out.txt)"; fi
+if [ "$rc" -ne 0 ] && [ ! -e netl.wasm ] && grep -q "type error at netl.ridgun:3:[0-9]* in function 'dial all': 'net connect' is not available for the target wasm32: WASI preview 1 has no sockets" out.txt; then ok "net in a lambda on wasm32 is said at the call, held by the function the lambda is written in"; else bad "net in a lambda on wasm32: status $rc, $(cat out.txt)"; fi
 cat > by8.ridgun <<'EOF'
 arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
         twice a             =  a_i + a_i
@@ -273,10 +273,10 @@ fn :: main => ()
       main =  echo (twice (Tensor[U32 * 4] with 21))
 EOF
 timeout 300 "$ridgunc" check by8.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -ne 0 ] && grep -q "type error at by8.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes 1, 2 or 4 groups at once, not 8" out.txt; then ok "check says the check of a variant at its clause"; else bad "check of a variant: status $rc, $(head -c 300 out.txt)"; fi
+if [ "$rc" -ne 0 ] && grep -q "type error at by8.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes 1, 2 or 4 groups at once, not 8" out.txt; then ok "check says the check of a variant at its clause"; else bad "check of a variant: status $rc, $(cat out.txt)"; fi
 rm -f by8.so
 timeout 300 "$ridgunc" build by8.ridgun --so -o by8.so > out.txt 2>&1; rc=$?
-if [ "$rc" -ne 0 ] && [ ! -e by8.so ] && grep -q "type error at by8.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes 1, 2 or 4" out.txt; then ok "build --so says the check of a variant at its clause"; else bad "build --so of a variant: status $rc, $(head -c 300 out.txt)"; fi
+if [ "$rc" -ne 0 ] && [ ! -e by8.so ] && grep -q "type error at by8.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes 1, 2 or 4" out.txt; then ok "build --so says the check of a variant at its clause"; else bad "build --so of a variant: status $rc, $(cat out.txt)"; fi
 
 # ── A program that did not change is not built again (Vonkeep, item 5) ──
 # speed, result, context, errors. The cache of this test is a folder of its own.
@@ -294,10 +294,10 @@ if [ -x p2 ] && cmp -s p1 p2 && [ "$(./p2)" = "401" ] && [ "$t2" -lt 400 ] && [ 
 # context: a change in a module the program imports is a new build with the new answer
 sed -i 's/n + 1/n + 2/' lib.ridgun
 timeout 300 "$ridgunc" build prog.ridgun -o p3 --quiet > out.txt 2>&1
-if [ "$(./p3)" = "402" ]; then ok "a change in an imported module builds the program again"; else bad "after the change of the module the program printed '$(./p3 2>&1 | head -c 80)'"; fi
+if [ "$(./p3)" = "402" ]; then ok "a change in an imported module builds the program again"; else bad "after the change of the module the program printed '$(./p3 2>&1)'"; fi
 # context: --timings and RIDGUN_NO_CACHE are real builds
 timeout 300 "$ridgunc" build prog.ridgun -o p4 --quiet --timings > out.txt 2>&1
-if grep -q "timings\] stages 1 to 5:" out.txt; then ok "--timings is a real build"; else bad "--timings printed no phase: $(head -c 200 out.txt)"; fi
+if grep -q "timings\] stages 1 to 5:" out.txt; then ok "--timings is a real build"; else bad "--timings printed no phase: $(cat out.txt)"; fi
 t5=$(RIDGUN_NO_CACHE=1 ms timeout 300 "$ridgunc" build prog.ridgun -o p5 --quiet)
 if [ -x p5 ] && [ "$t5" -gt "$t2" ]; then ok "RIDGUN_NO_CACHE is a real build ($t5 ms)"; else bad "RIDGUN_NO_CACHE: $t5 ms"; fi
 # errors: a build that fails leaves nothing in the cache; the corrected program builds
@@ -323,10 +323,10 @@ wide() { { echo "fn :: wide Int => Int"; echo "      wide x ="; i=1; while [ $i 
 unbuilt() { grep -q "the target '$1' is not supported yet" "$2"; }
 wide 600
 timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dll --target arm64-windows > arm.txt 2>&1; rc=$?
-if unbuilt arm64-windows arm.txt; then echo "not run: ARM64 slots (arm64-windows is not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 back end reaches 512" arm.txt && [ ! -e wide.dll ]; then ok "a function of too many values for ARM64 stops the build"; else bad "ARM64 slots: status $rc, $(head -c 200 arm.txt)"; fi
+if unbuilt arm64-windows arm.txt; then echo "not run: ARM64 slots (arm64-windows is not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 back end reaches 512" arm.txt && [ ! -e wide.dll ]; then ok "a function of too many values for ARM64 stops the build"; else bad "ARM64 slots: status $rc, $(cat arm.txt)"; fi
 wide 300
 timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dll --target arm64-windows > arm.txt 2>&1; rc=$?
-if unbuilt arm64-windows arm.txt; then echo "not run: ARM64 300 values (arm64-windows is not built yet)"; elif [ "$rc" -eq 0 ] && [ -s wide.dll ]; then ok "a function of 300 values builds for ARM64"; else bad "ARM64 300 values: status $rc, $(head -c 200 arm.txt)"; fi
+if unbuilt arm64-windows arm.txt; then echo "not run: ARM64 300 values (arm64-windows is not built yet)"; elif [ "$rc" -eq 0 ] && [ -s wide.dll ]; then ok "a function of 300 values builds for ARM64"; else bad "ARM64 300 values: status $rc, $(cat arm.txt)"; fi
 # targets, result: `sys os` and `sys arch` say the target the program was built for, read from the
 # one description of the targets (ADR-0032 rule 4; FINDINGS A77: up to 1.1.30 wasm32 answered
 # Linux and X86_64); a constructor written in the program keeps its own value. The PE builds of
@@ -347,26 +347,26 @@ fn :: main => ()
 OS
 for t in x86_64-linux x86_64-elf; do
   rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t --quiet > out.txt 2>&1
-  if [ "$(timeout 20 ./os.bin | tr '\n' ' ')" = "linux X86_64 Linux X86_64 " ]; then ok "sys os and sys arch on $t"; else bad "sys os on $t: $(head -c 200 out.txt)"; fi
+  if [ "$(timeout 20 ./os.bin | tr '\n' ' ')" = "linux X86_64 Linux X86_64 " ]; then ok "sys os and sys arch on $t"; else bad "sys os on $t: $(cat out.txt)"; fi
 done
 if command -v wasm2c > /dev/null; then
   rm -f os.bin; timeout 600 sh "$repo/tests/wasm/build-case.sh" "$ridgunc" os.bin os.ridgun --quiet > out.txt 2>&1
   if [ "$(timeout 20 ./os.bin | tr '\n' ' ')" = "wasi Wasm32 Linux X86_64 " ]; then ok "sys os and sys arch on wasm32"; else bad "sys os on wasm32: $(tail -c 200 out.txt)"; fi
 else echo "not run: sys os on wasm32 (no wasm2c)"; fi
 rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target x86_64-windows --quiet > out.txt 2>&1
-if unbuilt x86_64-windows out.txt; then echo "not run: x86_64-windows (not built yet)"; elif [ -s os.bin ]; then ok "the x86_64-windows build gives a file"; else bad "x86_64-windows: $(head -c 200 out.txt)"; fi
+if unbuilt x86_64-windows out.txt; then echo "not run: x86_64-windows (not built yet)"; elif [ -s os.bin ]; then ok "the x86_64-windows build gives a file"; else bad "x86_64-windows: $(cat out.txt)"; fi
 # errors, targets: the ARM64 runtime has no `echo` and no texts yet (TASK-0096): a program that
 # uses them stops the build, which names them (FINDINGS A98: up to 1.1.33 the build gave a file
 # that ran and printed nothing); the library of integer functions above builds.
 for t in arm64-windows arm64-linux; do
   rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t > out.txt 2>&1; rc=$?
-  if unbuilt $t out.txt; then echo "not run: $t (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "the ARM64 runtime does not have .*echo" out.txt && [ ! -e os.bin ]; then ok "a $t build of a program that prints stops and names echo"; else bad "$t: status $rc, $(head -c 200 out.txt)"; fi
+  if unbuilt $t out.txt; then echo "not run: $t (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "the ARM64 runtime does not have .*echo" out.txt && [ ! -e os.bin ]; then ok "a $t build of a program that prints stops and names echo"; else bad "$t: status $rc, $(cat out.txt)"; fi
 done
 for t in x86_64-macos arm64-macos; do
   rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t > out.txt 2>&1; rc=$?
-  if unbuilt $t out.txt; then echo "not run: $t (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.bin ]; then ok "a $t build stops and names the page hashes"; else bad "$t: status $rc, $(head -c 200 out.txt)"; fi
+  if unbuilt $t out.txt; then echo "not run: $t (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.bin ]; then ok "a $t build stops and names the page hashes"; else bad "$t: status $rc, $(cat out.txt)"; fi
   rm -f os.dylib; timeout 300 "$ridgunc" build --so os.ridgun -o os.dylib --target $t > out.txt 2>&1; rc=$?
-  if unbuilt $t out.txt; then echo "not run: $t library (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.dylib ]; then ok "a $t library stops and names the page hashes"; else bad "$t library: status $rc, $(head -c 200 out.txt)"; fi
+  if unbuilt $t out.txt; then echo "not run: $t library (not built yet)"; elif [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.dylib ]; then ok "a $t library stops and names the page hashes"; else bad "$t library: status $rc, $(cat out.txt)"; fi
 done
 # context: every row of the registry run by an entry of the runtime (`ByEntry`, builtins.ridgun)
 # has its symbol defined by the runtime, and not only by a weak stand-in (ASSUMPTIONS A150): the
@@ -391,7 +391,7 @@ if [ -s said.txt ] && [ -z "$other" ]; then ok "the $(wc -l < said.txt) entries 
 # (` takes J`, ` number J`), read from the bodies of the runtime (takes.py). The code of a program gives or keeps the
 # holder by the row, so an entry that differs leaves a value nobody lets go, or lets go of one still read.
 "$ridgunc" dump --stage entries keeps.ridgun > table.txt 2> /dev/null
-if python3 -I "$repo/tests/runtime/takes.py" table.txt "$repo/src/main/runtime" > takes.txt 2>&1; then ok "the holders the runtime takes are those the table says: $(tail -n 1 takes.txt)"; else bad "the table and the runtime do not agree on who holds an operand: $(head -n 5 takes.txt | tr '\n' ';')"; fi
+if python3 -I "$repo/tests/runtime/takes.py" table.txt "$repo/src/main/runtime" > takes.txt 2>&1; then ok "the holders the runtime takes are those the table says: $(tail -n 1 takes.txt)"; else bad "the table and the runtime do not agree on who holds an operand: $(cat takes.txt | tr '\n' ';')"; fi
 # result, neighbours: `ridgunc modules` gives the sources of a folder at any depth, in the order of their paths; a
 # folder whose name starts with a point holds none; a link to a file or to a folder is followed, and one to a folder
 # the walk is inside of is not, or it would not end (FR-TOOL-008 AC-1)
@@ -401,16 +401,16 @@ echo text > proj/a/notes.txt; echo no > proj/a/ridgun
 ln -s ../../../away proj/a/b/far; ln -s ../.. proj/a/b/up; ln -s z.ridgun proj/linked.ridgun; ln -s nowhere proj/a/gone.ridgun
 timeout 60 "$ridgunc" modules proj > got.txt 2>&1; rc=$?
 printf 'a/b/c/deep.ridgun\na/b/far/far.ridgun\na/m.rg\nlinked.ridgun\nz.ridgun\n' > want.txt
-if [ "$rc" -eq 0 ] && cmp -s got.txt want.txt; then ok "modules gives the sources of a folder at any depth, each once"; else bad "modules: status $rc, $(diff want.txt got.txt | head -c 400)"; fi
+if [ "$rc" -eq 0 ] && cmp -s got.txt want.txt; then ok "modules gives the sources of a folder at any depth, each once"; else bad "modules: status $rc, $(diff want.txt got.txt)"; fi
 (cd proj/a && timeout 60 "$ridgunc" modules .. ) > got2.txt 2>&1
-if cmp -s got2.txt want.txt; then ok "modules of a folder asked from inside it are the same"; else bad "modules from inside: $(diff want.txt got2.txt | head -c 400)"; fi
+if cmp -s got2.txt want.txt; then ok "modules of a folder asked from inside it are the same"; else bad "modules from inside: $(diff want.txt got2.txt)"; fi
 timeout 60 "$ridgunc" modules -o list.txt proj > out.txt 2>&1; rc=$?
 timeout 60 "$ridgunc" modules proj -o list2.txt >> out.txt 2>&1; rc2=$?
-if [ "$rc$rc2" = 00 ] && cmp -s list.txt want.txt && cmp -s list2.txt want.txt && [ ! -s out.txt ]; then ok "modules writes its lines to the file after -o only, wherever it stands"; else bad "modules -o: status $rc and $rc2, $(head -c 200 out.txt)"; fi
+if [ "$rc$rc2" = 00 ] && cmp -s list.txt want.txt && cmp -s list2.txt want.txt && [ ! -s out.txt ]; then ok "modules writes its lines to the file after -o only, wherever it stands"; else bad "modules -o: status $rc and $rc2, $(cat out.txt)"; fi
 # errors: a folder that is not there, a file in its place, and none given
 for w in nofolder main.ridgun ""; do
   timeout 60 "$ridgunc" modules $w > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 1 ] && grep -q '^\[ridgunc modules\] Error: no folder' out.txt; then ok "modules '$w' is refused"; else bad "modules '$w': status $rc, $(head -c 200 out.txt)"; fi
+  if [ "$rc" -eq 1 ] && grep -q '^\[ridgunc modules\] Error: no folder' out.txt; then ok "modules '$w' is refused"; else bad "modules '$w': status $rc, $(cat out.txt)"; fi
 done
 
 # result: `ridgunc format` writes a file in the layout of the printer and says what it did to each, in the order they
@@ -419,12 +419,12 @@ printf 'fn :: one => Int\n      one   =   1\n' > f1.ridgun
 printf 'fn :: one Int\n  | (\n' > f2.ridgun; cp f2.ridgun f2.want
 timeout 60 "$ridgunc" format f1.ridgun > out.txt 2>&1; rc=$?
 timeout 60 "$ridgunc" format f1.ridgun >> out.txt 2>&1; rc2=$?
-if [ "$rc$rc2" = 00 ] && [ "$(cat out.txt)" = "$(printf 'formatted f1.ridgun\nunchanged f1.ridgun')" ] && grep -q '^      one =  1$' f1.ridgun; then ok "format writes a file once, and says so"; else bad "format: status $rc and $rc2, $(head -c 300 out.txt)"; fi
+if [ "$rc$rc2" = 00 ] && [ "$(cat out.txt)" = "$(printf 'formatted f1.ridgun\nunchanged f1.ridgun')" ] && grep -q '^      one =  1$' f1.ridgun; then ok "format writes a file once, and says so"; else bad "format: status $rc and $rc2, $(cat out.txt)"; fi
 printf 'fn :: one => Int\n      one   =   1\n' > f1.ridgun
 timeout 60 "$ridgunc" format f2.ridgun f1.ridgun nofile.ridgun -o done.txt > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && cmp -s f2.ridgun f2.want && [ "$(cat done.txt)" = "$(printf 'unread f2.ridgun\nformatted f1.ridgun\nunread nofile.ridgun')" ] && grep -q 'f2.ridgun:' out.txt && grep -q "no file 'nofile.ridgun'" out.txt; then ok "format leaves a file that does not read, writes the others and ends with status 1"; else bad "format of a file that does not read: status $rc, $(head -c 300 out.txt), $(cat done.txt)"; fi
+if [ "$rc" -eq 1 ] && cmp -s f2.ridgun f2.want && [ "$(cat done.txt)" = "$(printf 'unread f2.ridgun\nformatted f1.ridgun\nunread nofile.ridgun')" ] && grep -q 'f2.ridgun:' out.txt && grep -q "no file 'nofile.ridgun'" out.txt; then ok "format leaves a file that does not read, writes the others and ends with status 1"; else bad "format of a file that does not read: status $rc, $(cat out.txt), $(cat done.txt)"; fi
 timeout 60 "$ridgunc" format > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q '^\[ridgunc format\] Error: no file given' out.txt; then ok "format of nothing is refused"; else bad "format of nothing: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q '^\[ridgunc format\] Error: no file given' out.txt; then ok "format of nothing is refused"; else bad "format of nothing: status $rc, $(cat out.txt)"; fi
 
 # result: `ridgunc operations` names an operation whose signature is on two lines, none that only a comment writes, and one called by the
 # word of its module,
@@ -444,11 +444,11 @@ printf 'import ops\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4
 timeout 60 "$ridgunc" operations ops.ridgun uses.ridgun > both.txt 2>&1; rc=$?
 timeout 60 "$ridgunc" operations --declared ops.ridgun uses.ridgun > decl.txt 2>&1
 timeout 60 "$ridgunc" operations --called ops.ridgun uses.ridgun > call.txt 2>&1
-if [ "$rc" -eq 0 ] && [ "$(cut -f1,2 both.txt)" = "$(printf 'declared\tlaid twice\ncalled\tlaid twice')" ] && cut -f3 both.txt | grep -q 'ops.ridgun:3:'; then ok "operations gives those the files declare and those they call, with their places"; else bad "operations: status $rc, $(head -c 400 both.txt)"; fi
-if [ "$(cat decl.txt call.txt)" = "$(cat both.txt)" ] && [ "$(wc -l < decl.txt)" -eq 1 ]; then ok "each half of operations is the lines of the whole"; else bad "the halves of operations: $(head -c 200 decl.txt) and $(head -c 200 call.txt)"; fi
+if [ "$rc" -eq 0 ] && [ "$(cut -f1,2 both.txt)" = "$(printf 'declared\tlaid twice\ncalled\tlaid twice')" ] && cut -f3 both.txt | grep -q 'ops.ridgun:3:'; then ok "operations gives those the files declare and those they call, with their places"; else bad "operations: status $rc, $(cat both.txt)"; fi
+if [ "$(cat decl.txt call.txt)" = "$(cat both.txt)" ] && [ "$(wc -l < decl.txt)" -eq 1 ]; then ok "each half of operations is the lines of the whole"; else bad "the halves of operations: $(cat decl.txt) and $(cat call.txt)"; fi
 for w in --declared --called ""; do
   timeout 60 "$ridgunc" operations $w f2.ridgun -o ops.txt > out.txt 2>&1; rc=$?
-  if [ "$rc" -eq 1 ] && [ ! -e ops.txt ] && grep -q 'f2.ridgun:' out.txt; then ok "operations $w of a file that does not read says its errors and writes no file"; else bad "operations $w of a file that does not read: status $rc, $(head -c 200 out.txt)"; fi
+  if [ "$rc" -eq 1 ] && [ ! -e ops.txt ] && grep -q 'f2.ridgun:' out.txt; then ok "operations $w of a file that does not read says its errors and writes no file"; else bad "operations $w of a file that does not read: status $rc, $(cat out.txt)"; fi
 done
 cd ..
 

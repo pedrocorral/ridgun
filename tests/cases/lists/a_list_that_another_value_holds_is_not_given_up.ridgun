@@ -16,14 +16,14 @@
 
 type Two = tw_a: [Int], tw_b: [Int]
 
-fn :: both Int => ([Int], Two)
+fn :: both Int => [Int] Two
       both n =
         xs = [n, n + 1, n + 2]
         t = Two xs [n]
         ys = xs map (x => x + 1)
         (ys, t)
 
-fn :: apart [Int] Int => ([Int], [[Int]])
+fn :: apart [Int] Int => [Int] [[Int]]
       apart xs n =
         zs = xs filter (x => x > n)
         kept = [zs, xs]
@@ -38,7 +38,7 @@ fn :: on one way [Int] Int => [Int]
         | otherwise => ys
 
 -- A part of a list, which shares the memory of the whole.
-fn :: of a part [Int] => ([Int], [Int])
+fn :: of a part [Int] => [Int] [Int]
       of a part xs =
         rest = list drop xs 2
         ys = rest map (x => 0 - x)

@@ -153,6 +153,7 @@ fn :: known let MProgram InView MPlace MType MRhs MBody => MBody
         | Prim (RealRead _) (x:[]) => real let p iv q t (real of block iv x) r rest
         | Prim (RealRead _) _ => Let q t r (known values p iv rest)
         | Prim (FeaturesHeld _) _ => Let q t r (known values p iv rest)
+        | Prim (RowCompared _ _) _ => Let q t r (known values p iv rest)
         | Prim Apart (a:b:[]) and (a == b) => atom placed p iv q t (Truth False) rest
         | Prim Apart ((Var a):(Var b):[]) and known apart (iv_origins iv) a b => atom placed p iv q t (Truth True) rest
         | Prim Apart _ => Let q t r (known values p iv rest)
@@ -211,9 +212,11 @@ fn :: block of real InView MAtom => Maybe MAtom
 -- all to be whole numbers, or all truth values, or all characters (or words of a type not known, which compare as the words they are), or all blocks of reals in view: the row of that
 -- operation for them (03, M), a comparison of reals on their bits. A function written for any type
 -- leaves such a row where it is opened, or copied, for a type.
+-- Never a row whose answer differs from that of the row it was given: whether two values are the same is another question than `==`
+-- where they are reals (`row told`), so that row stays.
 fn :: row over words InView MRhs => MRhs
       row over words iv r =  r ->
-        | Prim (RowOp k _) (x:xs) => (row told k (words held iv ([x] :: xs)), all given (([x] :: xs) map (a => real of block iv a))) ->
+        | Prim (RowOp k _) (x:xs) => (row by words iv k ([x] :: xs), all given (([x] :: xs) map (a => real of block iv a))) ->
           | (Some j, _) => row called j ([x] :: xs)
           | (Nothing, Some ys) => (row told k OverReals) ->
             | Some j => row called j ys
@@ -221,12 +224,19 @@ fn :: row over words InView MRhs => MRhs
           | (Nothing, Nothing) => r
         | otherwise => r
 
-fn :: words held InView [MAtom] => RowOver
+-- The row of the operation of row k over words, when the build knows all its operands to be words of one kind.
+fn :: row by words InView Int [MAtom] => Maybe Int
+      row by words iv k xs =  (words held iv xs) ->
+        | Some over => row told k over
+        | Nothing => Nothing
+
+-- The one kind of word all the operands are held in; none when they are of several, or one is no word the build knows.
+fn :: words held InView [MAtom] => Maybe RowOver
       words held iv xs =
-        | list every xs (x => (atom held (iv_held iv) x) == Some WordInt) => OverInts
-        | list every xs (x => (atom held (iv_held iv) x) == Some WordBool) => OverTruths
-        | list every xs (x => list contains [Some WordChar, Some PlainWord] (atom held (iv_held iv) x)) => OverChars
-        | otherwise => OverAny
+        | list every xs (x => (atom held (iv_held iv) x) == Some WordInt) => Some OverInts
+        | list every xs (x => (atom held (iv_held iv) x) == Some WordBool) => Some OverTruths
+        | list every xs (x => list contains [Some WordChar, Some PlainWord] (atom held (iv_held iv) x)) => Some OverChars
+        | otherwise => Nothing
 
 -- The truth value of row k on xs when the build knows it: a comparison of two whole numbers or two
 -- characters, or of one held in a word with itself (a Real is never compared with itself here: a Real
@@ -870,6 +880,7 @@ fn :: cannot act MRhs => Bool
         | Closure _ _ => True
         | Call _ _ => False
         | Prim (RowOp k _) xs => row cannot act k or numbers scalar k xs
+        | Prim (RowCompared _ _) _ => True
         | Prim (FeaturesHeld _) _ => True
         | Prim Apart _ => True
         | Prim (ListAsked _) _ => True

@@ -304,11 +304,12 @@ fn :: names of every kind => [MName]
         formed :: fixed :: [f, LambdaIn (Sym 12) 3, PackedIn (Sym 12) 3, IdemCode (Sym 12), VariantOf (Sym 12) 3 OnX64 0, ForFunction f 1 2 3, RoundOf f, ValueOf f, VersionOf f [set, set], RowOf f, RowsOf f [set] 4, BoundedOf f, CheckedOf f, ApartOf f, UnmetOf f, LentOf f [0, 2] 1, RoundOf (ApartOf f), TakenOf f 0, TakenOf f 1, OpenOf f 0, OpenOf f 1, FilledOf f 0 1, FilledOf f 1 0, TakenOf (OpenOf f 0) 1, OpenOf (TakenOf f 1) 0]
 
 -- Every kind a copy is made for, the holder left out and the holders by variable too, one for a variable and two for two.
-fn :: kinds of every copy => [[(Int, MKind)]]
+fn :: kinds of every copy => [[(Int, SaidOf)]]
       kinds of every copy =
         words = flat ([1, 2, 4, 8] map (n => [KindIs (ElemWord n False), KindIs (ElemWord n True)]))
         held = (int range 0 12 []) map (v => KindIs (ElemCounted (Some v)))
-        kinds = words :: held :: [KindIs ElemReal, KindLies BlockWay, KindLies WordWay, KindLies TaggedWay, KindLies UnsaidWay]
+        lies = words :: held :: [KindIs ElemReal, KindLies BlockWay, KindLies WordWay, KindLies TaggedWay, KindLies UnsaidWay]
+        kinds = (lies map (k => LiesAs k)) :: [RealFree [], RealFree [1], RealFree [1, 2]]
         alone = flat ([1, 2, 11, 12] map (v => kinds map (k => [(v, k)])))
         paired = flat (kinds map (k => kinds map (j => [(1, k), (2, j)])))
         alone :: paired

@@ -125,6 +125,13 @@ fn :: part at (KeyMap Int Part) Int Span => Out Saying Part
         | Some q => plain q
         | Nothing => says [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
 
+-- Whether the part at a place and the one after it touch, as `Tensor(Int)` and never `Tensor (Int)`. It is asked of the parts and not of
+-- what they are read as: the value of a group in parentheses stands where what it holds does.
+fn :: touching (KeyMap Int Part) Int => Bool
+      touching ps i =  (key map find ps i, key map find ps (i + 1)) ->
+        | (Some p, Some q) => (span_to (part span p)) == (span_from (part span q))
+        | (_, _) => False
+
 -- The place of the first n parts: from the start of the first to the end of the last.
 fn :: parts span Part [Part] Int => Span
       parts span p ps n =  place from (part span p) to (part span (nth part p ps (n - 1)))

@@ -31,7 +31,7 @@ bad() { echo "FAIL  declare: $1"; failed=1; }
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test declare.ridgun" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
   out=$(timeout 60 "$tmp/t-$target" 2>&1)
-  if [ "$out" = "[PASS] test declare" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(head -c 300 "$tmp/$target.log") $out"; fi
+  if [ "$out" = "[PASS] test declare" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(cat "$tmp/$target.log") $out"; fi
 done
 
 RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test declare sources.ridgun" -o "$tmp/sources" --quiet > "$tmp/sources.log" 2>&1
@@ -45,9 +45,9 @@ if [ -x "$tmp/sources" ]; then
     why=$(awk -F'\t' -v p="$p" '$1 == p { print $2 }' tests/runtime/declare-decided.txt)
     if [ -n "$why" ]; then ok "$p: $(grep -c "^said $p " "$tmp/sources.txt") diagnostic(s), decided: $why"; else echo "$p" >> "$tmp/faults.txt"; fi
   done < "$tmp/said.txt"
-  if [ "$n" -gt 900 ] && [ ! -s "$tmp/faults.txt" ] && [ "$(grep -vc '^rows \|^said ' "$tmp/sources.txt")" -eq 0 ]; then ok "the rows of the $n sources, with no diagnostic but in the cases that must not build and the decided ones"; else bad "the rows of the sources ($n): $(head -3 "$tmp/faults.txt" | tr '\n' ' ') $(grep -v '^rows \|^said ' "$tmp/sources.txt" | head -3)"; fi
+  if [ "$n" -gt 900 ] && [ ! -s "$tmp/faults.txt" ] && [ "$(grep -vc '^rows \|^said ' "$tmp/sources.txt")" -eq 0 ]; then ok "the rows of the $n sources, with no diagnostic but in the cases that must not build and the decided ones"; else bad "the rows of the sources ($n): $(cat "$tmp/faults.txt" | tr '\n' ' ') $(grep -v '^rows \|^said ' "$tmp/sources.txt")"; fi
 else
-  bad "the run over the sources does not build: $(head -c 300 "$tmp/sources.log")"
+  bad "the run over the sources does not build: $(cat "$tmp/sources.log")"
 fi
 
 t=$tmp/t-x86_64-linux

@@ -27,9 +27,9 @@ if [ "$kind" = refused ]; then
   want=$(grep -m1 'expect-build-error:' "$f" | sed 's/.*expect-build-error: //')
   got=$(printf '%s\n' "$out" | grep -v "$hidden" | sed 's#tests/cases/[a-z0-9_-]*/[a-z0-9_]*\.ridgun#main.ridgun#')
   if printf '%s\n' "$got" | grep -qF -- "$want"; then echo "held $f"
-  else echo "fault $f: wants '$want'; got $(printf '%s\n' "$got" | grep 'error' | head -1 | cut -c1-300)"; fi
+  else echo "fault $f: wants '$want'; got $(printf '%s\n' "$got" | grep 'error' | tr '\n' ' ')"; fi
 elif printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then echo "held $f"
-else echo "fault $f: $(printf '%s\n' "$out" | tail -1), $(printf '%s\n' "$out" | grep -aE 'internal error|error at' | head -2 | tr '\n' ' ' | cut -c1-600)"
+else echo "fault $f: $(printf '%s\n' "$out" | tail -1), $(printf '%s\n' "$out" | grep -aE 'internal error|error at' | tr '\n' ' ')"
 fi
 ONE
   xargs -P "${RIDGUN_JOBS:-4}" -I{} sh "$tmp/every.one" {} "$ridgunc" "$1" "$2" "$3" "$4" < "$tmp/every.list" > "$tmp/every.answers"

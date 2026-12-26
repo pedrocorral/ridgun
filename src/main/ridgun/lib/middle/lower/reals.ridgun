@@ -99,12 +99,12 @@ fn :: declared sig MProgram Sym MName Int => MSig
 fn :: sig held MFn => MSig
       sig held f =  MSig ((mfn_params f) map (pt => place kind (second of pair pt))) (place kind (mfn_result f))
 
-fn :: kinds in sig [(Int, MKind)] MSig => MSig
+fn :: kinds in sig [(Int, SaidOf)] MSig => MSig
       kinds in sig ks sig =  MSig ((msig_takes sig) map (k => kind given ks k)) (kind given ks (msig_gives sig))
 
 -- How a place of the callee's variable v holds a real, for the kinds a call names: as the variable of
 -- the caller that stands for it, a real when the type is, else a value.
-fn :: kind given [(Int, MKind)] PlaceKind => PlaceKind
+fn :: kind given [(Int, SaidOf)] PlaceKind => PlaceKind
       kind given ks k =  k ->
         | IsKindOf v => (kind said ks v) ->
           | KindIs el => element place el
@@ -156,6 +156,7 @@ fn :: rhs wants MProgram CrossView MRhs => [PlaceKind]
       rhs wants p v r =  r ->
         | Call c xs => ((callee atoms c) map (_ => IsValue)) :: (msig_takes (call sig p (cr_symbol v) c (list len xs)))
         | Prim (RowOp k _) xs => msig_takes (row ways v k xs)
+        | Prim (RowCompared k _) xs => msig_takes (row ways v k xs)
         | AtWidth el a => [width taken v el a]
         | Prim (RealHeld k) _ => [k]
         | Make s xs => part kinds p s (list len xs)
@@ -216,6 +217,7 @@ fn :: rhs gives MProgram CrossView MRhs => PlaceKind
       rhs gives p v r =  r ->
         | Call c xs => msig_gives (call sig p (cr_symbol v) c (list len xs))
         | Prim (RowOp k _) xs => msig_gives (row ways v k xs)
+        | Prim (RowCompared k _) xs => msig_gives (row ways v k xs)
         | AtWidth el _ => element place el
         | Prim (RealRead k) _ => k
         | PartOf (InCtor s _ _) k _ _ => part kind (mp_parts p) s k

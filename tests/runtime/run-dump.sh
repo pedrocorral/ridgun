@@ -135,7 +135,7 @@ printf 'fn :: lost Int => Int\n      lost n =  nothere n\n' > "$tmp/e4.ridgun"
 got=$(cd "$tmp" && timeout 60 "$ridgunc" dump --stage 4 e4.ridgun 2>&1); rc=$?
 mine=$(printf '%s\n' "$got" | grep '^fn lost' | sed 's/[#@][0-9-]*//g')
 case $got in *"visibility error at e4.ridgun:2:17: no name of the scope reads from 'nothere' here"*) said=1 ;; *) said=0 ;; esac
-if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ] && [ "$mine" = 'fn lost _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (error)^2))^0' ]; then ok "stage 4 says a name no scope reads at its place and prints the function with an error node there, status 1"; else bad "a name no scope reads at stage 4: status $rc, got '$mine' $(printf '%s\n' "$got" | grep -v '^fn ' | grep -v 'builders of 04' | head -c 300)"; fi
+if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ] && [ "$mine" = 'fn lost _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (error)^2))^0' ]; then ok "stage 4 says a name no scope reads at its place and prints the function with an error node there, status 1"; else bad "a name no scope reads at stage 4: status $rc, got '$mine' $(printf '%s\n' "$got" | grep -v '^fn ' | grep -v 'builders of 04')"; fi
 # Stage 3 has no dump of its own (its parts 3b, 3c and 3d have); every stage from 4 to 10 has one
 # (FINDINGS E488: the check asked for stage 9 after stage 9 had its dump).
 got=$(cd "$tmp" && timeout 20 "$ridgunc" dump --stage 3 a.ridgun 2>&1); rc=$?
@@ -148,7 +148,7 @@ if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a line without its stage is re
 # neighbours: the table the runtime is built with
 printf 'fn :: main => ()\n      main =  echo 1\n' > "$tmp/one.ridgun"
 (cd "$tmp" && timeout 60 "$ridgunc" dump --stage repr one.ridgun) > "$tmp/repr.ll" 2> "$tmp/repr.err"; rc=$?
-if [ "$rc" -eq 0 ] && first=$(diff src/main/runtime/core/repr.ll "$tmp/repr.ll" 2>&1); then ok "core/repr.ll of the runtime is the table this compiler writes"; else bad "core/repr.ll is not what 'dump --stage repr' writes (status $rc): $(printf '%s' "$first" | head -3 | cut -c1-200) $(head -c 200 "$tmp/repr.err")"; fi
+if [ "$rc" -eq 0 ] && first=$(diff src/main/runtime/core/repr.ll "$tmp/repr.ll" 2>&1); then ok "core/repr.ll of the runtime is the table this compiler writes"; else bad "core/repr.ll is not what 'dump --stage repr' writes (status $rc): $(printf '%s' "$first") $(cat "$tmp/repr.err")"; fi
 
 # context
 n=0; bads=""

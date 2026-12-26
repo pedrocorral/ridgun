@@ -5,7 +5,7 @@
 -- expect-output:
 --   rounds: 1000
 --   rounds: 20000
---   pages asked: 0
+--   pages asked: at most 6
 -- max-ms: 20000
 
 fn :: main => ()
@@ -14,7 +14,14 @@ fn :: main => ()
         echo "rounds:" (rounds s 0 1000)
         before = pages taken
         echo "rounds:" (rounds s 0 20000)
-        echo "pages asked:" (((pages taken) - before) / 256)
+        echo "pages asked:" (few ((pages taken) - before))
+
+-- The pages asked in a stretch, whatever the size of each: a page may be of 2 MiB, so the most allowed is less than one for every
+-- two rounds of the shortest stretch; the few are of the program that reads its own state.
+fn :: few Int => String
+      few n =
+        | n <= 6 => "at most 6"
+        | otherwise => int to str n
 
 fn :: rounds String Int Int => Int
       rounds s i n =

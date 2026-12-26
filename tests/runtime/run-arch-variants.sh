@@ -115,7 +115,7 @@ if RIDGUN_KEEP_IR="$tmp/marks.ll" timeout 300 "$ridgunc" build marks.ridgun -o m
   pa=$(peak_kb each 2000000); pc=$(peak_kb each 8000000)
   if [ -n "$pa" ] && [ -n "$pc" ] && [ $((pc - pa)) -lt 2048 ]; then ok "peak $pa KB at 2 000 000 calls and $pc KB at 8 000 000: each group made is freed"; else bad "memory: peak '$pa' KB at 2 000 000 calls and '$pc' KB at 8 000 000 (more than 2 048 KB apart)"; fi
 else
-  bad "the program of markers does not build: $(head -c 300 build.txt)"
+  bad "the program of markers does not build: $(cat build.txt)"
 fi
 
 if timeout 300 "$ridgunc" build marks.ridgun -o marks-elf --quiet --target x86_64-elf > build-elf.txt 2>&1; then
@@ -124,7 +124,7 @@ if timeout 300 "$ridgunc" build marks.ridgun -o marks-elf --quiet --target x86_6
 2 5"
   if [ "$got" = "$want" ]; then ok "built by the encoder, the portable definition runs"; else bad "built by the encoder, the run printed '$got', not '$want'"; fi
 else
-  bad "the program of markers does not build for x86_64-elf: $(head -c 300 build-elf.txt)"
+  bad "the program of markers does not build for x86_64-elf: $(cat build-elf.txt)"
 fi
 
 if timeout 600 sh "$repo/tests/wasm/build-case.sh" "$ridgunc" marks-wasm marks.ridgun --quiet > build-wasm.txt 2>&1; then
@@ -133,7 +133,7 @@ if timeout 600 sh "$repo/tests/wasm/build-case.sh" "$ridgunc" marks-wasm marks.r
 2 5"
   if [ "$got" = "$want" ]; then ok "built for wasm32, the portable definition runs"; else bad "built for wasm32, the run printed '$got', not '$want'"; fi
 else
-  bad "the program of markers does not build for wasm32: $(head -c 300 build-wasm.txt)"
+  bad "the program of markers does not build for wasm32: $(cat build-wasm.txt)"
 fi
 
 aes=$repo/tests/cases/tensors/arch_aes_block_matches_fips_197.ridgun
@@ -144,7 +144,7 @@ if RIDGUN_KEEP_IR="$tmp/aes.ll" timeout 300 "$ridgunc" build "$aes" -o aes --qui
     bad "the IR of the AES case lacks the intrinsic, the feature, the portable symbol or the choice"
   fi
 else
-  bad "the AES case does not build: $(head -c 300 build-aes.txt)"
+  bad "the AES case does not build: $(cat build-aes.txt)"
 fi
 
 cat > "$tmp/short.ridgun" <<'EOF'
@@ -161,7 +161,7 @@ else
   if grep -q "processor operation 'mix': operand 1 of 'sha256msg1' is a group of 16 bytes (4 lanes of 32 bits), as its result" build-short.txt && grep -q "variant 1 of the function 'mix'" build-short.txt; then
     ok "an operand of an instruction of another size is said, held by its variant"
   else
-    bad "the build of groups of 8 bytes said: $(head -c 400 build-short.txt)"
+    bad "the build of groups of 8 bytes said: $(cat build-short.txt)"
   fi
 fi
 

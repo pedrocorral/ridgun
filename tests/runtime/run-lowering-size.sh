@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-013
 # aspect: speed, result, memory, neighbours, targets
 # The time to lower a program grows with its size, not with its square, for three shapes that
@@ -164,7 +165,7 @@ shape() {
   if [ "$out" = "$want" ]; then
     echo "ok    lowering size, $name: the program of $((n * 2)) prints the right value"
   else
-    echo "FAIL  lowering size, $name: the program printed '$(printf %s "$out" | head -c 200)', not '$want'"
+    echo "FAIL  lowering size, $name: the program printed '$(printf %s "$out")', not '$want'"
     failed=1
   fi
 }
@@ -326,7 +327,7 @@ out=$(cd "$tmp" && RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" build branches.ridgu
 if [ "$out" = "$(printf '5\n6\n7')" ]; then
   echo "ok    lowering size, a list read in every branch of a guard and after it: 5, 6 and 7"
 else
-  echo "FAIL  lowering size, a list read in every branch of a guard and after it: '$(printf %s "$out" | head -c 300)', not 5, 6 and 7"
+  echo "FAIL  lowering size, a list read in every branch of a guard and after it: '$(printf %s "$out")', not 5, 6 and 7"
   failed=1
 fi
 

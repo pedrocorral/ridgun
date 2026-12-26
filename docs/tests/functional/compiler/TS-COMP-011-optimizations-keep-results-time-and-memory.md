@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-011, FR-COMP-004]
 status: automated
 automated_in:
+  - tests/runtime/run-texts.sh
   - src/test/ridgun/test llvm codegen.ridgun
   - src/test/ridgun/test parallel and tensors.ridgun
   - tests/cases/functions/borrowed_pattern_parameters.ridgun

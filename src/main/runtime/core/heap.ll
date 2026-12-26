@@ -65,12 +65,11 @@ declare ptr @rg_rec_runs_marked(i64)
 declare ptr @rg_rec_bytes_cut(i64)
 declare ptr @rg_rec_bytes_marked(i64)
 declare ptr @rg_rec_held(i64)
-declare ptr @rg_rec_unused(i64)
+declare i64 @llvm.usub.sat.i64(i64, i64)
+declare ptr @rg_rec_units(i64)
 declare ptr @rg_rec_oldest(i64)
 declare ptr @rg_rec_newest(i64)
 declare ptr @rg_rec_told(i64)
-declare ptr @rg_rec_unneeded(i64)
-declare ptr @rg_rec_unneeded_lately(i64)
 declare ptr @rg_rec_waited(i64)
 declare ptr @rg_rec_period_ends(i64)
 declare ptr @rg_rec_rested(i64)
@@ -178,7 +177,7 @@ define internal i64 @rg_small_size(i64 %c) alwaysinline {
 ;   5 its age: the bytes the slot had asked for when it was last in use; 6 its unit, a class
 ; Of one that is not held only a note is kept (`rg_note_put`): new memory, or memory given back.
 ; What a slot counts, in bytes: `held`, the regions the system counts for it, in use or free;
-; `unused`, those of them that are free. A run with one live block counts as in use whole: no part
+; what is free of them, a number for each unit. A run with one live block counts as in use whole: no part
 ; of it can go back.
 
 ; The two numbers of FR-VM-005. A slot always keeps one chunk, the least it asks the system for
@@ -197,13 +196,20 @@ define i64 @rg_heap_grace_ns() alwaysinline {
 ; A PERIOD of a slot ends when it has asked for as many bytes as it held when the period began, or
 ; when its waits since then add up to the grace: long enough for every region in use to be used,
 ; whatever the size of the program, and no longer for a thread that gets a small piece of work now and
-; then, whose bytes would take hours to reach a peak. A region free from the
+; then, whose bytes would take hours to reach a peak. What was free from the
 ; beginning of a period to its end is not needed and goes back (point 3). Two periods run at once, one
-; half a period behind the other, so a region stays at most one period and a half after its last use;
-; with one, a region used just after a period began would stay for nearly two.
-; No time is noted for each region: the free ones lie in the order they were freed, so those free
-; since a period began are the ones up to the newest of that moment: `unneeded` for the older period,
-; `unneeded lately` for the younger. Each moves to the region before it when its own is taken.
+; half a period behind the other, so what is free stays at most one period and a half after its last use;
+; with one, what was used just after a period began would stay for nearly two.
+; What a period did not need is an AMOUNT, for the free memory of each unit ("Regions"): the least that was free at any moment
+; of the period. A block taken lowers it where less is left free than that; a block let go does not change it, and a cut or a join only when
+; the bytes come under another unit, which they do with what was not needed of them (`rg_unit_moved`). That many bytes go back, those free the
+; longest first.
+; Why not which stretches were free all the time: a round that takes and lets go 1 MiB cuts it from the stretch it lay in and
+; joins it again, so that the whole stretch, 128 MB of it after a peak, is one just let go in each round, and none of it goes back
+; for as long as the round goes on. An amount does not ask whose the bytes are.
+; Why for each unit: a request smaller than the unit of a stretch waits before it cuts it, so the memory of one unit does not
+; serve the requests of another. A round that takes a block of 32 MB and then as much in records has 32 MB free at every moment, first
+; of the one and then of the other, and needs both: with one amount they went back and were taken again in every round.
 ; `period left` is what the slot may still ask before the older one ends, and `period ends` what it
 ; will have asked in all by then. So a block taken lowers one word and looks at its sign, and there is
 ; no other cost. What is counted is the bytes asked: a list or a text that grows by doubling asks for
@@ -240,13 +246,7 @@ define internal void @rg_period_begins(i64 %s, i64 %n) {
   %e = add i64 %asked, %m
   %ep = call ptr @rg_rec_period_ends(i64 %s)
   store i64 %e, ptr %ep, align 8
-  %np = call ptr @rg_rec_newest(i64 %s)
-  %newest = load i64, ptr %np, align 8
-  %yp = call ptr @rg_rec_unneeded_lately(i64 %s)
-  %younger = load i64, ptr %yp, align 8
-  %up = call ptr @rg_rec_unneeded(i64 %s)
-  store i64 %younger, ptr %up, align 8
-  store i64 %newest, ptr %yp, align 8
+  call void @rg_units_turn(i64 %s)
   %wp = call ptr @rg_rec_waited(i64 %s)
   store i64 0, ptr %wp, align 8
   ret void
@@ -271,8 +271,8 @@ define internal void @rg_period_closes(i64 %s, i64 %n) {
   call void @rg_remote_take(i64 %s)
   call void @rg_rings_flush(i64 %s)
   call void @rg_others_seen(i64 %s)
-  %chunk = call i64 @rg_heap_chunk()
-  call void @rg_heap_trim(i64 %s, i64 %chunk, i1 true)
+  %over = call i64 @rg_heap_over(i64 %s)
+  call void @rg_heap_trim(i64 %s, i64 %over, i1 true)
   call void @rg_period_begins(i64 %s, i64 %n)
   ret void
 }
@@ -341,7 +341,7 @@ define internal i64 @rg_size_from(ptr %p, i64 %k) alwaysinline {
 ; Those of one size and one unit are a RING by age. The record says which sizes there are, and for each size a word says which
 ; units, so what a request may take is found with no walk: the youngest of each unit of its own size, and of a larger size
 ; the oldest of each unit, for when that one is too young all of its unit are. 35 rings for each of 35 sizes, 9 800 bytes, lie after
-; the notes of the slot, then the 35 words; a program writes the pages of the sizes it uses.
+; the notes of the slot, then the 35 words and what is free of each unit; a program writes the pages of the sizes it uses.
 ; Why not one ring for each size: a block of 16 MiB just let go would hide, as the older, sixteen blocks of 1 MiB
 ; let go after it and joined, which a request of 1 MiB may cut at once.
 define internal ptr @rg_ring(i64 %s, i64 %c, i64 %u) alwaysinline {
@@ -365,14 +365,16 @@ define internal ptr @rg_ring_units(i64 %s, i64 %c) alwaysinline {
   ret ptr %p
 }
 
-; Free stretch r of class c, whose word 6 says its unit, joins its ring: the youngest there, or the oldest.
+; Free stretch r of class c, whose word 6 says its unit, joins its ring by its age: the youngest there, or else after those older than it.
+; A half of a stretch cut for a request is the oldest at the first look. One cut to go back in part may find older ones of its
+; new unit, all of them passed by the same walk (`rg_heap_trim`).
 define internal void @rg_ring_put(i64 %s, i64 %r, i64 %c, i1 %youngest) {
 entry:
   %size = call i64 @rg_block_size(i64 %c)
-  %up = call ptr @rg_rec_unused(i64 %s)
-  call void @rg_word_add(ptr %up, i64 %size)
   %w6 = call ptr @rg_word(i64 %r, i64 6)
   %u = load i64, ptr %w6, align 8
+  %fp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 0)
+  call void @rg_word_add(ptr %fp, i64 %size)
   %lp = call ptr @rg_ring(i64 %s, i64 %c, i64 %u)
   %h = load i64, ptr %lp, align 8
   %w1 = call ptr @rg_word(i64 %r, i64 1)
@@ -387,17 +389,39 @@ alone:
   call void @rg_size_noted(ptr %us, i64 %u)
   %sp = call ptr @rg_rec_sizes(i64 %s)
   call void @rg_size_noted(ptr %sp, i64 %c)
+  %np = call ptr @rg_rec_units(i64 %s)
+  call void @rg_size_noted(ptr %np, i64 %u)
   ret void
 among:
-  %h2 = call ptr @rg_word(i64 %h, i64 2)
-  %o = load i64, ptr %h2, align 8
-  %o1 = call ptr @rg_word(i64 %o, i64 1)
-  store i64 %h, ptr %w1, align 8
-  store i64 %o, ptr %w2, align 8
-  store i64 %r, ptr %o1, align 8
-  store i64 %r, ptr %h2, align 8
-  %first = select i1 %youngest, i64 %r, i64 %h
-  store i64 %first, ptr %lp, align 8
+  br i1 %youngest, label %last, label %place
+place:
+  %w5 = call ptr @rg_word(i64 %r, i64 5)
+  %age = load i64, ptr %w5, align 8
+  br label %look
+look:
+  ; x: older than r, or the youngest while none is known to be
+  %x = phi i64 [ %h, %place ], [ %y, %older ]
+  %x2 = call ptr @rg_word(i64 %x, i64 2)
+  %y = load i64, ptr %x2, align 8
+  %y5 = call ptr @rg_word(i64 %y, i64 5)
+  %ya = load i64, ptr %y5, align 8
+  %is = icmp slt i64 %ya, %age
+  br i1 %is, label %older, label %in
+older:
+  %end = icmp eq i64 %y, %h
+  br i1 %end, label %last, label %look
+last:
+  store i64 %r, ptr %lp, align 8
+  br label %in
+in:
+  %a = phi i64 [ %x, %look ], [ %h, %last ]
+  %a2 = call ptr @rg_word(i64 %a, i64 2)
+  %b = load i64, ptr %a2, align 8
+  store i64 %a, ptr %w1, align 8
+  store i64 %b, ptr %w2, align 8
+  store i64 %r, ptr %a2, align 8
+  %b1 = call ptr @rg_word(i64 %b, i64 1)
+  store i64 %r, ptr %b1, align 8
   ret void
 }
 
@@ -406,10 +430,10 @@ define internal void @rg_ring_out(i64 %s, i64 %r, i64 %c) {
 entry:
   %size = call i64 @rg_block_size(i64 %c)
   %less = sub i64 0, %size
-  %up = call ptr @rg_rec_unused(i64 %s)
-  call void @rg_word_add(ptr %up, i64 %less)
   %w6 = call ptr @rg_word(i64 %r, i64 6)
   %u = load i64, ptr %w6, align 8
+  %fp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 0)
+  call void @rg_word_add(ptr %fp, i64 %less)
   %lp = call ptr @rg_ring(i64 %s, i64 %c, i64 %u)
   %w1 = call ptr @rg_word(i64 %r, i64 1)
   %n = load i64, ptr %w1, align 8
@@ -442,11 +466,12 @@ done:
   ret void
 }
 
-; A block of region r, of class c, was just let go: r is free, and with its other half, while that is free too, the stretch
-; both were cut from. That one is the youngest of the order and of its ring; its unit is the largest of the two. A half
+; Region r, of class c, is free, and with its other half, while that is free too, the stretch
+; both were cut from. That one is the youngest of the order and of its ring; its unit is the largest of the two. The unit r brings, u0, is c when a block of
+; it was just let go, and the least, 18, when no block ever was: who takes nothing by turns there will not ask for it again, so any request may cut it at once. A half
 ; that is free has the same first word as r would have: the same class, origin, kind and slot. One held in part,
 ; or in use, has another there; one not held reads as zero.
-define internal void @rg_region_in(i64 %s, i64 %r, i64 %c) {
+define internal void @rg_region_in(i64 %s, i64 %r, i64 %c, i64 %u0) {
 entry:
   %w0 = call ptr @rg_word(i64 %r, i64 0)
   %was = load i64, ptr %w0, align 8
@@ -460,7 +485,7 @@ entry:
 half:
   %p = phi i64 [ %r, %entry ], [ %q, %join ]
   %k = phi i64 [ %c, %entry ], [ %k1, %join ]
-  %u = phi i64 [ %c, %entry ], [ %u1, %join ]
+  %u = phi i64 [ %u0, %entry ], [ %u1, %join ]
   %hdr = or i64 %h1, %k
   %below = icmp ult i64 %k, %origin
   br i1 %below, label %look, label %free
@@ -477,6 +502,8 @@ join:
   %u1 = call i64 @llvm.umax.i64(i64 %u, i64 %ub)
   call void @rg_ring_out(i64 %s, i64 %b, i64 %k)
   call void @rg_order_out(i64 %s, i64 %b)
+  %less = call i64 @llvm.umin.i64(i64 %u, i64 %ub)
+  call void @rg_unit_moved(i64 %s, i64 %less, i64 %u1)
   %q = call i64 @llvm.umin.i64(i64 %p, i64 %b)
   %k1 = add i64 %k, 1
   br label %half
@@ -505,14 +532,13 @@ define internal void @rg_order_put(i64 %s, i64 %r, i64 %o, i64 %y) {
   ret void
 }
 
-; Region r leaves the order. The newest of those not needed is then the one before it.
+; Region r leaves the order.
 define internal void @rg_order_out(i64 %s, i64 %r) {
   %w3 = call ptr @rg_word(i64 %r, i64 3)
   %o = load i64, ptr %w3, align 8
   %w4 = call ptr @rg_word(i64 %r, i64 4)
   %y = load i64, ptr %w4, align 8
   call void @rg_order_mends(i64 %s, i64 %o, i64 %y, i64 %y, i64 %o)
-  call void @rg_unneeded_moves(i64 %s, i64 %r, i64 %o)
   ret void
 }
 
@@ -531,18 +557,139 @@ define internal void @rg_order_mends(i64 %s, i64 %o, i64 %y, i64 %next, i64 %bef
   ret void
 }
 
-; What the two periods say of region r they say of q.
-define internal void @rg_unneeded_moves(i64 %s, i64 %r, i64 %q) {
-  %np = call ptr @rg_rec_unneeded(i64 %s)
-  %un = load i64, ptr %np, align 8
-  %last = icmp eq i64 %un, %r
-  %un1 = select i1 %last, i64 %q, i64 %un
-  store i64 %un1, ptr %np, align 8
-  %lp = call ptr @rg_rec_unneeded_lately(i64 %s)
-  %ul = load i64, ptr %lp, align 8
-  %lastl = icmp eq i64 %ul, %r
-  %ul1 = select i1 %lastl, i64 %q, i64 %ul
-  store i64 %ul1, ptr %lp, align 8
+
+; ── What is free of each unit, and what of it was not needed ──
+; Three numbers for each unit u, in bytes: 0 what is free now, 1 the least that was free since the older period began,
+; 2 the same for the younger. The older period began before the younger, so it had the least the younger had, or less: 1 is never more than 2, nor 2 than 0,
+; and one look at 2 says whether anything changes. In a round that takes what it let go nothing does.
+; A word of the record says which units have a number that is not 0, bit u for unit u: a program uses few, so the end of a period
+; reads those and not all 35.
+define internal ptr @rg_unit_word(i64 %s, i64 %u, i64 %k) alwaysinline {
+  %tp = call ptr @rg_rec_hot(i64 %s)
+  %t = load i64, ptr %tp, align 8
+  %first = call i64 @rg_table_amounts()
+  %row = mul i64 %k, 35
+  %w = sub i64 %u, 18
+  %n = add i64 %row, %w
+  %n1 = add i64 %n, %first
+  %p = call ptr @rg_word(i64 %t, i64 %n1)
+  ret ptr %p
+}
+
+; Memory of unit u was taken, or went back: what is free of it now is the most that either period did not need.
+define internal void @rg_unit_least(i64 %s, i64 %u) alwaysinline {
+entry:
+  %fp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 0)
+  %f = load i64, ptr %fp, align 8
+  %yp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 2)
+  %y = load i64, ptr %yp, align 8
+  %less = icmp ugt i64 %y, %f
+  br i1 %less, label %lower, label %done
+lower:
+  store i64 %f, ptr %yp, align 8
+  %op = call ptr @rg_unit_word(i64 %s, i64 %u, i64 1)
+  %o = load i64, ptr %op, align 8
+  %o1 = call i64 @llvm.umin.i64(i64 %o, i64 %f)
+  store i64 %o1, ptr %op, align 8
+  br label %done
+done:
+  ret void
+}
+
+; Free bytes that were of unit u are of unit v from now on, by a cut or by a join. What the periods did not need of u and is no longer
+; there went with them: so a stretch cut and joined at each turn stays what a period did not need.
+define internal void @rg_unit_moved(i64 %s, i64 %u, i64 %v) alwaysinline {
+entry:
+  %same = icmp eq i64 %u, %v
+  br i1 %same, label %done, label %look
+look:
+  %fp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 0)
+  %f = load i64, ptr %fp, align 8
+  %yp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 2)
+  %y = load i64, ptr %yp, align 8
+  %less = icmp ugt i64 %y, %f
+  br i1 %less, label %move, label %done
+move:
+  store i64 %f, ptr %yp, align 8
+  %ye = sub i64 %y, %f
+  %vy = call ptr @rg_unit_word(i64 %s, i64 %v, i64 2)
+  call void @rg_word_add(ptr %vy, i64 %ye)
+  %op = call ptr @rg_unit_word(i64 %s, i64 %u, i64 1)
+  %o = load i64, ptr %op, align 8
+  %oe = call i64 @llvm.usub.sat.i64(i64 %o, i64 %f)
+  %o1 = sub i64 %o, %oe
+  store i64 %o1, ptr %op, align 8
+  %vo = call ptr @rg_unit_word(i64 %s, i64 %v, i64 1)
+  call void @rg_word_add(ptr %vo, i64 %oe)
+  br label %done
+done:
+  ret void
+}
+
+; n bytes of unit u are to go back: neither period counts them any more.
+define internal void @rg_unit_goes(i64 %s, i64 %u, i64 %n) {
+  %op = call ptr @rg_unit_word(i64 %s, i64 %u, i64 1)
+  %o = load i64, ptr %op, align 8
+  %o1 = call i64 @llvm.usub.sat.i64(i64 %o, i64 %n)
+  store i64 %o1, ptr %op, align 8
+  %yp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 2)
+  %y = load i64, ptr %yp, align 8
+  %y1 = call i64 @llvm.usub.sat.i64(i64 %y, i64 %n)
+  store i64 %y1, ptr %yp, align 8
+  ret void
+}
+
+; The bytes slot s has free, of all units. Added up when it is asked, at the end of a period and after a wait: no block taken or let go asks it.
+define internal i64 @rg_heap_unused(i64 %s) {
+entry:
+  %np = call ptr @rg_rec_units(i64 %s)
+  %all = load i64, ptr %np, align 8
+  br label %loop
+loop:
+  %left = phi i64 [ %all, %entry ], [ %left1, %unit ]
+  %sum = phi i64 [ 0, %entry ], [ %sum1, %unit ]
+  %none = icmp eq i64 %left, 0
+  br i1 %none, label %done, label %unit
+unit:
+  %u = call i64 @llvm.cttz.i64(i64 %left, i1 true)
+  %less = sub i64 %left, 1
+  %left1 = and i64 %left, %less
+  %fp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 0)
+  %f = load i64, ptr %fp, align 8
+  %sum1 = add i64 %sum, %f
+  br label %loop
+done:
+  ret i64 %sum
+}
+
+; A period begins: the younger is now the older, and of the new one the least so far is what is free. A unit with nothing left in the three is out.
+define internal void @rg_units_turn(i64 %s) {
+entry:
+  %np = call ptr @rg_rec_units(i64 %s)
+  %all = load i64, ptr %np, align 8
+  br label %loop
+loop:
+  %left = phi i64 [ %all, %entry ], [ %left1, %unit ], [ %left1, %out ]
+  %none = icmp eq i64 %left, 0
+  br i1 %none, label %done, label %unit
+unit:
+  %u = call i64 @llvm.cttz.i64(i64 %left, i1 true)
+  %less = sub i64 %left, 1
+  %left1 = and i64 %left, %less
+  %fp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 0)
+  %f = load i64, ptr %fp, align 8
+  %op = call ptr @rg_unit_word(i64 %s, i64 %u, i64 1)
+  %yp = call ptr @rg_unit_word(i64 %s, i64 %u, i64 2)
+  %y = load i64, ptr %yp, align 8
+  store i64 %y, ptr %op, align 8
+  store i64 %f, ptr %yp, align 8
+  %any = or i64 %y, %f
+  %zero = icmp eq i64 %any, 0
+  br i1 %zero, label %out, label %loop
+out:
+  call void @rg_size_gone(ptr %np, i64 %u)
+  br label %loop
+done:
   ret void
 }
 
@@ -558,9 +705,9 @@ define internal void @rg_region_out(i64 %s, i64 %r, i64 %c) {
 }
 
 ; Free region r of class c is cut in two: r is its first half, and the other has been free as long, so it
-; stands just before r in the order. Each has the unit of r, or its own size where that is smaller. They are the
-; oldest of their rings. Cut for a request: it may cut r and might not cut what is there, or it would have; and whoever has asked enough
-; for the unit of r since its age has asked enough for a smaller unit, so what was refused is younger. Cut to go back in part: r is the oldest of all.
+; stands just before r in the order. Each has the unit of r, or its own size where that is smaller. Cut for a request
+; they are the oldest of their rings: it may cut r and might not cut what is there, or it would have; and whoever has asked enough
+; for the unit of r since its age has asked enough for a smaller unit, so what was refused is younger.
 define internal void @rg_region_halved(i64 %s, i64 %r, i64 %c) {
   %w0 = call ptr @rg_word(i64 %r, i64 0)
   %hdr = load i64, ptr %w0, align 8
@@ -587,6 +734,7 @@ define internal void @rg_region_halved(i64 %s, i64 %r, i64 %c) {
   %w3 = call ptr @rg_word(i64 %r, i64 3)
   %o = load i64, ptr %w3, align 8
   call void @rg_order_put(i64 %s, i64 %u, i64 %o, i64 %r)
+  call void @rg_unit_moved(i64 %s, i64 %unit, i64 %unit1)
   ret void
 }
 
@@ -684,7 +832,10 @@ halve:
   br i1 %fits, label %got, label %halve
 got:
   %g = phi i64 [ %y, %whole ], [ %r, %halve ]
+  %g6 = call ptr @rg_word(i64 %g, i64 6)
+  %u = load i64, ptr %g6, align 8
   call void @rg_region_out(i64 %s, i64 %g, i64 %k)
+  call void @rg_unit_least(i64 %s, i64 %u)
   ret i64 %g
 no:
   ret i64 0
@@ -708,17 +859,29 @@ gather:
 ; A region of class k the slot did not hold, cut from memory given back or from new memory; it holds it now. `little`: in pages as they are written, for one of
 ; which a part may never be. That is a kind of memory (64) where the system has pages; where it has none all memory is of one kind,
 ; so none is left out for the other.
+; A page of the largest size, 2 MiB (class 26), comes whole at the first word written in it. So of memory in pages of any size what is taken is such a
+; page or more, and what of it was not asked for is free memory the slot holds, like any other: taken alone, a run of 1 MiB
+; made the system count 2 for it, and a slot held 1 MiB more than it knew. A part smaller than that page is noted only where the rest of its
+; page was in use when it went back; the system gives that one in pages of 4 KiB.
 define internal i64 @rg_region_fresh(i64 %s, i64 %k, i1 %little) noinline {
 entry:
   %pages = call i1 @__rg_pal_has_pages()
   %written = and i1 %little, %pages
   %kind = select i1 %written, i64 64, i64 0
-  %n0 = call i64 @rg_note_take(i64 %s, i64 %k, i64 %kind)
+  %any = xor i1 %pages, %written
+  %k56 = or i64 %kind, 56
+  %sp = call ptr @rg_note_word(i64 %s, i64 %k56)
+  %least = call i64 @rg_size_from(ptr %sp, i64 %k)
+  %page = icmp uge i64 %least, 26
+  %whole = and i1 %any, %page
+  %kp = call i64 @llvm.umax.i64(i64 %k, i64 26)
+  %t = select i1 %whole, i64 %kp, i64 %k
+  %n0 = call i64 @rg_note_take(i64 %s, i64 %t, i64 %kind)
   %has = icmp ne i64 %n0, 0
   br i1 %has, label %got, label %ask
 ask:
-  call void @rg_stretch_new(i64 %s, i64 %k, i64 %kind)
-  %n1 = call i64 @rg_note_take(i64 %s, i64 %k, i64 %kind)
+  call void @rg_stretch_new(i64 %s, i64 %t, i64 %kind)
+  %n1 = call i64 @rg_note_take(i64 %s, i64 %t, i64 %kind)
   br label %got
 got:
   %n = phi i64 [ %n0, %entry ], [ %n1, %ask ]
@@ -726,70 +889,154 @@ got:
   %origin = and i64 %n, 63
   %o10 = shl i64 %origin, 10
   %own = shl i64 %s, 16
-  %k0 = or i64 %k, %kind
-  %h0 = or i64 %k0, %own
-  %hdr = or i64 %h0, %o10
-  %w0 = call ptr @rg_word(i64 %r, i64 0)
-  store i64 %hdr, ptr %w0, align 8
-  %size = call i64 @rg_block_size(i64 %k)
+  %h0 = or i64 %kind, %own
+  %marks = or i64 %h0, %o10
+  %size = call i64 @rg_block_size(i64 %t)
   %hp = call ptr @rg_rec_held(i64 %s)
   call void @rg_word_add(ptr %hp, i64 %size)
+  br label %fit
+fit:
+  %d = phi i64 [ %t, %got ], [ %d1, %halve ]
+  ; written before its other half is free, which looks here
+  %hdr = or i64 %marks, %d
+  %w0 = call ptr @rg_word(i64 %r, i64 0)
+  store i64 %hdr, ptr %w0, align 8
+  %fits = icmp eq i64 %d, %k
+  br i1 %fits, label %give, label %halve
+halve:
+  %d1 = sub i64 %d, 1
+  %half = call i64 @rg_block_size(i64 %d1)
+  %u = add i64 %r, %half
+  %u0 = call ptr @rg_word(i64 %u, i64 0)
+  %hdru = or i64 %marks, %d1
+  store i64 %hdru, ptr %u0, align 8
+  call void @rg_region_in(i64 %s, i64 %u, i64 %d1, i64 18)
+  br label %fit
+give:
   ret i64 %r
 }
 
-; Free memory goes back to the system, the one free the longest first, until `keep` bytes
-; are left unused; with `period`, only what was not needed since the period began. A stretch larger than what is to go is cut in halves, and the first of them go, so that
-; what stays is what is to stay: a stretch joined from many can be larger than all a slot keeps. One call of the
-; system for each part that goes. What the system refuses (memory locked in place) is free as if just let go, joined again with its other half,
-; and no other is tried. Where there are no pages to give back nothing is cut.
-define internal void @rg_heap_trim(i64 %s, i64 %keep, i1 %period) {
+; What is free above the chunk a slot keeps, in bytes. That chunk is four runs, and the one the slot cuts from is the first of
+; them: it is held whole, most of it with no live block after a peak, and counted beside a chunk it would be a fifth.
+define internal i64 @rg_heap_over(i64 %s) {
+  %u = call i64 @rg_heap_unused(i64 %s)
+  %cp = call ptr @rg_rec_cur_run(i64 %s)
+  %run = load i64, ptr %cp, align 8
+  %cuts = icmp ne i64 %run, 0
+  %size = call i64 @rg_block_size(i64 25)
+  %has = select i1 %cuts, i64 %size, i64 0
+  %chunk = call i64 @rg_heap_chunk()
+  %keep = sub i64 %chunk, %has
+  %over = call i64 @llvm.usub.sat.i64(i64 %u, i64 %keep)
+  ret i64 %over
+}
+
+; Free memory goes back to the system, that free the longest first, `most` bytes of it at the most; with `period`, no more of each unit than
+; that period did not need. Of a stretch larger than what is to go a part goes. The order is read once, from the oldest on, and one whose
+; unit has nothing to give is passed by. That is three words read for each 8 KiB of free memory at the most, and a period has asked for half of
+; what the slot holds, so for each byte asked the work is bounded. Where there are no pages to give back nothing is cut.
+define internal void @rg_heap_trim(i64 %s, i64 %most, i1 %period) {
 entry:
-  %np = call ptr @rg_rec_unneeded(i64 %s)
-  %up = call ptr @rg_rec_unused(i64 %s)
-  %op = call ptr @rg_rec_oldest(i64 %s)
-  %hp = call ptr @rg_rec_held(i64 %s)
   %pages = call i1 @__rg_pal_has_pages()
-  br i1 %pages, label %loop, label %done
+  br i1 %pages, label %start, label %done
+start:
+  %op = call ptr @rg_rec_oldest(i64 %s)
+  %r0 = load i64, ptr %op, align 8
+  br label %loop
 loop:
-  %u = load i64, ptr %up, align 8
-  %most = sub i64 %u, %keep
-  %over = icmp sgt i64 %most, 0
-  %r = load i64, ptr %op, align 8
-  %un = load i64, ptr %np, align 8
-  %upto = select i1 %period, i64 %un, i64 %r
-  %some = icmp ne i64 %upto, 0
-  %go = and i1 %over, %some
-  br i1 %go, label %first, label %done
-first:
-  ; both are sums of 8 KiB, the least a stretch has, so the halves come to one that may go whole
+  %r = phi i64 [ %r0, %start ], [ %y, %one ], [ %y, %part ]
+  %left = phi i64 [ %most, %start ], [ %left, %one ], [ %left1, %part ]
+  %end = icmp eq i64 %r, 0
+  %gone = icmp eq i64 %left, 0
+  %stop = or i1 %end, %gone
+  br i1 %stop, label %done, label %one
+one:
+  %w4 = call ptr @rg_word(i64 %r, i64 4)
+  %y = load i64, ptr %w4, align 8
+  %w6 = call ptr @rg_word(i64 %r, i64 6)
+  %u = load i64, ptr %w6, align 8
   %w0 = call ptr @rg_word(i64 %r, i64 0)
   %hdr = load i64, ptr %w0, align 8
   %c = and i64 %hdr, 63
   %size = call i64 @rg_block_size(i64 %c)
-  %large = icmp ugt i64 %size, %most
-  br i1 %large, label %halve, label %give
+  %np = call ptr @rg_unit_word(i64 %s, i64 %u, i64 1)
+  %least = load i64, ptr %np, align 8
+  %own = select i1 %period, i64 %least, i64 %size
+  %m0 = call i64 @llvm.umin.i64(i64 %own, i64 %size)
+  %n = call i64 @llvm.umin.i64(i64 %m0, i64 %left)
+  %none = icmp eq i64 %n, 0
+  br i1 %none, label %loop, label %part
+part:
+  %left1 = sub i64 %left, %n
+  call void @rg_unit_goes(i64 %s, i64 %u, i64 %n)
+  %went = call i1 @rg_region_part(i64 %s, i64 %r, i64 %n)
+  br i1 %went, label %loop, label %done
+done:
+  ret void
+}
+
+; n bytes of free stretch r go back, all of it or less; whether the system took them. Both are sums of 8 KiB, the least a stretch has, so the
+; halves come to one that goes whole. The first half stays as long as it may, for a request takes that one first (`rg_region_take`), and its
+; pages would be asked for again.
+define internal i1 @rg_region_part(i64 %s, i64 %r0, i64 %n0) {
+entry:
+  br label %loop
+loop:
+  %r = phi i64 [ %r0, %entry ], [ %u, %halve ], [ %r, %rest ]
+  %n = phi i64 [ %n0, %entry ], [ %n, %halve ], [ %n1, %rest ]
+  %w0 = call ptr @rg_word(i64 %r, i64 0)
+  %hdr = load i64, ptr %w0, align 8
+  %c = and i64 %hdr, 63
+  %size = call i64 @rg_block_size(i64 %c)
+  %all = icmp eq i64 %size, %n
+  br i1 %all, label %whole, label %halve
+whole:
+  %x = call i1 @rg_region_back(i64 %s, i64 %r)
+  ret i1 %x
 halve:
   call void @rg_region_halved(i64 %s, i64 %r, i64 %c)
+  %half = lshr i64 %size, 1
+  %u = add i64 %r, %half
+  %more = icmp ugt i64 %n, %half
+  br i1 %more, label %second, label %loop
+second:
+  %went = call i1 @rg_region_back(i64 %s, i64 %u)
+  br i1 %went, label %rest, label %no
+rest:
+  %n1 = sub i64 %n, %half
   br label %loop
-give:
+no:
+  ret i1 false
+}
+
+; Free stretch r goes back whole, with one call of the system; whether it took it. What it refuses (memory locked in place) is free
+; as if just let go, joined again with its other half.
+define internal i1 @rg_region_back(i64 %s, i64 %r) {
+entry:
+  %w0 = call ptr @rg_word(i64 %r, i64 0)
+  %hdr = load i64, ptr %w0, align 8
+  %c = and i64 %hdr, 63
+  %w6 = call ptr @rg_word(i64 %r, i64 6)
+  %u = load i64, ptr %w6, align 8
   %o1 = lshr i64 %hdr, 10
   %o2 = and i64 %o1, 63
   %kind = and i64 %hdr, 64
   %origin = or i64 %o2, %kind
+  %size = call i64 @rg_block_size(i64 %c)
   call void @rg_region_out(i64 %s, i64 %r, i64 %c)
+  call void @rg_unit_least(i64 %s, i64 %u)
   %x = call i64 @__rg_pal_give_back(i64 %r, i64 %size)
   %went = icmp eq i64 %x, 0
   br i1 %went, label %gone, label %stays
 gone:
+  %hp = call ptr @rg_rec_held(i64 %s)
   %less = sub i64 0, %size
   call void @rg_word_add(ptr %hp, i64 %less)
   call void @rg_note_put(i64 %s, i64 %c, i64 %r, i64 %origin)
-  br label %loop
+  ret i1 true
 stays:
-  call void @rg_region_in(i64 %s, i64 %r, i64 %c)
-  br label %done
-done:
-  ret void
+  call void @rg_region_in(i64 %s, i64 %r, i64 %c, i64 %u)
+  ret i1 false
 }
 
 ; The memory the slot may use and does not hold: what the system gave and no block was cut from, and what went back
@@ -1045,13 +1292,14 @@ done:
 ; (a table in the image would add its 46 KiB to every program of the pure
 ; x86-64 back end). For class c: 72 words at (c - 1) * 72: the place of the
 ; next block, the number of blocks, six words not used, 64 blocks.
-; The table of a slot has five parts, one after another, each starting where the one before ends; the numbers are words:
+; The table of a slot has six parts, one after another, each starting where the one before ends; the numbers are words:
 ;   the last blocks freed      17 classes of 72                                  0
 ;   the heads of the notes     128: two kinds of 64 (`rg_note_word`)             `rg_table_notes`
 ;   the first notes            92 of two words                                   `rg_table_first_notes`
 ;   the rings of free memory   35 sizes of 35 units (`rg_ring`)                  `rg_table_free`
 ;   which units a size has     35 (`rg_ring_units`)                              `rg_table_units`
-; 22 368 bytes, asked as six pages.
+;   what is free of each unit  three rows of 35 (`rg_unit_word`)                 `rg_table_amounts`
+; 23 208 bytes, asked as six pages.
 define internal i64 @rg_table_notes() alwaysinline {
   %n = mul i64 17, 72
   ret i64 %n
@@ -1070,6 +1318,11 @@ define internal i64 @rg_table_units() alwaysinline {
   %b = call i64 @rg_table_free()
   %r = mul i64 35, 35
   %n = add i64 %b, %r
+  ret i64 %n
+}
+define internal i64 @rg_table_amounts() alwaysinline {
+  %b = call i64 @rg_table_units()
+  %n = add i64 %b, 35
   ret i64 %n
 }
 
@@ -1325,7 +1578,7 @@ free:
   call void @rg_run_weighed(i64 %s, i64 %r)
   %resp = call ptr @rg_rec_small_reserved(i64 %s)
   call void @rg_word_add(ptr %resp, i64 -1048576)
-  call void @rg_region_in(i64 %s, i64 %r, i64 25)
+  call void @rg_region_in(i64 %s, i64 %r, i64 25, i64 25)
   ret void
 }
 
@@ -1636,19 +1889,20 @@ one:
   %w0 = call ptr @rg_word(i64 %r, i64 0)
   %hdr = load i64, ptr %w0, align 8
   %c = and i64 %hdr, 63
-  call void @rg_region_in(i64 %s, i64 %r, i64 %c)
+  call void @rg_region_in(i64 %s, i64 %r, i64 %c, i64 %c)
   br label %loop
 done:
   ret void
 }
 
 ; The heap of slot s when its thread has no work: what others freed is seen, no block waits in a ring
-; (one there holds its run), and all but `keep` bytes of what is unused goes back.
-define internal void @rg_heap_settle(i64 %s, i64 %keep) {
+; (one there holds its run), and what is free above the chunk it keeps goes back.
+define internal void @rg_heap_settle(i64 %s) {
   call void @rg_remote_take(i64 %s)
   call void @rg_rings_flush(i64 %s)
   call void @rg_others_seen(i64 %s)
-  call void @rg_heap_trim(i64 %s, i64 %keep, i1 false)
+  %over = call i64 @rg_heap_over(i64 %s)
+  call void @rg_heap_trim(i64 %s, i64 %over, i1 false)
   ret void
 }
 
@@ -1695,8 +1949,7 @@ define void @rg_heap_rest() {
   %s = call i64 @rg_slot()
   %ap = call ptr @rg_rec_rested(i64 %s)
   store atomic i32 1, ptr %ap seq_cst, align 4
-  %chunk = call i64 @rg_heap_chunk()
-  call void @rg_heap_settle(i64 %s, i64 %chunk)
+  call void @rg_heap_settle(i64 %s)
   ret void
 }
 
@@ -1735,7 +1988,9 @@ define void @rg_heap_leave() {
   store atomic i32 1, ptr %ap seq_cst, align 4
   call void @rg_rings_flush(i64 %s)
   call void @rg_run_close(i64 %s)
-  call void @rg_heap_settle(i64 %s, i64 0)
+  call void @rg_heap_settle(i64 %s)
+  %all = call i64 @rg_heap_unused(i64 %s)
+  call void @rg_heap_trim(i64 %s, i64 %all, i1 false)
   ret void
 }
 
@@ -1993,7 +2248,7 @@ largeremote:
   tail call void @rg_remote_push(i64 %blk0, i64 %own, i64 %size)
   ret void
 largemine:
-  tail call void @rg_region_in(i64 %s, i64 %blk0, i64 %c)
+  tail call void @rg_region_in(i64 %s, i64 %blk0, i64 %c, i64 %c)
   ret void
 }
 

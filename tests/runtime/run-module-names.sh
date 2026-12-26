@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-038
 # @tests TS-COMP-024
 # aspect: speed, memory, targets, result
@@ -70,7 +71,7 @@ failed=0
 gen_clash 400 m400
 
 if grows "instructions each" 200 500000000; then echo "ok    module names, speed, instructions: $grown"; else echo "FAIL  module names, speed, instructions: $grown"; failed=1; fi
-(cd m400 && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > prog.log 2>&1) || { echo "FAIL  module names: the build of 400 modules"; tail -5 m400/prog.log; failed=1; }
+(cd m400 && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > prog.log 2>&1) || { echo "FAIL  module names: the build of 400 modules"; cat m400/prog.log; failed=1; }
 
 out=$(timeout 60 m400/prog 2>&1)
 if [ "$out" = "407" ]; then echo "ok    module names, result: the program of 400 modules prints 407"; else echo "FAIL  module names, result: the program printed '$out', not 407"; failed=1; fi

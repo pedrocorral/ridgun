@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 3600
 # @tests TS-COMP-070
 # aspect: result, errors, context, neighbours, speed, memory
 # Stage 8, the optimiser of M (middle/opt, design 06, 13 and 16), through `ridgunc dump --stage 8`,
@@ -48,21 +49,7 @@ bad() { echo "FAIL  optimise: $1"; failed=1; }
 # dumped <file>: M as stage 8 gives it and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 8 "$1" 2>&1; echo "rc=$?"); }
 
-# shows <name> <file> <regex>...: status 0, no fault, and each pattern in the dump; a pattern that
-# starts with ! must match no line.
-shows() {
-  name=$1; out=$(dumped "$2"); shift 2
-  if ! printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' || printf '%s\n' "$out" | grep -q 'internal error'; then
-    bad "$name: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 400)"; return
-  fi
-  for re in "$@"; do
-    case $re in
-      !*) if printf '%s\n' "$out" | grep -qE -- "${re#!}"; then bad "$name: a line matches '${re#!}'"; return; fi ;;
-      *) printf '%s\n' "$out" | grep -qE -- "$re" || { bad "$name: no line matches '$re'"; return; } ;;
-    esac
-  done
-  ok "$name"
-}
+. "$repo/tests/runtime/shown.sh"
 
 # gone <name> <file> <regex>...: each pattern matches a line of M as stage 7 gives it, the input of
 # the optimiser, and no line of M as stage 8 gives it: what a lacks says is gone was there, in the
@@ -72,11 +59,11 @@ gone() {
   before=$( (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 7 "$file" 2>&1; echo "rc=$?") )
   after=$(dumped "$file")
   if ! printf '%s\n' "$before" | tail -1 | grep -qx 'rc=0' || ! printf '%s\n' "$after" | tail -1 | grep -qx 'rc=0'; then
-    bad "$name: $(printf '%s\n' "$before$after" | grep -v '^fn ' | head -c 400)"; return
+    bad "$name: $(printf '%s\n' "$before$after" | grep -v '^fn ')"; return
   fi
   for re in "$@"; do
-    printf '%s\n' "$before" | grep -qE -- "$re" || { bad "$name: no line of stage 7 matches '$re'"; return; }
-    if printf '%s\n' "$after" | grep -qE -- "$re"; then bad "$name: a line of stage 8 matches '$re'"; return; fi
+    printf '%s\n' "$before" | grep -qE -- "$re" || { bad "$name: no line of stage 7 matches '$re'"; nearest "$before" "$re"; echo "      the whole text:"; whole "$before"; return; }
+    if hit=$(printf '%s\n' "$after" | grep -E -- "$re"); then bad "$name: a line of stage 8 matches '$re':"; whole "$hit"; return; fi
   done
   ok "$name"
 }
@@ -176,11 +163,12 @@ fn :: main => ()
       main =  echo (in order [1, 2, 3] (tens) (xs => xs))
 PYEND
 shows "context: a function that hands itself a new function value gets no copy for it" "$tmp/next.ridgun" \
-  '^given #[0-9]+: tens _ _$' '^fn in order _ _ _/for1\.0 #[0-9]+ \(l0: counted l2: counted\) any = ' '!in order _ _ _/for2\.'
+  '^given #[0-9]+: tens _ _$' '^fn in order _ _ _(/kinds [^/]+)?/for1\.0 #[0-9]+ \(l0: counted l2: counted\) [a-z]+ = ' '!in order _ _ _(/kinds [^/]+)?/for2\.'
+# The copy for what its variables stand for (16 R17) may be named before the copy for the value.
 # `tens` hands its value to the lambda that calls `in order` again: a cycle of the graph of calls
 # (06, inlining; a recursion through a value is a cycle), so it is called, not opened.
 shows "a call whose value is given back at once is the last act" "$tmp/next.ridgun" \
-  'tail tens _ _ \[given\(got\(l0\.0\)\) [a-z0-9.]+\]' 'tail in order _ _ _/for1\.0 #[0-9]+ \[[a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
+  'tail tens _ _ \[given\(got\(l0\.0\)\) [a-z0-9.]+\]' 'tail in order _ _ _(/kinds [^/]+)?/for1\.0 #[0-9]+ \[[a-z0-9.]+ [a-z0-9.]+\]' '!= call [^;]*; ret '
 
 cat > "$tmp/blocks.ridgun" <<'PYEND'
 type Two = Two [Int] [Int]
@@ -249,19 +237,19 @@ shows "context: a function reached only through a function value asks" "$tmp/val
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"
 out=$(dumped "$tmp/e.ridgun")
 n=$(printf '%s\n' "$out" | grep -c 'error at')
-if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error' | head -c 400)"; fi
+if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error')"; fi
 
 # context, speed: a map of a list puts each value it makes, or takes from the list, in its place and copies none.
 printf 'fn :: main => ()\n      main =\n        xs = [[1, 2], [3, 4]]\n        echo (xs map (x => list reverse x)) (xs map (x => x))\n' > "$tmp/put.ridgun"
 timeout 60 "$ridgunc" dump --stage copies "$tmp/put.ridgun" > "$tmp/put.txt" 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && ! grep -q '^copied: prl placed' "$tmp/put.txt"; then ok "a value put at a place of the results is stored, not copied"; else bad "a map copies the values it puts (status $rc): $(head -c 300 "$tmp/put.txt")"; fi
+if [ "$rc" -eq 0 ] && ! grep -q '^copied: prl placed' "$tmp/put.txt"; then ok "a value put at a place of the results is stored, not copied"; else bad "a map copies the values it puts (status $rc): $(cat "$tmp/put.txt")"; fi
 
 # context: what the compiler copies where it could grow in place.
 timeout 300 "$ridgunc" dump --stage copies src/main/ridgun/ridgunc/main.ridgun > "$tmp/copies.txt" 2>&1; rc=$?
 n=$(grep -c '^copied: ' "$tmp/copies.txt")
-if [ "$rc" -ne 0 ] || [ ! -f src/main/ridgun/ridgunc/main.ridgun ]; then bad "the copies of the compiler were not read (status $rc): $(head -c 300 "$tmp/copies.txt")"
+if [ "$rc" -ne 0 ] || [ ! -f src/main/ridgun/ridgunc/main.ridgun ]; then bad "the copies of the compiler were not read (status $rc): $(cat "$tmp/copies.txt")"
 elif [ "$n" -le 68 ]; then ok "the compiler copies $n values where it changes them and reads them no more, at most 68"
-else bad "the compiler copies $n values where it changes them and reads them no more, over 68:"; grep '^copied: ' "$tmp/copies.txt" | head -40; fi
+else bad "the compiler copies $n values where it changes them and reads them no more, over 68:"; grep '^copied: ' "$tmp/copies.txt"; fi
 
 # neighbours: every case that builds.
 every_case 3000000 8 '^fn ' builds
@@ -273,7 +261,7 @@ choices_of() {
 }
 choices_of 1000 > "$tmp/once.ridgun"
 out=$(dumped "$tmp/once.ridgun")
-if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "choices_of 1 000: optimised M with no fault"; else bad "choices_of 1 000: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 300)"; fi
+if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "choices_of 1 000: optimised M with no fault"; else bad "choices_of 1 000: $(printf '%s\n' "$out" | grep -v '^fn ')"; fi
 each() { choices_of "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 8 "$tmp/each.ridgun"; }
 if grows "instructions each" 1000 2000000000; then ok "choices_of instructions: $grown"; else bad "choices_of speed, in instructions: $grown"; fi
 if grows "peak_kb each" 1000 4096 4; then ok "choices_of peak in KB: $grown"; else bad "choices_of memory, in KB: $grown"; fi

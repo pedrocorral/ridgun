@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-013
 # aspect: speed, result, neighbours, context, targets, memory, errors
 # @tests TS-COMP-045
@@ -145,12 +146,12 @@ if [ "$rx" = "$r3" ] && [ "$(head -c 4 parts.wasm | od -An -c | tr -d ' ')" = '\
 # memory: the build of the program in parts stays inside 5 GB of address space (it takes 4.3 GB,
 # and 1.6 GB of real memory, as the build in one file did)
 ( ulimit -v 5000000; timeout 900 "$ridgunc" build parts.ridgun -o parts4 --quiet --timings > b4.log 2>&1 ); rc4=$?
-if [ "$rc4" -eq 0 ] && cmp -s parts3 parts4; then echo "ok    build in parts: the build runs inside 5 GB of address space and gives the same file"; else echo "FAIL  build in parts: with 5 GB the build ended with status $rc4, or its file differs"; tail -3 b4.log; failed=1; fi
+if [ "$rc4" -eq 0 ] && cmp -s parts3 parts4; then echo "ok    build in parts: the build runs inside 5 GB of address space and gives the same file"; else echo "FAIL  build in parts: with 5 GB the build ended with status $rc4, or its file differs"; cat b4.log; failed=1; fi
 # errors: a type error in one of the 6000 functions stops the build with the name of the function
 sed 's/^        | x > 3000 => (base x xs) + 5$/        | x > 3000 => (base x xs) + "five"/' parts.ridgun > bad.ridgun
 rm -f bad
 timeout 600 "$ridgunc" build bad.ridgun -o bad --quiet > be.log 2>&1; rce=$?
-if [ "$rce" -ne 0 ] && grep -q "step3000" be.log && [ ! -e bad ]; then echo "ok    build in parts: a type error in one function stops the build and names it"; else echo "FAIL  build in parts: the build with a type error ended with status $rce: $(head -c 200 be.log)"; failed=1; fi
+if [ "$rce" -ne 0 ] && grep -q "step3000" be.log && [ ! -e bad ]; then echo "ok    build in parts: a type error in one function stops the build and names it"; else echo "FAIL  build in parts: the build with a type error ended with status $rce: $(cat be.log)"; failed=1; fi
 
 # ── Unions of declared types (ADR-0039, FR-COMP-045; 1.1.46) ──
 # speed, memory, result. n unions of two levels (`Pw = Pu | Pc | ReplyErr`, `Pu = Pa | Pb`), each
@@ -225,7 +226,7 @@ cd "$tmp" || exit 1
 gen_names 60 n60.ridgun
 RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build n60.ridgun -o names60 --quiet > nb.log 2>&1
 on=$(timeout 30 ./names60 2>&1)
-if [ "$on" = "knak1 knak60" ]; then echo "ok    names of one word: the program of 60 lines prints $on"; else echo "FAIL  names of one word: the program of 60 lines printed '$on' (knak1 knak60): $(head -c 300 nb.log)"; failed=1; fi
+if [ "$on" = "knak1 knak60" ]; then echo "ok    names of one word: the program of 60 lines prints $on"; else echo "FAIL  names of one word: the program of 60 lines printed '$on' (knak1 knak60): $(cat nb.log)"; failed=1; fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the build time grows with the size of the program"

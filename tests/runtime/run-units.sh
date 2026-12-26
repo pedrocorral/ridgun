@@ -74,10 +74,10 @@ while IFS='	' read -r unit last; do
   for target in x86_64-linux x86_64-elf; do
     k=$(echo "$unit-$target" | tr ' ' '_')
     RIDGUN_NO_CACHE=1 timeout 900 "$ridgunc" build "src/test/ridgun/$unit.ridgun" -o "$tmp/$k" --quiet --target "$target" > "$tmp/$k.log" 2>&1
-    if [ ! -x "$tmp/$k" ]; then bad "$unit ($target) does not build: $(head -c 300 "$tmp/$k.log")"; continue; fi
+    if [ ! -x "$tmp/$k" ]; then bad "$unit ($target) does not build: $(cat "$tmp/$k.log")"; continue; fi
     out=$(RIDGUNC=$ridgunc timeout 600 "$tmp/$k" 2>&1); rc=$?
     end=$(printf '%s\n' "$out" | tail -1)
-    if [ "$rc" -eq 0 ] && [ "$end" = "$last" ]; then ok "$unit ($target): $last"; else bad "$unit ($target): status $rc, last line '$end', not '$last': $(printf '%s\n' "$out" | grep -v '^ *\[ok\]' | tail -5 | tr '\n' ' ' | head -c 400)"; fi
+    if [ "$rc" -eq 0 ] && [ "$end" = "$last" ]; then ok "$unit ($target): $last"; else bad "$unit ($target): status $rc, last line '$end', not '$last': $(printf '%s\n' "$out" | grep -v '^ *\[ok\]' | tail -5 | tr '\n' ' ')"; fi
   done
 done < "$tmp/table.txt"
 

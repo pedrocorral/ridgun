@@ -105,7 +105,7 @@ for target in x86_64-linux x86_64-elf; do
     edits | pty "./stable-$target" "edits-$target"
     check_edits "edits-$target"
   else
-    bad "stable does not build for $target"; tail -5 "build-$target.log"
+    bad "stable does not build for $target"; cat "build-$target.log"
   fi
   rm -f "stable-$target"
 done

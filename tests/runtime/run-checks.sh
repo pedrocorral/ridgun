@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 3600
 # @tests TS-COMP-068
 # aspect: result, errors, context, neighbours, speed, memory
 # Stage 6, the checks of T and the rules of strict mode (front/check, design 06 and 12), through
@@ -44,14 +45,14 @@ refused() {
   printf '%s' "$3" > "$tmp/r.ridgun"
   out=$(dumped "$2" "$tmp/r.ridgun")
   n=$(printf '%s\n' "$out" | grep -cF "$4")
-  if [ "$n" -eq "$5" ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1'; then ok "$1"; else bad "$1: '$4' said $n times, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error at' | head -c 400)"; fi
+  if [ "$n" -eq "$5" ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1'; then ok "$1"; else bad "$1: '$4' said $n times, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error at')"; fi
 }
 
 # clean <name> <stage> <source>: no diagnostic, status 0.
 clean() {
   printf '%s' "$3" > "$tmp/c.ridgun"
   out=$(dumped "$2" "$tmp/c.ridgun")
-  if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0'; then ok "$1"; else bad "$1: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 400)"; fi
+  if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0'; then ok "$1"; else bad "$1: $(printf '%s\n' "$out" | grep -v '^fn ')"; fi
 }
 
 dropping='fn :: save String => String
@@ -93,7 +94,7 @@ fn :: main => ()
 # result: the cases of a `mut` name used after a send, and of values sent as one message.
 for f in tests/cases/agents/every_form_of_ask_and_send_reaches_its_agent.ridgun tests/cases/agents/stateless_fifo.ridgun $(grep -l 'FINDINGS E280' tests/cases/agents/*.ridgun); do
   out=$(dumped 6s "$f")
-  if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0'; then ok "$f gives no diagnostic"; else bad "$f: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 400)"; fi
+  if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0'; then ok "$f gives no diagnostic"; else bad "$f: $(printf '%s\n' "$out" | grep -v '^fn ')"; fi
 done
 
 # neighbours: the cases that want a build error, then the cases that build.
@@ -107,7 +108,7 @@ dropping_of() {
   awk -v n="$1" 'BEGIN { printf "fn :: save Int => Int\n      save k =\n        echo k\n        k + 1\n\n"; for (i = 0; i < n; i++) printf "fn :: f%d => ()\n      f%d =\n        save %d -> ()\n        echo %d\n\n", i, i, i, i; printf "fn :: main => ()\n      main =  f0\n" }'
 }
 dropping_of 1000 > "$tmp/once.ridgun"
-if dumped 6s "$tmp/once.ridgun" | tail -1 | grep -qx 'rc=0'; then ok "dropping_of 1 000: no diagnostic"; else bad "dropping_of 1 000: $(dumped 6s "$tmp/once.ridgun" | grep 'error at' | head -c 300)"; fi
+if dumped 6s "$tmp/once.ridgun" | tail -1 | grep -qx 'rc=0'; then ok "dropping_of 1 000: no diagnostic"; else bad "dropping_of 1 000: $(dumped 6s "$tmp/once.ridgun" | grep 'error at')"; fi
 each() { dropping_of "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 6s "$tmp/each.ridgun"; }
 if grows "instructions each" 1000 2000000000; then ok "dropping_of instructions: $grown"; else bad "dropping_of speed, in instructions: $grown"; fi
 if grows "peak_kb each" 1000 4096 4; then ok "dropping_of peak in KB: $grown"; else bad "dropping_of memory, in KB: $grown"; fi

@@ -269,6 +269,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Call (Through g _) xs => [(g, OnlyRead)] :: (kept all xs)
         | Prim (RealHeld _) xs => read only xs
         | Prim (RealRead _) xs => read only xs
+        | Prim (RowCompared _ _) xs => read only xs
         | Prim (RowOp k ts) xs => row positions (row handed k (list len xs)) xs ts 0
         | Prim (FeaturesHeld _) _ => []
         | Prim Apart _ => []
@@ -405,12 +406,12 @@ type Modes = Modes (KeyMap Int [Bool])
 fn :: modes table Modes => KeyMap Int [Bool]
       modes table (Modes ms) =  ms
 
--- The parameters a function reads for every call of it, by its name: those its callers keep.
+-- The parameters a function reads for every call of it, by its name: those its callers keep. The items it takes are its own, whoever holds the list.
 fn :: lent params MName => [Int]
       lent params m =  m ->
         | LentOf _ js _ => js
-        | TakenOf g _ => lent params g
-        | FilledOf g _ _ => lent params g
+        | TakenOf g j => (lent params g) filter (i => i != j)
+        | FilledOf g j _ => (lent params g) filter (i => i != j)
         | OpenOf g _ => lent params g
         | otherwise => []
 
@@ -1052,6 +1053,7 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | Prim (ListAsked _) _ => (r, incs)
         | Prim (RealHeld _) _ => (r, incs)
         | Prim (RealRead _) _ => (r, incs)
+        | Prim (RowCompared _ _) _ => (r, incs)
         | Prim (ListGrown e t) (l:xs) =>
           take, owed = lent take l t incs
           (Prim (ListGrown e take) (l:xs), owed)

@@ -806,6 +806,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Prim (ListAsked _) _ => ([Fault "a list is not asked alone whether its items may be given up"], n)
         | Prim (RealHeld k) (a:[]) => (real held words k (operand of ly fs a) dst, n)
         | Prim (RealRead k) (a:[]) => (real read words k (operand of ly fs a) dst, n)
+        | Prim (RowCompared _ _) _ => ([Fault "a comparison is left to a copy that knows its variables"], n)
         | Prim (RealHeld _) _ => ([Fault "a real held in a block is not given alone"], n)
         | Prim (RealRead _) _ => ([Fault "a real read out of a block is not given alone"], n)
         | Prim (ListGrown e t) (l:xs) => grown words ly fs n e t l xs dst

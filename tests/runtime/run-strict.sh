@@ -29,11 +29,11 @@ bad() { echo "FAIL  strict: $1"; failed=1; }
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test strict.ridgun" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
   out=$(timeout 60 "$tmp/t-$target" 2>&1)
-  if [ "$out" = "[PASS] test strict" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(head -c 300 "$tmp/$target.log") $out"; fi
+  if [ "$out" = "[PASS] test strict" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(cat "$tmp/$target.log") $out"; fi
 done
 
 RIDGUN_NO_CACHE=1 timeout 900 "$ridgunc" check --strict src/main/ridgun/ridgunc/main.ridgun > "$tmp/self.txt" 2>&1
-if grep -q 'passed — 0 error(s)' "$tmp/self.txt"; then ok "the compiler passes its own check --strict"; else bad "the compiler under check --strict: $(grep -v '^\[ridgunc check\] Static' "$tmp/self.txt" | head -c 600)"; fi
+if grep -q 'passed — 0 error(s)' "$tmp/self.txt"; then ok "the compiler passes its own check --strict"; else bad "the compiler under check --strict: $(grep -v '^\[ridgunc check\] Static' "$tmp/self.txt")"; fi
 
 t=$tmp/t-x86_64-linux
 if [ -x "$t" ]; then

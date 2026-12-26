@@ -1130,7 +1130,7 @@ fn :: read call Reading Lookup Part [Part] Env => Out Saying NExpr
       read call r lk p ps env =
         at = parts span p ps (next r)
         placed = parts placed p ps (next r)
-        called with at (lookup callee lk env (end r) [IsFn, IsCtor, IsField] at) ((fills r) each (f => read fill f (operand trie (lookup_trie lk)) placed at env) -> gather) (unwritten r) env
+        called with at (touching placed 0) (lookup callee lk env (end r) [IsFn, IsCtor, IsField] at) ((fills r) each (f => read fill f (operand trie (lookup_trie lk)) placed at env) -> gather) (unwritten r) env
 
 -- The place where the hole that takes the rest starts, if the reading has one.
 fn :: rest fill [Fill] => Maybe Int
@@ -1157,13 +1157,13 @@ fn :: read fill Fill Trie (KeyMap Int Part) Span Env => Out Saying NExpr
       read fill (FillName i j e k) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => named value e k t (place from (part span q) to (part span z)) env))
       read fill (FillPack i k) _ parts at env =  (int range i (i + k) []) each (j => part at parts j at -> then (q => first value q env)) -> gather -> then (vs => plain (NExpr (spans of vs at) 0 (NTuple vs)))
       read fill (FillRest _) _ _ at _ =  says [ice "reader" at "a hole that takes the rest is read with the operands after it (`read rest call`)"] (NExpr at 0 NError)
-      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => called with (place from (part span q) to (part span z)) (stage said (declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at)) (fs each (f => read fill f t parts at env) -> gather) 0 env))
+      read fill (FillCall i j e fs) t parts at env =  part at parts i at -> then (q => part at parts (j - 1) at -> then (z => called with (place from (part span q) to (part span z)) (touching parts i) (stage said (declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at)) (fs each (f => read fill f t parts at env) -> gather) 0 env))
 
 -- A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an
 -- expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes
--- from the same fault.
-fn :: called with Span (Out Saying Callee) (Out Saying [NExpr]) Int Env => Out Saying NExpr
-      called with at c ops k env =  (brackets asked at (value c) (value ops) env) ->
+-- from the same fault. `touched`: whether the part after the name touches it.
+fn :: called with Span Bool (Out Saying Callee) (Out Saying [NExpr]) Int Env => Out Saying NExpr
+      called with at touched c ops k env =  (brackets asked at touched (value c) (value ops) env) ->
         | Some d => says [d] (NExpr at 0 NError)
         | Nothing => c then (f => ops then (vs => made or whole at f vs k env))
 

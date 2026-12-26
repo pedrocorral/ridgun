@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 3000
 # @tests TS-COMP-026
 # aspect: result, errors, targets, context
 # Every case that builds, as the program it is, on the targets no other group runs it on:
@@ -30,7 +31,7 @@ if [ "${1:-}" = "--one" ]; then # --one TARGET CASE
   t=$2; f=$PWD/$3; name=$(printf '%s\n' "$3" | sed 's|^tests/cases/||;s|\.ridgun$||')
   tmp=$(mktemp -d "$base/alone.XXXXXX") || exit 2
   trap 'rm -rf "$tmp"' EXIT
-  no() { echo "FAIL  $t $name: $1"; { echo "$1"; echo "--- want"; cat "$tmp/want"; echo "--- got"; head -c 20000 "$tmp/got"; } > "$logs/$t.$(printf '%s\n' "$name" | tr '/' '_').log" 2> /dev/null; exit 0; }
+  no() { echo "FAIL  $t $name: $1"; { echo "$1"; echo "--- want"; cat "$tmp/want"; echo "--- got"; cat "$tmp/got"; } > "$logs/$t.$(printf '%s\n' "$name" | tr '/' '_').log" 2> /dev/null; exit 0; }
   # the lines after `-- expect-output:` up to the first that is no line of output (`--   text` or `--`)
   awk 'on && !/^--(   |$)/ { exit } on { print } /^-- expect-output:/ { on = 1 }' "$f" | sed -e 's/^--   //' -e 's/^--$//' > "$tmp/want"
   ! grep -qE '^-- expect-output: +[^ ]' "$f" || no "its header has a text on the line of expect-output, where no reader looks for it"

@@ -23,7 +23,7 @@
     'SysOs', 'SysArch']);
   // The names the compiler gives without a signature in a file (the rows of `builtin fn rows` in
   // src/main/ridgun/lib/common/builtins.ridgun, `_` is a space) and the words the parser reads as syntax.
-  const BUILTINS = ('block_as_list block_made finish group_pick group_pick_two map_in_place nothing_on_offer offer page_opened pages_spanned place_written start ask pra_crossed region_part_at region_part_written_at region_places region_read_at region_stacked region_tensor region_written_at reply_closed reply_made reply_put reply_taken pra_close pra_fault pra_queue_made pra_queue_put pra_queue_taken pra_queue_tried tensor_from_list tensor_to_list thread_here cli_args stop agent_alive agent_dropped agent_flush ' +
+  const BUILTINS = ('block_as_list block_made file_put finish group_pick group_pick_two half_way map_in_place nothing_on_offer offer page_opened pages_spanned place_written start ask pra_crossed region_part_at region_part_written_at region_places region_read_at region_stacked region_tensor region_written_at reply_closed reply_made reply_put reply_taken pra_close pra_fault pra_queue_made pra_queue_put pra_queue_taken pra_queue_tried tensor_from_list tensor_to_list thread_here cli_args stop agent_alive agent_dropped agent_flush ' +
     'agent_state send_to ask_to receive_from ' +
     'try_receive_from receive_from_timeout str_len list_len list_nth_or list_last_or list_drop sort_by_ints sort_by_texts ' +
     'str_char_at str_slice char_from_code str_concat int_to_str str_to_int int_to_real real_to_bits ' +

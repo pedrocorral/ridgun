@@ -64,8 +64,10 @@ import middle.opt.identities
 import middle.opt.specialising
 import middle.opt.walks
 import middle.opt.ranges
+import middle.opt.stretches
 import middle.opt.alike
 import middle.opt.growing
+import middle.opt.instancing
 import common.target
 import common.builtins
 import front.meaning.symbols
@@ -909,9 +911,53 @@ fn :: main => ()
         kept = put at place MapEmpty stays WordInt
         e911 = check (((words reckoned kept (carried row (SOrder OrderGe) [Var counts, Var stays])) == [stays]) and ((words reckoned kept (carried row SAdd [Var counts, Num 1])) == []) and ((words reckoned kept (Use (Var stays))) == [])) "a number that stays is asked a word where the round reckons with it, and not where it is passed on (words reckoned)"
         e912 = check ((forms removed (ForKinds (ForForms (OfSym (Sym 4)) [(0, [GoneWhole, GivenPart])]) [])) == (Some (ForKinds (OfSym (Sym 4)) [], [(0, [GoneWhole, GivenPart])]))) "a copy for the kinds of a copy for forms says the function without the forms, and the forms (forms removed)"
-        fails = e346 + (rows of two names) + (ways that lie) + (blocks told apart) + (halves by form) + (rows as loops) + (rows that leave) + (ways read) + (pieces as loops) + e912 + e911 + e910 + e909 + e908 + e905 + e906 + e907 + e903 + e904 + e901 + e902 + e356 + e320 + e319 + e318 + e317 + e316 + e315 + e314 + e313 + e312 + e311 + e310 + e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e332 + e331 + e351 + e352 + e353 + e354 + e341 + e342 + e343 + e344 + e345 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e917 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e355 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        fails = e346 + (reals of variables) + (rows of two names) + (ways that lie) + (blocks told apart) + (halves by form) + (rows as loops) + (rows that leave) + (ways read) + (pieces as loops) + (boxes of ranges) + e912 + e911 + e910 + e909 + e908 + e905 + e906 + e907 + e903 + e904 + e901 + e902 + e356 + e320 + e319 + e318 + e317 + e316 + e315 + e314 + e313 + e312 + e311 + e310 + e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e332 + e331 + e351 + e352 + e353 + e354 + e341 + e342 + e343 + e344 + e345 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e917 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e355 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
+
+-- A comparison in a function of any type (16 R17, whether a type is free of reals): the copy for a type with no real asks whether two values are the
+-- same, and the function as written reads every part. What a call says of its variable is handed on through the functions between.
+fn :: reals of variables => Int
+      reals of variables =
+        among = ["fn :: among [A] A => Bool", "      among [] _ =  False", "      among (x:xs) y =", "        | x == y => True", "        | otherwise => among xs y", "", "fn :: paired A A => Bool", "      paired a b =  among [(a, 1), (b, 2)] (b, 2)", "", "fn :: main => ()"]
+        apart = lines (among :: ["      main =  echo (paired \"a\" \"b\")"])
+        real = lines (among :: ["      main =  echo (paired 1.5 2.5)"])
+        both = lines (among :: ["      main =  echo (paired \"a\" \"b\") (paired 1.5 2.5)"])
+        r1 = (shows "8" apart "among _ _/kinds 0=block, 0=free" "a list of pairs of texts, handed on by a function of any type, is gone over by the copy for a type with no real") + (shows "8" apart "= prim values_same [" "and its items are compared by whether they are the same")
+        r2 = (lacks "8" real "0=free" "a pair that holds a real is said nothing of") + (lacks "8" real "= prim values_same [" "and every part of it is read")
+        r3 = (shows "8" both "0=free" "called for both, it is two functions") + (shows "8" both "fn among _ _/kinds 0=block (" "one of them the copy for a block alone")
+        r4 = (lacks "8" both "= compared " "none is left undecided") + (clean "8" both "nor said by the verifier")
+        r5 = check ((variable handed (VarRead 0 AsCompared) 3 (0, RealFree [1, 2])) == [(3, VarRead 1 AsCompared), (3, VarRead 2 AsCompared)] and (variable handed (VarRead 0 AsHeldValue) 3 (0, RealFree [1, 2])) == []) "a comparison rests on each variable the type holds, and no other reading does (`variable handed`)"
+        r6 = check ((kind handed [(1, RealFree [])] (0, RealFree [1, 2])) == [] and (kind handed [(1, RealFree []), (2, RealFree [])] (0, RealFree [1, 2])) == [(0, RealFree [])]) "a type is known to hold no real when each of its variables is (`kind handed`)"
+        r7 = check ((copies for AsCompared (RealFree [])) and not (copies for AsCompared (RealFree [1])) and not (copies for AsHeldValue (RealFree [])) and not (copies for AsCompared (LiesAs (KindLies BlockWay)))) "only a function that compares has a copy for it, once it is known (`copies for`)"
+        left = MFn (OfSym (Sym 1)) [(InLocal 0, AnyValue), (InLocal 1, AnyValue)] WordBool (Let (InLocal 2) WordBool (Prim (RowCompared 0 [0]) [Var (InLocal 0), Var (InLocal 1)]) (Ret (Var (InLocal 2)))) False []
+        r8 = check (list len (comparisons left left) == 1 and (comparisons left (left with mfn_body = Ret (Truth True))) == []) "a comparison no copy decided is refused after stage 8 (`comparisons left`)"
+        rows = (int range 0 (list len registry rows) []) filter (k => (row of same k) != Nothing and (row of same k) != Some k)
+        r9 = check (list len rows == 2 and (rows map (k => row unspoken k)) == (rows map (k => [k]))) "a function nobody speaks for, as in a library, reads every part (`kinds written`): {rows map (k => row unspoken k)}"
+        known = lines ["fn :: twice [(Int, String)] => Bool", "      twice xs =  xs == xs and xs != []", "", "fn :: main => ()", "      main =  echo (twice [(1, \"a\"), (2, \"b\")])"]
+        r10 = (shows "8" known "= prim values_same [" "a list at a known type with no real is asked whether it is the same") + (shows "8" known "= prim values_apart [" "and whether it is another") + (lacks "8" known "= prim == [" "and stage 8 gives it no other row")
+        ss = flat (rows map (k => maybe list (row of same k)))
+        r11 = check (list len ss == 2 and (ss map (k => two reals asked k)) == (ss map (k => [k]))) "whether two reals are the same stays that question (`row over words`): {ss map (k => two reals asked k)} of {ss}"
+        r12 = check ((rows map (k => (two reals asked k) map (j => (row over j) == OverReals))) == [[True], [True]]) "`==` and `!=` of two reals are the rows for reals"
+        r12 + r11 + r10 + r9 + r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8
+
+-- The rows left of row k on two reals the build knows, after the identities.
+fn :: two reals asked Int => [Int]
+      two reals asked k =
+        f = MFn (OfSym (Sym 1)) [] WordBool (Let (InLocal 0) WordBool (row called k [RealBlock "1.5", RealBlock "2.5"]) (Ret (Var (InLocal 0)))) False []
+        m sites (mfn_body (simplify function (program of [] [] MapEmpty) f)) (b => rows standing b)
+
+-- The rows of a function that compares two values of its variable by row k, when no call says what the variable stands for.
+fn :: row unspoken Int => [Int]
+      row unspoken k =
+        f = MFn (OfSym (Sym 1)) [(InLocal 0, AnyValue), (InLocal 1, AnyValue)] WordBool (Let (InLocal 2) WordBool (Prim (RowCompared k [0]) [Var (InLocal 0), Var (InLocal 1)]) (Ret (Var (InLocal 2)))) False []
+        flat ((fns of (kinds written (program of [f] [OfSym (Sym 1)] MapEmpty))) map (g => m sites (mfn_body g) (b => rows standing b)))
+
+-- The row a statement asks, if it asks one.
+fn :: rows standing MBody => [Int]
+      rows standing b =  b ->
+        | Let _ _ (Prim (RowOp k _) _) _ => [k]
+        | otherwise => []
 
 -- A function value built with a region is a site as a call is (16 R16): the half of a range a thread offers is the copy for the form of the table,
 -- so no row of either half is taken out of it or put back whole. A table gone along both ways asks for a copy for each form, and for no other.
@@ -1065,7 +1111,7 @@ fn :: arm known MBody => ArmRead
         | Nothing => arm whole b
 
 -- The pieces of a range over places of tensors go by stretches, and a stretch is a loop: by a function of the program along rows, and by one on
--- each element, of a table of two axes, where it goes along the last. A function that calls is asked for before each place.
+-- each element, of a table of two axes or of three, where there is a loop for each axis it may go along with those after it whole. A function that calls is asked for before each place.
 fn :: pieces as loops => Int
       pieces as loops =
         head = ["fn :: turned Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "      turned a k =  a_i xor k_i", "", "fn :: more Int => Int", "      more x =  x * 3 + 1", "", "fn :: told Int => Int", "      told x =", "        echo x", "        x", "", "fn :: main => ()", "      main ="]
@@ -1074,8 +1120,111 @@ fn :: pieces as loops => Int
         speaks = lines (head :: ["        t = Tensor[Int * 5 * 7] with 9", "        a = t ||map told", "        echo a_(4, 6)"])
         p1 = shows "8" rows " 16] order [0 1]" "the pieces along rows: a stretch is a loop over its rows and their elements"
         p2 = shows "8" items "loop sizes [" "the pieces of a table by a function on an element: a stretch is a loop"
+        deep = lines (head :: ["        t = Tensor[Int * 5 * 7 * 3] with 9", "        a = t ||map more", "        echo a_(4, 6, 2)"])
+        p4 = shows "8" deep "order [0 1 2]" "a stretch of a table of three axes that begins and ends with a plane: a loop over planes"
+        p5 = shows "8" deep "order [0 1]" "one that begins and ends with a row of one plane: a loop over its rows"
+        p6 = shows "8" deep "order [0]" "one within a row: a loop over its places"
+        p7 = shows "8" items "order [0 1]" "a stretch of a table of two axes that begins and ends with a row: a loop over rows"
         p3 = lacks "8" speaks "loop sizes [" "a function that writes a line is called for one element after another"
-        p1 + p2 + p3
+        numbers = lines (head :: ["        a = [4, 5, 6] ||map more", "        echo a"])
+        words = lines (head :: ["        a = [4, 5, 6] ||map told", "        echo a"])
+        p8 = lacks "8" items "/stretch/forms" "no stretch is cut before the form of its places is known: it could not end where a row does"
+        p9 = (shows "8" numbers "/stretch" "the pieces of a list go by stretches too") + (shows "8" numbers "/stretch/lent 2/filled 2=3 (" "and each stretch takes its items and puts what it makes in their places")
+        p10 = lacks "8" words "/stretch" "the pieces of a list whose function writes a line are asked for one by one"
+        p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10
+
+-- The box a range of places is, of a table of 5 planes of 7 rows of 3 places, a part of one with more of each: the run asks from the first axis on,
+-- and a range that is no box is none. And the stretch from a place on: the rest of a row, rows, planes, the head of a row.
+fn :: boxes of ranges => Int
+      boxes of ranges =
+        fixed = FixedOne
+        part = GonePart
+        b1 = check ((box held 1 3) == (Some ([fixed, fixed, part], [2, 0, 2, 2], [2]))) "places 1 and 2: the rest of the first row, at its plane and its row"
+        b2 = check ((box held 3 21) == (Some ([fixed, part, part], [2, 1, 6, 1, 3], [6, 3]))) "places 3 to 20: the other six rows of the first plane"
+        b3 = check ((box held 21 84) == (Some ([part, GoneWhole, part], [3, 3, 0, 7, 1, 3], [3, 7, 3]))) "places 21 to 83: three planes, whole"
+        b4 = check ((box held 84 90) == (Some ([fixed, part, part], [6, 0, 2, 1, 3], [2, 3]))) "places 84 to 89: two rows of the last plane"
+        b5 = check ((box held 90 91) == (Some ([fixed, fixed, part], [6, 2, 1, 1], [1]))) "place 90: the head of a row"
+        b6 = check ((box held 0 105) == (Some ([part, GoneWhole, part], [2, 5, 0, 7, 1, 3], [5, 7, 3]))) "every place: every plane"
+        b7 = check ((box held 1 30) == Nothing and (box held 18 24) == Nothing and (box held 2 4) == Nothing) "a range over the end of a row or of a plane is no box"
+        b8 = check ((box held 84 106) == Nothing and (box held (-3) 3) == Nothing) "nor is one with a place the table has not"
+        s1 = check (([(1, 104), (3, 102), (21, 84), (84, 21), (90, 1)] map (cm => stretch held (first of pair cm) (second of pair cm))) == [2, 18, 84, 21, 1]) "with no bound but the end a stretch goes to the end of the row, of the plane, of the table"
+        s2 = check (([(1, 10), (3, 10), (12, 10), (21, 10), (21, 50), (0, 2), (2, 2)] map (cm => stretch held (first of pair cm) (second of pair cm))) == [2, 9, 9, 9, 42, 2, 1]) "with a bound it has as many whole rows, or planes, as the bound does, and part of a row where that is less than one"
+        b1 + b2 + b3 + b4 + b5 + b6 + b7 + b8 + s1 + s2
+
+-- The box the run takes for the places from one to before another: how it goes along each axis of the region, its parts, and the counts of its loop.
+fn :: box held Int Int => Maybe ([AxisWay], [Int], [Int])
+      box held from end =
+        region = RegionSeen (ElemWord 8 True) [GonePart, GoneWhole, GonePart] (Var (InLocal 5)) [Num 2, Num 5, Num 0, Num 7, Num 1, Num 3]
+        shape = RangeShape (InLocal 0) (Num end) Nothing [] (Ret (Num 0)) (arm whole (Ret (Num 0))) (Num 0) True
+        (range box (PlaceNames 1 (InLocal 0)) shape [(InLocal 6, region)]) ->
+          | Some bxs =>
+            shared = (rbs_lines bxs) fold (acc l => line valued acc l) (put at place MapEmpty (InLocal 0) from)
+            ((rbs_tried bxs) filter (bx => every ask holds ((rbx_lines bx) fold (acc l => line valued acc l) shared) ((rbs_asks bxs) :: (rbx_asks bx)))) ->
+              | (bx:_) => box told ((rbx_lines bx) fold (acc l => line valued acc l) shared) bx
+              | [] => Nothing
+          | Nothing => Nothing
+
+fn :: box told (KeyMap Int [(MPlace, Int)]) RangeBox => Maybe ([AxisWay], [Int], [Int])
+      box told env bx =  (found at place (rbx_regions bx) (InLocal 6)) ->
+        | Some rs => Some (rs_ways rs, (rs_parts rs) map (x => atom valued env x), (rbx_along bx) map (x => atom valued env x))
+        | Nothing => Nothing
+
+fn :: every ask holds (KeyMap Int [(MPlace, Int)]) [RunAsk] => Bool
+      every ask holds env asks =  list every asks (q => ask holds env q)
+
+fn :: ask holds (KeyMap Int [(MPlace, Int)]) RunAsk => Bool
+      ask holds env (AskOrder o a b) =  (scalar valued (SOrder o) (atom valued env a) (atom valued env b)) == 1
+      ask holds _ (AskApart a b) =  a != b
+
+-- The places of the stretch from one on, of at most so many, in the same table.
+fn :: stretch held Int Int => Int
+      stretch held from most =
+        axes = [(Num 5, Num 21), (Num 7, Num 3), (Num 3, Num 1)]
+        body valued (put at place MapEmpty (InLocal 0) from) [] (axis tried (PlaceNames 1 (InLocal 0)) (BoxFrom (Var (InLocal 0)) (Num most)) 0 0 axes)
+
+-- The number a body of scalar steps hands on where it leaves by a join that is not its own.
+fn :: body valued (KeyMap Int [(MPlace, Int)]) [(Label, ([(MPlace, MType)], MBody))] MBody => Int
+      body valued env joins b =  b ->
+        | Let q t r rest => body valued (line valued env (TurnLine q t r)) joins rest
+        | Join l ps code rest => body valued env ([(l, (ps, code))] :: joins) rest
+        | Jump l xs => (joins filter (j => (first of pair j) == l)) ->
+          | ((_, (ps, code)):_) => body valued ((zipped ps xs) fold (acc px => put at place acc (first of pair (first of pair px)) (atom valued env (second of pair px))) env) joins code
+          | [] => (list len xs) * (atom valued env (xs[0]))
+        | Switch x ((MCase (OnBool True) held):[]) (Some other) => ((atom valued env x) == 1) ->
+          | True => body valued env joins held
+          | False => body valued env joins other
+        | otherwise => (-1)
+
+fn :: line valued (KeyMap Int [(MPlace, Int)]) TurnLine => KeyMap Int [(MPlace, Int)]
+      line valued env l =  (line_rhs l) ->
+        | Prim (RowOp k _) (a:b:[]) => (maybe list (row scalar k)) fold (acc o => put at place acc (line_place l) (scalar valued o (atom valued env a) (atom valued env b))) env
+        | otherwise => env
+
+-- The number an atom stands for; one no unit gives is far from every number that is right.
+fn :: atom valued (KeyMap Int [(MPlace, Int)]) MAtom => Int
+      atom valued env x =  x ->
+        | Num n => n
+        | Var q => (found at place env q) ->
+          | Some n => n
+          | Nothing => (-1000000)
+        | otherwise => (-1000000)
+
+fn :: scalar valued ScalarOp Int Int => Int
+      scalar valued o a b =  o ->
+        | SAdd => a + b
+        | SSub => a - b
+        | SMul => a * b
+        | SDiv => a / b
+        | SRem => a % b
+        | SOrder OrderEq => truth valued (a == b)
+        | SOrder OrderLt => truth valued (a < b)
+        | SOrder OrderLe => truth valued (a <= b)
+        | SOrder OrderGe => truth valued (a >= b)
+        | otherwise => (-1000000)
+
+fn :: truth valued Bool => Int
+      truth valued True =  1
+      truth valued False =  0
 
 -- The numbers of the rows of the registry of a name.
 fn :: row numbers String => [Int]

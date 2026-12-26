@@ -1,0 +1,55 @@
+-- @tests TS-COMP-079
+-- aspect: result, memory, neighbours
+-- case: records in a list at its last use, of 1, 4, 5, 1000 and 1003, read by two rounds of the program that go on from the end of the list: one gives four items at a time to another function and then those left, one leaves the items not yet read once a sum is passed. Each program builds, reads each item it is to read once, and no block of a list is held after
+-- source: FR-COMP-047 AC-14 (16 R21)
+-- expect-output:
+--   1 1
+--   10 10
+--   15 15
+--   500500 2000
+--   503506 2003
+--   0
+
+type Item = item_name: String, item_count: Int
+
+fn :: items Int [Item] => [Item]
+      items 0 acc =  acc
+      items n acc =  items (n - 1) (acc :: [Item "it" n])
+
+fn :: fours [Item] Int Int Int => Int
+      fours xs i n acc =
+        | i >= n => acc
+        | i + 4 < n =>
+          a = going xs i (i + 4) 0
+          fours xs (i + 4) n (acc + a)
+        | otherwise =>
+          a = going xs i n 0
+          fours xs n n (acc + a)
+
+fn :: going [Item] Int Int Int => Int
+      going xs i n acc =
+        | i >= n => acc
+        | otherwise => going xs (i + 1) n (acc + (item_count (xs[i])))
+
+fn :: until [Item] Int Int Int => Int
+      until xs i n acc =
+        | i >= n => acc
+        | acc > 40 => until xs n n (acc + 1000)
+        | otherwise => until xs (i + 1) n (acc + (item_count (xs[i])))
+
+fn :: both Int => ()
+      both n =
+        xs = items n []
+        ys = items n []
+        echo (fours xs 0 (list len xs) 0) (until ys 0 (list len ys) 0)
+
+fn :: main => ()
+      main =
+        before = cmm live blocks
+        both 1
+        both 4
+        both 5
+        both 1000
+        both 1003
+        after = cmm live blocks
+        echo (after - before)

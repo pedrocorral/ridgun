@@ -70,7 +70,7 @@ while read -r name turns asked llvm elf; do
     case $target in x86_64-linux) most=$llvm ;; *) most=$elf ;; esac
     most=$(awk -v m="$most" -v a="$asked" 'BEGIN { print (a != "-" && a + 0 < m + 0) ? a : m }')
     if ! RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "tests/cases/$name.ridgun" -o "$tmp/x" --quiet --target "$target" > "$tmp/log" 2>&1; then
-      echo "FAIL  $name ($target) does not build: $(head -c 300 "$tmp/log")"; failed=1; continue
+      echo "FAIL  $name ($target) does not build: $(cat "$tmp/log")"; failed=1; continue
     fi
     n=$(instructions run_built x)
     case $n in ''|*[!0-9]*) echo "FAIL  $name ($target): $n"; failed=1; continue ;; esac

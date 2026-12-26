@@ -16,6 +16,7 @@ automated_in:
   - tests/cases/lists/map_filter_fold.ridgun
   - tests/cases/lists/parallel_map_and_filter_match_the_sequential_ones.ridgun
   - tests/cases/lists/parallel_map_filter.ridgun
+  - tests/cases/parallel/a_piece_with_lines_and_a_map_of_its_own_gives_the_values_of_one_thread.ridgun
 ---
 # TS-COMP-001 — map, filter and fold, and their parallel forms
 
@@ -39,6 +40,7 @@ automated_in:
 | `tests/cases/lists/map_with_the_function_first_is_a_type_error.ridgun` | The order of 1.1.31, `map double [1, 2]`, does not build: `double` takes the operand after it and `map` has one operand of its two. |
 | `tests/cases/tensors/map_in_place_writes_each_element.ridgun` | `map f in t_ij` and `\|\|map f in t_ij` write each element of a tensor in place (the templates `map _ in _`, `\|\|map _ in _`). |
 | `src/test/ridgun/test core language.ridgun` | Unit suite (run by `bin/stable test`): `map`, `\|\|map`, `filter`, `\|\|filter` with functions given by name give the same lists (`[2, 4, 6, 8, 10]`, `[2, 4, 6]`), and `fold add pair 0 [1, 2, 3, 4, 5]` gives `15`. |
+| `tests/cases/parallel/a_piece_with_lines_and_a_map_of_its_own_gives_the_values_of_one_thread.ridgun` | In each piece of a `\|\|map`, `\|\|` lines that read the results of others, one of them a function value, run by the pieces of a second `\|\|map`: 4 000 and 32 000 pieces give the sums of one thread. |
 
 ## Expected results (map to acceptance criteria)
 - FR-COMP-001 AC1 → `map_filter_fold.ridgun` prints `[1, 4, 9, 16]` for `[1, 2, 3, 4] map square`; `parallel_map_filter.ridgun` prints the same for the parallel form and proves that `||map` equals `map` on 2 000 elements. `parallel_map_and_filter_match_the_sequential_ones.ridgun` proves that `xs ||map f` equals `xs map f` for other lists and functions. `test core language.ridgun` asserts `map` and `||map` of a doubling function on `[1, 2, 3, 4, 5]`.

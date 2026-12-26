@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-VM-004
 # aspect: memory, targets, result
 # What a text and a small object cost in memory (FR-VM-004 AC-2 to AC-5). Each case of
@@ -45,7 +46,7 @@ check() { # check <case name> <bound in MB>
     tag=${target:+x86}; tag=${tag:-llvm}
     exe="$tmp/p_${name}_$tag"
     if ! timeout 300 "$ridgunc" build "$src" -o "$exe" $target > "build_$name.txt" 2>&1; then
-      echo "FAIL  memory of texts: $name does not build with $tag"; sed 's/^/      /' "build_$name.txt" | head -3; fail=1; continue
+      echo "FAIL  memory of texts: $name does not build with $tag"; sed 's/^/      /' "build_$name.txt"; fail=1; continue
     fi
     bash "$repo/tests/run_case.sh" "$tmp" 300 "out_$name.txt" "time_$name.txt" "rss_$name.txt" "$exe"
     rc=$?
@@ -55,7 +56,7 @@ check() { # check <case name> <bound in MB>
     if [ "$rc" -ne 0 ]; then
       echo "FAIL  memory of texts: $name ($tag) ended with status $rc"; fail=1
     elif ! cmp -s "out_$name.txt" "want_$name.txt"; then
-      echo "FAIL  memory of texts: $name ($tag) printed '$(head -c 120 "out_$name.txt")', not what its case says"; fail=1
+      echo "FAIL  memory of texts: $name ($tag) printed '$(cat "out_$name.txt")', not what its case says"; fail=1
     elif [ "$kb" -gt $((bound * 1024)) ]; then
       echo "FAIL  memory of texts: $name ($tag) peak $mb MB ($kb kB), bound $bound MB"; fail=1
     else

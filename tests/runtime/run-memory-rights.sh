@@ -58,17 +58,17 @@ python3 -I "$tmp/parts.py" "$ridgunc" ${STABLE:+"$STABLE"} $built > "$tmp/parts.
 cat "$tmp/parts.txt"
 grep -q '^FAIL' "$tmp/parts.txt" && bad=1
 said=$(cat "$tmp"/*.said)
-if [ -z "$said" ]; then ok "linker: the builds print nothing"; else no "linker: a build prints: $(printf '%s\n' "$said" | head -3)"; fi
-if grep -rn 'no-warn' src/main/ridgun --include=*.ridgun | grep -v x86rt > "$tmp/quiet"; then no "linker: an option silences it: $(head -1 "$tmp/quiet")"; else ok "linker: no option silences it"; fi
+if [ -z "$said" ]; then ok "linker: the builds print nothing"; else no "linker: a build prints: $(printf '%s\n' "$said")"; fi
+if grep -rn 'no-warn' src/main/ridgun --include=*.ridgun | grep -v x86rt > "$tmp/quiet"; then no "linker: an option silences it: $(cat "$tmp/quiet")"; else ok "linker: no option silences it"; fi
 # a byte written where a program may not
 sh src/main/runtime/build-linux-x86_64.sh "$tmp/rt.o" > /dev/null && llc -O2 -filetype=obj tests/runtime/rights.ll -o "$tmp/rights.o" || no "writes: the program is not built"
 written() { ld -T tests/runtime/program.lds --defsym="rights_place=$1" "$tmp/rights.o" "$tmp/rt.o" -o "$tmp/rights" && timeout 20 "$tmp/rights" > "$tmp/out" 2>&1; echo $?; }
 for place in rights_constant rg_program_main; do
   status=$(written $place 2>/dev/null)
-  if [ "$status" != 0 ] && ! grep -q '^written' "$tmp/out" && grep -q 'no right to it' "$tmp/out"; then ok "writes $place: stopped, status $status"; else no "writes $place: status $status, $(head -c 200 "$tmp/out")"; fi
+  if [ "$status" != 0 ] && ! grep -q '^written' "$tmp/out" && grep -q 'no right to it' "$tmp/out"; then ok "writes $place: stopped, status $status"; else no "writes $place: status $status, $(cat "$tmp/out")"; fi
 done
 status=$(written rights_data 2>/dev/null)
-if [ "$status" = 0 ] && grep -q '^written' "$tmp/out"; then ok "writes rights_data: goes through"; else no "writes rights_data: status $status, $(head -c 200 "$tmp/out")"; fi
+if [ "$status" = 0 ] && grep -q '^written' "$tmp/out"; then ok "writes rights_data: goes through"; else no "writes rights_data: status $status, $(cat "$tmp/out")"; fi
 # the memory of a running program with threads
 cat > "$tmp/threads.ridgun" <<'R'
 fn :: held Int => Int
@@ -86,8 +86,8 @@ fn :: main => ()
         echo m
 R
 if timeout 60 "$ridgunc" build "$tmp/threads.ridgun" -o "$tmp/threads" --quiet > "$tmp/out" 2>&1 && timeout 20 "$tmp/threads" > "$tmp/maps" 2>&1; then
-  if grep -q ' rw-p ' "$tmp/maps" && ! grep -q '^[0-9a-f-]* .wx' "$tmp/maps"; then ok "memory: $(grep -c '^[0-9a-f]*-' "$tmp/maps") lines, none written and run"; else no "memory: $(grep '^[0-9a-f-]* .wx' "$tmp/maps" | head -3)"; fi
+  if grep -q ' rw-p ' "$tmp/maps" && ! grep -q '^[0-9a-f-]* .wx' "$tmp/maps"; then ok "memory: $(grep -c '^[0-9a-f]*-' "$tmp/maps") lines, none written and run"; else no "memory: $(grep '^[0-9a-f-]* .wx' "$tmp/maps")"; fi
 else
-  no "memory: $(head -c 300 "$tmp/out")"
+  no "memory: $(cat "$tmp/out")"
 fi
 exit $bad

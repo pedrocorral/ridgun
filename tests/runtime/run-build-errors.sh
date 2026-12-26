@@ -38,9 +38,9 @@ if [ "$rc" -eq 0 ] && [ -e "$d/case" ]; then
 elif [ "$rc" -eq 124 ]; then
   echo "FAIL $src: the build did not end in 120 s"
 elif [ -n "$lacks" ]; then
-  echo "FAIL $src: the build failed, but without '$lacks' in its place: $(tail -3 "$d/out.txt" | tr '\n' ' ' | cut -c1-300)"
+  echo "FAIL $src: the build failed, but without '$lacks' in its place: $(cat "$d/out.txt" | tr '\n' ' ')"
 elif grep -q 'internal error of the compiler' "$d/out.txt"; then
-  echo "FAIL $src: the error of the program is followed by an internal error: $(grep -m1 'internal error of the compiler' "$d/out.txt" | cut -c1-300)"
+  echo "FAIL $src: the error of the program is followed by an internal error: $(grep -m1 'internal error of the compiler' "$d/out.txt")"
 else
   echo "PASS $src"
 fi

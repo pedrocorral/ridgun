@@ -127,17 +127,17 @@ if ! command -v wasm2c > /dev/null 2>&1 || ! command -v cc > /dev/null 2>&1; the
 for t in $targets; do
   for p in none kept threads ring leaves traps; do
     [ "$p $t" != "threads wasm32" ] || continue
-    timeout 120 "$ridgunc" build $p.ridgun -o p --target "$t" --quiet > build.log 2>&1 || { bad "$t $p does not build: $(head -c 300 build.log)"; continue; }
+    timeout 120 "$ridgunc" build $p.ridgun -o p --target "$t" --quiet > build.log 2>&1 || { bad "$t $p does not build: $(cat build.log)"; continue; }
     if [ "$t" = wasm32 ]; then mv p p.wasm; (cd "$repo" && timeout 300 sh tests/wasm/host-build.sh "$tmp/p.wasm" "$tmp/p") > build.log 2>&1 || { bad "$t $p: the host does not build it"; continue; }; fi
     run p plain; plain=$st; cp out plain.out; cp err plain.err
     run p asked
     case $p in
-      none|kept|threads) [ "$st" -eq 0 ] && [ ! -s err ] && cmp -s out $p.want || bad "$t $p: status $st, $(head -c 200 err), $(head -c 200 out)" ;;
+      none|kept|threads) [ "$st" -eq 0 ] && [ ! -s err ] && cmp -s out $p.want || bad "$t $p: status $st, $(cat err), $(cat out)" ;;
       ring)
-        [ "$plain" -eq 0 ] && [ ! -s plain.err ] && cmp -s plain.out ring.want || bad "$t ring, not asked: status $plain, $(head -c 200 plain.err)"
-        [ "$st" -eq 1 ] && cmp -s out ring.want && grep -qx 'runtime error: blocks still alive at the end, held by no value: [1-9][0-9]*' err || bad "$t ring: an agent that holds itself is not told: status $st, $(head -c 200 err)" ;;
-      leaves) [ "$st" -eq 3 ] && [ ! -s err ] && cmp -s out leaves.want || bad "$t leaves: status $st, $(head -c 200 err)" ;;
-      traps) [ "$st" -eq "$plain" ] && [ "$st" -ne 0 ] && [ -s err ] && cmp -s err plain.err || bad "$t traps: status $st and $plain, $(head -c 200 err)" ;;
+        [ "$plain" -eq 0 ] && [ ! -s plain.err ] && cmp -s plain.out ring.want || bad "$t ring, not asked: status $plain, $(cat plain.err)"
+        [ "$st" -eq 1 ] && cmp -s out ring.want && grep -qx 'runtime error: blocks still alive at the end, held by no value: [1-9][0-9]*' err || bad "$t ring: an agent that holds itself is not told: status $st, $(cat err)" ;;
+      leaves) [ "$st" -eq 3 ] && [ ! -s err ] && cmp -s out leaves.want || bad "$t leaves: status $st, $(cat err)" ;;
+      traps) [ "$st" -eq "$plain" ] && [ "$st" -ne 0 ] && [ -s err ] && cmp -s err plain.err || bad "$t traps: status $st and $plain, $(cat err)" ;;
     esac
     rm -f p p.wasm
   done

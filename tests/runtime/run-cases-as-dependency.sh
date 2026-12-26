@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-006
 # aspect: context, errors
 # Every acceptance case, taken the way a project takes a library: everything but `main` goes

@@ -38,7 +38,9 @@ type WrittenFns = wrf_count: Int, wrf_names: KeyMap Int [MName]
 -- How many copies each rule made: for a function value given (16 R7), for the form of a region (R16), for
 -- the kinds a call fixes (R17), for a call that keeps what it gives (R20); and the rounds `open all` took the functions
 -- it walked and those it asked the graph for in them, one as many times as it was, and the most found on one cycle.
-type CopiesMade = cpm_values: Int, cpm_forms: Int, cpm_kinds: Int, cpm_lent: Int, cpm_rounds: Int, cpm_walks: Int, cpm_asked: Int, cpm_largest: Int
+-- And the lists the modes give a function to own because it goes over them (R21), each by the name of the function and the number of its
+-- parameter; those whose items are taken are said by the names of the copies.
+type CopiesMade = cpm_values: Int, cpm_forms: Int, cpm_kinds: Int, cpm_lent: Int, cpm_rounds: Int, cpm_walks: Int, cpm_asked: Int, cpm_largest: Int, cpm_owned: [(MName, Int)]
 
 -- A set of names, by their keys: whether a name is in it is one search, however many it holds.
 fn :: names together [MName] => KeyMap Int [MName]
@@ -53,7 +55,7 @@ fn :: name among (KeyMap Int [MName]) MName => Bool
       name among s m =  list contains (key map group s (mname key m)) m
 
 fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
-      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty (GivenFns 0 MapEmpty MapEmpty 0 MapEmpty) (CopiesMade 0 0 0 0 0 0 0 0))
+      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty (GivenFns 0 MapEmpty MapEmpty 0 MapEmpty) (CopiesMade 0 0 0 0 0 0 0 0 []))
 
 -- The program p with the functions given for its own: its roots and its constructors stay, the numbers of the
 -- function values given, and how many copies were made. How they

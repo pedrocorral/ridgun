@@ -1,17 +1,17 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/ranges.ridgun
 -- `range as loop` (16 R16): a counted round over a range of the places of its regions, from the number its counter starts at to one every round has, is one
--- `Loop`, then the value its last round gives. The range is a box of the table in one of two ways, and its form says which (`range box`). A round that stops at
--- the number of places of a region goes along all its axes, each whole: its space is the counts of those axes. Any other goes along part of
--- the last axis gone along, at one index of each axis before it: its places lie side by side while they do not pass the end of that axis, and
--- its space is how many they are. The whole of a region of one axis is both; the first is taken, whose space is the count of the axis itself, which
+-- `Loop`, then the value its last round gives. The range is a box of the table, and its form says which (`range box`). A round that stops at
+-- the number of places of a region goes along all its axes, each whole: its space is the counts of those axes. Any other goes along part of one axis,
+-- at one index of each axis before it, with every axis after it whole: which axis that is the run finds, asked from the first on, and there is one `Loop` for
+-- each. The whole of a region is both; the first is taken, whose space is the counts of the axes themselves, which
 -- the loops beside it have.
 -- The round: values and regions worked out before its stop; every other round reads elements of regions at the counter and steps on them (loops, `scalar
 -- part`), or has one `Loop` for its step (`steps joined`), writes at the counter into regions, and calls itself with the counter plus one and every other
 -- parameter as it was. Each region goes along as many axes as the space of the round; the loop reads at the place of the region and writes there (`Into`,
--- made apart from the tensors read at other places). Before the loop the run asks what the build does not know (R14): that the range is the box
--- it is taken for, and that each count of a region that is not the atom of the space is equal to it, as is each size a row is written with; and that a tensor written is apart from each one read elsewhere. When one
--- does not hold, the round goes on as it was, under a name of its own (`UnmetOf`, `range left`). A round that calls, makes a value, reads at another place,
+-- made apart from the tensors read at other places). Before each loop the run asks what the build does not know (R14): that the range is the box
+-- it is taken for, and that each count of a region that is not the atom of the space is equal to it, as is each size a row is written with; and that a tensor written is apart from each one read elsewhere. When no box
+-- holds, the round goes on as it was, under a name of its own (`UnmetOf`, `range left`). A round that calls, makes a value, reads at another place,
 -- has a step of two loops or one that folds, or folds itself stays a round.
 -- @implements FR-COMP-047
 -- ============================================================
@@ -41,14 +41,19 @@ fn :: new place PlaceNames Int => MPlace
 fn :: names free MFn MPlace => PlaceNames
       names free f c =  PlaceNames (free site f) c
 
--- The part of a region a range goes along: the statements that work out its first places, the last first; the next number of a place; its ways and its
--- parts so far, and the index of the first place on each axis gone along that is still to come.
-type Narrowing = nrw_lines: [TurnLine], nrw_next: Int, nrw_ways: [AxisWay], nrw_parts: [MAtom], nrw_left: [MAtom]
+-- A box of the table a range may go through: the counts of the axes the loop goes along; each region with the part of it the box has in its place; and what the run
+-- must find of numbers for the range to be that box, with the statements that work it out.
+type RangeBox = rbx_along: [MAtom], rbx_regions: KeyMap Int [(MPlace, RegionSeen)], rbx_lines: [TurnLine], rbx_asks: [RunAsk]
 
--- A range as a box of the table: the counts of the axes the loop goes along; each region with the part of it the range goes along in its place; the statements
--- that work out how many places there are, their first ones and what is asked of them, and the next number of a place; and what the run must find of
--- numbers for the range to be that box.
-type RangeBox = rbx_along: [MAtom], rbx_regions: KeyMap Int [(MPlace, RegionSeen)], rbx_lines: [TurnLine], rbx_next: Int, rbx_asks: [RunAsk]
+-- The boxes a range may go through, in the order the run tries them; what it must find for any of them, with the statements all of them read; and the next
+-- number of a place.
+type RangeBoxes = rbs_lines: [TurnLine], rbs_asks: [RunAsk], rbs_tried: [RangeBox], rbs_next: Int
+
+-- What the boxes of a range are made of: its counter, the counts of the axes gone along, and each region with the first place of the range on each of those.
+type RangeAxes = rax_counter: MAtom, rax_sizes: [MAtom], rax_regions: [(MPlace, RegionSeen, [MAtom])]
+
+-- The loop through one box: the statements before it and what the run must find for it; what each round makes of what every round has; and the loop.
+type BoxLoop = bxl_lines: [TurnLine], bxl_asks: [RunAsk], bxl_made: [(MPlace, MType, MRhs)], bxl_loop: MLoop
 
 -- The two arms of the choice a counted round starts with: the counter, the number it stops at, the region whose places that number counts, when it is one; the statements before the choice, the arm it stops by
 -- and the one that goes on, read; the test, and the truth it stops on.
@@ -72,16 +77,21 @@ fn :: range left MFn => MName
 
 fn :: range made MFn MFn RangeShape => Maybe MBody
       range made f gf sh =
-        c = rsh_counter sh
-        ns = names free f c
+        ns = names free f (rsh_counter sh)
         pw = work read f sh
         (value left f sh, range box ns sh (pwk_regions pw)) ->
-          | (Some a, Some bx) => (steps read f c (list len (rbx_along bx)) pw (rbx_regions bx)) ->
-            | Some sc => (loop of round (rbx_along bx) sc) ->
-              | Some (lp, pairs) => Some (range looped f gf ns sh bx (sc_made sc) (lp, pairs) a)
-              | Nothing => Nothing
+          | (Some a, Some bxs) => (all given ((rbs_tried bxs) map (bx => box looped f sh pw (rbs_asks bxs) bx))) ->
+            | Some loops => Some (range looped f gf ns sh bxs loops a)
             | Nothing => Nothing
           | otherwise => Nothing
+
+-- The loop through a box, when the work at a place is one. What the run found for every box is not asked again.
+fn :: box looped MFn RangeShape PlaceWork [RunAsk] RangeBox => Maybe BoxLoop
+      box looped f sh pw known bx =  (steps read f (rsh_counter sh) (list len (rbx_along bx)) pw (rbx_regions bx)) ->
+        | Some sc => (loop of round (rbx_along bx) sc) ->
+          | Some (lp, found) => Some (BoxLoop (rbx_lines bx) ((rbx_asks bx) :: (found filter (q => not (list contains known q)))) (sc_made sc) lp)
+          | Nothing => Nothing
+        | Nothing => Nothing
 
 -- The value the last round gives, when it is one every round has.
 fn :: value left MFn RangeShape => Maybe MAtom
@@ -213,25 +223,23 @@ fn :: axes alike [(MPlace, RegionSeen)] => Maybe ([MAtom], [(MAtom, MAtom)])
 
 -- ── The loop ──
 
--- The range as a box: the whole of the region whose places it stops at, when the counter starts at the first; else the part of the last axis gone along from the
--- counter on.
-fn :: range box PlaceNames RangeShape [(MPlace, RegionSeen)] => Maybe RangeBox
+-- The boxes a range may be: the whole of the region whose places it stops at, when the counter starts at the first; else one for each axis gone along.
+fn :: range box PlaceNames RangeShape [(MPlace, RegionSeen)] => Maybe RangeBoxes
       range box ns sh regions =  (rsh_whole sh, axes alike regions) ->
-        | (Some rs, _) => Some (RangeBox (gone counts (rs_ways rs) (rs_parts rs)) (regions fold (acc qr => put at place acc (first of pair qr) (second of pair qr)) MapEmpty) [] 0 [AskOrder OrderEq (Var (rsh_counter sh)) (Num 0)])
-        | (Nothing, Some (sizes, equal)) => Some (last axis box ns sh regions sizes equal)
+        | (Some rs, _) => Some (RangeBoxes [] [AskOrder OrderEq (Var (rsh_counter sh)) (Num 0)] [RangeBox (gone counts (rs_ways rs) (rs_parts rs)) (regions fold (acc qr => put at place acc (first of pair qr) (second of pair qr)) MapEmpty) [] []] 0)
+        | (Nothing, Some (sizes, equal)) => Some (axis boxes ns sh regions sizes equal)
         | (Nothing, Nothing) => Nothing
 
--- The part of the last axis gone along: asked that the counter is no less than 0, that the range is no longer than the places there are, nor than the last axis from
--- the index of its first place, when there are more axes, and that the regions go along as many.
-fn :: last axis box PlaceNames RangeShape [(MPlace, RegionSeen)] [MAtom] [(MAtom, MAtom)] => RangeBox
-      last axis box ns sh regions sizes equal =
-        c = rsh_counter sh
-        count = new place ns 0
-        split, j, indices = axes indexed ns (list reverse sizes) (Var c) 1 [TurnLine count WordInt (carried row SSub [rsh_end sh, Var c])] []
-        starts, i, parts = regions fold (acc qr => region narrowed ns indices acc qr) (split, j, MapEmpty)
-        product, k, whole = atoms multiplied ns i sizes
-        summed, m, within = last axis asked ns k sizes indices
-        RangeBox [Var count] parts ((list reverse starts) :: product :: summed) m ([AskOrder OrderGe (Var c) (Num 0), AskOrder OrderLe (rsh_end sh) whole] :: within :: (equal map (ab => AskOrder OrderEq (first of pair ab) (second of pair ab))))
+-- A box for each axis gone along, the first axis first: part of that axis, at one index of each axis before it, with every axis after it whole. Asked for any of
+-- them: that the counter is no less than 0, that the range ends no later than the places do, and that the regions go along as many.
+fn :: axis boxes PlaceNames RangeShape [(MPlace, RegionSeen)] [MAtom] [(MAtom, MAtom)] => RangeBoxes
+      axis boxes ns sh regions sizes equal =
+        c = Var (rsh_counter sh)
+        split, j, indices = axes indexed ns (list reverse sizes) c 1 [TurnLine (new place ns 0) WordInt (carried row SSub [rsh_end sh, c])] []
+        starts, i, begun = regions fold (acc qr => region begun ns indices acc qr) (split, j, [])
+        multiplied, k, inners, whole = products inward ns i sizes
+        tried, next = (with places (zipped sizes (zipped inners indices))) fold (acc ks => axis box ns (RangeAxes c sizes begun) acc ks) ([], k)
+        RangeBoxes ((list reverse starts) :: multiplied) ([AskOrder OrderGe c (Num 0), AskOrder OrderLe (rsh_end sh) whole] :: (equal map (ab => AskOrder OrderEq (first of pair ab) (second of pair ab)))) tried next
 
 -- The index on each axis of place x of a walk over some axes, their counts from the last to the first: the statements, the last first, the next number of a place, and the
 -- indices from the first axis to the last. The last axis goes fastest, as the walk of a region does.
@@ -243,49 +251,106 @@ fn :: axes indexed PlaceNames [MAtom] MAtom Int [TurnLine] [MAtom] => [TurnLine]
         above = new place ns (j + 1)
         axes indexed ns more (Var above) (j + 2) ([TurnLine above WordInt (carried row SDiv [x, n]), TurnLine index WordInt (carried row SRem [x, n])] :: made) ([Var index] :: got)
 
--- A region with the part of it the range goes along in its place, `indices` those of the first place, after those done.
-fn :: region narrowed PlaceNames [MAtom] ([TurnLine], Int, KeyMap Int [(MPlace, RegionSeen)]) (MPlace, RegionSeen) => [TurnLine] Int (KeyMap Int [(MPlace, RegionSeen)])
-      region narrowed ns indices (made, j, got) (q, rs) =
-        w = (parts apart (rs_ways rs) (rs_parts rs)) fold (acc wx => axis narrowed ns acc wx) (Narrowing made j [] [] indices)
-        (nrw_lines w, nrw_next w, put at place got q (rs with rs_ways = nrw_ways w, rs_parts = nrw_parts w))
+-- A region with the first place of the range on each axis it goes along, `indices` the index of that place on them, after those done: the statements, the last first, and the next number of a place.
+fn :: region begun PlaceNames [MAtom] ([TurnLine], Int, [(MPlace, RegionSeen, [MAtom])]) (MPlace, RegionSeen) => [TurnLine] Int [(MPlace, RegionSeen, [MAtom])]
+      region begun ns indices (made, j, got) (q, rs) =
+        along = (parts apart (rs_ways rs) (rs_parts rs)) filter (wx => gone way (first of pair wx))
+        froms = flat (along map (wx => list take (second of pair wx) 1))
+        sums, i, begins = (zipped froms indices) fold (acc ad => index begun ns acc ad) (made, j, [])
+        (sums, i, got :: [(q, rs, begins)])
 
--- One axis more of a region: of the last axis gone along, the places of the range from its first; of one before it, the index of that place; any other as
--- it is.
-fn :: axis narrowed PlaceNames Narrowing (AxisWay, [MAtom]) => Narrowing
-      axis narrowed ns w (way, xs) =  (gone way way, xs, nrw_left w) ->
-        | (True, (a:_), (d:ds)) =>
-          s = new place ns (nrw_next w)
-          (a, ds) ->
-            | (Num 0, []) => axis part taken w GonePart [d, Var (new place ns 0)] ds
-            | (Num 0, _) => axis part taken w FixedOne [d] ds
-            | (_, []) => axis part taken (start placed w s a d) GonePart [Var s, Var (new place ns 0)] ds
-            | otherwise => axis part taken (start placed w s a d) FixedOne [Var s] ds
-        | otherwise => axis part taken w way xs (nrw_left w)
+-- The sum of the first place of an axis and an index on it, which is the index itself from 0.
+fn :: index begun PlaceNames ([TurnLine], Int, [MAtom]) (MAtom, MAtom) => [TurnLine] Int [MAtom]
+      index begun ns (made, j, got) (a, d) =
+        | a == Num 0 => (made, j, got :: [d])
+        | otherwise => ([TurnLine (new place ns j) WordInt (carried row SAdd [a, d])] :: made, j + 1, got :: [Var (new place ns j)])
 
-fn :: axis part taken Narrowing AxisWay [MAtom] [MAtom] => Narrowing
-      axis part taken w way xs left =  w with nrw_ways = (nrw_ways w) :: [way], nrw_parts = (nrw_parts w) :: xs, nrw_left = left
+-- For each count the product of those after it, the first first, and that of all: the statements and the next number of a place.
+fn :: products inward PlaceNames Int [MAtom] => [TurnLine] Int [MAtom] MAtom
+      products inward ns j sizes =  (list reverse sizes) fold (acc z => count multiplied ns acc z) ([], j, [], Num 1)
 
--- The sum of the first place of an axis and an index on it, at s.
-fn :: start placed Narrowing MPlace MAtom MAtom => Narrowing
-      start placed w s a d =  w with nrw_lines = [TurnLine s WordInt (carried row SAdd [a, d])] :: (nrw_lines w), nrw_next = (nrw_next w) + 1
+-- One count more, before those done: what they are multiplied to is the product after it. A product of one is no step.
+fn :: count multiplied PlaceNames ([TurnLine], Int, [MAtom], MAtom) MAtom => [TurnLine] Int [MAtom] MAtom
+      count multiplied ns (made, j, got, all) z =
+        | all == Num 1 => (made, j, [all] :: got, z)
+        | otherwise => (made :: [TurnLine (new place ns j) WordInt (carried row SMul [z, all])], j + 1, [all] :: got, Var (new place ns j))
 
--- The body of a round made a loop lp: what it did before its stop, and what its rounds made of what every round has; the statements that work out its box; then what
--- the run must find, of the box and of the loop; and the loop and the value a of the last round when it does, else the round of gf as it was. That round takes its
+-- The box of axis k gone along, after those before it: its count, the product of the counts after it, and the index of the first place on it.
+fn :: axis box PlaceNames RangeAxes ([RangeBox], Int) (Int, (MAtom, (MAtom, MAtom))) => [RangeBox] Int
+      axis box ns ax (tried, j) (k, (size, (inner, at))) =
+        after = list drop (rax_sizes ax) (k + 1)
+        halved, i, count, even = axes parted ns (rax_counter ax) j inner after
+        summed, m, within = axis ended ns i k size at count
+        (tried :: [RangeBox ([count] :: after) ((rax_regions ax) fold (acc qr => region narrowed k count acc qr) MapEmpty) (halved :: summed) (even :: within)], m)
+
+-- How many times the range goes over the axes after one, whose product is `inner`; and that it begins and ends where they do. With no axis after, that is
+-- the places it has.
+fn :: axes parted PlaceNames MAtom Int MAtom [MAtom] => [TurnLine] Int MAtom [RunAsk]
+      axes parted ns _ j _ [] =  ([], j, Var (new place ns 0), [])
+      axes parted ns c j inner (_:_) =
+        count = Var (new place ns 0)
+        at = new place ns j
+        over = new place ns (j + 1)
+        many = new place ns (j + 2)
+        ([TurnLine at WordInt (carried row SRem [c, inner]), TurnLine over WordInt (carried row SRem [count, inner]), TurnLine many WordInt (carried row SDiv [count, inner])], j + 3, Var many, [AskOrder OrderEq (Var at) (Num 0), AskOrder OrderEq (Var over) (Num 0)])
+
+-- That `count` places from index `at` on end within axis k. The first axis ends where the places of the region do, which is asked for any box.
+fn :: axis ended PlaceNames Int Int MAtom MAtom MAtom => [TurnLine] Int [RunAsk]
+      axis ended _ j 0 _ _ _ =  ([], j, [])
+      axis ended ns j _ size at count =  ([TurnLine (new place ns j) WordInt (carried row SAdd [at, count])], j + 1, [AskOrder OrderLe (Var (new place ns j)) size])
+
+-- A region with the part of it the box of axis k has in its place, `count` places of that axis, after those done.
+fn :: region narrowed Int MAtom (KeyMap Int [(MPlace, RegionSeen)]) (MPlace, RegionSeen, [MAtom]) => KeyMap Int [(MPlace, RegionSeen)]
+      region narrowed k count got (q, rs, begins) =
+        _, ways, held = (parts apart (rs_ways rs) (rs_parts rs)) fold (acc wx => axis narrowed k count begins acc wx) (0, [], [])
+        put at place got q (rs with rs_ways = ways, rs_parts = held)
+
+-- One axis more of a region, j the axes gone along before it: of axis k, the places of the range from its first; of one before it, the index of that place; one after it, and one it
+-- gives, as it is.
+fn :: axis narrowed Int MAtom [MAtom] (Int, [AxisWay], [MAtom]) (AxisWay, [MAtom]) => Int [AxisWay] [MAtom]
+      axis narrowed k count begins (j, ways, held) (way, xs) =  (gone way way, list at begins j) ->
+        | (True, Some s) and j < k => (j + 1, ways :: [FixedOne], held :: [s])
+        | (True, Some s) and j == k => (j + 1, ways :: [GonePart], held :: [s, count])
+        | (True, _) => (j + 1, ways :: [way], held :: xs)
+        | (False, _) => (j, ways :: [way], held :: xs)
+
+-- The body of a round made a loop for each box it may go through: what it did before its stop, and what its rounds made of what every round has, the same for each box; the statements the boxes read and
+-- what the run must find for any; then the boxes, each with its loop and the value a of the last round; and where none holds the round of gf as it was. That round takes its
 -- regions whole: those of a copy for forms are the ones its name says (`regions remade`), made here where the body makes them no longer.
-fn :: range looped MFn MFn PlaceNames RangeShape RangeBox [(MPlace, MType, MRhs)] (MLoop, [RunAsk]) MAtom => MBody
-      range looped f gf ns sh bx made (lp, found) a =
+fn :: range looped MFn MFn PlaceNames RangeShape RangeBoxes [BoxLoop] MAtom => MBody
+      range looped f gf ns sh bxs loops a =
         before = (rsh_before sh) fold (acc l => places add acc (line_place l)) places none
         regions = (forms remade f gf) filter (l => not (places has before (line_place l)))
         bound = regions fold (acc l => places add acc (line_place l)) before
-        out = InlinedLabel (pnm_site ns) (ExitOf 0)
         back = TailCall (Declared (UnmetOf (mfn_name gf))) ((mfn_params gf) map (pt => Var (first of pair pt)))
-        asks = (rbx_asks bx) :: found
-        tests = (with places asks) map (ko => line asked at (new place ns ((rbx_next bx) + (place index ko))) (place item ko))
-        run = Let (new place ns ((rbx_next bx) + (list len asks))) WordUnit (Loop lp) (Ret a)
-        asked = (list reverse tests) fold (acc l => Switch (Var (line_place l)) [MCase (OnBool True) acc] (Some (Jump out []))) run
-        news = (made map (x => let as line x)) filter (l => not (places has bound (line_place l)))
-        go = Join out [] back (lines body (news :: (rbx_lines bx) :: tests) asked)
+        asked = asks placed ns (rbs_next bxs) (rbs_asks bxs)
+        news = ((flat ((list take loops 1) map (bl => bxl_made bl))) map (x => let as line x)) filter (l => not (places has bound (line_place l)))
+        go = Join (box exit ns 0) [] back (lines body (news :: (rbs_lines bxs) :: asked) (tests held asked (box exit ns 0) (boxes tried ns a 1 ((rbs_next bxs) + (list len asked)) loops)))
         lines body (rsh_before sh) (Switch (rsh_test sh) [MCase (OnBool (rsh_truth sh)) (Ret a)] (Some (lines body regions go)))
+
+-- Where a range goes on that is not the box asked: 0 is the round as it was, i the box after i others.
+fn :: box exit PlaceNames Int => Label
+      box exit ns i =  InlinedLabel (pnm_site ns) (ExitOf i)
+
+-- The boxes from the i-th on, one asked where the one before it does not hold, their questions at the places from j on.
+fn :: boxes tried PlaceNames MAtom Int Int [BoxLoop] => MBody
+      boxes tried ns _ _ _ [] =  Jump (box exit ns 0) []
+      boxes tried ns a _ j (bl:[]) =  box asked ns a j (box exit ns 0) bl
+      boxes tried ns a i j (bl:more) =  Join (box exit ns i) [] (boxes tried ns a (i + 1) (j + (list len (bxl_asks bl)) + 1) more) (box asked ns a j (box exit ns i) bl)
+
+-- The loop of a box and the value a, when the run finds what it must, else label l.
+fn :: box asked PlaceNames MAtom Int Label BoxLoop => MBody
+      box asked ns a j l bl =
+        asked = asks placed ns j (bxl_asks bl)
+        lines body ((bxl_lines bl) :: asked) (tests held asked l (Let (new place ns (j + (list len asked))) WordUnit (Loop (bxl_loop bl)) (Ret a)))
+
+-- The tests of what is asked, each at a place of its own from j on.
+fn :: asks placed PlaceNames Int [RunAsk] => [TurnLine]
+      asks placed ns j xs =  (with places xs) map (ko => line asked at (new place ns (j + (place index ko))) (place item ko))
+
+-- Body b where every test holds, else label l.
+fn :: tests held [TurnLine] Label MBody => MBody
+      tests held xs l b =  (list reverse xs) fold (acc t => Switch (Var (line_place t)) [MCase (OnBool True) acc] (Some (Jump l []))) b
 
 -- The statements that make the regions of gf from the parts f takes in their place, when f is a copy of it for their forms, each of the kind f holds.
 fn :: forms remade MFn MFn => [TurnLine]
@@ -301,20 +366,6 @@ fn :: kind parted MFn (MPlace, MType) => MType
 
 fn :: let as line (MPlace, MType, MRhs) => TurnLine
       let as line (q, t, r) =  TurnLine q t r
-
--- That the range ends within the last axis gone along, when there are more axes: the sum it is asked of, the next number of a place, and the question.
-fn :: last axis asked PlaceNames Int [MAtom] [MAtom] => [TurnLine] Int [RunAsk]
-      last axis asked ns j sizes firsts =  (list reverse (zipped sizes firsts)) ->
-        | ((size, at):_:_) => ([TurnLine (new place ns j) WordInt (carried row SAdd [at, Var (new place ns 0)])], j + 1, [AskOrder OrderLe (Var (new place ns j)) size])
-        | otherwise => ([], j, [])
-
--- The product of some numbers: the statements, the next number of a place, and the atom.
-fn :: atoms multiplied PlaceNames Int [MAtom] => [TurnLine] Int MAtom
-      atoms multiplied _ j [] =  ([], j, Num 1)
-      atoms multiplied ns j (x:more) =  more fold (acc y => atom multiplied ns acc y) ([], j, x)
-
-fn :: atom multiplied PlaceNames ([TurnLine], Int, MAtom) MAtom => [TurnLine] Int MAtom
-      atom multiplied ns (made, j, x) y =  (made :: [TurnLine (new place ns j) WordInt (carried row SMul [x, y])], j + 1, Var (new place ns j))
 
 fn :: line asked at MPlace RunAsk => TurnLine
       line asked at q (AskOrder o a b) =  TurnLine q WordBool (carried row (SOrder o) [a, b])

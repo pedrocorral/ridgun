@@ -16,6 +16,7 @@ module :: instancing
 
 import common.id
 import common.map
+import common.builtins
 import common.graph
 import common.compose
 import middle.lower.mir
@@ -25,7 +26,7 @@ import middle.opt.callgraph
 -- How a function is named by another: with the kinds written for its variables; or as a unit of the
 -- same function of the source (a lambda, a message packed, the code of an `idem` function), whose
 -- variables are those of the function that names it.
-type NamedBy = ByKinds Int [(Int, MKind)] | ByUnit Int
+type NamedBy = ByKinds Int [(Int, SaidOf)] | ByUnit Int
 
 -- The variables each function reads, by its number, with how: on its own code, or handed on to a
 -- function that reads them. No other variable makes a copy.
@@ -58,19 +59,26 @@ fn :: code for kinds MProgram KindReads MName => Maybe MFn
           | Some f => Some (names for kinds p rs [] (kinds put [] f))
           | Nothing => Nothing
 
-fn :: names for kinds MProgram KindReads [(Int, MKind)] MFn => MFn
+fn :: names for kinds MProgram KindReads [(Int, SaidOf)] MFn => MFn
       names for kinds p rs ks f =  f with mfn_body = names given (mfn_body f) (m => name for kinds p rs (name sym (mfn_name f)) ks m)
 
 -- A name in a function of symbol s written for the kinds ks: a function called with kinds, those
 -- kinds, each variable of s as ks says; a unit of s, for ks themselves; any other name as it is.
-fn :: name for kinds MProgram KindReads Sym [(Int, MKind)] MName => MName
+fn :: name for kinds MProgram KindReads Sym [(Int, SaidOf)] MName => MName
       name for kinds p rs s ks m =  (m, unit of sym m) ->
-        | (ForKinds g js, _) => kinds of name p rs g (js map (vk => (first of pair vk, fixed put ks (second of pair vk))))
+        | (ForKinds g js, _) => kinds of name p rs g (flat (js map (vj => kind handed ks vj)))
         | (_, Some u) and u == s => kinds of name p rs m ks
         | otherwise => m
 
+-- What a call says of a variable of its callee, in the copy of the caller for the kinds ks.
+fn :: kind handed [(Int, SaidOf)] (Int, SaidOf) => [(Int, SaidOf)]
+      kind handed ks (j, w) =  w ->
+        | LiesAs k => [(j, LiesAs (fixed put ks k))]
+        | RealFree vs and list every vs (v => no real said ks v) => [(j, RealFree [])]
+        | RealFree _ => []
+
 -- A name with the kinds its function has a copy for; the plain name when there is none.
-fn :: kinds of name MProgram KindReads MName [(Int, MKind)] => MName
+fn :: kinds of name MProgram KindReads MName [(Int, SaidOf)] => MName
       kinds of name p (KindReads rs) m ks =
         reads = (maybe list (number of p m)) fold (acc k => acc :: (key map group rs k)) []
         (ks filter (vk => list any reads (r => vrd_var r == first of pair vk and copies for (vrd_as r) (second of pair vk)))) ->
@@ -78,11 +86,13 @@ fn :: kinds of name MProgram KindReads MName [(Int, MKind)] => MName
           | (k:rest) => ForKinds m (k:rest)
 
 -- Whether a function that reads a variable so has a copy for the kind a call says of it: for a real, however it is read; for a
--- kind of whole number, where it is that of the elements of a tensor; for a way a value lies, where the table says so.
-fn :: copies for ReadAs MKind => Bool
-      copies for _ (KindIs ElemReal) =  True
-      copies for AsElement (KindIs (ElemWord _ _)) =  True
-      copies for how (KindLies w) =  (wyr_read (way row w)) == Some how
+-- kind of whole number, where it is that of the elements of a tensor; for a way a value lies, where the table says so; for a type with no real,
+-- where values that hold it are compared: the function as written reads every part.
+fn :: copies for ReadAs SaidOf => Bool
+      copies for _ (LiesAs (KindIs ElemReal)) =  True
+      copies for AsElement (LiesAs (KindIs (ElemWord _ _))) =  True
+      copies for how (LiesAs (KindLies w)) =  (wyr_read (way row w)) == Some how
+      copies for AsCompared (RealFree vs) =  (list len vs) == 0
       copies for _ _ =  False
 
 -- ── The variables a function reads ──
@@ -107,6 +117,7 @@ fn :: way read ReadAs => Int
         | AsElement => 0
         | AsHeldValue => 1
         | InAskedCall => 2
+        | AsCompared => 3
 
 fn :: keys before (Int, Int, Int) (Int, Int, Int) => Bool
       keys before (a, b, c) (d, e, f) =  a < d or (a == d and (b < e or (b == e and c < f)))
@@ -121,28 +132,36 @@ fn :: naming MProgram Int Sym MName => [(Int, NamedBy)]
         | (_, Some u) and u == s => (maybe list (number of p m)) map (j => (j, ByUnit k))
         | otherwise => []
 
--- The variable of the function that names another which stands for a variable the other reads, if
--- any, read the same way.
+-- The variables of the function that names another which stand for a variable the other reads, read the same way: one, or, where it is
+-- compared, each that its type holds.
 fn :: hands variable VarRead NamedBy => [(Int, VarRead)]
       hands variable r (ByUnit k) =  [(k, r)]
       hands variable r (ByKinds k js) =  js fold (acc jk => acc :: (variable handed r k jk)) []
 
-fn :: variable handed VarRead Int (Int, MKind) => [(Int, VarRead)]
+fn :: variable handed VarRead Int (Int, SaidOf) => [(Int, VarRead)]
       variable handed r k (j, w) =  w ->
-        | KindIs (ElemCounted (Some v)) and j == vrd_var r => [(k, r with vrd_var = v)]
+        | LiesAs (KindIs (ElemCounted (Some v))) and j == vrd_var r and vrd_as r != AsCompared => [(k, r with vrd_var = v)]
+        | RealFree vs and j == vrd_var r and vrd_as r == AsCompared => vs map (v => (k, r with vrd_var = v))
         | otherwise => []
 
 -- The variables the code of a function reads: on the elements it works on and on the types of its
--- tensors, on the types of its other places and in the crossings of its reals, and in what its calls
--- through function values say.
+-- tensors, on the types of its other places and in the crossings of its reals, in what its calls
+-- through function values say, and in the values it compares.
 fn :: variables read MFn => [VarRead]
       variables read f =
         || flat ((kinds of fn f) map (el => variable read el)) -> elements
         || ([mfn_result f] :: ((mfn_params f) map (pt => second of pair pt))) map (t => place kind t) -> sides
         || m sites (mfn_body f) (b => body places b) -> inside
         || m sites (mfn_body f) (b => sigs asked b) -> asked
-        found = elements :: (held reads AsHeldValue (sides :: inside)) :: (held reads InAskedCall asked)
+        || m sites (mfn_body f) (b => variables compared b) -> compared
+        found = elements :: (held reads AsHeldValue (sides :: inside)) :: (held reads InAskedCall asked) :: compared
         once by found (r => r) (r => vrd_var r)
+
+-- The variables the comparison of a statement hangs on, read as they are compared.
+fn :: variables compared MBody => [VarRead]
+      variables compared b =  b ->
+        | Let _ _ (Prim (RowCompared _ vs) _) _ => vs map (v => VarRead v AsCompared)
+        | otherwise => []
 
 fn :: variable read MElem => [VarRead]
       variable read el =  el ->
@@ -174,28 +193,28 @@ fn :: sigs asked MBody => [PlaceKind]
 -- The copy of a function with each variable the kind ks gives it, on the type of every parameter,
 -- place and tensor, on every kind read, written or made, in every crossing of a real and in what a
 -- call through a function value says (16 R17). A variable ks gives no kind stands for values.
-fn :: kinds put [(Int, MKind)] MFn => MFn
+fn :: kinds put [(Int, SaidOf)] MFn => MFn
       kinds put ks f =  ((f with mfn_params = (mfn_params f) map (pt => (first of pair pt, type put ks (second of pair pt)))) with mfn_result = type put ks (mfn_result f)) with mfn_body = body put ks (mfn_body f)
 
 -- The kind a call hands on, a variable of the caller as the copy of the caller knows it.
-fn :: fixed put [(Int, MKind)] MKind => MKind
+fn :: fixed put [(Int, SaidOf)] MKind => MKind
       fixed put ks k =  k ->
         | KindIs (ElemCounted (Some v)) => kind said ks v
         | otherwise => k
 
-fn :: kind put [(Int, MKind)] MElem => MElem
+fn :: kind put [(Int, SaidOf)] MElem => MElem
       kind put ks el =  (fixed put ks (KindIs el)) ->
         | KindIs known => known
         | KindLies _ => ElemCounted Nothing
 
-fn :: held put [(Int, MKind)] PlaceKind => PlaceKind
+fn :: held put [(Int, SaidOf)] PlaceKind => PlaceKind
       held put ks k =  k ->
         | IsKindOf v => (kind said ks v) ->
           | KindIs el => element place el
           | KindLies w => wyr_place (way row w)
         | otherwise => k
 
-fn :: type put [(Int, MKind)] MType => MType
+fn :: type put [(Int, SaidOf)] MType => MType
       type put ks t =  t ->
         | TensorOf el => TensorOf (kind put ks el)
         | RegionOf el => RegionOf (kind put ks el)
@@ -209,7 +228,7 @@ fn :: variable held MKind => MType
         | KindIs el => kind held (element place el)
         | KindLies w => wyr_type (way row w)
 
-fn :: body put [(Int, MKind)] MBody => MBody
+fn :: body put [(Int, SaidOf)] MBody => MBody
       body put ks b =  b ->
         | Let q t r rest => Let q (type put ks t) (rhs put ks r) (body put ks rest)
         | Join l ps code rest => Join l (ps map (pt => (first of pair pt, type put ks (second of pair pt)))) (body put ks code) (body put ks rest)
@@ -217,18 +236,19 @@ fn :: body put [(Int, MKind)] MBody => MBody
         | TailCall c xs => TailCall (callee put ks c) xs
         | otherwise => b
 
-fn :: fallback put [(Int, MKind)] (Maybe MBody) => Maybe MBody
+fn :: fallback put [(Int, SaidOf)] (Maybe MBody) => Maybe MBody
       fallback put ks (Some x) =  Some (body put ks x)
       fallback put _ Nothing =  Nothing
 
-fn :: callee put [(Int, MKind)] MCallee => MCallee
+fn :: callee put [(Int, SaidOf)] MCallee => MCallee
       callee put ks c =  c ->
         | Through g sig => Through g (MSig ((msig_takes sig) map (k => held put ks k)) (held put ks (msig_gives sig)))
         | otherwise => c
 
-fn :: rhs put [(Int, MKind)] MRhs => MRhs
+fn :: rhs put [(Int, SaidOf)] MRhs => MRhs
       rhs put ks r =  r ->
         | Call c xs => Call (callee put ks c) xs
+        | Prim (RowCompared k vs) xs => row called (row known ks k vs) xs
         | Prim (RealHeld k) xs => crossing put (held put ks k) (w => RealHeld w) xs
         | Prim (RealRead k) xs => crossing put (held put ks k) (w => RealRead w) xs
         | TensorRead el t axes => TensorRead (kind put ks el) t axes
@@ -240,6 +260,12 @@ fn :: rhs put [(Int, MKind)] MRhs => MRhs
         | Loop lp => Loop ((lp with loop_steps = (loop_steps lp) map (st => step put ks st)) with loop_outs = (loop_outs lp) map (o => out put ks o))
         | otherwise => r
 
+-- The row a comparison goes by, where the kinds ks say of its variables whether one holds a real.
+fn :: row known [(Int, SaidOf)] Int [Int] => Int
+      row known ks k vs =  (row of same k) ->
+        | Some s and list every vs (v => no real said ks v) => s
+        | otherwise => k
+
 -- A crossing of a real is work where the value is one; where it is a value on both sides, none.
 fn :: crossing put PlaceKind (PlaceKind => PrimOp) [MAtom] => MRhs
       crossing put k op xs =  (k, xs) ->
@@ -247,11 +273,11 @@ fn :: crossing put PlaceKind (PlaceKind => PrimOp) [MAtom] => MRhs
         | (_, (a:[])) => Use a
         | otherwise => Prim (op k) xs
 
-fn :: step put [(Int, MKind)] LoopStep => LoopStep
+fn :: step put [(Int, SaidOf)] LoopStep => LoopStep
       step put ks st =  st ->
         | StepRead a el at => StepRead a (kind put ks el) at
         | StepOp op el args => StepOp op (kind put ks el) args
         | StepCut el a => StepCut (kind put ks el) a
 
-fn :: out put [(Int, MKind)] LoopOut => LoopOut
+fn :: out put [(Int, SaidOf)] LoopOut => LoopOut
       out put ks (LoopOut how el a) =  LoopOut how (kind put ks el) a

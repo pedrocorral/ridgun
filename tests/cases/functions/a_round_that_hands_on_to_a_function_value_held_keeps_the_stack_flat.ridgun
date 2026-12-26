@@ -1,0 +1,35 @@
+-- @tests TS-COMP-079
+-- aspect: result, memory, neighbours
+-- case: a function goes over a list of texts at its last use, and at its end calls last a function that calls one held in a record, which
+-- makes another list and calls the first again: two million lists in turn, and the stack stays as it was
+-- source: FR-COMP-004 (tail calls); FR-COMP-047 points 1 and 3; 16 R1, R21 (a way out that can come back to the round)
+-- max-cpu-ms: 20000
+-- max-rss-mb: 16
+-- expect-output:
+--   6000000
+
+type Goer = Goer (Goer Int Int => Int)
+
+fn :: code of Goer => (Goer Int Int => Int)
+      code of (Goer g) =  g
+
+-- Goes over the texts, then hands on.
+fn :: over [String] Int Goer Int Int => Int
+      over xs i h n acc =
+        | i < list len xs => over xs (i + 1) h n (acc + (str len (xs[i])))
+        | otherwise => hand on h n acc
+
+-- Calls the function held, while there are turns left.
+fn :: hand on Goer Int Int => Int
+      hand on h n acc =
+        | n <= 0 => acc
+        | otherwise =>
+          g = code of h
+          g h (n - 1) acc
+
+-- Another list, and all over again.
+fn :: fresh Goer Int Int => Int
+      fresh h n acc =  over ["a{n % 10}", "b"] 0 h n acc
+
+fn :: main => ()
+      main =  echo (hand on (Goer fresh) (2000000 * (list len (cli args))) 0)

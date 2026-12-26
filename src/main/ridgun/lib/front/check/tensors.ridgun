@@ -377,7 +377,7 @@ fn :: axis ranged Span TAxis => [(Int, TRange, Span)]
 fn :: range clashes String [(Int, TRange, Span)] [(Int, TRange, Span)] => [Diag]
       range clashes _ [] _ =  []
       range clashes holder ((l, r, at):rest) seen =
-        | list any seen ((k, s, _) => k == l and not (same range r s)) => [error at ErrSyntax at holder "the letter `{char from code l}` goes over two ranges in one expression: a letter is one index, so give both reads the same range, with a number or a name at each end, or make each part a tensor first (`p_i = a_(i=b..c)`)"]
+        | list any seen ((k, s, _) => k == l and not (same range r s)) => [error at ErrSyntax at holder "the letter `{char from code l}` goes over two ranges in one expression: a letter is one index: give both reads one range, with a number or a name at each end, or make each part a tensor first (`p_i = a_(i=b..c)`)"]
         | otherwise => range clashes holder rest ([(l, r, at)] :: seen)
 
 -- Whether two ranges are written with the same ends.
@@ -696,9 +696,15 @@ fn :: subscript names TFn String (Local => String) (TExpr => String) (KeyMap Str
 -- The names a `=` binds that the lexer reads as subscripts, said where they are bound.
 fn :: binding subscripts TFn String (Local => String) (TExpr => String) (KeyMap String Type) TExpr => [Diag]
       binding subscripts f holder local shown scope e =  (tx_is e) ->
-        | TELet p v _ => bound subscripts f holder local scope (shown v) (pats locals [p])
-        | TELetMut l v _ => bound subscripts f holder local scope (shown v) [l]
+        | TELet p v _ => bound subscripts f holder local scope (shown (after letters v)) (pats locals [p])
+        | TELetMut l v _ => bound subscripts f holder local scope (shown (after letters v)) [l]
         | otherwise => []
+
+-- The value as it is written: one given the letters of a name stands where those letters do, and under it is the value.
+fn :: after letters TExpr => TExpr
+      after letters v =  (tx_is v) ->
+        | TEIndexed _ x => x
+        | otherwise => v
 
 -- The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its
 -- locals for what follows it, a lambda and an arm for their bodies, the lines of a `||` for one

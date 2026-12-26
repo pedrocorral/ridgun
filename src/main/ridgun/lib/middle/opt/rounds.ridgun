@@ -657,6 +657,59 @@ fn :: copies line MProgram => String
         c = mp_copies p
         "copies made: {cpm_values c} for a function given, {cpm_forms c} for the form of a region, {cpm_kinds c} for a kind, {cpm_lent c} for a value lent; {cpm_rounds c} rounds, {cpm_walks c} walks of a function, {cpm_asked c} asked of the graph, at most {cpm_largest c} on a cycle"
 
+-- The line the dump of stage 8 prints of the lists a function goes over (16 R21): those the modes give a function to own, then those whose
+-- items a copy of it takes, in the same order, and after them any that was not owned. The two are answered on two programs, so each is
+-- said. No line where there is none.
+fn :: lists lines SymNames MProgram => [String]
+      lists lines named p =
+        owned = cpm_owned (mp_copies p)
+        taken = lists taken p
+        theirs, ours = (lists keyed taken, lists keyed owned)
+        ordered = (owned filter (mj => list among theirs mj)) :: (taken filter (mj => not (list among ours mj)))
+        | owned == [] and taken == [] => []
+        | otherwise => ["lists owned: {lists text named owned}; taken: {lists text named ordered}"]
+
+-- The lists whose items the copies of a program take, each once, by the function under the copy.
+fn :: lists taken MProgram => [(MName, Int)]
+      lists taken p =
+        found = flat ((fns of p) map (f => maybe list (list taken (mfn_name f))))
+        list reverse (first of pair (found fold (acc mj => list noted acc mj) ([], MapEmpty)))
+
+-- A list put before those found, when it is not among them.
+fn :: list noted ([(MName, Int)], KeyMap Int [(MName, Int)]) (MName, Int) => [(MName, Int)] (KeyMap Int [(MName, Int)])
+      list noted (found, table) mj =
+        | list among table mj => (found, table)
+        | otherwise => ([mj] :: found, key map grouped table (mname key (first of pair mj)) mj)
+
+-- Some lists by the keys of their functions.
+fn :: lists keyed [(MName, Int)] => KeyMap Int [(MName, Int)]
+      lists keyed ls =  ls fold (acc mj => key map grouped acc (mname key (first of pair mj)) mj) MapEmpty
+
+-- Whether a table of lists has this one.
+fn :: list among (KeyMap Int [(MName, Int)]) (MName, Int) => Bool
+      list among table mj =  list contains (key map group table (mname key (first of pair mj))) mj
+
+-- The list whose items a function takes, by its name, when it is a copy that does.
+fn :: list taken MName => Maybe (MName, Int)
+      list taken m =  m ->
+        | TakenOf g j => Some (code under g, j)
+        | FilledOf g j _ => Some (code under g, j)
+        | otherwise => Nothing
+
+-- The function under each layer of a copy that takes lists, or lends them.
+fn :: code under MName => MName
+      code under m =  m ->
+        | TakenOf g _ => code under g
+        | FilledOf g _ _ => code under g
+        | OpenOf g _ => code under g
+        | LentOf g _ _ => code under g
+        | otherwise => m
+
+-- Some lists, each by the function and the number of its parameter.
+fn :: lists text SymNames [(MName, Int)] => String
+      lists text _ [] =  "none"
+      lists text named ls =  str join (ls map (mj => "{mname text named (first of pair mj)} {second of pair mj}")) ", "
+
 -- The name of a function as the program writes it: a round by the function it is the round of.
 fn :: name as written SymNames SymNames MName => String
       name as written words named n =  n ->

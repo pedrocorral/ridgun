@@ -5,58 +5,10 @@
 # k1, k1 builds k2, k2 builds k3), and asks:
 #   1. fixed point: k2 and k3 are the same file;
 #   2. `stable` builds with k2;
-#   3. the module cases hold (tests/runtime/run-modules.sh), with the bundle cases;
-#   4. a program with the crypto library as a dependency keeps its processor operations and
-#      its speed (tests/runtime/run-dependents.sh);
-#   5. every acceptance case prints the same when all but `main` is a library in .stable/deps
-#      (tests/runtime/run-cases-as-dependency.sh);
-#      every case, as the program it is, prints the same on the encoder's target and on wasm32, and
-#      those the line above leaves out (an exit status, an import) on LLVM's too
-#      (run-cases-alone.sh; up to 2026-12-22 no line ran them, and a wait of an agent on wasm32
-#      never ended with nobody to see it);
-#      every case that must not build stops with its error (tests/runtime/run-build-errors.sh,
-#      FINDINGS A101: up to 1.1.33 no step of the gate built them);
-#   6. the command line of ridgunc (tests/runtime/run-cli.sh) and the build tool on a new
-#      project (tests/runtime/run-stable.sh).
-#   7. every `arch ::` case gives its output with the variant of this machine and with the
-#      portable definition (tests/runtime/run-arch-functions.sh). It was only in the long
-#      suites up to 1.0.81, and a failure there was seen after the install. And a wide turn
-#      of a loop over rows runs the `by n` variant (tests/runtime/run-arch-wide-turns.sh). The
-#      variant of each processor is the one that runs (run-arch-variants.sh), and SHA-256 and AES
-#      take at most what FR-COMP-034 AC-2 and AC-4 allow (run-arch-speed.sh).
-#      A function that does one loop and calls itself is taken as that loop done n times,
-#      with new names and with writes in place (tests/runtime/run-repeated-steps.sh).
-#      A million texts and small objects kept stay under the bounds of the step of FR-VM-004
-#      that is installed (tests/runtime/run-memory-of-texts.sh).
-#   8. the groups no gate ran up to 1.1.39: `ridgunc struct` (run-struct.sh), the levels of fused
-#      loops (run-fuse-levels.sh), `sys hasenv` (run-hasenv.sh), the count of aspects (run-check-aspects.sh), the prompt of
-#      `stable` (run-stable-history.sh) and the threads (run-threads.sh). One of them failed from
-#      1.1.37 to 1.1.39 and nobody saw it (FINDINGS A126); together they take about 2 minutes.
-#   9. every group of tests/runtime is run by this gate: a new group that is not added here
-#      makes the gate fail.
-#  10. the colouring of the editors (tests/editors/run-editors.sh, RIDGUN_EDITORS_STRICT=1): the
-#      built-ins of the registry are in both scanners, and the two scanners read every source of
-#      the compiler alike. It read a list and a folder the compiler had moved, and a built-in was
-#      missing from both scanners, with no gate to see it (FINDINGS B37).
-#  11. the reader of names of stage 4 (run-reader.sh), reading every source of the suites, so with
-#      an hour: it was in no line of this gate up to 1.1.68.107 (FINDINGS E148).
-#  12. the types of stage 5 (run-types.sh): the T of small programs against their goldens, its
-#      diagnostics, every case that builds typed with no diagnostic, and the growth of a list
-#      literal and of a function of many clauses (FINDINGS E272).
-#  13. the checks of stage 6 (run-checks.sh): the rules of strict mode and the checks of T on small
-#      programs, every case that wants a build error getting its first wanted line from stage 6,
-#      every case that builds said nothing of, and the growth of a program of many functions
-#      (FINDINGS E289).
-#  14. the lowering of stage 7 (run-lowering.sh): the M of small programs, every case that builds
-#      lowered with no fault of M, and the growth of a program of many choices (FINDINGS E296).
-#  15. the optimiser of stage 8 (run-optimise.sh): the M stage 8 gives for small programs, every
-#      case that builds optimised with no fault of M or of its holders, and the growth of a program
-#      of many choices (FINDINGS E299 to E303).
-#  16. the layout of stage 9 (run-lir.sh): the L of small programs, every case that builds laid out
-#      with no fault of M or of L, and the growth of a program of many choices (FINDINGS E309 to
-#      E317).
-#  17. the table of what runs before an install, by what a change touches (tests/before-install.txt): every
-#      group is in it. The groups it gives for a change run before the compiler is installed, this gate after.
+#   3. a shared library refuses what it cannot hold (tests/toolchain);
+#   4. every group of tests/runtime holds: the files `run-*.sh` there are, each with what it asks written at its top;
+#   5. the colouring of the editors holds (tests/editors/run-editors.sh, RIDGUN_EDITORS_STRICT=1);
+#   6. every group is in the table of what runs before an install, by what a change touches (tests/before-install.txt).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # The first line says how much of the gate ran: the groups that hold, fail, did not end in their time
 # (rc 124) and could not run (rc 77: the group says why, and how many checks nobody made), by name.
@@ -133,70 +85,21 @@ if [ "$before" -eq 0 ] || [ $((now * 10)) -gt $((before * 11)) ]; then size=FAIL
 echo "size of the compiler $size : $now bytes, $before before" >> "$ST"
 timeout 900 "$V/k2" build src/main/ridgun/stable/main.ridgun -o "$V/stable" --quiet > "$V/stable.log" 2>&1
 rc=$?; echo "stable build rc $rc" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-modules.sh > "$V/modules.txt" 2>&1
-rc=$?; echo "modules rc $rc : $(tail -1 "$V/modules.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-dependents.sh > "$V/dependents.txt" 2>&1
-rc=$?; echo "dependents rc $rc : $(tail -1 "$V/dependents.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 LOGS=$V/asdep-logs timeout "$(room 1500)" sh tests/runtime/run-cases-as-dependency.sh > "$V/asdep.txt" 2>&1
-rc=$?; echo "cases as a dependency rc $rc : $(tail -1 "$V/asdep.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 LOGS=$V/alone-logs timeout "$(room 3000)" sh tests/runtime/run-cases-alone.sh > "$V/alone.txt" 2>&1
-rc=$?; echo "cases alone rc $rc : $(tail -1 "$V/alone.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout "$(room 900)" sh tests/runtime/run-build-errors.sh > "$V/builderrors.txt" 2>&1
-rc=$?; echo "cases that must not build rc $rc : $(tail -1 "$V/builderrors.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-cli.sh > "$V/cli.txt" 2>&1
-rc=$?; echo "command line rc $rc : $(tail -1 "$V/cli.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-build-time.sh > "$V/buildtime.txt" 2>&1
-rc=$?; echo "build time rc $rc : $(tail -1 "$V/buildtime.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-lowering-size.sh > "$V/loweringsize.txt" 2>&1
-rc=$?; echo "lowering size rc $rc : $(tail -1 "$V/loweringsize.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-parse-time.sh > "$V/parsetime.txt" 2>&1
-rc=$?; echo "parse time rc $rc : $(tail -1 "$V/parsetime.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-arch-functions.sh > "$V/archfn.txt" 2>&1
-rc=$?; echo "arch functions rc $rc : $(tail -1 "$V/archfn.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-arch-wide-turns.sh > "$V/archwide.txt" 2>&1
-rc=$?; echo "arch wide turns rc $rc : $(tail -1 "$V/archwide.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-arch-variants.sh > "$V/archvariants.txt" 2>&1
-rc=$?; echo "arch variants rc $rc : $(tail -1 "$V/archvariants.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-arch-speed.sh > "$V/archspeed.txt" 2>&1
-rc=$?; echo "arch speed rc $rc : $(tail -1 "$V/archspeed.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-repeated-steps.sh > "$V/repeated.txt" 2>&1
-rc=$?; echo "repeated steps rc $rc : $(tail -1 "$V/repeated.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-memory-of-texts.sh > "$V/textmem.txt" 2>&1
-rc=$?; echo "memory of texts rc $rc : $(tail -1 "$V/textmem.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 mkdir -p "$V/so"; bash tests/toolchain/so_refuses_arch_and_idem_errors.sh "$V/k2" "$V/so" > "$V/so.txt" 2>&1
 if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "shared library checks rc 0" >> "$ST"; else echo "shared library checks rc 1 : $(tr '\n' ' ' < "$V/so.txt" | cut -c1-80)" >> "$ST"; ok=0; fi
-timeout 300 sh tests/runtime/run-ratchets.sh > "$V/ratchets.txt" 2>&1
-rc=$?; echo "ratchets rc $rc : $(grep -c '^FAIL' "$V/ratchets.txt") over their line" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-module-names.sh > "$V/modnames.txt" 2>&1
-rc=$?; echo "module names rc $rc : $(tail -1 "$V/modnames.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-type-values.sh > "$V/typevalues.txt" 2>&1
-rc=$?; echo "type values rc $rc : $(tail -1 "$V/typevalues.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout "$(room 1500)" sh tests/runtime/run-desugar-scale.sh > "$V/desugar.txt" 2>&1
-rc=$?; echo "rewrites of a library rc $rc : $(tail -1 "$V/desugar.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-pattern-forms.sh > "$V/patforms.txt" 2>&1
-rc=$?; echo "pattern forms rc $rc : $(tail -1 "$V/patforms.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-RIDGUNC=$V/k2 STABLE=$V/stable timeout "$(room 1500)" sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
-rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-for g in design-form memory-rights instruction-counts places struct fuse-levels hasenv check-aspects threads processors block-cost live-blocks examples driver common lint lexer layout parser print dump formatter strict core files declare scope sigs units; do
-  RIDGUNC=$V/k2 STABLE=$V/stable timeout "$(room 900)" sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
+# Every group of tests/runtime, by the files there are: a list beside them is one that falls behind, and a group in no list hides
+# its failures for versions (FINDINGS A126, E941). A script says the seconds it may take for four parts at a time (`# @seconds N`);
+# one that says none has 900.
+for f in tests/runtime/run-*.sh; do
+  g=$(basename "$f" .sh); g=${g#run-}
+  most=$(sed -n 's/^# @seconds \([0-9][0-9]*\)$/\1/p' "$f")
+  RIDGUNC=$V/k2 STABLE=$V/stable LOGS=$V/$g-logs timeout "$(room "${most:-900}")" sh "$f" > "$V/$g.txt" 2>&1
   rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 done
-for g in reader types checks lowering optimise lir growth; do
-  RIDGUNC=$V/k2 timeout "$(room 3600)" sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
-  rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-done
-RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh tests/runtime/run-stable-history.sh > "$V/stablehistory.txt" 2>&1
-rc=$?; echo "prompt of stable rc $rc : $(tail -1 "$V/stablehistory.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUN_EDITORS_STRICT=1 timeout 2400 sh tests/editors/run-editors.sh > "$V/editors.txt" 2>&1
 rc=$?; echo "editors rc $rc : $(tail -1 "$V/editors.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 sh tests/before-install.sh --whole > "$V/beforeinstall.txt" 2>&1
 rc=$?; echo "before the install rc $rc : $(tail -1 "$V/beforeinstall.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
-missing=""
-for f in tests/runtime/run-*.sh; do
-  b=$(basename "$f" .sh); g=${b#run-}
-  grep -q "sh tests/runtime/$b.sh" tests/gate.sh || grep -qE "for g in (.* )?$g( |;|$)" tests/gate.sh || missing="$missing $b.sh"
-done
-if [ -n "$missing" ]; then echo "groups of tests/runtime the gate does not run:$missing" >> "$ST"; ok=0; else echo "every group of tests/runtime is run" >> "$ST"; fi
 # The lines of growth whose runs the processor did not count (growth.sh, "no-counter"): named apart,
 # by group, from every failure of the compiler; the gate does not pass while one is left.
 uncounted=$(grep -l 'no-counter' "$V"/*.txt 2> /dev/null | while read -r f; do printf ' %s (%s)' "$(basename "$f" .txt)" "$(grep -c 'no-counter' "$f")"; done)

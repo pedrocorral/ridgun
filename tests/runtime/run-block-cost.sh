@@ -149,7 +149,7 @@ counted() {
   for k in 1 2 3; do
     timeout 120 python3 -I "$repo/tests/runtime/counted.py" n.txt "$@" > out.txt 2>&1; st=$?
     [ "$st" -ne 125 ] || { echo "not run: the kernel gives no counter of instructions"; exit 77; }
-    if [ "$st" -ne 0 ] || [ "$(cat out.txt)" != "$want" ]; then echo "FAIL  block cost, $target, $what: status $st, $(head -c 200 out.txt)"; exit 1; fi
+    if [ "$st" -ne 0 ] || [ "$(cat out.txt)" != "$want" ]; then echo "FAIL  block cost, $target, $what: status $st, $(cat out.txt)"; exit 1; fi
     n=$(cat n.txt); if [ -z "$least" ] || [ "$n" -lt "$least" ]; then least=$n; fi
   done
 }
@@ -174,9 +174,9 @@ message() { # WHAT FEW ITS-COST MANY ITS-COST
   else echo "FAIL  block cost, $target, $1: a message costs $5 instructions $4, $3 $2"; failed=1; fi
 }
 for target in x86_64-linux x86_64-elf; do
-  RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build main.ridgun -o "p-$target" --quiet --target "$target" > built.txt 2>&1 || { echo "FAIL  block cost, $target: it does not build"; head -c 600 built.txt; exit 1; }
-  RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build turns.ridgun -o "t-$target" --quiet --target "$target" > built.txt 2>&1 || { echo "FAIL  block cost, $target: the messages do not build"; head -c 600 built.txt; exit 1; }
-  RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build waits.ridgun -o "w-$target" --quiet --target "$target" > built.txt 2>&1 || { echo "FAIL  block cost, $target: the mailbox does not build"; head -c 600 built.txt; exit 1; }
+  RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build main.ridgun -o "p-$target" --quiet --target "$target" > built.txt 2>&1 || { echo "FAIL  block cost, $target: it does not build"; cat built.txt; exit 1; }
+  RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build turns.ridgun -o "t-$target" --quiet --target "$target" > built.txt 2>&1 || { echo "FAIL  block cost, $target: the messages do not build"; cat built.txt; exit 1; }
+  RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build waits.ridgun -o "w-$target" --quiet --target "$target" > built.txt 2>&1 || { echo "FAIL  block cost, $target: the mailbox does not build"; cat built.txt; exit 1; }
   turns 20 2000; a=$least; turns 20 12000; b=$least; turns 500 2000; c=$least; turns 500 12000; d=$least
   message "a turn beside" "where 20 threads sleep" $(((b - a) / 10000)) "where 500 do" $(((d - c) / 10000))
   waits 95 2000; a=$least; waits 95 12000; b=$least; waits 4095 2000; c=$least; waits 4095 12000; d=$least

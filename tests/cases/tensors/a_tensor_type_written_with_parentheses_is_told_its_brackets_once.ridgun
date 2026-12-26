@@ -6,8 +6,8 @@
 -- expect-build-error: main.ridgun:14:19: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
 -- expect-build-error: main.ridgun:16:13: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
 -- expect-build-error: main.ridgun:19:14: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
--- expect-build-error: main.ridgun:24:13: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
--- expect-build-error: main.ridgun:25:13: the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
+-- expect-build-error: main.ridgun:24:13 in function 'main': the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
+-- expect-build-error: main.ridgun:25:13 in function 'main': the element and the sizes of a tensor stand in brackets: `Tensor[Int * 2]`, not `Tensor(Int, 2)` (FR-COMP-020 point 1)
 
 type Pair = left: Tensor(Int), right: Int
 

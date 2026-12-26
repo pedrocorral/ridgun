@@ -1,0 +1,64 @@
+-- @tests TS-COMP-047
+-- aspect: result, neighbours, targets
+-- case: `||map` by a function on an element over tables of three axes whose sizes only the run knows. The pieces cut the places in halves, and the counts are odd, so a piece begins inside a row and ends inside another: the rest of a row, rows, planes, rows, the head of a row. Each table whole, then in place a part of it that leaves out the first and the last of each axis, and each element where it lies: a sum in which every place has its own weight; and how many elements outside the part changed
+-- source: docs/compiler/design 16 R16, *A range of places that is a box*, and R18
+-- expect-output:
+--   3 5 7 8108205
+--   3287715 0
+--   41 67 9 152065200612
+--   124357135036 0
+--   3 3 4099 215726098243
+--   80407188125 0
+--   5003 3 3 266103479520
+--   108385352049 0
+--   19 131 35 527730501994
+--   480020264974 0
+--   7 4111 5 879161203598
+--   551547168082 0
+
+fn :: more Int => Int
+      more x =  x * 3 + 1
+
+fn :: filled Tensor[Int * n * m * k] Int Int Int Int => Tensor[Int * n * m * k]
+      filled t rows wide i end =
+        | i >= end => t
+        | otherwise =>
+          t_(i / (rows * wide), i / wide % rows, i % wide) = i * 7 % 1009
+          filled t rows wide (i + 1) end
+
+fn :: weighed Tensor[Int * n * m * k] Int Int Int Int Int => Int
+      weighed t rows wide i end acc =
+        | i >= end => acc
+        | otherwise => weighed t rows wide (i + 1) end (acc + (i % 8191 + 1) * t_(i / (rows * wide), i / wide % rows, i % wide))
+
+fn :: inside Int Int => Bool
+      inside x size =  x >= 1 and x < size - 1
+
+fn :: outside changed Tensor[Int * n * m * k] Int Int Int Int Int Int => Int
+      outside changed t planes rows wide i end acc =
+        | i >= end => acc
+        | otherwise =>
+          a = i / (rows * wide)
+          b = i / wide % rows
+          c = i % wide
+          (not ((inside a planes) and (inside b rows) and (inside c wide)) and t_(a, b, c) != i * 7 % 1009) ->
+            | True => outside changed t planes rows wide (i + 1) end (acc + 1)
+            | False => outside changed t planes rows wide (i + 1) end acc
+
+fn :: told Int Int Int => ()
+      told n m k =
+        end = n * m * k
+        t = filled (Tensor[Int * n * m * k] with 0) m k 0 end
+        new = t ||map more
+        echo n m k (weighed new m k 0 end 0)
+        t_(1..n - 1, 1..m - 1, 1..k - 1) ||map more in place -> ()
+        echo (weighed t m k 0 end 0) (outside changed t n m k 0 end 0)
+
+fn :: main => ()
+      main =
+        told 3 5 7
+        told 41 67 9
+        told 3 3 4099
+        told 5003 3 3
+        told 19 131 35
+        told 7 4111 5

@@ -84,7 +84,7 @@ if RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/rot.ridgun" -o "$tmp/rot
     *) if [ "$top" -le 65536 ]; then echo "ok    pattern forms, memory: peak $top KB"; else echo "FAIL  pattern forms, memory: peak $top KB, over 65536 KB"; failed=1; fi ;;
   esac
 else
-  echo "FAIL  pattern forms: the program of the rebuilt list does not build: $(head -c 300 "$tmp/rot.log")"; failed=1
+  echo "FAIL  pattern forms: the program of the rebuilt list does not build: $(cat "$tmp/rot.log")"; failed=1
 fi
 
 cd /

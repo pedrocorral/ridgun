@@ -58,13 +58,12 @@ declare i1 @__rg_pal_has_threads()
 ; 352 the three words of the features of the processor, kept by the PAL before the thread runs any
 ;     code of the program, read by the choice of a version (common/repr `record features offset`)
 ; 376 the values let go at their last holder, 384 those with a holder left (entries.ll)
-; 392 bytes unused, the oldest and the newest free region, the newest of those not needed since the
-;     older of its two periods began, the bytes it will have asked when that one ends, the newest of
-;     those not needed since the younger began; 440 the nanoseconds the thread has waited since the
+; 392 which units have free memory, or had some in its two periods; 400 the oldest and 408 the newest free region; 416 not used; 424 the bytes it will have asked when the
+;     older of its two periods ends; 432 not used; 440 the nanoseconds the thread has waited since the
 ;     younger began; 448 the bytes cut of its closed runs that no list gives, 456 those of them that are free (heap.ll)
 ; 464 how many cells it has offered, 472 the last cell it took and has not ended, 480 how many of those have a waiter asleep, 488 the bell
-;     it sleeps on while it waits for a piece (i32) (agents.ll, "While a piece is waited for"); 496 how many times its oldest cell
-;     on offer has changed (agents.ll, `rg_offer_awaited`)
+;     it sleeps on while it waits for a piece (i32) (agents.ll, "While a piece is waited for"); 496 a word another each time its
+;     oldest cell on offer is, odd while it has one (agents.ll, `rg_oldest_changed`)
 ; 512 the free lists of the small blocks (to 656); 1024 the counts kept by the regions open (tensor.ll), to the end of
 ;     the page
 @rg_records = global i64 0
@@ -107,7 +106,7 @@ define ptr @rg_rec_rested(i64 %s) alwaysinline {
   %p = getelementptr inbounds i8, ptr %r, i64 80
   ret ptr %p
 }
-define ptr @rg_rec_unused(i64 %s) alwaysinline {
+define ptr @rg_rec_units(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 392
   ret ptr %p
@@ -122,19 +121,9 @@ define ptr @rg_rec_newest(i64 %s) alwaysinline {
   %p = getelementptr inbounds i8, ptr %r, i64 408
   ret ptr %p
 }
-define ptr @rg_rec_unneeded(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 416
-  ret ptr %p
-}
 define ptr @rg_rec_period_ends(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 424
-  ret ptr %p
-}
-define ptr @rg_rec_unneeded_lately(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 432
   ret ptr %p
 }
 define ptr @rg_rec_waited(i64 %s) alwaysinline {

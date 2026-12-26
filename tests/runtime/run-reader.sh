@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 3600
 # @tests TS-COMP-066
 # aspect: result, neighbours, errors, targets, speed, memory, context
 # The leaves of stage 4, the reader of names (front/meaning/reader), through their unit checks
@@ -37,10 +38,10 @@ bad() { echo "FAIL  reader: $1"; failed=1; }
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test reader.ridgun" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
   out=$(timeout 60 "$tmp/t-$target" 2>&1)
-  if [ "$out" = "[PASS] test reader" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(head -c 300 "$tmp/$target.log") $out"; fi
+  if [ "$out" = "[PASS] test reader" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(cat "$tmp/$target.log") $out"; fi
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test reader compose.ridgun" -o "$tmp/n-$target" --quiet --target "$target" > "$tmp/n-$target.log" 2>&1
   out=$(timeout 60 "$tmp/n-$target" 2>&1)
-  if [ "$out" = "[PASS] test reader compose" ]; then ok "the checks of the combiners pass ($target)"; else bad "the checks of the combiners ($target): $(head -c 300 "$tmp/n-$target.log") $out"; fi
+  if [ "$out" = "[PASS] test reader compose" ]; then ok "the checks of the combiners pass ($target)"; else bad "the checks of the combiners ($target): $(cat "$tmp/n-$target.log") $out"; fi
 done
 
 t=$tmp/t-x86_64-linux

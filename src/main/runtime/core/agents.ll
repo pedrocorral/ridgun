@@ -738,10 +738,11 @@ done:
 ; The oldest piece on offer worth a take, with a run claimed for it, for a worker that looks, whose state is at %stp. It watches the
 ; first of the threads with pieces on offer: once the oldest piece there has been the same for `rg_worth_ns`, it takes it; when
 ; that piece has gone before, it watches the next thread, so the light pieces of one never hide those of another; a thread found
-; with none is passed over at once. What tells it that
-; the piece is the same is one word of that thread's record, read with no lock (`rg_oldest_changed`): while it watches it reads
-; nothing else that thread writes, for each such read takes the line from it. The clock is the watcher's: the thread that offers reads none. It gives its processor to any other thread that waits for one between two
-; looks, and says it is at work (5) before it takes a piece, so nobody gives it a turn as it does. 0 when it took none in
+; with none is passed over at once. What tells it that the piece is the same, and that there is one, is one word of that thread's
+; record, read with no lock (`rg_oldest_changed`). It is read when a watch begins and once `rg_worth_ns` later, and not between:
+; each read takes the line from the thread that writes it with every offer, which then waits for it, and what lay between the two
+; asks for no more than the two. The clock is the watcher's: the thread that offers reads none. It gives its processor to any other
+; thread that waits for one between two looks at the clock, and says it is at work (5) before it takes a piece, so nobody gives it a turn as it does. 0 when it took none in
 ; `rg_look_ns`, or when it was given a turn instead. Why a clock and not a count of looks: both bounds are times, and what a
 ; look costs differs with the machine and with who else waits for the processor.
 define internal i64 @rg_offer_awaited(ptr %stp) {
@@ -754,7 +755,12 @@ again:
   %v = phi i64 [ 0, %entry ], [ %v1, %rest ]
   %s = phi i64 [ 0, %entry ], [ %s1, %rest ]
   %t = call i64 @__rg_pal_clock_ns(i64 0)
-  br label %front
+  %watched = icmp ne i64 %r, 0
+  %for = sub i64 %t, %s
+  %worth = call i64 @rg_worth_ns()
+  %short = icmp slt i64 %for, %worth
+  %early = and i1 %watched, %short
+  br i1 %early, label %time, label %front
 front:
   %h = call i64 @rg_records_first(ptr @rg_offering)
   %no = icmp eq i64 %h, 0
@@ -763,35 +769,30 @@ see:
   %wa = add i64 %h, 496
   %wp = inttoptr i64 %wa to ptr
   %w = load atomic i64, ptr %wp acquire, align 8
+  %bit = and i64 %w, 1
+  %some = icmp ne i64 %bit, 0
   %samer = icmp eq i64 %h, %r
-  br i1 %samer, label %was, label %begin
-begin:
-  %oa = add i64 %h, 152
-  %op = inttoptr i64 %oa to ptr
-  %o = load atomic i64, ptr %op acquire, align 8
-  %some = icmp ne i64 %o, 0
-  br i1 %some, label %time, label %empty
-empty:
-  %turned = call i1 @rg_offering_turned(i64 %h)
-  br i1 %turned, label %front, label %time
-was:
   %samew = icmp eq i64 %w, %v
-  br i1 %samew, label %lain, label %gone
-gone:
-  %passed = call i1 @rg_offering_turned(i64 %h)
+  %same = and i1 %samer, %samew
+  %lain = and i1 %same, %some
+  br i1 %lain, label %room, label %other
+other:
+  ; the thread watched has another piece by now, or this one has none: the next one's turn, if there is another
+  %none = xor i1 %some, true
+  %past = or i1 %samer, %none
+  br i1 %past, label %pass, label %watch
+pass:
+  %turned = call i1 @rg_offering_turned(i64 %h)
+  br i1 %turned, label %front, label %watch
+watch:
   br label %time
-lain:
-  %for = sub i64 %t, %s
-  %worth = call i64 @rg_worth_ns()
-  %long = icmp sge i64 %for, %worth
-  br i1 %long, label %room, label %time
 room:
   %any = call i1 @rg_piece_awaits()
   br i1 %any, label %own, label %time
 own:
   %c = cmpxchg ptr %stp, i32 2, i32 5 seq_cst seq_cst
   %ok = extractvalue { i32, i1 } %c, 1
-  br i1 %ok, label %claim, label %none
+  br i1 %ok, label %claim, label %ended
 claim:
   %got = call i1 @rg_run_claim()
   br i1 %got, label %take, label %back
@@ -808,23 +809,23 @@ back:
   call void @rg_worker_open(ptr %stp, i32 2)
   br label %time
 time:
-  %r1 = phi i64 [ 0, %front ], [ %h, %begin ], [ 0, %empty ], [ 0, %gone ], [ %r, %lain ], [ %r, %room ], [ 0, %back ]
-  %v1 = phi i64 [ 0, %front ], [ %w, %begin ], [ 0, %empty ], [ 0, %gone ], [ %v, %lain ], [ %v, %room ], [ 0, %back ]
-  %s1 = phi i64 [ 0, %front ], [ %t, %begin ], [ 0, %empty ], [ 0, %gone ], [ %s, %lain ], [ %s, %room ], [ 0, %back ]
+  %r1 = phi i64 [ %r, %again ], [ 0, %front ], [ %h, %watch ], [ %r, %room ], [ 0, %back ]
+  %v1 = phi i64 [ %v, %again ], [ 0, %front ], [ %w, %watch ], [ %v, %room ], [ 0, %back ]
+  %s1 = phi i64 [ %s, %again ], [ 0, %front ], [ %t, %watch ], [ %s, %room ], [ 0, %back ]
   %st = load atomic i32, ptr %stp acquire, align 4
   %looks = icmp eq i32 %st, 2
-  br i1 %looks, label %clock, label %none
+  br i1 %looks, label %clock, label %ended
 clock:
   %d = sub i64 %t, %t0
   %most = call i64 @rg_look_ns()
   %over = icmp sge i64 %d, %most
-  br i1 %over, label %none, label %rest
+  br i1 %over, label %ended, label %rest
 rest:
   call void @__rg_pal_yield()
   br label %again
 found:
   ret i64 %q
-none:
+ended:
   ret i64 0
 }
 
@@ -1034,13 +1035,17 @@ define internal i64 @rg_record_here() alwaysinline {
   ret i64 %r
 }
 
-; The oldest cell of the list of the record r, whose lock is held, is another than before, or none: the word at 496 counts it, for the
-; workers that watch it (`rg_offer_awaited`).
-define internal void @rg_oldest_changed(i64 %r) alwaysinline {
+; The oldest cell of the list of the record r, whose lock is held, is c now, another than before, or none (0). The word at 496 says both to
+; the workers that watch it (`rg_offer_awaited`): it is never the same twice, and it is odd while there is one.
+define internal void @rg_oldest_changed(i64 %r, i64 %c) alwaysinline {
   %wa = add i64 %r, 496
   %wp = inttoptr i64 %wa to ptr
   %w = load atomic i64, ptr %wp monotonic, align 8
-  %w1 = add i64 %w, 1
+  %odd = or i64 %w, 1
+  %next = add i64 %odd, 1
+  %some = icmp ne i64 %c, 0
+  %bit = zext i1 %some to i64
+  %w1 = or i64 %next, %bit
   store atomic i64 %w1, ptr %wp release, align 8
   ret void
 }
@@ -1066,7 +1071,7 @@ entry:
   %none = icmp eq i64 %n, 0
   br i1 %none, label %first, label %after
 first:
-  call void @rg_oldest_changed(i64 %r)
+  call void @rg_oldest_changed(i64 %r, i64 %c)
   %fa = add i64 %r, 152
   %fp = inttoptr i64 %fa to ptr
   store atomic i64 %c, ptr %fp release, align 8
@@ -1121,7 +1126,7 @@ entry:
   %noold = icmp eq i64 %older, 0
   br i1 %noold, label %wasoldest, label %linkold
 wasoldest:
-  call void @rg_oldest_changed(i64 %r)
+  call void @rg_oldest_changed(i64 %r, i64 %newer)
   %fa = add i64 %r, 152
   %fp = inttoptr i64 %fa to ptr
   store atomic i64 %newer, ptr %fp release, align 8
@@ -1419,7 +1424,11 @@ entry:
 ; that took it has offered since, until it is done. With none of that on offer it
 ; looks, as a worker does (`rg_look_ns`), for as long as a sleep and a wake cost, and then sleeps: a
 ; piece shorter than that ends before its waiter would have slept, and a long one costs the waiter no
-; more than twice the least. The cell is left to the caller (borrowed), which offered it.
+; more than twice the least. The cell is left to the caller (borrowed).
+; The caller is the thread that offered the cell, once: a cell not taken lies in the list of that thread, and it is taken off under
+; the lock of that thread alone. Nothing is asked here, since no program can do otherwise: `offer`, `finish` and the type of the
+; handle are names of the runtime library alone (`thread fn rows`, `library typedefs`), its one use of them finishes in the function
+; that offered (`halves`; the ratchets read it), and a call goes on in the thread that began it.
 define i64 @rg_finish(i64 %cell) {
 entry:
   %me = call i64 @rg_record_here()

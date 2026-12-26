@@ -224,10 +224,12 @@ fn :: own site NFn (MetaMap Site) Meta => MetaMap Site
 -- is said where the two types meet. The types found are the same in any order; only the constraint
 -- that says a fault depends on it.
 fn :: solved Known [Constraint] [Constraint] Solve => Solve
-      solved kn cs alike s0 =  (s0 with sv_woken = woken put (sv_woken s0) cs) -> run kn -> met last kn alike -> settle kn -> leftover kn
+      solved kn cs alike s0 =  (asked now s0 cs) -> run kn -> met last kn alike -> settle kn -> leftover kn
 
 fn :: met last Solve Known [Constraint] => Solve
-      met last s kn alike =  alike fold (q c => constraint met kn q c) s
+      met last s kn alike =
+        ps, s1 = posed s alike
+        ps fold (q c => constraint met kn q c) s1
 
 fn :: settle Solve Known => Solve
       settle s kn =  s until stable (x => x -> defaulted kn -> release held kn) by progress

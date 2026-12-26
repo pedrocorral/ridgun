@@ -7,7 +7,8 @@
 --               that calls itself on two halves; `fold` and `map` of the prelude, which no name tells from them;
 --   errors:     the verifiers of M say nothing of any of these programs;
 --   neighbours: the rounds that are right and not taken: with a way out before the last item, by two, going down, from the second item, up to another
---               number than the count, one that reads the item after its own, of values nothing counts, and of a list read again.
+--               number than the count, one that reads the item after its own, of values nothing counts, and of a list read again; one whose way out
+--               comes back to it through a function value held, and beside it one whose way out calls a value that cannot, which takes.
 -- ============================================================
 
 import common.id
@@ -60,6 +61,29 @@ fn :: takes Asked String [String] String => Int
           | InNone => not taken
         (check (said == []) "{what}: {str join said " | "}") + (check right "{what}: an item is taken: {taken}")
 
+-- What the line of the lists in a dump of stage 8 says: those owned, and those taken; empty where there is no such line.
+fn :: lists told String => String String
+      lists told dump =
+        owned = part after "lists owned: " dump
+        (str slice owned 0 (place in owned "; taken: " 0), line of (part after "; taken: " owned))
+
+-- The part of a text that comes after the first `mark`.
+fn :: part after String String => String
+      part after mark t =
+        at = place in t mark 0
+        str slice t (at + (str len mark)) (str len t)
+
+-- A text up to the end of its first line.
+fn :: line of String => String
+      line of t =  str slice t 0 (place in t (char from code 10) 0)
+
+-- Where `mark` first is in a text, from place i; its length when it is not there.
+fn :: place in String String Int => Int
+      place in t mark i =
+        | i + (str len mark) > str len t => str len t
+        | (str slice t i (i + (str len mark))) == mark => i
+        | otherwise => place in t mark (i + 1)
+
 fn :: main => ()
       main =
         plain = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i])))"]
@@ -87,7 +111,29 @@ fn :: main => ()
         e13 = takes InNone "one of truth values, which nothing counts" truths "        echo (walk [n > 0, n > 1, n > 2] 0 0)"
         again = "        xs = made (3 * n) []" + (char from code 10) + "        echo (walk xs 0 0)" + (char from code 10) + "        echo xs"
         e14 = takes InNone "one of a list read again" plain again
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14)
+        lent = plain :: ["", "fn :: both [String] [String] Int Int => Int", "      both xs ys i acc =", "        | i == list len xs => acc + (list len ys)", "        | otherwise => both xs ys (i + 1) (acc + (str len (xs[i])))"]
+        kept = "        ys = made n []" + (char from code 10) + "        echo (both (made (3 * n) []) ys 0 0) (both (made (2 * n) []) ys 0 1) (walk (made n []) 0 0)" + (char from code 10) + "        echo ys"
+        owned, taken = lists told (value (optimised (program with lent kept)))
+        e15 = check (owned != "" and owned != "none" and owned == taken) "a list given up beside one that is lent: owned {owned}; taken {taken}"
+        goer = ["type Goer = Goer (Goer Int Int => Int)", "", "fn :: code of Goer => (Goer Int Int => Int)", "      code of (Goer g) =  g", ""]
+        over = ["fn :: over [String] Int Goer Int Int => Int", "      over xs i h k acc =", "        | i < list len xs => over xs (i + 1) h k (acc + (str len (xs[i])))", "        | otherwise => hand on h k acc", ""]
+        hand = ["fn :: hand on Goer Int Int => Int", "      hand on h k acc =", "        | k <= 0 => acc", "        | otherwise =>", "          g = code of h", "          g h (k - 1) acc", "", "fn :: fresh Goer Int Int => Int", "      fresh h k acc =  over (made 3 []) 0 h k acc"]
+        e16 = takes InNone "one whose way out comes back to it through a function value held" (goer :: over :: hand) "        echo (hand on (Goer fresh) n 0)"
+        ends = ["fn :: chosen Int => (Int => Int)", "      chosen 1 =  (x => x * 2)", "      chosen _ =  (x => x + 1)", "", "fn :: walk [String] Int Int (Int => Int) => Int", "      walk xs i acc f =", "        | i == list len xs => f acc", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i]))) f"]
+        e17 = takes InSome "one whose way out calls a function value that cannot come back" ends "        echo (walk (made (3 * n) []) 0 0 (chosen n))"
+        mark = ["fn :: walk [String] Int Int Int Int => Int", "      walk xs i n k acc =", "        | i >= n => acc", "        | i == k => walk xs (i + 1) n k (acc + 2 * (str len (xs[i])))", "        | otherwise => walk xs (i + 1) n k (acc + (str len (xs[i])))"]
+        whole = "        xs = made (3 * n) []" + (char from code 10) + "        echo (walk xs 0 (list len xs) n 0)"
+        e18 = takes InSome "one that compares its place with another number after its end" mark whole
+        early = ["fn :: walk [String] Int Int Int Int => Int", "      walk xs i n k acc =", "        w = (i < k) ->", "          | True => 2", "          | False => 1", "        | i >= n => acc", "        | otherwise => walk xs (i + 1) n k (acc + w * (str len (xs[i])))"]
+        e19 = takes InSome "one that compares its place with another number before its end" early whole
+        apart = ["fn :: walk [String] Int Int Int Int => Int", "      walk xs i n k acc =", "        | i == k => going xs i n 2 acc", "        | otherwise => going xs i n 1 acc", "", "fn :: going [String] Int Int Int Int => Int", "      going xs i n w acc =", "        | i >= n => acc", "        | otherwise => going xs (i + 1) n w (acc + w * (str len (xs[i])))"]
+        e20 = takes InSome "one that compares its place and gives the whole of its list on" apart whole
+        sooner = ["fn :: walk [String] Int Int Int Int => Int", "      walk xs i n k acc =", "        | i >= n => acc", "        | i == k => acc", "        | otherwise => walk xs (i + 1) n k (acc + (str len (xs[i])))"]
+        e21 = takes InNone "one that ends at either of two numbers" sooner whole
+        some = ["fn :: walk [String] Int Int Int => Int", "      walk xs i n acc =", "        | i >= n => acc", "        | i + 4 < n =>", "          a = going xs i (i + 4) 0", "          walk xs (i + 4) n (acc + a)", "        | otherwise =>", "          a = going xs i n 0", "          walk xs n n (acc + a)", "", "fn :: going [String] Int Int Int => Int", "      going xs i n acc =", "        | i >= n => acc", "        | otherwise => going xs (i + 1) n (acc + (str len (xs[i])))"]
+        ended = "        xs = made (3 * n) []" + (char from code 10) + "        echo (walk xs 0 (list len xs) 0)"
+        e22 = takes InSome "one that gives on four items at a time and goes on from the end once the rest are given" some ended
+        report (e18 + e19 + e20 + e21 + e22 + e17 + e16 + e15 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test taking"

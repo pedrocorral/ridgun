@@ -27,7 +27,7 @@ ok() { echo "ok    $1"; }
 bad() { echo "FAIL  $1"; fails=$((fails + 1)); }
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build main.ridgun -o "p-$target" --target "$target" --quiet > build.txt 2>&1
-  if [ ! -x "p-$target" ]; then bad "$target: does not build: $(head -c 300 build.txt)"; continue; fi
+  if [ ! -x "p-$target" ]; then bad "$target: does not build: $(cat build.txt)"; continue; fi
   got=$(env TZ=Europe/Madrid timeout 10 "./p-$target")
   [ "$got" = "True [Europe/Madrid]" ] && ok "$target: TZ set" || bad "$target: TZ set gives '$got'"
   got=$(env TZ= timeout 10 "./p-$target")

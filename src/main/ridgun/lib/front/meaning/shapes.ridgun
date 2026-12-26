@@ -39,15 +39,12 @@ fn :: made call Span Callee [NExpr] Env => Out Saying NExpr
         | Nothing => plain (apply at (Calls c ops) [])
 
 -- What is said of a call that writes the type of a tensor in parentheses, `Tensor(Int, 2)`: the constructor of a type with a
--- shape, touched by an operand that is no list written.
-fn :: brackets asked Span Callee [NExpr] Env => Maybe Diag
-      brackets asked at c (o:[]) env =  (shaped ctor c (env_rows env), written shape o) ->
-        | (Some t, Nothing) =>
-          w = slots as text (words of sym (env_rows env) t)
-          | (span_from (nx_at o)) == (span_from at) + (str len w) => Some (error at ErrType at "" (brackets text w))
-          | otherwise => Nothing
+-- shape, touched (`touching`) by an operand that is no list written.
+fn :: brackets asked Span Bool Callee [NExpr] Env => Maybe Diag
+      brackets asked at True c (o:[]) env =  (shaped ctor c (env_rows env), written shape o) ->
+        | (Some t, Nothing) => Some (error at ErrType at "" (brackets text (slots as text (words of sym (env_rows env) t))))
         | otherwise => Nothing
-      brackets asked _ _ _ _ =  Nothing
+      brackets asked _ _ _ _ _ =  Nothing
 
 -- The tensor type a constructor makes, when the row of its type is shaped (`shaped row` of 3d).
 fn :: shaped ctor Callee Rows => Maybe Sym

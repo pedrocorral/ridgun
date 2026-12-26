@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 3600
 # @tests TS-COMP-071
 # aspect: result, errors, context, neighbours, speed, memory
 # Stage 9, layout (back/lir, design 07 and 14 §4 to §6), through `ridgunc dump --stage 9`, which
@@ -51,21 +52,7 @@ bad() { echo "FAIL  lir: $1"; failed=1; }
 # dumped <file>: L and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 9 "$1" 2>&1; echo "rc=$?"); }
 
-# shows <name> <file> <regex>...: status 0, no fault, and each pattern in the dump; a pattern that
-# starts with ! must match no line.
-shows() {
-  name=$1; out=$(dumped "$2"); shift 2
-  if ! printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' || printf '%s\n' "$out" | grep -q 'internal error'; then
-    bad "$name: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 400)"; return
-  fi
-  for re in "$@"; do
-    case $re in
-      !*) if printf '%s\n' "$out" | grep -qE -- "${re#!}"; then bad "$name: a line matches '${re#!}'"; return; fi ;;
-      *) printf '%s\n' "$out" | grep -qE -- "$re" || { bad "$name: no line matches '$re'"; return; } ;;
-    esac
-  done
-  ok "$name"
-}
+. "$repo/tests/runtime/shown.sh"
 
 cat > "$tmp/values.ridgun" <<'PYEND'
 type Shape = Dot | Box Int Int
@@ -122,7 +109,7 @@ shows "a sum and a product of two Ints are one operation each that says when it 
   's[0-9]+ = sar s[0-9]+ 1; s[0-9]+ = sub s[0-9]+ 1; s[0-9]+ = mul s[0-9]+ s[0-9]+, or \(leave b[0-9]+\); s[0-9]+ = add s[0-9]+ 1; leave b[0-9]+\); aside \(s[0-9]+ = rt Int_Int_\* \[s[0-9]+ s[0-9]+\]\)\)' \
   '!if s[0-9]+ < 0 \(s[0-9]+ = rt Int_Int'
 shows "a function that calls itself last sets its parameters and starts again; a join is a block its jumps leave" "$tmp/values.ridgun" \
-  '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' 'aside \(s[0-9]+ = rt Int_Int_\+ \[s1 s[0-9]+\]\)\);.* (s0 = s[0-9]+; s1|s1 = s[0-9]+; s0) = s[0-9]+; again b0\)' 'leave b1'
+  '^fn total _ _ \(2 of [0-9]+, addresses p0( p[0-9]+)*\) = repeat b0 \(' 'aside \(s[0-9]+ = rt Int_Int_\+ \[s1 s[0-9]+\]\)\);.* s1 = s[0-9]+; (s0 = s[0-9]+; )?again b0\)' '[ (]s0 = (s[0-9]+|rt list_rest_taken \[s0 1\]);' '!^fn total _ _ .*(call|tail|to) total _ _' 'leave b1'
 # The frame of total is under half the values it sets, the line the first form of this check drew
 # (22 values and temporaries, under 10 slots): the slots are shared by their live ranges.
 tline=$(printf '%s\n' "$vout" | grep '^fn total _ _ ')
@@ -195,7 +182,7 @@ shows "a word read before any test of a repeat from a parameter it does not set 
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"
 out=$(dumped "$tmp/e.ridgun")
 n=$(printf '%s\n' "$out" | grep -c 'error at')
-if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error' | head -c 400)"; fi
+if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error')"; fi
 
 # neighbours: every case that builds.
 every_case 3000000 9 '^fn \|^pool' builds
@@ -207,7 +194,7 @@ choices_of() {
 }
 choices_of 1000 > "$tmp/many.ridgun"
 out=$(dumped "$tmp/many.ridgun")
-if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "choices_of 1 000: L with no fault"; else bad "choices_of 1 000: $(printf '%s\n' "$out" | grep -v '^fn \|^pool' | head -c 300)"; fi
+if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "choices_of 1 000: L with no fault"; else bad "choices_of 1 000: $(printf '%s\n' "$out" | grep -v '^fn \|^pool')"; fi
 each() { choices_of "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 9 "$tmp/each.ridgun"; }
 if grows "instructions each" 1000 2000000000; then ok "choices_of instructions: $grown"; else bad "choices_of speed, in instructions: $grown"; fi
 if grows "peak_kb each" 1000 4096 4; then ok "choices_of peak in KB: $grown"; else bad "choices_of memory, in KB: $grown"; fi

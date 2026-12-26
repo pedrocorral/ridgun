@@ -46,10 +46,11 @@
 ;   TD the end of a job and its waiters, run first, by the main thread alone
 ;      and the workers, before the eight threads start (they wait on a futex of
 ;      their own and count as awake, so no wait could seem to have no end while
-;      they live): 60 000 rounds offer a piece of work and a second piece that
-;      finishes the first, then finish the second and the first; 20 000 more
-;      start a turn, which finds a worker that looks, one asleep, one about to sleep or none. Two threads wait for one job, so
-;      waiters join while it ends (taken 0, ending 5, done 1): no thread is found stuck while a job ends ("every
+;      they live): 60 000 rounds offer a piece of work that offers one of its own and finishes it, and
+;      a second piece, then finish the second and the first; 20 000 more
+;      start a turn, which finds a worker that looks, one asleep, one about to sleep or none. A piece is finished by the thread that
+;      offered it, as the prelude does. So the main thread waits for a job whose own thread waits for another, and each of the
+;      two may end before its waiter looks, while it looks, as it goes to sleep or after: no thread is found stuck while a job ends ("every
 ;      thread waits ... nothing can ever send" stops the run), and the live
 ;      count returns to its start
 ;   TE work offered and taken up while another thread starts a wait with no limit, run after TD
@@ -68,6 +69,7 @@
 declare i64 @rg_thread_start(i64, i64)
 declare void @rg_region_left(i64)
 declare i64 @rg_slot()
+declare ptr @rg_rec_held(i64)
 declare i64 @rg_thread_here()
 declare void @rg_lock(i64)
 declare void @rg_unlock(i64)
@@ -1043,7 +1045,9 @@ no:
   ret i1 false
 }
 
-; A thread ends; the next thread starts on its span, the only one that has ended, and ends too.
+; A thread ends; a thread started after it starts on its span, and ends too. The spans are used again in the order they ended, and a worker
+; of the parts before ends when more have nothing to do than can run at once, so others may lie before it: threads are started, each ended before
+; the next, until one has it, and there are fewer than 64 to go through.
 define internal i1 @tb() {
 entry:
   %p = call ptr @word(i64 52)
@@ -1052,11 +1056,19 @@ entry:
   %e1 = call i1 @tb_ended(i64 1, i64 %k1)
   br i1 %e1, label %again, label %no
 again:
-  %k2 = call i64 @rg_thread_start(i64 ptrtoint (ptr @tb_line to i64), i64 2)
+  %n = phi i64 [ 2, %entry ], [ %n1, %next ]
+  %k2 = call i64 @rg_thread_start(i64 ptrtoint (ptr @tb_line to i64), i64 %n)
+  %e2 = call i1 @tb_ended(i64 %n, i64 %k2)
+  br i1 %e2, label %ended, label %no
+ended:
   %same = icmp eq i64 %k1, %k2
-  %e2 = call i1 @tb_ended(i64 2, i64 %k2)
-  %r = and i1 %same, %e2
-  ret i1 %r
+  br i1 %same, label %yes, label %next
+next:
+  %n1 = add i64 %n, 1
+  %more = icmp slt i64 %n1, 66
+  br i1 %more, label %again, label %no
+yes:
+  ret i1 true
 no:
   ret i1 false
 }
@@ -1117,22 +1129,28 @@ made:
   ret i64 %o
 }
 
-; The second piece: finishes the first, whose handle it holds, and gives unit.
+; A piece with one of its own: offered, and finished by the thread that runs this one. It gives unit.
 define tailcc i64 @td_outer(i64 %f) {
-  %h = call i64 @rg_part(i64 %f, i64 0)
+  %xv = call i64 @rg_part(i64 %f, i64 0)
+  %x = call i64 @int_of(i64 %xv)
+  %y = mul i64 %x, 7
+  %yv = call i64 @int(i64 %y)
+  %fi = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %yv)
+  %h = call i64 @rg_offer(i64 %fi)
+  %d = call i64 @rg_value_dec(i64 %fi)
   %u = call i64 @rg_finish(i64 %h)
+  %g = call i64 @rg_value_dec(i64 %h)
   ret i64 0
 }
 
-; Round i: the first piece, the second that finishes it, then the second and the first finished
-; here: two threads wait for the first while it ends, and the main thread for the second.
+; Round i: the piece with one of its own, then a second, which may end before or after it; the second and the first
+; finished here, the last offered first.
 define internal void @td_waits(i64 %i) {
   %iv = call i64 @int(i64 %i)
-  %f1 = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %iv)
+  %f1 = call i64 @closure(i64 ptrtoint (ptr @td_outer to i64), i64 %iv)
   %h1 = call i64 @rg_offer(i64 %f1)
   %d1 = call i64 @rg_value_dec(i64 %f1)
-  %k1 = call i64 @rg_value_inc(i64 %h1)
-  %f2 = call i64 @closure(i64 ptrtoint (ptr @td_outer to i64), i64 %h1)
+  %f2 = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %iv)
   %h2 = call i64 @rg_offer(i64 %f2)
   %d2 = call i64 @rg_value_dec(i64 %f2)
   %u2 = call i64 @rg_finish(i64 %h2)
@@ -1582,8 +1600,8 @@ entry:
 ; makes 64 blocks of 6 000 bytes (class 8 KiB) and fills them; threads 0-3
 ; free them at once (thread k frees blocks k, k + 4, ...), so four threads
 ; push on the remote list of slot 0 at the same moment. The main thread then
-; makes 64 blocks again: each one must be one of the 64 it made before (no new
-; memory), and the contents of every block must have been whole when it was
+; makes 64 blocks again, and what it holds of the system must be no more than after the first 64 (no new
+; memory; which free memory it is given is for the heap to say), and the contents of every block must have been whole when it was
 ; freed. 200 rounds. Words 14 to 77 hold the blocks; word 3 counts errors;
 ; word 78 is the round.
 define void @ta_worker(i64 %id) {
@@ -1614,51 +1632,24 @@ done:
   ret void
 }
 
-; 1 when block b is one of the 64 in the table `old` (an alloca of 64 words).
-define internal i1 @ta_known(ptr %old, i64 %b) {
-entry:
-  br label %loop
-loop:
-  %j = phi i64 [ 0, %entry ], [ %j1, %next ]
-  %m = icmp slt i64 %j, 64
-  br i1 %m, label %look, label %no
-look:
-  %p = getelementptr inbounds [64 x i64], ptr %old, i64 0, i64 %j
-  %v = load i64, ptr %p, align 8
-  %same = icmp eq i64 %v, %b
-  br i1 %same, label %yes, label %next
-next:
-  %j1 = add i64 %j, 1
-  br label %loop
-yes:
-  ret i1 true
-no:
-  ret i1 false
-}
-
 define internal i1 @ta() {
 entry:
   call void @reset()
-  %old = alloca [64 x i64], align 8
-  call void @llvm.memset.p0.i64(ptr %old, i8 0, i64 512, i1 false)
+  %s = call i64 @rg_slot()
+  %hp = call ptr @rg_rec_held(i64 %s)
   br label %round
 round:
   %r = phi i64 [ 0, %entry ], [ %r1, %go ]
-  %miss = phi i64 [ 0, %entry ], [ %mm, %go ]
+  %most = phi i64 [ 0, %entry ], [ %m1, %go ]
+  %miss = phi i64 [ 0, %entry ], [ %miss1, %go ]
   %more = icmp slt i64 %r, 200
   br i1 %more, label %mloop, label %end
 mloop:
   %i = phi i64 [ 0, %round ], [ %i1, %mbody ]
-  %mm = phi i64 [ %miss, %round ], [ %mm2, %mbody ]
   %mi = icmp slt i64 %i, 64
-  br i1 %mi, label %mbody, label %keep
+  br i1 %mi, label %mbody, label %go
 mbody:
   %b = call i64 @rg_alloc(i64 6000)
-  %first = icmp eq i64 %r, 0
-  %known = call i1 @ta_known(ptr %old, i64 %b)
-  %fine = or i1 %first, %known
-  %add = select i1 %fine, i64 0, i64 1
-  %mm2 = add i64 %mm, %add
   %pat0 = mul i64 %r, 1000
   %pat = add i64 %pat0, %i
   call void @fill(i64 %b, i64 750, i64 %pat)
@@ -1667,19 +1658,13 @@ mbody:
   store i64 %b, ptr %cp, align 8
   %i1 = add i64 %i, 1
   br label %mloop
-keep:
-  %k = phi i64 [ 0, %mloop ], [ %k1, %kb ]
-  %km = icmp slt i64 %k, 64
-  br i1 %km, label %kb, label %go
-kb:
-  %kci = add i64 %k, 14
-  %kcp = call ptr @word(i64 %kci)
-  %kv = load i64, ptr %kcp, align 8
-  %kop = getelementptr inbounds [64 x i64], ptr %old, i64 0, i64 %k
-  store i64 %kv, ptr %kop, align 8
-  %k1 = add i64 %k, 1
-  br label %keep
 go:
+  %held = load i64, ptr %hp, align 8
+  %first = icmp eq i64 %r, 0
+  %m1 = select i1 %first, i64 %held, i64 %most
+  %grown = icmp sgt i64 %held, %m1
+  %one = zext i1 %grown to i64
+  %miss1 = add i64 %miss, %one
   %rp = call ptr @word(i64 78)
   store atomic i64 %r, ptr %rp release, align 8
   call void @team_run(i64 ptrtoint (ptr @ta_worker to i64), i64 4)

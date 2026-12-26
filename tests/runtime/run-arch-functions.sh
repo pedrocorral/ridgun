@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-034
 # An `arch ::` function (FR-COMP-034) has a portable definition and variants on
 # the instructions of a processor. The case suite runs the variant this machine
@@ -48,18 +49,18 @@ for src in tests/cases/tensors/arch_*.ridgun; do
     compared "$tmp/llvm" "$case" "(llvm, processor)"
     compared "$tmp/llvm" "$case" "(llvm, portable)"
   else
-    echo "FAIL  $case (llvm): the build failed: $(head -c 300 "$tmp/build.txt")"; failed=1
+    echo "FAIL  $case (llvm): the build failed: $(cat "$tmp/build.txt")"; failed=1
   fi
   if timeout 600 "$ridgunc" build "$src" -o "$tmp/elf" --quiet --target x86_64-elf > "$tmp/build.txt" 2>&1; then
     compared "$tmp/elf" "$case" "(encoder, processor)"
     compared "$tmp/elf" "$case" "(encoder, portable)"
   else
-    echo "FAIL  $case (encoder): the build failed: $(head -c 300 "$tmp/build.txt")"; failed=1
+    echo "FAIL  $case (encoder): the build failed: $(cat "$tmp/build.txt")"; failed=1
   fi
   if timeout 600 sh tests/wasm/build-case.sh "$ridgunc" "$tmp/wasm" "$src" --quiet > "$tmp/build.txt" 2>&1; then
     compared "$tmp/wasm" "$case" "(wasm32)"
   else
-    echo "FAIL  $case (wasm32): the build failed: $(head -c 300 "$tmp/build.txt")"; failed=1
+    echo "FAIL  $case (wasm32): the build failed: $(cat "$tmp/build.txt")"; failed=1
   fi
   rm -f "$tmp/llvm" "$tmp/elf" "$tmp/wasm" "$tmp/wasm.wasm"
 done

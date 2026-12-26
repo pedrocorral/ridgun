@@ -33,7 +33,6 @@ declare void @rg_str_set_len(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_llen(i64)
 declare i64 @rg_list_alloc(i64, i64)
-declare i1 @rg_bytes_eq(i64, i64, i64)
 declare i64 @rg_bytes_order(i64, i64, i64)
 declare void @rg_copy(i64, i64, i64)
 declare void @rg_fill(i64, i8, i64)
@@ -153,25 +152,55 @@ define i64 @rg_mul_hi(i64 %a, i64 %b) {
 
 ; ── Equality and order ───────────────────────────────────────
 
-; Whether texts a and b are the same bytes: a block both share is not read.
+; Whether two texts are the same bytes. A text begins at a multiple of 8, and its bytes follow its length, so it is read in whole
+; words from its length on: word 0 is the length, and the last is the one that holds the last byte, which for a text of no byte
+; is the length itself. What that word holds after the last byte belongs to nobody and is shifted out: the first byte lies lowest, so
+; the bytes to drop are the highest, 64 - 8n of them in bits, and the shift is taken modulo 64: none when the bytes fill it.
+; One rule for every length. A whole word that begins at a multiple of 8 and holds a byte of the text lies inside the memory the text lies in.
 define i1 @rg_text_equal(i64 %a, i64 %b) {
 entry:
   %shared = icmp eq i64 %a, %b
   br i1 %shared, label %yes, label %lengths
+lengths:
+  %n = call i64 @rg_slen(i64 %a)
+  %nb = call i64 @rg_slen(i64 %b)
+  %alike = icmp eq i64 %n, %nb
+  br i1 %alike, label %words, label %no
+words:
+  %up = add i64 %n, 7
+  %last = and i64 %up, -8
+  br label %next
+next:
+  %i = phi i64 [ 8, %words ], [ %i1, %whole ]
+  %inside = icmp ult i64 %i, %last
+  br i1 %inside, label %whole, label %tail
+whole:
+  %x = call i64 @rg_text_word(i64 %a, i64 %i)
+  %y = call i64 @rg_text_word(i64 %b, i64 %i)
+  %i1 = add i64 %i, 8
+  %same = icmp eq i64 %x, %y
+  br i1 %same, label %next, label %no
+tail:
+  %xl = call i64 @rg_text_word(i64 %a, i64 %last)
+  %yl = call i64 @rg_text_word(i64 %b, i64 %last)
+  %differ = xor i64 %xl, %yl
+  %bits = mul i64 %n, -8
+  %after = and i64 %bits, 63
+  %kept = shl i64 %differ, %after
+  %r = icmp eq i64 %kept, 0
+  ret i1 %r
 yes:
   ret i1 true
-lengths:
-  %la = call i64 @rg_slen(i64 %a)
-  %lb = call i64 @rg_slen(i64 %b)
-  %leq = icmp eq i64 %la, %lb
-  br i1 %leq, label %bytes, label %no
-bytes:
-  %da = call i64 @rg_str_data(i64 %a)
-  %db = call i64 @rg_str_data(i64 %b)
-  %r = call i1 @rg_bytes_eq(i64 %da, i64 %db, i64 %la)
-  ret i1 %r
 no:
   ret i1 false
+}
+
+; The word i bytes after the length of text o.
+define internal i64 @rg_text_word(i64 %o, i64 %i) alwaysinline {
+  %l = add i64 %o, 8
+  %a = add i64 %l, %i
+  %w = call i64 @rg_ld(i64 %a)
+  ret i64 %w
 }
 
 ; The order of texts a and b by their bytes, then by length: negative, 0 or positive.

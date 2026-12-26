@@ -32,7 +32,7 @@ src="$repo/src/test/ridgun/test $stage.ridgun"
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "$src" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
   out=$(timeout 60 "$tmp/t-$target" 2>&1)
-  if [ "$out" = "[PASS] test $stage" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(head -c 300 "$tmp/$target.log") $out"; fi
+  if [ "$out" = "[PASS] test $stage" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(cat "$tmp/$target.log") $out"; fi
 done
 
 t=$tmp/t-x86_64-linux
@@ -53,7 +53,7 @@ if [ -x "$t" ]; then
   [ -s "$tmp/decided.txt" ] && while IFS= read -r line; do ok "$line"; done < "$tmp/decided.txt"
   faults=$(wc -l < "$tmp/faults.txt")
   groups=$(grep -c 'fault(s)$' "$tmp/cmp.txt")
-  if [ "$count" -gt 0 ] && [ "$faults" -eq 0 ] && [ "$groups" -eq $(( (count + 99) / 100 )) ]; then ok "the $count sources that must build $verb with no diagnostic but the decided ones"; else bad "the comparison run: $faults line(s) break the rule in $count sources ($groups groups read): $(head -5 "$tmp/faults.txt")"; fi
+  if [ "$count" -gt 0 ] && [ "$faults" -eq 0 ] && [ "$groups" -eq $(( (count + 99) / 100 )) ]; then ok "the $count sources that must build $verb with no diagnostic but the decided ones"; else bad "the comparison run: $faults line(s) break the rule in $count sources ($groups groups read): $(cat "$tmp/faults.txt")"; fi
 
   # One measure of a mode of the program (`$1`, empty for the plain number n), named `$2`: what it
   # gives for n grows by the same step from 10 000 to 20 000 and to 30 000 (a file that has a line

@@ -9,6 +9,7 @@ automated_in:
   - tests/cases/numbers/comparison_of_lists_names_what_can_be_compared.ridgun
   - tests/cases/numbers/real_special_values_follow_ieee.ridgun
   - tests/cases/tensors/elementwise_operators_match_the_scalar_ones.ridgun
+  - tests/cases/reals/a_function_of_any_type_finds_a_value_with_no_number_inside_equal_to_nothing.ridgun
 ---
 # TS-COMP-030 — `Real` special values and element-wise operators
 
@@ -24,6 +25,7 @@ automated_in:
 | `tests/cases/tensors/elementwise_operators_match_the_scalar_ones.ridgun` | `shl`, `shr`, `rotl`, `rotr`, `/` and `%` on two `U64` tensors of 5 elements, and `+ - * /` on two `Real` tensors of 2 elements, give the value of the scalar operator on each element. |
 | `src/test/ridgun/test operator matrix.ridgun` | Unit suite (run by `bin/stable test`). Each row of its table is an operator and two operand kinds (rows `S`: values in `main`; rows `E`: `a_ij op b_ij` on two tensors), with `ok` and the output or `err`. The suite writes a program for the row and builds it with the LLVM back end and with `--target x86_64-linux-pure`: an `err` row must stop the build with an error, an `ok` row must build, run with status 0 and print exactly the output. One row that does not hold ends the suite with status 1. |
 | `tests/cases/numbers/comparison_of_lists_names_what_can_be_compared.ridgun` | `<` on two lists does not build, and the message is `comparison operator requires two Int, two Real, or two texts (Char or String), got [Int] and [Int]`. |
+| `tests/cases/reals/a_function_of_any_type_finds_a_value_with_no_number_inside_equal_to_nothing.ridgun` | `==` and `!=` written in a function of any type: a pair, a list, a tensor and a record that hold a real that is no number are equal to nothing, the same value too, by name, handed on inside another value, through a function value and in `list contains`; values with no real are equal to themselves. |
 
 ## Expected results (map to acceptance criteria)
 - FR-COMP-030 AC-1 → `real_special_values_follow_ieee.ridgun` (the lines `nan vs 0.0`, `nan vs nan`, `0.0 vs nan`, `nan vs inf`: each `FTFFFF`).

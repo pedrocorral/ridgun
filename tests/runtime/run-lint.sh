@@ -42,7 +42,7 @@ bad() { echo "FAIL  lint: $1"; failed=1; }
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test lint.ridgun" -o "$tmp/t-$target" --quiet --target "$target" > "$tmp/$target.log" 2>&1
   out=$(timeout 60 "$tmp/t-$target" 2>&1)
-  if [ "$out" = "[PASS] test lint" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(head -c 300 "$tmp/$target.log") $out"; fi
+  if [ "$out" = "[PASS] test lint" ]; then ok "the unit checks pass ($target)"; else bad "the unit checks ($target): $(cat "$tmp/$target.log") $out"; fi
 done
 
 # context
@@ -55,10 +55,10 @@ fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|comp
 # file, and not here (FINDINGS E76: 09 puts `Out`, which holds a `Diag`, on level 1).
 designed='^breaks rule F3 '
 n=$(grep -E "$fresh" "$tmp/self.txt" | grep -vE "$designed" | grep -c .)
-if [ "$n" -eq 0 ]; then ok "the files 08 writes break no rule"; else bad "the files 08 writes break $n:"; grep -E "$fresh" "$tmp/self.txt" | grep -vE "$designed" | head -20; fi
+if [ "$n" -eq 0 ]; then ok "the files 08 writes break no rule"; else bad "the files 08 writes break $n:"; grep -E "$fresh" "$tmp/self.txt" | grep -vE "$designed"; fi
 counted='^breaks rule L7 |import each other \(S1: a cycle\)$|^breaks rule F5 |^breaks rule F6 |^breaks rule A3 |^breaks rule D8 |^breaks rule F3 '
 n=$(grep -vE "$counted" "$tmp/self.txt" | grep -c .)
-if [ "$n" -eq 0 ]; then ok "the compiler keeps the line of the folders and acts on the world in driver/ only"; else bad "the compiler breaks $n rules that are not counted:"; grep -vE "$counted" "$tmp/self.txt" | head -20; fi
+if [ "$n" -eq 0 ]; then ok "the compiler keeps the line of the folders and acts on the world in driver/ only"; else bad "the compiler breaks $n rules that are not counted:"; grep -vE "$counted" "$tmp/self.txt"; fi
 # context: `stable` is a program that asks the compiler (FR-TOOL-008 AC-4): its modules import one another, the
 # libraries, the parts of level 1 and the paths of the disk, and no stage of the compiler
 own=$(ls src/main/ridgun/stable | sed 's/\.ridgun$//' | tr '\n' '|')
@@ -66,7 +66,7 @@ stages=$(grep -nE '^import ' src/main/ridgun/stable/*.ridgun | grep -vE ":import
 if [ -z "$stages" ]; then ok "no module of stable imports a stage of the compiler"; else bad "stable imports a stage of the compiler: $stages"; fi
 held() {  # held <name> <highest allowed> <pattern>
   c=$(grep -cE "$3" "$tmp/self.txt")
-  if [ "$c" -gt "$2" ]; then bad "$1: $c, more than $2"; grep -E "$3" "$tmp/self.txt" | head -20
+  if [ "$c" -gt "$2" ]; then bad "$1: $c, more than $2"; grep -E "$3" "$tmp/self.txt"
   elif [ "$c" -lt "$2" ]; then ok "$1: $c (its line is $2: lower the line to $c)"
   else ok "$1: $c"; fi
 }

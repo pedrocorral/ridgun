@@ -90,23 +90,57 @@ type TakeBounds = tb_low: Maybe Int, tb_top: Maybe RangeTop
 
 -- The functions of a program with what they do with their lists; the nodes, each with its number, found by that of its function; what each
 -- gives its range to; where the range of each begins and ends; the copies that stand, and the functions that ask a list and run one, by the
--- numbers of the nodes. It grows: what is known of a function or a node is worked out once, and a function written later is one more. The
--- functions that leave a block as it was are those of the program before: a copy takes items or fills a block, so it is none.
-type TakeGraph = tg_program: MProgram, tg_quiet: KeyMap Int (), tg_lists: KeyMap Int FnLists, tg_nodes: KeyMap Int TakeNode, tg_count: Int, tg_found: KeyMap Int [(TakeNode, Int)], tg_edges: KeyMap Int [Int], tg_bounds: KeyMap Int TakeBounds, tg_standing: KeyMap Int MFn, tg_entries: KeyMap Int MFn
+-- numbers of the nodes; and, of each function that knows what its entry asked, the calls of it, by the function that makes them. It grows: what is known of a function or a
+-- node is worked out once, and a function written later is one more. Two things are those of the program before. The functions that leave a
+-- block as it was: a copy takes items or fills a block, so it is none. And the ring of calls each node of the graph is on, by its key: a copy calls what the
+-- function it is written from calls, or copies of them, so it is on a ring only where that one is, and has the number of its ring.
+type TakeGraph = tg_program: MProgram, tg_quiet: KeyMap Int (), tg_rings: KeyMap Int Int, tg_lists: KeyMap Int FnLists, tg_callers: KeyMap Int (KeyMap Int [GivesOn]), tg_nodes: KeyMap Int TakeNode, tg_count: Int, tg_found: KeyMap Int [(TakeNode, Int)], tg_edges: KeyMap Int [Int], tg_bounds: KeyMap Int TakeBounds, tg_standing: KeyMap Int MFn, tg_entries: KeyMap Int MFn
 
 -- What the functions of a program do with their lists, with no node yet.
 fn :: lists known MProgram => TakeGraph
-      lists known p =  (key map pairs (mp_fns p)) fold (acc kf => function read acc p kf) (TakeGraph p (functions quiet p) MapEmpty MapEmpty 0 MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty)
+      lists known p =  (key map pairs (mp_fns p)) fold (acc kf => function read acc kf) (TakeGraph p (functions quiet p) (ring numbers p) MapEmpty MapEmpty MapEmpty 0 MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty)
 
--- The graph of program p, whose function k is f.
-fn :: function read TakeGraph MProgram (Int, MFn) => TakeGraph
-      function read tg p (k, f) =  tg with tg_program = p, tg_lists = key map put (tg_lists tg) k (lists seen (k, f))
+-- The graph once function k of its program, f, is read.
+fn :: function read TakeGraph (Int, MFn) => TakeGraph
+      function read tg (k, f) =
+        fl = lists seen (k, f)
+        others = (lists each tg [k]) fold (acc old => (calls numbered tg old) fold (t hg => calls forgotten t (first of pair hg) k) acc) (tg_callers tg)
+        asked = (calls numbered tg fl) filter (hg => fn asked before (tg_program tg) (first of pair hg))
+        tg with tg_lists = key map put (tg_lists tg) k fl, tg_callers = asked fold (acc hg => call noted acc hg k) others
+
+-- The calls of a function, each with the number of the function it is of.
+fn :: calls numbered TakeGraph FnLists => [(Int, GivesOn)]
+      calls numbered tg fl =  flat ((fl_calls fl) map (go => (maybe list (number of (tg_program tg) (go_name go))) map (h => (h, go))))
+
+-- The table of calls without those function k made of function h, which is read again.
+fn :: calls forgotten (KeyMap Int (KeyMap Int [GivesOn])) Int Int => KeyMap Int (KeyMap Int [GivesOn])
+      calls forgotten t h k =
+        made = key map table t h
+        | key map has made k => key map put t h (key map without made k)
+        | otherwise => t
+
+-- The table of calls with one more of function h, made by function k.
+fn :: call noted (KeyMap Int (KeyMap Int [GivesOn])) (Int, GivesOn) Int => KeyMap Int (KeyMap Int [GivesOn])
+      call noted t (h, go) k =  key map put t h (key map grouped (key map table t h) k go)
+
+-- Whether function h knows what its entry asked (16 R19).
+fn :: fn asked before MProgram Int => Bool
+      fn asked before p h =  list any (maybe list (fn at p h)) (f => (entry facts f) != [])
 
 -- The graph with some functions written again, by their numbers, and with those made that the program does not have.
 fn :: functions written TakeGraph [(Int, MFn)] [MFn] => TakeGraph
       functions written tg changed made =
-        again = changed fold (acc kf => function read acc (function put (tg_program acc) kf) kf) tg
-        (made filter (f => (number of (tg_program tg) (mfn_name f)) == Nothing)) fold (acc f => function read acc (with fn (tg_program acc) f) (mp_count (tg_program acc), f)) again
+        before = changed fold (acc kf => function put acc kf) (tg_program tg)
+        added = (with places (made filter (f => (number of before (mfn_name f)) == Nothing))) map (jf => ((mp_count before) + (place index jf), place item jf))
+        whole = added fold (acc kf => with fn acc (second of pair kf)) before
+        ringed = added fold (acc kf => ring joined acc kf) (tg with tg_program = whole)
+        (changed :: added) fold (acc kf => function read acc kf) ringed
+
+-- The graph once function k, a copy, is on the ring of the function it is written from.
+fn :: ring joined TakeGraph (Int, MFn) => TakeGraph
+      ring joined tg (k, f) =
+        from = flat ((list take (copied from (mfn_name f)) 1) map (m => maybe list (number of (tg_program tg) m)))
+        (flat (from map (h => maybe list (key map find (tg_rings tg) (node key (NodeFn h)))))) fold (acc r => acc with tg_rings = key map put (tg_rings acc) (node key (NodeFn k)) r) tg
 
 -- A program whose function k is f, under the name it has.
 fn :: function put MProgram (Int, MFn) => MProgram
@@ -150,20 +184,23 @@ fn :: node at TakeGraph TakeNode => Maybe Int
 fn :: nodes alone MProgram FnLists => [TakeNode]
       nodes alone p fl =
         params = with places (mfn_params (fl_code fl))
-        lists = params filter (jp => (may take p (fl_code fl) (place index jp)) and touches list fl (place of held (place item jp)))
+        lent = lent params (mfn_name (fl_code fl))
+        lists = params filter (jp => (may take p (fl_code fl) (place index jp)) and not (list contains lent (place index jp)) and touches list fl (place of held (place item jp)))
         lists map (jp => TakeNode (fl_number fl) (place index jp) Nothing)
 
 -- Whether a function reads an item of a list or gives it on.
 fn :: touches list FnLists MPlace => Bool
       touches list fl xs =  (listed at (fl_items fl) xs) != [] or (listed at (fl_gives fl) xs) != []
 
--- Whether the code of a function may be written with the items of its parameter j its own: a list the function holds. Not one its name says
--- another holds, nor a parameter of an operation, whose variants all take theirs one way.
+-- Whether the code of a function may be written with the items of its parameter j its own: a list the function is given. Not a parameter of an
+-- operation, whose variants all take theirs one way. One its name says is lent may be: a call that gives a part of a range on is not the last to read
+-- the list, so it was written as one that lends it, and the code that takes owns the part and nothing else of the list. No list begins there: where
+-- its caller has no range, a list lent is not opened (`node whole`), and a function that is lent one is no node by itself (`nodes alone`).
 fn :: may take MProgram MFn Int => Bool
       may take p f j =
         m = mfn_name f
         types = (list take (list drop (mfn_params f) j) 1) map (pt => type of held pt)
-        types == [Counted] and not (mfn_operation f) and not (list contains (lent params m) j) and (processor variants p m) == []
+        types == [Counted] and not (mfn_operation f) and (processor variants p m) == []
 
 -- The nodes a node gives its range to: a function given its list once, and its block once where it has one.
 fn :: nodes given TakeGraph TakeNode => [TakeNode]
@@ -211,18 +248,19 @@ fn :: bounds marked TakeGraph Int (KeyMap Int TakeBounds) => KeyMap Int TakeBoun
         | Some n => (lists of tg n) fold (acc fl => key map put acc i (bounds of (tg with tg_bounds = t) fl n)) t
         | Nothing => t
 
--- A range begins at the parameter its items are read beside, or that is given as the beginning of a part. It ends at the count of the
--- list when the beginning is compared with it, else at the parameter it is compared with; else where the parts given on end.
+-- A range begins at a parameter its items are read beside, or that is given as the beginning of a part. Of more than one it is that whose range the tests
+-- say an end of: a round that gives on all that is left goes on from the end, and that part begins there with nothing in it. It ends at the number the
+-- beginning is compared with on each way (`ends fitting`), the count of the list or a parameter; else where the parts given on end.
 fn :: bounds of TakeGraph FnLists TakeNode => TakeBounds
       bounds of tg fl n =
         xs = list place fl n
         parts = flat ((listed at (fl_gives fl) xs) map (go => (maybe list (node called tg fl n go)) map (c => (go, bounds at tg c))))
         lows = ((listed at (fl_items fl) xs) map (st => param beside fl (first of pair st))) :: (parts map (gb => low given fl (first of pair gb) (second of pair gb)))
-        low = first known lows
-        tops = (maybe list low) fold (acc l => acc :: (tops compared fl xs l)) []
+        tried = (once by (flat (lows map (x => maybe list x))) (l => l) (l => l)) map (l => (l, ends fitting fl xs l (tops compared fl xs l)))
         given = parts map (gb => top given fl xs (first of pair gb) (second of pair gb))
-        | list contains tops TopCount => TakeBounds low (Some TopCount)
-        | otherwise => TakeBounds low (first known ((tops map (x => Some x)) :: given))
+        ((tried filter (lt => (second of pair lt) != [])) :: tried) ->
+          | ((l, tops):_) => TakeBounds (Some l) (first known ((tops map (x => Some x)) :: given))
+          | [] => TakeBounds Nothing (first known given)
 
 -- The ends of the range of a node.
 fn :: bounds at TakeGraph TakeNode => TakeBounds
@@ -280,6 +318,57 @@ fn :: side compared FnLists MPlace Int Spot Spot => [RangeTop]
       side compared fl xs l a b =
         | (param beside fl a) == (Some l) => (maybe list (top at fl xs b)) filter (x => x != (TopParam l))
         | otherwise => []
+
+-- Of the numbers a range of xs from parameter l may end at, those it ends at on every way: where the first item is read the tests say that
+-- one is left before the number, and where the function returns with none read and none given on, that none is. A number the function
+-- compares for another reason is no end, wherever that comparison is written. None where no way says it: the parts given on do.
+fn :: ends fitting FnLists MPlace Int [RangeTop] => [RangeTop]
+      ends fitting _ _ _ [] =  []
+      ends fitting fl xs l tops =
+        start = Spot (Some (param place (fl_code fl) l)) 0
+        asked = flat (tops map (x => (maybe list (spot ended fl xs x)) map (s => HeldRange xs start s NoValue LeftUnasked Nothing (Some Emptied) Nothing)))
+        seen = ways ended fl xs (RangesNow asked [] Nothing) (mfn_body (fl_code fl)) (EndsSeen Nothing (RangesOut [] MapEmpty))
+        fit = flat (maybe list (ens_fit seen))
+        tops filter (x => list any (maybe list (spot ended fl xs x)) (s => list contains fit s))
+
+-- The number a range of xs ends at; none for the count of a list the function does not read.
+fn :: spot ended FnLists MPlace RangeTop => Maybe Spot
+      spot ended fl _ (TopParam h) =  Some (Spot (Some (param place (fl_code fl) h)) 0)
+      spot ended fl xs TopCount =  found at place (rfc_counts (fl_facts fl)) xs
+
+-- What the ways walked so far say of some ranges that differ in where they end: the ends that hold on each, none before the first that says
+-- one; and what the ways that jump to each label know of them.
+type EndsSeen = ens_fit: Maybe [Spot], ens_jumps: RangesOut
+
+-- The ends that hold on one way more.
+fn :: ends agreed EndsSeen [HeldRange] => EndsSeen
+      ends agreed es rs =
+        held = rs map (r => hrg_to r)
+        fit = (ens_fit es) ->
+          | Some before => before filter (s => list contains held s)
+          | Nothing => held
+        es with ens_fit = Some fit
+
+-- Where some ranges of xs may end, by each way of a body as far as the first item read, the first part given on, or the return.
+fn :: ways ended FnLists MPlace RangesNow MBody EndsSeen => EndsSeen
+      ways ended fl xs now b es =  b ->
+        | Let _ _ (TensorRead _ (Var v) _) _ and v == xs => ends agreed es ((rn_ranges now) filter (r => some left r))
+        | Let _ _ (Call _ args) _ and list contains args (Var xs) => es
+        | Let _ _ (Closure _ args) _ and list contains args (Var xs) => es
+        | Let _ _ _ rest => ways ended fl xs now rest es
+        | Join l _ code rest =>
+          after = ways ended fl xs now rest es
+          (at label (ens_jumps after) l) ->
+            | Some met => ways ended fl xs met code after
+            | Nothing => after
+        | Jump l _ => es with ens_jumps = jump met (ens_jumps es) l now
+        | Switch a cases other => (truth arms cases other) ->
+          | Some arms => arms fold (acc xb => ways ended fl xs (arm learnt (fl_facts fl) now a (first of pair xb)) (second of pair xb) acc) es
+          | Nothing => (m kids b) fold (acc x => ways ended fl xs now x acc) es
+        | TailCall _ args and list contains args (Var xs) => es
+        | TailCall _ _ => ends agreed es ((rn_ranges now) filter (r => range over r))
+        | Ret _ => ends agreed es ((rn_ranges now) filter (r => range over r))
+        | Stop _ => es
 
 -- ── The code that takes ──
 -- What a copy is written by: the function as it was, its list, the place of the count of its items, and that of the truth value that goes
@@ -371,19 +460,14 @@ fn :: call taken TakeCopy MName [MAtom] => MName [MAtom]
 fn :: copies stood TakeGraph [(Int, TakeNode)] => TakeGraph
       copies stood tg [] =  tg
       copies stood tg met =
-        copies = met fold (acc im => (maybe list (taken copy tg (place item im))) fold (t f => key map put t (place index im) f) acc) (tg_standing tg)
-        named = by name copies
-        rings = function rings (tg_program tg)
-        refused = met filter (im => copy refused tg named rings (place item im) (key map find copies (place index im)))
+        tried = tg with tg_standing = met fold (acc im => (maybe list (taken copy tg (place item im))) fold (t f => key map put t (place index im) f) acc) (tg_standing tg)
+        copies = tg_standing tried
+        refused = met filter (im => copy refused tried (place item im) (key map find copies (place index im)))
         given = flat (met map (im => key map group (tg_edges tg) (place index im)))
         back = met fold (acc im => (key map group (tg_edges tg) (place index im)) fold (t c => edge back tg t (place index im) c) acc) MapEmpty
         lost = (refused map (im => place index im)) :: (given filter (c => not (key map has copies c))) :: (calls unmet tg met)
         out = closure from lost (i => i) (number before) (_ i => i) (i => key map group back i)
         tg with tg_standing = out fold (acc i => key map without acc i) copies
-
--- Some functions by the keys of their names.
-fn :: by name (KeyMap Int MFn) => KeyMap Int [MFn]
-      by name fs =  (key map pairs fs) fold (acc kf => key map grouped acc (mname key (mfn_name (second of pair kf))) (second of pair kf)) MapEmpty
 
 -- When the code node i gives its range to is refused, so is i; and when i is, so is a code whose entry i is.
 fn :: edge back TakeGraph (KeyMap Int [Int]) Int Int => KeyMap Int [Int]
@@ -399,15 +483,12 @@ fn :: knows entry TakeGraph Int => Bool
 -- The new nodes of functions that know what their entry asked, called where no node gives them the range.
 fn :: calls unmet TakeGraph [(Int, TakeNode)] => [Int]
       calls unmet tg met =
-        known = met filter (im => knows entry tg (place index im))
-        watched = known fold (acc kn => key map grouped acc (tn_fn (second of pair kn)) kn) MapEmpty
-        flat ((key map pairs (tg_lists tg)) map (kl => calls bare tg watched (second of pair kl)))
+        bare = met filter (im => list any (key map pairs (key map table (tg_callers tg) (tn_fn (place item im)))) (kg => calls bare tg (place item im) kg))
+        bare map (im => place index im)
 
--- The nodes of `watched` that a function calls and gives no range.
-fn :: calls bare TakeGraph (KeyMap Int [(Int, TakeNode)]) FnLists => [Int]
-      calls bare tg watched fl =
-        | watched == MapEmpty => []
-        | otherwise => flat ((fl_calls fl) map (go => flat ((maybe list (number of (tg_program tg) (go_name go))) map (h => ((key map group watched h) filter (kn => not (call met tg fl go (second of pair kn)))) map (kn => first of pair kn)))))
+-- Whether one of the calls a function makes of that of a node does not give it the range.
+fn :: calls bare TakeGraph TakeNode (Int, [GivesOn]) => Bool
+      calls bare tg n (k, calls) =  list any (lists each tg [k]) (fl => list any calls (go => not (call met tg fl go n)))
 
 -- Whether a call gives the node a range its caller has as a node too.
 fn :: call met TakeGraph FnLists GivesOn TakeNode => Bool
@@ -419,19 +500,40 @@ fn :: call met TakeGraph FnLists GivesOn TakeNode => Bool
         | otherwise => False
 
 -- Whether a copy may not stand: none could be written; the walk refuses it; an item it would let go one by one is a word of a type never
--- counted, which has nothing to give up, or a real, which a list holds in a block of its own; or it ends by a call that may come back to it, or by one of a function value, which may too:
+-- counted, which has nothing to give up, or a real, which a list holds in a block of its own; or it ends by a call that may come back to it:
 -- its entry has work after its call, so such calls would each keep a frame.
-fn :: copy refused TakeGraph (KeyMap Int [MFn]) (KeyMap Int Int) TakeNode (Maybe MFn) => Bool
-      copy refused _ _ _ _ Nothing =  True
-      copy refused tg named rings n (Some f) =
+fn :: copy refused TakeGraph TakeNode (Maybe MFn) => Bool
+      copy refused _ _ Nothing =  True
+      copy refused tg n (Some f) =
         reads = flat ((lists of tg n) map (fl => listed at (fl_items fl) (list place fl n)))
-        (list any reads (st => not (item worth (tn_block n) (second of pair st)))) or (list any (m sites (mfn_body f) (b => ends by b)) (c => comes back tg rings n c)) or (range faults (m => named owned (tg_program tg) named m) (m => spares places (tg_program tg) (tg_quiet tg) m) f) != []
+        (list any reads (st => not (item worth (tn_block n) (second of pair st)))) or (list any (m sites (mfn_body f) (b => ends by (tg_program tg) b)) (x => comes back tg n x)) or (range faults (m => named owned tg m) (m => spares places (tg_program tg) (tg_quiet tg) m) f) != []
 
 -- What the function of a name owns: one of the copies, or one the program has.
-fn :: named owned MProgram (KeyMap Int [MFn]) MName => [OwnedParam]
-      named owned p named m =  ((key map group named (mname key m)) filter (f => (mfn_name f) == m)) ->
-        | (f:_) => owned params f
-        | [] => flat ((maybe list (fn named p m)) map (f => owned params f))
+fn :: named owned TakeGraph MName => [OwnedParam]
+      named owned tg m =  (copy named tg m) ->
+        | Some f => owned params f
+        | Nothing => flat ((maybe list (fn named (tg_program tg) m)) map (f => owned params f))
+
+-- The copy of a name, when it is that of a node and stands.
+fn :: copy named TakeGraph MName => Maybe MFn
+      copy named tg m =  (node copied tg m) ->
+        | Some n => (node at tg n) ->
+          | Some i => key map find (tg_standing tg) i
+          | Nothing => Nothing
+        | Nothing => Nothing
+
+-- The node a copy is of, by its name.
+fn :: node copied TakeGraph MName => Maybe TakeNode
+      node copied tg m =  m ->
+        | TakenOf g j => node numbered tg g j Nothing
+        | FilledOf g j b => node numbered tg g j (Some b)
+        | otherwise => Nothing
+
+-- The node of the function named g with its list and its block.
+fn :: node numbered TakeGraph MName Int (Maybe Int) => Maybe TakeNode
+      node numbered tg g j b =  (number of (tg_program tg) g) ->
+        | Some h => Some (TakeNode h j b)
+        | Nothing => Nothing
 
 -- Whether an item is worth the taking: one that is counted, or any that makes room for a value put in its place.
 fn :: item worth (Maybe Int) MType => Bool
@@ -440,47 +542,48 @@ fn :: item worth (Maybe Int) MType => Bool
         | Lanes _ _ => False
         | otherwise => b != Nothing or (holds count t)
 
--- The function a body ends by a call of.
-fn :: ends by MBody => [MCallee]
-      ends by b =  b ->
-        | TailCall c _ => [c]
+-- What a body ends by a call of, in the graph of calls: a function, or any value of so many arguments. An entry of the runtime is none.
+fn :: ends by MProgram MBody => [CallNode]
+      ends by p b =  b ->
+        | TailCall (Declared m) _ => (maybe list (number of p m)) map (h => NodeFn h)
+        | TailCall (Through _ _) xs => [NodeWidth (list len xs)]
         | otherwise => []
 
--- Whether a call may come back to the function of a node: it is on one ring of calls with it, or is of a function value.
-fn :: comes back TakeGraph (KeyMap Int Int) TakeNode MCallee => Bool
-      comes back tg rings n c =  c ->
-        | Declared m => (number of (tg_program tg) m) ->
-          | Some h => (key map find rings h) == (key map find rings (tn_fn n))
-          | Nothing => False
-        | Entry _ => False
-        | Through _ _ => True
+-- Whether what is called may come back to the function of a node: the two are on one ring of calls. The program makes no value of a number of
+-- arguments that is no node, so a call of one runs nothing; a function on no ring is not known, so it may.
+fn :: comes back TakeGraph TakeNode CallNode => Bool
+      comes back tg n x =  (key map find (tg_rings tg) (node key x), x) ->
+        | (Some r, _) => (Some r) == (key map find (tg_rings tg) (node key (NodeFn (tn_fn n))))
+        | (Nothing, NodeWidth _) => False
+        | (Nothing, NodeFn _) => True
 
--- For each function, the number of the ring of calls it is on.
-fn :: function rings MProgram => KeyMap Int Int
-      function rings p =  (with places (components (mp_count p) (call numbers p))) fold (acc ic => (place item ic) fold (t k => key map put t k (place index ic)) acc) MapEmpty
+-- For each node of the graph of calls, by its key, the number of the ring it is on. A value applied may be any the program makes of so many
+-- arguments, so a call that comes back only through a value held in data is on the ring too.
+fn :: ring numbers MProgram => KeyMap Int Int
+      ring numbers p =  (with places (call rings p (call nodes p))) fold (acc ic => (place item ic) fold (t x => key map put t (node key x) (place index ic)) acc) MapEmpty
 
 -- ── A list gone over whole ──
 -- The graph with the functions that ask a list (`fn opening`) for the nodes some call of the functions given gives a list from its first item to
--- its last, where the walk lets them stand.
-fn :: entries stood TakeGraph [FnLists] => TakeGraph
+-- its last, where the walk lets them stand; and those of them it did not have, each with the number of its node.
+fn :: entries stood TakeGraph [FnLists] => TakeGraph [(Int, MFn)]
       entries stood tg fls =
-        named = by name (tg_standing tg)
         wanted = fls fold (acc fl => (fl_calls fl) fold (t go => (node whole tg (tg_standing tg) fl go) fold (s i => key map put s i ()) t) acc) MapEmpty
         unasked = ((key map pairs wanted) map (iu => first of pair iu)) filter (i => not (key map has (tg_entries tg) i))
-        tg with tg_entries = (flat (unasked map (i => entry opened tg named i))) fold (acc kf => key map put acc (first of pair kf) (second of pair kf)) (tg_entries tg)
+        opened = flat (unasked map (i => entry opened tg i))
+        (tg with tg_entries = opened fold (acc kf => key map put acc (first of pair kf) (second of pair kf)) (tg_entries tg), opened)
 
 -- The function that asks the list of a node, with the number of the node, when the walk refuses nothing of it.
-fn :: entry opened TakeGraph (KeyMap Int [MFn]) Int => [(Int, MFn)]
-      entry opened tg named i =
+fn :: entry opened TakeGraph Int => [(Int, MFn)]
+      entry opened tg i =
         made = flat ((maybe list (key map find (tg_nodes tg) i)) map (n => (lists of tg n) map (fl => fn opening tg fl n)))
-        (made filter (f => (range faults (m => named owned (tg_program tg) named m) (m => spares places (tg_program tg) (tg_quiet tg) m) f) == [])) map (f => (i, f))
+        (made filter (f => (range faults (m => named owned tg m) (m => spares places (tg_program tg) (tg_quiet tg) m) f) == [])) map (f => (i, f))
 
 -- The first of the nodes a call gives a list whole that has a function among those given; none for a function that knows what its entry asked,
--- which nobody calls so.
+-- which nobody calls so, nor for a list the call lends, which is read after it.
 fn :: node whole TakeGraph (KeyMap Int MFn) FnLists GivesOn => [Int]
       node whole tg made fl go =
         nodes = flat ((maybe list (number of (tg_program tg) (go_name go))) map (h => key map group (tg_found tg) h))
-        list take ((nodes filter (ni => (tn_block (first of pair ni)) == Nothing and key map has made (second of pair ni) and not (knows entry tg (second of pair ni)) and range whole tg fl (first of pair ni) go)) map (ni => second of pair ni)) 1
+        list take ((nodes filter (ni => (tn_block (first of pair ni)) == Nothing and key map has made (second of pair ni) and not (knows entry tg (second of pair ni)) and not (list contains (lent params (go_name go)) (tn_list (first of pair ni))) and range whole tg fl (first of pair ni) go)) map (ni => second of pair ni)) 1
 
 -- Whether a call gives a node the whole of its list: from number 0 up to the count.
 fn :: range whole TakeGraph FnLists TakeNode GivesOn => Bool
@@ -741,6 +844,10 @@ fn :: lists owned MProgram => KeyMap Int [Int]
         tg = nodes grown bare (nodes read bare (lists each bare (int range 0 (functions many bare) [])))
         (key map pairs (tg_standing tg)) fold (acc kf => (maybe list (key map find (tg_nodes tg) (first of pair kf))) fold (t n => key map grouped t (tn_fn n) (tn_list n)) acc) MapEmpty
 
+-- Such lists by the names of the functions.
+fn :: lists named MProgram (KeyMap Int [Int]) => [(MName, Int)]
+      lists named p lists =  flat ((key map pairs lists) map (kl => flat ((maybe list (fn at p (first of pair kl))) map (f => (second of pair kl) map (j => (mfn_name f, j))))))
+
 -- The program with the lists at their last use given up to the functions that go over them (16 R21): first into the
 -- blocks made for as many values, then those gone over whole by a call. Of its functions and of those written, the ones it reaches stay.
 fn :: program taking MProgram => MProgram
@@ -763,19 +870,28 @@ fn :: nodes read TakeGraph [FnLists] => [TakeNode]
 
 -- The graph once each call of functions `ks` that gives a list whole to one that may take its items is given to the function that asks the
 -- list; then the same of the functions written for those calls, until there is none: such a function may give another list whole.
+-- It ends: a copy has one list fewer to take than the function it is written from, so there are at most as many turns as the most lists one
+-- function is given, and one. A turn reads the functions the turn before wrote, with the callers of those that know what their entry asked, and
+-- no other.
 fn :: lists opened TakeGraph [Int] => TakeGraph
       lists opened tg [] =  tg
       lists opened tg ks =
         fls = lists each tg ks
-        asked = entries stood (nodes grown tg (nodes read tg fls)) fls
-        next = functions written asked (flat (fls map (fl => calls opened asked fl))) (functions opened asked)
+        asked, opened = entries stood (nodes grown tg (nodes read tg fls)) fls
+        next = functions written asked (flat (fls map (fl => calls opened asked fl))) (functions opened asked opened)
         lists opened next (int range (functions many tg) (functions many next) [])
 
--- The functions that ask a list, with the copies each of them reaches.
-fn :: functions opened TakeGraph => [MFn]
-      functions opened tg =
-        reached = closure from ((key map pairs (tg_entries tg)) map (kf => first of pair kf)) (i => i) (number before) (_ i => i) (i => key map group (tg_edges tg) i)
-        ((key map pairs (tg_entries tg)) map (kf => second of pair kf)) :: (flat (reached map (i => maybe list (key map find (tg_standing tg) i))))
+-- The functions that ask a list, those met this turn, with the copies each of them reaches that the program does not have. What a copy it has
+-- reaches was written with it.
+fn :: functions opened TakeGraph [(Int, MFn)] => [MFn]
+      functions opened tg opened =
+        roots = (opened map (kf => first of pair kf)) filter (i => copy unwritten tg i)
+        reached = closure from roots (i => i) (number before) (_ i => i) (i => (key map group (tg_edges tg) i) filter (c => copy unwritten tg c))
+        (opened map (kf => second of pair kf)) :: (flat (reached map (i => maybe list (key map find (tg_standing tg) i))))
+
+-- Whether the copy of a node stands and the program does not have it.
+fn :: copy unwritten TakeGraph Int => Bool
+      copy unwritten tg i =  list any (maybe list (key map find (tg_standing tg) i)) (f => (number of (tg_program tg) (mfn_name f)) == Nothing)
 
 -- A function with each such call given to the function that asks the list, with its number; none when it has no such call.
 fn :: calls opened TakeGraph FnLists => [(Int, MFn)]

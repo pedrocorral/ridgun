@@ -37,6 +37,8 @@ function, types that hold one another, functions that apply a value given, rows 
 | a value copied where it is changed, and not read again | `test optimiser` e310 to e320; `lists/a_list_of_a_record_grows_where_it_lies_when_a_number_of_a_record_in_it_is_read_after`; run-optimise.sh, the copies of the compiler | the one rule of the forms above, read over the code stage 8 gives (`ridgunc dump --stage copies`): a second holder at the change is said unless the value, its part or its record is read after; none in the four cases; in the compiler no more than the line of the group (FINDINGS E800) |
 | what is read after a list grew | `test optimiser` e294 | a list grown in a way of a function opened there, or in a record in a record, is given back by none of its reads |
 | what a statement carries past its end | `test settled` e22, e23 | a parameter only a repeat names is still carried from round to round; of 50 choices each in the one before, only the slot read after them crosses their ends |
+| types met by one constraint | the shape `tuples`; `test types and checks` e164 to e172, e193, e194 | a list written with n tuples: the constraint each of its unknowns wakes is known by its number (FINDINGS E940) |
+| a value compared with itself | run-growth.sh, `any`, `handed` and `known`; `test optimiser`, `reals of variables` | a list of n pairs compared with itself n times in a function of any type costs what it costs at the known type: the comparison ends at the block both share (FINDINGS E940) |
 | the first item of each thing told of a list | `test common` e92 to e94 | `once by` keeps the order, tells apart two things found by one number, and takes a search for each item |
 
 ## Why beside the growth of each stage

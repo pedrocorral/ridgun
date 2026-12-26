@@ -1,0 +1,11 @@
+-- @tests TS-COMP-024
+-- aspect: errors, context
+-- case: a program that would offer work by hand, keep its handle in a function value and finish it from the pieces of a `||map` does not build: `offer` and `finish` are names of the runtime library alone, whose one use finishes what it offered on the same thread
+-- source: FR-COMP-024 point 2; design 16 R15 (`offer`, `finish`); FINDINGS E932
+-- expect-build-error: no name of the scope reads from 'offer' here
+
+fn :: main => ()
+      main =
+        h = offer (=> echo "offered")
+        ends = [1, 2, 3, 4] ||map (k => finish h)
+        echo (list len ends)

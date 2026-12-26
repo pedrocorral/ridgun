@@ -53,7 +53,7 @@ bad() { echo "FAIL  struct: $1"; failed=1; }
 for target in x86_64-linux x86_64-elf; do
   (cd "$repo" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build "src/test/ridgun/test structure.ridgun" -o "$tmp/u-$target" --quiet --target "$target") > "u-$target.log" 2>&1
   out=$(timeout 60 "./u-$target" 2>&1)
-  if [ "$out" = "[PASS] test structure" ]; then ok "the unit checks of the blocks pass ($target)"; else bad "the unit checks of the blocks ($target): $(head -c 300 "u-$target.log") $out"; fi
+  if [ "$out" = "[PASS] test structure" ]; then ok "the unit checks of the blocks pass ($target)"; else bad "the unit checks of the blocks ($target): $(cat "u-$target.log") $out"; fi
 done
 u=$tmp/u-x86_64-linux
 if [ -x "$u" ]; then
@@ -67,7 +67,7 @@ fi
 # ── errors: a file that does not read ──
 printf 'fn :: a => Int\n      a =  (1\n\nfn :: main => ()\n      main =  echo (int to str a)\n' > noread.ridgun
 timeout 60 "$ridgunc" struct noread.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "noread.ridgun:" out.txt && ! grep -q "^fn ::" out.txt; then ok "a file that does not read: its diagnostics and status 1"; else bad "a file that does not read: status $rc, $(head -c 300 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q "noread.ridgun:" out.txt && ! grep -q "^fn ::" out.txt; then ok "a file that does not read: its diagnostics and status 1"; else bad "a file that does not read: status $rc, $(cat out.txt)"; fi
 
 # ── result ──────────────────────────────────────────────────
 cat > order.ridgun <<'RIDGUN_ORDER'
@@ -155,7 +155,7 @@ fn :: is even Int => Bool
 RIDGUN_EXPECTED
 before=$(md5sum < order.ridgun)
 timeout 60 "$ridgunc" struct order.ridgun > order.out 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && cmp -s order.out order.expected; then ok "the fixture gives the expected order (shared functions before the first branch)"; else bad "fixture: status $rc, diff: $(diff order.expected order.out | head -20)"; fi
+if [ "$rc" -eq 0 ] && cmp -s order.out order.expected; then ok "the fixture gives the expected order (shared functions before the first branch)"; else bad "fixture: status $rc, diff: $(diff order.expected order.out)"; fi
 if [ "$(md5sum < order.ridgun)" = "$before" ]; then ok "the file is the same after struct"; else bad "struct changed the file"; fi
 timeout 60 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" > main.out 2>&1; rc=$?
 a=$(grep -n "^fn :: is ridgunc script " main.out | cut -d: -f1)
@@ -175,10 +175,10 @@ fn :: main => ()
 RIDGUN_MODULES
 before=$(md5sum < modules.ridgun)
 timeout 60 "$ridgunc" struct modules.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "module ::" out.txt && ! grep -q "^fn ::" out.txt && [ "$(md5sum < modules.ridgun)" = "$before" ]; then ok "a module :: after a function ends with status 1 and prints no code"; else bad "module after a function: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q "module ::" out.txt && ! grep -q "^fn ::" out.txt && [ "$(md5sum < modules.ridgun)" = "$before" ]; then ok "a module :: after a function ends with status 1 and prints no code"; else bad "module after a function: status $rc, $(cat out.txt)"; fi
 printf 'module :: a\n\nfn :: one => Int\n      one =  1\n\nmodule :: b\n\nfn :: main => ()\n      main =  echo (int to str one)\n' > twomods.ridgun
 timeout 60 "$ridgunc" struct twomods.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "module ::" out.txt && ! grep -q "^fn ::" out.txt; then ok "two module :: lines end with status 1"; else bad "two modules: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q "module ::" out.txt && ! grep -q "^fn ::" out.txt; then ok "two module :: lines end with status 1"; else bad "two modules: status $rc, $(cat out.txt)"; fi
 
 # ── context: one `module ::` above the functions (a file of a module in several files) ──
 mkdir -p mods/shapes
@@ -201,22 +201,22 @@ RIDGUN_SHAPES_APP
 timeout 60 "$ridgunc" struct mods/shapes/area.ridgun > shapes.out 2>&1; rc=$?
 mline=$(grep -n "^module :: shapes" shapes.out | cut -d: -f1)
 s=$(grep -n "^fn :: side " shapes.out | cut -d: -f1); a=$(grep -n "^fn :: area " shapes.out | cut -d: -f1)
-if [ "$rc" -eq 0 ] && [ -n "$mline" ] && [ -n "$s" ] && [ -n "$a" ] && [ "$mline" -lt "$s" ] && [ "$s" -lt "$a" ]; then ok "a file with one module :: above its functions is ordered; the line stays above them"; else bad "module file: status $rc, $(head -c 300 shapes.out)"; fi
+if [ "$rc" -eq 0 ] && [ -n "$mline" ] && [ -n "$s" ] && [ -n "$a" ] && [ "$mline" -lt "$s" ] && [ "$s" -lt "$a" ]; then ok "a file with one module :: above its functions is ordered; the line stays above them"; else bad "module file: status $rc, $(cat shapes.out)"; fi
 RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build mods/app.ridgun -o mods/app1 --quiet > m1.log 2>&1
 cp shapes.out mods/shapes/area.ridgun
 RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build mods/app.ridgun -o mods/app2 --quiet > m2.log 2>&1
-if [ "$(timeout 30 ./mods/app1)" = "16" ] && [ "$(timeout 30 ./mods/app2)" = "16" ]; then ok "the ordered module file builds and gives the same output"; else bad "ordered module file: $(head -c 300 m1.log) $(head -c 300 m2.log)"; fi
+if [ "$(timeout 30 ./mods/app1)" = "16" ] && [ "$(timeout 30 ./mods/app2)" = "16" ]; then ok "the ordered module file builds and gives the same output"; else bad "ordered module file: $(cat m1.log) $(cat m2.log)"; fi
 timeout 60 "$ridgunc" struct nosuchfile.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "empty or missing source file" out.txt; then ok "a missing file ends with status 1"; else bad "missing file: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q "empty or missing source file" out.txt; then ok "a missing file ends with status 1"; else bad "missing file: status $rc, $(cat out.txt)"; fi
 timeout 60 "$ridgunc" struct > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "no file given" out.txt; then ok "no file ends with status 1"; else bad "no file: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q "no file given" out.txt; then ok "no file ends with status 1"; else bad "no file: status $rc, $(cat out.txt)"; fi
 
 # ── targets: the output builds and does what the file does ──
 mkdir -p built && cp order.out built/order.ridgun
 for target in x86_64-linux x86_64-elf; do
   RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build order.ridgun -o "orig-$target" --target "$target" --quiet > b1.log 2>&1
   RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build built/order.ridgun -o "new-$target" --target "$target" --quiet > b2.log 2>&1
-  if [ -x "orig-$target" ] && [ -x "new-$target" ] && [ "$(timeout 30 "./orig-$target")" = "$(timeout 30 "./new-$target")" ] && [ "$(timeout 30 "./new-$target" | head -1)" = "18" ]; then ok "the output builds and gives the same output ($target)"; else bad "build of the output ($target): $(head -c 300 b1.log) $(head -c 300 b2.log)"; fi
+  if [ -x "orig-$target" ] && [ -x "new-$target" ] && [ "$(timeout 30 "./orig-$target")" = "$(timeout 30 "./new-$target")" ] && [ "$(timeout 30 "./new-$target" | head -1)" = "18" ]; then ok "the output builds and gives the same output ($target)"; else bad "build of the output ($target): $(cat b1.log) $(cat b2.log)"; fi
 done
 
 # ── context: a program that imports a module of its folder ──
@@ -236,10 +236,10 @@ fn :: quad Int => Int
 RIDGUN_APP
 timeout 60 "$ridgunc" struct ctx/app.ridgun > ctx.out 2>&1; rc=$?
 q=$(grep -n "^fn :: quad " ctx.out | cut -d: -f1); m=$(grep -n "^fn :: main " ctx.out | cut -d: -f1)
-if [ "$rc" -eq 0 ] && ! grep -q "twice Int" ctx.out && [ -n "$q" ] && [ -n "$m" ] && [ "$q" -lt "$m" ] && [ "$(head -1 ctx.out)" = "import helpers" ]; then ok "only the functions of the file are printed; the import stays first"; else bad "imported module: status $rc, $(head -c 300 ctx.out)"; fi
+if [ "$rc" -eq 0 ] && ! grep -q "twice Int" ctx.out && [ -n "$q" ] && [ -n "$m" ] && [ "$q" -lt "$m" ] && [ "$(head -1 ctx.out)" = "import helpers" ]; then ok "only the functions of the file are printed; the import stays first"; else bad "imported module: status $rc, $(cat ctx.out)"; fi
 cp ctx.out ctx/app2.ridgun
 RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build ctx/app2.ridgun -o ctx/app2 --strict --quiet > ctx.log 2>&1
-if [ "$(timeout 30 ./ctx/app2)" = "20" ]; then ok "the output builds in strict mode and runs"; else bad "strict build of the output: $(head -c 300 ctx.log)"; fi
+if [ "$(timeout 30 ./ctx/app2)" = "20" ]; then ok "the output builds in strict mode and runs"; else bad "strict build of the output: $(cat ctx.log)"; fi
 
 # ── neighbours: texts over lines, a function declared twice (each declaration on constructors of
 # its own, FR-COMP-005 point 3), op ──
@@ -280,7 +280,7 @@ fn :: main => ()
       main =  echo (banner + (int to str (2 plus 3)))
 RIDGUN_NEAR_EXPECTED
 timeout 60 "$ridgunc" struct near.ridgun > near.out 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && cmp -s near.out near.expected; then ok "a text over lines stays whole, a function declared twice moves as one, op :: is ordered"; else bad "neighbours: status $rc, diff: $(diff near.expected near.out | head -20)"; fi
+if [ "$rc" -eq 0 ] && cmp -s near.out near.expected; then ok "a text over lines stays whole, a function declared twice moves as one, op :: is ordered"; else bad "neighbours: status $rc, diff: $(diff near.expected near.out)"; fi
 
 # ── neighbours: a local named as a function is not a call of it (FINDINGS E27) ──
 # `other` binds a local `count`, and the function `count` is used by nobody: it is not ordered before
@@ -315,7 +315,7 @@ wait "$pid"; rc=$?
 ms=$(( ($(date +%s%N) - start) / 1000000 ))
 same=no
 [ "$(grep -v '^[[:space:]]*$' "$src" | sort | md5sum)" = "$(grep -v '^[[:space:]]*$' parser.out | sort | md5sum)" ] && same=yes
-if [ "$rc" -eq 0 ] && [ "$same" = yes ]; then ok "parser.ridgun: the same lines in another order"; else bad "parser.ridgun: status $rc, same lines: $same, $(head -c 200 parser.err)"; fi
+if [ "$rc" -eq 0 ] && [ "$same" = yes ]; then ok "parser.ridgun: the same lines in another order"; else bad "parser.ridgun: status $rc, same lines: $same, $(cat parser.err)"; fi
 if [ "$ms" -le 10000 ]; then ok "parser.ridgun in $ms ms (at most 10000)"; else bad "parser.ridgun took $ms ms (at most 10000)"; fi
 if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then ok "parser.ridgun with $top KB of peak memory (at most 1048576)"; else bad "parser.ridgun peak memory $top KB (at most 1048576)"; fi
 
@@ -339,17 +339,17 @@ fn :: main => ()
       main =  echo (p a 1) (x 2) say
 RIDGUN_PART
 timeout 60 "$ridgunc" struct part.ridgun --part p > part.out 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && grep -qx "part p: 2 functions, 4 lines, 1 joined as helpers" part.out && grep -qx "  p a <- main" part.out && grep -qx "  x" part.out && grep -qx "joined: h" part.out; then ok "--part: the part, the helper that joins it, the interface and what it uses"; else bad "--part: status $rc, $(head -c 400 part.out)"; fi
-if grep -qx "interface: 1 functions called from outside, 1 calls in" part.out && ! grep -q "say" part.out; then ok "--part: a name in a comment or a text is not a call"; else bad "--part comment or text: $(head -c 400 part.out)"; fi
+if [ "$rc" -eq 0 ] && grep -qx "part p: 2 functions, 4 lines, 1 joined as helpers" part.out && grep -qx "  p a <- main" part.out && grep -qx "  x" part.out && grep -qx "joined: h" part.out; then ok "--part: the part, the helper that joins it, the interface and what it uses"; else bad "--part: status $rc, $(cat part.out)"; fi
+if grep -qx "interface: 1 functions called from outside, 1 calls in" part.out && ! grep -q "say" part.out; then ok "--part: a name in a comment or a text is not a call"; else bad "--part comment or text: $(cat part.out)"; fi
 timeout 60 "$ridgunc" struct part.ridgun --part "p a" > part2.out 2>&1
-if [ "$(tail -n +2 part.out)" = "$(tail -n +2 part2.out)" ] && grep -q "^part p a: 2 functions" part2.out; then ok "--part: a prefix of two words takes the same part"; else bad "--part with two words: $(diff part.out part2.out | head -5)"; fi
+if [ "$(tail -n +2 part.out)" = "$(tail -n +2 part2.out)" ] && grep -q "^part p a: 2 functions" part2.out; then ok "--part: a prefix of two words takes the same part"; else bad "--part with two words: $(diff part.out part2.out)"; fi
 timeout 60 "$ridgunc" struct part.ridgun --part q > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "no function of the program" out.txt; then ok "--part with a prefix that names nothing ends with status 1"; else bad "--part q: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q "no function of the program" out.txt; then ok "--part with a prefix that names nothing ends with status 1"; else bad "--part q: status $rc, $(cat out.txt)"; fi
 timeout 60 "$ridgunc" struct part.ridgun --part > out.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "needs a prefix" out.txt; then ok "--part without a prefix ends with status 1"; else bad "--part alone: status $rc, $(head -c 200 out.txt)"; fi
+if [ "$rc" -eq 1 ] && grep -q "needs a prefix" out.txt; then ok "--part without a prefix ends with status 1"; else bad "--part alone: status $rc, $(cat out.txt)"; fi
 start=$(date +%s)
 timeout 120 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" --part round > round.out 2>&1; rc=$?
 secs=$(( $(date +%s) - start ))
-if [ "$rc" -eq 0 ] && grep -q "^part round: [0-9]* functions" round.out && grep -q "^interface: " round.out && [ "$secs" -le 60 ]; then ok "--part round on the whole compiler in $secs s (at most 60)"; else bad "--part round: status $rc, $secs s, $(head -c 200 round.out)"; fi
+if [ "$rc" -eq 0 ] && grep -q "^part round: [0-9]* functions" round.out && grep -q "^interface: " round.out && [ "$secs" -le 60 ]; then ok "--part round on the whole compiler in $secs s (at most 60)"; else bad "--part round: status $rc, $secs s, $(cat round.out)"; fi
 
 exit $failed

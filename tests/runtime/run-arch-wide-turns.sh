@@ -104,18 +104,18 @@ want_rows() { awk -v t4="$1" -v t1="$2" 'BEGIN { for (r = 0; r < 10; r++) { tag 
 # the chain: row r, column 0, is the sum of two times the elements up to r, plus the tags
 want_chain() { awk -v tag="$1" 'BEGIN { s = 0; for (r = 0; r < 10; r++) { s = s + 2 * (r * 10 + 1) + tag; if (r == 0) a = s; if (r == 1) b = s; if (r == 9) c = s } print a, b, c }'; }
 
-if ! timeout 300 "$ridgunc" build wide.ridgun -o wide --quiet > build.txt 2>&1; then bad "the program does not build: $(head -c 300 build.txt)"; echo "the variant of a wide turn is not checked"; exit 1; fi
+if ! timeout 300 "$ridgunc" build wide.ridgun -o wide --quiet > build.txt 2>&1; then bad "the program does not build: $(cat build.txt)"; echo "the variant of a wide turn is not checked"; exit 1; fi
 
 timeout 60 ./wide > got.txt 2>&1
 sed -n '1,10p' got.txt > got_rows.txt
 want_rows 1000000 2000000 > want_rows.txt
-if cmp -s got_rows.txt want_rows.txt; then ok "eight rows in turns of four run the by 4 variant, the last two the variant of one row, each with its own row and number"; else bad "the rows of the loop with a group that stays and a number that goes up:"; paste got_rows.txt want_rows.txt | head -12; fi
+if cmp -s got_rows.txt want_rows.txt; then ok "eight rows in turns of four run the by 4 variant, the last two the variant of one row, each with its own row and number"; else bad "the rows of the loop with a group that stays and a number that goes up:"; paste got_rows.txt want_rows.txt; fi
 if [ "$(sed -n '12p' got.txt)" = "$(want_chain 2000000)" ]; then ok "a loop whose group goes round takes one row at a time"; else bad "the chain printed '$(sed -n '12p' got.txt)', not '$(want_chain 2000000)'"; fi
 
 RIDGUN_CPU=2 timeout 60 ./wide > gotp.txt 2>&1
 sed -n '1,10p' gotp.txt > gotp_rows.txt
 want_rows 0 0 > wantp_rows.txt
-if cmp -s gotp_rows.txt wantp_rows.txt && [ "$(sed -n '12p' gotp.txt)" = "$(want_chain 0)" ]; then ok "with RIDGUN_CPU=2 every row is the portable value"; else bad "the portable rows:"; paste gotp_rows.txt wantp_rows.txt | head -12; sed -n '12p' gotp.txt; fi
+if cmp -s gotp_rows.txt wantp_rows.txt && [ "$(sed -n '12p' gotp.txt)" = "$(want_chain 0)" ]; then ok "with RIDGUN_CPU=2 every row is the portable value"; else bad "the portable rows:"; paste gotp_rows.txt wantp_rows.txt; sed -n '12p' gotp.txt; fi
 
 # A turn asks before it starts what the build cannot know inside the round (16 R18): the rows of
 # the turn inside the sizes of the tensors read and written, a table of a look-up of bytes of 256
@@ -230,21 +230,21 @@ stop_same() {
   # $1: the program, $2: its argument, $3: what the case is
   RIDGUN_CPU=2 timeout 60 ./$1 $2 > p.out 2> p.err; prc=$?
   timeout 60 ./$1 $2 > v.out 2> v.err; vrc=$?
-  if [ "$prc" -ne 0 ] && [ -s p.err ] && [ "$prc" -eq "$vrc" ] && cmp -s p.err v.err && cmp -s p.out v.out; then ok "$3: the stop of one row a turn, with and without the variant"; else bad "$3: portable rc $prc '$(head -c 200 p.err)', variant rc $vrc '$(head -c 200 v.err)'"; fi
+  if [ "$prc" -ne 0 ] && [ -s p.err ] && [ "$prc" -eq "$vrc" ] && cmp -s p.err v.err && cmp -s p.out v.out; then ok "$3: the stop of one row a turn, with and without the variant"; else bad "$3: portable rc $prc '$(cat p.err)', variant rc $vrc '$(cat v.err)'"; fi
 }
 if timeout 300 "$ridgunc" build stops.ridgun -o stops --quiet > sbuild.txt 2>&1; then
   stop_same stops sizes "a write past the rows of a tensor of 8 rows, which the entry of the round refuses"
   stop_same stops parts "a read at a place the data of row 5 of 10 gives, past the tensor, a step of the row done row after row"
-  if timeout 300 "$ridgunc" dump --stage 8 stops.ridgun > stops8.txt 2>&1 && grep -q "fn mark rows _ _ _ _ _ _/for 0:1/bounded/row" stops8.txt && ! grep -q "fn mark rows _ _ _ _ _ _/for 0:1/checked/row" stops8.txt && grep -q ": lanes 16 u32 = lanes each add \[" stops8.txt; then ok "the round of two sizes takes its turns in the copy that knows its bounds (16 R19), and in the one that checks them goes one row a turn"; else bad "the round of two sizes: $(grep -c 'lanes 16 u32' stops8.txt) wide lines, its rounds: $(grep '^fn mark rows' stops8.txt | cut -d' ' -f2-20 | head -8 | tr '\n' ';')"; fi
-else bad "the program of stops does not build: $(head -c 300 sbuild.txt)"; fi
+  if timeout 300 "$ridgunc" dump --stage 8 stops.ridgun > stops8.txt 2>&1 && grep -q "fn mark rows _ _ _ _ _ _/for 0:1/bounded/row" stops8.txt && ! grep -q "fn mark rows _ _ _ _ _ _/for 0:1/checked/row" stops8.txt && grep -q ": lanes 16 u32 = lanes each add \[" stops8.txt; then ok "the round of two sizes takes its turns in the copy that knows its bounds (16 R19), and in the one that checks them goes one row a turn"; else bad "the round of two sizes: $(grep -c 'lanes 16 u32' stops8.txt) wide lines, its rounds: $(grep '^fn mark rows' stops8.txt | cut -d' ' -f2-20 | tr '\n' ';')"; fi
+else bad "the program of stops does not build: $(cat sbuild.txt)"; fi
 sed 's/SIZE/256/g' looks.ridgun > looks256.ridgun
 sed 's/SIZE/16/g' looks.ridgun > looks16.ridgun
 if timeout 300 "$ridgunc" build looks256.ridgun -o looks256 --quiet > lbuild.txt 2>&1 && timeout 300 "$ridgunc" build looks16.ridgun -o looks16 --quiet >> lbuild.txt 2>&1; then
-  if timeout 300 "$ridgunc" dump --stage 8 looks256.ridgun > looks8.txt 2>&1 && grep -q ": lanes 64 u8 = lanes looked \[" looks8.txt; then ok "the look-ups of the portable body take the turn on the bytes of four rows, the table asked to hold 256"; else bad "the look-ups have no turn of four rows: $(grep 'lanes looked' looks8.txt | head -2)"; fi
+  if timeout 300 "$ridgunc" dump --stage 8 looks256.ridgun > looks8.txt 2>&1 && grep -q ": lanes 64 u8 = lanes looked \[" looks8.txt; then ok "the look-ups of the portable body take the turn on the bytes of four rows, the table asked to hold 256"; else bad "the look-ups have no turn of four rows: $(grep 'lanes looked' looks8.txt)"; fi
   timeout 60 ./looks256 > l256.txt 2>&1
   if [ "$(cat l256.txt)" = "1 182 11" ]; then ok "a table of 256: every row looked up, the rows of four with the by 4 variant"; else bad "a table of 256 printed '$(cat l256.txt)', not '1 182 11'"; fi
   stop_same looks16 "" "a table of 16 given to the look-ups"
-else bad "the program of looks does not build: $(head -c 300 lbuild.txt)"; fi
+else bad "the program of looks does not build: $(cat lbuild.txt)"; fi
 
 # ── The map along the groups of a table (FR-COMP-034 point 5) ──
 # The three results: portable, the byte xor that of k; `by 4`, + 64; one group, + 128 (the bytes are below 64).
@@ -375,18 +375,18 @@ want_maps() { awk -v t4="$1" -v t1="$2" '
     line("cube", ten, "4444444411"); line("inner", "1 2 3 4 6 7 8 9", "44444444"); line("beside", ten, "-4444-4444")
     line("columns", ten, "1111111111"); print "fixed: " (4 + t1) "," (2 + t1) }'; }
 for target in x86_64-linux x86_64-elf; do
-  if ! timeout 300 "$ridgunc" build main.ridgun -o maps --quiet --target "$target" > build.txt 2>&1; then bad "the maps along the groups do not build ($target): $(head -c 400 build.txt)"; continue; fi
+  if ! timeout 300 "$ridgunc" build main.ridgun -o maps --quiet --target "$target" > build.txt 2>&1; then bad "the maps along the groups do not build ($target): $(cat build.txt)"; continue; fi
   timeout 60 ./maps > got.txt 2>&1; grep -v '^times' got.txt > lines.txt; case "$target" in *-elf) want_maps 0 0 ;; *) want_maps 64 128 ;; esac > want.txt
-  if cmp -s lines.txt want.txt; then ok "a map along the groups gives what the loop by hand gives: with LLVM the by 4 variant on turns of four and the variant of one on the rest, with the encoder the portable value ($target)"; else bad "the maps along the groups ($target):"; diff lines.txt want.txt | cut -c1-200; fi
+  if cmp -s lines.txt want.txt; then ok "a map along the groups gives what the loop by hand gives: with LLVM the by 4 variant on turns of four and the variant of one on the rest, with the encoder the portable value ($target)"; else bad "the maps along the groups ($target):"; diff lines.txt want.txt; fi
   set -- $(sed -n 's/^times //p' got.txt); hand=${1:-0}; mapped=${2:-0}
   if [ "$hand" -gt 0 ] && [ "$mapped" -gt 0 ] && [ $((mapped * 10)) -le $((hand * 11)) ]; then ok "a map along 4096 groups takes no more than the loop by hand, $mapped against $hand ns ($target)"; else bad "a map along 4096 groups took $mapped ns, the loop by hand $hand ($target)"; fi
   RIDGUN_CPU=2 timeout 60 ./maps 2>&1 | grep -v '^times' > lines.txt; want_maps 0 0 > want.txt
-  if cmp -s lines.txt want.txt; then ok "with RIDGUN_CPU=2 the maps give the portable value ($target)"; else bad "the maps with RIDGUN_CPU=2 ($target):"; diff lines.txt want.txt | cut -c1-200; fi
+  if cmp -s lines.txt want.txt; then ok "with RIDGUN_CPU=2 the maps give the portable value ($target)"; else bad "the maps with RIDGUN_CPU=2 ($target):"; diff lines.txt want.txt; fi
 done
 if timeout 600 sh "$root/tests/wasm/build-case.sh" "$ridgunc" wmaps main.ridgun --quiet > build.txt 2>&1; then
   timeout 120 ./wmaps 2>&1 | grep -v '^times' > lines.txt; want_maps 0 0 > want.txt
-  if cmp -s lines.txt want.txt; then ok "on wasm32 the maps give the portable value"; else bad "the maps on wasm32:"; diff lines.txt want.txt | cut -c1-200; fi
-else bad "the maps along the groups do not build for wasm32: $(head -c 400 build.txt)"; fi
+  if cmp -s lines.txt want.txt; then ok "on wasm32 the maps give the portable value"; else bad "the maps on wasm32:"; diff lines.txt want.txt; fi
+else bad "the maps along the groups do not build for wasm32: $(cat build.txt)"; fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "a wide turn runs the variant made for it"

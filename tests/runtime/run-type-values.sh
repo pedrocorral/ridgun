@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-013
 # @tests TS-COMP-008
 # aspect: speed, memory, targets, result
@@ -56,7 +57,7 @@ gen_sigs 3000 s3000
 for target in $back_ends; do
   if grows "instructions each" 500 500000000; then echo "ok    type values, speed, $target, instructions: $grown"; else echo "FAIL  type values, speed, $target, instructions: $grown"; failed=1; fi
 done
-(cd s3000 && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > prog.log 2>&1) || { echo "FAIL  type values: the build of 3000 functions"; tail -5 s3000/prog.log; failed=1; }
+(cd s3000 && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > prog.log 2>&1) || { echo "FAIL  type values: the build of 3000 functions"; cat s3000/prog.log; failed=1; }
 
 out=$(timeout 60 s3000/prog 2>&1)
 if [ "$out" = "3007" ]; then echo "ok    type values, result: the program of 3000 functions prints 3007"; else echo "FAIL  type values, result: the program printed '$out', not 3007"; failed=1; fi
@@ -71,7 +72,7 @@ rx=$(timeout 60 s3000/prog_x 2>&1)
 if [ "$rx" = "3007" ] && [ "$(head -c 4 s3000/prog.wasm 2> /dev/null | od -An -c | tr -d ' ')" = '\0asm' ]; then
   echo "ok    type values, targets: the pure x86-64 build prints 3007 too, and the wasm32 build is a module"
 else
-  echo "FAIL  type values, targets: the x86-64 build printed '$rx' (3007), or the wasm32 build is not a module"; tail -3 s3000/bx.log s3000/bw.log; failed=1
+  echo "FAIL  type values, targets: the x86-64 build printed '$rx' (3007), or the wasm32 build is not a module"; cat s3000/bx.log s3000/bw.log; failed=1
 fi
 
 cd /

@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-034
 # @tests TS-TOOL-001
 # @tests TS-TOOL-002
@@ -58,7 +59,7 @@ plain() { sed 's/\x1b\[[0-9;]*m//g'; }
 # (tests/runtime/run-cli.sh); up to 1.1.55 its main wrote 1.1.28 by hand, from 1.1.28 on (FINDINGS A163)
 want=$(sed -n 's/^ *project version = *"\(.*\)"$/\1/p' "$repo/build.ridgun" 2>/dev/null | head -1)
 timeout 60 stable --version 2>&1 | plain > ver.txt
-if [ -n "$want" ] && grep -q "^stable $want " ver.txt; then ok "the version is the one of build.ridgun ($want)"; else bad "the version is not the one of build.ridgun ('$want'): $(head -c 200 ver.txt)"; fi
+if [ -n "$want" ] && grep -q "^stable $want " ver.txt; then ok "the version is the one of build.ridgun ($want)"; else bad "the version is not the one of build.ridgun ('$want'): $(cat ver.txt)"; fi
 
 timeout 120 stable new demo > new.txt 2>&1 || { echo "FAIL  stable: 'stable new demo' failed"; cat new.txt; exit 1; }
 cd demo || exit 1
@@ -99,7 +100,7 @@ timeout 300 stable test 2>&1 | plain > deep3.txt
 timeout 300 stable format 2>&1 | plain > deep4.txt
 if grep -q "lib/p/q/r/deep.ridgun" deep1.txt && grep -q "^deep 42$" deep2.txt && grep -q "^tested 41$" deep3.txt && grep -q "lib/p/q/r/deep.ridgun (formatted)" deep4.txt && grep -q '^      far off =  41$' src/main/ridgun/lib/p/q/r/deep.ridgun; then
   ok "a source four folders down is checked, built, tested and formatted"
-else bad "a source four folders down was not reached: $(tail -3 deep1.txt; tail -3 deep2.txt; tail -3 deep3.txt; tail -4 deep4.txt)"; fi
+else bad "a source four folders down was not reached: $(cat deep1.txt; cat deep2.txt; cat deep3.txt; cat deep4.txt)"; fi
 rm -rf src/main/ridgun/lib/p src/test/ridgun/p; cp "$tmp/main.before" src/main/ridgun/demo/main.ridgun
 
 # neighbours: an arch function with a variant needs a test file that calls it
@@ -111,59 +112,59 @@ arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
 EOF
 asks() { grep -q "processor operation 'twice' has a variant and no test calls it" "$1"; }
 timeout 300 stable test 2>&1 | plain > t1.txt
-if asks t1.txt; then ok "an arch function with a variant and no test stops stable test"; else bad "no test was asked for the arch function"; tail -5 t1.txt; fi
+if asks t1.txt; then ok "an arch function with a variant and no test stops stable test"; else bad "no test was asked for the arch function"; cat t1.txt; fi
 # errors: the name in a comment, in a text, or inside the longer name of another function is
 # not a call (docs/compiler/FINDINGS.md A27: each of the three passed up to 1.0.69)
 printf -- '-- twice is tested below\nfn :: main => ()\n      main =  echo 1 -- twice t\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2a.txt
-if asks t2a.txt; then ok "the name of the operation in a comment is not its test"; else bad "a name in a comment was taken as a test"; tail -5 t2a.txt; fi
+if asks t2a.txt; then ok "the name of the operation in a comment is not its test"; else bad "a name in a comment was taken as a test"; cat t2a.txt; fi
 printf 'fn :: main => ()\n      main =  echo "twice gives the double"\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2b.txt
-if asks t2b.txt; then ok "the name of the operation in a text is not its test"; else bad "a name in a text was taken as a test"; tail -5 t2b.txt; fi
+if asks t2b.txt; then ok "the name of the operation in a text is not its test"; else bad "a name in a text was taken as a test"; cat t2b.txt; fi
 printf 'fn :: twice more Int => Int\n      twice more n =  n + n + n\n\nfn :: main => ()\n      main =  echo (twice more 2) (untwice 3)\n\nfn :: untwice Int => Int\n      untwice n =  n\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2c.txt
-if asks t2c.txt; then ok "the name inside the longer name of another function is not its test"; else bad "a longer name was taken as a test"; tail -5 t2c.txt; fi
+if asks t2c.txt; then ok "the name inside the longer name of another function is not its test"; else bad "a longer name was taken as a test"; cat t2c.txt; fi
 # result: a call inside the braces of a text is a call; `{{twice}}` is the text "{twice}", not one
 printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo "the double is {twice t}"\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2e.txt
-if ! asks t2e.txt; then ok "a call inside the braces of a text is its test"; else bad "a call inside the braces of a text was not taken as a test"; tail -5 t2e.txt; fi
+if ! asks t2e.txt; then ok "a call inside the braces of a text is its test"; else bad "a call inside the braces of a text was not taken as a test"; cat t2e.txt; fi
 printf 'fn :: main => ()\n      main =  echo "write {{twice t}} to call it"\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2f.txt
-if asks t2f.txt; then ok "the name between doubled braces of a text is not its test"; else bad "a name between doubled braces was taken as a test"; tail -5 t2f.txt; fi
+if asks t2f.txt; then ok "the name between doubled braces of a text is not its test"; else bad "a name between doubled braces was taken as a test"; cat t2f.txt; fi
 # errors: a text in single quotes is a text, and the name of an `op ::` is a longer name
 # (docs/compiler/FINDINGS.md A42: both passed as a call up to 1.0.82)
 printf "fn :: main => ()\n      main =  echo 'call twice t here, or {twice t}'\n" > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2g.txt
-if asks t2g.txt; then ok "the name of the operation in a text in single quotes is not its test"; else bad "a name in a text in single quotes was taken as a test"; tail -5 t2g.txt; fi
+if asks t2g.txt; then ok "the name of the operation in a text in single quotes is not its test"; else bad "a name in a text in single quotes was taken as a test"; cat t2g.txt; fi
 printf 'op :: laid Int twice over Int => Int\n      laid a twice over b =  a + b\n\nfn :: main => ()\n      main =  echo (laid 1 twice over 2)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2h.txt
-if asks t2h.txt; then ok "the name inside the name of an op function is not its test"; else bad "the name of an op function was taken as a test"; tail -5 t2h.txt; fi
+if asks t2h.txt; then ok "the name inside the name of an op function is not its test"; else bad "the name of an op function was taken as a test"; cat t2h.txt; fi
 # result: after a text in single quotes on the same line, a call is still a call
 printf "import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo 'the double:' (twice t)\n" > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2i.txt
-if ! asks t2i.txt; then ok "a call after a text in single quotes is its test"; else bad "a call after a text in single quotes was not taken as a test"; tail -5 t2i.txt; fi
+if ! asks t2i.txt; then ok "a call after a text in single quotes is its test"; else bad "a call after a text in single quotes was not taken as a test"; cat t2i.txt; fi
 # speed: the test files are read once, whatever their size: 40 000 lines with texts and comments
 # and no call are refused in less than 5 s (the code of each such line is read character by character)
 awk 'BEGIN { print "fn :: main => ()"; print "      main ="; for (i = 0; i < 20000; i++) { print "        echo \"line " i " of the suite, twice as long\" -- twice"; print "        -- a comment about twice, line " i } }' > "src/test/ridgun/test groups.ridgun"
 t0=$(date +%s%N)
 timeout 60 stable test 2>&1 | plain > t2d.txt
 ms=$(( ($(date +%s%N) - t0) / 1000000 ))
-if asks t2d.txt && [ "$ms" -lt 5000 ]; then ok "test files of 40 000 lines are read in time ($ms ms)"; else bad "40 000 lines of tests took $ms ms, or the missing test was not asked for"; tail -3 t2d.txt; fi
+if asks t2d.txt && [ "$ms" -lt 5000 ]; then ok "test files of 40 000 lines are read in time ($ms ms)"; else bad "40 000 lines of tests took $ms ms, or the missing test was not asked for"; cat t2d.txt; fi
 printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (twice t)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t3.txt
-if ! asks t3.txt; then ok "a call of the operation in a test file is its test"; else bad "a real call was not taken as a test"; tail -5 t3.txt; fi
+if ! asks t3.txt; then ok "a call of the operation in a test file is its test"; else bad "a real call was not taken as a test"; cat t3.txt; fi
 
 # neighbours: an operation of another module with the same words is another operation, and calling it is no test
 # of this one; a call by the word of the module, and the operation given as a value, are its tests
 printf 'module :: others\n\nfn :: twice Int => Int\n      twice n =  n + n\n\nmodule :: root\n\nfn :: main => ()\n      main =  echo (others.twice 2)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t3a.txt
-if asks t3a.txt; then ok "a function of another module with the words of the operation is not its test"; else bad "a function of another module was taken as a test"; tail -5 t3a.txt; fi
+if asks t3a.txt; then ok "a function of another module with the words of the operation is not its test"; else bad "a function of another module was taken as a test"; cat t3a.txt; fi
 printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (groups.twice t)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t3b.txt
-if ! asks t3b.txt; then ok "a call by the word of its module is its test"; else bad "a call by the word of the module was not taken as a test"; tail -5 t3b.txt; fi
+if ! asks t3b.txt; then ok "a call by the word of its module is its test"; else bad "a call by the word of the module was not taken as a test"; cat t3b.txt; fi
 printf 'import groups\n\nfn :: on both (Tensor[U32 * 4] => Tensor[U32 * 4]) Tensor[U32 * 4] => Tensor[U32 * 4]\n      on both f t =  f (f t)\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (on both (twice) t)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t3c.txt
-if ! asks t3c.txt; then ok "the operation given as a value is its test"; else bad "the operation given as a value was not taken as a test"; tail -5 t3c.txt; fi
+if ! asks t3c.txt; then ok "the operation given as a value is its test"; else bad "the operation given as a value was not taken as a test"; cat t3c.txt; fi
 
 # neighbours: an operation whose signature is on two lines is one too, and a call by the word of its module its test
 # (FR-TOOL-008 AC-2)
@@ -173,7 +174,7 @@ printf 'fn :: main => ()\n      main =  echo 1\n' > "src/test/ridgun/test groups
 timeout 300 stable test 2>&1 | plain > t3d.txt
 printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (groups.twice t)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t3e.txt
-if asks t3d.txt && ! asks t3e.txt; then ok "an operation with its signature on two lines is asked for its test, and a call by its module is one"; else bad "an operation with its signature on two lines: $(tail -3 t3d.txt; tail -3 t3e.txt)"; fi
+if asks t3d.txt && ! asks t3e.txt; then ok "an operation with its signature on two lines is asked for its test, and a call by its module is one"; else bad "an operation with its signature on two lines: $(cat t3d.txt; cat t3e.txt)"; fi
 cp "$tmp/groups.before" src/main/ridgun/lib/groups.ridgun
 # context: the answers of the compiler are taken away once read
 if ls -A .stable | grep -qE '^(modules|operations|format|values)'; then bad "stable left an answer of the compiler in .stable: $(ls -A .stable)"; else ok "stable leaves no answer of the compiler behind"; fi
@@ -181,7 +182,7 @@ if ls -A .stable | grep -qE '^(modules|operations|format|values)'; then bad "sta
 # result: the project has a variant, so each suite runs twice; the second run sees RIDGUN_CPU=2
 printf 'fn :: main => ()\n      main =  echo ("cpu variable: " + (sys getenv "RIDGUN_CPU"))\n' > "src/test/ridgun/test cpu.ridgun"
 timeout 300 stable test 2>&1 | plain > t4.txt
-if grep -q "^cpu variable: 2$" t4.txt; then ok "the second run of a suite gets RIDGUN_CPU=2"; else bad "the second run did not get RIDGUN_CPU=2"; tail -8 t4.txt; fi
+if grep -q "^cpu variable: 2$" t4.txt; then ok "the second run of a suite gets RIDGUN_CPU=2"; else bad "the second run did not get RIDGUN_CPU=2"; cat t4.txt; fi
 
 # errors: the help lists what the code accepts; `--target` alone says what is missing
 timeout 120 stable help 2>&1 | plain > help.txt
@@ -217,7 +218,7 @@ idem :: dependencies => [String]
 EOF
 rm -rf target
 timeout 300 stable test 2>&1 | plain > t.txt
-if grep -q "Passed 1/1" t.txt && [ -d out ] && [ ! -e target ]; then ok "the test binaries go to the target dir of build.ridgun"; else bad "stable test did not use the target dir of build.ridgun"; tail -4 t.txt; ls -a; fi
+if grep -q "Passed 1/1" t.txt && [ -d out ] && [ ! -e target ]; then ok "the test binaries go to the target dir of build.ridgun"; else bad "stable test did not use the target dir of build.ridgun"; cat t.txt; ls -a; fi
 # context, neighbours: the tests of folders below the test folder run too, two of one name each with
 # its own result; a file whose name is no test's is not run
 mkdir -p src/test/ridgun/crypto/hash src/test/ridgun/net
@@ -225,7 +226,7 @@ printf 'fn :: main => ()\n      main =  echo "one of crypto"\n' > "src/test/ridg
 printf 'fn :: main => ()\n      main =  echo "one of net"\n' > "src/test/ridgun/net/test same.ridgun"
 printf 'fn :: main => ()\n      main =  sys exit 1\n' > src/test/ridgun/net/helper.ridgun
 timeout 300 stable test 2>&1 | plain > t5.txt
-if grep -q "Passed 3/3" t5.txt && grep -q "one of crypto" t5.txt && grep -q "one of net" t5.txt; then ok "the tests of every folder below the test folder run"; else bad "a test in a folder below the test folder did not run"; tail -8 t5.txt; fi
+if grep -q "Passed 3/3" t5.txt && grep -q "one of crypto" t5.txt && grep -q "one of net" t5.txt; then ok "the tests of every folder below the test folder run"; else bad "a test in a folder below the test folder did not run"; cat t5.txt; fi
 rm -rf src/test/ridgun/crypto src/test/ridgun/net
 timeout 120 stable info 2>&1 | plain > info.txt
 if grep -q "Project Name : other" info.txt && grep -q "Target Dir   : out/" info.txt; then ok "a build.ridgun with idem headers is read"; else bad "a build.ridgun with idem headers was not read"; cat info.txt; fi
@@ -236,7 +237,7 @@ timeout 120 stable add gadget 2>&1 | plain > add.txt
 if [ "$(grep -c '^ *dependencies =  ' build.ridgun)" -eq 1 ] && grep -q '^        dependencies =  \["gadget"\]$' build.ridgun && ! grep -qF '\n' build.ridgun; then
   ok "stable add changes the dependencies of an idem header"
 else
-  bad "stable add did not change the one dependencies clause"; cat add.txt; tail -4 build.ridgun
+  bad "stable add did not change the one dependencies clause"; cat add.txt; cat build.ridgun
 fi
 grep -v "dependencies" build.ridgun > b.txt && mv b.txt build.ridgun
 timeout 120 stable add gadget 2>&1 | plain > add2.txt
@@ -244,13 +245,13 @@ timeout 120 stable deps 2>&1 | plain > deps.txt
 if grep -q '^fn :: dependencies => \[String\]$' build.ridgun && grep -q '^      dependencies =  \["gadget"\]$' build.ridgun && ! grep -qF '\n' build.ridgun && grep -q "gadget -> " deps.txt; then
   ok "stable add writes the declaration a build.ridgun lacks, and stable deps reads it"
 else
-  bad "stable add did not write a dependencies declaration that can be read"; cat add2.txt; tail -4 build.ridgun; cat deps.txt
+  bad "stable add did not write a dependencies declaration that can be read"; cat add2.txt; cat build.ridgun; cat deps.txt
 fi
 # neighbours: a package added again is not written twice (`list contains`, 1.1.32: the alias
 # `list str contains` left libs); result: a task of two words takes the words typed after its name
 # (`list drop`, the same change)
 timeout 120 stable add gadget 2>&1 | plain > add3.txt
-if [ "$(grep -c 'gadget' build.ridgun)" -eq 1 ]; then ok "stable add of a package already there keeps one"; else bad "stable add wrote a package twice"; cat add3.txt; tail -4 build.ridgun; fi
+if [ "$(grep -c 'gadget' build.ridgun)" -eq 1 ]; then ok "stable add of a package already there keeps one"; else bad "stable add wrote a package twice"; cat add3.txt; cat build.ridgun; fi
 printf '\nfn :: task say hello => String\n      task say hello =  "echo said"\n' >> build.ridgun
 timeout 120 stable say hello there 2>&1 | plain > say.txt
 if grep -q "said there" say.txt; then ok "a task of two words takes the words after its name"; else bad "a task of two words did not take the words after its name"; cat say.txt; fi
@@ -341,7 +342,7 @@ while kill -0 "$pid" 2> /dev/null; do
 done
 wait "$pid"; rc=$?
 ms=$(( ($(date +%s%N) - start) / 1000000 ))
-if [ "$rc" -eq 0 ] && grep -q '^[0-9]*-[0-9]* contraction word = "@"' "$tmp/pvalues.txt"; then ok "ridgunc values reads builtins.ridgun"; else bad "ridgunc values did not read builtins.ridgun (status $rc)"; head -5 "$tmp/pvalues.txt"; fi
+if [ "$rc" -eq 0 ] && grep -q '^[0-9]*-[0-9]* contraction word = "@"' "$tmp/pvalues.txt"; then ok "ridgunc values reads builtins.ridgun"; else bad "ridgunc values did not read builtins.ridgun (status $rc)"; cat "$tmp/pvalues.txt"; fi
 if [ "$ms" -le 5000 ]; then ok "ridgunc values on builtins.ridgun in $ms ms (at most 5000)"; else bad "ridgunc values on builtins.ridgun took $ms ms (at most 5000)"; fi
 if [ "$top" -gt 0 ] && [ "$top" -le 524288 ]; then ok "ridgunc values on builtins.ridgun with $top KB of peak memory (at most 524288)"; else bad "ridgunc values on builtins.ridgun: peak memory $top KB (at most 524288)"; fi
 
@@ -383,7 +384,7 @@ EOF
 timeout 120 stable format fmt.ridgun > fmt1.txt 2>&1; rc1=$?
 cp fmt.want fmt2.ridgun
 timeout 120 stable format fmt2.ridgun > fmt2.txt 2>&1; rc2=$?
-if cmp -s fmt.ridgun fmt.want && cmp -s fmt2.ridgun fmt.want && [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && grep -q 'already formatted' fmt2.txt; then ok "stable format writes the print of S, and a second run changes nothing"; else bad "stable format: status $rc1 and $rc2: $(diff fmt.want fmt.ridgun | head -6 | tr '\n' ' ')"; fi
+if cmp -s fmt.ridgun fmt.want && cmp -s fmt2.ridgun fmt.want && [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && grep -q 'already formatted' fmt2.txt; then ok "stable format writes the print of S, and a second run changes nothing"; else bad "stable format: status $rc1 and $rc2: $(diff fmt.want fmt.ridgun | tr '\n' ' ')"; fi
 
 # neighbours: a line right of the clause heads is in a body even when it starts like a head
 # (FINDINGS E26); a text whose braces hold a text with an escaped quote (FR-COMP-039) ends where the
@@ -407,7 +408,7 @@ printf 'fn :: look Int => Int\n      look k =\n        lookup k ->\n        | So
 cp fmtdot.ridgun fmtdot.want; cp fmtleft.ridgun fmtleft.want
 printf 'fn :: one => Int\n      one   =   1\n' > fmtgood.ridgun
 timeout 120 stable format fmtdot.ridgun fmtgood.ridgun fmtleft.ridgun > fmtbad.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtleft.ridgun fmtleft.want && [ "$(cat fmtgood.ridgun)" = "$(printf 'fn :: one => Int\n      one =  1')" ] && [ "$(grep -c 'it does not read' fmtbad.txt)" -eq 2 ]; then ok "stable format leaves a file that does not read as it is, says why, formats the others, and ends with status 1"; else bad "stable format on files that do not read: status $rc: $(head -c 400 fmtbad.txt)"; fi
+if [ "$rc" -eq 1 ] && cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtleft.ridgun fmtleft.want && [ "$(cat fmtgood.ridgun)" = "$(printf 'fn :: one => Int\n      one =  1')" ] && [ "$(grep -c 'it does not read' fmtbad.txt)" -eq 2 ]; then ok "stable format leaves a file that does not read as it is, says why, formats the others, and ends with status 1"; else bad "stable format on files that do not read: status $rc: $(cat fmtbad.txt)"; fi
 
 # errors: a line of a file `stable` reads that is not of its form is refused where it is, with the file, the line and
 # what it lacks (law 5): the lock of omni, the links of the developer. No package is read from half a line.
@@ -417,7 +418,7 @@ printf 'fn :: project name => String\n      project name =  "lines"\n\nfn :: dep
 good='"gadget|p|gadget|1.0.0|d|gadget.ridgunlib"'
 says() { # WORDS WHAT: `stable deps` fails and its text holds the words
   HOME=$tmp/lines/home timeout 60 stable deps > said.txt 2>&1; rc=$?; plain < said.txt > said2.txt
-  if [ "$rc" -ne 0 ] && grep -qF "$1" said2.txt; then ok "$2"; else bad "$2: status $rc, $(head -c 400 said2.txt)"; fi; }
+  if [ "$rc" -ne 0 ] && grep -qF "$1" said2.txt; then ok "$2"; else bad "$2: status $rc, $(cat said2.txt)"; fi; }
 lock() { printf 'fn :: locked packages => [String]\n      locked packages =  [%s]\n' "$1" > omni.lock; }
 lock '"other|p|other"'; says "omni.lock: the line 'other|p|other' has 3 fields, not 6" "a line of omni.lock cut short is refused with its fields counted"
 lock "$good, \"other|p|other|1.0.0|d|o|more\""; says "'other|p|other|1.0.0|d|o|more' has 7 fields, not 6" "a line of omni.lock too long is refused, also beside the one of the package asked"
@@ -477,7 +478,7 @@ one\: name '', in 'one'
 /: name '', in no folder
 : name '', in no folder
 RIDGUN_WANT
-if timeout 120 ridgunc build main.ridgun -o written --quiet > built.txt 2>&1 && timeout 10 ./written > got.txt 2>&1 && cmp -s got.txt want.txt; then ok "the name and the folder of a path are what its writing says, with either mark and with none"; else bad "the name and the folder of a path"; head -c 400 built.txt; diff want.txt got.txt; fi
+if timeout 120 ridgunc build main.ridgun -o written --quiet > built.txt 2>&1 && timeout 10 ./written > got.txt 2>&1 && cmp -s got.txt want.txt; then ok "the name and the folder of a path are what its writing says, with either mark and with none"; else bad "the name and the folder of a path"; cat built.txt; diff want.txt got.txt; fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"

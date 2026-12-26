@@ -100,16 +100,26 @@ fn :: open calls MProgram RTarget => MProgram
 -- parameters read from the whole program, the holders by them, and the values the build knows to
 -- have one holder (16 R13). The modes stay with the program: the code is written by them, and the
 -- verifier reads it by them.
+-- Which functions take the items of a list is answered twice: first for the modes (`lists owned`), as a call gives a list up only to
+-- one that owns it, then where the code is written (`program taking`), once the reads are settled and the calls that keep a value lend it.
+-- The second decides the code. A list only the first names is owned by a function that reads its items as before and lets it go; one only
+-- the second names is lent by its callers, and the copy finds that it has another holder and reads it. Both are right and take nothing, so
+-- the program keeps the first (`cpm_owned`), the names of its copies say the second, and the dump of stage 8 prints both.
 fn :: owned program MProgram => MProgram
       owned program p =
         names = mp_names p
         lists = lists owned p
-        rooms = (f => (rooms of f) :: (flat ((maybe list (number of p (mfn_name f))) map (k => key map group lists k))))
+        rooms = (f => rooms owned p lists f)
         asked = modes of p (rooms)
         q = program taking (calls lent (each fn p (f => f with mfn_body = reads settled (pos => takes to change names asked pos) (mfn_body f))) (rooms))
         ms = modes of q (f => rooms of f)
         done = known owners (program again q ((fns of q) map (f => (own function q ms f)))) ms
-        done with mp_modes = modes table ms
+        done with mp_modes = modes table ms, mp_copies = ((mp_copies done) with cpm_owned = lists named p lists)
+
+-- The parameters function f of p is to own though it keeps nothing of them: those whose block a value it makes could have, and the lists it
+-- goes over, by the numbers of the functions.
+fn :: rooms owned MProgram (KeyMap Int [Int]) MFn => [Int]
+      rooms owned p lists f =  (rooms of f) :: (flat ((maybe list (number of p (mfn_name f))) map (k => key map group lists k)))
 
 -- The names a run of the entry starts from: its `main`, or, for a library, every exported function.
 fn :: entry roots Rows => [MName]
@@ -143,7 +153,7 @@ fn :: export of row (Int, Decl) => [MName]
         | decl_kind d == IsFn and attr_exported (decl_attrs d) => [OfSym (Sym k)]
         | otherwise => []
 
--- What the verifiers of M find in the program stage 8 gives: the form of every function, how it holds
+-- What the verifiers of M find in the program stage 8 gives: the form of every function, a comparison left undecided, how it holds
 -- each real, who calls a function that knows what its entry asked, the items of each list a function owns, and the holders of every value on
 -- every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code:
 -- why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its
@@ -154,4 +164,4 @@ fn :: optimised faults MProgram SymNames => [Diag]
         ms = Modes (mp_modes p)
         told = callers otherwise p
         quiet = functions quiet p
-        (fns of p) fold (acc f => acc :: (m faults "mir" name f ((verify m name f) :: (real faults name p f) :: (known callers told f) :: ((range faults (m => flat ((maybe list (fn named p m)) map (g => owned params g))) (m => spares places p quiet m) f) map (e => range fault text name e)))) :: (m faults "own" name f ((owned faults name p ms f) :: (mode faults p f)))) []
+        (fns of p) fold (acc f => acc :: (m faults "mir" name f ((verify m name f) :: (comparisons left f) :: (real faults name p f) :: (known callers told f) :: ((range faults (m => flat ((maybe list (fn named p m)) map (g => owned params g))) (m => spares places p quiet m) f) map (e => range fault text name e)))) :: (m faults "own" name f ((owned faults name p ms f) :: (mode faults p f)))) []

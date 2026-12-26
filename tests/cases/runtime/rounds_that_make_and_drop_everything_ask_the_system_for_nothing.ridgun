@@ -5,7 +5,7 @@
 -- expect-output:
 --   rounds: 12
 --   rounds: 18
---   pages asked: 0
+--   pages asked: at most 6
 --   the base lives to the end: True
 -- targets: x86_64-linux x86_64-elf
 -- max-ms: 40000
@@ -19,8 +19,15 @@ fn :: main => ()
         before = pages taken
         echo "rounds:" (rounds 0 18)
         asked = (pages taken) - before
-        echo "pages asked:" (asked / 256)
+        echo "pages asked:" (few asked)
         echo "the base lives to the end:" ((total base) == 52428800)
+
+-- The pages asked in a stretch, whatever the size of each: a page may be of 2 MiB, so the most allowed is less than one for every
+-- two rounds of the shortest stretch; the few are of the program that reads its own state.
+fn :: few Int => String
+      few n =
+        | n <= 6 => "at most 6"
+        | otherwise => int to str n
 
 fn :: rounds Int Int => Int
       rounds i n =

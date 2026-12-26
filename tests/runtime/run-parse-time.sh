@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-013
 # @tests TS-COMP-041
 # @tests TS-COMP-034
@@ -691,7 +692,7 @@ measure() {
   if [ "$out" = "$6" ]; then
     echo "ok    parse time, $1: the program of $5 prints $6"
   else
-    echo "FAIL  parse time, $1: the program of $5 printed '$(printf %s "$out" | head -c 200)', not $6"; head -c 400 "$d/build.log"
+    echo "FAIL  parse time, $1: the program of $5 printed '$(printf %s "$out")', not $6"; cat "$d/build.log"
     failed=1
   fi
 }

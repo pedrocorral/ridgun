@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 3600
 # @tests TS-COMP-076
 # aspect: speed, context
 # Every stage grows as the program, whatever the program is long in (FR-COMP-047 points 11 to 13;
@@ -112,6 +113,14 @@ hub() { awk -v n="$1" 'BEGIN { printf "fn :: none Int => Int\n      none _ =  0\
 # n functions in a row, each of which reads one item of a list at its last use and gives the range it holds on to the next, the last to the
 # first: the walk of the range goes over each once, and what one gives on is asked of the next once.
 takers() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: taker%d [String] Int Int => Int\n      taker%d xs i acc =\n        | i >= list len xs => acc\n        | otherwise => taker%d xs (i + 1) (acc + %d * (str len (xs[i])))\n\n", i, i, (i + 1) % n, i + 1 }'; printf "$ends"'(taker0 (["a", "b"] map (x => x + "c")) 0 0)\n'; }
+# n functions in a chain, each of which goes over one list and then gives the next another whole, that nothing reads after: a turn of the
+# lists gone over whole reads the functions the turn before wrote, not those that stood before it.
+givers_on() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) { printf "fn :: hand%d [String] [String] Int Int => Int\n      hand%d xs ys i acc =\n        | i >= list len xs => ", i, i; if (i + 1 < n) printf "acc + (hand%d ys [\"n{acc}\"] 0 %d)", i + 1, i; else printf "acc + (list len ys)"; printf "\n        | otherwise => hand%d xs ys (i + 1) (acc + %d * (str len (xs[i])))\n\n", i, i + 1 } }'; printf "$ends"'(hand0 (["a", "b"] map (x => x + "c")) (["d"] map (x => x + "c")) 0 0)\n'; }
+# One function that calls n functions, each of which goes over the same list from its first item to its last: what is asked of a function's calls
+# is asked of those of it, not of all its callers make.
+overs() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: over%d [String] Int Int => Int\n      over%d xs i acc =\n        | i >= list len xs => acc\n        | otherwise => over%d xs (i + 1) (acc + %d * (str len (xs[i])))\n\n", i, i, i, i + 1; printf "fn :: run Int => Int\n      run k =\n        xs = [\"a{k}\", \"b\"]\n        k"; for (i = 0; i < n; i++) printf " + (over%d xs 0 %d)", i, i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# A list written with n tuples: the types of its items are met by one constraint, which each of the n unknowns in them wakes (FINDINGS E940).
+tuples() { awk -v n="$1" 'BEGIN { printf "fn :: main => ()\n      main =  echo (list len ["; for (i = 0; i < n; i++) printf "%s(%d, \"t%d\")", (i > 0 ? ", " : ""), i, i % 100; printf "])\n" }'; }
 # One cycle of n functions that comes apart one at a time: each names the next only until what the one before gives
 # is known.
 peels() { awk -v n="$1" 'BEGIN { printf "fn :: peel0 Int => Int\n      peel0 _ =  0\n\n"; for (i = 1; i <= n; i++) printf "fn :: peel%d Int => Int\n      peel%d k =\n        | (peel%d k) > 0 => peel%d (k - 1)\n        | otherwise => 0\n\n", i, i, i - 1, i + 1; printf "fn :: peel%d Int => Int\n      peel%d k =  (peel%d k) + k\n\nfn :: run Int => Int\n      run k =  peel%d k\n\n", n + 1, n + 1, n, n + 1 }'; printf "$ends"'(run (list len (cli args)))\n'; }
@@ -156,7 +165,7 @@ both() { awk -v n="$1" 'BEGIN { for (m = 0; m < 2; m++) { printf "module :: part
 missing() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: f%d Int => Int\n      f%d k =  gone thing k\n\n", i, i }'; printf "$ends"'(f0 (list len (cli args)))\n'; }
 
 # shape N of each at the size its runs start from.
-sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 takers:200 guarded:1000 aliases:500 comments:4000"
+sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 takers:200 givers_on:100 overs:200 tuples:1000 guarded:1000 aliases:500 comments:4000"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 
@@ -362,7 +371,7 @@ for form in $forms; do
   if [ $# -eq 0 ]; then wanted="$wanted $form"; else case " $* " in *" $form "*) wanted="$wanted $form" ;; esac; fi
 done
 if [ -n "$wanted" ]; then
-  said=$("$ridgunc" build "$tmp/lists.ridgun" -o "$tmp/lists" --quiet 2>&1) || { echo "FAIL  growth: the program of lists is refused: $(printf '%s' "$said" | head -c 300)"; failed=1; wanted=""; }
+  said=$("$ridgunc" build "$tmp/lists.ridgun" -o "$tmp/lists" --quiet 2>&1) || { echo "FAIL  growth: the program of lists is refused: $(printf '%s' "$said")"; failed=1; wanted=""; }
 fi
 for form in $wanted; do
   # What it prints is asked at a small size, so a form that did nothing is not taken for one that grows well.
@@ -370,6 +379,50 @@ for form in $wanted; do
   case $said in ''|0|*[!0-9]*) echo "FAIL  growth: a list made longer, $form: 10 rounds print '$said'"; failed=1; continue ;; esac
   if grows "instructions ran" 20000 500000; then echo "ok    growth: a list made longer, $form: $grown"
   else echo "FAIL  growth: a list made longer, $form: $grown"; failed=1; fi
+done
+# A list of n pairs compared with itself n times, in a function of any type, in one it is handed on to, and where its type is known
+# (FINDINGS E940): two values with no real are equal when they are the same, so a comparison ends at the block both share.
+cat > "$tmp/alike.ridgun" <<'END'
+fn :: alike A A => Bool
+      alike a b =  a == b
+
+fn :: handed A A => Bool
+      handed a b =  alike (a, 1) (b, 1)
+
+fn :: compared String [(Int, String)] => Bool
+      compared who xs =  who ->
+        | "any" => alike xs xs
+        | "handed" => handed xs xs
+        | otherwise => xs == xs
+
+fn :: told String [(Int, String)] Int Int => Int
+      told _ _ 0 acc =  acc
+      told who xs k acc =  (compared who xs) ->
+        | True => told who xs (k - 1) (acc + 1)
+        | False => told who xs (k - 1) acc
+
+fn :: rows Int [(Int, String)] => [(Int, String)]
+      rows 0 acc =  acc
+      rows n acc =  rows (n - 1) (acc :: [(n, "t{n}")])
+
+fn :: main => ()
+      main =  (cli args) ->
+        | (_:(who:(n:_))) => echo (told who (rows (str to int n) []) (str to int n) 0)
+        | otherwise => echo 0
+END
+wanted=""
+for who in any handed known; do
+  if [ $# -eq 0 ]; then wanted="$wanted $who"; else case " $* " in *" $who "*) wanted="$wanted $who" ;; esac; fi
+done
+if [ -n "$wanted" ]; then
+  said=$("$ridgunc" build "$tmp/alike.ridgun" -o "$tmp/alike" --quiet 2>&1) || { echo "FAIL  growth: the program that compares is refused: $(printf '%s' "$said")"; failed=1; wanted=""; }
+fi
+met() { exec $under "$tmp/alike" "$who" "$1"; }
+for who in $wanted; do
+  said=$(timeout 10 "$tmp/alike" "$who" 10 2>&1)
+  [ "$said" = 10 ] || { echo "FAIL  growth: a list compared with itself, its type $who: 10 rounds print '$said'"; failed=1; continue; }
+  if grows "instructions met" 20000 500000; then echo "ok    growth: a list compared with itself as often as it is long, its type $who: $grown"
+  else echo "FAIL  growth: a list compared with itself as often as it is long, its type $who: $grown"; failed=1; fi
 done
 # A tensor of n by n texts whose n rows are read, each written at one place and let go (FINDINGS E813): a row is a tensor of its
 # own, so the peak is that of the tensor and one row, and the whole costs what its elements do.
@@ -405,7 +458,7 @@ if [ $# -eq 0 ] || case " $* " in *" rows "*) true ;; *) false ;; esac; then
     few=$(instructions read_all 500); many=$(instructions read_all 1000)
     if [ "${few:-0}" -gt 0 ] && [ "${many:-0}" -gt 0 ] && [ $((10 * many)) -lt $((48 * few)) ]; then echo "ok    growth: 4 times the elements read by rows: $few instructions, then $many"
     else echo "FAIL  growth: 4 times the elements read by rows: ${few:-none} instructions, then ${many:-none}, not under 4.8 times"; failed=1; fi
-  else echo "FAIL  growth: ten rows read and written print '$(printf '%s' "$said" | head -c 300)', not 80"; failed=1; fi
+  else echo "FAIL  growth: ten rows read and written print '$(printf '%s' "$said")', not 80"; failed=1; fi
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    every stage grows as the program in each of its shapes, and each list in place"

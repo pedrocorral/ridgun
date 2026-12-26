@@ -36,7 +36,7 @@ now() { date +%s%N; }
 # The nanoseconds of one run of $1 with argument $2.
 run_ns() {
   t0=$(now)
-  timeout 300 "$1" "$2" > "$W/run.out" 2>&1 || { echo "FAIL  speed: $1 $2 stopped: $(head -c 300 "$W/run.out")" >&2; return 1; }
+  timeout 300 "$1" "$2" > "$W/run.out" 2>&1 || { echo "FAIL  speed: $1 $2 stopped: $(cat "$W/run.out")" >&2; return 1; }
   t1=$(now)
   echo $((t1 - t0))
 }
@@ -246,7 +246,7 @@ AESPROG
 
 for p in sha aes; do
   ( cd "$W" && RIDGUN_NO_CACHE=1 timeout 600 "$RIDGUNC" build "$p.ridgun" -o "$p" --quiet ) > "$W/$p.build" 2>&1 || {
-    echo "FAIL  speed: the program of $p does not build: $(head -c 600 "$W/$p.build")"; exit 1; }
+    echo "FAIL  speed: the program of $p does not build: $(cat "$W/$p.build")"; exit 1; }
 done
 
 # The values first.
@@ -268,11 +268,11 @@ theirs=$(openssl_ns "-evp aes-256-ctr" 4096) || exit 1
 judge "AES-256 in counter mode over 4 096 bytes (AC-4)" "$ours" "$theirs"
 
 # ── The portable definitions against the compiler of main (A186, E501, E502) ──
-git -C "$ROOT" show main:bin/ridgunc > "$W/main-ridgunc" 2> "$W/main.err" || { echo "FAIL  portable: the compiler of main could not be read: $(head -c 300 "$W/main.err")"; exit 1; }
+git -C "$ROOT" show main:bin/ridgunc > "$W/main-ridgunc" 2> "$W/main.err" || { echo "FAIL  portable: the compiler of main could not be read: $(cat "$W/main.err")"; exit 1; }
 chmod +x "$W/main-ridgunc"
 for p in sha aes; do
   ( cd "$W" && RIDGUN_NO_CACHE=1 timeout 600 "$W/main-ridgunc" build "$p.ridgun" -o "$p.main" --quiet ) > "$W/$p.main.build" 2>&1 || {
-    echo "FAIL  portable: the program of $p does not build with the compiler of main: $(head -c 600 "$W/$p.main.build")"; exit 1; }
+    echo "FAIL  portable: the program of $p does not build with the compiler of main: $(cat "$W/$p.main.build")"; exit 1; }
 done
 RIDGUN_CPU=2
 export RIDGUN_CPU
@@ -309,7 +309,7 @@ fn :: main => ()
         echo a_(0) e_(0)
 ROUNDSMAIN
 ( cd "$W" && RIDGUN_KEEP_IR="$W/rounds.ll" RIDGUN_NO_CACHE=1 timeout 600 "$RIDGUNC" build rounds.ridgun -o rounds --quiet ) > "$W/rounds.build" 2>&1 || {
-  echo "FAIL  portable: the program of four rounds does not build: $(head -c 600 "$W/rounds.build")"; exit 1; }
+  echo "FAIL  portable: the program of four rounds does not build: $(cat "$W/rounds.build")"; exit 1; }
 awk '/^define .*\.portable\(/ { on = 1 } on && /call .*@rg_/ && !/@rg_[pv]_/ { n++; sub(/.*@/, ""); sub(/\(.*/, ""); names = names " " $0 } on && /^}/ { on = 0 } END { print n + 0 ":" names }' "$W/rounds.ll" > "$W/rounds.calls"
 names=$(cut -d: -f2 "$W/rounds.calls")
 made=$(printf '%s\n' "$names" | tr ' ' '\n' | grep -c '^rg_tensor_zeros_')

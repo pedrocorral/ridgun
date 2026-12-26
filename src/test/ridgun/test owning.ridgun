@@ -20,6 +20,8 @@ import common.map
 import common.compose
 import common.id
 import common.builtins
+import front.meaning.declare
+import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.owning
@@ -108,15 +110,15 @@ fn :: rest filled MAtom => MBody
 fn :: main => ()
       main =
         lefts = [(OrderLt, 0), (OrderLe, 1), (OrderLe, 0), (OrderEq, 0), (OrderEq, 2), (OrderNe, 0), (OrderNe, 1), (OrderGe, 0), (OrderGt, 1), (OrderGt, 2)] map (od => left when (first of pair od) (second of pair od))
-        e1 = check (lefts == [LeftThere, LeftThere, LeftUnasked, LeftNone, LeftThere, LeftThere, LeftUnasked, LeftNone, LeftNone, LeftUnasked]) "what each order of a number past the first and of the end says of the items left"
+        e1 = check (lefts == [LeftSome 1, LeftSome 1, LeftUnasked, LeftNone, LeftSome 2, LeftSome 1, LeftUnasked, LeftNone, LeftNone, LeftUnasked]) "what each order of a number past the first and of the end says of the items left"
         swapped = [OrderGt, OrderLe] map (o => hrg_left (range learnt (held LeftUnasked Emptied) o (high) (low)))
-        e2 = check (swapped == [LeftThere, LeftNone]) "the same with the end written first"
+        e2 = check (swapped == [LeftSome 1, LeftNone]) "the same with the end written first"
         e3 = check ((range learnt (held LeftUnasked Emptied) OrderLt (Spot (Some (InLocal 7)) 0) (high)) == (held LeftUnasked Emptied)) "a test of another number says nothing"
-        there = held LeftThere Emptied
+        there = held (LeftSome 1) Emptied
         e4 = check (((maybe list (range taken there (low))) map (r => (hrg_from r, hrg_left r))) == [(past 1, LeftUnasked)]) "the first item is taken, and whether another is left is not known"
         e5 = check ((range taken there (past 1)) == Nothing and (range taken (held LeftUnasked Emptied) (low)) == Nothing and (range taken (held LeftNone Emptied) (low)) == Nothing) "none is taken beside the first, unasked, or past the end"
-        waiting = maybe list (range taken (held LeftThere (filled)) (low))
-        e6 = check ((waiting map (r => hrg_open r)) == [Some (low)] and list every waiting (r => (range taken (r with hrg_left = LeftThere) (past 1)) == Nothing)) "a place that waits for its value keeps the next one from being taken"
+        waiting = maybe list (range taken (held (LeftSome 1) (filled)) (low))
+        e6 = check ((waiting map (r => hrg_open r)) == [Some (low)] and list every waiting (r => (range taken (r with hrg_left = LeftSome 1) (past 1)) == Nothing)) "a place that waits for its value keeps the next one from being taken"
         e7 = check (list every waiting (r => (range stored r (past 1)) == Nothing) and (flat (waiting map (r => maybe list (range stored r (low))))) map (r => hrg_open r) == [Nothing]) "it is written there and nowhere else"
         mid = Spot (Some (InLocal 5)) 0
         front = range given there (low) mid True Emptied
@@ -152,7 +154,40 @@ fn :: main => ()
         e28 = check ((readied 5) == [] and (readied 3) != []) "a block is given meanwhile to a function that leaves its places as they were, and to no other"
         holder = (r => fills (taking 12 (row 1) (Let Unread WordUnit r (value put at (row 1) (row 12) (next (rest filled (row 4)))))))
         e29 = check ((holder (Inc (row 4))) == [] and (holder (Dec (row 4))) == [] and (holder (Use (row 4))) != []) "a holder more or less of the block reads none of its places, and the block is no value meanwhile"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + (lists opened judged) + (quiet judged) + (two judged))
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + (many left judged) + (numbers asked judged) + (lists opened judged) + (quiet judged) + (two judged))
+
+-- A test that so many items lie before the end says so many are left at least: a part of no more than those may be cut off at its front.
+fn :: many left judged => Int
+      many left judged =
+        five = held (LeftSome 5) Emptied
+        given = (n => (maybe list (range given five (low) (past n) False Emptied)) map (r => (hrg_from r, hrg_left r)))
+        e1 = check ((left when OrderLt 4) == (LeftSome 5) and (left when OrderLe 4) == (LeftSome 4)) "a number past the first and before the end, or at it, says how many are left at least"
+        e2 = check ((hrg_left (range learnt five OrderLt (low) (high))) == (LeftSome 5)) "a test that says less takes nothing from what is known"
+        e3 = check (((maybe list (range taken five (low))) map (r => hrg_left r)) == [LeftSome 4]) "an item taken leaves one less"
+        e4 = check ((given 3) == [(past 3, LeftSome 2)] and (given 5) == [(past 5, LeftUnasked)] and (given 6) == [] and (given (-1)) == []) "a part of so many or fewer is given on, one of more is refused, and one that begins before"
+        e5 = check (((maybe list (range met five (held (LeftSome 2) Emptied))) map (r => hrg_left r)) == [LeftSome 2] and ((maybe list (range met five (held LeftUnasked Emptied))) map (r => hrg_left r)) == [LeftUnasked]) "where two ways meet the fewer are known"
+        -- place 5 is four past the first, and place 14 says whether the range goes on after it
+        ahead = (a b some rest => Let (InLocal 5) WordInt (carried row SAdd [row 1, Num 4]) (Let (InLocal 14) WordBool (carried row (SOrder OrderLt) [a, b]) (Switch (row 14) [MCase (OnBool True) some] (Some rest))))
+        both = part given 13 (row 1) (row 5) (rest given (row 5) (row 2))
+        whole = part given 13 (row 1) (row 2) (rest given (row 2) (row 2))
+        e6 = check ((faults of Emptied (ahead (row 5) (row 2) both whole)) == []) "a round that gives on four items and then the rest, or all that are left, has no fault"
+        e7 = check ((faults of Emptied (ahead (row 5) (row 2) both both)) != []) "one that gives on four where fewer may be left is refused"
+        e8 = check ((faults of Emptied (ahead (row 2) (row 5) both whole)) != []) "so is one that asked the test the other way round"
+        e9 = check ((faults of Emptied (when left (rest given (row 2) (row 2)) (ends))) != []) "one that goes on from the end while items are left is refused"
+        e10 = check ((faults of Emptied (ahead (row 5) (row 2) both (rest given (row 2) (row 2)))) != []) "and one that has not given on what is left before it does"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+
+-- The rule of the numbers an entry asked is of those alone: a round that knows one gives it on as it is, or moved by a number; where the range it owns
+-- begins is judged by the walk of the range (`many left judged`).
+fn :: numbers asked judged => Int
+      numbers asked judged =
+        said = (knows low => known faults (SymNames (empty rows) AsTemplate) (MFn (OfSym (Sym 1)) [(InLocal 0, ItemsOf), (InLocal 1, WordInt), (InLocal 2, WordInt), (InLocal 3, WordBool)] WordInt (next (rest given low (row 2))) False knows))
+        owned = OwnsItems (items) (row 1) (SizeIs (row 2)) (sole) Emptied
+        e1 = check ((list len (said [StaysWord (InLocal 1)] (row 2))) == 1) "a number an entry asked, given on as another, is refused"
+        e2 = check ((said [StaysWord (InLocal 1)] (row 11)) == [] and (said [StaysWord (InLocal 1)] (row 1)) == []) "given on as it is, or moved by a number, it is not"
+        e3 = check ((said [owned] (row 2)) == []) "nor is the beginning of a range the round owns"
+        e4 = check ((list len (said [owned, StaysWord (InLocal 1)] (row 2))) == 1) "unless its entry asked it too"
+        e1 + e2 + e3 + e4
 
 -- A round over two lists in step, each with its own items and its own truth value: 0 and 3, 14 and 15; one beginning, one end and one test.
 fn :: two judged => Int
@@ -207,7 +242,15 @@ fn :: quiet judged => Int
         known = functions quiet p
         said = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 99] filter (k => spares places p known (named k))
         e1 = check (said == [1, 2, 3, 4]) "a function spares the places of a block when all it reaches does nothing, a ring of calls too; not one that reaches a write, or calls what is not there, or gives a value: {said}"
-        e1
+        writes = Let Unread WordUnit (row putting [row 4, Num 0, Num 1]) (Ret (Num 0))
+        vs = [MFn (named 11) [(InLocal 4, Counted)] WordUnit (Ret (Num 0)) True [], MFn (VariantOf (Sym 11) 0 OnX64 1) [(InLocal 4, Counted)] WordUnit writes True [], made 12 WordUnit (calls 11)]
+        run = (a => Let Unread WordUnit (ranges row RunsOnce [a]) (Ret (Num 0)))
+        ws = [made 8 WordUnit (Ret (Num 0)), made 13 WordUnit (run (row 4)), made 14 WordUnit (Let (InLocal 5) Counted (Closure (named 8) []) (run (row 5)))]
+        chosen = program of (vs :: ws) [] MapEmpty
+        spared = (ks => ks filter (k => spares places chosen (functions quiet chosen) (named k)))
+        e2 = check ((spared [8, 11, 12]) == [8]) "a function whose variant writes is not quiet, nor one that calls it: {spared [8, 11, 12]}"
+        e3 = check ((spared [13, 14]) == [14]) "a function that has a row run a value it was given is not quiet; one that made the value itself is, when what it made is: {spared [13, 14]}"
+        e1 + e2 + e3
 
 fn :: is left over RangeFault => Bool
       is left over f =  f ->

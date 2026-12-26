@@ -19,7 +19,7 @@ trap 'rm -rf "$tmp"' EXIT
 failed=0
 for c in perf/seven_sums_a_round_of_nine_values_alive_touch_no_frame perf/a_sum_of_ints_beside_one_of_reals_in_a_loop_touches_no_frame perf/a_sum_of_reals_in_a_loop_keeps_no_real; do
   if ! timeout 120 "$ridgunc" dump --stage 10e "tests/cases/$c.ridgun" > "$tmp/listing" 2>&1; then
-    echo "FAIL  loop-frames: $c has no listing: $(head -c 300 "$tmp/listing")"; failed=1; continue
+    echo "FAIL  loop-frames: $c has no listing: $(cat "$tmp/listing")"; failed=1; continue
   fi
   touched=$(python3 -I tests/runtime/loop_frames.py "$tmp/listing"); r=$?
   if [ $r -ne 0 ]; then echo "FAIL  loop-frames: no loop is found in $c"; failed=1

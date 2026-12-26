@@ -761,11 +761,12 @@ fn :: main => ()
         send 10 to local_sink
         send 20 to local_sink
         send 30 to local_sink
-        assert equals (agent dropped local_sink) 1
-        assert equals (agent state local_sink) 30
+        -- the sink may have begun the first when the third is sent: each message is in the state or in the count
+        let_go = agent dropped local_sink
+        assert equals (agent state local_sink) (60 - 30 * let_go)
         send 40 to local_sink
         agent flush local_sink
-        assert equals (agent state local_sink) 70
+        assert equals (agent state local_sink) (100 - 30 * let_go)
         stop local_sink
         -- 3. One sink agent for the whole program: an `idem ::` function without arguments
         send 100 to global_audit

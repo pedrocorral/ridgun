@@ -158,6 +158,11 @@ type Applied = CallGave [Sym] Int | ValueGave
 
 type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | ChooseOf Meta Offer [Meta] [Type] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Applied Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta [Type] Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [LetterReads] Type | Meet Meta Type [(Meta, Type)] Why
 
+-- A constraint as it was posed: its number, which no other has, and what it asks. It is known by its number: woken by n
+-- unknowns, or waiting on them, it is met by that number each time and never read whole. Two that ask the same
+-- were posed twice, and the second finds nothing left to do.
+type Posed = po_id: Int, po_asks: Constraint
+
 -- What a node that waits on whether a type is a tensor is in each case, one rule with this as its
 -- data (FR-COMP-010 points 2 and 3, FR-COMP-031 point 16; ASSUMPTIONS A158): a call of a map of the
 -- registry, on its collection (of a tensor, along its axes; else the map of a list); the value of a
@@ -248,10 +253,11 @@ type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool | S
 -- its node, once each has its type (`reads sized`); the types of agents; what is said where two built-in types meet; the candidate chosen for each place; the conversion of
 -- each place; the meaning written of each place that waited on whether a type is a tensor (True:
 -- of a tensor); each place written, with its span and its type (`Site`); what was said; how many unknowns are
--- bound and how many choices, meanings and conversions were written: the measure of every loop of 11. The
+-- bound and how many choices, meanings and conversions were written: the measure of every loop of 11; how many constraints were
+-- posed, which numbers the next (`posed`). The
 -- unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and
 -- a smaller set joins a larger, so a chain from any unknown to its root has at most log n links.
-type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_ranks: MetaMap Shape, sv_sets: MetaMap [Type], sv_waiting: MetaMap (MetaMap [Constraint]), sv_woken: Woken, sv_held: MetaMap [Constraint], sv_shaped: MetaMap [Constraint], sv_marked: MetaMap Bool, sv_reads: MetaMap [ShapeRead], sv_lettered: KeyMap Int LetterSizes, sv_agents: [Sym], sv_notes: [MetNote], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_sites: MetaMap Site, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int
+type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_ranks: MetaMap Shape, sv_sets: MetaMap [Type], sv_waiting: MetaMap (MetaMap (KeyMap Int Posed)), sv_woken: Woken, sv_held: MetaMap (KeyMap Int Posed), sv_shaped: MetaMap (KeyMap Int Posed), sv_marked: MetaMap Bool, sv_reads: MetaMap [ShapeRead], sv_lettered: KeyMap Int LetterSizes, sv_agents: [Sym], sv_notes: [MetNote], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_sites: MetaMap Site, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int, sv_posed: Int
 
 -- What the registry says where a type of the symbol given meets one of the symbol asked (`type notes`).
 type MetNote = mno_given: Sym, mno_asked: Sym, mno_words: String
@@ -260,23 +266,33 @@ type MetNote = mno_given: Sym, mno_asked: Sym, mno_words: String
 -- node is taken first, and the nodes are numbered as the program is written, a value before what
 -- reads it: so a name has the type of its value before a use asks another of it, and a conflict is
 -- said at the use, whichever of the two woke first. The types found are the same in any order.
-type Woken = wk_new: [Wake], wk_nodes: KeyMap Int [Constraint]
+type Woken = wk_new: [Wake], wk_nodes: KeyMap Int [Posed]
 
 -- What a step woke: a constraint, or all that waited on an unknown. What waits is as much as the function
 -- has, and most steps are tries of a candidate, whose solution is left: a step only notes what it woke, and
 -- each constraint is put under its node when one is taken (`woken by node`), from the solution kept.
-type Wake = WakeOne Constraint | WakeAll (MetaMap [Constraint])
+type Wake = WakeOne Posed | WakeAll (MetaMap (KeyMap Int Posed))
 
 fn :: none woken => Woken
       none woken =  Woken [] MapEmpty
 
-fn :: woken put Woken [Constraint] => Woken
-      woken put w cs =  w with wk_new = (wk_new w) :: (cs map (c => WakeOne c))
+-- Constraints posed, each with the next number.
+fn :: posed Solve [Constraint] => [Posed] Solve
+      posed s cs =  ((with places cs) map (kc => Posed ((sv_posed s) + (first of pair kc)) (second of pair kc)), s with sv_posed = (sv_posed s) + (list len cs))
 
-fn :: woken by node Woken => KeyMap Int [Constraint]
-      woken by node w =  (flat ((wk_new w) map (k => wake constraints k))) fold (m c => key map grouped m (place node (constraint place c)) c) (wk_nodes w)
+-- Constraints posed and woken: each is run when its node is the least that has any.
+fn :: asked now Solve [Constraint] => Solve
+      asked now s cs =
+        ps, s1 = posed s cs
+        woken put s1 ps
 
-fn :: wake constraints Wake => [Constraint]
+fn :: woken put Solve [Posed] => Solve
+      woken put s ps =  s with sv_woken = (sv_woken s) with wk_new = (wk_new (sv_woken s)) :: (ps map (c => WakeOne c))
+
+fn :: woken by node Woken => KeyMap Int [Posed]
+      woken by node w =  (flat ((wk_new w) map (k => wake constraints k))) fold (m c => key map grouped m (place node (constraint place (po_asks c))) c) (wk_nodes w)
+
+fn :: wake constraints Wake => [Posed]
       wake constraints k =  k ->
         | WakeOne c => [c]
         | WakeAll by => constraints in by
@@ -292,7 +308,7 @@ fn :: place node Meta => Int
 type ShapeRead = sr_type: Type, sr_then: Type, sr_made: Type
 
 fn :: fresh solve [Sym] [MetNote] (MetaMap Site) Namer => Solve
-      fresh solve agents notes sp nm =  Solve no metas no metas no metas no metas no metas no metas (none woken) no metas no metas no metas no metas MapEmpty agents notes no metas no metas no metas sp nm [] 0 0
+      fresh solve agents notes sp nm =  Solve no metas no metas no metas no metas no metas no metas (none woken) no metas no metas no metas no metas MapEmpty agents notes no metas no metas no metas sp nm [] 0 0 0
 
 -- How much is settled: the unknowns bound, the choices made and the constraints set aside or
 -- said. It grows with each step that does work, so a loop on it ends.
@@ -512,10 +528,6 @@ fn :: mark carried Solve Meta Type => Solve
         | (TMeta n, Some asked) => s with sv_marked = meta put (sv_marked s) n (asked or (is asked s (TMeta n)))
         | otherwise => s
 
-fn :: key or empty (Maybe [A]) => [A]
-      key or empty (Some xs) =  xs
-      key or empty Nothing =  []
-
 -- The common part of two sets of types; with no set on the other unknown, the first set.
 fn :: common sets [Type] (Maybe [Type]) => [Type]
       common sets a Nothing =  a
@@ -569,7 +581,7 @@ fn :: one of set Solve Type Type => Bool
 -- one of them may lose a shape later, the equation is noted and holds again at the end (`come lower`).
 fn :: equate Solve Meta Type Type Why => Solve
       equate s n a b why =
-        | bears shape s a or bears shape s b => equated (values meet (shape noted s (Eq n a b why)) a b) n a b why
+        | bears shape s a or bears shape s b => equated (values meet (shapes noted s [Eq n a b why]) a b) n a b why
         | otherwise => equated s n a b why
 
 -- A value of the type had put where the type wanted is: one in all but the shapes each says, which are
@@ -761,8 +773,14 @@ fn :: bears shape Solve Type => Bool
         | TError => False
 
 -- ── The places where shapes are asked again ──
-fn :: shape noted Solve Constraint => Solve
+fn :: shape noted Solve Posed => Solve
       shape noted s c =  s with sv_shaped = constraint kept (sv_shaped s) c
+
+-- Constraints that are met where they are posed, noted.
+fn :: shapes noted Solve [Constraint] => Solve
+      shapes noted s cs =
+        ps, s1 = posed s cs
+        ps fold (acc c => shape noted acc c) s1
 
 -- What is said beside a type given and a type asked that do not meet: the two forms of a lambda, or
 -- how what is asked is written.
@@ -850,23 +868,25 @@ fn :: constraint place Constraint => Meta
         | OnTensor p _ _ => p
 
 -- ── A set of constraints, by their places ──
--- What waits on an unknown, what is held and what is asked its shape again are each a set: a constraint
--- woken by one unknown waits again on the others it reads, so in a list it would stand there twice, and
+-- What waits on an unknown, what is held and what is asked its shape again are each a set, by the place of a constraint and by its
+-- number there: a constraint woken by one unknown waits again on the others it reads, so in a list it would stand there twice, and
 -- one that reads n unknowns would run 2^n times.
-fn :: constraint kept (MetaMap [Constraint]) Constraint => MetaMap [Constraint]
+fn :: constraint kept (MetaMap (KeyMap Int Posed)) Posed => MetaMap (KeyMap Int Posed)
       constraint kept by c =
-        p = constraint place c
-        | is in set by c => by
-        | otherwise => meta put by p ((key or empty (meta find by p)) :: [c])
+        p = constraint place (po_asks c)
+        meta put by p (key map put (kept at by p) (po_id c) c)
 
-fn :: is in set (MetaMap [Constraint]) Constraint => Bool
-      is in set by c =  list contains (key or empty (meta find by (constraint place c))) c
+-- The constraints a set keeps at a place, by their numbers.
+fn :: kept at (MetaMap (KeyMap Int Posed)) Meta => KeyMap Int Posed
+      kept at by p =  (meta find by p) ->
+        | Some m => m
+        | Nothing => MapEmpty
 
-fn :: constraints in (MetaMap [Constraint]) => [Constraint]
-      constraints in by =  flat ((meta pairs by) map (pc => second of pair pc))
+fn :: constraints in (MetaMap (KeyMap Int Posed)) => [Posed]
+      constraints in by =  flat ((meta pairs by) map (pm => (key map pairs (second of pair pm)) map (kc => second of pair kc)))
 
 -- A constraint waits on an unknown until it is bound.
-fn :: wait on Solve Meta Constraint => Solve
+fn :: wait on Solve Meta Posed => Solve
       wait on s m c =  (meta find (sv_waiting s) m) ->
         | Some by => s with sv_waiting = meta put (sv_waiting s) m (constraint kept by c)
         | Nothing => s with sv_waiting = meta put (sv_waiting s) m (constraint kept no metas c)
@@ -879,16 +899,10 @@ fn :: waiters woken Solve Meta => Solve
 
 -- The constraints woken at the least node that has any, each once, in the order they woke, and the solution
 -- without them; none when none is woken. One that n unknowns woke reads them all in one run.
-fn :: take woken Solve => [Constraint] Solve
+fn :: take woken Solve => [Posed] Solve
       take woken s =  (key map shifted (woken by node (sv_woken s))) ->
-        | Some (cs, rest) => (woken once (list reverse cs) no metas [], s with sv_woken = Woken [] rest)
+        | Some (cs, rest) => (once by (list reverse cs) (c => po_id c) (k => k), s with sv_woken = Woken [] rest)
         | Nothing => ([], s with sv_woken = none woken)
-
-fn :: woken once [Constraint] (MetaMap [Constraint]) [Constraint] => [Constraint]
-      woken once [] _ acc =  list reverse acc
-      woken once (c:cs) met acc =
-        | is in set met c => woken once cs met acc
-        | otherwise => woken once cs (constraint kept met c) ([c] :: acc)
 
 -- A diagnostic at the span of a place.
 -- A diagnostic at a place, said once: a constraint woken again says nothing new.

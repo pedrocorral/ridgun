@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 1500
 # @tests TS-COMP-038
 # @tests TS-COMP-006
 # aspect: speed, memory, targets, context, result
@@ -68,7 +69,7 @@ failed=0
 gen_lib 400 l400
 
 if grows "instructions each" 200 500000000; then echo "ok    rewrites, speed, instructions: $grown"; else echo "FAIL  rewrites, speed, instructions: $grown"; failed=1; fi
-(cd l400 && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > prog.log 2>&1) || { echo "FAIL  rewrites: the build of 400 functions"; tail -5 l400/prog.log; failed=1; }
+(cd l400 && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o prog --quiet > prog.log 2>&1) || { echo "FAIL  rewrites: the build of 400 functions"; cat l400/prog.log; failed=1; }
 
 out=$(timeout 60 l400/prog 2>&1)
 if [ "$out" = "161200" ]; then

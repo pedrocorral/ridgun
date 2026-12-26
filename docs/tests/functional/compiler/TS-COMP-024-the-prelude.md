@@ -16,6 +16,8 @@ automated_in:
   - tests/cases/lists/a_definition_of_the_program_comes_before_the_list_built_ins.ridgun
   - tests/cases/lists/the_list_built_ins_are_values_and_work_in_lambdas_and_agents.ridgun
   - tests/cases/lists/list_len_of_a_text_is_a_type_error.ridgun
+  - tests/cases/checks/a_program_does_not_offer_work_whose_handle_another_thread_would_finish.ridgun
+  - tests/cases/checks/a_program_does_not_name_the_type_of_the_handle_of_offered_work.ridgun
 ---
 # TS-COMP-024 — The prelude
 
@@ -40,6 +42,8 @@ automated_in:
 | `tests/cases/lists/list_len_of_a_text_is_a_type_error.ridgun` | `list len "abc"` does not build: the type error names the operand and `[A]`. |
 | `tests/cases/lists/an_item_put_back_is_not_a_copy.ridgun` | A function takes the first item of a list of 250 000 items and puts it back. It gives the list back with no copy, 2 400 times, inside 1 500 ms and 300 MB. An item that is not the one taken makes a new list, and the first list stays as it was. |
 | `tests/cases/lists/an_item_put_back_by_another_function_is_not_a_copy.ridgun` | The same when one function takes the item and another function puts it back. Nothing is left alive at the end. |
+| `tests/cases/checks/a_program_does_not_offer_work_whose_handle_another_thread_would_finish.ridgun` | `offer` and `finish` are names of the runtime library alone: a program that offers work by hand and finishes it on other threads does not build. |
+| `tests/cases/checks/a_program_does_not_name_the_type_of_the_handle_of_offered_work.ridgun` | `Offered`, the type of that handle, in a field of a record does not build. |
 
 ## Expected results (map to acceptance criteria)
 FR-COMP-024 has no section "Acceptance criteria". The bullets below use the numbered points of its section "Requirements".

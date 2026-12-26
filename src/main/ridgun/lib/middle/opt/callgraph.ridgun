@@ -23,7 +23,8 @@ import middle.lower.mprogram
 fn :: callees MBody => [MName]
       callees b =  m sites b (x => named here x)
 
--- The graph of a program: by the number of each function, those of the functions it names.
+-- By the number of each function, those of the functions it names. It says who names a function, and nothing of what one can reach: a value
+-- applied and a variant the run chooses are named by nobody. That is asked of `call edges`.
 fn :: call numbers MProgram => KeyMap Int [Int]
       call numbers p =  (key map pairs (mp_fns p)) fold (acc kf => key map put acc (first of pair kf) (flat ((callees (mfn_body (second of pair kf))) map (m => maybe list (number of p m))))) MapEmpty
 
@@ -334,7 +335,17 @@ fn :: body replaced MProgram Int MFn => MProgram
 fn :: call parts MProgram (KeyMap Int FnNames) (KeyMap Int [Int]) => [CallPart]
       call parts p rows made =
         cn = CallNodes rows made
-        (components among (nodes among cn) (x => node key x) (x => call edges p cn x)) map (comp => call part p cn comp)
+        (call rings p cn) map (comp => call part p cn comp)
+
+-- The nodes of the graph of calls of a program, with what their edges are read from.
+fn :: call nodes MProgram => CallNodes
+      call nodes p =
+        rows = rows of names p
+        CallNodes rows (values built rows)
+
+-- The rings of the graph of calls, those called first: a node can reach itself and the others of its ring, and those of rings before it.
+fn :: call rings MProgram CallNodes => [[CallNode]]
+      call rings p cn =  components among (nodes among cn) (x => node key x) (x => call edges p cn x)
 
 -- A part of the graph of calls: its functions, and whether a run can come back to them: the part has more
 -- than one node, a function and the node of the values it applies among them, or its one node an edge to itself.
@@ -504,16 +515,6 @@ fn :: caller otherwise MProgram MFn (KeyMap Int [(MName, MName)]) MName => KeyMa
       caller otherwise p g acc m =  (fn named p m) ->
         | Some f and (entry facts f) != [] and (entry facts f) != (entry facts g) => key map grouped acc (mname key m) (m, code named (mfn_name g))
         | otherwise => acc
-
--- What a function knows because its entry asked it. That it owns the items of a list is no such fact: whoever calls it gives them, and
--- the walk of a held range asks that of every call (middle/opt/owning).
-fn :: entry facts MFn => [Known]
-      entry facts f =  (mfn_known f) filter (k => not (owns items k))
-
--- Whether a fact says that the function owns the items of a list.
-fn :: owns items Known => Bool
-      owns items (OwnsItems _ _ _ _ _) =  True
-      owns items _ =  False
 
 fn :: callers asked otherwise [MName] => [String]
       callers asked otherwise gs =

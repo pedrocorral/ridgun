@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 3600
 # @tests TS-COMP-067
 # aspect: result, errors, neighbours, speed, memory
 # Stage 5, the types (front/check, design 05 and 11), through `ridgunc dump --stage 5`, which prints T
@@ -49,7 +50,7 @@ golden() {
   miss=""
   for want in "$@"; do printf '%s\n' "$out" | grep -qxF "$want" || miss="$miss | $want"; done
   printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' || miss="$miss | status 0"
-  if [ -z "$miss" ]; then ok "$name"; else bad "$name: missing$miss; got: $(printf '%s\n' "$out" | grep -v '^fn [a-z ]* _' | head -c 600)"; fi
+  if [ -z "$miss" ]; then ok "$name"; else bad "$name: missing$miss; got: $(printf '%s\n' "$out" | grep -v '^fn [a-z ]* _')"; fi
 }
 
 # refused <name> <source> <diagnostic> <count>: said that many times, status 1.
@@ -57,7 +58,7 @@ refused() {
   printf '%s' "$2" > "$tmp/r.ridgun"
   out=$(dumped "$tmp/r.ridgun")
   n=$(printf '%s\n' "$out" | grep -cF "$3")
-  if [ "$n" -eq "$4" ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1'; then ok "$1"; else bad "$1: '$3' said $n times, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error at' | head -c 400)"; fi
+  if [ "$n" -eq "$4" ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1'; then ok "$1"; else bad "$1: '$3' said $n times, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error at')"; fi
 }
 
 golden "a list bound to a name" 'fn :: main => ()
@@ -200,7 +201,7 @@ lowered_of() {
 for sized in "list_of 8000" "clauses_of 4000" "chain_of 4000" "sum_of 2000" "lowered_of 2000"; do
   shape=${sized% *}; start=${sized#* }
   $shape 4000 > "$tmp/once.ridgun"
-  if dumped "$tmp/once.ridgun" | tail -1 | grep -qx 'rc=0'; then ok "$shape 4 000: no diagnostic"; else bad "$shape 4 000: $(dumped "$tmp/once.ridgun" | grep 'error at' | head -c 300)"; fi
+  if dumped "$tmp/once.ridgun" | tail -1 | grep -qx 'rc=0'; then ok "$shape 4 000: no diagnostic"; else bad "$shape 4 000: $(dumped "$tmp/once.ridgun" | grep 'error at')"; fi
   each() { $shape "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 5 "$tmp/each.ridgun"; }
   if grows "instructions each" "$start" 2000000000; then ok "$shape instructions: $grown"; else bad "$shape speed, in instructions: $grown"; fi
   if grows "peak_kb each" $((4 * start)) 4096 2; then ok "$shape peak in KB: $grown"; else bad "$shape memory, in KB: $grown"; fi

@@ -60,7 +60,9 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take] | OperatorRow 
 -- elements of a tensor (FR-COMP-031 point 11); by a function of the runtime library, the one of
 -- its calls that fits the operands, else by its entry (06: the protocol of agents is Ridgun of the
 -- runtime library over the entries of its queue); as a truth read from the record of the calling thread,
--- true when its word at that offset is zero (`NoneInRecord`, one load and no call: 16 R15); as its
+-- true when its word at that offset is zero (`NoneInRecord`, one load and no call: 16 R15). Of such a row no is
+-- always a right answer: it says that something may be done, and a program told no does without. So the answer may be given with no
+-- reading (16 R18; chosen, `offers answered`), and a row whose answer a program rests on is never carried so; as its
 -- one operand copied in its mutable parts by the type the call gives, by the call of the runtime the
 -- compiler makes itself (`ByCopy`, `value_copied`, ADR-0041 point 3); as an operation on the lanes
 -- of groups (`ByLanes`, FR-COMP-034 point 11, ASSUMPTIONS A186): a group is held as lanes, a value
@@ -312,11 +314,17 @@ fn :: first operand over RowType => RowOver
         | otherwise => OverAny
 
 -- The row of the operation row k is, over operands of what `over` says, when it is one whose
--- operands are asked at run time: where the build knows what they are, it is that operation.
+-- operands are asked at run time: where the build knows what they are, it is that operation. One that asks whether two values are
+-- the same has none over reals: a real that is no number is the same as itself and not equal to it, and 0.0 and -0.0 are equal and not the same.
 fn :: row told Int RowOver => Maybe Int
       row told k over =  (row over k, row scalar k) ->
+        | (OverAny, Some _) and over == OverReals and asks same k => Nothing
         | (OverAny, Some o) => row of scalar (o, over) rows of scalars
         | otherwise => Nothing
+
+-- Whether row k asks if two values are the same, or if they are not.
+fn :: asks same Int => Bool
+      asks same k =  list any [ValuesSame, ValuesApart] (f => (text map find rows by name (form row name f)) == Some k)
 
 idem :: rows numbered => KeyMap Int Builtin
         rows numbered =  key map of places (registry rows)
@@ -779,6 +787,43 @@ fn :: row region Int => Maybe RegionRow
           | OnLists _ => Nothing
           | PutAtPlace => Nothing
         | Nothing => Nothing
+
+-- The scalar steps row k takes, by how it is carried; none said where the operands decide them, or the entry does the work.
+fn :: row steps Int => Maybe Int
+      row steps k =  (registry row k) ->
+        | Some b => carried steps (bi_carried b)
+        | Nothing => Nothing
+
+-- The steps of one way to carry a row (16 R18): one for what the code does in place on one value, a group or a word; none for what only names
+-- a place or reads a word of the record of the thread.
+fn :: carried steps Carried => Maybe Int
+      carried steps c =  c ->
+        | ByWords _ => Some 1
+        | ByLanes _ => Some 1
+        | CountRead _ => Some 1
+        | PutAtPlace => Some 1
+        | NoneInRecord _ => Some 0
+        | OnRegion r => region steps r
+        | ByEntry => Nothing
+        | MapsTensor _ => Nothing
+        | Folds _ => Nothing
+        | MakesTensor => Nothing
+        | ByLibrary _ => Nothing
+        | ByCopy => Nothing
+        | InBytes _ => Nothing
+        | OnLists _ => Nothing
+        | OnRanges _ => Nothing
+
+-- The steps of a row on a region whose form is in view: a row of it read is a group read, and written it is named where the group is made.
+fn :: region steps RegionRow => Maybe Int
+      region steps r =  r ->
+        | RegionPlaces => Some 0
+        | RegionRead => Some 1
+        | RegionWritten => Some 1
+        | RegionPartRead => Some 1
+        | RegionPartWritten => Some 0
+        | RegionTensor => Nothing
+        | RegionStacked => Nothing
 
 -- Whether registry row k puts a value at a place of a block of results (`PutAtPlace`).
 fn :: row puts Int => Bool

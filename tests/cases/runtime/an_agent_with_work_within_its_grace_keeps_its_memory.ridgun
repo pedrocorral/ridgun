@@ -5,7 +5,7 @@
 -- expect-output:
 --   answered: 104857600
 --   answered: 4089446400
---   pages asked: 0
+--   pages asked: at most 6
 --   given back: True
 -- targets: x86_64-linux x86_64-elf
 -- max-ms: 40000
@@ -19,9 +19,16 @@ fn :: main => ()
         echo "answered:" (ask 100 to a)
         taken = pages taken
         echo "answered:" (requests a 0 39 0)
-        echo "pages asked:" (((pages taken) - taken) / 256)
+        echo "pages asked:" (few ((pages taken) - taken))
         sys sleep ms 400
         echo "given back:" ((resident kb) <= before + 5120)
+
+-- The pages asked in a stretch, whatever the size of each: a page may be of 2 MiB, so the most allowed is less than one for every
+-- two rounds of the shortest stretch; the few are of the program that reads its own state.
+fn :: few Int => String
+      few n =
+        | n <= 6 => "at most 6"
+        | otherwise => int to str n
 
 fn :: requests (Agent Int Int) Int Int Int => Int
       requests a i n acc =

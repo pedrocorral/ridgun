@@ -125,15 +125,15 @@ holds() {
     out=$tmp/x; [ "$target" = wasm32 ] && out=$tmp/x.wasm
     [ "$target" = wasm32 ] && ! command -v wasm2c > /dev/null 2>&1 && { echo "not run  places: $1 (wasm32): wasm2c is not here"; continue; }
     if ! RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" build "$tmp/main.ridgun" -o "$out" --quiet --target "$target" > "$tmp/log" 2>&1; then
-      echo "FAIL  places: $1 ($target) does not build: $(head -c 500 "$tmp/log")"; failed=1; continue
+      echo "FAIL  places: $1 ($target) does not build: $(cat "$tmp/log")"; failed=1; continue
     fi
     if [ "$target" = wasm32 ] && ! timeout 300 sh tests/wasm/host-build.sh "$tmp/x.wasm" "$tmp/x" > "$tmp/log" 2>&1; then
-      echo "FAIL  places: $1 ($target): the host does not build it: $(head -c 300 "$tmp/log")"; failed=1; continue
+      echo "FAIL  places: $1 ($target): the host does not build it: $(cat "$tmp/log")"; failed=1; continue
     fi
     timeout 30 "$tmp/x" > "$tmp/got" 2> "$tmp/err"
     rc=$?
     if [ "$rc" -eq 0 ] && cmp -s "$tmp/got" "$tmp/wanted"; then held=$((held + 1))
-    else echo "FAIL  places: $1 ($target), status $rc: $(diff "$tmp/got" "$tmp/wanted" | head -c 500) $(head -c 200 "$tmp/err")"; failed=1; fi
+    else echo "FAIL  places: $1 ($target), status $rc: $(diff "$tmp/got" "$tmp/wanted") $(cat "$tmp/err")"; failed=1; fi
   done
 }
 

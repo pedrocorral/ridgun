@@ -118,11 +118,16 @@ type Numbered = ShapeOf | LanesOf | CountOf | Handed | BackLanes | BackJoined | 
 -- (`TakenOf m j`: stage 8, 16 R21), and the one that also puts what it makes of each in its place of the block it was given at b,
 -- which may be that of the list (`FilledOf m j b`); and m where its range is the whole list, whose calls all begin it at 0: it asks
 -- the list for its holders, has its items gone over by `TakenOf m j` and lets it go (`OpenOf m j`). They are the last layers a name gets.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int Int Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | UnmetOf MName | StretchOf MName | LentOf MName [Int] Int | TakenOf MName Int | FilledOf MName Int Int | OpenOf MName Int
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int Int Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, SaidOf)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | UnmetOf MName | StretchOf MName | LentOf MName [Int] Int | TakenOf MName Int | FilledOf MName Int Int | OpenOf MName Int
 
 -- What a variable of a signature stands for in a copy (16 R17): a type whose values are of a kind an element of a
 -- tensor has, a real among them, or one that is no such kind, by the way its values lie (`KindLies`).
 type MKind = KindIs MElem | KindLies ValueWay
+
+-- What a call says of a variable of its callee's signature: what it stands for; and that no value of that type holds a real, where none of the
+-- listed variables of the function that calls does (none listed: it is known). Of a type that may hold one nothing is said, so a
+-- variable nobody speaks of is taken for one that may.
+type SaidOf = LiesAs MKind | RealFree [Int]
 
 -- The ways a value that is no element of a tensor of numbers lies: always a block (a text, a list, a record, a function
 -- value, a tensor); always a word that is never counted (a truth value, a character, unit); a word or a
@@ -132,8 +137,8 @@ type ValueWay = BlockWay | WordWay | TaggedWay | UnsaidWay
 
 -- How a function reads what a variable of its signature stands for: as the kind of the elements of a tensor; as a
 -- value held; or in a call through a function value, which asks the function value how it takes a real where
--- the caller does not know (03 §7).
-type ReadAs = AsElement | AsHeldValue | InAskedCall
+-- the caller does not know (03 §7); or in a comparison of values that hold it, which reads every part where a real may be.
+type ReadAs = AsElement | AsHeldValue | InAskedCall | AsCompared
 
 -- What a copy knows of a variable whose values lie in one way: their type in M; how a place takes one that may be a real; the
 -- read that a copy for this way serves, or none when the code of the function as written is that copy; and its
@@ -156,10 +161,20 @@ fn :: lies as MType => ValueWay
         | otherwise => WordWay
 
 -- What the kinds ks of a copy say of variable v: one they do not name is told by its tag, as the function is written.
-fn :: kind said [(Int, MKind)] Int => MKind
-      kind said ks v =  (ks filter (vk => (first of pair vk) == v)) ->
-        | ((_, k):_) => k
+fn :: kind said [(Int, SaidOf)] Int => MKind
+      kind said ks v =  (flat (ks map (vk => kind told v vk))) ->
+        | (k:_) => k
         | [] => KindLies TaggedWay
+
+-- The kind a line of the kinds of a copy says of variable v: none when it is of another, or says whether a type holds a real.
+fn :: kind told Int (Int, SaidOf) => [MKind]
+      kind told v (j, w) =  w ->
+        | LiesAs k and j == v => [k]
+        | otherwise => []
+
+-- Whether the kinds of a copy say that no value of variable v holds a real.
+fn :: no real said [(Int, SaidOf)] Int => Bool
+      no real said ks v =  list contains ks (v, RealFree [])
 
 -- A point control can go to: the code of arm k of a choice (`ArmOf node k`), the code after a
 -- choice (`ExitOf node`), the code after a pattern that takes apart the value of node n (`BindOf n`),
@@ -450,7 +465,10 @@ type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | Lan
 -- Or a real put in a new number block (`RealHeld`) or read out of one (`RealRead`), the two crossings of
 -- 03 §7, written by the last pass of stage 7 alone (`crossed program`); of variable k of the signature,
 -- one that is no work in a copy where k is no real.
-type PrimOp = RowOp Int [CallTake] | FeaturesHeld FeatureMask | Apart | ListAsked ListAsk | ListGrown ListEnd CallTake | RealHeld PlaceKind | RealRead PlaceKind
+-- Or row k, `==` or `!=`, between values that hold a real only as the listed variables of the signature do (`RowCompared`): two values with no real are
+-- equal when they are the same, so a block both share is not read; one that is no number is not equal to itself (FR-COMP-030), so with a real every part
+-- is. Written by stage 7, and one row or the other after the first pass of stage 8, where the variables are known (16 R17).
+type PrimOp = RowOp Int [CallTake] | RowCompared Int [Int] | FeaturesHeld FeatureMask | Apart | ListAsked ListAsk | ListGrown ListEnd CallTake | RealHeld PlaceKind | RealRead PlaceKind
 
 type ListEnd = AtFront | AtBack
 
@@ -1566,14 +1584,24 @@ fn :: known kept [Known] [(MPlace, MType)] => [Known]
         named = places added (places none) (ps map (pt => first of pair pt))
         ks filter (k => list every (known places k) (q => places has named q))
 
--- A function that knows what its entry asked (16 R19) calls itself only with each parameter a fact names
+-- What a function knows because its entry asked it. That it owns the items of a list is no such fact: whoever calls it gives them, and
+-- the walk of a held range asks that of every call (middle/opt/owning).
+fn :: entry facts MFn => [Known]
+      entry facts f =  (mfn_known f) filter (k => not (owns items k))
+
+-- Whether a fact says that the function owns the items of a list.
+fn :: owns items Known => Bool
+      owns items (OwnsItems _ _ _ _ _) =  True
+      owns items _ =  False
+
+-- A function that knows what its entry asked (16 R19) calls itself only with each parameter such a fact names
 -- itself, or moved by a number from itself: what the entry asked at the first and the last value of
 -- the parameter then holds in every round (a turn moves it by its rows). Who calls it is a fact of
 -- the program, read from its calls (`known callers`).
 fn :: known faults SymNames MFn => [String]
       known faults name f =
         lets = lets by place (mfn_body f)
-        asked = flat ((mfn_known f) map (k => known places k))
+        asked = flat ((entry facts f) map (k => known places k))
         flat ((self calls f) map (xs => flat ((with places (mfn_params f)) map (ip => moved fault name asked lets xs ip))))
 
 fn :: moved fault SymNames [MPlace] (KeyMap Int [(MPlace, MRhs)]) [MAtom] (Int, (MPlace, MType)) => [String]
@@ -1651,7 +1679,7 @@ fn :: set named [FeatureMask] => String
         | [] => "none"
         | otherwise => str join (fs map (m => "{mask_word m}:{mask_bits m}")) "+"
 
-fn :: kind fixed text (Int, MKind) => String
+fn :: kind fixed text (Int, SaidOf) => String
       kind fixed text (k, kind) =  " {k}={made for kind}"
 
 fn :: form fixed text (Int, [AxisWay]) => String
@@ -1890,11 +1918,16 @@ fn :: operation name Int => String
         | Some b => bi_name b
         | Nothing => "{k}"
 
+-- The variables a comparison hangs on, as they are printed.
+fn :: variables text [Int] => String
+      variables text vs =  str join (vs map (v => " v{v}")) ""
+
 fn :: rhs text SymNames MRhs => String
       rhs text name r =  r ->
         | Use a => atom text name a
         | Call c xs => "call {mcallee text name c} [{atoms text name xs}]"
         | Prim (RowOp k ts) xs => "prim {operation name k}{reused text ts 0} [{atoms text name xs}]"
+        | Prim (RowCompared k vs) xs => "compared {operation name k}{variables text vs} [{atoms text name xs}]"
         | Prim (FeaturesHeld m) _ => "features held {mask_word m} {mask_bits m}"
         | Prim Apart xs => "apart [{atoms text name xs}]"
         | Prim (ListAsked HeldOnce) xs => "held once [{atoms text name xs}]"
@@ -2103,15 +2136,17 @@ fn :: kind code MElem => Int
         | ElemCounted (Some k) => hashed [4, k]
 
 -- The part of a key that what a copy is made for at a variable makes, in the same way.
-fn :: fixed code MKind => Int
-      fixed code (KindIs el) =  hashed [1, kind code el]
-      fixed code (KindLies w) =  hashed [2, wyr_key (way row w)]
+fn :: fixed code SaidOf => Int
+      fixed code (LiesAs (KindIs el)) =  hashed [1, kind code el]
+      fixed code (LiesAs (KindLies w)) =  hashed [2, wyr_key (way row w)]
+      fixed code (RealFree vs) =  hashed ([3] :: vs)
 
 -- What a copy is made for at a variable, as a word of letters and digits, one for each: a part of the symbol of the copy and
 -- of its printed name.
-fn :: made for MKind => String
-      made for (KindIs el) =  elem text el
-      made for (KindLies w) =  wyr_word (way row w)
+fn :: made for SaidOf => String
+      made for (LiesAs (KindIs el)) =  elem text el
+      made for (LiesAs (KindLies w)) =  wyr_word (way row w)
+      made for (RealFree vs) =  "free" + (str join (vs map (v => int to str v)) "_")
 
 -- One for a kind with a sign, else none: the bit a number of a kind holds for its sign.
 fn :: sign bit Bool => Int
@@ -2267,6 +2302,16 @@ type MSeen = seen_places: Places, seen_joins: KeyMap Int [(Label, Int)]
 
 fn :: verify m SymNames MFn => [String]
       verify m name f =  (bound faults name (MSeen places none MapEmpty) ((mfn_params f) map (pt => place of held pt))) :: (body faults name (MSeen (places added places none ((mfn_params f) map (pt => place of held pt))) MapEmpty) (mfn_body f)) :: (typed faults name f) :: (labels twice (m sites (mfn_body f) (b => join defined b)) MapEmpty []) :: (known faults name f)
+
+-- The comparisons whose row hangs still on a variable: the first pass of stage 8 decides each (16 R17), so one after it is a fault.
+fn :: comparisons left MFn => [String]
+      comparisons left f =  m sites (mfn_body f) (b => comparison left b)
+
+-- What is said of one statement: of a comparison still undecided, its row and its variables.
+fn :: comparison left MBody => [String]
+      comparison left b =  b ->
+        | Let _ _ (Prim (RowCompared k vs) _) _ => ["{operation name k} is left to a copy that knows its variables{variables text vs}"]
+        | otherwise => []
 
 -- A label is defined once in its function: the passes after the lowering find a join by its label.
 fn :: labels twice [Label] (KeyMap Int [Label]) [String] => [String]
@@ -2475,6 +2520,7 @@ fn :: part fault MRhs => [String]
         | Use _ => []
         | Call _ _ => []
         | Prim (RowOp k ts) xs => row fault k ts xs
+        | Prim (RowCompared k _) xs => part fault (row called k xs)
         | Prim _ _ => []
         | Make _ _ => []
         | MakeTuple _ => []

@@ -1,4 +1,5 @@
 #!/bin/sh
+# @seconds 3600
 # @tests TS-COMP-069
 # aspect: result, errors, context, neighbours, speed, memory
 # Stage 7, the lowering of T to M (middle/lower, design 06 and 13), through `ridgunc dump --stage 7`,
@@ -42,21 +43,7 @@ bad() { echo "FAIL  lowering: $1"; failed=1; }
 # dumped <file>: M and the diagnostics of a source, then its status.
 dumped() { (ulimit -v 3000000; timeout 30 "$ridgunc" dump --stage 7 "$1" 2>&1; echo "rc=$?"); }
 
-# shows <name> <file> <regex>...: status 0, no fault of M, and each pattern in the dump; a pattern
-# that starts with ! must match no line.
-shows() {
-  name=$1; out=$(dumped "$2"); shift 2
-  if ! printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' || printf '%s\n' "$out" | grep -q 'internal error'; then
-    bad "$name: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 400)"; return
-  fi
-  for re in "$@"; do
-    case $re in
-      !*) if printf '%s\n' "$out" | grep -qE -- "${re#!}"; then bad "$name: a line matches '${re#!}'"; return; fi ;;
-      *) printf '%s\n' "$out" | grep -qE -- "$re" || { bad "$name: no line matches '$re'"; return; } ;;
-    esac
-  done
-  ok "$name"
-}
+. "$repo/tests/runtime/shown.sh"
 
 cat > "$tmp/shapes.ridgun" <<'PYEND'
 type Shape = Circle Real | Square Real | Dot
@@ -153,7 +140,7 @@ shows "an idem function has its wrapper, an arch function a unit for its variant
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"
 out=$(dumped "$tmp/e.ridgun")
 n=$(printf '%s\n' "$out" | grep -c 'error at')
-if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error' | head -c 400)"; fi
+if [ "$n" -eq 1 ] && printf '%s\n' "$out" | tail -1 | grep -qx 'rc=1' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "a program stage 5 refuses is said once, status 1"; else bad "refused program: $n diagnostics, $(printf '%s\n' "$out" | tail -1); $(printf '%s\n' "$out" | grep 'error')"; fi
 
 # neighbours: every case that builds.
 every_case 3000000 7 '^fn ' builds
@@ -165,7 +152,7 @@ choices_of() {
 }
 choices_of 1000 > "$tmp/once.ridgun"
 out=$(dumped "$tmp/once.ridgun")
-if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "choices_of 1 000: M with no fault"; else bad "choices_of 1 000: $(printf '%s\n' "$out" | grep -v '^fn ' | head -c 300)"; fi
+if printf '%s\n' "$out" | tail -1 | grep -qx 'rc=0' && ! printf '%s\n' "$out" | grep -q 'internal error'; then ok "choices_of 1 000: M with no fault"; else bad "choices_of 1 000: $(printf '%s\n' "$out" | grep -v '^fn ')"; fi
 each() { choices_of "$1" > "$tmp/each.ridgun"; exec $under "$ridgunc" dump --stage 7 "$tmp/each.ridgun"; }
 if grows "instructions each" 1000 2000000000; then ok "choices_of instructions: $grown"; else bad "choices_of speed, in instructions: $grown"; fi
 if grows "peak_kb each" 1000 4096 4; then ok "choices_of peak in KB: $grown"; else bad "choices_of memory, in KB: $grown"; fi

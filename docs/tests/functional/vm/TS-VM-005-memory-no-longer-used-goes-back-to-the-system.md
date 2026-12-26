@@ -26,6 +26,8 @@ automated_in:
   - tests/cases/runtime/blocks_let_go_together_are_taken_again_one_by_one.ridgun
   - tests/cases/runtime/small_blocks_that_wait_are_at_most_a_quarter.ridgun
   - tests/cases/runtime/small_blocks_in_use_do_not_hide_larger_ones_let_go.ridgun
+  - tests/cases/runtime/two_sizes_by_turns_ask_the_system_for_nothing.ridgun
+  - tests/runtime/run-heap.sh
 ---
 # TS-VM-005 — Memory no longer used goes back to the system
 
@@ -57,6 +59,8 @@ the requirement writes, not a number measured. What a program asks of the system
 | 19 | Blocks of 1 MiB let go together, ten times from 100 MB to 1 GB: the peak is what lives and one chunk | AC-16 | `blocks_let_go_together_are_taken_again_one_by_one` |
 | 20 | One in ten of a million records dropped and made again a hundred times: the peak is 4/3 of what lives and one chunk. A million, about 100 MB, and not the 1 GB of the criterion | AC-17 | `small_blocks_that_wait_are_at_most_a_quarter` |
 | 21 | What waits is counted in bytes: a million cells in use do not hide tensors of 1 KB let go | point 10 | `small_blocks_in_use_do_not_hide_larger_ones_let_go` |
+| 22 | A tensor of 32 MB and as much in records, by turns: the last rounds ask for no page, and the peak is both and one chunk | AC-18 | `two_sizes_by_turns_ask_the_system_for_nothing` |
+| 23 | The memory manager alone, with no compiler: a round of one block after a peak, two sizes by turns, records and rests, blocks at random with its account read | AC-2, AC-12, AC-18, point 6 | `run-heap.sh` |
 
 The rows on what the system holds run on x86-64; on WebAssembly nothing goes back (point 7), and rows 4 and 5 run
 there. The time (AC-6, AC-10) is held by the group `tests/cases/perf`.

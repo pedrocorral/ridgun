@@ -30,8 +30,8 @@ import middle.opt.turns
 -- A number as a walk knows it: a place moved by a number written, or that number alone.
 type Spot = Spot (Maybe MPlace) Int
 
--- Whether an item is left in a range: not asked since the last was taken, asked and there, or none.
-type ItemLeft = LeftUnasked | LeftThere | LeftNone
+-- The items left in a range: nothing asked of them since the last was taken; so many at least, one or more; or none.
+type ItemLeft = LeftUnasked | LeftSome Int | LeftNone
 
 -- The items `hrg_items` from the number `hrg_from` up to `hrg_to`, which is never the lesser, both words of a list's places; the truth
 -- value that says whether the list has no other holder (`hrg_when`). How the range ends (`hrg_ends`; not said yet of one opened here,
@@ -64,10 +64,10 @@ fn :: range learnt HeldRange OrderKind Spot Spot => HeldRange
 -- end, so a first that is not the end is before it.
 fn :: range asked HeldRange OrderKind Int => HeldRange
       range asked r o d =  o ->
-        | OrderLt and d >= 0 => r with hrg_left = LeftThere
-        | OrderLe and d >= 1 => r with hrg_left = LeftThere
-        | OrderEq and d >= 1 => r with hrg_left = LeftThere
-        | OrderNe and d == 0 => r with hrg_left = LeftThere
+        | OrderLt and d >= 0 => r with hrg_left = left told (hrg_left r) (d + 1)
+        | OrderLe and d >= 1 => r with hrg_left = left told (hrg_left r) d
+        | OrderEq and d >= 1 => r with hrg_left = left told (hrg_left r) d
+        | OrderNe and d == 0 => r with hrg_left = left told (hrg_left r) 1
         | OrderEq => r with hrg_left = LeftNone
         | OrderGe and d <= 0 => r with hrg_left = LeftNone
         | OrderGt and d <= 1 => r with hrg_left = LeftNone
@@ -77,11 +77,36 @@ fn :: range asked HeldRange OrderKind Int => HeldRange
         | OrderGe => r
         | OrderGt => r
 
+-- What is known of the items left once n of them are told to be there: the most told so far.
+fn :: left told ItemLeft Int => ItemLeft
+      left told x n =  x ->
+        | LeftSome k and k > n => x
+        | otherwise => LeftSome n
+
+-- What is known of them once the first n are gone.
+fn :: left beyond ItemLeft Int => ItemLeft
+      left beyond x n =  x ->
+        | LeftSome k and k > n => LeftSome (k - n)
+        | otherwise => LeftUnasked
+
+-- Whether an item is there to be taken.
+fn :: some left HeldRange => Bool
+      some left r =  (hrg_left r) ->
+        | LeftSome _ => True
+        | LeftUnasked => False
+        | LeftNone => False
+
+-- How many items of a range lie before a number, when so many are told to be there.
+fn :: items before HeldRange Spot => Maybe Int
+      items before r s =  (spots apart (hrg_from r) s, hrg_left r) ->
+        | (Some n, LeftSome k) and n >= 0 and n <= k => Some n
+        | otherwise => Nothing
+
 -- The range without the item at `a`, which is its first and was asked: none for any other place, for one not asked, while a
 -- place taken before waits for its value, and where nothing says how the range ends.
 fn :: range taken HeldRange Spot => Maybe HeldRange
-      range taken r a =  (hrg_ends r, hrg_open r, hrg_left r) ->
-        | (Some ends, Nothing, LeftThere) and a == (hrg_from r) => Some (r with hrg_from = spot moved a 1, hrg_left = LeftUnasked, hrg_open = open left ends a)
+      range taken r a =  (hrg_ends r, hrg_open r) ->
+        | (Some ends, Nothing) and some left r and a == (hrg_from r) => Some (r with hrg_from = spot moved a 1, hrg_left = left beyond (hrg_left r) 1, hrg_open = open left ends a)
         | otherwise => Nothing
 
 -- What waits for a value once the item at a place is taken: the place, where the range ends filled.
@@ -96,14 +121,16 @@ fn :: range stored HeldRange Spot => Maybe HeldRange
         | otherwise => Nothing
 
 -- What is left of a range when its items from `a` to `b` are given on to what ends them as `ends` says: none when they are not
--- one end of the range, or are cut from it at a number that is not told to lie in it (`between`).
+-- one end of the range, or are cut from it at a number that is not told to lie in it (`between`), nor to have so many of its items before it.
 fn :: range given HeldRange Spot Spot Bool RangeEnds => Maybe HeldRange
       range given r a b between ends =
         | (hrg_open r) != Nothing or not (ends alike (hrg_ends r) ends) => Nothing
         | a == (hrg_from r) and b == (hrg_to r) => Some (r with hrg_from = b, hrg_left = LeftNone, hrg_ends = Some ends)
-        | not between => Nothing
-        | a == (hrg_from r) => Some (r with hrg_from = b, hrg_left = LeftUnasked, hrg_ends = Some ends)
-        | b == (hrg_to r) => Some (r with hrg_to = a, hrg_left = LeftUnasked, hrg_ends = Some ends)
+        | a == (hrg_from r) => (items before r b) ->
+          | Some n => Some (r with hrg_from = b, hrg_left = left beyond (hrg_left r) n, hrg_ends = Some ends)
+          | Nothing and between => Some (r with hrg_from = b, hrg_left = LeftUnasked, hrg_ends = Some ends)
+          | Nothing => Nothing
+        | b == (hrg_to r) and (between or (items before r a) != Nothing) => Some (r with hrg_to = a, hrg_left = LeftUnasked, hrg_ends = Some ends)
         | otherwise => Nothing
 
 -- Whether a range may end so: it ends so already, or nothing says yet how it does and it is emptied. One is filled only into the block
@@ -132,8 +159,10 @@ fn :: ends met (Maybe RangeEnds) (Maybe RangeEnds) => Maybe RangeEnds
 
 -- What is known of an item being left where two ways meet: what both say.
 fn :: left met ItemLeft ItemLeft => ItemLeft
-      left met x y =
-        | x == y => x
+      left met x y =  (x, y) ->
+        | (LeftSome a, LeftSome b) and a < b => x
+        | (LeftSome _, LeftSome _) => y
+        | (LeftNone, LeftNone) => LeftNone
         | otherwise => LeftUnasked
 
 -- ── What a function says it owns ──
@@ -523,28 +552,51 @@ fn :: range remains RangesNow => [RangeFault]
         (ranges map (r => RangeLeft r)) :: ((rn_pieces now) map (ps => PieceLeft (first of pair ps)))
 
 -- ── A block left as it was ──
--- The functions that do nothing a program can see, nor does any they reach, by their numbers: the most there are, in one walk of the graph of
--- calls from those called up. Its time is that of the program and its calls.
+-- The functions that do nothing a program can see, nor does any they reach, by the keys of their nodes: the most there are, in one walk of the
+-- graph of calls from those called up. A variant the run may choose in place of a function is one it reaches. Its time is that of the program and
+-- its calls.
 fn :: functions quiet MProgram => KeyMap Int ()
       functions quiet p =
-        edges = call numbers p
-        (components (mp_count p) edges) fold (acc ks => ring quiet p edges acc ks) MapEmpty
+        cn = call nodes p
+        (call rings p cn) fold (acc xs => ring quiet p cn acc xs) MapEmpty
 
 -- The quiet functions known so far, with those of a ring of calls when each is quiet and calls only such.
-fn :: ring quiet MProgram (KeyMap Int [Int]) (KeyMap Int ()) [Int] => KeyMap Int ()
-      ring quiet p edges known ks =
-        all = ks fold (acc k => key map put acc k ()) known
-        | list every ks (k => (body quiet p k) and (list every (key map group edges k) (h => key map has all h))) => all
+fn :: ring quiet MProgram CallNodes (KeyMap Int ()) [CallNode] => KeyMap Int ()
+      ring quiet p cn known xs =
+        all = xs fold (acc x => key map put acc (node key x) ()) known
+        | list every xs (x => (node quiet p x) and (list every (call edges p cn x) (y => key map has all (node key y)))) => all
         | otherwise => known
 
--- Whether each statement of a function does nothing a program can see, and what it names is in the program.
-fn :: body quiet MProgram Int => Bool
-      body quiet p k =  list any (maybe list (fn at p k)) (f => (list every (m sites (mfn_body f) (b => [b])) (b => site quiet b)) and (list every (callees (mfn_body f)) (m => (number of p m) != Nothing)))
+-- Whether a node of the graph of calls does nothing a program can see itself. The values of so many arguments never do: a function that applies
+-- one is not quiet, whatever values the program makes.
+fn :: node quiet MProgram CallNode => Bool
+      node quiet p x =  x ->
+        | NodeFn k => list any (maybe list (fn at p k)) (f => body quiet p (mfn_body f))
+        | NodeWidth _ => False
+
+-- Whether each statement of a body does nothing a program can see, what it names is in the program, and a function it has a row run is one it
+-- made itself, and so names: any other could do anything.
+fn :: body quiet MProgram MBody => Bool
+      body quiet p b =
+        made = places added places none (m sites b (x => value made here x))
+        (list every (m sites b (x => [x])) (x => (site quiet x) and (list every (values run x) (a => atom varies made a)))) and (list every (callees b) (m => (number of p m) != Nothing))
+
+-- The place of a function value a statement makes.
+fn :: value made here MBody => [MPlace]
+      value made here b =  b ->
+        | Let q _ (Closure _ _) _ => [q]
+        | otherwise => []
+
+-- The function values a statement has a row run.
+fn :: values run MBody => [MAtom]
+      values run b =  b ->
+        | Let _ _ (Prim (RowOp k _) xs) _ and (row range k) == (Some RunsOnce) => xs
+        | otherwise => []
 
 -- Whether a function leaves every place of a block it is given as it was and reads none, and gives nothing: it is quiet. Such a function readies
 -- the pages of a block before its values come.
 fn :: spares places MProgram (KeyMap Int ()) MName => Bool
-      spares places p quiet m =  list any (maybe list (number of p m)) (k => (key map has quiet k) and (list any (maybe list (fn at p k)) (f => (mfn_result f) == WordUnit)))
+      spares places p quiet m =  list any (maybe list (number of p m)) (k => (key map has quiet (node key (NodeFn k))) and (list any (maybe list (fn at p k)) (f => (mfn_result f) == WordUnit)))
 
 -- Whether a statement of a body does nothing a program can see.
 fn :: site quiet MBody => Bool
@@ -620,7 +672,7 @@ fn :: range text SymNames HeldRange => String
 -- Whether an item is left, as a text; nothing when it was not asked.
 fn :: left text ItemLeft => String
       left text LeftUnasked =  ""
-      left text LeftThere =  ", one of them there"
+      left text (LeftSome n) =  ", {n} at least there"
       left text LeftNone =  ", none left"
 
 -- A number as a text.
