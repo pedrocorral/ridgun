@@ -99,7 +99,11 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       plus a small fixed cost. The fixed cost is of two kinds and no other. The workers are
       started once in a run. And a parallel call whose work the compiler cannot weigh, or
       weighs as more than an offer is worth, makes its work visible to the other processors
-      once; a call the compiler weighs as less pays nothing. `||` never costs more than that.
+      once; a call the compiler weighs as less pays nothing. Where a piece may wait, or the
+      compiler did not follow its function, each piece pays a small fixed cost too, so that
+      nothing is hidden behind a piece that waits. `||` never costs more than that.
+    - Pieces that wait: their waits overlap, on any number of processors. A piece may wait for
+      what another piece of the same parallel form does, and the form ends.
     - The order of the results, and the result, are those of the sequential form (FR-COMP-001).
     - Memory: the peak memory grows with the number of processors in use, not with the number
       of pieces.
@@ -164,12 +168,16 @@ the data cannot be broken by a later pass.
     most 1.5 times (64 divided by the processors, rounded up) calls for 64. Given a function
     that takes under a microsecond, then `||map` over 4 and over 100 000 elements takes at most
     1.1 times `map` plus 1 ms, which is for the run and not for each call. Given a function under
-    a microsecond that the compiler cannot weigh (a function value held in a record), then
-    200 000 calls of `||map` over 8 elements take at most 1.1 times those of `map` plus 100 ns
-    a call, and 2 000 calls over 1 000 elements the same, on 1, 2, 4 and 8 processors; where
+    a microsecond that the compiler knows and cannot weigh (a recursion of a depth it does not
+    know), then 200 000 calls of `||map` over 8 elements take at most 1.1 times those of `map`
+    plus 100 ns a call, and 2 000 calls over 1 000 elements the same, on 1, 2, 4 and 8
+    processors; given a function value held in a record, the same plus 10 ns a place; where
     the compiler can weigh the function, 200 000 calls over 8 elements take at most 1.1 times
     those of `map` with nothing added. Given four pieces of 27 ms after 200 000 such light
-    calls, then they take at most 1.5 times one piece. The results are those of `map`. The
+    calls, then they take at most 1.5 times one piece. Given a piece that sleeps 20 ms, then
+    `||map` over 8 elements held to one processor takes at most 1.5 times one piece; and two,
+    three and five `||` lines of which one waits for what a later one sends, held to one
+    processor, end. The results are those of `map`. The
     peak memory of the run over
     100 000 elements is at most that of `map` plus a fixed amount for each processor.
 13. **AC-13 (every write is seen)**: given a tensor of one, two and three dimensions with a
@@ -241,4 +249,9 @@ does not change.
   Not chosen: the 1 ms read as for each call (200 000 calls would be allowed 200 s); no fixed
   cost for a call (not possible for work nobody can weigh: either the short call pays or the
   long pieces wait); a length under which a list runs on one processor (point 15: no length
-  is too short).
+  is too short). The same day, pieces that wait: the installed runtime let the waits of
+  parallel pieces overlap and let one of two lines wait for the other, on purpose and with no
+  word of it here; the point now says it, for any number of pieces, and says its price (a
+  piece that may wait pays a fixed cost of its own). Not chosen: leaving it unsaid (the new
+  design of R15 would have lost it with no requirement broken); promising it for two lines
+  only, as built.

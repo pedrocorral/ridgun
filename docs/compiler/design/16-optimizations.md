@@ -234,11 +234,12 @@ The lines of a group are the pieces of a range of their number; the elements of 
 pieces of `||map`. The rule is Ridgun of the runtime library (as the protocol of agents is, 06):
 ```ridgun
 fn :: pieces Int Int (Int => ()) => ()
-      pieces lo  hi  piece       =  places (free word) lo hi piece (a b => shared a b piece)
+      pieces lo  hi  piece       =
+        places (free word (may wait piece)) lo hi piece (a b => shared a b piece)
 
 fn :: shared Int Int (Int => ()) => ()
       shared lo  hi  piece       =
-        range offered lo hi (a b => pieces a b piece) -> r
+        range offered lo hi (may wait piece) (a b => pieces a b piece) -> r
         parts r piece
         range ended r
 
@@ -260,26 +261,41 @@ fn :: places Word Int Int (Int => ()) (Int Int => ()) => ()
 `places` is the one round: it does places while it is not told, and gives what is left to
 `rest`. A thread goes through it twice. First with the word of the runtime that says a
 processor is free: told so with more than one place left, it offers them. The thing offered
-is the range, whole and once: **the places nobody has begun, first and end, in one word that
-changes in one step**. Then, for each part it takes from the front of that range, with the
-word of the range that a worker sets when it asks: told so, it gives back the places of its
-part it has not begun. A worker takes the upper half of what is left, and neither waits for
-the other. The library rests on these entries of the runtime, and on nothing else (the turns
+is the range, whole and once: **the places nobody has begun, as two numbers, the first and
+the end**. Then, for each part it takes from the front of that range, with the word of the
+range that a worker sets when it asks: told so, it gives back the places of its part it has
+not begun. A worker takes the upper half of what is left, and neither waits for the other.
+Only the thread writes the first and only a worker the end, a worker under the lock of the
+list it holds already. Each writes its own number and then reads the other's, in the one
+order all threads see, so of two that meet at the last places one sees the other: the worker
+puts the end back and takes none, and the thread goes to the lock and reads the end again
+(the protocol of Cilk-5, Frigo, Leiserson and Randall, 1998, with parts of any size). No
+length of a range needs a rule.
+**A piece that may wait is begun only with the rest in view.** A thread that waits frees its
+processor, and what it holds back then nobody can take: fetches that should overlap would run
+one after another, and a line that waits for what another line sends would wait for ever.
+So `may wait piece` is one fact read twice: for such a piece `free word` gives a word that is
+always above zero, so the range is offered whatever runs, and its parts are of one place,
+always. The fact is `does_waits` read over the calls where the function is known; a function
+the compiler did not follow to its body may wait. So any line of a group may wait for any
+other, on any count of processors and on a target of one thread, where the wait runs the work
+offered (core/agents.ll, `rg_queue_wait`). The library rests on these entries of the runtime, and on nothing else (the turns
 of an agent have one more, `start`: *Work nobody comes back for*, below):
 | Entry | Takes | Gives | Never |
 |---|---|---|---|
-| `told` | where a word lies | whether that word is not zero: one word read inline. It is advice: no is always a right answer, since a thread told no does its places itself | waits; asks another thread |
-| `free word` | — | where the word of the runtime lies that is not zero while fewer threads run than the process has processors | — |
-| `asked word` | a handle | where the word of that range lies that a worker sets when it finds no place left to take there and the range not ended | — |
-| `range offered` | first, end, a function of two numbers | its handle; the places now lie where a free worker can take the upper half of those nobody has begun and run the function on them. It wakes one worker, and only when one sleeps and a processor is free (*Workers*, below) | runs a place; waits |
-| `part taken` | a handle | whether places are left; if so a part of them is now this thread's alone, taken from the front in the same step a worker takes by. One place the first time, and after a part during which a worker took from the range or asked; else twice as many as the last. It sets the word of the asking to zero | gives a place twice, or one a worker took |
+| `told` | where a word lies | whether that word is above zero: one word read inline. It is advice: no is always a right answer, since a thread told no does its places itself | waits; asks another thread |
+| `free word` | whether the piece may wait | where the word of the runtime lies that counts the processors free, those of the process less the threads that run (agents may bring it under zero); for a piece that may wait, where a word lies that is always above zero | — |
+| `may wait` | a function | whether it may wait, by `does_waits` over its calls: answered in the copy for a known function; true where the function is not known | says no of a function it did not follow |
+| `asked word` | a handle | where the word of that range lies that a worker sets to 1 when it finds no place left to take there and the range not ended | — |
+| `range offered` | first, end, whether the piece may wait, a function of two numbers | its handle; the places now lie where a free worker can take the upper half of those nobody has begun and run the function on them. It wakes one worker, and only when one sleeps and a processor is free (*Workers*, below) | runs a place; waits |
+| `part taken` | a handle | whether places are left; if so a part of them is now this thread's alone, taken from the front by the protocol above. One place the first time, after a part during which a worker took from the range or asked, and always where the piece may wait; else twice as many as the last. It sets the word of the asking to zero | gives a place twice, or one a worker took |
 | `part first`, `part end` | a handle | the bounds of the part this thread took last: words of the range that only its thread writes | — |
 | `rest given back` | a handle, a place of the part this thread holds | the places from that one to the end of the part lie unbegun again, for a worker or for the next part of this thread; it wakes as `range offered` does | gives back a place begun |
 | `range ended` | a handle | when every place a worker took is done: until then it runs what those workers have offered since they took, and nothing else (*While a piece is waited for*, below) | returns while a place of the range is not done; runs work from outside the range |
 
 A free worker looks at the oldest range of a thread. When it has seen the same range lie there
 for as long as a take costs (the watch of *Workers*), it takes the upper half of the places not
-begun, one place when one is left, in one step on the word, and runs the function of the range
+begun, one place when one is left, and runs the function of the range
 on them. That function is `pieces` again, so the worker offers its half in its turn while a
 processor is free. Where it finds a range with no place left unbegun and not ended, and has
 watched it as long, it sets the word of the asking. What follows:
@@ -287,24 +303,23 @@ watched it as long, it sets the word of the asking. What follows:
   A thread holds back only its part, and its first part is one place. It holds more only after
   parts in which nobody came, and gives them back before its next place when a worker asks. So a
   worker waits for one piece at most, whatever the pieces cost and however their cost changes
-  along the range; and half of what is left stays in view until the last part.
+  along the range; and half of what is left stays in view until the last part. Behind a piece
+  that may wait nothing is held at all.
 - *Nothing is carried from one range to the next.* There is no count to keep in step with what
-  lies on offer: the word of a range is the one home of what is left of it.
+  lies on offer: the two numbers of a range are the one home of what is left of it.
 - *Pieces that cost.* `n` pieces on `n` free workers: the first takes half, and each one that
   comes takes half of the most that is left. The time is that of one piece and of the wakes,
   which follow one another (*Workers*), for every `n` from 2 up.
 - *Pieces that cost little.* While no processor is free a piece pays one word read and nothing
   is offered: on one processor `||map` is `map` and that word. A range that is offered pays one
-  offer and its end, one step on the word for each part (⌈log2 n⌉ + 1 when nobody comes), and
-  one word read a piece. Where the work of a piece is known (R18, *A stretch between two
+  offer and its end, one locked instruction for each part (⌈log2 n⌉ + 1 parts when nobody
+  comes), and one word read a piece. A piece that may wait pays the offer on every count of
+  processors and one locked instruction a place. Where the work of a piece is known (R18, *A stretch between two
   askings*) the word is read once a stretch, and a range within one stretch is never offered:
   `told` is not asked, `places` goes to its end, and nothing of the runtime is called (`free
   word` is an address). A range the compiler cannot weigh is offered whenever a processor is free: that one
   offer is the fixed cost FR-COMP-047 point 15 allows a parallel call. With R7 the piece is
   called directly in the copy of `places`, as in `map`.
-- *How long a range may be.* The two numbers of the word are counted from the first place of
-  the range. A range of more places than the word holds is run as a range of such ranges; no
-  length is refused.
 
 The work a thread has on offer is a list of its ranges in its record, under a lock of that
 thread and of no other. A range is put there once and taken out once; a worker takes from it
@@ -337,8 +352,16 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
 - *places given only when a worker asks* (private deques, Acar, Charguéraud and Rainey, 2013):
   a thread inside a long piece answers after it, which is E705 again; the asking is right only
   for the part a thread holds, and wrong for all that is left;
-- *every place taken by its thread in a step of its own on the word*: a step of that kind
-  costs more than a light piece;
+- *every place taken by its thread in a step of its own*, for every piece: a locked
+  instruction costs more than a light piece; it is paid only where the piece may wait;
+- *the two numbers in one word that changes in one step* (the first text of this rule): a
+  range longer than the word holds needed a rule of its own;
+- *no question whether a processor is free* (the executor's proposal): every range not known
+  to lie within a stretch would pay an offer on one processor, where a piece that does not
+  wait needs one word read; the fact that says which pieces may wait is needed anyway;
+- *the parts of a piece that may wait left to grow, and the limit written down*: whether a
+  program ends would hang on the load (five lines held to one processor, the third hidden in
+  the part of the second, which waits for it);
 - *two rounds, one before the offer and one for a part* (the first text of this rule, of the
   same day): the body of the piece stood in both, and each had its copies; the one round is
   given what to do when told (the executor's note on the size);
