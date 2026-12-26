@@ -1558,6 +1558,7 @@ fn :: word row ScalarOp MType => Bool
         | Standing _ => False
         | TensorOf _ => False
         | BlockWord => False
+        | ItemsOf => False
         | RegionOf _ => False
         | Lanes _ _ => False
 
@@ -1594,6 +1595,7 @@ fn :: word held MType => Bool
         | Standing _ => False
         | TensorOf _ => False
         | BlockWord => False
+        | ItemsOf => False
         | RegionOf _ => False
         | Lanes _ _ => False
 

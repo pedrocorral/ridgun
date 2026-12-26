@@ -312,7 +312,7 @@ fn :: stmt code WasmNames Entries Int OpenBlocks WasmCode LStmt => WasmCode
         | TailTo l xs => code added acc (code joined [frame left wn room, named call wn (symbol of link l) xs 0x12])
         | TailPtr g xs => code added acc (code joined [frame left wn room, pointer call wn g xs 0x13])
         | Trap _ => code added acc (code of [0x00])
-        | Fault _ => code added acc (code of [0x00])
+        | Fault what => code added acc (WasmCode [0x00] [what])
 
 -- Whether the result of an operation does not fit 64 bits, 1 or 0, from its operands: WebAssembly has no flag for
 -- it. A sum does not when both operands have the sign its 64 bits have not; a difference when the first has

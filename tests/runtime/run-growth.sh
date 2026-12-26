@@ -14,7 +14,7 @@
 # mutable local, choices each in the one before, lists joined, calls each in the one before, texts of one
 # length as values and as heads of clauses, calls of a generic function, types that
 # hold one another, values each made of the one before, functions whose names share their words, the words of one name, axes of a tensor of texts, sums with as many
-# values alive, functions each written with a guard, functions of one code in a library, each a root, aliases of types, comments. The instructions the compiler runs are
+# values alive, functions each written with a guard, functions of one code in a library, each a root, functions each giving its range of a list on, aliases of types, comments. The instructions the compiler runs are
 # counted (growth.sh, `instructions`) for the dump of each stage at n, 2n and 4n. What a stage costs
 # of its own is its count less that of the stage before it, so a stage that grows as the square is not
 # hidden by those before it; the three writers of stage 10 (LLVM, the encoder, WebAssembly) each come
@@ -109,6 +109,9 @@ cycles() { awk -v n="$1" 'BEGIN { printf "fn :: ring0 Int => Int\n      ring0 _ 
 leads() { awk -v n="$1" 'BEGIN { printf "fn :: lead0 Int => Int Int\n      lead0 k =  (0, k)\n\n"; for (i = 1; i <= n; i++) printf "fn :: lead%d Int => Int Int\n      lead%d k =  (0, spin%d k)\n\nfn :: spin%d Int => Int\n      spin%d k =\n        a, b = lead%d k\n        | a > 0 =>\n          c, d = lead%d b\n          c + d\n        | k > 100 => b\n        | otherwise => spin%d (k + 1 + b %% %d)\n\n", i, i, i, i, i, i - 1, i, i, i + 2; printf "fn :: run Int => Int\n      run k =\n        a, b = lead%d k\n        a + b\n\n", n }'; printf "$ends"'(run (list len (cli args)))\n'; }
 # One function that names n functions of its cycle, each of which leaves it only when a call is opened.
 hub() { awk -v n="$1" 'BEGIN { printf "fn :: none Int => Int\n      none _ =  0\n\nfn :: asked Int => Int\n      asked k =  k"; for (i = 0; i < n; i++) printf " + (help%d k)", i; printf "\n\n"; for (i = 0; i < n; i++) printf "fn :: help%d Int => Int\n      help%d k =\n        | (none k) > 0 => asked (k - %d)\n        | otherwise => (k * %d) %% 31\n\n", i, i, i + 1, i + 3; printf "fn :: run Int => Int\n      run k =  asked k\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions in a row, each of which reads one item of a list at its last use and gives the range it holds on to the next, the last to the
+# first: the walk of the range goes over each once, and what one gives on is asked of the next once.
+takers() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: taker%d [String] Int Int => Int\n      taker%d xs i acc =\n        | i >= list len xs => acc\n        | otherwise => taker%d xs (i + 1) (acc + %d * (str len (xs[i])))\n\n", i, i, (i + 1) % n, i + 1 }'; printf "$ends"'(taker0 (["a", "b"] map (x => x + "c")) 0 0)\n'; }
 # One cycle of n functions that comes apart one at a time: each names the next only until what the one before gives
 # is known.
 peels() { awk -v n="$1" 'BEGIN { printf "fn :: peel0 Int => Int\n      peel0 _ =  0\n\n"; for (i = 1; i <= n; i++) printf "fn :: peel%d Int => Int\n      peel%d k =\n        | (peel%d k) > 0 => peel%d (k - 1)\n        | otherwise => 0\n\n", i, i, i - 1, i + 1; printf "fn :: peel%d Int => Int\n      peel%d k =  (peel%d k) + k\n\nfn :: run Int => Int\n      run k =  peel%d k\n\n", n + 1, n + 1, n, n + 1 }'; printf "$ends"'(run (list len (cli args)))\n'; }
@@ -153,7 +156,7 @@ both() { awk -v n="$1" 'BEGIN { for (m = 0; m < 2; m++) { printf "module :: part
 missing() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: f%d Int => Int\n      f%d k =  gone thing k\n\n", i, i }'; printf "$ends"'(f0 (list len (cli args)))\n'; }
 
 # shape N of each at the size its runs start from.
-sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 guarded:1000 aliases:500 comments:4000"
+sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 takers:200 guarded:1000 aliases:500 comments:4000"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 

@@ -1192,6 +1192,7 @@ fn :: many rows Widening TurnLine => Maybe Widening
         | (_, Counted) => Nothing
         | (_, AnyValue) => Nothing
         | (_, BlockWord) => Nothing
+        | (_, ItemsOf) => Nothing
         | otherwise => Some (each row written w l)
 
 fn :: wide form Widening LaneOp [MAtom] MType => Bool

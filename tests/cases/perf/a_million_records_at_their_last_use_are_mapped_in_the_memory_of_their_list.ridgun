@@ -1,0 +1,22 @@
+-- @tests TS-COMP-079
+-- aspect: memory, result
+-- case: a million records in a list at its last use, given to `map`: each new record lies where the old one lay in the list, and the list that serves the result is the one it read; then a `fold` lets each record go as it reads it, so none is held when it ends
+-- source: FR-COMP-047 AC-14 (16 R21)
+-- max-rss-mb: 110
+-- expect-output:
+--   500001500000
+--   True
+
+type Item = item_name: String, item_count: Int
+
+fn :: items Int [Item] => [Item]
+      items 0 acc =  acc
+      items n acc =  items (n - 1) (acc :: [Item "it" n])
+
+fn :: main => ()
+      main =
+        n = 1000000 * (list len (cli args))
+        ys = (items n []) map (x => x with item_count = (item_count x) + 1)
+        echo (ys fold (acc x => acc + (item_count x)) 0)
+        live = cmm live blocks
+        echo (live < 100)

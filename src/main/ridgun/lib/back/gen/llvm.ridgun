@@ -400,7 +400,7 @@ fn :: ll stmt LlFrom LlMade LStmt => LlMade
         | TailTo l xs => ll dead m (LlTail (link conv l) (ByName (symbol of link l)) (xs map (x => ll lane t x)) (lx_gives t))
         | TailPtr g xs => ll dead m (LlTail (value conv) (ByValue (ll val g)) (xs map (x => ll lane t x)) (lx_gives t))
         | Trap _ => ll dead m LlTrap
-        | Fault _ => ll dead m LlTrap
+        | Fault what => ll dead m (LlUnwritten what)
 
 -- The label of LLVM of the end of a `Block`, where a jump to it goes.
 fn :: left label Int => String

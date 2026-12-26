@@ -819,7 +819,7 @@ fn :: native program object Entries Words LinkName => ObjectRead
 fn :: function assembled Entries LFn => Assembled
       function assembled t f =
         made = assembled (native function t f) (i => encoded ins i)
-        made with asm_faults = (housing faults t (registers offered ByEncoder) f) :: (walk faults t f) :: (asm_faults made)
+        made with asm_faults = (faults told f) :: (housing faults t (registers offered ByEncoder) f) :: (walk faults t f) :: (asm_faults made)
 
 fn :: native function Entries LFn => [CodeItem X86Ins]
       native function t f =  selected fn (native target code) t (frame of t f (flat ((registers offered ByEncoder) map (rf => kept words rf)))) f

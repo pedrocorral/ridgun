@@ -156,6 +156,7 @@ fn :: known let MProgram InView MPlace MType MRhs MBody => MBody
         | Prim Apart (a:b:[]) and (a == b) => atom placed p iv q t (Truth False) rest
         | Prim Apart ((Var a):(Var b):[]) and known apart (iv_origins iv) a b => atom placed p iv q t (Truth True) rest
         | Prim Apart _ => Let q t r (known values p iv rest)
+        | Prim (ListAsked _) _ => Let q t r (known values p iv rest)
         | MakeList xs => list let p iv q t r (AllItems (TheItems xs)) rest
         | SetPart _ _ _ _ => Let q t r (known values p iv rest)
         | TensorRead _ _ _ => Let q t r (known values p iv rest)
@@ -175,6 +176,9 @@ fn :: known let MProgram InView MPlace MType MRhs MBody => MBody
         | Dec _ => Let q t r (known values p iv rest)
         | Reuse _ _ _ _ => Let q t r (known values p iv rest)
         | Unpack _ _ _ _ _ => Let q t r (known values p iv rest)
+        | ItemTaken _ _ _ => Let q t r (known values p iv rest)
+        | BlockFor _ _ _ _ => Let q t r (known values p iv rest)
+        | ItemsEnd _ _ _ => Let q t r (known values p iv rest)
 
 -- ── The crossings of a real (03 §7) ──
 -- A real put in a block or read out of one, on a path where the other side of the crossing is in
@@ -362,6 +366,7 @@ fn :: folded Int [MAtom] => Maybe Int
         | (Some b, ((Num x):(Num y):[])) => (bi_carried b) ->
           | ByWords f => word folded f x y
           | ByEntry => Nothing
+          | OnRanges _ => Nothing
           | MapsTensor _ => Nothing
           | Folds _ => Nothing
           | MakesTensor => Nothing
@@ -431,6 +436,7 @@ fn :: part noted InView PartShape MPlace MPlace Int => InView
         | InLoop _ => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
         | InList => iv with iv_part = put at place (iv_part iv) q (x, sh, k)
         | InTensor => iv
+        | EveryItem => iv
 
 -- Part k of a value built in view by a constructor or as a tuple: the atom it was built with.
 fn :: part in view InView PartShape MPlace Int => Maybe MAtom
@@ -442,12 +448,14 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
             | InLoop _ => Nothing
             | InList => Nothing
             | InTensor => Nothing
+            | EveryItem => Nothing
           | MakeTuple xs => sh ->
             | InTuple _ => list at xs k
             | InCtor _ _ _ => Nothing
             | InLoop _ => Nothing
             | InList => Nothing
             | InTensor => Nothing
+            | EveryItem => Nothing
           | Use _ => Nothing
           | Call _ _ => Nothing
           | Prim _ _ => Nothing
@@ -470,6 +478,9 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
           | Dec _ => Nothing
           | Reuse _ _ _ _ => Nothing
           | Unpack _ _ _ _ _ => Nothing
+          | ItemTaken _ _ _ => Nothing
+          | BlockFor _ _ _ _ => Nothing
+          | ItemsEnd _ _ _ => Nothing
         | Nothing => Nothing
 
 -- A function value built in view and given every argument its function takes: a call of it, with
@@ -861,6 +872,7 @@ fn :: cannot act MRhs => Bool
         | Prim (RowOp k _) xs => row cannot act k or numbers scalar k xs
         | Prim (FeaturesHeld _) _ => True
         | Prim Apart _ => True
+        | Prim (ListAsked _) _ => True
         | Prim (ListGrown _ _) _ => True
         | Prim (RealHeld _) _ => True
         | Prim (RealRead _) _ => True
@@ -879,6 +891,9 @@ fn :: cannot act MRhs => Bool
         | Dec _ => False
         | Reuse _ _ _ _ => False
         | Unpack _ _ _ _ _ => False
+        | ItemTaken _ _ _ => False
+        | BlockFor _ _ _ _ => False
+        | ItemsEnd _ _ _ => False
 
 -- A shape read is a value; a check of sizes may stop the run.
 -- An operation on lanes acts on nothing; one that reads a tensor may stop the run at a place

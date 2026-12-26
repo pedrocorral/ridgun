@@ -42,6 +42,7 @@ import middle.lower.mir
 import back.lir.lir
 import back.lir.expansion
 import back.lir.settled
+import back.lir.sharing
 import back.runtime.entries
 
 -- The walk: the point it is at, the span of each slot so far (its first and last point), for each
@@ -107,7 +108,7 @@ fn :: moves joined Entries [RegFile] LFn => LFn
         alias = jn_alias knit
         f with lfn_body = self moves dropped (slots renamed (lfn_body f) (SlotsBy ((key map pairs alias) fold (acc ks => key map put acc (first of pair ks) (aliased slot alias (first of pair ks))) MapEmpty)))
 
--- The same before a call saves anything.
+-- The same before a call saves anything. What the numbers slots share break (back/lir/sharing) stands first in the function, and no generator writes it.
 fn :: slots housed Entries [RegFile] LFn => LFn
       slots housed t files given =
         f = moves joined t files given
@@ -129,7 +130,7 @@ fn :: slots housed Entries [RegFile] LFn => LFn
         numbered = paint with pa_slot = numbers
         ptrs = (key map pairs (lfn_ptrs f)) fold (acc kb => ptr painted numbered acc kb) MapEmpty
         lz = (key map pairs (lfn_lanes f)) fold (acc kl => lanes painted numbered acc kl) MapEmpty
-        body = self moves dropped (slots renamed (lfn_body f) (SlotsBy (pa_slot numbered)))
+        body = ((turns broken f (pa_slot numbered)) map (what => Fault what)) :: (self moves dropped (slots renamed (lfn_body f) (SlotsBy (pa_slot numbered))))
         LFn (lfn_name f) n (size + (list len held)) ptrs lz body (lfn_gives f) (lfn_kinds f) (numbers housed n size (rs_home swept) held)
 
 -- The home of each number, from 0: a parameter its register or a word of the frame, the words of the
@@ -263,22 +264,22 @@ fn :: within gap (KeyMap Int Int) Int Int => Bool
         | Some (_, to) => hi <= to
         | Nothing => False
 
--- The registers of a file a slot is better in than in the frame, the one to take first in front: one that no call in the span changes, those a call
--- may change before the kept ones, which are left to the slots that cross a call; a kept one; and one saved around the calls that change it, by what
--- that costs. A kept one is before these though the calls stand aside, where a move costs the straight code nothing, as it is saved once and they at
--- each call. One not kept yet costs the two moves that save it as the function starts and give it back as it ends.
+-- The registers of a file a slot is better in than in the frame, the one that costs it least in front. Of two that cost the same: one that no
+-- call in the span changes, which leaves the kept ones to the slots that cross a call; then a kept one; then one saved around the calls.
 fn :: registers worth Homing RegSweep RegFile Lived => [Int]
       registers worth hg rs rf li =
         framed = key map count (hg_framed hg) (li_slot li)
         whole = (rf_lost rf) filter (r => not (changed across (hg_calls hg) rf li r))
-        saved = (rf_kept rf) filter (r => key map has (rs_saved rs) r or framed > 2)
-        lent = ((rf_lost rf) filter (r => changed across (hg_calls hg) rf li r)) map (r => (r, saving cost (hg_calls hg) rf li r))
-        worth = lent filter (rc => (second of pair rc) == 0 or (second of pair rc) < framed)
-        whole :: (saved first rs saved) :: ((sort by ints worth (worth map (rc => second of pair rc))) map (rc => first of pair rc))
+        lent = (rf_lost rf) filter (r => changed across (hg_calls hg) rf li r)
+        costs = (whole map (r => (r, 0))) :: ((rf_kept rf) map (r => (r, keeping cost rs r))) :: (lent map (r => (r, saving cost (hg_calls hg) rf li r)))
+        worth = costs filter (rc => (second of pair rc) == 0 or (second of pair rc) < framed)
+        (sort by ints worth (worth map (rc => second of pair rc))) map (rc => first of pair rc)
 
--- Kept registers, those the function saves already before the others.
-fn :: saved first RegSweep [Int] => [Int]
-      saved first rs kept =  (kept filter (r => key map has (rs_saved rs) r)) :: (kept filter (r => not (key map has (rs_saved rs) r)))
+-- What a kept register costs: the two moves that save it as the function starts and give it back as it ends, once for all the slots in it.
+fn :: keeping cost RegSweep Int => Int
+      keeping cost rs r =
+        | key map has (rs_saved rs) r => 0
+        | otherwise => 2
 
 -- Whether a call in the span of a slot, aside or not, changes a register that calls may change.
 fn :: changed across CallPoints RegFile Lived Int => Bool

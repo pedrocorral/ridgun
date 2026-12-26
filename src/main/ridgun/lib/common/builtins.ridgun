@@ -69,8 +69,16 @@ type Template = NameThen [Take] | Pieces [Piece] | Unnamed [Take] | OperatorRow 
 -- as words copied between the bytes of a `Tensor[U8]` and a tensor of words of that width, in a byte
 -- order (`InBytes`, FR-COMP-031 point 12): the layout reads and writes the bytes, and the entry is
 -- called only where those words do not decide; as a value put at a place of the block of the results of
--- parallel pieces (`PutAtPlace`, 16 R15), one store and no call.
-type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind | InBytes BytesRow | OnRegion RegionRow | OnLists ListRow | PutAtPlace
+-- parallel pieces (`PutAtPlace`, 16 R15), one store and no call; by its entry, which does to a range of places what the
+-- row says (`OnRanges`, 16 R21).
+type Carried = ByEntry | ByWords ScalarOp | MapsTensor Mapping | Folds ReduceOp | MakesTensor | ByLibrary [LibraryCall] | NoneInRecord Int | ByCopy | ByLanes LaneRow | CountRead CountKind | InBytes BytesRow | OnRegion RegionRow | OnLists ListRow | PutAtPlace | OnRanges RangeFact
+
+-- What a row says that its entry does, where no reading of a program can see it (16 R21): the number it gives lies between
+-- its two, or is one of them (`LiesBetween`); it runs the function it is given once, there or on another thread
+-- (`RunsOnce`); nothing of what gave its operand runs after it returns (`HasEnded`); it reads no place of the block it is
+-- given and leaves each as it was (`SparesPlaces`); the block it gives has as many places as its number, and none holds an
+-- item yet (`HoldsNothing`); the list it gives is the block it is given (`IsThatBlock`).
+type RangeFact = LiesBetween | RunsOnce | HasEnded | SparesPlaces | HoldsNothing | IsThatBlock
 
 -- What a row does with lists, so that the build may write it without a list made only to be taken
 -- apart (16 R6): two lists joined, or an item put before a list.
@@ -405,7 +413,7 @@ fn :: agent fn rows => [Builtin]
 -- for the protocol of agents and the parallel pieces: the work offered to other threads, the block of
 -- the results of pieces, the queue of an agent (`pra_queue_...`), the place of a reply.
 fn :: thread fn rows => [Builtin]
-      thread fn rows =  [Builtin "file_put" (NameThen (borrows 2)) [(WFun [WString, WOneOf [WString, u8 tensor ty]] WInt)] ByEntry acts, Builtin "start" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] WUnit)] ByEntry acts, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] ByEntry acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] ByEntry acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] ByEntry acts, Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts, Builtin "pages_spanned" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] ByEntry acts, Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] ByEntry acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] ByEntry acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits, Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
+      thread fn rows =  [Builtin "file_put" (NameThen (borrows 2)) [(WFun [WString, WOneOf [WString, u8 tensor ty]] WInt)] ByEntry acts, Builtin "start" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] WUnit)] ByEntry acts, Builtin "offer" (NameThen (borrows 1)) [(WFun [WFun [] WUnit] (WNamed "Offered" []))] (OnRanges RunsOnce) acts, Builtin "finish" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] (OnRanges HasEnded) acts, Builtin "nothing_on_offer" (NameThen (borrows 0)) [(WFun [] WBool)] (NoneInRecord record offers count offset) acts, Builtin "half_way" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] (OnRanges LiesBetween) total, Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] (OnRanges HoldsNothing) acts, Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts, Builtin "pages_spanned" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] (OnRanges SparesPlaces) acts, Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] (OnRanges SparesPlaces) acts, Builtin "block_as_list" (NameThen (borrows 1)) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] (OnRanges IsThatBlock) acts, Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts, Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits, Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits, Builtin "pra_close" (NameThen (borrows 2)) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts, Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts, Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0)), Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits, Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts, Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
 -- The processors a variant of an `arch` function is for (FR-COMP-034 points 1 and 9), by the word
 -- a variant writes after `on`.
@@ -670,6 +678,7 @@ fn :: carried scalar Carried => Maybe ScalarOp
       carried scalar c =  c ->
         | ByWords o => Some o
         | ByEntry => Nothing
+        | OnRanges _ => Nothing
         | MapsTensor _ => Nothing
         | Folds _ => Nothing
         | MakesTensor => Nothing
@@ -693,6 +702,7 @@ fn :: carried reduce Carried => Maybe ReduceOp
       carried reduce c =  c ->
         | Folds o => Some o
         | ByEntry => Nothing
+        | OnRanges _ => Nothing
         | ByWords _ => Nothing
         | MapsTensor _ => Nothing
         | MakesTensor => Nothing
@@ -713,6 +723,7 @@ fn :: row record Int => Maybe Int
         | Some b => (bi_carried b) ->
           | NoneInRecord off => Some off
           | ByEntry => Nothing
+          | OnRanges _ => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
           | Folds _ => Nothing
@@ -733,6 +744,7 @@ fn :: row bytes Int => Maybe BytesRow
         | Some b => (bi_carried b) ->
           | InBytes r => Some r
           | ByEntry => Nothing
+          | OnRanges _ => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
           | Folds _ => Nothing
@@ -753,6 +765,7 @@ fn :: row region Int => Maybe RegionRow
         | Some b => (bi_carried b) ->
           | OnRegion r => Some r
           | ByEntry => Nothing
+          | OnRanges _ => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
           | Folds _ => Nothing
@@ -773,6 +786,14 @@ fn :: row puts Int => Bool
         | Some b => (bi_carried b) == PutAtPlace
         | Nothing => False
 
+-- What registry row k says of a range of places, when it is carried so (`OnRanges`).
+fn :: row range Int => Maybe RangeFact
+      row range k =  (registry row k) ->
+        | Some b => (bi_carried b) ->
+          | OnRanges f => Some f
+          | otherwise => Nothing
+        | Nothing => Nothing
+
 -- What registry row k does with lists, when it is carried so (`OnLists`).
 fn :: row list Int => Maybe ListRow
       row list k =  (registry row k) ->
@@ -780,6 +801,7 @@ fn :: row list Int => Maybe ListRow
           | OnLists r => Some r
           | PutAtPlace => Nothing
           | ByEntry => Nothing
+          | OnRanges _ => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
           | Folds _ => Nothing
@@ -803,6 +825,7 @@ fn :: row count Int => Maybe CountKind
           | OnLists _ => Nothing
           | PutAtPlace => Nothing
           | ByEntry => Nothing
+          | OnRanges _ => Nothing
           | ByWords _ => Nothing
           | MapsTensor _ => Nothing
           | Folds _ => Nothing
@@ -820,6 +843,7 @@ fn :: row makes tensor Int => Bool
         | Some b => (bi_carried b) ->
           | MakesTensor => True
           | ByEntry => False
+          | OnRanges _ => False
           | ByWords _ => False
           | MapsTensor _ => False
           | Folds _ => False
@@ -844,6 +868,7 @@ fn :: carried lanes Carried => Maybe LaneRow
       carried lanes c =  c ->
         | ByLanes w => Some w
         | ByEntry => Nothing
+        | OnRanges _ => Nothing
         | ByWords _ => Nothing
         | MapsTensor _ => Nothing
         | Folds _ => Nothing
@@ -878,6 +903,7 @@ fn :: row copies Int => Bool
           | ByCopy => True
           | ByLanes _ => False
           | ByEntry => False
+          | OnRanges _ => False
           | ByWords _ => False
           | MapsTensor _ => False
           | Folds _ => False
@@ -897,6 +923,7 @@ fn :: row library calls Int => [LibraryCall]
         | Some b => (bi_carried b) ->
           | ByLibrary cs => cs
           | ByEntry => []
+          | OnRanges _ => []
           | ByWords _ => []
           | MapsTensor m => mapping calls m
           | NoneInRecord _ => []

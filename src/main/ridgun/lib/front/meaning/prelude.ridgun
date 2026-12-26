@@ -482,17 +482,19 @@ fn :: prl folded [A] (B A => B) B Int => B
 -- and nothing on offer offers the upper half and keeps the lower, so a thread with more than one
 -- piece left always has work on offer, and a free worker takes it without waiting for anyone (lazy
 -- binary splitting over the offers of each thread, ASSUMPTIONS A183). No length decides whether a
--- range is worth a thread. The rule rests on three entries of the runtime: `offer`, `finish` and `nothing on offer`.
+-- range is worth a thread. The rule rests on four rows of the runtime: `offer`, `finish`, `nothing on offer` and `half way`.
 fn :: pieces Int Int (Int => ()) => ()
       pieces lo hi piece =
         | lo >= hi => ()
-        | lo + 1 < hi and nothing on offer => halves lo ((lo + hi) / 2) hi piece
+        | lo + 1 < hi and nothing on offer => halves lo hi piece
         | otherwise =>
           piece lo
           pieces (lo + 1) hi piece
 
-fn :: halves Int Int Int (Int => ()) => ()
-      halves lo mid hi piece =
+-- The range cut in two at a number the registry says lies in it (`half way`): one part offered, one kept.
+fn :: halves Int Int (Int => ()) => ()
+      halves lo hi piece =
+        mid = half way lo hi
         upper = offer (=> pieces mid hi piece)
         pieces lo mid piece
         finish upper

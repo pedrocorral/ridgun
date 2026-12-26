@@ -146,6 +146,9 @@ fn :: module checked => Int
         f = LFn (fn named 7) 1 2 MapEmpty MapEmpty [CallRt 3 [FromSlot 0] (Some 1), CallRt 3 [FromSlot 1] (Some 1), CallFn (fn named 9) [FromSlot 1] (Some 1), Return (FromSlot 1)] Nothing [] []
         g = LFn (fn named 9) 1 1 MapEmpty MapEmpty [Return (FromSlot 0)] Nothing [] []
         ir = module text (ll module (whole told (one entry) (linux x86) (Words [f, g] [])) [f, g] [])
+        untold = LFn (fn named 9) 1 1 MapEmpty MapEmpty [Fault "a word is lost", Return (FromSlot 0)] Nothing [] []
+        saying = module faults (ll module (whole told (one entry) (linux x86) (Words [untold] [])) [untold] [])
+        ewrong = assert true (list len saying == 1 and str contains (str join saying "") "a word is lost") "a statement that says what is wrong with its function is a fault of the module: {str join saying "; "}"
         e1 = assert true ((times in ir "declare i64 @rg_str_len(") == 1) "an entry called twice is declared once"
         e2 = assert true ((times in ir ("declare tailcc i64 @" + (symbol of link (fn named 9)) + "(")) == 0) "a function the module defines is not declared"
         e3 = assert true ((str contains ir "target triple = \"x86_64-unknown-linux-gnu\"") and (str contains ir ("target datalayout = \"" + (linux x86 layout) + "\""))) "the module names the triple and the layout of its row"
@@ -161,7 +164,7 @@ fn :: module checked => Int
         h = LFn (fn named 7) 2 3 MapEmpty MapEmpty [SetOr 2 SumOf (FromSlot 0) (FromSlot 1) [CallRt 4 [FromSlot 0] (Some 2)], Return (FromSlot 2)] Nothing [] []
         summed = module text (ll module (whole told (one entry) (linux x86) (Words [h] [])) [h] [])
         e8 = assert true ((times in summed "declare preserve_mostcc i64 @rg_number_boxed(" == 1) and (times in summed "branch_weights" == 2) and (str contains summed ", i32 1, i32 2000") and (str contains summed ", i32 2000, i32 1")) "an entry that keeps the registers is declared so, and the module says once what a rare way is, first or second"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8
+        ewrong + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8
 
 -- The number of the row of the registry spelled w.
 fn :: row spelled String => Int

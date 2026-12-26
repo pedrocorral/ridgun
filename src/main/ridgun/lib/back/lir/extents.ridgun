@@ -37,11 +37,17 @@ fn :: facts told MFn => NumberFacts
         begun = NumberFacts (knowns found ks) (numbers beside (ks map (k => known place k)) (mfn_body f)) (sizes read (mfn_body f)) (ks fold (acc k => word asked acc k) MapEmpty)
         (m sites (mfn_body f) (b => [b])) fold (acc b => extent noted acc b) begun
 
--- A parameter asked a word is `word margin` from both ends of the words.
+-- A parameter asked a word is `word margin` from both ends of the words. The ends of a range of items are places of a list, or its count.
 fn :: word asked (KeyMap Int [(MPlace, Extent)]) Known => KeyMap Int [(MPlace, Extent)]
       word asked acc k =  k ->
         | StaysWord q => put at place acc q (Extent (word margin - words end) (words end - 1 - word margin))
+        | OwnsItems _ lo (SizeIs hi) _ _ => [lo, hi] fold (t x => place counted t x) acc
         | otherwise => acc
+
+-- A place that holds how many items a list has: a number no address reaches.
+fn :: place counted (KeyMap Int [(MPlace, Extent)]) MAtom => KeyMap Int [(MPlace, Extent)]
+      place counted acc (Var q) =  put at place acc q (Extent 0 (words end - 1))
+      place counted acc _ =  acc
 
 -- The first number above the words, 2 to the 62: a word is from its negative to one below it.
 fn :: words end => Int

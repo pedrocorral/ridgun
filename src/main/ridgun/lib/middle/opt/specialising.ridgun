@@ -307,6 +307,9 @@ fn :: rhs uses MRhs => [(MPlace, ParamUse)]
         | Dec _ => read else (rhs atoms r)
         | Reuse _ _ _ _ => read else (rhs atoms r)
         | Unpack _ _ _ _ _ => read else (rhs atoms r)
+        | ItemTaken _ _ _ => read else (rhs atoms r)
+        | BlockFor _ _ _ _ => read else (rhs atoms r)
+        | ItemsEnd _ _ _ => read else (rhs atoms r)
 
 fn :: handed uses MName [MAtom] Int => [(MPlace, ParamUse)]
       handed uses _ [] _ =  []
@@ -391,6 +394,9 @@ fn :: rhs sent MProgram Slots SiteView MRhs => SentRhs
         | Dec _ => SentRhs r p
         | Reuse _ _ _ _ => SentRhs r p
         | Unpack _ _ _ _ _ => SentRhs r p
+        | ItemTaken _ _ _ => SentRhs r p
+        | BlockFor _ _ _ _ => SentRhs r p
+        | ItemsEnd _ _ _ => SentRhs r p
 
 fn :: region seen (KeyMap Int [(MPlace, ([AxisWay], [MAtom]))]) MPlace MRhs => KeyMap Int [(MPlace, ([AxisWay], [MAtom]))]
       region seen seen q r =  r ->

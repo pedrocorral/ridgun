@@ -1,0 +1,60 @@
+-- @tests TS-COMP-079
+-- aspect: result, memory, neighbours
+-- case: a thousand records in a list at its last use, read by rounds of the program: one that reads every place, one with a way out, one that goes by twos, one that goes down, one over two lists, one that reads an item twice; and `map`, `fold`, `||map` and `||filter` one after another. When each has ended no block of its list is held, whoever let its items go
+-- source: FR-COMP-047 AC-14 (16 R21)
+-- expect-output:
+--   500500 501 250500 500500 333833500 1001000 501500 500
+--   0
+
+type Item = item_name: String, item_count: Int
+
+fn :: items Int [Item] => [Item]
+      items 0 acc =  acc
+      items n acc =  items (n - 1) (acc :: [Item "it" n])
+
+fn :: weigh [Item] Int Int => Int
+      weigh xs i acc =
+        | i == list len xs => acc
+        | otherwise => weigh xs (i + 1) (acc + (item_count (xs[i])))
+
+fn :: first over [Item] Int Int => Int
+      first over xs i top =
+        | i == list len xs => 0 - 1
+        | item_count (xs[i]) < top => i
+        | otherwise => first over xs (i + 1) top
+
+fn :: by two [Item] Int Int => Int
+      by two xs i acc =
+        | i >= list len xs => acc
+        | otherwise => by two xs (i + 2) (acc + (item_count (xs[i])))
+
+fn :: down [Item] Int Int => Int
+      down xs i acc =
+        | i < 0 => acc
+        | otherwise => down xs (i - 1) (acc + (item_count (xs[i])))
+
+fn :: beside [Item] [Item] Int Int => Int
+      beside xs ys i acc =
+        | i >= list len xs => acc
+        | otherwise => beside xs ys (i + 1) (acc + (item_count (xs[i])) * (item_count (ys[i])))
+
+fn :: twice [Item] Int Int => Int
+      twice xs i acc =
+        | i >= list len xs => acc
+        | otherwise => twice xs (i + 1) (acc + (item_count (xs[i])) * (str len (item_name (xs[i]))))
+
+fn :: main => ()
+      main =
+        n = 1000 * (list len (cli args))
+        start = cmm live blocks
+        a = weigh (items n []) 0 0
+        b = first over (items n []) 0 500
+        c = by two (items n []) 0 0
+        d = down (items n []) (n - 1) 0
+        e = beside (items n []) (items n []) 0 0
+        f = twice (items n []) 0 0
+        g = ((items n []) map (x => x with item_count = (item_count x) + 1)) fold (acc x => acc + (item_count x)) 0
+        h = ((items n []) ||map (x => x with item_count = (item_count x) * 2)) ||filter (x => (item_count x) > n)
+        k = list len h
+        echo a b c d e f g k
+        echo ((cmm live blocks) - start)

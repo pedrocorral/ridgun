@@ -106,7 +106,9 @@ fn :: code checked => Int
         -- (a xor (a + b)) and (b xor (a + b)) below 0, the sum into its local, then the choice
         wants = (l => [0, 0x20, 0, 0x20, 0, 0x20, 1, 0x7C, 0x85, 0x20, 1, 0x20, 0, 0x20, 1, 0x7C, 0x85, 0x83, 0x42, 0, 0x53, 0x20, 0, 0x20, 1, 0x7C, 0x21, l, 0x04, 0x40, 0x42, 1, 0x0F, 0x0B, 0x20, l, 0x0F, 0x00, 0x0B])
         e10 = assert true (added == (wants 0) or added == (wants 1)) "a sum asks of the signs whether it fits before its local is set, so its local may be that of an operand: {added}"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+        untold = function code (no names) (one entry) (LFn (fn named 7) 1 1 MapEmpty MapEmpty [Fault "a word is lost", Return (FromSlot 0)] Nothing [] [])
+        e11 = assert true (str contains (fault of untold) "a word is lost") "a statement that says what is wrong with its function is a fault of it: {fault of untold}"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
 
 -- ── A runtime written by hand ──
 

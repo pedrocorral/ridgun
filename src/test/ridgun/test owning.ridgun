@@ -1,0 +1,240 @@
+-- ============================================================
+-- @tests TS-COMP-079
+-- src/test/ridgun/test owning.ridgun
+-- The items of a list a function owns (middle/opt/owning): the functions of a held range, each with both its answers, and the walk
+-- over a body, on bodies written by hand; and which rounds the pass gives a list up to (middle/opt/taking), by their dumps.
+-- aspect: result, errors, memory, context, neighbours
+--   result:     a test says whether an item is left, for each order and on each side; an item is taken at the start of what is left;
+--               a part is given on at either end, cut at a number that lies between;
+--   errors:     an item taken twice, unasked, past the end or beside the start; ways that leave other items; a list not asked, or
+--               read after it was asked; a truth value made up on the way; a list let go before its items were gone over; a piece run twice or
+--               never ended; a value put before its item is taken, or elsewhere; what a range holds read as a value: each is said;
+--   memory:     a place of a list its round fills waits for its value before the next is taken;
+--   context:    a round written by hand under any name takes as those of the prelude do, two lists in step as well;
+--   neighbours: rounds that do not take: one that goes down, one by two, one that hands its list to a function that keeps it, one of
+--               numbers, one whose list its caller reads after.
+-- Not covered here: that no holder of an item moves and what memory a run asks (the cases of memory/ and perf/ on lists at their last use).
+-- ============================================================
+
+import common.map
+import common.compose
+import common.id
+import common.builtins
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.owning
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- The places of the bodies below: the items, the ends of their range, the truth value that goes with them, the block of their values.
+fn :: items => MPlace
+      items =  InLocal 0
+
+fn :: low => Spot
+      low =  Spot (Some (InLocal 1)) 0
+
+fn :: high => Spot
+      high =  Spot (Some (InLocal 2)) 0
+
+fn :: sole => MAtom
+      sole =  row 3
+
+fn :: filled => RangeEnds
+      filled =  Filled (row 4)
+
+fn :: past Int => Spot
+      past n =  Spot (Some (InLocal 1)) n
+
+fn :: held ItemLeft RangeEnds => HeldRange
+      held left ends =  HeldRange (items) (low) (high) (sole) left Nothing (Some ends) Nothing
+
+fn :: left when OrderKind Int => ItemLeft
+      left when o d =  hrg_left (range learnt (held LeftUnasked Emptied) o (past d) (high))
+
+-- The faults of a function that owns the items at its first parameter, from the second to the third, its own when the fourth says so; the fifth is
+-- the block of a range that ends filled.
+fn :: faults of RangeEnds MBody => [RangeFault]
+      faults of ends body =  walked (MFn (OfSym (Sym 1)) [(InLocal 0, ItemsOf), (InLocal 1, WordInt), (InLocal 2, WordInt), (InLocal 3, WordBool), (InLocal 4, Counted)] WordInt body False [OwnsItems (items) (row 1) (SizeIs (row 2)) (sole) ends])
+
+fn :: walked MFn => [RangeFault]
+      walked f =  range faults (m => others own m) (m => m == (OfSym (Sym 5))) f
+
+-- The functions called below: number 1 owns a range that empties, and 2 one that fills; 3 owns nothing; 5 leaves the places of a block as they were;
+-- 6 owns two ranges of one beginning and one end.
+fn :: others own MName => [OwnedParam]
+      others own m =
+        | m == (OfSym (Sym 1)) => [OwnedParam 0 1 2 3 Nothing]
+        | m == (OfSym (Sym 2)) => [OwnedParam 0 1 2 3 (Some 4)]
+        | m == (OfSym (Sym 6)) => [OwnedParam 0 1 2 3 Nothing, OwnedParam 4 1 2 5 Nothing]
+        | otherwise => []
+
+fn :: row Int => MAtom
+      row k =  Var (InLocal k)
+
+-- A test of the first place against the end, with what is done when an item is left and when none is.
+fn :: when left MBody MBody => MBody
+      when left some none =  Let (InLocal 10) WordBool (carried row (SOrder OrderLt) [row 1, row 2]) (Switch (row 10) [MCase (OnBool True) some] (Some none))
+
+fn :: taking Int MAtom MBody => MBody
+      taking k i rest =  Let (InLocal k) AnyValue (ItemTaken (Var (items)) i (sole)) rest
+
+fn :: next MBody => MBody
+      next rest =  Let (InLocal 11) WordInt (carried row SAdd [row 1, Num 1]) rest
+
+fn :: ends => MBody
+      ends =  Ret (Num 0)
+
+fn :: given on Int [MAtom] => MBody
+      given on m xs =  TailCall (Declared (OfSym (Sym m))) xs
+
+-- The items from a to b given on to be emptied, as the last act; and as a statement that gives place k.
+fn :: rest given MAtom MAtom => MBody
+      rest given a b =  given on 1 [Var (items), a, b, sole]
+
+fn :: part given Int MAtom MAtom MBody => MBody
+      part given k a b rest =  Let (InLocal k) WordInt (Call (Declared (OfSym (Sym 1))) [Var (items), a, b, sole]) rest
+
+-- Value v put at place i of the block of the range, and that range from the next place on given on with a block.
+fn :: value put at MAtom MAtom MBody => MBody
+      value put at i v rest =  Let Unread WordUnit (row putting [row 4, i, v]) rest
+
+fn :: rest filled MAtom => MBody
+      rest filled b =  given on 2 [Var (items), row 11, row 2, sole, b]
+
+fn :: main => ()
+      main =
+        lefts = [(OrderLt, 0), (OrderLe, 1), (OrderLe, 0), (OrderEq, 0), (OrderEq, 2), (OrderNe, 0), (OrderNe, 1), (OrderGe, 0), (OrderGt, 1), (OrderGt, 2)] map (od => left when (first of pair od) (second of pair od))
+        e1 = check (lefts == [LeftThere, LeftThere, LeftUnasked, LeftNone, LeftThere, LeftThere, LeftUnasked, LeftNone, LeftNone, LeftUnasked]) "what each order of a number past the first and of the end says of the items left"
+        swapped = [OrderGt, OrderLe] map (o => hrg_left (range learnt (held LeftUnasked Emptied) o (high) (low)))
+        e2 = check (swapped == [LeftThere, LeftNone]) "the same with the end written first"
+        e3 = check ((range learnt (held LeftUnasked Emptied) OrderLt (Spot (Some (InLocal 7)) 0) (high)) == (held LeftUnasked Emptied)) "a test of another number says nothing"
+        there = held LeftThere Emptied
+        e4 = check (((maybe list (range taken there (low))) map (r => (hrg_from r, hrg_left r))) == [(past 1, LeftUnasked)]) "the first item is taken, and whether another is left is not known"
+        e5 = check ((range taken there (past 1)) == Nothing and (range taken (held LeftUnasked Emptied) (low)) == Nothing and (range taken (held LeftNone Emptied) (low)) == Nothing) "none is taken beside the first, unasked, or past the end"
+        waiting = maybe list (range taken (held LeftThere (filled)) (low))
+        e6 = check ((waiting map (r => hrg_open r)) == [Some (low)] and list every waiting (r => (range taken (r with hrg_left = LeftThere) (past 1)) == Nothing)) "a place that waits for its value keeps the next one from being taken"
+        e7 = check (list every waiting (r => (range stored r (past 1)) == Nothing) and (flat (waiting map (r => maybe list (range stored r (low))))) map (r => hrg_open r) == [Nothing]) "it is written there and nowhere else"
+        mid = Spot (Some (InLocal 5)) 0
+        front = range given there (low) mid True Emptied
+        back = range given there mid (high) True Emptied
+        e8 = check (((maybe list front) map (r => (hrg_from r, hrg_to r))) == [(mid, high)] and ((maybe list back) map (r => (hrg_from r, hrg_to r))) == [(low, mid)]) "a part given on at either end leaves the other"
+        e9 = check ((range given there (low) mid False Emptied) == Nothing and (range given there mid (Spot (Some (InLocal 6)) 0) True Emptied) == Nothing and (range given there (low) (high) False (filled)) == Nothing) "not one cut at a number told nothing of, nor from the middle, nor to what ends it another way"
+        e10 = check (((maybe list (range given there (low) (high) False Emptied)) map (r => range over r)) == [True]) "all of it given on leaves nothing"
+        e11 = check ((range met there (held LeftUnasked Emptied)) == (Some (held LeftUnasked Emptied)) and (range met (held LeftNone Emptied) ((held LeftNone Emptied) with hrg_from = past 3)) != Nothing and (range met there (there with hrg_from = past 1)) == Nothing and (range met there (there with hrg_when = row 9)) == Nothing) "ways that meet leave the same items under the same truth value, or none"
+        -- the walk
+        round = when left (taking 12 (row 1) (next (rest given (row 11) (row 2)))) (ends)
+        e12 = check ((faults of Emptied round) == []) "a round that takes each item once has no fault"
+        e13 = check ((faults of Emptied (taking 12 (row 1) (next (rest given (row 11) (row 2))))) != []) "an item taken unasked is refused"
+        e14 = check ((faults of Emptied (when left (taking 12 (row 1) (taking 13 (row 1) (next (rest given (row 11) (row 2))))) (ends))) != []) "and one taken twice"
+        e15 = check (((faults of Emptied (when left (taking 12 (row 1) (ends)) (ends))) map (f => is left over f)) == [True]) "a way out that leaves items is refused"
+        e16 = check ((faults of Emptied (when left (taking 12 (row 1) (Let (InLocal 11) WordInt (carried row SAdd [row 1, Num 2]) (rest given (row 11) (row 2)))) (ends))) != []) "and a round by two"
+        fills = (body => faults of (filled) (when left body (ends)))
+        e17 = check ((fills (taking 12 (row 1) (value put at (row 1) (row 12) (next (rest filled (row 4)))))) == [] and (fills (taking 12 (row 1) (next (rest filled (row 4))))) != []) "a round that fills writes each place, and one that leaves a place is refused"
+        e18 = check ((faults of Emptied (when left (Let (InLocal 12) WordInt (Call (Declared (OfSym (Sym 3))) [Var (items)]) (rest given (row 1) (row 2))) (ends))) != []) "items given to a function that owns none are refused"
+        cut = (a b => Let (InLocal 5) WordInt (row half [row 1, row 2]) (part given 13 (row 1) a (rest given b (row 2))))
+        e19 = check ((faults of Emptied (cut (row 5) (row 5))) == []) "a range cut in two at a number between its ends has no fault"
+        e20 = check ((faults of Emptied (cut (row 5) (row 1))) != [] and (faults of Emptied (cut (row 2) (row 5))) != []) "two parts that share items are refused"
+        piece = (w body => Let (InLocal 5) WordInt (row half [row 1, row 2]) (Let (InLocal 14) Counted (Closure (OfSym (Sym 1)) [Var (items), row 1, row 5, w]) (Let (InLocal 15) WordInt (ranges row RunsOnce [row 14]) body)))
+        ended = part given 13 (row 5) (row 2) (Let Unread WordUnit (ranges row HasEnded [row 15]) (ends))
+        e21 = check ((faults of Emptied (piece (sole) ended)) == []) "a piece on offer that is ended has no fault"
+        e22 = check ((faults of Emptied (piece (sole) (rest given (row 5) (row 2)))) != []) "one not ended is refused"
+        -- the truth value and the block that go with a range
+        e23 = check ((faults of Emptied (when left (Let (InLocal 12) AnyValue (ItemTaken (Var (items)) (row 1) (Truth True)) (next (rest given (row 11) (row 2)))) (ends))) != []) "an item taken under another truth value is refused"
+        e24 = check ((faults of Emptied (given on 1 [Var (items), row 1, row 2, Truth True])) != [] and (faults of Emptied (piece (Truth True) ended)) != []) "so is a range given on, or offered, with a truth value made up there"
+        e25 = check ((fills (value put at (row 1) (Num 7) (taking 12 (row 1) (next (rest filled (row 4)))))) != []) "a value put before the item of its place is taken is refused"
+        e26 = check ((fills (taking 12 (row 1) (Let (InLocal 11) WordInt (carried row SAdd [row 1, Num 1]) (value put at (row 11) (row 12) (rest filled (row 4)))))) != []) "and one put at another place"
+        e27 = check ((fills (taking 12 (row 1) (value put at (row 1) (row 12) (next (rest filled (row 6)))))) != [] and (faults of (filled) (given on 1 [Var (items), row 1, row 2, sole])) != []) "a range that fills a block is given on with that block and no other, nor without it"
+        readied = (m => faults of (filled) (Let Unread WordUnit (Call (Declared (OfSym (Sym m))) [row 4]) (given on 2 [Var (items), row 1, row 2, sole, row 4])))
+        e28 = check ((readied 5) == [] and (readied 3) != []) "a block is given meanwhile to a function that leaves its places as they were, and to no other"
+        holder = (r => fills (taking 12 (row 1) (Let Unread WordUnit r (value put at (row 1) (row 12) (next (rest filled (row 4)))))))
+        e29 = check ((holder (Inc (row 4))) == [] and (holder (Dec (row 4))) == [] and (holder (Use (row 4))) != []) "a holder more or less of the block reads none of its places, and the block is no value meanwhile"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + (lists opened judged) + (quiet judged) + (two judged))
+
+-- A round over two lists in step, each with its own items and its own truth value: 0 and 3, 14 and 15; one beginning, one end and one test.
+fn :: two judged => Int
+      two judged =
+        knows = [OwnsItems (items) (row 1) (SizeIs (row 2)) (sole) Emptied, OwnsItems (InLocal 14) (row 1) (SizeIs (row 2)) (row 15) Emptied]
+        both = (body => walked (MFn (OfSym (Sym 1)) [(InLocal 0, ItemsOf), (InLocal 1, WordInt), (InLocal 2, WordInt), (InLocal 3, WordBool), (InLocal 14, ItemsOf), (InLocal 15, WordBool)] WordInt body False knows))
+        other = (w rest => Let (InLocal 13) AnyValue (ItemTaken (row 14) (row 1) w) rest)
+        on = next (given on 6 [Var (items), row 11, row 2, sole, row 14, row 15])
+        e1 = check ((both (when left (taking 12 (row 1) (other (row 15) on)) (ends))) == []) "a round over two lists in step has no fault"
+        e2 = check ((both (when left (taking 12 (row 1) on) (ends))) != []) "one that takes of the first alone is refused"
+        e3 = check ((both (when left (taking 12 (row 1) (other (sole) on)) (ends))) != []) "and one that takes of the second by the truth value of the first"
+        e1 + e2 + e3
+
+-- A list opened here: 20 the list, 21 its count, 22 the answer, 23 its items, 26 a block.
+fn :: lists opened judged => Int
+      lists opened judged =
+        counted = (rest => Let (InLocal 21) WordInt (Shape (AxisSize OfItems) (row 20)) rest)
+        asked = (k rest => Let (InLocal 22) WordBool (Prim (ListAsked k) [row 20]) rest)
+        read = (rest => Let (InLocal 23) ItemsOf (PartOf EveryItem 0 CannotChange (row 20)) rest)
+        entry = (body => walked (MFn (OfSym (Sym 4)) [(InLocal 20, Counted)] WordInt body False []))
+        all = (low rest => Let (InLocal 25) WordInt (Call (Declared (OfSym (Sym 1))) [row 23, low, row 21, row 22]) rest)
+        gone = (how rest => Let Unread WordUnit (ItemsEnd (row 20) (row 22) how) rest)
+        e1 = check ((entry (counted (asked HeldOnce (read (all (Num 0) (gone Emptied (ends))))))) == []) "a list asked for its holders has its items gone over, and goes"
+        e2 = check ((entry (counted (read (all (Num 0) (gone Emptied (ends)))))) != [] and (entry (asked HeldOnce (read (all (Num 0) (gone Emptied (ends)))))) != []) "not one that was not asked, or whose count nobody read"
+        again = Let Unread WordUnit (Inc (row 20)) (read (all (Num 0) (gone Emptied (ends))))
+        parted = Let (InLocal 24) Counted (PartOf InList 0 CannotChange (row 20)) (asked HeldOnce (Let Unread WordUnit (Inc (row 24)) (read (all (Num 0) (gone Emptied (ends))))))
+        e3 = check ((entry (counted (asked HeldOnce again))) != [] and (entry (counted parted)) != []) "nor one that gets a holder after it was asked, itself or a part read of it"
+        e4 = check ((entry (counted (asked HeldOnce (read (all (Num 0) (ends)))))) != [] and (entry (counted (asked HeldOnce (read (gone Emptied (ends)))))) != []) "a list that does not go is refused, and one that goes with its items"
+        e5 = check ((entry (counted (asked HeldOnce (read (all (Num 1) (gone Emptied (ends))))))) != []) "so is a range that begins past the first item"
+        e6 = check ((entry (counted (asked HeldOnce (read (Let Unread WordUnit (Inc (row 20)) (all (Num 0) (gone Emptied (ends)))))))) != []) "and a list that gets a holder while its items are gone over"
+        block = (k n rest => Let (InLocal 26) Counted (BlockFor (row 20) (row 22) k n) rest)
+        filling = (rest => Let Unread WordUnit (Call (Declared (OfSym (Sym 2))) [row 23, Num 0, row 21, row 22, row 26]) rest)
+        into = (how k n => entry (counted (asked how (read (block k n (filling (gone (Filled (row 26)) (Ret (row 26)))))))))
+        made = numbers saying HoldsNothing
+        e7 = check (list every made (k => (into HeldWhole k (row 21)) == []) and made != []) "a block found for the values is filled, and is the list after"
+        e8 = check (list every made (k => (into HeldOnce k (row 21)) != [] and (into HeldWhole k (Num 3)) != []) and list every (numbers saying LiesBetween) (k => (into HeldWhole k (row 21)) != [])) "not of a list not asked whether it is whole, nor for another number of places, nor given by a row that says nothing of its places"
+        e9 = check (list every made (k => (entry (counted (asked HeldWhole (read (block k (row 21) (filling (gone Emptied (ends)))))))) != [] and (entry (counted (asked HeldWhole (read (block k (row 21) (all (Num 0) (gone Emptied (ends)))))))) != [])) "a list whose block has the values does not go as an empty one, nor is its range emptied"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+
+-- Eight functions: 1 calls 2, which readies the pages of a block; 3 and 4 call each other; 5 puts a value in a block, and 6 calls it; 7 calls one the
+-- program does not have; 8 gives a number. With 9 and 10, a ring of which one calls 5.
+fn :: quiet judged => Int
+      quiet judged =
+        named = (k => OfSym (Sym k))
+        made = (k t body => MFn (named k) [(InLocal 4, Counted)] t body False [])
+        calls = (m => TailCall (Declared (named m)) [row 4])
+        before = (m rest => Let Unread WordUnit (Call (Declared (named m)) [row 4]) rest)
+        fs = [made 1 WordUnit (calls 2), made 2 WordUnit (Let Unread WordUnit (ranges row SparesPlaces [row 4, Num 0]) (Ret (Num 0))), made 3 WordUnit (calls 4), made 4 WordUnit (calls 3)]
+        gs = [made 5 WordUnit (Let Unread WordUnit (row putting [row 4, Num 0, Num 1]) (Ret (Num 0))), made 6 WordUnit (calls 5), made 7 WordUnit (calls 99), made 8 WordInt (Ret (Num 1))]
+        hs = [made 9 WordUnit (before 5 (calls 10)), made 10 WordUnit (calls 9)]
+        p = program of (fs :: gs :: hs) [] MapEmpty
+        known = functions quiet p
+        said = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 99] filter (k => spares places p known (named k))
+        e1 = check (said == [1, 2, 3, 4]) "a function spares the places of a block when all it reaches does nothing, a ring of calls too; not one that reaches a write, or calls what is not there, or gives a value: {said}"
+        e1
+
+fn :: is left over RangeFault => Bool
+      is left over f =  f ->
+        | RangeLeft _ => True
+        | otherwise => False
+
+-- The rows of the registry that say fact `f`.
+fn :: numbers saying RangeFact => [Int]
+      numbers saying f =  (int range 0 (list len (registry rows)) []) filter (k => (row range k) == (Some f))
+
+-- The first of them, given xs.
+fn :: ranges row RangeFact [MAtom] => MRhs
+      ranges row f xs =  (numbers saying f) ->
+        | (k:_) => row called k xs
+        | [] => Unlowered "no row says it"
+
+fn :: row half [MAtom] => MRhs
+      row half xs =  ranges row LiesBetween xs
+
+-- The row that puts a value at a place of a block.
+fn :: row putting [MAtom] => MRhs
+      row putting xs =  ((int range 0 (list len (registry rows)) []) filter (k => row puts k)) ->
+        | (k:_) => row called k xs
+        | [] => Unlowered "no row puts a value at a place"
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test owning"
+      report n =
+        echo "[FAIL] test owning: {n}"
+        sys exit 1

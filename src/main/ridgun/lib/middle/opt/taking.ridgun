@@ -1,0 +1,791 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/taking.ridgun
+-- A list at its last use gives its items up to the function that goes over it (16 R21; FR-COMP-047 points 2 and 3). Such a
+-- function reads the list at places that go up one by one, or hands parts of it on; it is written once more over the
+-- items (`TakenOf m j`), with a truth value that says whether the list has no other holder: then an item is taken, else it is read with one
+-- holder more, as before. A call that goes over the whole list calls a function that asks the list, runs that code and lets
+-- the list go (`OpenOf m j`). Where the items are read into a block made for as many, the block is that of the list when the
+-- truth value says so (`FilledOf m j b`).
+-- Which functions these are is no matter of shape: each is written as it would take, and the walk of a held range
+-- (middle/opt/owning) says whether it may; one refused refuses those that give it a range, so the greatest set
+-- is left.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: taking
+
+import common.compose
+import common.map
+import common.graph
+import common.builtins
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+import middle.opt.counts
+import middle.opt.identities
+import middle.opt.rounds
+import middle.opt.turns
+import middle.opt.owning
+
+-- ── What a body does with its lists ──
+-- A function named with what it is given: called, or made a function value of.
+type GivesOn = go_name: MName, go_args: [MAtom]
+
+-- A function, its number, what is known of its numbers, and by the place of each list the items read of it and what it is
+-- given to; every function it names with what it gives it; and the pairs of numbers it tests.
+type FnLists = fl_number: Int, fl_code: MFn, fl_facts: RangeFacts, fl_items: KeyMap Int [(MPlace, [(Spot, MType)])], fl_gives: KeyMap Int [(MPlace, [GivesOn])], fl_calls: [GivesOn], fl_orders: [(Spot, Spot)]
+
+-- What a function does with its lists, by one walk of its statements in their order.
+fn :: lists seen (Int, MFn) => FnLists
+      lists seen (k, f) =  (m sites (mfn_body f) (b => [b])) fold (acc b => list site acc b) (FnLists k f (range facts begun (_ => []) (_ => False)) MapEmpty MapEmpty [] [])
+
+-- What one statement adds to it.
+fn :: list site FnLists MBody => FnLists
+      list site fl b =  b ->
+        | Let q t r _ => list read (fl with fl_facts = facts learnt (fl_facts fl) q t r) t r
+        | TailCall (Declared m) xs => gives noted fl m xs
+        | otherwise => fl
+
+-- A right side that gives a value of type t: a function given lists, an item read, two numbers tested.
+fn :: list read FnLists MType MRhs => FnLists
+      list read fl t r =  r ->
+        | Call (Declared m) xs => gives noted fl m xs
+        | Closure m xs => gives noted fl m xs
+        | TensorRead _ (Var xs) axes => (item asked (fl_facts fl) axes) ->
+          | Some s => fl with fl_items = listed put (fl_items fl) xs (s, t)
+          | Nothing => fl
+        | Prim (RowOp k _) (x:y:[]) => order noted fl (row scalar k) (spot of (fl_facts fl) x) (spot of (fl_facts fl) y)
+        | otherwise => fl
+
+-- Two numbers a statement tests, when both are known.
+fn :: order noted FnLists (Maybe ScalarOp) (Maybe Spot) (Maybe Spot) => FnLists
+      order noted fl (Some (SOrder _)) (Some a) (Some b) =  fl with fl_orders = [(a, b)] :: (fl_orders fl)
+      order noted fl _ _ _ =  fl
+
+-- A function given values, noted once for the function and once for each place it is given.
+fn :: gives noted FnLists MName [MAtom] => FnLists
+      gives noted fl m xs =  xs fold (acc x => give noted acc (GivesOn m xs) x) (fl with fl_calls = [(GivesOn m xs)] :: (fl_calls fl))
+
+-- A place a function is given.
+fn :: give noted FnLists GivesOn MAtom => FnLists
+      give noted fl go (Var q) =  fl with fl_gives = listed put (fl_gives fl) q go
+      give noted fl _ _ =  fl
+
+-- The number of the item a read of a list asks.
+fn :: item asked RangeFacts MAxes => Maybe Spot
+      item asked rf axes =  (axes_of axes, axes_said axes) ->
+        | (OfList, ((AtIndex i _):[])) => spot of rf i
+        | otherwise => Nothing
+
+-- ── The functions that may take ──
+-- Function `tn_fn` with the items of the list at its parameter `tn_list`; and, where they are read into a block it is given, the
+-- parameter of that block.
+type TakeNode = tn_fn: Int, tn_list: Int, tn_block: Maybe Int
+
+-- Where a range begins and ends, by the parameters of the function: the end is one of them, or the count of the list.
+type RangeTop = TopCount | TopParam Int
+
+-- The two, each none while nothing says it.
+type TakeBounds = tb_low: Maybe Int, tb_top: Maybe RangeTop
+
+-- The functions of a program with what they do with their lists; the nodes, each with its number, found by that of its function; what each
+-- gives its range to; where the range of each begins and ends; the copies that stand, and the functions that ask a list and run one, by the
+-- numbers of the nodes. It grows: what is known of a function or a node is worked out once, and a function written later is one more. The
+-- functions that leave a block as it was are those of the program before: a copy takes items or fills a block, so it is none.
+type TakeGraph = tg_program: MProgram, tg_quiet: KeyMap Int (), tg_lists: KeyMap Int FnLists, tg_nodes: KeyMap Int TakeNode, tg_count: Int, tg_found: KeyMap Int [(TakeNode, Int)], tg_edges: KeyMap Int [Int], tg_bounds: KeyMap Int TakeBounds, tg_standing: KeyMap Int MFn, tg_entries: KeyMap Int MFn
+
+-- What the functions of a program do with their lists, with no node yet.
+fn :: lists known MProgram => TakeGraph
+      lists known p =  (key map pairs (mp_fns p)) fold (acc kf => function read acc p kf) (TakeGraph p (functions quiet p) MapEmpty MapEmpty 0 MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty)
+
+-- The graph of program p, whose function k is f.
+fn :: function read TakeGraph MProgram (Int, MFn) => TakeGraph
+      function read tg p (k, f) =  tg with tg_program = p, tg_lists = key map put (tg_lists tg) k (lists seen (k, f))
+
+-- The graph with some functions written again, by their numbers, and with those made that the program does not have.
+fn :: functions written TakeGraph [(Int, MFn)] [MFn] => TakeGraph
+      functions written tg changed made =
+        again = changed fold (acc kf => function read acc (function put (tg_program acc) kf) kf) tg
+        (made filter (f => (number of (tg_program tg) (mfn_name f)) == Nothing)) fold (acc f => function read acc (with fn (tg_program acc) f) (mp_count (tg_program acc), f)) again
+
+-- A program whose function k is f, under the name it has.
+fn :: function put MProgram (Int, MFn) => MProgram
+      function put p (k, f) =  p with mp_fns = key map put (mp_fns p) k f
+
+-- The graph with the nodes `starts` and what each of them gives its range to, and with the copies of the new ones that stand. Where a range
+-- begins and ends is settled over the parts of the new nodes, those given to first; a node there before gives them nothing to settle.
+fn :: nodes grown TakeGraph [TakeNode] => TakeGraph
+      nodes grown tg starts =
+        met = closure beyond (starts filter (n => node unmade tg n)) (n => n) (node before) (i n => (i, n)) (im => (nodes given tg (place item im)) filter (n => node unmade tg n)) MapEmpty (tg_count tg)
+        placed = met fold (acc im => node added acc im) tg
+        edged = placed with tg_edges = met fold (acc im => key map put acc (place index im) (flat ((nodes given placed (place item im)) map (n => maybe list (node at placed n))))) (tg_edges tg)
+        parts = components among (met map (im => place index im)) (i => i) (i => key map group (tg_edges edged) i)
+        copies stood (edged with tg_bounds = settle over parts (tg_bounds edged) with (i t => bounds marked edged i t) by (t part => bounds told t part)) met
+
+-- Whether the graph has no node like n.
+fn :: node unmade TakeGraph TakeNode => Bool
+      node unmade tg n =  (node at tg n) == Nothing
+
+-- A node with its number.
+fn :: node added TakeGraph (Int, TakeNode) => TakeGraph
+      node added tg (i, n) =  tg with tg_nodes = key map put (tg_nodes tg) i n, tg_count = i + 1, tg_found = key map grouped (tg_found tg) (tn_fn n) (n, i)
+
+-- An order of the nodes, by the function, the list and the block.
+fn :: node before TakeNode TakeNode => Bool
+      node before a b =
+        | tn_fn a != tn_fn b => tn_fn a < tn_fn b
+        | tn_list a != tn_list b => tn_list a < tn_list b
+        | otherwise => (tn_block a, tn_block b) ->
+          | (Nothing, Some _) => True
+          | (Some x, Some y) => x < y
+          | otherwise => False
+
+-- The number of a node.
+fn :: node at TakeGraph TakeNode => Maybe Int
+      node at tg n =  ((key map group (tg_found tg) (tn_fn n)) filter (ni => (first of pair ni) == n)) ->
+        | ((_, i):_) => Some i
+        | [] => Nothing
+
+-- A function with each list it reads an item of or gives on.
+fn :: nodes alone MProgram FnLists => [TakeNode]
+      nodes alone p fl =
+        params = with places (mfn_params (fl_code fl))
+        lists = params filter (jp => (may take p (fl_code fl) (place index jp)) and touches list fl (place of held (place item jp)))
+        lists map (jp => TakeNode (fl_number fl) (place index jp) Nothing)
+
+-- Whether a function reads an item of a list or gives it on.
+fn :: touches list FnLists MPlace => Bool
+      touches list fl xs =  (listed at (fl_items fl) xs) != [] or (listed at (fl_gives fl) xs) != []
+
+-- Whether the code of a function may be written with the items of its parameter j its own: a list the function holds. Not one its name says
+-- another holds, nor a parameter of an operation, whose variants all take theirs one way.
+fn :: may take MProgram MFn Int => Bool
+      may take p f j =
+        m = mfn_name f
+        types = (list take (list drop (mfn_params f) j) 1) map (pt => type of held pt)
+        types == [Counted] and not (mfn_operation f) and not (list contains (lent params m) j) and (processor variants p m) == []
+
+-- The nodes a node gives its range to: a function given its list once, and its block once where it has one.
+fn :: nodes given TakeGraph TakeNode => [TakeNode]
+      nodes given tg n =  flat ((lists of tg n) map (fl => flat ((listed at (fl_gives fl) (list place fl n)) map (go => maybe list (node called tg fl n go)))))
+
+-- What the function of a node does with its lists.
+fn :: lists of TakeGraph TakeNode => [FnLists]
+      lists of tg n =  maybe list (key map find (tg_lists tg) (tn_fn n))
+
+-- The place of the list of a node, and that of its block.
+fn :: list place FnLists TakeNode => MPlace
+      list place fl n =  param place (fl_code fl) (tn_list n)
+
+-- The place of parameter j of a function.
+fn :: param place MFn Int => MPlace
+      param place f j =  (list drop (mfn_params f) j) ->
+        | ((q, _):_) => q
+        | [] => Unread
+
+-- The node a call gives the range of node n to: its function is given the list at one place, and the block at one where n has one.
+fn :: node called TakeGraph FnLists TakeNode GivesOn => Maybe TakeNode
+      node called tg fl n go =  (number of (tg_program tg) (go_name go), args at go (list place fl n), (maybe list (tn_block n)) map (b => args at go (param place (fl_code fl) b))) ->
+        | (Some h, (j:[]), []) => node open tg h j Nothing
+        | (Some h, (j:[]), ((b:[]):[])) => node open tg h j (Some b)
+        | otherwise => Nothing
+
+-- The node of function h with the list at j, when it may take it.
+fn :: node open TakeGraph Int Int (Maybe Int) => Maybe TakeNode
+      node open tg h j b =  (fn at (tg_program tg) h) ->
+        | Some g and may take (tg_program tg) g j => Some (TakeNode h j b)
+        | otherwise => Nothing
+
+-- The places at which a function is given a value.
+fn :: args at GivesOn MPlace => [Int]
+      args at go q =  ((with places (go_args go)) filter (jx => (place item jx) == (Var q))) map (jx => place index jx)
+
+-- ── Where a range begins and ends ──
+-- How many ends are said in a part of the graph: what grows until the part is settled.
+fn :: bounds told (KeyMap Int TakeBounds) [Int] => Int
+      bounds told t part =  part fold (acc i => acc + (list len (flat ((maybe list (key map find t i)) map (b => ((maybe list (tb_low b)) map (_ => 1)) :: ((maybe list (tb_top b)) map (_ => 1))))))) 0
+
+-- The ends of node i, with those of the others as they are so far.
+fn :: bounds marked TakeGraph Int (KeyMap Int TakeBounds) => KeyMap Int TakeBounds
+      bounds marked tg i t =  (key map find (tg_nodes tg) i) ->
+        | Some n => (lists of tg n) fold (acc fl => key map put acc i (bounds of (tg with tg_bounds = t) fl n)) t
+        | Nothing => t
+
+-- A range begins at the parameter its items are read beside, or that is given as the beginning of a part. It ends at the count of the
+-- list when the beginning is compared with it, else at the parameter it is compared with; else where the parts given on end.
+fn :: bounds of TakeGraph FnLists TakeNode => TakeBounds
+      bounds of tg fl n =
+        xs = list place fl n
+        parts = flat ((listed at (fl_gives fl) xs) map (go => (maybe list (node called tg fl n go)) map (c => (go, bounds at tg c))))
+        lows = ((listed at (fl_items fl) xs) map (st => param beside fl (first of pair st))) :: (parts map (gb => low given fl (first of pair gb) (second of pair gb)))
+        low = first known lows
+        tops = (maybe list low) fold (acc l => acc :: (tops compared fl xs l)) []
+        given = parts map (gb => top given fl xs (first of pair gb) (second of pair gb))
+        | list contains tops TopCount => TakeBounds low (Some TopCount)
+        | otherwise => TakeBounds low (first known ((tops map (x => Some x)) :: given))
+
+-- The ends of the range of a node.
+fn :: bounds at TakeGraph TakeNode => TakeBounds
+      bounds at tg n =  (flat ((maybe list (node at tg n)) map (i => maybe list (key map find (tg_bounds tg) i)))) ->
+        | (b:_) => b
+        | [] => TakeBounds Nothing Nothing
+
+-- The first of some values that is there.
+fn :: first known [Maybe A] => Maybe A
+      first known [] =  Nothing
+      first known ((Some x):_) =  Some x
+      first known (Nothing:rest) =  first known rest
+
+-- The parameter a number is, moved or not.
+fn :: param beside FnLists Spot => Maybe Int
+      param beside fl (Spot (Some q) _) =  param at (fl_code fl) q
+      param beside _ (Spot Nothing _) =  Nothing
+
+-- The parameter that is given on as the beginning of a part.
+fn :: low given FnLists GivesOn TakeBounds => Maybe Int
+      low given fl go b =  (spot given fl go (tb_low b)) ->
+        | Some s => param beside fl s
+        | Nothing => Nothing
+
+-- The number a function is given at one of its parameters.
+fn :: spot given FnLists GivesOn (Maybe Int) => Maybe Spot
+      spot given _ _ Nothing =  Nothing
+      spot given fl go (Some j) =  (list at (go_args go) j) ->
+        | Some x => spot of (fl_facts fl) x
+        | Nothing => Nothing
+
+-- Where a range of xs ends when a part of it is given on that ends as b says.
+fn :: top given FnLists MPlace GivesOn TakeBounds => Maybe RangeTop
+      top given fl xs go b =  (tb_top b) ->
+        | Some TopCount => Some TopCount
+        | Some (TopParam h) => (spot given fl go (Some h)) ->
+          | Some s => top at fl xs s
+          | Nothing => Nothing
+        | Nothing => Nothing
+
+-- What a number is as the end of a range of xs.
+fn :: top at FnLists MPlace Spot => Maybe RangeTop
+      top at fl xs s =
+        | (found at place (rfc_counts (fl_facts fl)) xs) == (Some s) => Some TopCount
+        | otherwise => (s, param beside fl s) ->
+          | (Spot _ 0, Some h) => Some (TopParam h)
+          | otherwise => Nothing
+
+-- What the numbers beside parameter l are compared with, that a range of xs may end at.
+fn :: tops compared FnLists MPlace Int => [RangeTop]
+      tops compared fl xs l =  flat ((fl_orders fl) map (ab => (side compared fl xs l (first of pair ab) (second of pair ab)) :: (side compared fl xs l (second of pair ab) (first of pair ab))))
+
+-- What a is compared with, when a is parameter l, moved or not, and b may end a range of xs.
+fn :: side compared FnLists MPlace Int Spot Spot => [RangeTop]
+      side compared fl xs l a b =
+        | (param beside fl a) == (Some l) => (maybe list (top at fl xs b)) filter (x => x != (TopParam l))
+        | otherwise => []
+
+-- ── The code that takes ──
+-- What a copy is written by: the function as it was, its list, the place of the count of its items, and that of the truth value that goes
+-- with them.
+type TakeCopy = tc_graph: TakeGraph, tc_lists: FnLists, tc_node: TakeNode, tc_list: MPlace, tc_count: MPlace, tc_when: MPlace
+
+-- The function of a node written over the items of its list; none where nothing says where its range begins or ends.
+fn :: taken copy TakeGraph TakeNode => Maybe MFn
+      taken copy tg n =  (lists of tg n, bounds at tg n) ->
+        | ((fl:_), TakeBounds (Some l) (Some top)) =>
+          f = fl_code fl
+          xs = list place fl n
+          count = MadeOf ItemCount xs
+          sole = MadeOf HolderAsk xs
+          end = top ->
+            | TopCount => count
+            | TopParam h => param place f h
+          params = ((mfn_params f) map (pt => param taken pt xs)) :: [(count, WordInt), (sole, WordBool)]
+          said = (mfn_known f) filter (k => not (known touches k xs))
+          ends = (tn_block n) ->
+            | Some b => Filled (Var (param place f b))
+            | Nothing => Emptied
+          Some (f with mfn_name = node name (mfn_name f) n, mfn_params = params, mfn_body = items taken (TakeCopy tg fl n xs count sole) [] (mfn_body f), mfn_known = [OwnsItems xs (Var (param place f l)) (SizeIs (Var end)) (Var sole) ends] :: said)
+        | otherwise => Nothing
+
+-- The name of the function that takes the items of a node.
+fn :: node name MName TakeNode => MName
+      node name m n =  (tn_block n) ->
+        | Some b => FilledOf m (tn_list n) b
+        | Nothing => TakenOf m (tn_list n)
+
+-- A parameter of the function that takes: the list is its items.
+fn :: param taken (MPlace, MType) MPlace => MPlace MType
+      param taken (q, t) xs =
+        | q == xs => (q, ItemsOf)
+        | otherwise => (q, t)
+
+-- Whether what a round knows is of its list: where it goes over the items the count is a number, and nothing is asked of the list.
+fn :: known touches Known MPlace => Bool
+      known touches k xs =  list contains (known places k) xs
+
+-- A body with each item of the list taken where it was read, and read where it was read again; with its count read as the place that has it;
+-- and each function given the range named as the one that takes it. `seen`: the items taken on the way here, each with the place that
+-- holds it.
+fn :: items taken TakeCopy [(Spot, MPlace, MType)] MBody => MBody
+      items taken tc seen b =  b ->
+        | Let q t r rest => (item taken tc seen t r) ->
+          | (now, Some s) => Let q t now (items taken tc ([(s, q, t)] :: seen) rest)
+          | (now, Nothing) => Let q t now (items taken tc seen rest)
+        | TailCall (Declared m) xs =>
+          to, args = call taken tc m xs
+          TailCall (Declared to) args
+        | otherwise => m map kids b (x => items taken tc seen x)
+
+-- A right side in the code that takes, and the item it takes when it takes one.
+fn :: item taken TakeCopy [(Spot, MPlace, MType)] MType MRhs => MRhs (Maybe Spot)
+      item taken tc seen t r =
+        xs = Var (tc_list tc)
+        r ->
+          | Shape (AxisSize OfItems) x and x == xs => (Use (Var (tc_count tc)), Nothing)
+          | Prim (RowOp k _) (x:[]) and x == xs and (row count k) == (Some ListItems) => (Use (Var (tc_count tc)), Nothing)
+          | TensorRead _ x axes and x == xs => (item asked (fl_facts (tc_lists tc)) axes, axes_said axes) ->
+            | (Some s, ((AtIndex i _):_)) => (seen filter (sq => seen as sq s t)) ->
+              | ((_, v, _):_) => (Use (Var v), Nothing)
+              | [] => (ItemTaken xs i (Var (tc_when tc)), Some s)
+            | otherwise => (r, Nothing)
+          | Call (Declared m) args =>
+            to, given = call taken tc m args
+            (Call (Declared to) given, Nothing)
+          | Closure m args =>
+            to, given = call taken tc m args
+            (Closure to given, Nothing)
+          | otherwise => (r, Nothing)
+
+-- Whether an item taken before is the one read now, read as the same type.
+fn :: seen as (Spot, MPlace, MType) Spot MType => Bool
+      seen as (s, _, t) want held =  s == want and t == held
+
+-- A function given the range, by the name of the code that takes it, given the count and the truth value as well; any other as it is.
+fn :: call taken TakeCopy MName [MAtom] => MName [MAtom]
+      call taken tc m xs =  (node called (tc_graph tc) (tc_lists tc) (tc_node tc) (GivesOn m xs)) ->
+        | Some c => (node name m c, xs :: [Var (tc_count tc), Var (tc_when tc)])
+        | Nothing => (m, xs)
+
+-- ── The greatest set ──
+-- The graph with the copies of its new nodes that the walk of a held range lets stand. One it refuses refuses each that gives it a range, and so
+-- does one refused before; and a function that knows what its entry asked (16 R19) takes only when each that calls it does, as it has no entry
+-- but that one.
+fn :: copies stood TakeGraph [(Int, TakeNode)] => TakeGraph
+      copies stood tg [] =  tg
+      copies stood tg met =
+        copies = met fold (acc im => (maybe list (taken copy tg (place item im))) fold (t f => key map put t (place index im) f) acc) (tg_standing tg)
+        named = by name copies
+        rings = function rings (tg_program tg)
+        refused = met filter (im => copy refused tg named rings (place item im) (key map find copies (place index im)))
+        given = flat (met map (im => key map group (tg_edges tg) (place index im)))
+        back = met fold (acc im => (key map group (tg_edges tg) (place index im)) fold (t c => edge back tg t (place index im) c) acc) MapEmpty
+        lost = (refused map (im => place index im)) :: (given filter (c => not (key map has copies c))) :: (calls unmet tg met)
+        out = closure from lost (i => i) (number before) (_ i => i) (i => key map group back i)
+        tg with tg_standing = out fold (acc i => key map without acc i) copies
+
+-- Some functions by the keys of their names.
+fn :: by name (KeyMap Int MFn) => KeyMap Int [MFn]
+      by name fs =  (key map pairs fs) fold (acc kf => key map grouped acc (mname key (mfn_name (second of pair kf))) (second of pair kf)) MapEmpty
+
+-- When the code node i gives its range to is refused, so is i; and when i is, so is a code whose entry i is.
+fn :: edge back TakeGraph (KeyMap Int [Int]) Int Int => KeyMap Int [Int]
+      edge back tg t i c =
+        up = key map grouped t c i
+        | knows entry tg c => key map grouped up i c
+        | otherwise => up
+
+-- Whether the function of a node knows what its entry asked.
+fn :: knows entry TakeGraph Int => Bool
+      knows entry tg c =  list any (flat ((maybe list (key map find (tg_nodes tg) c)) map (n => lists of tg n))) (fl => (entry facts (fl_code fl)) != [])
+
+-- The new nodes of functions that know what their entry asked, called where no node gives them the range.
+fn :: calls unmet TakeGraph [(Int, TakeNode)] => [Int]
+      calls unmet tg met =
+        known = met filter (im => knows entry tg (place index im))
+        watched = known fold (acc kn => key map grouped acc (tn_fn (second of pair kn)) kn) MapEmpty
+        flat ((key map pairs (tg_lists tg)) map (kl => calls bare tg watched (second of pair kl)))
+
+-- The nodes of `watched` that a function calls and gives no range.
+fn :: calls bare TakeGraph (KeyMap Int [(Int, TakeNode)]) FnLists => [Int]
+      calls bare tg watched fl =
+        | watched == MapEmpty => []
+        | otherwise => flat ((fl_calls fl) map (go => flat ((maybe list (number of (tg_program tg) (go_name go))) map (h => ((key map group watched h) filter (kn => not (call met tg fl go (second of pair kn)))) map (kn => first of pair kn)))))
+
+-- Whether a call gives the node a range its caller has as a node too.
+fn :: call met TakeGraph FnLists GivesOn TakeNode => Bool
+      call met tg fl go n =  (list at (go_args go) (tn_list n)) ->
+        | Some (Var q) => (param at (fl_code fl) q, tn_block n) ->
+          | (Some j, Nothing) => (node at tg (TakeNode (fl_number fl) j Nothing)) != Nothing
+          | (Some _, Some _) => True
+          | (Nothing, _) => False
+        | otherwise => False
+
+-- Whether a copy may not stand: none could be written; the walk refuses it; an item it would let go one by one is a word of a type never
+-- counted, which has nothing to give up, or a real, which a list holds in a block of its own; or it ends by a call that may come back to it, or by one of a function value, which may too:
+-- its entry has work after its call, so such calls would each keep a frame.
+fn :: copy refused TakeGraph (KeyMap Int [MFn]) (KeyMap Int Int) TakeNode (Maybe MFn) => Bool
+      copy refused _ _ _ _ Nothing =  True
+      copy refused tg named rings n (Some f) =
+        reads = flat ((lists of tg n) map (fl => listed at (fl_items fl) (list place fl n)))
+        (list any reads (st => not (item worth (tn_block n) (second of pair st)))) or (list any (m sites (mfn_body f) (b => ends by b)) (c => comes back tg rings n c)) or (range faults (m => named owned (tg_program tg) named m) (m => spares places (tg_program tg) (tg_quiet tg) m) f) != []
+
+-- What the function of a name owns: one of the copies, or one the program has.
+fn :: named owned MProgram (KeyMap Int [MFn]) MName => [OwnedParam]
+      named owned p named m =  ((key map group named (mname key m)) filter (f => (mfn_name f) == m)) ->
+        | (f:_) => owned params f
+        | [] => flat ((maybe list (fn named p m)) map (f => owned params f))
+
+-- Whether an item is worth the taking: one that is counted, or any that makes room for a value put in its place.
+fn :: item worth (Maybe Int) MType => Bool
+      item worth b t =  t ->
+        | RealWord => False
+        | Lanes _ _ => False
+        | otherwise => b != Nothing or (holds count t)
+
+-- The function a body ends by a call of.
+fn :: ends by MBody => [MCallee]
+      ends by b =  b ->
+        | TailCall c _ => [c]
+        | otherwise => []
+
+-- Whether a call may come back to the function of a node: it is on one ring of calls with it, or is of a function value.
+fn :: comes back TakeGraph (KeyMap Int Int) TakeNode MCallee => Bool
+      comes back tg rings n c =  c ->
+        | Declared m => (number of (tg_program tg) m) ->
+          | Some h => (key map find rings h) == (key map find rings (tn_fn n))
+          | Nothing => False
+        | Entry _ => False
+        | Through _ _ => True
+
+-- For each function, the number of the ring of calls it is on.
+fn :: function rings MProgram => KeyMap Int Int
+      function rings p =  (with places (components (mp_count p) (call numbers p))) fold (acc ic => (place item ic) fold (t k => key map put t k (place index ic)) acc) MapEmpty
+
+-- ── A list gone over whole ──
+-- The graph with the functions that ask a list (`fn opening`) for the nodes some call of the functions given gives a list from its first item to
+-- its last, where the walk lets them stand.
+fn :: entries stood TakeGraph [FnLists] => TakeGraph
+      entries stood tg fls =
+        named = by name (tg_standing tg)
+        wanted = fls fold (acc fl => (fl_calls fl) fold (t go => (node whole tg (tg_standing tg) fl go) fold (s i => key map put s i ()) t) acc) MapEmpty
+        unasked = ((key map pairs wanted) map (iu => first of pair iu)) filter (i => not (key map has (tg_entries tg) i))
+        tg with tg_entries = (flat (unasked map (i => entry opened tg named i))) fold (acc kf => key map put acc (first of pair kf) (second of pair kf)) (tg_entries tg)
+
+-- The function that asks the list of a node, with the number of the node, when the walk refuses nothing of it.
+fn :: entry opened TakeGraph (KeyMap Int [MFn]) Int => [(Int, MFn)]
+      entry opened tg named i =
+        made = flat ((maybe list (key map find (tg_nodes tg) i)) map (n => (lists of tg n) map (fl => fn opening tg fl n)))
+        (made filter (f => (range faults (m => named owned (tg_program tg) named m) (m => spares places (tg_program tg) (tg_quiet tg) m) f) == [])) map (f => (i, f))
+
+-- The first of the nodes a call gives a list whole that has a function among those given; none for a function that knows what its entry asked,
+-- which nobody calls so.
+fn :: node whole TakeGraph (KeyMap Int MFn) FnLists GivesOn => [Int]
+      node whole tg made fl go =
+        nodes = flat ((maybe list (number of (tg_program tg) (go_name go))) map (h => key map group (tg_found tg) h))
+        list take ((nodes filter (ni => (tn_block (first of pair ni)) == Nothing and key map has made (second of pair ni) and not (knows entry tg (second of pair ni)) and range whole tg fl (first of pair ni) go)) map (ni => second of pair ni)) 1
+
+-- Whether a call gives a node the whole of its list: from number 0 up to the count.
+fn :: range whole TakeGraph FnLists TakeNode GivesOn => Bool
+      range whole tg fl n go =
+        bounds = bounds at tg n
+        whole = (tb_top bounds) ->
+          | Some TopCount => True
+          | Some (TopParam h) => list any (maybe list (spot given fl go (Some h))) (s => list any (count given fl n go) (c => c == s))
+          | Nothing => False
+        whole and (spot given fl go (tb_low bounds)) == (Some (Spot Nothing 0))
+
+-- The count of the list a call gives a node, when it was read before.
+fn :: count given FnLists TakeNode GivesOn => [Spot]
+      count given fl n go =  (list at (go_args go) (tn_list n)) ->
+        | Some (Var q) => maybe list (found at place (rfc_counts (fl_facts fl)) q)
+        | otherwise => []
+
+-- The function of a node for a list gone over from its first item to its last: the list is asked for its holders, once; its items are gone
+-- over with the answer; and the list goes. It reads no parameter that says where a range begins or ends: every call of it gives those of the whole list.
+fn :: fn opening TakeGraph FnLists TakeNode => MFn
+      fn opening tg fl n =
+        f = fl_code fl
+        xs = list place fl n
+        count = MadeOf ItemCount xs
+        sole = MadeOf HolderAsk xs
+        items = MadeOf ItemsIn xs
+        back = MadeOf TakenBack xs
+        args = (with places (mfn_params f)) map (jp => whole given (bounds at tg n) (tn_list n) xs (place index jp) (place of held (place item jp)))
+        asked = [TurnLine count WordInt (Shape (AxisSize OfItems) (Var xs)), TurnLine sole WordBool (Prim (ListAsked HeldOnce) [Var xs]), TurnLine items ItemsOf (PartOf EveryItem 0 CannotChange (Var xs))]
+        gone = [TurnLine back (mfn_result f) (Call (Declared (TakenOf (mfn_name f) (tn_list n))) (args :: [Var count, Var sole])), TurnLine (MadeOf RangeEnded xs) WordUnit (ItemsEnd (Var xs) (Var sole) Emptied)]
+        f with mfn_name = OpenOf (mfn_name f) (tn_list n), mfn_body = lines body (asked :: gone) (Ret (Var back))
+
+-- What the code over the items of list xs, parameter l, is given at parameter j, which is q: the items for the list, 0 and the count where its
+-- range begins and ends.
+fn :: whole given TakeBounds Int MPlace Int MPlace => MAtom
+      whole given b l xs j q =
+        | j == l => Var (MadeOf ItemsIn xs)
+        | (tb_low b) == (Some j) => Num 0
+        | (tb_top b) == (Some (TopParam j)) => Var (MadeOf ItemCount xs)
+        | otherwise => Var q
+
+-- ── A block filled where the list lies ──
+-- A function where a block may be filled: its lists; the lists it holds itself, each a value it made or a parameter it owns, and no part of
+-- another; the places read from each value, which it keeps alive; and, by the place of each block it reads as a list, which places are read after that.
+type FillFn = ff_lists: FnLists, ff_holds: (MPlace => Bool), ff_parts: KeyMap Int [(MPlace, [MPlace])], ff_later: KeyMap Int [(MPlace, (MPlace => Bool))]
+
+-- None for a function that makes no block to be filled.
+fn :: fill fn FnLists => [FillFn]
+      fill fn fl =
+        f = fl_code fl
+        | (m sites (mfn_body f) (b => block begun b)) == [] => []
+        | otherwise =>
+          vf = var facts f
+          lent = lent params (mfn_name f)
+          _, later = lists later MapEmpty (mfn_body f) MapEmpty
+          parts = (flat ((key map pairs (vf_from vf)) map (kr => (second of pair kr) map (vw => place of pair vw)))) filter (v => is counted vf v)
+          [FillFn fl (v => holds itself vf lent v) (parts fold (acc v => listed put acc (root place vf v) v) MapEmpty) later]
+
+-- Whether a statement makes a block whose places hold nothing yet.
+fn :: block begun MBody => [Bool]
+      block begun b =  b ->
+        | Let _ _ (Prim (RowOp k _) _) _ and (row range k) == (Some HoldsNothing) => [True]
+        | otherwise => []
+
+-- Whether a place is a value the function holds: it is counted, was read from no other, and is no parameter the name of the function says is lent.
+fn :: holds itself VarFacts [Int] MPlace => Bool
+      holds itself vf lent v =  (is counted vf v) and (root place vf v) == v and not (list any (maybe list (found at place (vf_params vf) v)) (j => list contains lent j))
+
+-- What is read ahead of a body, and with it what is read after each block of it read as a list.
+fn :: lists later (KeyMap Int [(Label, Ahead)]) MBody (KeyMap Int [(MPlace, (MPlace => Bool))]) => Ahead (KeyMap Int [(MPlace, (MPlace => Bool))])
+      lists later joins b seen =  b ->
+        | Let q _ r rest =>
+          later, noted = lists later joins rest seen
+          (ahead reading joins (ahead without later q) (rhs atoms r), (block listed r) fold (acc v => put at place acc v (x => ahead has joins later x)) noted)
+        | Join l ps code rest =>
+          inside, noted = lists later joins code seen
+          into = ps fold (acc pt => ahead without acc (place of held pt)) inside
+          alive, more = lists later (key map grouped joins (label key l) (l, into)) rest noted
+          (ahead past joins alive l into, more)
+        | Switch a _ _ => (m kids b) fold (acc x => way later joins acc x) (ahead reading joins (ahead none) [a], seen)
+        | Jump l xs => (ahead reading joins (jump ahead joins l) xs, seen)
+        | otherwise => (ahead reading joins (ahead none) (site atoms b), seen)
+
+-- The same of one way of a choice, put with the ways before it.
+fn :: way later (KeyMap Int [(Label, Ahead)]) (Ahead, KeyMap Int [(MPlace, (MPlace => Bool))]) MBody => Ahead (KeyMap Int [(MPlace, (MPlace => Bool))])
+      way later joins (before, seen) x =
+        alive, noted = lists later joins x seen
+        (ahead joined joins before alive, noted)
+
+-- The block a statement reads as a list.
+fn :: block listed MRhs => [MPlace]
+      block listed r =  r ->
+        | Prim (RowOp k _) ((Var v):[]) and (row range k) == (Some IsThatBlock) => [v]
+        | otherwise => []
+
+-- The statements between a block made and the list read of it: those of the block, the call that puts the values among them; those that ask
+-- nothing of the block, before the call and after it; the call, with the node it is of; and the list whose items it reads.
+type SiteLines = sl_own: [TurnLine], sl_before: [TurnLine], sl_after: [TurnLine], sl_call: GivesOn, sl_node: TakeNode, sl_list: MPlace
+
+-- A block made for as many values as a list has items, on the way to where it is read as the list of them: the block with its type, the row
+-- that makes it and the number of its places; the statements up to the one that gives the list, that one, and the body after.
+type FillSite = fs_block: MPlace, fs_type: MType, fs_row: Int, fs_size: MAtom, fs_lines: SiteLines, fs_got: TurnLine, fs_rest: MBody
+
+-- What a statement that makes a block begins, when the values are put in it by one call given a list of as many items at its last use: the call reads
+-- nothing else that lies in the list, and neither the list nor what was read from it is read after.
+fn :: fill site TakeGraph FillFn MBody => Maybe FillSite
+      fill site tg ff b =  b ->
+        | Let q t (Prim (RowOp k _) (n:[])) rest and (row range k) == (Some HoldsNothing) =>
+          run, last = lines to list q rest []
+          (last, spot of (fl_facts (ff_lists ff)) n) ->
+            | (Some (got, after), Some s) => (site lines tg ff q run s) ->
+              | Some made => Some (FillSite q t k n made got after)
+              | Nothing => Nothing
+            | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The statements up to the one that reads block q as a list, with that one and the body after it; none when there is no such one before the
+-- next choice.
+fn :: lines to list MPlace MBody [TurnLine] => [TurnLine] (Maybe (TurnLine, MBody))
+      lines to list q b acc =  b ->
+        | Let v t (Prim (RowOp k ts) ((Var x):[])) rest and x == q and (row range k) == (Some IsThatBlock) => (list reverse acc, Some (TurnLine v t (Prim (RowOp k ts) [Var x]), rest))
+        | Let v t r rest => lines to list q rest ([TurnLine v t r] :: acc)
+        | otherwise => (list reverse acc, Nothing)
+
+-- The statements between, when they are such: one call puts the values, and what else is done to block q only readies its pages.
+fn :: site lines TakeGraph FillFn MPlace [TurnLine] Spot => Maybe SiteLines
+      site lines tg ff q run n =
+        fl = ff_lists ff
+        own, apart = lines of block q run
+        puts = flat (own map (l => maybe list (put call tg fl q n l)))
+        quiet = own filter (l => (put call tg fl q n l) == Nothing)
+        (puts, list every quiet (l => readies pages tg q l)) ->
+          | (((go, node, xs):[]), True) =>
+            before, later = lines around apart go run
+            parts = listed at (ff_parts ff) xs
+            kept = ([xs] :: parts) fold (acc v => places add acc v) places none
+            given = (go_args go) filter (x => atom varies kept x and x != Var xs)
+            read = (list any later (l => list any (rhs atoms (line_rhs l)) (x => atom varies kept x))) or (list any (maybe list (found at place (ff_later ff) q)) (reads => list any ([xs] :: parts) (v => reads v)))
+            ((ff_holds ff) xs and given == [] and not read) ->
+              | True => Some (SiteLines own before later go node xs)
+              | False => Nothing
+          | otherwise => Nothing
+
+-- The statements that read block q or what one of them made, and the others.
+fn :: lines of block MPlace [TurnLine] => [TurnLine] [TurnLine]
+      lines of block q run =
+        on, off, _ = run fold (acc l => line of block acc l) ([], [], places add (places none) q)
+        (list reverse on, list reverse off)
+
+-- One of those statements, among those of the block when it reads it or what one of them made.
+fn :: line of block ([TurnLine], [TurnLine], Places) TurnLine => [TurnLine] [TurnLine] Places
+      line of block (on, off, qs) l =
+        | list any (rhs atoms (line_rhs l)) (x => atom varies qs x) => ([l] :: on, off, places add qs (line_place l))
+        | otherwise => (on, [l] :: off, qs)
+
+-- The statements beside a call, those before it and those after it, in their order.
+fn :: lines around [TurnLine] GivesOn [TurnLine] => [TurnLine] [TurnLine]
+      lines around apart go run =
+        early = (lines until go run []) fold (acc l => places add acc (line_place l)) places none
+        (apart filter (l => places has early (line_place l)), apart filter (l => not (places has early (line_place l))))
+
+-- The statements before a call, the last first.
+fn :: lines until GivesOn [TurnLine] [TurnLine] => [TurnLine]
+      lines until _ [] acc =  acc
+      lines until go (l:rest) acc =
+        | (line_rhs l) == (Call (Declared (go_name go)) (go_args go)) => acc
+        | otherwise => lines until go rest ([l] :: acc)
+
+-- The call that puts a value at each place of block q: it gives nothing back, and is given with the block one list that has as
+-- many items as the block has places, which nothing holds after it (a call that kept it would lend it).
+fn :: put call TakeGraph FnLists MPlace Spot TurnLine => Maybe (GivesOn, TakeNode, MPlace)
+      put call tg fl q n l =  (line_type l, line_rhs l) ->
+        | (WordUnit, Call (Declared m) xs) => (args at (GivesOn m xs) q, number of (tg_program tg) m, lists counted fl m xs n) ->
+          | ((b:[]), Some h, ((j, v):[])) => (node open tg h j (Some b)) ->
+            | Some node => Some (GivesOn m xs, node, v)
+            | Nothing => Nothing
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The lists a call may have the items of, with the place each is given at.
+fn :: lists counted FnLists MName [MAtom] Spot => [(Int, MPlace)]
+      lists counted fl m xs n =  flat ((with places xs) map (jx => list counted fl m n (place index jx) (place item jx)))
+
+-- A list given at place j, when it has n items and the function keeps no other hold on it.
+fn :: list counted FnLists MName Spot Int MAtom => [(Int, MPlace)]
+      list counted fl m n j (Var v) =
+        | (found at place (rfc_counts (fl_facts fl)) v) == (Some n) and not (list contains (lent params m) j) => [(j, v)]
+        | otherwise => []
+      list counted _ _ _ _ _ =  []
+
+-- Whether a statement leaves the places of block q as they were: a function that does, a row that says so, or a statement that does not read it.
+fn :: readies pages TakeGraph MPlace TurnLine => Bool
+      readies pages tg q l =  (line_rhs l) ->
+        | Call (Declared m) _ => spares places (tg_program tg) (tg_quiet tg) m
+        | Prim (RowOp k _) _ and (row range k) == (Some SparesPlaces) => True
+        | r => not (list contains (rhs atoms r) (Var q))
+
+-- The graph once each such block is that of the list, where the code that fills it stands.
+fn :: lists filled TakeGraph => TakeGraph
+      lists filled tg =
+        filling = flat ((key map pairs (tg_lists tg)) map (kl => fill fn (second of pair kl)))
+        grown = nodes grown tg (flat (filling map (ff => fills asked tg ff)))
+        functions written grown (filling map (ff => fills written grown ff)) ((key map pairs (tg_standing grown)) map (kf => second of pair kf))
+
+-- The nodes a function asks for: the code that would fill each of its blocks.
+fn :: fills asked TakeGraph FillFn => [TakeNode]
+      fills asked tg ff =  m sites (mfn_body (fl_code (ff_lists ff))) (b => (maybe list (fill site tg ff b)) map (fs => sl_node (fs_lines fs)))
+
+-- A function with its blocks filled where the code that does it stands, with its number.
+fn :: fills written TakeGraph FillFn => Int MFn
+      fills written tg ff =
+        f = fl_code (ff_lists ff)
+        (fl_number (ff_lists ff), f with mfn_body = fill written tg ff (mfn_body f))
+
+-- The body with each such block that of its list, when that is held once and is the whole of its vector.
+fn :: fill written TakeGraph FillFn MBody => MBody
+      fill written tg ff b =  (fill site tg ff b) ->
+        | Some fs and fill stands tg (ff_lists ff) fs => lines body (fill lines fs) (lines body (sl_after (fs_lines fs)) (fill written tg ff (fs_rest fs)))
+        | otherwise => m map kids b (x => fill written tg ff x)
+
+-- Whether the code that fills stands, and the call asks it for the whole of the list.
+fn :: fill stands TakeGraph FnLists FillSite => Bool
+      fill stands tg fl fs =  (range whole tg fl (sl_node (fs_lines fs)) (sl_call (fs_lines fs))) and list any (maybe list (node at tg (sl_node (fs_lines fs)))) (i => key map has (tg_standing tg) i)
+
+-- The statements of a site: the list asked for its holders and whether it is whole, its items, the block found, what was done to it with the call
+-- given the items, the list let go once every value is put, and the block read as the list.
+fn :: fill lines FillSite => [TurnLine]
+      fill lines fs =
+        run = fs_lines fs
+        xs = sl_list run
+        sole = MadeOf HolderAsk xs
+        items = MadeOf ItemsIn xs
+        asked = [TurnLine sole WordBool (Prim (ListAsked HeldWhole) [Var xs]), TurnLine items ItemsOf (PartOf EveryItem 0 CannotChange (Var xs)), TurnLine (fs_block fs) (fs_type fs) (BlockFor (Var xs) (Var sole) (fs_row fs) (fs_size fs))]
+        gone = TurnLine (MadeOf RangeEnded xs) WordUnit (ItemsEnd (Var xs) (Var sole) (Filled (Var (fs_block fs))))
+        (sl_before run) :: asked :: (flat ((sl_own run) map (l => line filled fs l gone))) :: [fs_got fs]
+
+-- A statement done to the block of a site: the call that puts the values is given the items, their count and the answer of the list, and
+-- the list goes after it; any other is as it was.
+fn :: line filled FillSite TurnLine TurnLine => [TurnLine]
+      line filled fs l gone =
+        go = sl_call (fs_lines fs)
+        xs = sl_list (fs_lines fs)
+        args = (go_args go) map (x => atom given x xs (MadeOf ItemsIn xs))
+        | (line_rhs l) == (Call (Declared (go_name go)) (go_args go)) => [(l with line_rhs = Call (Declared (node name (go_name go) (sl_node (fs_lines fs)))) (args :: [fs_size fs, Var (MadeOf HolderAsk xs)])), gone]
+        | otherwise => [l]
+
+-- What the code that goes over the items is given for x: the items for the list.
+fn :: atom given MAtom MPlace MPlace => MAtom
+      atom given x xs items =
+        | x == (Var xs) => Var items
+        | otherwise => x
+
+-- ── The program ──
+-- The parameters each function is to own so that its callers give the list up: those whose items it takes, by the numbers of the functions.
+fn :: lists owned MProgram => KeyMap Int [Int]
+      lists owned p =
+        bare = lists known p
+        tg = nodes grown bare (nodes read bare (lists each bare (int range 0 (functions many bare) [])))
+        (key map pairs (tg_standing tg)) fold (acc kf => (maybe list (key map find (tg_nodes tg) (first of pair kf))) fold (t n => key map grouped t (tn_fn n) (tn_list n)) acc) MapEmpty
+
+-- The program with the lists at their last use given up to the functions that go over them (16 R21): first into the
+-- blocks made for as many values, then those gone over whole by a call. Of its functions and of those written, the ones it reaches stay.
+fn :: program taking MProgram => MProgram
+      program taking p =
+        filled = lists filled (lists known p)
+        done = tg_program (lists opened filled (int range 0 (functions many filled) []))
+        program by names done (m => fn named done m)
+
+-- How many functions the program of a graph has.
+fn :: functions many TakeGraph => Int
+      functions many tg =  mp_count (tg_program tg)
+
+-- What some functions do with their lists, by their numbers.
+fn :: lists each TakeGraph [Int] => [FnLists]
+      lists each tg ks =  flat (ks map (k => maybe list (key map find (tg_lists tg) k)))
+
+-- The nodes of functions that may take a list alone.
+fn :: nodes read TakeGraph [FnLists] => [TakeNode]
+      nodes read tg fls =  flat (fls map (fl => nodes alone (tg_program tg) fl))
+
+-- The graph once each call of functions `ks` that gives a list whole to one that may take its items is given to the function that asks the
+-- list; then the same of the functions written for those calls, until there is none: such a function may give another list whole.
+fn :: lists opened TakeGraph [Int] => TakeGraph
+      lists opened tg [] =  tg
+      lists opened tg ks =
+        fls = lists each tg ks
+        asked = entries stood (nodes grown tg (nodes read tg fls)) fls
+        next = functions written asked (flat (fls map (fl => calls opened asked fl))) (functions opened asked)
+        lists opened next (int range (functions many tg) (functions many next) [])
+
+-- The functions that ask a list, with the copies each of them reaches.
+fn :: functions opened TakeGraph => [MFn]
+      functions opened tg =
+        reached = closure from ((key map pairs (tg_entries tg)) map (kf => first of pair kf)) (i => i) (number before) (_ i => i) (i => key map group (tg_edges tg) i)
+        ((key map pairs (tg_entries tg)) map (kf => second of pair kf)) :: (flat (reached map (i => maybe list (key map find (tg_standing tg) i))))
+
+-- A function with each such call given to the function that asks the list, with its number; none when it has no such call.
+fn :: calls opened TakeGraph FnLists => [(Int, MFn)]
+      calls opened tg fl =
+        named = (fl_calls fl) filter (go => (node whole tg (tg_entries tg) fl go) != [])
+        | named == [] => []
+        | otherwise => [(fl_number fl, (fl_code fl) with mfn_body = calls mapped (mfn_body (fl_code fl)) (m xs => name opened tg fl (GivesOn m xs)))]
+
+-- The name of the function a call is given to.
+fn :: name opened TakeGraph FnLists GivesOn => MName
+      name opened tg fl go =  (node whole tg (tg_entries tg) fl go) ->
+        | (i:_) => (maybe list (key map find (tg_entries tg) i)) fold (acc f => mfn_name f) (go_name go)
+        | [] => go_name go

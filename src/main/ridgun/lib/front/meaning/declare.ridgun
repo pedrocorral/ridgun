@@ -778,6 +778,7 @@ fn :: row body Int Builtin => Body
       row body k b =  (bi_carried b) ->
         | MapsTensor m => BodyMap k m
         | ByEntry => BodyRow k
+        | OnRanges _ => BodyRow k
         | ByWords _ => BodyRow k
         | Folds _ => BodyRow k
         | MakesTensor => BodyRow k

@@ -232,6 +232,7 @@ fn :: part place MPlace PartShape Int => MPlace
         | InLoop ks => OfPart r (HeadTuple (list len ks)) j
         | InList => OfPart r HeadCons j
         | InTensor => OfPart r (HeadRank 0) j
+        | EveryItem => OfPart r HeadCons j
 
 -- From the end of a run: what each way out of it reads and copies. A constructor or a truth asked of a value is
 -- no read of what it holds.

@@ -274,6 +274,11 @@ fn :: tensor sizes offset => Int
 fn :: parts mask => Int
       parts mask =  (word bit (mutable shift - parts shift)) - 1
 
+-- The items of a list that gave them up (16 R21) are the address of the first of them and this much more: a word whatever
+-- walks a block takes for a number, so that a function value that holds it lets nothing of it go.
+fn :: items word offset => Int
+      items word offset =  1
+
 fn :: vector items offset => Int
       vector items offset =  word bytes
 

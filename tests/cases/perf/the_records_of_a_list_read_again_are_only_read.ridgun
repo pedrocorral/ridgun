@@ -1,0 +1,30 @@
+-- @tests TS-COMP-079
+-- aspect: speed, result, neighbours
+-- case: one list of a thousand records that is read again after each round over it, a thousand times by `fold` and as often by a round written by hand: the list keeps its records, and a record costs what it did before any round took them
+-- source: FR-COMP-047 AC-14, its second half (16 R20, R21)
+-- expect-output:
+--   1003000000
+--   1000
+
+type Item = item_name: String, item_count: Int
+
+fn :: items Int [Item] => [Item]
+      items 0 acc =  acc
+      items n acc =  items (n - 1) (acc :: [Item "it" n])
+
+fn :: counts of [Item] Int Int => Int
+      counts of xs i acc =
+        | i >= (list len xs) => acc
+        | otherwise => counts of xs (i + 1) (acc + (item_count xs[i]))
+
+fn :: rounds [Item] Int Int => Int
+      rounds _ 0 acc =  acc
+      rounds xs k acc =
+        named = xs fold (sum x => sum + (item_count x) + (str len (item_name x))) acc
+        rounds xs (k - 1) (counts of xs 0 named)
+
+fn :: main => ()
+      main =
+        xs = items 1000 []
+        echo (rounds xs (1000 * (list len (cli args))) 0)
+        echo (list len xs)

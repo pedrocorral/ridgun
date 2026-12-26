@@ -27,6 +27,7 @@ import middle.opt.callgraph
 import back.lir.lir
 import back.lir.expansion
 import back.lir.extents
+import back.lir.together
 import back.runtime.entries
 
 -- What layout reads of a constructor: the text of its name, its number in the program (`ctor
@@ -65,7 +66,8 @@ fn :: to words MProgram (Sym => Maybe CtorFact) Entries => Words
         pool = pool of fs counts ctor
         entries = (valued fns p) map (fk => value entry fk)
         ly = LayEnv ctor table counts (mp_parts p) pool
-        Words ((spent each fs (f => laid function ly f)) :: entries) (with places (list reverse (pi_items pool)))
+        one = functions joined (asked alone p) (spent each fs (f => laid function ly f))
+        Words ((spent each one (f => read once (frame shared f))) :: entries) (with places (list reverse (pi_items pool)))
 
 fn :: laid function LayEnv MFn => LFn
       laid function ly f =
@@ -77,7 +79,7 @@ fn :: laid function LayEnv MFn => LFn
         typed = (key map pairs (fs_types fs)) fold (acc kr => acc :: (slot row of kr)) []
         ptrs = typed fold (acc qt => counted slot fs acc qt) MapEmpty
         lz = (with places (mfn_params f)) fold (acc jp => kind of carry slot fs acc jp) (typed fold (acc qt => lanes slot fs acc qt) MapEmpty)
-        read once (frame shared (LFn (FnLink (mfn_name f)) (list len (mfn_params f)) (greater of (second of words made) (start + 2)) ptrs lz body (lanes given back (mfn_result f)) [] []))
+        LFn (FnLink (mfn_name f)) (list len (mfn_params f)) (greater of (second of words made) (start + 2)) ptrs lz body (lanes given back (mfn_result f)) [] []
 
 -- The lanes a function gives back: those of a result held as lanes (A189), else none.
 fn :: lanes given back MType => Maybe (MElem, Int)
@@ -352,17 +354,6 @@ fn :: again wrapped MFn [LStmt] => [LStmt]
       again wrapped f ss =
         | list len (m sites (mfn_body f) (b => self tail at (mfn_name f) b)) > 0 => [Repeat (LLabel 0) ss]
         | otherwise => ss
-
-fn :: self tail at MName MBody => [Bool]
-      self tail at n b =  b ->
-        | TailCall (Declared m) _ and m == n => [True]
-        | Let _ _ _ _ => []
-        | Join _ _ _ _ => []
-        | Jump _ _ => []
-        | Switch _ _ _ => []
-        | Ret _ => []
-        | TailCall _ _ => []
-        | Stop _ => []
 
 -- ── The slots and the labels ──
 -- The parameters take the first slots; each variable a `Let` or a `Join` defines takes the next, in
@@ -715,6 +706,54 @@ fn :: list length LOperand Int => [LStmt]
 fn :: first item placed LOperand Int => [LStmt]
       first item placed v n =  [Set n (Load (Fixed EveryValue) (LAddr v (list vector offset))), Set n (Load (Changing EveryValue) (LAddr (FromSlot n) (vector items offset))), Set (n + 1) (Load (Fixed EveryValue) (LAddr v (list start offset))), Set (n + 1) (worded ShiftLeft (FromSlot (n + 1)) (Imm 3)), Set n (worded Add (FromSlot n) (FromSlot (n + 1)))]
 
+-- The items of list v, given up, into dst (common/repr, `items word`).
+fn :: items laid LOperand Int (Maybe Int) => [LStmt]
+      items laid v n dst =  (first item placed v n) :: (set to dst (worded Add (FromSlot n) (Imm items word offset)))
+
+-- The place of item a among the items `xs`: of a number not written, held in a word as every index of a block is, the word
+-- moved up by what its tag leaves of three places. Slot n is its own.
+fn :: item laid LayEnv FnSlots Int MAtom MAtom => [LStmt] LAddr
+      item laid ly fs n xs a =
+        base = operand of ly fs xs
+        a ->
+          | Num k => ([], LAddr base (k * word bytes - items word offset))
+          | otherwise =>
+            up = 3 - int tag shift
+            ([Set n (worded ShiftLeft (operand of ly fs a) (Imm up)), Set n (worded Add (FromSlot n) base)], LAddr (FromSlot n) (0 - (int tag mask shl up) - items word offset))
+
+-- Whether the items of list v may be given up (16 R21), into slot d; and, where a value is put in the place of each, that it is the whole of
+-- its vector. The runtime has the one form of the question: it is asked once a list, and not an item.
+fn :: list asked ListAsk LOperand Int => LStmt
+      list asked HeldOnce v d =  CallRt (entry number ListOwned) [v, Imm 0] (Some d)
+      list asked HeldWhole v d =  CallRt (entry number ListOwned) [v, Imm 1] (Some d)
+
+-- Item a of the items `xs` with a holder of its own, as its type t counts it: the one the list had of it when w, one more when not (16 R21).
+fn :: item taken LayEnv FnSlots Int MType MAtom MAtom LOperand (Maybe Int) => [LStmt] Int
+      item taken _ _ n _ _ _ _ Nothing =  ([Fault "an item is taken and given no name"], n)
+      item taken ly fs n t xs a w (Some d) =
+        at = item laid ly fs n xs a
+        more, next = kind count words t (n + 1) (FromSlot d) OneMore
+        counted = more ->
+          | [] => []
+          | otherwise => [If (Cond IsEq w (Imm true word)) [] more]
+        ((first of pair at) :: [Set d (Load (Changing AfterTest) (second of pair at))] :: counted, greater of next (n + 1))
+
+-- The block the values made of the items of list x go into, into dst: that of the list when w, else the new one row k gives for n places.
+fn :: block found LayEnv FnSlots Int LOperand LOperand Int MAtom (Maybe Int) => [LStmt] Int
+      block found _ _ n _ _ _ _ Nothing =  ([Fault "a block for the values of a list is given no name"], n)
+      block found ly fs n x w k size (Some d) =
+        made, next = prim words ly fs n k [OperandRead] [size] (Some d)
+        ([If (Cond IsEq w (Imm true word)) [Set d (Plain x)] made], next)
+
+-- The end of the range of items of list x, taken when w (16 R21): of a range that was emptied the runtime lets the list go; of one that was
+-- filled, the list is the block with the values when w, and one holder of it goes when not.
+fn :: items ended LOperand LOperand RangeEnds (Maybe Int) => [LStmt]
+      items ended x w ends dst =
+        gone = ends ->
+          | Emptied => CallRt (entry number ListEnded) [x, w] Nothing
+          | Filled _ => If (Cond IsEq w (Imm true word)) [] [CallRt (entry number DecValue) [x] Nothing]
+        [gone] :: (set to dst (Plain (Imm unit word)))
+
 -- The size of axis j of tensor v, as an Int into dst; the run stops when v has no axis j. Slot n is
 -- its own.
 fn :: part found LOperand Int Int (Maybe Int) => [LStmt]
@@ -763,6 +802,8 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Prim (FeaturesHeld m) _ => (feature words m (slot or next dst n), n + 1)
         | Prim Apart (a:b:[]) => (apart words (operand of ly fs a) (operand of ly fs b) (slot or next dst n) (n + 1), n + 2)
         | Prim Apart _ => ([Fault "a test of two tensors apart is not given two"], n)
+        | Prim (ListAsked k) (a:[]) => ([list asked k (operand of ly fs a) (slot or next dst n)], n + 1)
+        | Prim (ListAsked _) _ => ([Fault "a list is not asked alone whether its items may be given up"], n)
         | Prim (RealHeld k) (a:[]) => (real held words k (operand of ly fs a) dst, n)
         | Prim (RealRead k) (a:[]) => (real read words k (operand of ly fs a) dst, n)
         | Prim (RealHeld _) _ => ([Fault "a real held in a block is not given alone"], n)
@@ -795,6 +836,9 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Reuse h x s xs => reuse words ly fs n h x s xs dst
         | Unpack _ x (InLoop _) _ ks => (group given up ly fs x ks dst, n)
         | Unpack h x sh _ ks => unpack words ly fs n h x sh ks dst
+        | ItemTaken xs a w => item taken ly fs n t xs a (operand of ly fs w) dst
+        | BlockFor x w k size => block found ly fs n (operand of ly fs x) (operand of ly fs w) k size dst
+        | ItemsEnd x w ends => (items ended (operand of ly fs x) (operand of ly fs w) ends dst, n)
         | Shape k x => shape words ly fs n k (operand of ly fs x) dst
         | OnLanes o xs => lanes words ly fs n t o xs dst
 
@@ -972,6 +1016,7 @@ fn :: part words Int MType PartShape Int Change LOperand (Maybe Int) => [LStmt] 
         | InLoop _ => ([Fault "a value of a loop is read as a part of a block"], n)
         | InList and k == 0 => ((first item placed v n) :: (set to dst (Load (Changing AfterTest) (LAddr (FromSlot n) 0))), n + 2)
         | InList => ([CallRt (entry number RestOfList) [v] dst], n)
+        | EveryItem => (items laid v n dst, n + 2)
         | InTensor => (part found v k n dst, n + 1)
 
 -- A part that may change is a holder of its own (M's `Change`, FR-COMP-037): what was read takes one
@@ -1278,6 +1323,7 @@ fn :: kind count words MType Int LOperand HolderChange => [LStmt] Int
           | WordUnit => ([], n)
           | PlainWord => ([], n)
           | BlockWord => ([call], n)
+          | ItemsOf => ([], n)
           | RegionOf _ => ([call], n)
           | Lanes _ _ => ([], n)
           | RealWord => ([], n)
@@ -1339,6 +1385,7 @@ fn :: unpack words LayEnv FnSlots Int Holders MAtom PartShape [Int] (Maybe Int) 
         | InLoop _ => ([Fault "the values of a loop are given up as a block"], n)
         | InList => ([CallRt (entry number RestTaken) [operand of ly fs x, Imm (first given ks)] dst], n)
         | InTensor => ([Fault "a tensor gives up its parts as a block"], n)
+        | EveryItem => ([Fault "the items of a list are given up one by one, not as parts of a block"], n)
 
 -- What `RestTaken` is told of the first item of the list: 1 when it was given to a place, 0 when
 -- nothing takes it and the entry lets it go.
@@ -2806,6 +2853,9 @@ fn :: rhs needs (KeyMap Int [(MName, Int)]) (Sym => Maybe CtorFact) MRhs => [Poo
         | Closure _ _ => []
         | TensorRead _ _ _ => []
         | TensorWrite _ _ _ _ => []
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
         | Shape _ _ => []
         | RegionMade _ _ _ _ _ => []
         | Unlowered _ => []

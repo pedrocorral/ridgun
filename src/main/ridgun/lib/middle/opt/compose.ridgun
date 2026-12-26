@@ -47,6 +47,8 @@ import middle.opt.loops
 import middle.opt.chosen
 import middle.opt.turns
 import middle.opt.bounding
+import middle.opt.owning
+import middle.opt.taking
 
 -- The program for a target: first each function its roots reach, once for each set of kinds it is
 -- called with (`kinds written`, 16 R17), and nothing they do not reach, so that no pass spends its time
@@ -93,15 +95,18 @@ fn :: open calls MProgram RTarget => MProgram
       open calls p tg =  p -> (q => open all q) -> (q => versions given q tg (f fs => turn possible q tg f fs)) -> bounded rounds -> (q => wide turns q tg) -> (q => open all q)
 
 -- Every function with its holders: the parts of each value read before one of them is given to a function that may
--- change it, as the modes of the program say, so that the value can give them up there; each call that keeps a value lending it; then the modes of the
+-- change it, as the modes of the program say, so that the value can give them up there; each call that keeps a value lending it; the
+-- lists held once at their last use given up to the functions that go over them (`program taking`, 16 R21); then the modes of the
 -- parameters read from the whole program, the holders by them, and the values the build knows to
 -- have one holder (16 R13). The modes stay with the program: the code is written by them, and the
 -- verifier reads it by them.
 fn :: owned program MProgram => MProgram
       owned program p =
         names = mp_names p
-        asked = modes of p (f => rooms of f)
-        q = calls lent (each fn p (f => f with mfn_body = reads first (pos => takes to change names asked pos) (mfn_body f)))
+        lists = lists owned p
+        rooms = (f => (rooms of f) :: (flat ((maybe list (number of p (mfn_name f))) map (k => key map group lists k))))
+        asked = modes of p (rooms)
+        q = program taking (calls lent (each fn p (f => f with mfn_body = reads settled (pos => takes to change names asked pos) (mfn_body f))) (rooms))
         ms = modes of q (f => rooms of f)
         done = known owners (program again q ((fns of q) map (f => (own function q ms f)))) ms
         done with mp_modes = modes table ms
@@ -139,7 +144,7 @@ fn :: export of row (Int, Decl) => [MName]
         | otherwise => []
 
 -- What the verifiers of M find in the program stage 8 gives: the form of every function, how it holds
--- each real, who calls a function that knows what its entry asked, and the holders of every value on
+-- each real, who calls a function that knows what its entry asked, the items of each list a function owns, and the holders of every value on
 -- every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code:
 -- why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its
 -- parts are given up, so a second reading could only guess; and one table read for the function that
@@ -148,4 +153,5 @@ fn :: optimised faults MProgram SymNames => [Diag]
       optimised faults p name =
         ms = Modes (mp_modes p)
         told = callers otherwise p
-        (fns of p) fold (acc f => acc :: (m faults "mir" name f ((verify m name f) :: (real faults name p f) :: (known callers told f))) :: (m faults "own" name f ((owned faults name p ms f) :: (mode faults p f)))) []
+        quiet = functions quiet p
+        (fns of p) fold (acc f => acc :: (m faults "mir" name f ((verify m name f) :: (real faults name p f) :: (known callers told f) :: ((range faults (m => flat ((maybe list (fn named p m)) map (g => owned params g))) (m => spares places p quiet m) f) map (e => range fault text name e)))) :: (m faults "own" name f ((owned faults name p ms f) :: (mode faults p f)))) []

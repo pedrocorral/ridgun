@@ -1,8 +1,8 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/callgraph.ridgun
--- The graph of calls of a program of M as the passes of stage 8 read it (06, 13 §4): the functions
--- each function names, and what is reached from its roots. A function is a node of the graph by its
--- number in the program (middle/lower/mprogram).
+-- The graph of calls of a program of M (06, 13 §4): the functions each function names, and what is reached
+-- from its roots. A function is a node of the graph by its number in the program (middle/lower/mprogram). What is
+-- here are questions about M, which change nothing: the passes of stage 8 ask them, and so does layout (`asked alone`).
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -22,6 +22,10 @@ import middle.lower.mprogram
 -- the program it can reach in one step.
 fn :: callees MBody => [MName]
       callees b =  m sites b (x => named here x)
+
+-- The graph of a program: by the number of each function, those of the functions it names.
+fn :: call numbers MProgram => KeyMap Int [Int]
+      call numbers p =  (key map pairs (mp_fns p)) fold (acc kf => key map put acc (first of pair kf) (flat ((callees (mfn_body (second of pair kf))) map (m => maybe list (number of p m))))) MapEmpty
 
 fn :: named here MBody => [MName]
       named here b =  b ->
@@ -61,6 +65,9 @@ fn :: rhs names MRhs => [MName]
         | Dec _ => []
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
 
 -- A body with `f` on each name `callees` finds in it.
 fn :: names given MBody (MName => MName) => MBody
@@ -102,6 +109,35 @@ fn :: calls here MBody => [MName]
         | Jump _ _ => []
         | Switch _ _ _ => []
         | Ret _ => []
+        | Stop _ => []
+
+-- The functions that know what their entry asked (16 R19, R21) and that only one call comes to, by an entry that does nothing else in the
+-- program: it knows nothing itself, names no other function and calls no value. Such an entry has no call under which its frame would hold the
+-- slots of the other for nothing. A last call of itself is a round of it, and no other call that comes to it. No row of functions is made
+-- one: one that knows is no entry.
+fn :: asked alone MProgram => [MName]
+      asked alone p =
+        edges = call numbers p
+        roots = (mp_roots p) fold (acc m => acc :: (maybe list (number of p m))) []
+        named = (key map pairs edges) fold (acc ks => (second of pair ks) fold (t h => key map counted t h) acc) (roots fold (t h => key map counted t h) MapEmpty)
+        entries = (fns of p) filter (f => (mfn_known f) == [] and (list len (callees (mfn_body f))) == 1 and (m sites (mfn_body f) (b => applied widths b)) == [])
+        met = flat (entries map (f => m sites (mfn_body f) (b => calls here b)))
+        met filter (m => list any (maybe list (fn named p m)) (g => (mfn_known g) != [] and (named times p named m) == 1 + (list len (m sites (mfn_body g) (b => self tail at m b)))))
+
+-- How many times a table says a function is named.
+fn :: named times MProgram (KeyMap Int Int) MName => Int
+      named times p named m =  (flat ((maybe list (number of p m)) map (k => maybe list (key map find named k)))) fold (acc n => acc + n) 0
+
+-- Whether a statement is a last call of function n, asked of its own body.
+fn :: self tail at MName MBody => [Bool]
+      self tail at n b =  b ->
+        | TailCall (Declared m) _ and m == n => [True]
+        | Let _ _ _ _ => []
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | Ret _ => []
+        | TailCall _ _ => []
         | Stop _ => []
 
 fn :: made width MProgram (MName, Int) => [(Int, Int)]
@@ -210,6 +246,9 @@ fn :: processor variants MProgram MName => [Int]
         | UnmetOf _ => []
         | StretchOf _ => []
         | LentOf _ _ _ => []
+        | TakenOf _ _ => []
+        | FilledOf _ _ _ => []
+        | OpenOf _ _ => []
 
 fn :: variants from MProgram Sym => [Int]
       variants from p s =
@@ -396,6 +435,9 @@ fn :: copied from MName => [MName]
         | UnmetOf g => layers off g (h => UnmetOf h)
         | StretchOf g => layers off g (h => StretchOf h)
         | LentOf g js n => layers off g (h => LentOf h js n)
+        | TakenOf g j => layers off g (h => TakenOf h j)
+        | FilledOf g j b => layers off g (h => FilledOf h j b)
+        | OpenOf g j => layers off g (h => OpenOf h j)
 
 fn :: layers off MName (MName => MName) => [MName]
       layers off g layer =  [g] :: ((copied from g) map (h => layer h))
@@ -437,6 +479,13 @@ fn :: names walked MProgram (MName => Maybe MFn) [MName] MProgram => MProgram
           | Some f => names walked p code ((callees (mfn_body f)) :: ((variant fns p m) map (v => mfn_name v)) :: rest) (with fn q f)
           | Nothing => names walked p code rest q
 
+-- A body with the name of each call of a function of the program as `f` says, given what it is given.
+fn :: calls mapped MBody (MName [MAtom] => MName) => MBody
+      calls mapped b f =  b ->
+        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (f m xs)) xs) (calls mapped rest f)
+        | TailCall (Declared m) xs => TailCall (Declared (f m xs)) xs
+        | otherwise => m map kids b (x => calls mapped x f)
+
 -- A function that knows what its entry asked (16 R19) is called only by functions that know the
 -- same (itself, its one-row copy) and by one other, its entry: a fact of the program, read from its
 -- calls, so that a pass calling a bounded round from a place that asked nothing is refused. `told`:
@@ -453,8 +502,18 @@ fn :: callers otherwise MProgram => KeyMap Int [(MName, MName)]
 
 fn :: caller otherwise MProgram MFn (KeyMap Int [(MName, MName)]) MName => KeyMap Int [(MName, MName)]
       caller otherwise p g acc m =  (fn named p m) ->
-        | Some f and (mfn_known f) != [] and (mfn_known f) != (mfn_known g) => key map grouped acc (mname key m) (m, code named (mfn_name g))
+        | Some f and (entry facts f) != [] and (entry facts f) != (entry facts g) => key map grouped acc (mname key m) (m, code named (mfn_name g))
         | otherwise => acc
+
+-- What a function knows because its entry asked it. That it owns the items of a list is no such fact: whoever calls it gives them, and
+-- the walk of a held range asks that of every call (middle/opt/owning).
+fn :: entry facts MFn => [Known]
+      entry facts f =  (mfn_known f) filter (k => not (owns items k))
+
+-- Whether a fact says that the function owns the items of a list.
+fn :: owns items Known => Bool
+      owns items (OwnsItems _ _ _ _ _) =  True
+      owns items _ =  False
 
 fn :: callers asked otherwise [MName] => [String]
       callers asked otherwise gs =
@@ -469,6 +528,6 @@ fn :: calls known MProgram MFn => Bool
 fn :: named knows MProgram MName => Bool
       named knows p m =  (number of p m) ->
         | Some k => (fn at p k) ->
-          | Some f => not ((mfn_known f) == [])
+          | Some f => (entry facts f) != []
           | Nothing => False
         | Nothing => False

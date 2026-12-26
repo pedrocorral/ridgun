@@ -202,6 +202,7 @@ fn :: rhs work MProgram (KeyMap Int [(MPlace, MRhs)]) MType MRhs => Maybe WorkSa
         | Prim (RealRead _) _ => Some (WorkSaid 1 0 0)
         | Prim (FeaturesHeld _) _ => Some (WorkSaid 1 0 0)
         | Prim Apart _ => Some (WorkSaid 1 0 0)
+        | Prim (ListAsked _) _ => Some (WorkSaid 1 0 0)
         | Call (Declared m) _ and list any (named fn p m) (g => mfn_operation g) => Some (WorkSaid 0 1 0)
         | Prim (RowOp k _) xs => row work made k xs
         | Loop lp => (all given ((loop_space lp) map (z => size stated z))) ->

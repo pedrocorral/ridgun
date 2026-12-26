@@ -1594,8 +1594,22 @@ none:
   ret i64 %w
 }
 
-; page opened (v, i): the first byte of v in page i of those it lies in is written, so the page is there when the pieces come.
-; It is 0, what a place that holds nothing holds (`region like`), and no place was written before.
+; half way (lo, hi): the number in the middle of the two, rounded down, so it lies between them or is one of them, whichever is
+; the greater; a number block past 63 bits, as they are. What the two have in common and half of what they do not: no sum that could need one bit more.
+define i64 @rg_half_way(i64 %lov, i64 %hiv) {
+  %lo = call i64 @rg_int_of(i64 %lov)
+  %hi = call i64 @rg_int_of(i64 %hiv)
+  %common = and i64 %lo, %hi
+  %apart = xor i64 %lo, %hi
+  %half = ashr i64 %apart, 1
+  %m = add i64 %common, %half
+  %r = call i64 @rg_box_int(i64 %m)
+  ret i64 %r
+}
+
+; page opened (v, i): the page i of those v lies in is there to be written when the pieces come, and every place of v is as it
+; was. The first byte of v in that page is exchanged for 0 where it is 0: the processor asks for the page as it does for a
+; write, whatever the byte is, and one fault brings it (a read before a write would bring two).
 define i64 @rg_page_opened(i64 %v, i64 %iv) {
   %i = ashr i64 %iv, 1
   %s = call { i64, i64 } @rg_made_span(i64 %v)
@@ -1607,7 +1621,7 @@ define i64 @rg_page_opened(i64 %v, i64 %iv) {
   %before = icmp ult i64 %start, %a
   %at = select i1 %before, i64 %a, i64 %start
   %ptr = inttoptr i64 %at to ptr
-  store i8 0, ptr %ptr, align 1
+  %was = cmpxchg ptr %ptr, i8 0, i8 0 monotonic monotonic, align 1
   %u = call i64 @rg_repr_unit()
   ret i64 %u
 }
@@ -1632,6 +1646,8 @@ define i64 @rg_thread_here() {
 
 declare void @rg_lock(i64)
 declare i64 @rg_int(i64)
+declare i64 @rg_int_of(i64)
+declare i64 @rg_box_int(i64)
 declare void @rg_unlock(i64)
 declare i64 @rg_now_ms()
 declare i64 @rg_ctor1(i64, i64, i64)

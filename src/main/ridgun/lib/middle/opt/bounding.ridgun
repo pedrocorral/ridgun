@@ -179,6 +179,7 @@ fn :: at the number Known => Bool
         | StaysWord _ => True
         | SumStaysWord _ _ => True
         | TwoBlocks _ _ => True
+        | OwnsItems _ _ _ _ _ => True
 
 -- The facts one statement asks, each marked as running in the last round unless the arm that calls
 -- the round has it.
@@ -313,6 +314,7 @@ fn :: condition asks MPlace Int Known MAtom MAtom => [TurnAsk]
           lines first (read :: last) ((order asked root (s + 1) OrderGe lo (Num (0 - c))) :: (order asked root (s + 2) OrderLt high size))
         | SumStaysWord _ w => (summed asks root s SAdd lo hi w) :: (summed asks root (s + 6) SSub lo hi w)
         | TwoBlocks a b => [TurnAsk [TurnLine (Inlined s root) WordBool (Prim Apart [Var a, Var b])] (Var (Inlined s root))]
+        | OwnsItems _ _ _ _ _ => []
 
 -- The atom of a size, read into place q when it is that of an axis.
 fn :: size put SizeAsked MPlace => [TurnLine] MAtom

@@ -1,0 +1,27 @@
+-- @tests TS-COMP-079
+-- aspect: speed, memory, result
+-- case: a thousand times, a list of a thousand records goes through `map`, `filter` and a round written by hand, each at the last use of its list: a record is written again in its block, kept or let go, and read; no count of a record moves but where the work lets one go
+-- source: FR-COMP-047 AC-14 (16 R21)
+-- expect-output:
+--   250500000
+
+type Item = item_name: String, item_count: Int
+
+fn :: items Int [Item] => [Item]
+      items 0 acc =  acc
+      items n acc =  items (n - 1) (acc :: [Item "it" n])
+
+fn :: counts of [Item] Int Int => Int
+      counts of xs i acc =
+        | i >= (list len xs) => acc
+        | otherwise => counts of xs (i + 1) (acc + (item_count xs[i]))
+
+fn :: rounds Int Int => Int
+      rounds 0 acc =  acc
+      rounds k acc =
+        more = (items 1000 []) map (x => x with item_count = (item_count x) + 1)
+        even = more filter (x => (item_count x) % 2 == 0)
+        rounds (k - 1) (counts of even 0 acc)
+
+fn :: main => ()
+      main =  echo (rounds (1000 * (list len (cli args))) 0)

@@ -297,6 +297,12 @@ fn :: file checked => Int
         e3 = assert true (by_len out == by_len (img_bytes img)) "the headers lie in the head of the image"
         e1 + e2 + e3
 
+-- Whether a value lies in the frame; a word that keeps a register for a call that stands aside is none.
+fn :: value framed lir.Home => Bool
+      value framed h =  h ->
+        | InFrame _ => True
+        | otherwise => False
+
 -- Two entries of one operand: 3 changes what a call may change, 4 keeps the registers of who calls it.
 fn :: two calls => Entries
       two calls =  Entries (key map put (key map put MapEmpty 3 (EntryRow "changes" [HolderLeft] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "keeps" [HolderLeft] False (Some EntryWord) LeavesKept)) 0
@@ -337,7 +343,7 @@ fn :: aside checked => Int
         sums = (zipped [1, 8, 9, 10, 11, 12] [2, 3, 4, 5, 6, 7]) map (ab => SetOr ((place item ab) + 6) SumOf (FromSlot (place index ab)) (FromSlot (place item ab)) [CallRt 4 [FromSlot (place index ab)] (Some ((place item ab) + 6))])
         lowered = SetOr 14 SumOf s0 (Imm (-2)) [CallRt 4 [s0] (Some 14)]
         many = housed (two calls) ByEncoder (LFn (FnLink (OfSym (Sym 7))) 8 15 MapEmpty MapEmpty [Repeat (LLabel 3) ([If (Cond IsLe s0 (Imm 1)) [Return s1] []] :: sums :: [lowered, Set 1 (Plain (FromSlot 13)), Set 0 (Plain (FromSlot 14)), Again (LLabel 3)])] Nothing [] [])
-        e10 = assert true (not (list any (lfn_homes many) (h => in frame h)) and list len (lfn_homes many) > 8) "nine values alive across the entries beside seven sums lie in registers: {list len (lfn_homes many)} homes"
+        e10 = assert true (not (list any (lfn_homes many) (h => value framed h)) and list len (lfn_homes many) > 8) "nine values alive across the entries beside seven sums lie in registers: {list len (lfn_homes many)} homes"
         nested = written [Aside [CallRt 4 [s0] Nothing], Return s0]
         e7 = assert true (not (list any nested (x => str contains x "jmp"))) "what every path comes to stands where it is"
         dead = written [Return s0, Set 2 (Plain (Imm 9)), lir.Trap 0]
@@ -348,7 +354,9 @@ fn :: aside checked => Int
         large = frame of (two calls) (LFn (FnLink (OfSym (Sym 7))) 2 4000 MapEmpty MapEmpty [CallRt 4 [s0, s1] Nothing, Return s0] Nothing [] crowd) [3, 8]
         e11 = assert true (((key map pairs (fr_held large)) map (rb => place index rb)) == [7, 8]) "the frame of 4 000 slots holds the two registers of words they lie in, each once, and that is all a call looks through"
         e12 = assert true (registers lent large KeepConv 2 == [7] and registers lent large CConv 2 == [] and fr_saved large == [8] and fr_slots large == 1000) "a call that keeps the registers is lent the ones of its operands that hold a slot, and the function keeps for its caller those it uses"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12
+        untold = function assembled (two calls) (LFn (FnLink (OfSym (Sym 7))) 1 1 MapEmpty MapEmpty [Fault "a word is lost", Return s0] Nothing [] [InReg ForWord 7])
+        e13 = assert true (list contains (asm_faults untold) "a word is lost") "a statement that says what is wrong with its function is a fault of it, not a stop of the program: {str join (asm_faults untold) "; "}"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
 
 fn :: main => ()
       main =

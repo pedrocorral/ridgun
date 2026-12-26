@@ -1,0 +1,77 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/sharing.ridgun
+-- The verifier of the numbers slots share (07, the home of a slot): the pass gives one number, a word of the frame or a slot of a tool, to several slots whose
+-- values are never alive at once. Here the function is walked as it was written, each slot under a name of its own, beside the number each got.
+-- What it asks is enough, and needs no set of values alive at any point. Take the statements in the order they are written, and the slots of one number in
+-- the order they are named in. They stand in turns: once another slot of the number is named, one named before never is again; and no turn starts inside a
+-- repeat that the slot before it was carried into, named before the repeat and in it. Then no slot is written over while its value is still to be read. For a
+-- path goes on in the order of the statements, but where it comes round in a repeat. Between a set of a slot and a read of it on a path with no such way back
+-- lie only statements between the two, which are of its turn. On one with a way back, the slot has a value where the repeat starts and is read past there with
+-- no set between: then it was set before the repeat, since each slot is set before it is read on every path (the verifier of L) and the first round is such a
+-- path; so the whole repeat is of its turn when it is read in it, and when it is read only after it, the turn holds the repeat too.
+-- It reads the statements and the numbers, and nothing of what the pass worked out (spans, regions, gaps). Time: a few searches for each slot a statement names.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: sharing
+
+import common.compose
+import common.map
+import back.lir.lir
+
+-- The walk: the point it is at; the repeats open around it, by the points they started at; the slot whose turn it is under each number; the points each slot
+-- was first and last named at; what breaks the rule, the last first.
+type Turns = trn_point: Int, trn_repeats: KeyMap Int (), trn_turn: KeyMap Int Int, trn_first: KeyMap Int Int, trn_last: KeyMap Int Int, trn_faults: [String]
+
+-- What the numbers given to the slots of a function break. A slot with none keeps its own.
+fn :: turns broken LFn (KeyMap Int Int) => [String]
+      turns broken f numbers =
+        begun = (int range 0 (lfn_params f) []) fold (acc k => name met numbers acc k) (Turns 0 MapEmpty MapEmpty MapEmpty MapEmpty [])
+        list reverse (trn_faults (turns walked numbers begun (lfn_body f)))
+
+fn :: turns walked (KeyMap Int Int) Turns [LStmt] => Turns
+      turns walked numbers tu ss =  ss fold (acc s => turn walked numbers acc s) tu
+
+-- One statement: what it reads, then what it sets, then the statements inside it, those of a repeat with its start open around them.
+fn :: turn walked (KeyMap Int Int) Turns LStmt => Turns
+      turn walked numbers tu s =
+        here = tu with trn_point = (trn_point tu) + 1
+        read = (flat ((stmt operands s) map (x => slot read x))) fold (acc k => name met numbers acc k) here
+        set = (stmt sets s) fold (acc k => name met numbers acc k) read
+        s ->
+          | Repeat _ body => (turns walked numbers (set with trn_repeats = key map put (trn_repeats set) (trn_point set) ()) body) with trn_repeats = trn_repeats set
+          | otherwise => (l kids s) fold (acc ss => turns walked numbers acc ss) set
+
+fn :: slot read LOperand => [Int]
+      slot read x =  x ->
+        | FromSlot k => [k]
+        | Imm _ => []
+        | AddrOf _ => []
+
+-- Slot k named at the point of the walk: in its own turn, or first of a turn that ends the one of another slot of its number.
+fn :: name met (KeyMap Int Int) Turns Int => Turns
+      name met numbers tu k =
+        n = (key map find numbers k) ->
+          | Some c => c
+          | Nothing => k
+        now = tu with trn_last = key map put (trn_last tu) k (trn_point tu)
+        (key map find (trn_turn tu) n) ->
+          | Some j and j == k => now
+          | Some j => turn begun (now with trn_faults = (turn broken tu j k) :: (trn_faults now)) n k
+          | Nothing => turn begun now n k
+
+fn :: turn begun Turns Int Int => Turns
+      turn begun tu n k =  tu with trn_turn = key map put (trn_turn tu) n k, trn_first = key map put (trn_first tu) k (trn_point tu)
+
+-- What is wrong with a turn of slot k after one of slot j.
+fn :: turn broken Turns Int Int => [String]
+      turn broken tu j k =
+        | key map has (trn_first tu) k => ["s{k} is named again after s{j}, which has the number they share"]
+        | carried round tu j => ["s{j} is carried round a repeat in which s{k} takes the number they share"]
+        | otherwise => []
+
+-- Whether a slot was named before the start of a repeat that is still open, and named again in it.
+fn :: carried round Turns Int => Bool
+      carried round tu j =  (key map find (trn_first tu) j, key map find (trn_last tu) j) ->
+        | (Some start, Some end) => list any (maybe list (key map at most (trn_repeats tu) end)) (r => (place index r) >= start)
+        | otherwise => False

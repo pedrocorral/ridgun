@@ -412,6 +412,7 @@ fn :: taken by jump PartShape => Bool
       taken by jump (InLoop _) =  False
       taken by jump InList =  False
       taken by jump InTensor =  False
+      taken by jump EveryItem =  False
 
 -- The choice a join keeps: each arm reads its parts of p and goes to its way.
 fn :: choice left MPlace [MCase] (Maybe MBody) [WayTaken] => MBody

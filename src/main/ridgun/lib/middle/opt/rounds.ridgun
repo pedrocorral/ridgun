@@ -575,6 +575,9 @@ fn :: self called MName MRhs => Bool
         | Dec _ => False
         | Reuse _ _ _ _ => False
         | Unpack _ _ _ _ _ => False
+        | ItemTaken _ _ _ => False
+        | BlockFor _ _ _ _ => False
+        | ItemsEnd _ _ _ => False
 
 -- A function value applied: the place that holds it.
 fn :: applied value MAtom => [RoundCost]
@@ -620,6 +623,9 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | Dec _ => []
         | Reuse Sole _ _ _ => []
         | Unpack Sole _ _ _ _ => []
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
 
 -- What an output of a loop pays each round: a new tensor reserves a block, a block renewed when the
 -- run says it has one holder asks, a write made apart first reserves one.
@@ -673,6 +679,9 @@ fn :: name as written SymNames SymNames MName => String
         | UnmetOf g => name as written words named g
         | StretchOf g => name as written words named g
         | LentOf g _ _ => name as written words named g
+        | TakenOf g _ => name as written words named g
+        | FilledOf g _ _ => name as written words named g
+        | OpenOf g _ => name as written words named g
 
 fn :: cost text SymNames RoundCost => String
       cost text named c =  c ->

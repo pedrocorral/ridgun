@@ -276,6 +276,9 @@ fn :: mname code MName => String
         | UnmetOf g => "z" + (mname code g)
         | StretchOf g => "s" + (mname code g)
         | LentOf g js n => "n{n}." + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
+        | TakenOf g j => "e{j}." + (mname code g)
+        | FilledOf g j b => "f{j}x{b}." + (mname code g)
+        | OpenOf g j => "o{j}." + (mname code g)
         | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{made for (second of pair kp)}")) "_") + "." + (mname code g)
         | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 
@@ -358,6 +361,16 @@ fn :: frame named Int LStmt => LStmt
 -- What `pick` gives for every statement of a list and of the lists inside it.
 fn :: l sites [LStmt] (LStmt => [A]) => [A]
       l sites ss pick =  gathered ss (x => flat (l kids x)) pick
+
+-- What is wrong with a function, as its statements say it: a generator writes none that holds such a statement.
+fn :: faults told LFn => [String]
+      faults told f =  l sites (lfn_body f) (s => fault told s)
+
+-- What one statement says is wrong, when that is what it is.
+fn :: fault told LStmt => [String]
+      fault told s =  s ->
+        | Fault what => [what]
+        | otherwise => []
 
 -- The slots a statement reads or sets itself (not those of the statements inside it).
 fn :: stmt slots LStmt => [Int]

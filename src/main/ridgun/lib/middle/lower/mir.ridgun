@@ -57,8 +57,10 @@ type MPlace = OfNode Int | InLocal Int | OfPart MPlace Head Int | OfJoin Int Int
 -- a name of its own, as p may be a part read on another path); the part at p read again from a value that has taken a holder
 -- of its own since p was read (`Reread`: stage 8); the lanes parameter p of an operation is given as, where a group crosses a call
 -- of it (`LanesIn`, ASSUMPTIONS A189); what an operation gives in the one way before p holds it in the other (`GivenAs`,
--- 03 section 7); what the read at p asks, asked earlier (`EarlyRead`: stage 8, `reads first`).
-type Whole = BlockOf | LoopsOf | Unpacked | Reread | LanesIn | GivenAs | EarlyRead
+-- 03 section 7); what the read at p asks, asked earlier (`EarlyRead`: stage 8, `reads first`). Where the items of
+-- the list at p are taken (stage 8, 16 R21): they (`ItemsIn`), how many they are (`ItemCount`), whether they are the function's (`HolderAsk`),
+-- what the call that goes over them gave (`TakenBack`) and the end of the range (`RangeEnded`).
+type Whole = BlockOf | LoopsOf | Unpacked | Reread | LanesIn | GivenAs | EarlyRead | ItemsIn | ItemCount | HolderAsk | TakenBack | RangeEnded
 
 -- Why places are made from another place p, where the reason makes several, each with its number k: what the loop at p asks of
 -- the shapes of the tensors it goes over before it (`ShapeOf`: the size of its axis k, or a check of a tensor's sizes after
@@ -112,8 +114,11 @@ type Numbered = ShapeOf | LanesOf | CountOf | Handed | BackLanes | BackJoined | 
 -- counted round with none, given where it stops as its last parameter (`StretchOf m`: stage 8, 16 R18). The code of m for a call that
 -- keeps the values it gives at the listed places (`LentOf m js n`: stage 8, `calls lent`): there m reads
 -- them, and its caller lets them go; n tells apart the codes of m that lend the same places and whose
--- loops lend others. It is the last layer a name gets.
-type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int Int Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | UnmetOf MName | StretchOf MName | LentOf MName [Int] Int
+-- loops lend others. The code of m that takes the items of the list it was given at place j, each in its turn
+-- (`TakenOf m j`: stage 8, 16 R21), and the one that also puts what it makes of each in its place of the block it was given at b,
+-- which may be that of the list (`FilledOf m j b`); and m where its range is the whole list, whose calls all begin it at 0: it asks
+-- the list for its holders, has its items gone over by `TakenOf m j` and lets it go (`OpenOf m j`). They are the last layers a name gets.
+type MName = OfSym Sym | LambdaIn Sym Int | PackedIn Sym Int | IdemCode Sym | VariantOf Sym Int Processor Int | ForFunction MName Int Int Int | RoundOf MName | ValueOf MName | VersionOf MName [FeatureMask] | ForKinds MName [(Int, MKind)] | RowOf MName | RowsOf MName [FeatureMask] Int | ForForms MName [(Int, [AxisWay])] | BoundedOf MName | CheckedOf MName | ApartOf MName | UnmetOf MName | StretchOf MName | LentOf MName [Int] Int | TakenOf MName Int | FilledOf MName Int Int | OpenOf MName Int
 
 -- What a variable of a signature stands for in a copy (16 R17): a type whose values are of a kind an element of a
 -- tensor has, a real among them, or one that is no such kind, by the way its values lie (`KindLies`).
@@ -176,8 +181,10 @@ type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel [Int] Label | I
 -- (`RealWord`, 03 §7); or a value of variable k of the signature (`Standing k`), a real in the copy made
 -- for reals and a value of any type in every other: stage 8 writes which in its first pass; or that value of
 -- any type (`AnyValue`), a word or the address of a block, which its tag tells apart when the program runs; or a word that is never
--- counted, of a type not known (`PlainWord`), in the copy made for such types.
-type MType = WordInt | WordBool | WordChar | WordUnit | PlainWord | Counted | AnyValue | BlockWord | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
+-- counted, of a type not known (`PlainWord`), in the copy made for such types; or the items of a list that gave them up,
+-- never counted (`ItemsOf`: stage 8, 16 R21): what is still there of them is said by the range a body owns (`OwnsItems`),
+-- and whatever walks a block that holds such a value takes it for a number (common/repr, `items word`).
+type MType = WordInt | WordBool | WordChar | WordUnit | PlainWord | Counted | AnyValue | BlockWord | ItemsOf | Lanes MElem Int | TensorOf MElem | RegionOf MElem | RealWord | Standing Int
 
 -- `Fraction` is a real, its 64 bits; `RealBlock` the same number where a value is asked: a block of the
 -- constant data. `Glyph` is a character, by its number in Unicode. `Truth` is a truth value: the program's
@@ -208,6 +215,7 @@ fn :: place kind MType => PlaceKind
         | WordUnit => IsValue
         | PlainWord => IsValue
         | BlockWord => IsValue
+        | ItemsOf => IsValue
         | Lanes _ _ => IsValue
 
 -- How a value of a place lies in data whose form does not depend on what it holds (03 §7): a real, and
@@ -261,6 +269,7 @@ fn :: holds count MType => Bool
         | WordUnit => False
         | PlainWord => False
         | BlockWord => False
+        | ItemsOf => False
         | Lanes _ _ => False
 
 -- A place that holds the values of a loop that gives several (`loop bound`), in its own function or
@@ -293,6 +302,7 @@ fn :: is block MType => Bool
         | WordUnit => False
         | PlainWord => False
         | BlockWord => False
+        | ItemsOf => False
         | Lanes _ _ => False
 
 -- Whether a value of the type may be a block that holds others: a counted value, a tensor, a value of a type not known.
@@ -310,6 +320,7 @@ fn :: on heap MType => Bool
         | WordUnit => False
         | PlainWord => False
         | BlockWord => False
+        | ItemsOf => False
         | Lanes _ _ => False
 
 -- What a call reaches: a function of the program, row k of the registry run in the runtime, or a
@@ -402,6 +413,9 @@ fn :: makes new MRhs => Bool
         | Inc _ => False
         | Dec _ => False
         | Unpack _ _ _ _ _ => False
+        | ItemTaken _ _ _ => False
+        | BlockFor _ _ _ _ => False
+        | ItemsEnd _ _ _ => False
 
 -- An operation on lanes (FR-COMP-034 point 11, ASSUMPTIONS A186); the `Let` that holds it says the
 -- lanes it gives. Its operands, in order:
@@ -436,7 +450,7 @@ type LaneOp = LanesRead | LanesPicked [Int] | LanesAs | LanesEach ScalarOp | Lan
 -- Or a real put in a new number block (`RealHeld`) or read out of one (`RealRead`), the two crossings of
 -- 03 §7, written by the last pass of stage 7 alone (`crossed program`); of variable k of the signature,
 -- one that is no work in a copy where k is no real.
-type PrimOp = RowOp Int [CallTake] | FeaturesHeld FeatureMask | Apart | ListGrown ListEnd CallTake | RealHeld PlaceKind | RealRead PlaceKind
+type PrimOp = RowOp Int [CallTake] | FeaturesHeld FeatureMask | Apart | ListAsked ListAsk | ListGrown ListEnd CallTake | RealHeld PlaceKind | RealRead PlaceKind
 
 type ListEnd = AtFront | AtBack
 
@@ -493,7 +507,7 @@ fn :: row takes Builtin => [CallTake]
 -- number, so a block given up lets its other parts go with no loop at run time). A part of a
 -- constructor says where it lies (`Lying`). The values of a loop that gives several lie beside one
 -- another, in no block, each held as the kinds say (`InLoop`, `out held`).
-type PartShape = InCtor Sym Int Lying | InTuple Int | InLoop [PlaceKind] | InList | InTensor
+type PartShape = InCtor Sym Int Lying | InTuple Int | InLoop [PlaceKind] | InList | InTensor | EveryItem
 
 -- Where a part of a constructor lies: in every value its value can be, the only constructor of its
 -- type (`EveryValue`: a record, a type of one constructor, read with no test), so it may be read
@@ -506,6 +520,14 @@ type Lying = EveryValue | AfterTest
 -- count (FR-COMP-002 point 2); one that can is a holder of its own.
 type Change = CannotChange | MayChange
 
+-- How a range of items ends (16 R21): each was taken (`Emptied`), or each was taken and a value put at its number in the block given, which
+-- may be the one the items lie in (`Filled`).
+type RangeEnds = Emptied | Filled MAtom
+
+-- What is asked of a list before its items are given up (16 R21): that it and its vector have one holder each and
+-- the places are the vector's own (`HeldOnce`); and, for a range that ends filled, that it is also its vector from the first item on (`HeldWhole`).
+type ListAsk = HeldOnce | HeldWhole
+
 -- Whether the build knows a value has one holder (`Sole`), or the run must ask (`Asked`) (16, R13).
 type Holders = Sole | Asked
 
@@ -517,6 +539,12 @@ type Holders = Sole | Asked
 -- to a place gives that block, or none, to the `Reuse` that reads the place: the block is written
 -- with the new value, and a new block is taken when there is none. A `Reuse` of a value lets it go
 -- and writes its block when it had the one holder. A `Dec` of a block frees it.
+-- The items of a list are one part of it (`EveryItem`, 16 R21): where they lie, with no holder. While a range of them is gone over, the
+-- list is held by the function that opened it, and a truth value w goes along: whether the list was held once when it was asked.
+-- `ItemTaken xs a w` gives item a with a holder of its own: the one the list had of it when w, one more when not. `BlockFor x w k n` is the
+-- block the values made of the items of list x go into: that of the list when w, the new one row k of the registry gives for n places when not.
+-- `ItemsEnd x w e` lets the list go: when w its items are not there any more, or, of a range that ends filled, its block is the one with the
+-- values, whose holder it is.
 -- How a region takes an axis of its tensor (16 R16): gone along, a place of the walk on each of its
 -- places in a range (a part, even one from 0 to the size: no rule makes a part whole) or on each of
 -- them (whole: written only where the axis has no range); given whole to the function at each
@@ -537,7 +565,7 @@ type AxisWay = GonePart | GoneWhole | GivenPart | GivenWhole | GivenRows Int Int
 -- The counts are atoms, so the build reads a count it knows (R6). Every range is checked inside its
 -- size where the region is made, once.
 
-type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Sym Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom MAxes | TensorWrite MElem MAtom MAxes MAtom | RegionMade MElem [AxisWay] Bool MAtom [MAtom] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | Shape ShapeAsk MAtom | OnLanes LaneOp [MAtom]
+type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Sym Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom MAxes | TensorWrite MElem MAtom MAxes MAtom | RegionMade MElem [AxisWay] Bool MAtom [MAtom] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | ItemTaken MAtom MAtom MAtom | BlockFor MAtom MAtom Int MAtom | ItemsEnd MAtom MAtom RangeEnds | Shape ShapeAsk MAtom | OnLanes LaneOp [MAtom]
 
 -- What is asked of the shape of a tensor, read where it lies (14 §4, R14): the size of an
 -- axis, of a list too (`AxisAsked`), the count of its elements (each an `Int`), or that it has as many axes as the sizes given
@@ -627,7 +655,10 @@ type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mf
 -- margin`); the parameter moved by a number, 0 or another, is a place inside a size (`SizeAsked`); its sum or its
 -- difference with the word that stays is a word. Or of two tensors that stay: their elements lie in two blocks, so what is
 -- written in one is read in the other by no row.
-type Known = StaysWord MPlace | PlaceInside MPlace Int SizeAsked | SumStaysWord MPlace MPlace | TwoBlocks MPlace MPlace
+-- Or, of the items of a list (16 R21), what no entry asked and every caller gives: the function owns them from the number at one
+-- place up to a number that stays: each is there, nobody else takes it, and where the truth value at a place says so the list has no
+-- holder but the one that opened the range; and how the range ends.
+type Known = StaysWord MPlace | PlaceInside MPlace Int SizeAsked | SumStaysWord MPlace MPlace | TwoBlocks MPlace MPlace | OwnsItems MPlace MAtom SizeAsked MAtom RangeEnds
 
 -- A size a place is asked inside, the same in every round: that of an axis of a list or a tensor that stays, or a count that
 -- stays, a number written or a parameter.
@@ -698,6 +729,7 @@ fn :: key of known Known => Int
         | PlaceInside q c (SizeIs a) => hashed [39, mplace key q, c, atom key a]
         | SumStaysWord a b => hashed [38, mplace key a, mplace key b]
         | TwoBlocks a b => hashed [40, mplace key a, mplace key b]
+        | OwnsItems xs a _ _ _ => hashed [41, mplace key xs, atom key a]
 
 -- What a round knows, to be found.
 fn :: knowns found [Known] => MetItems Known
@@ -735,6 +767,11 @@ fn :: whole key Whole => Int
         | LanesIn => 18
         | GivenAs => 35
         | EarlyRead => 39
+        | ItemsIn => 45
+        | ItemCount => 46
+        | HolderAsk => 47
+        | TakenBack => 48
+        | RangeEnded => 49
         | Reread => 41
 
 -- The number of a reason that makes several places from one.
@@ -764,6 +801,11 @@ fn :: whole word Whole => String
         | LanesIn => "in"
         | GivenAs => "got"
         | EarlyRead => "early"
+        | ItemsIn => "items"
+        | ItemCount => "count"
+        | HolderAsk => "alone"
+        | TakenBack => "back"
+        | RangeEnded => "ended"
         | Reread => "again"
 
 -- The word of a reason that makes several, before the number.
@@ -1334,6 +1376,9 @@ fn :: rhs mapped MRhs Instead => MRhs
         | Dec a => Dec (atom instead f a)
         | Reuse h a s xs => Reuse h (atom instead f a) s (atoms instead f xs)
         | Unpack h a sh ps ks => Unpack h (atom instead f a) sh (ps fold (acc q => acc :: (place mapped f q)) []) ks
+        | ItemTaken x a w => ItemTaken (atom instead f x) (atom instead f a) (atom instead f w)
+        | BlockFor x w k n => BlockFor (atom instead f x) (atom instead f w) k (atom instead f n)
+        | ItemsEnd x w e => ItemsEnd (atom instead f x) (atom instead f w) (ends mapped f e)
         | Shape k t => Shape (ask mapped k f) (atom instead f t)
         | OnLanes o xs => OnLanes o (atoms instead f xs)
 
@@ -1480,6 +1525,7 @@ fn :: known place Known => MPlace
         | PlaceInside q _ _ => q
         | SumStaysWord q _ => q
         | TwoBlocks q _ => q
+        | OwnsItems q _ _ _ _ => q
 
 -- Every place a fact names: the parameter it is of, and the tensor, the count or the word it is read beside.
 fn :: known places Known => [MPlace]
@@ -1490,6 +1536,28 @@ fn :: known places Known => [MPlace]
         | PlaceInside q _ (SizeIs _) => [q]
         | SumStaysWord q r => [q, r]
         | TwoBlocks q r => [q, r]
+        | OwnsItems q a z w e => [q] :: (atom places a) :: (size places z) :: (atom places w) :: (flat ((ends atoms e) map (b => atom places b)))
+
+-- The place an atom is, if it is one.
+fn :: atom places MAtom => [MPlace]
+      atom places a =  a ->
+        | Var q => [q]
+        | otherwise => []
+
+-- The places a size is read from.
+fn :: size places SizeAsked => [MPlace]
+      size places (SizeOf t _) =  [t]
+      size places (SizeIs a) =  atom places a
+
+-- The block a range that ends filled puts its values in.
+fn :: ends atoms RangeEnds => [MAtom]
+      ends atoms Emptied =  []
+      ends atoms (Filled b) =  [b]
+
+-- How a range ends, its block as `f` says.
+fn :: ends mapped Instead RangeEnds => RangeEnds
+      ends mapped _ Emptied =  Emptied
+      ends mapped f (Filled b) =  Filled (atom instead f b)
 
 -- The facts that stay true of a copy whose parameters are ps: those whose places are all parameters
 -- of it; a fact of a parameter the copy took apart or replaced says nothing of the copy (16 R19).
@@ -1534,6 +1602,16 @@ fn :: known fact text SymNames Known => String
         | PlaceInside q c (SizeIs a) => "{mplace text name q}{moved text c} inside {atom text name a}"
         | SumStaysWord q s => "word {mplace text name q} and {mplace text name s}"
         | TwoBlocks q r => "apart {mplace text name q} {mplace text name r}"
+        | OwnsItems q a z w e => "goes over {mplace text name q} from {atom text name a} to {size text name z}, its own when {atom text name w}, {ends text name e}"
+
+fn :: size text SymNames SizeAsked => String
+      size text name (SizeOf t j) =  "the size of {mplace text name t} {said axis text j}"
+      size text name (SizeIs a) =  atom text name a
+
+-- How a printer writes what a range leaves of its block.
+fn :: ends text SymNames RangeEnds => String
+      ends text _ Emptied =  "emptied"
+      ends text name (Filled b) =  "filled {atom text name b}"
 
 -- By how much a place is moved, as the printer writes it after the place: nothing for 0.
 fn :: moved text Int => String
@@ -1561,6 +1639,9 @@ fn :: mname text SymNames MName => String
       mname text name (StretchOf g) =  "{mname text name g}/stretch"
       mname text name (LentOf g js 0) =  "{mname text name g}/lent " + (str join (js map (j => "{j}")) ",")
       mname text name (LentOf g js n) =  "{mname text name (LentOf g js 0)}.{n}"
+      mname text name (TakenOf g j) =  "{mname text name g}/taken {j}"
+      mname text name (FilledOf g j b) =  "{mname text name g}/filled {j}={b}"
+      mname text name (OpenOf g j) =  "{mname text name g}/open {j}"
       mname text name (ForKinds g ks) =  "{mname text name g}/kinds" + (str join (ks map (kp => kind fixed text kp)) ",")
       mname text name (ForForms g fs) =  "{mname text name g}/forms" + (str join (fs map (kf => form fixed text kf)) ",")
 
@@ -1676,6 +1757,9 @@ fn :: set written for MName => Maybe [FeatureMask]
         | UnmetOf g => set written for g
         | StretchOf g => set written for g
         | LentOf g _ _ => set written for g
+        | TakenOf g _ => set written for g
+        | FilledOf g _ _ => set written for g
+        | OpenOf g _ => set written for g
         | OfSym _ => Nothing
         | LambdaIn _ _ => Nothing
         | PackedIn _ _ => Nothing
@@ -1738,6 +1822,7 @@ fn :: shape text PartShape => String
       shape text (InLoop _) =  " values"
       shape text InList =  " list"
       shape text InTensor =  " tensor"
+      shape text EveryItem =  " items"
 
 fn :: mtype text MType => String
       mtype text WordInt =  "int"
@@ -1748,6 +1833,7 @@ fn :: mtype text MType => String
       mtype text Counted =  "counted"
       mtype text AnyValue =  "any"
       mtype text BlockWord =  "block"
+      mtype text ItemsOf =  "items"
       mtype text (Lanes el n) =  "lanes {n} {elem text el}"
       mtype text (TensorOf el) =  "tensor {elem text el}"
       mtype text (RegionOf el) =  "region {elem text el}"
@@ -1811,6 +1897,8 @@ fn :: rhs text SymNames MRhs => String
         | Prim (RowOp k ts) xs => "prim {operation name k}{reused text ts 0} [{atoms text name xs}]"
         | Prim (FeaturesHeld m) _ => "features held {mask_word m} {mask_bits m}"
         | Prim Apart xs => "apart [{atoms text name xs}]"
+        | Prim (ListAsked HeldOnce) xs => "held once [{atoms text name xs}]"
+        | Prim (ListAsked HeldWhole) xs => "held once from its first item [{atoms text name xs}]"
         | Prim (RealHeld k) xs => "real held{crossed text k} [{atoms text name xs}]"
         | Prim (RealRead k) xs => "real read{crossed text k} [{atoms text name xs}]"
         | Prim (ListGrown AtFront t) xs => "list front{reused text [t] 0} [{atoms text name xs}]"
@@ -1833,6 +1921,9 @@ fn :: rhs text SymNames MRhs => String
         | Dec a => "dec {atom text name a}"
         | Reuse h a s xs => "reuse {holders text h} {atom text name a} {sym spelled name s} [{atoms text name xs}]"
         | Unpack h a sh ps ks => "unpack{shape text sh} {holders text h} {atom text name a} [{str join (ps map (q => mplace text name q)) " "}] parts [{str join (ks map (k => int to str k)) " "}]"
+        | ItemTaken x a w => "take {atom text name x} [{atom text name a}] when {atom text name w}"
+        | BlockFor x w k n => "block of {atom text name x} when {atom text name w}, else {rhs text name (row called k [n])}"
+        | ItemsEnd x w e => "items end {atom text name x} when {atom text name w} {ends text name e}"
         | Shape k t => "shape {ask text name k} {atom text name t}"
         | OnLanes o xs => "lanes {lane op text o} [{atoms text name xs}]"
 
@@ -1990,6 +2081,7 @@ fn :: lanes bytes MType => Int
         | Counted => 0
         | AnyValue => 0
         | BlockWord => 0
+        | ItemsOf => 0
         | TensorOf _ => 0
         | RegionOf _ => 0
         | RealWord => 0
@@ -2233,6 +2325,7 @@ fn :: axis known of Known => [(MPlace, AxisAsked)]
         | StaysWord _ => []
         | SumStaysWord _ _ => []
         | TwoBlocks _ _ => []
+        | OwnsItems q _ _ _ _ => [(q, OfItems)]
 
 -- What a form of a body says of the places it makes, reads, writes and asks.
 fn :: axes said of MBody => [(MPlace, AxisAsked)]
@@ -2336,6 +2429,9 @@ fn :: rhs atoms MRhs => [MAtom]
         | Dec a => [a]
         | Reuse _ a _ xs => [a] :: xs
         | Unpack _ a _ ps _ => [a] :: (ps map (q => Var q))
+        | ItemTaken x a w => [x, a, w]
+        | BlockFor x w _ n => [x, w, n]
+        | ItemsEnd x w e => [x, w] :: (ends atoms e)
         | Shape k t => [t] :: (ask atoms k)
         | OnLanes _ xs => xs
 
@@ -2398,6 +2494,9 @@ fn :: part fault MRhs => [String]
         | Dec _ => []
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
         | Shape _ _ => []
         | OnLanes _ _ => []
 
@@ -2565,6 +2664,9 @@ fn :: last fault MPlace MRhs MBody => [String]
         | Dec _ => []
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
         | Shape _ _ => []
         | OnLanes _ _ => []
 
@@ -2645,4 +2747,7 @@ fn :: name sym MName => Sym
         | UnmetOf g => name sym g
         | StretchOf g => name sym g
         | LentOf g _ _ => name sym g
+        | TakenOf g _ => name sym g
+        | FilledOf g _ _ => name sym g
+        | OpenOf g _ => name sym g
 

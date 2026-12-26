@@ -152,6 +152,9 @@ fn :: blocks taken MRhs => [MAtom]
       blocks taken r =  r ->
         | Reuse _ a _ _ => [a]
         | Unpack _ a _ _ _ => [a]
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
         | Loop lp => (loop renewed lp) map (v => Var v)
         | Use _ => []
         | Call _ _ => []
@@ -236,6 +239,9 @@ fn :: added holders MRhs => [MAtom]
         | Dec _ => []
         | Reuse _ _ _ _ => []
         | Unpack _ _ _ _ _ => []
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
 
 -- A variable bound to a value made there (`makes new`), or to the new result of a function, has one holder; so
 -- has the block a value of one holder gave up, and each place the values of a loop of one holder
@@ -290,6 +296,9 @@ fn :: sole marked (KeyMap Int [(MPlace, OneHolder)]) MRhs => MRhs
         | Dec _ => r
         | Reuse _ _ _ _ => r
         | Unpack _ _ _ _ _ => r
+        | ItemTaken _ _ _ => r
+        | BlockFor _ _ _ _ => r
+        | ItemsEnd _ _ _ => r
 
 -- What a call gives the parameters that keep their value.
 fn :: sole calls SoleEnv (KeyMap Int [(MPlace, OneHolder)]) [(MAtom, Position)] => [(Int, Maybe OneHolder)]

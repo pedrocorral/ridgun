@@ -59,6 +59,7 @@ fn :: part origin PartShape MPlace Int => Origin
         | InLoop _ => PartFrom (BlockPart v sh j)
         | InList => ReadFrom v
         | InTensor => ReadFrom v
+        | EveryItem => ReadFrom v
 
 -- The part a right side reads that its value may give up at its last use (16 R4): a part that lies
 -- in the block of a constructor or a tuple; of a list, its first item and the list after it, which
@@ -99,6 +100,9 @@ fn :: origin of MRhs => Origin
         | Dec _ => NewValue
         | Reuse _ _ _ _ => NewValue
         | Unpack _ _ _ _ _ => NewValue
+        | ItemTaken _ _ _ => NewValue
+        | BlockFor _ _ _ _ => NewValue
+        | ItemsEnd _ _ _ => NewValue
 
 fn :: var facts MFn => VarFacts
       var facts f =
@@ -144,6 +148,9 @@ fn :: origin entries MPlace MType Origin => [VarEntry]
 fn :: given entries MRhs => [VarEntry]
       given entries r =  r ->
         | Unpack _ _ _ ps _ => ps map (q => GivenOf q)
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
         | PartOf _ _ _ _ => []
         | Use _ => []
         | Call _ _ => []
@@ -265,6 +272,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Prim (RowOp k ts) xs => row positions (row handed k (list len xs)) xs ts 0
         | Prim (FeaturesHeld _) _ => []
         | Prim Apart _ => []
+        | Prim (ListAsked _) xs => read only xs
         | Prim (ListGrown _ t) (l:xs) => [(l, operand position [] 0 t)] :: (kept all xs)
         | Prim (ListGrown _ _) [] => []
         | Make _ xs => kept all xs
@@ -287,6 +295,9 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Dec a => [(a, Kept)]
         | Reuse _ a _ xs => [(a, Kept)] :: (kept all xs)
         | Unpack _ a _ ps _ => (read only (ps map (q => Var q))) :: [(a, Kept)]
+        | ItemTaken x a w => read only [x, a, w]
+        | BlockFor x w _ n => read only [x, w, n]
+        | ItemsEnd x w e => (read only ([w] :: (ends atoms e))) :: [(x, Kept)]
 
 -- What the code does with an operand taken in way t.
 fn :: position by Take => Position
@@ -398,6 +409,9 @@ fn :: modes table Modes => KeyMap Int [Bool]
 fn :: lent params MName => [Int]
       lent params m =  m ->
         | LentOf _ js _ => js
+        | TakenOf g _ => lent params g
+        | FilledOf g _ _ => lent params g
+        | OpenOf g _ => lent params g
         | otherwise => []
 
 -- The parameters of the program are the nodes of a graph; an edge says "when the first is owned,
@@ -784,7 +798,7 @@ fn :: counted function MProgram Modes MFn => MFn
       counted function p ms f =
         owned = fn modes p ms (mfn_name f)
         known = CountEnv p ms (var facts f) owned MapEmpty (mfn_result f)
-        read = f with mfn_body = parts named once (ReadOnce MapEmpty MapEmpty) (reads first (pos => consumes known pos) (mfn_body f))
+        read = f with mfn_body = reads settled (pos => consumes known pos) (mfn_body f)
         before = known with ce_facts = var facts read
         given, _ = parts given before (Borne MapEmpty MapEmpty MapEmpty) [] (JoinsApart MapEmpty) (body told before MapEmpty (mfn_body read))
         opened = places apart f given
@@ -1035,6 +1049,7 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
           (Prim (RowOp k takes) xs, owed)
         | Prim (FeaturesHeld _) _ => (r, incs)
         | Prim Apart _ => (r, incs)
+        | Prim (ListAsked _) _ => (r, incs)
         | Prim (RealHeld _) _ => (r, incs)
         | Prim (RealRead _) _ => (r, incs)
         | Prim (ListGrown e t) (l:xs) =>
@@ -1062,6 +1077,9 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | Dec _ => (r, incs)
         | Reuse _ _ _ _ => (r, incs)
         | Unpack _ _ _ _ _ => (r, incs)
+        | ItemTaken _ _ _ => (r, incs)
+        | BlockFor _ _ _ _ => (r, incs)
+        | ItemsEnd _ _ _ => (r, incs)
 
 -- How one operand is taken, and the holders still to add: one given that the code keeps is lent.
 fn :: lent take MAtom CallTake [MPlace] => CallTake [MPlace]
@@ -1285,6 +1303,7 @@ fn :: size unpacked (KeyMap Int [(MPlace, (Sym, Int))]) MPlace PartShape => Mayb
         | (Nothing, InLoop _) => Nothing
         | (Nothing, InList) => Nothing
         | (Nothing, InTensor) => Nothing
+        | (Nothing, EveryItem) => Nothing
 
 fn :: case known (KeyMap Int [(MPlace, (Sym, Int))]) MAtom MTest => KeyMap Int [(MPlace, (Sym, Int))]
       case known sizes (Var x) (OnCtor s n _) =  put at place sizes x (s, n)
@@ -1728,6 +1747,11 @@ fn :: parts named once ReadOnce MBody => MBody
         | Ret a => Ret a
         | TailCall c xs => TailCall c xs
         | Stop why => Stop why
+
+-- A body with each part read before its value may change (`reads first`), and under one name. What asks for the last read of a value reads
+-- a body that is so: with two names of one part, neither read is known to come after the other.
+fn :: reads settled (Position => Bool) MBody => MBody
+      reads settled takes b =  parts named once (ReadOnce MapEmpty MapEmpty) (reads first (takes) b)
 
 -- A body whose reads are named, told; `table` holds the parts read so far on the path, as `ReadOnce` does.
 fn :: body told CountEnv (KeyMap Int [(MPlace, KeyMap Int RunLet)]) MBody => ToldBody
@@ -2297,6 +2321,9 @@ fn :: sole checked SymNames CountEnv HeldState MRhs => HeldState
         | Dec _ => st
         | Reuse _ _ _ _ => st
         | Unpack _ _ _ _ _ => st
+        | ItemTaken _ _ _ => st
+        | BlockFor _ _ _ _ => st
+        | ItemsEnd _ _ _ => st
 
 fn :: sole fault SymNames CountEnv HeldState MPlace => HeldState
       sole fault name env st v =
@@ -2354,6 +2381,9 @@ fn :: rhs gains MRhs => [MPlace]
         | Inc (Var v) => [v]
         | Inc _ => []
         | Unpack _ _ _ ps _ => ps
+        | ItemTaken _ _ _ => []
+        | BlockFor _ _ _ _ => []
+        | ItemsEnd _ _ _ => []
         | Use _ => []
         | Call _ _ => []
         | Prim _ _ => []

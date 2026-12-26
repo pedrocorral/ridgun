@@ -1,0 +1,52 @@
+-- @tests TS-COMP-079
+-- aspect: result, neighbours
+-- case: the texts of a list are taken by `map`, `filter`, `fold`, `||map` and `||filter`, by a round of the program that reads them by their places and by one that takes the list apart; one of the lists is read again after its `map`, and says what it said
+-- source: FR-COMP-047 AC-14 (16 R21)
+-- expect-output:
+--   [item number 5!, item number 4!, item number 3!, item number 2!, item number 1!]
+--   [item number 5, item number 2]
+--   91
+--   [item number 4, item number 3, item number 2, item number 1]
+--   [item number 4?, item number 3?, item number 2?, item number 1?]
+--   [item number 40#, item number 39#, item number 38#, item number 37#, item number 36#, item number 35#, item number 34#, item number 33#, item number 32#, item number 31#, item number 30#, item number 29#, item number 28#, item number 27#, item number 26#, item number 25#, item number 24#, item number 23#, item number 22#, item number 21#, item number 20#, item number 19#, item number 18#, item number 17#, item number 16#, item number 15#, item number 14#, item number 13#, item number 12#, item number 11#, item number 10#, item number 9#, item number 8#, item number 7#, item number 6#, item number 5#, item number 4#, item number 3#, item number 2#, item number 1#]
+--   [item number 39, item number 38, item number 37, item number 36, item number 35, item number 34, item number 33, item number 32, item number 31, item number 30, item number 23, item number 13, item number 3]
+--   39
+--   item number 1ite
+--   True
+
+fn :: made Int => [String]
+      made n =  tell n []
+
+fn :: tell Int [String] => [String]
+      tell 0 acc =  acc
+      tell n acc =  tell (n - 1) (acc :: ["item number {n}"])
+
+fn :: walked [String] Int Int => Int
+      walked xs i acc =
+        | i == list len xs => acc
+        | otherwise => walked xs (i + 1) (acc + (str len (xs[i])))
+
+fn :: last seen [String] String => String
+      last seen [] best =  best
+      last seen (x:rest) best =  last seen rest (x + (str slice best 0 3))
+
+fn :: main => ()
+      main =
+        ys = (made 5) map (x => x + "!")
+        zs = (made 6) filter (x => (str contains x "5") or (str contains x "2"))
+        n = (made 7) fold (acc x => acc + (str len x)) 0
+        kept = made 4
+        ks = kept map (x => x + "?")
+        ps = (made 40) ||map (x => x + "#")
+        qs = (made 40) ||filter (x => str contains x "3")
+        live = cmm live blocks
+        echo ys
+        echo zs
+        echo n
+        echo kept
+        echo ks
+        echo ps
+        echo qs
+        echo (walked (made 3) 0 0)
+        echo (last seen (made 3) "zzzz")
+        echo (live > 0)

@@ -107,8 +107,8 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 | `boxed int mark` | 254 | The header of the block of an `Int` past 63 bits. | — |
 | `list vector offset` | 257 | The offset of the vector of a list in its block. | — |
 | `list start offset` | 260 | The offset of the first place of a list in its vector. | — |
-| `vector items offset` | 277 | The offset of the items of a vector in its block. | — |
-| `vector length offset` | 280 | The offset of the length of a vector in its block. | — |
+| `vector items offset` | 282 | The offset of the items of a vector in its block. | — |
+| `vector length offset` | 285 | The offset of the length of a vector in its block. | — |
 
 ## The bits of a number block
 
@@ -121,6 +121,7 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 | `tensor data offset` | repr.ridgun | 267 | The offset of the address of the vector of the data of a numeric tensor. |
 | `tensor sizes offset` | 270 | — |  |
 | `parts mask` | 274 | The number of parts a header holds, once it is moved down by `parts shift`. |  |
+| `items word offset` | repr.ridgun | 279 | The items of a list that gave them up (16 R21) are the address of the first of them and this much more: a word whatever walks a block takes for a number, so that a function value that holds it lets nothing of it go. |
 
 ## The place of the value of an Int in its word
 

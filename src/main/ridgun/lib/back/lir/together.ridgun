@@ -1,0 +1,102 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/together.ridgun
+-- Two functions with one call between them are one (07, stage 9). The passes of M make a function that asks a fact, and another that knows it
+-- (16 R19, R21); most often the first is the only one that comes to the second and does nothing else. Apart they are two frames, two names and a
+-- call. M cannot say them as one, as a `Join` there is not recursive and the second is a round; L can, as a round is a statement. Which
+-- functions these are is read of the graph of calls (middle/opt/callgraph, `asked alone`). Here the statements of the second stand where it was
+-- called: its slots and its labels go after those of the first, the words entered are set first, and a return sets the slot of the result and
+-- leaves. A function it calls last is then called with its frame there: the frame of the first was there before.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: together
+
+import common.compose
+import common.map
+import middle.lower.mir
+import middle.lower.mprogram
+import back.lir.lir
+import back.lir.expansion
+
+-- The functions, each of those named laid where it is called and not on its own.
+fn :: functions joined [MName] [LFn] => [LFn]
+      functions joined alone fs =
+        named = alone fold (acc m => key map grouped acc (mname key m) m) MapEmpty
+        inside = (fs filter (f => stands inside named f)) fold (acc f => acc :: (flat ((called link (lfn_name f)) map (m => [(m, f)])))) []
+        table = inside fold (acc mf => key map grouped acc (mname key (first of pair mf)) mf) MapEmpty
+        (fs filter (f => not (stands inside named f))) map (f => call joined table f)
+
+-- The name in M of a function of L.
+fn :: called link LinkName => [MName]
+      called link n =  n ->
+        | FnLink m => [m]
+        | ClosureLink _ => []
+        | LoopIn _ _ => []
+        | PoolLink _ => []
+        | Unlaid _ => []
+
+fn :: stands inside (KeyMap Int [MName]) LFn => Bool
+      stands inside named f =  list any (called link (lfn_name f)) (m => list contains (key map group named (mname key m)) m)
+
+-- A function with the one it calls laid in it, when that is one of the table: a function that calls one of them calls nothing else.
+fn :: call joined (KeyMap Int [(MName, LFn)]) LFn => LFn
+      call joined table f =  (l sites (lfn_body f) (s => laid inside table s)) ->
+        | (g:_) => fn holding f g
+        | [] => f
+
+-- The function of the table a statement calls.
+fn :: laid inside (KeyMap Int [(MName, LFn)]) LStmt => [LFn]
+      laid inside table s =  s ->
+        | CallFn n _ _ => named inside table n
+        | TailTo n _ => named inside table n
+        | otherwise => []
+
+fn :: named inside (KeyMap Int [(MName, LFn)]) LinkName => [LFn]
+      named inside table n =  (called link n) fold (acc m => acc :: (((key map group table (mname key m)) filter (mf => (first of pair mf) == m)) map (mf => second of pair mf))) []
+
+-- Function f with the statements of g where it calls it.
+fn :: fn holding LFn LFn => LFn
+      fn holding f g =
+        n = lfn_slots f
+        end = (label top (lfn_body f)) + 1
+        body = (slots renamed (lfn_body g) (SlotsOn n)) map (s => numbers raised s (end + 1) n)
+        ptrs = (key map pairs (lfn_ptrs g)) fold (acc ku => key map put acc ((first of pair ku) + n) ()) (lfn_ptrs f)
+        lanes = (key map pairs (lfn_lanes g)) fold (acc kl => key map put acc ((first of pair kl) + n) (second of pair kl)) (lfn_lanes f)
+        f with lfn_body = flat ((lfn_body f) map (s => call opened (lfn_name g) n (LLabel end) body s)), lfn_slots = n + (lfn_slots g), lfn_ptrs = ptrs, lfn_lanes = lanes
+
+-- A statement with the call of function g replaced by its statements, whose slots begin at n. A call in the last place stays there: what
+-- they return is what the function returns.
+fn :: call opened LinkName Int LLabel [LStmt] LStmt => [LStmt]
+      call opened g n end body s =  s ->
+        | CallFn m xs d and m == g => (words entered n xs) :: [Block end (flat (body map (b => return sent end d b)))]
+        | TailTo m xs and m == g => (words entered n xs) :: body
+        | otherwise => [l map lists s (ss => flat (ss map (x => call opened g n end body x)))]
+
+-- The words of a call in the slots of the parameters, from slot n.
+fn :: words entered Int [LOperand] => [LStmt]
+      words entered n xs =  (with places xs) map (jx => Set (n + (place index jx)) (Plain (place item jx)))
+
+-- A statement that gives a result to slot d and leaves block `end` where it returned; what it called last it calls, then leaves.
+fn :: return sent LLabel (Maybe Int) LStmt => [LStmt]
+      return sent end d s =  s ->
+        | Return v => ((maybe list d) map (k => Set k (Plain v))) :: [Leave end]
+        | TailTo m xs => [CallFn m xs d, Leave end]
+        | TailPtr p xs => [CallPtr p xs d, Leave end]
+        | otherwise => [l map lists s (ss => flat (ss map (x => return sent end d x)))]
+
+-- A statement with every label raised by `labels`, and by `slots` the number of a block a loop of the function made, which is that of a slot.
+fn :: numbers raised LStmt Int Int => LStmt
+      numbers raised s labels slots =  s ->
+        | Block (LLabel l) ss => Block (LLabel (l + labels)) (ss map (x => numbers raised x labels slots))
+        | Repeat (LLabel l) ss => Repeat (LLabel (l + labels)) (ss map (x => numbers raised x labels slots))
+        | Leave (LLabel l) => Leave (LLabel (l + labels))
+        | Again (LLabel l) => Again (LLabel (l + labels))
+        | Set k (LoadElem el a i r) => Set k (LoadElem el a i (reach raised r slots))
+        | StoreElem el a i v r => StoreElem el a i v (reach raised r slots)
+        | otherwise => l map lists s (ss => ss map (x => numbers raised x labels slots))
+
+fn :: reach raised Reach Int => Reach
+      reach raised r n =  r ->
+        | AnyBlock => AnyBlock
+        | MadeBy k => MadeBy (k + n)
+        | BesideMade k => BesideMade (k + n)

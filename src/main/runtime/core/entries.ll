@@ -34,6 +34,7 @@ declare i64 @rg_vdata(i64)
 declare i1 @rg_can_grow(i64, i64)
 declare i1 @rg_can_prepend(i64, i64)
 declare i64 @rg_vrc(i64)
+declare i64 @rg_vcap(i64)
 declare i64 @rg_rc(i64)
 
 ; The helpers of the other files (and of the PAL) the entries call.
@@ -369,6 +370,61 @@ other:
   %r = call i64 @rg_list_from_item(i64 %xs, i64 1)
   %dx = call i64 @rg_drop(i64 %xs)
   ret i64 %r
+}
+
+; list owned (xs, whole): whether the items of a list may be given up (16 R21): one holder has the list and one its vector, whose places are its
+; own (a vector with no room holds none, or places of the program); and, when whole is 1, the list begins where its vector does.
+define i64 @rg_list_owned(i64 %xs, i64 %whole) {
+  %rc = call i64 @rg_rc(i64 %xs)
+  %once = icmp eq i64 %rc, 1
+  %h = call i64 @rg_w1(i64 %xs)
+  %vrc = call i64 @rg_vrc(i64 %h)
+  %alone = icmp eq i64 %vrc, 1
+  %cap = call i64 @rg_vcap(i64 %h)
+  %room = icmp sgt i64 %cap, 0
+  %s = call i64 @rg_w2(i64 %xs)
+  %first = icmp eq i64 %s, 0
+  %any = icmp eq i64 %whole, 0
+  %begins = or i1 %first, %any
+  %a = and i1 %once, %alone
+  %b = and i1 %room, %begins
+  %c = and i1 %a, %b
+  %r = call i64 @rg_truth(i1 %c)
+  ret i64 %r
+}
+
+; list ended (xs, owned): the end of a list each of whose items was read by the round that went over it (16 R21). When it was owned they were
+; taken, by who holds them now: the items its vector keeps before the list begins are let go, then the vector and the list, and no
+; place of an item taken is read. When not, one holder of the list goes.
+define i64 @rg_list_ended(i64 %xs, i64 %owned) {
+entry:
+  %yes = call i64 @rg_repr_true()
+  %taken = icmp eq i64 %owned, %yes
+  br i1 %taken, label %emptied, label %held_on
+held_on:
+  %n = call i64 @rg_value_dec(i64 %xs)
+  ret i64 0
+emptied:
+  %s = call i64 @rg_w2(i64 %xs)
+  %h = call i64 @rg_w1(i64 %xs)
+  %d = call i64 @rg_vdata(i64 %h)
+  br label %walk
+walk:
+  %i = phi i64 [ 0, %emptied ], [ %i1, %held ]
+  %more = icmp slt i64 %i, %s
+  br i1 %more, label %held, label %ends
+held:
+  %o = shl i64 %i, 3
+  %a = add i64 %d, %o
+  %v = call i64 @rg_ld(i64 %a)
+  %u = call i64 @rg_drop(i64 %v)
+  %i1 = add i64 %i, 1
+  br label %walk
+ends:
+  call void @rg_free(i64 %d)
+  call void @rg_free(i64 %h)
+  call void @rg_block_release(i64 %xs)
+  ret i64 0
 }
 
 ; texts equal (a, b): True when two texts are the same bytes: a clause that names a text.

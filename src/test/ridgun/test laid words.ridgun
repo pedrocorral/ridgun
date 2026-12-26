@@ -301,7 +301,7 @@ fn :: names of every kind => [MName]
         ways = [GonePart, GoneWhole, GivenPart, GivenRows 16 0, GivenRows 1 60, GivenRows 160 0, FixedOne]
         formed = ways map (w => ForForms f [(0, [w]), (2, [w, FixedOne])])
         fixed = (kinds of every copy) map (ks => ForKinds f ks)
-        formed :: fixed :: [f, LambdaIn (Sym 12) 3, PackedIn (Sym 12) 3, IdemCode (Sym 12), VariantOf (Sym 12) 3 OnX64 0, ForFunction f 1 2 3, RoundOf f, ValueOf f, VersionOf f [set, set], RowOf f, RowsOf f [set] 4, BoundedOf f, CheckedOf f, ApartOf f, UnmetOf f, LentOf f [0, 2] 1, RoundOf (ApartOf f)]
+        formed :: fixed :: [f, LambdaIn (Sym 12) 3, PackedIn (Sym 12) 3, IdemCode (Sym 12), VariantOf (Sym 12) 3 OnX64 0, ForFunction f 1 2 3, RoundOf f, ValueOf f, VersionOf f [set, set], RowOf f, RowsOf f [set] 4, BoundedOf f, CheckedOf f, ApartOf f, UnmetOf f, LentOf f [0, 2] 1, RoundOf (ApartOf f), TakenOf f 0, TakenOf f 1, OpenOf f 0, OpenOf f 1, FilledOf f 0 1, FilledOf f 1 0, TakenOf (OpenOf f 0) 1, OpenOf (TakenOf f 1) 0]
 
 -- Every kind a copy is made for, the holder left out and the holders by variable too, one for a variable and two for two.
 fn :: kinds of every copy => [[(Int, MKind)]]
@@ -333,9 +333,9 @@ fn :: holders by tag => Int
         k1 = shows "9" source "== 0 (rt value_inc [s0]) else ()" "a holder of a value of a type not known is asked of its tag first (kind count words)"
         k2 = shows "7" source "fn kept _ _ (l0: of0 " "stage 7 says which variable of the signature the value has"
         k3 = shows "8" source "fn kept _ _ (l0: any " "stage 8 says that its type is not known"
-        given = "fn :: over [A] (A => B) Int [B] => [B]\n      over xs f i acc =\n        | i >= (list len xs) => acc\n        | otherwise => over xs f (i + 1) (acc :: [(f (xs[i]))])\n\nfn :: main => ()\n      main =\n        ns = over [1, 2, 3] (x => x + 1) 0 []\n        ts = over [\"a\", \"b\"] (t => t) 0 []\n        echo ns ts\n"
+        given = "fn :: over [A] (A => B) Int [B] => [B]\n      over xs f i acc =\n        | i >= (list len xs) => acc\n        | otherwise => over xs f (i + 1) (acc :: [(f (xs[i]))])\n\nfn :: main => ()\n      main =\n        ws = [1, 2, 3]\n        us = [\"a\", \"b\"]\n        ns = over ws (x => x + 1) 0 []\n        ts = over us (t => t) 0 []\n        echo ns ts ws us\n"
         k4 = shows "8" given "let got(n22): any = read counted l0 [l2 of the items]" "what a list of any type gives is a value whose type is not known"
-        round = fn written "9" given "over _ _ _ _/for1.0 #0/round"
+        round = fn written "9" given "over _ _ _ _/for1.0 #0/round/lent 0"
         k5 = check ((times in round "rt value_inc" 0) == 1 and (times in round "== 0 (rt value_inc" 0) == 1) "the holder of each item read is asked of its tag first: {round}"
         k6 = shows "8" source "fn kept _ _/kinds 0=block (l0: counted " "the copy a call with a text calls knows that its every value is a block"
         texted = fn written "9" source "kept _ _/kinds 0=block/round"
@@ -556,11 +556,11 @@ fn :: main => ()
         e17 = shows "9" (small opened) "[s0 + 0] := 259; [s0 + 8] := s2; s0 = rt echo [s0]" "the operands an entry takes as the rest are one tuple in the frame (rest words)"
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
         e19 = shows "9" (small reused) "if s4 == 1 (s2 = s7) else (s4 = fixed tested [s7 + 16]; rt value_inc [s4]; s4 = fixed tested [s7 + 24]; rt value_inc [s4]; rt value_dec [s7]; s2 = 0); s3 = s2; if s3 == 0 (s3 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
-        e20 = shows "9" (small fielded) "s9 = tested [s0 + -8]; if s9 == 1 (rt block_free [s0]) else (s9 = fixed [s0 + 16]; rt value_inc [s9]; rt value_dec [s0])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
+        e20 = shows "9" (small fielded) "s7 = tested [s0 + -8]; if s7 == 1 (rt block_free [s0]) else (s7 = fixed [s0 + 16]; rt value_inc [s7]; rt value_dec [s0])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
-        e23 = shows "9" (small fielded) "s9 = call at s9 [s1 7]" "a value is called at the code its block holds"
-        e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/kinds 1=block/for2.0 #2 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7)"
+        e23 = shows "9" (small fielded) "s7 = call at s7 [s8 7]" "a value is called at the code its block holds"
+        e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/kinds 1=block/for2.0 #2/filled 1=0 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7), and fills the list it reads (16 R21)"
         e25 = shows "9" (small fielded) "s2 = and s1 s0; s2 = and s2 1; if s2 == 0 (leave b4) else (); s2 = sar s1 1" "a slot whose span ended gives its number to the next (E391, scan painted)"
         e26 = shows "9" (small guarded) "s17 = 0; s18 = 0; s19 = fixed [s1 + 8]; s19 = s14 == s19; s17 = or s17 s19; if s17 == 1 (s18 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"

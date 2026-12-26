@@ -1,0 +1,37 @@
+-- @tests TS-COMP-081
+-- aspect: result, memory, speed, neighbours
+-- case: Two functions call each other last, tens of millions of times. In the first pair one of them goes over a list of texts at its last
+-- use; in the second one goes over a tensor by a counter. What asks a fact at the start of a round and the round are laid as one function:
+-- the stack stays as it was.
+-- max-cpu-ms: 20000
+-- max-rss-mb: 16
+-- expect-output:
+--   texts 60000000
+--   numbers 100000000
+
+-- Goes over the texts, then on to the next list.
+fn :: over [String] Int Int Int => Int
+      over xs i k acc =
+        | i < list len xs => over xs (i + 1) k (acc + (str len (xs[i])))
+        | otherwise => next list k acc
+
+fn :: next list Int Int => Int
+      next list 0 acc =  acc
+      next list k acc =  over ["a{k % 10}", "b"] 0 (k - 1) acc
+
+-- Goes over the numbers, then on to the next turn.
+fn :: along Tensor[I64 * 4] Int Int Int => Int
+      along t i k acc =
+        | i < 4 => along t (i + 1) k (acc + (t_(i)))
+        | otherwise => next turn t k acc
+
+fn :: next turn Tensor[I64 * 4] Int Int => Int
+      next turn _ 0 acc =  acc
+      next turn t k acc =  along t 0 (k - 1) acc
+
+fn :: main => ()
+      main =
+        many = 10000000 * (list len (cli args))
+        echo "texts {next list (2 * many) 0}"
+        t = tensor from list [1, 2, 3, 4]
+        echo "numbers {next turn t many 0}"

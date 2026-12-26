@@ -46,12 +46,13 @@ type LendCode = lc_number: Int, lc_set: KeyMap Int MName, lc_kept: KeyMap Int MN
 -- functions, one for each set of places it is asked to keep lent. A loop keeps a place lent when every
 -- call inside it gives that place a value lent, so the calls inside a code stay in it, and a loop has no
 -- more codes than its callers ask for, and one its own calls ask for. (A code for what each call gives,
--- turn after turn, is one for each step a parameter takes from place to place.)
-fn :: calls lent MProgram => MProgram
-      calls lent p =
+-- turn after turn, is one for each step a parameter takes from place to place.) `rooms`: the parameters a function is to own
+-- though it keeps nothing of them.
+fn :: calls lent MProgram (MFn => [Int]) => MProgram
+      calls lent p rooms =
         whole = wholly kept p
         named = program again p ((fns of p) map (f => (alive named p whole f)))
-        program of codes named (lend env named whole (list reverse (components (mp_count named) (edges read (mp_count named) (k => called numbers named k)))))
+        program of codes named (lend env named rooms whole (list reverse (components (mp_count named) (edges read (mp_count named) (k => called numbers named k)))))
 
 fn :: program of codes MProgram LendEnv => MProgram
       program of codes named env =
@@ -69,13 +70,13 @@ fn :: calls made MBody => [(MName, [MAtom])]
         | TailCall (Declared m) xs => [(m, xs)]
         | otherwise => []
 
-fn :: lend env MProgram KeptWhole [[Int]] => LendEnv
-      lend env named whole loops =
+fn :: lend env MProgram (MFn => [Int]) KeptWhole [[Int]] => LendEnv
+      lend env named rooms whole loops =
         begun = first nodes named
         inside = (with places loops) fold (acc cm => (place item cm) fold (t k => key map put t k (place index cm)) acc) MapEmpty
         byfn = (st_fns begun) fold (acc fnn => key map put acc (fnn_number fnn) fnn) MapEmpty
         members = (with places loops) fold (acc cm => key map put acc (place index cm) (place item cm)) MapEmpty
-        env = LendEnv named (modes of named (f => rooms of f)) whole members inside byfn (flow begun (st_next begun)) MapEmpty
+        env = LendEnv named (modes of named (rooms)) whole members inside byfn (flow begun (st_next begun)) MapEmpty
         flowed = (st_fns begun) fold (acc fnn => lend flow env acc fnn) (le_flow env)
         env with le_flow = flowed, le_lost = nodes met flowed MapEmpty
 
@@ -235,13 +236,6 @@ fn :: call asked LendEnv LendCode Lending (MName, [MAtom]) => Lending
           | [] => st
           | js => set asked env st (h, js)
         | otherwise => st
-
--- A body with the name of each call of a function of the program as `f` says, given what it is given.
-fn :: calls mapped MBody (MName [MAtom] => MName) => MBody
-      calls mapped b f =  b ->
-        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (f m xs)) xs) (calls mapped rest f)
-        | TailCall (Declared m) xs => TailCall (Declared (f m xs)) xs
-        | otherwise => m map kids b (x => calls mapped x f)
 
 -- The name a call has: inside its loop, that of the set the code is written for, or of the one the calls
 -- that keep a value ask for when it lends no less; of another loop, that of the set it asks for.

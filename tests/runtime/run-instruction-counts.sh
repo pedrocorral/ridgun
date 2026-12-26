@@ -24,6 +24,9 @@
 #   once a loop and no turn asks them (FINDINGS E821).
 #   maps: an element of the new tensor and the new list two maps make, of a thousand elements and of a hundred
 #   thousand: each is written once, by the map, and nothing fills the block before (FINDINGS E826).
+#   records of a list: one made, mapped, kept or let go by a filter, and read by a round of the program, each at the last use of
+#   its list; and one read by `fold` and by that round in a list that is read again, which takes what it took before any round
+#   took the items of a list (FR-COMP-047 AC-14).
 #   check: `ridgunc check` of a program of one line, in all: at most the 278 millions the compiler
 #   before the rewrite took (FINDINGS E622). It is what every check pays before the program itself: the
 #   rows of the built-ins and the prelude read, and the types of what the program reaches.
@@ -53,6 +56,8 @@ perf/a_sum_of_ints_beside_one_of_reals_in_a_loop_touches_no_frame 3000000 - 12.2
 perf/a_loop_over_the_items_of_a_list_asks_its_bounds_once 4499499 - 24.5 35.8
 perf/a_map_of_a_thousand_elements_writes_each_once 4000000 - 71.2 105.7
 perf/a_map_of_a_hundred_thousand_elements_writes_each_once 4000000 - 72.1 106.8
+perf/the_records_of_a_list_at_its_last_use_are_taken_by_each_round_over_it 1000000 - 370.6 425.9
+perf/the_records_of_a_list_read_again_are_only_read 2000000 - 115.3 143.0
 TABLE
 # A limit that is no number would compare as a text and hold always.
 unread=$(grep -vE '^[a-z_0-9/]+ [0-9]+ (-|[0-9.]+) [0-9.]+ [0-9.]+$' "$tmp/table.txt")

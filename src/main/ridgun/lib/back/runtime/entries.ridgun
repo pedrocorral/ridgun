@@ -86,7 +86,7 @@ type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
 -- `DecNumber`), and the block of a number of 64 bits its word does not hold (`BoxNumber`). They do what `IncValue`,
 -- `DecValue` and `ElementValue` do, which the straight code calls for any other value: an entry of their own, so that
 -- the straight code does not pay for the registers they keep.
-type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | NewList | RestOfList | EqualTexts | StopRun | TensorSized | CpuWord | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | TensorShaped | RegionNew | RegionLike | RegionStacked | RegionRead | RegionWrite | RestTaken | ItemBefore | ItemAfter | IncNumber | DecNumber | BoxNumber | TensorOfValues | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
+type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | NewList | RestOfList | EqualTexts | StopRun | TensorSized | CpuWord | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | TensorShaped | RegionNew | RegionLike | RegionStacked | RegionRead | RegionWrite | RestTaken | ItemBefore | ItemAfter | IncNumber | DecNumber | BoxNumber | TensorOfValues | ListOwned | ListEnded | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
 
 -- The number of an entry in the table: those of every program first, then those of each
 -- kind of element (`elem calls`), in the order of the numbers of the kinds.
@@ -121,6 +121,8 @@ fn :: entry number LayoutCall => Int
         | DecNumber => 26
         | BoxNumber => 27
         | TensorOfValues => 28
+        | ListOwned => 29
+        | ListEnded => 30
         | GetElem e => elem entry e 0
         | SetElem e => elem entry e 1
         | LiteralTensor e => elem entry e 2
@@ -159,6 +161,8 @@ fn :: entry row LayoutCall => EntryRow
         | RegionRead => EntryRow "region_read" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
         | RegionWrite => EntryRow "region_write" [HolderLeft, HolderLeft, HolderLeft] False (Some EntryWord) LeavesKept
         | RestTaken => EntryRow "list_rest_taken" [HolderTaken, NoHolder] False (Some EntryWord) LeavesChanged
+        | ListOwned => EntryRow "list_owned" [HolderLeft, NoHolder] False (Some EntryWord) LeavesChanged
+        | ListEnded => EntryRow "list_ended" [HolderTaken, NoHolder] False Nothing LeavesChanged
         | ItemBefore => EntryRow "list_item_before" [HolderTaken, holder by (part take)] False (Some EntryWord) LeavesChanged
         | ItemAfter => EntryRow "list_item_after" [HolderTaken, holder by (part take)] False (Some EntryWord) LeavesChanged
         | IncNumber => EntryRow "number_inc" [HolderLeft] False Nothing LeavesKept
@@ -173,7 +177,7 @@ fn :: entry row LayoutCall => EntryRow
 
 -- The entries of the table that are not one for each kind of element, in the order of their numbers.
 fn :: plain layout calls => [LayoutCall]
-      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, EqualTexts, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber, TensorOfValues]
+      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, EqualTexts, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber, TensorOfValues, ListOwned, ListEnded]
 
 -- The entries of a kind of element, in the order of their numbers.
 fn :: elem calls MElem => [LayoutCall]

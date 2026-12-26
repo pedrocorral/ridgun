@@ -1,0 +1,51 @@
+-- @tests TS-COMP-079
+-- aspect: result, context, targets
+-- case: a list of n numbers, for each n up to 40, mapped four ways: at its last use, where the values are written over the items read; held by a name read after, where they are not; without its first item, so that its memory is longer than the list; and by `||map`, with texts between. The sums of the four and the items at three places agree
+-- source: FR-COMP-047 AC-14 (16 R21: the block a list becomes is told apart from it by no reader)
+-- expect-output:
+--   40 lists: 80360 80360 80080 80360
+--   7 14 21 28 35 42 49 56 63
+--   7 14 21 28 35 42 49 56 63
+--   [<2>, <3>, <4>, <5>]
+--   [<1>, <2>, <3>, <4>, <5>]
+
+fn :: upto Int [Int] => [Int]
+      upto 0 acc =  acc
+      upto n acc =  upto (n - 1) ([n] :: acc)
+
+-- What each round makes of an item.
+fn :: seven Int => Int
+      seven x =  x * 7
+
+fn :: total [Int] => Int
+      total xs =  xs fold (acc x => acc + x) 0
+
+fn :: last used Int => Int
+      last used n =  total ((upto n []) map (x => seven x))
+
+fn :: read after Int => Int
+      read after n =
+        xs = upto n []
+        ys = xs map (x => seven x)
+        (total ys) + (total xs) - (total xs)
+
+fn :: dropped Int => Int
+      dropped n =  total ((list drop (upto n []) 1) map (x => seven x))
+
+fn :: on threads Int => Int
+      on threads n =  total (((upto n []) ||map (x => "{seven x}")) map (s => str to int s))
+
+fn :: texts Int => [String]
+      texts n =  (upto n []) map (x => "<{x}>")
+
+fn :: main => ()
+      main =
+        one = list len (cli args)
+        ns = upto (40 * one) []
+        echo "{list len ns} lists: {total (ns map (n => last used n))} {total (ns map (n => read after n))} {total (ns map (n => dropped n))} {total (ns map (n => on threads n))}"
+        echo (str join ((upto (9 * one) []) map (x => "{seven x}")) " ")
+        nine = upto (9 * one) []
+        kept = nine map (x => seven x)
+        echo (str join ((kept filter (y => (y % 7) == 0 and (list len nine) == 9)) map (y => "{y}")) " ")
+        echo (list drop (texts (5 * one)) 1)
+        echo (texts (5 * one))

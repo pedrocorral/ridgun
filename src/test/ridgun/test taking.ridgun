@@ -1,0 +1,96 @@
+-- ============================================================
+-- @tests TS-COMP-079
+-- src/test/ridgun/test taking.ridgun
+-- Which rounds take the items of a list at its last use (middle/opt/taking), each a small program read after stage 8.
+-- aspect: result, errors, neighbours
+--   result:     a round of the program, whatever the order of its parameters, one over two lists in step, one that goes on in another function, and one
+--               that calls itself on two halves; `fold` and `map` of the prelude, which no name tells from them;
+--   errors:     the verifiers of M say nothing of any of these programs;
+--   neighbours: the rounds that are right and not taken: with a way out before the last item, by two, going down, from the second item, up to another
+--               number than the count, one that reads the item after its own, of values nothing counts, and of a list read again.
+-- ============================================================
+
+import common.id
+import common.span
+import common.diag
+import common.compose
+import front.meaning.files
+import driver.dumps
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- A world of one file, `main.ridgun`, whose text is src.
+fn :: world of String => RgWorld
+      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+-- The program src after stage 8, with what the stages say of it.
+fn :: optimised String => Out Diag String
+      optimised src =  (printer of "8" (stage dumps)) ->
+        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+        | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage 8"] ""
+
+fn :: lines [String] => String
+      lines xs =  str join xs (char from code 10)
+
+-- A program that makes a list of texts with `made`, and says what `use` gives.
+fn :: program with [String] String => String
+      program with rounds use =
+        making = ["fn :: made Int [String] => [String]", "      made 0 acc =  acc", "      made n acc =  made (n - 1) (acc :: [\"item \{n}\"])", ""]
+        lines (making :: rounds :: ["", "fn :: main => ()", "      main =", "        n = list len (cli args)"] :: [use])
+
+-- The program is right after stage 8, and its rounds take an item in as many places as told, or in one at least, or in none.
+type Asked = InSome | InNone
+
+fn :: takes Asked String [String] String => Int
+      takes how what rounds use =
+        o = optimised (program with rounds use)
+        said = (sayings o) map (d => diag_text d)
+        taken = str contains (value o) "take "
+        right = how ->
+          | InSome => taken
+          | InNone => not taken
+        (check (said == []) "{what}: {str join said " | "}") + (check right "{what}: an item is taken: {taken}")
+
+fn :: main => ()
+      main =
+        plain = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i])))"]
+        e1 = takes InSome "a round of the program" plain "        echo (walk (made (3 * n) []) 0 0)"
+        turned = ["fn :: walk Int Int [String] => Int", "      walk acc i xs =", "        | i < list len xs => walk (acc + (str len (xs[i]))) (i + 1) xs", "        | otherwise => acc"]
+        e2 = takes InSome "one with its parameters in another order" turned "        echo (walk 0 0 (made (3 * n) []))"
+        step = ["fn :: walk [String] [String] Int Int => Int", "      walk xs ys i acc =", "        | i < list len xs and i < list len ys => walk xs ys (i + 1) (acc + (str len (xs[i])) * (str len (ys[i])))", "        | otherwise => acc"]
+        e3 = takes InNone "one over two lists that may end apart" step "        echo (walk (made (3 * n) []) (made (4 * n) []) 0 0)"
+        on = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | otherwise => next xs (i + 1) (acc + (str len (xs[i])))", "", "fn :: next [String] Int Int => Int", "      next xs i acc =", "        | i == list len xs => acc * 2", "        | otherwise => walk xs (i + 1) (acc + 3 * (str len (xs[i])))"]
+        e4 = takes InSome "one that goes on in another function" on "        echo (walk (made (3 * n) []) 0 0)"
+        e5 = takes InSome "`fold`" [] "        echo ((made (3 * n) []) fold (acc x => acc + (str len x)) 0)"
+        e6 = takes InSome "`map`" [] "        echo ((made (3 * n) []) map (x => x + \"!\"))"
+        out = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | acc > 9 => 0", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i])))"]
+        e7 = takes InNone "one with a way out before its last item" out "        echo (walk (made (3 * n) []) 0 0)"
+        two = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i >= list len xs => acc", "        | otherwise => walk xs (i + 2) (acc + (str len (xs[i])))"]
+        e8 = takes InNone "one by two" two "        echo (walk (made (3 * n) []) 0 0)"
+        down = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i < 0 => acc", "        | otherwise => walk xs (i - 1) (acc + (str len (xs[i])))"]
+        e9 = takes InNone "one going down" down "        echo (walk (made (3 * n) []) (3 * n - 1) 0)"
+        e10 = takes InNone "one from the second item" plain "        echo (walk (made (3 * n) []) 1 0)"
+        short = ["fn :: walk [String] Int Int Int => Int", "      walk xs i k acc =", "        | i == k => acc", "        | otherwise => walk xs (i + 1) k (acc + (str len (xs[i])))"]
+        e11 = takes InNone "one up to another number than the count" short "        echo (walk (made (3 * n) []) 0 (2 * n) 0)"
+        beside = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i + 1 >= list len xs => acc", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i])) * (str len (xs[i + 1])))"]
+        e12 = takes InNone "one that reads the item after its own" beside "        echo (walk (made (3 * n) []) 0 0)"
+        truths = ["fn :: one Bool => Int", "      one True =  1", "      one False =  0", "", "fn :: walk [Bool] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | otherwise => walk xs (i + 1) (acc * 2 + (one (xs[i])))"]
+        e13 = takes InNone "one of truth values, which nothing counts" truths "        echo (walk [n > 0, n > 1, n > 2] 0 0)"
+        again = "        xs = made (3 * n) []" + (char from code 10) + "        echo (walk xs 0 0)" + (char from code 10) + "        echo xs"
+        e14 = takes InNone "one of a list read again" plain again
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test taking"
+      report n =
+        echo "[FAIL] test taking: {n}"
+        sys exit 1
