@@ -160,7 +160,21 @@ type Known = StaysWord MVar | PlaceInside MVar Int SizeAsked | SumStaysWord MVar
              -- `TwoBlocks`: the entry of the round asked whether the data of those two tensors are
              -- two blocks, and they are; a turn that writes one and reads the other rests on it
              -- (since 1.1.68.184, FINDINGS E910: before, the turn decided it by itself, a wrong value).
-             -- Empty but in a bounded round.
+             -- Empty but in a bounded round, or in a function that goes over the items of a list (below).
+           | OwnsItems MPlace MAtom SizeAsked MAtom RangeEnds
+             -- of the items of a list (16, R21; since 1.1.68.186): the function owns them from the
+             -- number at one place up to a number that stays; each is there and nobody else takes
+             -- it; where the truth value (the fourth) says so the list has no holder but the one
+             -- that opened the range; and how the range ends. No entry asks it: every caller gives
+             -- a range it owns, and the verifier of M holds each call to that.
+type RangeEnds = Emptied | Filled MAtom
+             -- each item was taken; or each was taken and a value put at its number in that block,
+             -- which may be the one the items lie in.
+type ListAsk   = HeldOnce | HeldWhole
+             -- what is asked of a list once, before its items are given up (`Prim (ListAsked a)`,
+             -- a truth value): the list and its vector have one holder each and the places are the
+             -- vector's own; and, for a range that ends filled, the list is also its vector from
+             -- the first item on. Two facts, two names: the first build said both with one word.
 type SizeAsked = SizeOf MVar AxisAsked | SizeIs MAtom
              -- a size that is the same in every round: that of an axis of a tensor or of the items
              -- of a list that stays, or a count that stays, a number written or a parameter. The
@@ -184,6 +198,9 @@ type MRhs  = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom]
            | Loop MLoop                             -- a fused loop: indices, reads, scalar body, writes
            | Inc MAtom | Dec MAtom | Reuse Owner MAtom Sym [MAtom]   -- written by stage 8 only
            | Unpack Owner MAtom [MVar]                              -- the parts of a value at its last use (16, R4)
+           | ItemTaken MAtom MAtom MAtom          -- items, a number, whole: that item with a holder of its own (16, R21)
+           | BlockFor MAtom MAtom Int MAtom       -- list, whole, a row, n: the list's block when whole, else the row's new one
+           | ItemsEnd MAtom MAtom RangeEnds       -- list, whole, how it ended: the list is let go
 type Owner = Sole | Asked                           -- one owner known by the build, or asked at run time (16, R13)
 type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   -- a constructor cannot have a name of one capital letter
 ```
@@ -219,6 +236,31 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   through every pass, and a dump that cannot say where a value comes from); the remedy the audit
   names, groups of lanes as tuples of M (each group handed on is still a value and has a place:
   the constructors are identities, and a new type of value takes none away).
+- The items of a list that gave them up are a value of a type of their own, `ItemsOf` (16, R21;
+  stage 8 only, since 1.1.68.186). A part of a list with the shape "every item" (`EveryItem`,
+  beside the part of a constructor, of a tuple and one item) gives it: where the items lie, with
+  no holder. It is never counted: what is still there of the items is said by the range a body
+  owns (`OwnsItems`), so a `Dec` of it would walk items already taken. It lies as the address
+  of the first item plus one, so that whatever walks a block that holds such a value takes it
+  for a number; that is one fact with one home (`items word`, common/repr), read by the three
+  generators. Three forms work on it. `ItemTaken` gives one item with a holder of its own: the
+  one the list had of it when the truth value says whole, one more when not. `BlockFor` is the
+  block the values made of the items go into: the list's own when whole, the new one a row of
+  the registry gives for as many places when not; the one function that says what a right side
+  makes (`makes new`) says of it that it makes no new block, so nothing takes the two for
+  apart. `ItemsEnd` lets the list go: when whole its items are not walked, and of a range that
+  ends filled its block is the one with the values. The functions written by the rule have
+  names of their own, the last layers a name gets: `TakenOf m j` (m over the items of the list
+  it was given at place j), `FilledOf m j b` (the same, putting what it makes of each item at
+  its place of the block given at b) and `OpenOf m j` (m where its range is the whole list:
+  it asks the list, has its items gone over by `TakenOf m j` and lets it go). The places it
+  makes are five reasons more of `MadeOf` (the items, their count, the answer of the list,
+  what the call gave back, the end). Decided on 2026-12-25 by the design session on the forms
+  the executor proposed, written here as built. Not chosen: the items as a counted value with a
+  mark "do not walk" (a second way to say what the range says; a count that must never run);
+  the truth value as a part of the range's type (two types, and two codes: 16 R21, *No copy
+  for the answer*); one form for `ItemTaken` and the read of an item with a flag (a read keeps
+  the item where it is, a take does not: two meanings for the verifier of holders).
 - A `Prim` names one row of the table of operations, and a row is one operation on operands of
   one type: `+` on two Ints, on two Reals and on two texts are three rows. Stage 5 chooses the
   row as it chooses any overloaded function (05, `Choose`) and writes it on the node; stage 7

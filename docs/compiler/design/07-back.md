@@ -379,9 +379,25 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
   back from each other's word leave each register with the other slot, and the next read is
   refused. Since 1.1.68.185, the design session's order; the verifier before it read the spans
   of the pass, and is gone. A home names a register of the row.
-  Not yet asked (FINDINGS E924, open): the words of the frame that `scan painted` gives to
-  several slots. Holding each at every meeting costs words times meetings; it needs the walk by
-  what changed on each way since they parted.
+- **The verifier of the numbers slots share** (`back/lir/sharing`; FINDINGS E924, since
+  1.1.68.186). `scan painted` gives one word of the frame to several slots whose values are
+  never alive at once, and `occupied` does not ask it: holding each word at every meeting
+  costs words times meetings. This one walks the function as it was written, each slot under
+  a name of its own, beside the number each got, and asks one thing: taken in the order of the
+  text, the slots of one number stand in turns. Once another slot of the number is named, one
+  named before never is again; and no turn starts inside a `Repeat` that the slot before it
+  was carried into (named before the `Repeat` and in it). Then no slot is written over while
+  its value is still to be read: a path goes on in the order of the statements but where it
+  comes round in a `Repeat`, and a slot read in a `Repeat` with no set before it there was set
+  before the `Repeat` (`occupied`: each slot is set before it is read on every path), so the
+  whole `Repeat` is of its turn. It reads the statements and the numbers, and nothing the pass
+  worked out (spans, regions, gaps); a few searches for each slot a statement names. It
+  refuses more than is wrong: a slot set anew after the turn of another of its number is
+  refused though no value is lost; such a numbering ends the build and gives no wrong value.
+  Not proved by it: two slots made one by a move (one home for both); what stands for that is
+  asked of the executor and open. Not chosen:
+  the sets of values alive at each point (the pass's own fact, read back); each word held at
+  every meeting (above).
 - **How it is known to hold.** FR-COMP-002 AC6 (20 instructions) on every target that has
   registers; and each case of `run-instruction-counts.sh` takes, with the pure generator, at
   most twice the instructions of the LLVM generator for that case. The factor of two is the

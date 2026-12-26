@@ -512,8 +512,8 @@ a tensor in the runtime library are). In such a function the kind is a variable 
   177.1, the executor's measure on 1.1.68.180). Not chosen: a fourth kind for the block alone
   (the case that lost, with the word left to read a tag it never needs: one rule, the ways of
   03, not the list of what was measured). Built so far: the real and the block (1.1.68.181).
-  The word waits for FINDINGS E907, due before 1.1.69.0: the kinds were a clause each in eight
-  functions, and they become the rows of one table first, of which the word is then one.
+  The word since 1.1.68.184 (FINDINGS E907): the kinds were a clause each in eight functions,
+  and are now the rows of one table (`way row`), of which the word is one.
 - The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
   fixes), shared by every call. What a call fixes is the known functions (R7), the known kinds,
   the form of a region made in view (R16), and the width of a turn for an operation (R18).
@@ -872,7 +872,7 @@ arms of a choice agree where they meet.
   is a second walk, over the forms written, and reads nothing the pass worked out. A round that
   goes down, one with a step other than one, one with a way out, one that starts at a number the
   build does not know to be 0, a function value made of the round itself, a list whose items
-  are read as two element kinds, and
+  are read as two element kinds, two lists gone over side by side when one may end first, and
   for a filled range a list that is part of a longer one, are right and not taken; an emptied
   range of items that are words is not taken either, since nothing of them is counted; nor a
   round whose way out calls, last, a function that can come back to the round, since the entry
@@ -889,7 +889,24 @@ arms of a choice agree where they meet.
   right side makes says of it that it makes no new block, so nothing takes the two for apart.
   It is written by the write of a place every block has; the verifier holds that place i is
   written after item i is taken. `filter` and `fold` empty the range; a filtered list is written
-  where it is written today, since a block in use gives back no half.
+  where it is written today, since a block in use gives back no half. Where a block is filled
+  is found by the facts of rows and no name: a block that a row says holds nothing
+  (`HoldsNothing`), given by one call with a list of as many items at its last use, which the
+  function holds itself and reads no more, and read after as the list (`IsThatBlock`); what
+  else is done to the block between leaves its places as they were (`SparesPlaces`, or a
+  function the program shows to). One limit, said here: the block made and the read of it as
+  the list stand in one run of statements, with no choice between them; with one, a new block
+  is filled as before.
+- **How the set is found.** What the rule knows of a function (the lists it reads, at which
+  places, what it gives them to) is worked out once, and the graph grows: a function written
+  by the rule is one more, read once. A node is a function with the list it is given; it is
+  made once, so the turns end, and they are at most the nodes. The work of a turn is what the
+  turn before wrote and nothing else of the program (FR-COMP-047 point 11). The first build
+  of 1.1.68.186 made the graph again each time a function was written: six times for the
+  compiler, 12 s of the 203 it took to build itself (the executor's measure). As installed,
+  each turn still goes over every entry; the design session ordered on 2026-12-26 that it
+  read only what the turn before wrote, with a chain of n such functions as a shape of
+  growth.
 - **The pieces.** `||map` and `||filter` ask the holders once, before the pieces. That every
   place is given to a piece once is proved by the ranges and not said by a row: the range of
   `pieces lo hi` is cut at `half way lo hi`, one part to the offer and one kept. What rows say
@@ -977,6 +994,12 @@ fn :: fuse function MFn => [MFn]
 fn :: own Program => Program
       own p       =  modes p -> (m => functions p each (f => own function f m)) -> Program -> known owners
 
+-- Before the modes are read for the counts, three steps prepare the program, in this order (as
+-- built, 1.1.68.186): the parts of a value read before it is given to a function that may change it;
+-- `calls lent` (R20); `program taking` (R21). `lists owned` is asked first, of the program as it
+-- came: the parameters a function is to own so that its callers give the list up are rooms the
+-- modes read beside those of R2. The modes are read again after `program taking`, for the counts.
+
 fn :: known owners Program => Program
       known owners p       =  owners p -> (o => functions p each (f => unasked f o)) -> Program
 
@@ -1003,6 +1026,9 @@ of `layout function`.
 | `bounded round` (R19; `bounded rounds` is each round through it) | a round, its recursion shape (the count, the parameters that move by one) | the round; or, when a step of it can stop or leave the word only by such a parameter, the entry with its conditions asked once, the bounded round and the round as it is | asks a condition as a step that stops; changes where a program stops; copies a round with no such step |
 | `calls left` | the program | the number of `Apply`s, of such calls, and of calls of an operation through the choice inside a loop | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |
+| `lists owned` (R21) | the program | by the number of each function, the parameters whose items it takes: those its callers are to give up | writes a function; names a parameter of a function whose walk of a held range refuses |
+| `program taking` (R21) | the program after `calls lent` | the program with each block filled where its list lies (`FilledOf`), each call that goes over a whole list at its last use sent to the function that asks the list (`OpenOf`), the functions over the items (`TakenOf`), and of all of them those the program reaches | reads the name of a function; writes a function the walk of a held range refuses; makes a second code for the answer of the list; reads the whole program again in a turn |
+| the walk of a held range (R21; `middle/opt/owning`) | a body, the range it owns, the test on each way | what the body may do with the range at each point (learn by a test, take, cut, give on, meet), or the statement refused | reads what the pass worked out when it runs as the verifier of M |
 | `mode step` (changed) | a function, the modes so far | as in 13, and the line of R2 | — |
 | `range as loop` (R16) | a program, a function | the function; or, when it is a counted round with no way out whose places are a box of its regions, the function whose body asks what the build does not know and is that `Loop`, or goes on as it was when the run answers no | reads the name of a function; makes a `Loop` of a round that calls, makes a value, reads at another place or hands on a value computed from the elements; makes one of a round a loop went on in |
 | `range box` (R16) | the names free in the round, its shape, the regions in view | the box the round goes through: all the axes of its regions from the first place, or part of the last axis at one index of each axis before it; the counts the loop goes along, the regions as that box takes them, and what the run must find | gives a box with places the range has not |
