@@ -102,10 +102,10 @@ resident memory goes down); the addresses may stay the program's.
    - **The age of a stretch** is the last moment one of its bytes was in a block. The two halves
      of a stretch cut keep its age; a stretch joined has the age of its younger half, never the
      hour of the join. The age says which stretch a request may cut (below) and which bytes go
-     back first; it does not say how many go back: that is the amount of point 3. A join of two
-     units puts the bytes of the smaller with the larger (below), where they are counted from
-     that moment: they may go back one period later than they would have alone. That is said
-     here so that it is no silent limit.
+     back first; it does not say how many go back: that is the amount of point 3. Bytes that
+     change unit by a cut or a join (below) take with them what was not needed of them: the
+     unit they leave never counts more than it has, the unit they come to counts them as not
+     needed only so far as they were, and what was needed at some moment is in no amount.
    - **The unit of a stretch** is the size of the largest block that was let go in it. The two
      halves of a stretch cut have its unit, or their own size where that is smaller; a stretch
      joined has the larger unit of its halves.
@@ -182,8 +182,11 @@ resident memory goes down); the addresses may stay the program's.
   moment plus one chunk.
 - **AC-18 (two sizes by turns).** Given a loop that sixteen times makes a block of 32 MB and drops
   it, then makes 32 MB of records of 48 bytes and drops them, when its calls of the system for
-  memory are counted after the second round, then there are none: it asks for no memory and
-  gives none back. Its resident memory is at most the block, the records and one chunk.
+  memory are counted after the third round, then there are none: it asks for no memory and
+  gives none back. Its resident memory is at most the block, the records and one chunk. (After
+  the third and not the second: in the third round 1 MiB goes back, the half of a page of
+  2 MiB of the system that no round needed, a period and a half after the first round. That is
+  point 3 at work.)
 - **AC-8 (same results).** Every group of the gate gives the outputs it gave.
 - **AC-9 (WebAssembly).** The cases run on wasm32 with the outputs of today; no bound on memory is
   asked there.
@@ -271,8 +274,13 @@ resident memory goes down); the addresses may stay the program's.
   period, and the next round would take them again from the system. The unit is the line the
   allocator itself draws between memory that serves one kind of request and memory that
   serves another, so need is counted on each side of it. A unit is a power of two, so the
-  amounts are as many as the sizes of stretches, two numbers each. Not chosen: one amount
-  (above); an amount for each size of stretch (a cut or a join would move bytes between
+  amounts are as many as the sizes of stretches, three numbers each (free now, and the least
+  of the two periods that overlap). Its measure, from the executor with the runtime alone:
+  in the loop of AC-18, pages of 2 MiB asked of the system in each round from the fourth on,
+  16 with one amount and 0 with one for each unit. Its price: two blocks taken and let go a
+  million times with nothing written in them take 782.7 M instructions for 756.4 at 40 000
+  bytes and 871.7 for 836.9 at 1 MiB, and the same at 48 bytes; inside AC-6. Not chosen: one
+  amount (above, and measured); an amount for each size of stretch (a cut or a join would move bytes between
   them at every block, and the amount would again say nothing).
 - Points 9 and 10 are the requirements session's, by the owner's order that the inner rules of
   speed and memory are decided there (2026-12-20).
