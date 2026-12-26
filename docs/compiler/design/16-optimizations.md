@@ -461,6 +461,17 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   every offer. So a range shorter than the watch is never touched, and its thread never waits
   for a line. The clock is the watcher's: the thread that offers reads none. Both bounds are
   times, so a clock holds them and not a count of looks.
+  **A watch once begun is ended on the processor it began on**: the look gives its processor
+  up between two watches and never inside one. A watch broken by another thread's turn on the
+  processor lasts as long as that turn, which is a thousand times the watch and longer than
+  the whole look; the worker comes back, its look is over, it parks, and the range is never
+  taken. A word that stands at the end of an unbroken watch says one of two things: its
+  thread worked for the watch on a range still open, or the watcher holds the processor of
+  that very thread, which does not run meanwhile. In both the places taken are run by a
+  thread that has a processor, so the take is never work lost. (What led to the sentence,
+  the executor's measure of the runtime first written to this rule, with the yield inside
+  the watch: rows by group of 262 144 on two processors ran as their sequential form through
+  a whole run in 12 runs of 27, against 2 for 1.1.68.188 and none for 1.1.68.187.)
   *What is checked.* When no step is under way, the three counts of the word are the numbers
   of threads at work, looking, and looking at the end of a range, and the list of the parked
   holds the workers asleep with nothing to do. Every test of the runtime asks it when its
