@@ -384,6 +384,32 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   stack and its offers. It grows with the workers, not with the pieces.
 - *Workers.* One for each processor the process may use. A worker is started when work is first
   offered and no started worker is free. A program that offers nothing starts none.
+  Nobody knows what a piece costs, so three rules say when a wake and a take pay for
+  themselves, each by a bound and none by a guess.
+  *A worker with nothing to do looks before it sleeps*, awake, for as long as a sleep and a
+  wake cost together (50 µs), and then sleeps. Whenever the next work comes, it has paid at
+  most twice what the best choice would have cost; it gives its processor to any thread that
+  waits for one meanwhile.
+  *One worker at a time is woken.* A thread is woken for work only when no worker looks, awake
+  or on its way; what is offered meanwhile costs its thread two loads and no call of the
+  system. A worker that has taken work, sees more on offer and nobody looking calls the next.
+  So the wakes of a range follow one another, each after the worker of the last has found
+  work, and ranges of a few nanoseconds put no thread to sleep and wake none.
+  *A worker takes only what has lain for as long as a take costs* (1 µs, the watch): it reads
+  one word of the thread that offers when the watch begins and once when it ends, and not
+  between, since each read takes the line of that word from the thread that writes it with
+  every offer. So a range shorter than the watch is never touched, and its thread never waits
+  for a line. The clock is the watcher's: the thread that offers reads none. Both bounds are
+  times, so a clock holds them and not a count of looks.
+  The executor's measures on 1.1.68.187 (FINDINGS E898): 200 000 ranges of eight light pieces
+  take 10.8, 10.4 and 10.2 ms on 2, 4 and 8 processors beside 10.5 on one by LLVM, and 13.6,
+  13.8 and 13.5 beside 14.0 by the own generator; in 1.1.68.186 they took 14 to 19 % more than
+  on one. Written on 2026-12-26, when the bar of FR-COMP-047 point 15 was held (ASSUMPTIONS
+  A207 has how the rules were come to). Not chosen: a wake for every offer (a call of the
+  system for each range, more than a light range costs); a worker that sleeps at once (a sleep
+  and a wake for each range that follows another); a worker that looks for ever (a processor
+  burnt while nothing is offered); the word of the thread read all through the watch (the
+  line taken from the offering thread at each read).
 - *How many run at once.* A thread runs or waits, whoever started it: the first thread of the
   program is one of them, as a worker is. The runtime counts the threads that run. A thread that
   sleeps in the system (a wait for a reply, a sleep, a read, a socket) is not counted while it
@@ -786,7 +812,13 @@ that the measure showed wrong (some 0.34 µs). With the range offered whole (R15
 costs is the offer, its end and the steps of its parts when nobody comes: the number is worked
 out again from those figures in the build that has them, and not carried over. A round whose place calls a function of unknown weight has no stretches and asks
 before each place, as R15 writes it.
-So `||map` on one processor differs from `map` by one word read a stretch. Decided by the
+So `||map` on one processor differs from `map` by one word read a stretch. The executor's
+measures on 1.1.68.187, `||map` over `map` on a table of 65 536 and of 262 144 rows of sixteen
+bytes (FINDINGS E896, E935): on one processor 1.02 to 1.04 by group, 1.01 by row and 1.03 by
+element with LLVM, 1.00 and 1.04 with the own generator; on eight 0.56 to 0.69 by group and
+0.28 to 0.60 by row with LLVM, 0.27 to 0.47 with the own generator. Open: by element on eight
+processors at 65 536 rows LLVM stands at 1.03 where the own generator has 0.27 (asked of the
+executor on 2026-12-26). Decided by the
 design session on 2026-12-25 (FINDINGS E896: with the question asked before each row, a round
 of fifteen instructions a row could not come within the 1.1 of FR-COMP-047 point 15). Not
 chosen: the question asked once a turn of `g` rows (the first text of this paragraph, of the
