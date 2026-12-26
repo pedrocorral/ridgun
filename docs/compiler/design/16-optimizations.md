@@ -400,39 +400,112 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   stack and its offers. It grows with the workers, not with the pieces.
 - *Workers.* One for each processor the process may use. A worker is started when work is first
   offered and no started worker is free. A program that offers nothing starts none.
-  Nobody knows what a piece costs, so three rules say when a wake and a take pay for
-  themselves, each by a bound and none by a guess.
-  *A worker with nothing to do looks before it sleeps*, awake, for as long as a sleep and a
-  wake cost together (50 µs), and then sleeps. Whenever the next work comes, it has paid at
-  most twice what the best choice would have cost; it gives its processor to any thread that
-  waits for one meanwhile.
-  *One worker at a time is woken.* A thread is woken for work only when no worker looks, awake
-  or on its way; what is offered meanwhile costs its thread two loads and no call of the
-  system. A worker that has taken work, sees more on offer and nobody looking calls the next.
-  So the wakes of a range follow one another, each after the worker of the last has found
-  work, and ranges of a few nanoseconds put no thread to sleep and wake none.
+  Nobody knows what a piece costs, so each rule here is a bound or a proof, and none a guess.
+  **The threads of a program are counted in one word, and a thread changes what it is counted
+  as in one step on that word.** The word (`pool`) holds three counts: the processors *free*
+  (those the process may use less the threads at work, which may go below zero), the workers
+  that *look* (awake with nothing to do, or called and on their way), and the threads that
+  look *at the end of a range* of their own. They lie in it so that the word is above zero
+  exactly when a processor is free, which is all `told` reads. A processor is *left* when
+  free less the two counts of those that look is above zero: who looks holds a processor.
+  Nothing else says what a thread does: no state of a worker is written by another thread,
+  and no count is kept beside the word. A worker with nothing to do is *parked*: it is on the
+  list of the parked, asleep on a word of its own or about to be.
+  Work lies on offer in two places: the ranges of the threads that offer (above), and the
+  turns started and not yet taken, in one queue (*Work nobody comes back for*). Nobody is
+  handed work. **A thread that looks finds it**: a turn at once and whatever else runs; places
+  of a range only from a word that says a processor is free, in the step that counts it at
+  work, and only when the range has lain for the watch.
+  The steps, each by one thread, each one change of the word:
+  | Step | Who | The word, and the order |
+  |---|---|---|
+  | parked to looking | the thread that calls | one more that looks, from a word it read that allows the call; only then the worker is taken off the list and woken. A thread started is counted the same way before it starts |
+  | looking to work | the worker | one less that looks and one less free, in one step |
+  | work to looking | the worker, its work ended | one more free and one more that looks, in one step |
+  | looking to parked | the worker | on the list first; then one less that looks; then it reads the offers once more, and calls when work lies there (it may be the one called) |
+  | work to a wait, and back | the thread | one more free, then it calls; one less free when it is back, whatever the word says |
+  | work to looking at the end of its range, and back | the thread | one more free and one more at the end of a range, in one step; back the same way |
+  | looking at the end of its range to asleep there | the thread | one less at the end of a range; then it reads its takes once more; then it calls |
+  | parked to ended | the worker, under the lock of the list | none |
+  *Who is called.* A thread calls after it has put work on offer, let a processor go, or
+  stopped looking, and after nothing else. For places it calls one worker when none looks
+  and a processor is left; for turns, while fewer look than turns lie in the queue, whatever
+  is left. The caller raises the count of those that look by one step from the word it read,
+  and then takes a parked worker, or starts a thread when none is parked. So of all that
+  offer at one moment one calls, and what is offered while a worker looks or is on its way
+  costs its thread one load. A worker that has taken work and sees more on offer calls the
+  next. The places a take of a range gives back while the thread of that range looks at its
+  end call nobody: that thread takes them.
+  *No work is left on offer with nobody to come.* Who offers writes the offer and then reads
+  the word; who stops looking changes the word and then reads the offers; both in the one
+  order all threads see. So of two that do it at one moment, one sees the other: the offer is
+  seen, or the caller sees that nobody looks. Who is counted as looking goes to the look and
+  to nothing else, and the one way out of the look is the step that takes it out of the
+  count. So a count is never left standing for a thread that does something else, which is
+  what no test finds until a program stands still.
+  *A look.* A worker that looks goes over the queue of turns and the ranges on offer, gives
+  its processor to any thread that waits for one, and goes over them again, for as long as a
+  sleep and a wake cost together (50 µs); then it parks. Whenever the next work comes, it has
+  paid at most twice what the best choice would have cost. It looks only while a processor
+  is left with itself counted: the word says how many of this process hold one, and the
+  system, asked at each turn of the look, gives its processor to whoever else wants it. A
+  look away from its processor is still counted. That holds back a call for places, and
+  nothing more: until the worker is back, a parallel form is its sequential form, which is
+  what FR-COMP-047 point 15 asks when no processor is there for another thread. The thread
+  of a range at its end looks the same way, over the takes of its range alone (*While a piece
+  is waited for*).
   *A worker takes only what has lain for as long as a take costs* (1 µs, the watch): it reads
   one word of the thread that offers when the watch begins and once when it ends, and not
   between, since each read takes the line of that word from the thread that writes it with
   every offer. So a range shorter than the watch is never touched, and its thread never waits
   for a line. The clock is the watcher's: the thread that offers reads none. Both bounds are
   times, so a clock holds them and not a count of looks.
+  *What is checked.* When no step is under way, the three counts of the word are the numbers
+  of threads at work, looking, and looking at the end of a range, and the list of the parked
+  holds the workers asleep with nothing to do. Every test of the runtime asks it when its
+  threads are at rest. Each of the two orders above (offer then word; word then offers) has a
+  test that holds a thread between its two halves, and fails when the order is turned.
+  Decided by the design session on 2026-12-26, for the build after 1.1.68.188, in place of
+  the rules that version was built with: seven states of a worker written by the worker and
+  by the threads that called it or gave it a turn; five counts kept beside those states and
+  moved in other steps; a call that was a state of its own, with its time, and was taken for
+  lost after 100 µs; a look that gave its processor up once and then held it. Four faults of
+  one kind were found in them in a day, each by a program that stood still or by a figure:
+  a count that said more than the states (the promises of 1.1.68.186; the time of the last
+  call; the workers with nothing to do; a worker counted as looking that had gone to a
+  turn). The rule above has one home for each fact, so that kind has no place to be.
+  It is the rule of the schedulers that take work from each other and call one at a time (a
+  count of those that search, raised by who wakes and lowered by who searched, and one more
+  look after the count is lowered; the Go scheduler since 1.1, Vyukov 2012), with the thread
+  of a range taking only from its own takes (Wagner and Calder 1993). Nothing of it is
+  measured yet; the measures of 1.1.68.187 and 1.1.68.188 below are of the rules before.
+  Not chosen: a turn handed to a worker that looks or sleeps, by a write to its state (a
+  state two threads write; the worker counted as looking went to the turn); a call taken for
+  lost after a time, and another worker called (a clock read by the thread that offers, a
+  state more, and more threads than processors on eight; a worker that comes late costs the
+  time of a parallel form and nothing else. It may be added as a step that only calls one
+  more, never as a reason to call none, if the measures of the build show a case worse than
+  1.1.68.187 for want of it); a look that holds its processor (under a load from outside the
+  process it takes the processor of the thread it serves: 458 ns a call against 83, the
+  executor's measure); a look taken out of the count while it gives its processor up (the
+  word written at each turn of each look, and its line taken from every thread that offers:
+  250 ns a call); a count of the processors the machine has free (no call of the system
+  gives it without the cost of a wake).
   The executor's measures on 1.1.68.187 (FINDINGS E898): 200 000 ranges of eight light pieces
   take 10.8, 10.4 and 10.2 ms on 2, 4 and 8 processors beside 10.5 on one by LLVM, and 13.6,
   13.8 and 13.5 beside 14.0 by the own generator; in 1.1.68.186 they took 14 to 19 % more than
-  on one. Written on 2026-12-26, when the bar of FR-COMP-047 point 15 was held (ASSUMPTIONS
-  A207 has how the rules were come to). Not chosen: a wake for every offer (a call of the
-  system for each range, more than a light range costs); a worker that sleeps at once (a sleep
-  and a wake for each range that follows another); a worker that looks for ever (a processor
-  burnt while nothing is offered); the word of the thread read all through the watch (the
-  line taken from the offering thread at each read).
+  on one. Not chosen then, and still: a wake for every offer (a call of the system for each
+  range, more than a light range costs); a worker that sleeps at once (a sleep and a wake for
+  each range that follows another); a worker that looks for ever with nothing on offer (a
+  processor burnt); the word of the thread read all through the watch (the line taken from
+  the offering thread at each read).
 - *How many run at once.* A thread runs or waits, whoever started it: the first thread of the
   program is one of them, as a worker is. The runtime counts the threads that run. A thread that
   sleeps in the system (a wait for a reply, a sleep, a read, a socket) is not counted while it
-  sleeps. Nor is a thread that looks for work with nothing to do, whoever it is: a worker
-  between two takes, and the thread of a range at `range ended` once it has found nothing to
-  run, are in the one state and counted by the one rule; each is counted again when it has
-  places to run or what it waited for has ended, by the way any thread that waited comes back.
+  sleeps. Nor is a thread that looks for work with nothing to do: a worker between two takes
+  is counted among those that look, and the thread of a range at `range ended`, once it has
+  found nothing to run, among those that look at the end of a range (*Workers*); each is
+  counted at work again in the one step that takes it out of that count.
   (Until 1.1.68.188 was built the thread of a range was counted as running while it looked, up
   to the 50 µs of *Workers*: the word of the processors free stayed at 0, the worker that had
   taken the upper half was told nobody would take, and ended it alone. The executor's measure,
@@ -446,11 +519,17 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
 - *Work nobody comes back for.* The turns of an agent are not such a piece: the thread that sent
   the message holds no handle and never runs them. They are handed over by an entry of their own
   (`start`: takes a function of no parameters, gives nothing, never runs it here and never waits),
-  and **a thread runs them from then on, whatever else runs**: a worker asleep, else a new one. The
+  which puts the turn in the queue of turns and calls (*Workers*),
+  and **a thread runs them from then on, whatever else runs**: one that looks, else a worker parked, else a new one. The
   system shares the processors among such threads. They are counted as running, so while agents
   fill the processors the pieces stay with their offerers. Their number is at most that of the
   agents with a message to take, one thread for each (an agent takes one message at a time,
   FR-COMP-009).
+  Open, for after the whole gate on the build after 1.1.68.188 (the executor's measure on
+  1.1.68.188, and 1.1.68.187 has the same rule): 20 000 turns started by a thread that keeps
+  the one processor made 750 to 2 179 threads, and two runs of twelve ended for want of
+  memory. Whether a turn waits for a thread when as many run turns as there are processors
+  is to be decided there; it changes what a program with agents that never wait may rely on.
 
 - *While a piece is waited for.* A thread at `range ended` whose places another worker took runs
   only what that worker has offered since it took them. That work is part of the piece: the
