@@ -914,7 +914,13 @@ arms of a choice agree where they meet.
   give on, meet), and a function takes when that walk refuses nothing and every function it
   gives a range to takes too: the greatest such set, by the graph of calls. So the first turn
   written in an entry, its round, `pieces`, `halves` and the function offered are one rule, and
-  `map`, `filter`, `fold` and a round of the user differ in what they do with a place. The
+  `map`, `filter`, `fold` and a round of the user differ in what they do with a place. Where
+  the range of a round ends is read the same way, from the tests on each way and from no one
+  comparison: at the first item read, one is left before that number; at a return with none
+  read, none is. So a round may compare its number with others too (FINDINGS E947: in
+  1.1.68.186 a second comparison left the round untaken, right and slower), and a round that
+  ends at the lesser of two numbers is refused by the walk, since no way out says the range
+  to either is empty. The
   functions of a held range are the one home of the rule, with units of their own; the verifier
   is a second walk, over the forms written, and reads nothing the pass worked out. A round that
   goes down, one with a step other than one, one with a way out, one that starts at a number the
