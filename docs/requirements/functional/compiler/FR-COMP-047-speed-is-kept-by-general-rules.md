@@ -5,7 +5,7 @@ type: functional
 status: approved
 priority: must
 created: 2026-12-13
-updated: 2026-12-25
+updated: 2026-12-26
 depends_on:
   - FR-COMP-011
   - FR-COMP-002
@@ -96,7 +96,10 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
     - Pieces that cost: `n` independent pieces of equal cost on `n` or more free processors take
       about the time of one piece, for every `n` from 2 up. No length of a list is too short.
     - Pieces that cost little: the parallel form takes at most 1.1 times the sequential form
-      plus a small fixed cost (the workers are started once). `||` never costs more than that.
+      plus a small fixed cost. The fixed cost is of two kinds and no other. The workers are
+      started once in a run. And a parallel call whose work the compiler cannot weigh, or
+      weighs as more than an offer is worth, makes its work visible to the other processors
+      once; a call the compiler weighs as less pays nothing. `||` never costs more than that.
     - The order of the results, and the result, are those of the sequential form (FR-COMP-001).
     - Memory: the peak memory grows with the number of processors in use, not with the number
       of pieces.
@@ -160,7 +163,14 @@ the data cannot be broken by a later pass.
     and `||map` over 2, 4 and 64 elements takes at most 1.5 times one call for 2 and 4, and at
     most 1.5 times (64 divided by the processors, rounded up) calls for 64. Given a function
     that takes under a microsecond, then `||map` over 4 and over 100 000 elements takes at most
-    1.1 times `map` plus 1 ms. The results are those of `map`. The peak memory of the run over
+    1.1 times `map` plus 1 ms, which is for the run and not for each call. Given a function under
+    a microsecond that the compiler cannot weigh (a function value held in a record), then
+    200 000 calls of `||map` over 8 elements take at most 1.1 times those of `map` plus 100 ns
+    a call, and 2 000 calls over 1 000 elements the same, on 1, 2, 4 and 8 processors; where
+    the compiler can weigh the function, 200 000 calls over 8 elements take at most 1.1 times
+    those of `map` with nothing added. Given four pieces of 27 ms after 200 000 such light
+    calls, then they take at most 1.5 times one piece. The results are those of `map`. The
+    peak memory of the run over
     100 000 elements is at most that of `map` plus a fixed amount for each processor.
 13. **AC-13 (every write is seen)**: given a tensor of one, two and three dimensions with a
     second name and given to a function, when the function writes one element, a row, a column
@@ -216,3 +226,19 @@ does not change.
   common line of every program. Not chosen: a criterion for `map` alone (the rule would be
   built for the case that was measured); a new block with the items counted when the list is
   kept (one pass more for the common line).
+
+- 2026-12-26, point 15 and AC-12, the fixed cost of a parallel call. The requirements session.
+  The point said "plus a small fixed cost (the workers are started once)" and AC-12 gave 1 ms,
+  with no word on whether that was for a run or for each call. It is for the run. For each call
+  the point now names the one cost that cannot be taken away: a parallel form whose pieces the
+  compiler cannot weigh must make its work visible before it begins a piece that may be long,
+  or two long pieces run one after the other; that costs once a call, and a call the compiler
+  weighs as light pays nothing. The bar of 100 ns a call is under what one offer costs in
+  1.1.68.186 (the executor's measures of that day, not run by this session: 80 to 95 ns an
+  offer taken back; `||map` over 8 light elements with such a function 4.4 times `map` on one
+  processor and 6.3 to 6.9 on 2, 4 and 8, some 245 ns a call; four pieces of 27 ms after light
+  calls 51 to 54 ms; FINDINGS E951, E952). The design that meets it is 16 R15 of the same day.
+  Not chosen: the 1 ms read as for each call (200 000 calls would be allowed 200 s); no fixed
+  cost for a call (not possible for work nobody can weigh: either the short call pays or the
+  long pieces wait); a length under which a list runs on one processor (point 15: no length
+  is too short).

@@ -235,66 +235,116 @@ pieces of `||map`. The rule is Ridgun of the runtime library (as the protocol of
 ```ridgun
 fn :: pieces Int Int (Int => ()) => ()
       pieces lo  hi  piece       =
-        | hi - lo < 1                      => ()
-        | hi - lo > 1 and nothing on offer => halves lo ((lo + hi) / 2) hi piece
-        | otherwise                        =>
+        | hi - lo < 1                         => ()
+        | hi - lo > 1 and a processor is free => shared lo hi piece
+        | otherwise                           =>
           piece lo
           pieces (lo + 1) hi piece
 
-fn :: halves Int Int Int (Int => ()) => ()
-      halves lo  mid hi  piece       =
-        offer (=> pieces mid hi piece) -> upper
-        pieces lo mid piece
-        finish upper
+fn :: shared Int Int (Int => ()) => ()
+      shared lo  hi  piece       =
+        range offered lo hi (a b => pieces a b piece) -> r
+        parts r piece
+        range ended r
+
+fn :: parts Range (Int => ()) => ()
+      parts r     piece       =  part r (part taken r) piece
+
+fn :: part Range (Int Int) (Int => ()) => ()
+      part r     (a, b)    piece       =
+        | b - a < 1 => ()
+        | otherwise =>
+          places r a b piece
+          parts r piece
+
+fn :: places Range Int Int (Int => ()) => ()
+      places r     a   b   piece       =
+        | b - a < 1                 => ()
+        | b - a > 1 and asked for r =>
+          rest given back r (a + 1)
+          piece a
+        | otherwise                 =>
+          piece a
+          places r (a + 1) b piece
 ```
-It rests on three entries of the runtime, and on nothing else (the turns of an agent have a
-fourth, `start`: *Work nobody comes back for*, below):
+The thing offered is the range, whole and once: **the places nobody has begun, first and end,
+in one word that changes in one step**. Its thread takes parts from the front, a worker takes
+the upper half of what is left, and neither waits for the other. The library rests on six
+entries of the runtime, and on nothing else (the turns of an agent have one more, `start`:
+*Work nobody comes back for*, below):
 | Entry | Takes | Gives | Never |
 |---|---|---|---|
-| `offer` | a function of no parameters | its handle; the function now lies where a free worker can take it. It wakes one worker, and only when one sleeps and a processor is free (*Workers*, below) | runs it; waits |
-| `finish` | a handle | when no worker took the function: runs it here. Else: until the worker that took it is done, runs what that worker has offered since it took it, and nothing else (*While a piece is waited for*, below) | runs work from outside the piece it waits for; sleeps while that worker has work on offer |
-| `nothing on offer` | — | whether this worker has no function on offer: one word of the worker, read inline. It is advice: no is always a right answer, since a thread told no does its pieces itself | asks another worker; says yes while a function of this worker lies on offer promised to nobody |
+| `a processor is free` | — | whether fewer threads run than the process has processors: one word read inline. It is advice: no is always a right answer, since a thread told no does its places itself | waits; wakes |
+| `range offered` | first, end, a function of two numbers | its handle; the places now lie where a free worker can take the upper half of those nobody has begun and run the function on them. It wakes one worker, and only when one sleeps and a processor is free (*Workers*, below) | runs a place; waits |
+| `part taken` | a handle | first and end of places that are now this thread's alone, taken from the front in the same step a worker takes by; none when none is left. One place the first time, and after a part during which a worker took from the range or asked; else twice as many as the last | gives a place twice, or one a worker took |
+| `asked for` | a handle | whether a worker found no place left to take in this range and asks for some: one word read inline. Advice, as above | asks another thread |
+| `rest given back` | a handle, a place of the part this thread holds | the places from that one to the end of the part lie unbegun again, for a worker or for the next part of this thread | gives back a place begun |
+| `range ended` | a handle | when every place a worker took is done: until then it runs what those workers have offered since they took, and nothing else (*While a piece is waited for*, below) | returns while a place of the range is not done; runs work from outside the range |
 
-Before each piece, a worker that has two or more left and nothing on offer offers the upper half and
-keeps the lower. So **a worker with more than one piece left always has work on offer**, and a free
-worker takes it without waiting for anyone. The method is lazy binary splitting (Tzannes and others,
-2010); the bound on the time is that of work stealing (Blumofe and Leiserson, 1999). The work a
-thread has on offer is a list in its record, under a lock of that thread and of no other; a
-piece takes no lock, and `nothing on offer` is one word read with none. A range makes at most
-⌈log2 n⌉ offers for `n` pieces while no processor is free, so the lock is taken that many times.
-While a processor is free, an offer is *promised* to the worker on its way, and `nothing on
-offer` counts only what is promised to nobody: the thread goes on halving, up to `n - 1` offers
-for `n` pieces, and never more promised at one time than processors are free. The reason
-(FINDINGS E705, ASSUMPTIONS A207): a worker takes a piece when it runs, some 50 µs after it was
-called, and a thread that saw its one offer still lying there began a long piece with others
-left that no worker could see; four pieces of 200 ms took 400 ms. Corrected on 2026-12-25:
-this text gave ⌈log2 n⌉ for every range, which the code has not done since 1.1.68.173.
-A promise is of the cell: it is made in `offer` and ends when the cell leaves the list, taken
-by a worker or taken back by its thread. So the promises counted are those of the cells that
-lie on offer, and a free processor is always there to be promised (FINDINGS E951, the
-executor's finding and measure of 2026-12-26: up to 1.1.68.186 the count went to nothing when
-a look ended and a cell taken back kept its promise, so after many light ranges none was left
-to give, and four pieces of 27 ms took 51 to 54 ms; 27 with the count kept so).
-*Open, against FR-COMP-047 point 15 (pieces that cost little):* pieces the compiler cannot
-weigh (R18) that turn out light pay for the promises. While processors are free their thread
-makes up to `n - 1` offers and takes nearly all of them back itself (the executor's trial:
-200 000 light ranges in 133 ms against 63 with few offers). The requirement makes no exception
-for them. The rule that closes it is owed by this design; until it is written this paragraph
-says what the code does, not what is right.
-Where the work of a piece is known to be light (R18, *A stretch between two askings*), the
-question `nothing on offer` is asked before each stretch of pieces, not before each piece.
-Corrected on 2026-12-25 (ASSUMPTIONS A183, closed by this): this text named the deque of Chase
-and Lev (2005), which was never built. A deque gives its owner the newest end and another
-thread the oldest, and nothing else; a thread at `finish` takes the oldest work offered since
-its piece was taken (*While a piece is waited for*), which lies in the middle when the worker
-took that piece inside a `finish` of its own; and the last look of a thread before it sleeps
-must be one step with the offer that would wake it. A deque would save a lock on an offer, of
-which a range has few, and would need a second structure for those two. What follows:
-- *Pieces that cost.* `n` pieces on `n` free workers: every offer is taken at once. The time is
-  that of one piece and of at most ⌈log2 n⌉ hand-overs, for every `n` from 2 up.
-- *Pieces that cost little.* A piece pays one word read. A range that nobody helps with makes at
-  most ⌈log2 n⌉ offers in all, each one closure. With R7 the piece is called directly in a copy of
-  `pieces`, as in `map`.
+A free worker looks at the oldest range of a thread. When it has seen the same range lie there
+for as long as a take costs (the watch of *Workers*), it takes the upper half of the places not
+begun, one place when one is left, in one step on the word, and runs the function of the range
+on them. That function is `pieces` again, so the worker offers its half in its turn while a
+processor is free. Where it finds a range with no place left unbegun and not ended, it sets
+the bit of the word that `asked for` reads. What follows:
+- *Nothing is hidden.* Every place not begun is in view from the first instant, with one offer.
+  A thread holds back only its part, and its first part is one place. It holds more only after
+  parts in which nobody came, and gives them back at its next place when a worker asks. So a
+  worker waits for one piece at most, whatever the pieces cost and however their cost changes
+  along the range; and half of what is left stays in view until the last part.
+- *Nothing is carried from one range to the next.* There is no count to keep in step with what
+  lies on offer: the word of a range is the one home of what is left of it.
+- *Pieces that cost.* `n` pieces on `n` free workers: the first takes half, and each one that
+  comes takes half of the most that is left. The time is that of one piece and of the wakes,
+  which follow one another (*Workers*), for every `n` from 2 up.
+- *Pieces that cost little.* While no processor is free a piece pays one word read and nothing
+  is offered: on one processor `||map` is `map` and that word. A range that is offered pays one
+  offer and its end, one step on the word for each part (⌈log2 n⌉ + 1 when nobody comes), and
+  one word read a piece. Where the work of a piece is known (R18, *A stretch between two
+  askings*) both words are read once a stretch, and a range within one stretch is never
+  offered. A range the compiler cannot weigh is offered whenever a processor is free: that one
+  offer is the fixed cost FR-COMP-047 point 15 allows a parallel call. With R7 the piece is
+  called directly in the copies of `pieces` and `places`, as in `map`.
+- *How long a range may be.* The two numbers of the word are counted from the first place of
+  the range. A range of more places than the word holds is run as a range of such ranges; no
+  length is refused.
+
+The work a thread has on offer is a list of its ranges in its record, under a lock of that
+thread and of no other. A range is put there once and taken out once; a worker takes from it
+under that lock, so the cell of a range, which lives in the call that offered it, cannot end
+under the worker. A part and a place take no lock. The bound on the time is that of work
+stealing (Blumofe and Leiserson, 1999).
+
+Decided by the design session on 2026-12-26, on the executor's proposal of the range offered
+whole (FINDINGS E951, E952), for the build after 1.1.68.187. Until then the thing offered was
+a half: before each piece a thread with
+more than one left and nothing on offer offered the upper half and kept the lower (lazy binary
+splitting, Tzannes and others, 2010), by the entries `offer`, `finish` and `nothing on offer`,
+all three deleted by this. A piece begun then hid what its thread had not cut yet. To hide
+nothing took `n - 1` offers; with fewer, a long piece hid others (FINDINGS E705: four pieces of
+200 ms took 400 ms). The repair of E705 promised an offer to a worker on its way and counted
+the promises, and no way of counting served both: with the count as built, after many light
+ranges none was left to give and four pieces of 27 ms took 51 to 54 ms (E951); with a promise
+that ends with its cell, written here for some hours on 2026-12-26 and never installed, light
+pieces paid for every one. The executor's measures of that day, `||map` over `map` with a
+function the compiler cannot weigh: 200 000 ranges of 8 light pieces took 4.4 times `map` on
+one processor and 6.3 to 6.9 on 2, 4 and 8 in 1.1.68.186, and 10.7 to 12.7 with the promise of
+the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2, 4 and 8 in
+1.1.68.186 (E952). Not chosen:
+- *halves and promises*, as above: a fault of the thing offered, which no count repairs;
+- *parts by the clock* (the executor's first reading: a part twice as long as the last while a
+  part lasts under a microsecond): a clock read a part is most of what a short range costs
+  (its trial in C: 83 ns for eight light pieces); and a part held after light pieces hides the
+  heavy ones that follow for as long as they all take (a list whose first items are light and
+  whose last are heavy), where a worker that asks waits for one;
+- *places given only when a worker asks* (private deques, Acar, Charguéraud and Rainey, 2013):
+  a thread inside a long piece answers after it, which is E705 again; the asking is right only
+  for the part a thread holds, and wrong for all that is left;
+- *every place taken by its thread in a step of its own on the word*: a step of that kind
+  costs more than a light piece;
+- *the deque of Chase and Lev (2005)*, which this text named until 2026-12-25 and was never
+  built (ASSUMPTIONS A183): it gives its owner the newest end and another thread the oldest,
+  one function at a time, so it holds halves and not what is left of a range.
 - *Results.* Each piece writes its own place in one block made for the range (an entry makes the
   block, one writes a place, one gives it as the list or the tuple). The order is that of the
   indexes: the order of the sequential form.
@@ -305,9 +355,9 @@ which a range has few, and would need a second structure for those two. What fol
 - *How many run at once.* A thread runs or waits, whoever started it: the first thread of the
   program is one of them, as a worker is. The runtime counts the threads that run. A thread that
   sleeps in the system (a wait for a reply, a sleep, a read, a socket) is not counted while it
-  sleeps. **A piece on offer is taken only while fewer threads run than the process has
-  processors**: its offerer holds the handle and runs the piece itself at `finish`, so a piece
-  nobody takes loses nothing. So no more threads work on pieces than there are processors free,
+  sleeps. **A place on offer is taken only while fewer threads run than the process has
+  processors**: its thread takes it itself in a part of its own, so a place nobody takes loses
+  nothing. So no more threads work on pieces than there are processors free,
   and on one processor `||map` is `map` and one word read for a piece.
 - *Work nobody comes back for.* The turns of an agent are not such a piece: the thread that sent
   the message holds no handle and never runs them. They are handed over by an entry of their own
@@ -318,19 +368,19 @@ which a range has few, and would need a second structure for those two. What fol
   agents with a message to take, one thread for each (an agent takes one message at a time,
   FR-COMP-009).
 
-- *While a piece is waited for.* A thread at `finish` whose piece another worker took runs only
-  what that worker has offered since it took the piece. That work is part of the piece: the
+- *While a piece is waited for.* A thread at `range ended` whose places another worker took runs
+  only what that worker has offered since it took them. That work is part of the piece: the
   piece cannot end before it is done, so running it here makes the thread wait for nothing it
   did not wait for already. Any other work could wait, in its turn, for something that only the
-  rest of this thread does after the `finish` (the reply to a message it has not sent yet): the
+  rest of this thread does after the `range ended` (the reply to a message it has not sent yet): the
   thread would then sleep on top of what must wake it, and a program right by its text would
   never end. With nothing of that worker on offer the thread sleeps, is not counted, and is
-  woken by the end of the piece or by an offer of that worker. A worker with more than one piece
-  left always has work on offer, so such a sleep lasts one piece, and few threads are asleep at
-  `finish` at one time: the threads a range makes stay near its processors, and so does the
+  woken by the end of those places or by an offer of that worker. A worker with more than one
+  place left offers them while a processor is free, and the thread that sleeps frees one, so
+  such a sleep lasts one piece, and few threads are asleep at `range ended` at one time: the threads a range makes stay near its processors, and so does the
   memory each keeps (FR-COMP-047 point 15).
   Decided by the design session on 2026-12-25, on the executor's proposal (FINDINGS E841). Until
-  then `finish` ran any work on offer: the fault above, by reasoning and not seen in a run; and
+  then the wait (`finish`, as it was called) ran any work on offer: the fault above, by reasoning and not seen in a run; and
   a thread asleep under such work was replaced by a new one with a heap of its own, 18 to 20
   threads on 16 processors, and a peak that rose with the rounds. Not chosen: any work on offer;
   the thread that waits kept in the count, so that none replaces it (a processor idle for a
@@ -357,7 +407,7 @@ whatever the sender does). Not chosen:
 
 No function decides, at build time or at run time, whether a group or a list is "worth a thread":
 there is no length and no guess (law IV; today a list under a certain length runs on one worker).
-`offer` is the row of the registry that hands a function to a thread (03 §2): the check of safety
+`range offered` is the row of the registry that hands a function to a thread (03 §2): the check of safety
 between threads reads that flag (12).
 
 **R16. A counted round on one place of tensors is a `Loop`.** `Each` is not the only way to write
@@ -645,7 +695,8 @@ reads and writes is allowed when every read and every write of it in the round i
 the counter: the rows of a turn then do not depend on one another, and a turn reads its `g` rows
 before it writes them (a map along the rows that writes into the tensor itself).
 *A stretch between two askings.* A round may have ways out after its count: `pieces` leaves to
-`halves` when more than one place is left and `nothing on offer`. Where each way out has one
+`shared` when more than one place is left and `a processor is free`, and `places` gives back
+the rest of its part when more than one is left and it is `asked for` (R15). Where each way out has one
 test that is the same at every place of a stretch, that test is asked once, before the stretch:
 the stretch goes when it does not hold; when it holds, the round of one place goes on from
 there and leaves as it does with no stretches. The places of a stretch are then a counted round
@@ -653,16 +704,16 @@ with no way out, and all that this design says of a counted round holds for them
 functions: it is a `Loop` where R16 makes one, and it takes turns of several rows where this
 rule gives them. A turn asks nothing; the stretch does.
 A test that an entry of the registry gives is the same at every place of a stretch when the
-entry reads a word of the thread's record that other threads write at any moment (its row says
-so: `Carried` is `NoneInRecord`) and no statement of the stretch writes that record: no program
-can rest on the moment such a word is read, so one reading stands for the stretch.
+entry reads one word that other threads write at any moment, of the record of the thread or of
+the runtime (its row says so, and where the word lies: `Carried` is `NoneInRecord`), and no
+statement of the stretch writes it: no program can rest on the moment such a word is read, so
+one reading stands for the stretch.
 A row carried so is advice, and its contract says it: no is always a right answer (R15: a
-thread told that it has something on offer does its pieces itself), so the answer no may be
-given with no reading, and a row whose answer a program rests on is never carried so. A way
-out by such a test is therefore asked only where more than a stretch is left: what is left
-within one stretch is done unasked, and a range as short as one stretch offers nothing. The
-reason: a stretch is the least work an offer is worth (the number, below), and a half of less
-than two stretches is less than one. A way out by any other test is asked before every
+thread told no does its places itself), so the answer no may be given with no reading, and a
+row whose answer a program rests on is never carried so. A way out by such a test is therefore
+asked only where more than a stretch is left: what is left within one stretch is done unasked,
+and a range as short as one stretch is never offered. The reason: a stretch is the least work
+an offer is worth (the number, below). A way out by any other test is asked before every
 stretch, as above. Decided on 2026-12-26 on the executor's proposal (FINDINGS E898: light
 ranges took 13 % more than on one processor, over the tenth allowed; the executor's measure on
 the first build after 1.1.68.186). Not chosen: the same rule resting on "other threads write the word at any
@@ -677,7 +728,7 @@ one function and by no name of a row. The work of reading a region is known only
 form is: a round over a region it was only given has no stretches until it is copied for the
 form (FINDINGS E935: cut before, its stretches of 1 025 places ended inside a row, none became
 a `Loop`, and `||map` by item took 14 times `map`; the executor's reading of the first build
-after 1.1.68.186). A stretch is as many places as make about 4 096
+after 1.1.68.186). A stretch is as many places as make about 16 384
 scalar steps, and one place at least; so a row of more steps than that is a stretch alone, and
 a table of few long rows is still shared row by row. The steps are those the code of the
 version does: a scalar step is one, and an operation on a group is one whatever its lanes
@@ -689,15 +740,18 @@ largest box (R16, *A range of places that is a box*) from its first place within
 of the first axis at the beginning of whose inner axes the place lies and whose rows, the
 places of the axes after it, are no more than the steps of a stretch; the last axis always
 serves. So a piece cut inside a row does the rest of that row, then whole rows, then what is
-left of the last. The rule of the number: while processors are free a thread may make one
-offer a stretch (R15), so a stretch is the work of at least ten offers taken back, the tenth
-FR-COMP-047 point 15 allows; and it stays short beside the 50 µs a worker takes to wake, since
-a thread offers at most one stretch later than with none. The number is the power of two next
-above ten offers divided by the time of a step. Corrected on 2026-12-26: this text gave "some
-microseconds" for 4 096 steps, an estimate of this session; by the executor's measure they are
-some 0.34 µs by group and an offer taken back about 1 µs, which makes the number 131 072 and a
-stretch some 11 µs. 4 096 stands in this text until the executor has confirmed the two figures
-and the group of processors has passed with the number the rule gives; the figures go here. A round whose place calls a function of unknown weight has no stretches and asks
+left of the last. The rule of the number: a range is offered only for more than a stretch of
+work, so a stretch is the work of at least ten times what an offer costs when nobody takes it,
+the tenth FR-COMP-047 point 15 allows; and it stays short beside the 50 µs a worker takes to
+wake, since a thread offers at most one stretch later than with none. The number is the power
+of two next above that cost times ten, divided by the time of the shortest step. The
+executor's measures of 2026-12-26, on a trial build after 1.1.68.186: an offer taken back 80 ns
+on one processor and 95 on eight; a step 0.086 ns by group and 0.22 by item. Ten offers are
+some 11 000 of the shortest steps, so the number is 16 384: 1.4 µs by group and 3.6 by item.
+It was 4 096 until then, with "some microseconds" for its reason, an estimate of this session
+that the measure showed wrong (some 0.34 µs). With the range offered whole (R15) what an offer
+costs is the offer, its end and the steps of its parts when nobody comes: the number is worked
+out again from those figures in the build that has them, and not carried over. A round whose place calls a function of unknown weight has no stretches and asks
 before each place, as R15 writes it.
 So `||map` on one processor differs from `map` by one word read a stretch. Decided by the
 design session on 2026-12-25 (FINDINGS E896: with the question asked before each row, a round
@@ -929,10 +983,12 @@ statement against it:
   only where the body owns a range that starts at `a` and the test on that way says `a < hi`;
   the body then owns from `a + 1`. For a filled range the place `a` of the block the values go
   into is written once, after the take of `a` and before the range is given on.
-- **Given on.** A call that is given a range is given exactly one the body owns, or one of the two
-  parts of it cut at a number that a row of the registry says lies between its ends
-  (`half way lo hi`), and the truth value with it, unchanged. An offer is a site as a call is
-  (R16).
+- **Given on.** A call that is given a range is given exactly one the body owns, and the truth
+  value with it, unchanged. A range given to `range offered` (R15) is held by its handle: a
+  row says that `part taken` gives a part of it, which the body then owns; that `rest given
+  back` takes back what that part has left from a place on; and that the function of the range
+  is called with parts of it too. An offer is a site as a call is (R16). Until 2026-12-26 a
+  range was also given on in the two parts cut at `half way lo hi`, deleted with the halves.
 - **Ended.** A body returns only when each range it still owns is empty on that way. The body
   that made the items ends them when the range has come back: the list is let go, and when
   whole its items are not walked; filled, the block the values went into is the result.
@@ -949,7 +1005,7 @@ arms of a choice agree where they meet.
   owns and the test on each way, by the functions of a held range (learn by a test, take, cut,
   give on, meet), and a function takes when that walk refuses nothing and every function it
   gives a range to takes too: the greatest such set, by the graph of calls. So the first turn
-  written in an entry, its round, `pieces`, `halves` and the function offered are one rule, and
+  written in an entry, its round, `pieces`, `places` and the function offered are one rule, and
   `map`, `filter`, `fold` and a round of the user differ in what they do with a place. Where
   the range of a round ends is read the same way, from the tests on each way and from no one
   comparison: at the first item read, one is left before that number; at a return with none
@@ -1001,11 +1057,13 @@ arms of a choice agree where they meet.
   read only what the turn before wrote, with a chain of n such functions as a shape of
   growth.
 - **The pieces.** `||map` and `||filter` ask the holders once, before the pieces. That every
-  place is given to a piece once is proved by the ranges and not said by a row: the range of
-  `pieces lo hi` is cut at `half way lo hi`, one part to the offer and one kept. What rows say
-  is what the runtime does and no walk of M can see, each a fact of its own in the row: the
-  number given lies between its two (`half way`); the function given runs once (`offer`); what
-  was offered has ended when the call returns (`finish`); the call reads and writes no place
+  place is given to a piece once is said by rows, since the word of a range is the runtime's
+  and no walk of M can see it. Each is a fact of its own in the row, with a unit of the runtime
+  function that shows it: the parts `part taken` gives of one handle, less what `rest given
+  back` takes back, and the parts the function of the range is called with are each place of
+  the range once; every one of them is done when `range ended` returns (until 2026-12-26 the
+  ranges proved the first, cut at `half way`, and rows said the rest of `offer` and `finish`;
+  R15); the call reads and writes no place
   of the block it is given (those that make its pages ready); the block it gives has as many
   places as its number and none holds an item yet (`block made`); the list it gives is the
   block it is given (`block as list`). Each has a unit of the runtime function that shows it.
@@ -1127,7 +1185,7 @@ of `layout function`.
 | `range box` (R16) | the names free in the round, its shape, the regions in view | the boxes the round may go through, one for each axis gone along: part of that axis at one index of each axis before it, with every axis after it whole; the counts the loop goes along, the regions as that box takes them, and what the run must find | gives a box with places the range has not |
 | `arm read` (R18, the ways out) | the name of a round, the arm that calls it | its statements, its ways out, what it does after them, and the arm with another body in that place | takes as a way out one with a statement on it that does more than work out a value: that arm is read whole |
 | `stretched` (R18) | a program, a function | nothing; or, when each way out has a test alike at every place and the work of a place is known, the round that asks once a stretch and the round of a stretch | changes what the round gives; cuts a round whose work is not known; makes a loop or a turn |
-| `stretch counted` (R18) | the round, the scalar steps of a place | the number of places: the fewest of those left, those of the largest box from the first place when several axes are gone along, and 1 + 4 096 / the steps of a place, an operation on a group counted as one step | gives less than one place |
+| `stretch counted` (R18) | the round, the scalar steps of a place | the number of places: the fewest of those left, those of the largest box from the first place when several axes are gone along, and 1 + 16 384 / the steps of a place, an operation on a group counted as one step | gives less than one place |
 | `entry and round` (in place of `as repeat`) | a function, its recursion shape | the function; or, when every self call is last and the shape shows a gain, its entry and its round by R12 | reads a way of writing; needs a count |
 | `reuse` (changed) | a function | as in 13, and a `Fresh` loop before the `Dec` of a tensor it reads only where it writes, as `Renew` (R13) | takes a tensor the loop reads at other places |
 | `fresh step`, `sole step` | a function, the two tables so far | the tables without the result that is not fresh, and without the parameters of the functions it calls that it gives a variable not known to have one owner | adds a row |
